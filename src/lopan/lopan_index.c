@@ -318,8 +318,8 @@ void Idx_LinkLabels(Index *ix) {
     }
 }
 
-void Idx_Link(Index *ix) {
-    /* nodes: sorted by id, one per id */
+/* nodes sorted by id, one per id, and the table that finds them */
+internal void index_nodes(Index *ix) {
     qsort(ix->nodes, ix->node_count, sizeof(Node), cmp_node);
     u32 kept = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
@@ -340,6 +340,48 @@ void Idx_Link(Index *ix) {
         while (ix->table[at] != NODE_NONE) at = (at + 1) & mask;
         ix->table[at] = i;
     }
+}
+
+/* Groups. An attribute `group` on a node says it is shown inside a box of
+ * that name within its parent: a way to give a flat directory or a long
+ * file some parts without touching the code. The box is a node of kind
+ * `group`, made here, with the node moved under it. Its id is the
+ * parent's id and the group's name. */
+internal String8 group_id(Index *ix, Node *parent, String8 name) {
+    b32 in_file = !Str8Match(parent->kind, Str8Lit("dir"));
+    if (Str8Match(parent->id, Str8Lit("."))) return Str8Cat2(ix->arena, Str8Lit("@group:"), name);
+    return Str8F(ix->arena, "%.*s%s@group:%.*s", Str8Expand(parent->id), in_file ? "#" : "/", Str8Expand(name));
+}
+
+internal void apply_groups(Index *ix) {
+    u32 before = ix->node_count;
+    b32 any = b_false;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (!Str8Match(a->key, Str8Lit("group")) || !a->value.size) continue;
+        u32 at = Idx_Find(ix, a->id);
+        if (at == NODE_NONE || at >= before) continue;
+        Node *n = &ix->nodes[at];
+        u32 up = Idx_Find(ix, n->parent_id);
+        if (up == NODE_NONE || up >= before) continue;
+        Node *parent = &ix->nodes[up];
+        if (Str8Match(parent->kind, Str8Lit("group"))) continue;       /* done in an earlier link */
+        if (Str8Match(n->kind, Str8Lit("group"))) continue;
+        String8 gid = group_id(ix, parent, a->value);
+        b32 exists = Idx_Find(ix, gid) != NODE_NONE;
+        for (u32 k = before; k < ix->node_count && !exists; k++) exists = Str8Match(ix->nodes[k].id, gid);
+        String8 parent_id = parent->id;
+        if (!exists) Idx_AddNode(ix, gid, parent_id, Str8Lit("group"), a->value, Str8(0, 0), 0, 0);
+        ix->nodes[at].parent_id = gid;      /* (Idx_AddNode does not move the array) */
+        any = b_true;
+    }
+    if (any) index_nodes(ix);
+}
+
+void Idx_Link(Index *ix) {
+    u32 kept = 0;
+    index_nodes(ix);
+    apply_groups(ix);
 
     /* the tree; children keep id order */
     ix->root = NODE_NONE;

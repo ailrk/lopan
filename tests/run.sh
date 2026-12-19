@@ -447,6 +447,37 @@ if [ -x "$app" ]; then
     check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'
 fi
 
+# groups: the parts of a long file, found from what calls what
+gp=$t/grp
+mkdir -p "$gp/.lopan"
+{
+    for c in a b; do
+        echo "int ${c}4(int v) { return v + 1; }"
+        echo "int ${c}3(int v) { return ${c}4(v) + ${c}4(v); }"
+        echo "int ${c}2(int v) { return ${c}3(v) + ${c}4(v); }"
+        echo "int ${c}1(int v) { return ${c}2(v) + ${c}3(v); }"
+    done
+} > "$gp/two.c"
+printf 'int lone(void) { return 0; }\n' > "$gp/lone.c"
+"$lopan" group "$gp" --min 6 --print > "$t/groups"
+check "group: two clusters of functions are two groups" '[ "$(cut -f4 "$t/groups" | grep -v "^$" | sort -u | grep -c .)" = 2 ]'
+check "group: each function is in the group of its cluster" '[ "$(grep -P "^a\ttwo.c#a1\t" "$t/groups" | cut -f4)" = "$(grep -P "^a\ttwo.c#a4\t" "$t/groups" | cut -f4)" ] && [ "$(grep -P "^a\ttwo.c#a1\t" "$t/groups" | cut -f4)" != "$(grep -P "^a\ttwo.c#b1\t" "$t/groups" | cut -f4)" ]'
+"$lopan" scan "$gp" > "$t/gp.idx"
+"$lopan" cat "$t/gp.idx" "$t/groups" > "$t/gp2.idx"
+check "group: a group is a node between the file and its functions" 'has "$t/gp2.idx" "^n\ttwo.c#@group:[ab][1-4]\ttwo.c\tgroup\t" && has "$t/gp2.idx" "^n\ttwo.c#a1\ttwo.c#@group:"'
+"$lopan" cat "$t/gp2.idx" > "$t/gp3.idx"
+check "group: reading a grouped index again changes nothing" 'cmp -s "$t/gp2.idx" "$t/gp3.idx"'
+"$lopan" layout "$t/gp2.idx" > "$t/gp2.lay"
+check "group: a group has a box" 'has "$t/gp2.lay" "^b\ttwo.c#@group:"'
+"$lopan" group "$gp" --min 6 2> /dev/null
+check "group: kept with the project" '[ -s "$gp/.lopan/groups" ]'
+(cd "$t" && "$lopan" export "$gp" -o gp.html 2> /dev/null) || true
+check "group: the exported page has the groups" 'grep -q "@group:" "$t/gp.html"'
+gid=$(grep -P "^n\ttwo.c#@group:" "$t/gp2.idx" | head -1 | cut -f2)
+check "group: a group itself cannot be removed from the code" '! "$lopan" edit "$gp" remove "$gid" > /dev/null 2>&1'
+"$lopan" group "$gp" --clear 2> /dev/null
+check "group: --clear takes them away" '[ ! -e "$gp/.lopan/groups" ]'
+
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

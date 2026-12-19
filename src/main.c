@@ -17,6 +17,10 @@ internal char const *usage =
     "                                     COMMAND reads jobs, prints `l` records (docs/labels.md);\n"
     "                                     default $LOPAN_LABELLER, else `head`: what each file says of itself\n"
     "\n"
+    "  lopan group DIR [--min N] [--clear] [--print]\n"
+    "                                     give big flat directories and long files parts, found from what\n"
+    "                                     is tied to what (N: how many children make one big; default 16)\n"
+    "\n"
     "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
     "  lopan scan DIR [--grain G] [--refs]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
@@ -107,6 +111,7 @@ int main(int argc, char **argv) {
         if (!dir.size) OS_Die(Str8Lit("export: which directory?"));
         Project *p = Proj_Open(dir, grain);
         Proj_Index(p, ix);
+        Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
         Lay_Run(ix, 0);
         Html_Write(ix, Proj_Root(p), p, &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
@@ -167,6 +172,32 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    if (Str8Match(cmd, Str8Lit("group"))) {
+        String8 dir = {0}, grain = {0};
+        u32 min = 16;
+        b32 clear = b_false, show = b_false;
+        for (int i = 2; i < argc; i++) {
+            String8 a = Str8C(argv[i]);
+            if (Str8Match(a, Str8Lit("--min")) && i + 1 < argc) min = (u32)Str8ToU64(Str8C(argv[++i]), 10);
+            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--clear"))) clear = b_true;
+            else if (Str8Match(a, Str8Lit("--print"))) show = b_true;
+            else if (!dir.size) dir = a;
+            else OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+        if (!dir.size) OS_Die(Str8Lit("group: which directory?"));
+        Project *p = Proj_Open(dir, grain);
+        if (clear) { Proj_SaveGroups(p, Str8(0, 0)); OS_EPrintF("groups cleared\n"); return 0; }
+        Proj_Index(p, ix);
+        OutStr(&out, Str8Lit("lopan\t1\n"));
+        u32 made = Group_Auto(ix, min, &out);
+        if (show) { print(&out); return 0; }
+        Proj_SaveGroups(p, made ? OutString(&out) : Str8(0, 0));
+        ArenaTemp scratch = ScratchGet(0, 0);
+        OS_EPrintF("%u groups, kept in %.*s\n", made, Str8Expand(Proj_DataPath(p, scratch.arena, "groups")));
+        ScratchRelease(scratch);
+        return 0;
+    }
     if (Str8Match(cmd, Str8Lit("label"))) {
         String8 dir = {0}, with = OS_Env("LOPAN_LABELLER"), grain = {0};
         for (int i = 2; i < argc; i++) {

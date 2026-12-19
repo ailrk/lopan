@@ -43,6 +43,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
 | `g` | cut finer: definitions, then the blocks inside them, then single lines |
+| `G` | group: give long files and big flat directories parts, found from what is tied to what (again: take them away) |
 | `l` | label files and directories with the labeller |
 | `x` | write the map as a page (`map.html` in the project) |
 | `t` | light / dark |
@@ -112,7 +113,12 @@ the window  /  a page
   ([docs/labels.md](docs/labels.md)): the one built in uses each file's
   opening comment, `tools/label-claude.sh` asks an LLM.
 
-The layout and the labels of a project are kept between runs: in
+- **Groups** give a long file or a flat directory parts. `lopan group DIR`
+  finds them from the edges between the children: what calls and uses
+  each other ends up in one box. They are attributes in the same format,
+  so anything else can write them too.
+
+The layout, the labels and the groups of a project are kept between runs: in
 `.lopan/` inside it if you make that directory (commit it, and everyone
 sees the same map), else under `~/.local/state/lopan/`.
 
@@ -159,7 +165,9 @@ directory, else what fontconfig offers).
 - A region that has been edited for a long time grows loose, because
   places are kept and nothing is compacted. `lopan layout --fresh` packs
   again.
-- Labels name what is there; nothing groups a flat directory or a long
-  file into parts yet.
+- Groups are found from the edges alone and named after one of their
+  members. That shows which functions hang together; it does not say what
+  the part is for. Writing better `group` attributes (docs/format.md) is
+  a job for a labeller.
 - Moving a definition moves its text and nothing else: the imports it
   needs in its new file are yours to add.

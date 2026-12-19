@@ -25,6 +25,7 @@
  *                 the frontend plugins on changed files and turns their
  *                 answers into nodes and edges
  *   lopan_edit    operations on the project's files, named by node, with undo
+ *   lopan_group   the parts of a flat directory or a long file, from its edges
  *   lopan_layout  boxes: leaves sized by their text, containers packed
  *                 by the edges between their children
  *   lopan_label   label jobs
@@ -152,6 +153,8 @@ String8  Proj_DataPath(Project *p, Arena *arena, char const *name);
 /* add the saved layout and labels to an index just made, and link it */
 void     Proj_LoadSaved(Project *p, Index *ix);
 void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
+/* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
+void     Proj_SaveGroups(Project *p, String8 groups);
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
 /* how a frontend said to colour a file: spans sorted by line and column
  * (1-based, in bytes). Not part of the index: only a viewer wants it. */
@@ -175,6 +178,14 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
  * that undo it exactly are added to `undo`, and the id of what was made or
  * moved to `now`; else `message` says why not. The caller refreshes. */
 b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
+
+/* ---- grouping (lopan_group.c) ---- */
+
+/* Find the parts of directories and files with at least `min_children`
+ * children from the edges between them, and write them as `group`
+ * attributes. Returns how many groups. The index must be linked, and is
+ * not changed. */
+u32      Group_Auto(Index *ix, u32 min_children, Out *o);
 
 /* ---- later stages ---- */
 

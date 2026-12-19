@@ -68,6 +68,7 @@ struct View {
     Box64   *box, *from;
     u32     *file_of;
     u8      *cls;               /* 0 directory, 1 file, 2 inside a file */
+    u8      *grp;               /* a group: a box on the map only */
     f64     *changed;           /* when its content last changed; 0 = not seen to */
     FileText **text;            /* file nodes, made on first use */
     u32     *acc, *touched;     /* scratch for adding up edges per region */
@@ -240,6 +241,15 @@ internal b32 off_screen(View *v, u32 i) {
 
 internal String8 display_name(View *v, u32 i) {
     Node *n = N(v, i);
+    if (v->grp[i]) {
+        /* a group is called after one of its members: say there are more */
+        static u8 gbuf[4][300];
+        static u32 gturn;
+        u8 *b = gbuf[gturn++ & 3];
+        int len = n->child_count > 1 ? snprintf((char*)b, 300, "%.*s +%u", (int)Min(n->name.size, 250), (char*)n->name.str, n->child_count - 1)
+                                     : snprintf((char*)b, 300, "%.*s", (int)Min(n->name.size, 250), (char*)n->name.str);
+        return Str8(b, len);
+    }
     if (n->name.size) return n->name;
     /* text between definitions has no name: say where it is */
     u32 f = v->file_of[i];
@@ -561,6 +571,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->box = box; v->from = from; v->changed = changed;
     v->file_of = PushArrayNoZero(next, u32, n + 1);
     v->cls     = PushArray(next, u8, n + 1);
+    v->grp     = PushArray(next, u8, n + 1);
     v->text    = PushArray(next, FileText*, n + 1);
     v->acc     = PushArray(next, u32, n + 1);
     v->touched = PushArrayNoZero(next, u32, n + 1);
@@ -572,6 +583,11 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         Node *nd = &ix->nodes[i];
         b32 is_dir = Str8Match(nd->kind, Str8Lit("dir")), is_file = Str8Match(nd->kind, Str8Lit("file"));
         v->cls[i] = is_dir ? 0 : is_file ? 1 : 2;
+        /* a group among files and directories is drawn and treated as a directory */
+        if (Str8Match(nd->kind, Str8Lit("group"))) {
+            v->grp[i] = 1;
+            if (nd->parent == NONE || v->cls[nd->parent] == 0) { v->cls[i] = 0; is_dir = b_true; }
+        }
         v->file_of[i] = is_file ? i : (nd->parent != NONE && !is_dir ? v->file_of[nd->parent] : NONE);
     }
 
@@ -1069,7 +1085,7 @@ internal void draw_node(View *v, u32 i) {
     if (w < 1.2f && h < 1.2f) return;
     b32 container = n->first_child != NONE;
     u8 cls = v->cls[i];
-    Color fill = cls == 0 ? v->pal.dir[n->depth % 3] : container ? v->pal.file : leaf_color(v, n->kind);
+    Color fill = cls == 0 || v->grp[i] ? v->pal.dir[n->depth % 3] : container ? v->pal.file : leaf_color(v, n->kind);
     g->rect(g->ctx, x, y, w, h, fill);
     if (w > 5 && h > 5) {
         Color line = cls == 0 ? v->pal.dir_line : container ? v->pal.file_line : v->pal.leaf_line;
@@ -1487,6 +1503,7 @@ internal char const *help_lines[] = {
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
     "g", "finer: definitions, then blocks inside them, then single lines",
+    "G", "group: give big directories and long files parts (again: take them away)",
     "l", "label files and directories (the labeller: see docs/labels.md)",
     "x", "export the map as a page",
     "t", "light / dark",
@@ -1675,7 +1692,8 @@ internal Link *link_at(View *v, f32 x, f32 y) {
 
 internal b32 can_hold(View *v, u32 target, u32 moving) {
     if (target == NONE) return b_false;
-    if (v->cls[moving] < 2) return v->cls[target] == 0;                 /* files and directories go into directories */
+    if (v->cls[moving] < 2) return v->cls[target] == 0 && !v->grp[target];  /* files and directories go into directories */
+    if (v->grp[target]) return b_false;                                 /* a group is not in the code: what it is in is asked */
     if (v->cls[target] == 1) return N(v, target)->line1 > 0;            /* definitions go into a file with text */
     return v->cls[target] == 2 && N(v, target)->first_child != NONE;    /* or into a definition that has parts */
 }
@@ -1706,7 +1724,7 @@ internal u32 drop_target(View *v, f32 px, f32 py, u32 *under) {
     return target;
 }
 
-internal b32 is_stack(View *v, u32 i) { return v->cls[i] == 2 && N(v, i)->first_child != NONE; }
+internal b32 is_stack(View *v, u32 i) { return v->cls[i] == 2 && !v->grp[i] && N(v, i)->first_child != NONE; }
 
 internal void draw_moving(View *v) {
     Gfx *g = v->g;
@@ -2051,6 +2069,7 @@ void View_Text(View *v, String8 s) {
         break;
     case 'u': command(v, VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'g': command(v, VCmd_Grain, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'G': command(v, VCmd_Group, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'l': command(v, VCmd_Label, Str8(0, 0), 0, Str8(0, 0)); break;
     case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case '+': case '=': View_Zoom(v, 1.3); break;

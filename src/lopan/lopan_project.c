@@ -1384,7 +1384,7 @@ String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
 
 void Proj_LoadSaved(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(4));
-    char const *names[] = { "layout", "labels" };
+    char const *names[] = { "layout", "labels", "groups" };
     for (u32 i = 0; i < ArrayCount(names); i++) {
         String8 path = Proj_DataPath(p, arena, names[i]);
         if (!path.size || OS_StatPath(path).kind != OS_Kind_File) continue;
@@ -1407,6 +1407,16 @@ void Proj_Save(Project *p, Index *ix, u32 what) {
         OS_MakeDirs(Str8PathDir(path));
         OS_FileWrite(path, OutString(&o));
         ArenaRelease(o.arena);
+    }
+    ArenaRelease(arena);
+}
+
+void Proj_SaveGroups(Project *p, String8 groups) {
+    Arena *arena = ArenaAlloc(MB(16));
+    String8 path = Proj_DataPath(p, arena, "groups");
+    if (path.size) {
+        if (!groups.size) OS_Remove(path);
+        else { OS_MakeDirs(Str8PathDir(path)); OS_FileWrite(path, groups); }
     }
     ArenaRelease(arena);
 }

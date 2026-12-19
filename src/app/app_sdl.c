@@ -40,6 +40,7 @@ typedef struct {
     f64           clock;            /* scripted: the time we pretend it is */
     u64           next_refresh;
     /* edits done here, as what undoes them (and what redoes them) */
+    Out           groups;           /* the groups in force, as a lopan file; empty: none */
     String8       undo[64], redo[64];
     u32           undo_count, redo_count;
     char         *pending_dir;      /* picked in the folder dialog, to open on the main thread */
@@ -149,7 +150,8 @@ internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
     Index *ix = Idx_Make();
     Proj_Index(a->proj, ix);
     Index *old = View_Index(a->view);
-    if (saves(a)) Proj_LoadSaved(a->proj, ix);      /* the layout of last time (first), labels */
+    if (saves(a)) Proj_LoadSaved(a->proj, ix);      /* the layout of last time (first), labels, groups */
+    else if (OutString(&a->groups).size) { Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups")); Idx_Link(ix); }
     if (!first) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;   /* the view's layout is newer */
     if (wish.size && !first) {
         u32 at = Idx_Find(ix, wish);
@@ -358,6 +360,26 @@ internal void run_commands(App *a) {
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
             int n = snprintf(msg, sizeof(msg), "grain: %.*s  \xc2\xb7  g for the next", Str8Expand(next));
+            View_Toast(a->view, Str8(msg, n), app_now(a));
+        } break;
+        case VCmd_Group: {
+            /* on when there are none, off when there are */
+            Index *ix = View_Index(a->view);
+            b32 has = b_false;
+            for (u32 i = 0; i < ix->node_count && !has; i++) has = Str8Match(ix->nodes[i].kind, Str8Lit("group"));
+            a->groups.arena->pos = 0;
+            u32 made = 0;
+            if (!has) {
+                OutStr(&a->groups, Str8Lit("lopan\t1\n"));
+                made = Group_Auto(ix, 16, &a->groups);
+                if (!made) a->groups.arena->pos = 0;
+            }
+            if (saves(a)) Proj_SaveGroups(a->proj, OutString(&a->groups));
+            show_index(a, b_false, Str8Lit("-"), 0, 0);
+            char msg[120];
+            int n = has ? snprintf(msg, sizeof(msg), "groups taken away  \xc2\xb7  G to make them again")
+                  : made ? snprintf(msg, sizeof(msg), "%u groups  \xc2\xb7  G to take them away", made)
+                  : snprintf(msg, sizeof(msg), "nothing here is big and loose enough to divide");
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Label: {
@@ -642,6 +664,7 @@ int main(int argc, char **argv) {
     App app = {0};
     App *a = &app;
     a->arena = ArenaAlloc(GB(1));
+    a->groups = OutMake();
     String8 dir = {0}, script = {0};
     int width = 1400, height = 900;
     int theme = -1;

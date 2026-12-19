@@ -169,6 +169,8 @@ internal b32 exists_on_disk(Edit *e, String8 path) {
 internal u32 node_checked(Edit *e, String8 id, String8 hash) {
     u32 at = Idx_Find(e->ix, id);
     if (at == NONE) { fail(e, "no node %.*s", id); return NONE; }
+    /* a group is a box on the map, not something in the files */
+    if (is_kind(&e->ix->nodes[at], "group")) { fail(e, "%.*s is a group: it is only on the map", id); return NONE; }
     if (hash.size && !Str8Match(hash, e->ix->nodes[at].hash)) {
         fail(e, "%.*s has changed since it was looked at", id);
         return NONE;
@@ -206,6 +208,23 @@ internal b32 remove_tree(Edit *e, u32 at) {
     return change(e, n->id, Str8(0, 0), b_true, b_true);
 }
 
+/* the parent of a node, looking through the groups it is shown in */
+internal u32 real_parent_of(Index *ix, u32 at) {
+    u32 up = ix->nodes[at].parent;
+    while (up != NONE && is_kind(&ix->nodes[up], "group")) up = ix->nodes[up].parent;
+    return up;
+}
+
+/* the last line of a container's children that are not loose text */
+internal u32 last_child_line(Index *ix, u32 container) {
+    u32 last = 0;
+    for (u32 k = ix->nodes[container].first_child; k != NONE; k = ix->nodes[k].next_sibling) {
+        u32 l = is_kind(&ix->nodes[k], "group") ? last_child_line(ix, k) : is_kind(&ix->nodes[k], "text") ? 0 : ix->nodes[k].line1;
+        if (l > last) last = l;
+    }
+    return last;
+}
+
 /* the line of the container after which something new goes: after `after`,
  * else after its last child, else at its end (a file) or before its last line */
 internal u32 landing_line(Edit *e, u32 container, u32 after, Lines *l) {
@@ -214,9 +233,7 @@ internal u32 landing_line(Edit *e, u32 container, u32 after, Lines *l) {
     if (after != NONE) return ix->nodes[after].line1;
     b32 is_file = is_kind(c, "file");
     if (is_file) return l->count;
-    u32 last = 0;
-    for (u32 k = c->first_child; k != NONE; k = ix->nodes[k].next_sibling)
-        if (!is_kind(&ix->nodes[k], "text") && ix->nodes[k].line1 > last) last = ix->nodes[k].line1;
+    u32 last = last_child_line(ix, container);
     if (last) return last;
     return c->line1 > c->line0 ? c->line1 - 1 : c->line1;
 }
@@ -227,12 +244,14 @@ internal b32 op_move(Edit *e, String8 id, String8 hash, String8 to_id, String8 a
     if (at == NONE) return b_false;
     u32 to = Idx_Find(ix, to_id);
     if (to == NONE) return fail(e, "no node %.*s to move into", to_id);
+    /* into a group means into what the group is in */
+    while (is_kind(&ix->nodes[to], "group") && ix->nodes[to].parent != NONE) { to = ix->nodes[to].parent; to_id = ix->nodes[to].id; }
     Node *n = &ix->nodes[at], *t = &ix->nodes[to];
     for (u32 a = to; a != NONE; a = ix->nodes[a].parent) if (a == at) return fail(e, "%.*s cannot move into itself", id);
 
     if (is_kind(n, "file") || is_kind(n, "dir")) {
         if (!is_kind(t, "dir")) return fail(e, "%.*s is not a directory", to_id);
-        if (n->parent == to) return fail(e, "%.*s is already there", id);
+        if (real_parent_of(ix, at) == to) return fail(e, "%.*s is already there", id);
         if (n->parent == NONE) return fail(e, "the project itself cannot be moved%.*s", Str8Lit(""));
         String8 dest = Str8Match(to_id, Str8Lit(".")) ? n->name : Str8Cat3(e->arena, to_id, Str8Lit("/"), n->name);
         if (exists_on_disk(e, dest)) return fail(e, "%.*s is already there", dest);
@@ -247,7 +266,7 @@ internal b32 op_move(Edit *e, String8 id, String8 hash, String8 to_id, String8 a
     u32 after = NONE;
     if (after_id.size) {
         after = Idx_Find(ix, after_id);
-        if (after == NONE || ix->nodes[after].parent != to) return fail(e, "%.*s is not directly inside the target", after_id);
+        if (after == NONE || real_parent_of(ix, after) != to) return fail(e, "%.*s is not directly inside the target", after_id);
         if (after == at) return fail(e, "%.*s cannot go after itself", id);
     }
     String8 src_path = ix->nodes[src_file].id, dst_path = ix->nodes[dst_file].id;
@@ -309,12 +328,13 @@ internal b32 op_insert(Edit *e, String8 to_id, String8 after_id, String8 text) {
     Index *ix = e->ix;
     u32 to = Idx_Find(ix, to_id);
     if (to == NONE) return fail(e, "no node %.*s to insert into", to_id);
+    while (is_kind(&ix->nodes[to], "group") && ix->nodes[to].parent != NONE) to = ix->nodes[to].parent;
     u32 f = file_of(ix, to);
     if (f == NONE) return fail(e, "%.*s is not a file or inside one", to_id);
     u32 after = NONE;
     if (after_id.size) {
         after = Idx_Find(ix, after_id);
-        if (after == NONE || ix->nodes[after].parent != to) return fail(e, "%.*s is not directly inside the target", after_id);
+        if (after == NONE || real_parent_of(ix, after) != to) return fail(e, "%.*s is not directly inside the target", after_id);
     }
     String8 path = ix->nodes[f].id, old = text_of(e, path);
     Lines l = lines_of(e->arena, old);

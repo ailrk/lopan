@@ -113,6 +113,22 @@ arranged by their edges), `scope` (`file`: not visible outside its
 file) and `changed` (on the smallest node that holds lines differing from
 the last git commit: `lines`, or `new` for a file git does not know).
 
+### Groups
+
+An attribute `group` puts a node in a box of that name inside its parent:
+
+```
+a  src/base/base_lz.c#Lz_Decompress  group  decoding
+a  src/base/base_lz.c#hdec_sym       group  decoding
+```
+
+It is a way to give a flat directory or a long file some parts without
+touching the code. When an index is read, lopan makes the box: a node of
+kind `group` (id: the parent's id, `/@group:` or, inside a file,
+`#@group:`, and the name) with the node under it. A group has no text and
+no hash; it exists on the map only. `lopan group` writes such attributes
+from the edges; a labeller or a person can write better ones.
+
 ## l: a label
 
 ```
