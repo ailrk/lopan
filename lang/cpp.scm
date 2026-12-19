@@ -131,7 +131,7 @@
 ; ---- C++ ----
 
 (class_specifier name: (type_identifier) @name body: (_)) @def.class
-(namespace_definition name: (namespace_identifier) @name) @def.namespace
+; (a namespace is not a place of its own: what is in it belongs to the file)
 (function_definition declarator: (function_declarator declarator: (field_identifier) @name)) @def.method
 (function_definition declarator: (function_declarator declarator: (qualified_identifier name: (identifier) @name))) @def.fn
 (function_definition declarator: (function_declarator declarator: (destructor_name) @name)) @def.method

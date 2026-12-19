@@ -53,8 +53,9 @@ String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code);
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code);
 /* the same command `n` times at once, each with its own stdin bytes;
  * outputs[i] is what run i printed (each in an arena of its own, which
- * the caller owns through arenas[i]). Returns how many exited with 0. */
-u32     OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas);
+ * the caller owns through arenas[i]); codes[i] is its exit code (127: it
+ * could not be run). Returns how many exited with 0. */
+u32     OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes);
 u32     OS_CpuCount(void);
 /* a program kept running, talked to through its stdin and stdout */
 typedef struct { i32 pid, in, out; } OS_Proc;

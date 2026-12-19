@@ -117,7 +117,8 @@ internal String8 find_home(Arena *arena, String8 lang) {
         String8 scm = Str8F(arena, "%.*s/%.*s.scm", Str8Expand(tried[i]), Str8Expand(lang));
         if (OS_StatPath(scm).kind == OS_Kind_File) return tried[i];
     }
-    die("no %.*s.scm in $LOPAN_HOME, lang/ or ../share/lopan next to lopan-ts%.*s", lang, Str8Lit(""));
+    if (getenv("LOPAN_DEBUG")) fprintf(stderr, "lopan-ts: no %.*s.scm in $LOPAN_HOME, lang/ or ../share/lopan next to lopan-ts\n", Str8Expand(lang));
+    exit(3);
     return Str8(0, 0);
 }
 
@@ -127,7 +128,12 @@ internal Lang load_lang(Arena *arena, String8 name) {
     String8 so  = Str8F(arena, "%.*s/%.*s.so", Str8Expand(home), Str8Expand(name));
     String8 scm = Str8F(arena, "%.*s/%.*s.scm", Str8Expand(home), Str8Expand(name));
     void *lib = dlopen(Str8CStr(arena, so), RTLD_NOW);
-    if (!lib) die("cannot load the grammar %.*s (%.*s)", so, Str8C(dlerror()));
+    if (!lib) {
+        /* not installed is not an error: exit 3 tells lopan to show these
+         * files as text and not to ask again */
+        if (getenv("LOPAN_DEBUG")) fprintf(stderr, "lopan-ts: no grammar %.*s (%s)\n", Str8Expand(so), dlerror());
+        exit(3);
+    }
     char *sym = Str8CStr(arena, Str8F(arena, "tree_sitter_%.*s", Str8Expand(name)));
     const TSLanguage *(*fn)(void) = (const TSLanguage *(*)(void))dlsym(lib, sym);
     if (!fn) die("%.*s has no %.*s", so, Str8C(sym));

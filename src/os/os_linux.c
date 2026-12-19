@@ -359,7 +359,7 @@ u32 OS_CpuCount(void) {
     return n < 1 ? 1 : (u32)n;
 }
 
-u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas) {
+u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char **v = PushArray(scratch.arena, char*, argc + 1);
     for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
@@ -423,10 +423,12 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
     for (u32 i = 0; i < n; i++) {
         if (wfd[i] >= 0) close(wfd[i]);
         outputs[i] = Str8(arenas[i]->base, got[i]);
+        codes[i] = 127;
         if (pids[i] <= 0) continue;
         int st = 0;
         while (waitpid(pids[i], &st, 0) < 0 && errno == EINTR) {}
-        if (WIFEXITED(st) && WEXITSTATUS(st) == 0) ok++;
+        codes[i] = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
+        if (codes[i] == 0) ok++;
     }
     ScratchRelease(scratch);
     return ok;

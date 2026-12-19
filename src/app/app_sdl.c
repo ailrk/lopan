@@ -184,8 +184,7 @@ internal void open_project(App *a, String8 dir) {
         View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
         return;
     }
-    a->proj = Proj_Open(real, a->grain);
-    Proj_SetQuiet(a->proj, b_true);
+    a->proj = Proj_Open(real, a->grain, b_true);
     Proj_KeepRunning(a->proj);
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;
@@ -195,8 +194,18 @@ internal void open_project(App *a, String8 dir) {
         SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
         ScratchRelease(scratch);
     }
+    View_SetGrain(a->view, a->grain);
     if (!Proj_FrontendCount(a->proj))
         View_Toast(a->view, Str8Lit("no language frontends found: files are shown without their insides"), app_now(a));
+    else {
+        /* languages the project has and this installation cannot read: said once, on the map */
+        String8 missing = Proj_Missing(a->proj, a->arena);
+        if (missing.size) {
+            char msg[240];
+            int n = snprintf(msg, sizeof(msg), "no grammar installed for: %.*s  (shown as text)", (int)Min(missing.size, 160), (char*)missing.str);
+            View_Toast(a->view, Str8(msg, n), app_now(a));
+        }
+    }
     a->next_refresh = OS_NowMs() + REFRESH_MS;
 }
 
@@ -350,16 +359,15 @@ internal void run_commands(App *a) {
         case VCmd_Undo: do_undo(a, b_false); break;
         case VCmd_Redo: do_undo(a, b_true); break;
         case VCmd_Grain: {
-            /* the same project, cut one step finer (and round again) */
-            String8 next = !a->grain.size || Str8Match(a->grain, Str8Lit("def")) ? Str8Lit("block")
-                         : Str8Match(a->grain, Str8Lit("block")) ? Str8Lit("line") : Str8Lit("def");
+            /* the same project, cut at another grain */
+            String8 next = Str8Copy(a->arena, c.text);
             String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
             open_project(a, root);
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
-            int n = snprintf(msg, sizeof(msg), "grain: %.*s  \xc2\xb7  g for the next", Str8Expand(next));
+            int n = snprintf(msg, sizeof(msg), "cut at: %.*s", Str8Expand(next));
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Group: {

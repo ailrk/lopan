@@ -42,7 +42,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -138,6 +138,8 @@ struct View {
 
     u8       toast[256]; u32 toast_len; f64 toast_t0;
     b32      help;
+    b32      grain_menu;        /* the picker g opens */
+    u32      grain;             /* 0 definitions, 1 blocks, 2 lines */
     ViewCmd  cmds[8]; u32 cmd_count;
     u8       cmd_buf[8][1024 + 16384];
 };
@@ -514,6 +516,10 @@ View *View_Make(void) {
 }
 
 void View_SetScale(View *v, f32 ui) { v->ui = ui > 0.25f ? ui : 1; }
+void View_SetGrain(View *v, String8 grain) {
+    v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
+}
+
 void View_SetDark(View *v, b32 dark) { v->dark = dark; v->pal = palette(dark); }
 Color View_Background(View *v) { return v->pal.bg; }
 Index *View_Index(View *v) { return v->ix; }
@@ -1502,7 +1508,7 @@ internal char const *help_lines[] = {
     "Shift+click", "pick several: they move and are removed together",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
-    "g", "finer: definitions, then blocks inside them, then single lines",
+    "g", "how fine to cut: definitions, blocks inside them, or single lines",
     "G", "group: give big directories and long files parts (again: take them away)",
     "l", "label files and directories (the labeller: see docs/labels.md)",
     "x", "export the map as a page",
@@ -1524,6 +1530,38 @@ internal void draw_help(View *v) {
         f32 ry = y + U(v, 14) + i * rh;
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(help_lines[i*2]), v->pal.ink, 0);
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(help_lines[i*2+1]), v->pal.dim, 0);
+    }
+}
+
+internal char const *grain_names[] = { "def", "block", "line" };
+
+internal void pick_grain(View *v, u32 which) {
+    v->grain_menu = b_false;
+    if (which > 2 || which == v->grain) return;
+    command(v, VCmd_Grain, Str8(0, 0), 0, Str8C(grain_names[which]));
+}
+
+/* how fine the map is cut: chosen directly, since the finest is slow to make */
+internal void draw_grain_menu(View *v) {
+    Gfx *g = v->g;
+    char const *rows[] = {
+        "d", "definitions", "functions, types: the usual map",
+        "b", "blocks", "and the blocks inside them: an if, a loop, a where",
+        "l", "lines", "down to single statements (slow on a big project)",
+    };
+    f32 rh = U(v, 30), w = U(v, 520), h = 3 * rh + U(v, 52);
+    f32 x = (v->W - w) / 2, y = U(v, 70);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), Str8Lit("How fine to cut the map"), v->pal.dim, 0);
+    for (u32 i = 0; i < 3; i++) {
+        f32 ry = y + U(v, 38) + i * rh;
+        b32 current = i == v->grain;
+        if (current || mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        if (current) g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8C(rows[i*3]), v->pal.ink, 0);
+        f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, Str8C(rows[i*3+1]), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 58) + nw, ry + rh * 0.66f, Str8C(rows[i*3+2]), v->pal.dim, 0);
+        hot_add(v, x, ry, w, rh, Hot_Grain, i);
     }
 }
 
@@ -1604,6 +1642,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_info(v);
     draw_search(v);
     draw_footer(v);
+    if (v->grain_menu) draw_grain_menu(v);
     if (v->help) draw_help(v);
 }
 
@@ -1894,6 +1933,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
             v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
             break;
+        case Hot_Grain:  pick_grain(v, h->arg); break;
         case Hot_Hit:    go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
@@ -1901,6 +1941,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         }
         return;
     }
+    if (v->grain_menu) { v->grain_menu = b_false; return; }
     if (v->searching) v->searching = b_false;
     v->down = b_true; v->dragged = b_false; v->mini_drag = b_false;
     v->down_x = x; v->down_y = y; v->down_mods = mods;
@@ -1991,6 +2032,11 @@ internal void start_rename(View *v) {
 
 void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix) return;
+    if (v->grain_menu) {
+        if (key == VKey_Escape) v->grain_menu = b_false;
+        else if (key == VKey_Up || key == VKey_Down) v->grain = v->grain;      /* the letters choose */
+        return;
+    }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
     if (v->searching) {
         switch (key) {
@@ -2061,6 +2107,11 @@ void View_Text(View *v, String8 s) {
     }
     if (s.size != 1) return;
     if (v->help) { v->help = b_false; return; }
+    if (v->grain_menu) {
+        u8 c = s.str[0];
+        pick_grain(v, c == 'd' || c == '1' ? 0 : c == 'b' || c == '2' ? 1 : c == 'l' || c == '3' ? 2 : 3);
+        return;
+    }
     switch (s.str[0]) {
     case '/': v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
     case 'm': v->edit_mode = !v->edit_mode; break;
@@ -2070,7 +2121,7 @@ void View_Text(View *v, String8 s) {
         v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0;
         break;
     case 'u': command(v, VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'g': command(v, VCmd_Grain, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'g': v->grain_menu = b_true; break;
     case 'G': command(v, VCmd_Group, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'l': command(v, VCmd_Label, Str8(0, 0), 0, Str8(0, 0)); break;
     case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;

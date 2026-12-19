@@ -10,8 +10,9 @@
 (call target: (identifier) @_d (#any-of? @_d "def" "defp" "defmacro" "defmacrop" "defguard")
   (arguments (binary_operator left: (call target: (identifier) @name)))) @def.fn
 
-; Mod.fun(): the function, by its name (modules are not files here)
-(call target: (dot right: (identifier) @ref.call))
+; a function is a member of its module: Mod.fun() finds it from anywhere
+(call target: (identifier) @_d (#any-of? @_d "def" "defp" "defmacro" "defmacrop" "defguard" "defdelegate")) @member
+(call target: (dot right: (identifier) @ref.call.member))
 (call target: (identifier) @ref.call)
 (alias) @ref.use
 

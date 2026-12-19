@@ -66,7 +66,7 @@ typedef struct {
 
 typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
 enum { Reach_Imports, Reach_Directory, Reach_Project };
-typedef struct { String8 *argv; u32 argc; String8 line; b32 serves; OS_Proc proc; } FrontCmd;
+typedef struct { String8 *argv; u32 argc; String8 line; b32 serves, missing, warned; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
 typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
 
@@ -666,6 +666,7 @@ internal u32 run_frontends(Project *p) {
             mine[n++] = i;
         }
         FrontCmd *fc = &p->cmds[c];
+        if (fc->missing) n = 0;
         if (n && n <= 8 && fc->serves && p->keep_running) {
             /* a few files, and a frontend that stays: no start-up to pay */
             if (!fc->proc.pid) {
@@ -706,9 +707,17 @@ internal u32 run_frontends(Project *p) {
                 load[least] += p->files[mine[k]].size + 2000;
             }
             for (u32 r = 0; r < runs; r++) inputs[r] = OutString(&lists[r]);
-            u32 ok = OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas);
-            if (ok != runs && !p->quiet)
-                OS_EPrintF("warning: frontend `%.*s` failed\n", Str8Expand(p->cmds[c].line));
+            i32 codes[32];
+            u32 ok = OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas, codes);
+            /* exit 3 or not found: this frontend is not installed. Its files
+             * are text, and it is not asked again. Anything else is said once. */
+            for (u32 r = 0; r < runs && ok != runs; r++) {
+                if (codes[r] == 3 || codes[r] == 127) fc->missing = b_true;
+                else if (codes[r] != 0 && !fc->warned && !p->quiet) {
+                    fc->warned = b_true;
+                    OS_EPrintF("warning: frontend `%.*s` failed (exit %d); its files are shown as text\n", Str8Expand(fc->line), codes[r]);
+                }
+            }
             for (u32 r = 0; r < runs; r++) {
                 parse_answer(p, outputs[r], p->cmds[c].line, b_false);
                 ArenaRelease(arenas[r]);
@@ -858,7 +867,7 @@ internal void uncommitted(Project *p) {
 
 /* ---- open, refresh ---- */
 
-Project *Proj_Open(String8 root, String8 grain) {
+Project *Proj_Open(String8 root, String8 grain, b32 quiet) {
     Arena *arena = ArenaAlloc(GB(64));
     Project *p = PushStruct(arena, Project);
     p->arena = arena;
@@ -868,6 +877,7 @@ Project *Proj_Open(String8 root, String8 grain) {
     p->root  = real;
     p->name  = base_of(real);
     p->grain = Str8Copy(arena, grain);
+    p->quiet = quiet;
     p->home  = Lopan_Home(arena);
     load_frontends(p);
     Proj_Refresh(p);
@@ -877,6 +887,23 @@ Project *Proj_Open(String8 root, String8 grain) {
 
 void Proj_SetQuiet(Project *p, b32 quiet) { p->quiet = quiet; }
 
+/* the languages this project has files in but no frontend installed for,
+ * as "go, rust"; empty when there are none */
+String8 Proj_Missing(Project *p, Arena *arena) {
+    Out o = { arena };
+    u8 *start = arena->base + arena->pos;
+    u32 count = 0;
+    for (u32 c = 0; c < p->cmd_count; c++) {
+        FrontCmd *fc = &p->cmds[c];
+        if (!fc->missing) continue;
+        usize k = fc->line.size;
+        while (k > 0 && fc->line.str[k-1] != ' ' && fc->line.str[k-1] != '\t') k--;
+        if (count++) OutStr(&o, Str8Lit(", "));
+        OutStr(&o, Str8Skip(fc->line, k));
+    }
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
 /* for a program that stays open: frontends that can are kept running, so a
  * changed file costs its parse and not the frontend's start-up */
 void Proj_KeepRunning(Project *p) {
@@ -884,7 +911,7 @@ void Proj_KeepRunning(Project *p) {
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
         FrontCmd *fc = &p->cmds[c];
-        if (!fc->serves || fc->proc.pid) continue;
+        if (!fc->serves || fc->proc.pid || fc->missing) continue;
         b32 used = b_false;
         for (u32 i = 0; i < p->file_count && !used; i++) used = p->files[i].front == c;
         if (!used) continue;
@@ -1322,22 +1349,34 @@ void Proj_Index(Project *p, Index *ix) {
                     }
                     reach_done = b_true;
                 }
-                u32 hits = 0, near_hits = 0, any = NONE, near = NONE;
+                /* Of several, the nearest: the one sharing the deepest
+                 * directory with this file (its own project, in a folder
+                 * of many; its own package, in a project). Two as near as
+                 * each other and the mention is dropped. */
+                u32 best = NONE, best_depth = 0, ties = 0;
                 String8 dir = Str8PathDir(f->path);
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
+                    String8 qdir = Str8PathDir(p->files[names[q].file].path);
                     if (f->reach != Reach_Project && reached[names[q].file] != i + 1
-                        && !(f->reach == Reach_Directory && Str8Match(Str8PathDir(p->files[names[q].file].path), dir))) continue;
-                    /* x.name: only a member of something can be meant */
+                        && !(f->reach == Reach_Directory && Str8Match(qdir, dir))) continue;
                     /* from another file only what is at the top of its file can be
                      * meant, or a member when the name is written after a dot */
                     if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
-                    if (!hits || names[q].file != names[any].file || names[q].node != names[any].node) hits++;
-                    any = q;
-                    if (Str8Match(Str8PathDir(p->files[names[q].file].path), dir)) { near_hits++; near = q; }
+                    /* how many directories down the two paths run together (+1, so 0 is "none yet") */
+                    u32 depth = 1;
+                    usize at_k = 0;
+                    while (at_k < dir.size && at_k < qdir.size && dir.str[at_k] == qdir.str[at_k]) {
+                        if (dir.str[at_k] == '/') depth++;
+                        at_k++;
+                    }
+                    if (at_k == dir.size && at_k == qdir.size) depth += dir.size ? 2 : 1;                  /* the same directory */
+                    else if ((at_k == dir.size && qdir.str[at_k] == '/') || (at_k == qdir.size && dir.str[at_k] == '/')) depth++;  /* one inside the other */
+                    if (best != NONE && names[q].file == names[best].file && names[q].node == names[best].node) continue;
+                    if (depth > best_depth) { best = q; best_depth = depth; ties = 0; }
+                    else if (depth == best_depth) ties++;
                 }
-                if (hits == 1)           { dst_file = names[any].file;  dst_node = names[any].node; }
-                else if (near_hits == 1) { dst_file = names[near].file; dst_node = names[near].node; }
+                if (best != NONE && !ties) { dst_file = names[best].file; dst_node = names[best].node; }
             }
             if (dst_file == NONE) continue;
             String8 src = r->node == NONE ? f->path : f->nodes[r->node].id;
@@ -1436,6 +1475,6 @@ void Proj_SaveGroups(Project *p, String8 groups) {
 }
 
 void Scan_Run(Index *ix, String8 root, String8 grain) {
-    Project *p = Proj_Open(root, grain);
+    Project *p = Proj_Open(root, grain, b_false);
     Proj_Index(p, ix);
 }

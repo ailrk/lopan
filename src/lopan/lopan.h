@@ -139,7 +139,8 @@ typedef struct Project Project;
 String8  Lopan_Home(Arena *arena);
 
 /* grain: how fine the plugins cut ("" or "def", "block", "line") */
-Project *Proj_Open(String8 root, String8 grain);
+/* quiet: say nothing on stderr (a window says it its own way) */
+Project *Proj_Open(String8 root, String8 grain, b32 quiet);
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32      Proj_Refresh(Project *p);
@@ -162,6 +163,7 @@ enum { Paint_Comment = 1, Paint_String, Paint_Number, Paint_Keyword, Paint_Type 
 typedef struct { u32 line; u16 col, len; u8 cls; } Paint;
 Paint   *Proj_Paint(Project *p, String8 path, u32 *count);
 void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
+String8  Proj_Missing(Project *p, Arena *arena);    /* languages with files here and no frontend installed: "go, rust" */
 void     Proj_KeepRunning(Project *p);           /* keep frontends that can stay, for quick updates */
 u64      Proj_LastMs(Project *p);                /* what the last refresh cost */
 u32      Proj_LastParsed(Project *p);            /* and how many files went to a plugin */

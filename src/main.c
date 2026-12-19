@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
         if (!dir.size) OS_Die(Str8Lit("export: which directory?"));
-        Project *p = Proj_Open(dir, grain);
+        Project *p = Proj_Open(dir, grain, b_false);
         Proj_Index(p, ix);
         Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
         Lay_Run(ix, 0);
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
         /* lopan edit DIR VERB FIELD...   one operation, its fields as arguments
          * lopan edit DIR -               operations on stdin, one per line */
         if (argc < 4) OS_Die(Str8Lit("edit: lopan edit DIR move|remove|rename|write|insert|new FIELD...   (or `-` for operations on stdin)"));
-        Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0));
+        Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0), b_false);
         Out ops = OutMake(), undo = OutMake(), msg = OutMake(), all_undo = OutMake();
         if (Str8Match(Str8C(argv[3]), Str8Lit("-"))) {
             OutStr(&ops, OS_ReadAll(ArenaAlloc(GB(4)), OS_STDIN));
@@ -186,7 +186,7 @@ int main(int argc, char **argv) {
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
         if (!dir.size) OS_Die(Str8Lit("group: which directory?"));
-        Project *p = Proj_Open(dir, grain);
+        Project *p = Proj_Open(dir, grain, b_false);
         if (clear) { Proj_SaveGroups(p, Str8(0, 0)); OS_EPrintF("groups cleared\n"); return 0; }
         Proj_Index(p, ix);
         OutStr(&out, Str8Lit("lopan\t1\n"));
@@ -209,7 +209,7 @@ int main(int argc, char **argv) {
         }
         if (!dir.size) OS_Die(Str8Lit("label: which directory?"));
         if (!with.size) with = Str8Lit("head");
-        Project *p = Proj_Open(dir, grain);
+        Project *p = Proj_Open(dir, grain, b_false);
         Proj_Index(p, ix);
         Proj_LoadSaved(p, ix);
         u32 added = Label_Run(ix, with, Proj_Root(p), b_false);

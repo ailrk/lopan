@@ -36,7 +36,7 @@ typedef enum {
     VCmd_Undo,
     VCmd_Redo,
     VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them */
-    VCmd_Grain,         /* cut the map finer or coarser: the next of def, block, line */
+    VCmd_Grain,         /* cut the map at the grain in `text`: def, block or line */
     VCmd_Label,         /* run the labeller */
     VCmd_Group,         /* find parts in big directories and long files; or, if there are groups, drop them */
 } ViewCmdKind;
@@ -54,6 +54,7 @@ void    View_Relaid(View *v, f64 now);
 b32     View_Select(View *v, String8 id);
 void    View_SetScale(View *v, f32 ui);         /* size of interface text; 1 = 96 dpi */
 void    View_SetDark(View *v, b32 dark);
+void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);
 b32     View_Animating(View *v);                /* draw again soon */
