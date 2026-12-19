@@ -27,7 +27,7 @@
 #define PROJ_MAX_COMMIT_FILES 40    /* a commit touching more says little about any pair */
 #define NONE 0xffffffffu
 
-typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq; } FDef;
+typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq, member; } FDef;
 typedef struct { u32 line; String8 name; } FAlias;
 typedef struct { u32 line; String8 target; } FImp;
 
@@ -35,10 +35,10 @@ typedef struct {
     String8 id, kind, name, hash;
     u32     line0, line1, cols;
     u32     parent;             /* in the file's nodes; NONE = the file */
-    b32     anon, private, seq, gap;
+    b32     anon, private, seq, gap, member;
 } PNode;
 
-typedef struct { String8 name; u32 node; b32 private; } PName;
+typedef struct { String8 name; u32 node; b32 private, member; } PName;
 typedef struct { String8 type, name; u32 line, col, node; b32 member; } PRef;
 typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
 
@@ -400,7 +400,7 @@ internal void assemble(Project *p, PFile *f) {
         if (merge != NONE) {
             if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = merge; }
             if (!d.anon && d.name.size && !Str8Match(d.name, nodes[merge].name)) {
-                names[name_n].name = d.name; names[name_n].node = merge; names[name_n++].private = d.private;
+                names[name_n].name = d.name; names[name_n].node = merge; names[name_n].member = d.member; names[name_n++].private = d.private;
             }
             continue;
         }
@@ -415,8 +415,8 @@ internal void assemble(Project *p, PFile *f) {
         if (depth == ArrayCount(stack) || nn == cap) continue;
         PNode *n = &nodes[nn];
         n->kind = d.kind; n->name = d.name; n->line0 = d.line0; n->line1 = d.line1;
-        n->parent = up; n->anon = d.anon; n->private = d.private; n->seq = d.seq;
-        if (!d.anon && d.name.size) { names[name_n].name = d.name; names[name_n].node = nn; names[name_n++].private = d.private; }
+        n->parent = up; n->anon = d.anon; n->private = d.private; n->seq = d.seq; n->member = d.member;
+        if (!d.anon && d.name.size) { names[name_n].name = d.name; names[name_n].node = nn; names[name_n].member = d.member; names[name_n++].private = d.private; }
         if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = nn; }
         last_child[up == NONE ? 0 : up + 1] = nn;
         stack[depth++] = nn;
@@ -434,7 +434,7 @@ internal void assemble(Project *p, PFile *f) {
         FAlias *a = &f->aliases[i];
         u32 at = a->line >= 1 && a->line <= f->lines ? owner[a->line] : NONE;
         if (at == NONE || Str8Match(nodes[at].name, a->name)) continue;
-        names[name_n].name = a->name; names[name_n].node = at; names[name_n++].private = nodes[at].private;
+        names[name_n].name = a->name; names[name_n].node = at; names[name_n].member = nodes[at].member; names[name_n++].private = nodes[at].private;
     }
 
     /* ids: the file's path, #, then the names down to the node. A second
@@ -573,6 +573,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
                 if (flags.str[k] == 'a') d->anon = b_true;
                 if (flags.str[k] == 'p') d->private = b_true;
                 if (flags.str[k] == 's') d->seq = b_true;
+                if (flags.str[k] == 'm') d->member = b_true;
             }
             if (!d->name.size) d->anon = b_true;
             if (nf >= 8) { d->name_line = (u32)Str8ToU64(fld[6], 10); d->name_col = (u32)Str8ToU64(fld[7], 10); }
@@ -983,7 +984,7 @@ internal String8 dir_hash(Index *ix, u32 at) {
     return n->hash;
 }
 
-typedef struct { String8 name; u32 file, node; b32 private; } GName;
+typedef struct { String8 name; u32 file, node; b32 private, member; } GName;
 typedef struct { String8 key; u32 file; } GPath;
 
 internal int cmp_gname(void const *a, void const *b) {
@@ -1100,7 +1101,7 @@ void Proj_Index(Project *p, Index *ix) {
         PFile *f = &p->files[i];
         for (u32 k = 0; k < f->name_count; k++) {
             names[nn].name = f->names[k].name; names[nn].file = i;
-            names[nn].node = f->names[k].node; names[nn++].private = f->names[k].private;
+            names[nn].node = f->names[k].node; names[nn].member = f->names[k].member; names[nn++].private = f->names[k].private;
         }
         by_base[i].key = no_ext(base_of(f->path));
         by_base[i].file = i;
@@ -1159,15 +1160,15 @@ void Proj_Index(Project *p, Index *ix) {
                     u32 found = NONE;
                     for (;;) {
                         for (u32 q = a; q < b && found == NONE; q++) {
-                            /* x.name is a member of something: not a definition at the top of the file */
-                            if (r->member && f->nodes[names[q].node].parent == NONE) continue;
+                            /* x.name is a member of something: only what the frontend says is one */
+                            if (r->member && !names[q].member) continue;
                             if (f->nodes[names[q].node].parent == scope) found = names[q].node;
                         }
                         if (found != NONE || scope == NONE) break;
                         scope = f->nodes[scope].parent;
                     }
                     for (u32 q = a; q < b && found == NONE; q++)
-                        if (!r->member || f->nodes[names[q].node].parent != NONE) found = names[q].node;
+                        if (!r->member || names[q].member) found = names[q].node;
                     if (found != NONE) {
                         /* a mention of the definition it is in says nothing */
                         b32 self = b_false;
@@ -1182,7 +1183,7 @@ void Proj_Index(Project *p, Index *ix) {
                 u32 hits = 0;
                 for (u32 q = first; q < end; q++) {
                     if (!SAME_SPACE(q)) continue;
-                    if (r->member && p->files[names[q].file].nodes[names[q].node].parent == NONE) continue;
+                    if (r->member && !names[q].member) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
                     if (!in) continue;
@@ -1198,7 +1199,7 @@ void Proj_Index(Project *p, Index *ix) {
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
                     /* x.name: only a member of something can be meant */
-                    if (r->member && p->files[names[q].file].nodes[names[q].node].parent == NONE) continue;
+                    if (r->member && !names[q].member) continue;
                     if (!hits || names[q].file != names[any].file || names[q].node != names[any].node) hits++;
                     any = q;
                     if (Str8Match(Str8PathDir(p->files[names[q].file].path), dir)) { near_hits++; near = q; }

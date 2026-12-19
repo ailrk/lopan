@@ -61,14 +61,14 @@ the name starts.
   of letters: `a` the name is only a title and cannot be mentioned from
   elsewhere (an instance, a test case); `p` private to its file; `s` it is
   one step of its parent, which is then drawn top to bottom in source
-  order.
+  order; `m` it is a member of something (a method).
 - **`a`** lets a mention of an enumerator, a constructor or a field lead to
   the definition that contains it.
 - **`r`** `type` is free; the built-in frontends say `call` and `use`.
   Report mentions generously: the core drops the ones that match nothing.
   A last field `m` says the name is written after a dot (`x.name`): such
-  a mention is matched only to a definition inside another one (a method),
-  never to a top-level function that happens to share the name.
+  a mention is matched only to a definition flagged `m`, never to a
+  plain function that happens to share the name.
 - **`i`** `target` is a path-like string: `./lib/util`, `base/arena.h`,
   `Data/Map` (for the module `Data.Map`).
 
@@ -132,6 +132,7 @@ a language is two files in the language directory.
 | `@name` | in the same pattern: its name |
 | `@label` | in the same pattern: a title to show; several are joined by spaces. The definition gets the `a` flag |
 | `@private` | the definition at exactly this node is private to its file |
+| `@member` | the definition at exactly this node is a member of something (a method): what `x.name` can mean |
 | `@skip` | the definition at exactly this node is not one (a forward declaration) |
 | `@alias` | another name for the definition around this node |
 | `@ref.TYPE` | a mention; the node's text is the name |

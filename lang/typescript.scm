@@ -25,6 +25,9 @@
 ; ---- mentions ----
 
 (call_expression function: (identifier) @ref.call)
+(method_definition) @member
+(abstract_method_signature) @member
+
 ; x.name(): a member, so only a method can be meant; unless x stands for
 ; another file (import * as x, const x = require(...)), when name is that
 ; file's

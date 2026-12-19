@@ -33,6 +33,7 @@ typedef enum {
     Cap_Name,       /* @name        its name, resolvable from elsewhere */
     Cap_Label,      /* @label       its name on the map only (an instance, a test) */
     Cap_Private,    /* @private     the definition at this node is not visible outside its file */
+    Cap_Member,     /* @member      the definition at this node is a member of something (a method) */
     Cap_Skip,       /* @skip        the definition at this node is not one after all */
     Cap_Alias,      /* @alias       another name for the definition around it */
     Cap_Ref,        /* @ref.TYPE    a mention of a name */
@@ -51,7 +52,7 @@ typedef struct {
     TSNode  node;
     u32     byte0, byte1, line0, line1, pattern, name_byte, name_line, name_col;
     String8 kind, name;
-    b32     anon, private, skip, seq;
+    b32     anon, private, skip, seq, member;
 } Def;
 
 typedef struct { u32 byte, line, col, pattern; String8 type, name, object; b32 member; } Ref;
@@ -191,6 +192,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("name")))     c->kind = Cap_Name;
         else if (Str8Match(head, Str8Lit("label")))    c->kind = Cap_Label;
         else if (Str8Match(head, Str8Lit("private")))  c->kind = Cap_Private;
+        else if (Str8Match(head, Str8Lit("member")))   c->kind = Cap_Member;
         else if (Str8Match(head, Str8Lit("skip")))     c->kind = Cap_Skip;
         else if (Str8Match(head, Str8Lit("alias")))    c->kind = Cap_Alias;
         else if (Str8Match(head, Str8Lit("ref")))      c->kind = Cap_Ref;
@@ -373,7 +375,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     TSNode root = ts_tree_root_node(tree);
 
     Defs defs = {0}; Refs refs = {0}; Locals locals = {0}, namespaces = {0}; Ranges scopes = {0};
-    Ranges privates = {0}, skips = {0};
+    Ranges privates = {0}, skips = {0}, members = {0};
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
     VEC(Alias) aliases = {0};
@@ -406,6 +408,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             case Cap_Label: label = label.size ? Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n)) : node_text(text, n); break;
             case Cap_Private: { Range *r = vec_push(arena, &privates, Range); r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Skip:    { Range *r = vec_push(arena, &skips, Range);    r->byte0 = b0; r->byte1 = b1; } break;
+            case Cap_Member:  { Range *r = vec_push(arena, &members, Range);  r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Scope:   { Range *r = vec_push(arena, &scopes, Range);   r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Alias: {
                 Alias *a = vec_push(arena, &aliases, Alias);
@@ -497,6 +500,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         if (d->skip) continue;
         for (u32 k = 0; k < privates.count; k++)
             if (privates.v[k].byte0 == d->byte0 && privates.v[k].byte1 == d->byte1) d->private = b_true;
+        for (u32 k = 0; k < members.count; k++)
+            if (members.v[k].byte0 == d->byte0 && members.v[k].byte1 == d->byte1) d->member = b_true;
         defs.v[kept++] = *d;
     }
     defs.count = kept;
@@ -568,7 +573,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         printf("d\t"); put_field(d->kind);
         printf("\t%u\t%u\t", d->line0, d->line1);
         put_field(d->name);
-        printf("\t%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "");
+        printf("\t%s%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "", d->member ? "m" : "");
         if (d->name_line) printf("\t%u\t%u", d->name_line, d->name_col);
         printf("\n");
     }
