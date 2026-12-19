@@ -112,6 +112,25 @@ String8 OS_ReadAll(Arena *arena, i32 fd) {
     return Str8(base, got);
 }
 
+b32 OS_FileAppend(String8 path, String8 data) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 ok = b_false;
+    i32 fd = open(Str8CStr(scratch.arena, path), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        usize done = 0;
+        ok = b_true;
+        while (done < data.size) {
+            isize n = write(fd, data.str + done, data.size - done);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) { ok = b_false; break; }
+            done += (usize)n;
+        }
+        close(fd);
+    }
+    ScratchRelease(scratch);
+    return ok;
+}
+
 b32 OS_FileWrite(String8 path, String8 data) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char *tmp = Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s.tmp%d", Str8Expand(path), (int)getpid()));

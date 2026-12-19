@@ -184,7 +184,8 @@ internal void open_project(App *a, String8 dir) {
         View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
         return;
     }
-    a->proj = Proj_Open(real, a->grain, b_true);
+    /* a script leaves nothing behind in the user's own state */
+    a->proj = Proj_Open(real, a->grain, Proj_Quiet | (a->scripted ? 0 : Proj_Keep));
     Proj_KeepRunning(a->proj);
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;
@@ -594,6 +595,12 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("refresh"))) refresh(a);
         else if (Str8Match(word, Str8Lit("sh")))     { ArenaTemp t = ScratchGet(0, 0); if (system(Str8CStr(t.arena, rest)) != 0) fails++; ScratchRelease(t); }
         else if (Str8Match(word, Str8Lit("way")))    { u32 c = View_WayCount(a->view); for (u32 k = 0; k < c; k++) printf("%s%.*s", k ? " -> " : "", Str8Expand(View_WayAt(a->view, k))); printf("\n"); }
+        else if (Str8Match(word, Str8Lit("time")))   {
+            /* how long a frame takes here: the best of a few, to stderr */
+            u64 best = ~(u64)0;
+            for (u32 k = 0; k < 5; k++) { u64 t0 = OS_NowMs(); draw(a); u64 t = OS_NowMs() - t0; if (t < best) best = t; }
+            fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
+        }
         else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("shot")))   { if (!screenshot(a, rest)) { fprintf(stderr, "script: cannot write %.*s\n", Str8Expand(rest)); fails++; } }
         else { fprintf(stderr, "script: unknown command %.*s\n", Str8Expand(word)); fails++; }

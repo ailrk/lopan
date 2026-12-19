@@ -139,8 +139,14 @@ typedef struct Project Project;
 String8  Lopan_Home(Arena *arena);
 
 /* grain: how fine the plugins cut ("" or "def", "block", "line") */
-/* quiet: say nothing on stderr (a window says it its own way) */
-Project *Proj_Open(String8 root, String8 grain, b32 quiet);
+/* Proj_Quiet: say nothing on stderr (a window says it its own way) */
+/* Proj_Keep: what the frontends say is kept among the project's data and
+ * used again for files that have not changed, so opening a second time
+ * does not parse them. Without it that happens only for a project with a
+ * .lopan directory of its own (nothing is written outside the project
+ * for a program that only passes by). */
+enum { Proj_Quiet = 1, Proj_Keep = 2 };
+Project *Proj_Open(String8 root, String8 grain, u32 flags);
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32      Proj_Refresh(Project *p);

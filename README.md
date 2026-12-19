@@ -141,7 +141,11 @@ the window  /  a page
 
 The layout, the labels and the groups of a project are kept between runs: in
 `.lopan/` inside it if you make that directory (commit it, and everyone
-sees the same map), else under `~/.local/state/lopan/`.
+sees the same map), else under `~/.local/state/lopan/`. So is what the
+frontends said about each file (`parsed`, by the hash of the file's
+text): opening a project again parses only what changed since. That file
+is a cache, as big as the project's code several times over; delete it
+at will, and keep it out of git if you commit `.lopan/`.
 
 The stages can be run one at a time, and any of them replaced:
 

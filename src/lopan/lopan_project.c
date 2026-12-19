@@ -70,6 +70,8 @@ typedef struct { String8 *argv; u32 argc; String8 line; b32 serves, missing, war
 typedef struct { String8 a, b; u32 count; } CoPair;
 typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
 
+typedef struct Kept { String8 key, raw; b32 used; } Kept;
+
 struct Project {
     Arena   *arena;             /* everything that lives as long as the project */
     Arena   *file_arena;        /* the PFile array of the current listing */
@@ -85,6 +87,16 @@ struct Project {
     Arena   *hunk_arena;
     u64      git_stamp;         /* of .git/index, to notice a commit */
     b32      in_git, quiet, keep_running;
+    /* what the frontends said, kept between runs (the file `parsed` among
+     * the project's data): by the hash of a file's text and the frontend
+     * that read it. Loaded for the first refresh, then let go. */
+    Arena   *kept_arena;
+    struct Kept *kept;  u32 kept_count;
+    b32      keeps;
+    b32      kept_first;        /* the first refresh is still to come */
+    String8  kept_stamp;        /* the frontends as installed: another stamp, and nothing kept counts */
+    Out     *capture;           /* while an answer is read: what it says per file goes here too */
+    String8  capture_cmd;
     u64      last_ms;           /* what the last refresh cost */
     u32      last_parsed;
 };
@@ -581,9 +593,18 @@ internal u32 file_find(Project *p, String8 path) {
         }                                                               \
     } while (0)
 
+internal void capture_file(Project *p, PFile *f, u8 *from, u8 *to) {
+    if (!p->capture || !f || to <= from) return;
+    b32 open_end = to[-1] != '\n';
+    OutF(p->capture, "F\t%.*s\t%.*s\t%llu\n", Str8Expand(f->hash), Str8Expand(p->capture_cmd), (unsigned long long)((usize)(to - from) + (open_end ? 1 : 0)));
+    OutStr(p->capture, Str8(from, (usize)(to - from)));
+    if (open_end) OutStr(p->capture, Str8Lit("\n"));
+}
+
 internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
     Arena *arena = p->arena;
     PFile *f = 0;
+    u8 *seg = 0, *end = out.str + out.size;    /* where the lines of the file being read began */
     u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0, paint_cap = 0;
     b32 header = header_seen;
     while (out.size) {
@@ -607,6 +628,8 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             continue;
         }
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
+            capture_file(p, f, seg, fld[0].str);
+            seg = out.size ? out.str : end;
             u32 at = file_find(p, unescape(arena, fld[1]));
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
             def_cap = alias_cap = ref_cap = imp_cap = paint_cap = 0;
@@ -669,6 +692,108 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             im->alias = nf > 4 ? unescape(arena, fld[4]) : Str8(0, 0);
         }
     }
+    capture_file(p, f, seg, end);
+}
+
+/* ---- what the frontends said, kept between runs ---- */
+
+internal int cmp_kept(void const *a, void const *b) { return Str8Cmp(((Kept const*)a)->key, ((Kept const*)b)->key); }
+
+/* everything a frontend's answer depends on besides the file: the table,
+ * the grammars and queries, the plugins beside this program */
+internal String8 kept_stamp(Project *p, Arena *arena) {
+    Out o = OutMake();
+    OutStr(&o, p->grain);
+    String8 dirs[2] = { p->home, Str8PathDir(OS_ExePath(arena)) };
+    for (u32 d = 0; d < 2; d++) {
+        if (!dirs[d].size) continue;
+        OS_DirEntries es = OS_DirListKinds(arena, dirs[d]);
+        for (u32 i = 0; i < es.count; i++) {
+            OS_Stat st = OS_StatPath(Str8PathJoin(arena, dirs[d], es.names[i]));
+            if (st.kind != OS_Kind_File) continue;
+            OutF(&o, "\n%.*s %llu %llu", Str8Expand(es.names[i]), (unsigned long long)st.size, (unsigned long long)st.mtime);
+        }
+    }
+    String8 stamp = HashToHex(arena, HashBytes(OutString(&o)));
+    ArenaRelease(o.arena);
+    return stamp;
+}
+
+internal void kept_load(Project *p) {
+    p->kept_first = b_true;
+    p->kept_stamp = kept_stamp(p, p->arena);
+    String8 path = Proj_DataPath(p, p->arena, "parsed");
+    if (!path.size) return;
+    p->kept_arena = ArenaAlloc(GB(8));
+    String8 all = OS_FileRead(p->kept_arena, path);
+    String8 head = Str8Eat(&all, '\n');
+    String8 magic = Str8Eat(&head, '\t');
+    if (!Str8Match(magic, Str8Lit("lopan-parsed 1")) || !Str8Match(head, p->kept_stamp)) return;
+    u32 cap = 0;
+    while (all.size) {
+        String8 line = Str8Eat(&all, '\n');
+        String8 tag = Str8Eat(&line, '\t'), hash = Str8Eat(&line, '\t'), cmd = Str8Eat(&line, '\t');
+        usize n = (usize)Str8ToU64(line, 10);
+        if (!Str8Match(tag, Str8Lit("F")) || n > all.size) break;      /* cut short: what is whole is kept */
+        PUSH_GROW(p->kept_arena, p->kept, p->kept_count, cap, Kept);
+        Kept *k = &p->kept[p->kept_count++];
+        k->key = Str8(hash.str, (usize)(cmd.str + cmd.size - hash.str));     /* "hash<tab>cmd", as written */
+        k->raw = Str8Prefix(all, n);
+        k->used = b_false;
+        all = Str8Skip(all, n);
+    }
+    sort_(p->kept, p->kept_count, sizeof(Kept), cmp_kept);
+}
+
+internal Kept *kept_find(Project *p, String8 hash, String8 cmd) {
+    if (!p->kept_count) return 0;
+    u8 buf[160];
+    if (hash.size + cmd.size + 1 > sizeof(buf)) return 0;
+    MemCopy(buf, hash.str, hash.size); buf[hash.size] = '\t'; MemCopy(buf + hash.size + 1, cmd.str, cmd.size);
+    String8 key = Str8(buf, hash.size + 1 + cmd.size);
+    u32 lo = 0, hi = p->kept_count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        int c = Str8Cmp(p->kept[mid].key, key);
+        if (c == 0) return &p->kept[mid];
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    return 0;
+}
+
+/* After the first refresh: the file is written again with what was of use
+ * and what is new, so it does not keep every version a file ever had.
+ * After later ones: what is new is added at its end. */
+internal void kept_store(Project *p, Out *fresh) {
+    Arena *arena = ArenaAlloc(MB(1));
+    String8 path = Proj_DataPath(p, arena, "parsed");
+    if (path.size && p->kept_first) {
+        u32 unused = 0;
+        for (u32 i = 0; i < p->kept_count; i++) if (!p->kept[i].used) unused++;
+        b32 there = p->kept_count != 0;
+        if (!there || unused || OutString(fresh).size) {
+            Out o = OutMake();
+            OutF(&o, "lopan-parsed 1\t%.*s\n", Str8Expand(p->kept_stamp));
+            for (u32 i = 0; i < p->kept_count; i++) {
+                Kept *k = &p->kept[i];
+                if (!k->used) continue;
+                OutF(&o, "F\t%.*s\t%llu\n", Str8Expand(k->key), (unsigned long long)k->raw.size);
+                OutStr(&o, k->raw);
+            }
+            OutStr(&o, OutString(fresh));
+            OS_MakeDirs(Str8PathDir(path));
+            OS_FileWrite(path, OutString(&o));
+            ArenaRelease(o.arena);
+        }
+    } else if (path.size && OutString(fresh).size) {
+        OS_FileAppend(path, OutString(fresh));
+    }
+    if (p->kept_first) {
+        if (p->kept_arena) ArenaRelease(p->kept_arena);
+        p->kept_arena = 0; p->kept = 0; p->kept_count = 0;
+        p->kept_first = b_false;
+    }
+    ArenaRelease(arena);
 }
 
 internal PFile *g_sort_files;
@@ -681,6 +806,7 @@ internal int cmp_file_size(void const *a, void const *b) {
 
 internal u32 run_frontends(Project *p) {
     u32 parsed = 0;
+    Out fresh = OutMake();
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
         /* the files of this frontend, dealt out to as many runs as there
@@ -698,6 +824,26 @@ internal u32 run_frontends(Project *p) {
         }
         FrontCmd *fc = &p->cmds[c];
         if (fc->missing) n = 0;
+        String8 cmd_key = HashToHex(scratch, HashBytes(fc->line));
+        /* files read before, by this frontend as it is now: its answer was kept */
+        if (n && p->kept_count) {
+            Out again = OutMake();
+            OutStr(&again, Str8Lit("lopan-front 1\n"));
+            u32 left = 0;
+            for (u32 k = 0; k < n; k++) {
+                PFile *f = &p->files[mine[k]];
+                Kept *kept = Str8FindByte(f->path, '\t') == STR8_NOT_FOUND && Str8FindByte(f->path, '\\') == STR8_NOT_FOUND
+                           ? kept_find(p, f->hash, cmd_key) : 0;
+                if (!kept) { mine[left++] = mine[k]; continue; }
+                kept->used = b_true;
+                OutStr(&again, Str8Lit("f\t")); OutStr(&again, f->path); OutStr(&again, Str8Lit("\n"));
+                OutStr(&again, kept->raw);
+            }
+            if (left < n) parse_answer(p, OutString(&again), fc->line, b_true);
+            ArenaRelease(again.arena);
+            n = left;
+        }
+        p->capture_cmd = cmd_key;
         if (n && n <= 8 && fc->serves && p->keep_running) {
             /* a few files, and a frontend that stays: no start-up to pay */
             if (!fc->proc.pid) {
@@ -711,7 +857,9 @@ internal u32 run_frontends(Project *p) {
             OutStr(&list, Str8Lit("\n"));
             String8 answer;
             if (OS_ProcAsk(&fc->proc, scratch, OutString(&list), Str8Lit("."), &answer)) {
+                p->capture = p->keeps ? &fresh : 0;
                 parse_answer(p, answer, fc->line, b_true);
+                p->capture = 0;
                 parsed += n;
                 n = 0;
             } else {
@@ -750,7 +898,9 @@ internal u32 run_frontends(Project *p) {
                 }
             }
             for (u32 r = 0; r < runs; r++) {
+                p->capture = p->keeps && codes[r] == 0 ? &fresh : 0;        /* an answer cut short is not kept */
                 parse_answer(p, outputs[r], p->cmds[c].line, b_false);
+                p->capture = 0;
                 ArenaRelease(arenas[r]);
                 ArenaRelease(lists[r].arena);
             }
@@ -766,6 +916,8 @@ internal u32 run_frontends(Project *p) {
         assemble(p, f);
         f->dirty = b_false;
     }
+    if (p->keeps) kept_store(p, &fresh);
+    ArenaRelease(fresh.arena);
     return parsed;
 }
 
@@ -908,7 +1060,7 @@ internal void uncommitted(Project *p) {
 
 /* ---- open, refresh ---- */
 
-Project *Proj_Open(String8 root, String8 grain, b32 quiet) {
+Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     Arena *arena = ArenaAlloc(GB(64));
     Project *p = PushStruct(arena, Project);
     p->arena = arena;
@@ -918,9 +1070,11 @@ Project *Proj_Open(String8 root, String8 grain, b32 quiet) {
     p->root  = real;
     p->name  = base_of(real);
     p->grain = Str8Copy(arena, grain);
-    p->quiet = quiet;
+    p->quiet = (flags & Proj_Quiet) != 0;
     p->home  = Lopan_Home(arena);
     load_frontends(p);
+    p->keeps = (flags & Proj_Keep) || OS_StatPath(Str8PathJoin(arena, real, Str8Lit(".lopan"))).kind == OS_Kind_Dir;
+    if (p->keeps) kept_load(p);
     Proj_Refresh(p);
     if (p->in_git) cochange(p);
     return p;
@@ -995,6 +1149,8 @@ b32 Proj_Refresh(Project *p) {
             p->in_git = b_true;
             while (listed.size) {
                 String8 path = Str8Eat(&listed, 0);
+                /* lopan's own notes on the project are not the project */
+                if (Str8HasPrefix(path, Str8Lit(".lopan/"))) continue;
                 if (path.size) list_push(list_arena, &all, Str8Copy(list_arena, path));
             }
         }
@@ -1568,6 +1724,6 @@ void Proj_SaveGroups(Project *p, String8 groups) {
 }
 
 void Scan_Run(Index *ix, String8 root, String8 grain) {
-    Project *p = Proj_Open(root, grain, b_false);
+    Project *p = Proj_Open(root, grain, 0);
     Proj_Index(p, ix);
 }

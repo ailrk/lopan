@@ -404,6 +404,28 @@ LOPAN_HOME=$bare "$lopan" scan "$ml" > "$t/bare.idx" 2> "$t/bare.err"
 check "a missing grammar is not an error" '[ ! -s "$t/bare.err" ]'
 check "a missing grammar: the file is there, as text" 'has "$t/bare.idx" "^n\tpy/a.py\tpy\tfile\t" && ! has "$t/bare.idx" "^n\tpy/a.py#"'
 
+# what the frontends said is kept (here: the project has a .lopan of its own) and used again
+kp=$t/kept
+mkdir -p "$kp/.lopan" "$kp/src"
+printf 'int helper(int v) { return v + 1; }\n' > "$kp/src/helper.c"
+printf 'int helper(int v);\nint run(void) { return helper(1); }\n' > "$kp/src/main.c"
+"$lopan" scan "$kp" > "$t/kept1.idx"
+check "kept: the answers are written beside the project" 'grep -q "^lopan-parsed 1" "$kp/.lopan/parsed" && [ "$(grep -c "^F" "$kp/.lopan/parsed")" = 2 ]'
+"$lopan" scan "$kp" > "$t/kept2.idx"
+check "kept: a second scan gives the same index" 'cmp -s "$t/kept1.idx" "$t/kept2.idx"'
+# proof that it is read: a name changed in what was kept (same length) shows on the map
+sed -i 's/\thelper\t/\thexper\t/' "$kp/.lopan/parsed"
+"$lopan" scan "$kp" > "$t/kept3.idx"
+check "kept: unchanged files are not parsed again" 'has "$t/kept3.idx" "^n\tsrc/helper.c#hexper\t"'
+printf 'int helper(int v) { return v + 2; }\n' > "$kp/src/helper.c"
+"$lopan" scan "$kp" > "$t/kept4.idx"
+check "kept: a changed file is" 'has "$t/kept4.idx" "^n\tsrc/helper.c#helper\t" && has "$t/kept4.idx" "^e\tcall\tsrc/main.c#run\tsrc/helper.c#helper\t"'
+check "kept: and the old answer is dropped" '[ "$(grep -c "^F" "$kp/.lopan/parsed")" = 2 ] && ! grep -q "hexper" "$kp/.lopan/parsed"'
+check "kept: the notes are not part of the project" '! grep -q "\.lopan" "$t/kept4.idx"'
+"$lopan" scan --grain block "$kp" > /dev/null
+"$lopan" scan "$kp" > "$t/kept5.idx"
+check "kept: another grain does not spoil it" 'cmp -s "$t/kept4.idx" "$t/kept5.idx"'
+
 # a finer grain: the syntax inside a definition
 "$lopan" scan --grain block "$m" > "$t/mb.idx"
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'

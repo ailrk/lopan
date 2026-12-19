@@ -35,6 +35,7 @@ OS_Stat OS_StatPath(String8 path);                 /* does not follow symlinks *
 String8 OS_FileRead(Arena *arena, String8 path);   /* empty on error */
 String8 OS_ReadAll(Arena *arena, i32 fd);          /* until EOF (stdin, pipes) */
 b32     OS_FileWrite(String8 path, String8 data);  /* tmp + rename */
+b32     OS_FileAppend(String8 path, String8 data); /* at its end; made if missing */
 
 /* direct children names (not paths) with their kind, excluding . and .. */
 typedef struct { String8 *names; u8 *kinds; u32 count; } OS_DirEntries;
