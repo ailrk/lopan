@@ -39,7 +39,7 @@ typedef struct {
 } PNode;
 
 typedef struct { String8 name; u32 node; b32 private; } PName;
-typedef struct { String8 type, name; u32 line, col, node; } PRef;
+typedef struct { String8 type, name; u32 line, col, node; b32 member; } PRef;
 typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
 
 typedef struct {
@@ -589,6 +589,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             x->col  = (u32)Str8ToU64(fld[3], 10);
             x->name = unescape(arena, fld[4]);
             x->node = NONE;
+            x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];
@@ -1157,17 +1158,23 @@ void Proj_Index(Project *p, Index *ix) {
                     u32 scope = r->node == NONE ? NONE : f->nodes[r->node].parent;
                     u32 found = NONE;
                     for (;;) {
-                        for (u32 q = a; q < b && found == NONE; q++)
+                        for (u32 q = a; q < b && found == NONE; q++) {
+                            /* x.name is a member of something: not a definition at the top of the file */
+                            if (r->member && f->nodes[names[q].node].parent == NONE) continue;
                             if (f->nodes[names[q].node].parent == scope) found = names[q].node;
+                        }
                         if (found != NONE || scope == NONE) break;
                         scope = f->nodes[scope].parent;
                     }
-                    if (found == NONE) found = names[a].node;
-                    /* a mention of the definition it is in says nothing */
-                    b32 self = b_false;
-                    for (u32 up = r->node; up != NONE; up = f->nodes[up].parent) if (up == found) self = b_true;
-                    if (self) continue;
-                    dst_file = i; dst_node = found;
+                    for (u32 q = a; q < b && found == NONE; q++)
+                        if (!r->member || f->nodes[names[q].node].parent != NONE) found = names[q].node;
+                    if (found != NONE) {
+                        /* a mention of the definition it is in says nothing */
+                        b32 self = b_false;
+                        for (u32 up = r->node; up != NONE; up = f->nodes[up].parent) if (up == found) self = b_true;
+                        if (self) continue;
+                        dst_file = i; dst_node = found;
+                    }
                 }
             }
             /* 2. files this one imports */
@@ -1175,6 +1182,7 @@ void Proj_Index(Project *p, Index *ix) {
                 u32 hits = 0;
                 for (u32 q = first; q < end; q++) {
                     if (!SAME_SPACE(q)) continue;
+                    if (r->member && p->files[names[q].file].nodes[names[q].node].parent == NONE) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
                     if (!in) continue;
@@ -1189,6 +1197,8 @@ void Proj_Index(Project *p, Index *ix) {
                 String8 dir = Str8PathDir(f->path);
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
+                    /* x.name: only a member of something can be meant */
+                    if (r->member && p->files[names[q].file].nodes[names[q].node].parent == NONE) continue;
                     if (!hits || names[q].file != names[any].file || names[q].node != names[any].node) hits++;
                     any = q;
                     if (Str8Match(Str8PathDir(p->files[names[q].file].path), dir)) { near_hits++; near = q; }

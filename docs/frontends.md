@@ -49,7 +49,7 @@ separated fields, `\\ \t \n \r` escaped), starting with the line
 f  <path>                               the records below are about this file
 d  <kind>  <line0>  <line1>  <name>  <flags>     a definition
 a  <line>  <name>                       another name for the definition on that line
-r  <type>  <line>  <col>  <name>        a mention of a name
+r  <type>  <line>  <col>  <name>  [m]   a mention of a name
 i  <line>  <target>                     an import
 ```
 
@@ -66,6 +66,9 @@ the name starts.
   the definition that contains it.
 - **`r`** `type` is free; the built-in frontends say `call` and `use`.
   Report mentions generously: the core drops the ones that match nothing.
+  A last field `m` says the name is written after a dot (`x.name`): such
+  a mention is matched only to a definition inside another one (a method),
+  never to a top-level function that happens to share the name.
 - **`i`** `target` is a path-like string: `./lib/util`, `base/arena.h`,
   `Data/Map` (for the module `Data.Map`).
 
@@ -132,6 +135,9 @@ a language is two files in the language directory.
 | `@skip` | the definition at exactly this node is not one (a forward declaration) |
 | `@alias` | another name for the definition around this node |
 | `@ref.TYPE` | a mention; the node's text is the name |
+| `@ref.TYPE.member` | the same, written after a dot (`x.name`): the `m` flag above |
+| `@object` | in a pattern with `@ref.TYPE.member`: the `x` of `x.name` |
+| `@namespace` | a name that stands for another file (`import * as x`): `x.name` is then a plain mention of `name` |
 | `@scan.TYPE` | unparsed text (a C macro body): every identifier in it is a mention |
 | `@import.path` | an import target; quotes are stripped |
 | `@import.module` | the same, with dots turned into slashes |

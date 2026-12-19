@@ -41,6 +41,8 @@ typedef enum {
     Cap_Doc,        /* @doc         a comment; one directly above a definition belongs to it */
     Cap_Local,      /* @local       a name bound here (parameter, local variable) */
     Cap_Scope,      /* @scope       where such names end */
+    Cap_Namespace,  /* @namespace   a name that stands for another file (import * as X) */
+    Cap_Object,     /* @object      in a pattern with @ref.T.member: what the name is a member of */
 } CapKind;
 
 typedef struct { CapKind kind; String8 arg; } Cap;
@@ -52,7 +54,7 @@ typedef struct {
     b32     anon, private, skip, seq;
 } Def;
 
-typedef struct { u32 byte, line, col, pattern; String8 type, name; } Ref;
+typedef struct { u32 byte, line, col, pattern; String8 type, name, object; b32 member; } Ref;
 typedef struct { u32 byte0, byte1; String8 name; } Local;
 typedef struct { u32 byte0, byte1; } Range;
 typedef struct { u32 line0, line1; } Lines;
@@ -197,6 +199,8 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("doc")))      c->kind = Cap_Doc;
         else if (Str8Match(head, Str8Lit("local")))    c->kind = Cap_Local;
         else if (Str8Match(head, Str8Lit("scope")))    c->kind = Cap_Scope;
+        else if (Str8Match(head, Str8Lit("namespace"))) c->kind = Cap_Namespace;
+        else if (Str8Match(head, Str8Lit("object")))   c->kind = Cap_Object;
         else die("%.*s: unknown capture @%.*s", scm, s);
         if ((c->kind == Cap_Def || c->kind == Cap_Ref || c->kind == Cap_Scan || c->kind == Cap_Import) && !arg.size)
             die("%.*s: @%.*s needs a kind after a dot", scm, s);
@@ -368,7 +372,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     if (!tree) return;
     TSNode root = ts_tree_root_node(tree);
 
-    Defs defs = {0}; Refs refs = {0}; Locals locals = {0}; Ranges scopes = {0};
+    Defs defs = {0}; Refs refs = {0}; Locals locals = {0}, namespaces = {0}; Ranges scopes = {0};
     Ranges privates = {0}, skips = {0};
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
@@ -381,6 +385,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     while (ts_query_cursor_next_match(cursor, &m)) {
         if (!predicates_hold(l, text, &m)) continue;
         Def *def = 0;
+        Ref *member_ref = 0;
+        String8 object = {0};
         String8 name = {0}, label = {0};
         u32 name_byte = 0xffffffffu, name_line = 0, name_col = 0;
         for (u32 i = 0; i < m.capture_count; i++) {
@@ -409,6 +415,17 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 Ref *r = vec_push(arena, &refs, Ref);
                 r->byte = b0; r->line = p0.row + 1; r->col = p0.column + 1;
                 r->pattern = m.pattern_index; r->type = c->arg; r->name = node_text(text, n);
+                /* @ref.call.member: the name after a dot */
+                r->member = b_false;
+                usize dot = Str8FindByte(r->type, '.');
+                if (dot != STR8_NOT_FOUND) { r->member = Str8Match(Str8Skip(r->type, dot + 1), Str8Lit("member")); r->type = Str8Prefix(r->type, dot); }
+                r->object = Str8(0, 0);
+                if (r->member) member_ref = r;
+            } break;
+            case Cap_Object: object = node_text(text, n); break;
+            case Cap_Namespace: {
+                Local *ns = vec_push(arena, &namespaces, Local);
+                ns->byte0 = b0; ns->byte1 = b1; ns->name = node_text(text, n);
             } break;
             case Cap_Scan: {
                 u32 line = p0.row + 1, col = p0.column + 1;
@@ -427,6 +444,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                         Ref *r = vec_push(arena, &refs, Ref);
                         r->byte = k; r->line = line; r->col = col;
                         r->pattern = m.pattern_index; r->type = c->arg; r->name = Str8Substr(text, k, q);
+                        r->member = b_false; r->object = Str8(0, 0);
                         col += q - k; k = q; continue;
                     }
                     if (ch >= '0' && ch <= '9') {       /* 0x1f, 10u: not names */
@@ -459,6 +477,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             case Cap_None: break;
             }
         }
+        if (member_ref) member_ref->object = object;
         if (def) {
             def->name_byte = name_byte; def->name_line = name_line; def->name_col = name_col;
             if (name.size)       def->name = name;
@@ -575,7 +594,12 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         if (drop) continue;
         printf("r\t"); put_field(r->type);
         printf("\t%u\t%u\t", r->line, r->col);
-        put_field(r->name); printf("\n");
+        put_field(r->name);
+        /* X.name where X stands for another file is a plain mention of name */
+        b32 member = r->member;
+        for (u32 k = 0; k < namespaces.count && member && r->object.size; k++) if (Str8Match(namespaces.v[k].name, r->object)) member = b_false;
+        if (member) printf("\tm");
+        printf("\n");
     }
     for (u32 i = 0; i < imports.count; i++) {
         printf("i\t%u\t", imports.v[i].line); put_field(imports.v[i].target); printf("\n");

@@ -27,7 +27,15 @@
 ; ---- mentions ----
 
 (call_expression function: (identifier) @ref.call)
-(call_expression function: (member_expression property: (property_identifier) @ref.call))
+; x.name(): a member, so only a method can be meant; unless x stands for
+; another file (import * as x, const x = require(...)), when name is that
+; file's
+(call_expression function: (member_expression object: (identifier) @object property: (property_identifier) @ref.call.member))
+(call_expression function: (member_expression property: (property_identifier) @ref.call.member))
+(import_clause (namespace_import (identifier) @namespace))
+(import_clause (identifier) @namespace)
+(variable_declarator name: (identifier) @namespace
+  value: (call_expression function: (identifier) @_r (#eq? @_r "require")))
 (new_expression constructor: (identifier) @ref.call)
 (identifier) @ref.use
 

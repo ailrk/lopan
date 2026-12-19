@@ -305,6 +305,9 @@ X
 # a name both languages have: each keeps its own
 printf '\nrender :: Int -> Int\nrender x = x\n\nonlyHs :: Int\nonlyHs = render 1\n' >> "$m/hs/App/Types.hs"
 printf '\nexport function render(v) { return v; }\nexport function useBoth() { return render(1) + onlyHs; }\n' >> "$m/web/lib/util.js"
+# x.map() is not a call of the project's own function `map`
+printf '\nexport function map(a) { return a; }\n' >> "$m/web/lib/util.js"
+printf '\nimport * as U from "./lib/util";\nfunction lists(xs) { return xs.map(String); }\nfunction viaNamespace() { return U.render(1); }\n' >> "$m/web/main.js"
 "$lopan" scan --refs "$m" > "$t/m.idx"
 i=$t/m.idx
 check "js: a function from its comment"  'has $i "^n\tweb/lib/util.js#clamp\tweb/lib/util.js\tfn\t[0-9a-f]{32}\t1\t4\tclamp$"'
@@ -314,6 +317,9 @@ check "js: an arrow function"            'has $i "^n\tweb/main.js#shout\tweb/mai
 check "js: an import finds its file"     'has $i "^e\timport\tweb/main.js#@head\tweb/lib/util.js\t1\tpath$"'
 check "js: a call through an import"     'has $i "^e\tcall\tweb/main.js#main\tweb/lib/util.js#clamp\t1\tname$"'
 check "js: a method call"                'has $i "^e\tcall\tweb/main.js#main\tweb/lib/util.js#Box.area\t"'
+check "js: a method call still finds a method" 'has $i "^e\tcall\tweb/main.js#main\tweb/lib/util.js#Box.area\t"'
+check "js: x.map() is not the project function map" '! has $i "\tweb/main.js#lists\tweb/lib/util.js#map\t"'
+check "js: but U.f() is, when U is another file" 'has $i "^e\tcall\tweb/main.js#viaNamespace\tweb/lib/util.js#render\t"'
 check "js: a local name hides a global"  '! has $i "\tweb/main.js#shout\tweb/lib/util.js#clamp\t"'
 check "hs: signature and clauses are one node" 'has $i "^n\ths/App/Types.hs#area\ths/App/Types.hs\tfn\t[0-9a-f]{32}\t6\t8\tarea$"'
 check "hs: data with its comment"        'has $i "^n\ths/App/Types.hs#Shape\ths/App/Types.hs\tdata\t[0-9a-f]{32}\t3\t4\t"'
