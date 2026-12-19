@@ -77,7 +77,10 @@ struct Project {
     PFile   *files;  u32 file_count;
     FrontExt *exts;  u32 ext_count;
     FrontCmd *cmds;  u32 cmd_count;
-    CoPair  *pairs;  u32 pair_count;
+    CoPair  *pairs;  u32 pair_count, pair_cap;
+    /* the git work trees in it: "" when the project is one; else the
+     * repositories found inside a folder that is not one itself */
+    String8  repos[256]; u32 repo_count;
     Hunk    *hunks;  u32 hunk_count;
     Arena   *hunk_arena;
     u64      git_stamp;         /* of .git/index, to notice a commit */
@@ -148,19 +151,47 @@ internal StrList ignored_names(Arena *arena, String8 root) {
     return names;
 }
 
-internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, String8 rel) {
+/* A folder that is not a git work tree. A directory in it that is one is
+ * listed by git (so its ignored files stay out) and remembered in `repos`;
+ * elsewhere dot files are left out, and the plain names in the .gitignore
+ * of each directory on the way down. */
+internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, String8 rel, String8 *repos, u32 *repo_count, u32 repo_cap) {
     String8 dir = rel.size ? Str8PathJoin(arena, root, rel) : root;
+    if (rel.size && OS_StatPath(Str8PathJoin(arena, dir, Str8Lit(".git"))).kind != OS_Kind_None) {
+        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), dir, Str8Lit("ls-files"), Str8Lit("-z"),
+                           Str8Lit("--cached"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
+        i32 code;
+        String8 listed = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        if (code == 0) {
+            while (listed.size) {
+                String8 path = Str8Eat(&listed, 0);
+                if (path.size) list_push(arena, out, Str8PathJoin(arena, rel, path));
+            }
+            if (*repo_count < repo_cap) repos[(*repo_count)++] = rel;
+            return;
+        }
+    }
+    StrList here = *ignore;
+    if (rel.size) {
+        StrList own = ignored_names(arena, dir);
+        if (own.count) {
+            here.v = PushArrayNoZero(arena, String8, ignore->count + own.count);
+            here.cap = here.count = ignore->count + own.count;
+            if (ignore->count) MemCopy(here.v, ignore->v, sizeof(String8) * ignore->count);
+            MemCopy(here.v + ignore->count, own.v, sizeof(String8) * own.count);
+        }
+    }
     OS_DirEntries es = OS_DirListKinds(arena, dir);
     for (u32 i = 0; i < es.count; i++) {
         String8 name = es.names[i];
         if (name.str[0] == '.') continue;
         b32 skip = b_false;
-        for (u32 k = 0; k < ignore->count && !skip; k++) skip = Str8Match(ignore->v[k], name);
+        for (u32 k = 0; k < here.count && !skip; k++) skip = Str8Match(here.v[k], name);
         if (skip) continue;
         String8 path = rel.size ? Str8PathJoin(arena, rel, name) : name;
         u8 kind = es.kinds[i];
         if (kind == OS_Kind_None) kind = (u8)OS_StatPath(Str8PathJoin(arena, root, path)).kind;
-        if (kind == OS_Kind_Dir) walk(arena, out, ignore, root, path);
+        if (kind == OS_Kind_Dir) walk(arena, out, &here, root, path, repos, repo_count, repo_cap);
         else if (kind == OS_Kind_File) list_push(arena, out, path);
     }
 }
@@ -740,10 +771,11 @@ internal u32 run_frontends(Project *p) {
 
 /* ---- git: which files changed together ---- */
 
-internal void cochange(Project *p) {
+internal void cochange_in(Project *p, String8 prefix) {
     Arena *arena = p->arena;
+    String8 where = prefix.size ? Str8PathJoin(arena, p->root, prefix) : p->root;
     String8 argv[] = {
-        Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
+        Str8Lit("git"), Str8Lit("-C"), where, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
         Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01"),
         Str8Lit("-n"), Str8Lit(PROJ_MAX_COMMITS),
     };
@@ -774,17 +806,16 @@ internal void cochange(Project *p) {
             continue;
         }
         if (!line.size) continue;
-        u32 at = file_find(p, line);
+        u32 at = file_find(p, prefix.size ? Str8PathJoin(log_arena, prefix, line) : line);
         if (at == NONE) continue;
         if (n == PROJ_MAX_COMMIT_FILES) too_many = b_true; else files[n++] = at;
     }
     sort_(pairs, pair_count, sizeof(u64), cmp_u64);
-    u32 cap = 0;
     for (u64 i = 0; i < pair_count;) {
         u64 j = i;
         while (j < pair_count && pairs[j] == pairs[i]) j++;
         if (j - i >= 2) {
-            PUSH_GROW(arena, p->pairs, p->pair_count, cap, CoPair);
+            PUSH_GROW(arena, p->pairs, p->pair_count, p->pair_cap, CoPair);
             CoPair *cp = &p->pairs[p->pair_count++];
             cp->a = Str8Copy(arena, p->files[pairs[i] >> 32].path);
             cp->b = Str8Copy(arena, p->files[pairs[i] & 0xffffffffu].path);
@@ -794,6 +825,10 @@ internal void cochange(Project *p) {
     }
     ArenaRelease(pair_arena);
     ArenaRelease(log_arena);
+}
+
+internal void cochange(Project *p) {
+    for (u32 i = 0; i < p->repo_count; i++) cochange_in(p, p->repos[i]);
 }
 
 /* ---- git: what is not committed ---- */
@@ -811,8 +846,11 @@ internal void uncommitted(Project *p) {
     Arena *strings = ArenaAlloc(GB(1));
     Hunk *list = PushArrayNoZero(arena, Hunk, 1);
     u32 count = 0;
+    for (u32 rp = 0; rp < p->repo_count; rp++) {
+    String8 prefix = p->repos[rp];
+    String8 where = prefix.size ? Str8PathJoin(strings, p->root, prefix) : p->root;
     {
-        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
+        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), where, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
                            Str8Lit("diff"), Str8Lit("-U0"), Str8Lit("--no-color"), Str8Lit("--no-ext-diff"), Str8Lit("--relative"), Str8Lit("HEAD"), Str8Lit("--") };
         i32 code;
         Arena *out_arena = ArenaAlloc(GB(2));
@@ -822,7 +860,7 @@ internal void uncommitted(Project *p) {
             String8 line = Str8Eat(&out, '\n');
             if (Str8HasPrefix(line, Str8Lit("+++ "))) {
                 path = Str8Skip(line, 4);
-                if (Str8HasPrefix(path, Str8Lit("b/"))) path = Str8Copy(strings, Str8Skip(path, 2));
+                if (Str8HasPrefix(path, Str8Lit("b/"))) path = prefix.size ? Str8PathJoin(strings, prefix, Str8Skip(path, 2)) : Str8Copy(strings, Str8Skip(path, 2));
                 else path = Str8(0, 0);                 /* /dev/null: the file is gone */
             } else if (Str8HasPrefix(line, Str8Lit("@@ ")) && path.size) {
                 /* @@ -a,b +c,d @@ : d lines from c are new (d = 0: lines were only removed, before c + 1) */
@@ -843,7 +881,7 @@ internal void uncommitted(Project *p) {
         ArenaRelease(out_arena);
     }
     {
-        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
+        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), where, Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
         i32 code;
         Arena *out_arena = ArenaAlloc(GB(1));
         String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
@@ -851,11 +889,12 @@ internal void uncommitted(Project *p) {
             String8 path = Str8Eat(&out, 0);
             if (!path.size) continue;
             PushStruct(arena, Hunk);
-            list[count].path = Str8Copy(strings, path);
+            list[count].path = prefix.size ? Str8PathJoin(strings, prefix, path) : Str8Copy(strings, path);
             list[count].line0 = list[count].line1 = 0;
             count++;
         }
         ArenaRelease(out_arena);
+    }
     }
     /* the array first, then its strings behind it */
     for (u32 i = 0; i < count; i++) *PushStruct(p->hunk_arena, Hunk) = list[i];
@@ -959,9 +998,22 @@ b32 Proj_Refresh(Project *p) {
         }
         ArenaRelease(git_arena);
     }
-    if (!p->in_git) {
+    String8 repos[256];
+    u32 repo_count = 0;
+    if (p->in_git) repos[repo_count++] = Str8(0, 0);
+    else {
         StrList ignore = ignored_names(list_arena, p->root);
-        walk(list_arena, &all, &ignore, p->root, Str8(0, 0));
+        walk(list_arena, &all, &ignore, p->root, Str8(0, 0), repos, &repo_count, ArrayCount(repos));
+    }
+    /* the repositories, kept by the project (the same strings when nothing changed) */
+    {
+        b32 same = repo_count == p->repo_count;
+        for (u32 i = 0; i < repo_count && same; i++) same = Str8Match(repos[i], p->repos[i]);
+        if (!same) {
+            for (u32 i = 0; i < repo_count; i++) p->repos[i] = Str8Copy(arena, repos[i]);
+            p->repo_count = repo_count;
+        }
+        p->in_git = repo_count > 0;
     }
     sort_(all.v, all.count, sizeof(String8), cmp_str);
 
@@ -1026,7 +1078,11 @@ b32 Proj_Refresh(Project *p) {
     /* a commit changes nothing on disk but what counts as uncommitted */
     {
         ArenaTemp scratch = ScratchGet(0, 0);
-        u64 stamp = OS_StatPath(Str8PathJoin(scratch.arena, p->root, Str8Lit(".git/index"))).mtime;
+        u64 stamp = 0;
+        for (u32 i = 0; i < p->repo_count; i++) {
+            String8 at = p->repos[i].size ? Str8PathJoin(scratch.arena, p->root, p->repos[i]) : p->root;
+            stamp += OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index"))).mtime;
+        }
         ScratchRelease(scratch);
         if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
             b32 had = p->hunk_count != 0;

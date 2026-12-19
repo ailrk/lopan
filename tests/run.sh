@@ -392,6 +392,16 @@ check "shell: a function of a sourced file"      'has $i "^e\tcall\tsh/main.sh#m
 check "clojure: a call between functions"        'has $i "^e\tcall\tclj/core.clj#area\tclj/core.clj#twice\t"'
 check "no call or use joins two languages"       '! grep -P "^e\t(call|use)\t" $i | awk -F"\t" "{ a = \$3; b = \$4; sub(/\/.*/, \"\", a); sub(/\/.*/, \"\", b); if (a != b) print }" | grep -q .'
 
+# a language whose grammar is not installed: its files are text, and nothing is said
+bare=$t/bare-home
+mkdir -p "$bare"
+home=$(dirname "$lopan")/lang
+cp "$home"/*.scm "$home"/frontends "$bare"/
+ln -s "$home/c.so" "$bare/c.so"
+LOPAN_HOME=$bare "$lopan" scan "$ml" > "$t/bare.idx" 2> "$t/bare.err"
+check "a missing grammar is not an error" '[ ! -s "$t/bare.err" ]'
+check "a missing grammar: the file is there, as text" 'has "$t/bare.idx" "^n\tpy/a.py\tpy\tfile\t" && ! has "$t/bare.idx" "^n\tpy/a.py#"'
+
 # a finer grain: the syntax inside a definition
 "$lopan" scan --grain block "$m" > "$t/mb.idx"
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
@@ -462,6 +472,9 @@ if [ -x "$app" ]; then
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
+    # g opens a picker: straight to blocks, and straight back
+    out=$("$app" "$m" --script "type g; type b; goto web/main.js#main.@if_statement; print; type g; type d; goto web/main.js#main; print" 2>&1) || true
+    check "app: the grain is picked, not cycled through (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main.@if_statement" ] && [ "$(echo "$out" | sed -n 2p)" = "web/main.js#main" ]'
     # following: a change on disk is gone to without being asked
     out=$("$app" "$m" --script "type f; sh printf '\nfunction followed() { return 2 }\n' >> $m/web/main.js; refresh; print" 2>&1) || true
     check "app: follow goes to what changed (got: $out)" '[ "$out" = "web/main.js#followed" ]'
@@ -537,6 +550,34 @@ gid=$(grep -P "^n\ttwo.c#@group:" "$t/gp2.idx" | head -1 | cut -f2)
 check "group: a group itself cannot be removed from the code" '! "$lopan" edit "$gp" remove "$gid" > /dev/null 2>&1'
 "$lopan" group "$gp" --clear 2> /dev/null
 check "group: --clear takes them away" '[ ! -e "$gp/.lopan/groups" ]'
+
+# a folder that holds several projects, each a repository of its own
+if command -v git > /dev/null 2>&1; then
+    mp=$t/multi
+    for r in one two; do
+        mkdir -p "$mp/$r/src"
+        (
+            cd "$mp/$r"
+            git init -q . && git config user.name t && git config user.email t@t
+            printf 'int helper(int v) { return v + 1; }\n' > src/helper.c
+            printf 'int helper(int v);\nint run_%s(void) { return helper(1); }\n' "$r" > src/main.c
+            echo 'out/' > .gitignore && mkdir out && echo junk > out/built.txt
+            git add -A && git commit -qm one
+            echo '/* a */' >> src/main.c && echo '/* a */' >> src/helper.c && git commit -qam two
+            echo '/* b */' >> src/main.c && echo '/* b */' >> src/helper.c && git commit -qam three
+        ) > /dev/null 2>&1
+    done
+    printf 'loose notes\n' > "$mp/notes.txt"
+    echo '/* not committed */' >> "$mp/two/src/helper.c"
+    "$lopan" scan "$mp" > "$t/multi.idx"
+    i=$t/multi.idx
+    check "many projects: each calls its own helper" 'has $i "^e\tcall\tone/src/main.c#run_one\tone/src/helper.c#helper\t" && has $i "^e\tcall\ttwo/src/main.c#run_two\ttwo/src/helper.c#helper\t"'
+    check "many projects: and not the other one's"   '! has $i "\tone/src/main.c#run_one\ttwo/" && ! has $i "\ttwo/src/main.c#run_two\tone/"'
+    check "many projects: what each repository ignores stays out" '! grep -q "built.txt" $i'
+    check "many projects: a file outside any repository is there" 'has $i "^n\tnotes.txt\t"'
+    check "many projects: changed together, per repository" 'has $i "^e\tcochange\tone/src/helper.c\tone/src/main.c\t"'
+    check "many projects: not committed, per repository" 'has $i "^a\ttwo/src/helper.c[^\t]*\tchanged\t" && ! has $i "^a\tone/[^\t]*\tchanged\t"'
+fi
 
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 

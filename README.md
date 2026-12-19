@@ -42,7 +42,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | Shift+click | pick several places: they move and are removed together |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
-| `g` | cut finer: definitions, then the blocks inside them, then single lines |
+| `g` | how fine to cut the map: definitions, the blocks inside them, or single lines |
 | `G` | group: give long files and big flat directories parts, found from what is tied to what (again: take them away) |
 | `l` | label files and directories with the labeller |
 | `x` | write the map as a page (`map.html` in the project) |
@@ -56,6 +56,11 @@ of everything and say little about one place.
 What differs from the last git commit has a bar down its left side, from
 the single function up to whole directories when you are zoomed out, so
 you can see where edits landed even if the map was not open for them.
+
+A folder that is not a git repository but holds several is fine: each
+inner repository is asked for its own files, history and uncommitted
+changes, and a name is matched to the nearest definition, so every
+project's lines stay inside it.
 
 The map watches the project. When a file changes on disk, only that file
 is read again; what changed glows for a few seconds, and nothing else
