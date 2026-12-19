@@ -97,9 +97,10 @@ the window  /  a page
   known for; the relation between two files or two directories is the sum
   of the edges between what is inside them.
 - **The core knows no language.** A frontend reports what it sees in one
-  file; the core gives ids and hashes, matches mentions to definitions by
-  name and imports to files by path. Edges found this way say so (`name`
-  in their last field): no compiler was asked.
+  file; the core gives ids and hashes, matches imports to files by path
+  and mentions to definitions by name: within one language, and only
+  where the file's imports say the name can come from. Edges found this
+  way say so (`name` in their last field): no compiler was asked.
 - **Layout.** A piece of code is as big as its text. A container is laid
   out from its children only: the one the others depend on most goes in
   the middle, the rest next to what they are connected to. The layout
@@ -148,9 +149,10 @@ directory, else what fontconfig offers).
 
 ## Not there yet
 
-- Edges are matched by name, within one language. A local variable that
-  shadows a global one in a way the query file does not describe, or two
-  functions of one name in different modules, give wrong or missing edges.
+- Edges are matched by name. A local variable that shadows a global one
+  in a way the query file does not describe gives a wrong edge; a name
+  that reaches a file by a road the frontend does not report (a build
+  system's include path, a TypeScript path alias) gives none.
 - A definition that is renamed keeps its place when its size did not
   change, and a renamed file keeps its label; anything more than that (a
   function moved and edited at once) is a new node.
