@@ -312,6 +312,33 @@ check "a layout given itself does not move" 'cmp -s "$t/m.lay" "$t/m1.lay"'
 "$lopan" layout "$t/m2.idx" > "$t/m4.lay"
 check "layout --fresh forgets the boxes it was given" 'cmp -s "$t/m3.lay" "$t/m4.lay"'
 
+# editing by naming nodes; every operation prints what undoes it
+ed=$t/ed
+cp -r "$m" "$ed"
+before=$(cd "$ed" && find . -type f | sort | xargs md5sum)
+"$lopan" edit "$ed" move 'web/main.js#shout' '' web/lib/util.js > "$t/u1"
+check "edit: a function moves to another file" 'grep -q "const shout" "$ed/web/lib/util.js" && ! grep -q "const shout" "$ed/web/main.js"'
+"$lopan" edit "$ed" rename 'web/lib/util.js#clamp' '' clampTo > "$t/u2"
+check "edit: a rename reaches the definition" 'grep -q "export function clampTo(v" "$ed/web/lib/util.js"'
+check "edit: a rename reaches a call in another file" 'grep -q "new Box(clampTo(5" "$ed/web/main.js"'
+check "edit: a rename reaches an import" 'grep -q "import { clampTo, Box }" "$ed/web/main.js"'
+check "edit: a rename leaves a local of the same name" 'grep -q "const clamp = 3" "$ed/web/lib/util.js"'
+"$lopan" edit "$ed" rename 'hs/App/Types.hs#area' '' areaOf > "$t/u3"
+check "edit: a rename reaches signature, clauses and export list" '[ "$(grep -c areaOf "$ed/hs/App/Types.hs")" = 4 ] && ! grep -qw area "$ed/hs/App/Types.hs"'
+"$lopan" edit "$ed" move web/lib '' hs > "$t/u4"
+check "edit: a directory moves" '[ -f "$ed/hs/lib/util.js" ] && [ ! -e "$ed/web/lib" ]'
+"$lopan" edit "$ed" new file web/notes/todo.txt "$(printf 'one\ntwo')" > "$t/u5"
+check "edit: a new file, with its directories" '[ "$(cat "$ed/web/notes/todo.txt")" = "$(printf "one\ntwo")" ]'
+"$lopan" edit "$ed" remove 'hs/Main.hs#Pretty Shape' > "$t/u6"
+check "edit: a definition is removed" '! grep -q "instance Pretty" "$ed/hs/Main.hs" && grep -q "^main ::" "$ed/hs/Main.hs"'
+check "edit: a missing node is refused" '! "$lopan" edit "$ed" remove "web/main.js#nope" > /dev/null 2>&1'
+check "edit: a stale hash is refused" '! "$lopan" edit "$ed" remove "web/main.js#main" 00000000 > /dev/null 2>&1'
+check "edit: a path outside the project is refused" '! "$lopan" edit "$ed" new file ../x.txt > /dev/null 2>&1'
+for u in u6 u5 u4 u3 u2 u1; do "$lopan" edit "$ed" - < "$t/$u" > /dev/null; done
+after=$(cd "$ed" && find . -type f | sort | xargs md5sum)
+check "edit: undoing everything gives back every byte" '[ "$before" = "$after" ]'
+check "edit: undo leaves no empty directory" '[ ! -e "$ed/web/notes" ] && [ ! -e "$ed/hs/lib" ]'
+
 # the window, without a screen
 app=$(dirname "$lopan")/lopan-app
 if [ -x "$app" ]; then

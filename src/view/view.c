@@ -855,6 +855,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         for (u32 k = lo; k < ix->ref_count; k++) {
             Ref *r = &ix->refs[v->ref_order[k]];
             if (v->file_of[r->src] != file || r->line > n->line1) break;
+            if (r->src == r->dst) continue;             /* the definition's own name */
             u32 rel = r->line - n->line0, c = rel / t.rows, row = rel % t.rows;
             if ((i32)row < r0 || (i32)row >= r1) continue;
             String8 line = file_line(ft, r->line - 1);
@@ -1353,6 +1354,7 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
     for (u32 k = lo; k < ix->ref_count; k++) {
         Ref *r = &ix->refs[v->ref_order[k]];
         if (v->file_of[r->src] != file || r->line != line) break;
+        if (r->src == r->dst) continue;
         if (r->col < 1 || r->col - 1 > text.size) continue;
         u32 dc = 0;
         for (usize q = 0; q + 1 < r->col; q++) {

@@ -24,6 +24,7 @@
  *   lopan_project a directory on disk: files, hashes, git co-change; runs
  *                 the frontend plugins on changed files and turns their
  *                 answers into nodes and edges
+ *   lopan_edit    operations on the project's files, named by node, with undo
  *   lopan_layout  boxes: leaves sized by their text, containers packed
  *                 by the edges between their children
  *   lopan_label   label jobs
@@ -151,6 +152,14 @@ u32      Proj_FrontendCount(Project *p);
 void     Scan_Run(Index *ix, String8 root, String8 grain);
 /* lines and widest line of a text (tabs are 4 wide) */
 void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
+
+/* ---- editing (lopan_edit.c, docs/edit.md) ---- */
+
+/* Do one operation (a line of tab-separated fields) on the project's
+ * files. `ix` is the project's current index. On success the operations
+ * that undo it exactly are added to `undo`, and the id of what was made or
+ * moved to `now`; else `message` says why not. The caller refreshes. */
+b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
 /* ---- later stages ---- */
 

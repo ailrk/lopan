@@ -27,7 +27,7 @@
 #define PROJ_MAX_COMMIT_FILES 40    /* a commit touching more says little about any pair */
 #define NONE 0xffffffffu
 
-typedef struct { String8 kind, name; u32 line0, line1; b32 anon, private, seq; } FDef;
+typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq; } FDef;
 typedef struct { u32 line; String8 name; } FAlias;
 typedef struct { u32 line; String8 target; } FImp;
 
@@ -40,6 +40,7 @@ typedef struct {
 
 typedef struct { String8 name; u32 node; b32 private; } PName;
 typedef struct { String8 type, name; u32 line, col, node; } PRef;
+typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
 
 typedef struct {
     String8 path, hash, text, head;
@@ -57,6 +58,7 @@ typedef struct {
     /* made from it */
     PNode  *nodes;   u32 node_count;
     PName  *names;   u32 name_count;
+    PSite  *sites;   u32 site_count;
 } PFile;
 
 typedef struct { String8 ext; u32 cmd; } FrontExt;
@@ -319,8 +321,8 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
 
 internal void assemble(Project *p, PFile *f) {
     Arena *arena = p->arena;
-    f->node_count = f->name_count = 0;
-    f->nodes = 0; f->names = 0;
+    f->node_count = f->name_count = f->site_count = 0;
+    f->nodes = 0; f->names = 0; f->sites = 0;
     if (!f->lines || !f->def_count) {
         for (u32 i = 0; i < f->ref_count; i++) f->refs[i].node = NONE;
         return;
@@ -340,7 +342,8 @@ internal void assemble(Project *p, PFile *f) {
     PNode *nodes = PushArray(arena, PNode, cap);
     u32   *last_child = PushArrayNoZero(arena, u32, cap + 1);   /* [0] is the file's */
     PName *names = PushArray(arena, PName, f->def_count + f->alias_count + 1);
-    u32 nn = 0, name_n = 0;
+    PSite *sites = PushArray(arena, PSite, f->def_count + 1);
+    u32 nn = 0, name_n = 0, site_n = 0;
     for (u32 i = 0; i <= cap; i++) last_child[i] = NONE;
     u32 stack[64], depth = 0;
 
@@ -359,6 +362,7 @@ internal void assemble(Project *p, PFile *f) {
         if (up != NONE && d.line0 == nodes[up].line0 && d.line1 == nodes[up].line1) merge = up;
         else if (prev != NONE && d.line0 <= nodes[prev].line1) merge = prev;
         if (merge != NONE) {
+            if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = merge; }
             if (!d.anon && d.name.size && !Str8Match(d.name, nodes[merge].name)) {
                 names[name_n].name = d.name; names[name_n].node = merge; names[name_n++].private = d.private;
             }
@@ -368,6 +372,7 @@ internal void assemble(Project *p, PFile *f) {
         if (prev != NONE && !d.anon && !nodes[prev].anon && Str8Match(nodes[prev].name, d.name)
             && Str8Match(nodes[prev].kind, d.kind) && blank_lines(f->text, line_at, nodes[prev].line1 + 1, d.line0 - 1)) {
             nodes[prev].line1 = d.line1;
+            if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = prev; }
             if (depth < ArrayCount(stack)) stack[depth++] = prev;
             continue;
         }
@@ -376,6 +381,7 @@ internal void assemble(Project *p, PFile *f) {
         n->kind = d.kind; n->name = d.name; n->line0 = d.line0; n->line1 = d.line1;
         n->parent = up; n->anon = d.anon; n->private = d.private; n->seq = d.seq;
         if (!d.anon && d.name.size) { names[name_n].name = d.name; names[name_n].node = nn; names[name_n++].private = d.private; }
+        if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = nn; }
         last_child[up == NONE ? 0 : up + 1] = nn;
         stack[depth++] = nn;
         nn++;
@@ -452,6 +458,7 @@ internal void assemble(Project *p, PFile *f) {
     }
     f->nodes = nodes; f->node_count = nn;
     f->names = names; f->name_count = name_n;
+    f->sites = sites; f->site_count = site_n;
 }
 
 /* ---- running the plugins ---- */
@@ -484,7 +491,7 @@ internal void parse_answer(Project *p, String8 out, String8 who) {
     while (out.size) {
         String8 line = Str8Eat(&out, '\n');
         if (!line.size) continue;
-        String8 fld[6];
+        String8 fld[8];
         u32 nf = 0;
         while (nf < ArrayCount(fld)) {
             b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
@@ -523,6 +530,7 @@ internal void parse_answer(Project *p, String8 out, String8 who) {
                 if (flags.str[k] == 's') d->seq = b_true;
             }
             if (!d->name.size) d->anon = b_true;
+            if (nf >= 8) { d->name_line = (u32)Str8ToU64(fld[6], 10); d->name_col = (u32)Str8ToU64(fld[7], 10); }
         } else if (Str8Match(r, Str8Lit("a")) && nf >= 3) {
             PUSH_GROW(arena, f->aliases, f->alias_count, alias_cap, FAlias);
             FAlias *a = &f->aliases[f->alias_count++];
@@ -920,6 +928,14 @@ void Proj_Index(Project *p, Index *ix) {
                 if (n->line0 <= l && l <= n->line1 && (src == NONE || n->line1 - n->line0 <= f->nodes[src].line1 - f->nodes[src].line0)) src = q;
             }
             Idx_AddEdge(ix, Str8Lit("import"), src == NONE ? f->path : f->nodes[src].id, p->files[to].path, 1, Str8Lit("path"));
+        }
+
+        /* where each definition's own name is written: a mention of itself,
+         * of type `def`, which is not an edge but is what a rename needs */
+        for (u32 k = 0; k < f->site_count; k++) {
+            PSite *st = &f->sites[k];
+            String8 nid = f->nodes[st->node].id;
+            Idx_AddRef(ix, Str8Lit("def"), nid, st->line, st->col, st->name, nid);
         }
 
         for (u32 k = 0; k < f->ref_count; k++) {

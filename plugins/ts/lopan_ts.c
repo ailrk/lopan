@@ -46,7 +46,7 @@ typedef struct { CapKind kind; String8 arg; } Cap;
 
 typedef struct {
     TSNode  node;
-    u32     byte0, byte1, line0, line1, pattern, name_byte;
+    u32     byte0, byte1, line0, line1, pattern, name_byte, name_line, name_col;
     String8 kind, name;
     b32     anon, private, skip, seq;
 } Def;
@@ -341,7 +341,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         if (!predicates_hold(l, text, &m)) continue;
         Def *def = 0;
         String8 name = {0}, label = {0};
-        u32 name_byte = 0xffffffffu;
+        u32 name_byte = 0xffffffffu, name_line = 0, name_col = 0;
         for (u32 i = 0; i < m.capture_count; i++) {
             TSNode n = m.captures[i].node;
             Cap *c = &l->caps[m.captures[i].index];
@@ -355,7 +355,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 def->line0 = p0.row + 1; def->line1 = last_line(n);
                 def->pattern = m.pattern_index; def->kind = c->arg;
                 break;
-            case Cap_Name:  name = node_text(text, n); name_byte = b0; break;
+            case Cap_Name:  name = node_text(text, n); name_byte = b0; name_line = p0.row + 1; name_col = p0.column + 1; break;
             case Cap_Label: label = label.size ? Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n)) : node_text(text, n); break;
             case Cap_Private: { Range *r = vec_push(arena, &privates, Range); r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Skip:    { Range *r = vec_push(arena, &skips, Range);    r->byte0 = b0; r->byte1 = b1; } break;
@@ -419,7 +419,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             }
         }
         if (def) {
-            def->name_byte = name_byte;
+            def->name_byte = name_byte; def->name_line = name_line; def->name_col = name_col;
             if (name.size)       def->name = name;
             else if (label.size) { def->name = label; def->anon = b_true; }
             else                 def->anon = b_true;
@@ -502,7 +502,9 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         printf("d\t"); put_field(d->kind);
         printf("\t%u\t%u\t", d->line0, d->line1);
         put_field(d->name);
-        printf("\t%s%s%s\n", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "");
+        printf("\t%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "");
+        if (d->name_line) printf("\t%u\t%u", d->name_line, d->name_col);
+        printf("\n");
     }
     for (u32 i = 0; i < aliases.count; i++) {
         printf("a\t%u\t", aliases.v[i].line); put_field(aliases.v[i].name); printf("\n");

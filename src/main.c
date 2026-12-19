@@ -8,6 +8,11 @@ internal char const *usage =
     "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G]\n"
     "                                     the map as one page to open in a browser (default: map.html)\n"
     "\n"
+    "  lopan edit DIR VERB FIELD...       change the project by naming nodes (docs/edit.md):\n"
+    "                                       move ID HASH INTO [AFTER]   remove ID [HASH]\n"
+    "                                       rename ID HASH NAME         new file PATH [TEXT]\n"
+    "                                     prints the operations that undo it; `lopan edit DIR -` reads them back\n"
+    "\n"
     "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
     "  lopan scan DIR [--grain G] [--refs]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
@@ -118,6 +123,42 @@ int main(int argc, char **argv) {
         Scan_Run(ix, dir, grain);
         Idx_Write(ix, &out, what);
         print(&out);
+        return 0;
+    }
+
+    if (Str8Match(cmd, Str8Lit("edit"))) {
+        /* lopan edit DIR VERB FIELD...   one operation, its fields as arguments
+         * lopan edit DIR -               operations on stdin, one per line */
+        if (argc < 4) OS_Die(Str8Lit("edit: lopan edit DIR move|remove|rename|write|insert|new FIELD...   (or `-` for operations on stdin)"));
+        Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0));
+        Out ops = OutMake(), undo = OutMake(), msg = OutMake(), all_undo = OutMake();
+        if (Str8Match(Str8C(argv[3]), Str8Lit("-"))) {
+            OutStr(&ops, OS_ReadAll(ArenaAlloc(GB(4)), OS_STDIN));
+        } else {
+            for (int i = 3; i < argc; i++) { if (i > 3) OutStr(&ops, Str8Lit("\t")); OutField(&ops, Str8C(argv[i])); }
+            OutStr(&ops, Str8Lit("\n"));
+        }
+        String8 rest = OutString(&ops);
+        while (rest.size) {
+            String8 line = Str8Eat(&rest, '\n');
+            if (!line.size) continue;
+            Index *now_ix = Idx_Make();
+            Proj_Index(p, now_ix);
+            undo.arena->pos = 0;
+            if (!Edit_Apply(p, now_ix, line, &undo, &msg, 0)) {
+                /* say what to run to take back what was done before the failure */
+                print(&all_undo);
+                OS_DieF("%.*s", Str8Expand(OutString(&msg)));
+            }
+            /* undo runs backwards: the last operation's first */
+            Out joined = OutMake();
+            OutStr(&joined, OutString(&undo)); OutStr(&joined, OutString(&all_undo));
+            ArenaRelease(all_undo.arena);
+            all_undo = joined;
+            Idx_Release(now_ix);
+            Proj_Refresh(p);
+        }
+        print(&all_undo);
         return 0;
     }
 

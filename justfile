@@ -6,6 +6,7 @@ srcs   := "src/base/base_arena.c \
            src/os/os_linux.c \
            src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \
+           src/lopan/lopan_edit.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c \
@@ -17,6 +18,7 @@ core   := "src/base/base_arena.c \
            src/os/os_linux.c \
            src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \
+           src/lopan/lopan_edit.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c"
