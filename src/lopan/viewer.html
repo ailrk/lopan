@@ -387,14 +387,22 @@ class MapView {
     ctx.font = `600 ${fs}px ${SANS}`;
     const tw = ctx.measureText(name).width;
     if (tw > vw * 0.88) fs *= vw * 0.88 / tw;
-    if (fs < 8.5) return;
+    let shownName = name;
+    if (fs < 8.5) {
+      // too long to fit at a readable size: its beginning, on a box wide enough for that to say something
+      if (vw < 54 || vh < 14 || alpha < 1) return;
+      fs = 9.5;
+      ctx.font = `600 ${fs}px ${SANS}`;
+      shownName = this.fitText(name, vw * 0.9);
+      if (shownName.length < 5) return;
+    }
     fs = Math.floor(fs);
     ctx.font = `600 ${fs}px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.globalAlpha = alpha;
     ctx.fillStyle = this.P.ink;
     const fs2 = Math.max(10.5, Math.min(fs * 0.46, 15));
     const sub = alpha === 1 && n.label && vh > fs + fs2 * 3 && vw > 110;
-    ctx.fillText(name, x0 + vw / 2, y0 + vh / 2 - (sub ? fs2 * 0.7 : 0));
+    ctx.fillText(shownName, x0 + vw / 2, y0 + vh / 2 - (sub ? fs2 * 0.7 : 0));
     if (sub) {
       ctx.font = `${fs2}px ${SANS}`;
       ctx.fillStyle = this.P.dim;

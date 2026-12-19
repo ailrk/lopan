@@ -851,7 +851,17 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
     f32 fs = Min(vh * 0.3f, U(v, 44));
     f32 tw = g->text_width(g->ctx, Font_Bold, fs, name);
     if (tw > vw * 0.88f) { fs *= vw * 0.88f / tw; }
-    if (fs < U(v, 8.5f)) return;
+    u8 cut_buf[300];
+    if (fs < U(v, 8.5f)) {
+        /* too long to fit at a readable size: its beginning, on a box wide
+         * enough for that to say something */
+        if (vw < U(v, 54) || vh < U(v, 14) || alpha < 1) return;
+        fs = U(v, 9.5f);
+        String8 shown;
+        text_fit(v, Font_Bold, fs, name, vw * 0.9f, &shown, cut_buf, sizeof(cut_buf));
+        if (shown.size < 5) return;
+        name = shown;
+    }
     fs = floorf(fs);
     tw = g->text_width(g->ctx, Font_Bold, fs, name);
     String8 label = with_label ? N(v, i)->label : Str8(0, 0);
