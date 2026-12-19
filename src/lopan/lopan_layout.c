@@ -101,21 +101,32 @@ internal void lay_stack(Layout *L, u32 at) {
     for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) kids[n++] = ch;
     g_sort_ix = ix;
     if (n > 1) qsort(kids, n, sizeof(u32), cmp_kid_line);
-    f64 pad = 1.0, y = pad, w = 0;
+    f64 pad = 1.0, between = 0.5, col_gap = 3.0, total = 0, w = 0;
     for (u32 k = 0; k < n; k++) {
-        Node *ch = &ix->nodes[kids[k]];
-        ch->x = pad; ch->y = y;
-        y += ch->h + 0.5;
-        w = Max(w, ch->w);
+        total += ix->nodes[kids[k]].h + between;
+        w = Max(w, ix->nodes[kids[k]].w);
     }
-    /* steps are as wide as the widest: they read as one column */
+    /* a long one is set in columns, like a page: down the first, then the next */
+    u32 cols = 1;
+    f64 best = 1e300;
+    for (u32 k = 1; k <= 12; k++) {
+        if (k > 1 && total / k < 60) break;
+        f64 score = fabs(log((k * w + (k - 1) * col_gap) / (total / k * 1.3)));
+        if (score < best) { best = score; cols = k; }
+    }
+    f64 target = total / cols, x = pad, y = pad, tallest = 0;
+    u32 col = 0;
     for (u32 k = 0; k < n; k++) {
         Node *ch = &ix->nodes[kids[k]];
-        if (!ch->child_count) ch->w = w;
+        if (y > pad && y - pad + ch->h / 2 > target && col < cols - 1) { x += w + col_gap; y = pad; col++; }
+        ch->x = x; ch->y = y;
+        y += ch->h + between;
+        tallest = Max(tallest, y - between);
+        if (!ch->child_count) ch->w = w;        /* steps are as wide as the widest: they read as one column */
     }
     c->head = 0;
-    c->w = w + 2 * pad;
-    c->h = y - 0.5 + pad;
+    c->w = x + w + pad;
+    c->h = tallest + pad;
     c->ncol = c->colw = 0;
     ScratchRelease(scratch);
 }
