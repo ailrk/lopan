@@ -87,6 +87,7 @@ struct View {
 
     /* selection */
     u32      sel, hover, hover_ref;
+    u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     u8       sel_id_buf[1024];
     String8  sel_id;
     Rel     *out, *in;   u32 out_count, in_count;
@@ -136,10 +137,11 @@ struct View {
     u8       toast[256]; u32 toast_len; f64 toast_t0;
     b32      help;
     ViewCmd  cmds[8]; u32 cmd_count;
-    u8       cmd_buf[8][2048];
+    u8       cmd_buf[8][1024 + 16384];
 };
 
 internal void draw_moving(View *v);
+internal b32  in_multi(View *v, u32 node);
 internal u32  node_at(View *v, f32 px, f32 py);
 internal u32  ref_at(View *v, u32 node, f32 px, f32 py);
 
@@ -249,7 +251,7 @@ internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, Str
     if (v->cmd_count == ArrayCount(v->cmds)) return &dropped;
     u8 *buf = v->cmd_buf[v->cmd_count];
     ViewCmd *c = &v->cmds[v->cmd_count++];
-    usize a = Min(path.size, 1000), b = Min(text.size, 1000);
+    usize a = Min(path.size, 1000), b = Min(text.size, 16384);
     if (a) MemCopy(buf, path.str, a);
     if (b) MemCopy(buf + 1024, text.str, b);
     MemZero(c, sizeof(*c));
@@ -263,7 +265,7 @@ ViewCmd View_NextCommand(View *v) {
     ViewCmd none = {0};
     if (!v->cmd_count) return none;
     /* the strings are copied out of the slot that is about to be reused */
-    static u8 out[2048];
+    static u8 out[1024 + 16384];
     ViewCmd c = v->cmds[0];
     MemCopy(out, v->cmd_buf[0], sizeof(out));
     c.path.str = out; c.text.str = out + 1024;
@@ -636,6 +638,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->hover = v->hover_ref = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->down = b_false;
+    v->multi_count = 0;
     v->hit_count = 0;
     select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
     if (same_project) {
@@ -700,6 +703,16 @@ b32 View_Goto(View *v, String8 id) {
     if (at == NONE) return b_false;
     go_to(v, at, b_false);
     v->fitted = b_true;
+    return b_true;
+}
+
+b32 View_Pick(View *v, String8 id) {
+    if (!v->ix) return b_false;
+    u32 at = Idx_Find(v->ix, id);
+    if (at == NONE || v->multi_count >= ArrayCount(v->multi)) return b_false;
+    if (!v->multi_count && v->sel != NONE && v->sel != at) v->multi[v->multi_count++] = v->sel;
+    if (!in_multi(v, at)) v->multi[v->multi_count++] = at;
+    select_node(v, at);
     return b_true;
 }
 
@@ -1135,6 +1148,12 @@ internal void draw_focus(View *v) {
     draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f);
     draw_links(v, v->out, v->out_count, v->pal.out, -0.12f);
     Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), v->pal.sel);
+    /* the others picked with it */
+    for (u32 i = 0; i < v->multi_count; i++) {
+        if (v->multi[i] == v->sel) continue;
+        Box64 mb = cur_box(v, v->multi[i]);
+        Gfx_Frame(g, (f32)(mb.x * v->s + v->ox) - 1, (f32)(mb.y * v->s + v->oy) - 1, (f32)(mb.w * v->s) + 2, (f32)(mb.h * v->s) + 2, U(v, 2), v->pal.sel);
+    }
 }
 
 /* ---- drawing: panels ---- */
@@ -1416,6 +1435,7 @@ internal char const *help_lines[] = {
     "m", "moving on / off: drag a place into another  (or Alt+drag)",
     "r", "rename the selection",
     "n", "new file next to the selection",
+    "Shift+click", "pick several: they move and are removed together",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
     "g", "finer: definitions, then blocks inside them, then single lines",
@@ -1674,14 +1694,44 @@ internal void draw_moving(View *v) {
     g->text(g->ctx, Font_Sans, fs, px + pad, py + fs * 2.75f, Str8(msg, n), tone, 0);
 }
 
-internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
-    /* verb, id, hash, then up to two more fields; tabs and newlines cannot be in ids we send */
-    u8 buf[1000];
+/* one operation as a line: verb, id, hash, then up to two more fields.
+ * Tabs and newlines cannot be in the ids we send. */
+internal usize op_line(View *v, u8 *buf, usize cap, char const *verb, u32 node, String8 a, String8 b) {
     Node *n = N(v, node);
-    int len = snprintf((char*)buf, sizeof(buf), "%s\t%.*s\t%.*s\t%.*s%s%.*s", verb, (int)Min(n->id.size, 400), (char*)n->id.str,
+    int len = snprintf((char*)buf, cap, "%s\t%.*s\t%.*s\t%.*s%s%.*s\n", verb, (int)Min(n->id.size, 400), (char*)n->id.str,
                        (int)n->hash.size, (char*)n->hash.str, (int)Min(a.size, 300), (char*)a.str,
                        b.size ? "\t" : "", (int)Min(b.size, 200), (char*)b.str);
-    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, Min((usize)len, sizeof(buf))));
+    return len < 0 ? 0 : Min((usize)len, cap);
+}
+
+internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
+    u8 buf[1000];
+    usize len = op_line(v, buf, sizeof(buf), verb, node, a, b);
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    c->has_pos = has_pos; c->x = x; c->y = y;
+}
+
+internal b32 in_multi(View *v, u32 node) {
+    for (u32 i = 0; i < v->multi_count; i++) if (v->multi[i] == node) return b_true;
+    return b_false;
+}
+
+/* the same operation on every place picked, as one command (and one undo).
+ * A place inside another picked place goes with it and is not named. */
+internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
+    static u8 buf[16000];
+    usize len = 0;
+    /* the lead last: it is the one that is selected afterwards, and placed */
+    for (u32 pass = 0; pass < 2; pass++) for (u32 i = 0; i < v->multi_count; i++) {
+        u32 node = v->multi[i];
+        if ((node == lead) != (pass == 1)) continue;
+        if ((v->cls[node] < 2) != (v->cls[lead] < 2)) continue;
+        b32 covered = b_false;
+        for (u32 k = 0; k < v->multi_count && !covered; k++) covered = v->multi[k] != node && inside(v, node, v->multi[k]);
+        if (covered || N(v, node)->parent == NONE || len + 1000 > sizeof(buf)) continue;
+        len += op_line(v, buf + len, sizeof(buf) - len, verb, node, a, node == lead ? b : Str8(0, 0));
+    }
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
     c->has_pos = has_pos; c->x = x; c->y = y;
 }
 
@@ -1722,7 +1772,8 @@ internal void drop_moving(View *v, f32 px, f32 py) {
     } else if (v->cls[m] == 2 && under != NONE && under != m) {
         after = N(v, under)->id;        /* dropped on a definition of the file: after it in the source */
     }
-    op_send(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
+    if (v->multi_count > 1 && in_multi(v, m)) op_send_all(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
+    else op_send(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
 }
 
 /* ---- input ---- */
@@ -1816,6 +1867,24 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     u32 at = node_at(v, x, y);
     u32 ref = ref_at(v, at, x, y);
     if (ref != NONE) { go_to(v, v->ix->refs[ref].dst, b_true); return; }
+    if ((v->down_mods & VMod_Shift) && at != NONE) {
+        /* Shift: pick one more (or one less) */
+        if (!v->multi_count && v->sel != NONE && v->sel != at) v->multi[v->multi_count++] = v->sel;
+        u32 k = 0;
+        while (k < v->multi_count && v->multi[k] != at) k++;
+        if (k < v->multi_count) {
+            v->multi[k] = v->multi[--v->multi_count];
+            select_node(v, v->multi_count ? v->multi[v->multi_count - 1] : NONE);
+        } else if (v->multi_count < ArrayCount(v->multi)) {
+            v->multi[v->multi_count++] = at;
+            select_node(v, at);
+        }
+        char msg[64];
+        int n = snprintf(msg, sizeof(msg), "%u picked", v->multi_count);
+        if (v->multi_count > 1) View_Toast(v, Str8(msg, n), v->now);
+        return;
+    }
+    v->multi_count = 0;
     select_node(v, at == v->sel ? NONE : at);
 }
 
@@ -1889,10 +1958,11 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_Escape:
         if (v->moving != NONE) { v->moving = v->drop = NONE; v->down = b_false; }
         else if (v->edit_mode) v->edit_mode = b_false;
-        else select_node(v, NONE);
+        else { v->multi_count = 0; select_node(v, NONE); }
         break;
     case VKey_Delete:
         if (v->sel == NONE) View_Toast(v, Str8Lit("select what to remove first"), v->now);
+        else if (v->multi_count > 1) op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         else if (N(v, v->sel)->parent != NONE) op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         break;
     case VKey_F2:        start_rename(v); break;

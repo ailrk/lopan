@@ -73,5 +73,6 @@ void    View_Fit(View *v);                      /* the whole map */
 void    View_Search(View *v, String8 query);
 void    View_Zoom(View *v, f64 factor);
 String8 View_Selection(View *v);                /* id; empty if none */
+b32     View_Pick(View *v, String8 id);         /* as Shift+click on it: one more picked */
 
 #endif /* VIEW_H */

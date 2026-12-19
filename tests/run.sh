@@ -402,6 +402,13 @@ if [ -x "$app" ]; then
     check "app: rename from the window (got: $out)" '[ "$out" = "web/lib/util.js#clampX" ] && grep -q "clampX(5" "$ae/web/main.js"'
     "$app" "$ae" --script "goto web/lib/util.js#LIMIT; key delete; goto web; type n; type fresh.js; key enter" > /dev/null 2>&1 || true
     check "app: remove and new file from the window" '! grep -q "const LIMIT" "$ae/web/lib/util.js" && [ -f "$ae/web/fresh.js" ]'
+    # several places picked are removed together, and come back together
+    cp -r "$ed" "$ae.3"
+    "$app" "$ae.3" --script "goto web/main.js#main; pick web/main.js#shout; key delete" > /dev/null 2>&1 || true
+    check "app: two picked places are removed at once" '! grep -q "function main\|const shout" "$ae.3/web/main.js" && grep -q "^import" "$ae.3/web/main.js"'
+    cp -r "$ed" "$ae.4"
+    "$app" "$ae.4" --script "goto web/main.js#main; pick web/main.js#shout; key delete; type u" > /dev/null 2>&1 || true
+    check "app: and one undo brings both back" '[ "$before" = "$(cd "$ae.4" && find . -type f | sort | xargs md5sum)" ]'
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'

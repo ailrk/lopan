@@ -518,6 +518,7 @@ internal u32 key_named(String8 s) {
  *   zoom F         scale by F around the centre    search TEXT    open the search with TEXT
  *   key NAME       escape enter backspace ...      type TEXT      as if typed
  *   click X Y      press and release               dclick X Y     twice
+ *   sclick X Y     with Shift held                 pick ID        one more picked, as Shift+click on it
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y
  *   drag X Y X Y   press, move, release
  *   wait SECONDS   let time pass                   refresh        look at the disk now
@@ -544,6 +545,7 @@ internal int script_run(App *a, String8 script) {
         }
         draw(a);                /* so that sizes and hot spots are those of this state */
         if      (Str8Match(word, Str8Lit("goto")))   { if (!View_Goto(a->view, rest)) { fprintf(stderr, "script: no node %.*s\n", Str8Expand(rest)); fails++; } }
+        else if (Str8Match(word, Str8Lit("pick")))   { if (!View_Pick(a->view, rest)) { fprintf(stderr, "script: no node %.*s\n", Str8Expand(rest)); fails++; } }
         else if (Str8Match(word, Str8Lit("fit")))    View_Fit(a->view);
         else if (Str8Match(word, Str8Lit("zoom")))   View_Zoom(a->view, n[0]);
         else if (Str8Match(word, Str8Lit("search"))) View_Search(a->view, rest);
@@ -551,6 +553,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("type")))   { for (usize i = 0; i < rest.size; i++) View_Text(a->view, Str8(rest.str + i, 1)); }
         else if (Str8Match(word, Str8Lit("move")))   View_MouseMove(a->view, n[0], n[1]);
         else if (Str8Match(word, Str8Lit("click")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
+        else if (Str8Match(word, Str8Lit("sclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, VMod_Shift); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("dclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 2, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("drag")))   { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Left, n[2], n[3]); }
         else if (Str8Match(word, Str8Lit("wheel")))  View_Wheel(a->view, n[0], n[1], n[2], 0);

@@ -38,6 +38,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `f` | follow: the map goes to each change as it is written to disk |
 | `e` | open the selected place in your editor |
 | `m`, then drag | move a place: a function into another file, a file into another directory. Dropped where it already is, only the map changes |
+| Shift+click | pick several places: they move and are removed together |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
 | `g` | cut finer: definitions, then the blocks inside them, then single lines |
