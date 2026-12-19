@@ -10,6 +10,11 @@ place.
 |---|---|
 | ![a project from far away](docs/img/overview.png) | ![a function and what it is tied to](docs/img/focus.png) |
 
+Pick two places and `w` shows the way from one to the other: here, how
+`main` comes to call `Pack_Stats`, through a table of commands.
+
+![the chain of calls between two functions](docs/img/way.png)
+
 ## Try it
 
 ```sh
@@ -42,6 +47,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | Shift+click | pick several places: they move and are removed together |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
+| `w` | with two places picked (click one, Shift+click the other): the way between them, who calls whom from one to the other |
 | `g` | how fine to cut the map: definitions, the blocks inside them, or single lines |
 | `G` | group: give long files and big flat directories parts, found from what is tied to what (again: take them away) |
 | `l` | label files and directories with the labeller |

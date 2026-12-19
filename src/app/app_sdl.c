@@ -593,6 +593,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("wait")))   a->clock += n[0];
         else if (Str8Match(word, Str8Lit("refresh"))) refresh(a);
         else if (Str8Match(word, Str8Lit("sh")))     { ArenaTemp t = ScratchGet(0, 0); if (system(Str8CStr(t.arena, rest)) != 0) fails++; ScratchRelease(t); }
+        else if (Str8Match(word, Str8Lit("way")))    { u32 c = View_WayCount(a->view); for (u32 k = 0; k < c; k++) printf("%s%.*s", k ? " -> " : "", Str8Expand(View_WayAt(a->view, k))); printf("\n"); }
         else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("shot")))   { if (!screenshot(a, rest)) { fprintf(stderr, "script: cannot write %.*s\n", Str8Expand(rest)); fails++; } }
         else { fprintf(stderr, "script: unknown command %.*s\n", Str8Expand(word)); fails++; }

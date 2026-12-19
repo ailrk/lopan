@@ -524,6 +524,11 @@ if [ -x "$app" ]; then
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
+    # w: the way from one picked place to another, along calls
+    out=$("$app" "$m" --script "goto web/main.js#main; pick web/lib/util.js#clamp; type w; way" 2>&1) || true
+    check "app: the way between two picked places (got: $out)" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
+    out=$("$app" "$m" --script "goto web/lib/util.js#clamp; pick web/main.js#main; type w; way" 2>&1) || true
+    check "app: picked the other way round, it is the same way" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
     # g opens a picker: straight to blocks, and straight back
     out=$("$app" "$m" --script "type g; type b; goto web/main.js#main.@if_statement; print; type g; type d; goto web/main.js#main; print" 2>&1) || true
     check "app: the grain is picked, not cycled through (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main.@if_statement" ] && [ "$(echo "$out" | sed -n 2p)" = "web/main.js#main" ]'

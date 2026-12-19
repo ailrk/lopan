@@ -90,6 +90,7 @@ struct View {
     /* selection */
     u32      sel, hover, hover_ref;
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
+    u32      way[24], way_count;         /* the chain of calls and uses from one picked place to another */
     u8       sel_id_buf[1024];
     String8  sel_id;
     Rel     *out, *in;   u32 out_count, in_count;
@@ -409,6 +410,7 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
 
 internal void select_node(View *v, u32 node) {
     v->sel = node;
+    v->way_count = 0;
     v->out_count = v->in_count = 0;
     v->out_top_count = v->in_top_count = 0;
     v->sel_id = Str8(v->sel_id_buf, 0);
@@ -743,6 +745,9 @@ b32 View_Pick(View *v, String8 id) {
     select_node(v, at);
     return b_true;
 }
+
+u32 View_WayCount(View *v) { return v->way_count > 1 ? v->way_count : 0; }
+String8 View_WayAt(View *v, u32 i) { return i < v->way_count ? N(v, v->way[i])->id : Str8(0, 0); }
 
 void View_Zoom(View *v, f64 factor) {
     f64 cx = (v->W / 2 - v->ox) / v->s, cy = (v->H / 2 - v->oy) / v->s;
@@ -1213,7 +1218,139 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
     ScratchRelease(scratch);
 }
 
+/* The shortest chain from a to b along what is switched on (calls, uses,
+ * imports), each step from a place, or from something inside it, to the
+ * next. Its places are written to v->way; false if there is none. */
+internal b32 find_way(View *v, u32 a, u32 b) {
+    Index *ix = v->ix;
+    u32 n = ix->node_count;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Arena *arena = scratch.arena;
+    /* every edge under the place it leaves and under all that place is in */
+    u32 *first = PushArray(arena, u32, n + 2);
+    u8 *usable = PushArray(arena, u8, ix->edge_count + 1);
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE) continue;
+        u32 type = 0;
+        while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
+        if (type == v->type_count || !v->type_on[type]) continue;
+        /* what everything uses leads everywhere; unless it is where the way is to end */
+        if (v->hub[e->dst] && !v->show_hubs && !inside(v, e->dst, b)) continue;
+        usable[i] = 1;
+        for (u32 at = e->src; at != NONE; at = N(v, at)->parent) first[at + 1]++;
+    }
+    for (u32 i = 0; i < n; i++) first[i + 1] += first[i];
+    u32 *fill = PushArrayNoZero(arena, u32, n + 1);
+    MemCopy(fill, first, sizeof(u32) * n);
+    u32 *list = PushArrayNoZero(arena, u32, first[n] + 1);
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        if (!usable[i]) continue;
+        for (u32 at = ix->edges[i].src; at != NONE; at = N(v, at)->parent) list[fill[at]++] = ix->edges[i].dst;
+    }
+    u32 *prev = PushArrayNoZero(arena, u32, n + 1);
+    u8 *seen = PushArray(arena, u8, n + 1);
+    u32 *queue = PushArrayNoZero(arena, u32, n + 1);
+    u32 head = 0, tail = 0, goal = NONE;
+    queue[tail++] = a; seen[a] = 1; prev[a] = NONE;
+    while (head < tail && goal == NONE) {
+        u32 x = queue[head++];
+        for (u32 k = first[x]; k < first[x + 1]; k++) {
+            u32 d = list[k];
+            if (seen[d] || inside(v, d, x) || inside(v, x, d)) continue;
+            seen[d] = 1; prev[d] = x;
+            if (inside(v, d, b)) { goal = d; break; }
+            queue[tail++] = d;
+        }
+    }
+    b32 found = b_false;
+    if (goal != NONE) {
+        u32 len = 0;
+        for (u32 at = goal; at != NONE; at = prev[at]) len++;
+        if (len <= ArrayCount(v->way)) {
+            v->way_count = len;
+            for (u32 at = goal; at != NONE; at = prev[at]) v->way[--len] = at;
+            found = b_true;
+        }
+    }
+    ScratchRelease(scratch);
+    return found;
+}
+
+/* w: from the first place picked to the second, or the other way round */
+internal void show_way(View *v) {
+    if (v->multi_count != 2) {
+        View_Toast(v, Str8Lit("pick two places (click one, Shift+click the other), then w shows the way between them"), v->now);
+        return;
+    }
+    u32 a = v->multi[0], b = v->multi[1];
+    if (inside(v, a, b) || inside(v, b, a)) { View_Toast(v, Str8Lit("one is inside the other"), v->now); return; }
+    v->way_count = 0;
+    if (!find_way(v, a, b) && !find_way(v, b, a)) {
+        View_Toast(v, Str8Lit("no way between them along the lines that are switched on"), v->now);
+        return;
+    }
+    /* all of it on screen */
+    f64 x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (u32 i = 0; i < v->way_count; i++) {
+        Box64 bx = v->box[v->way[i]];
+        x0 = Min(x0, bx.x); y0 = Min(y0, bx.y); x1 = Max(x1, bx.x + bx.w); y1 = Max(y1, bx.y + bx.h);
+    }
+    Box64 all = { x0, y0, x1 - x0, y1 - y0 };
+    history_push(v);
+    fly_to_box(v, all, 0);
+    char msg[240];
+    int len = snprintf(msg, sizeof(msg), "%u step%s:  ", v->way_count - 1, v->way_count == 2 ? "" : "s");
+    for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg) - 40; i++) {
+        String8 name = display_name(v, v->way[i]);
+        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 28), (char*)name.str);
+    }
+    View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
+}
+
+internal void draw_way(View *v) {
+    Gfx *g = v->g;
+    f64 s = v->s;
+    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
+    f32 px = 0, py = 0;
+    for (u32 i = 0; i < v->way_count; i++) {
+        u32 r = rep(v, v->way[i]);
+        Box64 b = cur_box(v, r);
+        f32 x = (f32)(b.x * s + v->ox), y = (f32)(b.y * s + v->oy), w = (f32)(b.w * s), h = (f32)(b.h * s);
+        f32 cx = x + w / 2, cy = y + h / 2;
+        if (i) {
+            /* from the edge of the one before to the edge of this one */
+            f32 dx = cx - px, dy = cy - py;
+            f32 mx = (px + cx) / 2 - dy * 0.10f, my = (py + cy) / 2 + dx * 0.10f;
+            Gfx_Curve(g, px, py, mx, my, cx, cy, U(v, 3), Fade(v->pal.out, 0.85f));
+            Gfx_Disc(g, cx, cy, U(v, 4.5f), v->pal.out);
+        }
+        b32 end = r == rep(v, v->way[0]) || r == rep(v, v->way[v->way_count - 1]);
+        Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), end ? v->pal.sel : v->pal.out);
+        px = cx; py = cy;
+    }
+    /* names over the lines, numbered in the order of the way; steps that
+     * fall in one box on screen (it is closed) share one tag */
+    for (u32 i = 0; i < v->way_count;) {
+        u32 r = rep(v, v->way[i]);
+        Box64 b = cur_box(v, r);
+        f32 cx = (f32)((b.x + b.w / 2) * s + v->ox), top = (f32)(b.y * s + v->oy);
+        char text[200];
+        int len = snprintf(text, sizeof(text), "%u  ", i + 1);
+        u32 k = i;
+        for (; k < v->way_count && rep(v, v->way[k]) == r; k++) {
+            String8 name = display_name(v, v->way[k]);
+            if (len < (int)sizeof(text) - 50)
+                len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 40), (char*)name.str);
+        }
+        b32 end = i == 0 || k == v->way_count;
+        pill(v, Font_Bold, U(v, 12), cx, top - U(v, 12), Str8(text, len), end ? v->pal.sel : v->pal.out);
+        i = k;
+    }
+}
+
 internal void draw_focus(View *v) {
+    if (v->way_count > 1) { v->link_count = 0; draw_way(v); return; }
     Gfx *g = v->g;
     Box64 b = cur_box(v, v->sel);
     f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
@@ -1518,6 +1655,7 @@ internal char const *help_lines[] = {
     "Shift+click", "pick several: they move and are removed together",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
+    "w", "the way between two picked places: who calls whom from one to the other",
     "g", "how fine to cut: definitions, blocks inside them, or single lines",
     "G", "group: give big directories and long files parts (again: take them away)",
     "l", "label files and directories (the labeller: see docs/labels.md)",
@@ -2138,6 +2276,7 @@ void View_Text(View *v, String8 s) {
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
+    case 'w': show_way(v); break;
     case 'e': edit_selection(v); break;
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
     case 't': View_SetDark(v, !v->dark); break;
