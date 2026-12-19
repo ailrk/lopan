@@ -410,11 +410,23 @@ internal void select_node(View *v, u32 node) {
     v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
 }
 
+/* what to fit when going to a node: a piece of code by its text, since its
+ * box may be wider (as wide as its neighbours in a stack) */
+internal Box64 focus_box(View *v, u32 node) {
+    Box64 b = v->box[node];
+    Node *n = N(v, node);
+    if (n->first_child == NONE && n->ncol) {
+        f64 w = n->ncol * n->colw + (n->ncol - 1) * 4.0 + 4.0;
+        if (w < b.w) b.w = w;
+    }
+    return b;
+}
+
 internal void go_to(View *v, u32 node, b32 animate) {
     if (node == NONE) return;
     history_push(v);
     select_node(v, node);
-    Box64 b = v->box[node];
+    Box64 b = focus_box(v, node);
     if (animate) fly_to_box(v, b, reading_scale(v));
     else {
         f64 s, cx, cy;
@@ -1731,8 +1743,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
             f32 db = (l->bx - x) * (l->bx - x) + (l->by - y) * (l->by - y);
             u32 keep = v->sel;
             history_push(v);
-            if (db >= da || off_screen(v, l->node)) fly_to_box(v, v->box[l->node], reading_scale(v));
-            else fly_to_box(v, v->box[keep], reading_scale(v));
+            if (db >= da || off_screen(v, l->node)) fly_to_box(v, focus_box(v, l->node), reading_scale(v));
+            else fly_to_box(v, focus_box(v, keep), reading_scale(v));
             return;
         }
     }
@@ -1832,7 +1844,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_Up:        v->oy += step; break;
     case VKey_Down:      v->oy -= step; break;
     case VKey_Home:      history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
-    case VKey_Enter:     if (v->sel != NONE) { history_push(v); fly_to_box(v, v->box[v->sel], reading_scale(v)); } break;
+    case VKey_Enter:     if (v->sel != NONE) { history_push(v); fly_to_box(v, focus_box(v, v->sel), reading_scale(v)); } break;
     case VKey_F5:        command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); } break;
     case 'o':            if (mods & VMod_Ctrl) command(v, VCmd_OpenProject, Str8(0, 0), 0, Str8(0, 0)); break;

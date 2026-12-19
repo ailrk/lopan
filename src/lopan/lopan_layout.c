@@ -103,8 +103,15 @@ internal void lay_stack(Layout *L, u32 at) {
     if (n > 1) qsort(kids, n, sizeof(u32), cmp_kid_line);
     f64 pad = 1.0, between = 0.5, col_gap = 3.0, total = 0, w = 0;
     for (u32 k = 0; k < n; k++) {
-        total += ix->nodes[kids[k]].h + between;
-        w = Max(w, ix->nodes[kids[k]].w);
+        Node *ch = &ix->nodes[kids[k]];
+        /* a step is one column of text: it is the stack that is set in columns */
+        if (!ch->child_count && ch->ncol > 1) {
+            ch->ncol = 1;
+            ch->w = ch->colw + 2 * LAY_TEXT_PAD_X;
+            ch->h = (ch->line1 - ch->line0 + 1) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
+        }
+        total += ch->h + between;
+        w = Max(w, ch->w);
     }
     /* a long one is set in columns, like a page: down the first, then the next */
     u32 cols = 1;
