@@ -34,6 +34,9 @@
 ; for in that file
 (call_expression function: (member_expression object: (identifier) @object property: (property_identifier) @ref.call.member))
 (call_expression function: (member_expression property: (property_identifier) @ref.call.member))
+; the core library's own method names: on some value of unknown type they
+; are almost never the project's method of that name
+(call_expression function: (member_expression property: (property_identifier) @skip (#any-of? @skip "map" "filter" "forEach" "reduce" "push" "pop" "shift" "unshift" "slice" "splice" "join" "split" "indexOf" "includes" "some" "every" "then" "catch" "finally" "toString" "call" "apply" "bind" "concat" "trim" "startsWith" "endsWith" "toLowerCase" "toUpperCase" "keys" "values" "entries")))
 (member_expression object: (identifier) @object property: (property_identifier) @ref.use.member)
 (new_expression constructor: (identifier) @ref.call)
 (identifier) @ref.use

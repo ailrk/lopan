@@ -20,6 +20,9 @@
 ; x.name(): a method; unless x is a module this file imports under that name
 (call function: (attribute object: (identifier) @object attribute: (identifier) @ref.call.member))
 (call function: (attribute attribute: (identifier) @ref.call.member))
+; the core library's own method names: on some value of unknown type they
+; are almost never the project's method of that name
+(call function: (attribute attribute: (identifier) @skip (#any-of? @skip "append" "items" "keys" "values" "join" "split" "strip" "format" "startswith" "endswith" "lower" "upper" "extend" "encode" "decode")))
 (attribute object: (identifier) @object attribute: (identifier) @ref.use.member)
 (identifier) @ref.use
 

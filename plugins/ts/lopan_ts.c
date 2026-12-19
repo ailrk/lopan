@@ -34,7 +34,7 @@ typedef enum {
     Cap_Label,      /* @label       its name on the map only (an instance, a test) */
     Cap_Private,    /* @private     the definition at this node is not visible outside its file */
     Cap_Member,     /* @member      the definition at this node is a member of something (a method) */
-    Cap_Skip,       /* @skip        the definition at this node is not one after all */
+    Cap_Skip,       /* @skip        the definition at this node is not one after all; nor is a mention there one */
     Cap_Open,       /* @open        the definition at this node runs on to the next definition (a label, a lemma and its proof) */
     Cap_Alias,      /* @alias       another name for the definition around it */
     Cap_Ref,        /* @ref.TYPE    a mention of a name */
@@ -683,6 +683,9 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         Ref *r = &refs.v[i];
         if (i && refs.v[i-1].byte == r->byte) continue;
         b32 drop = b_false;
+        /* @skip on the very node: not a mention, whatever else caught it */
+        for (u32 k = 0; k < skips.count && !drop; k++) drop = skips.v[k].byte0 == r->byte;
+        if (drop) continue;
         /* names of definitions and aliases are captured as mentions too */
         {
             u32 lo = 0, hi = own_count;

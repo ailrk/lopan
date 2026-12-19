@@ -15,6 +15,9 @@
 
 (call receiver: (constant) @object method: (identifier) @ref.call.member)
 (call receiver: (_) method: (identifier) @ref.call.member)
+; the core library's own method names: on some value of unknown type they
+; are almost never the project's method of that name
+(call receiver: (_) method: (identifier) @skip (#any-of? @skip "each" "map" "select" "reject" "collect" "inject" "reduce" "detect" "include?" "empty?" "any?" "all?" "none?" "length" "size" "push" "pop" "shift" "unshift" "join" "split" "merge" "merge!" "keys" "values" "key?" "has_key?" "dup" "freeze" "frozen?" "to_s" "to_sym" "to_i" "to_a" "to_h" "to_str" "inspect" "is_a?" "kind_of?" "respond_to?" "nil?" "equal?" "hash" "start_with?" "end_with?" "gsub" "sub" "strip" "downcase" "upcase" "sort" "sort_by" "uniq" "flatten" "compact" "zip" "each_with_index" "each_with_object" "group_by" "map!" "tap" "instance_of?" "instance_variable_get" "instance_variable_set" "concat"))
 (call !receiver method: (identifier) @ref.call.member)
 (constant) @ref.use
 (identifier) @ref.call.member

@@ -164,7 +164,7 @@ a language is two files in the language directory.
 | `@private` | the definition at exactly this node is private to its file |
 | `@member` | the definition at exactly this node is a member of something (a method): what `x.name` can mean |
 | `@open` | the definition at exactly this node runs on to the line before the next definition: a label and the code under it, a lemma and its proof |
-| `@skip` | the definition at exactly this node is not one (a forward declaration) |
+| `@skip` | the definition at exactly this node is not one (a forward declaration); a mention at this node is not one either (a call of the core library's `map`) |
 | `@alias` | another name for the definition around this node |
 | `@ref.TYPE` | a mention; the node's text is the name |
 | `@ref.TYPE.member` | the same, written after a dot (`x.name`): the `m` flag above |
