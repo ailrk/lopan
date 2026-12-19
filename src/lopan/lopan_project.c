@@ -707,6 +707,8 @@ internal String8 kept_stamp(Project *p, Arena *arena) {
     String8 dirs[2] = { p->home, Str8PathDir(OS_ExePath(arena)) };
     for (u32 d = 0; d < 2; d++) {
         if (!dirs[d].size) continue;
+        /* where it is installed counts too: in a store every file has the same date */
+        OutStr(&o, Str8Lit("\n")); OutStr(&o, dirs[d]);
         OS_DirEntries es = OS_DirListKinds(arena, dirs[d]);
         for (u32 i = 0; i < es.count; i++) {
             OS_Stat st = OS_StatPath(Str8PathJoin(arena, dirs[d], es.names[i]));
