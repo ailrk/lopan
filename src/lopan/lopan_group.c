@@ -109,7 +109,8 @@ u32 Group_Auto(Index *ix, u32 min_children, Out *o) {
                 for (u32 k = 0; k < n; k++) if (!hub[k] && W[(usize)i * n + k] > 0) score[label[k]] += W[(usize)i * n + k];
                 u32 best = label[i];
                 f32 best_score = score[best] > 0 ? score[best] : -1;
-                for (u32 k = 0; k < n; k++) if (score[k] > best_score + 1e-6f) { best = k; best_score = score[k]; }
+                /* (what is tied to nothing keeps to itself) */
+                for (u32 k = 0; k < n; k++) if (score[k] > 0 && score[k] > best_score + 1e-6f) { best = k; best_score = score[k]; }
                 if (best != label[i]) { label[i] = best; changed = b_true; }
             }
             if (!changed) break;

@@ -459,7 +459,9 @@ mkdir -p "$gp/.lopan"
     done
 } > "$gp/two.c"
 printf 'int lone(void) { return 0; }\n' > "$gp/lone.c"
+for k in 1 2 3 4; do echo "int alone$k(void) { return $k; }" >> "$gp/two.c"; done
 "$lopan" group "$gp" --min 6 --print > "$t/groups"
+check "group: what is tied to nothing is in no group" '! grep -q "alone" "$t/groups"'
 check "group: two clusters of functions are two groups" '[ "$(cut -f4 "$t/groups" | grep -v "^$" | sort -u | grep -c .)" = 2 ]'
 check "group: each function is in the group of its cluster" '[ "$(grep -P "^a\ttwo.c#a1\t" "$t/groups" | cut -f4)" = "$(grep -P "^a\ttwo.c#a4\t" "$t/groups" | cut -f4)" ] && [ "$(grep -P "^a\ttwo.c#a1\t" "$t/groups" | cut -f4)" != "$(grep -P "^a\ttwo.c#b1\t" "$t/groups" | cut -f4)" ]'
 "$lopan" scan "$gp" > "$t/gp.idx"
