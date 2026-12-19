@@ -34,7 +34,9 @@ internal int cmp_gedge(void const *x, void const *y) {
 internal f32 edge_weight(String8 type) {
     if (Str8Match(type, Str8Lit("call")) || Str8Match(type, Str8Lit("import"))) return 1.0f;
     if (Str8Match(type, Str8Lit("use")))      return 0.6f;
-    if (Str8Match(type, Str8Lit("cochange"))) return 0.3f;
+    /* changed in the same commits ties a .gitignore to a makefile: true,
+     * but not the kind of part this looks for */
+    if (Str8Match(type, Str8Lit("cochange"))) return 0;
     return 0.5f;
 }
 
@@ -54,9 +56,11 @@ u32 Group_Auto(Index *ix, u32 min_children, Out *o) {
         while (ix->nodes[y].depth > ix->nodes[x].depth) { py = y; y = ix->nodes[y].parent; }
         while (x != y) { px = x; x = ix->nodes[x].parent; py = y; y = ix->nodes[y].parent; }
         if (px == NODE_NONE || py == NODE_NONE) continue;
+        f32 w = edge_weight(e->type);
+        if (w <= 0) continue;
         GEdge *g = &edges[edge_count++];
         g->c = x; g->a = px; g->b = py;
-        g->w = edge_weight(e->type) * (1.0f + log2f((f32)Max(e->count, 1u)));
+        g->w = w * (1.0f + log2f((f32)Max(e->count, 1u)));
     }
     if (edge_count > 1) qsort(edges, edge_count, sizeof(GEdge), cmp_gedge);
 
