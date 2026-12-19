@@ -1,7 +1,17 @@
 #include "lopan.h"
 
 /*
- * Label jobs: what an outside tool (an LLM) is asked to name.
+ * Labels: a sentence per file and directory, from a labeller.
+ *
+ * A labeller is anything that reads jobs and answers with `l` records:
+ * an LLM behind a script, a model of another kind, or a few rules. lopan
+ * does the rest: it says what needs a label (a node without one written
+ * for its current hash), runs the labeller on the files and then on the
+ * directories (which can then be named from their files' labels), and
+ * keeps only answers to what was asked. One labeller is built in, `head`:
+ * the first sentence of the comment a file starts with.
+ *
+ * Label jobs: what the labeller is asked to name.
  *
  * A job is a directory or a file without a label written for its current
  * hash. It is printed as a few plain lines the tool can paste into a
@@ -19,6 +29,8 @@
  * a directory can be named from its files' labels). The tool answers with
  * `l` records carrying the same id and hash (docs/format.md).
  */
+
+#include <stdlib.h>
 
 #define LABEL_MAX_CHILDREN 60
 
@@ -57,4 +69,116 @@ void Label_Jobs(Index *ix, String8 kind, Out *o) {
         }
         OutStr(o, Str8Lit("\n"));
     }
+}
+
+/* ---- the built-in labeller: what a file says about itself ---- */
+
+internal b32 marker_char(u8 c) { return c == '/' || c == '*' || c == '-' || c == '#' || c == '{' || c == '|' || c == '!' || c == ';' || c == '"' || c == '<'; }
+
+/* the first sentence of a text that starts with a comment; empty if it does not */
+internal String8 first_sentence(Arena *arena, String8 head) {
+    head = Str8Trim(head);
+    char const *openers[] = { "/*", "//", "-- ", "{-", "# ", ";; ", "<!--", "\"\"\"" };
+    b32 comment = b_false;
+    for (u32 i = 0; i < ArrayCount(openers) && !comment; i++) comment = Str8HasPrefix(head, Str8C(openers[i]));
+    if (head.size < 8 || !comment) return Str8(0, 0);
+    u8 *buf = (u8*)ArenaPushAligned(arena, head.size + 1, 1);
+    usize n = 0;
+    b32 word_start = b_true;
+    for (usize i = 0; i < head.size && n < 96; i++) {
+        u8 c = head.str[i];
+        if (word_start && marker_char(c)) {             /* comment furniture between words */
+            usize k = i;
+            while (k < head.size && marker_char(head.str[k])) k++;
+            if (k == head.size || head.str[k] == ' ') { i = k; continue; }
+        }
+        if (c == ' ') { if (n && buf[n-1] != ' ') buf[n++] = ' '; word_start = b_true; continue; }
+        word_start = b_false;
+        buf[n++] = c;
+        if ((c == '.' || c == ':') && n > 12 && (i + 1 == head.size || head.str[i+1] == ' ')) { n--; break; }
+    }
+    if (n == 96) while (n && buf[n-1] != ' ') n--;       /* cut at a word */
+    while (n && (buf[n-1] == ' ' || buf[n-1] == '*' || buf[n-1] == '/' || buf[n-1] == '-' || buf[n-1] == ',')) n--;
+    if (n < 8) return Str8(0, 0);
+    return Str8(buf, n);
+}
+
+internal void label_head(String8 jobs, Out *o) {
+    ArenaTemp scratch = ScratchGet(&o->arena, 1);
+    String8 id = {0}, hash = {0};
+    while (jobs.size) {
+        String8 line = Str8Eat(&jobs, '\n');
+        if (Str8HasPrefix(line, Str8Lit("@job ")))      id = Str8Skip(line, 5);
+        else if (Str8HasPrefix(line, Str8Lit("hash "))) hash = Str8Skip(line, 5);
+        else if (Str8HasPrefix(line, Str8Lit("head ")) && id.size) {
+            String8 text = first_sentence(scratch.arena, Str8Skip(line, 5));
+            if (text.size) {
+                OutStr(o, Str8Lit("l\t")); OutField(o, id);
+                OutStr(o, Str8Lit("\t"));  OutStr(o, hash);
+                OutStr(o, Str8Lit("\t"));  OutField(o, text);
+                OutStr(o, Str8Lit("\n"));
+            }
+            id = Str8(0, 0);
+        }
+    }
+    ScratchRelease(scratch);
+}
+
+/* ---- running a labeller ---- */
+
+internal String8 field_unescape(Arena *arena, String8 s) {
+    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
+    usize n = 0;
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        if (c == '\\' && i + 1 < s.size) { u8 d = s.str[++i]; c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d; }
+        buf[n++] = c;
+    }
+    return Str8(buf, n);
+}
+
+u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet) {
+    u32 added = 0;
+    char const *kinds[] = { "file", "dir" };
+    for (u32 pass = 0; pass < 2; pass++) {
+        Out jobs = OutMake(), answer = OutMake();
+        Label_Jobs(ix, Str8C(kinds[pass]), &jobs);
+        String8 asked = OutString(&jobs);
+        if (!asked.size) { ArenaRelease(jobs.arena); ArenaRelease(answer.arena); continue; }
+        String8 out;
+        if (Str8Match(command, Str8Lit("head"))) {
+            label_head(asked, &answer);
+            out = OutString(&answer);
+        } else {
+            String8 argv[] = { Str8Lit("sh"), Str8Lit("-c"), command };
+            i32 code;
+            out = OS_Run(answer.arena, argv, ArrayCount(argv), cwd, asked, b_false, &code);
+            if (code != 0) {
+                OS_EPrintF("the labeller `%.*s` failed (exit %d)\n", Str8Expand(command), code);
+                ArenaRelease(jobs.arena); ArenaRelease(answer.arena);
+                break;
+            }
+        }
+        /* only answers to what was asked: this node, this version of it */
+        u32 got = 0;
+        while (out.size) {
+            String8 line = Str8Eat(&out, '\n');
+            if (line.size && line.str[line.size-1] == '\r') line.size--;
+            String8 rec = Str8Eat(&line, '\t');
+            if (!Str8Match(rec, Str8Lit("l"))) continue;
+            String8 id = field_unescape(ix->arena, Str8Eat(&line, '\t'));
+            String8 hash = Str8Eat(&line, '\t');
+            String8 text = Str8Trim(field_unescape(ix->arena, Str8Eat(&line, '\t')));
+            u32 at = Idx_Find(ix, id);
+            if (at == NODE_NONE || !text.size || !Str8Match(hash, ix->nodes[at].hash)) continue;
+            if (ix->nodes[at].label.size && !ix->nodes[at].label_stale) continue;
+            Idx_AddLabel(ix, id, hash, text);
+            got++;
+        }
+        if (!quiet) OS_EPrintF("%u %s label%s\n", got, kinds[pass], got == 1 ? "" : "s");
+        added += got;
+        ArenaRelease(jobs.arena); ArenaRelease(answer.arena);
+        Idx_Link(ix);
+    }
+    return added;
 }

@@ -127,12 +127,25 @@ internal void recent_add(App *a, String8 dir) {
 
 /* ---- the project ---- */
 
+/* A script does not write into the user's state directory, but does keep
+ * a layout the project itself asks for (a .lopan directory in it). */
+internal b32 saves(App *a) {
+    if (!a->scripted) return b_true;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 path = Proj_DataPath(a->proj, scratch.arena, "layout");
+    b32 local = Str8FindSubstr(path, Str8Lit("/.lopan/")) != STR8_NOT_FOUND;
+    ScratchRelease(scratch);
+    return local;
+}
+
 /* `wish`: a node (by id) that should land at a place on the map, or empty */
 internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
     u64 t0 = OS_NowMs();
     Index *ix = Idx_Make();
     Proj_Index(a->proj, ix);
     Index *old = View_Index(a->view);
+    if (saves(a)) Proj_LoadSaved(a->proj, ix);      /* the layout of last time (first), labels */
+    if (!first) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;   /* the view's layout is newer */
     if (wish.size && !first) {
         u32 at = Idx_Find(ix, wish);
         if (at != NODE_NONE) {
@@ -142,6 +155,7 @@ internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
         }
     }
     Lay_Run(ix, first ? 0 : old);
+    if (saves(a)) Proj_Save(a->proj, ix, Idx_Boxes);
     View_SetIndex(a->view, a->proj, ix, app_now(a));
     if (!first && !wish.size) {
         char msg[200];
@@ -324,6 +338,7 @@ internal void run_commands(App *a) {
         case VCmd_Redo: do_undo(a, b_true); break;
         case VCmd_Arrange:
             Lay_Run(View_Index(a->view), 0);
+            if (saves(a)) Proj_Save(a->proj, View_Index(a->view), Idx_Boxes);
             View_Relaid(a->view, app_now(a));
             break;
         default: break;

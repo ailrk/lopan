@@ -13,6 +13,10 @@ internal char const *usage =
     "                                       rename ID HASH NAME         new file PATH [TEXT]\n"
     "                                     prints the operations that undo it; `lopan edit DIR -` reads them back\n"
     "\n"
+    "  lopan label DIR [--with COMMAND]   name the files and directories that have no current label.\n"
+    "                                     COMMAND reads jobs, prints `l` records (docs/labels.md);\n"
+    "                                     default $LOPAN_LABELLER, else `head`: what each file says of itself\n"
+    "\n"
     "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
     "  lopan scan DIR [--grain G] [--refs]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
@@ -159,6 +163,28 @@ int main(int argc, char **argv) {
             Proj_Refresh(p);
         }
         print(&all_undo);
+        return 0;
+    }
+
+    if (Str8Match(cmd, Str8Lit("label"))) {
+        String8 dir = {0}, with = OS_Env("LOPAN_LABELLER"), grain = {0};
+        for (int i = 2; i < argc; i++) {
+            String8 a = Str8C(argv[i]);
+            if (Str8Match(a, Str8Lit("--with")) && i + 1 < argc) with = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
+            else if (!dir.size) dir = a;
+            else OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+        if (!dir.size) OS_Die(Str8Lit("label: which directory?"));
+        if (!with.size) with = Str8Lit("head");
+        Project *p = Proj_Open(dir, grain);
+        Proj_Index(p, ix);
+        Proj_LoadSaved(p, ix);
+        u32 added = Label_Run(ix, with, Proj_Root(p), b_false);
+        Proj_Save(p, ix, Idx_Labels);
+        ArenaTemp scratch = ScratchGet(0, 0);
+        OS_EPrintF("%u new, kept in %.*s\n", added, Str8Expand(Proj_DataPath(p, scratch.arena, "labels")));
+        ScratchRelease(scratch);
         return 0;
     }
 

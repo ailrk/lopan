@@ -1018,6 +1018,49 @@ void Proj_Index(Project *p, Index *ix) {
     ArenaRelease(arena);
 }
 
+String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
+    String8 local = Str8PathJoin(arena, p->root, Str8Lit(".lopan"));
+    if (OS_StatPath(local).kind == OS_Kind_Dir) return Str8PathJoin(arena, local, Str8C(name));
+    String8 state = OS_Env("XDG_STATE_HOME");
+    if (!state.size) {
+        String8 home = OS_Env("HOME");
+        if (!home.size) return Str8(0, 0);
+        state = Str8PathJoin(arena, home, Str8Lit(".local/state"));
+    }
+    /* one directory per project path, with the grain: a finer map is another map */
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(state), Str8Expand(p->name), 12, (char*)key.str, name);
+}
+
+void Proj_LoadSaved(Project *p, Index *ix) {
+    Arena *arena = ArenaAlloc(GB(4));
+    char const *names[] = { "layout", "labels" };
+    for (u32 i = 0; i < ArrayCount(names); i++) {
+        String8 path = Proj_DataPath(p, arena, names[i]);
+        if (!path.size || OS_StatPath(path).kind != OS_Kind_File) continue;
+        String8 text = OS_FileRead(arena, path);
+        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) Idx_Parse(ix, text, path);
+    }
+    ArenaRelease(arena);
+    Idx_Link(ix);
+}
+
+void Proj_Save(Project *p, Index *ix, u32 what) {
+    Arena *arena = ArenaAlloc(MB(64));
+    for (u32 pass = 0; pass < 2; pass++) {
+        u32 one = pass ? Idx_Labels : Idx_Boxes;
+        if (!(what & one)) continue;
+        String8 path = Proj_DataPath(p, arena, pass ? "labels" : "layout");
+        if (!path.size) continue;
+        Out o = OutMake();
+        Idx_Write(ix, &o, one);
+        OS_MakeDirs(Str8PathDir(path));
+        OS_FileWrite(path, OutString(&o));
+        ArenaRelease(o.arena);
+    }
+    ArenaRelease(arena);
+}
+
 void Scan_Run(Index *ix, String8 root, String8 grain) {
     Project *p = Proj_Open(root, grain);
     Proj_Index(p, ix);

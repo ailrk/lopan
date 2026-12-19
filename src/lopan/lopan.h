@@ -143,6 +143,13 @@ b32      Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
 void     Proj_Index(Project *p, Index *ix);
 String8  Proj_Root(Project *p);
+/* where what lopan keeps about this project is: .lopan/ in it if that
+ * exists (to share the map with the project), else a directory of the
+ * user's own. `name` is the file: "layout", "labels". */
+String8  Proj_DataPath(Project *p, Arena *arena, char const *name);
+/* add the saved layout and labels to an index just made, and link it */
+void     Proj_LoadSaved(Project *p, Index *ix);
+void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
 void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
 u64      Proj_LastMs(Project *p);                /* what the last refresh cost */
@@ -168,6 +175,11 @@ b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, 
  * it was and only what is new is placed. */
 void    Lay_Run(Index *ix, Index *prev);
 void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
+/* Ask a labeller for the labels that are missing: files, then directories.
+ * `command` is run by sh with the jobs on stdin and answers with `l`
+ * records; "head" is the labeller built in. Returns how many were added
+ * (they are in the index, linked). */
+u32     Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet);
 void    Html_Write(Index *ix, String8 root, Out *o);
 
 #endif /* LOPAN_H */

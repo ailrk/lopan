@@ -186,6 +186,29 @@ check "a directory job shows the labels of its files" 'grep -q "^has file num.c:
 "$lopan" html --root "$t/proj1" "$t/a.idx" "$t/a.lay" "$t/labels" > "$t/c.html"
 check "labels reach the page" 'grep -q "small number helpers" "$t/c.html"'
 
+# a labeller is a command: jobs in, `l` records out. Kept next to the project when it has a .lopan
+lb=$t/lab
+mkdir -p "$lb/.lopan" "$lb/src"
+printf '/* Counts things. More words here. */\nint count(void) { return 1; }\n' > "$lb/src/count.c"
+printf 'int plain(void) { return 2; }\n' > "$lb/src/plain.c"
+"$lopan" label "$lb" 2> /dev/null
+check "label: the built-in labeller reads what a file says of itself" 'has "$lb/.lopan/labels" "^l\tsrc/count.c\t[0-9a-f]{32}\tCounts things$"'
+check "label: and says nothing when a file does not" '! grep -q "plain.c" "$lb/.lopan/labels"'
+cat > "$t/labeller.sh" <<'X'
+#!/bin/sh
+# names everything after itself; also answers things nobody asked
+awk '/^@job /{id=substr($0,6)} /^hash /{printf "l\t%s\t%s\tabout %s\n", id, substr($0,6), id}'
+printf 'l\tsrc/nothing.c\t00\tnot asked\nl\tsrc/plain.c\t00\twrong version\n'
+X
+"$lopan" label "$lb" --with "sh $t/labeller.sh" 2> /dev/null
+check "label: a command labels what is left" 'has "$lb/.lopan/labels" "^l\tsrc/plain.c\t[0-9a-f]{32}\tabout src/plain.c$"'
+check "label: directories after files" 'has "$lb/.lopan/labels" "^l\tsrc\t[0-9a-f]{32}\tabout src$"'
+check "label: a current label is not asked again" 'has "$lb/.lopan/labels" "\tCounts things$"'
+check "label: answers to what was not asked are dropped" '! grep -q "not asked\|wrong version" "$lb/.lopan/labels"'
+echo '// more' >> "$lb/src/plain.c"
+"$lopan" label "$lb" --with "sh $t/labeller.sh" 2> "$t/label.err"
+check "label: after a change only what changed is asked" 'grep -q "^1 file label$" "$t/label.err"'
+
 # git: ignored files stay out, files changed together are linked
 if command -v git > /dev/null 2>&1; then
     g=$t/repo
@@ -358,6 +381,13 @@ if [ -x "$app" ]; then
     check "app: rename from the window (got: $out)" '[ "$out" = "web/lib/util.js#clampX" ] && grep -q "clampX(5" "$ae/web/main.js"'
     "$app" "$ae" --script "goto web/lib/util.js#LIMIT; key delete; goto web; type n; type fresh.js; key enter" > /dev/null 2>&1 || true
     check "app: remove and new file from the window" '! grep -q "const LIMIT" "$ae/web/lib/util.js" && [ -f "$ae/web/fresh.js" ]'
+    # a project with a .lopan directory keeps its layout and labels there
+    "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
+    check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'
+    cp "$lb/.lopan/layout" "$t/lay1"
+    echo 'int more(void) { return 3; }' >> "$lb/src/count.c"
+    "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
+    check "app: opened again, what was there is where it was" '[ "$(grep -P "^b\tsrc/plain.c\t" "$t/lay1")" = "$(grep -P "^b\tsrc/plain.c\t" "$lb/.lopan/layout")" ]'
     cp -r "$ed" "$ae.2"
     "$app" "$ae.2" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; goto hs/Main.hs; key delete; type u; type u" > /dev/null 2>&1 || true
     check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'

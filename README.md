@@ -89,16 +89,21 @@ the window  /  a page
   before is kept: what was there stays, what grew pushes its neighbours by
   as much, only new things are placed.
 - **Labels** are sentences keyed by content hash, so only what changed is
-  asked again. `lopan jobs` lists what has none; anything that answers
-  with `l` records is a labeller (`tools/label.sh` asks an LLM).
+  asked again. `lopan label DIR` runs a labeller, which is any command
+  that reads jobs and answers with `l` records
+  ([docs/labels.md](docs/labels.md)): the one built in uses each file's
+  opening comment, `tools/label-claude.sh` asks an LLM.
+
+The layout and the labels of a project are kept between runs: in
+`.lopan/` inside it if you make that directory (commit it, and everyone
+sees the same map), else under `~/.local/state/lopan/`.
 
 The stages can be run one at a time, and any of them replaced:
 
 ```sh
 dist/lopan scan ~/repo/gyt > gyt.idx
-tools/label.sh dist/lopan gyt.idx gyt.labels          # optional; uses the `claude` command
 dist/lopan layout gyt.idx > gyt.lay
-dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay gyt.labels > gyt.html
+dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay > gyt.html
 ```
 
 ## Code
@@ -115,7 +120,7 @@ src/app/     the window: lopan-app
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per language: a query file; and the table of frontends
 third_party/ stb_truetype.h (glyphs)
-tools/       label.sh; embed.c turns viewer.html into a C array at build time
+tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
 tests/       run.sh: end to end, on small projects it writes
 ```
 
