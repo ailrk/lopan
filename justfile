@@ -72,8 +72,8 @@ build: viewer plugins app
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan
 
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
-debug: viewer (plugins "-g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer")
-    {{cc}} {{warn}} -g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan
+debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
+    {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan
 
 # portable optimized build (what `nix build` uses)
 dist out="dist/lopan": viewer (plugins "-O2") (app "-O2")
