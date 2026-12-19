@@ -1219,9 +1219,10 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
 }
 
 /* The shortest chain from a to b along what is switched on (calls, uses,
- * imports), each step from a place, or from something inside it, to the
- * next. Its places are written to v->way; false if there is none. */
-internal b32 find_way(View *v, u32 a, u32 b) {
+ * and, if asked, imports), each step from a place, or from something
+ * inside it, to the next. Its places are written to v->way; false if
+ * there is none. */
+internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
     Index *ix = v->ix;
     u32 n = ix->node_count;
     ArenaTemp scratch = ScratchGet(0, 0);
@@ -1232,6 +1233,7 @@ internal b32 find_way(View *v, u32 a, u32 b) {
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE) continue;
+        if (!imports && Str8Match(e->type, Str8Lit("import"))) continue;
         u32 type = 0;
         while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
         if (type == v->type_count || !v->type_on[type]) continue;
@@ -1286,7 +1288,9 @@ internal void show_way(View *v) {
     u32 a = v->multi[0], b = v->multi[1];
     if (inside(v, a, b) || inside(v, b, a)) { View_Toast(v, Str8Lit("one is inside the other"), v->now); return; }
     v->way_count = 0;
-    if (!find_way(v, a, b) && !find_way(v, b, a)) {
+    /* who calls and uses whom says more than who includes whom: imports
+     * are walked only when there is no way without them */
+    if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) && !find_way(v, b, a, b_true)) {
         View_Toast(v, Str8Lit("no way between them along the lines that are switched on"), v->now);
         return;
     }

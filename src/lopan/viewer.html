@@ -262,10 +262,10 @@ class MapView {
   // The shortest chain from a to b along the lines that are switched on
   // (calls, uses, imports), each step from a place, or from something
   // inside it, to the next. null if there is none.
-  findWay(a, b) {
+  findWay(a, b, imports) {
     const out = new Map();      // a place -> where the lines leaving it, or anything in it, go
     for (const e of this.index.edges) {
-      if (e.type === 'cochange' || !this.layers.get(e.type)) continue;
+      if (e.type === 'cochange' || !this.layers.get(e.type) || (!imports && e.type === 'import')) continue;
       // what everything uses leads everywhere; unless it is where the way is to end
       if (this.hubs.has(e.dst) && !this.showHubs && !this.inside(e.dst, b)) continue;
       for (let at = e.src; at; at = at.parent) { let l = out.get(at); if (!l) out.set(at, l = []); l.push(e.dst); }
@@ -289,7 +289,9 @@ class MapView {
   // from the selection to another place, or the other way round
   showWay(a, b) {
     if (!a || !b || this.inside(a, b) || this.inside(b, a)) return;
-    const way = this.findWay(a, b) || this.findWay(b, a);
+    // who calls and uses whom says more than who includes whom: imports are
+    // walked only when there is no way without them
+    const way = this.findWay(a, b, false) || this.findWay(b, a, false) || this.findWay(a, b, true) || this.findWay(b, a, true);
     this.way = way;
     if (this.on.way) this.on.way(way, a, b);
     if (way) {
