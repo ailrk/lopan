@@ -188,6 +188,7 @@ void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
  * records; "head" is the labeller built in. Returns how many were added
  * (they are in the index, linked). */
 u32     Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet);
-void    Html_Write(Index *ix, String8 root, Out *o);
+/* `proj` may be 0: the page then has no colours for the code */
+void    Html_Write(Index *ix, String8 root, Project *proj, Out *o);
 
 #endif /* LOPAN_H */

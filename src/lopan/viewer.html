@@ -106,12 +106,14 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", mono
 const LIGHT = {
   bg: '#e8e4da', dir: ['#f2eee4', '#ece7da', '#f6f3ea'], dirLine: '#bfb6a2', file: '#fbf9f3', fileLine: '#b0a791',
   leafLine: 'rgba(0,0,0,.20)', ink: '#23211c', dim: '#6f6a5f', code: '#2b2a27', comment: '#8d8778', greek: 'rgba(50,48,40,.30)',
+  paint: { comment: '#8d8778', string: '#3f7a33', number: '#a1560f', keyword: '#7a3e9d', type: '#1f6f7a' },
   veil: 'rgba(232,228,218,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', sel: '#111111', link: '#1a56a8', panel: '#fbfaf6',
   kind: { fn: '#ffffff', type: '#e6eff9', enum: '#ece8f7', macro: '#fbf1d6', var: '#e5f3e4', text: '#f0eee7', inst: '#f5e9ee' },
 };
 const DARK = {
   bg: '#121416', dir: ['#191c20', '#1d2126', '#16191c'], dirLine: '#3c444e', file: '#22262c', fileLine: '#4b5561',
   leafLine: 'rgba(255,255,255,.15)', ink: '#e3e6ea', dim: '#939aa3', code: '#d4d8dd', comment: '#7c8590', greek: 'rgba(210,215,222,.28)',
+  paint: { comment: '#7c8590', string: '#a5c98a', number: '#e0b070', keyword: '#c89bf0', type: '#7fc8d0' },
   veil: 'rgba(18,20,22,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', sel: '#ffffff', link: '#8cc4ff', panel: '#1c1f23',
   kind: { fn: '#2b3037', type: '#243242', enum: '#2e2a40', macro: '#3a3320', var: '#22342a', text: '#24272b', inst: '#382a33' },
 };
@@ -421,6 +423,7 @@ class MapView {
     const ctx = this.ctx, P = this.P, f = n.file && n.file.node;
     if (!f || f.text == null) return;
     const lines = this.fileLines(f), g = this.geo(n), real = lh >= TEXT_PX, s = this.s;
+    const paint = f.file && f.file.frag ? f.file.frag.paint : null;
     if (real) { ctx.font = `${s / this.charW}px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
     else { ctx.fillStyle = P.greek; ctx.beginPath(); }
     const r0 = Math.max(0, Math.floor(-g.top / lh)), r1 = Math.min(g.rows, Math.ceil((this.H - g.top) / lh));
@@ -434,9 +437,25 @@ class MapView {
         if (!line) continue;
         if (real) {
           if (line.length > n.colw) line = line.slice(0, n.colw - 1) + '…';
-          const t = line.trimStart();
-          ctx.fillStyle = /^(\/\/|\/\*|\*( |\/|$)|--|\{-)/.test(t) ? P.comment : P.code;
-          ctx.fillText(line, cx, g.top + r * lh + lh * 0.74);
+          const base = g.top + r * lh + lh * 0.74, spans = paint && paint.get(li + 1);
+          if (!spans) {
+            const t = line.trimStart();
+            ctx.fillStyle = !paint && /^(\/\/|\/\*|\*( |\/|$)|--|\{-)/.test(t) ? P.comment : P.code;
+            ctx.fillText(line, cx, base);
+          } else {
+            // piece by piece: plain text up to a span, the span in its colour, and on
+            const raw = f.rawLines[li];
+            const shown = k => raw.indexOf('\t') < 0 ? k : this.shownCol(raw, k);
+            let at = 0;
+            for (let q = 0; q <= spans.length && at < line.length; q++) {
+              const sp = spans[q];
+              let s0 = sp ? Math.min(shown(sp[0] - 1), line.length) : line.length, s1 = sp ? Math.min(shown(sp[0] - 1 + sp[1]), line.length) : line.length;
+              if (s0 < at) { if (s1 <= at) continue; s0 = at; }       // inside the one before
+              if (s0 > at) { ctx.fillStyle = P.code; ctx.fillText(line.slice(at, s0), cx + at * s, base); }
+              if (s1 > s0) { ctx.fillStyle = P.paint[sp[2]] || P.code; ctx.fillText(line.slice(s0, s1), cx + s0 * s, base); }
+              at = s1;
+            }
+          }
         } else {
           const a = line.length - line.trimStart().length, b = Math.min(line.length, n.colw);
           if (b > a) ctx.rect(cx + a * s, g.top + r * lh + lh * 0.28, (b - a) * s, Math.max(lh * 0.44, 0.7));
@@ -459,6 +478,12 @@ class MapView {
       ctx.fillText(r.name, rx, ry + lh * 0.74);
       if (r === this.hoverRef) ctx.fillRect(rx, ry + lh * 0.86, r.name.length * s, Math.max(1, lh * 0.06));
     }
+  }
+  // where the character at index k of a line with tabs is drawn
+  shownCol(raw, k) {
+    let col = 0;
+    for (let i = 0; i < k && i < raw.length; i++) col = raw[i] === '\t' ? (Math.floor(col / 4) + 1) * 4 : col + 1;
+    return col;
   }
   // the column a mention is drawn at, tabs counted as they are drawn
   displayCol(f, r) {
@@ -716,7 +741,20 @@ for (const n of nodes) {
   n.parent.kids.push(n);
   n.depth = n.parent.depth + 1;
   n.file = n.parent.file;
-  if (n.kind === 'file') { n.file = { node: n }; n.text = n.fileIndex >= 0 ? D.files[n.fileIndex] : null; }
+  if (n.kind === 'file') {
+    n.file = { node: n };
+    n.text = n.fileIndex >= 0 ? D.files[n.fileIndex] : null;
+    // colours: per file a flat list of line, column, length, class
+    const flat = n.fileIndex >= 0 && D.paint ? D.paint[n.fileIndex] : null;
+    if (flat && flat.length) {
+      const paint = new Map(), classes = ['', 'comment', 'string', 'number', 'keyword', 'type'];
+      for (let i = 0; i < flat.length; i += 4) {
+        if (!paint.has(flat[i])) paint.set(flat[i], []);
+        paint.get(flat[i]).push([flat[i + 1], flat[i + 2], classes[flat[i + 3]]]);
+      }
+      n.file.frag = { paint };
+    }
+  }
   if (n.mod) for (let up = n.parent; up && !up.mod; up = up.parent) up.mod = 2;
 }
 const index = {

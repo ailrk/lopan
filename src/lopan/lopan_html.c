@@ -15,6 +15,8 @@
  *   refs    mentions matched to another node: [src, dst, line, column,
  *           length], the last two in bytes of that line
  *   files   the text of every file that has text; nodes point into it
+ *   paint   per file, how to colour it: line, column, length, class, ...
+ *           (when the project is at hand; classes as Paint_* in lopan.h)
  */
 
 #define DATA_MARKER "__LOPAN_DATA__"
@@ -25,7 +27,7 @@ internal u32 intern(String8 *table, u32 *count, String8 s) {
     return (*count)++;
 }
 
-void Html_Write(Index *ix, String8 root, Out *o) {
+void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     ArenaTemp scratch = ScratchGet(0, 0);
     String8 page = Str8(viewer_html, viewer_html_len);
     usize at = Str8FindSubstr(page, Str8Lit(DATA_MARKER));
@@ -40,7 +42,7 @@ void Html_Write(Index *ix, String8 root, Out *o) {
     String8 kinds[256], types[256];
     u32 kind_count = 0, type_count = 0;
 
-    Out files = OutMake();
+    Out files = OutMake(), paint = OutMake();
     u32 file_count = 0, stale_files = 0;
     OutStr(o, Str8Lit("{\"v\":1,\"name\":"));
     OutJson(o, ix->node_count ? ix->nodes[ix->root].name : Str8(0, 0));
@@ -58,8 +60,15 @@ void Html_Write(Index *ix, String8 root, Out *o) {
                 ArenaTemp t = ArenaTempBegin(scratch.arena);
                 String8 text = OS_FileRead(t.arena, Str8PathJoin(t.arena, root, n->id));
                 if (!Str8Match(HashToHex(t.arena, HashBytes(text)), n->hash)) stale_files++;
-                if (file_count) OutStr(&files, Str8Lit(",\n"));
+                if (file_count) { OutStr(&files, Str8Lit(",\n")); OutStr(&paint, Str8Lit(",\n")); }
                 OutJson(&files, text);
+                OutStr(&paint, Str8Lit("["));
+                if (proj) {
+                    u32 count;
+                    Paint *pt = Proj_Paint(proj, n->id, &count);
+                    for (u32 q = 0; q < count; q++) OutF(&paint, "%s%u,%u,%u,%u", q ? "," : "", pt[q].line, pt[q].col, pt[q].len, pt[q].cls);
+                }
+                OutStr(&paint, Str8Lit("]"));
                 file[i] = (i32)file_count++;
                 ArenaTempEnd(t);
             }
@@ -97,10 +106,13 @@ void Html_Write(Index *ix, String8 root, Out *o) {
     for (u32 i = 0; i < type_count; i++) { if (i) OutStr(o, Str8Lit(",")); OutJson(o, types[i]); }
     OutStr(o, Str8Lit("],\n\"files\":[\n"));
     OutStr(o, OutString(&files));
+    OutStr(o, Str8Lit("\n],\n\"paint\":[\n"));
+    OutStr(o, OutString(&paint));
     OutStr(o, Str8Lit("\n]}"));
 
     OutStr(o, Str8Skip(page, at + sizeof(DATA_MARKER) - 1));
     if (stale_files) OS_EPrintF("warning: %u files changed since the index was made; their text may not line up\n", stale_files);
     ArenaRelease(files.arena);
+    ArenaRelease(paint.arena);
     ScratchRelease(scratch);
 }

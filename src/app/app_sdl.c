@@ -239,7 +239,7 @@ internal void export_page(App *a) {
     Index *ix = View_Index(a->view);
     if (!ix || !a->proj) return;
     Out o = OutMake();
-    Html_Write(ix, Proj_Root(a->proj), &o);
+    Html_Write(ix, Proj_Root(a->proj), a->proj, &o);
     String8 dest = Str8PathJoin(a->arena, Proj_Root(a->proj), Str8Lit("map.html"));
     char msg[1200];
     int n = OS_FileWrite(dest, OutString(&o)) ? snprintf(msg, sizeof(msg), "wrote %.*s", Str8Expand(dest))

@@ -105,9 +105,10 @@ int main(int argc, char **argv) {
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
         if (!dir.size) OS_Die(Str8Lit("export: which directory?"));
-        Scan_Run(ix, dir, grain);
+        Project *p = Proj_Open(dir, grain);
+        Proj_Index(p, ix);
         Lay_Run(ix, 0);
-        Html_Write(ix, OS_RealPath(ix->arena, dir), &out);
+        Html_Write(ix, Proj_Root(p), p, &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
         stats(ix);
         OS_EPrintF("wrote %.*s\n", Str8Expand(dest));
@@ -214,7 +215,7 @@ int main(int argc, char **argv) {
         if (!real.size) OS_DieF("%.*s does not exist", Str8Expand(root));
         for (u32 i = 0; i < ix->node_count; i++)
             if (!ix->nodes[i].has_box) OS_DieF("node %.*s has no box; run `lopan layout` and pass its output too", Str8Expand(ix->nodes[i].id));
-        Html_Write(ix, real, &out);
+        Html_Write(ix, real, 0, &out);
     } else if (Str8Match(cmd, Str8Lit("cat"))) {
         Idx_Write(ix, &out, Idx_All);
     } else if (Str8Match(cmd, Str8Lit("stats"))) {
