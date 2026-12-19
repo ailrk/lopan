@@ -472,6 +472,8 @@ check "group: a group has a box" 'has "$t/gp2.lay" "^b\ttwo.c#@group:"'
 "$lopan" group "$gp" --min 6 2> /dev/null
 check "group: kept with the project" '[ -s "$gp/.lopan/groups" ]'
 (cd "$t" && "$lopan" export "$gp" -o gp.html 2> /dev/null) || true
+"$lopan" label "$gp" --with "sh $t/labeller.sh" 2> /dev/null
+check "group: a labeller is asked to name a group" 'has "$gp/.lopan/labels" "^l\ttwo.c#@group:[ab][1-4]\t[0-9a-f]{32}\tabout two.c#@group:"'
 check "group: the exported page has the groups" 'grep -q "@group:" "$t/gp.html"'
 gid=$(grep -P "^n\ttwo.c#@group:" "$t/gp2.idx" | head -1 | cut -f2)
 check "group: a group itself cannot be removed from the code" '! "$lopan" edit "$gp" remove "$gid" > /dev/null 2>&1'

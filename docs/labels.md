@@ -19,11 +19,14 @@ one to share labels and layout with the project), else under
 
 ## What lopan does, and what a labeller does
 
-lopan decides what needs a label: every file with text and every directory
-that has none written for its current content hash. So after a change only
+lopan decides what needs a label: every file with text, every group
+(`lopan group`) and every directory that has none written for its current
+content hash. So after a change only
 what changed is asked again, and a labeller never needs to remember
-anything. It asks for the files first, then the directories, so that a
-directory can be named from its files' labels. It keeps only answers to
+anything. It asks for the files first, then the groups, then the directories, so
+that a directory can be named from its files' labels. A group's job lists
+its members; its label is where a labeller says what the part is for,
+which `lopan group` itself cannot. It keeps only answers to
 what it asked, for the version it asked about.
 
 A labeller turns jobs into labels. It can be an LLM behind a script, a

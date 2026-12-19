@@ -13,8 +13,8 @@
  *
  * Label jobs: what the labeller is asked to name.
  *
- * A job is a directory or a file without a label written for its current
- * hash. It is printed as a few plain lines the tool can paste into a
+ * A job is a directory, a file or a group without a label written for its
+ * current hash. It is printed as a few plain lines the tool can paste into a
  * prompt:
  *
  *     @job src/base/base_arena.c
@@ -45,7 +45,8 @@ void Label_Jobs(Index *ix, String8 kind, Out *o) {
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
         b32 is_dir = Str8Match(n->kind, Str8Lit("dir")), is_file = Str8Match(n->kind, Str8Lit("file"));
-        if (!is_dir && !is_file) continue;
+        b32 is_group = Str8Match(n->kind, Str8Lit("group"));
+        if (!is_dir && !is_file && !is_group) continue;
         if (kind.size && !Str8Match(kind, n->kind)) continue;
         if (n->label.size && !n->label_stale) continue;
         if (is_file && !n->line1) continue;             /* nothing to read */
@@ -139,8 +140,9 @@ internal String8 field_unescape(Arena *arena, String8 s) {
 
 u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet) {
     u32 added = 0;
-    char const *kinds[] = { "file", "dir" };
-    for (u32 pass = 0; pass < 2; pass++) {
+    /* groups before directories: a directory can then be named from them */
+    char const *kinds[] = { "file", "group", "dir" };
+    for (u32 pass = 0; pass < ArrayCount(kinds); pass++) {
         Out jobs = OutMake(), answer = OutMake();
         Label_Jobs(ix, Str8C(kinds[pass]), &jobs);
         String8 asked = OutString(&jobs);

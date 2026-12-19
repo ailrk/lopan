@@ -420,6 +420,22 @@ void Idx_Link(Index *ix) {
         ScratchRelease(scratch);
     }
 
+    /* a group's hash is made from what is in it, like a directory's: a
+     * label written for it holds until its members change */
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        if (!Str8Match(n->kind, Str8Lit("group"))) continue;
+        HashCtx ctx;
+        HashBegin(&ctx);
+        for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
+            Node *child = &ix->nodes[c];
+            HashUpdate(&ctx, child->kind); HashUpdate(&ctx, Str8Lit(" "));
+            HashUpdate(&ctx, child->hash); HashUpdate(&ctx, Str8Lit(" "));
+            HashUpdate(&ctx, child->name); HashUpdate(&ctx, Str8Lit("\n"));
+        }
+        n->hash = HashToHex(ix->arena, HashEnd(&ctx));
+    }
+
     /* edges: resolved, sorted, equal ones merged */
     kept = 0;
     u32 dropped = 0;
