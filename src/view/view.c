@@ -83,6 +83,7 @@ struct View {
     b32      flying;
     f64      fly_t0, fly_s0, fly_s1, fly_cx0, fly_cy0, fly_cx1, fly_cy1;
     b32      fitted;
+    f64      zoom_to, zoom_x, zoom_y, last_draw;    /* the wheel sets a scale to glide to, about a point */
 
     /* selection */
     u32      sel, hover, hover_ref;
@@ -139,6 +140,8 @@ struct View {
 };
 
 internal void draw_moving(View *v);
+internal u32  node_at(View *v, f32 px, f32 py);
+internal u32  ref_at(View *v, u32 node, f32 px, f32 py);
 
 /* ---- colours ---- */
 
@@ -326,6 +329,7 @@ internal void camera_set(View *v, f64 s, f64 cx, f64 cy) {
 internal f64 reading_scale(View *v) { return 7.5 * v->ui; }
 
 internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
+    v->zoom_to = 0;
     f64 s, cx, cy;
     fit_box(v, b, max_scale, &s, &cx, &cy);
     v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
@@ -705,7 +709,7 @@ void View_Zoom(View *v, f64 factor) {
 }
 
 b32 View_Animating(View *v) {
-    if (v->flying || v->morphing) return b_true;
+    if (v->flying || v->morphing || v->zoom_to > 0) return b_true;
     if (v->toast_len && v->now - v->toast_t0 < 4.0) return b_true;
     for (u32 i = 0; i < v->recent_count; i++) if (v->now - v->changed[v->recent[i]] < GLOW_SECONDS) return b_true;
     return b_false;
@@ -1487,6 +1491,23 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         if (now - v->fly_t0 >= FLY_SECONDS) v->flying = b_false;
     }
     if (v->morphing && now - v->morph_t0 >= 0.35) v->morphing = b_false;
+    if (v->zoom_to > 0) {
+        /* most of the way in a tenth of a second, the point under the pointer staying put */
+        f64 dt = Clamp(0.0, now - v->last_draw, 0.1);
+        f64 left = log(v->zoom_to / v->s);
+        f64 step = fabs(left) < 0.004 || v->flying ? 1.0 : 1.0 - exp(-dt * 22.0);
+        if (v->flying) v->zoom_to = 0;
+        else {
+            f64 ns = step >= 1.0 ? v->zoom_to : v->s * exp(left * step), k = ns / v->s;
+            v->ox = v->zoom_x - (v->zoom_x - v->ox) * k;
+            v->oy = v->zoom_y - (v->zoom_y - v->oy) * k;
+            v->s = ns;
+            if (step >= 1.0) v->zoom_to = 0;
+            v->hover = node_at(v, v->mx, v->my);
+            v->hover_ref = ref_at(v, v->hover, v->mx, v->my);
+        }
+    }
+    v->last_draw = now;
 
     draw_node(v, v->ix->root);
     if (v->sel != NONE) draw_focus(v);
@@ -1803,17 +1824,13 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     if (!v->ix || v->s <= 0) return;
     Hot *h = hot_at(v, x, y);
     if (h && h->kind != Hot_Mini) return;
-    f64 k = exp(dy * 0.18);
     Box64 rb = v->box[v->ix->root];
     f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
-    f64 ns = Clamp(min_s, v->s * k, max_s);
-    k = ns / v->s;
-    v->ox = x - (x - v->ox) * k;
-    v->oy = y - (y - v->oy) * k;
-    v->s = ns;
+    /* notches add up while the glide is still on its way */
+    f64 from = v->zoom_to > 0 ? v->zoom_to : v->s;
+    v->zoom_to = Clamp(min_s, from * exp(dy * 0.2), max_s);
+    v->zoom_x = x; v->zoom_y = y;
     v->flying = b_false;
-    v->hover = node_at(v, x, y);
-    v->hover_ref = ref_at(v, v->hover, x, y);
 }
 
 internal void edit_selection(View *v) {
