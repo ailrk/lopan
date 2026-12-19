@@ -95,6 +95,8 @@ struct View {
     /* edge types */
     String8  types[32];
     b32      type_on[32];
+    u8      *mod;               /* per node: 1 has uncommitted lines, 2 something inside has */
+    u32      pending[256], pending_count, pending_at;   /* the smallest uncommitted places */
     u8      *hub;               /* per node: used from so many files that it says little */
     u32      hub_count;
     b32      show_hubs;
@@ -577,6 +579,17 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         }
     }
 
+    /* what is not committed (attribute `changed`), and what holds such */
+    v->mod = PushArray(next, u8, n + 1);
+    v->pending_count = 0; v->pending_at = 0;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (!Str8Match(a->key, Str8Lit("changed")) || a->node == NONE) continue;
+        v->mod[a->node] |= 1;
+        if (v->pending_count < ArrayCount(v->pending)) v->pending[v->pending_count++] = a->node;
+        for (u32 up = ix->nodes[a->node].parent; up != NONE && !(v->mod[up] & 2); up = ix->nodes[up].parent) v->mod[up] |= 2;
+    }
+
     /* everyday things: what a quarter of the files with code mention */
     {
         v->hub = PushArray(next, u8, n + 1);
@@ -1005,6 +1018,11 @@ internal void draw_node(View *v, u32 i) {
             if (a > 0.03f) draw_name(v, i, x, y, w, h, a, b_false);
         }
     }
+    /* not committed: a bar down its left side, at whatever size it is seen */
+    if (!open && v->mod[i]) {
+        f32 t = Clamp(2, w * 0.03f, U(v, 4));
+        g->rect(g->ctx, x, y, t, h, v->pal.glow);
+    }
     if (!open && v->changed[i] > 0) {
         f64 age = v->now - v->changed[i];
         if (age < GLOW_SECONDS) {
@@ -1347,6 +1365,7 @@ internal void draw_mini(View *v) {
         f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k), bh = (f32)(b.h * k);
         if (bw < 1.5f || bh < 1.5f) continue;
         g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, v->cls[i] == 0 ? 0.07f : 0.13f));
+        if ((v->mod[i] & 3) && v->cls[i] == 1) g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.55f));
         if (v->changed[i] > 0 && v->now - v->changed[i] < GLOW_SECONDS && v->cls[i] == 1)
             g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
     }
@@ -1374,7 +1393,7 @@ internal char const *help_lines[] = {
     "/", "search",
     "Backspace", "back      (Shift: forward)",
     "0", "the whole map",
-    "c", "next changed place",
+    "c", "next changed place (since the map opened; else not yet committed)",
     "e", "open in your editor",
     "m", "moving on / off: drag a place into another  (or Alt+drag)",
     "r", "rename the selection",
@@ -1409,6 +1428,14 @@ internal void draw_footer(View *v) {
     f32 fs = U(v, 12);
     f32 w = g->text_width(g->ctx, Font_Sans, fs, hint);
     g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);
+    if (v->pending_count) {
+        char buf[96];
+        int n = snprintf(buf, sizeof(buf), "%u%s not committed  \xc2\xb7  c to visit", v->pending_count, v->pending_count == ArrayCount(v->pending) ? "+" : "");
+        f32 pw = g->text_width(g->ctx, Font_Sans, fs, Str8(buf, n));
+        f32 px = v->W - w - U(v, 16) - pw - U(v, 26), py = v->H - U(v, 14);
+        g->rect(g->ctx, px - U(v, 9), py - fs * 0.8f, U(v, 3), fs, v->pal.glow);
+        g->text(g->ctx, Font_Sans, fs, px, py, Str8(buf, n), v->pal.dim, 0);
+    }
     if (v->toast_len) {
         f64 age = v->now - v->toast_t0;
         if (age < 4.0) {
@@ -1886,9 +1913,10 @@ void View_Text(View *v, String8 s) {
     case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'c':
-        if (!v->recent_count) { View_Toast(v, Str8Lit("nothing has changed since the map opened"), v->now); break; }
-        go_to(v, v->recent[v->recent_at % v->recent_count], b_true);
-        v->recent_at++;
+        /* what changed while the map was open first; else what is not committed */
+        if (v->recent_count) { go_to(v, v->recent[v->recent_at % v->recent_count], b_true); v->recent_at++; }
+        else if (v->pending_count) { go_to(v, v->pending[v->pending_at % v->pending_count], b_true); v->pending_at++; }
+        else View_Toast(v, Str8Lit("nothing has changed: no edits since the map opened, nothing uncommitted"), v->now);
         break;
     default: break;
     }

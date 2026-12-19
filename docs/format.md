@@ -109,8 +109,9 @@ Anything else about a node. The tools read `cols` (widest line, in
 characters with tabs 4 wide), `bytes` (file size) and `head` (the start of
 a file's text on one line, for whoever labels it), `flow` (`seq`: the
 children are steps in source order, to be stacked top to bottom, not
-arranged by their edges) and `scope` (`file`: not visible outside its
-file).
+arranged by their edges), `scope` (`file`: not visible outside its
+file) and `changed` (on the smallest node that holds lines differing from
+the last git commit: `lines`, or `new` for a file git does not know).
 
 ## l: a label
 

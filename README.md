@@ -30,7 +30,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `/` | search |
 | `Backspace` | back (with Shift: forward) |
 | `0` | the whole map |
-| `c` | next place that changed since the map opened |
+| `c` | next place that changed: since the map opened, else since the last commit |
 | `e` | open the selected place in your editor |
 | `m`, then drag | move a place: a function into another file, a file into another directory. Dropped where it already is, only the map changes |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
@@ -44,6 +44,10 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 Names that a quarter of the files mention (`u32`, a logging function) are
 left out of "depends on" unless you tick *everyday names*: they are true
 of everything and say little about one place.
+
+What differs from the last git commit has a bar down its left side, from
+the single function up to whole directories when you are zoomed out, so
+you can see where edits landed even if the map was not open for them.
 
 The map watches the project. When a file changes on disk, only that file
 is read again; what changed glows for a few seconds, and nothing else

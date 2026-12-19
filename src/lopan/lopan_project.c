@@ -65,6 +65,7 @@ typedef struct {
 typedef struct { String8 ext, space; u32 cmd; } FrontExt;
 typedef struct { String8 *argv; u32 argc; String8 line; b32 serves; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
+typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
 
 struct Project {
     Arena   *arena;             /* everything that lives as long as the project */
@@ -74,6 +75,9 @@ struct Project {
     FrontExt *exts;  u32 ext_count;
     FrontCmd *cmds;  u32 cmd_count;
     CoPair  *pairs;  u32 pair_count;
+    Hunk    *hunks;  u32 hunk_count;
+    Arena   *hunk_arena;
+    u64      git_stamp;         /* of .git/index, to notice a commit */
     b32      in_git, quiet, keep_running;
     u64      last_ms;           /* what the last refresh cost */
     u32      last_parsed;
@@ -740,6 +744,75 @@ internal void cochange(Project *p) {
     ArenaRelease(log_arena);
 }
 
+/* ---- git: what is not committed ---- */
+
+/* The lines that differ from the last commit, from `git diff -U0 HEAD`,
+ * and files git does not know yet. Kept per refresh; the index marks the
+ * smallest nodes over those lines (attribute `changed`). */
+internal void uncommitted(Project *p) {
+    if (!p->hunk_arena) p->hunk_arena = ArenaAlloc(GB(1));
+    ArenaClear(p->hunk_arena);
+    p->hunks = (Hunk*)p->hunk_arena->base;
+    p->hunk_count = 0;
+    if (!p->in_git) return;
+    Arena *arena = ArenaAlloc(GB(2));
+    Arena *strings = ArenaAlloc(GB(1));
+    Hunk *list = PushArrayNoZero(arena, Hunk, 1);
+    u32 count = 0;
+    {
+        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
+                           Str8Lit("diff"), Str8Lit("-U0"), Str8Lit("--no-color"), Str8Lit("--no-ext-diff"), Str8Lit("--relative"), Str8Lit("HEAD"), Str8Lit("--") };
+        i32 code;
+        Arena *out_arena = ArenaAlloc(GB(2));
+        String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
+        String8 path = {0};
+        while (code == 0 && out.size) {
+            String8 line = Str8Eat(&out, '\n');
+            if (Str8HasPrefix(line, Str8Lit("+++ "))) {
+                path = Str8Skip(line, 4);
+                if (Str8HasPrefix(path, Str8Lit("b/"))) path = Str8Copy(strings, Str8Skip(path, 2));
+                else path = Str8(0, 0);                 /* /dev/null: the file is gone */
+            } else if (Str8HasPrefix(line, Str8Lit("@@ ")) && path.size) {
+                /* @@ -a,b +c,d @@ : d lines from c are new (d = 0: lines were only removed, before c + 1) */
+                usize plus = Str8FindByte(line, '+');
+                if (plus == STR8_NOT_FOUND) continue;
+                String8 rest = Str8Skip(line, plus + 1);
+                String8 nums = Str8Eat(&rest, ' ');
+                String8 start = Str8Eat(&nums, ',');
+                u32 c = (u32)Str8ToU64(start, 10), d = nums.size ? (u32)Str8ToU64(nums, 10) : 1;
+                Hunk *h = PushStruct(arena, Hunk);
+                Unused(h);
+                list[count].path = path;
+                list[count].line0 = d ? c : (c ? c : 1);
+                list[count].line1 = d ? c + d - 1 : (c ? c : 1);
+                count++;
+            }
+        }
+        ArenaRelease(out_arena);
+    }
+    {
+        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
+        i32 code;
+        Arena *out_arena = ArenaAlloc(GB(1));
+        String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
+        while (code == 0 && out.size) {
+            String8 path = Str8Eat(&out, 0);
+            if (!path.size) continue;
+            PushStruct(arena, Hunk);
+            list[count].path = Str8Copy(strings, path);
+            list[count].line0 = list[count].line1 = 0;
+            count++;
+        }
+        ArenaRelease(out_arena);
+    }
+    /* the array first, then its strings behind it */
+    for (u32 i = 0; i < count; i++) *PushStruct(p->hunk_arena, Hunk) = list[i];
+    for (u32 i = 0; i < count; i++) p->hunks[i].path = Str8Copy(p->hunk_arena, list[i].path);
+    p->hunk_count = count;
+    ArenaRelease(arena);
+    ArenaRelease(strings);
+}
+
 /* ---- open, refresh ---- */
 
 Project *Proj_Open(String8 root, String8 grain) {
@@ -874,6 +947,18 @@ b32 Proj_Refresh(Project *p) {
     p->file_count = next_count;
     ArenaRelease(list_arena);
 
+    /* a commit changes nothing on disk but what counts as uncommitted */
+    {
+        ArenaTemp scratch = ScratchGet(0, 0);
+        u64 stamp = OS_StatPath(Str8PathJoin(scratch.arena, p->root, Str8Lit(".git/index"))).mtime;
+        ScratchRelease(scratch);
+        if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
+            b32 had = p->hunk_count != 0;
+            uncommitted(p);
+            if (stamp != p->git_stamp && (had || p->hunk_count)) changed = b_true;
+            p->git_stamp = stamp;
+        }
+    }
     p->last_parsed = changed ? run_frontends(p) : 0;
     p->last_ms = OS_NowMs() - t0;
     return changed;
@@ -1119,6 +1204,26 @@ void Proj_Index(Project *p, Index *ix) {
         }
 #undef SAME_SPACE
         ArenaTempEnd(scratch);
+    }
+
+    /* what is not committed: on the smallest nodes over the changed lines */
+    for (u32 i = 0; i < p->hunk_count; i++) {
+        Hunk *h = &p->hunks[i];
+        u32 at = file_find(p, h->path);
+        if (at == NONE) continue;
+        PFile *f = &p->files[at];
+        b32 marked = b_false;
+        if (h->line0) for (u32 k = 0; k < f->node_count; k++) {
+            PNode *n = &f->nodes[k];
+            if (n->line1 < h->line0 || n->line0 > h->line1) continue;
+            /* a leaf: nothing of the file is inside it */
+            b32 leaf = b_true;
+            for (u32 q = 0; q < f->node_count && leaf; q++) leaf = f->nodes[q].parent != k;
+            if (!leaf) continue;
+            Idx_AddAttr(ix, n->id, Str8Lit("changed"), h->line0 ? Str8Lit("lines") : Str8Lit("new"));
+            marked = b_true;
+        }
+        if (!marked) Idx_AddAttr(ix, f->path, Str8Lit("changed"), h->line0 ? Str8Lit("lines") : Str8Lit("new"));
     }
 
     for (u32 i = 0; i < p->pair_count; i++) {

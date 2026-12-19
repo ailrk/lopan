@@ -225,6 +225,13 @@ if command -v git > /dev/null 2>&1; then
     "$lopan" scan "$g" > "$t/g.idx"
     check "ignored files are not scanned" '! grep -q "out.txt" "$t/g.idx"'
     check "files changed together" 'has "$t/g.idx" "^e\tcochange\tsrc/main.c\tsrc/util/num.c\t3\tgit$"'
+    # what is not committed is marked on the smallest node that holds it
+    (cd "$g" && sed -i 's/return a + b;/return b + a;/' src/util/num.c && echo 'int fresh;' > src/fresh.c)
+    "$lopan" scan "$g" > "$t/g2.idx"
+    check "an uncommitted line marks its function" 'has "$t/g2.idx" "^a\tsrc/util/num.c#num_add\tchanged\tlines$"'
+    check "and nothing else in the file" '[ "$(grep -cP "^a\tsrc/util/num.c[^\t]*\tchanged\t" "$t/g2.idx")" = 1 ]'
+    check "a file git does not know is new" 'has "$t/g2.idx" "^a\tsrc/fresh.c\tchanged\tnew$"'
+    check "a clean tree marks nothing" '! grep -qP "\tchanged\t" "$t/g.idx"'
     check "one shared commit is not enough" '! has "$t/g.idx" "^e\tcochange\tsrc/main.c\tsrc/util/num.h\t"'
 fi
 
