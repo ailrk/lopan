@@ -87,6 +87,7 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
       <tr><th>click</th><td>select: lines run to what it depends on (warm) and to what uses it (cool)</td></tr>
       <tr><th>click a line</th><td>go to its other end</td></tr>
       <tr><th>click a blue name</th><td>go to its definition</td></tr>
+      <tr><th>Shift+click</th><td>the way from the selection to that place: who calls whom in between</td></tr>
       <tr><th>double-click</th><td>go there</td></tr>
       <tr><th><kbd>/</kbd></th><td>search</td></tr>
       <tr><th><kbd>Backspace</kbd></th><td>back (with Shift: forward)</td></tr>
@@ -150,7 +151,7 @@ class MapView {
 
   setIndex(index) {
     this.index = index;
-    this.sel = this.hover = this.hoverRef = null;
+    this.sel = this.hover = this.hoverRef = null; this.way = null;
     this.out = []; this.inn = [];
     this.history = []; this.historyAt = 0;
     this.layers = new Map();
@@ -248,7 +249,7 @@ class MapView {
 
   inside(a, anc) { for (; a; a = a.parent) if (a === anc) return true; return false; }
   select(n) {
-    this.sel = n || null; this.out = []; this.inn = [];
+    this.sel = n || null; this.out = []; this.inn = []; this.way = null;
     if (n) for (const e of this.index.edges) {
       const a = this.inside(e.src, n), b = this.inside(e.dst, n);
       if (a && !b && this.hubs.has(e.dst) && !this.showHubs) continue;
@@ -257,6 +258,84 @@ class MapView {
     }
     if (this.on.select) this.on.select(this.sel);
     this.redraw();
+  }
+  // The shortest chain from a to b along the lines that are switched on
+  // (calls, uses, imports), each step from a place, or from something
+  // inside it, to the next. null if there is none.
+  findWay(a, b) {
+    const out = new Map();      // a place -> where the lines leaving it, or anything in it, go
+    for (const e of this.index.edges) {
+      if (e.type === 'cochange' || !this.layers.get(e.type)) continue;
+      // what everything uses leads everywhere; unless it is where the way is to end
+      if (this.hubs.has(e.dst) && !this.showHubs && !this.inside(e.dst, b)) continue;
+      for (let at = e.src; at; at = at.parent) { let l = out.get(at); if (!l) out.set(at, l = []); l.push(e.dst); }
+    }
+    const prev = new Map([[a, null]]), queue = [a];
+    for (let head = 0; head < queue.length; head++) {
+      const x = queue[head];
+      for (const d of out.get(x) || []) {
+        if (prev.has(d) || this.inside(d, x) || this.inside(x, d)) continue;
+        prev.set(d, x);
+        if (this.inside(d, b)) {
+          const way = [];
+          for (let at = d; at; at = prev.get(at)) way.unshift(at);
+          return way.length <= 24 ? way : null;
+        }
+        queue.push(d);
+      }
+    }
+    return null;
+  }
+  // from the selection to another place, or the other way round
+  showWay(a, b) {
+    if (!a || !b || this.inside(a, b) || this.inside(b, a)) return;
+    const way = this.findWay(a, b) || this.findWay(b, a);
+    this.way = way;
+    if (this.on.way) this.on.way(way, a, b);
+    if (way) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of way) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h); }
+      this.remember();
+      const inset = this.W > 900 ? this.inset : 0;
+      const s = Math.min((this.W - inset) * 0.8 / (x1 - x0), this.H * 0.8 / (y1 - y0), 7.5);
+      this.flyTo({ s, cx: (x0 + x1) / 2 - inset / (2 * s), cy: (y0 + y1) / 2 });
+    }
+    this.redraw();
+  }
+  drawWay() {
+    const ctx = this.ctx, P = this.P, s = this.s, way = this.way;
+    ctx.fillStyle = P.veil; ctx.fillRect(0, 0, this.W, this.H);
+    const reps = way.map(n => this.rep(n));
+    const first = reps[0], last = reps[reps.length - 1];
+    let px = 0, py = 0;
+    reps.forEach((r, i) => {
+      const x = r.x * s + this.ox, y = r.y * s + this.oy, w = r.w * s, h = r.h * s, cx = x + w / 2, cy = y + h / 2;
+      if (i && r !== reps[i - 1]) {
+        const dx = cx - px, dy = cy - py;
+        ctx.strokeStyle = ctx.fillStyle = P.out; ctx.globalAlpha = 0.85; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo((px + cx) / 2 - dy * 0.1, (py + cy) / 2 + dx * 0.1, cx, cy); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, 7); ctx.fill();
+      }
+      ctx.strokeStyle = r === first || r === last ? P.sel : P.out; ctx.lineWidth = 2.5;
+      ctx.strokeRect(x, y, w, h);
+      px = cx; py = cy;
+    });
+    // names over the lines, numbered in the order of the way; steps that
+    // fall in one box on screen (it is closed) share one tag
+    ctx.font = `600 12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < way.length;) {
+      const r = reps[i];
+      let k = i, text = `${i + 1}  `;
+      for (; k < way.length && reps[k] === r; k++) text += (k > i ? '  →  ' : '') + this.nameOf(way[k]);
+      if (text.length > 90) text = text.slice(0, 89) + '…';
+      const cx = (r.x + r.w / 2) * s + this.ox, top = r.y * s + this.oy, tw = ctx.measureText(text).width;
+      ctx.globalAlpha = 0.94; ctx.fillStyle = P.panel;
+      ctx.beginPath(); ctx.roundRect(cx - tw / 2 - 6, top - 22, tw + 12, 18, 5); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = i === 0 || k === way.length ? P.sel : P.out;
+      ctx.fillText(text, cx, top - 12.5);
+      i = k;
+    }
   }
   // what the selection depends on / is used by, summed per node, biggest first
   related(side) {
@@ -306,7 +385,7 @@ class MapView {
     if (!this.index) return;
     this.drawNode(this.index.root);
     ctx.globalAlpha = 1;
-    if (this.sel) this.drawFocus();
+    if (this.way) this.drawWay(); else if (this.sel) this.drawFocus();
     this.drawMini();
     if (this.on.move) this.on.move();
   }
@@ -700,6 +779,8 @@ class MapView {
         return;
       }
       const n = this.nodeAt(x, y), r = this.refAt(n, x, y);
+      // with Shift, on another place: the way from the selection to it
+      if (e.shiftKey && this.sel && n && n !== this.sel) { this.showWay(this.sel, n); return; }
       if (r) { this.goTo(r.dst); return; }
       this.select(n === this.sel ? null : n);
     };
@@ -796,7 +877,7 @@ const index = {
 
 /* ---- the page around the map ---- */
 
-const view = new MapView($('cv'), $('mini'), { select: showInfo, hover: n => { if (!view.sel) showInfo(null, n); } });
+const view = new MapView($('cv'), $('mini'), { select: showInfo, hover: n => { if (!view.sel) showInfo(null, n); }, way: showWay });
 view.inset = 364;
 document.title = D.name + ' · map';
 $('title').textContent = D.name;
@@ -856,6 +937,16 @@ function showInfo(sel, hover) {
   $('info').innerHTML = n ? describe(n) + (sel ? list('out', 'depends on', '--out') + list('in', 'used by', '--in') : '') : '';
   // the address names the selected place, so a link to it opens there
   if (hover === undefined) history.replaceState(null, '', sel ? '#' + encodeURI(sel.id).replace(/#/g, '%23') : location.pathname + location.search);
+}
+// the chain of calls from one place to another (Shift+click), as a list
+function showWay(way, a, b) {
+  let h = `<div class="dim">the way between</div><div class="name">${esc(view.nameOf(a))} <span class="dim">and</span> ${esc(view.nameOf(b))}</div>`;
+  if (!way) h += `<div class="dim" style="margin-top:8px">No way between them along the lines that are switched on.</div>`;
+  else {
+    h += `<h4 style="color:var(--out)">${way.length - 1} step${way.length === 2 ? '' : 's'}</h4>`;
+    way.forEach((n, i) => { h += `<a class="row" data-id="${esc(n.id)}">${i + 1}&nbsp; ${esc(view.nameOf(n))} <span class="dim">${esc(where(n))}</span></a>`; });
+  }
+  $('info').innerHTML = h;
 }
 $('info').addEventListener('click', e => { const a = e.target.closest('a.row'); if (a) view.goTo(index.byId.get(a.dataset.id)); });
 
