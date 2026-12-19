@@ -71,8 +71,9 @@ it (`code -g {file}:{line}`, `kitty nvim +{line} {file}`); without it,
 Moving, renaming and removing change the files on disk, through a small
 set of operations anything can send ([docs/edit.md](docs/edit.md)); each
 one can be undone exactly. A file or directory that moves takes the
-imports that name it by path along: `#include "../base/x.h"` and
-`import './lib/util'` are rewritten wherever they are written.
+imports that name it along: `#include "../base/x.h"`, `import
+'./lib/util'` and `import App.Types` are rewritten wherever they are
+written, and a Haskell module is told its new name.
 
 ### Languages
 

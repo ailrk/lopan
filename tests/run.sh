@@ -458,6 +458,31 @@ check "move: the map still has the lines" 'has "$t/mv.idx" "^e\tcall\tweb/view.j
 for u in 4 3 2 1; do "$lopan" edit "$mv" - < "$t/mu$u" > /dev/null; done
 check "move: undone exactly" 'diff -r "$mv" "$t/mv-before" > /dev/null'
 
+# and the ones written as module names
+dm=$t/dm
+mkdir -p "$dm/hs/App/Types" "$dm/py/pkg"
+printf 'module App.Types (area) where\narea :: Int -> Int\narea x = x\n' > "$dm/hs/App/Types.hs"
+printf 'module Main where\nimport App.Types\nimport qualified App.Types as T\nmain = print (area 1 + T.area 2 + App.Types.area 3)\n' > "$dm/hs/Main.hs"
+printf 'library\n  exposed-modules: App.Types\n                   App.Types.Extra\n' > "$dm/hs/app.cabal"
+printf 'module App.Types.Extra where\nimport App.Types\nextra = area 2\n' > "$dm/hs/App/Types/Extra.hs"
+printf 'def helper():\n    return 1\n' > "$dm/py/pkg/b.py"
+printf 'from pkg.b import helper\nimport pkg.b as m\ndef f():\n    return helper()\n' > "$dm/py/a.py"
+cp -r "$dm" "$t/dm-before"
+"$lopan" edit "$dm" rename hs/App '' Core > "$t/du1"
+check "move: a module's name follows its directory" 'grep -q "^import Core.Types$" "$dm/hs/Main.hs" && grep -q "^import qualified Core.Types as T$" "$dm/hs/Main.hs"'
+check "move: and the module says its new name"      'grep -q "^module Core.Types (area) where$" "$dm/hs/Core/Types.hs"'
+check "move: the list of modules in a build file"    'grep -q "exposed-modules: Core.Types$" "$dm/hs/app.cabal" && grep -q "^  *Core.Types.Extra$" "$dm/hs/app.cabal"'
+check "move: a name used through the whole module name" 'grep -q "Core.Types.area 3" "$dm/hs/Main.hs"'
+"$lopan" edit "$dm" move hs/Core/Types.hs '' hs > "$t/du2"
+check "move: a module moved up loses the prefix"    'grep -q "^import Types$" "$dm/hs/Main.hs" && grep -q "^module Types (area) where$" "$dm/hs/Types.hs"'
+check "move: a module under it that stayed keeps its name" 'grep -q "^module Core.Types.Extra where$" "$dm/hs/Core/Types/Extra.hs" && grep -q "^  *Core.Types.Extra$" "$dm/hs/app.cabal" && grep -q "exposed-modules: Types$" "$dm/hs/app.cabal"'
+"$lopan" edit "$dm" rename py/pkg '' lib > "$t/du3"
+check "move: python's dotted imports"               'grep -q "^from lib.b import helper$" "$dm/py/a.py" && grep -q "^import lib.b as m$" "$dm/py/a.py"'
+"$lopan" scan "$dm" > "$t/dm.idx"
+check "move: the map still has the lines (modules)" 'has "$t/dm.idx" "^e\tcall\ths/Main.hs#main\ths/Types.hs#area\t" && has "$t/dm.idx" "^e\tcall\tpy/a.py#f\tpy/lib/b.py#helper\t"'
+for u in 3 2 1; do "$lopan" edit "$dm" - < "$t/du$u" > /dev/null; done
+check "move: undone exactly (modules)" 'diff -r "$dm" "$t/dm-before" > /dev/null'
+
 # editing by naming nodes; every operation prints what undoes it
 ed=$t/ed
 cp -r "$m" "$ed"

@@ -1,4 +1,5 @@
 #include "lopan.h"
+#include <string.h>
 
 #include <stdlib.h>
 
@@ -270,21 +271,126 @@ internal String8 stem_of(String8 path, u32 form) {
     return form == 0 ? path : form == 1 ? path_no_ext(path) : path_dir(path);
 }
 
+internal b32 word_char(u8 c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '\'' || c >= 0x80;
+}
+
+internal String8 dotted(Arena *arena, String8 path) {
+    String8 out = Str8Copy(arena, path);
+    for (usize i = 0; i < out.size; i++) if (out.str[i] == '/') out.str[i] = '.';
+    return out;
+}
+
+internal b32 has_word(String8 text, String8 old) {
+    for (usize i = 0; i + old.size <= text.size; i++) {
+        if (text.str[i] != old.str[0] || (i && word_char(text.str[i-1]))) continue;
+        if (memcmp(text.str + i, old.str, old.size) != 0) continue;
+        if (i + old.size == text.size || !word_char(text.str[i + old.size])) return b_true;
+    }
+    return b_false;
+}
+
+/* every `old` standing as a word of its own becomes `fresh` */
+/* After a module's name, `.x` is something of the module (App.Types.area);
+ * `.Other` is too, unless App.Types.Other is a module itself. `modules`:
+ * every name a file of the project could have as a module, each ending in a dot. */
+internal b32 word_ends(String8 text, usize at, String8 old, String8 modules) {
+    if (at >= text.size || !word_char(text.str[at])) return b_true;
+    if (text.str[at] != '.' || !modules.size) return b_false;
+    if (at + 1 >= text.size) return b_true;
+    u8 c = text.str[at + 1];
+    if (c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == ')') return b_true;     /* the end of a sentence */
+    if ((c >= 'a' && c <= 'z') || c == '_') return b_true;
+    if (!(c >= 'A' && c <= 'Z')) return b_false;
+    usize end = at + 1;
+    while (end < text.size && word_char(text.str[end]) && text.str[end] != '.') end++;
+    /* old.Seg. somewhere in the list: a module of its own, or the way to one */
+    usize need = old.size + (end - at) + 1;
+    for (usize i = 0; i + need <= modules.size; i++) {
+        if (i && modules.str[i-1] != '\n') continue;
+        if (memcmp(modules.str + i, old.str, old.size) != 0) continue;
+        if (memcmp(modules.str + i + old.size, text.str + at, end - at) != 0) continue;
+        if (modules.str[i + need - 1] == '.') return b_false;
+    }
+    return b_true;
+}
+
+internal String8 replace_words(Arena *arena, String8 text, String8 old, String8 fresh, String8 modules, u32 *count) {
+    /* most files do not say it at all: look before making anything */
+    usize first = STR8_NOT_FOUND;
+    for (usize i = 0; i + old.size <= text.size; i++) {
+        u8 *hit = (u8*)memchr(text.str + i, old.str[0], text.size - old.size - i + 1);
+        if (!hit) break;
+        i = (usize)(hit - text.str);
+        if (memcmp(hit, old.str, old.size) == 0) { first = i; break; }
+    }
+    if (first == STR8_NOT_FOUND) return text;
+    Out o = OutMake();
+    usize from = 0;
+    for (usize i = first; i + old.size <= text.size; i++) {
+        if (text.str[i] != old.str[0] || (i && word_char(text.str[i-1]))) continue;
+        if (!Str8Match(Str8Substr(text, i, i + old.size), old)) continue;
+        if (!word_ends(text, i + old.size, old, modules)) continue;
+        OutStr(&o, Str8Substr(text, from, i));
+        OutStr(&o, fresh);
+        from = i + old.size;
+        i = from - 1;
+        (*count)++;
+    }
+    OutStr(&o, Str8Skip(text, from));
+    String8 out = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return out;
+}
+
 /* `from` (a file, or a directory with all in it) is about to be at `to`.
- * An import written as a path — beside the importer, or from some root
- * the path of the file ends with — is rewritten to say where the file now
- * is. One that names a module some other way (A.B.C) is left alone: it is
- * not found on its line as written. */
+ * An import that names a file of the project is rewritten to say where
+ * the file now is, in the two ways imports are written:
+ *   a path in quotes    "../base/x.h", './lib/util', <base/x.h>: beside
+ *                       the importer, or from some root the file's path
+ *                       ends with (src/ + base/x.h);
+ *   a module name       App.Types, pkg.util: always from a root. The file
+ *                       that moved is told its own new name too
+ *                       (module App.Types where). */
 internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     u32 count = 0;
     ProjImport *imps = Proj_Imports(e->p, e->arena, &count);
+    typedef struct { String8 file, old, fresh; } Renamed;
+    Renamed *renamed = PushArrayNoZero(e->arena, Renamed, count + e->ix->node_count + 1);
+    u32 renamed_count = 0;
+    String8 roots[16];      /* where module names start from: hs/ for hs/App/Types.hs called App.Types */
+    u32 root_count = 0;
     for (u32 i = 0; i < count; i++) {
         ProjImport *im = &imps[i];
         String8 f1 = moved_path(e, im->from, from, to), g1 = moved_path(e, im->to, from, to);
         b32 f_moved = f1.str != im->from.str, g_moved = g1.str != im->to.str;
         if (!f_moved && !g_moved) continue;
         String8 t = im->target, fresh = {0};
-        String8 near = path_from(e->arena, path_dir(im->from), t);
+        if (!t.size) continue;
+
+        /* how it is written on its line */
+        String8 text = text_of(e, f1);
+        Lines l = lines_of(e->arena, text);
+        if (!im->line || im->line > l.count) continue;
+        String8 line = lines_get(&l, im->line, im->line);
+        usize at = STR8_NOT_FOUND;
+        b32 module = b_false;
+        for (usize k = 1; k + t.size <= line.size && at == STR8_NOT_FOUND; k++) {
+            u8 c = line.str[k-1];
+            if ((c == '"' || c == '\'' || c == '<') && Str8Match(Str8Substr(line, k, k + t.size), t)) at = k;
+        }
+        String8 written = t;
+        if (at == STR8_NOT_FOUND) {
+            written = dotted(e->arena, t);
+            for (usize k = 1; k + written.size <= line.size && at == STR8_NOT_FOUND; k++) {
+                if (word_char(line.str[k-1]) || !Str8Match(Str8Substr(line, k, k + written.size), written)) continue;
+                if (k + written.size < line.size && word_char(line.str[k + written.size])) continue;
+                at = k; module = b_true;
+            }
+        }
+        if (at == STR8_NOT_FOUND) continue;
+
+        String8 near = module ? Str8(0, 0) : path_from(e->arena, path_dir(im->from), t);
         b32 done = b_false;
         for (u32 form = 0; form < 3 && !done; form++) {
             String8 stem = stem_of(im->to, form);
@@ -295,31 +401,105 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
             String8 stem1 = stem_of(g1, form1);
             if (near.size && Str8Match(near, stem)) {
                 fresh = path_between(e->arena, path_dir(f1), stem1);
-                b32 dotted = t.str[0] == '.';
-                if (dotted && !Str8HasPrefix(fresh, Str8Lit("../"))) fresh = Str8Cat2(e->arena, Str8Lit("./"), fresh);
+                b32 dot = t.str[0] == '.';
+                if (dot && !Str8HasPrefix(fresh, Str8Lit("../"))) fresh = Str8Cat2(e->arena, Str8Lit("./"), fresh);
                 done = b_true;
             } else if (g_moved && (Str8Match(stem, t) || (stem.size > t.size && stem.str[stem.size - t.size - 1] == '/' && Str8Match(Str8Suffix(stem, t.size), t)))) {
                 /* from a root: src/ + base/x.h. Still under that root, it is named from there */
                 String8 root = Str8Prefix(stem, stem.size - t.size);
-                if (Str8HasPrefix(stem1, root)) fresh = Str8Skip(stem1, root.size);
+                if (Str8HasPrefix(stem1, root) && stem1.size > root.size) fresh = Str8Skip(stem1, root.size);
+                if (module && form == 1) {
+                    b32 known = b_false;
+                    for (u32 k = 0; k < root_count && !known; k++) known = Str8Match(roots[k], root);
+                    if (!known && root_count < ArrayCount(roots)) roots[root_count++] = root;
+                }
                 done = b_true;
             }
         }
         if (!fresh.size || Str8Match(fresh, t)) continue;
-        /* on its line, as written, after a quote, a bracket or a space */
-        String8 text = text_of(e, f1);
-        Lines l = lines_of(e->arena, text);
-        if (!im->line || im->line > l.count) continue;
-        String8 line = lines_get(&l, im->line, im->line);
-        usize at = STR8_NOT_FOUND;
-        for (usize k = 1; k + t.size <= line.size; k++) {
-            u8 c = line.str[k-1];
-            if ((c == '"' || c == '\'' || c == '<' || c == ' ' || c == '\t' || c == '(') && Str8Match(Str8Substr(line, k, k + t.size), t)) { at = k; break; }
+        if (module) {
+            fresh = dotted(e->arena, fresh);
+            b32 known = b_false;
+            for (u32 k = 0; k < renamed_count && !known; k++) known = Str8Match(renamed[k].file, g1);
+            if (!known) { renamed[renamed_count].file = g1; renamed[renamed_count].old = written; renamed[renamed_count++].fresh = fresh; }
         }
-        if (at == STR8_NOT_FOUND) continue;
         usize off = (usize)(line.str - text.str) + at;
-        String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, off + t.size));
+        String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, off + written.size));
         if (!change(e, f1, out, b_false, b_false)) return b_false;
+    }
+    /* a module that moved and that nothing imports has a name too: from a
+     * root the others showed, or else the one it calls itself by */
+    for (u32 i = 0; i < e->ix->node_count; i++) {
+        Node *n = &e->ix->nodes[i];
+        if (!is_kind(n, "file") || !n->line1) continue;
+        String8 g1 = moved_path(e, n->id, from, to);
+        if (g1.str == n->id.str) continue;
+        b32 known = b_false;
+        for (u32 k = 0; k < renamed_count && !known; k++) known = Str8Match(renamed[k].file, g1);
+        if (known) continue;
+        String8 stem = path_no_ext(n->id), stem1 = path_no_ext(g1), root = {0};
+        b32 found = b_false;
+        for (u32 k = 0; k < root_count && !found; k++)
+            if (Str8HasPrefix(stem, roots[k]) && Str8HasPrefix(stem1, roots[k])) { root = roots[k]; found = b_true; }
+        if (!found) {
+            String8 text = text_of(e, g1);
+            for (usize k = 0; k < stem.size && !found; k++) {
+                if (k && stem.str[k-1] != '/') continue;
+                String8 rest = Str8Skip(stem, k);
+                if (Str8FindByte(rest, '/') == STR8_NOT_FOUND) break;
+                if (has_word(text, dotted(e->arena, rest)) && Str8HasPrefix(stem1, Str8Prefix(stem, k))) { root = Str8Prefix(stem, k); found = b_true; }
+            }
+        }
+        if (!found || stem1.size <= root.size || stem.size <= root.size) continue;
+        String8 old = dotted(e->arena, Str8Skip(stem, root.size)), fresh = dotted(e->arena, Str8Skip(stem1, root.size));
+        if (Str8Match(old, fresh)) continue;
+        renamed[renamed_count].file = g1; renamed[renamed_count].old = old; renamed[renamed_count++].fresh = fresh;
+    }
+    /* every module there could be: each file's path without its type, from
+     * every directory on the way down, "A.B.\n" each. It tells
+     * App.Types.Other the module from Other of App.Types. */
+    Out mods = OutMake();
+    if (renamed_count) {
+        Index *ix = e->ix;
+        for (u32 i = 0; i < ix->node_count; i++) {
+            if (!is_kind(&ix->nodes[i], "file")) continue;
+            String8 name = dotted(e->arena, path_no_ext(ix->nodes[i].id));
+            for (usize k = 0; k < name.size; k++) {
+                if (k && name.str[k-1] != '.') continue;
+                OutStr(&mods, Str8Skip(name, k)); OutStr(&mods, Str8Lit(".\n"));
+            }
+        }
+    }
+    String8 modules = Str8Copy(e->arena, OutString(&mods));
+    ArenaRelease(mods.arena);
+    /* the module that moved says its own name somewhere: module App.Types where */
+    for (u32 k = 0; k < renamed_count; k++) {
+        u32 n = 0;
+        String8 out = replace_words(e->arena, text_of(e, renamed[k].file), renamed[k].old, renamed[k].fresh, modules, &n);
+        if (n && !change(e, renamed[k].file, out, b_false, b_false)) return b_false;
+    }
+    /* and so does every other file that writes the name out whole: a list
+     * of modules to build (a .cabal file), a comment. Only a name with a
+     * dot in it: a bare word could be anything. */
+    b32 any = b_false;
+    for (u32 k = 0; k < renamed_count && !any; k++) any = Str8FindByte(renamed[k].old, '.') != STR8_NOT_FOUND;
+    if (any) {
+        Index *ix = e->ix;
+        for (u32 i = 0; i < ix->node_count; i++) {
+            Node *n = &ix->nodes[i];
+            if (!is_kind(n, "file") || !n->line1) continue;
+            String8 path = moved_path(e, n->id, from, to);
+            String8 text = text_of(e, path);
+            if (!text.size || text.size > MB(1)) continue;
+            u32 total = 0;
+            for (u32 k = 0; k < renamed_count; k++) {
+                if (Str8FindByte(renamed[k].old, '.') == STR8_NOT_FOUND) continue;
+                u32 hits = 0;
+                String8 out = replace_words(e->arena, text, renamed[k].old, renamed[k].fresh, modules, &hits);
+                if (hits) { text = out; total += hits; }
+            }
+            if (total && !change(e, path, text, b_false, b_false)) return b_false;
+        }
     }
     return b_true;
 }

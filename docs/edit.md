@@ -67,14 +67,24 @@ It works on text and on the index, and knows no language.
   one that is now unused. After the move the map shows the edges as they
   now are.
 - Moving or renaming a file or a directory rewrites the imports that
-  name it as a path, in the files that import it and in the files that
-  moved: `#include "../base/x.h"`, `import './lib/util'`, `require`, a
-  sourced script. A path beside the importer is written again from where
-  the importer now is; one from a root (`"base/x.h"` with `src/` searched)
-  stays named from that root, and is left alone if the file left it. An
-  import that names a module some other way (`import A.B.C`, a package
-  name) is not touched, nor is the `module` line of the file itself, nor
-  a path in a build file.
+  name it, in the files that import it and in the files that moved.
+  - A path in quotes (`#include "../base/x.h"`, `import './lib/util'`,
+    `require`, a sourced script): one beside the importer is written
+    again from where the importer now is; one from a root (`"base/x.h"`
+    with `src/` searched) stays named from that root, and is left alone
+    if the file left it.
+  - A module name (`import App.Types`, `from pkg.util import f`,
+    `import com.x.Y`): the dotted name is rewritten when the file is
+    still under the same root. A name with a dot in it is then replaced
+    wherever the project writes it out whole: in the module itself
+    (`module App.Types where`), before a name used through it
+    (`App.Types.area`), in a list of modules to build (a `.cabal` file),
+    in a comment. `App.Types.Other` is left alone when there is such a
+    file: it is a module of its own.
+  - Not touched: a name the index did not take to mean a file of the
+    project, a module nothing imports, a declaration that names the
+    directory and not the file (`package com.x;`), and paths in build
+    files.
 - A rename is as good as the index: mentions are matched by name
   (frontends.md). A mention the index missed keeps the old name; a wrong
   match gets the new one. The undo is exact either way.
