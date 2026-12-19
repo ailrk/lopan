@@ -1167,8 +1167,10 @@ void Proj_Index(Project *p, Index *ix) {
                         if (found != NONE || scope == NONE) break;
                         scope = f->nodes[scope].parent;
                     }
-                    for (u32 q = a; q < b && found == NONE; q++)
-                        if (!r->member || names[q].member) found = names[q].node;
+                    /* x.name can be a member of anything in the file; a plain name
+                     * cannot see a definition nested inside something else */
+                    for (u32 q = a; q < b && found == NONE && r->member; q++)
+                        if (names[q].member) found = names[q].node;
                     if (found != NONE) {
                         /* a mention of the definition it is in says nothing */
                         b32 self = b_false;
@@ -1183,7 +1185,7 @@ void Proj_Index(Project *p, Index *ix) {
                 u32 hits = 0;
                 for (u32 q = first; q < end; q++) {
                     if (!SAME_SPACE(q)) continue;
-                    if (r->member && !names[q].member) continue;
+                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
                     if (!in) continue;
@@ -1199,7 +1201,9 @@ void Proj_Index(Project *p, Index *ix) {
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
                     /* x.name: only a member of something can be meant */
-                    if (r->member && !names[q].member) continue;
+                    /* from another file only what is at the top of its file can be
+                     * meant, or a member when the name is written after a dot */
+                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
                     if (!hits || names[q].file != names[any].file || names[q].node != names[any].node) hits++;
                     any = q;
                     if (Str8Match(Str8PathDir(p->files[names[q].file].path), dir)) { near_hits++; near = q; }

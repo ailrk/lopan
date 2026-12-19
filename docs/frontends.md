@@ -106,12 +106,15 @@ lopan goes back to starting it per batch.
   `render` are different names. The language of a file is the last word
   of its frontend's command; `names=javascript` before the command lets
   several frontends share one (TypeScript and JavaScript do).
-- **Mentions** are matched by name, in this order: the nearest enclosing
-  scope in the same file; a file this one imports; the only public
-  definition of that name in the project; the only one in the same
-  directory. No match, or more than one, and the mention is dropped. An
-  edge found this way says `name` in its `how` field: a name matched, no
-  compiler was asked.
+- **Mentions** are matched by name, in this order: a definition in the
+  same file that is in scope (in the definition around the mention, or
+  around that one, up to the top of the file); a definition at the top of
+  a file this one imports; the only public top-level definition of that
+  name in the project; the only one in the same directory. No match, or
+  more than one, and the mention is dropped. A definition nested inside
+  another is never matched from outside it, except a member (`m`) by a
+  mention written after a dot. An edge found this way says `name` in its
+  `how` field: a name matched, no compiler was asked.
 - **Imports.** `./x` and `../x` are looked up from the importing file's
   directory. Anything else is tried there first, then as the end of any
   file's path. A target without an extension also matches `x.<any>` and
