@@ -25,10 +25,15 @@ files:
 
 ```
 # extension  command
-c     lopan-ts c
+c     reach=project lopan-ts c
 hs    lopan-ts haskell
+ts    names=javascript lopan-ts typescript
 py    my-python-frontend --fast
 ```
+
+Words before the command (`serve`, `names=X`, `reach=project`) say how
+lopan treats the frontend; they are explained below and in the table
+itself.
 
 The language directory is `$LOPAN_HOME`, else `lang/` next to the `lopan`
 program, else `../share/lopan` from it. A command without a slash is
@@ -49,8 +54,8 @@ separated fields, `\\ \t \n \r` escaped), starting with the line
 f  <path>                               the records below are about this file
 d  <kind>  <line0>  <line1>  <name>  <flags>     a definition
 a  <line>  <name>                       another name for the definition on that line
-r  <type>  <line>  <col>  <name>  [m]   a mention of a name
-i  <line>  <target>                     an import
+r  <type>  <line>  <col>  <name>  [<flags>  [<after>]]    a mention of a name
+i  <line>  <target>  [<flags>  [<alias>]]                an import
 ```
 
 Lines are 1-based and inclusive; `col` is the 1-based byte column where
@@ -66,11 +71,18 @@ the name starts.
   the definition that contains it.
 - **`r`** `type` is free; the built-in frontends say `call` and `use`.
   Report mentions generously: the core drops the ones that match nothing.
-  A last field `m` says the name is written after a dot (`x.name`): such
-  a mention is matched only to a definition flagged `m`, never to a
-  plain function that happens to share the name.
+  `flags` may hold `m`: the name is written after a dot (`x.name`), and
+  is matched only to a definition flagged `m`, never to a plain function
+  that happens to share the name. `after` is what it is written after
+  when that is a plain name (`x`, a module's name): if this file imports
+  something under that name, the mention is looked for in that file and
+  nowhere else.
 - **`i`** `target` is a path-like string: `./lib/util`, `base/arena.h`,
-  `Data/Map` (for the module `Data.Map`).
+  `Data/Map` (for the module `Data.Map`). `flags`: `x` the file passes
+  that import on, so whoever imports this file also sees what is in the
+  target (`export * from './x'`, a Haskell module that exports `module
+  X`); `q` its names are seen only through the alias (`import qualified`,
+  `import * as U`). `alias` is the name the import has in this file.
 
 A frontend that fails or prints something else is ignored with a warning;
 its files still appear on the map, as plain text.
@@ -110,7 +122,12 @@ lopan goes back to starting it per batch.
   same file that is in scope (in the definition around the mention, or
   around that one, up to the top of the file); a definition at the top of
   a file this one imports; the only public top-level definition of that
-  name in the project; the only one in the same directory. No match, or
+  name within reach; the only one within reach in the same directory.
+  Within reach means: in a file this one imports, or in one such a file
+  passes on (the `x` flag). A frontend marked
+  `reach=project` in the table lifts that to any file of the language: C
+  needs it, because a header does not import the file that defines what
+  it declares. No match, or
   more than one, and the mention is dropped. A definition nested inside
   another is never matched from outside it, except a member (`m`) by a
   mention written after a dot. An edge found this way says `name` in its
@@ -140,11 +157,14 @@ a language is two files in the language directory.
 | `@alias` | another name for the definition around this node |
 | `@ref.TYPE` | a mention; the node's text is the name |
 | `@ref.TYPE.member` | the same, written after a dot (`x.name`): the `m` flag above |
-| `@object` | in a pattern with `@ref.TYPE.member`: the `x` of `x.name` |
-| `@namespace` | a name that stands for another file (`import * as x`): `x.name` is then a plain mention of `name` |
+| `@object` | in a pattern with a `@ref`: what the name is written after (`x` of `x.name`, `M` of `M.name`) |
+| `@qualified` | the import on this node's lines gives its names only through its alias |
 | `@scan.TYPE` | unparsed text (a C macro body): every identifier in it is a mention |
 | `@import.path` | an import target; quotes are stripped |
 | `@import.module` | the same, with dots turned into slashes |
+| `@import.alias` | in a pattern with one of those: the name the import is given in this file |
+| `@export.path`, `@export.module` | an import that is passed on to whoever imports this file |
+| `@export.name` | the module, or the alias of one, that this file passes on |
 | `@doc` | a comment; one directly above a definition becomes part of it |
 | `@local` | a name bound here (a parameter, a local variable): mentions of it inside the enclosing `@scope`, or else the enclosing definition, are dropped |
 | `@scope` | where such names end |

@@ -4,17 +4,23 @@
 # (docs/frontends.md). A command without a slash is looked for next to
 # lopan first, then in PATH.
 #
-# A name is matched only to definitions in the same language. Which
-# language a file's names belong to is the command's last word, unless
-# `names=X` before the command says otherwise.
+# Words before the command say how lopan treats it:
 #
-# `serve` before a command says it can stay running when given --serve
-# (batches of paths, each ended by an empty line and answered with the
-# records and a line that is a dot). The window uses that for small
-# updates, so a changed file does not pay the frontend's start-up.
+#   serve           it can stay running when given --serve (batches of paths,
+#                   each ended by an empty line and answered with the records
+#                   and a line that is a dot). The window uses that for small
+#                   updates, so a changed file does not pay the start-up.
+#   names=X         the language its names belong to, when that is not the
+#                   command's last word. A name is matched only to
+#                   definitions in the same language.
+#   reach=project   a name may mean a definition in any file of the language.
+#                   Without it, only in files reached through imports: right
+#                   for languages where using a thing means importing it,
+#                   wrong for C, where a header does not import the file
+#                   that defines what it declares.
 
-c     serve lopan-ts c
-h     serve lopan-ts c
+c     serve reach=project lopan-ts c
+h     serve reach=project lopan-ts c
 js    serve lopan-ts javascript
 mjs   serve lopan-ts javascript
 cjs   serve lopan-ts javascript

@@ -30,12 +30,20 @@
 
 ; ---- mentions ----
 
+; M.name: a name from the module imported as M, and from nowhere else
+(qualified module: (module) @object id: (variable) @ref.use)
+(qualified module: (module) @object id: (name) @ref.use)
+(qualified module: (module) @object id: (constructor) @ref.use)
 (apply function: (variable) @ref.call)
 (variable) @ref.use
 (constructor) @ref.use
 (name) @ref.use
 
 (import module: (module) @import.module)
+(import module: (module) @import.module alias: (module) @import.alias)
+(import "qualified") @qualified
+; `module X` in the export list: what X stands for is passed on to whoever imports this
+(module_export module: (module) @export.name)
 
 ; ---- names that stay inside a function ----
 

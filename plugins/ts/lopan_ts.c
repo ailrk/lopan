@@ -38,12 +38,14 @@ typedef enum {
     Cap_Alias,      /* @alias       another name for the definition around it */
     Cap_Ref,        /* @ref.TYPE    a mention of a name */
     Cap_Scan,       /* @scan.TYPE   unparsed text: every identifier in it is a mention */
-    Cap_Import,     /* @import.path, @import.module */
+    Cap_Import,     /* @import.path, @import.module; @import.alias: the name it is given here */
+    Cap_Export,     /* @export.path, @export.module: an import passed on to whoever imports this file;
+                       @export.name: the module, or the alias of one, that is passed on */
     Cap_Doc,        /* @doc         a comment; one directly above a definition belongs to it */
     Cap_Local,      /* @local       a name bound here (parameter, local variable) */
     Cap_Scope,      /* @scope       where such names end */
-    Cap_Namespace,  /* @namespace   a name that stands for another file (import * as X) */
-    Cap_Object,     /* @object      in a pattern with @ref.T.member: what the name is a member of */
+    Cap_Qualified,  /* @qualified   the import on this node's line gives its names only through its alias */
+    Cap_Object,     /* @object      in a pattern with a @ref: what the name is written after (x in x.name) */
 } CapKind;
 
 typedef struct { CapKind kind; String8 arg; } Cap;
@@ -198,13 +200,14 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("ref")))      c->kind = Cap_Ref;
         else if (Str8Match(head, Str8Lit("scan")))     c->kind = Cap_Scan;
         else if (Str8Match(head, Str8Lit("import")))   c->kind = Cap_Import;
+        else if (Str8Match(head, Str8Lit("export")))   c->kind = Cap_Export;
         else if (Str8Match(head, Str8Lit("doc")))      c->kind = Cap_Doc;
         else if (Str8Match(head, Str8Lit("local")))    c->kind = Cap_Local;
         else if (Str8Match(head, Str8Lit("scope")))    c->kind = Cap_Scope;
-        else if (Str8Match(head, Str8Lit("namespace"))) c->kind = Cap_Namespace;
+        else if (Str8Match(head, Str8Lit("qualified"))) c->kind = Cap_Qualified;
         else if (Str8Match(head, Str8Lit("object")))   c->kind = Cap_Object;
         else die("%.*s: unknown capture @%.*s", scm, s);
-        if ((c->kind == Cap_Def || c->kind == Cap_Ref || c->kind == Cap_Scan || c->kind == Cap_Import) && !arg.size)
+        if ((c->kind == Cap_Def || c->kind == Cap_Ref || c->kind == Cap_Scan || c->kind == Cap_Import || c->kind == Cap_Export) && !arg.size)
             die("%.*s: @%.*s needs a kind after a dot", scm, s);
     }
     return l;
@@ -374,21 +377,25 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     if (!tree) return;
     TSNode root = ts_tree_root_node(tree);
 
-    Defs defs = {0}; Refs refs = {0}; Locals locals = {0}, namespaces = {0}; Ranges scopes = {0};
+    Defs defs = {0}; Refs refs = {0}; Locals locals = {0}; Ranges scopes = {0};
+    LineRanges qualified = {0};
     Ranges privates = {0}, skips = {0}, members = {0};
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
     VEC(Alias) aliases = {0};
-    typedef struct { u32 line; String8 target; } Import;
+    typedef struct { u32 line; String8 target, raw, alias; b32 passed, qualified; } Import;
     VEC(Import) imports = {0};
+    VEC(String8) passed_on = {0};
 
     ts_query_cursor_exec(cursor, l->query, root);
     TSQueryMatch m;
     while (ts_query_cursor_next_match(cursor, &m)) {
         if (!predicates_hold(l, text, &m)) continue;
         Def *def = 0;
-        Ref *member_ref = 0;
+        u32 ref_at = 0xffffffffu;
         String8 object = {0};
+        u32 import_at = 0xffffffffu;
+        String8 import_alias = {0};
         String8 name = {0}, label = {0};
         u32 name_byte = 0xffffffffu, name_line = 0, name_col = 0;
         for (u32 i = 0; i < m.capture_count; i++) {
@@ -423,13 +430,14 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 usize dot = Str8FindByte(r->type, '.');
                 if (dot != STR8_NOT_FOUND) { r->member = Str8Match(Str8Skip(r->type, dot + 1), Str8Lit("member")); r->type = Str8Prefix(r->type, dot); }
                 r->object = Str8(0, 0);
-                if (r->member) member_ref = r;
+                ref_at = refs.count - 1;
             } break;
-            case Cap_Object: object = node_text(text, n); break;
-            case Cap_Namespace: {
-                Local *ns = vec_push(arena, &namespaces, Local);
-                ns->byte0 = b0; ns->byte1 = b1; ns->name = node_text(text, n);
-            } break;
+            case Cap_Object:
+                /* the name alone: some grammars give `M.` for the M of M.name */
+                object = node_text(text, n);
+                while (object.size && (object.str[object.size-1] == '.' || object.str[object.size-1] == ':')) object.size--;
+                break;
+            case Cap_Qualified: { Lines *q = vec_push(arena, &qualified, Lines); q->line0 = p0.row + 1; q->line1 = last_line(n); } break;
             case Cap_Scan: {
                 u32 line = p0.row + 1, col = p0.column + 1;
                 for (u32 k = b0; k < b1;) {
@@ -457,16 +465,22 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                     k++; col++;
                 }
             } break;
-            case Cap_Import: {
-                String8 target = strip_quotes(node_text(text, n));
+            case Cap_Import:
+            case Cap_Export: {
+                String8 raw = node_text(text, n);
+                if (Str8Match(c->arg, Str8Lit("alias"))) { import_alias = raw; break; }
+                if (Str8Match(c->arg, Str8Lit("name")))  { *vec_push(arena, &passed_on, String8) = raw; break; }
+                String8 target = strip_quotes(raw);
                 if (Str8Match(c->arg, Str8Lit("module"))) {
                     u8 *buf = (u8*)ArenaPushAligned(arena, target.size + 1, 1);
                     for (usize k = 0; k < target.size; k++) buf[k] = target.str[k] == '.' ? '/' : target.str[k];
                     target = Str8(buf, target.size);
                 }
                 if (target.size) {
+                    import_at = imports.count;
                     Import *im = vec_push(arena, &imports, Import);
-                    im->line = p0.row + 1; im->target = target;
+                    im->line = p0.row + 1; im->target = target; im->raw = raw; im->alias = Str8(0, 0);
+                    im->passed = c->kind == Cap_Export; im->qualified = b_false;
                 }
             } break;
             case Cap_Doc: {
@@ -480,7 +494,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             case Cap_None: break;
             }
         }
-        if (member_ref) member_ref->object = object;
+        if (ref_at != 0xffffffffu) refs.v[ref_at].object = object;
+        if (import_at != 0xffffffffu && import_alias.size) imports.v[import_at].alias = import_alias;
         if (def) {
             def->name_byte = name_byte; def->name_line = name_line; def->name_col = name_col;
             if (name.size)       def->name = name;
@@ -600,14 +615,36 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         printf("r\t"); put_field(r->type);
         printf("\t%u\t%u\t", r->line, r->col);
         put_field(r->name);
-        /* X.name where X stands for another file is a plain mention of name */
-        b32 member = r->member;
-        for (u32 k = 0; k < namespaces.count && member && r->object.size; k++) if (Str8Match(namespaces.v[k].name, r->object)) member = b_false;
-        if (member) printf("\tm");
+        /* what it is written after, when that is a plain name: x of x.name */
+        if (r->member || r->object.size) printf("\t%s", r->member ? "m" : "");
+        if (r->object.size) { printf("\t"); put_field(r->object); }
         printf("\n");
     }
+    /* an import is passed on when the file exports its module, or the name it gave it */
+    for (u32 i = 0; i < imports.count; i++)
+        for (u32 k = 0; k < passed_on.count && !imports.v[i].passed; k++)
+            imports.v[i].passed = Str8Match(passed_on.v[k], imports.v[i].raw) || Str8Match(passed_on.v[k], imports.v[i].alias);
+    for (u32 i = 0; i < imports.count; i++)
+        for (u32 k = 0; k < qualified.count; k++)
+            if (qualified.v[k].line0 <= imports.v[i].line && imports.v[i].line <= qualified.v[k].line1) imports.v[i].qualified = b_true;
     for (u32 i = 0; i < imports.count; i++) {
-        printf("i\t%u\t", imports.v[i].line); put_field(imports.v[i].target); printf("\n");
+        /* one pattern with the alias and one without may both have matched it */
+        b32 again = b_false, passed = imports.v[i].passed, qual = imports.v[i].qualified;
+        String8 alias = imports.v[i].alias;
+        for (u32 k = 0; k < imports.count; k++) {
+            if (k == i || imports.v[k].line != imports.v[i].line || !Str8Match(imports.v[k].target, imports.v[i].target)) continue;
+            if (k < i) again = b_true;
+            passed = passed || imports.v[k].passed;
+            qual = qual || imports.v[k].qualified;
+            if (!alias.size) alias = imports.v[k].alias;
+        }
+        if (again) continue;
+        /* qualified without a name of its own: its names are written after the module's */
+        if (qual && !alias.size) alias = imports.v[i].raw;
+        printf("i\t%u\t", imports.v[i].line); put_field(imports.v[i].target);
+        if (passed || qual || alias.size) printf("\t%s%s", passed ? "x" : "", qual ? "q" : "");
+        if (alias.size) { printf("\t"); put_field(alias); }
+        printf("\n");
     }
     ts_tree_delete(tree);
 }

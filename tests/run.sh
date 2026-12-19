@@ -308,6 +308,9 @@ printf '\nexport function render(v) { return v; }\nexport function useBoth() { r
 # x.map() is not a call of the project's own function `map`
 printf '\nexport function map(a) { return a; }\n' >> "$m/web/lib/util.js"
 printf '\nimport * as U from "./lib/util";\nfunction lists(xs) { return xs.map(String); }\nfunction viaNamespace() { return U.render(1); }\n' >> "$m/web/main.js"
+# a module imported under a name gives its names only after that name
+printf 'module App.Extra (twice, area) where\n\ntwice :: Int -> Int\ntwice x = x * 2\n\narea :: Int\narea = 0\n' > "$m/hs/App/Extra.hs"
+printf '\nimport qualified App.Extra as E\n\nviaQualified :: Int\nviaQualified = E.twice 2 + E.area\n\nnotQualified :: Int\nnotQualified = twice 3\n' >> "$m/hs/Main.hs"
 "$lopan" scan --refs "$m" > "$t/m.idx"
 i=$t/m.idx
 check "js: a function from its comment"  'has $i "^n\tweb/lib/util.js#clamp\tweb/lib/util.js\tfn\t[0-9a-f]{32}\t1\t4\tclamp$"'
@@ -329,6 +332,8 @@ check "hs: a constructor leads to its type" 'has $i "^r\tuse\ths/Main.hs#main\t1
 check "hs: a class method leads to its class" 'has $i "^e\tcall\ths/Main.hs#main\ths/Main.hs#Pretty\t"'
 check "a name is matched within its language" 'has $i "^e\tcall\tweb/lib/util.js#useBoth\tweb/lib/util.js#render\t" && has $i "^e\tcall\ths/App/Types.hs#onlyHs\ths/App/Types.hs#render\t"'
 check "and never across languages" '! grep -P "^e\t(call|use)\t(web/[^\t]*\ths/|hs/[^\t]*\tweb/)" $i'
+check "hs: E.name is looked for in the module imported as E" 'has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#twice\t" && has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#area\t"'
+check "hs: a bare name does not reach a qualified import" '! has $i "\ths/Main.hs#notQualified\ths/App/Extra.hs#twice\t"'
 check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
 
 # a finer grain: the syntax inside a definition

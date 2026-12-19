@@ -30,19 +30,21 @@
 (method_definition) @member
 
 ; x.name(): a member, so only a method can be meant; unless x stands for
-; another file (import * as x, const x = require(...)), when name is that
-; file's
+; another file (import * as x, const x = require(...)), when name is looked
+; for in that file
 (call_expression function: (member_expression object: (identifier) @object property: (property_identifier) @ref.call.member))
 (call_expression function: (member_expression property: (property_identifier) @ref.call.member))
-(import_clause (namespace_import (identifier) @namespace))
-(import_clause (identifier) @namespace)
-(variable_declarator name: (identifier) @namespace
-  value: (call_expression function: (identifier) @_r (#eq? @_r "require")))
+(member_expression object: (identifier) @object property: (property_identifier) @ref.use.member)
 (new_expression constructor: (identifier) @ref.call)
 (identifier) @ref.use
 
 (import_statement source: (string) @import.path)
-(export_statement source: (string) @import.path)
+(import_statement (import_clause (namespace_import (identifier) @import.alias)) source: (string) @import.path) @qualified
+(import_statement (import_clause (identifier) @import.alias) source: (string) @import.path)
+(variable_declarator name: (identifier) @import.alias
+  value: (call_expression function: (identifier) @_q (#eq? @_q "require") arguments: (arguments . (string) @import.path)))
+; export ... from './x': x is passed on to whoever imports this file
+(export_statement source: (string) @export.path)
 (call_expression
   function: (identifier) @_f (#eq? @_f "require")
   arguments: (arguments . (string) @import.path))

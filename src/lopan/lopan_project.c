@@ -29,7 +29,7 @@
 
 typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq, member; } FDef;
 typedef struct { u32 line; String8 name; } FAlias;
-typedef struct { u32 line; String8 target; } FImp;
+typedef struct { u32 line; String8 target, alias; b32 passed, qualified; } FImp;
 
 typedef struct {
     String8 id, kind, name, hash;
@@ -39,7 +39,7 @@ typedef struct {
 } PNode;
 
 typedef struct { String8 name; u32 node; b32 private, member; } PName;
-typedef struct { String8 type, name; u32 line, col, node; b32 member; } PRef;
+typedef struct { String8 type, name, qual; u32 line, col, node; b32 member; } PRef;
 typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
 
 typedef struct {
@@ -48,6 +48,7 @@ typedef struct {
     u32     lines, cols;
     u32     front;              /* NONE: no plugin for it */
     String8 space;              /* the language its names belong to */
+    b32     anywhere;           /* its names can mean a definition in any file, imported or not */
     b32     dirty;
 
     /* what the plugin said */
@@ -62,7 +63,7 @@ typedef struct {
     PSite  *sites;   u32 site_count;
 } PFile;
 
-typedef struct { String8 ext, space; u32 cmd; } FrontExt;
+typedef struct { String8 ext, space; u32 cmd; b32 anywhere; } FrontExt;
 typedef struct { String8 *argv; u32 argc; String8 line; b32 serves; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
 typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
@@ -257,16 +258,24 @@ internal void load_frontends(Project *p) {
         while (sp < line.size && line.str[sp] != ' ' && line.str[sp] != '\t') sp++;
         String8 ext = Str8Prefix(line, sp);
         String8 cmd = Str8Trim(Str8Skip(line, sp));
-        /* `serve` before the command: it can stay running (given --serve) */
-        b32 serves = Str8HasPrefix(cmd, Str8Lit("serve ")) || Str8HasPrefix(cmd, Str8Lit("serve\t"));
-        if (serves) cmd = Str8Trim(Str8Skip(cmd, 6));
-        /* `names=X`: the language its names belong to, when that is not the
-         * command's last word (TypeScript and JavaScript share theirs) */
+        /* words before the command say how lopan treats it:
+         *   serve          it can stay running (given --serve)
+         *   names=X        the language its names belong to, when that is not
+         *                  the command's last word (TypeScript, JavaScript)
+         *   reach=project  a name may mean a definition in any file of the
+         *                  language, not only in files reached by imports
+         *                  (C: a header does not import the file that defines) */
+        b32 serves = b_false, anywhere = b_false;
         String8 space = {0};
-        if (Str8HasPrefix(cmd, Str8Lit("names="))) {
-            usize k = 6;
+        for (;;) {
+            usize k = 0;
             while (k < cmd.size && cmd.str[k] != ' ' && cmd.str[k] != '\t') k++;
-            space = Str8Substr(cmd, 6, k);
+            String8 word = Str8Prefix(cmd, k);
+            if (Str8Match(word, Str8Lit("serve"))) serves = b_true;
+            else if (Str8HasPrefix(word, Str8Lit("names="))) space = Str8Skip(word, 6);
+            else if (Str8Match(word, Str8Lit("reach=project"))) anywhere = b_true;
+            else if (Str8Match(word, Str8Lit("reach=imports"))) anywhere = b_false;
+            else break;
             cmd = Str8Trim(Str8Skip(cmd, k));
         }
         if (!cmd.size || p->ext_count == cap) continue;
@@ -301,15 +310,18 @@ internal void load_frontends(Project *p) {
         }
         p->exts[p->ext_count].ext = ext;
         p->exts[p->ext_count].space = space;
+        p->exts[p->ext_count].anywhere = anywhere;
         p->exts[p->ext_count++].cmd = c;
     }
 }
 
-internal u32 front_for(Project *p, String8 path, String8 *space) {
+internal u32 front_for(Project *p, String8 path, String8 *space, b32 *anywhere) {
     String8 ext = ext_of(path);
     *space = Str8(0, 0);
+    *anywhere = b_false;
     if (!ext.size) return NONE;
-    for (u32 i = 0; i < p->ext_count; i++) if (Str8Match(p->exts[i].ext, ext)) { *space = p->exts[i].space; return p->exts[i].cmd; }
+    for (u32 i = 0; i < p->ext_count; i++)
+        if (Str8Match(p->exts[i].ext, ext)) { *space = p->exts[i].space; *anywhere = p->exts[i].anywhere; return p->exts[i].cmd; }
     return NONE;
 }
 
@@ -591,11 +603,15 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             x->name = unescape(arena, fld[4]);
             x->node = NONE;
             x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
+            x->qual = nf > 6 ? unescape(arena, fld[6]) : Str8(0, 0);
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];
             im->line   = (u32)Str8ToU64(fld[1], 10);
             im->target = unescape(arena, fld[2]);
+            im->passed = nf > 3 && Str8FindByte(fld[3], 'x') != STR8_NOT_FOUND;
+            im->qualified = nf > 3 && Str8FindByte(fld[3], 'q') != STR8_NOT_FOUND;
+            im->alias = nf > 4 ? unescape(arena, fld[4]) : Str8(0, 0);
         }
     }
 }
@@ -936,7 +952,7 @@ b32 Proj_Refresh(Project *p) {
             Scan_TextMetrics(f->text, &f->lines, &f->cols);
             f->head = head_of(arena, f->text);
         }
-        f->front = front_for(p, path, &f->space);
+        f->front = front_for(p, path, &f->space, &f->anywhere);
         if (!f->lines) f->front = NONE;
         f->dirty = b_true;
         ScratchRelease(scratch);
@@ -1109,16 +1125,40 @@ void Proj_Index(Project *p, Index *ix) {
     sort_(names, nn, sizeof(GName), cmp_gname);
     sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
 
-    u32 *imported = PushArrayNoZero(arena, u32, 1);     /* grows per file below */
+    /* what every file imports, first: a name is looked for along these */
+    u32 *imp_first = PushArrayNoZero(arena, u32, p->file_count + 1);
+    u32 *imp_list, imp_total = 0;
+    for (u32 i = 0; i < p->file_count; i++) imp_total += p->files[i].imp_count;
+    imp_list = PushArrayNoZero(arena, u32, imp_total + 1);
+    u8 *imp_passed = PushArray(arena, u8, imp_total + 1);
+    imp_total = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        imp_first[i] = imp_total;
+        for (u32 k = 0; k < f->imp_count; k++) {
+            ArenaTemp t = ArenaTempBegin(arena);
+            u32 to = resolve_import(p, arena, by_base, i, f->imps[k].target);
+            ArenaTempEnd(t);
+            imp_passed[imp_total] = f->imps[k].passed ? 1 : 0;
+            imp_list[imp_total++] = to == i ? NONE : to;
+        }
+    }
+    imp_first[p->file_count] = imp_total;
+    /* reached[x] == i + 1: file x is reached from file i through imports */
+    u32 *reached = PushArray(arena, u32, p->file_count + 1);
+    u32 *queue = PushArrayNoZero(arena, u32, p->file_count + 1);
+
     for (u32 i = 0; i < p->file_count; i++) {
         PFile *f = &p->files[i];
         ArenaTemp scratch = ArenaTempBegin(arena);
-        imported = PushArrayNoZero(arena, u32, f->imp_count + 1);
+        u32 *imported = PushArrayNoZero(arena, u32, f->imp_count + 1);
         u32 imported_n = 0;
+        b32 reach_done = b_false;
         for (u32 k = 0; k < f->imp_count; k++) {
-            u32 to = resolve_import(p, arena, by_base, i, f->imps[k].target);
-            if (to == NONE || to == i) continue;
-            imported[imported_n++] = to;
+            u32 to = imp_list[imp_first[i] + k];
+            if (to == NONE) continue;
+            /* imported only under a name: its names are not seen bare */
+            if (!f->imps[k].qualified) imported[imported_n++] = to;
             /* from the node the import is written in, to the file */
             u32 l = f->imps[k].line, src = NONE;
             for (u32 q = 0; q < f->node_count; q++) {
@@ -1147,6 +1187,32 @@ void Proj_Index(Project *p, Index *ix) {
             /* a name means something only in its own language: a Haskell
              * `render` is not what a JavaScript `render` mentions */
 #define SAME_SPACE(q) Str8Match(p->files[names[q].file].space, f->space)
+
+            /* X.name where X is what this file calls an import: the name is
+             * looked for at the top of that file, and nowhere else */
+            if (r->qual.size) {
+                b32 is_import = b_false;
+                u32 target = NONE, found = NONE;
+                for (u32 k2 = 0; k2 < f->imp_count; k2++) {
+                    if (!Str8Match(f->imps[k2].alias, r->qual)) continue;
+                    is_import = b_true;
+                    u32 to = imp_list[imp_first[i] + k2];
+                    if (to == NONE) continue;
+                    target = to;
+                    for (u32 q = first; q < end && found == NONE; q++)
+                        if (names[q].file == to && p->files[to].nodes[names[q].node].parent == NONE) found = q;
+                    if (found != NONE) break;
+                }
+                if (is_import) {
+                    if (found == NONE) continue;
+                    String8 qsrc = r->node == NONE ? f->path : f->nodes[r->node].id;
+                    String8 qdst = p->files[target].nodes[names[found].node].id;
+                    Idx_AddEdge(ix, r->type, qsrc, qdst, 1, Str8Lit("name"));
+                    Idx_AddRef(ix, r->type, qsrc, r->line, r->col, r->name, qdst);
+                    continue;
+                }
+                if (!r->member) continue;       /* after a name we know nothing of */
+            }
 
             u32 dst_file = NONE, dst_node = NONE;
             /* 1. this file: the nearest scope around the mention */
@@ -1194,12 +1260,32 @@ void Proj_Index(Project *p, Index *ix) {
                 }
                 if (hits != 1) dst_file = NONE;
             }
-            /* 3. the only public one in the project, 4. or in this directory */
+            /* 3. the only public one within reach, 4. or in this directory.
+             * Within reach: what this file imports, and what those pass on
+             * (export again). For a language marked reach=project: any file. */
             if (dst_file == NONE) {
+                if (!f->anywhere && !reach_done) {
+                    u32 head = 0, tail = 0;
+                    reached[i] = i + 1;
+                    queue[tail++] = i;
+                    while (head < tail) {
+                        u32 at = queue[head++];
+                        for (u32 e = imp_first[at]; e < imp_first[at + 1]; e++) {
+                            u32 to = imp_list[e];
+                            /* its own imports (not those under a name only), and of those only what they pass on */
+                            if (to == NONE || reached[to] == i + 1) continue;
+                            if (at == i ? f->imps[e - imp_first[i]].qualified : !imp_passed[e]) continue;
+                            reached[to] = i + 1;
+                            queue[tail++] = to;
+                        }
+                    }
+                    reach_done = b_true;
+                }
                 u32 hits = 0, near_hits = 0, any = NONE, near = NONE;
                 String8 dir = Str8PathDir(f->path);
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
+                    if (!f->anywhere && reached[names[q].file] != i + 1) continue;
                     /* x.name: only a member of something can be meant */
                     /* from another file only what is at the top of its file can be
                      * meant, or a member when the name is written after a dot */
