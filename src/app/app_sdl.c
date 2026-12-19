@@ -62,7 +62,12 @@ internal String8 fc_match(Arena *arena, char const *pattern) {
 }
 
 internal b32 usable_font(String8 path) {
-    if (!path.size || OS_StatPath(path).kind != OS_Kind_File) return b_false;
+    if (!path.size) return b_false;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 real = OS_RealPath(scratch.arena, path);        /* it may be a link */
+    b32 there = real.size && OS_StatPath(real).kind == OS_Kind_File;
+    ScratchRelease(scratch);
+    if (!there) return b_false;
     return Str8Match(Str8Suffix(path, 4), Str8Lit(".ttf")) || Str8Match(Str8Suffix(path, 4), Str8Lit(".otf"))
         || Str8Match(Str8Suffix(path, 4), Str8Lit(".ttc"));
 }
@@ -396,13 +401,71 @@ internal void draw(App *a) {
     GfxSdl_End(a->gfx);
 }
 
+/* A PNG without compression: enough for pictures of the map, and it asks
+ * nothing of the SDL version (SDL_SavePNG is newer than some SDL3s). */
+internal u32 crc_of(u32 crc, u8 const *p, usize n) {
+    static u32 table[256];
+    if (!table[1]) for (u32 i = 0; i < 256; i++) { u32 c = i; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; table[i] = c; }
+    crc = ~crc;
+    for (usize i = 0; i < n; i++) crc = table[(crc ^ p[i]) & 0xff] ^ (crc >> 8);
+    return ~crc;
+}
+
+internal void png_chunk(Out *o, char const *type, u8 const *data, usize n) {
+    u8 len[4] = { (u8)(n >> 24), (u8)(n >> 16), (u8)(n >> 8), (u8)n };
+    OutStr(o, Str8(len, 4));
+    OutStr(o, Str8(type, 4));
+    OutStr(o, Str8(data, n));
+    u32 crc = crc_of(crc_of(0, (u8 const*)type, 4), data, n);
+    u8 c[4] = { (u8)(crc >> 24), (u8)(crc >> 16), (u8)(crc >> 8), (u8)crc };
+    OutStr(o, Str8(c, 4));
+}
+
+internal b32 save_png(SDL_Surface *shot, String8 path) {
+    SDL_Surface *rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGBA32);
+    if (!rgba) return b_false;
+    u32 w = (u32)rgba->w, h = (u32)rgba->h;
+    Out raw = OutMake(), z = OutMake(), png = OutMake();
+    for (u32 y = 0; y < h; y++) {           /* each row: filter byte 0, then RGB */
+        u8 *row = (u8*)rgba->pixels + (usize)y * rgba->pitch;
+        u8 *dst = (u8*)ArenaPushAligned(raw.arena, 1 + (usize)w * 3, 1);
+        *dst++ = 0;
+        for (u32 x = 0; x < w; x++) { *dst++ = row[x*4]; *dst++ = row[x*4+1]; *dst++ = row[x*4+2]; }
+    }
+    String8 data = OutString(&raw);
+    u8 zhead[2] = { 0x78, 0x01 };
+    OutStr(&z, Str8(zhead, 2));
+    u32 s1 = 1, s2 = 0;
+    for (usize at = 0; at < data.size || at == 0;) {     /* stored blocks of up to 65535 bytes */
+        usize n = Min(data.size - at, 65535);
+        u8 bh[5] = { (u8)(at + n >= data.size), (u8)n, (u8)(n >> 8), (u8)~n, (u8)(~n >> 8) };
+        OutStr(&z, Str8(bh, 5));
+        OutStr(&z, Str8(data.str + at, n));
+        for (usize i = 0; i < n; i++) { s1 = (s1 + data.str[at + i]) % 65521; s2 = (s2 + s1) % 65521; }
+        at += n;
+        if (!n) break;
+    }
+    u8 adler[4] = { (u8)(s2 >> 8), (u8)s2, (u8)(s1 >> 8), (u8)s1 };
+    OutStr(&z, Str8(adler, 4));
+    u8 sig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+    u8 ihdr[13] = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 };
+    OutStr(&png, Str8(sig, 8));
+    png_chunk(&png, "IHDR", ihdr, 13);
+    png_chunk(&png, "IDAT", OutString(&z).str, OutString(&z).size);
+    png_chunk(&png, "IEND", (u8 const*)"", 0);
+    b32 ok = OS_FileWrite(path, OutString(&png));
+    ArenaRelease(raw.arena); ArenaRelease(z.arena); ArenaRelease(png.arena);
+    SDL_DestroySurface(rgba);
+    return ok;
+}
+
 internal b32 screenshot(App *a, String8 path) {
     draw(a);
     SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, 0);
     if (!shot) return b_false;
     ArenaTemp scratch = ScratchGet(0, 0);
     char *file = Str8CStr(scratch.arena, path);
-    b32 ok = Str8Match(Str8Suffix(path, 4), Str8Lit(".bmp")) ? SDL_SaveBMP(shot, file) : SDL_SavePNG(shot, file);
+    b32 ok = Str8Match(Str8Suffix(path, 4), Str8Lit(".bmp")) ? SDL_SaveBMP(shot, file) : save_png(shot, path);
     ScratchRelease(scratch);
     SDL_DestroySurface(shot);
     SDL_RenderPresent(a->renderer);
