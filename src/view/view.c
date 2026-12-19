@@ -31,6 +31,8 @@
 #define MAX_HITS    12
 #define MAX_REL     12
 #define MAX_HISTORY 64
+#define MAX_STRONG  36        /* lines of a selection drawn in full, each side */
+#define MAX_FAINT   400       /* and faintly */
 #define FLY_SECONDS 0.42
 #define GLOW_SECONDS 14.0
 
@@ -1013,6 +1015,13 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
         f32 ax = fx + dx * k, ay = fy + dy * k;
         f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
+        /* the strongest ties are drawn in full; past those, a faint line
+         * each, so a place tied to a thousand others still shows where they
+         * are without burying the map */
+        if (i >= MAX_STRONG) {
+            if (i < MAX_FAINT) Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
+            continue;
+        }
         f32 thick = Min(U(v, 6), U(v, 1.2f) + 0.9f * log2f((f32)reps[i].count + 1));
         Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
         Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
