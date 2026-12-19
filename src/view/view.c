@@ -239,8 +239,8 @@ internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, Str
     u8 *buf = v->cmd_buf[v->cmd_count];
     ViewCmd *c = &v->cmds[v->cmd_count++];
     usize a = Min(path.size, 1000), b = Min(text.size, 1000);
-    MemCopy(buf, path.str, a);
-    MemCopy(buf + 1024, text.str, b);
+    if (a) MemCopy(buf, path.str, a);
+    if (b) MemCopy(buf + 1024, text.str, b);
     MemZero(c, sizeof(*c));
     c->kind = kind; c->line = line;
     c->path = Str8(buf, a);
