@@ -39,6 +39,7 @@ typedef struct { String8 text; u32 *line_at; u32 lines; } FileText;
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
+enum { Prompt_Search, Prompt_Rename, Prompt_NewFile };
 enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
@@ -113,14 +114,23 @@ struct View {
     b32      down, dragged, mini_drag;
     u32      down_mods;
 
+    /* editing: a place being dragged somewhere else */
+    b32      edit_mode;
+    u32      down_node, moving, drop;
+    f64      grab_x, grab_y;    /* from the moved box's corner to the pointer, in map units */
+    u32      prompt;            /* what the text box is for: Prompt_* */
+    u32      prompt_node;
+
     Hot      hot[MAX_HOT];   u32 hot_count;
     Link     links[MAX_LINKS]; u32 link_count;
 
     u8       toast[256]; u32 toast_len; f64 toast_t0;
     b32      help;
     ViewCmd  cmds[8]; u32 cmd_count;
-    u8       cmd_buf[2048];
+    u8       cmd_buf[8][2048];
 };
+
+internal void draw_moving(View *v);
 
 /* ---- colours ---- */
 
@@ -223,23 +233,35 @@ internal String8 display_name(View *v, u32 i) {
     return Str8(b, len);
 }
 
-internal void command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
-    if (v->cmd_count == ArrayCount(v->cmds)) return;
+internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
+    static ViewCmd dropped;
+    if (v->cmd_count == ArrayCount(v->cmds)) return &dropped;
+    u8 *buf = v->cmd_buf[v->cmd_count];
     ViewCmd *c = &v->cmds[v->cmd_count++];
     usize a = Min(path.size, 1000), b = Min(text.size, 1000);
-    MemCopy(v->cmd_buf, path.str, a);
-    MemCopy(v->cmd_buf + 1024, text.str, b);
+    MemCopy(buf, path.str, a);
+    MemCopy(buf + 1024, text.str, b);
+    MemZero(c, sizeof(*c));
     c->kind = kind; c->line = line;
-    c->path = Str8(v->cmd_buf, a);
-    c->text = Str8(v->cmd_buf + 1024, b);
+    c->path = Str8(buf, a);
+    c->text = Str8(buf + 1024, b);
+    return c;
 }
 
 ViewCmd View_NextCommand(View *v) {
     ViewCmd none = {0};
     if (!v->cmd_count) return none;
+    /* the strings are copied out of the slot that is about to be reused */
+    static u8 out[2048];
     ViewCmd c = v->cmds[0];
+    MemCopy(out, v->cmd_buf[0], sizeof(out));
+    c.path.str = out; c.text.str = out + 1024;
     v->cmd_count--;
-    for (u32 i = 0; i < v->cmd_count; i++) v->cmds[i] = v->cmds[i+1];
+    for (u32 i = 0; i < v->cmd_count; i++) {
+        v->cmds[i] = v->cmds[i+1];
+        MemCopy(v->cmd_buf[i], v->cmd_buf[i+1], sizeof(v->cmd_buf[0]));
+        v->cmds[i].path.str = v->cmd_buf[i]; v->cmds[i].text.str = v->cmd_buf[i] + 1024;
+    }
     return c;
 }
 
@@ -436,6 +458,7 @@ View *View_Make(void) {
     v->ix_arena = ArenaAlloc(GB(16));
     v->ui = 1;
     v->sel = v->hover = v->hover_ref = NONE;
+    v->moving = v->drop = v->down_node = NONE;
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
     return v;
@@ -543,6 +566,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
 
     v->hover = v->hover_ref = NONE;
+    v->moving = v->drop = v->down_node = NONE;
+    v->down = b_false;
     v->hit_count = 0;
     select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
     if (same_project) {
@@ -561,6 +586,27 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->fitted = b_false;
     }
     v->now = now;
+}
+
+void View_Relaid(View *v, f64 now) {
+    Index *ix = v->ix;
+    if (!ix) return;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        v->from[i] = cur_box(v, i);
+        Node *n = &ix->nodes[i];
+        v->box[i].x = n->x; v->box[i].y = n->y; v->box[i].w = n->w; v->box[i].h = n->h;
+    }
+    v->morphing = b_true;
+    v->morph_t0 = now;
+    v->now = now;
+}
+
+b32 View_Select(View *v, String8 id) {
+    if (!v->ix) return b_false;
+    u32 at = Idx_Find(v->ix, id);
+    if (at == NONE) return b_false;
+    select_node(v, at);
+    return b_true;
 }
 
 void View_Fit(View *v) {
@@ -645,6 +691,7 @@ internal void run_search(View *v) {
 
 void View_Search(View *v, String8 query) {
     v->searching = b_true;
+    v->prompt = Prompt_Search;
     v->query_len = (u32)Min(query.size, sizeof(v->query));
     MemCopy(v->query, query.str, v->query_len);
     run_search(v);
@@ -989,7 +1036,8 @@ internal void draw_focus(View *v) {
     Box64 b = cur_box(v, v->sel);
     f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
     /* veil everything but the selection */
-    f32 x0 = Clamp(0, x, v->W), x1 = Clamp(0, x + w, v->W), y0 = Clamp(0, y, v->H), y1 = Clamp(0, y + h, v->H);
+    /* on whole pixels, or the four pieces show seams between them */
+    f32 x0 = floorf(Clamp(0, x, v->W)), x1 = floorf(Clamp(0, x + w, v->W)), y0 = floorf(Clamp(0, y, v->H)), y1 = floorf(Clamp(0, y + h, v->H));
     g->rect(g->ctx, 0, 0, v->W, y0, v->pal.veil);
     g->rect(g->ctx, 0, y1, v->W, v->H - y1, v->pal.veil);
     g->rect(g->ctx, 0, y0, x0, y1 - y0, v->pal.veil);
@@ -1057,22 +1105,52 @@ internal String8 where_of(View *v, u32 i) {
     return p != NONE ? N(v, p)->id : Str8(0, 0);
 }
 
+internal String8 prompt_dir(View *v) {
+    /* the directory a new file goes into: the selected one, or the one the selection is in */
+    u32 i = v->prompt_node;
+    if (i == NONE || !v->ix) return Str8(0, 0);
+    u32 f = v->file_of[i];
+    u32 d = v->cls[i] == 0 ? i : N(v, f != NONE ? f : i)->parent;
+    if (d == NONE || N(v, d)->parent == NONE) return Str8(0, 0);
+    return N(v, d)->id;
+}
+
 internal void draw_search(View *v) {
     Gfx *g = v->g;
     f32 x = U(v, 12), y = U(v, 12), w = U(v, 340), bh = U(v, 36);
-    f32 h = bh + (v->searching ? v->hit_count * U(v, 22) + (v->hit_count ? U(v, 6) : 0) : 0);
+    b32 finding = v->searching && v->prompt == Prompt_Search;
+    f32 h = bh + (finding ? v->hit_count * U(v, 22) + (v->hit_count ? U(v, 6) : 0) : 0);
     panel(v, x, y, w, h);
     hot_add(v, x, y, w, bh, Hot_Search, 0);
     f32 fs = U(v, 13.5f);
     if (v->searching) {
+        f32 tx = x + U(v, 12);
+        if (v->prompt != Prompt_Search) {
+            u8 buf[300]; String8 lead;
+            if (v->prompt == Prompt_Rename) lead = Str8Lit("rename to  ");
+            else {
+                String8 d = prompt_dir(v);
+                int n = snprintf((char*)buf, sizeof(buf), "new file  %.*s%s", (int)Min(d.size, 200), (char*)d.str, d.size ? "/" : "");
+                lead = Str8(buf, n);
+            }
+            u8 cut[300]; String8 shown;
+            text_fit(v, Font_Sans, fs, lead, w * 0.6f, &shown, cut, sizeof(cut));
+            tx += g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, shown, v->pal.dim, 0);
+        }
         String8 q = Str8(v->query, v->query_len);
-        f32 tw = g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, q, v->pal.ink, 0);
-        if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, x + U(v, 12) + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
+        f32 tw = g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, q, v->pal.ink, 0);
+        if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
         f32 ry = y + bh;
-        for (u32 i = 0; i < v->hit_count; i++)
+        if (finding) for (u32 i = 0; i < v->hit_count; i++)
             ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
     } else {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, Str8Lit("Search   /"), v->pal.dim, 0);
+    }
+    if (v->edit_mode) {
+        String8 t = Str8Lit("MOVING   drag a place to move it  \xc2\xb7  m to stop");
+        f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
+        Gfx_Round(g, x + w + U(v, 10), y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), v->pal.out);
+        g->text(g->ctx, Font_Bold, ts, x + w + U(v, 10) + pad, y + U(v, 23), t, v->pal.panel, 0);
     }
 }
 
@@ -1233,6 +1311,11 @@ internal char const *help_lines[] = {
     "0", "the whole map",
     "c", "next changed place",
     "e", "open in your editor",
+    "m", "moving on / off: drag a place into another  (or Alt+drag)",
+    "r", "rename the selection",
+    "n", "new file next to the selection",
+    "Delete", "remove the selection",
+    "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
     "x", "export the map as a page",
     "t", "light / dark",
     "Esc", "clear the selection",
@@ -1242,7 +1325,7 @@ internal char const *help_lines[] = {
 internal void draw_help(View *v) {
     Gfx *g = v->g;
     u32 n = ArrayCount(help_lines) / 2;
-    f32 rh = U(v, 24), w = U(v, 470), h = n * rh + U(v, 28);
+    f32 rh = U(v, 24), w = U(v, 560), h = n * rh + U(v, 28);
     f32 x = (v->W - w) / 2, y = (v->H - h) / 2;
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
@@ -1299,6 +1382,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
 
     draw_node(v, v->ix->root);
     if (v->sel != NONE) draw_focus(v);
+    draw_moving(v);
     draw_mini(v);
     draw_layers(v);
     draw_info(v);
@@ -1390,6 +1474,128 @@ internal Link *link_at(View *v, f32 x, f32 y) {
     return hit;
 }
 
+/* ---- moving a place by hand ---- */
+
+internal b32 can_hold(View *v, u32 target, u32 moving) {
+    if (target == NONE) return b_false;
+    if (v->cls[moving] < 2) return v->cls[target] == 0;                 /* files and directories go into directories */
+    if (v->cls[target] == 1) return N(v, target)->line1 > 0;            /* definitions go into a file with text */
+    return v->cls[target] == 2 && N(v, target)->first_child != NONE;    /* or into a definition that has parts */
+}
+
+/* where the dragged place would go if dropped at a point: the innermost
+ * thing under it that can hold it; NONE if nothing can */
+internal u32 drop_target(View *v, f32 px, f32 py, u32 *under) {
+    u32 m = v->moving;
+    *under = NONE;
+    if (!v->ix || m == NONE) return NONE;
+    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    u32 at = v->ix->root;
+    Box64 rb = v->box[at];
+    if (mx < rb.x || my < rb.y || mx >= rb.x + rb.w || my >= rb.y + rb.h) return NONE;
+    for (;;) {
+        u32 hit = NONE;
+        if (is_open(v, at)) for (u32 c = N(v, at)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            if (c == m) continue;
+            Box64 cb = v->box[c];
+            if (mx >= cb.x && my >= cb.y && mx < cb.x + cb.w && my < cb.y + cb.h) { hit = c; break; }
+        }
+        if (hit == NONE) break;
+        at = hit;
+    }
+    u32 target = at;
+    while (target != NONE && !can_hold(v, target, m)) { *under = target; target = N(v, target)->parent; }
+    if (target == NONE || N(v, *under == NONE ? target : *under)->parent != target) { if (*under != NONE && N(v, *under)->parent != target) *under = NONE; }
+    return target;
+}
+
+internal b32 is_stack(View *v, u32 i) { return v->cls[i] == 2 && N(v, i)->first_child != NONE; }
+
+internal void draw_moving(View *v) {
+    Gfx *g = v->g;
+    u32 m = v->moving;
+    if (m == NONE) return;
+    Box64 b = v->box[m];
+    f32 w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
+    f32 x = v->mx - (f32)(v->grab_x * v->s), y = v->my - (f32)(v->grab_y * v->s);
+    u32 t = v->drop;
+    char msg[400];
+    int n;
+    Color tone = v->pal.out;
+    if (t == NONE) {
+        n = snprintf(msg, sizeof(msg), "cannot go here");
+        tone = v->pal.dim;
+    } else {
+        Box64 tb = v->box[t];
+        Gfx_Frame(g, (f32)(tb.x * v->s + v->ox) - 2, (f32)(tb.y * v->s + v->oy) - 2, (f32)(tb.w * v->s) + 4, (f32)(tb.h * v->s) + 4, U(v, 3), tone);
+        String8 tn = display_name(v, t);
+        if (t == N(v, m)->parent && !is_stack(v, t)) n = snprintf(msg, sizeof(msg), "put here (the code stays as it is)");
+        else if (t == N(v, m)->parent) n = snprintf(msg, sizeof(msg), "reorder inside %.*s", (int)Min(tn.size, 200), (char*)tn.str);
+        else n = snprintf(msg, sizeof(msg), "move into %.*s", (int)Min(tn.size, 200), (char*)tn.str);
+    }
+    g->rect(g->ctx, x, y, w, h, Fade(tone, 0.16f));
+    Gfx_Frame(g, x, y, w, h, U(v, 2), tone);
+    String8 name = display_name(v, m);
+    f32 fs = U(v, 12);
+    f32 tw = g->text_width(g->ctx, Font_Bold, fs, name), pad = U(v, 8);
+    f32 px = v->mx + U(v, 14), py = v->my + U(v, 18);
+    f32 mw = g->text_width(g->ctx, Font_Sans, fs, Str8(msg, n));
+    Gfx_Round(g, px, py, Max(tw, mw) + pad * 2, fs * 3.4f, U(v, 6), Fade(v->pal.panel, 0.95f));
+    g->text(g->ctx, Font_Bold, fs, px + pad, py + fs * 1.35f, name, v->pal.ink, 0);
+    g->text(g->ctx, Font_Sans, fs, px + pad, py + fs * 2.75f, Str8(msg, n), tone, 0);
+}
+
+internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
+    /* verb, id, hash, then up to two more fields; tabs and newlines cannot be in ids we send */
+    u8 buf[1000];
+    Node *n = N(v, node);
+    int len = snprintf((char*)buf, sizeof(buf), "%s\t%.*s\t%.*s\t%.*s%s%.*s", verb, (int)Min(n->id.size, 400), (char*)n->id.str,
+                       (int)n->hash.size, (char*)n->hash.str, (int)Min(a.size, 300), (char*)a.str,
+                       b.size ? "\t" : "", (int)Min(b.size, 200), (char*)b.str);
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, Min((usize)len, sizeof(buf))));
+    c->has_pos = has_pos; c->x = x; c->y = y;
+}
+
+internal void drop_moving(View *v, f32 px, f32 py) {
+    u32 m = v->moving, under;
+    u32 t = drop_target(v, px, py, &under);
+    v->moving = v->drop = NONE;
+    if (t == NONE) { View_Toast(v, Str8Lit("it cannot go there"), v->now); return; }
+    f64 nx = (px - v->ox) / v->s - v->grab_x, ny = (py - v->oy) / v->s - v->grab_y;
+    if (t == N(v, m)->parent && !is_stack(v, t)) {
+        /* the same container: only the map changes. Its box, and all inside it, move */
+        Index *ix = v->ix;
+        f64 dx = nx - ix->nodes[m].x, dy = ny - ix->nodes[m].y;
+        for (u32 i = 0; i < ix->node_count; i++) {
+            if (!inside(v, i, m)) continue;
+            ix->nodes[i].x += dx; ix->nodes[i].y += dy;
+        }
+        command(v, VCmd_Arrange, Str8(0, 0), 0, Str8(0, 0));
+        return;
+    }
+    /* into a stack: after the part the pointer is below */
+    String8 after = Str8(0, 0);
+    if (is_stack(v, t)) {
+        f64 my = (py - v->oy) / v->s;
+        u32 best = NONE;
+        for (u32 c = N(v, t)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            if (c == m) continue;
+            Box64 cb = v->box[c];
+            if (cb.y + cb.h / 2 <= my && (best == NONE || cb.y > v->box[best].y)) best = c;
+        }
+        if (best != NONE) after = N(v, best)->id;
+        else {
+            /* above everything: after the opening line, which is the first text part */
+            for (u32 c = N(v, t)->first_child; c != NONE; c = N(v, c)->next_sibling)
+                if (c != m && (best == NONE || v->box[c].y < v->box[best].y)) best = c;
+            if (best != NONE) after = N(v, best)->id;
+        }
+    } else if (v->cls[m] == 2 && under != NONE && under != m) {
+        after = N(v, under)->id;        /* dropped on a definition of the file: after it in the source */
+    }
+    op_send(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
+}
+
 /* ---- input ---- */
 
 internal void mini_move(View *v, f32 x, f32 y) {
@@ -1407,7 +1613,15 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     if (v->down) {
         if (v->mini_drag) { mini_move(v, x, y); return; }
         if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, 4)) v->dragged = b_true;
-        if (v->dragged) { v->ox += dx; v->oy += dy; v->flying = b_false; }
+        b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
+        if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
+            v->moving = v->down_node;
+            Box64 b = v->box[v->moving];
+            v->grab_x = (v->down_x - v->ox) / v->s - b.x;
+            v->grab_y = (v->down_y - v->oy) / v->s - b.y;
+        }
+        if (v->moving != NONE) { u32 under; v->drop = drop_target(v, x, y, &under); return; }
+        if (v->dragged && !armed) { v->ox += dx; v->oy += dy; v->flying = b_false; }
         return;
     }
     if (hot_at(v, x, y)) { v->hover = v->hover_ref = NONE; return; }
@@ -1432,7 +1646,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
             break;
         case Hot_Hit:    go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
-        case Hot_Search: v->searching = b_true; run_search(v); break;
+        case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
         default: break;
         }
@@ -1441,6 +1655,9 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     if (v->searching) v->searching = b_false;
     v->down = b_true; v->dragged = b_false; v->mini_drag = b_false;
     v->down_x = x; v->down_y = y; v->down_mods = mods;
+    /* what a drag would move: the selection if the pointer is on it, else what is under it */
+    v->down_node = node_at(v, x, y);
+    if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel)) v->down_node = v->sel;
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
         if (at != NONE) { go_to(v, at, b_true); v->down = b_false; }
@@ -1451,6 +1668,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     if (button != VButton_Left || !v->down) return;
     v->down = b_false;
     if (v->mini_drag) { v->mini_drag = b_false; return; }
+    if (v->moving != NONE) { drop_moving(v, x, y); return; }
     if (v->dragged || !v->ix) return;
     /* a click. A line of the selection: go to its far end */
     if (v->sel != NONE) {
@@ -1497,6 +1715,17 @@ internal void edit_selection(View *v) {
     command(v, VCmd_Edit, N(v, f)->id, N(v, i)->line0 ? N(v, i)->line0 : 1, Str8(0, 0));
 }
 
+internal void start_rename(View *v) {
+    u32 i = v->sel;
+    if (i == NONE) { View_Toast(v, Str8Lit("select what to rename first"), v->now); return; }
+    Node *n = N(v, i);
+    if (!n->name.size || n->parent == NONE) { View_Toast(v, Str8Lit("this has no name to change"), v->now); return; }
+    v->searching = b_true; v->prompt = Prompt_Rename; v->prompt_node = i;
+    v->query_len = (u32)Min(n->name.size, sizeof(v->query));
+    MemCopy(v->query, n->name.str, v->query_len);
+    v->hit_count = 0;
+}
+
 void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix) return;
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
@@ -1504,14 +1733,24 @@ void View_Key(View *v, u32 key, u32 mods) {
         switch (key) {
         case VKey_Escape: v->searching = b_false; break;
         case VKey_Enter:
-            if (v->hit_count) go_to(v, v->hits[v->hit_at], b_true);
             v->searching = b_false;
+            if (v->prompt == Prompt_Search) { if (v->hit_count) go_to(v, v->hits[v->hit_at], b_true); break; }
+            if (!v->query_len || v->prompt_node == NONE || v->prompt_node >= v->ix->node_count) break;
+            if (v->prompt == Prompt_Rename) {
+                op_send(v, "rename", v->prompt_node, Str8(v->query, v->query_len), Str8(0, 0), b_false, 0, 0);
+            } else {
+                u8 buf[900];
+                String8 d = prompt_dir(v);
+                int len = snprintf((char*)buf, sizeof(buf), "new\tfile\t%.*s%s%.*s", (int)Min(d.size, 500), (char*)d.str, d.size ? "/" : "",
+                                   (int)v->query_len, (char*)v->query);
+                command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+            }
             break;
         case VKey_Backspace:
             if (mods & VMod_Ctrl) v->query_len = 0;
             while (v->query_len && (v->query[v->query_len-1] & 0xc0) == 0x80) v->query_len--;
             if (v->query_len) v->query_len--;
-            run_search(v);
+            if (v->prompt == Prompt_Search) run_search(v);
             break;
         case VKey_Down: case VKey_Tab: if (v->hit_count) v->hit_at = (v->hit_at + 1) % v->hit_count; break;
         case VKey_Up:   if (v->hit_count) v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count; break;
@@ -1521,7 +1760,19 @@ void View_Key(View *v, u32 key, u32 mods) {
     }
     f32 step = U(v, 120);
     switch (key) {
-    case VKey_Escape:    select_node(v, NONE); break;
+    case VKey_Escape:
+        if (v->moving != NONE) { v->moving = v->drop = NONE; v->down = b_false; }
+        else if (v->edit_mode) v->edit_mode = b_false;
+        else select_node(v, NONE);
+        break;
+    case VKey_Delete:
+        if (v->sel == NONE) View_Toast(v, Str8Lit("select what to remove first"), v->now);
+        else if (N(v, v->sel)->parent != NONE) op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+        break;
+    case VKey_F2:        start_rename(v); break;
+    case VKey_Tab:       v->edit_mode = !v->edit_mode; break;
+    case 'z':            if (mods & VMod_Ctrl) command(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'y':            if (mods & VMod_Ctrl) command(v, VCmd_Redo, Str8(0, 0), 0, Str8(0, 0)); break;
     case VKey_Backspace: history_go(v, (mods & VMod_Shift) ? 1 : -1); break;
     case VKey_Left:      if (mods & VMod_Alt) history_go(v, -1); else v->ox += step; break;
     case VKey_Right:     if (mods & VMod_Alt) history_go(v, 1);  else v->ox -= step; break;
@@ -1530,7 +1781,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_Home:      history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case VKey_Enter:     if (v->sel != NONE) { history_push(v); fly_to_box(v, v->box[v->sel], reading_scale(v)); } break;
     case VKey_F5:        command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->query_len = 0; run_search(v); } break;
+    case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); } break;
     case 'o':            if (mods & VMod_Ctrl) command(v, VCmd_OpenProject, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'q':            if (mods & VMod_Ctrl) command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     default: break;
@@ -1541,13 +1792,20 @@ void View_Text(View *v, String8 s) {
     if (!v->ix) return;
     if (v->searching) {
         for (usize i = 0; i < s.size && v->query_len < sizeof(v->query); i++) if (s.str[i] >= 0x20) v->query[v->query_len++] = s.str[i];
-        run_search(v);
+        if (v->prompt == Prompt_Search) run_search(v);
         return;
     }
     if (s.size != 1) return;
     if (v->help) { v->help = b_false; return; }
     switch (s.str[0]) {
-    case '/': v->searching = b_true; v->query_len = 0; run_search(v); break;
+    case '/': v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
+    case 'm': v->edit_mode = !v->edit_mode; break;
+    case 'r': start_rename(v); break;
+    case 'n':
+        v->prompt_node = v->sel != NONE ? v->sel : v->ix->root;
+        v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0;
+        break;
+    case 'u': command(v, VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
     case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;

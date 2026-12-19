@@ -6,8 +6,10 @@ this type, remove this file. An operation is one line of text; lopan works
 out which files change, writes them, and hands back the operations that
 undo it exactly.
 
-The window sends these operations when you drag, rename or delete. So can
-anything else: a script, an editor, an agent.
+The window sends these operations when you drag a place into another
+(`m`, or Alt+drag), rename (`r`), remove (`Delete`) or make a file (`n`),
+and keeps their undo (`u`). So can anything else: a script, an editor, an
+agent.
 
 ```sh
 lopan edit DIR move 'src/a.c#helper' '' src/b.c       # one operation, fields as arguments

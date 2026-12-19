@@ -264,6 +264,16 @@ internal void lay_pack(Layout *L, u32 at) {
                 if (i == j || !too_close(&r[i], &r[j], gap)) continue;
                 if (was[j].y >= was[i].y + was[i].h - 1e-6)      { r[j].y = r[i].y + r[i].h + gap; moved = b_true; }
                 else if (was[j].x >= was[i].x + was[i].w - 1e-6) { r[j].x = r[i].x + r[i].w + gap; moved = b_true; }
+                else if (was[i].y >= was[j].y + was[j].h - 1e-6 || was[i].x >= was[j].x + was[j].w - 1e-6) continue;
+                else {
+                    /* they were already on top of each other (one was put there by hand):
+                     * the one further down or right gives way, by the shorter way */
+                    f64 right = r[i].x + r[i].w + gap - r[j].x, down = r[i].y + r[i].h + gap - r[j].y;
+                    f64 ci = (was[i].x + was[i].w / 2) + (was[i].y + was[i].h / 2), cj = (was[j].x + was[j].w / 2) + (was[j].y + was[j].h / 2);
+                    if (cj < ci || (cj == ci && j < i)) continue;
+                    if (down <= right) r[j].y += down; else r[j].x += right;
+                    moved = b_true;
+                }
             }
             if (!moved) break;
         }
@@ -378,8 +388,10 @@ void Lay_Run(Index *ix, Index *prev) {
     L.old_has  = PushArray(scratch.arena, u8, ix->node_count);
     L.old_kids = PushArray(scratch.arena, u8, ix->node_count);
     for (u32 i = 0; i < ix->node_count; i++) {
+        /* a box already on the node is a wish (it was put there by hand);
+         * else where it was in the layout before */
         Node *n = &ix->nodes[i], *o = n;
-        if (prev) {
+        if (prev && !n->has_box) {
             u32 at = Idx_Find(prev, n->id);
             o = at == NODE_NONE ? 0 : &prev->nodes[at];
         }

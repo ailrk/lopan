@@ -31,18 +31,24 @@ typedef enum {
     VCmd_Rescan,        /* look at the disk now */
     VCmd_OpenProject,   /* ask for another directory */
     VCmd_Fullscreen,
-    VCmd_Op,            /* an edit of the project: `text` is one operation (docs/edit.md) */
+    VCmd_Op,            /* an edit of the project: `text` is one operation (docs/edit.md);
+                           with has_pos, what it makes should land at x, y on the map */
     VCmd_Undo,
-    VCmd_Grain,         /* rescan with the grain in `text` */
+    VCmd_Redo,
+    VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them */
 } ViewCmdKind;
 
-typedef struct { ViewCmdKind kind; String8 path, text; u32 line; } ViewCmd;
+typedef struct { ViewCmdKind kind; String8 path, text; u32 line; b32 has_pos; f64 x, y; } ViewCmd;
 
 View   *View_Make(void);
 /* a new index for the same or another project; the view keeps it (and
  * releases the one before). Boxes must be laid out. */
 void    View_SetIndex(View *v, Project *p, Index *ix, f64 now);
 Index  *View_Index(View *v);
+/* the boxes of the index it has were laid out again: move to them */
+void    View_Relaid(View *v, f64 now);
+/* select without moving the camera; false if there is no such node */
+b32     View_Select(View *v, String8 id);
 void    View_SetScale(View *v, f32 ui);         /* size of interface text; 1 = 96 dpi */
 void    View_SetDark(View *v, b32 dark);
 Color   View_Background(View *v);

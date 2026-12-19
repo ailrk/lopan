@@ -32,6 +32,9 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `0` | the whole map |
 | `c` | next place that changed since the map opened |
 | `e` | open the selected place in your editor |
+| `m`, then drag | move a place: a function into another file, a file into another directory. Dropped where it already is, only the map changes |
+| `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
+| `u` | undo |
 | `x` | write the map as a page (`map.html` in the project) |
 | `t` | light / dark |
 | `?` | all keys |
@@ -41,6 +44,10 @@ is read again; what changed glows for a few seconds, and nothing else
 moves. `e` starts `$LOPAN_EDITOR`, a command with `{file}` and `{line}` in
 it (`code -g {file}:{line}`, `kitty nvim +{line} {file}`); without it,
 `$TERMINAL -e $EDITOR`, else `xdg-open`.
+
+Moving, renaming and removing change the files on disk, through a small
+set of operations anything can send ([docs/edit.md](docs/edit.md)); each
+one can be undone exactly.
 
 ### Languages
 

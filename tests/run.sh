@@ -350,6 +350,17 @@ if [ -x "$app" ]; then
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
+    # the level editor: rename, remove, new file, undo; all through the view
+    ae=$t/appedit
+    cp -r "$ed" "$ae"
+    before=$(cd "$ae" && find . -type f | sort | xargs md5sum)
+    out=$("$app" "$ae" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; print" 2>&1) || true
+    check "app: rename from the window (got: $out)" '[ "$out" = "web/lib/util.js#clampX" ] && grep -q "clampX(5" "$ae/web/main.js"'
+    "$app" "$ae" --script "goto web/lib/util.js#LIMIT; key delete; goto web; type n; type fresh.js; key enter" > /dev/null 2>&1 || true
+    check "app: remove and new file from the window" '! grep -q "const LIMIT" "$ae/web/lib/util.js" && [ -f "$ae/web/fresh.js" ]'
+    cp -r "$ed" "$ae.2"
+    "$app" "$ae.2" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; goto hs/Main.hs; key delete; type u; type u" > /dev/null 2>&1 || true
+    check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'
 fi
 
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'

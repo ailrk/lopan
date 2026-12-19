@@ -39,6 +39,9 @@ typedef struct {
     b32           scripted, quit, dark, fullscreen;
     f64           clock;            /* scripted: the time we pretend it is */
     u64           next_refresh;
+    /* edits done here, as what undoes them (and what redoes them) */
+    String8       undo[64], redo[64];
+    u32           undo_count, redo_count;
     char         *pending_dir;      /* picked in the folder dialog, to open on the main thread */
     SDL_AtomicInt has_pending;
     /* start screen */
@@ -124,14 +127,23 @@ internal void recent_add(App *a, String8 dir) {
 
 /* ---- the project ---- */
 
-internal void show_index(App *a, b32 first) {
+/* `wish`: a node (by id) that should land at a place on the map, or empty */
+internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
     u64 t0 = OS_NowMs();
     Index *ix = Idx_Make();
     Proj_Index(a->proj, ix);
     Index *old = View_Index(a->view);
+    if (wish.size && !first) {
+        u32 at = Idx_Find(ix, wish);
+        if (at != NODE_NONE) {
+            /* inside its parent, wherever that is now: relative to the parent's old corner */
+            Node *n = &ix->nodes[at];
+            n->x = wx; n->y = wy; n->w = 1; n->h = 1; n->has_box = b_true;
+        }
+    }
     Lay_Run(ix, first ? 0 : old);
     View_SetIndex(a->view, a->proj, ix, app_now(a));
-    if (!first) {
+    if (!first && !wish.size) {
         char msg[200];
         int n = snprintf(msg, sizeof(msg), "updated in %llu ms  ·  %u file%s read  ·  c to see what changed",
                          (unsigned long long)(Proj_LastMs(a->proj) + OS_NowMs() - t0), Proj_LastParsed(a->proj),
@@ -148,7 +160,8 @@ internal void open_project(App *a, String8 dir) {
     }
     a->proj = Proj_Open(real, a->grain);
     Proj_SetQuiet(a->proj, b_true);
-    show_index(a, b_true);
+    show_index(a, b_true, Str8(0, 0), 0, 0);
+    a->undo_count = a->redo_count = 0;
     recent_add(a, real);
     if (a->window) {
         ArenaTemp scratch = ScratchGet(0, 0);
@@ -162,7 +175,7 @@ internal void open_project(App *a, String8 dir) {
 
 internal void refresh(App *a) {
     if (!a->proj) return;
-    if (Proj_Refresh(a->proj)) show_index(a, b_false);
+    if (Proj_Refresh(a->proj)) show_index(a, b_false, Str8(0, 0), 0, 0);
 }
 
 /* ---- what the view asks for ---- */
@@ -210,6 +223,75 @@ internal void export_page(App *a) {
     ArenaRelease(o.arena);
 }
 
+/* ---- edits ---- */
+
+internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
+    if (*count == 64) { for (u32 i = 1; i < 64; i++) stack[i-1] = stack[i]; (*count)--; }
+    stack[(*count)++] = Str8Copy(a->arena, ops);
+}
+
+/* one or more operations, one per line; what undoes them all, last first, is added to `undo` */
+internal b32 apply_ops(App *a, String8 ops, Out *undo, Out *message, Out *now) {
+    b32 ok = b_true;
+    Out total = OutMake();
+    while (ops.size && ok) {
+        String8 line = Str8Eat(&ops, '\n');
+        if (!line.size) continue;
+        Index *ix = Idx_Make();
+        Proj_Index(a->proj, ix);
+        Out one = OutMake();
+        if (now) now->arena->pos = 0;
+        ok = Edit_Apply(a->proj, ix, line, &one, message, now);
+        if (ok) {
+            Out joined = OutMake();
+            OutStr(&joined, OutString(&one)); OutStr(&joined, OutString(&total));
+            ArenaRelease(total.arena);
+            total = joined;
+            Proj_Refresh(a->proj);
+        }
+        ArenaRelease(one.arena);
+        Idx_Release(ix);
+    }
+    OutStr(undo, OutString(&total));
+    ArenaRelease(total.arena);
+    return ok;
+}
+
+internal void do_op(App *a, ViewCmd *c) {
+    Out undo = OutMake(), msg = OutMake(), now = OutMake();
+    if (apply_ops(a, c->text, &undo, &msg, &now)) {
+        stack_push(a, a->undo, &a->undo_count, OutString(&undo));
+        a->redo_count = 0;
+        String8 id = Str8Copy(a->arena, OutString(&now));
+        show_index(a, b_false, c->has_pos ? id : Str8Lit("-"), c->x, c->y);
+        if (id.size) View_Select(a->view, id);
+        String8 verb = c->text;
+        verb = Str8Eat(&verb, '\t');
+        char text[200];
+        int n = snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
+        View_Toast(a->view, Str8(text, n), app_now(a));
+    } else {
+        View_Toast(a->view, OutString(&msg), app_now(a));
+    }
+    ArenaRelease(undo.arena); ArenaRelease(msg.arena); ArenaRelease(now.arena);
+}
+
+internal void do_undo(App *a, b32 redo) {
+    String8 *from = redo ? a->redo : a->undo, *to = redo ? a->undo : a->redo;
+    u32 *from_n = redo ? &a->redo_count : &a->undo_count, *to_n = redo ? &a->undo_count : &a->redo_count;
+    if (!*from_n) { View_Toast(a->view, redo ? Str8Lit("nothing to redo") : Str8Lit("nothing to undo"), app_now(a)); return; }
+    String8 ops = from[--*from_n];
+    Out back = OutMake(), msg = OutMake();
+    if (apply_ops(a, ops, &back, &msg, 0)) {
+        stack_push(a, to, to_n, OutString(&back));
+        show_index(a, b_false, Str8Lit("-"), 0, 0);
+        View_Toast(a->view, redo ? Str8Lit("redone") : Str8Lit("undone"), app_now(a));
+    } else {
+        View_Toast(a->view, OutString(&msg), app_now(a));
+    }
+    ArenaRelease(back.arena); ArenaRelease(msg.arena);
+}
+
 internal void SDLCALL folder_picked(void *userdata, const char * const *list, int filter) {
     App *a = userdata;
     Unused(filter);
@@ -236,6 +318,13 @@ internal void run_commands(App *a) {
         case VCmd_Fullscreen:
             a->fullscreen = !a->fullscreen;
             SDL_SetWindowFullscreen(a->window, a->fullscreen);
+            break;
+        case VCmd_Op:   do_op(a, &c); break;
+        case VCmd_Undo: do_undo(a, b_false); break;
+        case VCmd_Redo: do_undo(a, b_true); break;
+        case VCmd_Arrange:
+            Lay_Run(View_Index(a->view), 0);
+            View_Relaid(a->view, app_now(a));
             break;
         default: break;
         }
@@ -311,7 +400,7 @@ internal u32 key_named(String8 s) {
     struct { char const *name; u32 key; } keys[] = {
         { "escape", VKey_Escape }, { "enter", VKey_Enter }, { "backspace", VKey_Backspace }, { "delete", VKey_Delete },
         { "tab", VKey_Tab }, { "up", VKey_Up }, { "down", VKey_Down }, { "left", VKey_Left }, { "right", VKey_Right },
-        { "home", VKey_Home }, { "f2", VKey_F2 }, { "f5", VKey_F5 },
+        { "home", VKey_Home }, { "f2", VKey_F2 }, { "f5", VKey_F5 }, { "tab", VKey_Tab },
     };
     for (u32 i = 0; i < ArrayCount(keys); i++) if (Str8Match(s, Str8C(keys[i].name))) return keys[i].key;
     return VKey_None;
