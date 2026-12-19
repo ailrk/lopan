@@ -1202,6 +1202,31 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
     return best;
 }
 
+ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
+    GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
+    u32 total = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        by_base[i].key = no_ext(base_of(p->files[i].path));
+        by_base[i].file = i;
+        total += p->files[i].imp_count;
+    }
+    sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
+    ProjImport *out = PushArrayNoZero(arena, ProjImport, total + 1);
+    u32 n = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        for (u32 k = 0; k < f->imp_count; k++) {
+            u32 to = resolve_import(p, arena, by_base, i, f->imps[k].target);
+            if (to == NONE || to == i) continue;
+            out[n].from = f->path; out[n].target = f->imps[k].target;
+            out[n].to = p->files[to].path; out[n].line = f->imps[k].line;
+            n++;
+        }
+    }
+    *count = n;
+    return out;
+}
+
 void Proj_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);

@@ -66,6 +66,15 @@ It works on text and on the index, and knows no language.
   does not add the import or include its new neighbours need, nor remove
   one that is now unused. After the move the map shows the edges as they
   now are.
+- Moving or renaming a file or a directory rewrites the imports that
+  name it as a path, in the files that import it and in the files that
+  moved: `#include "../base/x.h"`, `import './lib/util'`, `require`, a
+  sourced script. A path beside the importer is written again from where
+  the importer now is; one from a root (`"base/x.h"` with `src/` searched)
+  stays named from that root, and is left alone if the file left it. An
+  import that names a module some other way (`import A.B.C`, a package
+  name) is not touched, nor is the `module` line of the file itself, nor
+  a path in a build file.
 - A rename is as good as the index: mentions are matched by name
   (frontends.md). A mention the index missed keeps the old name; a wrong
   match gets the new one. The undo is exact either way.

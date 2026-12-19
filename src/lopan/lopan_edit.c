@@ -199,6 +199,131 @@ internal b32 move_tree(Edit *e, u32 at, String8 from, String8 to) {
     return change(e, n->id, Str8(0, 0), b_true, b_true);
 }
 
+/* ---- imports follow a file that moves ---- */
+
+internal String8 path_dir(String8 p) { String8 d = Str8PathDir(p); return Str8Match(d, Str8Lit(".")) ? Str8(0, 0) : d; }
+
+internal String8 path_no_ext(String8 p) {
+    for (usize i = p.size; i-- > 0;) {
+        if (p.str[i] == '/') break;
+        if (p.str[i] == '.') return i && p.str[i-1] != '/' ? Str8Prefix(p, i) : p;
+    }
+    return p;
+}
+
+/* dir/rel with . and .. resolved; empty if it leaves the project */
+internal String8 path_from(Arena *arena, String8 dir, String8 rel) {
+    String8 joined = dir.size ? Str8Cat3(arena, dir, Str8Lit("/"), rel) : Str8Copy(arena, rel);
+    u8 *out = (u8*)ArenaPushAligned(arena, joined.size + 1, 1);
+    usize n = 0;
+    while (joined.size) {
+        String8 part = Str8Eat(&joined, '/');
+        if (!part.size || Str8Match(part, Str8Lit("."))) continue;
+        if (Str8Match(part, Str8Lit(".."))) {
+            if (!n) return Str8(0, 0);
+            while (n && out[n-1] != '/') n--;
+            if (n) n--;
+            continue;
+        }
+        if (n) out[n++] = '/';
+        MemCopy(out + n, part.str, part.size);
+        n += part.size;
+    }
+    return Str8(out, n);
+}
+
+/* how to write `to` from inside the directory `dir` */
+internal String8 path_between(Arena *arena, String8 dir, String8 to) {
+    usize same = 0, i = 0;
+    for (;; i++) {
+        b32 de = i == dir.size, te = i == to.size;
+        if ((de || dir.str[i] == '/') && (te || to.str[i] == '/')) same = i;
+        if (de || te || dir.str[i] != to.str[i]) break;
+    }
+    if (!dir.size) same = 0;
+    u32 ups = 0;
+    if (dir.size > same) { ups = 1; for (usize k = same + 1; k < dir.size; k++) if (dir.str[k] == '/') ups++; }
+    String8 rest = same < to.size ? Str8Skip(to, same ? same + 1 : 0) : Str8(0, 0);
+    u8 *out = (u8*)ArenaPushAligned(arena, ups * 3 + rest.size + 1, 1);
+    usize n = 0;
+    for (u32 k = 0; k < ups; k++) { out[n++] = '.'; out[n++] = '.'; out[n++] = '/'; }
+    MemCopy(out + n, rest.str, rest.size); n += rest.size;
+    if (n && out[n-1] == '/') n--;
+    if (!n) return Str8Lit(".");
+    return Str8(out, n);
+}
+
+internal String8 path_base(String8 p) {
+    for (usize i = p.size; i-- > 0;) if (p.str[i] == '/') return Str8Skip(p, i + 1);
+    return p;
+}
+
+internal String8 moved_path(Edit *e, String8 path, String8 from, String8 to) {
+    if (Str8Match(path, from)) return to;
+    if (path.size > from.size && Str8HasPrefix(path, from) && path.str[from.size] == '/')
+        return Str8Cat2(e->arena, to, Str8Skip(path, from.size));
+    return path;
+}
+
+/* a file as an import may name it: 0 whole, 1 without its type, 2 by its directory */
+internal String8 stem_of(String8 path, u32 form) {
+    return form == 0 ? path : form == 1 ? path_no_ext(path) : path_dir(path);
+}
+
+/* `from` (a file, or a directory with all in it) is about to be at `to`.
+ * An import written as a path — beside the importer, or from some root
+ * the path of the file ends with — is rewritten to say where the file now
+ * is. One that names a module some other way (A.B.C) is left alone: it is
+ * not found on its line as written. */
+internal b32 fix_imports(Edit *e, String8 from, String8 to) {
+    u32 count = 0;
+    ProjImport *imps = Proj_Imports(e->p, e->arena, &count);
+    for (u32 i = 0; i < count; i++) {
+        ProjImport *im = &imps[i];
+        String8 f1 = moved_path(e, im->from, from, to), g1 = moved_path(e, im->to, from, to);
+        b32 f_moved = f1.str != im->from.str, g_moved = g1.str != im->to.str;
+        if (!f_moved && !g_moved) continue;
+        String8 t = im->target, fresh = {0};
+        String8 near = path_from(e->arena, path_dir(im->from), t);
+        b32 done = b_false;
+        for (u32 form = 0; form < 3 && !done; form++) {
+            String8 stem = stem_of(im->to, form);
+            if (!stem.size) continue;
+            /* a file renamed away from speaking for its directory is named itself */
+            u32 form1 = form;
+            if (form == 2 && !Str8Match(path_no_ext(path_base(im->to)), path_no_ext(path_base(g1)))) form1 = 1;
+            String8 stem1 = stem_of(g1, form1);
+            if (near.size && Str8Match(near, stem)) {
+                fresh = path_between(e->arena, path_dir(f1), stem1);
+                b32 dotted = t.str[0] == '.';
+                if (dotted && !Str8HasPrefix(fresh, Str8Lit("../"))) fresh = Str8Cat2(e->arena, Str8Lit("./"), fresh);
+                done = b_true;
+            } else if (g_moved && (Str8Match(stem, t) || (stem.size > t.size && stem.str[stem.size - t.size - 1] == '/' && Str8Match(Str8Suffix(stem, t.size), t)))) {
+                /* from a root: src/ + base/x.h. Still under that root, it is named from there */
+                String8 root = Str8Prefix(stem, stem.size - t.size);
+                if (Str8HasPrefix(stem1, root)) fresh = Str8Skip(stem1, root.size);
+                done = b_true;
+            }
+        }
+        if (!fresh.size || Str8Match(fresh, t)) continue;
+        /* on its line, as written, after a quote, a bracket or a space */
+        String8 text = text_of(e, f1);
+        Lines l = lines_of(e->arena, text);
+        if (!im->line || im->line > l.count) continue;
+        String8 line = lines_get(&l, im->line, im->line);
+        usize at = STR8_NOT_FOUND;
+        for (usize k = 1; k + t.size <= line.size; k++) {
+            u8 c = line.str[k-1];
+            if ((c == '"' || c == '\'' || c == '<' || c == ' ' || c == '\t' || c == '(') && Str8Match(Str8Substr(line, k, k + t.size), t)) { at = k; break; }
+        }
+        if (at == STR8_NOT_FOUND) continue;
+        usize off = (usize)(line.str - text.str) + at;
+        String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, off + t.size));
+        if (!change(e, f1, out, b_false, b_false)) return b_false;
+    }
+    return b_true;
+}
+
 internal b32 remove_tree(Edit *e, u32 at) {
     Index *ix = e->ix;
     Node *n = &ix->nodes[at];
@@ -256,7 +381,7 @@ internal b32 op_move(Edit *e, String8 id, String8 hash, String8 to_id, String8 a
         String8 dest = Str8Match(to_id, Str8Lit(".")) ? n->name : Str8Cat3(e->arena, to_id, Str8Lit("/"), n->name);
         if (exists_on_disk(e, dest)) return fail(e, "%.*s is already there", dest);
         e->now = dest;
-        return move_tree(e, at, n->id, dest);
+        return move_tree(e, at, n->id, dest) && fix_imports(e, n->id, dest);
     }
 
     /* lines of one file into a file, or into a definition */
@@ -371,7 +496,7 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
         if (!good_path(dest)) return fail(e, "%.*s is not a name", name);
         if (exists_on_disk(e, dest)) return fail(e, "%.*s is already there", dest);
         e->now = dest;
-        return move_tree(e, at, n->id, dest);
+        return move_tree(e, at, n->id, dest) && fix_imports(e, n->id, dest);
     }
 
     /* every place the name is written and was matched to this node */

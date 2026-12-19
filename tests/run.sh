@@ -433,6 +433,31 @@ check "a layout given itself does not move" 'cmp -s "$t/m.lay" "$t/m1.lay"'
 "$lopan" layout "$t/m2.idx" > "$t/m4.lay"
 check "layout --fresh forgets the boxes it was given" 'cmp -s "$t/m3.lay" "$t/m4.lay"'
 
+# a file that moves takes the imports that name it along
+mv=$t/mv
+mkdir -p "$mv/src/base" "$mv/src/app" "$mv/web/lib" "$mv/web/ui"
+printf '#ifndef B\nint base(void);\n#endif\n' > "$mv/src/base/base.h"
+printf '#include "base.h"\nint base(void) { return 1; }\n' > "$mv/src/base/base.c"
+printf '#include "base/base.h"\n#include "../base/base.h"\nint main(void) { return base(); }\n' > "$mv/src/app/main.c"
+printf 'export function twice(x) { return x * 2; }\n' > "$mv/web/lib/util.js"
+printf 'export function a() {}\n' > "$mv/web/lib/index.js"
+printf "import { twice } from '../lib/util';\nimport { a } from '../lib';\nimport './style.css';\nexport const v = twice(2);\n" > "$mv/web/ui/view.js"
+printf 'body {}\n' > "$mv/web/ui/style.css"
+cp -r "$mv" "$t/mv-before"
+"$lopan" edit "$mv" move src/base/base.h '' src/app > "$t/mu1"
+check "move: an include from a root is named from that root still" 'grep -q "^#include \"app/base.h\"" "$mv/src/app/main.c"'
+check "move: an include beside the importer is written from there" 'grep -q "^#include \"./base.h\"" "$mv/src/app/main.c" && grep -q "^#include \"../app/base.h\"" "$mv/src/base/base.c"'
+"$lopan" edit "$mv" move web/ui/view.js '' web > "$t/mu2"
+check "move: the imports of the file that moved" 'grep -q "from ../lib/util.;" "$mv/web/view.js" && grep -q "import ../ui/style.css.;" "$mv/web/view.js"'
+"$lopan" edit "$mv" rename web/lib '' core > "$t/mu3"
+check "move: a directory renamed, and what speaks for it" 'grep -q "from ../core/util.;" "$mv/web/view.js" && grep -q "from ../core.;" "$mv/web/view.js"'
+"$lopan" edit "$mv" rename web/core/index.js '' main.js > "$t/mu4"
+check "move: a file that spoke for its directory is named itself" 'grep -q "from ../core/main.;" "$mv/web/view.js"'
+"$lopan" scan "$mv" > "$t/mv.idx"
+check "move: the map still has the lines" 'has "$t/mv.idx" "^e\tcall\tweb/view.js[^\t]*\tweb/core/util.js#twice\t" && has "$t/mv.idx" "^e\timport\tsrc/app/main.c[^\t]*\tsrc/app/base.h\t"'
+for u in 4 3 2 1; do "$lopan" edit "$mv" - < "$t/mu$u" > /dev/null; done
+check "move: undone exactly" 'diff -r "$mv" "$t/mv-before" > /dev/null'
+
 # editing by naming nodes; every operation prints what undoes it
 ed=$t/ed
 cp -r "$m" "$ed"

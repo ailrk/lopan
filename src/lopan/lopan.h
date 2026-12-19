@@ -157,6 +157,10 @@ void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx
 /* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
 void     Proj_SaveGroups(Project *p, String8 groups);
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
+/* every import that names a file of the project: where it is written, the
+ * target as written, and the file it was taken to mean */
+typedef struct { String8 from, target, to; u32 line; } ProjImport;
+ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count);
 /* how a frontend said to colour a file: spans sorted by line and column
  * (1-based, in bytes). Not part of the index: only a viewer wants it. */
 enum { Paint_Comment = 1, Paint_String, Paint_Number, Paint_Keyword, Paint_Type };
