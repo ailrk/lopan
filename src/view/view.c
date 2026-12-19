@@ -673,6 +673,7 @@ b32 View_Goto(View *v, String8 id) {
     u32 at = Idx_Find(v->ix, id);
     if (at == NONE) return b_false;
     go_to(v, at, b_false);
+    v->fitted = b_true;
     return b_true;
 }
 
@@ -1380,6 +1381,8 @@ internal char const *help_lines[] = {
     "n", "new file next to the selection",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
+    "g", "finer: definitions, then blocks inside them, then single lines",
+    "l", "label files and directories (the labeller: see docs/labels.md)",
     "x", "export the map as a page",
     "t", "light / dark",
     "Esc", "clear the selection",
@@ -1871,6 +1874,8 @@ void View_Text(View *v, String8 s) {
         v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0;
         break;
     case 'u': command(v, VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'g': command(v, VCmd_Grain, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'l': command(v, VCmd_Label, Str8(0, 0), 0, Str8(0, 0)); break;
     case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;

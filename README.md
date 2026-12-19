@@ -35,6 +35,8 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `m`, then drag | move a place: a function into another file, a file into another directory. Dropped where it already is, only the map changes |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
+| `g` | cut finer: definitions, then the blocks inside them, then single lines |
+| `l` | label files and directories with the labeller |
 | `x` | write the map as a page (`map.html` in the project) |
 | `t` | light / dark |
 | `?` | all keys |

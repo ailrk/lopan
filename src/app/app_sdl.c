@@ -347,6 +347,29 @@ internal void run_commands(App *a) {
         case VCmd_Op:   do_op(a, &c); break;
         case VCmd_Undo: do_undo(a, b_false); break;
         case VCmd_Redo: do_undo(a, b_true); break;
+        case VCmd_Grain: {
+            /* the same project, cut one step finer (and round again) */
+            String8 next = !a->grain.size || Str8Match(a->grain, Str8Lit("def")) ? Str8Lit("block")
+                         : Str8Match(a->grain, Str8Lit("block")) ? Str8Lit("line") : Str8Lit("def");
+            String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
+            String8 keep = Str8Copy(a->arena, View_Selection(a->view));
+            a->grain = next;
+            open_project(a, root);
+            if (keep.size) View_Goto(a->view, keep);
+            char msg[120];
+            int n = snprintf(msg, sizeof(msg), "grain: %.*s  \xc2\xb7  g for the next", Str8Expand(next));
+            View_Toast(a->view, Str8(msg, n), app_now(a));
+        } break;
+        case VCmd_Label: {
+            String8 with = OS_Env("LOPAN_LABELLER");
+            if (!with.size) with = Str8Lit("head");
+            Index *ix = View_Index(a->view);
+            u32 added = Label_Run(ix, with, Proj_Root(a->proj), b_true);
+            if (saves(a)) Proj_Save(a->proj, ix, Idx_Labels);
+            char msg[160];
+            int n = snprintf(msg, sizeof(msg), "%u new label%s from `%.*s`", added, added == 1 ? "" : "s", (int)Min(with.size, 80), (char*)with.str);
+            View_Toast(a->view, Str8(msg, n), app_now(a));
+        } break;
         case VCmd_Arrange:
             Lay_Run(View_Index(a->view), 0);
             if (saves(a)) Proj_Save(a->proj, View_Index(a->view), Idx_Boxes);

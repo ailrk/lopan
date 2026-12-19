@@ -36,6 +36,8 @@ typedef enum {
     VCmd_Undo,
     VCmd_Redo,
     VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them */
+    VCmd_Grain,         /* cut the map finer or coarser: the next of def, block, line */
+    VCmd_Label,         /* run the labeller */
 } ViewCmdKind;
 
 typedef struct { ViewCmdKind kind; String8 path, text; u32 line; b32 has_pos; f64 x, y; } ViewCmd;
