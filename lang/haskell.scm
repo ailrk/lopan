@@ -12,7 +12,8 @@
 
 (data_type    name: (name) @name) @def.data
 (newtype      name: (name) @name) @def.data
-(type_synomym name: (name) @name) @def.type
+(type_synomym name: (name) @name) @def.type   ; as older grammars spell it
+(type_synonym name: (name) @name) @def.type
 (type_family  name: (name) @name) @def.type
 (class        name: (name) @name) @def.class
 (instance name: (_) @label patterns: (_)? @label) @def.instance

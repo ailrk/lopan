@@ -129,6 +129,41 @@ internal Lang load_lang(Arena *arena, String8 name) {
     u32 err_at = 0;
     TSQueryError err = TSQueryErrorNone;
     l.query = ts_query_new(l.lang, (char*)src.str, (u32)src.size, &err_at, &err);
+    if (!l.query && (err == TSQueryErrorNodeType || err == TSQueryErrorField || err == TSQueryErrorStructure)) {
+        /* Grammars change between versions: a node is renamed, a field
+         * added. A pattern this grammar does not know is left out, so one
+         * query file can serve several versions (write both spellings). */
+        u8 *kept = (u8*)ArenaPushAligned(arena, src.size * 2 + 16, 1);
+        usize kept_n = 0, at = 0;
+        while (at < src.size) {
+            /* one top-level form: up to where the brackets close */
+            usize start = at;
+            i32 depth = 0;
+            b32 any = b_false;
+            while (at < src.size) {
+                u8 c = src.str[at];
+                if (c == ';') { while (at < src.size && src.str[at] != '\n') at++; continue; }
+                if (c == '"') { at++; while (at < src.size && src.str[at] != '"') at += src.str[at] == '\\' ? 2 : 1; at++; continue; }
+                if (c == '(' || c == '[') { depth++; any = b_true; }
+                if (c == ')' || c == ']') depth--;
+                at++;
+                if (any && depth <= 0) {
+                    /* captures and quantifiers after the closing bracket belong to it */
+                    while (at < src.size && src.str[at] != '\n' && src.str[at] != '(' && src.str[at] != '[' && src.str[at] != ';') at++;
+                    break;
+                }
+            }
+            String8 form = Str8Substr(src, start, at);
+            u32 e_at; TSQueryError e = TSQueryErrorNone;
+            TSQuery *one = any ? ts_query_new(l.lang, (char*)form.str, (u32)form.size, &e_at, &e) : 0;
+            if (one || !any) { MemCopy(kept + kept_n, form.str, form.size); kept_n += form.size; }
+            else if (getenv("LOPAN_DEBUG")) fprintf(stderr, "lopan-ts: %.*s: a pattern this grammar does not know is left out:%.*s\n", Str8Expand(scm), Str8Expand(form));
+            if (one) ts_query_delete(one);
+            kept[kept_n++] = '\n';
+        }
+        src = Str8(kept, kept_n);
+        l.query = ts_query_new(l.lang, (char*)src.str, (u32)src.size, &err_at, &err);
+    }
     if (!l.query) {
         u32 line = 1;
         for (u32 i = 0; i < err_at && i < src.size; i++) if (src.str[i] == '\n') line++;

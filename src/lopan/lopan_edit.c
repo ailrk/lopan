@@ -59,7 +59,7 @@ internal b32 change(Edit *e, String8 path, String8 text, b32 remove, b32 is_dir)
         Change *c = &e->changes[i];
         if (Str8Match(c->path, path) && c->is_dir == is_dir) { c->text = text; c->remove = remove; return b_true; }
     }
-    if (e->change_count == ArrayCount(e->changes)) return fail(e, "too many files in one operation%.*s", Str8(0, 0));
+    if (e->change_count == ArrayCount(e->changes)) return fail(e, "too many files in one operation%.*s", Str8Lit(""));
     Change *c = &e->changes[e->change_count++];
     c->path = Str8Copy(e->arena, path); c->text = text; c->remove = remove; c->is_dir = is_dir;
     return b_true;
@@ -233,7 +233,7 @@ internal b32 op_move(Edit *e, String8 id, String8 hash, String8 to_id, String8 a
     if (is_kind(n, "file") || is_kind(n, "dir")) {
         if (!is_kind(t, "dir")) return fail(e, "%.*s is not a directory", to_id);
         if (n->parent == to) return fail(e, "%.*s is already there", id);
-        if (n->parent == NONE) return fail(e, "the project itself cannot be moved%.*s", Str8(0, 0));
+        if (n->parent == NONE) return fail(e, "the project itself cannot be moved%.*s", Str8Lit(""));
         String8 dest = Str8Match(to_id, Str8Lit(".")) ? n->name : Str8Cat3(e->arena, to_id, Str8Lit("/"), n->name);
         if (exists_on_disk(e, dest)) return fail(e, "%.*s is already there", dest);
         e->now = dest;
@@ -280,7 +280,7 @@ internal b32 op_remove(Edit *e, String8 id, String8 hash) {
     u32 at = node_checked(e, id, hash);
     if (at == NONE) return b_false;
     Node *n = &ix->nodes[at];
-    if (n->parent == NONE) return fail(e, "the project itself cannot be removed%.*s", Str8(0, 0));
+    if (n->parent == NONE) return fail(e, "the project itself cannot be removed%.*s", Str8Lit(""));
     if (is_kind(n, "file") || is_kind(n, "dir")) return remove_tree(e, at);
     u32 f = file_of(ix, at);
     if (f == NONE) return fail(e, "%.*s is not in a file", id);
@@ -339,13 +339,13 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
     u32 at = node_checked(e, id, hash);
     if (at == NONE) return b_false;
     Node *n = &ix->nodes[at];
-    if (!name.size) return fail(e, "a name is needed%.*s", Str8(0, 0));
+    if (!name.size) return fail(e, "a name is needed%.*s", Str8Lit(""));
     for (usize i = 0; i < name.size; i++)
         if (name.str[i] <= ' ' || name.str[i] == '/') return fail(e, "%.*s is not a name", name);
     if (Str8Match(name, n->name)) return fail(e, "it is already called %.*s", name);
 
     if (is_kind(n, "file") || is_kind(n, "dir")) {
-        if (n->parent == NONE) return fail(e, "the project itself cannot be renamed%.*s", Str8(0, 0));
+        if (n->parent == NONE) return fail(e, "the project itself cannot be renamed%.*s", Str8Lit(""));
         String8 up = Str8PathDir(n->id);
         String8 dest = up.size ? Str8Cat3(e->arena, up, Str8Lit("/"), name) : name;
         if (!good_path(dest)) return fail(e, "%.*s is not a name", name);

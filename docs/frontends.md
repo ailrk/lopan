@@ -120,6 +120,12 @@ The predicates `#eq?`, `#any-of?`, `#match?` and their `#not-` forms work.
 When several patterns capture the same node, the one written first wins,
 so put the specific patterns above the general ones.
 
+Grammars change between versions: a node is renamed, a field appears. A
+pattern the loaded grammar does not know is left out and the rest still
+work, so one query file can serve several versions of a grammar by
+carrying both spellings. `LOPAN_DEBUG=1` says which patterns were left
+out.
+
 ### Adding a language
 
 1. Get its grammar as `LANG.so` (in this repository: add the name to
