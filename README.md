@@ -6,6 +6,10 @@ then the code itself. Select a place and the map shows what it depends on
 and what depends on it. Change a file and the map changes with it, in
 place.
 
+| the whole project | one function selected |
+|---|---|
+| ![a project from far away](docs/img/overview.png) | ![a function and what it is tied to](docs/img/focus.png) |
+
 ## Try it
 
 ```sh

@@ -101,7 +101,7 @@ internal void lay_stack(Layout *L, u32 at) {
     for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) kids[n++] = ch;
     g_sort_ix = ix;
     if (n > 1) qsort(kids, n, sizeof(u32), cmp_kid_line);
-    f64 pad = 1.0, between = 0.5, col_gap = 3.0, total = 0, w = 0;
+    f64 pad = 1.0, between = 0.5, col_gap = 3.0, total = 0, w = 0, tallest_kid = 0;
     for (u32 k = 0; k < n; k++) {
         Node *ch = &ix->nodes[kids[k]];
         /* a step is one column of text: it is the stack that is set in columns */
@@ -112,6 +112,7 @@ internal void lay_stack(Layout *L, u32 at) {
         }
         total += ch->h + between;
         w = Max(w, ch->w);
+        tallest_kid = Max(tallest_kid, ch->h);
     }
     /* a long one is set in columns, like a page: down the first, then the next */
     u32 cols = 1;
@@ -121,6 +122,9 @@ internal void lay_stack(Layout *L, u32 at) {
         f64 score = fabs(log((k * w + (k - 1) * col_gap) / (total / k * 1.3)));
         if (score < best) { best = score; cols = k; }
     }
+    /* not more columns than its biggest part allows: one part taller than
+     * a column would leave the others nearly empty */
+    while (cols > 1 && tallest_kid > total / cols * 1.15) cols--;
     f64 target = total / cols, x = pad, y = pad, tallest = 0;
     u32 col = 0;
     for (u32 k = 0; k < n; k++) {
