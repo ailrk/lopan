@@ -182,7 +182,9 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
 /* Do one operation (a line of tab-separated fields) on the project's
  * files. `ix` is the project's current index. On success the operations
  * that undo it exactly are added to `undo`, and the id of what was made or
- * moved to `now`; else `message` says why not. The caller refreshes. */
+ * moved to `now`; else `message` says why not. On success `message` may
+ * say what else was written (imports that followed a move). The caller
+ * refreshes. */
 b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
 /* ---- grouping (lopan_group.c) ---- */

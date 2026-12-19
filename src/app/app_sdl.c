@@ -303,8 +303,11 @@ internal void do_op(App *a, ViewCmd *c) {
         if (id.size) View_Select(a->view, id);
         String8 verb = c->text;
         verb = Str8Eat(&verb, '\t');
-        char text[200];
-        int n = snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
+        char text[260];
+        String8 also = OutString(&msg);
+        int n = also.size
+            ? snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str, (int)Min(also.size, 80), (char*)also.str)
+            : snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
         View_Toast(a->view, Str8(text, n), app_now(a));
     } else {
         View_Toast(a->view, OutString(&msg), app_now(a));

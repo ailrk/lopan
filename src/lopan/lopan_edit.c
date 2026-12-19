@@ -31,6 +31,7 @@ typedef struct {
     u32      change_count;
     String8  error;
     String8  now;           /* id of what the operation made or moved, to select */
+    u32      rewrites;      /* places where an import or a module's name was written again */
 } Edit;
 
 internal b32 fail(Edit *e, char const *fmt, String8 a) {
@@ -426,6 +427,7 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
         usize off = (usize)(line.str - text.str) + at;
         String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, off + written.size));
         if (!change(e, f1, out, b_false, b_false)) return b_false;
+        e->rewrites++;
     }
     /* a module that moved and that nothing imports has a name too: from a
      * root the others showed, or else the one it calls itself by */
@@ -477,6 +479,7 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
         u32 n = 0;
         String8 out = replace_words(e->arena, text_of(e, renamed[k].file), renamed[k].old, renamed[k].fresh, modules, &n);
         if (n && !change(e, renamed[k].file, out, b_false, b_false)) return b_false;
+        e->rewrites += n;
     }
     /* and so does every other file that writes the name out whole: a list
      * of modules to build (a .cabal file), a comment. Only a name with a
@@ -499,6 +502,7 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
                 if (hits) { text = out; total += hits; }
             }
             if (total && !change(e, path, text, b_false, b_false)) return b_false;
+            e->rewrites += total;
         }
     }
     return b_true;
@@ -835,6 +839,9 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
     }
     if (!ok && message) OutStr(message, e->error.size ? e->error : Str8Lit("the operation could not be done"));
     if (ok && now) OutStr(now, e->now);
+    /* done, and worth a word: what else was written besides what was asked */
+    if (ok && message && e->rewrites)
+        OutStr(message, Str8F(e->arena, "%u import%s rewritten", e->rewrites, e->rewrites == 1 ? "" : "s and names"));
     ArenaRelease(e->arena);
     return ok;
 }

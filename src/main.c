@@ -160,6 +160,7 @@ int main(int argc, char **argv) {
                 print(&all_undo);
                 OS_DieF("%.*s", Str8Expand(OutString(&msg)));
             }
+            if (OutString(&msg).size) { OS_EPrintF("%.*s\n", Str8Expand(OutString(&msg))); msg.arena->pos = 0; }
             /* undo runs backwards: the last operation's first */
             Out joined = OutMake();
             OutStr(&joined, OutString(&undo)); OutStr(&joined, OutString(&all_undo));
