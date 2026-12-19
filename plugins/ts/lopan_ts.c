@@ -358,18 +358,43 @@ internal void line_extent(String8 text, u32 at, u32 *first, u32 *last) {
 }
 
 /* finer grains: the syntax nodes inside a definition that own whole lines */
+/* per line of the file being read: where its code starts and ends (bytes) */
+internal u32 *g_line_first, *g_line_last, g_line_count;
+
+internal void line_table(Arena *arena, String8 text) {
+    u32 n = 1;
+    for (usize i = 0; i < text.size; i++) if (text.str[i] == '\n') n++;
+    g_line_first = (u32*)ArenaPush(arena, sizeof(u32) * (n + 1));
+    g_line_last  = (u32*)ArenaPush(arena, sizeof(u32) * (n + 1));
+    g_line_count = n;
+    u32 line = 0;
+    usize at = 0;
+    for (usize i = 0; i <= text.size; i++) {
+        if (i < text.size && text.str[i] != '\n') continue;
+        usize a = at, b = i;
+        while (a < b && (text.str[a] == ' ' || text.str[a] == '\t')) a++;
+        while (b > a && (text.str[b-1] == ' ' || text.str[b-1] == '\t' || text.str[b-1] == '\r')) b--;
+        g_line_first[line] = (u32)a; g_line_last[line] = (u32)b;
+        line++; at = i + 1;
+    }
+}
+
 internal void blocks(Arena *arena, Lang *l, String8 text, Defs *defs, TSNode node, u32 up0, u32 up1) {
-    u32 count = ts_node_named_child_count(node);
-    for (u32 i = 0; i < count; i++) {
-        TSNode c = ts_node_named_child(node, i);
+    /* a cursor: asking a node for its i-th child costs i steps */
+    TSTreeCursor cur = ts_tree_cursor_new(node);
+    if (!ts_tree_cursor_goto_first_child(&cur)) { ts_tree_cursor_delete(&cur); return; }
+    do {
+        TSNode c = ts_tree_cursor_current_node(&cur);
+        if (!ts_node_is_named(c)) continue;
         u32 b0 = ts_node_start_byte(c), b1 = ts_node_end_byte(c);
-        u32 l0 = ts_node_start_point(c).row + 1, l1 = last_line(c);
+        TSPoint p0 = ts_node_start_point(c), p1 = ts_node_end_point(c);
+        u32 l0 = p0.row + 1, l1 = last_line(c);
         u32 in0 = up0, in1 = up1;
         b32 whole = b1 > b0;
         if (whole) {
-            u32 first, last, dummy;
-            line_extent(text, b0, &first, &dummy);
-            line_extent(text, b1 ? b1 - 1 : 0, &dummy, &last);
+            u32 end_row = p1.column == 0 && p1.row > p0.row ? p1.row - 1 : p1.row;
+            u32 first = p0.row < g_line_count ? g_line_first[p0.row] : b0;
+            u32 last  = end_row < g_line_count ? g_line_last[end_row] : b1;
             u32 end = b1;
             while (end < last && (text.str[end] == ';' || text.str[end] == ',')) end++;
             whole = first == b0 && end == last;
@@ -386,7 +411,8 @@ internal void blocks(Arena *arena, Lang *l, String8 text, Defs *defs, TSNode nod
             in0 = l0; in1 = l1;
         }
         if (l1 > l0 || l->grain >= 2) blocks(arena, l, text, defs, c, in0, in1);
-    }
+    } while (ts_tree_cursor_goto_next_sibling(&cur));
+    ts_tree_cursor_delete(&cur);
 }
 
 internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *cursor, String8 path, String8 text) {
@@ -598,6 +624,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
 
     u32 top_count = defs.count;
     if (l->grain >= 1) {
+        line_table(arena, text);
         for (u32 i = 0; i < top_count; i++) {
             Def d = defs.v[i];
             blocks(arena, l, text, &defs, d.node, d.line0, d.line1);
