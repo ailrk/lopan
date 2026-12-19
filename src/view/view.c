@@ -95,6 +95,9 @@ struct View {
     /* edge types */
     String8  types[32];
     b32      type_on[32];
+    u8      *hub;               /* per node: used from so many files that it says little */
+    u32      hub_count;
+    b32      show_hubs;
     u32      type_count;
 
     /* history */
@@ -395,6 +398,8 @@ internal void select_node(View *v, u32 node) {
         while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
         if (type == v->type_count) continue;
         b32 undirected = Str8Match(e->type, Str8Lit("cochange"));
+        /* what everything uses says nothing about this place in particular */
+        if (a && !b && v->hub[e->dst] && !v->show_hubs) continue;
         if (a && !b) { Rel *r = &v->out[v->out_count++]; r->node = e->dst; r->count = e->count; r->type = type; }
         else if (b && !a) {
             Rel *r = undirected ? &v->out[v->out_count++] : &v->in[v->in_count++];
@@ -444,6 +449,11 @@ internal int cmp_ref_order(void const *a, void const *b, void *ctx);
 
 typedef struct { View *v; } RefSort;
 internal View *g_sort_view;
+internal int cmp_u64v(void const *a, void const *b) {
+    u64 x = *(u64 const*)a, y = *(u64 const*)b;
+    return (x > y) - (x < y);
+}
+
 internal int cmp_ref_idx(void const *a, void const *b) {
     View *v = g_sort_view;
     Ref *x = &v->ix->refs[*(u32 const*)a], *y = &v->ix->refs[*(u32 const*)b];
@@ -552,6 +562,32 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
             for (u32 q = 0; q < was_count; q++) if (Str8Match(was[q], t)) on = was_on[q];
             v->types[v->type_count] = Str8Copy(v->arena, t);
             v->type_on[v->type_count++] = on;
+        }
+    }
+
+    /* everyday things: what a quarter of the files with code mention */
+    {
+        v->hub = PushArray(next, u8, n + 1);
+        v->hub_count = 0;
+        u64 *pairs = PushArrayNoZero(next, u64, ix->edge_count + 1);
+        u8  *is_src = PushArray(next, u8, n + 1);
+        u32 pair_count = 0, src_files = 0;
+        for (u32 i = 0; i < ix->edge_count; i++) {
+            Edge *e = &ix->edges[i];
+            u32 sf = v->file_of[e->src], df = v->file_of[e->dst];
+            if (sf == NONE || df == NONE || sf == df || Str8Match(e->type, Str8Lit("cochange")) || v->cls[e->dst] != 2) continue;
+            pairs[pair_count++] = (u64)e->dst << 32 | sf;
+            if (!is_src[sf]) { is_src[sf] = 1; src_files++; }
+        }
+        if (pair_count > 1) qsort(pairs, pair_count, sizeof(u64), cmp_u64v);
+        u32 need = Max(6, src_files / 4);
+        for (u32 i = 0; i < pair_count;) {
+            u32 dst = (u32)(pairs[i] >> 32), files = 0;
+            u64 last = ~(u64)0;
+            u32 j = i;
+            for (; j < pair_count && (u32)(pairs[j] >> 32) == dst; j++) if (pairs[j] != last) { files++; last = pairs[j]; }
+            if (files >= need) { v->hub[dst] = 1; v->hub_count++; }
+            i = j;
         }
     }
 
@@ -1165,17 +1201,24 @@ internal void draw_search(View *v) {
 
 internal void draw_layers(View *v) {
     Gfx *g = v->g;
-    if (!v->type_count) return;
-    f32 rh = U(v, 22), w = U(v, 178), h = v->type_count * rh + U(v, 12);
+    u32 rows = v->type_count + (v->hub_count ? 1 : 0);
+    if (!rows) return;
+    f32 rh = U(v, 22), w = U(v, 196), h = rows * rh + U(v, 12);
     f32 x = v->W - w - U(v, 12), y = U(v, 12);
     panel(v, x, y, w, h);
-    for (u32 i = 0; i < v->type_count; i++) {
+    for (u32 i = 0; i < rows; i++) {
+        /* the last row is not an edge type: the things everything uses */
+        b32 hubs = i == v->type_count;
+        b32 on = hubs ? v->show_hubs : v->type_on[i];
         f32 ry = y + U(v, 6) + i * rh, bs = U(v, 12);
         if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
-        Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->type_on[i] ? v->pal.in : v->pal.panel_line);
-        if (!v->type_on[i]) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
-        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, type_word(v->types[i]), v->pal.ink, 0);
+        Gfx_Round(g, bx, by, bs, bs, U(v, 3), on ? v->pal.in : v->pal.panel_line);
+        if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+        char buf[64];
+        String8 word = type_word(v->types[hubs ? 0 : i]);
+        if (hubs) word = Str8(buf, snprintf(buf, sizeof(buf), "everyday names  %u", v->hub_count));
+        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, hubs ? v->pal.dim : v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_Layer, i);
     }
 }
@@ -1650,6 +1693,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         switch (h->kind) {
         case Hot_Node:   go_to(v, h->arg, b_true); break;
         case Hot_Layer:
+            if (h->arg == v->type_count) { v->show_hubs = !v->show_hubs; select_node(v, v->sel); break; }
             v->type_on[h->arg] = !v->type_on[h->arg];
             v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
             v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);

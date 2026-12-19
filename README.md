@@ -39,6 +39,10 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `t` | light / dark |
 | `?` | all keys |
 
+Names that a quarter of the files mention (`u32`, a logging function) are
+left out of "depends on" unless you tick *everyday names*: they are true
+of everything and say little about one place.
+
 The map watches the project. When a file changes on disk, only that file
 is read again; what changed glows for a few seconds, and nothing else
 moves. `e` starts `$LOPAN_EDITOR`, a command with `{file}` and `{line}` in
