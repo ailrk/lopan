@@ -388,6 +388,9 @@ if [ -x "$app" ]; then
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
+    # following: a change on disk is gone to without being asked
+    out=$("$app" "$m" --script "type f; sh printf '\nfunction followed() { return 2 }\n' >> $m/web/main.js; refresh; print" 2>&1) || true
+    check "app: follow goes to what changed (got: $out)" '[ "$out" = "web/main.js#followed" ]'
     # a frontend that stays running answers batch after batch
     out=$("$app" "$m" --script "sh printf '\nlateOne :: Int\nlateOne = 1\n' >> $m/hs/Main.hs; refresh; sh printf '\nlateTwo :: Int\nlateTwo = 2\n' >> $m/hs/Main.hs; refresh; goto hs/Main.hs#lateOne; goto hs/Main.hs#lateTwo; print" 2>&1) || true
     check "app: two changes in a row to a Haskell file (got: $out)" '[ "$out" = "hs/Main.hs#lateTwo" ]'

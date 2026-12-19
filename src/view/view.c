@@ -115,6 +115,7 @@ struct View {
 
     /* changed places, newest first */
     u32      recent[64], recent_count, recent_at;
+    b32      follow;            /* go to each change as it arrives */
 
     /* mouse */
     f32      mx, my, down_x, down_y;
@@ -639,6 +640,14 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (recent_count) {
             MemCopy(v->recent, recent, sizeof(u32) * recent_count);
             v->recent_count = recent_count; v->recent_at = 0;
+            if (v->follow && !v->down) {
+                /* the biggest of what changed: one place to look at */
+                u32 best = recent[0];
+                for (u32 i = 1; i < recent_count; i++)
+                    if (ix->nodes[recent[i]].line1 - ix->nodes[recent[i]].line0 > ix->nodes[best].line1 - ix->nodes[best].line0) best = recent[i];
+                go_to(v, best, v->W > 0);
+                v->recent_at = 1;
+            }
         } else {
             v->recent_count = 0;        /* node numbers are those of the old index */
         }
@@ -1222,11 +1231,15 @@ internal void draw_search(View *v) {
     } else {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, Str8Lit("Search   /"), v->pal.dim, 0);
     }
-    if (v->edit_mode) {
-        String8 t = Str8Lit("MOVING   drag a place to move it  \xc2\xb7  m to stop");
+    f32 chip_x = x + w + U(v, 10);
+    for (u32 k = 0; k < 2; k++) {
+        if (k == 0 ? !v->edit_mode : !v->follow) continue;
+        String8 t = k == 0 ? Str8Lit("MOVING   drag a place to move it  \xc2\xb7  m to stop")
+                           : Str8Lit("FOLLOWING   the map goes to each change  \xc2\xb7  f to stop");
         f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
-        Gfx_Round(g, x + w + U(v, 10), y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), v->pal.out);
-        g->text(g->ctx, Font_Bold, ts, x + w + U(v, 10) + pad, y + U(v, 23), t, v->pal.panel, 0);
+        Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), k == 0 ? v->pal.out : v->pal.in);
+        g->text(g->ctx, Font_Bold, ts, chip_x + pad, y + U(v, 23), t, v->pal.panel, 0);
+        chip_x += tw + pad * 2 + U(v, 8);
     }
 }
 
@@ -1394,6 +1407,7 @@ internal char const *help_lines[] = {
     "Backspace", "back      (Shift: forward)",
     "0", "the whole map",
     "c", "next changed place (since the map opened; else not yet committed)",
+    "f", "follow: go to each change as it is written to disk",
     "e", "open in your editor",
     "m", "moving on / off: drag a place into another  (or Alt+drag)",
     "r", "rename the selection",
@@ -1911,6 +1925,10 @@ void View_Text(View *v, String8 s) {
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
     case 't': View_SetDark(v, !v->dark); break;
     case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'f':
+        v->follow = !v->follow;
+        View_Toast(v, v->follow ? Str8Lit("following: the map will go to each change as it is written") : Str8Lit("no longer following changes"), v->now);
+        break;
     case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'c':
         /* what changed while the map was open first; else what is not committed */

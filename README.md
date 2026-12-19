@@ -31,6 +31,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html
 | `Backspace` | back (with Shift: forward) |
 | `0` | the whole map |
 | `c` | next place that changed: since the map opened, else since the last commit |
+| `f` | follow: the map goes to each change as it is written to disk |
 | `e` | open the selected place in your editor |
 | `m`, then drag | move a place: a function into another file, a file into another directory. Dropped where it already is, only the map changes |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
