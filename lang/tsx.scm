@@ -83,3 +83,19 @@
 (optional_parameter pattern: (identifier) @local)
 (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @local))
 (type_parameter name: (type_identifier) @local)
+
+; ---- colours ----
+
+(comment) @paint.comment
+(string) @paint.string
+(template_string) @paint.string
+(regex) @paint.string
+(number) @paint.number
+[
+  "if" "else" "for" "while" "do" "switch" "case" "default" "return" "break" "continue" "throw" "try" "catch" "finally"
+  "function" "class" "extends" "new" "const" "let" "var" "import" "export" "from" "as" "async" "await" "yield"
+  "typeof" "instanceof" "in" "of" "delete" "static" "get" "set"
+] @paint.keyword
+[(true) (false) (null) (undefined) (this) (super)] @paint.number
+(predefined_type) @paint.type
+["interface" "type" "enum" "implements" "namespace" "declare" "readonly" "abstract" "public" "private" "protected" "keyof" "is"] @paint.keyword

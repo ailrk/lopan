@@ -37,7 +37,7 @@
 #define GLOW_SECONDS 14.0
 
 typedef struct { f64 x, y, w, h; } Box64;
-typedef struct { String8 text; u32 *line_at; u32 lines; } FileText;
+typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; } FileText;
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
@@ -49,6 +49,7 @@ typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
     Color out, in, sel, panel, panel_line, link, glow, hover;
+    Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
 
@@ -160,6 +161,8 @@ internal Palette palette(b32 dark) {
         p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f);
         p.k_fn = Rgb(0xffffff); p.k_type = Rgb(0xe6eff9); p.k_enum = Rgb(0xece8f7); p.k_macro = Rgb(0xfbf1d6);
         p.k_var = Rgb(0xe5f3e4); p.k_text = Rgb(0xf0eee7); p.k_inst = Rgb(0xf5e9ee);
+        p.paint[0] = p.code; p.paint[Paint_Comment] = p.comment; p.paint[Paint_String] = Rgb(0x3f7a33);
+        p.paint[Paint_Number] = Rgb(0xa1560f); p.paint[Paint_Keyword] = Rgb(0x7a3e9d); p.paint[Paint_Type] = Rgb(0x1f6f7a);
     } else {
         p.bg = Rgb(0x121416);
         p.dir[0] = Rgb(0x191c20); p.dir[1] = Rgb(0x1d2126); p.dir[2] = Rgb(0x16191c);
@@ -171,6 +174,8 @@ internal Palette palette(b32 dark) {
         p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f);
         p.k_fn = Rgb(0x2b3037); p.k_type = Rgb(0x243242); p.k_enum = Rgb(0x2e2a40); p.k_macro = Rgb(0x3a3320);
         p.k_var = Rgb(0x22342a); p.k_text = Rgb(0x24272b); p.k_inst = Rgb(0x382a33);
+        p.paint[0] = p.code; p.paint[Paint_Comment] = p.comment; p.paint[Paint_String] = Rgb(0xa5c98a);
+        p.paint[Paint_Number] = Rgb(0xe0b070); p.paint[Paint_Keyword] = Rgb(0xc89bf0); p.paint[Paint_Type] = Rgb(0x7fc8d0);
     }
     return p;
 }
@@ -291,6 +296,7 @@ internal FileText *file_text(View *v, u32 file) {
     if (v->text[file]) return v->text[file];
     FileText *ft = PushStruct(v->ix_arena, FileText);
     ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
+    ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
     u32 count = 1;
     for (usize i = 0; i < ft->text.size; i++) if (ft->text.str[i] == '\n') count++;
     ft->line_at = PushArrayNoZero(v->ix_arena, u32, count + 1);
@@ -964,8 +970,46 @@ internal void draw_text(View *v, u32 i, Box64 b) {
                 }
                 while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
                 String8 shown = Str8Prefix(line, cut);
-                Color ink = comment_line(line) ? v->pal.comment : v->pal.code;
-                g->text(g->ctx, Font_Mono, size, cx, ly + t.lh * 0.74f, shown, ink, t.cell);
+                f32 base = ly + t.lh * 0.74f;
+                /* the colours a frontend gave for this line, if any */
+                u32 p0 = 0, p1 = 0;
+                if (ft->paint_count) {
+                    u32 lo = 0, hi = ft->paint_count;
+                    while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (ft->paints[mid].line < li + 1) lo = mid + 1; else hi = mid; }
+                    p0 = p1 = lo;
+                    while (p1 < ft->paint_count && ft->paints[p1].line == li + 1) p1++;
+                }
+                /* a tab after the indentation would land differently in a piece drawn on its own */
+                b32 plain = p0 == p1;
+                for (usize k = 0, lead = 1; k < shown.size && !plain; k++) {
+                    if (shown.str[k] != '\t' && shown.str[k] != ' ') lead = 0;
+                    else if (shown.str[k] == '\t' && !lead) plain = b_true;
+                }
+                if (plain) {
+                    Color ink = !ft->paint_count && comment_line(line) ? v->pal.comment : v->pal.code;
+                    g->text(g->ctx, Font_Mono, size, cx, base, shown, ink, t.cell);
+                } else {
+                    /* piece by piece: plain text up to a span, the span in its colour, and on */
+                    usize at = 0; u32 dcol = 0;
+                    for (u32 q = p0; q <= p1 && at < shown.size; q++) {
+                        usize s0 = q < p1 ? Min((usize)ft->paints[q].col - 1, shown.size) : shown.size;
+                        usize s1 = q < p1 ? Min(s0 + ft->paints[q].len, shown.size) : shown.size;
+                        if (s0 < at) { if (s1 <= at) continue; s0 = at; }      /* inside the one before */
+                        for (u32 piece = 0; piece < 2; piece++) {
+                            usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
+                            if (a1 <= a0) continue;
+                            String8 part = Str8Substr(shown, a0, a1);
+                            Color ink = piece ? v->pal.paint[ft->paints[q].cls] : v->pal.code;
+                            /* leading tabs are in the first piece, which starts at column 0 */
+                            g->text(g->ctx, Font_Mono, size, cx + dcol * t.cell, base, part, ink, t.cell);
+                            for (usize k = a0; k < a1; k++) {
+                                u8 ch = shown.str[k];
+                                if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol++;
+                            }
+                        }
+                        at = s1;
+                    }
+                }
             } else {
                 u32 ind = 0, len = 0;
                 for (usize k = 0; k < line.size; k++) {

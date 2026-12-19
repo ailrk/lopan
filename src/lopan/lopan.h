@@ -153,6 +153,11 @@ String8  Proj_DataPath(Project *p, Arena *arena, char const *name);
 void     Proj_LoadSaved(Project *p, Index *ix);
 void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
+/* how a frontend said to colour a file: spans sorted by line and column
+ * (1-based, in bytes). Not part of the index: only a viewer wants it. */
+enum { Paint_Comment = 1, Paint_String, Paint_Number, Paint_Keyword, Paint_Type };
+typedef struct { u32 line; u16 col, len; u8 cls; } Paint;
+Paint   *Proj_Paint(Project *p, String8 path, u32 *count);
 void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
 void     Proj_KeepRunning(Project *p);           /* keep frontends that can stay, for quick updates */
 u64      Proj_LastMs(Project *p);                /* what the last refresh cost */

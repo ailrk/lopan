@@ -67,3 +67,17 @@
 
 (comment) @doc
 (haddock) @doc
+
+; ---- colours ----
+
+(comment) @paint.comment
+(haddock) @paint.comment
+(pragma) @paint.comment
+(string) @paint.string
+(char) @paint.string
+(integer) @paint.number
+(float) @paint.number
+[
+  "module" "where" "import" "qualified" "as" "hiding" "data" "newtype" "type" "class" "instance" "deriving"
+  "let" "in" "do" "case" "of" "if" "then" "else" "forall" "infixl" "infixr" "infix" "family" "foreign"
+] @paint.keyword

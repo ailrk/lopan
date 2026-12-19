@@ -56,6 +56,7 @@ d  <kind>  <line0>  <line1>  <name>  <flags>     a definition
 a  <line>  <name>                       another name for the definition on that line
 r  <type>  <line>  <col>  <name>  [<flags>  [<after>]]    a mention of a name
 i  <line>  <target>  [<flags>  [<alias>]]                an import
+p  <class>  <line>  <col>  <len>        how to colour a piece of a line
 ```
 
 Lines are 1-based and inclusive; `col` is the 1-based byte column where
@@ -83,6 +84,10 @@ the name starts.
   target (`export * from './x'`, a Haskell module that exports `module
   X`); `q` its names are seen only through the alias (`import qualified`,
   `import * as U`). `alias` is the name the import has in this file.
+
+- **`p`** is optional and only for viewers: `len` bytes from `col` on that
+  line are a `comment`, `string`, `number`, `keyword` or `type`. A node
+  that covers several lines is one record per line.
 
 A frontend that fails or prints something else is ignored with a warning;
 its files still appear on the map, as plain text.
@@ -166,6 +171,7 @@ a language is two files in the language directory.
 | `@export.path`, `@export.module` | an import that is passed on to whoever imports this file |
 | `@export.name` | the module, or the alias of one, that this file passes on |
 | `@doc` | a comment; one directly above a definition becomes part of it |
+| `@paint.CLASS` | how to colour this node: `comment`, `string`, `number`, `keyword`, `type` |
 | `@local` | a name bound here (a parameter, a local variable): mentions of it inside the enclosing `@scope`, or else the enclosing definition, are dropped |
 | `@scope` | where such names end |
 | `@_anything` | only for predicates |

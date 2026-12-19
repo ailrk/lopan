@@ -42,6 +42,7 @@ typedef enum {
     Cap_Export,     /* @export.path, @export.module: an import passed on to whoever imports this file;
                        @export.name: the module, or the alias of one, that is passed on */
     Cap_Doc,        /* @doc         a comment; one directly above a definition belongs to it */
+    Cap_Paint,      /* @paint.CLASS how to colour this node: comment, string, number, keyword, type */
     Cap_Local,      /* @local       a name bound here (parameter, local variable) */
     Cap_Scope,      /* @scope       where such names end */
     Cap_Qualified,  /* @qualified   the import on this node's line gives its names only through its alias */
@@ -202,6 +203,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("import")))   c->kind = Cap_Import;
         else if (Str8Match(head, Str8Lit("export")))   c->kind = Cap_Export;
         else if (Str8Match(head, Str8Lit("doc")))      c->kind = Cap_Doc;
+        else if (Str8Match(head, Str8Lit("paint")))    c->kind = Cap_Paint;
         else if (Str8Match(head, Str8Lit("local")))    c->kind = Cap_Local;
         else if (Str8Match(head, Str8Lit("scope")))    c->kind = Cap_Scope;
         else if (Str8Match(head, Str8Lit("qualified"))) c->kind = Cap_Qualified;
@@ -383,6 +385,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
     VEC(Alias) aliases = {0};
+    typedef struct { u32 byte0, byte1, line, col; String8 cls; } Paint;
+    VEC(Paint) paints = {0};
     typedef struct { u32 line; String8 target, raw, alias; b32 passed, qualified; } Import;
     VEC(Import) imports = {0};
     VEC(String8) passed_on = {0};
@@ -486,6 +490,10 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             case Cap_Doc: {
                 Lines *d = vec_push(arena, &docs, Lines);
                 d->line0 = p0.row + 1; d->line1 = last_line(n);
+            } break;
+            case Cap_Paint: {
+                Paint *pt = vec_push(arena, &paints, Paint);
+                pt->byte0 = b0; pt->byte1 = b1; pt->line = p0.row + 1; pt->col = p0.column + 1; pt->cls = c->arg;
             } break;
             case Cap_Local: {
                 Local *lc = vec_push(arena, &locals, Local);
@@ -619,6 +627,19 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         if (r->member || r->object.size) printf("\t%s", r->member ? "m" : "");
         if (r->object.size) { printf("\t"); put_field(r->object); }
         printf("\n");
+    }
+    /* colours, a record per line a node covers */
+    for (u32 i = 0; i < paints.count; i++) {
+        Paint *pt = &paints.v[i];
+        u32 line = pt->line, col = pt->col, at = pt->byte0;
+        while (at < pt->byte1) {
+            u32 end = at;
+            while (end < pt->byte1 && text.str[end] != '\n') end++;
+            u32 len = end - at;
+            while (len && text.str[at + len - 1] == '\r') len--;
+            if (len) { printf("p\t"); put_field(pt->cls); printf("\t%u\t%u\t%u\n", line, col, len); }
+            at = end + 1; line++; col = 1;
+        }
     }
     /* an import is passed on when the file exports its module, or the name it gave it */
     for (u32 i = 0; i < imports.count; i++)

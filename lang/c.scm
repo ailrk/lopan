@@ -87,3 +87,18 @@
 (type_definition type: (struct_specifier !body)) @skip
 (type_definition type: (union_specifier !body)) @skip
 (type_definition type: (enum_specifier !body)) @skip
+
+; ---- colours ----
+
+(comment) @paint.comment
+(string_literal) @paint.string
+(char_literal) @paint.string
+(system_lib_string) @paint.string
+(number_literal) @paint.number
+(primitive_type) @paint.type
+(sized_type_specifier) @paint.type
+[
+  "if" "else" "for" "while" "do" "switch" "case" "default" "return" "break" "continue" "goto"
+  "struct" "union" "enum" "typedef" "sizeof" "static" "extern" "const" "inline" "volatile"
+  "#include" "#define" "#if" "#ifdef" "#ifndef" "#else" "#elif" "#endif"
+] @paint.keyword

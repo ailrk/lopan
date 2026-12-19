@@ -61,6 +61,7 @@ typedef struct {
     PNode  *nodes;   u32 node_count;
     PName  *names;   u32 name_count;
     PSite  *sites;   u32 site_count;
+    Paint  *paints;  u32 paint_count;    /* how to colour its text, by line and column */
 } PFile;
 
 typedef struct { String8 ext, space; u32 cmd; b32 anywhere; } FrontExt;
@@ -334,6 +335,13 @@ internal int cmp_fdef(void const *a, void const *b) {
     return 0;
 }
 
+internal int cmp_paint(void const *a, void const *b) {
+    Paint const *x = a, *y = b;
+    if (x->line != y->line) return x->line < y->line ? -1 : 1;
+    if (x->col != y->col) return x->col < y->col ? -1 : 1;
+    return (x->len < y->len) - (x->len > y->len);       /* the longer first: a comment over what is in it */
+}
+
 internal int cmp_pref(void const *a, void const *b) {
     PRef const *x = a, *y = b;
     if (x->line != y->line) return x->line < y->line ? -1 : 1;
@@ -542,7 +550,7 @@ internal u32 file_find(Project *p, String8 path) {
 internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
     Arena *arena = p->arena;
     PFile *f = 0;
-    u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0;
+    u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0, paint_cap = 0;
     b32 header = header_seen;
     while (out.size) {
         String8 line = Str8Eat(&out, '\n');
@@ -567,8 +575,8 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
             u32 at = file_find(p, unescape(arena, fld[1]));
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
-            def_cap = alias_cap = ref_cap = imp_cap = 0;
-            if (f) { f->def_count = f->alias_count = f->ref_count = f->imp_count = 0; }
+            def_cap = alias_cap = ref_cap = imp_cap = paint_cap = 0;
+            if (f) { f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0; }
             continue;
         }
         if (!f) continue;
@@ -604,6 +612,19 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             x->node = NONE;
             x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
             x->qual = nf > 6 ? unescape(arena, fld[6]) : Str8(0, 0);
+        } else if (Str8Match(r, Str8Lit("p")) && nf >= 5) {
+            String8 cls = fld[1];
+            u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
+                    : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
+                    : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
+            if (code) {
+                PUSH_GROW(arena, f->paints, f->paint_count, paint_cap, Paint);
+                Paint *pt = &f->paints[f->paint_count++];
+                pt->line = (u32)Str8ToU64(fld[2], 10);
+                pt->col  = (u16)Min(Str8ToU64(fld[3], 10), 65535);
+                pt->len  = (u16)Min(Str8ToU64(fld[4], 10), 65535);
+                pt->cls  = code;
+            }
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];
@@ -638,7 +659,7 @@ internal u32 run_frontends(Project *p) {
             if (!f->dirty || f->front != c || !f->lines) continue;
             /* a path with a newline in it cannot be passed on a line */
             if (Str8FindByte(f->path, '\n') != STR8_NOT_FOUND) continue;
-            f->def_count = f->alias_count = f->ref_count = f->imp_count = 0;
+            f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
             mine[n++] = i;
         }
         FrontCmd *fc = &p->cmds[c];
@@ -698,6 +719,7 @@ internal u32 run_frontends(Project *p) {
         PFile *f = &p->files[i];
         if (!f->dirty) continue;
         sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
+        sort_(f->paints, f->paint_count, sizeof(Paint), cmp_paint);
         assemble(p, f);
         f->dirty = b_false;
     }
@@ -873,6 +895,12 @@ String8 Proj_Root(Project *p) { return p->root; }
 u64 Proj_LastMs(Project *p) { return p->last_ms; }
 u32 Proj_LastParsed(Project *p) { return p->last_parsed; }
 u32 Proj_FrontendCount(Project *p) { return p->cmd_count; }
+
+Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
+    u32 at = file_find(p, path);
+    *count = at == NONE ? 0 : p->files[at].paint_count;
+    return at == NONE ? 0 : p->files[at].paints;
+}
 
 String8 Proj_Text(Project *p, String8 path) {
     u32 at = file_find(p, path);
