@@ -63,3 +63,8 @@
 "not" @paint.keyword
 "break" @paint.keyword
 "goto" @paint.keyword
+
+; the standard libraries: table.insert is never the project's insert
+(function_call name: (dot_index_expression
+  table: (identifier) @_std (#any-of? @_std "string" "table" "math" "os" "io" "coroutine" "debug" "utf8")
+  field: (identifier) @skip))
