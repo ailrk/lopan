@@ -273,6 +273,8 @@ class MapView {
   isOpen(n) { return n.kids.length > 0 && Math.sqrt(n.w * n.h) * this.s >= OPEN_PX; }
   offScreen(n) { const x = n.x * this.s + this.ox, y = n.y * this.s + this.oy; return x > this.W || y > this.H || x + n.w * this.s < 0 || y + n.h * this.s < 0; }
   nameOf(n) {
+    // a group is called after one of its members: say there are more
+    if (n.kind === 'group') return n.kids.length > 1 ? `${n.name} +${n.kids.length - 1}` : n.name;
     if (n.name) return n.name;
     const f = n.file && n.file.node;
     return f && f !== n ? `${f.name}:${n.l0}` : n.id;
@@ -314,7 +316,7 @@ class MapView {
     const x = n.x * s + this.ox, y = n.y * s + this.oy, w = n.w * s, h = n.h * s;
     if (x > this.W || y > this.H || x + w < 0 || y + h < 0) return;
     if (w < 1.2 && h < 1.2) return;
-    const box = n.kids.length > 0, isDir = n.kind === 'dir';
+    const box = n.kids.length > 0, isDir = n.kind === 'dir' || n.kind === 'group';
     ctx.fillStyle = isDir ? P.dir[n.depth % 3] : box || n.kind === 'file' ? P.file : P.kind[KIND_TONE[n.kind] || 'fn'];
     ctx.fillRect(x, y, w, h);
     if (w > 5 && h > 5) {
