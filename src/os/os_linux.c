@@ -353,3 +353,147 @@ void OS_Exec(String8 *argv, u32 argc) {
     execvp(v[0], v);
     ScratchRelease(scratch);
 }
+
+u32 OS_CpuCount(void) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n < 1 ? 1 : (u32)n;
+}
+
+u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    char **v = PushArray(scratch.arena, char*, argc + 1);
+    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+    char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
+    pid_t *pids = PushArray(scratch.arena, pid_t, n);
+    int   *rfd  = PushArray(scratch.arena, int, n), *wfd = PushArray(scratch.arena, int, n);
+    usize *sent = PushArray(scratch.arena, usize, n), *got = PushArray(scratch.arena, usize, n);
+    struct pollfd *fds = PushArray(scratch.arena, struct pollfd, n * 2);
+    signal(SIGPIPE, SIG_IGN);
+    for (u32 i = 0; i < n; i++) {
+        arenas[i] = ArenaAlloc(GB(4));
+        outputs[i] = Str8(arenas[i]->base, 0);
+        rfd[i] = wfd[i] = -1;
+        int out[2], in[2];
+        if (pipe(out) != 0) continue;
+        if (pipe(in) != 0) { close(out[0]); close(out[1]); continue; }
+        pids[i] = fork();
+        if (pids[i] == 0) {
+            if (dir && chdir(dir) != 0) _exit(127);
+            dup2(in[0], 0);
+            dup2(out[1], 1);
+            if (quiet) { int nul = open("/dev/null", O_RDWR); if (nul >= 0) dup2(nul, 2); }
+            /* not the pipes of the runs started before this one */
+            for (int fd = 3; fd < 1024; fd++) close(fd);
+            execvp(v[0], v);
+            _exit(127);
+        }
+        close(out[1]); close(in[0]);
+        if (pids[i] < 0) { close(out[0]); close(in[1]); continue; }
+        rfd[i] = out[0]; wfd[i] = in[1];
+        fcntl(wfd[i], F_SETFL, fcntl(wfd[i], F_GETFL) | O_NONBLOCK);
+        if (!inputs[i].size) { close(wfd[i]); wfd[i] = -1; }
+    }
+    for (;;) {
+        u32 nf = 0;
+        for (u32 i = 0; i < n; i++) {
+            if (rfd[i] >= 0) { fds[nf].fd = rfd[i]; fds[nf].events = POLLIN; fds[nf++].revents = 0; }
+            if (wfd[i] >= 0) { fds[nf].fd = wfd[i]; fds[nf].events = POLLOUT; fds[nf++].revents = 0; }
+        }
+        if (!nf) break;
+        if (poll(fds, nf, -1) < 0) { if (errno == EINTR) continue; break; }
+        for (u32 k = 0; k < nf; k++) {
+            if (!fds[k].revents) continue;
+            for (u32 i = 0; i < n; i++) {
+                if (fds[k].fd == wfd[i] && wfd[i] >= 0) {
+                    isize w = write(wfd[i], inputs[i].str + sent[i], inputs[i].size - sent[i]);
+                    if (w > 0) sent[i] += (usize)w;
+                    if ((w < 0 && errno != EAGAIN && errno != EINTR) || sent[i] == inputs[i].size) { close(wfd[i]); wfd[i] = -1; }
+                } else if (fds[k].fd == rfd[i] && rfd[i] >= 0) {
+                    u8 *buf = (u8*)ArenaPushAligned(arenas[i], 65536, 1);
+                    isize r = read(rfd[i], buf, 65536);
+                    if (r < 0 && errno == EINTR) { ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - 65536); continue; }
+                    if (r <= 0) { ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - 65536); close(rfd[i]); rfd[i] = -1; continue; }
+                    ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - (65536 - (usize)r));
+                    got[i] += (usize)r;
+                }
+            }
+        }
+    }
+    u32 ok = 0;
+    for (u32 i = 0; i < n; i++) {
+        if (wfd[i] >= 0) close(wfd[i]);
+        outputs[i] = Str8(arenas[i]->base, got[i]);
+        if (pids[i] <= 0) continue;
+        int st = 0;
+        while (waitpid(pids[i], &st, 0) < 0 && errno == EINTR) {}
+        if (WIFEXITED(st) && WEXITSTATUS(st) == 0) ok++;
+    }
+    ScratchRelease(scratch);
+    return ok;
+}
+
+OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
+    OS_Proc proc = {0};
+    int out[2], in[2];
+    if (pipe(out) != 0) return proc;
+    if (pipe(in) != 0) { close(out[0]); close(out[1]); return proc; }
+    ArenaTemp scratch = ScratchGet(0, 0);
+    char **v = PushArray(scratch.arena, char*, argc + 1);
+    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+    char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
+    signal(SIGPIPE, SIG_IGN);
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (dir && chdir(dir) != 0) _exit(127);
+        dup2(in[0], 0);
+        dup2(out[1], 1);
+        if (quiet) { int nul = open("/dev/null", O_RDWR); if (nul >= 0) dup2(nul, 2); }
+        for (int fd = 3; fd < 1024; fd++) close(fd);
+        execvp(v[0], v);
+        _exit(127);
+    }
+    ScratchRelease(scratch);
+    close(out[1]); close(in[0]);
+    if (pid < 0) { close(out[0]); close(in[1]); return proc; }
+    fcntl(out[0], F_SETFD, FD_CLOEXEC);
+    fcntl(in[1], F_SETFD, FD_CLOEXEC);
+    proc.pid = (i32)pid; proc.in = in[1]; proc.out = out[0];
+    return proc;
+}
+
+b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer) {
+    *answer = Str8(0, 0);
+    if (!proc->pid) return b_false;
+    usize sent = 0;
+    while (sent < input.size) {
+        isize n = write(proc->in, input.str + sent, input.size - sent);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return b_false;
+        sent += (usize)n;
+    }
+    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
+    usize got = 0;
+    for (;;) {
+        u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
+        isize n = read(proc->out, buf, 65536);
+        if (n < 0 && errno == EINTR) { ArenaPopTo(arena, ArenaPos(arena) - 65536); continue; }
+        if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); return b_false; }
+        ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
+        got += (usize)n;
+        /* the last line is `end` alone */
+        if (got >= end.size + 1 && base[got-1] == '\n'
+            && __builtin_memcmp(base + got - 1 - end.size, end.str, end.size) == 0
+            && (got == end.size + 1 || base[got - 2 - end.size] == '\n')) {
+            *answer = Str8(base, got - 1 - end.size);
+            return b_true;
+        }
+    }
+}
+
+void OS_ProcStop(OS_Proc *proc) {
+    if (!proc->pid) return;
+    close(proc->in); close(proc->out);
+    int st;
+    while (waitpid(proc->pid, &st, 0) < 0 && errno == EINTR) {}
+    proc->pid = 0;
+}

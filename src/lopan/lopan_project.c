@@ -47,6 +47,7 @@ typedef struct {
     u64     size, mtime;
     u32     lines, cols;
     u32     front;              /* NONE: no plugin for it */
+    String8 space;              /* the language its names belong to */
     b32     dirty;
 
     /* what the plugin said */
@@ -61,8 +62,8 @@ typedef struct {
     PSite  *sites;   u32 site_count;
 } PFile;
 
-typedef struct { String8 ext; u32 cmd; } FrontExt;
-typedef struct { String8 *argv; u32 argc; String8 line; } FrontCmd;
+typedef struct { String8 ext, space; u32 cmd; } FrontExt;
+typedef struct { String8 *argv; u32 argc; String8 line; b32 serves; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
 
 struct Project {
@@ -73,7 +74,7 @@ struct Project {
     FrontExt *exts;  u32 ext_count;
     FrontCmd *cmds;  u32 cmd_count;
     CoPair  *pairs;  u32 pair_count;
-    b32      in_git, quiet;
+    b32      in_git, quiet, keep_running;
     u64      last_ms;           /* what the last refresh cost */
     u32      last_parsed;
 };
@@ -252,12 +253,30 @@ internal void load_frontends(Project *p) {
         while (sp < line.size && line.str[sp] != ' ' && line.str[sp] != '\t') sp++;
         String8 ext = Str8Prefix(line, sp);
         String8 cmd = Str8Trim(Str8Skip(line, sp));
+        /* `serve` before the command: it can stay running (given --serve) */
+        b32 serves = Str8HasPrefix(cmd, Str8Lit("serve ")) || Str8HasPrefix(cmd, Str8Lit("serve\t"));
+        if (serves) cmd = Str8Trim(Str8Skip(cmd, 6));
+        /* `names=X`: the language its names belong to, when that is not the
+         * command's last word (TypeScript and JavaScript share theirs) */
+        String8 space = {0};
+        if (Str8HasPrefix(cmd, Str8Lit("names="))) {
+            usize k = 6;
+            while (k < cmd.size && cmd.str[k] != ' ' && cmd.str[k] != '\t') k++;
+            space = Str8Substr(cmd, 6, k);
+            cmd = Str8Trim(Str8Skip(cmd, k));
+        }
         if (!cmd.size || p->ext_count == cap) continue;
+        if (!space.size) {
+            usize k = cmd.size;
+            while (k > 0 && cmd.str[k-1] != ' ' && cmd.str[k-1] != '\t') k--;
+            space = Str8Skip(cmd, k);
+        }
         u32 c = 0;
         while (c < p->cmd_count && !Str8Match(p->cmds[c].line, cmd)) c++;
         if (c == p->cmd_count) {
             FrontCmd *fc = &p->cmds[p->cmd_count++];
             fc->line = cmd;
+            fc->serves = serves;
             fc->argv = PushArray(arena, String8, 34);
             String8 rest = cmd;
             while (rest.size && fc->argc < 30) {
@@ -277,14 +296,16 @@ internal void load_frontends(Project *p) {
             }
         }
         p->exts[p->ext_count].ext = ext;
+        p->exts[p->ext_count].space = space;
         p->exts[p->ext_count++].cmd = c;
     }
 }
 
-internal u32 front_for(Project *p, String8 path) {
+internal u32 front_for(Project *p, String8 path, String8 *space) {
     String8 ext = ext_of(path);
+    *space = Str8(0, 0);
     if (!ext.size) return NONE;
-    for (u32 i = 0; i < p->ext_count; i++) if (Str8Match(p->exts[i].ext, ext)) return p->exts[i].cmd;
+    for (u32 i = 0; i < p->ext_count; i++) if (Str8Match(p->exts[i].ext, ext)) { *space = p->exts[i].space; return p->exts[i].cmd; }
     return NONE;
 }
 
@@ -317,6 +338,17 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     u32 lines;
     n->hash = HashToHex(arena, HashBytes(own));
     Scan_TextMetrics(own, &lines, &n->cols);
+}
+
+internal PNode *g_sort_nodes;
+internal String8 *g_sort_own;
+internal int cmp_sibling_name(void const *a, void const *b) {
+    u32 x = *(u32 const*)a, y = *(u32 const*)b;
+    u32 px = g_sort_nodes[x].parent, py = g_sort_nodes[y].parent;
+    if (px != py) return px < py ? -1 : 1;
+    int c = Str8Cmp(g_sort_own[x], g_sort_own[y]);
+    if (c) return c;
+    return (x > y) - (x < y);       /* in source order */
 }
 
 internal void assemble(Project *p, PFile *f) {
@@ -401,21 +433,29 @@ internal void assemble(Project *p, PFile *f) {
         names[name_n].name = a->name; names[name_n].node = at; names[name_n++].private = nodes[at].private;
     }
 
-    /* ids: the file's path, #, then the names down to the node */
+    /* ids: the file's path, #, then the names down to the node. A second
+     * of the same name beside the first is ~2, and so on. */
     {
+        String8 *own = PushArrayNoZero(arena, String8, def_nodes + 1);
+        u32 *by_name = PushArrayNoZero(arena, u32, def_nodes + 1);
+        u32 *nth = PushArray(arena, u32, def_nodes + 1);
         for (u32 i = 0; i < def_nodes; i++) {
+            own[i] = nodes[i].name.size ? nodes[i].name : Str8Cat2(arena, Str8Lit("@"), nodes[i].kind);
+            by_name[i] = i;
+        }
+        g_sort_nodes = nodes; g_sort_own = own;
+        sort_(by_name, def_nodes, sizeof(u32), cmp_sibling_name);
+        for (u32 k = 0; k < def_nodes; k++) {
+            u32 i = by_name[k];
+            b32 same = k && nodes[by_name[k-1]].parent == nodes[i].parent && Str8Match(own[by_name[k-1]], own[i]);
+            nth[i] = same ? nth[by_name[k-1]] + 1 : 1;
+        }
+        for (u32 i = 0; i < def_nodes; i++) {       /* parents come before their children */
             PNode *n = &nodes[i];
-            String8 own = n->name.size ? n->name : Str8Cat2(arena, Str8Lit("@"), n->kind);
-            u32 same = 1;
-            for (u32 k = 0; k < i; k++) {
-                if (nodes[k].parent != n->parent) continue;
-                String8 other = nodes[k].name.size ? nodes[k].name : Str8Cat2(arena, Str8Lit("@"), nodes[k].kind);
-                if (Str8Match(other, own)) same++;
-            }
             String8 up = n->parent == NONE ? Str8Cat2(arena, f->path, Str8Lit("#"))
                                            : Str8Cat2(arena, nodes[n->parent].id, Str8Lit("."));
-            n->id = same > 1 ? Str8F(arena, "%.*s%.*s~%u", Str8Expand(up), Str8Expand(own), same)
-                             : Str8Cat2(arena, up, own);
+            n->id = nth[i] > 1 ? Str8F(arena, "%.*s%.*s~%u", Str8Expand(up), Str8Expand(own[i]), nth[i])
+                               : Str8Cat2(arena, up, own[i]);
         }
     }
 
@@ -483,11 +523,11 @@ internal u32 file_find(Project *p, String8 path) {
         }                                                               \
     } while (0)
 
-internal void parse_answer(Project *p, String8 out, String8 who) {
+internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
     Arena *arena = p->arena;
     PFile *f = 0;
     u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0;
-    b32 header = b_false;
+    b32 header = header_seen;
     while (out.size) {
         String8 line = Str8Eat(&out, '\n');
         if (!line.size) continue;
@@ -499,8 +539,9 @@ internal void parse_answer(Project *p, String8 out, String8 who) {
             if (last) break;
         }
         String8 r = fld[0];
+        if (Str8Match(r, Str8Lit("lopan-front"))) { header = nf >= 2 && Str8ToU64(fld[1], 10) == 1; if (header) continue; }
         if (!header) {
-            if (!Str8Match(r, Str8Lit("lopan-front")) || nf < 2 || Str8ToU64(fld[1], 10) != 1) {
+            if (b_true) {
                 OS_EPrintF("warning: `%.*s` does not speak the frontend protocol; ignored\n", Str8Expand(who));
                 return;
             }
@@ -553,31 +594,82 @@ internal void parse_answer(Project *p, String8 out, String8 who) {
     }
 }
 
+internal PFile *g_sort_files;
+internal int cmp_file_size(void const *a, void const *b) {
+    u32 x = *(u32 const*)a, y = *(u32 const*)b;
+    u64 sx = g_sort_files[x].size, sy = g_sort_files[y].size;
+    if (sx != sy) return sx > sy ? -1 : 1;
+    return (x > y) - (x < y);
+}
+
 internal u32 run_frontends(Project *p) {
     u32 parsed = 0;
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
-        Arena *scratch = ArenaAlloc(GB(4));
-        Out paths = OutMake();
-        u32 n = 0;
+        /* the files of this frontend, dealt out to as many runs as there
+         * are processors: its work is all in reading code, file by file.
+         * Dealt by size, biggest first, so the runs end together. */
+        Arena *scratch = ArenaAlloc(GB(1));
+        u32 *mine = PushArrayNoZero(scratch, u32, p->file_count + 1), n = 0;
         for (u32 i = 0; i < p->file_count; i++) {
             PFile *f = &p->files[i];
             if (!f->dirty || f->front != c || !f->lines) continue;
             /* a path with a newline in it cannot be passed on a line */
             if (Str8FindByte(f->path, '\n') != STR8_NOT_FOUND) continue;
-            OutStr(&paths, f->path); OutStr(&paths, Str8Lit("\n"));
             f->def_count = f->alias_count = f->ref_count = f->imp_count = 0;
-            n++;
+            mine[n++] = i;
+        }
+        FrontCmd *fc = &p->cmds[c];
+        if (n && n <= 8 && fc->serves && p->keep_running) {
+            /* a few files, and a frontend that stays: no start-up to pay */
+            if (!fc->proc.pid) {
+                String8 argv[40];
+                for (u32 k = 0; k < fc->argc; k++) argv[k] = fc->argv[k];
+                argv[fc->argc] = Str8Lit("--serve");
+                fc->proc = OS_ProcStart(argv, fc->argc + 1, p->root, p->quiet);
+            }
+            Out list = OutMake();
+            for (u32 k = 0; k < n; k++) { OutStr(&list, p->files[mine[k]].path); OutStr(&list, Str8Lit("\n")); }
+            OutStr(&list, Str8Lit("\n"));
+            String8 answer;
+            if (OS_ProcAsk(&fc->proc, scratch, OutString(&list), Str8Lit("."), &answer)) {
+                parse_answer(p, answer, fc->line, b_true);
+                parsed += n;
+                n = 0;
+            } else {
+                OS_ProcStop(&fc->proc);         /* it died: the usual way, below */
+                fc->serves = b_false;
+            }
+            ArenaRelease(list.arena);
         }
         if (n) {
-            i32 code;
-            String8 out = OS_Run(scratch, p->cmds[c].argv, p->cmds[c].argc, p->root, OutString(&paths), p->quiet, &code);
-            if (code != 0 && !p->quiet)
-                OS_EPrintF("warning: frontend `%.*s` failed (exit %d)\n", Str8Expand(p->cmds[c].line), code);
-            parse_answer(p, out, p->cmds[c].line);
+            u32 runs = Min(OS_CpuCount(), (n + 15) / 16);
+            if (runs > 32) runs = 32;
+            if (runs < 1) runs = 1;
+            g_sort_files = p->files;
+            sort_(mine, n, sizeof(u32), cmp_file_size);
+            Out lists[32];
+            u64 load[32] = {0};
+            String8 inputs[32], outputs[32];
+            Arena *arenas[32];
+            for (u32 r = 0; r < runs; r++) lists[r] = OutMake();
+            for (u32 k = 0; k < n; k++) {
+                u32 least = 0;
+                for (u32 r = 1; r < runs; r++) if (load[r] < load[least]) least = r;
+                OutStr(&lists[least], p->files[mine[k]].path); OutStr(&lists[least], Str8Lit("\n"));
+                load[least] += p->files[mine[k]].size + 2000;
+            }
+            for (u32 r = 0; r < runs; r++) inputs[r] = OutString(&lists[r]);
+            u32 ok = OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas);
+            if (ok != runs && !p->quiet)
+                OS_EPrintF("warning: frontend `%.*s` failed\n", Str8Expand(p->cmds[c].line));
+            for (u32 r = 0; r < runs; r++) {
+                parse_answer(p, outputs[r], p->cmds[c].line, b_false);
+                ArenaRelease(arenas[r]);
+                ArenaRelease(lists[r].arena);
+            }
             parsed += n;
         }
-        ArenaRelease(paths.arena);
         ArenaRelease(scratch);
     }
     for (u32 i = 0; i < p->file_count; i++) {
@@ -668,6 +760,24 @@ Project *Proj_Open(String8 root, String8 grain) {
 }
 
 void Proj_SetQuiet(Project *p, b32 quiet) { p->quiet = quiet; }
+
+/* for a program that stays open: frontends that can are kept running, so a
+ * changed file costs its parse and not the frontend's start-up */
+void Proj_KeepRunning(Project *p) {
+    p->keep_running = b_true;
+    OS_SetEnv("LOPAN_HOME", p->home);
+    for (u32 c = 0; c < p->cmd_count; c++) {
+        FrontCmd *fc = &p->cmds[c];
+        if (!fc->serves || fc->proc.pid) continue;
+        b32 used = b_false;
+        for (u32 i = 0; i < p->file_count && !used; i++) used = p->files[i].front == c;
+        if (!used) continue;
+        String8 argv[40];
+        for (u32 k = 0; k < fc->argc; k++) argv[k] = fc->argv[k];
+        argv[fc->argc] = Str8Lit("--serve");
+        fc->proc = OS_ProcStart(argv, fc->argc + 1, p->root, p->quiet);
+    }
+}
 String8 Proj_Root(Project *p) { return p->root; }
 u64 Proj_LastMs(Project *p) { return p->last_ms; }
 u32 Proj_LastParsed(Project *p) { return p->last_parsed; }
@@ -751,7 +861,8 @@ b32 Proj_Refresh(Project *p) {
             Scan_TextMetrics(f->text, &f->lines, &f->cols);
             f->head = head_of(arena, f->text);
         }
-        f->front = f->lines ? front_for(p, path) : NONE;
+        f->front = front_for(p, path, &f->space);
+        if (!f->lines) f->front = NONE;
         f->dirty = b_true;
         ScratchRelease(scratch);
     }
@@ -946,6 +1057,9 @@ void Proj_Index(Project *p, Index *ix) {
             u32 first = lo, end = lo;
             while (end < nn && Str8Match(names[end].name, r->name)) end++;
             if (first == end) continue;
+            /* a name means something only in its own language: a Haskell
+             * `render` is not what a JavaScript `render` mentions */
+#define SAME_SPACE(q) Str8Match(p->files[names[q].file].space, f->space)
 
             u32 dst_file = NONE, dst_node = NONE;
             /* 1. this file: the nearest scope around the mention */
@@ -975,6 +1089,7 @@ void Proj_Index(Project *p, Index *ix) {
             if (dst_file == NONE && imported_n) {
                 u32 hits = 0;
                 for (u32 q = first; q < end; q++) {
+                    if (!SAME_SPACE(q)) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
                     if (!in) continue;
@@ -988,7 +1103,7 @@ void Proj_Index(Project *p, Index *ix) {
                 u32 hits = 0, near_hits = 0, any = NONE, near = NONE;
                 String8 dir = Str8PathDir(f->path);
                 for (u32 q = first; q < end; q++) {
-                    if (names[q].private || names[q].file == i) continue;
+                    if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
                     if (!hits || names[q].file != names[any].file || names[q].node != names[any].node) hits++;
                     any = q;
                     if (Str8Match(Str8PathDir(p->files[names[q].file].path), dir)) { near_hits++; near = q; }
@@ -1002,6 +1117,7 @@ void Proj_Index(Project *p, Index *ix) {
             Idx_AddEdge(ix, r->type, src, dst, 1, Str8Lit("name"));
             Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst);
         }
+#undef SAME_SPACE
         ArenaTempEnd(scratch);
     }
 
@@ -1014,7 +1130,7 @@ void Proj_Index(Project *p, Index *ix) {
     Idx_Link(ix);
     dir_hash(ix, ix->root);
     /* labels were matched against hashes before the directories had theirs */
-    Idx_Link(ix);
+    Idx_LinkLabels(ix);
     ArenaRelease(arena);
 }
 

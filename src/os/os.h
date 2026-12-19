@@ -51,6 +51,18 @@ String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code);
 /* the same with a working directory (empty = this one) and bytes for its
  * stdin; `quiet` drops its stderr */
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code);
+/* the same command `n` times at once, each with its own stdin bytes;
+ * outputs[i] is what run i printed (each in an arena of its own, which
+ * the caller owns through arenas[i]). Returns how many exited with 0. */
+u32     OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas);
+u32     OS_CpuCount(void);
+/* a program kept running, talked to through its stdin and stdout */
+typedef struct { i32 pid, in, out; } OS_Proc;
+OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet);     /* pid 0: could not */
+/* write `input`, then read until the output ends with a line that is
+ * `end` alone; that line is not part of the result. False if it died. */
+b32     OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer);
+void    OS_ProcStop(OS_Proc *proc);
 /* start it and do not wait (an editor, a browser) */
 b32     OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 

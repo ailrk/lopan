@@ -237,19 +237,21 @@ internal int cmp_node(void const *a, void const *b) {
     return Str8Cmp(((Node const*)a)->id, ((Node const*)b)->id);
 }
 
+/* edges and mentions are sorted after their ends are resolved: nodes are
+ * in id order, so comparing node numbers is comparing ids, without the
+ * string compares */
 internal int cmp_edge(void const *a, void const *b) {
     Edge const *x = (Edge const*)a, *y = (Edge const*)b;
     int c = Str8Cmp(x->type, y->type);
-    if (!c) c = Str8Cmp(x->src_id, y->src_id);
-    if (!c) c = Str8Cmp(x->dst_id, y->dst_id);
-    if (!c) c = Str8Cmp(x->how, y->how);
-    return c;
+    if (c) return c;
+    if (x->src != y->src) return x->src < y->src ? -1 : 1;
+    if (x->dst != y->dst) return x->dst < y->dst ? -1 : 1;
+    return Str8Cmp(x->how, y->how);
 }
 
 internal int cmp_ref(void const *a, void const *b) {
     Ref const *x = (Ref const*)a, *y = (Ref const*)b;
-    int c = Str8Cmp(x->src_id, y->src_id);
-    if (c) return c;
+    if (x->src != y->src) return x->src < y->src ? -1 : 1;
     if (x->line != y->line) return x->line < y->line ? -1 : 1;
     if (x->col != y->col) return x->col < y->col ? -1 : 1;
     return Str8Cmp(x->type, y->type);
@@ -284,6 +286,22 @@ u32 Idx_Find(Index *ix, String8 id) {
         u32 n = ix->table[at];
         if (n == NODE_NONE) return NODE_NONE;
         if (Str8Match(ix->nodes[n].id, id)) return n;
+    }
+}
+
+void Idx_LinkLabels(Index *ix) {
+    /* labels: one written for this version of the node wins */
+    qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
+    for (u32 i = 0; i < ix->node_count; i++) { ix->nodes[i].label = Str8(0, 0); ix->nodes[i].label_stale = b_false; }
+    for (u32 i = 0; i < ix->label_count; i++) {
+        Label *l = &ix->labels[i];
+        u32 at = Idx_Find(ix, l->id);
+        if (at == NODE_NONE) continue;
+        Node *n = &ix->nodes[at];
+        b32 fresh = Str8Match(l->hash, n->hash);
+        if (n->label.size && !n->label_stale && !fresh) continue;
+        n->label = l->text;
+        n->label_stale = !fresh;
     }
 }
 
@@ -352,7 +370,9 @@ void Idx_Link(Index *ix) {
     u32 dropped = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge e = ix->edges[i];
-        if (Idx_Find(ix, e.src_id) == NODE_NONE || Idx_Find(ix, e.dst_id) == NODE_NONE) { dropped++; continue; }
+        e.src = Idx_Find(ix, e.src_id);
+        e.dst = Idx_Find(ix, e.dst_id);
+        if (e.src == NODE_NONE || e.dst == NODE_NONE) { dropped++; continue; }
         ix->edges[kept++] = e;
     }
     if (dropped) OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
@@ -363,10 +383,6 @@ void Idx_Link(Index *ix) {
         ix->edges[out++] = ix->edges[i];
     }
     ix->edge_count = out;
-    for (u32 i = 0; i < ix->edge_count; i++) {
-        ix->edges[i].src = Idx_Find(ix, ix->edges[i].src_id);
-        ix->edges[i].dst = Idx_Find(ix, ix->edges[i].dst_id);
-    }
 
     /* mentions: by the file position they are written at */
     kept = 0;
@@ -395,19 +411,7 @@ void Idx_Link(Index *ix) {
     }
     ix->attr_count = out;
 
-    /* labels: one written for this version of the node wins */
-    qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
-    for (u32 i = 0; i < ix->node_count; i++) { ix->nodes[i].label = Str8(0, 0); ix->nodes[i].label_stale = b_false; }
-    for (u32 i = 0; i < ix->label_count; i++) {
-        Label *l = &ix->labels[i];
-        u32 at = Idx_Find(ix, l->id);
-        if (at == NODE_NONE) continue;
-        Node *n = &ix->nodes[at];
-        b32 fresh = Str8Match(l->hash, n->hash);
-        if (n->label.size && !n->label_stale && !fresh) continue;
-        n->label = l->text;
-        n->label_stale = !fresh;
-    }
+    Idx_LinkLabels(ix);
 
     /* boxes */
     for (u32 i = 0; i < ix->box_count; i++) {

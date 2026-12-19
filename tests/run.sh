@@ -288,6 +288,9 @@ main = do
   where
     shapes = [Square 2]
 X
+# a name both languages have: each keeps its own
+printf '\nrender :: Int -> Int\nrender x = x\n\nonlyHs :: Int\nonlyHs = render 1\n' >> "$m/hs/App/Types.hs"
+printf '\nexport function render(v) { return v; }\nexport function useBoth() { return render(1) + onlyHs; }\n' >> "$m/web/lib/util.js"
 "$lopan" scan --refs "$m" > "$t/m.idx"
 i=$t/m.idx
 check "js: a function from its comment"  'has $i "^n\tweb/lib/util.js#clamp\tweb/lib/util.js\tfn\t[0-9a-f]{32}\t1\t4\tclamp$"'
@@ -304,6 +307,8 @@ check "hs: an instance is named by its head" 'has $i "^n\ths/Main.hs#Pretty Shap
 check "hs: a module import finds its file" 'has $i "^e\timport\ths/Main.hs#@head\ths/App/Types.hs\t1\tpath$"'
 check "hs: a constructor leads to its type" 'has $i "^r\tuse\ths/Main.hs#main\t13\t[0-9]+\tCircle\ths/App/Types.hs#Shape$"'
 check "hs: a class method leads to its class" 'has $i "^e\tcall\ths/Main.hs#main\ths/Main.hs#Pretty\t"'
+check "a name is matched within its language" 'has $i "^e\tcall\tweb/lib/util.js#useBoth\tweb/lib/util.js#render\t" && has $i "^e\tcall\ths/App/Types.hs#onlyHs\ths/App/Types.hs#render\t"'
+check "and never across languages" '! grep -P "^e\t(call|use)\t(web/[^\t]*\ths/|hs/[^\t]*\tweb/)" $i'
 check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
 
 # a finer grain: the syntax inside a definition

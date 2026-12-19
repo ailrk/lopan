@@ -3,14 +3,23 @@
 # its working directory) and answers in the frontend protocol
 # (docs/frontends.md). A command without a slash is looked for next to
 # lopan first, then in PATH.
+#
+# A name is matched only to definitions in the same language. Which
+# language a file's names belong to is the command's last word, unless
+# `names=X` before the command says otherwise.
+#
+# `serve` before a command says it can stay running when given --serve
+# (batches of paths, each ended by an empty line and answered with the
+# records and a line that is a dot). The window uses that for small
+# updates, so a changed file does not pay the frontend's start-up.
 
-c     lopan-ts c
-h     lopan-ts c
-js    lopan-ts javascript
-mjs   lopan-ts javascript
-cjs   lopan-ts javascript
-jsx   lopan-ts javascript
-hs    lopan-ts haskell
-ts    lopan-ts typescript
-mts   lopan-ts typescript
-tsx   lopan-ts tsx
+c     serve lopan-ts c
+h     serve lopan-ts c
+js    serve lopan-ts javascript
+mjs   serve lopan-ts javascript
+cjs   serve lopan-ts javascript
+jsx   serve lopan-ts javascript
+hs    serve lopan-ts haskell
+ts    serve names=javascript lopan-ts typescript
+mts   serve names=javascript lopan-ts typescript
+tsx   serve names=javascript lopan-ts tsx

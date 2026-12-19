@@ -121,6 +121,8 @@ void    Idx_Parse(Index *ix, String8 text, String8 where);
 /* sorts everything, resolves ids to nodes and builds the tree; call after
  * adding records and before anything below. May be called again. */
 void    Idx_Link(Index *ix);
+/* only match labels to nodes again (after hashes changed) */
+void    Idx_LinkLabels(Index *ix);
 u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
 String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
 void    Idx_Write(Index *ix, Out *o, u32 what);
@@ -152,6 +154,7 @@ void     Proj_LoadSaved(Project *p, Index *ix);
 void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
 void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
+void     Proj_KeepRunning(Project *p);           /* keep frontends that can stay, for quick updates */
 u64      Proj_LastMs(Project *p);                /* what the last refresh cost */
 u32      Proj_LastParsed(Project *p);            /* and how many files went to a plugin */
 u32      Proj_FrontendCount(Project *p);

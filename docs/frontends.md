@@ -72,6 +72,25 @@ the name starts.
 A frontend that fails or prints something else is ignored with a warning;
 its files still appear on the map, as plain text.
 
+When many files are waiting (a first scan), lopan starts the command
+several times at once and deals the files out, so a frontend should not
+keep state between files.
+
+### Staying running
+
+Some frontends are slow to start (a large grammar to load). One that can
+stay is marked in the table with `serve` before its command:
+
+```
+hs    serve lopan-ts haskell
+```
+
+The window then starts it once with `--serve` added, and for small updates
+sends batches on its stdin: the paths, then an empty line. The frontend
+answers each batch with its records (the header line once, at the start)
+and then a line that is a single dot, and waits for the next. If it dies,
+lopan goes back to starting it per batch.
+
 ## What the core does with an answer
 
 - **Nodes.** Each definition becomes a node. Two definitions on exactly
@@ -79,6 +98,11 @@ its files still appear on the map, as plain text.
   name and kind and only blank lines between them (a Haskell signature and
   its clauses) are one node. Lines of a file or of a definition that no
   child covers become `text` nodes, so every line belongs to a leaf.
+- **Languages are kept apart.** A mention is matched only to definitions
+  in files of the same language: a Haskell `render` and a JavaScript
+  `render` are different names. The language of a file is the last word
+  of its frontend's command; `names=javascript` before the command lets
+  several frontends share one (TypeScript and JavaScript do).
 - **Mentions** are matched by name, in this order: the nearest enclosing
   scope in the same file; a file this one imports; the only public
   definition of that name in the project; the only one in the same

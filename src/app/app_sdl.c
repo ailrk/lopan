@@ -159,9 +159,14 @@ internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
             n->x = wx; n->y = wy; n->w = 1; n->h = 1; n->has_box = b_true;
         }
     }
+    u64 t1 = OS_NowMs();
     Lay_Run(ix, first ? 0 : old);
+    u64 t2 = OS_NowMs();
     if (saves(a)) Proj_Save(a->proj, ix, Idx_Boxes);
     View_SetIndex(a->view, a->proj, ix, app_now(a));
+    if (OS_Env("LOPAN_DEBUG").size)
+        OS_EPrintF("refresh %llu ms (read %u files), index %llu ms, layout %llu ms, view %llu ms\n", (unsigned long long)Proj_LastMs(a->proj),
+                   Proj_LastParsed(a->proj), (unsigned long long)(t1 - t0), (unsigned long long)(t2 - t1), (unsigned long long)(OS_NowMs() - t2));
     if (!first && !wish.size) {
         char msg[200];
         int n = snprintf(msg, sizeof(msg), "updated in %llu ms  ·  %u file%s read  ·  c to see what changed",
@@ -179,6 +184,7 @@ internal void open_project(App *a, String8 dir) {
     }
     a->proj = Proj_Open(real, a->grain);
     Proj_SetQuiet(a->proj, b_true);
+    Proj_KeepRunning(a->proj);
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;
     recent_add(a, real);

@@ -2,6 +2,7 @@
  * lopan-ts: the tree-sitter frontend, a lopan plugin.
  *
  *   lopan-ts LANG [--grain def|block|line]      paths on stdin, one per line
+ *   lopan-ts LANG --serve                       the same, staying for more
  *
  * It knows no language. A language is two files in lopan's language
  * directory: LANG.so, a tree-sitter grammar, and LANG.scm, a tree-sitter
@@ -292,6 +293,11 @@ internal int cmp_ref(void const *a, void const *b) {
     return (x->pattern > y->pattern) - (x->pattern < y->pattern);
 }
 
+internal int cmp_u32(void const *a, void const *b) {
+    u32 x = *(u32 const*)a, y = *(u32 const*)b;
+    return (x > y) - (x < y);
+}
+
 internal int cmp_local(void const *a, void const *b) {
     Local const *x = a, *y = b;
     return Str8Cmp(x->name, y->name);
@@ -485,11 +491,6 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             while (lo < hi) { u32 mid = (lo + hi) / 2; if (docs.v[mid].line1 < d->line0 - 1) lo = mid + 1; else hi = mid; }
             if (lo == docs.count || docs.v[lo].line1 != d->line0 - 1 || docs.v[lo].line0 >= d->line0) break;
             /* not a comment at the end of a line of code */
-            u32 at = 0, line = 1;
-            while (at < text.size && line < docs.v[lo].line0) { if (text.str[at] == '\n') line++; at++; }
-            u32 first, last;
-            line_extent(text, at, &first, &last);
-            Unused(last);
             b32 own_line = b_true;
             for (u32 k = 0; k < i && own_line; k++)
                 if (defs.v[k].line1 >= docs.v[lo].line0 && defs.v[k].line0 < docs.v[lo].line0 && defs.v[k].line1 < d->line0)
@@ -507,6 +508,13 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         }
     }
 
+    /* the outermost definitions, which do not overlap: for finding the one around a byte */
+    Range *outer = (Range*)ArenaPush(arena, sizeof(Range) * (top_count + 1));
+    u32 outer_count = 0;
+    for (u32 k = 0; k < top_count; k++) {
+        if (outer_count && defs.v[k].byte0 < outer[outer_count-1].byte1) continue;
+        outer[outer_count].byte0 = defs.v[k].byte0; outer[outer_count++].byte1 = defs.v[k].byte1;
+    }
     /* a mention is dropped when it is the name being defined, or a local name */
     for (u32 i = 0; i < locals.count; i++) {
         Local *lc = &locals.v[i];
@@ -518,16 +526,20 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 best0 = s->byte0; best1 = s->byte1; found = b_true;
             }
         }
-        if (!found) for (u32 k = 0; k < top_count; k++) {
-            Def *d = &defs.v[k];
-            /* the name of a definition is not a local of it */
-            if (d->byte0 <= at && at < d->byte1 && (!found || d->byte1 - d->byte0 > best1 - best0)) {
-                best0 = d->byte0; best1 = d->byte1; found = b_true;
-            }
+        if (!found) {
+            u32 lo = 0, hi = outer_count;
+            while (lo < hi) { u32 mid = (lo + hi) / 2; if (outer[mid].byte1 <= at) lo = mid + 1; else hi = mid; }
+            if (lo < outer_count && outer[lo].byte0 <= at) { best0 = outer[lo].byte0; best1 = outer[lo].byte1; found = b_true; }
         }
         if (found) { lc->byte0 = best0; lc->byte1 = best1; }
         else       { lc->byte0 = lc->byte1 = 0; }
     }
+    /* where names of definitions and aliases are written, sorted */
+    u32 *own = (u32*)ArenaPush(arena, sizeof(u32) * (top_count + aliases.count + 1));
+    u32 own_count = 0;
+    for (u32 k = 0; k < top_count; k++) if (defs.v[k].name_byte != 0xffffffffu) own[own_count++] = defs.v[k].name_byte;
+    for (u32 k = 0; k < aliases.count; k++) own[own_count++] = aliases.v[k].byte;
+    sort_(own, own_count, sizeof(u32), cmp_u32);
     sort_(locals.v, locals.count, sizeof(Local), cmp_local);
     sort_(refs.v, refs.count, sizeof(Ref), cmp_ref);
 
@@ -549,8 +561,11 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         if (i && refs.v[i-1].byte == r->byte) continue;
         b32 drop = b_false;
         /* names of definitions and aliases are captured as mentions too */
-        for (u32 k = 0; k < top_count && !drop; k++) drop = defs.v[k].name_byte == r->byte;
-        for (u32 k = 0; k < aliases.count && !drop; k++) drop = aliases.v[k].byte == r->byte;
+        {
+            u32 lo = 0, hi = own_count;
+            while (lo < hi) { u32 mid = (lo + hi) / 2; if (own[mid] < r->byte) lo = mid + 1; else hi = mid; }
+            drop = lo < own_count && own[lo] == r->byte;
+        }
         if (!drop && locals.count) {
             u32 lo = 0, hi = locals.count;
             while (lo < hi) { u32 mid = (lo + hi) / 2; if (Str8Cmp(locals.v[mid].name, r->name) < 0) lo = mid + 1; else hi = mid; }
@@ -572,6 +587,7 @@ int main(int argc, char **argv) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 lang_name = {0};
     u32 grain = 0;
+    b32 serve = b_false;
     for (int i = 1; i < argc; i++) {
         String8 a = Str8C(argv[i]);
         if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) {
@@ -580,11 +596,12 @@ int main(int argc, char **argv) {
             else if (Str8Match(g, Str8Lit("block"))) grain = 1;
             else if (Str8Match(g, Str8Lit("line")))  grain = 2;
             else die("unknown grain %.*s (def, block, line)%.*s", g, Str8Lit(""));
-        } else if (!lang_name.size) lang_name = a;
+        } else if (Str8Match(a, Str8Lit("--serve"))) serve = b_true;
+        else if (!lang_name.size) lang_name = a;
         else die("unexpected argument %.*s%.*s", a, Str8Lit(""));
     }
     if (!lang_name.size) {
-        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block|line]   (paths on stdin)\n");
+        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block|line] [--serve]   (paths on stdin)\n");
         return 2;
     }
     Lang l = load_lang(arena, lang_name);
@@ -597,15 +614,30 @@ int main(int argc, char **argv) {
     setvbuf(stdout, out_buf, _IOFBF, sizeof(out_buf));
     printf("lopan-front\t1\n");
 
-    String8 paths = OS_ReadAll(arena, OS_STDIN);
     Arena *file_arena = ArenaAlloc(GB(4));
-    while (paths.size) {
-        String8 path = Str8Eat(&paths, '\n');
-        if (!path.size) continue;
-        ArenaClear(file_arena);
-        if (OS_StatPath(path).kind != OS_Kind_File) continue;
-        String8 text = OS_FileRead(file_arena, path);
-        scan_file(file_arena, &l, parser, cursor, path, text);
+    if (serve) {
+        /* stay: batches of paths, each ended by an empty line and answered
+         * with the records and then a line that is a dot */
+        char line[8192];
+        while (fgets(line, sizeof(line), stdin)) {
+            String8 path = Str8C(line);
+            while (path.size && (path.str[path.size-1] == '\n' || path.str[path.size-1] == '\r')) path.size--;
+            if (!path.size) { printf(".\n"); fflush(stdout); continue; }
+            ArenaClear(file_arena);
+            if (OS_StatPath(path).kind != OS_Kind_File) continue;
+            String8 text = OS_FileRead(file_arena, path);
+            scan_file(file_arena, &l, parser, cursor, path, text);
+        }
+    } else {
+        String8 paths = OS_ReadAll(arena, OS_STDIN);
+        while (paths.size) {
+            String8 path = Str8Eat(&paths, '\n');
+            if (!path.size) continue;
+            ArenaClear(file_arena);
+            if (OS_StatPath(path).kind != OS_Kind_File) continue;
+            String8 text = OS_FileRead(file_arena, path);
+            scan_file(file_arena, &l, parser, cursor, path, text);
+        }
     }
     fflush(stdout);
     ts_query_cursor_delete(cursor);
