@@ -350,6 +350,7 @@ printf 'pub fn twice(x: i32) -> i32 { x * 2 }\n' > "$ml/rs/util.rs"
 printf 'mod util;\nstruct Shape { n: i32 }\nimpl Shape {\n    fn area(&self) -> i32 { util::twice(self.n) }\n}\nfn main() { let s = Shape { n: 1 }; s.area(); }\n' > "$ml/rs/main.rs"
 printf 'let limit = 10\nlet twice x = x * 2\n' > "$ml/ml/util.ml"
 printf 'open Util\nlet area n = twice n + Util.limit\nlet other x = List.length x\n' > "$ml/ml/main.ml"
+printf 'int util_stub(void);\n' > "$ml/ml/util.h"
 printf '; doubles rax\ntwice:\n    add rax, rax\n    ret\n\nmain:\n    mov rax, 1\n    call twice\n    ret\n' > "$ml/asm/a.asm"
 printf 'def twice (x : Nat) : Nat := x * 2\n' > "$ml/lean/Lib/Basic.lean"
 printf 'import Lib.Basic\n\ntheorem twice_two : twice 1 = 2 := by\n  rfl\n' > "$ml/lean/Main.lean"
@@ -367,6 +368,7 @@ printf '#!/bin/sh\n. ./util.sh\nmain() { twice; }\nmain\n' > "$ml/sh/main.sh"
 printf '(defn twice [x] (* x 2))\n(defn area [s] (twice s))\n' > "$ml/clj/core.clj"
 "$lopan" scan "$ml" > "$t/many.idx"
 i=$t/many.idx
+check "ocaml: a module is the file of its own language, not a header of the same name" 'has $i "^e\timport\tml/main.ml[^\t]*\tml/util.ml\t" && ! has $i "^e\timport\tml/main.ml[^\t]*\tml/util.h\t"'
 check "python: a name imported from a module"   'has $i "^e\tcall\tpy/a.py#double\tpy/pkg/b.py#helper\t"'
 check "python: m.NAME through an import alias"   'has $i "^e\tuse\tpy/a.py#double\tpy/pkg/b.py#LIMIT\t"'
 check "python: a method call finds the method"   'has $i "^e\tcall\tpy/a.py#Shape.area\tpy/pkg/b.py#Thing.size\t"'

@@ -1173,15 +1173,20 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
             String8 cand = p->files[c].path;
             String8 stem = has_ext ? cand : no_ext(cand);
             if (pass >= 1) stem = Str8PathDir(cand);
-            b32 hit = b_false;
-            if (near.size && Str8Match(stem, near)) return c;
-            if (!relative) {
+            /* beside the importer, as written: nothing is nearer */
+            b32 beside = near.size && Str8Match(stem, near);
+            b32 hit = beside;
+            if (!hit && !relative) {
                 hit = Str8Match(stem, target)
                    || (stem.size > target.size && stem.str[stem.size - target.size - 1] == '/'
                        && Str8Match(Str8Suffix(stem, target.size), target));
             }
             if (!hit) continue;
             usize score = common_prefix(cand, f->path) + 1;
+            if (beside) score += (usize)1 << 20;
+            /* a module named without its file type is one of the importer's
+             * own language before anything else (nat.ml, not nat.h) */
+            if (!has_ext && Str8Match(p->files[c].space, f->space)) score += (usize)1 << 24;
             if (score > best_score) { best = c; best_score = score; }
         }
         if (best != NONE) break;
