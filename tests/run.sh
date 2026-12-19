@@ -624,6 +624,13 @@ if command -v git > /dev/null 2>&1; then
             echo '/* b */' >> src/main.c && echo '/* b */' >> src/helper.c && git commit -qam three
         ) > /dev/null 2>&1
     done
+    # a directory inside a repository is a project too
+    "$lopan" scan "$mp/one/src" > "$t/sub.idx"
+    check "inside a repository: changed together, named from the directory" 'has "$t/sub.idx" "^e\tcochange\thelper.c\tmain.c\t"'
+    echo '/* later */' >> "$mp/one/src/main.c"
+    "$lopan" scan "$mp/one/src" > "$t/sub.idx"
+    check "inside a repository: what is not committed" 'has "$t/sub.idx" "^a\tmain.c[^\t]*\tchanged\t"'
+    (cd "$mp/one" && git checkout -q src/main.c)
     printf 'loose notes\n' > "$mp/notes.txt"
     echo '/* not committed */' >> "$mp/two/src/helper.c"
     "$lopan" scan "$mp" > "$t/multi.idx"

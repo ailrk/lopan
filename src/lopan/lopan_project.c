@@ -778,6 +778,8 @@ internal void cochange_in(Project *p, String8 prefix) {
         Str8Lit("git"), Str8Lit("-C"), where, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
         Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01"),
         Str8Lit("-n"), Str8Lit(PROJ_MAX_COMMITS),
+        /* a directory inside a repository: its commits only, its files named from it */
+        Str8Lit("--relative"), Str8Lit("--"), Str8Lit("."),
     };
     i32 code;
     Arena *log_arena = ArenaAlloc(GB(4));
@@ -1081,7 +1083,12 @@ b32 Proj_Refresh(Project *p) {
         u64 stamp = 0;
         for (u32 i = 0; i < p->repo_count; i++) {
             String8 at = p->repos[i].size ? Str8PathJoin(scratch.arena, p->root, p->repos[i]) : p->root;
-            stamp += OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index"))).mtime;
+            /* the repository's index; the project may be a directory some way inside it */
+            for (u32 up = 0; up < 32 && at.size > 1; up++) {
+                OS_Stat st = OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index")));
+                if (st.kind != OS_Kind_None) { stamp += st.mtime; break; }
+                at = Str8PathDir(at);
+            }
         }
         ScratchRelease(scratch);
         if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
