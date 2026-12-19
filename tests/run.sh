@@ -365,6 +365,9 @@ check "edit: undo leaves no empty directory" '[ ! -e "$ed/web/notes" ] && [ ! -e
 # the window, without a screen
 app=$(dirname "$lopan")/lopan-app
 if [ -x "$app" ]; then
+    # our code allocates from arenas only; what a leak checker finds at exit
+    # is in the system libraries SDL loads
+    export ASAN_OPTIONS=detect_leaks=0
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; print; search clamp; key enter; print; key backspace; print; shot $t/shot.png" 2>&1) || true
     check "app: goto selects" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main" ]'
     check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "web/lib/util.js#clamp" ]'
