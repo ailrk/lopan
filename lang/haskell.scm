@@ -77,7 +77,29 @@
 (char) @paint.string
 (integer) @paint.number
 (float) @paint.number
-[
-  "module" "where" "import" "qualified" "as" "hiding" "data" "newtype" "type" "class" "instance" "deriving"
-  "let" "in" "do" "case" "of" "if" "then" "else" "forall" "infixl" "infixr" "infix" "family" "foreign"
-] @paint.keyword
+"module" @paint.keyword
+"where" @paint.keyword
+"import" @paint.keyword
+"qualified" @paint.keyword
+"as" @paint.keyword
+"hiding" @paint.keyword
+"data" @paint.keyword
+"newtype" @paint.keyword
+"type" @paint.keyword
+"class" @paint.keyword
+"instance" @paint.keyword
+"deriving" @paint.keyword
+"let" @paint.keyword
+"in" @paint.keyword
+"do" @paint.keyword
+"case" @paint.keyword
+"of" @paint.keyword
+"if" @paint.keyword
+"then" @paint.keyword
+"else" @paint.keyword
+"forall" @paint.keyword
+"infixl" @paint.keyword
+"infixr" @paint.keyword
+"infix" @paint.keyword
+"family" @paint.keyword
+"foreign" @paint.keyword

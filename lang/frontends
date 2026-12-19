@@ -18,6 +18,8 @@
 #                   for languages where using a thing means importing it,
 #                   wrong for C, where a header does not import the file
 #                   that defines what it declares.
+#   reach=directory imports, and the files of the same directory (a Java or
+#                   Kotlin package, an OCaml library).
 
 c     serve reach=project lopan-ts c
 h     serve reach=project lopan-ts c
@@ -29,3 +31,33 @@ hs    serve lopan-ts haskell
 ts    serve names=javascript lopan-ts typescript
 mts   serve names=javascript lopan-ts typescript
 tsx   serve names=javascript lopan-ts tsx
+
+py    serve lopan-ts python
+go    serve reach=project lopan-ts go
+java  serve reach=directory lopan-ts java
+kt    serve reach=directory lopan-ts kotlin
+kts   serve reach=directory lopan-ts kotlin
+cs    serve reach=project lopan-ts c_sharp
+rs    serve reach=project lopan-ts rust
+cpp   serve reach=project names=c lopan-ts cpp
+cc    serve reach=project names=c lopan-ts cpp
+cxx   serve reach=project names=c lopan-ts cpp
+hpp   serve reach=project names=c lopan-ts cpp
+hh    serve reach=project names=c lopan-ts cpp
+rb    serve reach=project lopan-ts ruby
+lua   serve lopan-ts lua
+zig   serve lopan-ts zig
+ml    serve reach=directory lopan-ts ocaml
+mli   serve reach=directory names=ocaml lopan-ts ocaml_interface
+scm   serve lopan-ts scheme
+ss    serve lopan-ts scheme
+rkt   serve lopan-ts scheme
+lisp  serve reach=project lopan-ts commonlisp
+cl    serve reach=project lopan-ts commonlisp
+asd   serve reach=project lopan-ts commonlisp
+lean  serve lopan-ts lean
+v     serve reach=project lopan-ts rocq
+asm   serve reach=project names=asm lopan-ts nasm
+nasm  serve reach=project names=asm lopan-ts nasm
+s     serve reach=project names=asm lopan-ts gas
+S     serve reach=project names=asm lopan-ts gas

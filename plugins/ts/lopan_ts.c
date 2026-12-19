@@ -35,6 +35,7 @@ typedef enum {
     Cap_Private,    /* @private     the definition at this node is not visible outside its file */
     Cap_Member,     /* @member      the definition at this node is a member of something (a method) */
     Cap_Skip,       /* @skip        the definition at this node is not one after all */
+    Cap_Open,       /* @open        the definition at this node runs on to the next definition (a label, a lemma and its proof) */
     Cap_Alias,      /* @alias       another name for the definition around it */
     Cap_Ref,        /* @ref.TYPE    a mention of a name */
     Cap_Scan,       /* @scan.TYPE   unparsed text: every identifier in it is a mention */
@@ -55,7 +56,7 @@ typedef struct {
     TSNode  node;
     u32     byte0, byte1, line0, line1, pattern, name_byte, name_line, name_col;
     String8 kind, name;
-    b32     anon, private, skip, seq, member;
+    b32     anon, private, skip, seq, member, open;
 } Def;
 
 typedef struct { u32 byte, line, col, pattern; String8 type, name, object; b32 member; } Ref;
@@ -150,7 +151,14 @@ internal Lang load_lang(Arena *arena, String8 name) {
             while (at < src.size) {
                 u8 c = src.str[at];
                 if (c == ';') { while (at < src.size && src.str[at] != '\n') at++; continue; }
-                if (c == '"') { at++; while (at < src.size && src.str[at] != '"') at += src.str[at] == '\\' ? 2 : 1; at++; continue; }
+                if (c == '"') {
+                    at++;
+                    while (at < src.size && src.str[at] != '"') at += src.str[at] == '\\' ? 2 : 1;
+                    at++;
+                    /* a string at the top is a form of its own: "if" @paint.keyword */
+                    if (depth == 0) { any = b_true; while (at < src.size && src.str[at] != '\n' && src.str[at] != ';') at++; break; }
+                    continue;
+                }
                 if (c == '(' || c == '[') { depth++; any = b_true; }
                 if (c == ')' || c == ']') depth--;
                 at++;
@@ -197,6 +205,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("private")))  c->kind = Cap_Private;
         else if (Str8Match(head, Str8Lit("member")))   c->kind = Cap_Member;
         else if (Str8Match(head, Str8Lit("skip")))     c->kind = Cap_Skip;
+        else if (Str8Match(head, Str8Lit("open")))     c->kind = Cap_Open;
         else if (Str8Match(head, Str8Lit("alias")))    c->kind = Cap_Alias;
         else if (Str8Match(head, Str8Lit("ref")))      c->kind = Cap_Ref;
         else if (Str8Match(head, Str8Lit("scan")))     c->kind = Cap_Scan;
@@ -381,7 +390,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
 
     Defs defs = {0}; Refs refs = {0}; Locals locals = {0}; Ranges scopes = {0};
     LineRanges qualified = {0};
-    Ranges privates = {0}, skips = {0}, members = {0};
+    Ranges privates = {0}, skips = {0}, members = {0}, opens = {0};
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
     VEC(Alias) aliases = {0};
@@ -415,11 +424,15 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 def->line0 = p0.row + 1; def->line1 = last_line(n);
                 def->pattern = m.pattern_index; def->kind = c->arg;
                 break;
-            case Cap_Name:  name = node_text(text, n); name_byte = b0; name_line = p0.row + 1; name_col = p0.column + 1; break;
+            case Cap_Name:
+                name = node_text(text, n); name_byte = b0; name_line = p0.row + 1; name_col = p0.column + 1;
+                while (name.size > 1 && name.str[name.size-1] == ':') name.size--;      /* a label is named without its colon */
+                break;
             case Cap_Label: label = label.size ? Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n)) : node_text(text, n); break;
             case Cap_Private: { Range *r = vec_push(arena, &privates, Range); r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Skip:    { Range *r = vec_push(arena, &skips, Range);    r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Member:  { Range *r = vec_push(arena, &members, Range);  r->byte0 = b0; r->byte1 = b1; } break;
+            case Cap_Open:    { Range *r = vec_push(arena, &opens, Range);    r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Scope:   { Range *r = vec_push(arena, &scopes, Range);   r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Alias: {
                 Alias *a = vec_push(arena, &aliases, Alias);
@@ -525,6 +538,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             if (privates.v[k].byte0 == d->byte0 && privates.v[k].byte1 == d->byte1) d->private = b_true;
         for (u32 k = 0; k < members.count; k++)
             if (members.v[k].byte0 == d->byte0 && members.v[k].byte1 == d->byte1) d->member = b_true;
+        for (u32 k = 0; k < opens.count; k++)
+            if (opens.v[k].byte0 == d->byte0 && opens.v[k].byte1 == d->byte1) d->open = b_true;
         defs.v[kept++] = *d;
     }
     defs.count = kept;
@@ -544,6 +559,34 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                     own_line = defs.v[k].line1 < docs.v[lo].line0;
             if (!own_line) break;
             d->line0 = docs.v[lo].line0;
+        }
+    }
+
+    /* an open definition runs on to the line before the next definition
+     * (or the end of the file), less the blank lines at its end */
+    {
+        u32 total_lines = 1;
+        for (usize k = 0; k < text.size; k++) if (text.str[k] == '\n') total_lines++;
+        if (text.size && text.str[text.size-1] == '\n') total_lines--;
+        for (u32 i = 0; i < defs.count; i++) {
+            Def *d = &defs.v[i];
+            if (!d->open) continue;
+            u32 until = total_lines;
+            for (u32 k = i + 1; k < defs.count; k++) if (defs.v[k].line0 > d->line1) { until = defs.v[k].line0 - 1; break; }
+            /* back over blank lines */
+            usize at = 0; u32 line = 1;
+            u32 last_code = d->line1;
+            for (usize k = 0; k <= text.size && line <= until; k++) {
+                if (k == text.size || text.str[k] == '\n') {
+                    if (line > d->line1) {
+                        b32 blank = b_true;
+                        for (usize q = at; q < k; q++) if (text.str[q] != ' ' && text.str[q] != '\t' && text.str[q] != '\r') blank = b_false;
+                        if (!blank) last_code = line;
+                    }
+                    line++; at = k + 1;
+                }
+            }
+            if (last_code > d->line1) d->line1 = last_code;
         }
     }
 

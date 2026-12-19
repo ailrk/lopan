@@ -7,11 +7,16 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      # the languages lopan-ts can read: a grammar here, a query in lang/
-      languages = [ "c" "javascript" "haskell" "typescript" "tsx" ];
+      # the languages lopan-ts can read: a grammar here, a query in lang/.
+      # (a name with _ is the grammar tree-sitter-<name with ->)
+      languages = [
+        "c" "cpp" "javascript" "typescript" "tsx" "haskell"
+        "python" "go" "java" "kotlin" "c_sharp" "rust" "ruby" "lua" "zig"
+        "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
+      ];
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
         name = "${l}.so";
-        path = "${pkgs.tree-sitter-grammars."tree-sitter-${l}"}/parser";
+        path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
       }) languages);
     in
     {

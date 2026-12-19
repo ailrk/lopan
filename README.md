@@ -69,10 +69,16 @@ one can be undone exactly.
 
 ### Languages
 
-C, JavaScript, TypeScript and Haskell, through tree-sitter. Files in other
-languages are on the map as text. A language is a grammar and one query
-file; [docs/frontends.md](docs/frontends.md) says how to add one, or how
-to write a frontend that is not tree-sitter at all.
+Through tree-sitter: C, C++, JavaScript, TypeScript, Haskell, Python, Go,
+Java, Kotlin, C#, Rust, Ruby, Lua, Zig, OCaml, Scheme and Racket, Common
+Lisp, Lean, Rocq (Coq), and assembly (NASM and GNU syntax). Files in other
+languages are on the map as text.
+
+A language is a grammar and one query file of 40 to 100 lines;
+[docs/frontends.md](docs/frontends.md) says how to add one, or how to
+write a frontend that is not tree-sitter at all. How well a language is
+read depends on that file: the ones for C, JavaScript, TypeScript and
+Haskell have been used on real projects, the others on small examples.
 
 `--grain block` cuts finer: the blocks inside each definition (an `if`, a
 loop, a `where` binding) become places of their own. `--grain line` goes

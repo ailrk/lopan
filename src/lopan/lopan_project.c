@@ -48,7 +48,7 @@ typedef struct {
     u32     lines, cols;
     u32     front;              /* NONE: no plugin for it */
     String8 space;              /* the language its names belong to */
-    b32     anywhere;           /* its names can mean a definition in any file, imported or not */
+    u32     reach;              /* where its names can come from: Reach_* */
     b32     dirty;
 
     /* what the plugin said */
@@ -64,7 +64,8 @@ typedef struct {
     Paint  *paints;  u32 paint_count;    /* how to colour its text, by line and column */
 } PFile;
 
-typedef struct { String8 ext, space; u32 cmd; b32 anywhere; } FrontExt;
+typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
+enum { Reach_Imports, Reach_Directory, Reach_Project };
 typedef struct { String8 *argv; u32 argc; String8 line; b32 serves; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
 typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
@@ -266,7 +267,8 @@ internal void load_frontends(Project *p) {
          *   reach=project  a name may mean a definition in any file of the
          *                  language, not only in files reached by imports
          *                  (C: a header does not import the file that defines) */
-        b32 serves = b_false, anywhere = b_false;
+        b32 serves = b_false;
+        u32 reach = Reach_Imports;
         String8 space = {0};
         for (;;) {
             usize k = 0;
@@ -274,8 +276,9 @@ internal void load_frontends(Project *p) {
             String8 word = Str8Prefix(cmd, k);
             if (Str8Match(word, Str8Lit("serve"))) serves = b_true;
             else if (Str8HasPrefix(word, Str8Lit("names="))) space = Str8Skip(word, 6);
-            else if (Str8Match(word, Str8Lit("reach=project"))) anywhere = b_true;
-            else if (Str8Match(word, Str8Lit("reach=imports"))) anywhere = b_false;
+            else if (Str8Match(word, Str8Lit("reach=project")))   reach = Reach_Project;
+            else if (Str8Match(word, Str8Lit("reach=directory"))) reach = Reach_Directory;
+            else if (Str8Match(word, Str8Lit("reach=imports")))   reach = Reach_Imports;
             else break;
             cmd = Str8Trim(Str8Skip(cmd, k));
         }
@@ -311,18 +314,18 @@ internal void load_frontends(Project *p) {
         }
         p->exts[p->ext_count].ext = ext;
         p->exts[p->ext_count].space = space;
-        p->exts[p->ext_count].anywhere = anywhere;
+        p->exts[p->ext_count].reach = reach;
         p->exts[p->ext_count++].cmd = c;
     }
 }
 
-internal u32 front_for(Project *p, String8 path, String8 *space, b32 *anywhere) {
+internal u32 front_for(Project *p, String8 path, String8 *space, u32 *reach) {
     String8 ext = ext_of(path);
     *space = Str8(0, 0);
-    *anywhere = b_false;
+    *reach = Reach_Imports;
     if (!ext.size) return NONE;
     for (u32 i = 0; i < p->ext_count; i++)
-        if (Str8Match(p->exts[i].ext, ext)) { *space = p->exts[i].space; *anywhere = p->exts[i].anywhere; return p->exts[i].cmd; }
+        if (Str8Match(p->exts[i].ext, ext)) { *space = p->exts[i].space; *reach = p->exts[i].reach; return p->exts[i].cmd; }
     return NONE;
 }
 
@@ -980,7 +983,7 @@ b32 Proj_Refresh(Project *p) {
             Scan_TextMetrics(f->text, &f->lines, &f->cols);
             f->head = head_of(arena, f->text);
         }
-        f->front = front_for(p, path, &f->space, &f->anywhere);
+        f->front = front_for(p, path, &f->space, &f->reach);
         if (!f->lines) f->front = NONE;
         f->dirty = b_true;
         ScratchRelease(scratch);
@@ -1075,16 +1078,18 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
     String8 key = has_ext ? no_ext(base) : base;
     u32 best = NONE;
     usize best_score = 0;
-    for (u32 pass = 0; pass < 2; pass++) {
-        /* pass 0: files named like the target; pass 1: index files in a directory named like it */
-        if (pass == 1 && has_ext) break;
-        String8 look = pass == 0 ? key : Str8Lit("index");
+    for (u32 pass = 0; pass < 4; pass++) {
+        /* pass 0: files named like the target; then: the file that speaks for a directory named like it */
+        if (pass >= 1 && has_ext) break;
+        /* a directory stands for the file in it that speaks for it */
+        char const *speakers[] = { "", "index", "__init__", "mod" };
+        String8 look = pass == 0 ? key : Str8C(speakers[pass]);
         for (u32 i = gpath_first(by_base, p->file_count, look); i < p->file_count && Str8Match(by_base[i].key, look); i++) {
             u32 c = by_base[i].file;
             if (c == file) continue;
             String8 cand = p->files[c].path;
             String8 stem = has_ext ? cand : no_ext(cand);
-            if (pass == 1) stem = Str8PathDir(cand);
+            if (pass >= 1) stem = Str8PathDir(cand);
             b32 hit = b_false;
             if (near.size && Str8Match(stem, near)) return c;
             if (!relative) {
@@ -1097,6 +1102,14 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
             if (score > best_score) { best = c; best_score = score; }
         }
         if (best != NONE) break;
+    }
+    /* a module written Util may be the file util.* (OCaml) */
+    if (best == NONE && base.size && base.str[0] >= 'A' && base.str[0] <= 'Z') {
+        u8 *lower = (u8*)ArenaPushAligned(arena, target.size + 1, 1);
+        MemCopy(lower, target.str, target.size);
+        usize at = target.size - base.size;
+        lower[at] = (u8)(lower[at] + 32);
+        return resolve_import(p, arena, by_base, file, Str8(lower, target.size));
     }
     return best;
 }
@@ -1292,7 +1305,7 @@ void Proj_Index(Project *p, Index *ix) {
              * Within reach: what this file imports, and what those pass on
              * (export again). For a language marked reach=project: any file. */
             if (dst_file == NONE) {
-                if (!f->anywhere && !reach_done) {
+                if (f->reach != Reach_Project && !reach_done) {
                     u32 head = 0, tail = 0;
                     reached[i] = i + 1;
                     queue[tail++] = i;
@@ -1313,7 +1326,8 @@ void Proj_Index(Project *p, Index *ix) {
                 String8 dir = Str8PathDir(f->path);
                 for (u32 q = first; q < end; q++) {
                     if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
-                    if (!f->anywhere && reached[names[q].file] != i + 1) continue;
+                    if (f->reach != Reach_Project && reached[names[q].file] != i + 1
+                        && !(f->reach == Reach_Directory && Str8Match(Str8PathDir(p->files[names[q].file].path), dir))) continue;
                     /* x.name: only a member of something can be meant */
                     /* from another file only what is at the top of its file can be
                      * meant, or a member when the name is written after a dot */

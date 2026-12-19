@@ -336,6 +336,47 @@ check "hs: E.name is looked for in the module imported as E" 'has $i "^e\tuse\th
 check "hs: a bare name does not reach a qualified import" '! has $i "\ths/Main.hs#notQualified\ths/App/Extra.hs#twice\t"'
 check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
 
+# more languages: each a grammar and a query file; a few of them end to end
+ml=$t/many
+mkdir -p "$ml/py/pkg" "$ml/go/util" "$ml/java/app/util" "$ml/rs" "$ml/ml" "$ml/asm" "$ml/lean/Lib" "$ml/lisp" "$ml/rkt"
+printf 'LIMIT = 10\n\ndef helper(x):\n    return x + LIMIT\n\nclass Thing:\n    def size(self):\n        return 1\n' > "$ml/py/pkg/b.py"
+printf 'import pkg.b as pb\nfrom pkg.b import helper, Thing\n\ndef double(x):\n    t = helper(x)\n    return t * 2 + pb.LIMIT\n\nclass Shape(Thing):\n    def area(self):\n        return double(self.size())\n' > "$ml/py/a.py"
+printf 'package util\n\n// Twice doubles.\nfunc Twice(x int) int { return x * 2 }\n' > "$ml/go/util/util.go"
+printf 'package main\n\nimport "example.com/x/util"\n\ntype Shape struct{ N int }\n\nfunc (s *Shape) Area() int { return util.Twice(s.N) }\n\nfunc main() { s := &Shape{N: 1}; _ = s.Area() }\n' > "$ml/go/main.go"
+printf 'package app.util;\npublic class Helper {\n    public static int limit() { return 10; }\n}\n' > "$ml/java/app/util/Helper.java"
+printf 'package app;\npublic class Base {\n    int twice(int x) { return x * 2; }\n}\n' > "$ml/java/app/Base.java"
+printf 'package app;\nimport app.util.Helper;\npublic class A extends Base {\n    int area(int n) { return twice(n) + Helper.limit(); }\n}\n' > "$ml/java/app/A.java"
+printf 'pub fn twice(x: i32) -> i32 { x * 2 }\n' > "$ml/rs/util.rs"
+printf 'mod util;\nstruct Shape { n: i32 }\nimpl Shape {\n    fn area(&self) -> i32 { util::twice(self.n) }\n}\nfn main() { let s = Shape { n: 1 }; s.area(); }\n' > "$ml/rs/main.rs"
+printf 'let limit = 10\nlet twice x = x * 2\n' > "$ml/ml/util.ml"
+printf 'open Util\nlet area n = twice n + Util.limit\nlet other x = List.length x\n' > "$ml/ml/main.ml"
+printf '; doubles rax\ntwice:\n    add rax, rax\n    ret\n\nmain:\n    mov rax, 1\n    call twice\n    ret\n' > "$ml/asm/a.asm"
+printf 'def twice (x : Nat) : Nat := x * 2\n' > "$ml/lean/Lib/Basic.lean"
+printf 'import Lib.Basic\n\ntheorem twice_two : twice 1 = 2 := by\n  rfl\n' > "$ml/lean/Main.lean"
+printf '(defun twice (x) (* x 2))\n(defun area (s)\n  (let ((y (twice s)))\n    y))\n' > "$ml/lisp/a.lisp"
+printf '#lang racket\n(define (twice x) (* x 2))\n(provide twice)\n' > "$ml/rkt/util.rkt"
+printf '#lang racket\n(require "util.rkt")\n(define (area s) (twice s))\n' > "$ml/rkt/main.rkt"
+"$lopan" scan "$ml" > "$t/many.idx"
+i=$t/many.idx
+check "python: a name imported from a module"   'has $i "^e\tcall\tpy/a.py#double\tpy/pkg/b.py#helper\t"'
+check "python: m.NAME through an import alias"   'has $i "^e\tuse\tpy/a.py#double\tpy/pkg/b.py#LIMIT\t"'
+check "python: a method call finds the method"   'has $i "^e\tcall\tpy/a.py#Shape.area\tpy/pkg/b.py#Thing.size\t"'
+check "python: a method is inside its class"     'has $i "^n\tpy/a.py#Shape.area\tpy/a.py#Shape\tmethod\t"'
+check "go: a function of another package"        'has $i "^e\tcall\tgo/main.go#Area\tgo/util/util.go#Twice\t"'
+check "go: a method call"                        'has $i "^e\tcall\tgo/main.go#main\tgo/main.go#Area\t"'
+check "java: an imported class"                  'has $i "^e\tcall\tjava/app/A.java#A.area\tjava/app/util/Helper.java#Helper.limit\t"'
+check "java: a method of the same package, not imported" 'has $i "^e\tcall\tjava/app/A.java#A.area\tjava/app/Base.java#Base.twice\t"'
+check "rust: a function of another module"       'has $i "^e\tcall\trs/main.rs#area\trs/util.rs#twice\t"'
+check "rust: mod x; is the file x.rs"            'has $i "^e\timport\trs/main.rs#@head\trs/util.rs\t"'
+check "ocaml: a name of an opened module"        'has $i "^e\tcall\tml/main.ml#area\tml/util.ml#twice\t"'
+check "ocaml: Module.name is in that file"       'has $i "^e\tuse\tml/main.ml#area\tml/util.ml#limit\t"'
+check "asm: a label runs to the next label"      'has $i "^n\tasm/a.asm#twice\tasm/a.asm\tlabel\t[0-9a-f]{32}\t1\t4\t"'
+check "asm: a call to a label"                   'has $i "^e\tcall\tasm/a.asm#main\tasm/a.asm#twice\t"'
+check "lean: a theorem uses an imported definition" 'has $i "^e\tcall\tlean/Main.lean#twice_two\tlean/Lib/Basic.lean#twice\t"'
+check "lisp: a call between functions"           'has $i "^e\tcall\tlisp/a.lisp#area\tlisp/a.lisp#twice\t"'
+check "racket: a function required from a file"  'has $i "^e\tcall\trkt/main.rkt#area\trkt/util.rkt#twice\t"'
+check "no call or use joins two languages"       '! grep -P "^e\t(call|use)\t" $i | awk -F"\t" "{ a = \$3; b = \$4; sub(/\/.*/, \"\", a); sub(/\/.*/, \"\", b); if (a != b) print }" | grep -q .'
+
 # a finer grain: the syntax inside a definition
 "$lopan" scan --grain block "$m" > "$t/mb.idx"
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'

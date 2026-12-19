@@ -77,9 +77,41 @@
 (template_string) @paint.string
 (regex) @paint.string
 (number) @paint.number
-[
-  "if" "else" "for" "while" "do" "switch" "case" "default" "return" "break" "continue" "throw" "try" "catch" "finally"
-  "function" "class" "extends" "new" "const" "let" "var" "import" "export" "from" "as" "async" "await" "yield"
-  "typeof" "instanceof" "in" "of" "delete" "static" "get" "set"
-] @paint.keyword
+"if" @paint.keyword
+"else" @paint.keyword
+"for" @paint.keyword
+"while" @paint.keyword
+"do" @paint.keyword
+"switch" @paint.keyword
+"case" @paint.keyword
+"default" @paint.keyword
+"return" @paint.keyword
+"break" @paint.keyword
+"continue" @paint.keyword
+"throw" @paint.keyword
+"try" @paint.keyword
+"catch" @paint.keyword
+"finally" @paint.keyword
+"function" @paint.keyword
+"class" @paint.keyword
+"extends" @paint.keyword
+"new" @paint.keyword
+"const" @paint.keyword
+"let" @paint.keyword
+"var" @paint.keyword
+"import" @paint.keyword
+"export" @paint.keyword
+"from" @paint.keyword
+"as" @paint.keyword
+"async" @paint.keyword
+"await" @paint.keyword
+"yield" @paint.keyword
+"typeof" @paint.keyword
+"instanceof" @paint.keyword
+"in" @paint.keyword
+"of" @paint.keyword
+"delete" @paint.keyword
+"static" @paint.keyword
+"get" @paint.keyword
+"set" @paint.keyword
 [(true) (false) (null) (undefined) (this) (super)] @paint.number

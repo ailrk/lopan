@@ -158,6 +158,7 @@ a language is two files in the language directory.
 | `@label` | in the same pattern: a title to show; several are joined by spaces. The definition gets the `a` flag |
 | `@private` | the definition at exactly this node is private to its file |
 | `@member` | the definition at exactly this node is a member of something (a method): what `x.name` can mean |
+| `@open` | the definition at exactly this node runs on to the line before the next definition: a label and the code under it, a lemma and its proof |
 | `@skip` | the definition at exactly this node is not one (a forward declaration) |
 | `@alias` | another name for the definition around this node |
 | `@ref.TYPE` | a mention; the node's text is the name |
@@ -186,13 +187,21 @@ work, so one query file can serve several versions of a grammar by
 carrying both spellings. `LOPAN_DEBUG=1` says which patterns were left
 out.
 
+A `@name` loses a colon at its end (a label is named without it). A
+pattern that is only a string, like `"if" @paint.keyword`, is a pattern of
+its own, so a keyword one grammar version lacks costs only itself.
+
 ### Adding a language
 
 1. Get its grammar as `LANG.so` (in this repository: add the name to
-   `languages` in `flake.nix`).
+   `languages` in `flake.nix`; nixpkgs has a few hundred).
 2. Write `lang/LANG.scm`. Start from the closest existing one; `tree-sitter
    parse FILE` shows the node names to match.
-3. Add its extensions to `lang/frontends`.
+3. Add its extensions to `lang/frontends`, with the words that fit how the
+   language finds names: nothing when using a thing means importing its
+   file (Python, Lua), `reach=directory` when a directory is a package
+   (Java, OCaml), `reach=project` when names are global or the frontend
+   cannot follow the imports (C, Go, Rust).
 4. `echo some/file | lopan-ts LANG` shows what it finds.
 
 ### Grain

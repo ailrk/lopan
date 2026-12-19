@@ -97,8 +97,33 @@
 (number_literal) @paint.number
 (primitive_type) @paint.type
 (sized_type_specifier) @paint.type
-[
-  "if" "else" "for" "while" "do" "switch" "case" "default" "return" "break" "continue" "goto"
-  "struct" "union" "enum" "typedef" "sizeof" "static" "extern" "const" "inline" "volatile"
-  "#include" "#define" "#if" "#ifdef" "#ifndef" "#else" "#elif" "#endif"
-] @paint.keyword
+"if" @paint.keyword
+"else" @paint.keyword
+"for" @paint.keyword
+"while" @paint.keyword
+"do" @paint.keyword
+"switch" @paint.keyword
+"case" @paint.keyword
+"default" @paint.keyword
+"return" @paint.keyword
+"break" @paint.keyword
+"continue" @paint.keyword
+"goto" @paint.keyword
+"struct" @paint.keyword
+"union" @paint.keyword
+"enum" @paint.keyword
+"typedef" @paint.keyword
+"sizeof" @paint.keyword
+"static" @paint.keyword
+"extern" @paint.keyword
+"const" @paint.keyword
+"inline" @paint.keyword
+"volatile" @paint.keyword
+"#include" @paint.keyword
+"#define" @paint.keyword
+"#if" @paint.keyword
+"#ifdef" @paint.keyword
+"#ifndef" @paint.keyword
+"#else" @paint.keyword
+"#elif" @paint.keyword
+"#endif" @paint.keyword
