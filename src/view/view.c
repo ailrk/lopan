@@ -11,8 +11,7 @@
  * high). The camera is a scale and an offset. Walking down from the root:
  *
  *   a container big enough on screen is "open": its children are drawn,
- *   and its name sits in its title strip (or, while that is too small to
- *   read, large and faint behind the children)
+ *   and its name sits in its title strip
  *   a closed container is one box with its name in the middle
  *   a leaf shows its text: as grey bars while a line is under 9 px, as
  *   the real code above that
@@ -716,18 +715,55 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
     }
 }
 
+/* a directory whose only child is a directory is not named on its own:
+ * the child is named with the whole way down to it (server/NoodleOS/Server) */
+internal b32 chain_link(View *v, u32 i) {
+    Node *n = N(v, i);
+    return v->cls[i] == 0 && n->child_count == 1 && v->cls[n->first_child] == 0 && n->parent != NONE;
+}
+
+internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
+    u32 path[16], depth = 0;
+    for (u32 a = i; depth < ArrayCount(path); a = N(v, a)->parent) {
+        path[depth++] = a;
+        u32 up = N(v, a)->parent;
+        if (up == NONE || !chain_link(v, up)) break;
+    }
+    if (depth == 1) return display_name(v, i);
+    usize len = 0;
+    for (u32 k = depth; k-- > 0;) {
+        String8 name = N(v, path[k])->name;
+        if (len + name.size + 1 >= size) break;
+        MemCopy(buf + len, name.str, name.size);
+        len += name.size;
+        if (k) buf[len++] = '/';
+    }
+    return Str8(buf, len);
+}
+
+/* the name of an open container, in its title strip. While the strip is
+ * too low for it the name is drawn anyway, small, on a backing: a region
+ * you can see into should never be nameless. */
 internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
     Gfx *g = v->g;
-    f32 fs = floorf(Min(hh * 0.6f, U(v, 17)));
+    if (chain_link(v, i)) return;
+    b32 cramped = hh < U(v, 15);
+    f32 fs = floorf(Clamp(U(v, 10.5f), hh * 0.6f, U(v, 17)));
     f32 tx = Max(x, 0) + Max(U(v, 6), fs * 0.6f);
     f32 room = Min(x + w, v->W) - tx - U(v, 8);
-    if (room < U(v, 30) || y + hh < 0) return;
-    u8 buf[512]; String8 shown;
-    f32 used = text_fit(v, Font_Bold, fs, display_name(v, i), room, &shown, buf, sizeof(buf));
+    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < 0) return;
+    u8 buf[512], name_buf[512]; String8 shown;
+    f32 used = text_fit(v, Font_Bold, fs, chain_name(v, i, name_buf, sizeof(name_buf)), room, &shown, buf, sizeof(buf));
+    if (!shown.size) return;
     f32 base = y + hh * 0.56f + fs * 0.35f;
-    g->text(g->ctx, Font_Bold, fs, tx, base, shown, v->pal.ink, 0);
+    if (cramped) {
+        base = y + fs * 1.15f;
+        Color back = v->cls[i] == 0 ? v->pal.dir[N(v, i)->depth % 3] : v->pal.file;
+        g->rect(g->ctx, tx - fs * 0.3f, y + 1, used + fs * 0.6f, fs * 1.5f, Fade(back, 0.86f));
+    }
+    g->text(g->ctx, Font_Bold, fs, tx, base, shown, cramped ? v->pal.dim : v->pal.ink, 0);
     String8 label = N(v, i)->label;
-    if (label.size && room - used > U(v, 60)) {
+    if (!cramped && label.size && room - used > U(v, 60)) {
         text_fit(v, Font_Sans, fs * 0.86f, label, room - used - fs * 0.8f, &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs * 0.86f, tx + used + fs * 0.8f, base, shown, v->pal.dim, 0);
     }
@@ -856,11 +892,9 @@ internal void draw_node(View *v, u32 i) {
     b32 open = container && is_open(v, i);
     if (container) {
         if (open) {
-            f32 hh = (f32)(n->head * s);
-            b32 strip = hh >= U(v, 15);
-            if (!strip) draw_name(v, i, x, y, w, h, 0.30f, b_false);    /* faint, behind what is inside */
             for (u32 c = n->first_child; c != NONE; c = N(v, c)->next_sibling) draw_node(v, c);
-            if (strip) draw_head(v, i, x, y, w, hh);
+            /* one read top to bottom has no title strip: its first line names it */
+            if (n->head > 0) draw_head(v, i, x, y, w, (f32)(n->head * s));
         } else {
             draw_name(v, i, x, y, w, h, 1, b_true);
         }

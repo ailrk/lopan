@@ -307,6 +307,40 @@ internal void lay_pack(Layout *L, u32 at) {
         }
     }
 
+    /* a fresh packing is pulled together: each box slides toward the
+     * middle, across then down, as far as the others let it */
+    if (!known && W && n > 2) {
+        for (u32 round = 0; round < 6; round++) {
+            f64 bx0 = 1e300, by0 = 1e300, bx1 = -1e300, by1 = -1e300;
+            for (u32 k = 0; k < n; k++) {
+                bx0 = Min(bx0, r[k].x); by0 = Min(by0, r[k].y);
+                bx1 = Max(bx1, r[k].x + r[k].w); by1 = Max(by1, r[k].y + r[k].h);
+            }
+            f64 mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
+            b32 moved = b_false;
+            for (u32 axis = 0; axis < 2; axis++) for (u32 s2 = 0; s2 < n; s2++) {
+                u32 i = seq[s2];
+                f64 pos = axis ? r[i].y : r[i].x, size = axis ? r[i].h : r[i].w;
+                f64 goal = (axis ? my : mx) - size / 2;         /* centred on the middle */
+                if (fabs(goal - pos) < 0.5) continue;
+                f64 dir = goal > pos ? 1 : -1, reach = fabs(goal - pos);
+                for (u32 k = 0; k < n; k++) {
+                    if (k == i) continue;
+                    /* only what is in its way on the other axis */
+                    f64 a0 = axis ? r[i].x : r[i].y, a1 = a0 + (axis ? r[i].w : r[i].h);
+                    f64 b0 = axis ? r[k].x : r[k].y, b1 = b0 + (axis ? r[k].w : r[k].h);
+                    if (a0 >= b1 + gap - 1e-6 || b0 >= a1 + gap - 1e-6) continue;
+                    f64 kp = axis ? r[k].y : r[k].x, ks = axis ? r[k].h : r[k].w;
+                    f64 room = dir > 0 ? kp - gap - (pos + size) : pos - (kp + ks + gap);
+                    if (room < -1e-6) continue;                 /* it is on the other side */
+                    if (room < reach) reach = room;
+                }
+                if (reach > 0.5) { if (axis) r[i].y += dir * reach; else r[i].x += dir * reach; moved = b_true; }
+            }
+            if (!moved) break;
+        }
+    }
+
     f64 x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (u32 k = 0; k < n; k++) {
         x0 = Min(x0, r[k].x); y0 = Min(y0, r[k].y);

@@ -873,7 +873,8 @@ void Proj_Index(Project *p, Index *ix) {
             String8 up = n->parent == NONE ? path : f->nodes[n->parent].id;
             Idx_AddNode(ix, n->id, up, n->kind, n->name.size ? n->name : (n->gap ? Str8(0, 0) : n->kind), n->hash, n->line0, n->line1);
             Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
-            if (n->seq && n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
+            /* what is inside a definition is read top to bottom */
+            if (n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
             if (n->private) Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));
         }
         name_total += f->name_count;

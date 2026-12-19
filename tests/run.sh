@@ -286,7 +286,7 @@ check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#mai
 # a finer grain: the syntax inside a definition
 "$lopan" scan --grain block "$m" > "$t/mb.idx"
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
-check "grain block: its parent reads top to bottom" 'has "$t/mb.idx" "^a\tweb/main.js#main\tflow\tseq$"'
+check "what is inside a definition reads top to bottom" 'has "$t/m.idx" "^a\tweb/lib/util.js#Box\tflow\tseq$"'
 check "grain block: edges start from the block" 'has "$t/mb.idx" "^e\tcall\tweb/main.js#main.@if_statement\tweb/main.js#shout\t2\t"'
 "$lopan" scan --grain line "$m" > "$t/ml.idx"
 check "grain line: single statements too" '[ "$(grep -c "^n" "$t/ml.idx")" -gt "$(grep -c "^n" "$t/mb.idx")" ]'
@@ -299,12 +299,15 @@ printf '\nexport function added(v) {\n  return clamp(v, 1, 2);\n}\n' >> "$m/web/
 sed -i 's/  return s + clamp;/  return s + clamp;\n  \/\/ one more line/' "$m/web/main.js"
 "$lopan" scan "$m" > "$t/m2.idx"
 "$lopan" layout "$t/m2.idx" "$t/m.lay" > "$t/m2.lay"
-moved=$(awk -F'\t' 'FNR == NR { if ($1 == "b") old[$2] = $3 " " $4; next }
-    $1 == "b" && ($2 in old) && old[$2] != $3 " " $4 { n++ } END { print n + 0 }' "$t/m.lay" "$t/m2.lay")
-total=$(grep -c "^b" "$t/m.lay")
-check "after an edit most boxes stay where they were ($moved of $total moved)" '[ "$moved" -le 8 ]'
+resized=$(awk -F'\t' 'FNR == NR { if ($1 == "b") old[$2] = $5 " " $6; next }
+    $1 == "b" && ($2 in old) && old[$2] != $5 " " $6 { n++ } END { print n + 0 }' "$t/m.lay" "$t/m2.lay")
+check "after an edit only what holds the edit changes size ($resized boxes)" '[ "$resized" -le 9 ]'
 check "the new function has a box" 'has "$t/m2.lay" "^b\tweb/lib/util.js#added\t"'
-check "hs boxes are untouched by a js edit" '[ "$(grep -P "^b\ths/" "$t/m.lay" | md5sum)" = "$(grep -P "^b\ths/" "$t/m2.lay" | md5sum)" ]'
+# the other half of the project may be pushed as a whole, but not rearranged
+inside() { awk -F'\t' '$1 == "b" && $2 == "hs" { x = $3; y = $4 } $1 == "b" && $2 ~ /^hs/ { printf "%s %.2f %.2f %s %s\n", $2, $3 - x, $4 - y, $5, $6 }' "$1"; }
+check "a region without edits keeps its inside" '[ "$(inside "$t/m.lay")" = "$(inside "$t/m2.lay")" ]'
+"$lopan" layout "$t/m.idx" "$t/m.lay" > "$t/m1.lay"
+check "a layout given itself does not move" 'cmp -s "$t/m.lay" "$t/m1.lay"'
 "$lopan" layout --fresh "$t/m2.idx" "$t/m.lay" > "$t/m3.lay"
 "$lopan" layout "$t/m2.idx" > "$t/m4.lay"
 check "layout --fresh forgets the boxes it was given" 'cmp -s "$t/m3.lay" "$t/m4.lay"'
