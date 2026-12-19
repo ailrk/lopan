@@ -2136,8 +2136,10 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
             v->multi[v->multi_count++] = at;
             select_node(v, at);
         }
-        char msg[64];
-        int n = snprintf(msg, sizeof(msg), "%u picked", v->multi_count);
+        char msg[96];
+        int n = v->multi_count == 2
+            ? snprintf(msg, sizeof(msg), "2 picked  \xc2\xb7  w shows the way between them")
+            : snprintf(msg, sizeof(msg), "%u picked", v->multi_count);
         if (v->multi_count > 1) View_Toast(v, Str8(msg, n), v->now);
         return;
     }
