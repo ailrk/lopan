@@ -19,7 +19,8 @@ just test
 
 dist/lopan ~/repo/some-project        # the map, in a window
 dist/lopan                            # no directory: pick one, or a recent one
-dist/lopan export ~/repo/some-project # the map as one page, map.html
+dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapshot to
+                                      # open in a browser or send to someone
 ```
 
 ### In the window

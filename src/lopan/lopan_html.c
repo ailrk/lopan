@@ -10,8 +10,10 @@
  *   kinds   node kinds, types: edge types (the records hold indexes)
  *   nodes   in depth-first order (so a subtree is a range), each
  *           [parent, kind, name, id, x, y, w, h, head, ncol, colw,
- *            file, line0, line1, label, stale]
+ *            file, line0, line1, label, stale, changed]
  *   edges   [src, dst, type, count]
+ *   refs    mentions matched to another node: [src, dst, line, column,
+ *           length], the last two in bytes of that line
  *   files   the text of every file that has text; nodes point into it
  */
 
@@ -68,7 +70,7 @@ void Html_Write(Index *ix, String8 root, Out *o) {
         OutF(o, ",%.2f,%.2f,%.2f,%.2f,%.2f,%u,%u,%d,%u,%u,", n->x, n->y, n->w, n->h, n->head,
              n->ncol, n->colw, file[i], n->line0, n->line1);
         OutJson(o, n->label);
-        OutF(o, ",%d]%s\n", n->label_stale ? 1 : 0, k + 1 < ix->node_count ? "," : "");
+        OutF(o, ",%d,%d]%s\n", n->label_stale ? 1 : 0, Idx_Attr(ix, i, Str8Lit("changed")).size ? 1 : 0, k + 1 < ix->node_count ? "," : "");
     }
     OutStr(o, Str8Lit("],\n\"edges\":[\n"));
     for (u32 i = 0; i < ix->edge_count; i++) {
@@ -77,6 +79,17 @@ void Html_Write(Index *ix, String8 root, Out *o) {
         u32 type = intern(types, &type_count, e->type);
         OutF(o, "[%u,%u,%u,%u]%s", num[e->src], num[e->dst], type, e->count, i + 1 < ix->edge_count ? "," : "");
         if (i % 12 == 11) OutStr(o, Str8Lit("\n"));
+    }
+    OutStr(o, Str8Lit("],\n\"refs\":[\n"));
+    {
+        b32 first = b_true;
+        for (u32 i = 0; i < ix->ref_count; i++) {
+            Ref *r = &ix->refs[i];
+            if (r->src == r->dst) continue;         /* a definition's own name */
+            OutF(o, "%s[%u,%u,%u,%u,%u]", first ? "" : ",", num[r->src], num[r->dst], r->line, r->col, (u32)r->name.size);
+            first = b_false;
+            if (i % 12 == 11) OutStr(o, Str8Lit("\n"));
+        }
     }
     OutStr(o, Str8Lit("],\n\"kinds\":["));
     for (u32 i = 0; i < kind_count; i++) { if (i) OutStr(o, Str8Lit(",")); OutJson(o, kinds[i]); }

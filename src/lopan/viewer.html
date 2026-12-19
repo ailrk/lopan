@@ -3,494 +3,888 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lopan</title>
+<title>map</title>
+<!--
+  A map written by `lopan export`: one page with the boxes, edges, mentions
+  and source text of a project in it (the JSON below; lopan_html.c says
+  what is in it). It needs nothing else and can be opened from disk.
+
+  The view (class MapView) is the one of code-lens (its src/view.js), with
+  labels and the marks of uncommitted changes added.
+-->
 <style>
-:root { color-scheme: light dark;
-  --bg:#e8e4da; --panel:#fbfaf6; --ink:#23211c; --dim:#6f6a5f; --line:#cfc8b8; --out:#c2410c; --in:#1d6fd1; }
-@media (prefers-color-scheme: dark) { :root {
-  --bg:#121416; --panel:#1c1f23; --ink:#e3e6ea; --dim:#939aa3; --line:#353c45; --out:#ff9a57; --in:#6cb2ff; } }
-html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
-  font:13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
-canvas.drag { cursor:grabbing; }
-.panel { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:8px;
-  box-shadow:0 2px 10px rgba(0,0,0,.12); }
-#top { left:12px; top:12px; width:330px; }
-#q { box-sizing:border-box; width:100%; border:0; outline:0; background:transparent; color:inherit;
-  font:inherit; padding:9px 12px; }
-#hits { max-height:50vh; overflow:auto; }
-#hits div { padding:5px 12px; cursor:pointer; border-top:1px solid var(--line); white-space:nowrap;
-  overflow:hidden; text-overflow:ellipsis; }
-#hits div.on, #hits div:hover { background:rgba(128,128,128,.16); }
-#hits span, .dim { color:var(--dim); }
-#info { left:12px; bottom:12px; width:330px; max-height:46vh; overflow:auto; padding:10px 12px; }
-#info:empty { display:none; }
-#info .id { font-family:ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size:12px; word-break:break-all; }
-#info .name { font-weight:600; font-size:15px; }
-#info .label { margin:6px 0 2px; }
-#info h4 { margin:10px 0 2px; font-size:12px; font-weight:600; }
-#info a { display:block; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#info a:hover { text-decoration:underline; }
-#layers { right:12px; top:12px; padding:8px 12px; }
-#layers label { display:block; cursor:pointer; }
-#help { position:absolute; right:14px; bottom:10px; color:var(--dim); font-size:12px; text-align:right; pointer-events:none; }
+:root {
+  color-scheme: light dark;
+  --bg: #e8e4da; --panel: #fbfaf6; --ink: #23211c; --dim: #6f6a5f; --line: #cfc8b8;
+  --out: #c2410c; --in: #1d6fd1; --accent: #1d6fd1; --hover: rgba(0, 0, 0, .06);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45;
+    --out: #ff9a57; --in: #6cb2ff; --accent: #6cb2ff; --hover: rgba(255, 255, 255, .07);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+[hidden] { display: none !important; }
+kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+
+/* ---- the map ---- */
+#map { position: fixed; inset: 0; overflow: hidden; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#cv.drag { cursor: grabbing; }
+.panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); }
+#top { left: 12px; top: 12px; width: min(340px, calc(100vw - 24px)); overflow: hidden; }
+#bar { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px 2px; white-space: nowrap; }
+#back { font-size: 16px; color: var(--dim); }
+#title { font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+#count { color: var(--dim); font-size: 12px; margin-left: auto; }
+#q { width: 100%; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; padding: 8px 12px 10px; }
+#hits { max-height: 50vh; overflow: auto; }
+#hits div, #info a.row { display: block; padding: 4px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+#hits div.on, #hits div:hover, #info a.row:hover { background: var(--hover); text-decoration: none; }
+#hits span, .dim { color: var(--dim); }
+#info { left: 12px; bottom: 12px; width: min(340px, calc(100vw - 24px)); max-height: 52vh; overflow: auto; padding: 10px 0; }
+#info:empty { display: none; }
+#info > div, #info h4 { padding: 0 12px; }
+#info .name { font-weight: 650; font-size: 16px; overflow-wrap: anywhere; }
+#info .id { font: 12px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+#info .id a { color: inherit; }
+#info h4 { margin: 10px 0 2px; font-size: 12px; font-weight: 650; }
+#layers { right: 12px; top: 12px; padding: 8px 12px; }
+#layers label { display: block; cursor: pointer; user-select: none; }
+#layers input { accent-color: var(--in); margin-right: 6px; }
+#minibox { right: 12px; bottom: 36px; padding: 6px; line-height: 0; }
+#mini { cursor: pointer; touch-action: none; }
+#hint { position: absolute; right: 14px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none; }
+#help { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 18px; max-width: calc(100vw - 24px); }
+#help th { text-align: left; padding: 3px 18px 3px 0; white-space: nowrap; font-weight: 600; vertical-align: top; }
+#help td { color: var(--dim); padding: 3px 0; }
+@media (max-width: 760px) { #minibox, #hint, #layers { display: none; } #info { max-height: 36vh; } }
+
+#info .label { padding: 6px 12px 0; }
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<div id="top" class="panel"><input id="q" placeholder="Search  ( / )" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
-<div id="layers" class="panel"></div>
-<div id="info" class="panel"></div>
-<div id="help">drag to pan · wheel to zoom · click to see what a place depends on · double-click to go there · 0 for the whole map</div>
+<div id="map">
+  <canvas id="cv"></canvas>
+  <div id="top" class="panel">
+    <div id="bar"><span id="title"></span><span id="count"></span></div>
+    <input id="q" type="text" placeholder="Search   /" autocomplete="off" spellcheck="false">
+    <div id="hits"></div>
+  </div>
+  <div id="layers" class="panel"></div>
+  <div id="info" class="panel"></div>
+  <div id="minibox" class="panel"><canvas id="mini"></canvas></div>
+  <div id="hint">drag to move · wheel to zoom · click to select · <kbd>?</kbd> for more</div>
+  <div id="help" class="panel" hidden>
+    <table>
+      <tr><th>drag, wheel</th><td>move, zoom</td></tr>
+      <tr><th>click</th><td>select: lines run to what it depends on (warm) and to what uses it (cool)</td></tr>
+      <tr><th>click a line</th><td>go to its other end</td></tr>
+      <tr><th>click a blue name</th><td>go to its definition</td></tr>
+      <tr><th>double-click</th><td>go there</td></tr>
+      <tr><th><kbd>/</kbd></th><td>search</td></tr>
+      <tr><th><kbd>Backspace</kbd></th><td>back (with Shift: forward)</td></tr>
+      <tr><th><kbd>0</kbd></th><td>the whole map</td></tr>
+      <tr><th><kbd>c</kbd></th><td>next place that is not committed</td></tr>
+      <tr><th><kbd>Esc</kbd></th><td>clear the selection</td></tr>
+    </table>
+  </div>
+</div>
 <script type="application/json" id="data">__LOPAN_DATA__</script>
 <script>
 "use strict";
-const D = JSON.parse(document.getElementById("data").textContent);
-document.title = D.name + " · lopan";
-
-/* ---- the tree ---- */
-const N = D.nodes.map((a, i) => ({ i, p: a[0], kind: D.kinds[a[1]], name: a[2], id: a[3],
-  x: a[4], y: a[5], w: a[6], h: a[7], head: a[8], ncol: a[9], colw: a[10],
-  file: a[11], l0: a[12], l1: a[13], label: a[14], stale: a[15], kids: [], end: i + 1, depth: 0 }));
-for (const n of N) if (n.p >= 0) { N[n.p].kids.push(n); n.depth = N[n.p].depth + 1; }
-for (let i = N.length - 1; i > 0; i--) { const p = N[N[i].p]; if (N[i].end > p.end) p.end = N[i].end; }
-const root = N[0];
-const E = D.edges;
-const layerOn = D.types.map(t => t !== "cochange");
-const TYPE_WORD = { call: "calls", use: "uses", import: "imports", cochange: "changed together" };
-
-/* ---- file text, split on first use ---- */
-const fileCache = [];
-function fileData(fi) {
-  let f = fileCache[fi];
-  if (f) return f;
-  const lines = D.files[fi].split("\n").map(l => {
-    if (l.endsWith("\r")) l = l.slice(0, -1);
-    if (l.indexOf("\t") < 0) return l;
-    let o = "";
-    for (const ch of l) o += ch === "\t" ? " ".repeat(4 - o.length % 4) : ch;
-    return o;
-  });
-  const ind = new Uint16Array(lines.length), len = new Uint16Array(lines.length);
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    let k = 0;
-    while (k < l.length && l.charCodeAt(k) === 32) k++;
-    ind[i] = k; len[i] = l.length;
-  }
-  return fileCache[fi] = { lines, ind, len };
-}
-
-/* ---- colours ---- */
-const LIGHT = { bg:"#e8e4da", dir:["#f2eee4","#ece7da","#f6f3ea"], dirLine:"#bfb6a2", file:"#fbf9f3", fileLine:"#b0a791",
-  leaf:{ fn:"#ffffff", struct:"#e6eff9", union:"#e6eff9", enum:"#ece8f7", macro:"#fbf1d6", "var":"#e5f3e4", text:"#f0eee7", file:"#fdfcf8" },
-  leafLine:"rgba(0,0,0,.20)", ink:"#23211c", dim:"#6f6a5f", code:"#2b2a27", comment:"#8d8778", greek:"rgba(50,48,40,.30)",
-  halo:"rgba(250,248,242,.9)", veil:"rgba(232,228,218,.66)", out:"#c2410c", inn:"#1d6fd1", sel:"#111111" };
-const DARK = { bg:"#121416", dir:["#191c20","#1d2126","#16191c"], dirLine:"#3c444e", file:"#22262c", fileLine:"#4b5561",
-  leaf:{ fn:"#2b3037", struct:"#243242", union:"#243242", enum:"#2e2a40", macro:"#3a3320", "var":"#22342a", text:"#24272b", file:"#272b31" },
-  leafLine:"rgba(255,255,255,.15)", ink:"#e3e6ea", dim:"#939aa3", code:"#d4d8dd", comment:"#7c8590", greek:"rgba(210,215,222,.28)",
-  halo:"rgba(18,20,22,.9)", veil:"rgba(18,20,22,.68)", out:"#ff9a57", inn:"#6cb2ff", sel:"#ffffff" };
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-let P = darkQuery.matches ? DARK : LIGHT;
-darkQuery.addEventListener("change", () => { P = darkQuery.matches ? DARK : LIGHT; redraw(); });
-
-/* ---- the view ---- */
-const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const OPEN_PX = 150, TEXT_PX = 9, FLY_MS = 420;
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
-const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-const OPEN = 150;         /* a container this big on screen (px) shows its children */
-const TEXT_LH = 9;        /* text is drawn when a line is this high (px) */
-let W = 0, H = 0, dpr = 1, charW = 0.6;
-const V = { s: 1, ox: 0, oy: 0 };
-let sel = null, selOut = [], selIn = [], hover = null, dirty = false, anim = null;
 
-function redraw() { if (!dirty) { dirty = true; requestAnimationFrame(draw); } }
-function resize() {
-  dpr = window.devicePixelRatio || 1;
-  W = cv.clientWidth; H = cv.clientHeight;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  ctx.font = "100px " + MONO;
-  charW = ctx.measureText("MMMMMMMMMM").width / 1000;
-  redraw();
-}
-function fitView(n, maxScale) {
-  const s = Math.min(W * 0.84 / n.w, H * 0.84 / n.h, maxScale || 1e9);
-  return { s, ox: W / 2 - (n.x + n.w / 2) * s, oy: H / 2 - (n.y + n.h / 2) * s };
-}
-function flyTo(n) {
-  const to = fitView(n, 7.5), from = { s: V.s, ox: V.ox, oy: V.oy }, t0 = performance.now();
-  /* move the point at the screen centre, in map units, and the scale (in log) */
-  const c0 = [(W / 2 - from.ox) / from.s, (H / 2 - from.oy) / from.s], c1 = [(W / 2 - to.ox) / to.s, (H / 2 - to.oy) / to.s];
-  anim = () => {
-    let t = Math.min(1, (performance.now() - t0) / 450);
-    t = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
-    V.s = Math.exp(Math.log(from.s) + (Math.log(to.s) - Math.log(from.s)) * t);
-    V.ox = W / 2 - (c0[0] + (c1[0] - c0[0]) * t) * V.s;
-    V.oy = H / 2 - (c0[1] + (c1[1] - c0[1]) * t) * V.s;
-    if (t >= 1) anim = null;
-  };
-  redraw();
-}
-const pxSize = n => Math.sqrt(n.w * n.h) * V.s;
-const isOpen = n => n.kids.length > 0 && pxSize(n) >= OPEN;
+const LIGHT = {
+  bg: '#e8e4da', dir: ['#f2eee4', '#ece7da', '#f6f3ea'], dirLine: '#bfb6a2', file: '#fbf9f3', fileLine: '#b0a791',
+  leafLine: 'rgba(0,0,0,.20)', ink: '#23211c', dim: '#6f6a5f', code: '#2b2a27', comment: '#8d8778', greek: 'rgba(50,48,40,.30)',
+  veil: 'rgba(232,228,218,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', sel: '#111111', link: '#1a56a8', panel: '#fbfaf6',
+  kind: { fn: '#ffffff', type: '#e6eff9', enum: '#ece8f7', macro: '#fbf1d6', var: '#e5f3e4', text: '#f0eee7', inst: '#f5e9ee' },
+};
+const DARK = {
+  bg: '#121416', dir: ['#191c20', '#1d2126', '#16191c'], dirLine: '#3c444e', file: '#22262c', fileLine: '#4b5561',
+  leafLine: 'rgba(255,255,255,.15)', ink: '#e3e6ea', dim: '#939aa3', code: '#d4d8dd', comment: '#7c8590', greek: 'rgba(210,215,222,.28)',
+  veil: 'rgba(18,20,22,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', sel: '#ffffff', link: '#8cc4ff', panel: '#1c1f23',
+  kind: { fn: '#2b3037', type: '#243242', enum: '#2e2a40', macro: '#3a3320', var: '#22342a', text: '#24272b', inst: '#382a33' },
+};
+const KIND_TONE = {
+  fn: 'fn', method: 'fn', function: 'fn', struct: 'type', union: 'type', class: 'type', data: 'type', type: 'type', interface: 'type',
+  enum: 'enum', namespace: 'enum', macro: 'macro', var: 'var', const: 'var', instance: 'inst', text: 'text',
+};
+
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const ease = t => { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); };
 
-/* ---- drawing ---- */
-let pending = [];   /* labels, drawn over the boxes */
-
-function draw() {
-  dirty = false;
-  if (anim) { anim(); if (anim) redraw(); }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = P.bg;
-  ctx.fillRect(0, 0, W, H);
-  pending = [];
-  drawNode(root);
-  for (const l of pending) l.head ? drawHead(l) : drawName(l);
-  ctx.globalAlpha = 1;
-  if (sel) drawFocus();
-}
-
-function drawNode(n) {
-  const s = V.s, x = n.x * s + V.ox, y = n.y * s + V.oy, w = n.w * s, h = n.h * s;
-  if (x > W || y > H || x + w < 0 || y + h < 0) return;
-  if (w < 1.2 && h < 1.2) return;
-  const box = n.kids.length > 0;
-  ctx.fillStyle = n.kind === "dir" ? P.dir[n.depth % 3] : box ? P.file : (P.leaf[n.kind] || P.leaf.text);
-  ctx.fillRect(x, y, w, h);
-  if (w > 5 && h > 5) {
-    ctx.strokeStyle = n.kind === "dir" ? P.dirLine : box ? P.fileLine : P.leafLine;
-    ctx.lineWidth = box ? 1 : 0.75;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+class MapView {
+  // on: { select(node), hover(node), move() }
+  constructor(canvas, mini, on = {}) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.mini = mini; this.on = on;
+    this.index = null;
+    this.s = 1; this.ox = 0; this.oy = 0;
+    this.sel = null; this.hover = null; this.hoverRef = null;
+    this.out = []; this.inn = [];
+    this.layers = new Map();        // edge type -> shown
+    this.links = [];
+    this.history = []; this.historyAt = 0;
+    this.fly = null; this.glide = null; this.dirty = false;
+    this.inset = 0;                 // width taken by the panel on the left
+    this.charW = 0.6;
+    this.dark = matchMedia('(prefers-color-scheme: dark)');
+    this.P = this.dark.matches ? DARK : LIGHT;
+    this.dark.addEventListener('change', () => { this.P = this.dark.matches ? DARK : LIGHT; this.redraw(); });
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.bind();
+    this.resize();
   }
-  if (box) {
-    if (isOpen(n)) {
-      for (const k of n.kids) drawNode(k);
-      const hh = n.head * s;
-      if (hh >= 17) pending.push({ head: true, n, x, y, w, hh });
-      else pending.push({ n, x, y, w, h, alpha: 0.4 });
-    } else {
-      pending.push({ n, x, y, w, h, alpha: 1 });
+
+  setIndex(index) {
+    this.index = index;
+    this.sel = this.hover = this.hoverRef = null;
+    this.out = []; this.inn = [];
+    this.history = []; this.historyAt = 0;
+    this.layers = new Map();
+    for (const e of index.edges) if (!this.layers.has(e.type)) this.layers.set(e.type, e.type !== 'cochange');
+    // mentions by file, in reading order, for links in the code
+    for (const n of index.nodes) { n.refs = null; n.lines = null; }
+    for (const r of index.refs) {
+      if (r.src === r.dst) continue;
+      const f = r.src.file && r.src.file.node;
+      if (!f) continue;
+      (f.refs || (f.refs = [])).push(r);
     }
-    return;
+    for (const n of index.nodes) if (n.refs) n.refs.sort((a, b) => a.line - b.line || a.col - b.col);
+    // everyday names: what a quarter of the files with code mention. They are
+    // true of everything, so "depends on" leaves them out unless asked.
+    const users = new Map(), sources = new Set();
+    for (const e of index.edges) {
+      const sf = e.src.file, df = e.dst.file;
+      if (!sf || !df || sf === df || e.type === 'cochange' || e.dst.kind === 'file' || e.dst.kind === 'dir') continue;
+      if (!users.has(e.dst)) users.set(e.dst, new Set());
+      users.get(e.dst).add(sf);
+      sources.add(sf);
+    }
+    const need = Math.max(6, Math.floor(sources.size / 4));
+    this.hubs = new Set([...users].filter(([, files]) => files.size >= need).map(([n]) => n));
+    this.showHubs = false;
+    this.fit();
   }
-  const lh = 2 * s;
-  if (n.ncol && n.file >= 0 && lh >= 1.3) drawText(n, x, y, lh);
-  if (n.name) {
-    const a = clamp01((TEXT_LH + 1 - lh) / 4);
-    if (a > 0.03) pending.push({ n, x, y, w, h, alpha: a });
-  }
-}
 
-function drawText(n, x, y, lh) {
-  const s = V.s, f = fileData(n.file), total = n.l1 - n.l0 + 1, rows = Math.ceil(total / n.ncol);
-  const real = lh >= TEXT_LH, top = y + s;
-  const isC = /\.[ch]$/.test(N[fileNode(n)].id);
-  if (real) { ctx.font = (s / charW) + "px " + MONO; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; }
-  else { ctx.fillStyle = P.greek; ctx.beginPath(); }
-  const r0 = Math.max(0, Math.floor(-top / lh)), r1 = Math.min(rows, Math.ceil((H - top) / lh));
-  for (let c = 0; c < n.ncol; c++) {
-    const cx = x + (2 + c * (n.colw + 4)) * s;
-    if (cx > W || cx + n.colw * s < 0) continue;
-    for (let r = r0; r < r1; r++) {
-      const li = n.l0 - 1 + c * rows + r;
-      if (li > n.l1 - 1 || li >= f.lines.length) break;
-      if (real) {
-        let line = f.lines[li];
-        if (!line) continue;
-        if (line.length > n.colw) line = line.slice(0, n.colw - 1) + "…";
-        const t = line.trimStart();
-        ctx.fillStyle = isC && (t.startsWith("//") || t.startsWith("/*") || t.startsWith("* ") || t === "*" || t.startsWith("*/")) ? P.comment : P.code;
-        ctx.fillText(line, cx, top + r * lh + lh * 0.76);
+  /* ---- camera ---- */
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    this.W = this.cv.clientWidth; this.H = this.cv.clientHeight; this.dpr = dpr;
+    this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
+    this.ctx.font = '100px ' + MONO;
+    this.charW = this.ctx.measureText('MMMMMMMMMM').width / 1000;
+    this.redraw();
+  }
+  fitOf(n, maxScale) {
+    // a place being looked at goes to the right of the panel that describes
+    // it; the whole map goes under the bar at the top
+    const inset = maxScale && this.W > 900 ? this.inset : 0, top = maxScale ? 0 : 70;
+    // a piece of code is fitted by its text: its box may be wider (as wide as its neighbours)
+    const w = !n.kids.length && n.ncol ? Math.min(n.w, n.ncol * n.colw + (n.ncol - 1) * 4 + 4) : n.w;
+    let s = Math.min((this.W - inset) * 0.84 / w, (this.H - top) * 0.9 / n.h);
+    if (maxScale && s > maxScale) s = maxScale;
+    return { s, cx: n.x + w / 2 - inset / (2 * s), cy: n.y + n.h / 2 - top / (2 * s) };
+  }
+  setCamera(s, cx, cy) { this.s = s; this.ox = this.W / 2 - cx * s; this.oy = this.H / 2 - cy * s; }
+  centre() { return { s: this.s, cx: (this.W / 2 - this.ox) / this.s, cy: (this.H / 2 - this.oy) / this.s }; }
+  fit() { if (!this.index) return; const f = this.fitOf(this.index.root, 0); this.setCamera(f.s, f.cx, f.cy); this.fly = null; this.redraw(); }
+  flyTo(to) {
+    this.fly = { from: this.centre(), to, t0: performance.now() };
+    this.redraw();
+  }
+  remember() {
+    this.history.length = this.historyAt;
+    this.history.push({ ...this.centre(), sel: this.sel });
+    if (this.history.length > 64) this.history.shift();
+    this.historyAt = this.history.length;
+  }
+  back(dir = -1) {
+    if (dir < 0) {
+      if (!this.historyAt) return;
+      if (this.historyAt === this.history.length) { this.remember(); this.historyAt--; }
+      this.historyAt--;
+    } else {
+      if (this.historyAt + 1 >= this.history.length) return;
+      this.historyAt++;
+    }
+    const p = this.history[this.historyAt];
+    this.select(p.sel);
+    this.flyTo(p);
+  }
+  // select a node and bring it into view
+  goTo(n, animate = true) {
+    if (!n) return;
+    this.remember();
+    this.select(n);
+    const to = this.fitOf(n, 7.5);
+    if (animate) this.flyTo(to); else { this.setCamera(to.s, to.cx, to.cy); this.fly = null; this.redraw(); }
+  }
+  whole() { this.remember(); this.flyTo(this.fitOf(this.index.root, 0)); }
+  zoom(k, x = this.W / 2, y = this.H / 2) {
+    const r = this.index.root;
+    const ns = Math.min(40, Math.max(Math.min(this.W / r.w, this.H / r.h) * 0.3, this.s * k));
+    k = ns / this.s;
+    this.ox = x - (x - this.ox) * k; this.oy = y - (y - this.oy) * k; this.s = ns;
+    this.fly = null;
+    this.redraw();
+  }
+
+  /* ---- selection ---- */
+
+  inside(a, anc) { for (; a; a = a.parent) if (a === anc) return true; return false; }
+  select(n) {
+    this.sel = n || null; this.out = []; this.inn = [];
+    if (n) for (const e of this.index.edges) {
+      const a = this.inside(e.src, n), b = this.inside(e.dst, n);
+      if (a && !b && this.hubs.has(e.dst) && !this.showHubs) continue;
+      if (a && !b) this.out.push({ node: e.dst, count: e.count, type: e.type });
+      else if (b && !a) (e.type === 'cochange' ? this.out : this.inn).push({ node: e.src, count: e.count, type: e.type });
+    }
+    if (this.on.select) this.on.select(this.sel);
+    this.redraw();
+  }
+  // what the selection depends on / is used by, summed per node, biggest first
+  related(side) {
+    const m = new Map();
+    for (const r of side === 'out' ? this.out : this.inn) if (this.layers.get(r.type)) m.set(r.node, (m.get(r.node) || 0) + r.count);
+    return [...m].sort((a, b) => b[1] - a[1]).map(([node, count]) => ({ node, count }));
+  }
+  setHubs(shown) { this.showHubs = shown; this.select(this.sel); }
+  setLayer(type, shown) { this.layers.set(type, shown); if (this.on.select) this.on.select(this.sel); this.redraw(); }
+
+  /* ---- drawing ---- */
+
+  redraw() { if (!this.dirty) { this.dirty = true; requestAnimationFrame(() => this.draw()); } }
+  isOpen(n) { return n.kids.length > 0 && Math.sqrt(n.w * n.h) * this.s >= OPEN_PX; }
+  offScreen(n) { const x = n.x * this.s + this.ox, y = n.y * this.s + this.oy; return x > this.W || y > this.H || x + n.w * this.s < 0 || y + n.h * this.s < 0; }
+  nameOf(n) {
+    if (n.name) return n.name;
+    const f = n.file && n.file.node;
+    return f && f !== n ? `${f.name}:${n.l0}` : n.id;
+  }
+
+  draw() {
+    this.dirty = false;
+    const ctx = this.ctx, P = this.P;
+    if (this.fly) {
+      const f = this.fly, t = ease((performance.now() - f.t0) / FLY_MS);
+      const s = Math.exp(Math.log(f.from.s) + (Math.log(f.to.s) - Math.log(f.from.s)) * t);
+      this.setCamera(s, f.from.cx + (f.to.cx - f.from.cx) * t, f.from.cy + (f.to.cy - f.from.cy) * t);
+      if (performance.now() - f.t0 >= FLY_MS) this.fly = null; else this.redraw();
+    }
+    if (this.glide && !this.fly) {
+      // most of the way in a tenth of a second, the point under the pointer staying put
+      const g = this.glide, now = performance.now(), left = Math.log(g.to / this.s);
+      const step = Math.abs(left) < 0.004 ? 1 : 1 - Math.exp(-Math.min(100, now - g.last) / 1000 * 22);
+      const ns = step >= 1 ? g.to : this.s * Math.exp(left * step), k = ns / this.s;
+      this.ox = g.x - (g.x - this.ox) * k; this.oy = g.y - (g.y - this.oy) * k; this.s = ns;
+      g.last = now;
+      if (step >= 1) this.glide = null; else this.redraw();
+    } else this.glide = null;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = P.bg;
+    ctx.fillRect(0, 0, this.W, this.H);
+    this.links = [];
+    if (!this.index) return;
+    this.drawNode(this.index.root);
+    ctx.globalAlpha = 1;
+    if (this.sel) this.drawFocus();
+    this.drawMini();
+    if (this.on.move) this.on.move();
+  }
+
+  drawNode(n) {
+    const ctx = this.ctx, P = this.P, s = this.s;
+    const x = n.x * s + this.ox, y = n.y * s + this.oy, w = n.w * s, h = n.h * s;
+    if (x > this.W || y > this.H || x + w < 0 || y + h < 0) return;
+    if (w < 1.2 && h < 1.2) return;
+    const box = n.kids.length > 0, isDir = n.kind === 'dir';
+    ctx.fillStyle = isDir ? P.dir[n.depth % 3] : box || n.kind === 'file' ? P.file : P.kind[KIND_TONE[n.kind] || 'fn'];
+    ctx.fillRect(x, y, w, h);
+    if (w > 5 && h > 5) {
+      ctx.strokeStyle = isDir ? P.dirLine : box ? P.fileLine : P.leafLine;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+    if (box) {
+      if (this.isOpen(n)) {
+        for (const k of n.kids) this.drawNode(k);
+        if (n.head > 0) this.drawHead(n, x, y, w, n.head * s);   // one read top to bottom has no title strip
       } else {
-        const a = f.ind[li], b = Math.min(f.len[li], n.colw);
-        if (b > a) ctx.rect(cx + a * s, top + r * lh + lh * 0.28, (b - a) * s, Math.max(lh * 0.44, 0.7));
+        this.drawName(n, x, y, w, h, 1);
+        if (n.mod) { ctx.fillStyle = P.glow; ctx.fillRect(x, y, Math.min(4, Math.max(2, w * 0.03)), h); }
+      }
+      return;
+    }
+    if (n.mod) { ctx.fillStyle = P.glow; ctx.fillRect(x, y, Math.min(4, Math.max(2, w * 0.03)), h); }
+    const lh = 2 * s;
+    if (n.ncol && lh >= 1.3) this.drawText(n, x, y, lh);
+    if (n.name || n.kind === 'file') {
+      const a = clamp01((TEXT_PX + 1 - lh) / 4);
+      if (a > 0.03) this.drawName(n, x, y, w, h, a);
+    }
+  }
+
+  // a directory whose only child is a directory is not named on its own:
+  // the child is named with the whole way down to it
+  chainLink(n) { return n.kind === 'dir' && n.kids.length === 1 && n.kids[0].kind === 'dir' && n.parent; }
+  chainName(n) {
+    let name = this.nameOf(n);
+    for (let up = n.parent; up && this.chainLink(up); up = up.parent) name = up.name + '/' + name;
+    return name;
+  }
+  fitText(text, room) {
+    const ctx = this.ctx;
+    if (ctx.measureText(text).width <= room) return text;
+    let n = text.length;
+    while (n > 1 && ctx.measureText(text.slice(0, n) + '…').width > room) n--;
+    return n > 1 ? text.slice(0, n) + '…' : '';
+  }
+  drawHead(n, x, y, w, hh) {
+    if (this.chainLink(n)) return;
+    const ctx = this.ctx, P = this.P, cramped = hh < 15;
+    const fs = Math.floor(Math.min(17, Math.max(10.5, hh * 0.6)));
+    const tx = Math.max(x, 0) + Math.max(6, fs * 0.6), room = Math.min(x + w, this.W) - tx - 8;
+    if (room < 30 || y + Math.max(hh, fs * 1.4) < 0) return;
+    ctx.font = `600 ${fs}px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const shown = this.fitText(this.chainName(n), room);
+    if (!shown) return;
+    let base = y + hh * 0.56 + fs * 0.35;
+    if (cramped) {
+      base = y + fs * 1.15;
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = n.kind === 'dir' ? P.dir[n.depth % 3] : P.file;
+      ctx.fillRect(tx - fs * 0.3, y + 1, ctx.measureText(shown).width + fs * 0.6, fs * 1.5);
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = cramped ? P.dim : P.ink;
+    ctx.fillText(shown, tx, base);
+  }
+  drawName(n, x, y, w, h, alpha) {
+    const ctx = this.ctx, name = this.nameOf(n);
+    const x0 = Math.max(x, 0), y0 = Math.max(y, 0), vw = Math.min(x + w, this.W) - x0, vh = Math.min(y + h, this.H) - y0;
+    if (vw < 24 || vh < 12) return;
+    let fs = Math.min(vh * 0.3, 44);
+    ctx.font = `600 ${fs}px ${SANS}`;
+    const tw = ctx.measureText(name).width;
+    if (tw > vw * 0.88) fs *= vw * 0.88 / tw;
+    if (fs < 8.5) return;
+    fs = Math.floor(fs);
+    ctx.font = `600 ${fs}px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.P.ink;
+    const fs2 = Math.max(10.5, Math.min(fs * 0.46, 15));
+    const sub = alpha === 1 && n.label && vh > fs + fs2 * 3 && vw > 110;
+    ctx.fillText(name, x0 + vw / 2, y0 + vh / 2 - (sub ? fs2 * 0.7 : 0));
+    if (sub) {
+      ctx.font = `${fs2}px ${SANS}`;
+      ctx.fillStyle = this.P.dim;
+      ctx.fillText(this.fitText(n.label, vw * 0.86), x0 + vw / 2, y0 + vh / 2 + fs * 0.6 + fs2 * 0.3);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  fileLines(f) {
+    if (f.lines) return f.lines;
+    const raw = (f.text || '').split('\n');
+    // tabs become spaces, four wide; the column a character lands in is kept for links
+    f.lines = raw.map(l => {
+      if (l.endsWith('\r')) l = l.slice(0, -1);
+      if (l.indexOf('\t') < 0) return l;
+      let o = '';
+      for (const ch of l) o += ch === '\t' ? ' '.repeat(4 - o.length % 4) : ch;
+      return o;
+    });
+    f.rawLines = raw;
+    return f.lines;
+  }
+  geo(n) {
+    const s = this.s, total = n.l1 - n.l0 + 1;
+    return { x: n.x * s + this.ox, top: n.y * s + this.oy + s, lh: 2 * s, cell: s, rows: Math.ceil(total / n.ncol), total };
+  }
+  drawText(n, x, y, lh) {
+    const ctx = this.ctx, P = this.P, f = n.file && n.file.node;
+    if (!f || f.text == null) return;
+    const lines = this.fileLines(f), g = this.geo(n), real = lh >= TEXT_PX, s = this.s;
+    if (real) { ctx.font = `${s / this.charW}px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
+    else { ctx.fillStyle = P.greek; ctx.beginPath(); }
+    const r0 = Math.max(0, Math.floor(-g.top / lh)), r1 = Math.min(g.rows, Math.ceil((this.H - g.top) / lh));
+    for (let c = 0; c < n.ncol; c++) {
+      const cx = x + (2 + c * (n.colw + 4)) * s;
+      if (cx > this.W || cx + n.colw * s < 0) continue;
+      for (let r = r0; r < r1; r++) {
+        const li = n.l0 - 1 + c * g.rows + r;
+        if (li > n.l1 - 1 || li >= lines.length) break;
+        let line = lines[li];
+        if (!line) continue;
+        if (real) {
+          if (line.length > n.colw) line = line.slice(0, n.colw - 1) + '…';
+          const t = line.trimStart();
+          ctx.fillStyle = /^(\/\/|\/\*|\*( |\/|$)|--|\{-)/.test(t) ? P.comment : P.code;
+          ctx.fillText(line, cx, g.top + r * lh + lh * 0.74);
+        } else {
+          const a = line.length - line.trimStart().length, b = Math.min(line.length, n.colw);
+          if (b > a) ctx.rect(cx + a * s, g.top + r * lh + lh * 0.28, (b - a) * s, Math.max(lh * 0.44, 0.7));
+        }
       }
     }
-  }
-  if (!real) ctx.fill();
-}
-function fileNode(n) { let a = n; while (a.kind !== "file" && a.p >= 0) a = N[a.p]; return a.i; }
-
-/* the part of a box that is on screen */
-function visible(l) {
-  const x0 = Math.max(l.x, 0), y0 = Math.max(l.y, 0), x1 = Math.min(l.x + l.w, W), y1 = Math.min(l.y + (l.h || l.hh), H);
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-}
-function wrap(text, width, max) {
-  const words = text.split(/\s+/), lines = [];
-  let cur = "";
-  for (const w of words) {
-    const next = cur ? cur + " " + w : w;
-    if (ctx.measureText(next).width <= width || !cur) cur = next;
-    else { lines.push(cur); cur = w; if (lines.length === max) break; }
-  }
-  if (lines.length < max && cur) lines.push(cur);
-  else if (lines.length === max) lines[max - 1] += " …";
-  return lines;
-}
-function drawName(l) {
-  const n = l.n, name = n.name || D.name, v = visible(l);
-  if (v.w < 24 || v.h < 12) return;
-  let fs = Math.min(v.h * 0.3, v.w * 0.88 / (name.length * 0.58), 44);
-  if (fs < 8.5) return;
-  ctx.globalAlpha = l.alpha;
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "600 " + fs + "px " + SANS;
-  let sub = [], fs2 = Math.max(10.5, Math.min(fs * 0.46, 15));
-  if (n.label && l.alpha === 1 && v.h > fs + fs2 * 3 && v.w > 110) {
-    ctx.font = fs2 + "px " + SANS;
-    sub = wrap(n.label, v.w * 0.84, Math.min(4, Math.floor((v.h - fs * 1.3) / (fs2 * 1.3))));
-    ctx.font = "600 " + fs + "px " + SANS;
-  }
-  const cx = v.x + v.w / 2, cy = v.y + v.h / 2 - sub.length * fs2 * 0.65;
-  ctx.lineJoin = "round"; ctx.lineWidth = Math.max(2.5, fs * 0.22); ctx.strokeStyle = P.halo;
-  ctx.strokeText(name, cx, cy);
-  ctx.fillStyle = P.ink;
-  ctx.fillText(name, cx, cy);
-  if (sub.length) {
-    ctx.font = fs2 + "px " + SANS;
-    ctx.fillStyle = P.dim;
-    sub.forEach((t, i) => ctx.fillText(t, cx, cy + fs * 0.75 + fs2 * 0.6 + i * fs2 * 1.3));
-  }
-}
-function drawHead(l) {
-  const n = l.n, fs = Math.min(l.hh * 0.6, 17), x = Math.max(l.x, 0) + Math.max(6, fs * 0.6);
-  const room = Math.min(l.x + l.w, W) - x - 8;
-  if (room < 30 || l.y + l.hh < 0) return;
-  ctx.globalAlpha = 1;
-  ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  ctx.font = "600 " + fs + "px " + SANS;
-  const name = n.name || D.name, cy = l.y + l.hh * 0.56;
-  ctx.fillStyle = P.ink;
-  ctx.fillText(name, x, cy, room);
-  const used = ctx.measureText(name).width + fs * 0.8;
-  if (n.label && room - used > 60) {
-    ctx.font = fs * 0.86 + "px " + SANS;
-    ctx.fillStyle = P.dim;
-    let t = n.label;
-    while (t.length > 4 && ctx.measureText(t).width > room - used) t = t.slice(0, Math.floor(t.length * 0.85)).trimEnd() + "…";
-    ctx.fillText(t, x + used, cy);
-  }
-}
-
-/* ---- focus: what the selected place depends on, and what depends on it ---- */
-
-/* the box that stands for n in this view: its outermost ancestor that is
-   not showing its children, or that is wholly off screen (so what is far
-   away is one line to a region, not a hundred to its parts) */
-function offScreen(n) {
-  const x = n.x * V.s + V.ox, y = n.y * V.s + V.oy;
-  return x > W || y > H || x + n.w * V.s < 0 || y + n.h * V.s < 0;
-}
-function rep(n) {
-  const path = [];
-  for (let a = n; a; a = N[a.p]) path.push(a);
-  for (let i = path.length - 1; i > 0; i--) if (!isOpen(path[i]) || offScreen(path[i])) return path[i];
-  return path[0];
-}
-function lifted(list) {
-  const m = new Map();
-  for (const [o, c, t] of list) {
-    if (!layerOn[t]) continue;
-    const r = rep(N[o]);
-    if (r.i <= sel.i && sel.i < r.end) continue;   /* it contains the selection */
-    m.set(r, (m.get(r) || 0) + c);
-  }
-  return m;
-}
-function drawFocus() {
-  const s = V.s, c = n => [(n.x + n.w / 2) * s + V.ox, (n.y + n.h / 2) * s + V.oy];
-  /* dim everything but the selection */
-  ctx.fillStyle = P.veil;
-  ctx.beginPath();
-  ctx.rect(0, 0, W, H);
-  ctx.rect(sel.x * s + V.ox, sel.y * s + V.oy, sel.w * s, sel.h * s);
-  ctx.fill("evenodd");
-  const from = c(sel), tags = [];
-  const links = (m, color, bend) => {
-    ctx.strokeStyle = color; ctx.fillStyle = color;
-    for (const [r, count] of m) {
-      const to = c(r), dx = to[0] - from[0], dy = to[1] - from[1];
-      /* start where the way to it leaves the selection, so its inside stays clear */
-      const k = Math.min(1, sel.w * s / 2 / (Math.abs(dx) || 1e-9), sel.h * s / 2 / (Math.abs(dy) || 1e-9));
-      const a = [from[0] + dx * k, from[1] + dy * k];
-      ctx.globalAlpha = 0.72;
-      ctx.lineWidth = Math.min(6, 0.8 + Math.log2(count));
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.quadraticCurveTo((a[0] + to[0]) / 2 - (to[1] - a[1]) * bend, (a[1] + to[1]) / 2 + (to[0] - a[0]) * bend, to[0], to[1]);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(r.x * s + V.ox, r.y * s + V.oy, r.w * s, r.h * s);
-      ctx.beginPath(); ctx.arc(to[0], to[1], 3.5, 0, 7); ctx.fill();
-      tags.push([r, to, count, color]);
+    if (!real) { ctx.fill(); return; }
+    // names that lead somewhere, over the text in the link colour
+    const refs = f.refs;
+    if (!refs) return;
+    let lo = 0, hi = refs.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (refs[mid].line < n.l0) lo = mid + 1; else hi = mid; }
+    ctx.fillStyle = P.link;
+    for (let k = lo; k < refs.length && refs[k].line <= n.l1; k++) {
+      const r = refs[k], rel = r.line - n.l0, c = Math.floor(rel / g.rows), row = rel % g.rows;
+      if (row < r0 || row >= r1) continue;
+      const col = this.displayCol(f, r);
+      if (col < 0 || col + r.name.length > n.colw) continue;
+      const rx = x + (2 + c * (n.colw + 4) + col) * s, ry = g.top + row * lh;
+      ctx.fillText(r.name, rx, ry + lh * 0.74);
+      if (r === this.hoverRef) ctx.fillRect(rx, ry + lh * 0.86, r.name.length * s, Math.max(1, lh * 0.06));
     }
-  };
-  links(lifted(selIn), P.inn, 0.12);
-  links(lifted(selOut), P.out, -0.12);
-  ctx.strokeStyle = P.sel; ctx.lineWidth = 2.5;
-  ctx.strokeRect(sel.x * s + V.ox, sel.y * s + V.oy, sel.w * s, sel.h * s);
-  tags.sort((a, b) => b[2] - a[2]);
-  ctx.font = "600 11.5px " + SANS; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-  for (const [r, to, , color] of tags.slice(0, 24)) {
-    if (!r.name || to[0] < 0 || to[1] < 0 || to[0] > W || to[1] > H) continue;
-    ctx.lineWidth = 4; ctx.strokeStyle = P.halo;
-    ctx.strokeText(r.name, to[0], to[1] - 12);
-    ctx.fillStyle = color;
-    ctx.fillText(r.name, to[0], to[1] - 12);
+  }
+  // the column a mention is drawn at, tabs counted as they are drawn
+  displayCol(f, r) {
+    const raw = f.rawLines[r.line - 1];
+    if (raw == null || r.col < 1 || r.col - 1 + r.name.length > raw.length) return -1;
+    if (raw.indexOf('\t') < 0) return r.col - 1;
+    let col = 0;
+    for (let i = 0; i < r.col - 1; i++) col = raw[i] === '\t' ? (Math.floor(col / 4) + 1) * 4 : col + 1;
+    return col;
+  }
+
+  // the box that stands for a node now: its outermost ancestor that is not
+  // showing its children, or that is wholly off screen
+  rep(n) {
+    const path = [];
+    for (let a = n; a; a = a.parent) path.push(a);
+    for (let i = path.length - 1; i > 0; i--) if (!this.isOpen(path[i]) || this.offScreen(path[i])) return path[i];
+    return path[0];
+  }
+  drawFocus() {
+    const ctx = this.ctx, P = this.P, s = this.s, sel = this.sel;
+    const x = sel.x * s + this.ox, y = sel.y * s + this.oy, w = sel.w * s, h = sel.h * s;
+    ctx.fillStyle = P.veil;
+    ctx.beginPath(); ctx.rect(0, 0, this.W, this.H); ctx.rect(x, y, w, h); ctx.fill('evenodd');
+    const fx = x + w / 2, fy = y + h / 2;
+    const side = (list, color, bend) => {
+      const m = new Map();
+      for (const r of list) {
+        if (!this.layers.get(r.type)) continue;
+        const rp = this.rep(r.node);
+        if (this.inside(sel, rp)) continue;
+        m.set(rp, (m.get(rp) || 0) + r.count);
+      }
+      const reps = [...m].sort((a, b) => b[1] - a[1]);
+      let tags = 0, nth = 0;
+      for (const [r, count] of reps) {
+        const tx = (r.x + r.w / 2) * s + this.ox, ty = (r.y + r.h / 2) * s + this.oy, dx = tx - fx, dy = ty - fy;
+        // start where the way to it leaves the selection, so its inside stays clear
+        const k = Math.min(1, w / 2 / (Math.abs(dx) + 1e-6), h / 2 / (Math.abs(dy) + 1e-6));
+        const ax = fx + dx * k, ay = fy + dy * k;
+        const cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
+        ctx.strokeStyle = color; ctx.fillStyle = color;
+        // the strongest ties in full; past those a faint line each, so a place
+        // tied to a thousand others still shows where they are
+        if (nth++ >= 36) {
+          if (nth > 400) break;
+          ctx.globalAlpha = 0.16; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(cx, cy, tx, ty); ctx.stroke();
+          ctx.globalAlpha = 1;
+          continue;
+        }
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = Math.min(6, 1.2 + 0.9 * Math.log2(count + 1));
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(cx, cy, tx, ty); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.lineWidth = 2;
+        ctx.strokeRect(r.x * s + this.ox, r.y * s + this.oy, r.w * s, r.h * s);
+        ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, 7); ctx.fill();
+        this.links.push({ ax, ay, cx, cy, bx: tx, by: ty, node: r });
+        const readable = !r.kids.length && 2 * s >= TEXT_PX;
+        if (tags < 24 && !readable && r.name && tx > 0 && ty > 0 && tx < this.W && ty < this.H) {
+          ctx.font = `600 11.5px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(r.name).width;
+          ctx.globalAlpha = 0.92; ctx.fillStyle = P.panel;
+          ctx.beginPath(); ctx.roundRect(tx - tw / 2 - 5, ty - 25, tw + 10, 17, 5); ctx.fill();
+          ctx.globalAlpha = 1; ctx.fillStyle = color;
+          ctx.fillText(r.name, tx, ty - 16);
+          tags++;
+        }
+      }
+    };
+    side(this.inn, P.inn, 0.12);
+    side(this.out, P.out, -0.12);
+    ctx.strokeStyle = P.sel; ctx.lineWidth = 2.5;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  drawMini() {
+    const m = this.mini;
+    if (!m || !this.index) return;
+    const r = this.index.root, dpr = this.dpr;
+    const k = Math.min(190 / r.w, 130 / r.h), w = Math.max(20, r.w * k), h = Math.max(20, r.h * k);
+    if (m.width !== Math.round(w * dpr)) { m.width = Math.round(w * dpr); m.height = Math.round(h * dpr); m.style.width = w + 'px'; m.style.height = h + 'px'; }
+    const c = m.getContext('2d'), P = this.P;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    for (const n of this.index.nodes) {
+      if (!n.depth || n.depth > 3 || (n.kind !== 'dir' && n.kind !== 'file')) continue;
+      const bw = n.w * k, bh = n.h * k;
+      if (bw < 1.5 || bh < 1.5) continue;
+      c.globalAlpha = n.kind === 'dir' ? 0.07 : 0.13;
+      c.fillStyle = P.ink;
+      c.fillRect((n.x - r.x) * k, (n.y - r.y) * k, bw, bh);
+    }
+    c.globalAlpha = 1;
+    if (this.sel) { c.fillStyle = P.out; c.fillRect((this.sel.x - r.x) * k - 1, (this.sel.y - r.y) * k - 1, Math.max(3, this.sel.w * k + 2), Math.max(3, this.sel.h * k + 2)); }
+    const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const x0 = cl((-this.ox / this.s - r.x) * k, 0, w), x1 = cl(((this.W - this.ox) / this.s - r.x) * k, 0, w);
+    const y0 = cl((-this.oy / this.s - r.y) * k, 0, h), y1 = cl(((this.H - this.oy) / this.s - r.y) * k, 0, h);
+    c.fillStyle = P.inn; c.globalAlpha = 0.16; c.fillRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
+    c.globalAlpha = 1; c.strokeStyle = P.inn; c.lineWidth = 1.5; c.strokeRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
+    this.miniK = k;
+  }
+
+  /* ---- picking ---- */
+
+  nodeAt(px, py) {
+    if (!this.index) return null;
+    const mx = (px - this.ox) / this.s, my = (py - this.oy) / this.s;
+    const hit = n => mx >= n.x && my >= n.y && mx < n.x + n.w && my < n.y + n.h;
+    let n = this.index.root;
+    if (!hit(n)) return null;
+    for (;;) {
+      if (!this.isOpen(n)) return n;
+      const k = n.kids.find(hit);
+      if (!k) return n;
+      n = k;
+    }
+  }
+  refAt(n, px, py) {
+    if (!n || n.kids.length || !n.ncol) return null;
+    const f = n.file && n.file.node;
+    if (!f || !f.refs || f.text == null) return null;
+    const g = this.geo(n);
+    if (g.lh < TEXT_PX) return null;
+    const rx = (px - g.x) / g.cell - 2, ry = (py - g.top) / g.lh;
+    if (rx < 0 || ry < 0) return null;
+    const c = Math.floor(rx / (n.colw + 4)), row = Math.floor(ry), col = Math.floor(rx - c * (n.colw + 4));
+    if (c >= n.ncol || row >= g.rows || col >= n.colw) return null;
+    const line = n.l0 + c * g.rows + row;
+    if (line > n.l1) return null;
+    this.fileLines(f);
+    for (const r of f.refs) {
+      if (r.line < line) continue;
+      if (r.line > line) break;
+      const dc = this.displayCol(f, r);
+      if (dc >= 0 && col >= dc && col < dc + r.name.length) return r;
+    }
+    return null;
+  }
+  linkAt(x, y) {
+    let best = 7, hit = null;
+    for (const l of this.links) for (let k = 0; k <= 32; k++) {
+      const u = k / 32, w = 1 - u;
+      const d = Math.hypot(w * w * l.ax + 2 * w * u * l.cx + u * u * l.bx - x, w * w * l.ay + 2 * w * u * l.cy + u * u * l.by - y);
+      if (d < best) { best = d; hit = l; }
+    }
+    return hit;
+  }
+
+  /* ---- input ---- */
+
+  bind() {
+    const cv = this.cv;
+    const pointers = new Map();
+    let dragged = false, downX = 0, downY = 0, pinch = 0;
+    const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    cv.addEventListener('pointerdown', e => {
+      if (e.button > 0 && e.button !== 3 && e.button !== 4) return;
+      if (e.button === 3) { this.back(-1); return; }
+      if (e.button === 4) { this.back(1); return; }
+      cv.setPointerCapture(e.pointerId);
+      const [x, y] = at(e);
+      pointers.set(e.pointerId, [x, y]);
+      if (pointers.size === 1) { dragged = false; downX = x; downY = y; }
+      if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); dragged = true; }
+      cv.classList.add('drag');
+    });
+    cv.addEventListener('pointermove', e => {
+      const [x, y] = at(e);
+      const was = pointers.get(e.pointerId);
+      if (!was) {
+        if (!this.index) return;
+        const n = this.nodeAt(x, y), r = this.refAt(n, x, y), l = this.sel && this.linkAt(x, y);
+        if (n !== this.hover || r !== this.hoverRef) {
+          this.hover = n; this.hoverRef = r;
+          if (this.on.hover) this.on.hover(n);
+          this.redraw();
+        }
+        cv.style.cursor = r || l ? 'pointer' : '';
+        return;
+      }
+      pointers.set(e.pointerId, [x, y]);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch > 0 && d > 0) this.zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        pinch = d;
+        return;
+      }
+      if (Math.abs(x - downX) + Math.abs(y - downY) > 4) dragged = true;
+      if (dragged) { this.ox += x - was[0]; this.oy += y - was[1]; this.fly = null; this.redraw(); }
+    });
+    const up = e => {
+      if (!pointers.has(e.pointerId)) return;
+      const [x, y] = at(e);
+      pointers.delete(e.pointerId);
+      if (!pointers.size) cv.classList.remove('drag');
+      if (pointers.size || dragged || !this.index || e.type === 'pointercancel') return;
+      // a click. A line of the selection: go to its far end
+      const l = this.sel && this.linkAt(x, y);
+      if (l) {
+        const da = (l.ax - x) ** 2 + (l.ay - y) ** 2, db = (l.bx - x) ** 2 + (l.by - y) ** 2;
+        this.remember();
+        this.flyTo(this.fitOf(db >= da || this.offScreen(l.node) ? l.node : this.sel, 7.5));
+        return;
+      }
+      const n = this.nodeAt(x, y), r = this.refAt(n, x, y);
+      if (r) { this.goTo(r.dst); return; }
+      this.select(n === this.sel ? null : n);
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('dblclick', e => { const [x, y] = at(e); const n = this.nodeAt(x, y); if (n) this.goTo(n); });
+    cv.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (!this.index) return;
+      const [x, y] = at(e);
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      // a touchpad sends many small steps and is smooth as it is; a wheel
+      // sends few big ones, which glide
+      const k = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018));
+      if (Math.abs(dy) < 40 || e.ctrlKey) { this.glide = null; this.zoom(k, x, y); return; }
+      const r = this.index.root, from = this.glide ? this.glide.to : this.s;
+      const to = Math.min(40, Math.max(Math.min(this.W / r.w, this.H / r.h) * 0.3, from * k));
+      this.glide = { to, x, y, last: performance.now() };
+      this.fly = null;
+      this.redraw();
+    }, { passive: false });
+    if (this.mini) {
+      const move = e => {
+        if (!this.index || !this.miniK) return;
+        const b = this.mini.getBoundingClientRect(), r = this.index.root;
+        this.setCamera(this.s, r.x + (e.clientX - b.left) / this.miniK, r.y + (e.clientY - b.top) / this.miniK);
+        this.fly = null; this.redraw();
+      };
+      this.mini.addEventListener('pointerdown', e => { this.mini.setPointerCapture(e.pointerId); move(e); });
+      this.mini.addEventListener('pointermove', e => { if (e.buttons) move(e); });
+    }
   }
 }
 
-/* ---- picking ---- */
-function hit(px, py) {
-  const inside = n => { const x = n.x * V.s + V.ox, y = n.y * V.s + V.oy; return px >= x && py >= y && px < x + n.w * V.s && py < y + n.h * V.s; };
-  if (!inside(root)) return null;
-  let n = root;
-  for (;;) {
-    if (!isOpen(n)) return n;
-    const k = n.kids.find(inside);
-    if (!k) return n;
-    n = k;
-  }
+/* ---- the data, as the view wants it ---- */
+
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const nodes = D.nodes.map(a => ({
+  parent: a[0] < 0 ? null : a[0], kind: D.kinds[a[1]], name: a[2], id: a[3], x: a[4], y: a[5], w: a[6], h: a[7], head: a[8],
+  ncol: a[9], colw: a[10], fileIndex: a[11], l0: a[12], l1: a[13], label: a[14], stale: a[15], mod: a[16] || 0,
+  kids: [], depth: 0, file: null, text: undefined,
+}));
+for (const n of nodes) {
+  if (n.parent === null) continue;
+  n.parent = nodes[n.parent];              // parents come first in the list
+  n.parent.kids.push(n);
+  n.depth = n.parent.depth + 1;
+  n.file = n.parent.file;
+  if (n.kind === 'file') { n.file = { node: n }; n.text = n.fileIndex >= 0 ? D.files[n.fileIndex] : null; }
+  if (n.mod) for (let up = n.parent; up && !up.mod; up = up.parent) up.mod = 2;
 }
-function select(n) {
-  sel = n; selOut = []; selIn = [];
-  if (n) for (const [a, b, t, c] of E) {
-    const ain = a >= n.i && a < n.end, bin = b >= n.i && b < n.end;
-    if (ain && !bin) selOut.push([b, c, t]);
-    else if (bin && !ain) selIn.push([a, c, t]);
+const index = {
+  name: D.name, root: nodes[0], nodes, byId: new Map(nodes.map(n => [n.id, n])),
+  edges: D.edges.map(e => ({ src: nodes[e[0]], dst: nodes[e[1]], type: D.types[e[2]], count: e[3] })),
+  refs: [],
+};
+// a mention: [src, dst, line, column in bytes, length in bytes]; its name is read from the text
+{
+  const enc = new TextEncoder(), lineCache = new Map();
+  const linesOf = f => { let l = lineCache.get(f); if (!l) { l = (f.text || '').split('\n'); lineCache.set(f, l); } return l; };
+  for (const r of D.refs || []) {
+    const src = nodes[r[0]], dst = nodes[r[1]], f = src.file && src.file.node;
+    if (!f || f.text == null) continue;
+    const line = linesOf(f)[r[2] - 1];
+    if (line == null) continue;
+    let col = r[3] - 1, len = r[4];
+    if (/[^\x00-\x7f]/.test(line)) {       // bytes are not characters on this line
+      let bytes = 0, i = 0;
+      while (i < line.length && bytes < col) { const cp = line.codePointAt(i), ch = String.fromCodePoint(cp); bytes += enc.encode(ch).length; i += ch.length; }
+      col = i;
+      let j = i; bytes = 0;
+      while (j < line.length && bytes < len) { const cp = line.codePointAt(j), ch = String.fromCodePoint(cp); bytes += enc.encode(ch).length; j += ch.length; }
+      len = j - i;
+    }
+    index.refs.push({ src, dst, line: r[2], col: col + 1, name: line.substr(col, len), type: '' });
   }
-  history.replaceState(null, "", n ? "#" + encodeURI(n.id).replace(/#/g, "%23") : location.pathname + location.search);
-  showInfo();
-  redraw();
 }
 
-/* ---- panels ---- */
-const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const info = document.getElementById("info");
+/* ---- the page around the map ---- */
+
+const view = new MapView($('cv'), $('mini'), { select: showInfo, hover: n => { if (!view.sel) showInfo(null, n); } });
+view.inset = 364;
+document.title = D.name + ' · map';
+$('title').textContent = D.name;
+{
+  const defs = nodes.filter(n => n.kind !== 'dir' && n.kind !== 'file' && n.kind !== 'text').length;
+  $('count').textContent = `${nodes.filter(n => n.kind === 'file').length} files · ${defs} definitions`;
+}
+view.setIndex(index);
+const pending = nodes.filter(n => n.mod === 1);
+let pendingAt = 0;
+if (pending.length) $('hint').textContent = `${pending.length} not committed · c to visit · ` + $('hint').textContent;
+
+{
+  const layers = $('layers'), words = { call: 'calls', use: 'uses', import: 'imports', cochange: 'changed together' };
+  for (const [type, on] of view.layers) {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = on;
+    box.addEventListener('change', () => view.setLayer(type, box.checked));
+    label.append(box, words[type] || type);
+    layers.append(label);
+  }
+  if (view.hubs.size) {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox';
+    box.addEventListener('change', () => view.setHubs(box.checked));
+    label.className = 'dim';
+    label.title = 'Names a quarter of the files mention. They are left out of "depends on" unless ticked.';
+    label.append(box, `everyday names ${view.hubs.size}`);
+    layers.append(label);
+  }
+  layers.hidden = !view.layers.size;
+}
+
+function where(n) {
+  const f = n.file && n.file.node;
+  if (f && f !== n) return f.name;
+  return n.parent ? n.parent.id : '';
+}
 function describe(n) {
-  const lines = n.l1 ? n.l1 - n.l0 + 1 : 0, inside = n.end - n.i - 1;
-  let h = `<div class="dim">${esc(n.kind)}${lines ? " · " + lines + " lines" : ""}${inside ? " · " + inside + " inside" : ""}</div>`;
-  h += `<div class="name">${esc(n.name || D.name)}</div><div class="id dim">${esc(n.id)}${n.l0 && n.kind !== "file" ? ":" + n.l0 : ""}</div>`;
-  if (n.label) h += `<div class="label">${esc(n.label)}${n.stale ? ' <span class="dim">(written for an older version)</span>' : ""}</div>`;
+  const lines = n.l1 ? n.l1 - n.l0 + 1 : 0;
+  let h = `<div class="dim">${esc(n.kind)}${lines ? ' · ' + lines + ' lines' : ''}${n.kids.length ? ' · ' + n.kids.length + ' inside' : ''}${n.mod === 1 ? ' · not committed' : ''}</div>`;
+  h += `<div class="name">${esc(view.nameOf(n) || D.name)}</div><div class="id">${esc(n.id === '.' ? D.name : n.id)}${n.l0 && n.kind !== 'file' ? ':' + n.l0 : ''}</div>`;
+  if (n.label) h += `<div class="label">${esc(n.label)}${n.stale ? ' <span class="dim">(written for an older version)</span>' : ''}</div>`;
   return h;
 }
-function relList(list, title, color) {
-  const m = new Map();
-  let total = 0;
-  for (const [o, c, t] of list) if (layerOn[t]) { m.set(o, (m.get(o) || 0) + c); total++; }
-  if (!m.size) return "";
-  const top = [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 12);
-  let h = `<h4 style="color:${color}">${title} ${m.size}</h4>`;
-  for (const [o, c] of top) h += `<a data-i="${o}">${esc(N[o].name || N[o].id)} <span class="dim">${esc(N[fileNode(N[o])].name)}${c > 1 ? " ×" + c : ""}</span></a>`;
-  if (m.size > top.length) h += `<div class="dim">… ${m.size - top.length} more</div>`;
+function list(side, title, color) {
+  const all = view.related(side);
+  if (!all.length) return '';
+  let h = `<h4 style="color:var(${color})">${title} ${all.length}</h4>`;
+  for (const { node, count } of all.slice(0, 12))
+    h += `<a class="row" data-id="${esc(node.id)}">${esc(view.nameOf(node))} <span class="dim">${esc(where(node))}${count > 1 ? ' ×' + count : ''}</span></a>`;
+  if (all.length > 12) h += `<div class="dim">… ${all.length - 12} more</div>`;
   return h;
 }
-function showInfo() {
+function showInfo(sel, hover) {
   const n = sel || hover;
-  if (!n) { info.innerHTML = ""; return; }
-  let h = describe(n);
-  if (sel) h += relList(selOut, "depends on", "var(--out)") + relList(selIn, "used by", "var(--in)");
-  info.innerHTML = h;
+  $('info').innerHTML = n ? describe(n) + (sel ? list('out', 'depends on', '--out') + list('in', 'used by', '--in') : '') : '';
+  // the address names the selected place, so a link to it opens there
+  if (hover === undefined) history.replaceState(null, '', sel ? '#' + encodeURI(sel.id).replace(/#/g, '%23') : location.pathname + location.search);
 }
-info.addEventListener("click", e => {
-  const a = e.target.closest("a");
-  if (a) { const n = N[+a.dataset.i]; select(n); flyTo(n); }
-});
+$('info').addEventListener('click', e => { const a = e.target.closest('a.row'); if (a) view.goTo(index.byId.get(a.dataset.id)); });
 
-const layers = document.getElementById("layers");
-D.types.forEach((t, i) => {
-  const l = document.createElement("label"), b = document.createElement("input");
-  b.type = "checkbox"; b.checked = layerOn[i];
-  b.addEventListener("change", () => { layerOn[i] = b.checked; showInfo(); redraw(); });
-  l.append(b, " " + (TYPE_WORD[t] || t));
-  layers.append(l);
-});
-if (!D.types.length) layers.style.display = "none";
-
-/* ---- search ---- */
-const q = document.getElementById("q"), hits = document.getElementById("hits");
+// how well `q` (lowercase) is found in `s`: every character in order;
+// better when together, at the start, or at the start of a word
+function fuzzy(q, s) {
+  let score = 0, qi = 0, last = -2;
+  for (let i = 0; i < s.length && qi < q.length; i++) {
+    if (s[i].toLowerCase() !== q[qi]) continue;
+    let pts = 1;
+    if (i === last + 1) pts += 6;
+    if (i === 0) pts += 8;
+    else if ('_/.#-'.includes(s[i - 1]) || (/[a-z]/.test(s[i - 1]) && /[A-Z]/.test(s[i]))) pts += 5;
+    score += pts; last = i; qi++;
+  }
+  return qi < q.length ? -1 : score * 16 - Math.min(s.length, 200);
+}
 let found = [], foundAt = 0;
 function search() {
-  const s = q.value.trim().toLowerCase();
+  const q = $('q').value.trim().toLowerCase(), byPath = /[\/#]/.test(q);
   found = []; foundAt = 0;
-  if (s) {
-    const scored = [];
-    for (const n of N) {
-      const name = n.name.toLowerCase();
-      let score = name === s ? 0 : name.startsWith(s) ? 1 : name.includes(s) ? 2 : n.id.toLowerCase().includes(s) ? 3 : (n.label && n.label.toLowerCase().includes(s)) ? 4 : -1;
-      if (score >= 0 && n.name) scored.push([score, n.depth, name.length, n]);
+  if (q) {
+    for (const n of nodes) {
+      if (!n.name) continue;
+      const sc = fuzzy(q, byPath ? n.id : n.name);
+      if (sc >= 0) found.push([sc + (n.kind === 'dir' || n.kind === 'file' ? 4 : 0), n]);
     }
-    scored.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1] || a[3].i - b[3].i);
-    found = scored.slice(0, 14).map(r => r[3]);
+    found.sort((a, b) => b[0] - a[0]);
+    found = found.slice(0, 12).map(x => x[1]);
   }
-  showHits();
+  drawHits();
 }
-function showHits() {
-  hits.innerHTML = found.map((n, i) => `<div data-k="${i}" class="${i === foundAt ? "on" : ""}">${esc(n.name)} <span>${esc(n.kind)} · ${esc(n.p >= 0 ? N[n.p].id : "")}</span></div>`).join("");
+function drawHits() {
+  $('hits').innerHTML = found.map((n, i) => `<div class="${i === foundAt ? 'on' : ''}" data-i="${i}">${esc(n.name)} <span>${esc(where(n))}</span></div>`).join('');
 }
-function go(n) { q.value = ""; found = []; showHits(); q.blur(); select(n); flyTo(n); }
-q.addEventListener("input", search);
-q.addEventListener("keydown", e => {
-  if (e.key === "Enter" && found.length) go(found[foundAt]);
-  else if (e.key === "ArrowDown" && found.length) { foundAt = (foundAt + 1) % found.length; showHits(); e.preventDefault(); }
-  else if (e.key === "ArrowUp" && found.length) { foundAt = (foundAt + found.length - 1) % found.length; showHits(); e.preventDefault(); }
-  else if (e.key === "Escape") { q.value = ""; found = []; showHits(); q.blur(); }
+$('q').addEventListener('input', search);
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (found.length) foundAt = (foundAt + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;
+    drawHits(); e.preventDefault();
+  } else if (e.key === 'Enter') {
+    if (found[foundAt]) view.goTo(found[foundAt]);
+    $('q').value = ''; found = []; drawHits(); $('q').blur();
+  } else if (e.key === 'Escape') { $('q').value = ''; found = []; drawHits(); $('q').blur(); }
   e.stopPropagation();
 });
-hits.addEventListener("click", e => { const d = e.target.closest("div[data-k]"); if (d) go(found[+d.dataset.k]); });
+$('hits').addEventListener('click', e => {
+  const d = e.target.closest('div[data-i]');
+  if (!d) return;
+  view.goTo(found[+d.dataset.i]);
+  $('q').value = ''; found = []; drawHits();
+});
 
-/* ---- mouse and keys ---- */
-let down = null;
-cv.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY, ox: V.ox, oy: V.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener("pointermove", e => {
-  if (down) {
-    const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    if (!down.moved && Math.hypot(dx, dy) < 4) return;
-    down.moved = true; anim = null;
-    cv.classList.add("drag");
-    V.ox = down.ox + dx; V.oy = down.oy + dy;
-    redraw();
-  } else if (!sel) {
-    const n = hit(e.clientX, e.clientY);
-    if (n !== hover) { hover = n; showInfo(); }
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('help').hidden) { $('help').hidden = true; if (e.key === 'Escape' || e.key === '?') return; }
+  switch (e.key) {
+    case '/': $('q').focus(); e.preventDefault(); break;
+    case '0': case 'Home': view.whole(); break;
+    case 'Escape': view.select(null); break;
+    case 'Backspace': view.back(e.shiftKey ? 1 : -1); e.preventDefault(); break;
+    case 'Enter': if (view.sel) view.goTo(view.sel); break;
+    case '+': case '=': view.zoom(1.3); break;
+    case '-': view.zoom(1 / 1.3); break;
+    case '?': $('help').hidden = false; break;
+    case 'c': if (pending.length) view.goTo(pending[pendingAt++ % pending.length]); break;
+    case 'ArrowLeft': view.ox += 120; view.redraw(); break;
+    case 'ArrowRight': view.ox -= 120; view.redraw(); break;
+    case 'ArrowUp': view.oy += 120; view.redraw(); break;
+    case 'ArrowDown': view.oy -= 120; view.redraw(); break;
   }
 });
-cv.addEventListener("pointerup", e => {
-  cv.classList.remove("drag");
-  if (down && !down.moved) select(hit(e.clientX, e.clientY));
-  down = null;
-});
-cv.addEventListener("dblclick", e => { const n = hit(e.clientX, e.clientY); if (n) { select(n); flyTo(n); } });
-cv.addEventListener("wheel", e => {
-  e.preventDefault();
-  anim = null;
-  const lo = fitView(root).s * 0.4, k = Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016));
-  const s = Math.max(lo, Math.min(26, V.s * k)), f = s / V.s;
-  V.ox = e.clientX - (e.clientX - V.ox) * f;
-  V.oy = e.clientY - (e.clientY - V.oy) * f;
-  V.s = s;
-  redraw();
-}, { passive: false });
-addEventListener("keydown", e => {
-  if (e.key === "/") { q.focus(); e.preventDefault(); }
-  else if (e.key === "Escape") select(null);
-  else if (e.key === "0") flyTo(root);
-});
-addEventListener("resize", resize);
+$('help').addEventListener('click', () => { $('help').hidden = true; });
 
-/* the address names the selected place: map.html#src/main.c#main */
-function fromHash() {
-  const id = decodeURIComponent(location.hash.slice(1)), n = id && N.find(m => m.id === id);
-  if (n) { select(n); Object.assign(V, fitView(n, 7.5)); } else Object.assign(V, fitView(root));
-  redraw();
+if (location.hash.length > 1) {
+  const n = index.byId.get(decodeURIComponent(location.hash.slice(1)));
+  if (n) view.goTo(n, false);
 }
-addEventListener("hashchange", fromHash);
-resize();
-fromHash();
 </script>
 </body>
 </html>
