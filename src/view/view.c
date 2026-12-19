@@ -1514,7 +1514,9 @@ internal char const *help_lines[] = {
 internal void draw_help(View *v) {
     Gfx *g = v->g;
     u32 n = ArrayCount(help_lines) / 2;
-    f32 rh = U(v, 24), w = U(v, 560), h = n * rh + U(v, 28);
+    f32 rh = U(v, 24), w = U(v, 200), h = n * rh + U(v, 28);
+    /* as wide as its longest line */
+    for (u32 i = 0; i < n; i++) w = Max(w, U(v, 190) + g->text_width(g->ctx, Font_Sans, U(v, 13), Str8C(help_lines[i*2+1])));
     f32 x = (v->W - w) / 2, y = (v->H - h) / 2;
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
