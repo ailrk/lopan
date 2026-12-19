@@ -356,6 +356,15 @@ printf 'import Lib.Basic\n\ntheorem twice_two : twice 1 = 2 := by\n  rfl\n' > "$
 printf '(defun twice (x) (* x 2))\n(defun area (s)\n  (let ((y (twice s)))\n    y))\n' > "$ml/lisp/a.lisp"
 printf '#lang racket\n(define (twice x) (* x 2))\n(provide twice)\n' > "$ml/rkt/util.rkt"
 printf '#lang racket\n(require "util.rkt")\n(define (area s) (twice s))\n' > "$ml/rkt/main.rkt"
+mkdir -p "$ml/agda" "$ml/ex" "$ml/php" "$ml/sh" "$ml/clj"
+printf 'module A where\n\ntwice : Nat -> Nat\ntwice x = x + x\n\narea : Nat -> Nat\narea r = twice r\n' > "$ml/agda/A.agda"
+printf 'defmodule App.Util do\n  def twice(x), do: x * 2\nend\n' > "$ml/ex/util.ex"
+printf 'defmodule App.Shape do\n  def area(s) do\n    App.Util.twice(s)\n  end\nend\n' > "$ml/ex/shape.ex"
+printf '<?php\nfunction twice($x) { return $x * 2; }\n' > "$ml/php/util.php"
+printf '<?php\nrequire_once "util.php";\nclass Shape {\n    public function area($n) { return twice($n); }\n}\n' > "$ml/php/shape.php"
+printf 'twice() { echo 2; }\n' > "$ml/sh/util.sh"
+printf '#!/bin/sh\n. ./util.sh\nmain() { twice; }\nmain\n' > "$ml/sh/main.sh"
+printf '(defn twice [x] (* x 2))\n(defn area [s] (twice s))\n' > "$ml/clj/core.clj"
 "$lopan" scan "$ml" > "$t/many.idx"
 i=$t/many.idx
 check "python: a name imported from a module"   'has $i "^e\tcall\tpy/a.py#double\tpy/pkg/b.py#helper\t"'
@@ -375,6 +384,12 @@ check "asm: a call to a label"                   'has $i "^e\tcall\tasm/a.asm#ma
 check "lean: a theorem uses an imported definition" 'has $i "^e\tcall\tlean/Main.lean#twice_two\tlean/Lib/Basic.lean#twice\t"'
 check "lisp: a call between functions"           'has $i "^e\tcall\tlisp/a.lisp#area\tlisp/a.lisp#twice\t"'
 check "racket: a function required from a file"  'has $i "^e\tcall\trkt/main.rkt#area\trkt/util.rkt#twice\t"'
+check "agda: a signature and its clause are one node" 'has $i "^n\tagda/A.agda#twice\tagda/A.agda\tfn\t[0-9a-f]{32}\t3\t4\ttwice$"'
+check "agda: a use of another definition"        'has $i "^e\tuse\tagda/A.agda#area\tagda/A.agda#twice\t"'
+check "elixir: a function of another module"     'has $i "^e\tcall\tex/shape.ex#App.Shape.area\tex/util.ex#App.Util.twice\t"'
+check "php: a function of a required file"       'has $i "^e\tcall\tphp/shape.php#Shape.area\tphp/util.php#twice\t"'
+check "shell: a function of a sourced file"      'has $i "^e\tcall\tsh/main.sh#main\tsh/util.sh#twice\t"'
+check "clojure: a call between functions"        'has $i "^e\tcall\tclj/core.clj#area\tclj/core.clj#twice\t"'
 check "no call or use joins two languages"       '! grep -P "^e\t(call|use)\t" $i | awk -F"\t" "{ a = \$3; b = \$4; sub(/\/.*/, \"\", a); sub(/\/.*/, \"\", b); if (a != b) print }" | grep -q .'
 
 # a finer grain: the syntax inside a definition

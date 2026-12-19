@@ -70,8 +70,9 @@ one can be undone exactly.
 ### Languages
 
 Through tree-sitter: C, C++, JavaScript, TypeScript, Haskell, Python, Go,
-Java, Kotlin, C#, Rust, Ruby, Lua, Zig, OCaml, Scheme and Racket, Common
-Lisp, Lean, Rocq (Coq), and assembly (NASM and GNU syntax). Files in other
+Java, Kotlin, Scala, C#, Swift, Rust, Zig, Ruby, PHP, Lua, Elixir, shell,
+Nix, OCaml, Scheme and Racket, Common Lisp, Clojure, the proof languages
+Lean, Rocq (Coq) and Agda, and assembly (NASM and GNU syntax). Files in other
 languages are on the map as text.
 
 A language is a grammar and one query file of 40 to 100 lines;

@@ -61,3 +61,16 @@ asm   serve reach=project names=asm lopan-ts nasm
 nasm  serve reach=project names=asm lopan-ts nasm
 s     serve reach=project names=asm lopan-ts gas
 S     serve reach=project names=asm lopan-ts gas
+php   serve reach=project lopan-ts php
+scala serve reach=project lopan-ts scala
+sc    serve reach=project lopan-ts scala
+swift serve reach=project lopan-ts swift
+sh    serve lopan-ts bash
+bash  serve lopan-ts bash
+ex    serve reach=project lopan-ts elixir
+exs   serve reach=project lopan-ts elixir
+clj   serve reach=project lopan-ts clojure
+cljs  serve reach=project names=clojure lopan-ts clojure
+cljc  serve reach=project names=clojure lopan-ts clojure
+agda  serve lopan-ts agda
+nix   serve lopan-ts nix

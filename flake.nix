@@ -13,6 +13,7 @@
         "c" "cpp" "javascript" "typescript" "tsx" "haskell"
         "python" "go" "java" "kotlin" "c_sharp" "rust" "ruby" "lua" "zig"
         "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
+        "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix"
       ];
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
         name = "${l}.so";
