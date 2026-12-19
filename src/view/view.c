@@ -809,9 +809,13 @@ internal f32 text_fit(View *v, FontId font, f32 size, String8 s, f32 room, Strin
     return 0;
 }
 
+internal String8 chain_name(View *v, u32 i, u8 *buf, usize size);
+
 internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b32 with_label) {
     Gfx *g = v->g;
-    String8 name = display_name(v, i);
+    /* a directory reached through directories that hold nothing else is named with the way to it */
+    u8 chain[512];
+    String8 name = v->cls[i] == 0 ? chain_name(v, i, chain, sizeof(chain)) : display_name(v, i);
     /* the part of the box that is on screen */
     f32 x0 = Max(x, 0), y0 = Max(y, 0), x1 = Min(x + w, v->W), y1 = Min(y + h, v->H);
     f32 vw = x1 - x0, vh = y1 - y0;

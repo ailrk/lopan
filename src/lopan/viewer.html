@@ -375,7 +375,8 @@ class MapView {
     ctx.fillText(shown, tx, base);
   }
   drawName(n, x, y, w, h, alpha) {
-    const ctx = this.ctx, name = this.nameOf(n);
+    // a directory reached through directories that hold nothing else is named with the way to it
+    const ctx = this.ctx, name = n.kind === 'dir' ? this.chainName(n) : this.nameOf(n);
     const x0 = Math.max(x, 0), y0 = Math.max(y, 0), vw = Math.min(x + w, this.W) - x0, vh = Math.min(y + h, this.H) - y0;
     if (vw < 24 || vh < 12) return;
     let fs = Math.min(vh * 0.3, 44);
