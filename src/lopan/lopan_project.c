@@ -786,6 +786,11 @@ internal void kept_store(Project *p, Out *fresh) {
             OS_MakeDirs(Str8PathDir(path));
             OS_FileWrite(path, OutString(&o));
             ArenaRelease(o.arena);
+            /* beside the project, where the rest may be committed: this one is not for git */
+            if (Str8Match(base_of(Str8PathDir(path)), Str8Lit(".lopan"))) {
+                String8 ignore = Str8PathJoin(arena, Str8PathDir(path), Str8Lit(".gitignore"));
+                if (OS_StatPath(ignore).kind == OS_Kind_None) OS_FileWrite(ignore, Str8Lit("parsed\n"));
+            }
         }
     } else if (path.size && OutString(fresh).size) {
         OS_FileAppend(path, OutString(fresh));

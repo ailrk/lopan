@@ -145,7 +145,8 @@ sees the same map), else under `~/.local/state/lopan/`. So is what the
 frontends said about each file (`parsed`, by the hash of the file's
 text): opening a project again parses only what changed since. That file
 is a cache, as big as the project's code several times over; delete it
-at will, and keep it out of git if you commit `.lopan/`.
+at will. In a `.lopan/` of your own it comes with a `.gitignore` that
+keeps it out of git.
 
 The stages can be run one at a time, and any of them replaced:
 

@@ -412,6 +412,7 @@ printf 'int helper(int v);\nint run(void) { return helper(1); }\n' > "$kp/src/ma
 "$lopan" scan "$kp" > "$t/kept1.idx"
 check "kept: the answers are written beside the project" 'grep -q "^lopan-parsed 1" "$kp/.lopan/parsed" && [ "$(grep -c "^F" "$kp/.lopan/parsed")" = 2 ]'
 "$lopan" scan "$kp" > "$t/kept2.idx"
+check "kept: and marked as not for git" '[ "$(cat "$kp/.lopan/.gitignore")" = parsed ]'
 check "kept: a second scan gives the same index" 'cmp -s "$t/kept1.idx" "$t/kept2.idx"'
 # proof that it is read: a name changed in what was kept (same length) shows on the map
 sed -i 's/\thelper\t/\thexper\t/' "$kp/.lopan/parsed"
