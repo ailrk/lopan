@@ -205,6 +205,13 @@ check "label: a command labels what is left" 'has "$lb/.lopan/labels" "^l\tsrc/p
 check "label: directories after files" 'has "$lb/.lopan/labels" "^l\tsrc\t[0-9a-f]{32}\tabout src$"'
 check "label: a current label is not asked again" 'has "$lb/.lopan/labels" "\tCounts things$"'
 check "label: answers to what was not asked are dropped" '! grep -q "not asked\|wrong version" "$lb/.lopan/labels"'
+# a renamed file keeps the label written for its content
+mv "$lb/src/count.c" "$lb/src/tally.c"
+"$lopan" scan "$lb" > "$t/lb.idx"
+"$lopan" layout "$t/lb.idx" > "$t/lb.lay"
+"$lopan" html --root "$lb" "$t/lb.idx" "$lb/.lopan/labels" "$t/lb.lay" > "$t/lb.html" 2> /dev/null || true
+check "label: a renamed file keeps its label" 'grep -q "tally.c.*Counts things" "$t/lb.html"'
+mv "$lb/src/tally.c" "$lb/src/count.c"
 echo '// more' >> "$lb/src/plain.c"
 "$lopan" label "$lb" --with "sh $t/labeller.sh" 2> "$t/label.err"
 check "label: after a change only what changed is asked" 'grep -q "^1 file label$" "$t/label.err"'
@@ -402,6 +409,14 @@ if [ -x "$app" ]; then
     check "app: rename from the window (got: $out)" '[ "$out" = "web/lib/util.js#clampX" ] && grep -q "clampX(5" "$ae/web/main.js"'
     "$app" "$ae" --script "goto web/lib/util.js#LIMIT; key delete; goto web; type n; type fresh.js; key enter" > /dev/null 2>&1 || true
     check "app: remove and new file from the window" '! grep -q "const LIMIT" "$ae/web/lib/util.js" && [ -f "$ae/web/fresh.js" ]'
+    # a rename leaves the renamed thing where it was on the map
+    rn=$t/rename
+    cp -r "$ed" "$rn" && mkdir "$rn/.lopan"
+    "$app" "$rn" --script "fit" > /dev/null 2>&1 || true
+    was=$(grep -P "^b\tweb/lib/util.js#clamp\t" "$rn/.lopan/layout" | cut -f3-6)
+    "$app" "$rn" --script "goto web/lib/util.js#clamp; key f2; key backspace; key backspace; key backspace; key backspace; key backspace; type limit; key enter" > /dev/null 2>&1 || true
+    now=$(grep -P "^b\tweb/lib/util.js#limit\t" "$rn/.lopan/layout" | cut -f3-6)
+    check "app: a renamed function keeps its place ($was -> $now)" '[ -n "$was" ] && [ "$was" = "$now" ]'
     # several places picked are removed together, and come back together
     cp -r "$ed" "$ae.3"
     "$app" "$ae.3" --script "goto web/main.js#main; pick web/main.js#shout; key delete" > /dev/null 2>&1 || true

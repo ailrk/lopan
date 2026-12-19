@@ -148,13 +148,16 @@ directory, else what fontconfig offers).
 
 ## Not there yet
 
-- Edges are matched by name. A local variable that shadows a global one in
-  a way the query file does not describe, or two functions of one name in
-  different modules, give wrong or missing edges.
-- A definition that is renamed or moved is a new node: its place and its
-  label are not carried over.
+- Edges are matched by name, within one language. A local variable that
+  shadows a global one in a way the query file does not describe, or two
+  functions of one name in different modules, give wrong or missing edges.
+- A definition that is renamed keeps its place when its size did not
+  change, and a renamed file keeps its label; anything more than that (a
+  function moved and edited at once) is a new node.
 - A region that has been edited for a long time grows loose, because
   places are kept and nothing is compacted. `lopan layout --fresh` packs
   again.
 - Labels name what is there; nothing groups a flat directory or a long
   file into parts yet.
+- Moving a definition moves its text and nothing else: the imports it
+  needs in its new file are yours to add.

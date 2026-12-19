@@ -54,6 +54,7 @@ typedef struct {
     Rect  *old;         /* per node: its box in the layout before, if old_has */
     f64   *old_head;
     u8    *old_has, *old_kids;
+    Index *prev;        /* the index laid out before, when there is one: to see what vanished */
 } Layout;
 
 internal int cmp_ledge(void const *x, void const *y) {
@@ -255,6 +256,24 @@ internal void lay_pack(Layout *L, u32 at) {
             known++;
             old_area += o->w * o->h;
         }
+        /* A new child of exactly the size of one that vanished from here is
+         * taken to be that one under a new name, and gets its place. */
+        if (L->prev && known < n) {
+            u32 pc = Idx_Find(L->prev, c->id);
+            if (pc != NODE_NONE) for (u32 o = L->prev->nodes[pc].first_child; o != NODE_NONE; o = L->prev->nodes[o].next_sibling) {
+                Node *on = &L->prev->nodes[o];
+                if (!on->has_box || Idx_Find(ix, on->id) != NODE_NONE) continue;
+                for (u32 k = 0; k < n; k++) {
+                    if (had[k] || fabs(r[k].w - on->w) > 0.01 || fabs(r[k].h - on->h) > 0.01) continue;
+                    if (!Str8Match(ix->nodes[kids[k]].kind, on->kind)) continue;
+                    was[k].x = on->x - po->x; was[k].y = on->y - po->y; was[k].w = on->w; was[k].h = on->h;
+                    had[k] = 1;
+                    known++;
+                    old_area += on->w * on->h;
+                    break;
+                }
+            }
+        }
         /* the same spacing, unless the region is now of another size altogether */
         if (known && L->old_head[at] >= 4.0 && area < old_area * 2.5 && area > old_area * 0.4) gap = L->old_head[at] / 2;
         if (known * 2 < n) known = 0;       /* mostly new: start over */
@@ -405,6 +424,7 @@ void Lay_Run(Index *ix, Index *prev) {
     ArenaTemp scratch = ScratchGet(0, 0);
     Layout L = {0};
     L.ix = ix;
+    L.prev = prev;
     L.old      = PushArray(scratch.arena, Rect, ix->node_count);
     L.old_head = PushArray(scratch.arena, f64, ix->node_count);
     L.old_has  = PushArray(scratch.arena, u8, ix->node_count);

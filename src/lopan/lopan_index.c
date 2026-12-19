@@ -293,15 +293,28 @@ void Idx_LinkLabels(Index *ix) {
     /* labels: one written for this version of the node wins */
     qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
     for (u32 i = 0; i < ix->node_count; i++) { ix->nodes[i].label = Str8(0, 0); ix->nodes[i].label_stale = b_false; }
+    u32 orphans = 0;
     for (u32 i = 0; i < ix->label_count; i++) {
         Label *l = &ix->labels[i];
         u32 at = Idx_Find(ix, l->id);
-        if (at == NODE_NONE) continue;
+        if (at == NODE_NONE) { orphans++; continue; }
         Node *n = &ix->nodes[at];
         b32 fresh = Str8Match(l->hash, n->hash);
         if (n->label.size && !n->label_stale && !fresh) continue;
         n->label = l->text;
         n->label_stale = !fresh;
+    }
+    /* A label whose node is gone still fits a node with exactly that
+     * content and no label: the file was renamed or moved. */
+    if (orphans) for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        if (n->label.size || !n->hash.size || !Str8Match(n->kind, Str8Lit("file"))) continue;
+        for (u32 k = 0; k < ix->label_count; k++) {
+            Label *l = &ix->labels[k];
+            if (!Str8Match(l->hash, n->hash) || Idx_Find(ix, l->id) != NODE_NONE) continue;
+            n->label = l->text;
+            break;
+        }
     }
 }
 
