@@ -137,6 +137,11 @@ lopan goes back to starting it per batch.
   another is never matched from outside it, except a member (`m`) by a
   mention written after a dot. An edge found this way says `name` in its
   `how` field: a name matched, no compiler was asked.
+- **Name.member.** When the name before the dot is written like a type
+  or a module (it starts with a capital: `Util.twice`, `Enum.map`,
+  `Math.max`), only a member of something called that can be meant, in
+  this file or another; `App.Util` answers to `Util`. If the project has
+  no such thing, the mention is nobody's.
 - **Imports.** `./x` and `../x` are looked up from the importing file's
   directory. Anything else is tried there first, then as the end of any
   file's path. A target without an extension also matches `x.<any>` and

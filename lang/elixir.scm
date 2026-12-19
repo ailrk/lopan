@@ -12,7 +12,9 @@
 
 ; a function is a member of its module: Mod.fun() finds it from anywhere
 (call target: (identifier) @_d (#any-of? @_d "def" "defp" "defmacro" "defmacrop" "defguard" "defdelegate")) @member
-(call target: (dot right: (identifier) @ref.call.member))
+; Mod.fun(...): a function of the module of that name
+(call target: (dot left: (alias) @object right: (identifier) @ref.call.member))
+(call target: (dot left: (identifier) right: (identifier) @ref.call.member))
 (call target: (identifier) @ref.call)
 (alias) @ref.use
 

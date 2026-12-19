@@ -360,7 +360,8 @@ printf '#lang racket\n(require "util.rkt")\n(define (area s) (twice s))\n' > "$m
 mkdir -p "$ml/agda" "$ml/ex" "$ml/php" "$ml/sh" "$ml/clj"
 printf 'module A where\n\ntwice : Nat -> Nat\ntwice x = x + x\n\narea : Nat -> Nat\narea r = twice r\n' > "$ml/agda/A.agda"
 printf 'defmodule App.Util do\n  def twice(x), do: x * 2\nend\n' > "$ml/ex/util.ex"
-printf 'defmodule App.Shape do\n  def area(s) do\n    App.Util.twice(s)\n  end\nend\n' > "$ml/ex/shape.ex"
+printf 'defmodule App.Shape do\n  def area(s) do\n    App.Util.twice(s)\n  end\n  def all(l) do\n    Enum.reduce(l, 0, fn x, a -> x + a end)\n  end\nend\n' > "$ml/ex/shape.ex"
+printf 'defmodule App.Fold do\n  def reduce(l), do: l\nend\n' > "$ml/ex/fold.ex"
 printf '<?php\nfunction twice($x) { return $x * 2; }\n' > "$ml/php/util.php"
 printf '<?php\nrequire_once "util.php";\nclass Shape {\n    public function area($n) { return twice($n); }\n}\n' > "$ml/php/shape.php"
 printf 'twice() { echo 2; }\n' > "$ml/sh/util.sh"
@@ -369,6 +370,7 @@ printf '(defn twice [x] (* x 2))\n(defn area [s] (twice s))\n' > "$ml/clj/core.c
 "$lopan" scan "$ml" > "$t/many.idx"
 i=$t/many.idx
 check "ocaml: a module is the file of its own language, not a header of the same name" 'has $i "^e\timport\tml/main.ml[^\t]*\tml/util.ml\t" && ! has $i "^e\timport\tml/main.ml[^\t]*\tml/util.h\t"'
+check "elixir: Enum.reduce is not the project's own reduce" '! has $i "^e\tcall\tex/shape.ex[^\t]*\tex/fold.ex#"'
 check "python: a name imported from a module"   'has $i "^e\tcall\tpy/a.py#double\tpy/pkg/b.py#helper\t"'
 check "python: m.NAME through an import alias"   'has $i "^e\tuse\tpy/a.py#double\tpy/pkg/b.py#LIMIT\t"'
 check "python: a method call finds the method"   'has $i "^e\tcall\tpy/a.py#Shape.area\tpy/pkg/b.py#Thing.size\t"'

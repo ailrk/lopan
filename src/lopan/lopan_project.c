@@ -1397,6 +1397,19 @@ ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
     return out;
 }
 
+/* is the definition inside something called `name`? App.Util holds for
+ * Util, and Util for App.Util */
+internal b32 held_by(PFile *f, u32 node, String8 name) {
+    u32 up = f->nodes[node].parent;
+    if (up == NONE) return b_false;
+    String8 holder = f->nodes[up].name;
+    if (Str8Match(holder, name)) return b_true;
+    String8 a = holder.size > name.size ? holder : name, b = holder.size > name.size ? name : holder;
+    if (!b.size || a.size == b.size) return b_false;
+    u8 sep = a.str[a.size - b.size - 1];
+    return (sep == '.' || sep == ':') && Str8Match(Str8Suffix(a, b.size), b);
+}
+
 void Proj_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
@@ -1538,6 +1551,12 @@ void Proj_Index(Project *p, Index *ix) {
                 if (!r->member) continue;       /* after a name we know nothing of */
             }
 
+            /* Name.member, with Name written like a type or a module: only a
+             * member of something called Name can be meant. Math.max and
+             * Enum.map are then nobody's, as they should be here. */
+            b32 typed = r->member && r->qual.size && r->qual.str[0] >= 'A' && r->qual.str[0] <= 'Z';
+#define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, r->qual))
+
             u32 dst_file = NONE, dst_node = NONE;
             /* 1. this file: the nearest scope around the mention */
             {
@@ -1552,6 +1571,7 @@ void Proj_Index(Project *p, Index *ix) {
                         for (u32 q = a; q < b && found == NONE; q++) {
                             /* x.name is a member of something: only what the frontend says is one */
                             if (r->member && !names[q].member) continue;
+                            if (!HELD(q)) continue;
                             if (f->nodes[names[q].node].parent == scope) found = names[q].node;
                         }
                         if (found != NONE || scope == NONE) break;
@@ -1560,7 +1580,7 @@ void Proj_Index(Project *p, Index *ix) {
                     /* x.name can be a member of anything in the file; a plain name
                      * cannot see a definition nested inside something else */
                     for (u32 q = a; q < b && found == NONE && r->member; q++)
-                        if (names[q].member) found = names[q].node;
+                        if (names[q].member && HELD(q)) found = names[q].node;
                     if (found != NONE) {
                         /* a mention of the definition it is in says nothing */
                         b32 self = b_false;
@@ -1576,6 +1596,7 @@ void Proj_Index(Project *p, Index *ix) {
                 for (u32 q = first; q < end; q++) {
                     if (!SAME_SPACE(q)) continue;
                     if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    if (!HELD(q)) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
                     if (!in) continue;
@@ -1619,6 +1640,7 @@ void Proj_Index(Project *p, Index *ix) {
                     /* from another file only what is at the top of its file can be
                      * meant, or a member when the name is written after a dot */
                     if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    if (!HELD(q)) continue;
                     /* how many directories down the two paths run together (+1, so 0 is "none yet") */
                     u32 depth = 1;
                     usize at_k = 0;
@@ -1641,6 +1663,7 @@ void Proj_Index(Project *p, Index *ix) {
             Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst);
         }
 #undef SAME_SPACE
+#undef HELD
         ArenaTempEnd(scratch);
     }
 
