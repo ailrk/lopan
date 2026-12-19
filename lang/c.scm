@@ -1,0 +1,89 @@
+; C for lopan-ts. Capture names are explained in docs/frontends.md.
+
+; ---- definitions ----
+
+(function_definition
+  declarator: (function_declarator declarator: (identifier) @name)) @def.fn
+(function_definition
+  declarator: (pointer_declarator
+    declarator: (function_declarator declarator: (identifier) @name))) @def.fn
+(function_definition
+  declarator: (pointer_declarator (pointer_declarator
+    declarator: (function_declarator declarator: (identifier) @name)))) @def.fn
+
+(type_definition
+  type: (struct_specifier body: (_))
+  declarator: (type_identifier) @name) @def.struct
+(type_definition
+  type: (union_specifier body: (_))
+  declarator: (type_identifier) @name) @def.union
+(type_definition
+  type: (enum_specifier body: (_))
+  declarator: (type_identifier) @name) @def.enum
+(type_definition declarator: (type_identifier) @name) @def.type
+(type_definition
+  declarator: (function_declarator
+    declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name)))) @def.type
+
+(struct_specifier name: (type_identifier) @name body: (_)) @def.struct
+(union_specifier  name: (type_identifier) @name body: (_)) @def.union
+(enum_specifier   name: (type_identifier) @name body: (_)) @def.enum
+(translation_unit (enum_specifier !name body: (_)) @def.enum)
+(preproc_ifdef    (enum_specifier !name body: (_)) @def.enum)
+
+(enumerator name: (identifier) @alias)
+
+(preproc_def          name: (identifier) @name) @def.macro
+(preproc_function_def name: (identifier) @name) @def.macro
+
+; variables outside functions
+(translation_unit (declaration declarator: (identifier) @name) @def.var)
+(translation_unit (declaration declarator: (init_declarator declarator: (identifier) @name)) @def.var)
+(translation_unit (declaration declarator: (init_declarator declarator: (pointer_declarator declarator: (identifier) @name))) @def.var)
+(translation_unit (declaration declarator: (init_declarator declarator: (array_declarator declarator: (identifier) @name))) @def.var)
+(translation_unit (declaration declarator: (pointer_declarator declarator: (identifier) @name)) @def.var)
+(translation_unit (declaration declarator: (array_declarator declarator: (identifier) @name)) @def.var)
+
+; `extern int x;` declares, it does not define
+(declaration (storage_class_specifier) @_s (#eq? @_s "extern")) @skip
+
+; ---- visible in this file only ----
+
+(function_definition (storage_class_specifier) @_s (#eq? @_s "static")) @private
+(declaration         (storage_class_specifier) @_s (#eq? @_s "static")) @private
+; the usual macro names for `static`; tree-sitter reads them as the type
+(function_definition type: (type_identifier) @_t
+  (#any-of? @_t "internal" "local" "local_fn" "function" "static_fn" "INTERNAL")) @private
+(declaration type: (type_identifier) @_t
+  (#any-of? @_t "internal" "global" "local_persist" "global_variable")) @private
+
+; ---- mentions ----
+
+(call_expression function: (identifier) @ref.call)
+(type_identifier) @ref.use
+(identifier) @ref.use
+(preproc_arg) @scan.use
+
+(preproc_include path: (string_literal) @import.path)
+
+; ---- names that stay inside a function ----
+
+(parameter_declaration declarator: (identifier) @local)
+(parameter_declaration declarator: (pointer_declarator declarator: (identifier) @local))
+(parameter_declaration declarator: (pointer_declarator (pointer_declarator declarator: (identifier) @local)))
+(parameter_declaration declarator: (array_declarator declarator: (identifier) @local))
+(compound_statement (declaration declarator: (identifier) @local))
+(compound_statement (declaration declarator: (init_declarator declarator: (identifier) @local)))
+(compound_statement (declaration declarator: (init_declarator declarator: (pointer_declarator declarator: (identifier) @local))))
+(compound_statement (declaration declarator: (init_declarator declarator: (array_declarator declarator: (identifier) @local))))
+(compound_statement (declaration declarator: (pointer_declarator declarator: (identifier) @local)))
+(compound_statement (declaration declarator: (array_declarator declarator: (identifier) @local)))
+(for_statement initializer: (declaration declarator: (init_declarator declarator: (identifier) @local)))
+(preproc_params (identifier) @local)
+
+(comment) @doc
+
+; `typedef struct Foo Foo;` announces a type, the body is elsewhere
+(type_definition type: (struct_specifier !body)) @skip
+(type_definition type: (union_specifier !body)) @skip
+(type_definition type: (enum_specifier !body)) @skip

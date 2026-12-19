@@ -1,0 +1,135 @@
+#include "lopan/lopan.h"
+
+internal char const *usage =
+    "lopan: a map of a code base\n"
+    "\n"
+    "  lopan map DIR [-l LABELS]... [-o OUT.html]\n"
+    "        scan DIR, lay it out and write the map page (default: map.html)\n"
+    "\n"
+    "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
+    "  lopan scan DIR                     the index: nodes, attributes, edges\n"
+    "  lopan layout FILE...               a box for every node\n"
+    "  lopan jobs [--kind dir|file] FILE...\n"
+    "                                     what still needs a label\n"
+    "  lopan html --root DIR FILE...      the map page, from index + boxes (+ labels)\n"
+    "  lopan cat FILE...                  the files merged into one, sorted\n"
+    "  lopan stats FILE...                counts\n";
+
+internal void read_into(Index *ix, String8 path) {
+    Arena *arena = ArenaAlloc(GB(4));
+    String8 text;
+    if (Str8Match(path, Str8Lit("-"))) {
+        text = OS_ReadAll(arena, OS_STDIN);
+    } else {
+        if (OS_StatPath(path).kind != OS_Kind_File) OS_DieF("cannot read %.*s", Str8Expand(path));
+        text = OS_FileRead(arena, path);
+    }
+    Idx_Parse(ix, text, path);
+    ArenaRelease(arena);
+}
+
+internal void print(Out *o) {
+    OS_WriteAll(OS_STDOUT, OutString(o));
+}
+
+internal void stats(Index *ix) {
+    String8 kinds[64]; u32 kind_n[64]; u32 kind_count = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        u32 k = 0;
+        while (k < kind_count && !Str8Match(kinds[k], ix->nodes[i].kind)) k++;
+        if (k == kind_count) { if (kind_count == 64) continue; kinds[kind_count] = ix->nodes[i].kind; kind_n[kind_count++] = 0; }
+        kind_n[k]++;
+    }
+    OS_EPrintF("%u nodes:", ix->node_count);
+    for (u32 k = 0; k < kind_count; k++) OS_EPrintF(" %u %.*s", kind_n[k], Str8Expand(kinds[k]));
+    String8 types[64]; u32 type_n[64]; u32 type_count = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        u32 k = 0;
+        while (k < type_count && !Str8Match(types[k], ix->edges[i].type)) k++;
+        if (k == type_count) { if (type_count == 64) continue; types[type_count] = ix->edges[i].type; type_n[type_count++] = 0; }
+        type_n[k]++;
+    }
+    OS_EPrintF("\n%u edges:", ix->edge_count);
+    for (u32 k = 0; k < type_count; k++) OS_EPrintF(" %u %.*s", type_n[k], Str8Expand(types[k]));
+    u32 labelled = 0;
+    for (u32 i = 0; i < ix->node_count; i++) if (ix->nodes[i].label.size) labelled++;
+    OS_EPrintF("\n%u labels\n", labelled);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) { OS_WriteAll(OS_STDERR, Str8C(usage)); return 2; }
+    String8 cmd = Str8C(argv[1]);
+    Index *ix = Idx_Make();
+    Out out = OutMake();
+
+    if (Str8Match(cmd, Str8Lit("map"))) {
+        String8 dir = {0}, dest = Str8Lit("map.html"), grain = {0};
+        for (int i = 2; i < argc; i++) {
+            String8 a = Str8C(argv[i]);
+            if (Str8Match(a, Str8Lit("-o")) && i + 1 < argc) dest = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("-l")) && i + 1 < argc) read_into(ix, Str8C(argv[++i]));
+            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
+            else if (!dir.size) dir = a;
+            else OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+        if (!dir.size) OS_Die(Str8Lit("map: which directory?"));
+        Scan_Run(ix, dir, grain);
+        Lay_Run(ix);
+        Html_Write(ix, OS_RealPath(ix->arena, dir), &out);
+        if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
+        stats(ix);
+        OS_EPrintF("wrote %.*s\n", Str8Expand(dest));
+        return 0;
+    }
+    if (Str8Match(cmd, Str8Lit("scan"))) {
+        String8 dir = {0}, grain = {0};
+        u32 what = Idx_Nodes | Idx_Attrs | Idx_Edges;
+        for (int i = 2; i < argc; i++) {
+            String8 a = Str8C(argv[i]);
+            if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--refs"))) what |= Idx_Refs;
+            else if (!dir.size) dir = a;
+            else OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+        if (!dir.size) OS_Die(Str8Lit("scan: which directory?"));
+        Scan_Run(ix, dir, grain);
+        Idx_Write(ix, &out, what);
+        print(&out);
+        return 0;
+    }
+
+    /* the rest read lopan files */
+    String8 root = {0}, kind = {0};
+    u32 inputs = 0;
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (Str8Match(a, Str8Lit("--root")) && i + 1 < argc) root = Str8C(argv[++i]);
+        else if (Str8Match(a, Str8Lit("--kind")) && i + 1 < argc) kind = Str8C(argv[++i]);
+        else { read_into(ix, a); inputs++; }
+    }
+    if (!inputs) OS_DieF("%.*s: which files?", Str8Expand(cmd));
+    Idx_Link(ix);
+
+    if (Str8Match(cmd, Str8Lit("layout"))) {
+        Lay_Run(ix);
+        Idx_Write(ix, &out, Idx_Boxes);
+    } else if (Str8Match(cmd, Str8Lit("jobs"))) {
+        Label_Jobs(ix, kind, &out);
+    } else if (Str8Match(cmd, Str8Lit("html"))) {
+        if (!root.size) OS_Die(Str8Lit("html: --root DIR (where the files are) is needed"));
+        String8 real = OS_RealPath(ix->arena, root);
+        if (!real.size) OS_DieF("%.*s does not exist", Str8Expand(root));
+        for (u32 i = 0; i < ix->node_count; i++)
+            if (!ix->nodes[i].has_box) OS_DieF("node %.*s has no box; run `lopan layout` and pass its output too", Str8Expand(ix->nodes[i].id));
+        Html_Write(ix, real, &out);
+    } else if (Str8Match(cmd, Str8Lit("cat"))) {
+        Idx_Write(ix, &out, Idx_All);
+    } else if (Str8Match(cmd, Str8Lit("stats"))) {
+        stats(ix);
+    } else {
+        OS_WriteAll(OS_STDERR, Str8C(usage));
+        return 2;
+    }
+    print(&out);
+    return 0;
+}

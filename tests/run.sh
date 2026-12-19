@@ -1,0 +1,298 @@
+#!/bin/sh
+# run.sh LOPAN: end-to-end tests on a small project made here.
+set -eu
+lopan=$(realpath "$1")
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+fails=0
+ok()   { printf 'ok    %s\n' "$1"; }
+fail() { printf 'FAIL  %s\n' "$1"; fails=$((fails + 1)); }
+check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }    # name, shell condition
+has()  { grep -qP "$2" "$1"; }                                 # file, pattern (tabs as \t)
+
+p=$t/proj
+mkdir -p "$p/src/util" "$p/docs"
+cat > "$p/src/util/num.h" <<'X'
+#ifndef NUM_H
+#define NUM_H
+
+#define internal static
+
+/* what a number is */
+typedef enum {
+    Num_Zero,
+    Num_Small = 1,
+    Num_Big,
+} NumKind;
+
+struct Pair {
+    int a, b;
+};
+
+typedef struct {
+    struct Pair p;
+    NumKind kind;
+} Tagged;
+
+extern int num_table[];
+
+int num_add(int a, int b);
+NumKind num_kind(int v);
+
+#define NUM_SWAP(x, y) do { \
+        int t_ = (x);       \
+        (x) = (y);          \
+        (y) = t_;           \
+    } while (0)
+
+#endif
+X
+cat > "$p/src/util/num.c" <<'X'
+#include "num.h"
+
+int num_table[] = { 1, 2, 3 };
+
+static int limit = 10;
+
+/* adds two numbers
+ * (and nothing else) */
+int num_add(int a, int b) {
+    return a + b;
+}
+
+internal int helper(int v) {
+    return v > limit ? num_table[0] : v;
+}
+
+__attribute__((noinline)) NumKind num_kind(int v) {
+    if (helper(v) == 0) return Num_Zero;
+    return v < 10 ? Num_Small : Num_Big;
+}
+X
+cat > "$p/src/main.c" <<'X'
+#include "util/num.h"
+#include <stdio.h>
+
+static int helper(int v) { return v * 2; }
+
+typedef int (*op_fn)(int, int);
+static const op_fn ops[] = { num_add };
+
+int main(void) {
+    int x = 1, y = 2;
+    NUM_SWAP(x, y);
+    struct Pair pr = { .a = x, .b = y };
+    char const *s = "num_kind( // not a call";
+    printf("%d %d %s\n", helper(num_add(pr.a, pr.b)), num_kind(x) == Num_Big, s);
+    return ops[0](num_table[1], 2);
+}
+X
+printf 'notes\n\nplain text, two lines\n' > "$p/docs/notes.md"
+printf '\000\001\002binary' > "$p/docs/blob.bin"
+
+"$lopan" scan "$p" > "$t/a.idx"
+"$lopan" scan "$p" > "$t/b.idx"
+check "scan is deterministic" 'cmp -s "$t/a.idx" "$t/b.idx"'
+"$lopan" cat "$t/a.idx" > "$t/c.idx"
+check "an index survives being read and written" 'cmp -s "$t/a.idx" "$t/c.idx"'
+
+i=$t/a.idx
+check "the root is the project"     'has $i "^n\t\\.\t\tdir\t[0-9a-f]{32}\t0\t0\tproj$"'
+check "directories are nodes"       'has $i "^n\tsrc/util\tsrc\tdir\t"'
+check "a text file has its lines"   'has $i "^n\tdocs/notes.md\tdocs\tfile\t[0-9a-f]{32}\t1\t3\tnotes.md$"'
+check "a binary file has no text"   'has $i "^n\tdocs/blob.bin\tdocs\tfile\t[0-9a-f]{32}\t0\t0\t"'
+check "a function, from its comment" 'has $i "^n\tsrc/util/num.c#num_add\tsrc/util/num.c\tfn\t[0-9a-f]{32}\t7\t11\tnum_add$"'
+check "a function after an attribute" 'has $i "^n\tsrc/util/num.c#num_kind\tsrc/util/num.c\tfn\t"'
+check "an enum by its typedef name" 'has $i "^n\tsrc/util/num.h#NumKind\tsrc/util/num.h\tenum\t[0-9a-f]{32}\t6\t11\t"'
+check "a struct by its tag"         'has $i "^n\tsrc/util/num.h#Pair\tsrc/util/num.h\tstruct\t"'
+check "an anonymous typedef struct" 'has $i "^n\tsrc/util/num.h#Tagged\tsrc/util/num.h\tstruct\t"'
+check "a multi-line macro"          'has $i "^n\tsrc/util/num.h#NUM_SWAP\tsrc/util/num.h\tmacro\t"'
+check "an initialized table"        'has $i "^n\tsrc/main.c#ops\tsrc/main.c\tvar\t"'
+check "the text between symbols"    'has $i "^n\tsrc/util/num.h#@after:Tagged\tsrc/util/num.h\ttext\t[0-9a-f]{32}\t22\t25\t$"'
+check "prototypes are not symbols"  '! has $i "^n\tsrc/util/num.h#num_add\t"'
+
+check "a call across files"         'has $i "^e\tcall\tsrc/main.c#main\tsrc/util/num.c#num_add\t1\tname$"'
+check "a call to a macro"           'has $i "^e\tcall\tsrc/main.c#main\tsrc/util/num.h#NUM_SWAP\t"'
+check "a local static wins"         'has $i "^e\tcall\tsrc/main.c#main\tsrc/main.c#helper\t"'
+check "a static of another file is not reachable" '! has $i "\tsrc/main.c#[a-z]*\tsrc/util/num.c#helper\t"'
+check "a macro meaning static counts" 'has $i "^e\tcall\tsrc/util/num.c#num_kind\tsrc/util/num.c#helper\t"'
+check "an enumerator is its enum"   'has $i "^e\tuse\tsrc/main.c#main\tsrc/util/num.h#NumKind\t"'
+check "a type in a struct"          'has $i "^e\tuse\tsrc/util/num.h#Tagged\tsrc/util/num.h#Pair\t"'
+check "a function in a table"       'has $i "^e\tuse\tsrc/main.c#ops\tsrc/util/num.c#num_add\t"'
+check "an extern variable"          'has $i "^e\tuse\tsrc/main.c#main\tsrc/util/num.c#num_table\t"'
+check "a name in a string is not a call" '! has $i "^e\tcall\tsrc/main.c#main\tsrc/util/num.c#num_kind\t2\t"'
+check "a member is not a reference" '! has $i "^e\tuse\tsrc/main.c#main\tsrc/main.c#ops\t2"'
+check "an include by path"          'has $i "^e\timport\tsrc/main.c#@head\tsrc/util/num.h\t1\tpath$"'
+check "an include next to the file" 'has $i "^e\timport\tsrc/util/num.c#@head\tsrc/util/num.h\t"'
+
+# a change in one function changes its hash and those above it, nothing else
+cp -r "$p" "$t/proj2" && mv "$p" "$t/proj1" && mv "$t/proj2" "$p"
+sed -i 's/return a + b;/return b + a;/' "$p/src/util/num.c"
+"$lopan" scan "$p" > "$t/d.idx"
+grep -P '^n\t' "$t/a.idx" | cut -f2,5 > "$t/h1"
+grep -P '^n\t' "$t/d.idx" | cut -f2,5 > "$t/h2"
+changed=$(diff "$t/h1" "$t/h2" | grep '^>' | cut -c3- | cut -f1 | tr '\n' ' ')
+check "hashes change along one path (got: $changed)" '[ "$changed" = ". src src/util src/util/num.c src/util/num.c#num_add " ]'
+
+# layout
+"$lopan" layout "$t/a.idx" > "$t/a.lay"
+"$lopan" layout "$t/a.idx" > "$t/b.lay"
+check "layout is deterministic" 'cmp -s "$t/a.lay" "$t/b.lay"'
+check "every node has a box" '[ "$(grep -cP "^n\t" "$t/a.idx")" = "$(grep -cP "^b\t" "$t/a.lay")" ]'
+bad=$(awk -F'\t' '
+    $1 == "n" { parent[$2] = $3; ids[++n] = $2 }
+    $1 == "b" { x[$2] = $3; y[$2] = $4; w[$2] = $5; h[$2] = $6 }
+    END {
+        e = 0.011
+        for (i = 1; i <= n; i++) {
+            a = ids[i]; p = parent[a]
+            if (p != "" && (x[a] < x[p] - e || y[a] < y[p] - e || x[a] + w[a] > x[p] + w[p] + e || y[a] + h[a] > y[p] + h[p] + e)) bad++
+            for (j = i + 1; j <= n; j++) {
+                b = ids[j]
+                if (parent[b] != p) continue
+                if (x[a] < x[b] + w[b] - e && x[b] < x[a] + w[a] - e && y[a] < y[b] + h[b] - e && y[b] < y[a] + h[a] - e) bad++
+            }
+        }
+        print bad + 0
+    }' "$t/a.idx" "$t/a.lay")
+check "children are inside their parent and apart ($bad bad)" '[ "$bad" = 0 ]'
+
+# the page
+"$lopan" html --root "$p/../proj1" "$t/a.idx" "$t/a.lay" > "$t/a.html"
+(cd "$t" && "$lopan" map proj1 -o b.html 2>/dev/null) || true
+# proj1 is named differently from proj only in the root's name
+check "the page has the code in it" 'grep -q "return a + b;" "$t/a.html"'
+check "the page has no marker left" '! grep -q "__LOPAN_DATA__" "$t/a.html"'
+check "html needs boxes" '! "$lopan" html --root "$p" "$t/a.idx" > /dev/null 2>&1'
+if command -v node > /dev/null 2>&1; then
+    check "the page data is valid JSON" 'node -e "
+        const s = require(\"fs\").readFileSync(process.argv[1], \"utf8\");
+        const d = JSON.parse(s.split(\"<script type=\\\"application/json\\\" id=\\\"data\\\">\")[1].split(\"</script>\")[0]);
+        if (d.nodes.length < 10 || d.files.length != 4 || d.edges.some(e => e[0] >= d.nodes.length)) process.exit(1);
+        if (d.nodes.some((n, i) => n[0] >= i)) process.exit(1);      // parents come first
+    " "$t/a.html"'
+fi
+
+# labels
+"$lopan" jobs "$t/a.idx" > "$t/jobs"
+check "every file with text and directory is a job" '[ "$(grep -c "^@job " "$t/jobs")" = 8 ]'
+check "a job lists what is inside" 'grep -q "^has fn num_add$" "$t/jobs"'
+h=$(grep -P '^n\tsrc/util/num.c\t' "$t/a.idx" | cut -f5)
+printf 'lopan\t1\nl\tsrc/util/num.c\t%s\tsmall number helpers\nl\tsrc/main.c\t00\told words\n' "$h" > "$t/labels"
+"$lopan" jobs "$t/a.idx" "$t/labels" > "$t/jobs2"
+check "a current label ends the job" '! grep -q "^@job src/util/num.c$" "$t/jobs2"'
+check "a label for older content does not" 'grep -q "^@job src/main.c$" "$t/jobs2"'
+check "a directory job shows the labels of its files" 'grep -q "^has file num.c: small number helpers$" "$t/jobs2"'
+"$lopan" html --root "$t/proj1" "$t/a.idx" "$t/a.lay" "$t/labels" > "$t/c.html"
+check "labels reach the page" 'grep -q "small number helpers" "$t/c.html"'
+
+# git: ignored files stay out, files changed together are linked
+if command -v git > /dev/null 2>&1; then
+    g=$t/repo
+    cp -r "$t/proj1" "$g"
+    (
+        cd "$g"
+        git init -q . && git config user.name t && git config user.email t@t
+        echo 'build/' > .gitignore && mkdir build && echo junk > build/out.txt
+        git add -A && git commit -qm one
+        echo '/* a */' >> src/main.c && echo '/* a */' >> src/util/num.c && git commit -qam two
+        echo '/* b */' >> src/main.c && echo '/* b */' >> src/util/num.c && git commit -qam three
+        echo '/* c */' >> src/util/num.h && git commit -qam four
+    ) > /dev/null 2>&1
+    "$lopan" scan "$g" > "$t/g.idx"
+    check "ignored files are not scanned" '! grep -q "out.txt" "$t/g.idx"'
+    check "files changed together" 'has "$t/g.idx" "^e\tcochange\tsrc/main.c\tsrc/util/num.c\t3\tgit$"'
+    check "one shared commit is not enough" '! has "$t/g.idx" "^e\tcochange\tsrc/main.c\tsrc/util/num.h\t"'
+fi
+
+
+# other languages: the same plugin, another grammar and query
+m=$t/mix
+mkdir -p "$m/web/lib" "$m/hs/App"
+cat > "$m/web/lib/util.js" <<'X'
+// helpers
+export function clamp(v, lo, hi) {
+  return Math.min(hi, Math.max(lo, v));
+}
+export const LIMIT = 10;
+export class Box {
+  constructor(w) { this.w = w; }
+  area() {
+    return clamp(this.w, 0, LIMIT);
+  }
+}
+X
+cat > "$m/web/main.js" <<'X'
+import { clamp, Box } from './lib/util';
+const shout = (s) => {
+  const clamp = 3;
+  return s + clamp;
+};
+function main() {
+  const b = new Box(clamp(5, 0, 9));
+  if (b) {
+    shout(b.area());
+    shout(1);
+  }
+  return 0;
+}
+main();
+X
+cat > "$m/hs/App/Types.hs" <<'X'
+module App.Types (Shape(..), area) where
+
+-- | a shape
+data Shape = Circle Double | Square { side :: Double }
+
+area :: Shape -> Double
+area (Circle r) = 3 * r * r
+area (Square s) = s * s
+X
+cat > "$m/hs/Main.hs" <<'X'
+module Main where
+import App.Types
+
+class Pretty a where
+  pretty :: a -> String
+
+instance Pretty Shape where
+  pretty s = show (area s)
+
+main :: IO ()
+main = do
+  let total = sum (map area shapes)
+  putStrLn (pretty (Circle total))
+  where
+    shapes = [Square 2]
+X
+"$lopan" scan --refs "$m" > "$t/m.idx"
+i=$t/m.idx
+check "js: a function from its comment"  'has $i "^n\tweb/lib/util.js#clamp\tweb/lib/util.js\tfn\t[0-9a-f]{32}\t1\t4\tclamp$"'
+check "js: a method inside its class"    'has $i "^n\tweb/lib/util.js#Box.area\tweb/lib/util.js#Box\tmethod\t"'
+check "js: the rest of a class is text"  'has $i "^n\tweb/lib/util.js#Box.@head\tweb/lib/util.js#Box\ttext\t"'
+check "js: an arrow function"            'has $i "^n\tweb/main.js#shout\tweb/main.js\tfn\t"'
+check "js: an import finds its file"     'has $i "^e\timport\tweb/main.js#@head\tweb/lib/util.js\t1\tpath$"'
+check "js: a call through an import"     'has $i "^e\tcall\tweb/main.js#main\tweb/lib/util.js#clamp\t1\tname$"'
+check "js: a method call"                'has $i "^e\tcall\tweb/main.js#main\tweb/lib/util.js#Box.area\t"'
+check "js: a local name hides a global"  '! has $i "\tweb/main.js#shout\tweb/lib/util.js#clamp\t"'
+check "hs: signature and clauses are one node" 'has $i "^n\ths/App/Types.hs#area\ths/App/Types.hs\tfn\t[0-9a-f]{32}\t6\t8\tarea$"'
+check "hs: data with its comment"        'has $i "^n\ths/App/Types.hs#Shape\ths/App/Types.hs\tdata\t[0-9a-f]{32}\t3\t4\t"'
+check "hs: an instance is named by its head" 'has $i "^n\ths/Main.hs#Pretty Shape\ths/Main.hs\tinstance\t"'
+check "hs: a module import finds its file" 'has $i "^e\timport\ths/Main.hs#@head\ths/App/Types.hs\t1\tpath$"'
+check "hs: a constructor leads to its type" 'has $i "^r\tuse\ths/Main.hs#main\t13\t[0-9]+\tCircle\ths/App/Types.hs#Shape$"'
+check "hs: a class method leads to its class" 'has $i "^e\tcall\ths/Main.hs#main\ths/Main.hs#Pretty\t"'
+check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
+
+# a finer grain: the syntax inside a definition
+"$lopan" scan --grain block "$m" > "$t/mb.idx"
+check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
+check "grain block: its parent reads top to bottom" 'has "$t/mb.idx" "^a\tweb/main.js#main\tflow\tseq$"'
+check "grain block: edges start from the block" 'has "$t/mb.idx" "^e\tcall\tweb/main.js#main.@if_statement\tweb/main.js#shout\t2\t"'
+"$lopan" scan --grain line "$m" > "$t/ml.idx"
+check "grain line: single statements too" '[ "$(grep -c "^n" "$t/ml.idx")" -gt "$(grep -c "^n" "$t/mb.idx")" ]'
+"$lopan" layout "$t/ml.idx" > "$t/ml.lay"
+check "grain line: still one box per node" '[ "$(grep -cP "^n\t" "$t/ml.idx")" = "$(grep -cP "^b\t" "$t/ml.lay")" ]'
+
+check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
+
+[ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

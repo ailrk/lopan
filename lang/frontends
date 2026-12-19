@@ -1,0 +1,16 @@
+# Which plugin reads which files: an extension, then the command to run.
+# The command gets file paths on stdin (relative to the project, which is
+# its working directory) and answers in the frontend protocol
+# (docs/frontends.md). A command without a slash is looked for next to
+# lopan first, then in PATH.
+
+c     lopan-ts c
+h     lopan-ts c
+js    lopan-ts javascript
+mjs   lopan-ts javascript
+cjs   lopan-ts javascript
+jsx   lopan-ts javascript
+hs    lopan-ts haskell
+ts    lopan-ts typescript
+mts   lopan-ts typescript
+tsx   lopan-ts tsx

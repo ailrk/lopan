@@ -1,0 +1,138 @@
+# The lopan format, version 1
+
+One text format carries everything between lopan's stages: the structure
+extracted from a project, the labels a labeller writes, the boxes the
+layout computes.
+A stage reads the records it knows and adds its own; a file may hold any
+subset of the record types, and several files are merged by reading them
+one after another.
+
+The format is the part of lopan meant to last. It is small enough to write
+from another language in an afternoon. (Language frontends speak a smaller
+protocol and leave ids and hashes to lopan: see frontends.md. A tool that
+knows a whole project, such as a compiler's index, can instead write this
+format directly.)
+
+## Lines and fields
+
+- UTF-8 text, one record per line, lines end with LF.
+- The first line is `lopan`, a tab, `1`.
+- Fields are separated by one tab. Inside a field, backslash, tab, LF and CR
+  are written `\\`, `\t`, `\n`, `\r`. A field may be empty.
+- The first field is the record type. Readers skip types they do not know,
+  and ignore fields after the ones listed here.
+- Order does not matter to a reader. `lopan` writes nodes, attributes, edges,
+  labels and boxes, each sorted by their fields as bytes, so the same input
+  gives the same bytes.
+
+## n: a node
+
+```
+n  <id>  <parent>  <kind>  <hash>  <line0>  <line1>  <name>
+```
+
+The nodes form one tree. Exactly one node, the root, has an empty parent.
+
+| field | meaning |
+|---|---|
+| `id` | unique, and stable when the code around the node changes: made from names, never from positions |
+| `parent` | id of the containing node |
+| `kind` | what it is, an open vocabulary: `dir`, `file`, `fn`, `struct`, `text`... Tools give meaning to `dir` and `file` only |
+| `hash` | 32 hex digits naming this version of the node (below) |
+| `line0`, `line1` | its lines in its file, 1-based and inclusive; `0 0` when it has no text of its own (a directory, a binary file) |
+| `name` | what to call it on the map; may be empty |
+
+Ids as lopan writes them:
+
+```
+.                           the root
+src/base                    a directory: its path
+src/base/base_arena.c       a file: its path
+src/base/base_arena.c#ScratchGet        a definition
+src/base/base_arena.c#ScratchGet~2      a second one of that name beside it
+src/ui/box.js#Box.area                  a definition inside another
+src/ui/box.js#Box.@if_statement         one without a name: @ and its kind
+src/base/base_arena.c#@head             text before the first definition
+src/base/base_arena.c#@after:ScratchGet text after a definition
+```
+
+A node's file is its nearest ancestor of kind `file` (or itself).
+
+### Hashes
+
+A hash is the first 16 bytes of a SHA-256, in hex.
+
+- A node with text: of the bytes of its lines (a file: of its whole content).
+- A directory: of one line per child in id order, `<kind> <hash> <name>` LF.
+
+So an edit changes the hash of the smallest node around it and of every
+node above that one, and nothing else. Labels and other derived data are
+keyed by hash: after an edit, only that path needs redoing.
+
+## e: an edge
+
+```
+e  <type>  <src>  <dst>  <count>  <how>
+```
+
+A relation between two nodes, by id. Edges are written once, between the
+smallest nodes they are known for; a tool that wants the relation between
+two files or two directories lifts the edges to them (an edge between two
+functions is also an edge between their files).
+
+| field | meaning |
+|---|---|
+| `type` | open vocabulary. Built in: `call`, `use`, `import` (src depends on dst) and `cochange` (changed in the same commits; no direction, src < dst) |
+| `count` | how many times: mentions, or commits |
+| `how` | how it was found, so a reader can judge it: `name` (a name matched, not resolved by a compiler), `path`, `git` |
+
+## r: a mention
+
+```
+r  <type>  <src>  <line>  <col>  <name>  <dst>
+```
+
+One place where a name is written, and the node it was matched to: the
+edges of type `call` and `use` are these, counted. `src` is the smallest
+node around the mention, `line` its line in the file and `col` the 1-based
+byte column where the name starts. Tools use them to jump from a name in
+the code to its definition, and to rename. `lopan scan` writes them when
+asked (`--refs`).
+
+## a: an attribute
+
+```
+a  <id>  <key>  <value>
+```
+
+Anything else about a node. The tools read `cols` (widest line, in
+characters with tabs 4 wide), `bytes` (file size) and `head` (the start of
+a file's text on one line, for whoever labels it), `flow` (`seq`: the
+children are steps in source order, to be stacked top to bottom, not
+arranged by their edges) and `scope` (`file`: not visible outside its
+file).
+
+## l: a label
+
+```
+l  <id>  <hash>  <text>
+```
+
+A sentence saying what the node is for. `hash` is the hash of the node the
+label was written for; when it is not the node's current hash the label is
+stale: still shown, and asked for again by `lopan jobs`.
+
+## b: a box
+
+```
+b  <id>  <x>  <y>  <w>  <h>  <head>  <ncol>  <colw>
+```
+
+Where the node is on the map, in absolute coordinates. The unit is one
+character cell: a character is 1 wide and a line of text 2 high. A child's
+box is inside its parent's; siblings do not overlap.
+
+| field | meaning |
+|---|---|
+| `head` | containers: height of the strip at the top kept free for the title |
+| `ncol`, `colw` | text leaves: the text is set in `ncol` columns of `colw` characters, 4 apart, 2 from the left and right edges and 1 from the top; `0 0` otherwise |

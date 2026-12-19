@@ -1,0 +1,507 @@
+#include "lopan.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+/* ---- output ---- */
+
+Out OutMake(void) {
+    Out o = { ArenaAlloc(GB(4)) };
+    return o;
+}
+
+void OutStr(Out *o, String8 s) {
+    if (!s.size) return;
+    MemCopy(ArenaPushAligned(o->arena, s.size, 1), s.str, s.size);
+}
+
+void OutF(Out *o, char const *fmt, ...) {
+    char buf[512];
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    OutStr(o, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
+}
+
+void OutField(Out *o, String8 s) {
+    usize from = 0;
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        char const *esc = c == '\\' ? "\\\\" : c == '\t' ? "\\t" : c == '\n' ? "\\n" : c == '\r' ? "\\r" : 0;
+        if (!esc) continue;
+        OutStr(o, Str8Substr(s, from, i));
+        OutStr(o, Str8C(esc));
+        from = i + 1;
+    }
+    OutStr(o, Str8Substr(s, from, s.size));
+}
+
+/* length of the valid UTF-8 sequence at p (0 if it isn't one) */
+internal u32 utf8_len(u8 const *p, usize left) {
+    u8 c = p[0];
+    u32 n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
+    if (!n || n > left) return 0;
+    for (u32 i = 1; i < n; i++) if ((p[i] & 0xc0) != 0x80) return 0;
+    return n;
+}
+
+void OutJson(Out *o, String8 s) {
+    OutStr(o, Str8Lit("\""));
+    usize from = 0;
+    for (usize i = 0; i < s.size;) {
+        u8 c = s.str[i];
+        char esc[8];
+        int  en = 0;
+        u32  len = 1;
+        if      (c == '"')  en = snprintf(esc, sizeof(esc), "\\\"");
+        else if (c == '\\') en = snprintf(esc, sizeof(esc), "\\\\");
+        else if (c == '\n') en = snprintf(esc, sizeof(esc), "\\n");
+        else if (c == '\t') en = snprintf(esc, sizeof(esc), "\\t");
+        else if (c < 0x20 || c == '<' || c == 0x7f) en = snprintf(esc, sizeof(esc), "\\u%04x", c);
+        else if (c >= 0x80) {
+            len = utf8_len(s.str + i, s.size - i);
+            if (!len) { len = 1; en = snprintf(esc, sizeof(esc), "?"); }
+        }
+        if (en) {
+            OutStr(o, Str8Substr(s, from, i));
+            OutStr(o, Str8(esc, en));
+            from = i + len;
+        }
+        i += len;
+    }
+    OutStr(o, Str8Substr(s, from, s.size));
+    OutStr(o, Str8Lit("\""));
+}
+
+String8 OutString(Out *o) {
+    return Str8(o->arena->base, o->arena->pos);
+}
+
+/* ---- building ---- */
+
+Index *Idx_Make(void) {
+    Arena *arena = ArenaAlloc(GB(8));
+    Index *ix = PushStruct(arena, Index);
+    ix->arena       = arena;
+    ix->node_arena  = ArenaAlloc(GB(4));
+    ix->edge_arena  = ArenaAlloc(GB(4));
+    ix->attr_arena  = ArenaAlloc(GB(2));
+    ix->label_arena = ArenaAlloc(GB(1));
+    ix->box_arena   = ArenaAlloc(GB(2));
+    ix->ref_arena   = ArenaAlloc(GB(4));
+    ix->nodes  = (Node*)ix->node_arena->base;
+    ix->edges  = (Edge*)ix->edge_arena->base;
+    ix->attrs  = (Attr*)ix->attr_arena->base;
+    ix->labels = (Label*)ix->label_arena->base;
+    ix->boxes  = (Box*)ix->box_arena->base;
+    ix->refs   = (Ref*)ix->ref_arena->base;
+    ix->root   = NODE_NONE;
+    return ix;
+}
+
+void Idx_Release(Index *ix) {
+    ArenaRelease(ix->node_arena); ArenaRelease(ix->edge_arena); ArenaRelease(ix->attr_arena);
+    ArenaRelease(ix->label_arena); ArenaRelease(ix->box_arena); ArenaRelease(ix->ref_arena);
+    ArenaRelease(ix->arena);
+}
+
+void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst) {
+    Ref *r = PushStruct(ix->ref_arena, Ref);
+    r->type   = Str8Copy(ix->arena, type);
+    r->src_id = Str8Copy(ix->arena, src);
+    r->name   = Str8Copy(ix->arena, name);
+    r->dst_id = Str8Copy(ix->arena, dst);
+    r->line = line; r->col = col;
+    ix->ref_count++;
+}
+
+void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
+                 String8 hash, u32 line0, u32 line1) {
+    Node *n = PushStruct(ix->node_arena, Node);
+    n->id        = Str8Copy(ix->arena, id);
+    n->parent_id = Str8Copy(ix->arena, parent);
+    n->kind      = Str8Copy(ix->arena, kind);
+    n->name      = Str8Copy(ix->arena, name);
+    n->hash      = Str8Copy(ix->arena, hash);
+    n->line0     = line0;
+    n->line1     = line1;
+    ix->node_count++;
+}
+
+void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
+    Edge *e = PushStruct(ix->edge_arena, Edge);
+    e->type   = Str8Copy(ix->arena, type);
+    e->src_id = Str8Copy(ix->arena, src);
+    e->dst_id = Str8Copy(ix->arena, dst);
+    e->how    = Str8Copy(ix->arena, how);
+    e->count  = count;
+    ix->edge_count++;
+}
+
+void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
+    Attr *a = PushStruct(ix->attr_arena, Attr);
+    a->id    = Str8Copy(ix->arena, id);
+    a->key   = Str8Copy(ix->arena, key);
+    a->value = Str8Copy(ix->arena, value);
+    ix->attr_count++;
+}
+
+void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
+    Label *l = PushStruct(ix->label_arena, Label);
+    l->id   = Str8Copy(ix->arena, id);
+    l->hash = Str8Copy(ix->arena, hash);
+    l->text = Str8Copy(ix->arena, text);
+    ix->label_count++;
+}
+
+/* ---- reading ---- */
+
+internal String8 unescape(Arena *arena, String8 s) {
+    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return Str8Copy(arena, s);
+    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
+    usize n = 0;
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        if (c == '\\' && i + 1 < s.size) {
+            u8 d = s.str[++i];
+            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
+        }
+        buf[n++] = c;
+    }
+    buf[n] = 0;
+    return Str8(buf, n);
+}
+
+internal f64 to_f64(String8 s) {
+    char buf[64];
+    usize n = Min(s.size, sizeof(buf) - 1);
+    MemCopy(buf, s.str, n);
+    buf[n] = 0;
+    return strtod(buf, 0);
+}
+
+void Idx_Parse(Index *ix, String8 text, String8 where) {
+    u32 line_no = 0;
+    b32 header = b_false;
+    while (text.size) {
+        String8 line = Str8Eat(&text, '\n');
+        line_no++;
+        if (line.size && line.str[line.size-1] == '\r') line.size--;
+        if (!line.size) continue;
+        String8 f[10];
+        u32 nf = 0;
+        while (nf < ArrayCount(f)) {
+            b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
+            f[nf++] = unescape(ix->arena, Str8Eat(&line, '\t'));
+            if (last) break;
+        }
+        String8 r = f[0];
+        if (Str8Match(r, Str8Lit("lopan"))) {
+            if (nf < 2 || Str8ToU64(f[1], 10) != 1)
+                OS_DieF("%.*s: format version %.*s is not supported", Str8Expand(where), Str8Expand(nf > 1 ? f[1] : Str8Lit("?")));
+            header = b_true;
+            continue;
+        }
+        if (!header) OS_DieF("%.*s: not a lopan file (no `lopan 1` line)", Str8Expand(where));
+        if (Str8Match(r, Str8Lit("n")) && nf >= 8) {
+            Idx_AddNode(ix, f[1], f[2], f[3], f[7], f[4], (u32)Str8ToU64(f[5], 10), (u32)Str8ToU64(f[6], 10));
+        } else if (Str8Match(r, Str8Lit("e")) && nf >= 6) {
+            Idx_AddEdge(ix, f[1], f[2], f[3], (u32)Str8ToU64(f[4], 10), f[5]);
+        } else if (Str8Match(r, Str8Lit("r")) && nf >= 7) {
+            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6]);
+        } else if (Str8Match(r, Str8Lit("a")) && nf >= 4) {
+            Idx_AddAttr(ix, f[1], f[2], f[3]);
+        } else if (Str8Match(r, Str8Lit("l")) && nf >= 4) {
+            Idx_AddLabel(ix, f[1], f[2], f[3]);
+        } else if (Str8Match(r, Str8Lit("b")) && nf >= 9) {
+            Box *b = PushStruct(ix->box_arena, Box);
+            b->id   = f[1];
+            b->x    = to_f64(f[2]); b->y = to_f64(f[3]);
+            b->w    = to_f64(f[4]); b->h = to_f64(f[5]);
+            b->head = to_f64(f[6]);
+            b->ncol = (u32)Str8ToU64(f[7], 10);
+            b->colw = (u32)Str8ToU64(f[8], 10);
+            ix->box_count++;
+        } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' || r.str[0] == 'b' || r.str[0] == 'r')) {
+            OS_DieF("%.*s:%u: too few fields in `%.*s` record", Str8Expand(where), line_no, Str8Expand(r));
+        }
+        /* other record types: written by a newer tool, skipped */
+    }
+}
+
+/* ---- linking ---- */
+
+internal int cmp_node(void const *a, void const *b) {
+    return Str8Cmp(((Node const*)a)->id, ((Node const*)b)->id);
+}
+
+internal int cmp_edge(void const *a, void const *b) {
+    Edge const *x = (Edge const*)a, *y = (Edge const*)b;
+    int c = Str8Cmp(x->type, y->type);
+    if (!c) c = Str8Cmp(x->src_id, y->src_id);
+    if (!c) c = Str8Cmp(x->dst_id, y->dst_id);
+    if (!c) c = Str8Cmp(x->how, y->how);
+    return c;
+}
+
+internal int cmp_ref(void const *a, void const *b) {
+    Ref const *x = (Ref const*)a, *y = (Ref const*)b;
+    int c = Str8Cmp(x->src_id, y->src_id);
+    if (c) return c;
+    if (x->line != y->line) return x->line < y->line ? -1 : 1;
+    if (x->col != y->col) return x->col < y->col ? -1 : 1;
+    return Str8Cmp(x->type, y->type);
+}
+
+internal int cmp_attr(void const *a, void const *b) {
+    Attr const *x = (Attr const*)a, *y = (Attr const*)b;
+    int c = Str8Cmp(x->id, y->id);
+    if (!c) c = Str8Cmp(x->key, y->key);
+    if (!c) c = Str8Cmp(x->value, y->value);
+    return c;
+}
+
+internal int cmp_label(void const *a, void const *b) {
+    Label const *x = (Label const*)a, *y = (Label const*)b;
+    int c = Str8Cmp(x->id, y->id);
+    if (!c) c = Str8Cmp(x->hash, y->hash);
+    if (!c) c = Str8Cmp(x->text, y->text);
+    return c;
+}
+
+internal u64 id_hash(String8 s) {
+    u64 h = 0xcbf29ce484222325ull;
+    for (usize i = 0; i < s.size; i++) { h ^= s.str[i]; h *= 0x100000001b3ull; }
+    return h;
+}
+
+u32 Idx_Find(Index *ix, String8 id) {
+    if (!ix->table_size) return NODE_NONE;
+    u32 mask = ix->table_size - 1;
+    for (u32 at = (u32)id_hash(id) & mask;; at = (at + 1) & mask) {
+        u32 n = ix->table[at];
+        if (n == NODE_NONE) return NODE_NONE;
+        if (Str8Match(ix->nodes[n].id, id)) return n;
+    }
+}
+
+void Idx_Link(Index *ix) {
+    /* nodes: sorted by id, one per id */
+    qsort(ix->nodes, ix->node_count, sizeof(Node), cmp_node);
+    u32 kept = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        if (kept && Str8Match(ix->nodes[kept-1].id, ix->nodes[i].id)) {
+            OS_EPrintF("warning: node %.*s appears twice; kept the first\n", Str8Expand(ix->nodes[i].id));
+            continue;
+        }
+        ix->nodes[kept++] = ix->nodes[i];
+    }
+    ix->node_count = kept;
+
+    ix->table_size = 16;
+    while (ix->table_size < ix->node_count * 2) ix->table_size *= 2;
+    ix->table = PushArrayNoZero(ix->arena, u32, ix->table_size);
+    for (u32 i = 0; i < ix->table_size; i++) ix->table[i] = NODE_NONE;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        u32 mask = ix->table_size - 1, at = (u32)id_hash(ix->nodes[i].id) & mask;
+        while (ix->table[at] != NODE_NONE) at = (at + 1) & mask;
+        ix->table[at] = i;
+    }
+
+    /* the tree; children keep id order */
+    ix->root = NODE_NONE;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        n->parent = n->first_child = n->last_child = n->next_sibling = NODE_NONE;
+        n->child_count = 0;
+        n->depth = 0;
+    }
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        if (!n->parent_id.size) {
+            if (ix->root != NODE_NONE) OS_DieF("two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
+            ix->root = i;
+            continue;
+        }
+        u32 p = Idx_Find(ix, n->parent_id);
+        if (p == NODE_NONE || p == i) OS_DieF("node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
+        n->parent = p;
+        Node *pn = &ix->nodes[p];
+        if (pn->last_child == NODE_NONE) pn->first_child = i;
+        else ix->nodes[pn->last_child].next_sibling = i;
+        pn->last_child = i;
+        pn->child_count++;
+    }
+    if (ix->node_count && ix->root == NODE_NONE) OS_Die(Str8Lit("no root node (a node with an empty parent)"));
+    {
+        ArenaTemp scratch = ScratchGet(&ix->arena, 1);
+        u32 *order = Idx_PreOrder(ix, scratch.arena);
+        u32 reached = 0;
+        for (u32 k = 0; k < ix->node_count && order[k] != NODE_NONE; k++, reached++) {
+            Node *n = &ix->nodes[order[k]];
+            if (n->parent != NODE_NONE) n->depth = ix->nodes[n->parent].depth + 1;
+        }
+        if (reached != ix->node_count) OS_Die(Str8Lit("the nodes do not form one tree (a cycle of parents)"));
+        ScratchRelease(scratch);
+    }
+
+    /* edges: resolved, sorted, equal ones merged */
+    kept = 0;
+    u32 dropped = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge e = ix->edges[i];
+        if (Idx_Find(ix, e.src_id) == NODE_NONE || Idx_Find(ix, e.dst_id) == NODE_NONE) { dropped++; continue; }
+        ix->edges[kept++] = e;
+    }
+    if (dropped) OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
+    qsort(ix->edges, kept, sizeof(Edge), cmp_edge);
+    u32 out = 0;
+    for (u32 i = 0; i < kept; i++) {
+        if (out && cmp_edge(&ix->edges[out-1], &ix->edges[i]) == 0) { ix->edges[out-1].count += ix->edges[i].count; continue; }
+        ix->edges[out++] = ix->edges[i];
+    }
+    ix->edge_count = out;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        ix->edges[i].src = Idx_Find(ix, ix->edges[i].src_id);
+        ix->edges[i].dst = Idx_Find(ix, ix->edges[i].dst_id);
+    }
+
+    /* mentions: by the file position they are written at */
+    kept = 0;
+    for (u32 i = 0; i < ix->ref_count; i++) {
+        Ref r = ix->refs[i];
+        r.src = Idx_Find(ix, r.src_id);
+        r.dst = Idx_Find(ix, r.dst_id);
+        if (r.src == NODE_NONE || r.dst == NODE_NONE) continue;
+        ix->refs[kept++] = r;
+    }
+    ix->ref_count = kept;
+    qsort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref);
+
+    /* attributes */
+    qsort(ix->attrs, ix->attr_count, sizeof(Attr), cmp_attr);
+    out = 0;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr a = ix->attrs[i];
+        a.node = Idx_Find(ix, a.id);
+        if (a.node == NODE_NONE) continue;
+        if (out && Str8Match(ix->attrs[out-1].id, a.id) && Str8Match(ix->attrs[out-1].key, a.key)) continue;
+        ix->attrs[out++] = a;
+        Node *n = &ix->nodes[a.node];
+        if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
+    }
+    ix->attr_count = out;
+
+    /* labels: one written for this version of the node wins */
+    qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
+    for (u32 i = 0; i < ix->node_count; i++) { ix->nodes[i].label = Str8(0, 0); ix->nodes[i].label_stale = b_false; }
+    for (u32 i = 0; i < ix->label_count; i++) {
+        Label *l = &ix->labels[i];
+        u32 at = Idx_Find(ix, l->id);
+        if (at == NODE_NONE) continue;
+        Node *n = &ix->nodes[at];
+        b32 fresh = Str8Match(l->hash, n->hash);
+        if (n->label.size && !n->label_stale && !fresh) continue;
+        n->label = l->text;
+        n->label_stale = !fresh;
+    }
+
+    /* boxes */
+    for (u32 i = 0; i < ix->box_count; i++) {
+        Box *b = &ix->boxes[i];
+        u32 at = Idx_Find(ix, b->id);
+        if (at == NODE_NONE) continue;
+        Node *n = &ix->nodes[at];
+        n->has_box = b_true;
+        n->x = b->x; n->y = b->y; n->w = b->w; n->h = b->h;
+        n->head = b->head; n->ncol = b->ncol; n->colw = b->colw;
+    }
+}
+
+u32 *Idx_PreOrder(Index *ix, Arena *arena) {
+    u32 *order = PushArrayNoZero(arena, u32, ix->node_count + 1);
+    for (u32 i = 0; i <= ix->node_count; i++) order[i] = NODE_NONE;
+    if (ix->root == NODE_NONE) return order;
+    u32 count = 0, at = ix->root;
+    /* walk without a stack: down to the first child, else to the next
+     * sibling of the nearest ancestor that has one */
+    while (at != NODE_NONE && count < ix->node_count) {
+        order[count++] = at;
+        Node *n = &ix->nodes[at];
+        if (n->first_child != NODE_NONE) { at = n->first_child; continue; }
+        while (at != NODE_NONE && ix->nodes[at].next_sibling == NODE_NONE) at = ix->nodes[at].parent;
+        if (at != NODE_NONE) at = ix->nodes[at].next_sibling;
+    }
+    return order;
+}
+
+String8 Idx_Attr(Index *ix, u32 node, String8 key) {
+    String8 id = ix->nodes[node].id;
+    u32 lo = 0, hi = ix->attr_count;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2;
+        Attr *a = &ix->attrs[mid];
+        int c = Str8Cmp(a->id, id);
+        if (!c) c = Str8Cmp(a->key, key);
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    if (lo < ix->attr_count && Str8Match(ix->attrs[lo].id, id) && Str8Match(ix->attrs[lo].key, key)) return ix->attrs[lo].value;
+    return Str8(0, 0);
+}
+
+/* ---- writing ---- */
+
+void Idx_Write(Index *ix, Out *o, u32 what) {
+    OutStr(o, Str8Lit("lopan\t1\n"));
+    if (what & Idx_Nodes) for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        OutStr(o, Str8Lit("n\t")); OutField(o, n->id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, n->parent_id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, n->kind);
+        OutStr(o, Str8Lit("\t"));  OutField(o, n->hash);
+        OutF(o, "\t%u\t%u\t", n->line0, n->line1);
+        OutField(o, n->name);
+        OutStr(o, Str8Lit("\n"));
+    }
+    if (what & Idx_Attrs) for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        OutStr(o, Str8Lit("a\t")); OutField(o, a->id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, a->key);
+        OutStr(o, Str8Lit("\t"));  OutField(o, a->value);
+        OutStr(o, Str8Lit("\n"));
+    }
+    if (what & Idx_Edges) for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        OutStr(o, Str8Lit("e\t")); OutField(o, e->type);
+        OutStr(o, Str8Lit("\t"));  OutField(o, e->src_id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, e->dst_id);
+        OutF(o, "\t%u\t", e->count);
+        OutField(o, e->how);
+        OutStr(o, Str8Lit("\n"));
+    }
+    if (what & Idx_Refs) for (u32 i = 0; i < ix->ref_count; i++) {
+        Ref *r = &ix->refs[i];
+        OutStr(o, Str8Lit("r\t")); OutField(o, r->type);
+        OutStr(o, Str8Lit("\t"));  OutField(o, r->src_id);
+        OutF(o, "\t%u\t%u\t", r->line, r->col);
+        OutField(o, r->name);
+        OutStr(o, Str8Lit("\t"));  OutField(o, r->dst_id);
+        OutStr(o, Str8Lit("\n"));
+    }
+    if (what & Idx_Labels) for (u32 i = 0; i < ix->label_count; i++) {
+        Label *l = &ix->labels[i];
+        OutStr(o, Str8Lit("l\t")); OutField(o, l->id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, l->hash);
+        OutStr(o, Str8Lit("\t"));  OutField(o, l->text);
+        OutStr(o, Str8Lit("\n"));
+    }
+    if (what & Idx_Boxes) for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        if (!n->has_box) continue;
+        OutStr(o, Str8Lit("b\t")); OutField(o, n->id);
+        OutF(o, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%u\t%u\n", n->x, n->y, n->w, n->h, n->head, n->ncol, n->colw);
+    }
+}

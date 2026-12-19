@@ -1,0 +1,142 @@
+# Frontends: how lopan learns a language
+
+lopan's core knows files, directories and the index format. It does not
+know any programming language. What is inside a file comes from a
+*frontend*: a separate program, run by lopan, that reads source files and
+says what it sees.
+
+```
+lopan (core)                         frontend plugin
+  lists files, hashes them    --->   reads paths on stdin
+  builds ids, hashes, text    <---   prints definitions, mentions, imports
+  nodes, matches names to
+  definitions, writes edges
+```
+
+The split is the point. A frontend reports only what it can see in one
+file. Everything that needs the whole project (ids, hashes, matching a
+mention to a definition, finding the file an import names) is done once,
+in the core, the same way for every language.
+
+## The frontends table
+
+`frontends`, in lopan's language directory, says which program reads which
+files:
+
+```
+# extension  command
+c     lopan-ts c
+hs    lopan-ts haskell
+py    my-python-frontend --fast
+```
+
+The language directory is `$LOPAN_HOME`, else `lang/` next to the `lopan`
+program, else `../share/lopan` from it. A command without a slash is
+looked for next to `lopan` first, then in `PATH`.
+
+## The protocol
+
+lopan starts the command once per batch of changed files, with the project
+as working directory, and writes the paths to its stdin, one per line. When
+the user asked for a finer grain it appends `--grain block` or
+`--grain line` to the command; a frontend may ignore that.
+
+The frontend answers on stdout, in the same line format as the index (tab
+separated fields, `\\ \t \n \r` escaped), starting with the line
+`lopan-front`, tab, `1`:
+
+```
+f  <path>                               the records below are about this file
+d  <kind>  <line0>  <line1>  <name>  <flags>     a definition
+a  <line>  <name>                       another name for the definition on that line
+r  <type>  <line>  <col>  <name>        a mention of a name
+i  <line>  <target>                     an import
+```
+
+Lines are 1-based and inclusive; `col` is the 1-based byte column where
+the name starts.
+
+- **`d`** `kind` is free (`fn`, `struct`, `class`...). Definitions nest by
+  their lines: one inside another's lines is its child. `flags` is a string
+  of letters: `a` the name is only a title and cannot be mentioned from
+  elsewhere (an instance, a test case); `p` private to its file; `s` it is
+  one step of its parent, which is then drawn top to bottom in source
+  order.
+- **`a`** lets a mention of an enumerator, a constructor or a field lead to
+  the definition that contains it.
+- **`r`** `type` is free; the built-in frontends say `call` and `use`.
+  Report mentions generously: the core drops the ones that match nothing.
+- **`i`** `target` is a path-like string: `./lib/util`, `base/arena.h`,
+  `Data/Map` (for the module `Data.Map`).
+
+A frontend that fails or prints something else is ignored with a warning;
+its files still appear on the map, as plain text.
+
+## What the core does with an answer
+
+- **Nodes.** Each definition becomes a node. Two definitions on exactly
+  the same lines are one node with two names. Neighbours with the same
+  name and kind and only blank lines between them (a Haskell signature and
+  its clauses) are one node. Lines of a file or of a definition that no
+  child covers become `text` nodes, so every line belongs to a leaf.
+- **Mentions** are matched by name, in this order: the nearest enclosing
+  scope in the same file; a file this one imports; the only public
+  definition of that name in the project; the only one in the same
+  directory. No match, or more than one, and the mention is dropped. An
+  edge found this way says `name` in its `how` field: a name matched, no
+  compiler was asked.
+- **Imports.** `./x` and `../x` are looked up from the importing file's
+  directory. Anything else is tried there first, then as the end of any
+  file's path. A target without an extension also matches `x.<any>` and
+  `x/index.<any>`.
+
+## lopan-ts: any language with a tree-sitter grammar
+
+`lopan-ts LANG` is the frontend lopan ships. It knows no language either:
+a language is two files in the language directory.
+
+- `LANG.so`: the tree-sitter grammar, built as a shared library.
+- `LANG.scm`: a tree-sitter query whose capture names tell lopan-ts what
+  the syntax nodes mean.
+
+| capture | meaning |
+|---|---|
+| `@def.KIND` | this node is a definition of that kind |
+| `@name` | in the same pattern: its name |
+| `@label` | in the same pattern: a title to show; several are joined by spaces. The definition gets the `a` flag |
+| `@private` | the definition at exactly this node is private to its file |
+| `@skip` | the definition at exactly this node is not one (a forward declaration) |
+| `@alias` | another name for the definition around this node |
+| `@ref.TYPE` | a mention; the node's text is the name |
+| `@scan.TYPE` | unparsed text (a C macro body): every identifier in it is a mention |
+| `@import.path` | an import target; quotes are stripped |
+| `@import.module` | the same, with dots turned into slashes |
+| `@doc` | a comment; one directly above a definition becomes part of it |
+| `@local` | a name bound here (a parameter, a local variable): mentions of it inside the enclosing `@scope`, or else the enclosing definition, are dropped |
+| `@scope` | where such names end |
+| `@_anything` | only for predicates |
+
+The predicates `#eq?`, `#any-of?`, `#match?` and their `#not-` forms work.
+When several patterns capture the same node, the one written first wins,
+so put the specific patterns above the general ones.
+
+### Adding a language
+
+1. Get its grammar as `LANG.so` (in this repository: add the name to
+   `languages` in `flake.nix`).
+2. Write `lang/LANG.scm`. Start from the closest existing one; `tree-sitter
+   parse FILE` shows the node names to match.
+3. Add its extensions to `lang/frontends`.
+4. `echo some/file | lopan-ts LANG` shows what it finds.
+
+### Grain
+
+`--grain block` adds, inside each definition, the syntax nodes that own
+whole lines and span more than one: an `if` with its body, a loop, a
+`where` binding, a `case` alternative. `--grain line` adds the one-line
+ones too. They are nodes like any other, named by their syntax kind, and
+flagged `s` so their parent keeps source order on the map.
+
+Finer than a line is not offered: the map is laid out in whole lines. The
+position of every mention is in the index (`r` records), which is what
+navigation needs from the identifier level.

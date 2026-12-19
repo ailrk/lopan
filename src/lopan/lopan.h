@@ -1,0 +1,161 @@
+#ifndef LOPAN_H
+#define LOPAN_H
+
+/*
+ * lopan: a map of a code base.
+ *
+ * The pipeline, each stage reading and writing the same text format
+ * (docs/format.md):
+ *
+ *   scan    the project is walked and its structure written: one tree of
+ *           nodes (directory > file > symbol) and typed edges between
+ *           nodes (calls, uses, imports, changed-together). What is
+ *           inside a file comes from frontend plugins, one per language
+ *           (docs/frontends.md); nothing in src/ knows a language
+ *   label   an outside tool (an LLM) names the regions: `lopan jobs` says
+ *           what needs a label, the tool answers with `l` records
+ *   layout  every node gets a box; children are inside their parent
+ *   html    the boxes, labels, edges and source text as one page to pan
+ *           and zoom
+ *
+ * Modules, lowest first:
+ *
+ *   lopan_index   the in-memory index, reading and writing the format
+ *   lopan_project a directory on disk: files, hashes, git co-change; runs
+ *                 the frontend plugins on changed files and turns their
+ *                 answers into nodes and edges
+ *   lopan_layout  boxes: leaves sized by their text, containers packed
+ *                 by the edges between their children
+ *   lopan_label   label jobs
+ *   lopan_html    the viewer page
+ */
+
+#include "../base/base_types.h"
+#include "../base/base_arena.h"
+#include "../base/base_string.h"
+#include "../base/base_hash.h"
+#include "../os/os.h"
+
+/* ---- output buffer: an arena used as one growing string ---- */
+
+typedef struct { Arena *arena; } Out;
+
+Out     OutMake(void);
+void    OutStr(Out *o, String8 s);
+void    OutF(Out *o, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
+void    OutField(Out *o, String8 s);    /* one field of the index format, escaped */
+void    OutJson(Out *o, String8 s);     /* a JSON string, with its quotes */
+String8 OutString(Out *o);
+
+/* ---- the index ---- */
+
+#define NODE_NONE 0xffffffffu
+
+typedef struct {
+    /* the `n` record */
+    String8 id, parent_id, kind, name, hash;
+    u32     line0, line1;       /* 1-based, inclusive, in the node's file; 0 0 = no text */
+
+    /* links (Idx_Link) */
+    u32     parent, first_child, last_child, next_sibling, child_count, depth;
+
+    /* attributes the tools read (`a` records) */
+    u32     cols;               /* widest line */
+    u64     bytes;
+
+    /* the `b` record */
+    b32     has_box;
+    f64     x, y, w, h;         /* absolute, in character cells (a line is 2 high) */
+    f64     head;               /* containers: height of the title strip */
+    u32     ncol, colw;         /* text leaves: columns of text and their width */
+
+    /* the `l` record */
+    String8 label;
+    b32     label_stale;        /* written for another version of the node */
+} Node;
+
+typedef struct {
+    String8 type, src_id, dst_id, how;
+    u32     src, dst, count;
+} Edge;
+
+/* one mention of a name, where it is written and what it was matched to */
+typedef struct { String8 type, src_id, name, dst_id; u32 line, col, src, dst; } Ref;
+typedef struct { String8 id, key, value; u32 node; } Attr;
+typedef struct { String8 id, hash, text; } Label;
+typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
+
+typedef struct {
+    Arena *arena;               /* strings */
+    Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
+    Node  *nodes;  u32 node_count;
+    Edge  *edges;  u32 edge_count;
+    Ref   *refs;   u32 ref_count;
+    Attr  *attrs;  u32 attr_count;
+    Label *labels; u32 label_count;
+    Box   *boxes;  u32 box_count;
+    u32   *table;  u32 table_size;      /* id -> node */
+    u32    root;
+} Index;
+
+enum {
+    Idx_Nodes  = 1 << 0,
+    Idx_Edges  = 1 << 1,
+    Idx_Attrs  = 1 << 2,
+    Idx_Labels = 1 << 3,
+    Idx_Boxes  = 1 << 4,
+    Idx_Refs   = 1 << 5,
+    Idx_All    = 63,
+};
+
+Index  *Idx_Make(void);
+void    Idx_Release(Index *ix);
+void    Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
+                    String8 hash, u32 line0, u32 line1);
+void    Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how);
+void    Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst);
+void    Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value);
+void    Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
+void    Idx_Parse(Index *ix, String8 text, String8 where);
+/* sorts everything, resolves ids to nodes and builds the tree; call after
+ * adding records and before anything below. May be called again. */
+void    Idx_Link(Index *ix);
+u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
+String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
+void    Idx_Write(Index *ix, Out *o, u32 what);
+/* nodes in depth-first order, parents before children */
+u32    *Idx_PreOrder(Index *ix, Arena *arena);
+
+/* ---- a project on disk (lopan_project.c) ---- */
+
+typedef struct Project Project;
+
+/* the directory holding the `frontends` table and what the plugins need:
+ * $LOPAN_HOME, else lang/ next to the program, else ../share/lopan */
+String8  Lopan_Home(Arena *arena);
+
+/* grain: how fine the plugins cut ("" or "def", "block", "line") */
+Project *Proj_Open(String8 root, String8 grain);
+/* look at the disk again; true if anything changed. Only changed files
+ * are read and given to their plugin. */
+b32      Proj_Refresh(Project *p);
+/* the whole index, from memory, into an empty one */
+void     Proj_Index(Project *p, Index *ix);
+String8  Proj_Root(Project *p);
+String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
+void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
+u64      Proj_LastMs(Project *p);                /* what the last refresh cost */
+u32      Proj_LastParsed(Project *p);            /* and how many files went to a plugin */
+u32      Proj_FrontendCount(Project *p);
+
+void     Scan_Run(Index *ix, String8 root, String8 grain);
+/* lines and widest line of a text (tabs are 4 wide) */
+void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
+
+/* ---- later stages ---- */
+
+void    Lay_Run(Index *ix);
+void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
+void    Html_Write(Index *ix, String8 root, Out *o);
+
+#endif /* LOPAN_H */

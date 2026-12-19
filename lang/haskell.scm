@@ -1,0 +1,60 @@
+; Haskell for lopan-ts. Capture names are explained in docs/frontends.md.
+
+; ---- definitions ----
+; a signature and the clauses under it have one name and sit together:
+; lopan joins them into one node
+
+(declarations (signature name: (variable) @name) @def.fn)
+(declarations (function  name: (variable) @name) @def.fn)
+(declarations (bind      name: (variable) @name) @def.fn)
+(declarations (signature name: (prefix_id) @name) @def.fn)
+(declarations (function (infix operator: (operator) @name)) @def.fn)
+
+(data_type    name: (name) @name) @def.data
+(newtype      name: (name) @name) @def.data
+(type_synomym name: (name) @name) @def.type
+(type_family  name: (name) @name) @def.type
+(class        name: (name) @name) @def.class
+(instance name: (_) @label patterns: (_)? @label) @def.instance
+(foreign_import signature: (signature name: (variable) @name)) @def.fn
+
+; constructors, fields and class methods lead to their type or class
+(data_constructor (prefix name: (constructor) @alias))
+(data_constructor (record name: (constructor) @alias))
+(data_constructor (infix operator: (_) @alias))
+(newtype_constructor name: (constructor) @alias)
+(gadt_constructor name: (constructor) @alias)
+(field_name (variable) @alias)
+(class_declarations (signature name: (variable) @alias))
+
+; ---- mentions ----
+
+(apply function: (variable) @ref.call)
+(variable) @ref.use
+(constructor) @ref.use
+(name) @ref.use
+
+(import module: (module) @import.module)
+
+; ---- names that stay inside a function ----
+
+(patterns (variable) @local)
+(patterns (_ (variable) @local))
+(patterns (_ (_ (variable) @local)))
+(patterns (_ (_ (_ (variable) @local))))
+(local_binds (function name: (variable) @local))
+(local_binds (bind name: (variable) @local))
+(local_binds (signature name: (variable) @local))
+(local_binds (bind pattern: (_ (variable) @local)))
+(statement (bind name: (variable) @local))
+(bind pattern: (variable) @local)
+(bind pattern: (_ (variable) @local))
+(bind pattern: (_ (_ (variable) @local)))
+(lambda (patterns (variable) @local))
+(alternative pattern: (variable) @local)
+(alternative pattern: (_ (variable) @local))
+(alternative pattern: (_ (_ (variable) @local)))
+(type_params (variable) @local)
+
+(comment) @doc
+(haddock) @doc

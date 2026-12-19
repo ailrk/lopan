@@ -1,0 +1,69 @@
+#ifndef OS_H
+#define OS_H
+
+#include "../base/base_types.h"
+#include "../base/base_arena.h"
+#include "../base/base_string.h"
+
+/* Everything that touches the operating system (a subset of gyt's os.h). */
+
+#define OS_STDIN  0
+#define OS_STDOUT 1
+#define OS_STDERR 2
+
+typedef enum {
+    OS_Kind_None = 0,   /* does not exist */
+    OS_Kind_File,
+    OS_Kind_Dir,
+    OS_Kind_Other,      /* symlink, fifo, device... */
+} OS_Kind;
+
+typedef struct {
+    OS_Kind kind;
+    u64     size;
+    u64     mtime;      /* nanoseconds; only to notice a change */
+} OS_Stat;
+
+/* raw I/O */
+void    OS_WriteAll(i32 fd, String8 s);
+void    OS_Die(String8 msg) __attribute__((noreturn));
+void    OS_DieF(char const *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
+void    OS_EPrintF(char const *fmt, ...) __attribute__((format(printf, 1, 2)));  /* plain stderr */
+
+/* files */
+OS_Stat OS_StatPath(String8 path);                 /* does not follow symlinks */
+String8 OS_FileRead(Arena *arena, String8 path);   /* empty on error */
+String8 OS_ReadAll(Arena *arena, i32 fd);          /* until EOF (stdin, pipes) */
+b32     OS_FileWrite(String8 path, String8 data);  /* tmp + rename */
+
+/* direct children names (not paths) with their kind, excluding . and .. */
+typedef struct { String8 *names; u8 *kinds; u32 count; } OS_DirEntries;
+OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir);
+
+/* memory */
+void   *OS_MemReserve(usize size);
+void    OS_MemRelease(void *ptr, usize size);
+
+/* run argv (argv[0] looked up in PATH), stdin closed, stderr dropped;
+ * returns its stdout. *exit_code is 127 if it could not be run. */
+String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code);
+
+/* the same with a working directory (empty = this one) and bytes for its
+ * stdin; `quiet` drops its stderr */
+String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code);
+/* start it and do not wait (an editor, a browser) */
+b32     OS_Spawn(String8 *argv, u32 argc, String8 cwd);
+
+b32     OS_MakeDirs(String8 path);                 /* mkdir -p */
+b32     OS_Remove(String8 path);                   /* a file or an empty directory */
+b32     OS_Rename(String8 from, String8 to);
+String8 OS_ExePath(Arena *arena);                  /* this program */
+String8 OS_Env(char const *name);                  /* empty if unset */
+void    OS_SetEnv(char const *name, String8 value);
+u64     OS_NowMs(void);                            /* a clock that only goes forward */
+void    OS_SleepMs(u32 ms);
+
+String8 OS_GetCwd(Arena *arena);
+String8 OS_RealPath(Arena *arena, String8 path);   /* empty if it does not exist */
+
+#endif /* OS_H */

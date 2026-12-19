@@ -1,0 +1,72 @@
+; TSX for lopan-ts (javascript.scm plus types). Capture names are explained in docs/frontends.md.
+
+; ---- definitions ----
+
+(function_declaration           name: (identifier) @name) @def.fn
+(generator_function_declaration name: (identifier) @name) @def.fn
+(method_definition              name: (property_identifier) @name) @def.method
+
+; const f = () => ..., at any depth
+(lexical_declaration
+  (variable_declarator name: (identifier) @name
+    value: [(arrow_function) (function_expression) (generator_function)])) @def.fn
+(variable_declaration
+  (variable_declarator name: (identifier) @name
+    value: [(arrow_function) (function_expression) (generator_function)])) @def.fn
+(lexical_declaration
+  (variable_declarator name: (identifier) @name value: (class))) @def.class
+
+; other constants and variables of the module
+(program (lexical_declaration  (variable_declarator name: (identifier) @name)) @def.var)
+(program (variable_declaration (variable_declarator name: (identifier) @name)) @def.var)
+(program (export_statement declaration:
+  (lexical_declaration (variable_declarator name: (identifier) @name)) @def.var))
+
+; ---- mentions ----
+
+(call_expression function: (identifier) @ref.call)
+(call_expression function: (member_expression property: (property_identifier) @ref.call))
+(new_expression constructor: (identifier) @ref.call)
+(identifier) @ref.use
+
+(import_statement source: (string) @import.path)
+(export_statement source: (string) @import.path)
+(call_expression
+  function: (identifier) @_f (#eq? @_f "require")
+  arguments: (arguments . (string) @import.path))
+(call_expression
+  function: (import)
+  arguments: (arguments . (string) @import.path))
+
+; ---- names that stay inside a function ----
+
+(arrow_function parameter: (identifier) @local)
+(statement_block (lexical_declaration  (variable_declarator name: (identifier) @local)))
+(statement_block (variable_declaration (variable_declarator name: (identifier) @local)))
+(for_statement    initializer: (lexical_declaration (variable_declarator name: (identifier) @local)))
+(for_in_statement left: (identifier) @local)
+(catch_clause parameter: (identifier) @local)
+
+(arrow_function) @scope
+(function_expression) @scope
+
+(comment) @doc
+
+; ---- TypeScript ----
+
+(method_definition name: (private_property_identifier) @name) @def.method
+(abstract_class_declaration name: (type_identifier) @name) @def.class
+(class_declaration          name: (type_identifier) @name) @def.class
+(interface_declaration      name: (type_identifier) @name) @def.interface
+(type_alias_declaration     name: (type_identifier) @name) @def.type
+(enum_declaration           name: (identifier) @name) @def.enum
+(function_signature         name: (identifier) @name) @def.fn
+(internal_module            name: (identifier) @name) @def.namespace
+(abstract_method_signature  name: (property_identifier) @name) @def.method
+
+(type_identifier) @ref.use
+
+(required_parameter pattern: (identifier) @local)
+(optional_parameter pattern: (identifier) @local)
+(required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @local))
+(type_parameter name: (type_identifier) @local)
