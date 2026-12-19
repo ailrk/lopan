@@ -345,3 +345,11 @@ void OS_SleepMs(u32 ms) {
     struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000 };
     nanosleep(&ts, 0);
 }
+
+void OS_Exec(String8 *argv, u32 argc) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    char **v = PushArray(scratch.arena, char*, argc + 1);
+    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+    execvp(v[0], v);
+    ScratchRelease(scratch);
+}

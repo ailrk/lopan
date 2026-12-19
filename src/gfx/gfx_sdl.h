@@ -1,0 +1,20 @@
+#ifndef GFX_SDL_H
+#define GFX_SDL_H
+
+/* The SDL3 backend of gfx.h: everything is drawn as triangles from one
+ * texture that holds the glyphs (rasterised here with stb_truetype) and a
+ * white spot for plain shapes, so a frame is a handful of draw calls. */
+
+#include "gfx.h"
+/* SDL has a struct member called `internal`, which is a macro here */
+#pragma push_macro("internal")
+#undef internal
+#include <SDL3/SDL.h>
+#pragma pop_macro("internal")
+
+/* font files in FontId order; a missing one falls back to the first */
+Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths);
+void GfxSdl_Begin(Gfx *g, Color clear);     /* reads the output size */
+void GfxSdl_End(Gfx *g);                    /* draws what is batched; the caller presents */
+
+#endif

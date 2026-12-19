@@ -1,0 +1,1531 @@
+#include "view.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+/*
+ * How the map is drawn.
+ *
+ * Every node has a box in map units (one character cell; a line is two
+ * high). The camera is a scale and an offset. Walking down from the root:
+ *
+ *   a container big enough on screen is "open": its children are drawn,
+ *   and its name sits in its title strip (or, while that is too small to
+ *   read, large and faint behind the children)
+ *   a closed container is one box with its name in the middle
+ *   a leaf shows its text: as grey bars while a line is under 9 px, as
+ *   the real code above that
+ *
+ * The selection is an overlay and never moves anything: the rest is
+ * veiled, and lines run from the selection to what it depends on (warm)
+ * and what depends on it (cool). A far or closed target is drawn as the
+ * nearest region that is on screen, so a hundred lines to its parts become
+ * one line to it.
+ */
+
+#define NONE        NODE_NONE
+#define OPEN_PX     150.0     /* a container this big on screen shows its children */
+#define TEXT_PX     9.0       /* text is drawn when a line is this high */
+#define MAX_HOT     512
+#define MAX_LINKS   256
+#define MAX_HITS    12
+#define MAX_REL     12
+#define MAX_HISTORY 64
+#define FLY_SECONDS 0.42
+#define GLOW_SECONDS 14.0
+
+typedef struct { f64 x, y, w, h; } Box64;
+typedef struct { String8 text; u32 *line_at; u32 lines; } FileText;
+typedef struct { u32 node, count, type; } Rel;
+typedef struct { f64 cx, cy, s; String8 sel; } Place;
+
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button };
+typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
+typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
+
+typedef struct {
+    Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
+    Color out, in, sel, panel, panel_line, link, glow, hover;
+    Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
+} Palette;
+
+struct View {
+    Arena   *arena;             /* what outlives an index */
+    Arena   *ix_arena;          /* what is derived from the current one */
+    Project *proj;
+    Index   *ix;
+    Palette  pal;
+    b32      dark;
+    f32      ui, W, H;
+    Gfx     *g;
+    f64      now;
+
+    /* per node */
+    Box64   *box, *from;
+    u32     *file_of;
+    u8      *cls;               /* 0 directory, 1 file, 2 inside a file */
+    f64     *changed;           /* when its content last changed; 0 = not seen to */
+    FileText **text;            /* file nodes, made on first use */
+    u32     *acc, *touched;     /* scratch for adding up edges per region */
+    u32      touched_count;
+    b32      morphing;
+    f64      morph_t0;
+
+    /* mentions, by file */
+    u32     *ref_start;         /* per node (file): first of its refs, in ref_order */
+    u32     *ref_order;
+
+    /* camera */
+    f64      s, ox, oy;
+    b32      flying;
+    f64      fly_t0, fly_s0, fly_s1, fly_cx0, fly_cy0, fly_cx1, fly_cy1;
+    b32      fitted;
+
+    /* selection */
+    u32      sel, hover, hover_ref;
+    u8       sel_id_buf[1024];
+    String8  sel_id;
+    Rel     *out, *in;   u32 out_count, in_count;
+    Rel      out_top[MAX_REL], in_top[MAX_REL];
+    u32      out_top_count, in_top_count, out_distinct, in_distinct;
+
+    /* edge types */
+    String8  types[32];
+    b32      type_on[32];
+    u32      type_count;
+
+    /* history */
+    Place    hist[MAX_HISTORY];
+    u8       hist_ids[MAX_HISTORY][512];
+    u32      hist_count, hist_at;
+
+    /* search */
+    b32      searching;
+    u8       query[160];
+    u32      query_len;
+    u32      hits[MAX_HITS], hit_count, hit_at;
+
+    /* changed places, newest first */
+    u32      recent[64], recent_count, recent_at;
+
+    /* mouse */
+    f32      mx, my, down_x, down_y;
+    b32      down, dragged, mini_drag;
+    u32      down_mods;
+
+    Hot      hot[MAX_HOT];   u32 hot_count;
+    Link     links[MAX_LINKS]; u32 link_count;
+
+    u8       toast[256]; u32 toast_len; f64 toast_t0;
+    b32      help;
+    ViewCmd  cmds[8]; u32 cmd_count;
+    u8       cmd_buf[2048];
+};
+
+/* ---- colours ---- */
+
+internal Palette palette(b32 dark) {
+    Palette p;
+    if (!dark) {
+        p.bg = Rgb(0xe8e4da);
+        p.dir[0] = Rgb(0xf2eee4); p.dir[1] = Rgb(0xece7da); p.dir[2] = Rgb(0xf6f3ea);
+        p.dir_line = Rgb(0xbfb6a2); p.file = Rgb(0xfbf9f3); p.file_line = Rgb(0xb0a791);
+        p.leaf_line = Rgba(0x000000, 0.20f); p.ink = Rgb(0x23211c); p.dim = Rgb(0x6f6a5f);
+        p.code = Rgb(0x2b2a27); p.comment = Rgb(0x8d8778); p.greek = Rgba(0x323028, 0.30f);
+        p.veil = Rgba(0xe8e4da, 0.66f); p.out = Rgb(0xc2410c); p.in = Rgb(0x1d6fd1); p.sel = Rgb(0x111111);
+        p.panel = Rgb(0xfbfaf6); p.panel_line = Rgb(0xcfc8b8); p.link = Rgb(0x1a56a8);
+        p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f);
+        p.k_fn = Rgb(0xffffff); p.k_type = Rgb(0xe6eff9); p.k_enum = Rgb(0xece8f7); p.k_macro = Rgb(0xfbf1d6);
+        p.k_var = Rgb(0xe5f3e4); p.k_text = Rgb(0xf0eee7); p.k_inst = Rgb(0xf5e9ee);
+    } else {
+        p.bg = Rgb(0x121416);
+        p.dir[0] = Rgb(0x191c20); p.dir[1] = Rgb(0x1d2126); p.dir[2] = Rgb(0x16191c);
+        p.dir_line = Rgb(0x3c444e); p.file = Rgb(0x22262c); p.file_line = Rgb(0x4b5561);
+        p.leaf_line = Rgba(0xffffff, 0.15f); p.ink = Rgb(0xe3e6ea); p.dim = Rgb(0x939aa3);
+        p.code = Rgb(0xd4d8dd); p.comment = Rgb(0x7c8590); p.greek = Rgba(0xd2d7de, 0.28f);
+        p.veil = Rgba(0x121416, 0.68f); p.out = Rgb(0xff9a57); p.in = Rgb(0x6cb2ff); p.sel = Rgb(0xffffff);
+        p.panel = Rgb(0x1c1f23); p.panel_line = Rgb(0x353c45); p.link = Rgb(0x8cc4ff);
+        p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f);
+        p.k_fn = Rgb(0x2b3037); p.k_type = Rgb(0x243242); p.k_enum = Rgb(0x2e2a40); p.k_macro = Rgb(0x3a3320);
+        p.k_var = Rgb(0x22342a); p.k_text = Rgb(0x24272b); p.k_inst = Rgb(0x382a33);
+    }
+    return p;
+}
+
+internal b32 kind_is(String8 kind, char const *list) {
+    /* list: names separated by spaces */
+    String8 l = Str8C(list);
+    while (l.size) {
+        String8 one = Str8Eat(&l, ' ');
+        if (Str8Match(one, kind)) return b_true;
+    }
+    return b_false;
+}
+
+internal Color leaf_color(View *v, String8 kind) {
+    Palette *p = &v->pal;
+    if (kind_is(kind, "fn method function"))                         return p->k_fn;
+    if (kind_is(kind, "struct union class data type interface"))     return p->k_type;
+    if (kind_is(kind, "enum namespace"))                             return p->k_enum;
+    if (kind_is(kind, "macro"))                                      return p->k_macro;
+    if (kind_is(kind, "var const"))                                  return p->k_var;
+    if (kind_is(kind, "instance"))                                   return p->k_inst;
+    if (kind_is(kind, "text"))                                       return p->k_text;
+    if (kind_is(kind, "file"))                                       return p->file;
+    return p->k_fn;
+}
+
+/* ---- small things ---- */
+
+internal f64 clamp01(f64 x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+internal f64 ease(f64 t) { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); }
+internal f32 U(View *v, f32 px) { return px * v->ui; }
+
+internal Node *N(View *v, u32 i) { return &v->ix->nodes[i]; }
+
+internal Box64 cur_box(View *v, u32 i) {
+    if (!v->morphing) return v->box[i];
+    f64 t = ease((v->now - v->morph_t0) / 0.35);
+    Box64 a = v->from[i], b = v->box[i], r;
+    r.x = a.x + (b.x - a.x) * t; r.y = a.y + (b.y - a.y) * t;
+    r.w = a.w + (b.w - a.w) * t; r.h = a.h + (b.h - a.h) * t;
+    return r;
+}
+
+internal b32 is_open(View *v, u32 i) {
+    Node *n = N(v, i);
+    if (n->first_child == NONE) return b_false;
+    Box64 b = cur_box(v, i);
+    return sqrt(b.w * b.h) * v->s >= OPEN_PX * v->ui;
+}
+
+internal b32 inside(View *v, u32 a, u32 anc) {
+    for (; a != NONE; a = N(v, a)->parent) if (a == anc) return b_true;
+    return b_false;
+}
+
+internal b32 off_screen(View *v, u32 i) {
+    Box64 b = cur_box(v, i);
+    f64 x = b.x * v->s + v->ox, y = b.y * v->s + v->oy;
+    return x > v->W || y > v->H || x + b.w * v->s < 0 || y + b.h * v->s < 0;
+}
+
+internal String8 display_name(View *v, u32 i) {
+    Node *n = N(v, i);
+    if (n->name.size) return n->name;
+    /* text between definitions has no name: say where it is */
+    u32 f = v->file_of[i];
+    if (f == NONE || f == i) return n->id;
+    static u8 buf[4][300];
+    static u32 turn;
+    u8 *b = buf[turn++ & 3];
+    int len = snprintf((char*)b, 300, "%.*s:%u", (int)Min(N(v, f)->name.size, 250), (char*)N(v, f)->name.str, n->line0);
+    return Str8(b, len);
+}
+
+internal void command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
+    if (v->cmd_count == ArrayCount(v->cmds)) return;
+    ViewCmd *c = &v->cmds[v->cmd_count++];
+    usize a = Min(path.size, 1000), b = Min(text.size, 1000);
+    MemCopy(v->cmd_buf, path.str, a);
+    MemCopy(v->cmd_buf + 1024, text.str, b);
+    c->kind = kind; c->line = line;
+    c->path = Str8(v->cmd_buf, a);
+    c->text = Str8(v->cmd_buf + 1024, b);
+}
+
+ViewCmd View_NextCommand(View *v) {
+    ViewCmd none = {0};
+    if (!v->cmd_count) return none;
+    ViewCmd c = v->cmds[0];
+    v->cmd_count--;
+    for (u32 i = 0; i < v->cmd_count; i++) v->cmds[i] = v->cmds[i+1];
+    return c;
+}
+
+void View_Toast(View *v, String8 text, f64 now) {
+    v->toast_len = (u32)Min(text.size, sizeof(v->toast));
+    MemCopy(v->toast, text.str, v->toast_len);
+    v->toast_t0 = now;
+}
+
+/* ---- file text ---- */
+
+internal FileText *file_text(View *v, u32 file) {
+    if (file == NONE) return 0;
+    if (v->text[file]) return v->text[file];
+    FileText *ft = PushStruct(v->ix_arena, FileText);
+    ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
+    u32 count = 1;
+    for (usize i = 0; i < ft->text.size; i++) if (ft->text.str[i] == '\n') count++;
+    ft->line_at = PushArrayNoZero(v->ix_arena, u32, count + 1);
+    u32 l = 0;
+    ft->line_at[l++] = 0;
+    for (usize i = 0; i < ft->text.size; i++) if (ft->text.str[i] == '\n') ft->line_at[l++] = (u32)i + 1;
+    ft->line_at[l] = (u32)ft->text.size;
+    ft->lines = l;
+    v->text[file] = ft;
+    return ft;
+}
+
+internal String8 file_line(FileText *ft, u32 li) {       /* 0-based; without its line end */
+    if (li >= ft->lines) return Str8(0, 0);
+    String8 s = Str8Substr(ft->text, ft->line_at[li], ft->line_at[li+1]);
+    while (s.size && (s.str[s.size-1] == '\n' || s.str[s.size-1] == '\r')) s.size--;
+    return s;
+}
+
+/* ---- camera ---- */
+
+internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy) {
+    f64 W = v->W > 1 ? v->W : 1280, H = v->H > 1 ? v->H : 800;
+    f64 sc = Min(W * 0.84 / b.w, H * 0.84 / b.h);
+    /* a place being looked at goes to the right of the panel that describes it */
+    f64 inset = max_scale > 0 && W > 900 * v->ui ? 364 * v->ui : 0;
+    sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
+    if (max_scale > 0 && sc > max_scale) sc = max_scale;
+    *s = sc; *cx = b.x + b.w / 2 - inset / (2 * sc); *cy = b.y + b.h / 2;
+}
+
+internal void camera_set(View *v, f64 s, f64 cx, f64 cy) {
+    v->s = s;
+    v->ox = v->W / 2 - cx * s;
+    v->oy = v->H / 2 - cy * s;
+}
+
+internal f64 reading_scale(View *v) { return 7.5 * v->ui; }
+
+internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
+    f64 s, cx, cy;
+    fit_box(v, b, max_scale, &s, &cx, &cy);
+    v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
+    v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = cy;
+    v->fly_t0 = v->now;
+    v->flying = b_true;
+}
+
+internal void history_push(View *v) {
+    if (!v->ix || v->s <= 0) return;
+    if (v->hist_at < v->hist_count) v->hist_count = v->hist_at;         /* drop the forward part */
+    if (v->hist_count == MAX_HISTORY) {
+        for (u32 i = 1; i < MAX_HISTORY; i++) {
+            v->hist[i-1] = v->hist[i];
+            MemCopy(v->hist_ids[i-1], v->hist_ids[i], sizeof(v->hist_ids[0]));
+            v->hist[i-1].sel.str = v->hist_ids[i-1];
+        }
+        v->hist_count--;
+    }
+    Place *p = &v->hist[v->hist_count];
+    p->s = v->s; p->cx = (v->W / 2 - v->ox) / v->s; p->cy = (v->H / 2 - v->oy) / v->s;
+    usize n = Min(v->sel_id.size, sizeof(v->hist_ids[0]));
+    MemCopy(v->hist_ids[v->hist_count], v->sel_id.str, n);
+    p->sel = Str8(v->hist_ids[v->hist_count], n);
+    v->hist_count++;
+    v->hist_at = v->hist_count;
+}
+
+/* ---- selection ---- */
+
+internal int cmp_rel(void const *a, void const *b) {
+    Rel const *x = a, *y = b;
+    if (x->count != y->count) return x->count > y->count ? -1 : 1;
+    return (x->node > y->node) - (x->node < y->node);
+}
+
+internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
+    v->touched_count = 0;
+    for (u32 i = 0; i < count; i++) {
+        if (!v->type_on[list[i].type]) continue;
+        if (!v->acc[list[i].node]) v->touched[v->touched_count++] = list[i].node;
+        v->acc[list[i].node] += list[i].count;
+    }
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Rel *all = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
+    for (u32 i = 0; i < v->touched_count; i++) {
+        all[i].node = v->touched[i]; all[i].count = v->acc[v->touched[i]]; all[i].type = 0;
+        v->acc[v->touched[i]] = 0;
+    }
+    if (v->touched_count > 1) qsort(all, v->touched_count, sizeof(Rel), cmp_rel);
+    u32 n = Min(v->touched_count, MAX_REL);
+    for (u32 i = 0; i < n; i++) top[i] = all[i];
+    *distinct = v->touched_count;
+    ScratchRelease(scratch);
+    return n;
+}
+
+internal void select_node(View *v, u32 node) {
+    v->sel = node;
+    v->out_count = v->in_count = 0;
+    v->out_top_count = v->in_top_count = 0;
+    v->sel_id = Str8(v->sel_id_buf, 0);
+    if (node == NONE || !v->ix) return;
+    String8 id = N(v, node)->id;
+    usize n = Min(id.size, sizeof(v->sel_id_buf));
+    MemCopy(v->sel_id_buf, id.str, n);
+    v->sel_id = Str8(v->sel_id_buf, n);
+    Index *ix = v->ix;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        b32 a = inside(v, e->src, node), b = inside(v, e->dst, node);
+        u32 type = 0;
+        while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
+        if (type == v->type_count) continue;
+        b32 undirected = Str8Match(e->type, Str8Lit("cochange"));
+        if (a && !b) { Rel *r = &v->out[v->out_count++]; r->node = e->dst; r->count = e->count; r->type = type; }
+        else if (b && !a) {
+            Rel *r = undirected ? &v->out[v->out_count++] : &v->in[v->in_count++];
+            r->node = e->src; r->count = e->count; r->type = type;
+        }
+    }
+    v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
+    v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
+}
+
+internal void go_to(View *v, u32 node, b32 animate) {
+    if (node == NONE) return;
+    history_push(v);
+    select_node(v, node);
+    Box64 b = v->box[node];
+    if (animate) fly_to_box(v, b, reading_scale(v));
+    else {
+        f64 s, cx, cy;
+        fit_box(v, b, reading_scale(v), &s, &cx, &cy);
+        camera_set(v, s, cx, cy);
+        v->flying = b_false;
+    }
+}
+
+internal void history_go(View *v, int dir) {
+    if (dir < 0) {
+        if (!v->hist_at) return;
+        if (v->hist_at == v->hist_count) {      /* remember where we are, to come forward to */
+            history_push(v);
+            v->hist_at = v->hist_count - 1;
+        }
+        v->hist_at--;
+    } else {
+        if (v->hist_at + 1 >= v->hist_count) return;
+        v->hist_at++;
+    }
+    Place *p = &v->hist[v->hist_at];
+    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
+    v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
+    v->fly_s1 = p->s; v->fly_cx1 = p->cx; v->fly_cy1 = p->cy;
+    v->fly_t0 = v->now; v->flying = b_true;
+}
+
+/* ---- a new index ---- */
+
+internal int cmp_ref_order(void const *a, void const *b, void *ctx);
+
+typedef struct { View *v; } RefSort;
+internal View *g_sort_view;
+internal int cmp_ref_idx(void const *a, void const *b) {
+    View *v = g_sort_view;
+    Ref *x = &v->ix->refs[*(u32 const*)a], *y = &v->ix->refs[*(u32 const*)b];
+    u32 fx = v->file_of[x->src], fy = v->file_of[y->src];
+    if (fx != fy) return fx < fy ? -1 : 1;
+    if (x->line != y->line) return x->line < y->line ? -1 : 1;
+    return (x->col > y->col) - (x->col < y->col);
+}
+
+View *View_Make(void) {
+    Arena *arena = ArenaAlloc(GB(1));
+    View *v = PushStruct(arena, View);
+    v->arena = arena;
+    v->ix_arena = ArenaAlloc(GB(16));
+    v->ui = 1;
+    v->sel = v->hover = v->hover_ref = NONE;
+    v->pal = palette(b_false);
+    v->sel_id = Str8(v->sel_id_buf, 0);
+    return v;
+}
+
+void View_SetScale(View *v, f32 ui) { v->ui = ui > 0.25f ? ui : 1; }
+void View_SetDark(View *v, b32 dark) { v->dark = dark; v->pal = palette(dark); }
+Color View_Background(View *v) { return v->pal.bg; }
+Index *View_Index(View *v) { return v->ix; }
+String8 View_Selection(View *v) { return v->sel_id; }
+
+void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
+    Index *old = v->ix;
+    b32 same_project = old && v->proj == p;
+    Arena *next = ArenaAlloc(GB(16));
+    u32 n = ix->node_count;
+    Box64 *box = PushArrayNoZero(next, Box64, n + 1), *from = PushArrayNoZero(next, Box64, n + 1);
+    f64 *changed = PushArray(next, f64, n + 1);
+    u32 recent[64], recent_count = 0;
+    b32 any_moved = b_false;
+    for (u32 i = 0; i < n; i++) {
+        Node *nd = &ix->nodes[i];
+        box[i].x = nd->x; box[i].y = nd->y; box[i].w = nd->w; box[i].h = nd->h;
+        from[i] = box[i];
+        if (!same_project) continue;
+        u32 was = Idx_Find(old, nd->id);
+        if (was == NONE) { changed[i] = now; continue; }
+        from[i] = v->box[was];
+        changed[i] = v->changed[was];
+        if (!Str8Match(old->nodes[was].hash, nd->hash)) changed[i] = now;
+        if (fabs(from[i].x - box[i].x) + fabs(from[i].y - box[i].y) + fabs(from[i].w - box[i].w) + fabs(from[i].h - box[i].h) > 0.01) any_moved = b_true;
+    }
+    /* a node that is new starts from where its parent was */
+    if (same_project) for (u32 i = 0; i < n; i++) {
+        Node *nd = &ix->nodes[i];
+        if (Idx_Find(old, nd->id) != NONE) continue;
+        u32 up = nd->parent;
+        while (up != NONE && Idx_Find(old, ix->nodes[up].id) == NONE) up = ix->nodes[up].parent;
+        if (up != NONE) {
+            Box64 pb = from[up];
+            from[i].x = pb.x + pb.w / 2; from[i].y = pb.y + pb.h / 2; from[i].w = 0; from[i].h = 0;
+            any_moved = b_true;
+        }
+    }
+    /* the smallest changed places, to visit with `c` */
+    if (same_project) for (u32 i = 0; i < n && recent_count < ArrayCount(recent); i++) {
+        if (changed[i] != now) continue;
+        b32 finer = b_false;
+        for (u32 c = ix->nodes[i].first_child; c != NONE && !finer; c = ix->nodes[c].next_sibling) finer = changed[c] == now;
+        if (!finer) recent[recent_count++] = i;
+    }
+
+    u8 keep_sel[1024];
+    usize keep_n = v->sel_id.size;
+    MemCopy(keep_sel, v->sel_id.str, keep_n);
+
+    if (old) Idx_Release(old);
+    ArenaRelease(v->ix_arena);
+    v->ix_arena = next;
+    v->ix = ix; v->proj = p;
+    v->box = box; v->from = from; v->changed = changed;
+    v->file_of = PushArrayNoZero(next, u32, n + 1);
+    v->cls     = PushArray(next, u8, n + 1);
+    v->text    = PushArray(next, FileText*, n + 1);
+    v->acc     = PushArray(next, u32, n + 1);
+    v->touched = PushArrayNoZero(next, u32, n + 1);
+    v->out     = PushArrayNoZero(next, Rel, ix->edge_count + 1);
+    v->in      = PushArrayNoZero(next, Rel, ix->edge_count + 1);
+    u32 *order = Idx_PreOrder(ix, next);
+    for (u32 k = 0; k < n; k++) {
+        u32 i = order[k];
+        Node *nd = &ix->nodes[i];
+        b32 is_dir = Str8Match(nd->kind, Str8Lit("dir")), is_file = Str8Match(nd->kind, Str8Lit("file"));
+        v->cls[i] = is_dir ? 0 : is_file ? 1 : 2;
+        v->file_of[i] = is_file ? i : (nd->parent != NONE && !is_dir ? v->file_of[nd->parent] : NONE);
+    }
+
+    /* edge types, keeping what was switched off */
+    {
+        String8 was[32]; b32 was_on[32]; u32 was_count = v->type_count;
+        for (u32 i = 0; i < was_count; i++) { was[i] = v->types[i]; was_on[i] = v->type_on[i]; }
+        v->type_count = 0;
+        for (u32 i = 0; i < ix->edge_count && v->type_count < ArrayCount(v->types); i++) {
+            String8 t = ix->edges[i].type;
+            u32 k = 0;
+            while (k < v->type_count && !Str8Match(v->types[k], t)) k++;
+            if (k < v->type_count) continue;
+            b32 on = !Str8Match(t, Str8Lit("cochange"));
+            for (u32 q = 0; q < was_count; q++) if (Str8Match(was[q], t)) on = was_on[q];
+            v->types[v->type_count] = Str8Copy(v->arena, t);
+            v->type_on[v->type_count++] = on;
+        }
+    }
+
+    /* mentions by file and position */
+    v->ref_order = PushArrayNoZero(next, u32, ix->ref_count + 1);
+    v->ref_start = PushArrayNoZero(next, u32, n + 2);
+    for (u32 i = 0; i < ix->ref_count; i++) v->ref_order[i] = i;
+    g_sort_view = v;
+    if (ix->ref_count > 1) qsort(v->ref_order, ix->ref_count, sizeof(u32), cmp_ref_idx);
+    for (u32 i = 0; i <= n; i++) v->ref_start[i] = NONE;
+    for (u32 i = ix->ref_count; i-- > 0;) {
+        u32 f = v->file_of[ix->refs[v->ref_order[i]].src];
+        if (f != NONE) v->ref_start[f] = i;
+    }
+
+    v->hover = v->hover_ref = NONE;
+    v->hit_count = 0;
+    select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
+    if (same_project) {
+        v->morphing = any_moved;
+        v->morph_t0 = now;
+        if (recent_count) {
+            MemCopy(v->recent, recent, sizeof(u32) * recent_count);
+            v->recent_count = recent_count; v->recent_at = 0;
+        } else {
+            v->recent_count = 0;        /* node numbers are those of the old index */
+        }
+    } else {
+        v->morphing = b_false;
+        v->recent_count = 0;
+        v->hist_count = v->hist_at = 0;
+        v->fitted = b_false;
+    }
+    v->now = now;
+}
+
+void View_Fit(View *v) {
+    if (!v->ix || v->ix->root == NONE) return;
+    f64 s, cx, cy;
+    fit_box(v, v->box[v->ix->root], 0, &s, &cx, &cy);
+    camera_set(v, s, cx, cy);
+    v->flying = b_false;
+    v->fitted = b_true;
+}
+
+b32 View_Goto(View *v, String8 id) {
+    if (!v->ix) return b_false;
+    u32 at = Idx_Find(v->ix, id);
+    if (at == NONE) return b_false;
+    go_to(v, at, b_false);
+    return b_true;
+}
+
+void View_Zoom(View *v, f64 factor) {
+    f64 cx = (v->W / 2 - v->ox) / v->s, cy = (v->H / 2 - v->oy) / v->s;
+    camera_set(v, v->s * factor, cx, cy);
+}
+
+b32 View_Animating(View *v) {
+    if (v->flying || v->morphing) return b_true;
+    if (v->toast_len && v->now - v->toast_t0 < 4.0) return b_true;
+    for (u32 i = 0; i < v->recent_count; i++) if (v->now - v->changed[v->recent[i]] < GLOW_SECONDS) return b_true;
+    return b_false;
+}
+
+/* ---- search ---- */
+
+/* how well `q` (lowercase) is found in `s`: every character in order;
+ * better when together, at the start, or at the start of a word */
+internal i32 fuzzy(String8 q, String8 s) {
+    if (!q.size) return 0;
+    i32 score = 0;
+    usize qi = 0, last = STR8_NOT_FOUND;
+    for (usize i = 0; i < s.size && qi < q.size; i++) {
+        u8 c = s.str[i];
+        u8 lc = c >= 'A' && c <= 'Z' ? c + 32 : c;
+        if (lc != q.str[qi]) continue;
+        i32 pts = 1;
+        if (last != STR8_NOT_FOUND && i == last + 1) pts += 6;
+        if (i == 0) pts += 8;
+        else {
+            u8 p = s.str[i-1];
+            if (p == '_' || p == '/' || p == '.' || p == '#' || p == '-' || (p >= 'a' && p <= 'z' && c >= 'A' && c <= 'Z')) pts += 5;
+        }
+        score += pts;
+        last = i;
+        qi++;
+    }
+    if (qi < q.size) return -1;
+    return score * 16 - (i32)Min(s.size, 200);
+}
+
+internal void run_search(View *v) {
+    v->hit_count = 0; v->hit_at = 0;
+    if (!v->ix || !v->query_len) return;
+    u8 lower[160];
+    for (u32 i = 0; i < v->query_len; i++) { u8 c = v->query[i]; lower[i] = c >= 'A' && c <= 'Z' ? c + 32 : c; }
+    String8 q = Str8(lower, v->query_len);
+    b32 by_path = Str8FindByte(q, '/') != STR8_NOT_FOUND || Str8FindByte(q, '#') != STR8_NOT_FOUND;
+    i32 scores[MAX_HITS];
+    for (u32 i = 0; i < v->ix->node_count; i++) {
+        Node *n = N(v, i);
+        if (!n->name.size) continue;
+        i32 sc = fuzzy(q, by_path ? n->id : n->name);
+        if (sc < 0) continue;
+        if (v->cls[i] < 2) sc += 4;            /* files and directories first among equals */
+        u32 at = v->hit_count;
+        while (at > 0 && scores[at-1] < sc) at--;
+        if (at >= MAX_HITS) continue;
+        u32 end = Min(v->hit_count, MAX_HITS - 1);
+        for (u32 k = end; k > at; k--) { v->hits[k] = v->hits[k-1]; scores[k] = scores[k-1]; }
+        v->hits[at] = i; scores[at] = sc;
+        if (v->hit_count < MAX_HITS) v->hit_count++;
+    }
+}
+
+void View_Search(View *v, String8 query) {
+    v->searching = b_true;
+    v->query_len = (u32)Min(query.size, sizeof(v->query));
+    MemCopy(v->query, query.str, v->query_len);
+    run_search(v);
+}
+
+/* ---- drawing: the map ---- */
+
+internal f32 text_fit(View *v, FontId font, f32 size, String8 s, f32 room, String8 *out, u8 *buf, usize buf_size) {
+    /* the text, cut with an ellipsis if it is wider than `room` */
+    Gfx *g = v->g;
+    f32 w = g->text_width(g->ctx, font, size, s);
+    *out = s;
+    if (w <= room) return w;
+    usize n = Min(s.size, buf_size - 4);
+    while (n > 1) {
+        n--;
+        while (n > 1 && (s.str[n] & 0xc0) == 0x80) n--;
+        MemCopy(buf, s.str, n);
+        buf[n] = 0xe2; buf[n+1] = 0x80; buf[n+2] = 0xa6;
+        *out = Str8(buf, n + 3);
+        w = g->text_width(g->ctx, font, size, *out);
+        if (w <= room) return w;
+    }
+    *out = Str8(0, 0);
+    return 0;
+}
+
+internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b32 with_label) {
+    Gfx *g = v->g;
+    String8 name = display_name(v, i);
+    /* the part of the box that is on screen */
+    f32 x0 = Max(x, 0), y0 = Max(y, 0), x1 = Min(x + w, v->W), y1 = Min(y + h, v->H);
+    f32 vw = x1 - x0, vh = y1 - y0;
+    if (vw < U(v, 24) || vh < U(v, 12)) return;
+    f32 fs = Min(vh * 0.3f, U(v, 44));
+    f32 tw = g->text_width(g->ctx, Font_Bold, fs, name);
+    if (tw > vw * 0.88f) { fs *= vw * 0.88f / tw; }
+    if (fs < U(v, 8.5f)) return;
+    fs = floorf(fs);
+    tw = g->text_width(g->ctx, Font_Bold, fs, name);
+    String8 label = with_label ? N(v, i)->label : Str8(0, 0);
+    f32 fs2 = Clamp(U(v, 10.5f), fs * 0.46f, U(v, 15));
+    b32 sub = label.size && vh > fs + fs2 * 3 && vw > U(v, 110);
+    f32 cx = x0 + vw / 2, cy = y0 + vh / 2 - (sub ? fs2 * 0.9f : 0);
+    g->text(g->ctx, Font_Bold, fs, cx - tw / 2, cy + fs * 0.35f, name, Fade(v->pal.ink, alpha), 0);
+    if (sub) {
+        /* up to three lines of the label, wrapped at words */
+        f32 room = vw * 0.84f, ly = cy + fs * 0.75f + fs2;
+        u32 max_lines = (u32)Min(3, (vh / 2 - fs) / (fs2 * 1.3f));
+        String8 rest = label;
+        for (u32 line = 0; line < max_lines && rest.size; line++) {
+            usize cut = 0, best = 0;
+            while (cut < rest.size) {
+                usize next = cut;
+                while (next < rest.size && rest.str[next] != ' ') next++;
+                if (g->text_width(g->ctx, Font_Sans, fs2, Str8Prefix(rest, next)) > room && best) break;
+                best = next;
+                cut = next + 1;
+            }
+            String8 part = Str8Prefix(rest, best ? best : rest.size);
+            u8 buf[512]; String8 shown;
+            b32 last = line + 1 == max_lines && best < rest.size;
+            f32 pw = text_fit(v, Font_Sans, fs2, part, last ? room * 0.9f : room * 1.2f, &shown, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs2, cx - pw / 2, ly, shown, Fade(v->pal.dim, alpha), 0);
+            ly += fs2 * 1.3f;
+            rest = Str8Skip(rest, Min(rest.size, best + 1));
+        }
+    }
+}
+
+internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
+    Gfx *g = v->g;
+    f32 fs = floorf(Min(hh * 0.6f, U(v, 17)));
+    f32 tx = Max(x, 0) + Max(U(v, 6), fs * 0.6f);
+    f32 room = Min(x + w, v->W) - tx - U(v, 8);
+    if (room < U(v, 30) || y + hh < 0) return;
+    u8 buf[512]; String8 shown;
+    f32 used = text_fit(v, Font_Bold, fs, display_name(v, i), room, &shown, buf, sizeof(buf));
+    f32 base = y + hh * 0.56f + fs * 0.35f;
+    g->text(g->ctx, Font_Bold, fs, tx, base, shown, v->pal.ink, 0);
+    String8 label = N(v, i)->label;
+    if (label.size && room - used > U(v, 60)) {
+        text_fit(v, Font_Sans, fs * 0.86f, label, room - used - fs * 0.8f, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs * 0.86f, tx + used + fs * 0.8f, base, shown, v->pal.dim, 0);
+    }
+}
+
+internal b32 comment_line(String8 line) {
+    String8 t = Str8Trim(line);
+    if (t.size >= 2) {
+        u8 a = t.str[0], b = t.str[1];
+        if ((a == '/' && (b == '/' || b == '*')) || (a == '*' && (b == ' ' || b == '/')) || (a == '-' && b == '-') || (a == '{' && b == '-')) return b_true;
+    }
+    return t.size == 1 && t.str[0] == '*';
+}
+
+/* where on screen a text leaf puts its lines */
+typedef struct { f32 x, top, lh, cell; u32 rows, ncol, colw, total; } TextGeo;
+
+internal TextGeo text_geo(View *v, u32 i, Box64 b) {
+    Node *n = N(v, i);
+    TextGeo t;
+    t.cell = (f32)v->s; t.lh = (f32)(2 * v->s);
+    t.x = (f32)(b.x * v->s + v->ox); t.top = (f32)(b.y * v->s + v->oy) + t.cell;
+    t.ncol = n->ncol; t.colw = n->colw;
+    t.total = n->line1 - n->line0 + 1;
+    t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
+    return t;
+}
+
+internal void draw_text(View *v, u32 i, Box64 b) {
+    Gfx *g = v->g;
+    Node *n = N(v, i);
+    FileText *ft = file_text(v, v->file_of[i]);
+    if (!ft || !n->ncol || !n->line1) return;
+    TextGeo t = text_geo(v, i, b);
+    b32 real = t.lh >= TEXT_PX * v->ui;
+    f32 size = t.cell / g->mono_advance(g->ctx);
+    i32 r0 = (i32)floorf(-t.top / t.lh), r1 = (i32)ceilf((v->H - t.top) / t.lh);
+    if (r0 < 0) r0 = 0;
+    if (r1 > (i32)t.rows) r1 = (i32)t.rows;
+    u32 file = v->file_of[i];
+    for (u32 c = 0; c < t.ncol; c++) {
+        f32 cx = t.x + (2 + c * (t.colw + 4)) * t.cell;
+        if (cx > v->W || cx + t.colw * t.cell < 0) continue;
+        for (i32 r = r0; r < r1; r++) {
+            u32 li = n->line0 - 1 + c * t.rows + (u32)r;
+            if (li > n->line1 - 1 || li >= ft->lines) break;
+            String8 line = file_line(ft, li);
+            if (!line.size) continue;
+            f32 ly = t.top + r * t.lh;
+            if (real) {
+                /* cut to the column: by characters, tabs counted as they are drawn */
+                usize cut = 0; u32 col = 0;
+                while (cut < line.size && col < t.colw) {
+                    u8 ch = line.str[cut];
+                    if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+                    cut++;
+                }
+                while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
+                String8 shown = Str8Prefix(line, cut);
+                Color ink = comment_line(line) ? v->pal.comment : v->pal.code;
+                g->text(g->ctx, Font_Mono, size, cx, ly + t.lh * 0.74f, shown, ink, t.cell);
+            } else {
+                u32 ind = 0, len = 0;
+                for (usize k = 0; k < line.size; k++) {
+                    u8 ch = line.str[k];
+                    if (ch == '\t') len = (len / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) len++;
+                    if (ind == (u32)k && (ch == ' ' || ch == '\t')) ind = ch == '\t' ? len : ind + 1;
+                }
+                /* `ind` counted bytes until the first non-blank; turn into columns */
+                u32 lead = 0;
+                for (usize k = 0; k < line.size && (line.str[k] == ' ' || line.str[k] == '\t'); k++)
+                    lead = line.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
+                if (len > t.colw) len = t.colw;
+                if (len > lead) g->rect(g->ctx, cx + lead * t.cell, ly + t.lh * 0.28f, (len - lead) * t.cell, Max(t.lh * 0.44f, 0.7f), v->pal.greek);
+            }
+        }
+    }
+    /* names that lead somewhere, over the text in the link colour */
+    if (real && file != NONE && v->ref_start[file] != NONE) {
+        Index *ix = v->ix;
+        u32 at = v->ref_start[file];
+        /* first mention at or after the node's first line */
+        u32 lo = at, hi = ix->ref_count;
+        while (lo < hi) {
+            u32 mid = lo + (hi - lo) / 2;
+            Ref *r = &ix->refs[v->ref_order[mid]];
+            if (v->file_of[r->src] == file && r->line < n->line0) lo = mid + 1; else hi = mid;
+        }
+        for (u32 k = lo; k < ix->ref_count; k++) {
+            Ref *r = &ix->refs[v->ref_order[k]];
+            if (v->file_of[r->src] != file || r->line > n->line1) break;
+            u32 rel = r->line - n->line0, c = rel / t.rows, row = rel % t.rows;
+            if ((i32)row < r0 || (i32)row >= r1) continue;
+            String8 line = file_line(ft, r->line - 1);
+            if (r->col < 1 || r->col - 1 + r->name.size > line.size) continue;
+            u32 col = 0;
+            for (usize q = 0; q + 1 < r->col; q++) {
+                u8 ch = line.str[q];
+                if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+            }
+            if (col + r->name.size > t.colw) continue;
+            f32 x = t.x + (2 + c * (t.colw + 4) + col) * t.cell, ly = t.top + row * t.lh;
+            b32 hot = v->hover_ref == v->ref_order[k];
+            g->text(g->ctx, Font_Mono, size, x, ly + t.lh * 0.74f, r->name, v->pal.link, t.cell);
+            if (hot) g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
+        }
+    }
+}
+
+internal void draw_node(View *v, u32 i) {
+    Gfx *g = v->g;
+    Node *n = N(v, i);
+    Box64 b = cur_box(v, i);
+    f64 s = v->s;
+    f32 x = (f32)(b.x * s + v->ox), y = (f32)(b.y * s + v->oy), w = (f32)(b.w * s), h = (f32)(b.h * s);
+    if (x > v->W || y > v->H || x + w < 0 || y + h < 0) return;
+    if (w < 1.2f && h < 1.2f) return;
+    b32 container = n->first_child != NONE;
+    u8 cls = v->cls[i];
+    Color fill = cls == 0 ? v->pal.dir[n->depth % 3] : container ? v->pal.file : leaf_color(v, n->kind);
+    g->rect(g->ctx, x, y, w, h, fill);
+    if (w > 5 && h > 5) {
+        Color line = cls == 0 ? v->pal.dir_line : container ? v->pal.file_line : v->pal.leaf_line;
+        Gfx_Frame(g, x, y, w, h, 1, line);
+    }
+    b32 open = container && is_open(v, i);
+    if (container) {
+        if (open) {
+            f32 hh = (f32)(n->head * s);
+            b32 strip = hh >= U(v, 15);
+            if (!strip) draw_name(v, i, x, y, w, h, 0.30f, b_false);    /* faint, behind what is inside */
+            for (u32 c = n->first_child; c != NONE; c = N(v, c)->next_sibling) draw_node(v, c);
+            if (strip) draw_head(v, i, x, y, w, hh);
+        } else {
+            draw_name(v, i, x, y, w, h, 1, b_true);
+        }
+    } else {
+        f32 lh = (f32)(2 * s);
+        if (n->ncol && lh >= 1.3f) draw_text(v, i, b);
+        if (n->name.size || cls == 1) {
+            f32 a = (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
+            if (a > 0.03f) draw_name(v, i, x, y, w, h, a, b_false);
+        }
+    }
+    if (!open && v->changed[i] > 0) {
+        f64 age = v->now - v->changed[i];
+        if (age < GLOW_SECONDS) {
+            f32 a = (f32)(1 - age / GLOW_SECONDS);
+            f32 t = Max(2, U(v, 2.5f));
+            Gfx_Frame(g, x - t, y - t, w + 2 * t, h + 2 * t, t, Fade(v->pal.glow, a));
+            g->rect(g->ctx, x, y, w, h, Fade(v->pal.glow, a * 0.10f));
+        }
+    }
+}
+
+/* ---- drawing: the selection ---- */
+
+/* the box that stands for a node now: its outermost ancestor that is not
+ * showing its children, or that is wholly off screen */
+internal u32 rep(View *v, u32 i) {
+    u32 path[128], depth = 0;
+    for (u32 a = i; a != NONE && depth < ArrayCount(path); a = N(v, a)->parent) path[depth++] = a;
+    for (u32 k = depth; k-- > 1;) if (!is_open(v, path[k]) || off_screen(v, path[k])) return path[k];
+    return path[0];
+}
+
+internal void pill(View *v, FontId font, f32 size, f32 cx, f32 cy, String8 s, Color ink) {
+    Gfx *g = v->g;
+    f32 w = g->text_width(g->ctx, font, size, s), pad = size * 0.45f;
+    Gfx_Round(g, cx - w / 2 - pad, cy - size * 0.75f, w + pad * 2, size * 1.5f, size * 0.4f, Fade(v->pal.panel, 0.92f));
+    g->text(g->ctx, font, size, cx - w / 2, cy + size * 0.35f, s, ink, 0);
+}
+
+internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
+    Gfx *g = v->g;
+    f64 s = v->s;
+    Box64 sb = cur_box(v, v->sel);
+    f32 fx = (f32)((sb.x + sb.w / 2) * s + v->ox), fy = (f32)((sb.y + sb.h / 2) * s + v->oy);
+    v->touched_count = 0;
+    for (u32 i = 0; i < count; i++) {
+        if (!v->type_on[list[i].type]) continue;
+        u32 r = rep(v, list[i].node);
+        if (inside(v, v->sel, r)) continue;         /* it contains the selection */
+        if (!v->acc[r]) v->touched[v->touched_count++] = r;
+        v->acc[r] += list[i].count;
+    }
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Rel *reps = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
+    for (u32 i = 0; i < v->touched_count; i++) {
+        reps[i].node = v->touched[i]; reps[i].count = v->acc[v->touched[i]];
+        v->acc[v->touched[i]] = 0;
+    }
+    if (v->touched_count > 1) qsort(reps, v->touched_count, sizeof(Rel), cmp_rel);
+    u32 tags = 0;
+    for (u32 i = 0; i < v->touched_count; i++) {
+        u32 r = reps[i].node;
+        Box64 rb = cur_box(v, r);
+        f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);
+        f32 dx = tx - fx, dy = ty - fy;
+        /* start where the way to it leaves the selection, so its inside stays clear */
+        f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
+        f32 ax = fx + dx * k, ay = fy + dy * k;
+        f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
+        f32 thick = Min(U(v, 6), U(v, 1.2f) + 0.9f * log2f((f32)reps[i].count + 1));
+        Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
+        Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
+        Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
+        if (v->link_count < MAX_LINKS) {
+            Link *l = &v->links[v->link_count++];
+            l->ax = ax; l->ay = ay; l->cx = cx; l->cy = cy; l->bx = tx; l->by = ty; l->node = r;
+        }
+        /* a name tag, unless the place is big enough to be read as it is */
+        b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->ui;
+        if (tags < 24 && !readable && N(v, r)->name.size && tx > 0 && ty > 0 && tx < v->W && ty < v->H) {
+            pill(v, Font_Bold, U(v, 11.5f), tx, ty - U(v, 16), N(v, r)->name, color);
+            tags++;
+        }
+    }
+    ScratchRelease(scratch);
+}
+
+internal void draw_focus(View *v) {
+    Gfx *g = v->g;
+    Box64 b = cur_box(v, v->sel);
+    f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
+    /* veil everything but the selection */
+    f32 x0 = Clamp(0, x, v->W), x1 = Clamp(0, x + w, v->W), y0 = Clamp(0, y, v->H), y1 = Clamp(0, y + h, v->H);
+    g->rect(g->ctx, 0, 0, v->W, y0, v->pal.veil);
+    g->rect(g->ctx, 0, y1, v->W, v->H - y1, v->pal.veil);
+    g->rect(g->ctx, 0, y0, x0, y1 - y0, v->pal.veil);
+    g->rect(g->ctx, x1, y0, v->W - x1, y1 - y0, v->pal.veil);
+    v->link_count = 0;
+    draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f);
+    draw_links(v, v->out, v->out_count, v->pal.out, -0.12f);
+    Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), v->pal.sel);
+}
+
+/* ---- drawing: panels ---- */
+
+internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg) {
+    if (v->hot_count == MAX_HOT) return 0;
+    Hot *hot = &v->hot[v->hot_count++];
+    hot->x = x; hot->y = y; hot->w = w; hot->h = h; hot->kind = kind; hot->arg = arg;
+    return hot;
+}
+
+internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h) {
+    return v->mx >= x && v->my >= y && v->mx < x + w && v->my < y + h;
+}
+
+internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
+    Gfx *g = v->g;
+    f32 r = U(v, 8);
+    Gfx_Round(g, x + 1, y + 3, w, h, r, Rgba(0x000000, 0.10f));
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, r + 1, v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, r, v->pal.panel);
+    hot_add(v, x, y, w, h, Hot_Panel, 0);
+}
+
+internal String8 type_word(String8 t) {
+    if (Str8Match(t, Str8Lit("call")))     return Str8Lit("calls");
+    if (Str8Match(t, Str8Lit("use")))      return Str8Lit("uses");
+    if (Str8Match(t, Str8Lit("import")))   return Str8Lit("imports");
+    if (Str8Match(t, Str8Lit("cochange"))) return Str8Lit("changed together");
+    return t;
+}
+
+/* a row of a list: a name, then a dimmer note; returns the next y */
+internal f32 row(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u32 kind, u32 arg, b32 on) {
+    Gfx *g = v->g;
+    f32 fs = U(v, 13), rh = U(v, 22);
+    b32 over = mouse_in(v, x, y, w, rh);
+    if (on || over) g->rect(g->ctx, x, y, w, rh, v->pal.hover);
+    u8 buf[512]; String8 shown;
+    f32 pad = U(v, 12);
+    f32 used = text_fit(v, Font_Sans, fs, name, w - pad * 2, &shown, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, fs, x + pad, y + rh * 0.68f, shown, v->pal.ink, 0);
+    f32 room = w - pad * 2 - used - U(v, 8);
+    if (note.size && room > U(v, 30)) {
+        text_fit(v, Font_Sans, fs * 0.92f, note, room, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs * 0.92f, x + pad + used + U(v, 8), y + rh * 0.68f, shown, v->pal.dim, 0);
+    }
+    hot_add(v, x, y, w, rh, kind, arg);
+    return y + rh;
+}
+
+internal String8 where_of(View *v, u32 i) {
+    /* the file a node is in, or the directory a file is in */
+    u32 f = v->file_of[i];
+    if (f != NONE && f != i) return N(v, f)->name;
+    u32 p = N(v, i)->parent;
+    return p != NONE ? N(v, p)->id : Str8(0, 0);
+}
+
+internal void draw_search(View *v) {
+    Gfx *g = v->g;
+    f32 x = U(v, 12), y = U(v, 12), w = U(v, 340), bh = U(v, 36);
+    f32 h = bh + (v->searching ? v->hit_count * U(v, 22) + (v->hit_count ? U(v, 6) : 0) : 0);
+    panel(v, x, y, w, h);
+    hot_add(v, x, y, w, bh, Hot_Search, 0);
+    f32 fs = U(v, 13.5f);
+    if (v->searching) {
+        String8 q = Str8(v->query, v->query_len);
+        f32 tw = g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, q, v->pal.ink, 0);
+        if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, x + U(v, 12) + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
+        f32 ry = y + bh;
+        for (u32 i = 0; i < v->hit_count; i++)
+            ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
+    } else {
+        g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, Str8Lit("Search   /"), v->pal.dim, 0);
+    }
+}
+
+internal void draw_layers(View *v) {
+    Gfx *g = v->g;
+    if (!v->type_count) return;
+    f32 rh = U(v, 22), w = U(v, 178), h = v->type_count * rh + U(v, 12);
+    f32 x = v->W - w - U(v, 12), y = U(v, 12);
+    panel(v, x, y, w, h);
+    for (u32 i = 0; i < v->type_count; i++) {
+        f32 ry = y + U(v, 6) + i * rh, bs = U(v, 12);
+        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
+        Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->type_on[i] ? v->pal.in : v->pal.panel_line);
+        if (!v->type_on[i]) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, type_word(v->types[i]), v->pal.ink, 0);
+        hot_add(v, x, ry, w, rh, Hot_Layer, i);
+    }
+}
+
+internal void draw_info(View *v) {
+    Gfx *g = v->g;
+    u32 i = v->sel != NONE ? v->sel : v->hover;
+    if (i == NONE) return;
+    Node *n = N(v, i);
+    b32 sel = v->sel != NONE;
+    f32 w = U(v, 340), pad = U(v, 12), rh = U(v, 22);
+    u32 lists = sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
+                    + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
+    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + lists * rh + (lists ? U(v, 8) : 0);
+    f32 x = U(v, 12), y = v->H - h - U(v, 12);
+    if (y < U(v, 60)) { y = U(v, 60); h = v->H - y - U(v, 12); }
+    panel(v, x, y, w, h);
+    g->clip(g->ctx, x, y, w, h);
+    char meta[160];
+    u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
+    int ml = snprintf(meta, sizeof(meta), "%.*s", (int)Min(n->kind.size, 40), (char*)n->kind.str);
+    if (lines) ml += snprintf(meta + ml, sizeof(meta) - ml, "  ·  %u lines", lines);
+    if (n->child_count) ml += snprintf(meta + ml, sizeof(meta) - ml, "  ·  %u inside", n->child_count);
+    f32 ty = y + U(v, 20);
+    g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty, Str8(meta, ml), v->pal.dim, 0);
+    u8 buf[512]; String8 shown;
+    ty += U(v, 21);
+    text_fit(v, Font_Bold, U(v, 15.5f), display_name(v, i), w - pad * 2, &shown, buf, sizeof(buf));
+    g->text(g->ctx, Font_Bold, U(v, 15.5f), x + pad, ty, shown, v->pal.ink, 0);
+    ty += U(v, 18);
+    /* the id, cut from the left: its end says more */
+    {
+        String8 id = n->id;
+        f32 fs = U(v, 11.5f), room = w - pad * 2;
+        while (id.size > 4 && g->text_width(g->ctx, Font_Mono, fs, id) > room - fs) {
+            id = Str8Skip(id, 1);
+            while (id.size && (id.str[0] & 0xc0) == 0x80) id = Str8Skip(id, 1);
+        }
+        f32 at = x + pad;
+        if (id.size < n->id.size) at += g->text(g->ctx, Font_Mono, fs, at, ty, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+        g->text(g->ctx, Font_Mono, fs, at, ty, id, v->pal.dim, 0);
+    }
+    ty += U(v, 10);
+    if (n->label.size) {
+        String8 rest = n->label;
+        for (u32 line = 0; line < 2 && rest.size; line++) {
+            usize cut = 0, best = 0;
+            while (cut < rest.size) {
+                usize next = cut;
+                while (next < rest.size && rest.str[next] != ' ') next++;
+                if (g->text_width(g->ctx, Font_Sans, U(v, 13), Str8Prefix(rest, next)) > w - pad * 2 && best) break;
+                best = next; cut = next + 1;
+            }
+            ty += U(v, 18);
+            text_fit(v, Font_Sans, U(v, 13), Str8Prefix(rest, best ? best : rest.size), w - pad * 2, &shown, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, U(v, 13), x + pad, ty, shown, v->pal.ink, 0);
+            rest = Str8Skip(rest, Min(rest.size, best + 1));
+        }
+        ty += U(v, 4);
+    }
+    if (sel) {
+        ty += U(v, 6);
+        for (u32 side = 0; side < 2; side++) {
+            Rel *top = side ? v->in_top : v->out_top;
+            u32 count = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
+            if (!count) continue;
+            char title[64];
+            int tl = snprintf(title, sizeof(title), "%s  %u", side ? "used by" : "depends on", distinct);
+            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), side ? v->pal.in : v->pal.out, 0);
+            ty += rh;
+            for (u32 k = 0; k < count; k++) {
+                char note[200];
+                String8 wh = where_of(v, top[k].node);
+                int nl = top[k].count > 1 ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
+                                          : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
+                ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
+            }
+            if (distinct > count) {
+                char more[64];
+                int l = snprintf(more, sizeof(more), "… %u more", distinct - count);
+                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), v->pal.dim, 0);
+                ty += rh;
+            }
+        }
+    }
+    g->unclip(g->ctx);
+}
+
+internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
+    Box64 rb = v->box[v->ix->root];
+    f32 max_w = U(v, 190), max_h = U(v, 130);
+    f64 sc = Min(max_w / rb.w, max_h / rb.h);
+    *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
+    *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 44);
+    *k = sc;
+}
+
+internal void draw_mini(View *v) {
+    Gfx *g = v->g;
+    if (v->W < U(v, 760) || v->H < U(v, 420)) return;
+    f32 x, y, w, h; f64 k;
+    mini_geo(v, &x, &y, &w, &h, &k);
+    f32 pad = U(v, 6);
+    panel(v, x - pad, y - pad, w + pad * 2, h + pad * 2);
+    hot_add(v, x - pad, y - pad, w + pad * 2, h + pad * 2, Hot_Mini, 0);
+    Box64 rb = v->box[v->ix->root];
+    Index *ix = v->ix;
+    /* directories and files, two levels deep, enough to recognise the shape */
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2) continue;
+        Box64 b = v->box[i];
+        f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k), bh = (f32)(b.h * k);
+        if (bw < 1.5f || bh < 1.5f) continue;
+        g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, v->cls[i] == 0 ? 0.07f : 0.13f));
+        if (v->changed[i] > 0 && v->now - v->changed[i] < GLOW_SECONDS && v->cls[i] == 1)
+            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
+    }
+    if (v->sel != NONE) {
+        Box64 b = v->box[v->sel];
+        g->rect(g->ctx, x + (f32)((b.x - rb.x) * k) - 1, y + (f32)((b.y - rb.y) * k) - 1, Max(3, (f32)(b.w * k) + 2), Max(3, (f32)(b.h * k) + 2), v->pal.out);
+    }
+    /* what the window shows */
+    f64 vx0 = (0 - v->ox) / v->s, vy0 = (0 - v->oy) / v->s, vx1 = (v->W - v->ox) / v->s, vy1 = (v->H - v->oy) / v->s;
+    f32 fx0 = Clamp(x, x + (f32)((vx0 - rb.x) * k), x + w), fx1 = Clamp(x, x + (f32)((vx1 - rb.x) * k), x + w);
+    f32 fy0 = Clamp(y, y + (f32)((vy0 - rb.y) * k), y + h), fy1 = Clamp(y, y + (f32)((vy1 - rb.y) * k), y + h);
+    if (fx1 - fx0 < 3) fx1 = fx0 + 3;
+    if (fy1 - fy0 < 3) fy1 = fy0 + 3;
+    g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.in, 0.16f));
+    Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.in);
+}
+
+internal char const *help_lines[] = {
+    "drag", "move the map",
+    "wheel", "zoom",
+    "click", "select: what it depends on, what uses it",
+    "click a line", "go to its other end",
+    "click a blue name", "go to its definition",
+    "double-click", "go there",
+    "/", "search",
+    "Backspace", "back      (Shift: forward)",
+    "0", "the whole map",
+    "c", "next changed place",
+    "e", "open in your editor",
+    "x", "export the map as a page",
+    "t", "light / dark",
+    "Esc", "clear the selection",
+    "q", "quit",
+};
+
+internal void draw_help(View *v) {
+    Gfx *g = v->g;
+    u32 n = ArrayCount(help_lines) / 2;
+    f32 rh = U(v, 24), w = U(v, 470), h = n * rh + U(v, 28);
+    f32 x = (v->W - w) / 2, y = (v->H - h) / 2;
+    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
+    panel(v, x, y, w, h);
+    for (u32 i = 0; i < n; i++) {
+        f32 ry = y + U(v, 14) + i * rh;
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(help_lines[i*2]), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(help_lines[i*2+1]), v->pal.dim, 0);
+    }
+}
+
+internal void draw_footer(View *v) {
+    Gfx *g = v->g;
+    String8 hint = Str8Lit("?  for the keys");
+    f32 fs = U(v, 12);
+    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint);
+    g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);
+    if (v->toast_len) {
+        f64 age = v->now - v->toast_t0;
+        if (age < 4.0) {
+            f32 a = (f32)clamp01((4.0 - age) / 0.6);
+            String8 t = Str8(v->toast, v->toast_len);
+            f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14);
+            f32 bx = (v->W - tw) / 2 - pad, by = v->H - U(v, 56);
+            Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, 16), Fade(v->pal.ink, 0.88f * a));
+            g->text(g->ctx, Font_Sans, ts, bx + pad, by + U(v, 21), t, Fade(v->pal.bg, a), 0);
+        } else v->toast_len = 0;
+    }
+}
+
+void View_Draw(View *v, Gfx *g, f64 now) {
+    v->g = g; v->now = now;
+    b32 resized = v->W != g->w || v->H != g->h;
+    f64 cx = 0, cy = 0;
+    if (resized && v->fitted && v->W > 0) { cx = (v->W / 2 - v->ox) / v->s; cy = (v->H / 2 - v->oy) / v->s; }
+    f32 old_w = v->W;
+    v->W = g->w; v->H = g->h;
+    v->hot_count = 0; v->link_count = 0;
+    if (!v->ix || v->ix->root == NONE) {
+        String8 msg = Str8Lit("no project");
+        f32 w = g->text_width(g->ctx, Font_Sans, U(v, 16), msg);
+        g->text(g->ctx, Font_Sans, U(v, 16), (v->W - w) / 2, v->H / 2, msg, v->pal.dim, 0);
+        return;
+    }
+    if (!v->fitted) View_Fit(v);
+    else if (resized && old_w > 0) camera_set(v, v->s, cx, cy);
+
+    if (v->flying) {
+        f64 t = ease((now - v->fly_t0) / FLY_SECONDS);
+        f64 s = exp(log(v->fly_s0) + (log(v->fly_s1) - log(v->fly_s0)) * t);
+        camera_set(v, s, v->fly_cx0 + (v->fly_cx1 - v->fly_cx0) * t, v->fly_cy0 + (v->fly_cy1 - v->fly_cy0) * t);
+        if (now - v->fly_t0 >= FLY_SECONDS) v->flying = b_false;
+    }
+    if (v->morphing && now - v->morph_t0 >= 0.35) v->morphing = b_false;
+
+    draw_node(v, v->ix->root);
+    if (v->sel != NONE) draw_focus(v);
+    draw_mini(v);
+    draw_layers(v);
+    draw_info(v);
+    draw_search(v);
+    draw_footer(v);
+    if (v->help) draw_help(v);
+}
+
+/* ---- picking ---- */
+
+internal u32 node_at(View *v, f32 px, f32 py) {
+    if (!v->ix || v->ix->root == NONE) return NONE;
+    u32 at = v->ix->root;
+    Box64 b = cur_box(v, at);
+    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    if (mx < b.x || my < b.y || mx >= b.x + b.w || my >= b.y + b.h) return NONE;
+    for (;;) {
+        if (!is_open(v, at)) return at;
+        u32 hit = NONE;
+        for (u32 c = N(v, at)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            Box64 cb = cur_box(v, c);
+            if (mx >= cb.x && my >= cb.y && mx < cb.x + cb.w && my < cb.y + cb.h) { hit = c; break; }
+        }
+        if (hit == NONE) return at;
+        at = hit;
+    }
+}
+
+/* the mention under a point of a text leaf shown as real text, or NONE */
+internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
+    if (node == NONE) return NONE;
+    Node *n = N(v, node);
+    u32 file = v->file_of[node];
+    if (n->first_child != NONE || !n->ncol || file == NONE || v->ref_start[file] == NONE) return NONE;
+    TextGeo t = text_geo(v, node, cur_box(v, node));
+    if (t.lh < TEXT_PX * v->ui) return NONE;
+    f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
+    if (rel_x < 0 || rel_y < 0) return NONE;
+    u32 c = (u32)(rel_x / (t.colw + 4)), row = (u32)rel_y;
+    u32 col = (u32)(rel_x - c * (t.colw + 4));
+    if (c >= t.ncol || row >= t.rows || col >= t.colw) return NONE;
+    u32 line = n->line0 + c * t.rows + row;
+    if (line > n->line1) return NONE;
+    FileText *ft = file_text(v, file);
+    String8 text = file_line(ft, line - 1);
+    Index *ix = v->ix;
+    u32 lo = v->ref_start[file], hi = ix->ref_count;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2;
+        Ref *r = &ix->refs[v->ref_order[mid]];
+        if (v->file_of[r->src] == file && r->line < line) lo = mid + 1; else hi = mid;
+    }
+    for (u32 k = lo; k < ix->ref_count; k++) {
+        Ref *r = &ix->refs[v->ref_order[k]];
+        if (v->file_of[r->src] != file || r->line != line) break;
+        if (r->col < 1 || r->col - 1 > text.size) continue;
+        u32 dc = 0;
+        for (usize q = 0; q + 1 < r->col; q++) {
+            u8 ch = text.str[q];
+            if (ch == '\t') dc = (dc / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dc++;
+        }
+        if (col >= dc && col < dc + r->name.size) return v->ref_order[k];
+    }
+    return NONE;
+}
+
+internal Hot *hot_at(View *v, f32 x, f32 y) {
+    for (u32 i = v->hot_count; i-- > 0;) {
+        Hot *h = &v->hot[i];
+        if (x >= h->x && y >= h->y && x < h->x + h->w && y < h->y + h->h) return h;
+    }
+    return 0;
+}
+
+internal Link *link_at(View *v, f32 x, f32 y) {
+    f32 best = U(v, 7);
+    Link *hit = 0;
+    for (u32 i = 0; i < v->link_count; i++) {
+        Link *l = &v->links[i];
+        for (int k = 0; k <= 32; k++) {
+            f32 u = k / 32.0f, w = 1 - u;
+            f32 px = w * w * l->ax + 2 * w * u * l->cx + u * u * l->bx;
+            f32 py = w * w * l->ay + 2 * w * u * l->cy + u * u * l->by;
+            f32 d = sqrtf((px - x) * (px - x) + (py - y) * (py - y));
+            if (d < best) { best = d; hit = l; }
+        }
+    }
+    return hit;
+}
+
+/* ---- input ---- */
+
+internal void mini_move(View *v, f32 x, f32 y) {
+    f32 mx, my, mw, mh; f64 k;
+    mini_geo(v, &mx, &my, &mw, &mh, &k);
+    Box64 rb = v->box[v->ix->root];
+    camera_set(v, v->s, rb.x + (x - mx) / k, rb.y + (y - my) / k);
+    v->flying = b_false;
+}
+
+void View_MouseMove(View *v, f32 x, f32 y) {
+    f32 dx = x - v->mx, dy = y - v->my;
+    v->mx = x; v->my = y;
+    if (!v->ix) return;
+    if (v->down) {
+        if (v->mini_drag) { mini_move(v, x, y); return; }
+        if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, 4)) v->dragged = b_true;
+        if (v->dragged) { v->ox += dx; v->oy += dy; v->flying = b_false; }
+        return;
+    }
+    if (hot_at(v, x, y)) { v->hover = v->hover_ref = NONE; return; }
+    v->hover = node_at(v, x, y);
+    v->hover_ref = ref_at(v, v->hover, x, y);
+}
+
+void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
+    v->mx = x; v->my = y;
+    if (!v->ix) return;
+    if (button == VButton_Back)    { history_go(v, -1); return; }
+    if (button == VButton_Forward) { history_go(v, 1); return; }
+    if (button != VButton_Left) return;
+    if (v->help) { v->help = b_false; return; }
+    Hot *h = hot_at(v, x, y);
+    if (h) {
+        switch (h->kind) {
+        case Hot_Node:   go_to(v, h->arg, b_true); break;
+        case Hot_Layer:
+            v->type_on[h->arg] = !v->type_on[h->arg];
+            v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
+            v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
+            break;
+        case Hot_Hit:    go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
+        case Hot_Search: v->searching = b_true; run_search(v); break;
+        case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
+        default: break;
+        }
+        return;
+    }
+    if (v->searching) v->searching = b_false;
+    v->down = b_true; v->dragged = b_false; v->mini_drag = b_false;
+    v->down_x = x; v->down_y = y; v->down_mods = mods;
+    if (clicks >= 2) {
+        u32 at = node_at(v, x, y);
+        if (at != NONE) { go_to(v, at, b_true); v->down = b_false; }
+    }
+}
+
+void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
+    if (button != VButton_Left || !v->down) return;
+    v->down = b_false;
+    if (v->mini_drag) { v->mini_drag = b_false; return; }
+    if (v->dragged || !v->ix) return;
+    /* a click. A line of the selection: go to its far end */
+    if (v->sel != NONE) {
+        Link *l = link_at(v, x, y);
+        if (l) {
+            f32 da = (l->ax - x) * (l->ax - x) + (l->ay - y) * (l->ay - y);
+            f32 db = (l->bx - x) * (l->bx - x) + (l->by - y) * (l->by - y);
+            u32 keep = v->sel;
+            history_push(v);
+            if (db >= da || off_screen(v, l->node)) fly_to_box(v, v->box[l->node], reading_scale(v));
+            else fly_to_box(v, v->box[keep], reading_scale(v));
+            return;
+        }
+    }
+    u32 at = node_at(v, x, y);
+    u32 ref = ref_at(v, at, x, y);
+    if (ref != NONE) { go_to(v, v->ix->refs[ref].dst, b_true); return; }
+    select_node(v, at == v->sel ? NONE : at);
+}
+
+void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
+    Unused(mods);
+    if (!v->ix || v->s <= 0) return;
+    Hot *h = hot_at(v, x, y);
+    if (h && h->kind != Hot_Mini) return;
+    f64 k = exp(dy * 0.18);
+    Box64 rb = v->box[v->ix->root];
+    f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
+    f64 ns = Clamp(min_s, v->s * k, max_s);
+    k = ns / v->s;
+    v->ox = x - (x - v->ox) * k;
+    v->oy = y - (y - v->oy) * k;
+    v->s = ns;
+    v->flying = b_false;
+    v->hover = node_at(v, x, y);
+    v->hover_ref = ref_at(v, v->hover, x, y);
+}
+
+internal void edit_selection(View *v) {
+    u32 i = v->sel != NONE ? v->sel : v->hover;
+    if (i == NONE) return;
+    u32 f = v->file_of[i];
+    if (f == NONE) { View_Toast(v, Str8Lit("select a file or something in one"), v->now); return; }
+    command(v, VCmd_Edit, N(v, f)->id, N(v, i)->line0 ? N(v, i)->line0 : 1, Str8(0, 0));
+}
+
+void View_Key(View *v, u32 key, u32 mods) {
+    if (!v->ix) return;
+    if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
+    if (v->searching) {
+        switch (key) {
+        case VKey_Escape: v->searching = b_false; break;
+        case VKey_Enter:
+            if (v->hit_count) go_to(v, v->hits[v->hit_at], b_true);
+            v->searching = b_false;
+            break;
+        case VKey_Backspace:
+            if (mods & VMod_Ctrl) v->query_len = 0;
+            while (v->query_len && (v->query[v->query_len-1] & 0xc0) == 0x80) v->query_len--;
+            if (v->query_len) v->query_len--;
+            run_search(v);
+            break;
+        case VKey_Down: case VKey_Tab: if (v->hit_count) v->hit_at = (v->hit_at + 1) % v->hit_count; break;
+        case VKey_Up:   if (v->hit_count) v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count; break;
+        default: break;
+        }
+        return;
+    }
+    f32 step = U(v, 120);
+    switch (key) {
+    case VKey_Escape:    select_node(v, NONE); break;
+    case VKey_Backspace: history_go(v, (mods & VMod_Shift) ? 1 : -1); break;
+    case VKey_Left:      if (mods & VMod_Alt) history_go(v, -1); else v->ox += step; break;
+    case VKey_Right:     if (mods & VMod_Alt) history_go(v, 1);  else v->ox -= step; break;
+    case VKey_Up:        v->oy += step; break;
+    case VKey_Down:      v->oy -= step; break;
+    case VKey_Home:      history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
+    case VKey_Enter:     if (v->sel != NONE) { history_push(v); fly_to_box(v, v->box[v->sel], reading_scale(v)); } break;
+    case VKey_F5:        command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->query_len = 0; run_search(v); } break;
+    case 'o':            if (mods & VMod_Ctrl) command(v, VCmd_OpenProject, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'q':            if (mods & VMod_Ctrl) command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
+    default: break;
+    }
+}
+
+void View_Text(View *v, String8 s) {
+    if (!v->ix) return;
+    if (v->searching) {
+        for (usize i = 0; i < s.size && v->query_len < sizeof(v->query); i++) if (s.str[i] >= 0x20) v->query[v->query_len++] = s.str[i];
+        run_search(v);
+        return;
+    }
+    if (s.size != 1) return;
+    if (v->help) { v->help = b_false; return; }
+    switch (s.str[0]) {
+    case '/': v->searching = b_true; v->query_len = 0; run_search(v); break;
+    case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
+    case '+': case '=': View_Zoom(v, 1.3); break;
+    case '-': View_Zoom(v, 1 / 1.3); break;
+    case '?': v->help = b_true; break;
+    case 'e': edit_selection(v); break;
+    case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 't': View_SetDark(v, !v->dark); break;
+    case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'c':
+        if (!v->recent_count) { View_Toast(v, Str8Lit("nothing has changed since the map opened"), v->now); break; }
+        go_to(v, v->recent[v->recent_at % v->recent_count], b_true);
+        v->recent_at++;
+        break;
+    default: break;
+    }
+}

@@ -154,7 +154,10 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
 
 /* ---- later stages ---- */
 
-void    Lay_Run(Index *ix);
+/* a box for every node. Boxes from before (those of `prev` when given,
+ * else those already on the nodes) are kept: what was there stays where
+ * it was and only what is new is placed. */
+void    Lay_Run(Index *ix, Index *prev);
 void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
 void    Html_Write(Index *ix, String8 root, Out *o);
 

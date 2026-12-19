@@ -1,0 +1,51 @@
+#ifndef GFX_H
+#define GFX_H
+
+/*
+ * What the map view needs from a screen: filled shapes and text. The view
+ * draws through this and knows nothing else about where the pixels go;
+ * a backend (gfx_sdl.c is the one there is) fills in the functions.
+ *
+ * Coordinates are pixels, y down. Colors are not premultiplied.
+ */
+
+#include "../base/base_types.h"
+#include "../base/base_string.h"
+
+typedef struct { u8 r, g, b, a; } Color;
+
+typedef enum { Font_Sans, Font_Bold, Font_Mono, Font_Count } FontId;
+
+typedef struct Gfx Gfx;
+struct Gfx {
+    void *ctx;
+    f32   w, h;         /* the surface */
+
+    void (*rect)(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c);
+    /* a convex quad, corners in order */
+    void (*quad)(void *ctx, f32 const *xy8, Color c);
+    /* x is the left edge, y the baseline; returns the width drawn.
+     * `advance` > 0 puts every character that far from the last (code,
+     * which must line up with the map's cells whatever the font says). */
+    f32  (*text)(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance);
+    f32  (*text_width)(void *ctx, FontId font, f32 size, String8 s);
+    /* width of one character of the mono font, as a part of its size */
+    f32  (*mono_advance)(void *ctx);
+    void (*clip)(void *ctx, f32 x, f32 y, f32 w, f32 h);
+    void (*unclip)(void *ctx);
+};
+
+/* shapes made from the above */
+void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 thick, Color c);
+void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 thick, Color c);
+/* a quadratic curve from 0 to 1, bent toward c */
+void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 thick, Color c);
+void Gfx_Disc(Gfx *g, f32 x, f32 y, f32 r, Color c);
+/* a rectangle with its corners cut round */
+void Gfx_Round(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 r, Color c);
+
+internal inline Color Rgb(u32 hex)          { Color c = { (u8)(hex >> 16), (u8)(hex >> 8), (u8)hex, 255 }; return c; }
+internal inline Color Rgba(u32 hex, f32 a)  { Color c = Rgb(hex); c.a = (u8)(a < 0 ? 0 : a > 1 ? 255 : a * 255 + 0.5f); return c; }
+internal inline Color Fade(Color c, f32 a)  { c.a = (u8)((a < 0 ? 0 : a > 1 ? 1 : a) * c.a + 0.5f); return c; }
+
+#endif /* GFX_H */

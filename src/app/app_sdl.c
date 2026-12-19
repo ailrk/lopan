@@ -1,0 +1,526 @@
+/*
+ * lopan-app: the map as a window (SDL3).
+ *
+ *   lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH]
+ *             [--script "COMMANDS"]
+ *
+ * It opens a project, keeps looking at the disk, and shows what changed.
+ * Everything about the map itself is in src/view; this file is the window,
+ * the fonts, the clock and the few things the view asks the outside world
+ * to do (open an editor, write the page, pick a directory).
+ *
+ * --script runs without a screen, for tests and pictures: commands
+ * separated by `;` (see script_run), time standing still between them.
+ */
+
+#include "../lopan/lopan.h"
+#include "../view/view.h"
+#include "../gfx/gfx_sdl.h"
+
+#pragma push_macro("internal")
+#undef internal
+#include <SDL3/SDL_main.h>
+#pragma pop_macro("internal")
+#include <stdio.h>
+#include <stdlib.h>
+
+#define REFRESH_MS 800
+
+typedef struct {
+    Arena        *arena;
+    SDL_Window   *window;
+    SDL_Renderer *renderer;
+    Gfx          *gfx;
+    View         *view;
+    Project      *proj;
+    String8       grain;
+    String8       recent[12]; u32 recent_count;
+    f32           density;          /* pixels per window unit */
+    b32           scripted, quit, dark, fullscreen;
+    f64           clock;            /* scripted: the time we pretend it is */
+    u64           next_refresh;
+    char         *pending_dir;      /* picked in the folder dialog, to open on the main thread */
+    SDL_AtomicInt has_pending;
+    /* start screen */
+    f32           mx, my;
+} App;
+
+internal f64 app_now(App *a) {
+    return a->scripted ? a->clock : (f64)SDL_GetTicksNS() / 1e9;
+}
+
+/* ---- fonts ---- */
+
+internal String8 fc_match(Arena *arena, char const *pattern) {
+    String8 argv[] = { Str8Lit("fc-match"), Str8Lit("-f"), Str8Lit("%{file}"), Str8C(pattern) };
+    i32 code;
+    String8 out = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+    return code == 0 ? Str8Trim(out) : Str8(0, 0);
+}
+
+internal b32 usable_font(String8 path) {
+    if (!path.size || OS_StatPath(path).kind != OS_Kind_File) return b_false;
+    return Str8Match(Str8Suffix(path, 4), Str8Lit(".ttf")) || Str8Match(Str8Suffix(path, 4), Str8Lit(".otf"))
+        || Str8Match(Str8Suffix(path, 4), Str8Lit(".ttc"));
+}
+
+/* $LOPAN_FONT_SANS/_BOLD/_MONO, else fonts/ in lopan's directory, else
+ * what fontconfig offers */
+internal void find_fonts(Arena *arena, String8 *paths) {
+    char const *env[Font_Count]   = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO" };
+    char const *file[Font_Count]  = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf" };
+    char const *fc[Font_Count][3] = {
+        { "DejaVu Sans:style=Book", "sans-serif", 0 },
+        { "DejaVu Sans:bold", "sans-serif:bold", 0 },
+        { "DejaVu Sans Mono:style=Book", "monospace", 0 },
+    };
+    String8 home = Lopan_Home(arena);
+    for (int i = 0; i < Font_Count; i++) {
+        String8 p = OS_Env(env[i]);
+        if (!usable_font(p) && home.size) p = Str8PathJoin(arena, home, Str8C(file[i]));
+        for (int k = 0; k < 3 && fc[i][k] && !usable_font(p); k++) p = fc_match(arena, fc[i][k]);
+        paths[i] = usable_font(p) ? p : Str8(0, 0);
+    }
+}
+
+/* ---- recent projects ---- */
+
+internal String8 recent_path(Arena *arena) {
+    String8 state = OS_Env("XDG_STATE_HOME");
+    if (!state.size) {
+        String8 home = OS_Env("HOME");
+        if (!home.size) return Str8(0, 0);
+        state = Str8PathJoin(arena, home, Str8Lit(".local/state"));
+    }
+    return Str8PathJoin(arena, state, Str8Lit("lopan/recent"));
+}
+
+internal void recent_load(App *a) {
+    String8 text = OS_FileRead(a->arena, recent_path(a->arena));
+    a->recent_count = 0;
+    while (text.size && a->recent_count < ArrayCount(a->recent)) {
+        String8 line = Str8Trim(Str8Eat(&text, '\n'));
+        if (line.size && OS_StatPath(line).kind == OS_Kind_Dir) a->recent[a->recent_count++] = line;
+    }
+}
+
+internal void recent_add(App *a, String8 dir) {
+    if (a->scripted) return;
+    String8 path = recent_path(a->arena);
+    if (!path.size) return;
+    Out o = OutMake();
+    OutStr(&o, dir); OutStr(&o, Str8Lit("\n"));
+    u32 kept = 1;
+    for (u32 i = 0; i < a->recent_count && kept < ArrayCount(a->recent); i++) {
+        if (Str8Match(a->recent[i], dir)) continue;
+        OutStr(&o, a->recent[i]); OutStr(&o, Str8Lit("\n"));
+        kept++;
+    }
+    OS_MakeDirs(Str8PathDir(path));
+    OS_FileWrite(path, OutString(&o));
+    ArenaRelease(o.arena);
+    recent_load(a);
+}
+
+/* ---- the project ---- */
+
+internal void show_index(App *a, b32 first) {
+    u64 t0 = OS_NowMs();
+    Index *ix = Idx_Make();
+    Proj_Index(a->proj, ix);
+    Index *old = View_Index(a->view);
+    Lay_Run(ix, first ? 0 : old);
+    View_SetIndex(a->view, a->proj, ix, app_now(a));
+    if (!first) {
+        char msg[200];
+        int n = snprintf(msg, sizeof(msg), "updated in %llu ms  ·  %u file%s read  ·  c to see what changed",
+                         (unsigned long long)(Proj_LastMs(a->proj) + OS_NowMs() - t0), Proj_LastParsed(a->proj),
+                         Proj_LastParsed(a->proj) == 1 ? "" : "s");
+        View_Toast(a->view, Str8(msg, n), app_now(a));
+    }
+}
+
+internal void open_project(App *a, String8 dir) {
+    String8 real = OS_RealPath(a->arena, dir);
+    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) {
+        View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
+        return;
+    }
+    a->proj = Proj_Open(real, a->grain);
+    Proj_SetQuiet(a->proj, b_true);
+    show_index(a, b_true);
+    recent_add(a, real);
+    if (a->window) {
+        ArenaTemp scratch = ScratchGet(0, 0);
+        SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
+        ScratchRelease(scratch);
+    }
+    if (!Proj_FrontendCount(a->proj))
+        View_Toast(a->view, Str8Lit("no language frontends found: files are shown without their insides"), app_now(a));
+    a->next_refresh = OS_NowMs() + REFRESH_MS;
+}
+
+internal void refresh(App *a) {
+    if (!a->proj) return;
+    if (Proj_Refresh(a->proj)) show_index(a, b_false);
+}
+
+/* ---- what the view asks for ---- */
+
+internal void open_editor(App *a, String8 path, u32 line) {
+    Arena *arena = a->arena;
+    String8 tmpl = OS_Env("LOPAN_EDITOR");
+    if (!tmpl.size) {
+        String8 ed = OS_Env("VISUAL"), term = OS_Env("TERMINAL");
+        if (!ed.size) ed = OS_Env("EDITOR");
+        if (ed.size && term.size) tmpl = Str8F(arena, "%.*s -e %.*s +{line} {file}", Str8Expand(term), Str8Expand(ed));
+        else tmpl = Str8Lit("xdg-open {file}");
+    }
+    String8 argv[32];
+    u32 argc = 0;
+    String8 full = Str8PathJoin(arena, Proj_Root(a->proj), path);
+    String8 line_s = Str8F(arena, "%u", line);
+    while (tmpl.size && argc < ArrayCount(argv)) {
+        String8 word = Str8Eat(&tmpl, ' ');
+        if (!word.size) continue;
+        /* {file} and {line} anywhere in a word */
+        Out o = OutMake();
+        for (usize i = 0; i < word.size;) {
+            if (Str8HasPrefix(Str8Skip(word, i), Str8Lit("{file}"))) { OutStr(&o, full); i += 6; }
+            else if (Str8HasPrefix(Str8Skip(word, i), Str8Lit("{line}"))) { OutStr(&o, line_s); i += 6; }
+            else { OutStr(&o, Str8(word.str + i, 1)); i++; }
+        }
+        argv[argc++] = Str8Copy(arena, OutString(&o));
+        ArenaRelease(o.arena);
+    }
+    if (!argc || !OS_Spawn(argv, argc, Proj_Root(a->proj)))
+        View_Toast(a->view, Str8Lit("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
+}
+
+internal void export_page(App *a) {
+    Index *ix = View_Index(a->view);
+    if (!ix || !a->proj) return;
+    Out o = OutMake();
+    Html_Write(ix, Proj_Root(a->proj), &o);
+    String8 dest = Str8PathJoin(a->arena, Proj_Root(a->proj), Str8Lit("map.html"));
+    char msg[1200];
+    int n = OS_FileWrite(dest, OutString(&o)) ? snprintf(msg, sizeof(msg), "wrote %.*s", Str8Expand(dest))
+                                              : snprintf(msg, sizeof(msg), "could not write %.*s", Str8Expand(dest));
+    View_Toast(a->view, Str8(msg, n), app_now(a));
+    ArenaRelease(o.arena);
+}
+
+internal void SDLCALL folder_picked(void *userdata, const char * const *list, int filter) {
+    App *a = userdata;
+    Unused(filter);
+    if (!list || !list[0]) return;
+    a->pending_dir = SDL_strdup(list[0]);
+    SDL_SetAtomicInt(&a->has_pending, 1);
+    SDL_Event wake = {0};
+    wake.type = SDL_EVENT_USER;
+    SDL_PushEvent(&wake);
+}
+
+internal void run_commands(App *a) {
+    for (;;) {
+        ViewCmd c = View_NextCommand(a->view);
+        switch (c.kind) {
+        case VCmd_None: return;
+        case VCmd_Quit: a->quit = b_true; break;
+        case VCmd_Edit: open_editor(a, c.path, c.line); break;
+        case VCmd_Export: export_page(a); break;
+        case VCmd_Rescan: refresh(a); break;
+        case VCmd_OpenProject:
+            if (!a->scripted) SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
+            break;
+        case VCmd_Fullscreen:
+            a->fullscreen = !a->fullscreen;
+            SDL_SetWindowFullscreen(a->window, a->fullscreen);
+            break;
+        default: break;
+        }
+    }
+}
+
+/* ---- drawing ---- */
+
+internal void draw_start(App *a) {
+    /* no project yet: where to begin */
+    Gfx *g = a->gfx;
+    f32 ui = a->density;
+    Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
+    f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui;
+    g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
+    g->text(g->ctx, Font_Sans, 15 * ui, x, y + 30 * ui, Str8Lit("a map of a code base"), dim, 0);
+    y += 84 * ui;
+    g->text(g->ctx, Font_Bold, 14 * ui, x, y, Str8Lit("Ctrl+O"), ink, 0);
+    g->text(g->ctx, Font_Sans, 14 * ui, x + 70 * ui, y, Str8Lit("open a project directory"), ink, 0);
+    y += 44 * ui;
+    if (a->recent_count) {
+        g->text(g->ctx, Font_Sans, 12 * ui, x, y, Str8Lit("recent"), dim, 0);
+        y += 12 * ui;
+        for (u32 i = 0; i < a->recent_count; i++) {
+            f32 rh = 28 * ui;
+            b32 over = a->mx >= x - 10 * ui && a->mx < x + 520 * ui && a->my >= y && a->my < y + rh;
+            if (over) Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 6 * ui, a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
+            String8 p = a->recent[i];
+            usize slash = Str8FindByteRev(p, '/');
+            String8 name = slash == STR8_NOT_FOUND ? p : Str8Skip(p, slash + 1);
+            f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, y + rh * 0.68f, name, ink, 0);
+            g->text(g->ctx, Font_Sans, 12.5f * ui, x + w + 12 * ui, y + rh * 0.68f, p, dim, 0);
+            y += rh;
+        }
+    }
+}
+
+internal i32 start_hit(App *a, f32 mx, f32 my) {
+    Gfx *g = a->gfx;
+    f32 ui = a->density;
+    f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
+    for (u32 i = 0; i < a->recent_count; i++) {
+        f32 rh = 28 * ui;
+        if (mx >= x - 10 * ui && mx < x + 520 * ui && my >= y && my < y + rh) return (i32)i;
+        y += rh;
+    }
+    return -1;
+}
+
+internal void draw(App *a) {
+    GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da)));
+    if (a->proj) View_Draw(a->view, a->gfx, app_now(a));
+    else draw_start(a);
+    GfxSdl_End(a->gfx);
+}
+
+internal b32 screenshot(App *a, String8 path) {
+    draw(a);
+    SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, 0);
+    if (!shot) return b_false;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    char *file = Str8CStr(scratch.arena, path);
+    b32 ok = Str8Match(Str8Suffix(path, 4), Str8Lit(".bmp")) ? SDL_SaveBMP(shot, file) : SDL_SavePNG(shot, file);
+    ScratchRelease(scratch);
+    SDL_DestroySurface(shot);
+    SDL_RenderPresent(a->renderer);
+    return ok;
+}
+
+/* ---- scripts ---- */
+
+internal u32 key_named(String8 s) {
+    struct { char const *name; u32 key; } keys[] = {
+        { "escape", VKey_Escape }, { "enter", VKey_Enter }, { "backspace", VKey_Backspace }, { "delete", VKey_Delete },
+        { "tab", VKey_Tab }, { "up", VKey_Up }, { "down", VKey_Down }, { "left", VKey_Left }, { "right", VKey_Right },
+        { "home", VKey_Home }, { "f2", VKey_F2 }, { "f5", VKey_F5 },
+    };
+    for (u32 i = 0; i < ArrayCount(keys); i++) if (Str8Match(s, Str8C(keys[i].name))) return keys[i].key;
+    return VKey_None;
+}
+
+/*
+ *   goto ID        select a node and fit it        fit            the whole map
+ *   zoom F         scale by F around the centre    search TEXT    open the search with TEXT
+ *   key NAME       escape enter backspace ...      type TEXT      as if typed
+ *   click X Y      press and release               dclick X Y     twice
+ *   move X Y       the pointer                     wheel X Y D    D notches at X Y
+ *   drag X Y X Y   press, move, release
+ *   wait SECONDS   let time pass                   refresh        look at the disk now
+ *   shot FILE      a picture (.png or .bmp)        print          the selection's id on stdout
+ *   sh COMMAND     run it (no `;` in it), e.g. to change a file before `refresh`
+ */
+internal int script_run(App *a, String8 script) {
+    int fails = 0;
+    while (script.size) {
+        String8 cmd = Str8Trim(Str8Eat(&script, ';'));
+        if (!cmd.size) continue;
+        String8 rest = cmd;
+        String8 word = Str8Eat(&rest, ' ');
+        rest = Str8Trim(rest);
+        f32 n[4] = {0};
+        {
+            String8 r = rest;
+            for (int i = 0; i < 4 && r.size; i++) {
+                String8 f = Str8Eat(&r, ' ');
+                char buf[32]; usize l = Min(f.size, 31);
+                MemCopy(buf, f.str, l); buf[l] = 0;
+                n[i] = (f32)atof(buf);
+            }
+        }
+        draw(a);                /* so that sizes and hot spots are those of this state */
+        if      (Str8Match(word, Str8Lit("goto")))   { if (!View_Goto(a->view, rest)) { fprintf(stderr, "script: no node %.*s\n", Str8Expand(rest)); fails++; } }
+        else if (Str8Match(word, Str8Lit("fit")))    View_Fit(a->view);
+        else if (Str8Match(word, Str8Lit("zoom")))   View_Zoom(a->view, n[0]);
+        else if (Str8Match(word, Str8Lit("search"))) View_Search(a->view, rest);
+        else if (Str8Match(word, Str8Lit("key")))    View_Key(a->view, key_named(rest), 0);
+        else if (Str8Match(word, Str8Lit("type")))   { for (usize i = 0; i < rest.size; i++) View_Text(a->view, Str8(rest.str + i, 1)); }
+        else if (Str8Match(word, Str8Lit("move")))   View_MouseMove(a->view, n[0], n[1]);
+        else if (Str8Match(word, Str8Lit("click")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
+        else if (Str8Match(word, Str8Lit("dclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 2, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
+        else if (Str8Match(word, Str8Lit("drag")))   { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Left, n[2], n[3]); }
+        else if (Str8Match(word, Str8Lit("wheel")))  View_Wheel(a->view, n[0], n[1], n[2], 0);
+        else if (Str8Match(word, Str8Lit("wait")))   a->clock += n[0];
+        else if (Str8Match(word, Str8Lit("refresh"))) refresh(a);
+        else if (Str8Match(word, Str8Lit("sh")))     { ArenaTemp t = ScratchGet(0, 0); if (system(Str8CStr(t.arena, rest)) != 0) fails++; ScratchRelease(t); }
+        else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
+        else if (Str8Match(word, Str8Lit("shot")))   { if (!screenshot(a, rest)) { fprintf(stderr, "script: cannot write %.*s\n", Str8Expand(rest)); fails++; } }
+        else { fprintf(stderr, "script: unknown command %.*s\n", Str8Expand(word)); fails++; }
+        run_commands(a);
+        if (!Str8Match(word, Str8Lit("wait")) && !Str8Match(word, Str8Lit("refresh"))) a->clock += 1.0;   /* animations end */
+    }
+    return fails;
+}
+
+/* ---- events ---- */
+
+internal u32 mods_now(void) {
+    SDL_Keymod m = SDL_GetModState();
+    return ((m & SDL_KMOD_SHIFT) ? VMod_Shift : 0) | ((m & SDL_KMOD_CTRL) ? VMod_Ctrl : 0) | ((m & SDL_KMOD_ALT) ? VMod_Alt : 0);
+}
+
+internal void handle(App *a, SDL_Event *e) {
+    f32 d = a->density;
+    switch (e->type) {
+    case SDL_EVENT_QUIT: a->quit = b_true; break;
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+        a->density = SDL_GetWindowPixelDensity(a->window);
+        View_SetScale(a->view, a->density * SDL_GetWindowDisplayScale(a->window) / a->density);
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        a->mx = e->motion.x * d; a->my = e->motion.y * d;
+        if (a->proj) View_MouseMove(a->view, a->mx, a->my);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+        u32 b = e->button.button == SDL_BUTTON_LEFT ? VButton_Left : e->button.button == SDL_BUTTON_MIDDLE ? VButton_Middle
+              : e->button.button == SDL_BUTTON_RIGHT ? VButton_Right : e->button.button == SDL_BUTTON_X1 ? VButton_Back : VButton_Forward;
+        if (a->proj) View_MouseDown(a->view, b, e->button.x * d, e->button.y * d, e->button.clicks, mods_now());
+        else if (b == VButton_Left) {
+            i32 hit = start_hit(a, e->button.x * d, e->button.y * d);
+            if (hit >= 0) open_project(a, a->recent[hit]);
+        }
+    } break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (a->proj && e->button.button == SDL_BUTTON_LEFT) View_MouseUp(a->view, VButton_Left, e->button.x * d, e->button.y * d);
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (a->proj) View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now());
+        break;
+    case SDL_EVENT_TEXT_INPUT:
+        if (a->proj && !(SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) View_Text(a->view, Str8C(e->text.text));
+        else if (!a->proj && e->text.text[0] == 'q') a->quit = b_true;
+        break;
+    case SDL_EVENT_KEY_DOWN: {
+        u32 key = VKey_None, mods = mods_now();
+        switch (e->key.key) {
+        case SDLK_ESCAPE: key = VKey_Escape; break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: key = VKey_Enter; break;
+        case SDLK_BACKSPACE: key = VKey_Backspace; break;
+        case SDLK_DELETE: key = VKey_Delete; break;
+        case SDLK_TAB: key = VKey_Tab; break;
+        case SDLK_UP: key = VKey_Up; break;
+        case SDLK_DOWN: key = VKey_Down; break;
+        case SDLK_LEFT: key = VKey_Left; break;
+        case SDLK_RIGHT: key = VKey_Right; break;
+        case SDLK_HOME: key = VKey_Home; break;
+        case SDLK_END: key = VKey_End; break;
+        case SDLK_F2: key = VKey_F2; break;
+        case SDLK_F5: key = VKey_F5; break;
+        case SDLK_F11: View_Text(a->view, Str8Lit("F")); break;
+        default:
+            if ((mods & (VMod_Ctrl | VMod_Alt)) && e->key.key >= 'a' && e->key.key <= 'z') key = (u32)e->key.key;
+            break;
+        }
+        if (!a->proj) {
+            if (key == 'o' && (mods & VMod_Ctrl)) SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
+            if (key == 'q' && (mods & VMod_Ctrl)) a->quit = b_true;
+        } else if (key != VKey_None) View_Key(a->view, key, mods);
+    } break;
+    default: break;
+    }
+}
+
+int main(int argc, char **argv) {
+    App app = {0};
+    App *a = &app;
+    a->arena = ArenaAlloc(GB(1));
+    String8 dir = {0}, script = {0};
+    int width = 1400, height = 900;
+    int theme = -1;
+    for (int i = 1; i < argc; i++) {
+        String8 s = Str8C(argv[i]);
+        if      (Str8Match(s, Str8Lit("--grain")) && i + 1 < argc)  a->grain = Str8C(argv[++i]);
+        else if (Str8Match(s, Str8Lit("--script")) && i + 1 < argc) script = Str8C(argv[++i]);
+        else if (Str8Match(s, Str8Lit("--size")) && i + 1 < argc)   { sscanf(argv[++i], "%dx%d", &width, &height); }
+        else if (Str8Match(s, Str8Lit("--dark")))  theme = 1;
+        else if (Str8Match(s, Str8Lit("--light"))) theme = 0;
+        else if (Str8Match(s, Str8Lit("-h")) || Str8Match(s, Str8Lit("--help"))) {
+            printf("lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n");
+            return 0;
+        }
+        else if (!dir.size) dir = s;
+        else { fprintf(stderr, "lopan-app: unexpected argument %s\n", argv[i]); return 2; }
+    }
+    a->scripted = script.size != 0;
+    if (a->scripted) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetAppMetadata("lopan", "0.2", "lopan");
+    if (!SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
+
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
+    flags |= a->scripted ? SDL_WINDOW_HIDDEN : SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    a->window = SDL_CreateWindow("lopan", width, height, flags);
+    if (!a->window) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
+    a->renderer = SDL_CreateRenderer(a->window, a->scripted ? "software" : 0);
+    if (!a->renderer) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
+    if (!a->scripted) SDL_SetRenderVSync(a->renderer, 1);
+
+    String8 fonts[Font_Count];
+    find_fonts(a->arena, fonts);
+    a->gfx = GfxSdl_Make(a->renderer, fonts);
+    if (!a->gfx) {
+        fprintf(stderr, "lopan-app: no usable font. Set LOPAN_FONT_SANS and LOPAN_FONT_MONO to .ttf files.\n");
+        return 1;
+    }
+    a->view = View_Make();
+    a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
+    if (a->density <= 0) a->density = 1;
+    f32 scale = a->scripted ? 1 : SDL_GetWindowDisplayScale(a->window);
+    View_SetScale(a->view, a->density * (scale > 0 ? scale : 1) / a->density);
+    a->dark = theme >= 0 ? theme : (!a->scripted && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+    View_SetDark(a->view, a->dark);
+    recent_load(a);
+
+    if (dir.size) open_project(a, dir);
+
+    if (a->scripted) {
+        if (!a->proj) { fprintf(stderr, "lopan-app: --script needs a directory\n"); return 2; }
+        int fails = script_run(a, script);
+        SDL_Quit();
+        return fails ? 1 : 0;
+    }
+
+    SDL_StartTextInput(a->window);
+    while (!a->quit) {
+        b32 moving = a->proj && View_Animating(a->view);
+        SDL_Event e;
+        b32 got = moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, 200);
+        while (got) {
+            handle(a, &e);
+            got = SDL_PollEvent(&e);
+        }
+        if (SDL_GetAtomicInt(&a->has_pending)) {
+            SDL_SetAtomicInt(&a->has_pending, 0);
+            open_project(a, Str8C(a->pending_dir));
+            SDL_free(a->pending_dir);
+        }
+        if (a->proj) run_commands(a);
+        if (a->proj && OS_NowMs() >= a->next_refresh) {
+            refresh(a);
+            /* a slow look at the disk is not repeated at once */
+            a->next_refresh = OS_NowMs() + Max(REFRESH_MS, Proj_LastMs(a->proj) * 10);
+        }
+        draw(a);
+        SDL_RenderPresent(a->renderer);
+    }
+    SDL_Quit();
+    return 0;
+}

@@ -11,6 +11,16 @@ srcs   := "src/base/base_arena.c \
            src/lopan/lopan_html.c \
            src/main.c"
 libs   := "-lm"
+core   := "src/base/base_arena.c \
+           src/base/base_string.c \
+           src/base/base_hash.c \
+           src/os/os_linux.c \
+           src/lopan/lopan_index.c \
+           src/lopan/lopan_project.c \
+           src/lopan/lopan_layout.c \
+           src/lopan/lopan_label.c \
+           src/lopan/lopan_html.c"
+gui    := "src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c src/app/app_sdl.c"
 ts     := "src/base/base_arena.c src/base/base_string.c src/os/os_linux.c plugins/ts/lopan_ts.c"
 
 # list recipes
@@ -34,15 +44,29 @@ grammars:
     for so in "$g"/*.so; do ln -sf "$so" dist/lang/; done
 
 # the language directory: queries and the frontends table next to the grammars
+# (and the fonts of the window, when $LOPAN_FONTS says where DejaVu is)
 lang: grammars
+    #!/bin/sh
+    set -eu
     cp lang/*.scm lang/frontends dist/lang/
+    f=${LOPAN_FONTS:-}
+    if [ -n "$f" ]; then
+        mkdir -p dist/lang/fonts
+        ln -sf "$f/DejaVuSans.ttf" dist/lang/fonts/sans.ttf
+        ln -sf "$f/DejaVuSans-Bold.ttf" dist/lang/fonts/bold.ttf
+        ln -sf "$f/DejaVuSansMono.ttf" dist/lang/fonts/mono.ttf
+    fi
 
 # the tree-sitter frontend -> dist/lopan-ts
 plugins flags="-O2 -g": lang
     {{cc}} {{warn}} {{flags}} {{ts}} $(pkg-config --cflags --libs tree-sitter) -ldl -o dist/lopan-ts
 
-# optimized build -> dist/lopan
-build: viewer plugins
+# the window -> dist/lopan-app (SDL3)
+app flags="-O2 -g": viewer
+    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app
+
+# optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
+build: viewer plugins app
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan
 
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
@@ -50,7 +74,7 @@ debug: viewer (plugins "-g -O0 -fsanitize=address,undefined -fno-omit-frame-poin
     {{cc}} {{warn}} -g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan
 
 # portable optimized build (what `nix build` uses)
-dist out="dist/lopan": viewer (plugins "-O2")
+dist out="dist/lopan": viewer (plugins "-O2") (app "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}
 
@@ -60,9 +84,13 @@ test: debug
     just build
     sh tests/run.sh dist/lopan
 
-# map a project: just map ~/repo/gyt  ->  dist/<name>.html
+# open the map of a project in a window
+run dir=".": build
+    ./dist/lopan {{dir}}
+
+# a project as a page: just map ~/repo/gyt  ->  dist/<name>.html
 map dir: build
-    ./dist/lopan map {{dir}} -o dist/$(basename {{dir}}).html
+    ./dist/lopan export {{dir}} -o dist/$(basename {{dir}}).html
 
 clean:
     rm -rf dist compile_commands.json

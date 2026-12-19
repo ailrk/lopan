@@ -1,0 +1,273 @@
+#include "gfx_sdl.h"
+#include "../base/base_arena.h"
+#include "../os/os.h"
+
+#include <math.h>
+
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#include "../../third_party/stb_truetype.h"
+#pragma GCC diagnostic pop
+
+#define ATLAS      2048
+#define GLYPH_SLOTS 32768       /* a power of two */
+#define MAX_VERTS  60000
+
+typedef struct {
+    u64 key;                    /* 0 = empty */
+    u16 x, y, w, h;
+    i16 ox, oy;
+    f32 advance;
+} Glyph;
+
+typedef struct {
+    Gfx          gfx;
+    SDL_Renderer *renderer;
+    SDL_Texture  *texture;
+    u8           *pixels;       /* ATLAS x ATLAS, RGBA */
+    b32           dirty;
+    int           dirty_y0, dirty_y1;
+    int           pen_x, pen_y, row_h;
+    Glyph        *glyphs;
+    u32           glyph_count;
+    stbtt_fontinfo fonts[Font_Count];
+    b32           has_font[Font_Count];
+    f32           mono_adv;
+    SDL_Vertex   *verts;  int vert_count;
+    int          *indices; int index_count;
+} GfxSdl;
+
+internal void flush(GfxSdl *s) {
+    if (s->dirty) {
+        SDL_Rect r = { 0, s->dirty_y0, ATLAS, s->dirty_y1 - s->dirty_y0 };
+        SDL_UpdateTexture(s->texture, &r, s->pixels + (usize)s->dirty_y0 * ATLAS * 4, ATLAS * 4);
+        s->dirty = b_false;
+    }
+    if (s->vert_count) SDL_RenderGeometry(s->renderer, s->texture, s->verts, s->vert_count, s->indices, s->index_count);
+    s->vert_count = s->index_count = 0;
+}
+
+internal void atlas_reset(GfxSdl *s) {
+    MemZero(s->pixels, (usize)ATLAS * ATLAS * 4);
+    MemZero(s->glyphs, sizeof(Glyph) * GLYPH_SLOTS);
+    s->glyph_count = 0;
+    /* the white spot plain shapes are drawn from */
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+        u8 *p = s->pixels + ((usize)y * ATLAS + x) * 4;
+        p[0] = p[1] = p[2] = p[3] = 255;
+    }
+    s->pen_x = 6; s->pen_y = 0; s->row_h = 6;
+    s->dirty = b_true; s->dirty_y0 = 0; s->dirty_y1 = ATLAS;
+}
+
+internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color c) {
+    if (s->vert_count + 4 > MAX_VERTS) flush(s);
+    SDL_FColor col = { c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f };
+    SDL_Vertex *v = &s->verts[s->vert_count];
+    f32 uv[8] = { u0, v0, u1, v0, u1, v1, u0, v1 };
+    for (int i = 0; i < 4; i++) {
+        v[i].position.x = xy[i*2]; v[i].position.y = xy[i*2+1];
+        v[i].color = col;
+        v[i].tex_coord.x = uv[i*2]; v[i].tex_coord.y = uv[i*2+1];
+    }
+    int *ix = &s->indices[s->index_count];
+    int b = s->vert_count;
+    ix[0] = b; ix[1] = b + 1; ix[2] = b + 2; ix[3] = b; ix[4] = b + 2; ix[5] = b + 3;
+    s->vert_count += 4; s->index_count += 6;
+}
+
+#define WHITE_UV (2.0f / ATLAS)
+
+internal void sdl_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    GfxSdl *s = ctx;
+    if (w <= 0 || h <= 0 || !c.a) return;
+    if (x > s->gfx.w || y > s->gfx.h || x + w < 0 || y + h < 0) return;
+    f32 q[8] = { x, y, x + w, y, x + w, y + h, x, y + h };
+    push_quad(s, q, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
+}
+
+internal void sdl_quad(void *ctx, f32 const *xy, Color c) {
+    GfxSdl *s = ctx;
+    if (!c.a) return;
+    push_quad(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
+}
+
+internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
+    u64 key = ((u64)(font + 1) << 56) | ((u64)size << 32) | cp;
+    u32 mask = GLYPH_SLOTS - 1;
+    u32 at = (u32)((key * 0x9e3779b97f4a7c15ull) >> 40) & mask;
+    for (;; at = (at + 1) & mask) {
+        if (s->glyphs[at].key == key) return &s->glyphs[at];
+        if (!s->glyphs[at].key) break;
+    }
+    stbtt_fontinfo *f = &s->fonts[s->has_font[font] ? font : Font_Sans];
+    f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);
+    int gi = stbtt_FindGlyphIndex(f, (int)cp);
+    if (!gi && cp != '?' && cp > 0x20) gi = stbtt_FindGlyphIndex(f, 0xfffd);
+    int x0, y0, x1, y1, adv, lsb;
+    stbtt_GetGlyphBitmapBox(f, gi, scale, scale, &x0, &y0, &x1, &y1);
+    stbtt_GetGlyphHMetrics(f, gi, &adv, &lsb);
+    int w = x1 - x0, h = y1 - y0;
+    if (w < 0) w = 0;
+    if (h < 0) h = 0;
+    if (w > 512 || h > 512) { w = h = 0; }
+    if (s->pen_x + w + 1 > ATLAS) { s->pen_x = 0; s->pen_y += s->row_h + 1; s->row_h = 0; }
+    if (s->pen_y + h + 1 > ATLAS || s->glyph_count > GLYPH_SLOTS / 2) {
+        /* full: draw what refers to it, start over */
+        flush(s);
+        atlas_reset(s);
+        return glyph_get(s, font, size, cp);
+    }
+    Glyph g = {0};
+    g.key = key;
+    g.x = (u16)s->pen_x; g.y = (u16)s->pen_y; g.w = (u16)w; g.h = (u16)h;
+    g.ox = (i16)x0; g.oy = (i16)y0;
+    g.advance = adv * scale;
+    if (w && h) {
+        static u8 tmp[512 * 512];
+        stbtt_MakeGlyphBitmap(f, tmp, w, h, w, scale, scale, gi);
+        for (int y = 0; y < h; y++) {
+            u8 *row = s->pixels + (((usize)s->pen_y + y) * ATLAS + s->pen_x) * 4;
+            for (int x = 0; x < w; x++) { row[x*4] = row[x*4+1] = row[x*4+2] = 255; row[x*4+3] = tmp[y * w + x]; }
+        }
+        if (!s->dirty) { s->dirty = b_true; s->dirty_y0 = s->pen_y; s->dirty_y1 = s->pen_y + h; }
+        else { if (s->pen_y < s->dirty_y0) s->dirty_y0 = s->pen_y; if (s->pen_y + h > s->dirty_y1) s->dirty_y1 = s->pen_y + h; }
+        s->pen_x += w + 1;
+        if (h > s->row_h) s->row_h = h;
+    }
+    at = (u32)((key * 0x9e3779b97f4a7c15ull) >> 40) & mask;
+    while (s->glyphs[at].key) at = (at + 1) & mask;
+    s->glyphs[at] = g;
+    s->glyph_count++;
+    return &s->glyphs[at];
+}
+
+internal u32 utf8_next(String8 s, usize *at) {
+    u8 c = s.str[*at];
+    u32 n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
+    if (!n || *at + n > s.size) { (*at)++; return 0xfffd; }
+    u32 cp = n == 1 ? c : c & (0xff >> (n + 1));
+    for (u32 i = 1; i < n; i++) {
+        u8 d = s.str[*at + i];
+        if ((d & 0xc0) != 0x80) { (*at)++; return 0xfffd; }
+        cp = cp << 6 | (d & 0x3f);
+    }
+    *at += n;
+    return cp;
+}
+
+internal u32 font_px(f32 size) {
+    int px = (int)(size + 0.5f);
+    return (u32)(px < 4 ? 4 : px > 200 ? 200 : px);
+}
+
+internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 str, Color c, f32 advance) {
+    GfxSdl *s = ctx;
+    u32 px = font_px(size);
+    f32 pen = x;
+    f32 by = floorf(y + 0.5f);
+    u32 col = 0;
+    for (usize at = 0; at < str.size;) {
+        u32 cp = utf8_next(str, &at);
+        if (cp == '\t') {
+            if (advance > 0) { u32 to = (col / 4 + 1) * 4; pen += (to - col) * advance; col = to; continue; }
+            cp = ' ';
+        }
+        Glyph *g = glyph_get(s, font, px, cp);
+        if (g->w && c.a) {
+            f32 gx = floorf(pen + 0.5f) + g->ox, gy = by + g->oy;
+            if (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0) {
+                f32 q[8] = { gx, gy, gx + g->w, gy, gx + g->w, gy + g->h, gx, gy + g->h };
+                push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS, (f32)(g->y + g->h) / ATLAS, c);
+            }
+        }
+        pen += advance > 0 ? advance : g->advance;
+        col++;
+    }
+    return pen - x;
+}
+
+internal f32 sdl_text_width(void *ctx, FontId font, f32 size, String8 str) {
+    GfxSdl *s = ctx;
+    u32 px = font_px(size);
+    f32 w = 0;
+    for (usize at = 0; at < str.size;) {
+        u32 cp = utf8_next(str, &at);
+        w += glyph_get(s, font, px, cp == '\t' ? ' ' : cp)->advance;
+    }
+    return w;
+}
+
+internal f32 sdl_mono_advance(void *ctx) { return ((GfxSdl*)ctx)->mono_adv; }
+
+internal void sdl_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
+    GfxSdl *s = ctx;
+    flush(s);
+    SDL_Rect r = { (int)x, (int)y, (int)ceilf(w), (int)ceilf(h) };
+    SDL_SetRenderClipRect(s->renderer, &r);
+}
+
+internal void sdl_unclip(void *ctx) {
+    GfxSdl *s = ctx;
+    flush(s);
+    SDL_SetRenderClipRect(s->renderer, 0);
+}
+
+Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
+    Arena *arena = ArenaAlloc(GB(1));
+    GfxSdl *s = PushStruct(arena, GfxSdl);
+    s->renderer = renderer;
+    s->pixels  = (u8*)ArenaPush(arena, (usize)ATLAS * ATLAS * 4);
+    s->glyphs  = PushArray(arena, Glyph, GLYPH_SLOTS);
+    s->verts   = PushArrayNoZero(arena, SDL_Vertex, MAX_VERTS);
+    s->indices = PushArrayNoZero(arena, int, MAX_VERTS / 4 * 6);
+    for (int i = 0; i < Font_Count; i++) {
+        String8 data = font_paths[i].size ? OS_FileRead(arena, font_paths[i]) : Str8(0, 0);
+        if (!data.size) continue;
+        int off = stbtt_GetFontOffsetForIndex(data.str, 0);
+        if (off >= 0 && stbtt_InitFont(&s->fonts[i], data.str, off)) s->has_font[i] = b_true;
+    }
+    if (!s->has_font[Font_Sans]) {
+        for (int i = 0; i < Font_Count; i++) if (s->has_font[i]) { s->fonts[Font_Sans] = s->fonts[i]; s->has_font[Font_Sans] = b_true; break; }
+    }
+    if (!s->has_font[Font_Sans]) return 0;
+    {
+        stbtt_fontinfo *f = &s->fonts[s->has_font[Font_Mono] ? Font_Mono : Font_Sans];
+        int adv, lsb;
+        stbtt_GetCodepointHMetrics(f, 'M', &adv, &lsb);
+        s->mono_adv = adv * stbtt_ScaleForMappingEmToPixels(f, 1.0f);
+    }
+    s->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, ATLAS, ATLAS);
+    if (!s->texture) return 0;
+    SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(s->texture, SDL_SCALEMODE_NEAREST);
+    atlas_reset(s);
+
+    s->gfx.ctx = s;
+    s->gfx.rect = sdl_rect;
+    s->gfx.quad = sdl_quad;
+    s->gfx.text = sdl_text;
+    s->gfx.text_width = sdl_text_width;
+    s->gfx.mono_advance = sdl_mono_advance;
+    s->gfx.clip = sdl_clip;
+    s->gfx.unclip = sdl_unclip;
+    return &s->gfx;
+}
+
+void GfxSdl_Begin(Gfx *g, Color clear) {
+    GfxSdl *s = g->ctx;
+    int w = 0, h = 0;
+    SDL_GetCurrentRenderOutputSize(s->renderer, &w, &h);
+    g->w = (f32)w; g->h = (f32)h;
+    SDL_SetRenderClipRect(s->renderer, 0);
+    SDL_SetRenderDrawColor(s->renderer, clear.r, clear.g, clear.b, 255);
+    SDL_RenderClear(s->renderer);
+}
+
+void GfxSdl_End(Gfx *g) {
+    flush(g->ctx);
+}

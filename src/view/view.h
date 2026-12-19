@@ -1,0 +1,69 @@
+#ifndef VIEW_H
+#define VIEW_H
+
+/*
+ * The map on screen: camera, what is drawn at each zoom, selection, search,
+ * the panels. It draws through gfx.h and is told about input in its own
+ * terms, so it does not know which window system or renderer is behind it.
+ * What it cannot do itself (open an editor, write a file) it hands back as
+ * a command for the application to carry out.
+ */
+
+#include "../lopan/lopan.h"
+#include "../gfx/gfx.h"
+
+typedef struct View View;
+
+enum {
+    VKey_None, VKey_Escape, VKey_Enter, VKey_Backspace, VKey_Delete, VKey_Tab,
+    VKey_Up, VKey_Down, VKey_Left, VKey_Right, VKey_Home, VKey_End, VKey_PageUp, VKey_PageDown,
+    VKey_F2, VKey_F5,
+    /* letters with Ctrl or Alt held arrive as their lowercase ASCII code */
+};
+enum { VMod_Shift = 1, VMod_Ctrl = 2, VMod_Alt = 4 };
+enum { VButton_Left = 1, VButton_Middle, VButton_Right, VButton_Back, VButton_Forward };
+
+typedef enum {
+    VCmd_None,
+    VCmd_Quit,
+    VCmd_Edit,          /* open `path` at `line` in the user's editor */
+    VCmd_Export,        /* write the map as a page */
+    VCmd_Rescan,        /* look at the disk now */
+    VCmd_OpenProject,   /* ask for another directory */
+    VCmd_Fullscreen,
+    VCmd_Op,            /* an edit of the project: `text` is one operation (docs/edit.md) */
+    VCmd_Undo,
+    VCmd_Grain,         /* rescan with the grain in `text` */
+} ViewCmdKind;
+
+typedef struct { ViewCmdKind kind; String8 path, text; u32 line; } ViewCmd;
+
+View   *View_Make(void);
+/* a new index for the same or another project; the view keeps it (and
+ * releases the one before). Boxes must be laid out. */
+void    View_SetIndex(View *v, Project *p, Index *ix, f64 now);
+Index  *View_Index(View *v);
+void    View_SetScale(View *v, f32 ui);         /* size of interface text; 1 = 96 dpi */
+void    View_SetDark(View *v, b32 dark);
+Color   View_Background(View *v);
+void    View_Draw(View *v, Gfx *g, f64 now);
+b32     View_Animating(View *v);                /* draw again soon */
+void    View_Toast(View *v, String8 text, f64 now);
+
+void    View_MouseMove(View *v, f32 x, f32 y);
+void    View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
+void    View_MouseUp(View *v, u32 button, f32 x, f32 y);
+void    View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods);
+void    View_Key(View *v, u32 key, u32 mods);
+void    View_Text(View *v, String8 utf8);
+/* the next thing the application should do; VCmd_None when there is none */
+ViewCmd View_NextCommand(View *v);
+
+/* for scripts and tests: act as if the user had asked for it */
+b32     View_Goto(View *v, String8 id);         /* select and fit, no animation */
+void    View_Fit(View *v);                      /* the whole map */
+void    View_Search(View *v, String8 query);
+void    View_Zoom(View *v, f64 factor);
+String8 View_Selection(View *v);                /* id; empty if none */
+
+#endif /* VIEW_H */

@@ -54,6 +54,9 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
 /* start it and do not wait (an editor, a browser) */
 b32     OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 
+/* become it; returns only if it could not be started */
+void    OS_Exec(String8 *argv, u32 argc);
+
 b32     OS_MakeDirs(String8 path);                 /* mkdir -p */
 b32     OS_Remove(String8 path);                   /* a file or an empty directory */
 b32     OS_Rename(String8 from, String8 to);

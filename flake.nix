@@ -22,7 +22,8 @@
           version = "0.2.0";
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
-          buildInputs = [ pkgs.tree-sitter ];
+          buildInputs = [ pkgs.tree-sitter pkgs.sdl3 ];
+          LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
           nativeCheckInputs = [ pkgs.git ];
           LOPAN_GRAMMARS = grammars;
           buildPhase = ''
@@ -35,8 +36,9 @@
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-ts $out/bin/lopan-ts
+            install -Dm755 dist/lopan-app $out/bin/lopan-app
             mkdir -p $out/share/lopan
-            cp -L dist/lang/* $out/share/lopan/
+            cp -rL dist/lang/* $out/share/lopan/
           '';
           meta.mainProgram = "lopan";
         };
@@ -45,8 +47,9 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ just clang clang-tools gdb pkg-config tree-sitter ];
+          packages = with pkgs; [ just clang clang-tools gdb pkg-config tree-sitter sdl3 ];
           LOPAN_GRAMMARS = grammarsOf pkgs;
+          LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
         };
       });
 

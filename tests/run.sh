@@ -293,6 +293,35 @@ check "grain line: single statements too" '[ "$(grep -c "^n" "$t/ml.idx")" -gt "
 "$lopan" layout "$t/ml.idx" > "$t/ml.lay"
 check "grain line: still one box per node" '[ "$(grep -cP "^n\t" "$t/ml.idx")" = "$(grep -cP "^b\t" "$t/ml.lay")" ]'
 
+# a layout given the one before keeps what was there where it was
+"$lopan" layout "$t/m.idx" > "$t/m.lay"
+printf '\nexport function added(v) {\n  return clamp(v, 1, 2);\n}\n' >> "$m/web/lib/util.js"
+sed -i 's/  return s + clamp;/  return s + clamp;\n  \/\/ one more line/' "$m/web/main.js"
+"$lopan" scan "$m" > "$t/m2.idx"
+"$lopan" layout "$t/m2.idx" "$t/m.lay" > "$t/m2.lay"
+moved=$(awk -F'\t' 'FNR == NR { if ($1 == "b") old[$2] = $3 " " $4; next }
+    $1 == "b" && ($2 in old) && old[$2] != $3 " " $4 { n++ } END { print n + 0 }' "$t/m.lay" "$t/m2.lay")
+total=$(grep -c "^b" "$t/m.lay")
+check "after an edit most boxes stay where they were ($moved of $total moved)" '[ "$moved" -le 8 ]'
+check "the new function has a box" 'has "$t/m2.lay" "^b\tweb/lib/util.js#added\t"'
+check "hs boxes are untouched by a js edit" '[ "$(grep -P "^b\ths/" "$t/m.lay" | md5sum)" = "$(grep -P "^b\ths/" "$t/m2.lay" | md5sum)" ]'
+"$lopan" layout --fresh "$t/m2.idx" "$t/m.lay" > "$t/m3.lay"
+"$lopan" layout "$t/m2.idx" > "$t/m4.lay"
+check "layout --fresh forgets the boxes it was given" 'cmp -s "$t/m3.lay" "$t/m4.lay"'
+
+# the window, without a screen
+app=$(dirname "$lopan")/lopan-app
+if [ -x "$app" ]; then
+    out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; print; search clamp; key enter; print; key backspace; print; shot $t/shot.png" 2>&1) || true
+    check "app: goto selects" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main" ]'
+    check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "web/lib/util.js#clamp" ]'
+    check "app: back returns" '[ "$(echo "$out" | sed -n 3p)" = "web/main.js#main" ]'
+    check "app: a picture is written" '[ -s "$t/shot.png" ]'
+    # a change on disk shows up, and `c` goes to it
+    out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
+    check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
+fi
+
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -3,17 +3,34 @@
 internal char const *usage =
     "lopan: a map of a code base\n"
     "\n"
-    "  lopan map DIR [-l LABELS]... [-o OUT.html]\n"
-    "        scan DIR, lay it out and write the map page (default: map.html)\n"
+    "  lopan [DIR]                        open the map of DIR in a window (no DIR: choose one)\n"
+    "        [--grain def|block|line]     how fine to cut: definitions, blocks inside them, single lines\n"
+    "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G]\n"
+    "                                     the map as one page to open in a browser (default: map.html)\n"
     "\n"
     "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
-    "  lopan scan DIR                     the index: nodes, attributes, edges\n"
-    "  lopan layout FILE...               a box for every node\n"
+    "  lopan scan DIR [--grain G] [--refs]\n"
+    "                                     the index: nodes, attributes, edges (and every mention)\n"
+    "  lopan layout [--fresh] FILE...     a box for every node; boxes in the input are kept\n"
     "  lopan jobs [--kind dir|file] FILE...\n"
     "                                     what still needs a label\n"
     "  lopan html --root DIR FILE...      the map page, from index + boxes (+ labels)\n"
     "  lopan cat FILE...                  the files merged into one, sorted\n"
-    "  lopan stats FILE...                counts\n";
+    "  lopan stats FILE...                counts\n"
+    "\n"
+    "docs/ has the file format, the frontend protocol and how to add a language.\n";
+
+/* the window is another program, so that this one needs nothing but libc */
+internal void open_app(int argc, char **argv, int from) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 *v = PushArray(scratch.arena, String8, argc + 2);
+    u32 n = 0;
+    String8 near = Str8PathJoin(scratch.arena, Str8PathDir(OS_ExePath(scratch.arena)), Str8Lit("lopan-app"));
+    v[n++] = OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-app");
+    for (int i = from; i < argc; i++) v[n++] = Str8C(argv[i]);
+    OS_Exec(v, n);
+    OS_Die(Str8Lit("cannot start lopan-app (the window). `lopan export DIR` writes the map as a page instead."));
+}
 
 internal void read_into(Index *ix, String8 path) {
     Arena *arena = ArenaAlloc(GB(4));
@@ -57,12 +74,18 @@ internal void stats(Index *ix) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) { OS_WriteAll(OS_STDERR, Str8C(usage)); return 2; }
+    if (argc < 2) open_app(argc, argv, 1);
     String8 cmd = Str8C(argv[1]);
+    if (Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) || Str8Match(cmd, Str8Lit("help"))) {
+        OS_WriteAll(OS_STDOUT, Str8C(usage));
+        return 0;
+    }
+    if (Str8Match(cmd, Str8Lit("open"))) open_app(argc, argv, 2);
+    if (OS_StatPath(cmd).kind == OS_Kind_Dir || (cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-')) open_app(argc, argv, 1);
     Index *ix = Idx_Make();
     Out out = OutMake();
 
-    if (Str8Match(cmd, Str8Lit("map"))) {
+    if (Str8Match(cmd, Str8Lit("export")) || Str8Match(cmd, Str8Lit("map"))) {
         String8 dir = {0}, dest = Str8Lit("map.html"), grain = {0};
         for (int i = 2; i < argc; i++) {
             String8 a = Str8C(argv[i]);
@@ -72,9 +95,9 @@ int main(int argc, char **argv) {
             else if (!dir.size) dir = a;
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
-        if (!dir.size) OS_Die(Str8Lit("map: which directory?"));
+        if (!dir.size) OS_Die(Str8Lit("export: which directory?"));
         Scan_Run(ix, dir, grain);
-        Lay_Run(ix);
+        Lay_Run(ix, 0);
         Html_Write(ix, OS_RealPath(ix->arena, dir), &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
         stats(ix);
@@ -101,17 +124,20 @@ int main(int argc, char **argv) {
     /* the rest read lopan files */
     String8 root = {0}, kind = {0};
     u32 inputs = 0;
+    b32 fresh = b_false;
     for (int i = 2; i < argc; i++) {
         String8 a = Str8C(argv[i]);
         if (Str8Match(a, Str8Lit("--root")) && i + 1 < argc) root = Str8C(argv[++i]);
         else if (Str8Match(a, Str8Lit("--kind")) && i + 1 < argc) kind = Str8C(argv[++i]);
+        else if (Str8Match(a, Str8Lit("--fresh"))) fresh = b_true;
         else { read_into(ix, a); inputs++; }
     }
     if (!inputs) OS_DieF("%.*s: which files?", Str8Expand(cmd));
     Idx_Link(ix);
 
     if (Str8Match(cmd, Str8Lit("layout"))) {
-        Lay_Run(ix);
+        if (fresh) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;
+        Lay_Run(ix, 0);
         Idx_Write(ix, &out, Idx_Boxes);
     } else if (Str8Match(cmd, Str8Lit("jobs"))) {
         Label_Jobs(ix, kind, &out);

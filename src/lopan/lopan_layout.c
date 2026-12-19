@@ -22,6 +22,18 @@
  * So the foundation of every region is at its centre, what uses it is
  * around it, and a change inside one container moves nothing outside it
  * except by changing that container's size.
+ *
+ * Given the layout before (Lay_Run's `prev`, or boxes already on the
+ * nodes), places are kept: in a
+ * container that was there, every child that was there starts where it
+ * was. One that grew pushes what was below it down and what was right of
+ * it right, by just as much. Only new children are placed afresh, in the
+ * free spot nearest to what they are connected to. Nothing is ever
+ * compacted, so a region can grow loose over many edits; laying out
+ * without `prev` packs it again.
+ *
+ * A container whose children are steps (attribute flow = seq) is not
+ * packed: its children are stacked top to bottom in source order.
  */
 
 #define LAY_DENSE_MAX   300     /* children placed by edges; more are placed in rows */
@@ -32,12 +44,16 @@
 #define LAY_ASPECT      1.5     /* a region grows this much wider than tall */
 
 typedef struct { u32 c, a, b; f64 w; b32 directed; } LEdge;
+typedef struct { f64 x, y, w, h; } Rect;
 
 typedef struct {
     Index *ix;
     LEdge *ledges; u32 ledge_count;
     u32   *first;       /* per node: its first lifted edge (ledge_count if none) */
     u32   *local;       /* per node: its position among its siblings */
+    Rect  *old;         /* per node: its box in the layout before, if old_has */
+    f64   *old_head;
+    u8    *old_has, *old_kids;
 } Layout;
 
 internal int cmp_ledge(void const *x, void const *y) {
@@ -68,15 +84,127 @@ internal void lay_leaf(Node *n) {
     n->h = rows * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
 }
 
-typedef struct { f64 x, y, w, h; } Rect;
+/* children that are steps of their parent: one under the other, in source order */
+internal Index *g_sort_ix;
+internal int cmp_kid_line(void const *a, void const *b) {
+    Node *x = &g_sort_ix->nodes[*(u32 const*)a], *y = &g_sort_ix->nodes[*(u32 const*)b];
+    if (x->line0 != y->line0) return x->line0 < y->line0 ? -1 : 1;
+    return Str8Cmp(x->id, y->id);
+}
+
+internal void lay_stack(Layout *L, u32 at) {
+    Index *ix = L->ix;
+    Node  *c  = &ix->nodes[at];
+    ArenaTemp scratch = ScratchGet(0, 0);
+    u32 *kids = PushArrayNoZero(scratch.arena, u32, c->child_count);
+    u32 n = 0;
+    for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) kids[n++] = ch;
+    g_sort_ix = ix;
+    if (n > 1) qsort(kids, n, sizeof(u32), cmp_kid_line);
+    f64 pad = 1.0, y = pad, w = 0;
+    for (u32 k = 0; k < n; k++) {
+        Node *ch = &ix->nodes[kids[k]];
+        ch->x = pad; ch->y = y;
+        y += ch->h + 0.5;
+        w = Max(w, ch->w);
+    }
+    /* steps are as wide as the widest: they read as one column */
+    for (u32 k = 0; k < n; k++) {
+        Node *ch = &ix->nodes[kids[k]];
+        if (!ch->child_count) ch->w = w;
+    }
+    c->head = 0;
+    c->w = w + 2 * pad;
+    c->h = y - 0.5 + pad;
+    c->ncol = c->colw = 0;
+    ScratchRelease(scratch);
+}
+
+/* the best free spot for child i next to the `step` children in seq */
+internal void lay_place(Rect *r, f64 *W, u32 n, u32 *seq, u32 step, u32 i, f64 gap, Rect const *want) {
+    f64 sumw = 0;
+    if (W) for (u32 s = 0; s < step; s++) sumw += W[(usize)i * n + seq[s]];
+    f64 best = 1e300, bx = 0, by = 0;
+    /* the box around what is placed: growing it costs */
+    f64 ox0 = 1e300, oy0 = 1e300, ox1 = -1e300, oy1 = -1e300;
+    for (u32 z = 0; z < step; z++) {
+        Rect *o = &r[seq[z]];
+        ox0 = Min(ox0, o->x); oy0 = Min(oy0, o->y);
+        ox1 = Max(ox1, o->x + o->w); oy1 = Max(oy1, o->y + o->h);
+    }
+    f64 mx = (ox0 + ox1) / 2, my = (oy0 + oy1) / 2;
+    f64 extent = Max(ox1 - ox0, LAY_ASPECT * (oy1 - oy0));
+    for (u32 s = 0; s < step; s++) {
+        Rect *p = &r[seq[s]];
+        f64 xs[12], ys[12];
+        f64 right = p->x + p->w + gap, left = p->x - gap - r[i].w;
+        f64 below = p->y + p->h + gap, above = p->y - gap - r[i].h;
+        f64 ay[3] = { p->y, p->y + p->h - r[i].h, p->y + (p->h - r[i].h) / 2 };
+        f64 ax[3] = { p->x, p->x + p->w - r[i].w, p->x + (p->w - r[i].w) / 2 };
+        for (u32 q = 0; q < 3; q++) {
+            xs[q]     = right;  ys[q]     = ay[q];
+            xs[3 + q] = left;   ys[3 + q] = ay[q];
+            xs[6 + q] = ax[q];  ys[6 + q] = below;
+            xs[9 + q] = ax[q];  ys[9 + q] = above;
+        }
+        for (u32 q = 0; q < 12; q++) {
+            f64 x = xs[q], y = ys[q];
+            f64 cx = x + r[i].w / 2, cy = y + r[i].h / 2;
+            f64 nx0 = Min(ox0, x), ny0 = Min(oy0, y), nx1 = Max(ox1, x + r[i].w), ny1 = Max(oy1, y + r[i].h);
+            f64 grow = Max(nx1 - nx0, LAY_ASPECT * (ny1 - ny0)) - extent;
+            f64 cost = grow + 0.2 * sqrt((cx - mx) * (cx - mx) + LAY_ASPECT * LAY_ASPECT * (cy - my) * (cy - my));
+            if (want) {
+                /* it had a place: stay near it */
+                f64 dx = x - want->x, dy = y - want->y;
+                cost += 2.0 * sqrt(dx * dx + dy * dy);
+            }
+            if (cost >= best) continue;
+            if (sumw > 0) {
+                /* distance to what it is connected to: between the boxes' edges, and a little between centres */
+                f64 att = 0;
+                for (u32 z = 0; z < step; z++) {
+                    f64 w = W[(usize)i * n + seq[z]];
+                    if (w == 0) continue;
+                    Rect *o = &r[seq[z]];
+                    f64 gx = Max(0.0, Max(o->x - (x + r[i].w), x - (o->x + o->w)));
+                    f64 gy = Max(0.0, Max(o->y - (y + r[i].h), y - (o->y + o->h)));
+                    f64 dx = cx - (o->x + o->w / 2), dy = cy - (o->y + o->h / 2);
+                    att += w * (sqrt(gx * gx + gy * gy) + 0.2 * sqrt(dx * dx + dy * dy));
+                }
+                cost += att / sumw;
+                if (cost >= best) continue;
+            }
+            b32 free_spot = b_true;
+            f64 eps = gap - 1e-6;
+            for (u32 z = 0; z < step && free_spot; z++) {
+                Rect *o = &r[seq[z]];
+                if (x < o->x + o->w + eps && o->x < x + r[i].w + eps &&
+                    y < o->y + o->h + eps && o->y < y + r[i].h + eps) free_spot = b_false;
+            }
+            if (!free_spot) continue;
+            best = cost; bx = x; by = y;
+        }
+    }
+    r[i].x = bx; r[i].y = by;
+}
+
+internal f64 lay_round(f64 v) { return floor(v * 100 + 0.5) / 100; }
+
+internal b32 too_close(Rect *a, Rect *b, f64 gap) {
+    f64 eps = gap - 1e-6;
+    return a->x < b->x + b->w + eps && b->x < a->x + a->w + eps && a->y < b->y + b->h + eps && b->y < a->y + a->h + eps;
+}
 
 internal void lay_pack(Layout *L, u32 at) {
     Index *ix = L->ix;
     Node  *c  = &ix->nodes[at];
     u32    n  = c->child_count;
+    if (Str8Match(Idx_Attr(ix, at, Str8Lit("flow")), Str8Lit("seq"))) { lay_stack(L, at); return; }
     ArenaTemp scratch = ScratchGet(0, 0);
     u32  *kids = PushArrayNoZero(scratch.arena, u32, n);
     Rect *r    = PushArray(scratch.arena, Rect, n);
+    Rect *was  = PushArray(scratch.arena, Rect, n);     /* where it was, relative to the container */
+    u8   *had  = PushArray(scratch.arena, u8, n);       /* 0 new, 1 was there */
     f64   area = 0;
     {
         u32 k = 0;
@@ -87,23 +215,65 @@ internal void lay_pack(Layout *L, u32 at) {
             area += r[k].w * r[k].h;
         }
     }
-    f64 gap = Max(2.0, 0.03 * sqrt(area));
+    f64 gap = Max(2.0, floor(0.03 * sqrt(area) * 4 + 0.5) / 4);
 
-    if (n == 1) {
-        r[0].x = r[0].y = 0;
-    } else if (n <= LAY_DENSE_MAX) {
-        f64 *W    = PushArray(scratch.arena, f64, (usize)n * n);
-        f64 *inw  = PushArray(scratch.arena, f64, n);
-        f64 *conn = PushArray(scratch.arena, f64, n);
-        u8  *done = PushArray(scratch.arena, u8, n);
-        u32 *seq  = PushArrayNoZero(scratch.arena, u32, n);
+    /* the layout before: what was here keeps its place */
+    u32 known = 0;
+    if (L->old_has[at] && L->old_kids[at]) {
+        Rect *po = &L->old[at];
+        f64 old_area = 0;
+        for (u32 k = 0; k < n; k++) {
+            u32 ch = kids[k];
+            if (!L->old_has[ch]) continue;
+            Rect *o = &L->old[ch];
+            /* it was inside this container (not moved here from elsewhere) */
+            if (o->x < po->x - 0.01 || o->y < po->y - 0.01 || o->x + o->w > po->x + po->w + 0.01 || o->y + o->h > po->y + po->h + 0.01) continue;
+            was[k].x = o->x - po->x; was[k].y = o->y - po->y; was[k].w = o->w; was[k].h = o->h;
+            had[k] = 1;
+            known++;
+            old_area += o->w * o->h;
+        }
+        /* the same spacing, unless the region is now of another size altogether */
+        if (known && L->old_head[at] >= 4.0 && area < old_area * 2.5 && area > old_area * 0.4) gap = L->old_head[at] / 2;
+        if (known * 2 < n) known = 0;       /* mostly new: start over */
+    }
+
+    f64 *W = 0;
+    u32 *seq = PushArrayNoZero(scratch.arena, u32, n);
+    u8  *done = PushArray(scratch.arena, u8, n);
+    f64 *inw  = PushArray(scratch.arena, f64, n);
+    f64 *conn = PushArray(scratch.arena, f64, n);
+    if (n <= LAY_DENSE_MAX) {
+        W = PushArray(scratch.arena, f64, (usize)n * n);
         for (u32 e = L->first[at]; e < L->ledge_count && L->ledges[e].c == at; e++) {
             u32 a = L->local[L->ledges[e].a], b = L->local[L->ledges[e].b];
             W[(usize)a * n + b] += L->ledges[e].w;
             W[(usize)b * n + a] += L->ledges[e].w;
             if (L->ledges[e].directed) inw[b] += L->ledges[e].w;
         }
-        for (u32 step = 0; step < n; step++) {
+    }
+
+    u32 step = 0;
+    if (known) {
+        for (u32 k = 0; k < n; k++) if (had[k]) { r[k].x = was[k].x; r[k].y = was[k].y; done[k] = 1; seq[step++] = k; }
+        /* something grew: what was below it moves down, what was right of it moves right */
+        if (step <= 3000) for (u32 round = 0; round < 64; round++) {
+            b32 moved = b_false;
+            for (u32 a = 0; a < step; a++) for (u32 b = 0; b < step; b++) {
+                u32 i = seq[a], j = seq[b];
+                if (i == j || !too_close(&r[i], &r[j], gap)) continue;
+                if (was[j].y >= was[i].y + was[i].h - 1e-6)      { r[j].y = r[i].y + r[i].h + gap; moved = b_true; }
+                else if (was[j].x >= was[i].x + was[i].w - 1e-6) { r[j].x = r[i].x + r[i].w + gap; moved = b_true; }
+            }
+            if (!moved) break;
+        }
+        if (W) for (u32 s = 0; s < step; s++) for (u32 k = 0; k < n; k++) if (!done[k]) conn[k] += W[(usize)seq[s] * n + k];
+    }
+
+    if (n == 1) {
+        if (!known) r[0].x = r[0].y = 0;
+    } else if (W) {
+        for (; step < n; step++) {
             u32 i = NODE_NONE;
             for (u32 k = 0; k < n; k++) {
                 if (done[k]) continue;
@@ -113,78 +283,25 @@ internal void lay_pack(Layout *L, u32 at) {
                 else if (inw[k] != inw[i]) { if (inw[k] > inw[i]) i = k; }
                 else if (ak > ai) i = k;
             }
-            if (step == 0) {
-                r[i].x = -r[i].w / 2; r[i].y = -r[i].h / 2;
-            } else {
-                f64 sumw = 0;
-                for (u32 s = 0; s < step; s++) sumw += W[(usize)i * n + seq[s]];
-                f64 best = 1e300, bx = 0, by = 0;
-                /* the box around what is placed: growing it costs */
-                f64 ox0 = 1e300, oy0 = 1e300, ox1 = -1e300, oy1 = -1e300;
-                for (u32 z = 0; z < step; z++) {
-                    Rect *o = &r[seq[z]];
-                    ox0 = Min(ox0, o->x); oy0 = Min(oy0, o->y);
-                    ox1 = Max(ox1, o->x + o->w); oy1 = Max(oy1, o->y + o->h);
-                }
-                f64 extent = Max(ox1 - ox0, LAY_ASPECT * (oy1 - oy0));
-                for (u32 s = 0; s < step; s++) {
-                    Rect *p = &r[seq[s]];
-                    f64 xs[12], ys[12];
-                    f64 right = p->x + p->w + gap, left = p->x - gap - r[i].w;
-                    f64 below = p->y + p->h + gap, above = p->y - gap - r[i].h;
-                    f64 ay[3] = { p->y, p->y + p->h - r[i].h, p->y + (p->h - r[i].h) / 2 };
-                    f64 ax[3] = { p->x, p->x + p->w - r[i].w, p->x + (p->w - r[i].w) / 2 };
-                    for (u32 q = 0; q < 3; q++) {
-                        xs[q]     = right;  ys[q]     = ay[q];
-                        xs[3 + q] = left;   ys[3 + q] = ay[q];
-                        xs[6 + q] = ax[q];  ys[6 + q] = below;
-                        xs[9 + q] = ax[q];  ys[9 + q] = above;
-                    }
-                    for (u32 q = 0; q < 12; q++) {
-                        f64 x = xs[q], y = ys[q];
-                        f64 cx = x + r[i].w / 2, cy = y + r[i].h / 2;
-                        f64 nx0 = Min(ox0, x), ny0 = Min(oy0, y), nx1 = Max(ox1, x + r[i].w), ny1 = Max(oy1, y + r[i].h);
-                        f64 grow = Max(nx1 - nx0, LAY_ASPECT * (ny1 - ny0)) - extent;
-                        f64 cost = grow + 0.2 * sqrt(cx * cx + LAY_ASPECT * LAY_ASPECT * cy * cy);
-                        if (cost >= best) continue;
-                        if (sumw > 0) {
-                            /* distance to what it is connected to: between the boxes' edges, and a little between centres */
-                            f64 att = 0;
-                            for (u32 z = 0; z < step; z++) {
-                                f64 w = W[(usize)i * n + seq[z]];
-                                if (w == 0) continue;
-                                Rect *o = &r[seq[z]];
-                                f64 gx = Max(0.0, Max(o->x - (x + r[i].w), x - (o->x + o->w)));
-                                f64 gy = Max(0.0, Max(o->y - (y + r[i].h), y - (o->y + o->h)));
-                                f64 dx = cx - (o->x + o->w / 2), dy = cy - (o->y + o->h / 2);
-                                att += w * (sqrt(gx * gx + gy * gy) + 0.2 * sqrt(dx * dx + dy * dy));
-                            }
-                            cost += att / sumw;
-                            if (cost >= best) continue;
-                        }
-                        b32 free_spot = b_true;
-                        f64 eps = gap - 1e-6;
-                        for (u32 z = 0; z < step && free_spot; z++) {
-                            Rect *o = &r[seq[z]];
-                            if (x < o->x + o->w + eps && o->x < x + r[i].w + eps &&
-                                y < o->y + o->h + eps && o->y < y + r[i].h + eps) free_spot = b_false;
-                        }
-                        if (!free_spot) continue;
-                        best = cost; bx = x; by = y;
-                    }
-                }
-                r[i].x = bx; r[i].y = by;
-            }
+            if (step == 0) { r[i].x = -r[i].w / 2; r[i].y = -r[i].h / 2; }
+            else lay_place(r, W, n, seq, step, i, gap, 0);
             done[i] = 1;
             seq[step] = i;
             for (u32 k = 0; k < n; k++) if (!done[k]) conn[k] += W[(usize)i * n + k];
         }
     } else {
-        /* too many to weigh every pair: rows, in id order */
-        f64 row_w = sqrt(area * 1.6), x = 0, y = 0, row_h = 0;
+        /* too many to weigh every pair: rows, in id order; new ones in rows under the old */
+        f64 x0 = 0, y = 0;
+        if (known) {
+            f64 bottom = -1e300; x0 = 1e300;
+            for (u32 s = 0; s < step; s++) { bottom = Max(bottom, r[seq[s]].y + r[seq[s]].h); x0 = Min(x0, r[seq[s]].x); }
+            y = bottom + gap;
+        }
+        f64 row_w = sqrt(area * 1.6), x = 0, row_h = 0;
         for (u32 k = 0; k < n; k++) {
+            if (done[k]) continue;
             if (x > 0 && x + r[k].w > row_w) { x = 0; y += row_h + gap; row_h = 0; }
-            r[k].x = x; r[k].y = y;
+            r[k].x = x0 + x; r[k].y = y;
             x += r[k].w + gap;
             row_h = Max(row_h, r[k].h);
         }
@@ -195,14 +312,16 @@ internal void lay_pack(Layout *L, u32 at) {
         x0 = Min(x0, r[k].x); y0 = Min(y0, r[k].y);
         x1 = Max(x1, r[k].x + r[k].w); y1 = Max(y1, r[k].y + r[k].h);
     }
-    c->head = Max(4.0, 1.6 * gap);
-    c->w = (x1 - x0) + 2 * gap;
-    c->h = (y1 - y0) + 2 * gap + c->head;
+    /* in hundredths, which is how boxes are written: a layout read back
+     * from a file is then exactly the layout that was written */
+    c->head = 2 * gap;
+    c->w = lay_round((x1 - x0) + 2 * gap);
+    c->h = lay_round((y1 - y0) + 2 * gap + c->head);
     c->ncol = c->colw = 0;
     for (u32 k = 0; k < n; k++) {
         /* relative to the container for now */
-        ix->nodes[kids[k]].x = r[k].x - x0 + gap;
-        ix->nodes[kids[k]].y = r[k].y - y0 + gap + c->head;
+        ix->nodes[kids[k]].x = lay_round(r[k].x - x0 + gap);
+        ix->nodes[kids[k]].y = lay_round(r[k].y - y0 + gap + c->head);
     }
     ScratchRelease(scratch);
 }
@@ -215,11 +334,27 @@ internal f64 type_weight(String8 type) {
     return 0.5;
 }
 
-void Lay_Run(Index *ix) {
+void Lay_Run(Index *ix, Index *prev) {
     if (!ix->node_count) return;
     ArenaTemp scratch = ScratchGet(0, 0);
     Layout L = {0};
     L.ix = ix;
+    L.old      = PushArray(scratch.arena, Rect, ix->node_count);
+    L.old_head = PushArray(scratch.arena, f64, ix->node_count);
+    L.old_has  = PushArray(scratch.arena, u8, ix->node_count);
+    L.old_kids = PushArray(scratch.arena, u8, ix->node_count);
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i], *o = n;
+        if (prev) {
+            u32 at = Idx_Find(prev, n->id);
+            o = at == NODE_NONE ? 0 : &prev->nodes[at];
+        }
+        if (!o || !o->has_box) continue;
+        L.old[i].x = o->x; L.old[i].y = o->y; L.old[i].w = o->w; L.old[i].h = o->h;
+        L.old_head[i] = o->head;
+        L.old_has[i] = 1;
+        if (n->parent != NODE_NONE) L.old_kids[n->parent] = 1;
+    }
     L.local  = PushArray(scratch.arena, u32, ix->node_count);
     L.first  = PushArrayNoZero(scratch.arena, u32, ix->node_count);
     L.ledges = PushArrayNoZero(scratch.arena, LEdge, ix->edge_count + 1);
@@ -253,8 +388,8 @@ void Lay_Run(Index *ix) {
     ix->nodes[ix->root].x = ix->nodes[ix->root].y = 0;
     for (u32 k = 1; k < ix->node_count; k++) {
         Node *n = &ix->nodes[order[k]];
-        n->x += ix->nodes[n->parent].x;
-        n->y += ix->nodes[n->parent].y;
+        n->x = lay_round(n->x + ix->nodes[n->parent].x);
+        n->y = lay_round(n->y + ix->nodes[n->parent].y);
     }
     ScratchRelease(scratch);
 }

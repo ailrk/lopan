@@ -1,56 +1,91 @@
 # lopan
 
-A map of a code base. One page you pan and zoom like a street map: the
-whole project from far away, directories and files as you approach,
-functions, then the code itself.
-
-It is written in C (C11, written as C99), with no dependencies beyond libc.
+A map of a code base. You pan and zoom it like a street map: the whole
+project from far away, directories and files as you approach, functions,
+then the code itself. Select a place and the map shows what it depends on
+and what depends on it. Change a file and the map changes with it, in
+place.
 
 ## Try it
 
 ```sh
 nix develop            # or: direnv allow
-just build             # -> dist/lopan
+just build             # -> dist/lopan, dist/lopan-app, dist/lopan-ts
 just test
 
-dist/lopan map ~/repo/some-project -o map.html
-xdg-open map.html
+dist/lopan ~/repo/some-project        # the map, in a window
+dist/lopan                            # no directory: pick one, or a recent one
+dist/lopan export ~/repo/some-project # the map as one page, map.html
 ```
 
-On the page: drag to pan, wheel to zoom, `/` to search. Click a place to
-see what it depends on (orange) and what uses it (blue); far-away ends are
-drawn as one line to their region. Double-click to go to a place, `0` for
-the whole map. The address bar names the selected place, so a link to
-`map.html#src/main.c#main` opens there.
+### In the window
+
+| | |
+|---|---|
+| drag, wheel | move, zoom |
+| click | select: lines run to what it depends on (warm) and to what uses it (cool) |
+| click a line | go to its other end |
+| click a blue name in the code | go to its definition |
+| double-click | go there |
+| `/` | search |
+| `Backspace` | back (with Shift: forward) |
+| `0` | the whole map |
+| `c` | next place that changed since the map opened |
+| `e` | open the selected place in your editor |
+| `x` | write the map as a page (`map.html` in the project) |
+| `t` | light / dark |
+| `?` | all keys |
+
+The map watches the project. When a file changes on disk, only that file
+is read again; what changed glows for a few seconds, and nothing else
+moves. `e` starts `$LOPAN_EDITOR`, a command with `{file}` and `{line}` in
+it (`code -g {file}:{line}`, `kitty nvim +{line} {file}`); without it,
+`$TERMINAL -e $EDITOR`, else `xdg-open`.
+
+### Languages
+
+C, JavaScript, TypeScript and Haskell, through tree-sitter. Files in other
+languages are on the map as text. A language is a grammar and one query
+file; [docs/frontends.md](docs/frontends.md) says how to add one, or how
+to write a frontend that is not tree-sitter at all.
+
+`--grain block` cuts finer: the blocks inside each definition (an `if`, a
+loop, a `where` binding) become places of their own. `--grain line` goes
+down to single statements.
 
 ## How it works
 
 ```
-scan  ->  (label)  ->  layout  ->  html
+files on disk
+   |  frontends (plugins, one per language): definitions, mentions, imports
+   v
+index: one tree of nodes, typed edges between nodes        docs/format.md
+   |  labels (optional, a plugin): a sentence per file and directory
+   |  layout: a box for every node, children inside their parent
+   v
+the window  /  a page
 ```
 
-Every stage reads and writes one small text format
-([docs/format.md](docs/format.md)): a tree of nodes, typed edges between
-nodes, and what later stages add to them.
+- **The index** is one small text format. A node is a directory, a file,
+  a definition or the text between definitions; its id is made of names,
+  and its hash changes only when its content does. Edges (`call`, `use`,
+  `import`, `cochange` from git history) join the smallest nodes they are
+  known for; the relation between two files or two directories is the sum
+  of the edges between what is inside them.
+- **The core knows no language.** A frontend reports what it sees in one
+  file; the core gives ids and hashes, matches mentions to definitions by
+  name and imports to files by path. Edges found this way say so (`name`
+  in their last field): no compiler was asked.
+- **Layout.** A piece of code is as big as its text. A container is laid
+  out from its children only: the one the others depend on most goes in
+  the middle, the rest next to what they are connected to. The layout
+  before is kept: what was there stays, what grew pushes its neighbours by
+  as much, only new things are placed.
+- **Labels** are sentences keyed by content hash, so only what changed is
+  asked again. `lopan jobs` lists what has none; anything that answers
+  with `l` records is a labeller (`tools/label.sh` asks an LLM).
 
-- **scan** reads a project. Any project gives directories, files, a hash per
-  node and, from git, which files change together. C files also give their
-  functions, types, tables and macros, and the calls, uses and includes
-  between them (matched by name, not by a compiler: see the limits in
-  `src/lopan/lopan_c.c`).
-- **layout** gives every node a box. A piece of code is as big as its text.
-  A container is laid out from its children only: the one the others depend
-  on most goes in the middle, the rest are placed around it next to what
-  they are connected to. Edges between functions count between their files
-  and between their directories, so every level is laid out the same way.
-- **html** writes the page: boxes, edges and source text in one file.
-- **label** is done outside: `lopan jobs` lists the files and directories
-  that have no label for their current content, and `tools/label.sh` asks
-  an LLM for them. Labels are keyed by content hash, so after a change only
-  what changed is asked again.
-
-`lopan map` runs scan, layout and html in one go. The stages can be run one
-at a time, and any of them replaced:
+The stages can be run one at a time, and any of them replaced:
 
 ```sh
 dist/lopan scan ~/repo/gyt > gyt.idx
@@ -59,29 +94,38 @@ dist/lopan layout gyt.idx > gyt.lay
 dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay gyt.labels > gyt.html
 ```
 
-A frontend for another language is any program that prints `n` and `e`
-records for its files.
-
 ## Code
 
 ```
 src/base/    types, arenas, strings, SHA-256 (from gyt)
 src/os/      everything that touches the operating system
-src/lopan/   the index, the frontends, layout, the page; lopan.h has the map
-src/main.c   commands
+src/lopan/   the core: index, project, layout, labels, the page. libc only.
+             lopan.h has the map of it
+src/main.c   the `lopan` command
+src/gfx/     what the view needs from a screen (gfx.h), and SDL3 behind it
+src/view/    the map on screen: camera, drawing, selection, search. No SDL.
+src/app/     the window: lopan-app
+plugins/ts/  lopan-ts, the tree-sitter frontend
+lang/        per language: a query file; and the table of frontends
+third_party/ stb_truetype.h (glyphs)
 tools/       label.sh; embed.c turns viewer.html into a C array at build time
-tests/       run.sh: end to end, on a small project it writes
+tests/       run.sh: end to end, on small projects it writes
 ```
+
+Three programs come out. `lopan` needs only libc. `lopan-ts` needs
+tree-sitter and the grammars. `lopan-app` needs SDL3 and two font files
+(`$LOPAN_FONT_SANS`, `$LOPAN_FONT_MONO`, else `fonts/` in lopan's
+directory, else what fontconfig offers).
 
 ## Not there yet
 
-- The layout is computed from scratch each time. It is deterministic, and a
-  change inside one container moves nothing in other containers, but a
-  container that grows pushes its neighbours. Keeping the previous layout
-  and moving as little as possible is the next step for a map you can
-  remember.
-- A node that is renamed or moved gets a new id, and loses its label.
-- The LLM only names regions; it does not yet split a flat directory or a
-  long file into groups.
-- Only C has a language frontend, and it works from names.
-- The page is a canvas in a browser, not a native viewer.
+- Edges are matched by name. A local variable that shadows a global one in
+  a way the query file does not describe, or two functions of one name in
+  different modules, give wrong or missing edges.
+- A definition that is renamed or moved is a new node: its place and its
+  label are not carried over.
+- A region that has been edited for a long time grows loose, because
+  places are kept and nothing is compacted. `lopan layout --fresh` packs
+  again.
+- Labels name what is there; nothing groups a flat directory or a long
+  file into parts yet.
