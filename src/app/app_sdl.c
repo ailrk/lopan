@@ -41,6 +41,9 @@ typedef struct {
     u64           next_refresh;
     /* edits done here, as what undoes them (and what redoes them) */
     Out           groups;           /* the groups in force, as a lopan file; empty: none */
+    Layers       *layers;           /* the layers this project can show */
+    String8       layers_on[32];    /* the ones switched on: run again whenever the index changes */
+    u32           layers_on_count;
     String8       undo[64], redo[64];
     u32           undo_count, redo_count;
     char         *pending_dir;      /* picked in the folder dialog, to open on the main thread */
@@ -145,6 +148,17 @@ internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
     u64 t0 = OS_NowMs();
     Index *ix = Idx_Make();
     Proj_Index(a->proj, ix);
+    /* what the layers that are on say (the layout does not look at it: a layer moves nothing) */
+    if (a->layers) {
+        Layers_List(a->layers, ix);
+        Out msg = OutMake();
+        for (u32 i = 0; i < a->layers_on_count; i++) {
+            msg.arena->pos = 0;
+            if (!Layers_Run(a->layers, a->proj, ix, a->layers_on[i], &msg)) View_Toast(a->view, OutString(&msg), app_now(a));
+        }
+        ArenaRelease(msg.arena);
+        Idx_Link(ix);
+    }
     Index *old = View_Index(a->view);
     if (saves(a)) Proj_LoadSaved(a->proj, ix);      /* the layout of last time (first), labels, groups */
     else if (OutString(&a->groups).size) { Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups")); Idx_Link(ix); }
@@ -182,6 +196,9 @@ internal void open_project(App *a, String8 dir) {
     }
     a->proj = Proj_Open(real, a->grain, Proj_Quiet);
     Proj_KeepRunning(a->proj);
+    if (a->layers) Layers_Release(a->layers);
+    a->layers = Layers_Load(a->proj);
+    a->layers_on_count = 0;
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;
     recent_add(a, real);
@@ -368,6 +385,21 @@ internal void run_commands(App *a) {
             char msg[120];
             int n = snprintf(msg, sizeof(msg), "cut at: %.*s", Str8Expand(next));
             View_Toast(a->view, Str8(msg, n), app_now(a));
+        } break;
+        case VCmd_Layer: {
+            /* line 1: on, and not run yet; 2: on again; 0: off */
+            u32 at = 0;
+            while (at < a->layers_on_count && !Str8Match(a->layers_on[at], c.text)) at++;
+            if (c.line == 0) {
+                if (at < a->layers_on_count) a->layers_on[at] = a->layers_on[--a->layers_on_count];
+            } else {
+                if (at == a->layers_on_count && at < ArrayCount(a->layers_on)) a->layers_on[a->layers_on_count++] = Str8Copy(a->arena, c.text);
+                if (c.line == 1) {
+                    String8 name = Str8Copy(a->arena, c.text);
+                    show_index(a, b_false, Str8Lit("-"), 0, 0);
+                    View_LayersChanged(a->view, name);
+                }
+            }
         } break;
         case VCmd_Group: {
             /* on when there are none, off when there are */
@@ -596,6 +628,8 @@ internal int script_run(App *a, String8 script) {
             for (u32 k = 0; k < 5; k++) { u64 t0 = OS_NowMs(); draw(a); u64 t = OS_NowMs() - t0; if (t < best) best = t; }
             fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
         }
+        else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);
+        else if (Str8Match(word, Str8Lit("value")))  { String8 s = View_LayerValue(a->view, rest); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("shot")))   { if (!screenshot(a, rest)) { fprintf(stderr, "script: cannot write %.*s\n", Str8Expand(rest)); fails++; } }
         else { fprintf(stderr, "script: unknown command %.*s\n", Str8Expand(word)); fails++; }

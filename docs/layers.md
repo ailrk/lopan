@@ -1,0 +1,106 @@
+# Layers
+
+The map shows where things are and what touches what. A layer shows
+something else on the same map: how often each file changes, which files
+use each other in a ring, who owns what, what a test run covered. lopan
+does not know what a layer means. It knows four ways to draw one.
+
+## What a layer is
+
+A command. It gets the index on stdin ([format.md](format.md)), runs in
+the project's directory (so it can ask git, or read a file a tool left
+there), and prints records of the same format under its own name:
+
+```
+a  <node>  <layer>  <value>            something about a node
+e  <layer>  <src>  <dst>  [<count>]    a line between two nodes
+```
+
+Fields are separated by tabs. Nodes are named by id, as in the index.
+Anything else it prints, and records under another name, are ignored. An
+exit code other than 0 means it failed, and nothing is taken.
+
+## The table
+
+`lang/layers` beside lopan names the layers; a project adds its own in
+`.lopan/layers`. One line each:
+
+```
+name  drawing  command...
+```
+
+| drawing | the records | how it is shown |
+|---|---|---|
+| `tint` | a number per node | pale to strong, by rank among the values there are |
+| `kind` | a word per node | one colour for each word (up to eight) |
+| `mark` | any value | the node is marked: a frame and a dot |
+| `lines` | edges | lines, switched on and off like calls and imports |
+
+One tint and one kind are shown at a time; marks and lines add up. A
+directory or file that is closed shows the strongest tint and any mark of
+what is inside it. A layer never moves a box: the layout does not look at
+what layers add.
+
+A command without a slash is looked for next to lopan, then in `PATH`. A
+layer in `.lopan/layers` with the name of one in `lang/layers` replaces
+it.
+
+## When it runs
+
+Not until asked: a layer runs when it is switched on in the panel at the
+top right (or named with `--layer` on the command line), and again when
+the project changes while it is on. Its answer is kept in the user's
+cache (`~/.cache/lopan/…`), by the index, the command and the state of
+the repository, so a project opened again does not pay for it twice.
+
+```sh
+lopan scan DIR --layer churn        # the index with one layer's records
+lopan scan DIR --layers             # with all of them
+lopan export DIR --layers           # the page, with them
+```
+
+In the index the root says which layers there are (`a . layer:<name>
+<drawing>`) and which have run (`a . layer-ran:<name> <records>`).
+
+## The ones that come with lopan
+
+They are commands like any other, `lopan layer NAME`, reading an index:
+
+| layer | drawing | what it says |
+|---|---|---|
+| `churn` | tint | in how many of the last 5000 commits each file changed |
+| `level` | tint | how far a file stands above what depends on nothing: 0 uses no other file, a file is one above the highest it uses |
+| `cycle` | mark | files that use each other in a ring, directly or through others; the value is the size of the ring |
+
+`level` and `cycle` follow calls, uses and imports between files. A
+header that declares what a `.c` file defines is not using it (that is a
+`declare` edge), but a header whose macro calls into the `.c` file is.
+
+## Writing one
+
+Coverage from an lcov file, as a tint from 0 to 100, in a project's
+`.lopan/`:
+
+```sh
+#!/bin/sh
+# .lopan/coverage.sh: lines hit / lines found, per file, from coverage.info
+awk -F: '
+    /^SF:/ { file = $2 }
+    /^LF:/ { found = $2 }
+    /^LH:/ { if (found) printf "a\t%s\tcoverage\t%d\n", file, 100 * $2 / found }
+' coverage.info
+```
+
+```
+# .lopan/layers
+coverage  tint  .lopan/coverage.sh
+```
+
+The index on stdin is there for a layer that needs it; this one does
+not. One that does, the largest files as a mark:
+
+```sh
+awk -F'\t' '$1 == "n" && $4 == "file" && $7 > 1000 { print "a\t" $2 "\tlong\t" $7 }'
+```
+
+(an `n` record is `n id parent kind hash line0 line1 name`).

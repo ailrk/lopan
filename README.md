@@ -81,6 +81,18 @@ imports that name it along: `#include "../base/x.h"`, `import
 './lib/util'` and `import App.Types` are rewritten wherever they are
 written, and a Haskell module is told its new name.
 
+### Layers
+
+The panel at the top right also lists layers: other things to see on the
+same map. Three come with lopan: `churn` (how often each file changes, as
+a tint), `level` (how far a file stands above what depends on nothing)
+and `cycle` (files that use each other in a ring, marked). A layer is a
+command that reads the index and prints a value per node or lines
+between nodes; a project adds its own (coverage, owners, a profile) with
+one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
+
+![churn as a tint, rings of files marked](docs/img/layers.png)
+
 ### Languages
 
 Through tree-sitter: C, C++, JavaScript, TypeScript, Haskell, Python, Go,

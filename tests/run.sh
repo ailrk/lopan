@@ -466,6 +466,11 @@ EOF
     check "layers: one by name" '"$lopan" scan "$ly" --layer cycle | grep -q "cycle" && ! "$lopan" scan "$ly" --layer cycle | grep -qP "\tchurn\t"'
     check "layers: kept in the cache" 'ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-churn > /dev/null'
     check "layers: an unknown one is refused" '! "$lopan" scan "$ly" --layer nope > /dev/null 2>&1'
+    lapp=$(dirname "$lopan")/lopan-app
+    if [ -x "$lapp" ]; then
+        out=$("$lapp" "$ly" --script "goto src/c.js; value churn; layer churn; value churn; layer biggest; goto src/a.js; pick src/b.js; type w; way" 2>&1) || true
+        check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
+    fi
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer level | grep -qP "^a\tsrc/top.js\tlevel\t2$"'
 fi
 

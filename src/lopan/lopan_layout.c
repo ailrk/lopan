@@ -499,7 +499,7 @@ void Lay_Run(Index *ix, Index *prev) {
         if (px == NODE_NONE || py == NODE_NONE) continue;       /* one contains the other */
         LEdge *le = &L.ledges[L.ledge_count++];
         le->c = x; le->a = px; le->b = py;
-        le->w = type_weight(e->type) * (1.0 + log2((f64)Max(e->count, 1u)));
+        le->w = (Idx_IsLayer(ix, e->type) ? 0 : type_weight(e->type)) * (1.0 + log2((f64)Max(e->count, 1u)));
         le->directed = !Str8Match(e->type, Str8Lit("cochange"));
     }
     qsort(L.ledges, L.ledge_count, sizeof(LEdge), cmp_ledge);

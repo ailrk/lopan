@@ -531,6 +531,13 @@ String8 Idx_Attr(Index *ix, u32 node, String8 key) {
     return Str8(0, 0);
 }
 
+b32 Idx_IsLayer(Index *ix, String8 name) {
+    if (ix->root == NODE_NONE || name.size > 100) return b_false;
+    u8 buf[128];
+    MemCopy(buf, "layer:", 6); MemCopy(buf + 6, name.str, name.size);
+    return Idx_Attr(ix, ix->root, Str8(buf, 6 + name.size)).size != 0;
+}
+
 /* ---- writing ---- */
 
 void Idx_Write(Index *ix, Out *o, u32 what) {

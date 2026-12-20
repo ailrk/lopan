@@ -56,7 +56,7 @@ u32 Group_Auto(Index *ix, u32 min_children, Out *o) {
         while (ix->nodes[y].depth > ix->nodes[x].depth) { py = y; y = ix->nodes[y].parent; }
         while (x != y) { px = x; x = ix->nodes[x].parent; py = y; y = ix->nodes[y].parent; }
         if (px == NODE_NONE || py == NODE_NONE) continue;
-        f32 w = edge_weight(e->type);
+        f32 w = Idx_IsLayer(ix, e->type) ? 0 : edge_weight(e->type);
         if (w <= 0) continue;
         GEdge *g = &edges[edge_count++];
         g->c = x; g->a = px; g->b = py;

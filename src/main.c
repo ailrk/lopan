@@ -142,9 +142,9 @@ int main(int argc, char **argv) {
         if (!dir.size) OS_Die(Str8Lit("export: which directory?"));
         Project *p = Proj_Open(dir, grain, 0);
         Proj_Index(p, ix);
+        add_layers(p, ix, want, want_count, all_layers);
         Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
         Lay_Run(ix, 0);
-        add_layers(p, ix, want, want_count, all_layers);     /* after the boxes: a layer moves nothing */
         Html_Write(ix, Proj_Root(p), p, &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
         stats(ix);
