@@ -41,6 +41,7 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
     u32 line = n->line0 + c * t.rows + row;
     if (line > n->line1) return NONE;
     FileText *ft = file_text(v, file);
+    if (!ft) return NONE;
     String8 text = file_line(ft, line - 1);
     Index *ix = v->ix;
     u32 lo = v->ref_start[file], hi = ix->ref_count;

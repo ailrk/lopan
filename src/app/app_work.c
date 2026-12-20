@@ -1,0 +1,512 @@
+/*
+ * Slow work, away from the window. Part of app_sdl.c (included in place).
+ *
+ * One worker thread, one job at a time. A job has two halves:
+ *
+ *   work   on the worker: the project and indexes, never the view
+ *   done   on the main thread, when the work is over: the view
+ *
+ * While a job is under way the view reads nothing new from the project
+ * (View_SetBusy), and commands that need the project wait their turn
+ * (run_commands). The map can still be moved, searched and followed. The
+ * worker wakes the main loop with an SDL event when it is done, so a
+ * window asleep in SDL_WaitEventTimeout wakes for it.
+ *
+ * One thread is enough: the jobs all touch the project, which is not made
+ * to be shared, so they take turns anyway; what is slow inside a job (the
+ * frontends) already runs in processes of its own, side by side.
+ *
+ * Opening a project is modal: a card turns over everything until it is
+ * open. The rest is not: a small note at the top says what is going on.
+ *
+ * Without threads (a script, a page) the work is done in place, at once.
+ */
+
+typedef struct Job Job;
+struct Job {
+    void   (*work)(App *a, Job *j);
+    void   (*done)(App *a, Job *j);
+    String8  label;             /* said while it runs, after a moment; empty: nothing */
+    b32      modal;
+    Arena   *arena;             /* the job's own strings */
+    Project *proj;
+    Layers  *layers;
+    Index   *ix;                /* what the work made */
+    Index   *old;               /* the index shown when it started: read, not changed */
+    String8  root, grain, text, name, answer;
+    f64      wx, wy;
+    b32      ok, changed, flag;
+    u64      t0;
+    Out      undo, msg, now;
+};
+
+internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Job *), String8 label) {
+    Arena *arena = ArenaAlloc(GB(1));
+    Job *j = PushStruct(arena, Job);
+    j->arena = arena;
+    j->work = work; j->done = done;
+    j->label = Str8Copy(arena, label);
+    j->proj = a->proj; j->layers = a->layers;
+    j->old = View_Index(a->view);
+    j->undo = OutMake(); j->msg = OutMake(); j->now = OutMake();
+    j->t0 = OS_NowMs();
+    return j;
+}
+
+internal void job_free(Job *j) {
+    ArenaRelease(j->undo.arena); ArenaRelease(j->msg.arena); ArenaRelease(j->now.arena);
+    ArenaRelease(j->arena);
+}
+
+/* ---- the worker ---- */
+
+internal int SDLCALL worker_main(void *data) {
+    App *a = data;
+    SDL_LockMutex(a->worker_lock);
+    for (;;) {
+        while (!a->worker_has && !a->worker_quit) SDL_WaitCondition(a->worker_wake, a->worker_lock);
+        if (a->worker_quit) break;
+        a->worker_has = b_false;
+        Job *j = a->job;
+        SDL_UnlockMutex(a->worker_lock);
+        j->work(a, j);
+        __atomic_store_n(&a->job_done, 1, __ATOMIC_RELEASE);
+        SDL_Event wake = {0};
+        wake.type = SDL_EVENT_USER;
+        SDL_PushEvent(&wake);
+        SDL_LockMutex(a->worker_lock);
+    }
+    SDL_UnlockMutex(a->worker_lock);
+    ScratchThreadFree();
+    return 0;
+}
+
+internal void worker_start(App *a) {
+    if (a->scripted) return;
+    a->worker_lock = SDL_CreateMutex();
+    a->worker_wake = SDL_CreateCondition();
+    if (a->worker_lock && a->worker_wake) a->worker = SDL_CreateThread(worker_main, "lopan-work", a);
+}
+
+/* ---- what the window shows meanwhile ---- */
+
+/* twelve dots round a circle, the bright one going round once a second */
+internal void spinner(App *a, f32 x, f32 y, f32 r, f32 dot, f64 t) {
+    for (int i = 0; i < 12; i++) {
+        f64 ang = i / 12.0 * 6.283185307;
+        f64 phase = fmod(t - i / 12.0 + 10.0, 1.0);
+        f32 alpha = (f32)(0.15 + 0.85 * (1.0 - phase));
+        f32 dx = x + (f32)sin(ang) * r, dy = y - (f32)cos(ang) * r;
+        Gfx_Round(a->gfx, dx - dot, dy - dot, dot * 2, dot * 2, dot, a->dark ? Rgba(0x8ab4f8, alpha) : Rgba(0x3b6fd4, alpha));
+    }
+}
+
+/* modal: the map (or the plain window) under a card that turns */
+internal void busy_frame(App *a) {
+    Gfx *g = a->gfx;
+    f32 ui = a->density;
+    f64 now = app_now(a), t = now - a->job_t0;
+    String8 label = a->job ? a->job->label : Str8Lit("working");
+    Color bg = a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da));
+    GfxSdl_Begin(g, bg);
+    if (a->proj) {
+        View_Draw(a->view, g, now);
+        g->rect(g->ctx, 0, 0, g->w, g->h, a->dark ? Rgba(0x000000, 0.35f) : Rgba(0xffffff, 0.35f));
+    }
+    Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
+    char const *stage = __atomic_load_n(&a->busy_stage, __ATOMIC_RELAXED);
+    char line2[96];
+    int n2 = snprintf(line2, sizeof(line2), "%s", stage ? stage : "");
+    if (t >= 1) n2 += snprintf(line2 + n2, sizeof(line2) - (usize)n2, "%s%.0f s", n2 ? "  \xc2\xb7  " : "", t);
+    f32 w1 = g->text_width(g->ctx, Font_Bold, 15 * ui, label), w2 = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(line2, (usize)n2));
+    f32 cw = Max(w1, w2) + 104 * ui, ch = 76 * ui;
+    f32 cx = g->w * 0.5f - cw * 0.5f, cy = g->h * 0.5f - ch * 0.5f;
+    Gfx_Round(g, cx + 2 * ui, cy + 3 * ui, cw, ch, 12 * ui, Rgba(0x000000, a->dark ? 0.35f : 0.12f));
+    Gfx_Round(g, cx, cy, cw, ch, 12 * ui, a->dark ? Rgb(0x1d2024) : Rgb(0xfbfaf6));
+    spinner(a, cx + 38 * ui, cy + ch * 0.5f, 13 * ui, 2.6f * ui, t);
+    f32 tx = cx + 72 * ui;
+    g->text(g->ctx, Font_Bold, 15 * ui, tx, cy + 32 * ui, label, ink, 0);
+    if (n2) g->text(g->ctx, Font_Sans, 13 * ui, tx, cy + 54 * ui, Str8(line2, (usize)n2), dim, 0);
+    GfxSdl_End(g);
+    SDL_RenderPresent(a->renderer);
+}
+
+/* not modal: a small note at the top of the map, once it has taken a moment */
+internal void draw_working(App *a) {
+    Job *j = a->job;
+    if (!j || j->modal || !j->label.size) return;
+    f64 t = app_now(a) - a->job_t0;
+    if (t < 0.3) return;
+    Gfx *g = a->gfx;
+    f32 ui = a->density;
+    char text[96];
+    int n = snprintf(text, sizeof(text), "%.*s", (int)Min(j->label.size, 60), (char*)j->label.str);
+    if (t >= 1) n += snprintf(text + n, sizeof(text) - (usize)n, "  \xc2\xb7  %.0f s", t);
+    f32 tw = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(text, (usize)n));
+    f32 w = tw + 46 * ui, h = 30 * ui, x = g->w * 0.5f - w * 0.5f, y = 14 * ui;
+    Gfx_Round(g, x + 1 * ui, y + 2 * ui, w, h, h * 0.5f, Rgba(0x000000, a->dark ? 0.3f : 0.1f));
+    Gfx_Round(g, x, y, w, h, h * 0.5f, a->dark ? Rgb(0x1d2024) : Rgb(0xfbfaf6));
+    spinner(a, x + 17 * ui, y + h * 0.5f, 6.5f * ui, 1.4f * ui, t);
+    g->text(g->ctx, Font_Sans, 13 * ui, x + 32 * ui, y + h * 0.66f, Str8(text, (usize)n), a->dark ? Rgb(0xc9ced4) : Rgb(0x4a463e), 0);
+}
+
+/* ---- starting, waiting, finishing ---- */
+
+internal void job_finish(App *a) {
+    Job *j = a->job;
+    a->job = 0;
+    View_SetBusy(a->view, b_false);
+    j->done(a, j);
+    job_free(j);
+    a->dirty = b_true;
+}
+
+/* the job under way, to its end: the window stays alive, and after a
+ * moment a card turns. Input other than closing the window is dropped. */
+internal void job_wait(App *a) {
+    while (a->job && a->worker && !__atomic_load_n(&a->job_done, __ATOMIC_ACQUIRE)) {
+        b32 show = app_now(a) - a->job_t0 > 0.15;
+        SDL_Event e;
+        if (SDL_WaitEventTimeout(&e, show ? 1 : 10)) do {
+            if (e.type == SDL_EVENT_QUIT) a->quit = b_true;          /* once it is done */
+            else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+                a->density = SDL_GetWindowPixelDensity(a->window);
+                settings_apply(a, b_false);
+            }
+        } while (SDL_PollEvent(&e));
+        if (show && !(SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))) busy_frame(a);
+    }
+    if (a->job) job_finish(a);
+}
+
+internal void job_poll(App *a) {
+    if (a->job && __atomic_load_n(&a->job_done, __ATOMIC_ACQUIRE)) job_finish(a);
+}
+
+internal void job_start(App *a, Job *j) {
+    if (a->job) job_wait(a);                    /* one at a time */
+    a->job = j;
+    a->job_t0 = app_now(a);
+    busy_stage(a, 0);
+    __atomic_store_n(&a->job_done, 0, __ATOMIC_RELEASE);
+    View_SetBusy(a->view, b_true);
+    if (!a->worker) {
+        if (j->modal && !a->scripted) busy_frame(a);       /* one still picture: nothing would turn it */
+        j->work(a, j);
+        job_finish(a);
+        return;
+    }
+    SDL_LockMutex(a->worker_lock);
+    a->worker_has = b_true;
+    SDL_SignalCondition(a->worker_wake);
+    SDL_UnlockMutex(a->worker_lock);
+    if (j->modal) job_wait(a);
+    a->dirty = b_true;
+}
+
+internal void worker_stop(App *a) {
+    if (!a->worker) return;
+    job_wait(a);
+    SDL_LockMutex(a->worker_lock);
+    a->worker_quit = b_true;
+    SDL_SignalCondition(a->worker_wake);
+    SDL_UnlockMutex(a->worker_lock);
+    SDL_WaitThread(a->worker, 0);
+    a->worker = 0;
+}
+
+/* commands that need the project wait while a job has it */
+internal b32 needs_project(ViewCmdKind k) {
+    switch (k) {
+    case VCmd_Export: case VCmd_Rescan: case VCmd_Op: case VCmd_Undo: case VCmd_Redo: case VCmd_Grain:
+    case VCmd_Layer: case VCmd_Group: case VCmd_Label: case VCmd_Arrange: case VCmd_CloseProject:
+        return b_true;
+    default: return b_false;
+    }
+}
+
+/* ---- opening ---- */
+
+internal void open_work(App *a, Job *j) {
+    busy_stage(a, "reading the files");
+    j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
+    Proj_KeepRunning(j->proj);
+    j->layers = Layers_Load(j->proj);
+    j->ix = build_index(a, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
+}
+
+internal void open_done(App *a, Job *j) {
+    String8 real = Str8Copy(a->arena, j->root);
+    Project *old = a->proj;
+    Layers *old_layers = a->layers;
+    a->proj = j->proj;
+    a->layers = j->layers;
+    /* what other programs say from now on (what they said before is history) */
+    a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
+    a->inbox_at = Inbox_End(a->inbox_path);
+    if (a->inbox_path.size) {
+        String8 inbox_dir = Str8PathDir(a->inbox_path);
+        Inbox_Open(a->inbox_path);
+        if (!a->inbox_watch) a->inbox_watch = OS_WatchMake();
+        OS_WatchDirs(a->inbox_watch, &inbox_dir, 1);
+    }
+    {
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 path = Proj_DataPath(a->proj, t.arena, "searched");
+        View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        path = Proj_DataPath(a->proj, t.arena, "pins");
+        View_SetPins(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        ScratchRelease(t);
+    }
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a));     /* lets go of the old index */
+    if (old) Proj_Close(old);
+    if (old_layers) Layers_Release(old_layers);
+    a->undo_count = a->redo_count = 0;
+    recent_add(a, real);
+    if (a->window) {
+        ArenaTemp scratch = ScratchGet(0, 0);
+        SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
+        ScratchRelease(scratch);
+    }
+    View_SetGrain(a->view, a->grain);
+    if (!Proj_FrontendCount(a->proj))
+        View_Toast(a->view, Str8Lit("no language frontends found: files are shown without their insides"), app_now(a));
+    else {
+        /* languages the project has and this installation cannot read: said once, on the map */
+        String8 missing = Proj_Missing(a->proj, a->arena);
+        if (missing.size) {
+            char msg[240];
+            int n = snprintf(msg, sizeof(msg), "no grammar installed for: %.*s  (shown as text)", (int)Min(missing.size, 160), (char*)missing.str);
+            View_Toast(a->view, Str8(msg, n), app_now(a));
+        }
+    }
+    a->next_refresh = OS_NowMs() + REFRESH_MS;
+}
+
+/* the old project stays on screen, under the card, until the new one is ready */
+internal void open_project_as(App *a, String8 dir, String8 label) {
+    String8 real = OS_RealPath(a->arena, dir);
+    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) {
+        View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
+        return;
+    }
+    if (a->job) job_wait(a);
+    if (!label.size) label = Str8F(a->arena, "opening %.*s", Str8Expand(path_base(real)));
+    a->layers_on_count = 0;
+    Job *j = job_new(a, open_work, open_done, label);
+    j->modal = b_true;
+    j->root = Str8Copy(j->arena, real);
+    j->grain = Str8Copy(j->arena, a->grain);
+    job_start(a, j);
+}
+
+internal void open_project(App *a, String8 dir) { open_project_as(a, dir, Str8(0, 0)); }
+
+/* ---- refreshing: what changed on disk ---- */
+
+internal void refresh_work(App *a, Job *j) {
+    j->changed = Proj_Refresh(j->proj);
+    if (j->changed) j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
+}
+
+internal void refresh_done(App *a, Job *j) {
+    u64 took = OS_NowMs() - j->t0;
+    /* a slow look at the disk is not repeated at once */
+    a->next_refresh = OS_NowMs() + Max(REFRESH_MS, took * 10);
+    if (!j->changed) return;
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    if (OS_Env("LOPAN_DEBUG").size)
+        OS_EPrintF("refresh %llu ms (read %u files), in all %llu ms\n", (unsigned long long)Proj_LastMs(a->proj), Proj_LastParsed(a->proj), (unsigned long long)took);
+    char text[200];
+    u32 read = Proj_LastParsed(a->proj);
+    int n = snprintf(text, sizeof(text), "updated in %llu ms  \xc2\xb7  %u file%s read  \xc2\xb7  c to see what changed", (unsigned long long)took, read, read == 1 ? "" : "s");
+    View_Toast(a->view, Str8(text, n), app_now(a));
+}
+
+/* when the watch says something may have changed (cheap to ask) */
+internal void refresh(App *a) {
+    if (!a->proj || a->job || !Proj_Changed(a->proj)) return;
+    job_start(a, job_new(a, refresh_work, refresh_done, Str8Lit("updating")));
+}
+
+/* F5: look at everything, whatever the watch says */
+internal void rescan(App *a) {
+    if (!a->proj) return;
+    Proj_Touch(a->proj);
+    refresh(a);
+}
+
+/* ---- the index again, after something here changed what it is made of ---- */
+
+internal void reindex_work(App *a, Job *j) {
+    j->ix = build_index(a, j->proj, j->layers, b_false, Str8Lit("-"), 0, 0, j->old, &j->msg, 0);
+}
+
+internal void reindex_done(App *a, Job *j) {
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    if (j->text.size) View_Toast(a->view, j->text, app_now(a));
+}
+
+internal void reindex(App *a, String8 label, String8 toast) {
+    Job *j = job_new(a, reindex_work, reindex_done, label);
+    j->text = Str8Copy(j->arena, toast);
+    job_start(a, j);
+}
+
+/* ---- edits ---- */
+
+internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
+    if (*count == 64) { for (u32 i = 1; i < 64; i++) stack[i-1] = stack[i]; (*count)--; }
+    stack[(*count)++] = Str8Copy(a->arena, ops);
+}
+
+/* one or more operations, one per line; what undoes them all, last first, is added to `undo` */
+internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *message, Out *now) {
+    b32 ok = b_true;
+    Out total = OutMake();
+    while (ops.size && ok) {
+        String8 line = Str8Eat(&ops, '\n');
+        if (!line.size) continue;
+        Index *ix = Idx_Make();
+        Proj_Index(p, ix);
+        Out one = OutMake();
+        if (now) now->arena->pos = 0;
+        ok = Edit_Apply(p, ix, line, &one, message, now);
+        if (ok) {
+            Out joined = OutMake();
+            OutStr(&joined, OutString(&one)); OutStr(&joined, OutString(&total));
+            ArenaRelease(total.arena);
+            total = joined;
+            Proj_Touch(p);
+            Proj_Refresh(p);
+        }
+        ArenaRelease(one.arena);
+        Idx_Release(ix);
+    }
+    OutStr(undo, OutString(&total));
+    ArenaRelease(total.arena);
+    return ok;
+}
+
+/* flag: the command placed it (wx, wy) */
+internal void op_work(App *a, Job *j) {
+    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->msg, &j->now);
+    if (!j->ok) return;
+    String8 id = OutString(&j->now);
+    j->ix = build_index(a, j->proj, j->layers, b_false, j->flag ? id : Str8Lit("-"), j->wx, j->wy, j->old, 0, 0);
+}
+
+internal void op_done(App *a, Job *j) {
+    if (!j->ok) { View_Toast(a->view, OutString(&j->msg), app_now(a)); return; }
+    stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
+    a->redo_count = 0;
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    String8 id = OutString(&j->now);
+    if (id.size) View_Select(a->view, id);
+    String8 verb = j->text;
+    verb = Str8Eat(&verb, '\t');
+    char text[260];
+    String8 also = OutString(&j->msg);
+    int n = also.size
+        ? snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str, (int)Min(also.size, 80), (char*)also.str)
+        : snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
+    View_Toast(a->view, Str8(text, n), app_now(a));
+}
+
+internal void do_op(App *a, ViewCmd *c) {
+    Job *j = job_new(a, op_work, op_done, Str8Lit("changing the files"));
+    j->text = Str8Copy(j->arena, c->text);
+    j->flag = c->has_pos; j->wx = c->x; j->wy = c->y;
+    job_start(a, j);
+}
+
+/* flag: redo */
+internal void undo_work(App *a, Job *j) {
+    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->msg, 0);
+    if (j->ok) j->ix = build_index(a, j->proj, j->layers, b_false, Str8Lit("-"), 0, 0, j->old, 0, 0);
+}
+
+internal void undo_done(App *a, Job *j) {
+    if (!j->ok) { View_Toast(a->view, OutString(&j->msg), app_now(a)); return; }
+    if (j->flag) stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
+    else         stack_push(a, a->redo, &a->redo_count, OutString(&j->undo));
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    View_Toast(a->view, j->flag ? Str8Lit("redone") : Str8Lit("undone"), app_now(a));
+}
+
+internal void do_undo(App *a, b32 redo) {
+    String8 *from = redo ? a->redo : a->undo;
+    u32 *from_n = redo ? &a->redo_count : &a->undo_count;
+    if (!*from_n) { View_Toast(a->view, redo ? Str8Lit("nothing to redo") : Str8Lit("nothing to undo"), app_now(a)); return; }
+    Job *j = job_new(a, undo_work, undo_done, redo ? Str8Lit("redoing") : Str8Lit("undoing"));
+    j->text = Str8Copy(j->arena, from[--*from_n]);
+    j->flag = redo;
+    job_start(a, j);
+}
+
+/* ---- laying the map out afresh ---- */
+
+/* flag: nothing kept, every box placed anew. On the index the view shows:
+ * the view draws its own copy of the boxes, and takes the new ones after */
+internal void arrange_work(App *a, Job *j) {
+    Index *ix = j->old;
+    if (j->flag) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;
+    Lay_Run(ix, 0);
+    if (saves_for(a, j->proj)) Proj_Save(j->proj, ix, Idx_Boxes);
+}
+
+internal void arrange_done(App *a, Job *j) { Unused(j); View_Relaid(a->view, app_now(a)); }
+
+internal void arrange(App *a, b32 afresh) {
+    Job *j = job_new(a, arrange_work, arrange_done, Str8Lit("laying the map out"));
+    j->flag = afresh;
+    job_start(a, j);
+}
+
+/* ---- a page of the map ---- */
+
+internal void export_work(App *a, Job *j) {
+    Unused(a);
+    Out o = OutMake();
+    Html_Write(j->old, Proj_Root(j->proj), j->proj, &o);
+    j->text = Str8PathJoin(j->arena, Proj_Root(j->proj), Str8Lit("map.html"));
+    j->ok = OS_FileWrite(j->text, OutString(&o));
+    ArenaRelease(o.arena);
+}
+
+internal void export_done(App *a, Job *j) {
+    char msg[1200];
+    int n = snprintf(msg, sizeof(msg), j->ok ? "wrote %.*s" : "could not write %.*s", Str8Expand(j->text));
+    View_Toast(a->view, Str8(msg, n), app_now(a));
+}
+
+internal void export_page(App *a) {
+    if (!View_Index(a->view) || !a->proj) return;
+    job_start(a, job_new(a, export_work, export_done, Str8Lit("writing map.html")));
+}
+
+/* ---- a layer, switched on: what it says is fetched there, taken here ---- */
+
+internal void layer_work(App *a, Job *j) {
+    Unused(a);
+    j->ok = Layers_Fetch(j->layers, j->proj, j->old, j->name, j->arena, &j->answer, &j->msg);
+}
+
+internal void layer_done(App *a, Job *j) {
+    Index *vi = View_Index(a->view);
+    if (j->ok && vi == j->old) {
+        /* lines are edges: the view counts them again. Values on nodes need nothing of the kind */
+        u32 edges = vi->edge_count;
+        b32 taken = Layers_Take(a->layers, vi, j->name, j->answer, &j->msg);
+        if (vi->edge_count != edges) View_SetIndex(a->view, a->proj, vi, app_now(a));
+        if (taken) View_LayersChanged(a->view, j->name);
+    }
+    if (OS_Env("LOPAN_DEBUG").size) OS_EPrintF("layer %.*s %llu ms\n", Str8Expand(j->name), (unsigned long long)(OS_NowMs() - j->t0));
+    if (OutString(&j->msg).size) View_Toast(a->view, OutString(&j->msg), app_now(a));
+}
+
+internal void layer_on(App *a, String8 name) {
+    Job *j = job_new(a, layer_work, layer_done, Str8F(a->arena, "layer %.*s", Str8Expand(name)));
+    j->name = Str8Copy(j->arena, name);
+    job_start(a, j);
+}

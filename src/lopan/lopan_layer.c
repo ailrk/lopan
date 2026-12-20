@@ -211,11 +211,18 @@ internal b32 layer_take(LayerDef *d, Index *ix, String8 answer, Out *message, Ar
     return b_true;
 }
 
-b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
-    LayerDef *d = 0;
-    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) d = &l->v[i];
+internal LayerDef *layer_def(Layers *l, String8 name) {
+    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) return &l->v[i];
+    return 0;
+}
+
+/* What a layer says, in `arena`: the slow part (it may run a program),
+ * and it only reads the index, so it can be done beside a window that
+ * shows it. Layers_Take puts the answer into the index. */
+b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *out, Out *message) {
+    *out = Str8(0, 0);
+    LayerDef *d = layer_def(l, name);
     if (!d) { if (message) OutF(message, "no layer called %.*s", Str8Expand(name)); return b_false; }
-    Arena *arena = ArenaAlloc(GB(4));
     /* The ones of lopan's own that read nothing but the index are run here,
      * on the index as it is: writing it out for another process to read
      * back costs more than they do. */
@@ -223,10 +230,9 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
         && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
         Out o = OutMake();
         Layer_Builtin(d->argv[2], ix, &o);
-        b32 done = layer_take(d, ix, Str8Copy(arena, OutString(&o)), message, arena);
+        *out = Str8Copy(arena, OutString(&o));
         ArenaRelease(o.arena);
-        ArenaRelease(arena);
-        return done;
+        return b_true;
     }
     /* what the answer depends on: the project as it is (the root's hash
      * covers every file's text), the command, the repository's state. The
@@ -263,7 +269,24 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
             ArenaRelease(o.arena);
         }
     }
-    if (ok) layer_take(d, ix, answer, message, arena);
+    if (ok) *out = answer;
+    return ok;
+}
+
+b32 Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message) {
+    LayerDef *d = layer_def(l, name);
+    if (!d) return b_false;
+    Arena *arena = ArenaAlloc(GB(1));
+    b32 taken = layer_take(d, ix, answer, message, arena);
+    ArenaRelease(arena);
+    return taken;
+}
+
+b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
+    Arena *arena = ArenaAlloc(GB(4));
+    String8 answer;
+    b32 ok = Layers_Fetch(l, p, ix, name, arena, &answer, message);
+    if (ok) ok = Layers_Take(l, ix, name, answer, message);
     ArenaRelease(arena);
     return ok;
 }

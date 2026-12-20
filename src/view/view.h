@@ -103,6 +103,8 @@ void    View_Key(View *v, u32 key, u32 mods);
 void    View_Text(View *v, String8 utf8);
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
+ViewCmdKind View_PeekCommand(View *v);          /* the kind of the next one, left where it is */
+void    View_SetBusy(View *v, b32 busy);        /* the project is being worked on elsewhere: read nothing new from it */
 
 /* for scripts and tests: act as if the user had asked for it */
 b32     View_Goto(View *v, String8 id);         /* select and fit, no animation */

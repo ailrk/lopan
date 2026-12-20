@@ -151,6 +151,8 @@ String8  Lopan_Home(Arena *arena);
 enum { Proj_Quiet = 1, Proj_NoCache = 2 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags);
 void     Proj_Close(Project *p);                   /* stops what it keeps running, frees it */
+b32      Proj_Changed(Project *p);                 /* cheap: might Proj_Refresh find something? */
+void     Proj_Touch(Project *p);                   /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32      Proj_Refresh(Project *p);
@@ -239,7 +241,9 @@ void    Layers_List(Layers *l, Index *ix);
 /* Run one (or take its kept answer) and add its records to the index; the
  * caller links. False, with a message, if there is no such layer or its
  * command failed. */
-b32     Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message);
+b32     Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message);   /* Fetch, then Take */
+b32     Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *answer, Out *message);  /* slow; reads ix only */
+b32     Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message);   /* quick; into ix */
 /* the layers that come with lopan: `lopan layer NAME`. False if NAME is not one. */
 b32     Layer_Builtin(String8 name, Index *ix, Out *out);
 

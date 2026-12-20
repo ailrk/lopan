@@ -93,6 +93,7 @@ struct View {
 
     /* selection */
     u32      sel, hover, hover_ref;
+    b32      proj_busy;         /* View_SetBusy */
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
@@ -334,6 +335,9 @@ internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, Str
     return c;
 }
 
+ViewCmdKind View_PeekCommand(View *v) { return v->cmd_count ? v->cmds[0].kind : VCmd_None; }
+void View_SetBusy(View *v, b32 busy) { v->proj_busy = busy; }
+
 ViewCmd View_NextCommand(View *v) {
     ViewCmd none = {0};
     if (!v->cmd_count) return none;
@@ -362,6 +366,7 @@ void View_Toast(View *v, String8 text, f64 now) {
 internal FileText *file_text(View *v, u32 file) {
     if (file == NONE) return 0;
     if (v->text[file]) return v->text[file];
+    if (v->proj_busy) return 0;                  /* another thread is at the project: the next frame after it */
     FileText *ft = PushStruct(v->ix_arena, FileText);
     ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
     ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;

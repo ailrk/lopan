@@ -59,14 +59,15 @@ typedef struct {
     SDL_AtomicInt has_pending;
     /* start screen */
     f32           mx, my;
-    /* slow work (opening a project) on a thread of its own, the window turning a spinner meanwhile */
-    b32           busy;
-    String8       busy_label;
-    f64           busy_t0;
-    void * volatile busy_stage;     /* what it is at, as a C string the work sets (SDL_SetAtomicPointer) */
-    SDL_AtomicInt busy_done;
-    void        (*busy_fn)(void *job);
-    void         *busy_job;
+    /* slow work on the worker thread (app_work.c) */
+    struct Job   *job;              /* the one under way; 0: none */
+    f64           job_t0;
+    i32           job_done;         /* the worker is done: written with release, read with acquire */
+    char const   *busy_stage;       /* what it is at, as a C string the work sets (atomically) */
+    SDL_Thread   *worker;           /* 0: no threads (a script, a page): work is done in place */
+    SDL_Mutex    *worker_lock;
+    SDL_Condition *worker_wake;
+    b32           worker_has, worker_quit;
 } App;
 
 internal f64 app_now(App *a) {
@@ -163,7 +164,7 @@ internal b32 saves(App *a) { return saves_for(a, a->proj); }
 
 internal String8 path_base(String8 p) { usize k = Str8FindByteRev(p, '/'); return k == STR8_NOT_FOUND ? p : Str8Skip(p, k + 1); }
 
-internal void busy_stage(App *a, char const *what) { SDL_SetAtomicPointer((void**)&a->busy_stage, (void*)what); }
+internal void busy_stage(App *a, char const *what) { __atomic_store_n(&a->busy_stage, what, __ATOMIC_RELAXED); }
 
 /* The index of a project, laid out: no view in it, so it can be made on
  * the worker thread. `old`: the index shown now (none when it is new);
@@ -180,7 +181,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         for (u32 i = 0; i < a->layers_on_count; i++) {
             one.arena->pos = 0;
             Layers_Run(layers, p, ix, a->layers_on[i], &one);
-            if (OutString(&one).size) { msg->arena->pos = 0; OutStr(msg, OutString(&one)); }
+            if (OutString(&one).size && msg) { msg->arena->pos = 0; OutStr(msg, OutString(&one)); }
         }
         ArenaRelease(one.arena);
         Idx_Link(ix);
@@ -205,133 +206,12 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     return ix;
 }
 
-/* `wish`: a node (by id) that should land at a place on the map, or empty */
-internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
-    u64 t0 = OS_NowMs(), ms[2] = {0};
-    Out msg = OutMake();
-    Index *ix = build_index(a, a->proj, a->layers, first, wish, wx, wy, View_Index(a->view), &msg, ms);
-    if (OutString(&msg).size && first) View_Toast(a->view, OutString(&msg), app_now(a));
-    ArenaRelease(msg.arena);
-    u64 t2 = OS_NowMs();
-    View_SetIndex(a->view, a->proj, ix, app_now(a));
-    if (OS_Env("LOPAN_DEBUG").size)
-        OS_EPrintF("refresh %llu ms (read %u files), index %llu ms, layout %llu ms, view %llu ms\n", (unsigned long long)Proj_LastMs(a->proj),
-                   Proj_LastParsed(a->proj), (unsigned long long)ms[0], (unsigned long long)ms[1], (unsigned long long)(OS_NowMs() - t2));
-    if (!first && !wish.size) {
-        char text[200];
-        int n = snprintf(text, sizeof(text), "updated in %llu ms  ·  %u file%s read  ·  c to see what changed",
-                         (unsigned long long)(Proj_LastMs(a->proj) + OS_NowMs() - t0), Proj_LastParsed(a->proj),
-                         Proj_LastParsed(a->proj) == 1 ? "" : "s");
-        View_Toast(a->view, Str8(text, n), app_now(a));
-    }
-}
-
-/* ---- slow work, with a spinner ---- */
-
 internal void draw_start(App *a);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
+internal void recent_add(App *a, String8 dir);
 
-/* the picture while busy: the map (or the plain window) under a card that turns */
-internal void busy_frame(App *a) {
-    Gfx *g = a->gfx;
-    f32 ui = a->density;
-    f64 now = app_now(a), t = now - a->busy_t0;
-    Color bg = a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da));
-    GfxSdl_Begin(g, bg);
-    if (a->proj) {
-        View_Draw(a->view, g, now);
-        g->rect(g->ctx, 0, 0, g->w, g->h, a->dark ? Rgba(0x000000, 0.35f) : Rgba(0xffffff, 0.35f));
-    }
-    Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
-    char const *stage = (char const*)SDL_GetAtomicPointer((void**)&a->busy_stage);
-    char line2[96];
-    int n2 = snprintf(line2, sizeof(line2), "%s", stage ? stage : "");
-    if (t >= 1) n2 += snprintf(line2 + n2, sizeof(line2) - (usize)n2, "%s%.0f s", n2 ? "  \xc2\xb7  " : "", t);
-    f32 w1 = g->text_width(g->ctx, Font_Bold, 15 * ui, a->busy_label), w2 = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(line2, (usize)n2));
-    f32 cw = Max(w1, w2) + 104 * ui, ch = 76 * ui;
-    f32 cx = g->w * 0.5f - cw * 0.5f, cy = g->h * 0.5f - ch * 0.5f;
-    Gfx_Round(g, cx + 2 * ui, cy + 3 * ui, cw, ch, 12 * ui, Rgba(0x000000, a->dark ? 0.35f : 0.12f));
-    Gfx_Round(g, cx, cy, cw, ch, 12 * ui, a->dark ? Rgb(0x1d2024) : Rgb(0xfbfaf6));
-    /* twelve dots round a circle, the bright one going round once a second */
-    f32 sx = cx + 38 * ui, sy = cy + ch * 0.5f, r = 13 * ui;
-    for (int i = 0; i < 12; i++) {
-        f64 ang = i / 12.0 * 6.283185307;
-        f64 phase = fmod(t * 1.0 - i / 12.0 + 10.0, 1.0);           /* 0: the bright one */
-        f32 alpha = (f32)(0.15 + 0.85 * (1.0 - phase));
-        f32 dx = sx + (f32)sin(ang) * r, dy = sy - (f32)cos(ang) * r, dr = 2.6f * ui;
-        Gfx_Round(g, dx - dr, dy - dr, dr * 2, dr * 2, dr, a->dark ? Rgba(0x8ab4f8, alpha) : Rgba(0x3b6fd4, alpha));
-    }
-    f32 tx = cx + 72 * ui;
-    g->text(g->ctx, Font_Bold, 15 * ui, tx, cy + 32 * ui, a->busy_label, ink, 0);
-    if (n2) g->text(g->ctx, Font_Sans, 13 * ui, tx, cy + 54 * ui, Str8(line2, (usize)n2), dim, 0);
-    GfxSdl_End(g);
-    SDL_RenderPresent(a->renderer);
-}
-
-internal int SDLCALL busy_thread(void *data) {
-    App *a = data;
-    a->busy_fn(a->busy_job);
-    ScratchThreadFree();
-    SDL_SetAtomicInt(&a->busy_done, 1);
-    return 0;
-}
-
-/* Run fn(job) and come back when it is done. Natively on a thread of its
- * own, the window drawing a spinner (after a moment: quick work shows
- * nothing) and staying alive; the map underneath is only drawn, nothing
- * reaches it. Without threads (a page), one still picture, then the work. */
-internal void busy_run(App *a, String8 label, void (*fn)(void *job), void *job) {
-    busy_stage(a, 0);
-    if (a->scripted) { fn(job); return; }
-    a->busy = b_true;
-    a->busy_label = label;
-    a->busy_t0 = app_now(a);
-    a->busy_fn = fn; a->busy_job = job;
-    SDL_SetAtomicInt(&a->busy_done, 0);
-    SDL_Thread *t = SDL_CreateThread(busy_thread, "lopan-work", a);
-    if (!t) {
-        busy_frame(a);
-        fn(job);
-        a->busy = b_false;
-        return;
-    }
-    while (!SDL_GetAtomicInt(&a->busy_done)) {
-        b32 show = app_now(a) - a->busy_t0 > 0.15;
-        SDL_Event e;
-        if (SDL_WaitEventTimeout(&e, show ? 1 : 10)) do {
-            if (e.type == SDL_EVENT_QUIT) a->quit = b_true;      /* once the work is done */
-            else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
-                a->density = SDL_GetWindowPixelDensity(a->window);
-                settings_apply(a, b_false);
-            }
-        } while (SDL_PollEvent(&e));
-        if (show && !(SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))) busy_frame(a);
-    }
-    SDL_WaitThread(t, 0);
-    a->busy = b_false;
-    a->dirty = b_true;
-}
-
-typedef struct {
-    App     *a;
-    String8  root, grain;
-    Project *proj;
-    Layers  *layers;
-    Index   *ix;
-} OpenJob;
-
-/* everything slow about opening, touching nothing the window draws */
-internal void open_work(void *data) {
-    OpenJob *j = data;
-    busy_stage(j->a, "reading the files");
-    j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
-    Proj_KeepRunning(j->proj);
-    j->layers = Layers_Load(j->proj);
-    Out msg = OutMake();
-    j->ix = build_index(j->a, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &msg, 0);
-    ArenaRelease(msg.arena);
-}
+#include "app_work.c"
 
 internal void close_project(App *a) {
     if (!a->proj) return;
@@ -349,65 +229,6 @@ internal void close_project(App *a) {
     a->dirty = b_true;
 }
 
-internal void open_project_as(App *a, String8 dir, String8 label) {
-    String8 real = OS_RealPath(a->arena, dir);
-    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) {
-        View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
-        return;
-    }
-    if (!label.size) label = Str8F(a->arena, "opening %.*s", Str8Expand(path_base(real)));
-    /* the slow part on a thread; the old project stays on screen until the new one is ready */
-    a->layers_on_count = 0;
-    OpenJob job = { a, real, a->grain, 0, 0, 0 };
-    busy_run(a, label, open_work, &job);
-    Project *old = a->proj;
-    Layers *old_layers = a->layers;
-    a->proj = job.proj;
-    a->layers = job.layers;
-    /* what other programs say from now on (what they said before is history) */
-    a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
-    a->inbox_at = Inbox_End(a->inbox_path);
-    if (a->inbox_path.size) {
-        String8 inbox_dir = Str8PathDir(a->inbox_path);
-        Inbox_Open(a->inbox_path);
-        if (!a->inbox_watch) a->inbox_watch = OS_WatchMake();
-        OS_WatchDirs(a->inbox_watch, &inbox_dir, 1);
-    }
-    {
-        ArenaTemp t = ScratchGet(0, 0);
-        String8 path = Proj_DataPath(a->proj, t.arena, "searched");
-        View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
-        path = Proj_DataPath(a->proj, t.arena, "pins");
-        View_SetPins(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
-        ScratchRelease(t);
-    }
-    View_SetIndex(a->view, a->proj, job.ix, app_now(a));     /* lets go of the old index */
-    if (old) Proj_Close(old);
-    if (old_layers) Layers_Release(old_layers);
-    a->undo_count = a->redo_count = 0;
-    recent_add(a, real);
-    if (a->window) {
-        ArenaTemp scratch = ScratchGet(0, 0);
-        SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
-        ScratchRelease(scratch);
-    }
-    View_SetGrain(a->view, a->grain);
-    if (!Proj_FrontendCount(a->proj))
-        View_Toast(a->view, Str8Lit("no language frontends found: files are shown without their insides"), app_now(a));
-    else {
-        /* languages the project has and this installation cannot read: said once, on the map */
-        String8 missing = Proj_Missing(a->proj, a->arena);
-        if (missing.size) {
-            char msg[240];
-            int n = snprintf(msg, sizeof(msg), "no grammar installed for: %.*s  (shown as text)", (int)Min(missing.size, 160), (char*)missing.str);
-            View_Toast(a->view, Str8(msg, n), app_now(a));
-        }
-    }
-    a->next_refresh = OS_NowMs() + REFRESH_MS;
-    a->dirty = b_true;
-}
-
-internal void open_project(App *a, String8 dir) { open_project_as(a, dir, Str8(0, 0)); }
 
 /* What others said since last time: messages to the timeline, and places
  * to show when the settings allow an agent to move the map. */
@@ -431,11 +252,6 @@ internal void read_inbox(App *a) {
         a->dirty = b_true;
     }
     ScratchRelease(t);
-}
-
-internal void refresh(App *a) {
-    if (!a->proj) return;
-    if (Proj_Refresh(a->proj)) { show_index(a, b_false, Str8(0, 0), 0, 0); a->dirty = b_true; }
 }
 
 /* ---- settings ---- */
@@ -536,91 +352,6 @@ internal void open_editor(App *a, String8 path, u32 line) {
         View_Toast(a->view, Str8Lit("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
 }
 
-internal void export_page(App *a) {
-    Index *ix = View_Index(a->view);
-    if (!ix || !a->proj) return;
-    Out o = OutMake();
-    Html_Write(ix, Proj_Root(a->proj), a->proj, &o);
-    String8 dest = Str8PathJoin(a->arena, Proj_Root(a->proj), Str8Lit("map.html"));
-    char msg[1200];
-    int n = OS_FileWrite(dest, OutString(&o)) ? snprintf(msg, sizeof(msg), "wrote %.*s", Str8Expand(dest))
-                                              : snprintf(msg, sizeof(msg), "could not write %.*s", Str8Expand(dest));
-    View_Toast(a->view, Str8(msg, n), app_now(a));
-    ArenaRelease(o.arena);
-}
-
-/* ---- edits ---- */
-
-internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
-    if (*count == 64) { for (u32 i = 1; i < 64; i++) stack[i-1] = stack[i]; (*count)--; }
-    stack[(*count)++] = Str8Copy(a->arena, ops);
-}
-
-/* one or more operations, one per line; what undoes them all, last first, is added to `undo` */
-internal b32 apply_ops(App *a, String8 ops, Out *undo, Out *message, Out *now) {
-    b32 ok = b_true;
-    Out total = OutMake();
-    while (ops.size && ok) {
-        String8 line = Str8Eat(&ops, '\n');
-        if (!line.size) continue;
-        Index *ix = Idx_Make();
-        Proj_Index(a->proj, ix);
-        Out one = OutMake();
-        if (now) now->arena->pos = 0;
-        ok = Edit_Apply(a->proj, ix, line, &one, message, now);
-        if (ok) {
-            Out joined = OutMake();
-            OutStr(&joined, OutString(&one)); OutStr(&joined, OutString(&total));
-            ArenaRelease(total.arena);
-            total = joined;
-            Proj_Refresh(a->proj);
-        }
-        ArenaRelease(one.arena);
-        Idx_Release(ix);
-    }
-    OutStr(undo, OutString(&total));
-    ArenaRelease(total.arena);
-    return ok;
-}
-
-internal void do_op(App *a, ViewCmd *c) {
-    Out undo = OutMake(), msg = OutMake(), now = OutMake();
-    if (apply_ops(a, c->text, &undo, &msg, &now)) {
-        stack_push(a, a->undo, &a->undo_count, OutString(&undo));
-        a->redo_count = 0;
-        String8 id = Str8Copy(a->arena, OutString(&now));
-        show_index(a, b_false, c->has_pos ? id : Str8Lit("-"), c->x, c->y);
-        if (id.size) View_Select(a->view, id);
-        String8 verb = c->text;
-        verb = Str8Eat(&verb, '\t');
-        char text[260];
-        String8 also = OutString(&msg);
-        int n = also.size
-            ? snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str, (int)Min(also.size, 80), (char*)also.str)
-            : snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
-        View_Toast(a->view, Str8(text, n), app_now(a));
-    } else {
-        View_Toast(a->view, OutString(&msg), app_now(a));
-    }
-    ArenaRelease(undo.arena); ArenaRelease(msg.arena); ArenaRelease(now.arena);
-}
-
-internal void do_undo(App *a, b32 redo) {
-    String8 *from = redo ? a->redo : a->undo, *to = redo ? a->undo : a->redo;
-    u32 *from_n = redo ? &a->redo_count : &a->undo_count, *to_n = redo ? &a->undo_count : &a->redo_count;
-    if (!*from_n) { View_Toast(a->view, redo ? Str8Lit("nothing to redo") : Str8Lit("nothing to undo"), app_now(a)); return; }
-    String8 ops = from[--*from_n];
-    Out back = OutMake(), msg = OutMake();
-    if (apply_ops(a, ops, &back, &msg, 0)) {
-        stack_push(a, to, to_n, OutString(&back));
-        show_index(a, b_false, Str8Lit("-"), 0, 0);
-        View_Toast(a->view, redo ? Str8Lit("redone") : Str8Lit("undone"), app_now(a));
-    } else {
-        View_Toast(a->view, OutString(&msg), app_now(a));
-    }
-    ArenaRelease(back.arena); ArenaRelease(msg.arena);
-}
-
 internal void SDLCALL folder_picked(void *userdata, const char * const *list, int filter) {
     App *a = userdata;
     Unused(filter);
@@ -634,6 +365,7 @@ internal void SDLCALL folder_picked(void *userdata, const char * const *list, in
 
 internal void run_commands(App *a) {
     for (;;) {
+        if (a->job && needs_project(View_PeekCommand(a->view))) return;    /* its turn comes when the job is done */
         ViewCmd c = View_NextCommand(a->view);
         if (c.kind != VCmd_None) a->dirty = b_true;
         switch (c.kind) {
@@ -642,7 +374,7 @@ internal void run_commands(App *a) {
         case VCmd_CloseProject: close_project(a); return;      /* nothing after it has a project to act on */
         case VCmd_Edit: open_editor(a, c.path, c.line); break;
         case VCmd_Export: export_page(a); break;
-        case VCmd_Rescan: refresh(a); break;
+        case VCmd_Rescan: rescan(a); break;
         case VCmd_OpenProject:
             if (!a->scripted) SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
             break;
@@ -691,21 +423,7 @@ internal void run_commands(App *a) {
                 if (at < a->layers_on_count) a->layers_on[at] = a->layers_on[--a->layers_on_count];
             } else {
                 if (at == a->layers_on_count && at < ArrayCount(a->layers_on)) a->layers_on[a->layers_on_count++] = Str8Copy(a->arena, c.text);
-                if (c.line == 1) {
-                    /* onto the map that is open: nothing is read or laid out again */
-                    String8 name = Str8Copy(a->arena, c.text);
-                    Index *vi = View_Index(a->view);
-                    Out msg = OutMake();
-                    u64 t0 = OS_NowMs();
-                    u32 edges = vi->edge_count;
-                    b32 ok = Layers_Run(a->layers, a->proj, vi, name, &msg);
-                    /* lines are edges: the view counts them again. Values on nodes need nothing of the kind */
-                    if (vi->edge_count != edges) View_SetIndex(a->view, a->proj, vi, app_now(a));
-                    if (ok) View_LayersChanged(a->view, name);
-                    if (OS_Env("LOPAN_DEBUG").size) OS_EPrintF("layer %.*s %llu ms\n", Str8Expand(name), (unsigned long long)(OS_NowMs() - t0));
-                    if (OutString(&msg).size) View_Toast(a->view, OutString(&msg), app_now(a));
-                    ArenaRelease(msg.arena);
-                }
+                if (c.line == 1) layer_on(a, c.text);     /* onto the map that is open: nothing is read or laid out again */
             }
         } break;
         case VCmd_Group: {
@@ -721,12 +439,11 @@ internal void run_commands(App *a) {
                 if (!made) a->groups.arena->pos = 0;
             }
             if (saves(a)) Proj_SaveGroups(a->proj, OutString(&a->groups));
-            show_index(a, b_false, Str8Lit("-"), 0, 0);
             char msg[120];
             int n = has ? snprintf(msg, sizeof(msg), "groups taken away  \xc2\xb7  G to make them again")
                   : made ? snprintf(msg, sizeof(msg), "%u groups  \xc2\xb7  G to take them away", made)
                   : snprintf(msg, sizeof(msg), "nothing here is big and loose enough to divide");
-            View_Toast(a->view, Str8(msg, n), app_now(a));
+            reindex(a, Str8Lit("grouping"), Str8(msg, n));
         } break;
         case VCmd_Label: {
             String8 with = OS_Env("LOPAN_LABELLER");
@@ -743,11 +460,7 @@ internal void run_commands(App *a) {
             else { free(a->copied); a->copied = (char*)malloc(c.text.size + 1); memcpy(a->copied, c.text.str, c.text.size); a->copied[c.text.size] = 0; }
             break;
         case VCmd_Arrange:
-            /* afresh: no box is kept */
-            if (c.line == 1) { Index *vi = View_Index(a->view); for (u32 i = 0; i < vi->node_count; i++) vi->nodes[i].has_box = b_false; }
-            Lay_Run(View_Index(a->view), 0);
-            if (saves(a)) Proj_Save(a->proj, View_Index(a->view), Idx_Boxes);
-            View_Relaid(a->view, app_now(a));
+            arrange(a, c.line == 1);        /* 1: afresh, no box kept */
             break;
         default: break;
         }
@@ -812,7 +525,7 @@ internal void show_cursor(App *a) {
 
 internal void draw(App *a) {
     GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da)));
-    if (a->proj) View_Draw(a->view, a->gfx, app_now(a));
+    if (a->proj) { View_Draw(a->view, a->gfx, app_now(a)); draw_working(a); }
     else draw_start(a);
     show_cursor(a);
     GfxSdl_End(a->gfx);
@@ -1108,12 +821,13 @@ int main(int argc, char **argv) {
     }
 
     SDL_StartTextInput(a->window);
+    worker_start(a);
     a->dirty = b_true;
     while (!a->quit) {
         /* Asleep until something happens: an event, the next look at the
          * disk, or the picture changing by itself (a caret blinks). Frames
          * are drawn back to back only while something moves. */
-        b32 moving = a->proj && View_Animating(a->view);
+        b32 moving = (a->proj && View_Animating(a->view)) || (a->job && a->job->label.size);   /* the note turns */
         SDL_Event e;
         b32 got;
         if (moving || a->dirty) got = SDL_PollEvent(&e);
@@ -1126,11 +840,12 @@ int main(int argc, char **argv) {
             if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000)) a->dirty = b_true;
         }
         while (got) {
-            handle(a, &e);
-            a->dirty = b_true;
+            /* a wake-up (the worker is done, a folder was picked) draws nothing by itself */
+            if (e.type != SDL_EVENT_USER) { handle(a, &e); a->dirty = b_true; }
             got = SDL_PollEvent(&e);
         }
-        if (SDL_GetAtomicInt(&a->has_pending)) {
+        job_poll(a);
+        if (SDL_GetAtomicInt(&a->has_pending) && !a->job) {
             SDL_SetAtomicInt(&a->has_pending, 0);
             open_project(a, Str8C(a->pending_dir));
             SDL_free(a->pending_dir);
@@ -1138,18 +853,18 @@ int main(int argc, char **argv) {
         }
         if (a->proj) run_commands(a);
         if (a->proj) read_inbox(a);
-        if (a->proj && OS_NowMs() >= a->next_refresh) {
-            refresh(a);
-            /* a slow look at the disk is not repeated at once */
-            a->next_refresh = OS_NowMs() + Max(REFRESH_MS, Proj_LastMs(a->proj) * 10);
+        if (a->proj && !a->job && OS_NowMs() >= a->next_refresh) {
+            a->next_refresh = OS_NowMs() + REFRESH_MS;
+            refresh(a);                 /* on the worker, if the watch says anything changed */
         }
-        if (!a->dirty && !(a->proj && View_Animating(a->view))) continue;
+        if (!a->dirty && !(a->proj && View_Animating(a->view)) && !(a->job && a->job->label.size)) continue;
         /* nobody can see it: drawn when it is shown again */
         if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)) { a->dirty = b_false; continue; }
         a->dirty = b_false;
         draw(a);
         SDL_RenderPresent(a->renderer);
     }
+    worker_stop(a);
     SDL_Quit();
     return 0;
 }

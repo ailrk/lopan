@@ -89,6 +89,7 @@ struct Project {
     u64      git_stamp;         /* of .git/index, to notice a commit */
     b32      in_git, quiet, keep_running;
     OS_Watch *watch;            /* told when files change; 0: look every time */
+    b32      hinted;            /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
     /* what the frontends said, kept between runs (the file `parsed` among
      * the project's data): by the hash of a file's text and the frontend
      * that read it. Loaded for the first refresh, then let go. */
@@ -313,6 +314,17 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
 
 void Proj_SetQuiet(Project *p, b32 quiet) { p->quiet = quiet; }
 
+/* might a refresh find something? Cheap (what the watch was told), so a
+ * window can ask before handing the refresh to another thread */
+b32 Proj_Changed(Project *p) {
+    if (!p->watch || p->hinted) return b_true;
+    i32 r = OS_WatchPoll(p->watch);
+    if (r != 0) p->hinted = b_true;
+    return r != 0;
+}
+
+void Proj_Touch(Project *p) { p->hinted = b_true; }
+
 /* done with it: frontends that stay running are stopped, its memory goes */
 void Proj_Close(Project *p) {
     if (!p) return;
@@ -443,7 +455,8 @@ String8 Proj_Text(Project *p, String8 path) {
 b32 Proj_Refresh(Project *p) {
     u64 t0 = OS_NowMs();
     /* told that nothing changed: nothing to look at */
-    if (p->watch && OS_WatchPoll(p->watch) == 0) { p->last_parsed = 0; p->last_ms = 0; return b_false; }
+    if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) { p->last_parsed = 0; p->last_ms = 0; return b_false; }
+    p->hinted = b_false;
     Arena *arena = p->arena;
     Arena *list_arena = ArenaAlloc(GB(4));
     StrList all = {0};
