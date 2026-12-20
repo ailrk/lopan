@@ -79,6 +79,7 @@ typedef struct {
 typedef struct {
     String8 type, src_id, dst_id, how;
     u32     src, dst, count;
+    u32     type_rank;      /* (Idx_Link: where its type stands among the types, by name) */
 } Edge;
 
 /* one mention of a name, where it is written and what it was matched to */

@@ -10,6 +10,10 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#if __has_include(<sys/inotify.h>)
+#include <sys/inotify.h>
+#define HAVE_INOTIFY 1
+#endif
 #include <poll.h>
 #include <signal.h>
 #include <time.h>
@@ -546,3 +550,76 @@ void OS_ProcStop(OS_Proc *proc) {
     while (waitpid(proc->pid, &st, 0) < 0 && errno == EINTR) {}
     proc->pid = 0;
 }
+
+/* ---- watching: inotify ---- */
+
+#ifdef HAVE_INOTIFY
+
+struct OS_Watch {
+    i32  fd;
+    b32  blind;                 /* a directory could not be watched (too many): only looking tells */
+    i32  wds[8192];
+    u8   git[8192];             /* the directory is a .git one */
+    u32  count;
+};
+
+OS_Watch *OS_WatchMake(void) {
+    i32 fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (fd < 0) return 0;
+    OS_Watch *w = (OS_Watch*)OS_MemReserve(sizeof(OS_Watch));     /* zeroed; lives as long as the program, as arenas do */
+    w->fd = fd;
+    return w;
+}
+
+void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
+    if (!w) return;
+    for (u32 i = 0; i < w->count; i++) inotify_rm_watch(w->fd, w->wds[i]);
+    w->count = 0; w->blind = b_false;
+    char path[PATH_MAX];
+    for (u32 i = 0; i < count; i++) {
+        if (w->count == ArrayCount(w->wds) || dirs[i].size >= sizeof(path)) { w->blind = b_true; break; }
+        MemCopy(path, dirs[i].str, dirs[i].size); path[dirs[i].size] = 0;
+        String8 base = dirs[i];
+        for (usize k = base.size; k-- > 0;) if (base.str[k] == '/') { base = Str8Skip(base, k + 1); break; }
+        i32 wd = inotify_add_watch(w->fd, path, IN_CREATE | IN_DELETE | IN_CLOSE_WRITE | IN_MODIFY | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_ONLYDIR);
+        if (wd < 0) { if (errno == ENOSPC || errno == ENOMEM) w->blind = b_true; continue; }      /* gone: no matter */
+        w->wds[w->count] = wd;
+        w->git[w->count++] = Str8Match(base, Str8Lit(".git"));
+    }
+    /* what came before the new set is not news */
+    char buf[4096];
+    while (read(w->fd, buf, sizeof(buf)) > 0) {}
+}
+
+i32 OS_WatchPoll(OS_Watch *w) {
+    if (!w) return -1;
+    b32 changed = b_false;
+    char buf[16384] __attribute__((aligned(__alignof__(struct inotify_event))));
+    for (;;) {
+        isize n = read(w->fd, buf, sizeof(buf));
+        if (n <= 0) break;
+        for (char *at = buf; at < buf + n;) {
+            struct inotify_event *ev = (struct inotify_event*)at;
+            at += sizeof(*ev) + ev->len;
+            if (ev->mask & IN_Q_OVERFLOW) { changed = b_true; continue; }
+            if (ev->mask & IN_IGNORED) continue;
+            b32 git = b_false;
+            for (u32 i = 0; i < w->count; i++) if (w->wds[i] == ev->wd) { git = w->git[i]; break; }
+            String8 name = ev->len ? Str8C(ev->name) : Str8(0, 0);
+            if (git) { if (Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"))) changed = b_true; continue; }
+            if (name.size && name.str[0] == '.') continue;
+            /* vim checks it can write a directory by making "4913" */
+            if (Str8Match(name, Str8Lit("4913"))) continue;
+            changed = b_true;
+        }
+    }
+    if (w->blind) return -1;
+    return changed ? 1 : 0;
+}
+
+#else   /* no inotify here: nothing can be watched, and refreshing looks every time */
+struct OS_Watch { int unused; };
+OS_Watch *OS_WatchMake(void) { return 0; }
+void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) { (void)w; (void)dirs; (void)count; }
+i32       OS_WatchPoll(OS_Watch *w) { (void)w; return -1; }
+#endif

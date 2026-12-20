@@ -32,6 +32,7 @@ typedef struct {
     SDL_Renderer *renderer;
     Gfx          *gfx;
     char         *copied;           /* a script has no clipboard: what would have gone there */
+    b32           dirty;            /* the picture is not what is on the screen: draw */
     SDL_Cursor   *cursors[3];       /* arrow, pointing hand, move */
     u32           cursor;
     View         *view;
@@ -236,7 +237,7 @@ internal void open_project(App *a, String8 dir) {
 
 internal void refresh(App *a) {
     if (!a->proj) return;
-    if (Proj_Refresh(a->proj)) show_index(a, b_false, Str8(0, 0), 0, 0);
+    if (Proj_Refresh(a->proj)) { show_index(a, b_false, Str8(0, 0), 0, 0); a->dirty = b_true; }
 }
 
 /* ---- settings ---- */
@@ -434,6 +435,7 @@ internal void SDLCALL folder_picked(void *userdata, const char * const *list, in
 internal void run_commands(App *a) {
     for (;;) {
         ViewCmd c = View_NextCommand(a->view);
+        if (c.kind != VCmd_None) a->dirty = b_true;
         switch (c.kind) {
         case VCmd_None: return;
         case VCmd_Quit: a->quit = b_true; break;
@@ -898,18 +900,33 @@ int main(int argc, char **argv) {
     }
 
     SDL_StartTextInput(a->window);
+    a->dirty = b_true;
     while (!a->quit) {
+        /* Asleep until something happens: an event, the next look at the
+         * disk, or the picture changing by itself (a caret blinks). Frames
+         * are drawn back to back only while something moves. */
         b32 moving = a->proj && View_Animating(a->view);
         SDL_Event e;
-        b32 got = moving ? SDL_PollEvent(&e) : SDL_WaitEventTimeout(&e, 200);
+        b32 got;
+        if (moving || a->dirty) got = SDL_PollEvent(&e);
+        else {
+            u64 now = OS_NowMs();
+            i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
+            f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
+            if (change >= 0 && change * 1000 < wait) wait = (i64)(change * 1000) + 1;
+            got = SDL_WaitEventTimeout(&e, (i32)Clamp(1, wait, 1000));
+            if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000)) a->dirty = b_true;
+        }
         while (got) {
             handle(a, &e);
+            a->dirty = b_true;
             got = SDL_PollEvent(&e);
         }
         if (SDL_GetAtomicInt(&a->has_pending)) {
             SDL_SetAtomicInt(&a->has_pending, 0);
             open_project(a, Str8C(a->pending_dir));
             SDL_free(a->pending_dir);
+            a->dirty = b_true;
         }
         if (a->proj) run_commands(a);
         if (a->proj && OS_NowMs() >= a->next_refresh) {
@@ -917,6 +934,10 @@ int main(int argc, char **argv) {
             /* a slow look at the disk is not repeated at once */
             a->next_refresh = OS_NowMs() + Max(REFRESH_MS, Proj_LastMs(a->proj) * 10);
         }
+        if (!a->dirty && !(a->proj && View_Animating(a->view))) continue;
+        /* nobody can see it: drawn when it is shown again */
+        if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)) { a->dirty = b_false; continue; }
+        a->dirty = b_false;
         draw(a);
         SDL_RenderPresent(a->renderer);
     }

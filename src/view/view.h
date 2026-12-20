@@ -84,6 +84,8 @@ Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);
 u32     View_Cursor(View *v);                   /* 0 arrow, 1 a click does something here, 2 carrying a box */
 b32     View_Animating(View *v);                /* draw again soon */
+/* seconds until the picture changes with nothing happening (a caret blinks); below zero: never */
+f64     View_NextChange(View *v, f64 now);
 void    View_Toast(View *v, String8 text, f64 now);
 
 void    View_MouseMove(View *v, f32 x, f32 y);

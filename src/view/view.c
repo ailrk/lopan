@@ -937,9 +937,27 @@ void View_Zoom(View *v, f64 factor) {
 
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0) return b_true;
-    if (v->toast_len && v->now - v->toast_t0 < 4.0) return b_true;
+    /* a toast stands still until it fades: only the fading is drawn frame by frame */
+    if (v->toast_len && v->now - v->toast_t0 >= 3.4 && v->now - v->toast_t0 < 4.0) return b_true;
     for (u32 i = 0; i < v->recent_count; i++) if (v->now - v->changed[v->recent[i]] < GLOW_SECONDS) return b_true;
     return b_false;
+}
+
+/* When the picture changes by itself, with nothing happening: a toast
+ * that starts to fade, a caret that blinks, ages on the log of changes.
+ * Seconds from now; below zero, never. The window sleeps until then. */
+f64 View_NextChange(View *v, f64 now) {
+    f64 next = -1;
+#define SOONER(t) do { f64 t_ = (t); if (t_ >= 0 && (next < 0 || t_ < next)) next = t_; } while (0)
+    if (v->toast_len) SOONER(Max(0.0, 3.4 - (now - v->toast_t0)));
+    if (v->searching || v->pins_open || v->hist_open) {
+        /* the caret is on for 0.55 of every second */
+        f64 f = fmod(now, 1.0);
+        SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);
+    }
+    if (v->follow && v->feed_count) SOONER(1.0 - fmod(now, 1.0));       /* "12s" becomes "13s" */
+#undef SOONER
+    return next;
 }
 
 /* ---- search ---- */

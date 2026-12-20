@@ -62,6 +62,7 @@ typedef struct {
     PName  *names;   u32 name_count;
     PSite  *sites;   u32 site_count;
     Paint  *paints;  u32 paint_count;    /* how to colour its text, by line and column */
+    String8 paint_raw;                    /* the same, as the frontend wrote it: read when first asked for */
 } PFile;
 
 typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
@@ -87,6 +88,7 @@ struct Project {
     Arena   *hunk_arena;
     u64      git_stamp;         /* of .git/index, to notice a commit */
     b32      in_git, quiet, keep_running;
+    OS_Watch *watch;            /* told when files change; 0: look every time */
     /* what the frontends said, kept between runs (the file `parsed` among
      * the project's data): by the hash of a file's text and the frontend
      * that read it. Loaded for the first refresh, then let go. */
@@ -237,6 +239,12 @@ internal String8 unescape(Arena *arena, String8 s) {
     }
     return Str8(buf, n);
 }
+/* a field of an answer: where it is, unless it has escapes to undo */
+internal String8 field(Arena *arena, String8 s) {
+    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return s;
+    return unescape(arena, s);
+}
+
 
 internal String8 ext_of(String8 path) {
     usize slash = Str8FindByteRev(path, '/');
@@ -603,13 +611,24 @@ internal void capture_file(Project *p, PFile *f, u8 *from, u8 *to) {
 
 internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
     Arena *arena = p->arena;
+    /* kept whole with the project: the names in it are used where they
+     * are, not copied one by one */
+    out = Str8Copy(arena, out);
     PFile *f = 0;
     u8 *seg = 0, *end = out.str + out.size;    /* where the lines of the file being read began */
-    u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0, paint_cap = 0;
+    u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0;
     b32 header = header_seen;
+    u8 *paint_from = 0;     /* where the colours of the file being read begin */
     while (out.size) {
         String8 line = Str8Eat(&out, '\n');
+        u8 *line_end = line.str + line.size;
         if (!line.size) continue;
+        /* a colour (most lines are): noted where it is, read later (Proj_Paint) */
+        if (f && header && line.size > 2 && line.str[0] == 'p' && line.str[1] == '\t') {
+            if (!paint_from) paint_from = line.str;
+            f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
+            continue;
+        }
         String8 fld[8];
         u32 nf = 0;
         while (nf < ArrayCount(fld)) {
@@ -630,10 +649,11 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
             capture_file(p, f, seg, fld[0].str);
             seg = out.size ? out.str : end;
-            u32 at = file_find(p, unescape(arena, fld[1]));
+            u32 at = file_find(p, field(arena, fld[1]));
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
-            def_cap = alias_cap = ref_cap = imp_cap = paint_cap = 0;
-            if (f) { f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0; }
+            def_cap = alias_cap = ref_cap = imp_cap = 0;
+            paint_from = 0;
+            if (f) { f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0; f->paint_raw = Str8(0, 0); }
             continue;
         }
         if (!f) continue;
@@ -641,10 +661,10 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             PUSH_GROW(arena, f->defs, f->def_count, def_cap, FDef);
             FDef *d = &f->defs[f->def_count++];
             MemZero(d, sizeof(*d));
-            d->kind  = unescape(arena, fld[1]);
+            d->kind  = field(arena, fld[1]);
             d->line0 = (u32)Str8ToU64(fld[2], 10);
             d->line1 = (u32)Str8ToU64(fld[3], 10);
-            d->name  = unescape(arena, fld[4]);
+            d->name  = field(arena, fld[4]);
             String8 flags = nf > 5 ? fld[5] : Str8(0, 0);
             for (usize k = 0; k < flags.size; k++) {
                 if (flags.str[k] == 'a') d->anon = b_true;
@@ -658,38 +678,31 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             PUSH_GROW(arena, f->aliases, f->alias_count, alias_cap, FAlias);
             FAlias *a = &f->aliases[f->alias_count++];
             a->line = (u32)Str8ToU64(fld[1], 10);
-            a->name = unescape(arena, fld[2]);
+            a->name = field(arena, fld[2]);
         } else if (Str8Match(r, Str8Lit("r")) && nf >= 5) {
             PUSH_GROW(arena, f->refs, f->ref_count, ref_cap, PRef);
             PRef *x = &f->refs[f->ref_count++];
-            x->type = unescape(arena, fld[1]);
+            x->type = field(arena, fld[1]);
             x->line = (u32)Str8ToU64(fld[2], 10);
             x->col  = (u32)Str8ToU64(fld[3], 10);
-            x->name = unescape(arena, fld[4]);
+            x->name = field(arena, fld[4]);
             x->node = NONE;
             x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
-            x->qual = nf > 6 ? unescape(arena, fld[6]) : Str8(0, 0);
+            x->qual = nf > 6 ? field(arena, fld[6]) : Str8(0, 0);
         } else if (Str8Match(r, Str8Lit("p")) && nf >= 5) {
-            String8 cls = fld[1];
-            u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
-                    : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
-                    : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
-            if (code) {
-                PUSH_GROW(arena, f->paints, f->paint_count, paint_cap, Paint);
-                Paint *pt = &f->paints[f->paint_count++];
-                pt->line = (u32)Str8ToU64(fld[2], 10);
-                pt->col  = (u16)Min(Str8ToU64(fld[3], 10), 65535);
-                pt->len  = (u16)Min(Str8ToU64(fld[4], 10), 65535);
-                pt->cls  = code;
-            }
+            /* Colours are half of what a frontend says, and only a file whose
+             * text is shown needs them: the lines are kept as they are (in
+             * the answer, which is kept), and read when asked for. */
+            if (!paint_from) paint_from = fld[0].str;
+            f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];
             im->line   = (u32)Str8ToU64(fld[1], 10);
-            im->target = unescape(arena, fld[2]);
+            im->target = field(arena, fld[2]);
             im->passed = nf > 3 && Str8FindByte(fld[3], 'x') != STR8_NOT_FOUND;
             im->qualified = nf > 3 && Str8FindByte(fld[3], 'q') != STR8_NOT_FOUND;
-            im->alias = nf > 4 ? unescape(arena, fld[4]) : Str8(0, 0);
+            im->alias = nf > 4 ? field(arena, fld[4]) : Str8(0, 0);
         }
     }
     capture_file(p, f, seg, end);
@@ -822,6 +835,7 @@ internal u32 run_frontends(Project *p) {
             /* a path with a newline in it cannot be passed on a line */
             if (Str8FindByte(f->path, '\n') != STR8_NOT_FOUND) continue;
             f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
+            f->paint_raw = Str8(0, 0);
             mine[n++] = i;
         }
         FrontCmd *fc = &p->cmds[c];
@@ -889,7 +903,7 @@ internal u32 run_frontends(Project *p) {
             }
             for (u32 r = 0; r < runs; r++) inputs[r] = OutString(&lists[r]);
             i32 codes[32];
-            u32 ok = OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas, codes);
+        u32 ok = OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas, codes);
             /* exit 3 or not found: this frontend is not installed. Its files
              * are text, and it is not asked again. Anything else is said once. */
             for (u32 r = 0; r < runs && ok != runs; r++) {
@@ -914,11 +928,11 @@ internal u32 run_frontends(Project *p) {
         PFile *f = &p->files[i];
         if (!f->dirty) continue;
         sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
-        sort_(f->paints, f->paint_count, sizeof(Paint), cmp_paint);
         assemble(p, f);
         f->dirty = b_false;
     }
     if (p->keeps) kept_store(p, &fresh);
+
     ArenaRelease(fresh.arena);
     return parsed;
 }
@@ -1103,8 +1117,45 @@ String8 Proj_Missing(Project *p, Arena *arena) {
 
 /* for a program that stays open: frontends that can are kept running, so a
  * changed file costs its parse and not the frontend's start-up */
+/* What to watch: every directory files of the project are in (a new or
+ * removed file changes its directory), and the .git directories, for a
+ * commit or a change of what is staged. */
+internal void watch_dirs(Project *p) {
+    if (!p->watch) return;
+    Arena *arena = ArenaAlloc(GB(1));
+    String8 *dirs = PushArrayNoZero(arena, String8, p->file_count + p->repo_count + 34);
+    u32 n = 0;
+    dirs[n++] = p->root;
+    String8 last = {0};
+    for (u32 i = 0; i < p->file_count; i++) {
+        String8 d = Str8PathDir(p->files[i].path);
+        if (!d.size || Str8Match(d, Str8Lit(".")) || Str8Match(d, last)) continue;
+        /* every directory on the way down: a file can appear in one that held only directories */
+        for (usize k = 0; k <= d.size; k++) {
+            if (k < d.size && d.str[k] != '/') continue;
+            String8 up = Str8Prefix(d, k);
+            if (last.size >= up.size && Str8Match(Str8Prefix(last, up.size), up) && (last.size == up.size || last.str[up.size] == '/')) continue;
+            dirs[n++] = Str8PathJoin(arena, p->root, up);
+        }
+        last = d;
+    }
+    for (u32 r = 0; r < p->repo_count; r++) {
+        String8 at = p->repos[r].size ? Str8PathJoin(arena, p->root, p->repos[r]) : p->root;
+        for (u32 up = 0; up < 32 && at.size > 1; up++) {
+            String8 git = Str8PathJoin(arena, at, Str8Lit(".git"));
+            if (OS_StatPath(git).kind == OS_Kind_Dir) { dirs[n++] = git; break; }
+            if (OS_StatPath(git).kind != OS_Kind_None) break;          /* a worktree's .git file: not watched */
+            at = Str8PathDir(at);
+        }
+    }
+    OS_WatchDirs(p->watch, dirs, n);
+    ArenaRelease(arena);
+}
+
 void Proj_KeepRunning(Project *p) {
     p->keep_running = b_true;
+    /* a program that stays: told what changes, instead of looking every time */
+    if (!p->watch) { p->watch = OS_WatchMake(); watch_dirs(p); }
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
         FrontCmd *fc = &p->cmds[c];
@@ -1125,8 +1176,35 @@ u32 Proj_FrontendCount(Project *p) { return p->cmd_count; }
 
 Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     u32 at = file_find(p, path);
-    *count = at == NONE ? 0 : p->files[at].paint_count;
-    return at == NONE ? 0 : p->files[at].paints;
+    if (at == NONE) { *count = 0; return 0; }
+    PFile *f = &p->files[at];
+    if (f->paint_raw.size) {
+        /* first asked for: read from the frontend's lines (any other record among them is passed over) */
+        String8 rest = f->paint_raw;
+        u32 cap = 0;
+        f->paint_count = 0;
+        while (rest.size) {
+            String8 line = Str8Eat(&rest, '\n');
+            if (line.size < 3 || line.str[0] != 'p' || line.str[1] != '\t') continue;
+            line = Str8Skip(line, 2);
+            String8 cls = Str8Eat(&line, '\t'), ln = Str8Eat(&line, '\t'), col = Str8Eat(&line, '\t'), len = Str8Eat(&line, '\t');
+            if (!len.size) continue;
+            u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
+                    : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
+                    : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
+            if (!code) continue;
+            PUSH_GROW(p->arena, f->paints, f->paint_count, cap, Paint);
+            Paint *pt = &f->paints[f->paint_count++];
+            pt->line = (u32)Str8ToU64(ln, 10);
+            pt->col  = (u16)Min(Str8ToU64(col, 10), 65535);
+            pt->len  = (u16)Min(Str8ToU64(len, 10), 65535);
+            pt->cls  = code;
+        }
+        sort_(f->paints, f->paint_count, sizeof(Paint), cmp_paint);
+        f->paint_raw = Str8(0, 0);
+    }
+    *count = f->paint_count;
+    return f->paints;
 }
 
 String8 Proj_Text(Project *p, String8 path) {
@@ -1136,6 +1214,8 @@ String8 Proj_Text(Project *p, String8 path) {
 
 b32 Proj_Refresh(Project *p) {
     u64 t0 = OS_NowMs();
+    /* told that nothing changed: nothing to look at */
+    if (p->watch && OS_WatchPoll(p->watch) == 0) { p->last_parsed = 0; p->last_ms = 0; return b_false; }
     Arena *arena = p->arena;
     Arena *list_arena = ArenaAlloc(GB(4));
     StrList all = {0};
@@ -1257,6 +1337,8 @@ b32 Proj_Refresh(Project *p) {
         }
     }
     p->last_parsed = changed ? run_frontends(p) : 0;
+
+    if (changed && p->watch) watch_dirs(p);
     p->last_ms = OS_NowMs() - t0;
     return changed;
 }

@@ -85,6 +85,16 @@ String8 OS_Env(char const *name);                  /* empty if unset */
  * The XDG variables win everywhere when set. */
 typedef enum { OS_Dir_Cache, OS_Dir_State, OS_Dir_Config } OS_DirKind;     /* Config: what the user chose (~/.config) */
 String8 OS_UserDir(Arena *arena, OS_DirKind kind);
+
+/* Being told when files change, instead of looking. A watch is given the
+ * directories to watch (each by itself, not what is below it); OS_WatchPoll
+ * says whether anything in them changed since it was last asked. Names
+ * starting with a dot are not changes (an editor's swap file), except in a
+ * directory named .git, where only `index` and `HEAD` are. */
+typedef struct OS_Watch OS_Watch;
+OS_Watch *OS_WatchMake(void);                                   /* 0: this system cannot watch */
+void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count);  /* these, from now on (absolute paths) */
+i32       OS_WatchPoll(OS_Watch *w);                            /* 1 changed, 0 not, -1 cannot tell (look) */
 /* the user said where (a setting): that directory from now on; empty: the system's again */
 void    OS_SetUserDir(OS_DirKind kind, String8 path);
 void    OS_SetEnv(char const *name, String8 value);

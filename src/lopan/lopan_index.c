@@ -233,6 +233,8 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
 
 /* ---- linking ---- */
 
+internal int cmp_str8(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
+
 internal int cmp_node(void const *a, void const *b) {
     return Str8Cmp(((Node const*)a)->id, ((Node const*)b)->id);
 }
@@ -242,8 +244,8 @@ internal int cmp_node(void const *a, void const *b) {
  * string compares */
 internal int cmp_edge(void const *a, void const *b) {
     Edge const *x = (Edge const*)a, *y = (Edge const*)b;
-    int c = Str8Cmp(x->type, y->type);
-    if (c) return c;
+    /* the types are few: ranked once in Idx_Link, in the order of their names */
+    if (x->type_rank != y->type_rank) return x->type_rank < y->type_rank ? -1 : 1;
     if (x->src != y->src) return x->src < y->src ? -1 : 1;
     if (x->dst != y->dst) return x->dst < y->dst ? -1 : 1;
     return Str8Cmp(x->how, y->how);
@@ -257,10 +259,11 @@ internal int cmp_ref(void const *a, void const *b) {
     return Str8Cmp(x->type, y->type);
 }
 
+/* by node (resolved first: node numbers are in id order), key, value */
 internal int cmp_attr(void const *a, void const *b) {
     Attr const *x = (Attr const*)a, *y = (Attr const*)b;
-    int c = Str8Cmp(x->id, y->id);
-    if (!c) c = Str8Cmp(x->key, y->key);
+    if (x->node != y->node) return x->node < y->node ? -1 : 1;
+    int c = Str8Cmp(x->key, y->key);
     if (!c) c = Str8Cmp(x->value, y->value);
     return c;
 }
@@ -273,10 +276,21 @@ internal int cmp_label(void const *a, void const *b) {
     return c;
 }
 
+/* For the table of ids, in memory only: eight bytes at a time, mixed well
+ * enough that ids differing in one letter land apart. */
 internal u64 id_hash(String8 s) {
-    u64 h = 0xcbf29ce484222325ull;
-    for (usize i = 0; i < s.size; i++) { h ^= s.str[i]; h *= 0x100000001b3ull; }
-    return h;
+    u64 h = 0x9e3779b97f4a7c15ull ^ s.size;
+    usize i = 0;
+    for (; i + 8 <= s.size; i += 8) {
+        u64 w;
+        MemCopy(&w, s.str + i, 8);
+        h = (h ^ w) * 0xff51afd7ed558ccdull;
+        h ^= h >> 32;
+    }
+    u64 w = 0;
+    for (usize k = 0; i + k < s.size; k++) w |= (u64)s.str[i + k] << (8 * k);
+    h = (h ^ w) * 0xc4ceb9fe1a85ec53ull;
+    return h ^ (h >> 29);
 }
 
 u32 Idx_Find(Index *ix, String8 id) {
@@ -382,13 +396,18 @@ internal void apply_groups(Index *ix) {
 /* the attributes alone: sorted, tied to their nodes, one per node and key.
  * Enough after adding attributes to an index that is linked. */
 void Idx_LinkAttrs(Index *ix) {
-    qsort(ix->attrs, ix->attr_count, sizeof(Attr), cmp_attr);
-    u32 out = 0;
+    /* to the nodes first, so they sort by number and not by id */
+    u32 known = 0;
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr a = ix->attrs[i];
         a.node = Idx_Find(ix, a.id);
-        if (a.node == NODE_NONE) continue;
-        if (out && Str8Match(ix->attrs[out-1].id, a.id) && Str8Match(ix->attrs[out-1].key, a.key)) continue;
+        if (a.node != NODE_NONE) ix->attrs[known++] = a;
+    }
+    qsort(ix->attrs, known, sizeof(Attr), cmp_attr);
+    u32 out = 0;
+    for (u32 i = 0; i < known; i++) {
+        Attr a = ix->attrs[i];
+        if (out && ix->attrs[out-1].node == a.node && Str8Match(ix->attrs[out-1].key, a.key)) continue;
         ix->attrs[out++] = a;
         Node *n = &ix->nodes[a.node];
         if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
@@ -467,6 +486,25 @@ void Idx_Link(Index *ix) {
         ix->edges[kept++] = e;
     }
     if (dropped) OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
+    {
+        /* each type's rank among the types there are, by name */
+        String8 types[256];
+        u32 type_count = 0;
+        for (u32 i = 0; i < kept; i++) {
+            Edge *e = &ix->edges[i];
+            if (type_count && Str8Match(types[type_count - 1], e->type)) continue;      /* edges come in runs of one type */
+            u32 t = 0;
+            while (t < type_count && !Str8Match(types[t], e->type)) t++;
+            if (t == type_count && type_count < ArrayCount(types)) types[type_count++] = e->type;
+        }
+        qsort(types, type_count, sizeof(String8), cmp_str8);
+        for (u32 i = 0; i < kept; i++) {
+            Edge *e = &ix->edges[i];
+            u32 lo = 0, hi = type_count;
+            while (lo < hi) { u32 mid = (lo + hi) / 2; if (Str8Cmp(types[mid], e->type) < 0) lo = mid + 1; else hi = mid; }
+            e->type_rank = lo;
+        }
+    }
     qsort(ix->edges, kept, sizeof(Edge), cmp_edge);
     u32 out = 0;
     for (u32 i = 0; i < kept; i++) {
@@ -526,16 +564,14 @@ u32 *Idx_PreOrder(Index *ix, Arena *arena) {
 }
 
 String8 Idx_Attr(Index *ix, u32 node, String8 key) {
-    String8 id = ix->nodes[node].id;
     u32 lo = 0, hi = ix->attr_count;
     while (lo < hi) {
         u32 mid = lo + (hi - lo) / 2;
         Attr *a = &ix->attrs[mid];
-        int c = Str8Cmp(a->id, id);
-        if (!c) c = Str8Cmp(a->key, key);
+        int c = a->node != node ? (a->node < node ? -1 : 1) : Str8Cmp(a->key, key);
         if (c < 0) lo = mid + 1; else hi = mid;
     }
-    if (lo < ix->attr_count && Str8Match(ix->attrs[lo].id, id) && Str8Match(ix->attrs[lo].key, key)) return ix->attrs[lo].value;
+    if (lo < ix->attr_count && ix->attrs[lo].node == node && Str8Match(ix->attrs[lo].key, key)) return ix->attrs[lo].value;
     return Str8(0, 0);
 }
 

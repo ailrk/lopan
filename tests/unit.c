@@ -1,0 +1,264 @@
+/*
+ * Unit tests: the parts that can be checked by themselves, without a
+ * project on disk or a window (tests/run.sh does those, end to end).
+ *
+ *   just unit        (just test runs it too)
+ *
+ * Each check prints nothing when it holds; a failure says what and where,
+ * and the program ends with how many failed.
+ */
+#define _POSIX_C_SOURCE 200809L
+#include "../src/lopan/lopan.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int g_checks, g_failed;
+
+#define CHECK(cond) do { g_checks++; if (!(cond)) { g_failed++; fprintf(stderr, "FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
+#define CHECK_STR(a, b) do { String8 a_ = (a); char const *b_ = (b); g_checks++; \
+    if (!Str8Match(a_, Str8C(b_))) { g_failed++; fprintf(stderr, "FAIL  %s:%d  %s is \"%.*s\", not \"%s\"\n", __FILE__, __LINE__, #a, (int)a_.size, (char*)a_.str, b_); } } while (0)
+
+static String8 hex_full(Arena *arena, Hash h) {
+    static char const d[] = "0123456789abcdef";
+    u8 *out = PushArrayNoZero(arena, u8, 64);
+    for (int i = 0; i < 32; i++) { out[2*i] = d[h.b[i] >> 4]; out[2*i+1] = d[h.b[i] & 15]; }
+    return Str8(out, 64);
+}
+
+/* ---- SHA-256 ---- */
+
+static void test_hash(Arena *arena) {
+    for (int portable = 1; portable >= 0; portable--) {
+        HashUsePortable(portable);
+        /* FIPS 180-2 vectors */
+        CHECK_STR(hex_full(arena, HashBytes(Str8Lit(""))), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        CHECK_STR(hex_full(arena, HashBytes(Str8Lit("abc"))), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        CHECK_STR(hex_full(arena, HashBytes(Str8Lit("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
+                  "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+        u8 *a = PushArrayNoZero(arena, u8, 1000000);
+        memset(a, 'a', 1000000);
+        CHECK_STR(hex_full(arena, HashBytes(Str8(a, 1000000))), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+        /* fed in pieces of every size, the same */
+        HashCtx ctx;
+        HashBegin(&ctx);
+        for (usize at = 0, k = 1; at < 1000000; at += k, k = k % 97 + 1) HashUpdate(&ctx, Str8(a + at, Min(k, 1000000 - at)));
+        CHECK_STR(hex_full(arena, HashEnd(&ctx)), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    }
+    /* the processor's instructions and the portable code agree on every length */
+    u8 data[4096];
+    u32 x = 12345;
+    for (int i = 0; i < 4096; i++) { x = x * 1103515245 + 12345; data[i] = (u8)(x >> 16); }
+    b32 same = b_true;
+    for (usize n = 0; n <= 4096 && same; n += (n < 300 ? 1 : 61)) {
+        HashUsePortable(b_true);  Hash p = HashBytes(Str8(data, n));
+        HashUsePortable(b_false); Hash h = HashBytes(Str8(data, n));
+        same = memcmp(p.b, h.b, 32) == 0;
+    }
+    CHECK(same);
+    HashUsePortable(b_false);
+}
+
+/* ---- strings ---- */
+
+static void test_strings(Arena *arena) {
+    String8 s = Str8Lit("a\tbb\t\tccc");
+    CHECK_STR(Str8Eat(&s, '\t'), "a");
+    CHECK_STR(Str8Eat(&s, '\t'), "bb");
+    CHECK_STR(Str8Eat(&s, '\t'), "");
+    CHECK_STR(Str8Eat(&s, '\t'), "ccc");
+    CHECK(s.size == 0);
+    CHECK_STR(Str8Trim(Str8Lit("  x y \n")), "x y");
+    CHECK_STR(Str8PathDir(Str8Lit("a/b/c.c")), "a/b");
+    CHECK_STR(Str8PathDir(Str8Lit("c.c")), "");
+    CHECK_STR(Str8PathJoin(arena, Str8Lit("a/b"), Str8Lit("c")), "a/b/c");
+    CHECK(Str8FindSubstr(Str8Lit("hello world"), Str8Lit("o w")) == 4);
+    CHECK(Str8FindSubstr(Str8Lit("hello"), Str8Lit("xyz")) == STR8_NOT_FOUND);
+    CHECK(Str8Cmp(Str8Lit("ab"), Str8Lit("abc")) < 0);
+    CHECK(Str8Cmp(Str8Lit("b"), Str8Lit("abc")) > 0);
+    CHECK(Str8ToU64(Str8Lit("1234"), 10) == 1234);
+    CHECK(Str8ToU64(Str8Lit("ff"), 16) == 255);
+    CHECK_STR(Str8F(arena, "%d-%s", 7, "x"), "7-x");
+}
+
+/* ---- arenas ---- */
+
+static void test_arena(void) {
+    Arena *a = ArenaAlloc(MB(64));
+    u8 *p = PushArray(a, u8, 1000);
+    b32 zero = b_true;
+    for (int i = 0; i < 1000; i++) zero = zero && p[i] == 0;
+    CHECK(zero);
+    usize mark = a->pos;
+    ArenaTemp t = ArenaTempBegin(a);
+    PushArray(a, u8, 5000);
+    ArenaTempEnd(t);
+    CHECK(a->pos == mark);
+    /* scratch: two at once are two different arenas */
+    ArenaTemp s1 = ScratchGet(0, 0);
+    ArenaTemp s2 = ScratchGet(&s1.arena, 1);
+    CHECK(s1.arena != s2.arena);
+    ScratchRelease(s2); ScratchRelease(s1);
+    ArenaRelease(a);
+}
+
+/* ---- the index: written and read back, the same ---- */
+
+static void test_index(Arena *arena) {
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
+    Idx_AddNode(ix, Str8Lit("a.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("a.c"), Str8Lit("00112233445566778899aabbccddeeff"), 1, 10);
+    Idx_AddNode(ix, Str8Lit("a.c#f"), Str8Lit("a.c"), Str8Lit("fn"), Str8Lit("f"), Str8(0, 0), 2, 4);
+    Idx_AddNode(ix, Str8Lit("a.c#g"), Str8Lit("a.c"), Str8Lit("fn"), Str8Lit("g"), Str8(0, 0), 6, 9);
+    Idx_AddNode(ix, Str8Lit("b\tc.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("b\tc.c"), Str8(0, 0), 1, 1);   /* a tab in a name */
+    Idx_AddEdge(ix, Str8Lit("call"), Str8Lit("a.c#f"), Str8Lit("a.c#g"), 2, Str8Lit("name"));
+    Idx_AddEdge(ix, Str8Lit("call"), Str8Lit("a.c#f"), Str8Lit("a.c#g"), 1, Str8Lit("name"));
+    Idx_AddEdge(ix, Str8Lit("use"), Str8Lit("a.c#g"), Str8Lit("nowhere"), 1, Str8Lit("name"));                 /* to nothing: dropped */
+    Idx_AddAttr(ix, Str8Lit("a.c"), Str8Lit("churn"), Str8Lit("7"));
+    Idx_Link(ix);
+    CHECK(ix->node_count == 5);
+    CHECK(ix->edge_count == 1);
+    u32 f = Idx_Find(ix, Str8Lit("a.c#f")), g = Idx_Find(ix, Str8Lit("a.c#g"));
+    CHECK(f != NODE_NONE && g != NODE_NONE);
+    CHECK(ix->nodes[f].parent == Idx_Find(ix, Str8Lit("a.c")));
+    CHECK(ix->edge_count == 1 && ix->edges[0].count == 3);       /* the same edge twice: counts add */
+    CHECK_STR(Idx_Attr(ix, Idx_Find(ix, Str8Lit("a.c")), Str8Lit("churn")), "7");
+    CHECK(Idx_Find(ix, Str8Lit("b\tc.c")) != NODE_NONE);
+    /* attributes added after linking are seen once linked again */
+    Idx_AddAttr(ix, Str8Lit("a.c#g"), Str8Lit("level"), Str8Lit("3"));
+    Idx_LinkAttrs(ix);
+    CHECK_STR(Idx_Attr(ix, g, Str8Lit("level")), "3");
+
+    Out o = OutMake();
+    Idx_Write(ix, &o, Idx_All);
+    String8 text = Str8Copy(arena, OutString(&o));
+    Index *back = Idx_Make();
+    Idx_Parse(back, text, Str8Lit("test"));
+    Idx_Link(back);
+    Out o2 = OutMake();
+    Idx_Write(back, &o2, Idx_All);
+    CHECK(Str8Match(text, OutString(&o2)));
+    CHECK(Idx_Find(back, Str8Lit("b\tc.c")) != NODE_NONE);
+    ArenaRelease(o.arena); ArenaRelease(o2.arena);
+    Idx_Release(ix); Idx_Release(back);
+}
+
+/* ---- layout: every box inside its parent, siblings apart ---- */
+
+static void test_layout(void) {
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
+    ArenaTemp t = ScratchGet(0, 0);
+    for (int d = 0; d < 4; d++) {
+        String8 dir = Str8F(t.arena, "d%d", d);
+        Idx_AddNode(ix, dir, Str8Lit("."), Str8Lit("dir"), dir, Str8(0, 0), 0, 0);
+        for (int i = 0; i < 9; i++) {
+            String8 file = Str8F(t.arena, "d%d/f%d.c", d, i);
+            Idx_AddNode(ix, file, dir, Str8Lit("file"), file, Str8(0, 0), 1, 5 + 11 * i);
+            if (i) Idx_AddEdge(ix, Str8Lit("call"), file, Str8F(t.arena, "d%d/f%d.c", (d + i) % 4, i - 1), 1, Str8Lit("name"));
+        }
+    }
+    ScratchRelease(t);
+    Idx_Link(ix);
+    Lay_Run(ix, 0);
+    b32 boxed = b_true, inside = b_true, apart = b_true;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        boxed = boxed && n->has_box && n->w > 0 && n->h > 0;
+        if (n->parent != NODE_NONE) {
+            Node *p = &ix->nodes[n->parent];
+            inside = inside && n->x >= p->x - 0.01 && n->y >= p->y - 0.01 && n->x + n->w <= p->x + p->w + 0.01 && n->y + n->h <= p->y + p->h + 0.01;
+        }
+        for (u32 j = n->next_sibling; j != NODE_NONE; j = ix->nodes[j].next_sibling) {
+            Node *m = &ix->nodes[j];
+            b32 overlap = n->x < m->x + m->w - 0.01 && m->x < n->x + n->w - 0.01 && n->y < m->y + m->h - 0.01 && m->y < n->y + n->h - 0.01;
+            apart = apart && !overlap;
+        }
+    }
+    CHECK(boxed);
+    CHECK(inside);
+    CHECK(apart);
+    /* laid out again from where it was: nothing moves */
+    Out before = OutMake();
+    Idx_Write(ix, &before, Idx_Boxes);
+    Lay_Run(ix, 0);
+    Out after = OutMake();
+    Idx_Write(ix, &after, Idx_Boxes);
+    CHECK(Str8Match(OutString(&before), OutString(&after)));
+    ArenaRelease(before.arena); ArenaRelease(after.arena);
+    Idx_Release(ix);
+}
+
+/* ---- watching: told what changes, and nothing else ---- */
+
+static void test_watch(Arena *arena) {
+    OS_Watch *w = OS_WatchMake();
+    if (!w) { fprintf(stderr, "note  no file watching on this system: skipped\n"); return; }
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    if (!dir) return;
+    String8 root = Str8C(dir), git = Str8PathJoin(arena, root, Str8Lit(".git"));
+    OS_MakeDirs(git);
+    String8 dirs[2] = { root, git };
+    OS_WatchDirs(w, dirs, 2);
+    CHECK(OS_WatchPoll(w) == 0);
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("a.c")), Str8Lit("int a;\n"));
+    CHECK(OS_WatchPoll(w) == 1);
+    CHECK(OS_WatchPoll(w) == 0);                                                   /* told once */
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit(".a.c.swp")), Str8Lit("x"));    /* an editor's swap file */
+    CHECK(OS_WatchPoll(w) == 0);
+    OS_FileWrite(Str8PathJoin(arena, git, Str8Lit("COMMIT_EDITMSG")), Str8Lit("x")); /* git's own work */
+    CHECK(OS_WatchPoll(w) == 0);
+    OS_FileWrite(Str8PathJoin(arena, git, Str8Lit("index")), Str8Lit("x"));        /* what is staged changed */
+    CHECK(OS_WatchPoll(w) == 1);
+    OS_Remove(Str8PathJoin(arena, root, Str8Lit("a.c")));
+    CHECK(OS_WatchPoll(w) == 1);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
+/* ---- settings: kept in a file, read back ---- */
+
+static void test_settings(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir) return;
+    String8 file = Str8PathJoin(arena, Str8C(dir), Str8Lit("settings"));
+    setenv("LOPAN_SETTINGS", (char*)Str8CStr(arena, file), 1);
+    Settings_Load();
+    CHECK(Settings_Get("theme").size == 0);
+    Settings_Set("theme", Str8Lit("dark"));
+    Settings_Set("editor", Str8Lit("vi +{line} {file}"));
+    Settings_Load();
+    CHECK_STR(Settings_Get("theme"), "dark");
+    CHECK_STR(Settings_Get("editor"), "vi +{line} {file}");
+    Settings_Set("theme", Str8(0, 0));
+    Settings_Load();
+    CHECK(Settings_Get("theme").size == 0);
+    /* the cache is where the settings say */
+    Settings_Set("cache", Str8Lit("/tmp/lopan-unit-cache"));
+    ArenaTemp t = ScratchGet(0, 0);
+    CHECK_STR(OS_UserDir(t.arena, OS_Dir_Cache), "/tmp/lopan-unit-cache");
+    ScratchRelease(t);
+    Settings_Set("cache", Str8(0, 0));
+    unsetenv("LOPAN_SETTINGS");
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
+int main(void) {
+    Arena *arena = ArenaAlloc(GB(1));
+    test_hash(arena);
+    test_strings(arena);
+    test_arena();
+    test_index(arena);
+    test_layout();
+    test_watch(arena);
+    test_settings(arena);
+    printf("%d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

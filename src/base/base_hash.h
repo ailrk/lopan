@@ -24,4 +24,7 @@ Hash    HashBytes(String8 data);
 #define HASH_HEX_LEN 32
 String8 HashToHex(Arena *arena, Hash h);
 
+/* the portable code only (tests compare it with the processor's instructions) */
+void    HashUsePortable(b32 portable);
+
 #endif /* BASE_HASH_H */

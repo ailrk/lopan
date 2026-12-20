@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>   /* vsnprintf only */
+#include <string.h>  /* memchr, memmem: the C library's are vectorized */
 
 internal b32 is_space(u8 c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
@@ -37,8 +38,9 @@ String8 Str8Trim(String8 s) {
 }
 
 usize Str8FindByte(String8 s, u8 byte) {
-    for (usize i = 0; i < s.size; i++) if (s.str[i] == byte) return i;
-    return STR8_NOT_FOUND;
+    if (!s.size) return STR8_NOT_FOUND;
+    u8 const *at = (u8 const*)memchr(s.str, byte, s.size);
+    return at ? (usize)(at - s.str) : STR8_NOT_FOUND;
 }
 
 usize Str8FindByteRev(String8 s, u8 byte) {
@@ -49,9 +51,14 @@ usize Str8FindByteRev(String8 s, u8 byte) {
 usize Str8FindSubstr(String8 hay, String8 needle) {
     if (needle.size == 0) return 0;
     if (needle.size > hay.size) return STR8_NOT_FOUND;
-    usize limit = hay.size - needle.size;
-    for (usize i = 0; i <= limit; i++) {
-        if (MemMatch(hay.str + i, needle.str, needle.size)) return i;
+    /* where the first byte is, then whether the rest follows */
+    usize at = 0, limit = hay.size - needle.size;
+    while (at <= limit) {
+        u8 const *p = (u8 const*)memchr(hay.str + at, needle.str[0], limit - at + 1);
+        if (!p) break;
+        at = (usize)(p - hay.str);
+        if (MemMatch(hay.str + at, needle.str, needle.size)) return at;
+        at++;
     }
     return STR8_NOT_FOUND;
 }

@@ -86,8 +86,13 @@ dist out="dist/lopan": viewer (plugins "-O2") (app "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}
 
-# tests on the sanitizer build, then on the optimized one
-test: debug
+# the unit tests (tests/unit.c), with the sanitizers
+unit: viewer
+    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit
+    ./dist/unit
+
+# unit tests, then end to end on the sanitizer build, then on the optimized one
+test: unit debug
     sh tests/run.sh dist/lopan
     just build
     sh tests/run.sh dist/lopan

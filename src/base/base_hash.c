@@ -40,6 +40,71 @@ internal void sha256_blocks_portable(u32 *s, u8 const *p, usize n) {
     for (usize i = 0; i < n; i++) sha256_block_portable(s, p + 64*i);
 }
 
+/* The same with the SHA instructions of x86 processors (Intel since 2017,
+ * AMD since Zen): several times faster, and hashing is a good part of
+ * reading a project. Chosen at run time; the portable one is the rest. */
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#include <cpuid.h>
+#define SHA256_HAVE_X86 1
+
+__attribute__((target("sha,sse4.1,ssse3")))
+internal void sha256_blocks_x86(u32 *s, u8 const *p, usize n) {
+    __m128i const order = _mm_set_epi64x(0x0c0d0e0f08090a0bULL, 0x0405060700010203ULL);
+    /* the state as the instructions keep it: ABEF and CDGH */
+    __m128i tmp = _mm_shuffle_epi32(_mm_loadu_si128((__m128i const*)&s[0]), 0xB1);
+    __m128i st1 = _mm_shuffle_epi32(_mm_loadu_si128((__m128i const*)&s[4]), 0x1B);
+    __m128i st0 = _mm_alignr_epi8(tmp, st1, 8);
+    st1 = _mm_blend_epi16(st1, tmp, 0xF0);
+    for (usize b = 0; b < n; b++, p += 64) {
+        __m128i abef = st0, cdgh = st1, w[16];
+        for (u32 i = 0; i < 16; i++) {
+            if (i < 4) w[i] = _mm_shuffle_epi8(_mm_loadu_si128((__m128i const*)(p + 16*i)), order);
+            else {
+                __m128i t = _mm_sha256msg1_epu32(w[i-4], w[i-3]);
+                t = _mm_add_epi32(t, _mm_alignr_epi8(w[i-1], w[i-2], 4));
+                w[i] = _mm_sha256msg2_epu32(t, w[i-1]);
+            }
+            __m128i m = _mm_add_epi32(w[i], _mm_loadu_si128((__m128i const*)&sha256_k[4*i]));
+            st1 = _mm_sha256rnds2_epu32(st1, st0, m);
+            st0 = _mm_sha256rnds2_epu32(st0, st1, _mm_shuffle_epi32(m, 0x0E));
+        }
+        st0 = _mm_add_epi32(st0, abef);
+        st1 = _mm_add_epi32(st1, cdgh);
+    }
+    tmp = _mm_shuffle_epi32(st0, 0x1B);
+    st1 = _mm_shuffle_epi32(st1, 0xB1);
+    _mm_storeu_si128((__m128i*)&s[0], _mm_blend_epi16(tmp, st1, 0xF0));
+    _mm_storeu_si128((__m128i*)&s[4], _mm_alignr_epi8(st1, tmp, 8));
+}
+
+internal b32 sha256_x86_usable(void) {
+    u32 a, b, c, d;
+    if (!__get_cpuid(1, &a, &b, &c, &d)) return b_false;
+    b32 sse = (c & (1u << 19)) && (c & (1u << 9));          /* SSE4.1, SSSE3 */
+    if (!__get_cpuid_count(7, 0, &a, &b, &c, &d)) return b_false;
+    return sse && (b & (1u << 29));                          /* SHA */
+}
+#endif
+
+typedef void (*Sha256Blocks)(u32 *s, u8 const *p, usize n);
+global Sha256Blocks sha256_blocks;
+
+internal void sha256_run(u32 *s, u8 const *p, usize n) {
+    if (!sha256_blocks) {
+        sha256_blocks = sha256_blocks_portable;
+#ifdef SHA256_HAVE_X86
+        if (sha256_x86_usable()) sha256_blocks = sha256_blocks_x86;
+#endif
+    }
+    sha256_blocks(s, p, n);
+}
+
+/* for tests: the portable one only, whatever the processor */
+void HashUsePortable(b32 portable) {
+    sha256_blocks = portable ? sha256_blocks_portable : 0;
+}
+
 void HashBegin(HashCtx *ctx) {
     static u32 const iv[8] = {
         0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19,
@@ -59,12 +124,12 @@ void HashUpdate(HashCtx *ctx, String8 data) {
         MemCopy(ctx->buf + ctx->buf_len, p, take);
         ctx->buf_len += (u32)take; p += take; n -= take;
         if (ctx->buf_len < 64) return;
-        sha256_blocks_portable(ctx->state, ctx->buf, 1);
+        sha256_run(ctx->state, ctx->buf, 1);
         ctx->buf_len = 0;
     }
     if (n >= 64) {
         usize blocks = n / 64;
-        sha256_blocks_portable(ctx->state, p, blocks);
+        sha256_run(ctx->state, p, blocks);
         p += blocks * 64; n -= blocks * 64;
     }
     if (n) { MemCopy(ctx->buf, p, n); ctx->buf_len = (u32)n; }
