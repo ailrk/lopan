@@ -350,6 +350,18 @@ String8 OS_Env(char const *name) {
     return v ? Str8C(v) : Str8(0, 0);
 }
 
+String8 OS_UserDir(Arena *arena, OS_DirKind kind) {
+    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : "XDG_STATE_HOME");
+    if (set.size && set.str[0] == '/') return Str8Copy(arena, set);
+    String8 home = OS_Env("HOME");
+    if (!home.size) return Str8(0, 0);
+#if defined(__APPLE__)
+    return Str8PathJoin(arena, home, kind == OS_Dir_Cache ? Str8Lit("Library/Caches") : Str8Lit("Library/Application Support"));
+#else
+    return Str8PathJoin(arena, home, kind == OS_Dir_Cache ? Str8Lit(".cache") : Str8Lit(".local/state"));
+#endif
+}
+
 void OS_SetEnv(char const *name, String8 value) {
     WithCPath(p, value, setenv(name, p, 1));
 }

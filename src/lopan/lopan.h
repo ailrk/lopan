@@ -140,12 +140,10 @@ String8  Lopan_Home(Arena *arena);
 
 /* grain: how fine the plugins cut ("" or "def", "block", "line") */
 /* Proj_Quiet: say nothing on stderr (a window says it its own way) */
-/* Proj_Keep: what the frontends say is kept among the project's data and
+/* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time
- * does not parse them. Without it that happens only for a project with a
- * .lopan directory of its own (nothing is written outside the project
- * for a program that only passes by). */
-enum { Proj_Quiet = 1, Proj_Keep = 2 };
+ * does not parse them. Proj_NoCache: neither read nor write it. */
+enum { Proj_Quiet = 1, Proj_NoCache = 2 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags);
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
@@ -162,6 +160,7 @@ void     Proj_LoadSaved(Project *p, Index *ix);
 void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
 /* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
 void     Proj_SaveGroups(Project *p, String8 groups);
+String8  Proj_CachePath(Project *p, Arena *arena, char const *name);   /* empty if the system has no cache */
 String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
 /* every import that names a file of the project: where it is written, the
  * target as written, and the file it was taken to mean */

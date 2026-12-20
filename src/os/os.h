@@ -76,6 +76,15 @@ b32     OS_Remove(String8 path);                   /* a file or an empty directo
 b32     OS_Rename(String8 from, String8 to);
 String8 OS_ExePath(Arena *arena);                  /* this program */
 String8 OS_Env(char const *name);                  /* empty if unset */
+/* Where this user's programs keep things, by what they are; empty if the
+ * system does not say. Cache: what can be made again (deleting it costs
+ * time, nothing else). State: what the program remembers between runs.
+ *   Linux and the like   $XDG_CACHE_HOME or ~/.cache; $XDG_STATE_HOME or ~/.local/state
+ *   macOS                ~/Library/Caches; ~/Library/Application Support
+ *   (Windows, when there is an os_windows.c: %LOCALAPPDATA%, both)
+ * The XDG variables win everywhere when set. */
+typedef enum { OS_Dir_Cache, OS_Dir_State } OS_DirKind;
+String8 OS_UserDir(Arena *arena, OS_DirKind kind);
 void    OS_SetEnv(char const *name, String8 value);
 u64     OS_NowMs(void);                            /* a clock that only goes forward */
 void    OS_SleepMs(u32 ms);

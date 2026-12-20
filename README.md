@@ -141,12 +141,14 @@ the window  /  a page
 
 The layout, the labels and the groups of a project are kept between runs: in
 `.lopan/` inside it if you make that directory (commit it, and everyone
-sees the same map), else under `~/.local/state/lopan/`. So is what the
-frontends said about each file (`parsed`, by the hash of the file's
-text): opening a project again parses only what changed since. That file
-is a cache, as big as the project's code several times over; delete it
-at will. In a `.lopan/` of your own it comes with a `.gitignore` that
-keeps it out of git.
+sees the same map), else in the user's state directory
+(`~/.local/state/lopan/`, or `$XDG_STATE_HOME`).
+
+What can be made again is a cache and goes to the user's cache directory
+(`$XDG_CACHE_HOME`, else `~/.cache/lopan/`; `~/Library/Caches` on macOS),
+never into the project: what the frontends said about each file, by the
+hash of its text, so opening a project again parses only what changed.
+Delete it at will.
 
 The stages can be run one at a time, and any of them replaced:
 

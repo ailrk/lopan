@@ -95,12 +95,8 @@ internal void find_fonts(Arena *arena, String8 *paths) {
 /* ---- recent projects ---- */
 
 internal String8 recent_path(Arena *arena) {
-    String8 state = OS_Env("XDG_STATE_HOME");
-    if (!state.size) {
-        String8 home = OS_Env("HOME");
-        if (!home.size) return Str8(0, 0);
-        state = Str8PathJoin(arena, home, Str8Lit(".local/state"));
-    }
+    String8 state = OS_UserDir(arena, OS_Dir_State);
+    if (!state.size) return Str8(0, 0);
     return Str8PathJoin(arena, state, Str8Lit("lopan/recent"));
 }
 
@@ -184,8 +180,7 @@ internal void open_project(App *a, String8 dir) {
         View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
         return;
     }
-    /* a script leaves nothing behind in the user's own state */
-    a->proj = Proj_Open(real, a->grain, Proj_Quiet | (a->scripted ? 0 : Proj_Keep));
+    a->proj = Proj_Open(real, a->grain, Proj_Quiet);
     Proj_KeepRunning(a->proj);
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;

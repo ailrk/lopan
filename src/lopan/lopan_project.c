@@ -724,7 +724,7 @@ internal String8 kept_stamp(Project *p, Arena *arena) {
 internal void kept_load(Project *p) {
     p->kept_first = b_true;
     p->kept_stamp = kept_stamp(p, p->arena);
-    String8 path = Proj_DataPath(p, p->arena, "parsed");
+    String8 path = Proj_CachePath(p, p->arena, "parsed");
     if (!path.size) return;
     p->kept_arena = ArenaAlloc(GB(8));
     String8 all = OS_FileRead(p->kept_arena, path);
@@ -768,7 +768,7 @@ internal Kept *kept_find(Project *p, String8 hash, String8 cmd) {
  * After later ones: what is new is added at its end. */
 internal void kept_store(Project *p, Out *fresh) {
     Arena *arena = ArenaAlloc(MB(1));
-    String8 path = Proj_DataPath(p, arena, "parsed");
+    String8 path = Proj_CachePath(p, arena, "parsed");
     if (path.size && p->kept_first) {
         u32 unused = 0;
         for (u32 i = 0; i < p->kept_count; i++) if (!p->kept[i].used) unused++;
@@ -786,11 +786,6 @@ internal void kept_store(Project *p, Out *fresh) {
             OS_MakeDirs(Str8PathDir(path));
             OS_FileWrite(path, OutString(&o));
             ArenaRelease(o.arena);
-            /* beside the project, where the rest may be committed: this one is not for git */
-            if (Str8Match(base_of(Str8PathDir(path)), Str8Lit(".lopan"))) {
-                String8 ignore = Str8PathJoin(arena, Str8PathDir(path), Str8Lit(".gitignore"));
-                if (OS_StatPath(ignore).kind == OS_Kind_None) OS_FileWrite(ignore, Str8Lit("parsed\n"));
-            }
         }
     } else if (path.size && OutString(fresh).size) {
         OS_FileAppend(path, OutString(fresh));
@@ -1080,7 +1075,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->quiet = (flags & Proj_Quiet) != 0;
     p->home  = Lopan_Home(arena);
     load_frontends(p);
-    p->keeps = (flags & Proj_Keep) || OS_StatPath(Str8PathJoin(arena, real, Str8Lit(".lopan"))).kind == OS_Kind_Dir;
+    p->keeps = !(flags & Proj_NoCache);
     if (p->keeps) kept_load(p);
     Proj_Refresh(p);
     if (p->in_git) cochange(p);
@@ -1703,15 +1698,21 @@ void Proj_Index(Project *p, Index *ix) {
 String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
     String8 local = Str8PathJoin(arena, p->root, Str8Lit(".lopan"));
     if (OS_StatPath(local).kind == OS_Kind_Dir) return Str8PathJoin(arena, local, Str8C(name));
-    String8 state = OS_Env("XDG_STATE_HOME");
-    if (!state.size) {
-        String8 home = OS_Env("HOME");
-        if (!home.size) return Str8(0, 0);
-        state = Str8PathJoin(arena, home, Str8Lit(".local/state"));
-    }
+    String8 state = OS_UserDir(arena, OS_Dir_State);
+    if (!state.size) return Str8(0, 0);
     /* one directory per project path, with the grain: a finer map is another map */
     String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
     return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(state), Str8Expand(p->name), 12, (char*)key.str, name);
+}
+
+/* What can be made again (what the frontends said, what the layers found)
+ * goes to the user's cache, never into the project: deleting it costs
+ * time and nothing else. */
+String8 Proj_CachePath(Project *p, Arena *arena, char const *name) {
+    String8 cache = OS_UserDir(arena, OS_Dir_Cache);
+    if (!cache.size) return Str8(0, 0);
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(p->name), 12, (char*)key.str, name);
 }
 
 void Proj_LoadSaved(Project *p, Index *ix) {
