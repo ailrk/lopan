@@ -456,7 +456,7 @@ awk -F'\t' '$1 == "n" && $4 == "file" { print "a\t" $2 "\tsize\t" $7; if ($7 > m
             END { for (f in files) if (f != big) print "e\tbiggest\t" f "\t" big "\t1"; print "a\t" big "\tother\tnot mine" }'
 EOF
     chmod +x "$ly/.lopan/size.sh"
-    printf 'size tint .lopan/size.sh\nbiggest lines .lopan/size.sh\n' > "$ly/.lopan/layers"
+    printf 'size tint "Lines in each file." .lopan/size.sh\nbiggest lines .lopan/size.sh\n' > "$ly/.lopan/layers"
     "$lopan" scan "$ly" --layers > "$t/layers.idx"
     i=$t/layers.idx
     check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tmark$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
@@ -467,6 +467,7 @@ EOF
     check "layers: age is counted from the newest commit" 'has $i "^a\tsrc/a.js\tage\t0$"'
     check "layers: changed together with nothing in the code between them" 'has $i "^e\tcoupling\tnotes.txt\ttodo.txt\t3\t"'
     check "layers: but not when the code explains it" '! has $i "^e\tcoupling\tsrc/a.js\tsrc/b.js\t"'
+    check "layers: with a line on what it shows" 'has $i "^a\t\.\tlayer-about:size\tLines in each file\.$"'
     check "layers: a project brings its own" 'has $i "^a\tsrc/b.js\tsize\t5$" && has $i "^e\tbiggest\tsrc/a.js\tsrc/b.js\t1"'
     check "layers: only what a layer says under its own name is taken" '! grep -q "not mine" $i'
     check "layers: without asking, none" '! "$lopan" scan "$ly" | grep -q "layer:"'

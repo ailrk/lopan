@@ -94,7 +94,7 @@ struct View {
     u32      sel, hover, hover_ref;
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
-    struct { u8 name[48]; u32 name_len; u8 drawing; b32 ran, on; char range[40]; } layers[32];
+    struct { u8 name[48]; u32 name_len; u8 drawing; b32 ran, on; char range[40]; u8 about[160]; u32 about_len; } layers[32];
     u32      layer_count;
     f32     *heat;              /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
     u8      *heat_own;          /* the node has the value itself (else: the most of what is inside it) */
@@ -1280,9 +1280,17 @@ internal void layers_rebuild(View *v) {
                              : Str8Match(a->value, Str8Lit("mark")) ? Draw_Mark : Draw_Lines;
         ArenaTemp scratch = ScratchGet(0, 0);
         v->layers[k].ran = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-ran:"), name)).size != 0;
+        String8 about = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-about:"), name));
+        v->layers[k].about_len = (u32)Min(about.size, sizeof(v->layers[k].about));
+        MemCopy(v->layers[k].about, about.str, v->layers[k].about_len);
         ScratchRelease(scratch);
         for (u32 w = 0; w < was_count; w++)
             if (was_len[w] == name.size && memcmp(was_name[w], name.str, name.size) == 0) v->layers[k].on = was_on[w] && v->layers[k].ran;
+    }
+    /* a lines layer is its edge type, switched with its own row */
+    for (u32 k = 0; k < v->layer_count; k++) {
+        if (v->layers[k].drawing != Draw_Lines) continue;
+        for (u32 t = 0; t < v->type_count; t++) if (Str8Match(v->types[t], layer_name(v, k))) v->type_on[t] = v->layers[k].on;
     }
     u32 n = ix->node_count;
     v->heat = 0; v->kind_of = 0; v->marked = 0; v->kind_count = 0;
@@ -1804,23 +1812,75 @@ internal void draw_search(View *v) {
     }
 }
 
-/* a lines layer that has run is a row among the edge types; the others have rows of their own */
-internal b32 layer_row(View *v, u32 k) { return !(v->layers[k].drawing == Draw_Lines && v->layers[k].ran); }
+/* an edge type a layer brought is shown with the layers, not among the code's own */
+internal b32 type_is_layer(View *v, u32 t) {
+    for (u32 k = 0; k < v->layer_count; k++) if (v->layers[k].drawing == Draw_Lines && Str8Match(v->types[t], layer_name(v, k))) return b_true;
+    return b_false;
+}
+
+internal String8 type_about(String8 t) {
+    if (Str8Match(t, Str8Lit("call")))     return Str8Lit("A function calls another.");
+    if (Str8Match(t, Str8Lit("use")))      return Str8Lit("A name is mentioned: a type, a constant, a variable.");
+    if (Str8Match(t, Str8Lit("import")))   return Str8Lit("A file includes or imports another.");
+    if (Str8Match(t, Str8Lit("declare")))  return Str8Lit("A header says something exists that is defined elsewhere.");
+    if (Str8Match(t, Str8Lit("cochange"))) return Str8Lit("Files that were changed in the same commits.");
+    return Str8(0, 0);
+}
+
+/* a word on what a row is, beside the panel, while the pointer is on the row */
+internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
+    if (!text.size) return;
+    Gfx *g = v->g;
+    f32 fs = U(v, 12.5f), pad = U(v, 10), room = U(v, 300), lh = U(v, 17);
+    /* broken at spaces into lines no wider than the room */
+    String8 lines[6]; u32 count = 0;
+    String8 rest = text;
+    f32 widest = 0;
+    while (rest.size && count < ArrayCount(lines)) {
+        usize cut = 0, best = 0;
+        while (cut < rest.size) {
+            usize next = cut;
+            while (next < rest.size && rest.str[next] != ' ') next++;
+            if (g->text_width(g->ctx, Font_Sans, fs, Str8Prefix(rest, next)) > room && best) break;
+            best = next; cut = next + 1;
+        }
+        if (!best) best = rest.size;
+        lines[count] = Str8Prefix(rest, best);
+        widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[count]));
+        count++;
+        rest = Str8Skip(rest, Min(rest.size, best + 1));
+    }
+    f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
+    f32 x = right - w - U(v, 10), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
+    Gfx_Round(g, x + 1, y + 3, w, h, U(v, 7), Rgba(0x000000, 0.10f));
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 8), v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, U(v, 7), v->pal.panel);
+    for (u32 i = 0; i < count; i++) g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
+}
 
 internal void draw_layers(View *v) {
     Gfx *g = v->g;
-    u32 rows = v->type_count + (v->hub_count ? 1 : 0), extra = 0;
-    for (u32 k = 0; k < v->layer_count; k++) if (layer_row(v, k)) extra++;
+    u32 rows = 0, extra = v->layer_count;
+    for (u32 t = 0; t < v->type_count; t++) if (!type_is_layer(v, t)) rows++;
+    if (v->hub_count) rows++;
     if (!rows && !extra) return;
     f32 rh = U(v, 22), w = U(v, 196), h = (rows + extra) * rh + U(v, 12) + (extra && rows ? U(v, 9) : 0);
     f32 x = v->W - w - U(v, 12), y = U(v, 12);
     panel(v, x, y, w, h);
-    for (u32 i = 0; i < rows; i++) {
+    String8 tip = {0};
+    f32 tip_y = 0;
+    u32 row = 0;
+    for (u32 i = 0; i <= v->type_count; i++) {
         /* the last row is not an edge type: the things everything uses */
         b32 hubs = i == v->type_count;
+        if (hubs ? !v->hub_count : type_is_layer(v, i)) continue;
         b32 on = hubs ? v->show_hubs : v->type_on[i];
-        f32 ry = y + U(v, 6) + i * rh, bs = U(v, 12);
-        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        f32 ry = y + U(v, 6) + row++ * rh, bs = U(v, 12);
+        if (mouse_in(v, x, ry, w, rh)) {
+            g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+            tip = hubs ? Str8Lit("Names used almost everywhere; hidden to keep the lines readable.") : type_about(v->types[i]);
+            tip_y = ry + rh / 2;
+        }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
         Gfx_Round(g, bx, by, bs, bs, U(v, 3), on ? v->pal.in : v->pal.panel_line);
         if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
@@ -1833,12 +1893,14 @@ internal void draw_layers(View *v) {
     /* the layers, under a line: a box in the colour each paints with */
     f32 ly = y + U(v, 6) + rows * rh + (rows ? U(v, 9) : 0);
     if (extra && rows) g->rect(g->ctx, x + U(v, 12), ly - U(v, 5), w - U(v, 24), 1, v->pal.panel_line);
-    u32 row = 0;
     for (u32 k = 0; k < v->layer_count; k++) {
-        if (!layer_row(v, k)) continue;
-        f32 ry = ly + row++ * rh, bs = U(v, 12);
+        f32 ry = ly + k * rh, bs = U(v, 12);
         b32 on = v->layers[k].on;
-        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        if (mouse_in(v, x, ry, w, rh)) {
+            g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+            tip = Str8(v->layers[k].about, v->layers[k].about_len);
+            tip_y = ry + rh / 2;
+        }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
         Color c = v->layers[k].drawing == Draw_Tint ? v->pal.heat : v->layers[k].drawing == Draw_Mark ? v->pal.mark : v->pal.in;
         Gfx_Round(g, bx, by, bs, bs, bs / 2, on ? c : v->pal.panel_line);
@@ -1849,6 +1911,7 @@ internal void draw_layers(View *v) {
             g->text(g->ctx, Font_Sans, U(v, 12), tx + used + U(v, 8), ry + rh * 0.68f, Str8C(v->layers[k].range), v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_VLayer, k);
     }
+    draw_tip(v, x, tip_y, tip);
     /* a kind layer says what each colour is */
     if (v->kind_of && v->kind_count) {
         f32 ky = y + h + U(v, 8), kh = v->kind_count * rh + U(v, 12);
@@ -1997,36 +2060,30 @@ internal void draw_mini(View *v) {
 }
 
 internal char const *help_lines[] = {
-    "drag", "move the map",
-    "wheel", "zoom",
-    "click", "select: what it depends on, what uses it",
+    "drag  \xc2\xb7  wheel", "move, zoom",
+    "click", "select",
     "click a line", "go to its other end",
-    "right click", "what can be done here: copy where it is, open, the way to it, renameâ¦",
-    "click a blue name", "go to its definition",
     "double-click", "go there",
+    "right click", "menu: copy, open, rename\xe2\x80\xa6",
+    "Shift+click", "pick a second place",
     "/", "search",
-    "Backspace", "back      (Shift: forward)",
-    "0", "the whole map",
-    "c", "next changed place (since the map opened; else not yet committed)",
-    "f", "follow: go to each change as it is written to disk",
-    "e", "open in your editor",
-    "m", "moving on / off: drag a place into another  (or Alt+drag)",
-    "r", "rename the selection",
-    "n", "new file next to the selection",
-    "Shift+click", "pick several: they move and are removed together",
-    "Delete", "remove the selection",
-    "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
-    ",", "settings: theme, how fine to cut, the editor, where the cache is",
-    "[  ]", "back and forward through the places looked at (also Backspace, Shift+Backspace)",
-    "w", "the way between two picked places: who calls whom from one to the other",
-    "a", "all the way: follow the lines of the selection as far as they go (again: one step)",
-    "g", "how fine to cut: definitions, blocks inside them, or single lines",
-    "G", "group: give big directories and long files parts (again: take them away)",
-    "l", "label files and directories (the labeller: see docs/labels.md)",
-    "x", "export the map as a page",
+    "[   ]", "back, forward",
+    "0", "whole map",
+    "e", "open in editor",
+    "w", "way between two picked places",
+    "a", "follow lines all the way",
+    "c", "next changed place",
+    "f", "follow changes",
+    "g", "how fine to cut",
+    "G", "group big files and folders",
+    "m", "move mode (drag into another place)",
+    "r   n   Delete", "rename, new file, remove",
+    "u", "undo",
+    "l", "label",
+    "x", "export as a page",
+    ",", "settings",
     "t", "light / dark",
-    "Esc", "clear the selection",
-    "q", "quit",
+    "Esc   q", "clear, quit",
 };
 
 internal void draw_help(View *v) {
@@ -2612,6 +2669,13 @@ internal void toggle_layer(View *v, u32 k) {
         return;
     }
     b32 on = !v->layers[k].on;
+    if (v->layers[k].drawing == Draw_Lines) {
+        v->layers[k].on = on;
+        command(v, VCmd_Layer, Str8(0, 0), on ? 2 : 0, name);
+        layers_rebuild(v);
+        select_node(v, v->sel);
+        return;
+    }
     if (on) for (u32 o = 0; o < v->layer_count; o++)
         if (o != k && v->layers[o].drawing == v->layers[k].drawing && v->layers[k].drawing <= Draw_Kind) {
             if (v->layers[o].on) command(v, VCmd_Layer, Str8(0, 0), 0, layer_name(v, o));

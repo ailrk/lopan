@@ -1,6 +1,6 @@
 # The layers: other things to see on the same map (docs/layers.md).
 #
-#   name  drawing  command...
+#   name  drawing  ["a line on what it shows"]  command...
 #
 # The command gets the index on stdin, runs in the project's directory and
 # prints records under its own name:
@@ -19,9 +19,9 @@
 # PATH. A project adds its own in .lopan/layers (same format); one of the
 # same name replaces the one here.
 
-churn   tint    lopan layer churn
-age     tint    lopan layer age
-owner   kind    lopan layer owner
-level   tint    lopan layer level
-cycle   mark    lopan layer cycle
-coupling lines  lopan layer coupling
+churn    tint  "Commits per file. Strong: changes often."  lopan layer churn
+age      tint  "Days since last change. Strong: long untouched."  lopan layer age
+owner    kind  "Who changed each file most."  lopan layer owner
+level    tint  "Height above the foundations. Pale: used by all. Strong: entry points."  lopan layer level
+cycle    mark  "Files that depend on each other in a ring."  lopan layer cycle
+coupling lines "Files that change together with no code link."  lopan layer coupling

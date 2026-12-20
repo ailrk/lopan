@@ -26,8 +26,11 @@ exit code other than 0 means it failed, and nothing is taken.
 `.lopan/layers`. One line each:
 
 ```
-name  drawing  command...
+name  drawing  ["a line on what it shows"]  command...
 ```
+
+The line in quotes is shown beside the layer's row while the pointer is
+on it. Keep it short.
 
 | drawing | the records | how it is shown |
 |---|---|---|
@@ -37,6 +40,7 @@ name  drawing  command...
 | `lines` | edges | lines, switched on and off like calls and imports |
 
 One tint and one kind are shown at a time; marks and lines add up. A
+`lines` layer stays in the list of layers; its row switches its lines. A
 directory or file that is closed shows the strongest tint and any mark of
 what is inside it. A layer never moves a box: the layout does not look at
 what layers add.
@@ -96,7 +100,7 @@ awk -F: '
 
 ```
 # .lopan/layers
-coverage  tint  .lopan/coverage.sh
+coverage  tint  "Lines run by the tests, in percent."  .lopan/coverage.sh
 ```
 
 The index on stdin is there for a layer that needs it; this one does

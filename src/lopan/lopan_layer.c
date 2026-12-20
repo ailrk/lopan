@@ -25,7 +25,7 @@
 #define NONE NODE_NONE
 
 typedef struct {
-    String8 name, drawing, line;
+    String8 name, drawing, line, about;
     String8 argv[34];
     u32     argc;
 } LayerDef;
@@ -54,7 +54,14 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
         if (!line.size || line.str[0] == '#') continue;
-        String8 name = word_eat(&line), drawing = word_eat(&line);
+        String8 name = word_eat(&line), drawing = word_eat(&line), about = {0};
+        /* then, in quotes, a line for whoever wonders what it shows */
+        if (line.size && line.str[0] == '"') {
+            usize end = 1;
+            while (end < line.size && line.str[end] != '"') end++;
+            about = Str8Substr(line, 1, end);
+            line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
+        }
         if (!line.size || !drawing_known(drawing) || l->count == 64) continue;
         /* a later table may say a layer of the same name again: it replaces the first */
         u32 at = 0;
@@ -63,6 +70,7 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
         if (at == l->count) l->count++;
         MemZero(d, sizeof(*d));
         d->name = Str8Copy(arena, name); d->drawing = Str8Copy(arena, drawing); d->line = Str8Copy(arena, line);
+        d->about = Str8Copy(arena, about);
         String8 rest = d->line;
         while (rest.size && d->argc < 32) d->argv[d->argc++] = word_eat(&rest);
         /* a command shipped next to lopan is found without PATH */
@@ -91,8 +99,10 @@ String8 Layers_Drawing(Layers *l, u32 i)   { return i < l->count ? l->v[i].drawi
 /* the index says which layers there are, so whoever draws it can offer them */
 void Layers_List(Layers *l, Index *ix) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    for (u32 i = 0; i < l->count; i++)
+    for (u32 i = 0; i < l->count; i++) {
         Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer:"), l->v[i].name), l->v[i].drawing);
+        if (l->v[i].about.size) Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-about:"), l->v[i].name), l->v[i].about);
+    }
     ScratchRelease(scratch);
 }
 
@@ -119,7 +129,7 @@ internal String8 layer_input(Layers *l, Index *ix, Arena *arena) {
             String8 rest = Str8Skip(line, 2);
             String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
             String8 name = line.str[0] == 'e' ? f1 : f2;
-            if (Str8HasPrefix(name, Str8Lit("layer:")) || is_layer(l, name)) keep = b_false;
+            if (Str8HasPrefix(name, Str8Lit("layer:")) || Str8HasPrefix(name, Str8Lit("layer-")) || is_layer(l, name)) keep = b_false;
         }
         if (keep) { MemCopy(out + n, start, len); n += len; }
     }
