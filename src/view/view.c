@@ -29,7 +29,7 @@
 #define OPEN_PX     150.0     /* a container this big on screen shows its children */
 #define TEXT_PX     9.0       /* text is drawn when a line is this high */
 #define MAX_HOT     512
-#define MAX_LINKS   256
+#define MAX_LINKS   900
 #define MAX_HITS    12
 #define MAX_REL     12
 #define MAX_HISTORY 64
@@ -1576,7 +1576,14 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
          * each, so a place tied to a thousand others still shows where they
          * are without burying the map */
         if (i >= MAX_STRONG) {
-            if (i < MAX_FAINT) Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
+            if (i < MAX_FAINT) {
+                Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
+                /* faint, and still a line that leads somewhere */
+                if (v->link_count < MAX_LINKS) {
+                    Link *l = &v->links[v->link_count++];
+                    l->ax = ax; l->ay = ay; l->cx = cx; l->cy = cy; l->bx = tx; l->by = ty; l->node = r;
+                }
+            }
             continue;
         }
         f32 thick = Min(U(v, 6), U(v, 1.2f) + 0.9f * log2f((f32)reps[i].count + 1));
@@ -2728,16 +2735,29 @@ internal Hot *hot_at(View *v, f32 x, f32 y) {
 }
 
 internal Link *link_at(View *v, f32 x, f32 y) {
-    f32 best = U(v, 10);
+    /* How far the pointer is from each line: from the pieces between points
+     * along it, not from the points (on a long line they are far apart, and
+     * the pointer could sit on the line between two and miss). The nearest
+     * within reach wins; the full lines before the faint ones at equal distance. */
+    f32 best = U(v, 12);
     Link *hit = 0;
     for (u32 i = 0; i < v->link_count; i++) {
         Link *l = &v->links[i];
-        for (int k = 0; k <= 32; k++) {
-            f32 u = k / 32.0f, w = 1 - u;
-            f32 px = w * w * l->ax + 2 * w * u * l->cx + u * u * l->bx;
-            f32 py = w * w * l->ay + 2 * w * u * l->cy + u * u * l->by;
-            f32 d = sqrtf((px - x) * (px - x) + (py - y) * (py - y));
+        /* nowhere near its box: not this one */
+        f32 x0 = Min(l->ax, Min(l->bx, l->cx)) - best, x1 = Max(l->ax, Max(l->bx, l->cx)) + best;
+        f32 y0 = Min(l->ay, Min(l->by, l->cy)) - best, y1 = Max(l->ay, Max(l->by, l->cy)) + best;
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+        f32 px = l->ax, py = l->ay;
+        for (int k = 1; k <= 24; k++) {
+            f32 u = k / 24.0f, w = 1 - u;
+            f32 qx = w * w * l->ax + 2 * w * u * l->cx + u * u * l->bx;
+            f32 qy = w * w * l->ay + 2 * w * u * l->cy + u * u * l->by;
+            f32 dx = qx - px, dy = qy - py, len2 = dx * dx + dy * dy;
+            f32 t = len2 > 0 ? Clamp(0, ((x - px) * dx + (y - py) * dy) / len2, 1) : 0;
+            f32 ex = px + dx * t - x, ey = py + dy * t - y;
+            f32 d = sqrtf(ex * ex + ey * ey);
             if (d < best) { best = d; hit = l; }
+            px = qx; py = qy;
         }
     }
     return hit;
