@@ -8,7 +8,7 @@
 /* ---- the menu of a right click ---- */
 
 enum { Act_None, Act_CopyPos, Act_CopyId, Act_CopyCode, Act_CopyName, Act_Edit, Act_GoTo, Act_Reach, Act_Way, Act_Rename, Act_NewFile,
-       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan, Act_History, Act_Pin, Act_PinNote, Act_Pins };
+       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan, Act_History, Act_Pin, Act_PinNote, Act_Pins, Act_Close };
 
 internal void menu_add(View *v, u8 act, char const *fmt, ...) {
     if (v->menu_count == ArrayCount(v->menu)) return;
@@ -84,6 +84,8 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     menu_add(v, Act_Export, "Export as a page");
     menu_add(v, Act_Settings, "Settings\xe2\x80\xa6");
     menu_add(v, Act_Help, "The keys");
+    menu_rule(v);
+    menu_add(v, Act_Close, "Close the project  (Ctrl+W)");
 }
 
 /* path:line of a node (its file's path, the line it starts at), or the path of a file or directory */
@@ -145,6 +147,7 @@ internal void menu_do(View *v, u32 k) {
     case Act_Afresh:   command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0)); break;
     case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case Act_Help:     v->help = b_true; break;
+    case Act_Close:    command(v, VCmd_CloseProject, Str8(0, 0), 0, Str8(0, 0)); break;
     case Act_History:  list_open(v, b_false); break;
     case Act_Pin:      if (at != NONE) pin_toggle(v, at); break;
     case Act_PinNote:  if (at != NONE) pin_note(v, at); break;

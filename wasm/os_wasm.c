@@ -38,6 +38,7 @@
 #define OS_WatchMake   OS_WatchMake_native
 #define OS_WatchDirs   OS_WatchDirs_native
 #define OS_WatchPoll   OS_WatchPoll_native
+#define OS_WatchFree   OS_WatchFree_native
 #include "../src/os/os_linux.c"
 #undef OS_MemReserve
 #undef OS_MemRelease
@@ -58,6 +59,7 @@
 #undef OS_WatchMake
 #undef OS_WatchDirs
 #undef OS_WatchPoll
+#undef OS_WatchFree
 
 /* os.h declared these under the names given to the native ones above: here they are again */
 b32 OS_FileWrite(String8 path, String8 data);
@@ -158,3 +160,4 @@ static int g_watch_mark;
 OS_Watch *OS_WatchMake(void) { return &g_watch; }
 void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) { (void)w; (void)dirs; (void)count; g_written = b_false; }
 i32       OS_WatchPoll(OS_Watch *w) { (void)w; b32 c = g_written; g_written = b_false; return c ? 1 : 0; }
+void      OS_WatchFree(OS_Watch *w) { (void)w; }

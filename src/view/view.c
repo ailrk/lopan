@@ -680,6 +680,20 @@ Color View_Background(View *v) { return v->pal.bg; }
 Index *View_Index(View *v) { return v->ix; }
 String8 View_Selection(View *v) { return v->sel_id; }
 
+void View_Clear(View *v) {
+    if (v->ix) Idx_Release(v->ix);
+    if (v->ix_arena) ArenaRelease(v->ix_arena);
+    v->ix_arena = 0;
+    v->ix = 0; v->proj = 0;
+    v->sel = v->hover = v->hover_ref = NONE;
+    v->sel_id = Str8(v->sel_id_buf, 0);
+    v->multi_count = v->way_count = 0;
+    v->hist_count = v->hist_at = 0;
+    v->feed_count = 0;
+    v->menu_open = b_false; v->searching = b_false; v->reach = b_false;
+    v->layer_count = 0;
+}
+
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
     b32 same_project = old && v->proj == p;
@@ -727,7 +741,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     MemCopy(keep_sel, v->sel_id.str, keep_n);
 
     if (old && old != ix) Idx_Release(old);      /* the same index again: it got more records (a layer ran) */
-    ArenaRelease(v->ix_arena);
+    if (v->ix_arena) ArenaRelease(v->ix_arena);
     v->ix_arena = next;
     v->ix = ix; v->proj = p;
     v->box = box; v->from = from; v->changed = changed;
@@ -1382,6 +1396,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_F5:        command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); } break;
     case 'o':            if (mods & VMod_Ctrl) command(v, VCmd_OpenProject, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'w':            if (mods & VMod_Ctrl) command(v, VCmd_CloseProject, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'q':            if (mods & VMod_Ctrl) command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     default: break;
     }

@@ -575,6 +575,12 @@ OS_Watch *OS_WatchMake(void) {
     return w;
 }
 
+void OS_WatchFree(OS_Watch *w) {
+    if (!w) return;
+    close(w->fd);               /* its watches go with it */
+    OS_MemRelease(w, sizeof(OS_Watch));
+}
+
 void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
     if (!w) return;
     for (u32 i = 0; i < w->count; i++) inotify_rm_watch(w->fd, w->wds[i]);
@@ -623,6 +629,7 @@ i32 OS_WatchPoll(OS_Watch *w) {
 
 #else   /* no inotify here: nothing can be watched, and refreshing looks every time */
 struct OS_Watch { int unused; };
+void      OS_WatchFree(OS_Watch *w) { (void)w; }
 OS_Watch *OS_WatchMake(void) { return 0; }
 void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) { (void)w; (void)dirs; (void)count; }
 i32       OS_WatchPoll(OS_Watch *w) { (void)w; return -1; }

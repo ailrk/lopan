@@ -97,6 +97,7 @@ typedef struct OS_Watch OS_Watch;
 OS_Watch *OS_WatchMake(void);                                   /* 0: this system cannot watch */
 void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count);  /* these, from now on (absolute paths) */
 i32       OS_WatchPoll(OS_Watch *w);                            /* 1 changed, 0 not, -1 cannot tell (look) */
+void      OS_WatchFree(OS_Watch *w);                            /* done with it (0: nothing) */
 /* the user said where (a setting): that directory from now on; empty: the system's again */
 void    OS_SetUserDir(OS_DirKind kind, String8 path);
 void    OS_SetEnv(char const *name, String8 value);

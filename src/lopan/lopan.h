@@ -150,6 +150,7 @@ String8  Lopan_Home(Arena *arena);
  * does not parse them. Proj_NoCache: neither read nor write it. */
 enum { Proj_Quiet = 1, Proj_NoCache = 2 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags);
+void     Proj_Close(Project *p);                   /* stops what it keeps running, frees it */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32      Proj_Refresh(Project *p);

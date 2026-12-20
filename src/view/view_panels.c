@@ -540,6 +540,7 @@ internal char const *help_lines[] = {
     "x", "export as a page",
     ",", "settings",
     "t", "light / dark",
+    "Ctrl+W", "close the project, back to the start",
     "Esc   q", "clear, quit",
 };
 

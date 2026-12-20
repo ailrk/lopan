@@ -313,6 +313,17 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
 
 void Proj_SetQuiet(Project *p, b32 quiet) { p->quiet = quiet; }
 
+/* done with it: frontends that stay running are stopped, its memory goes */
+void Proj_Close(Project *p) {
+    if (!p) return;
+    for (u32 c = 0; c < p->cmd_count; c++) OS_ProcStop(&p->cmds[c].proc);
+    OS_WatchFree(p->watch);
+    if (p->hunk_arena) ArenaRelease(p->hunk_arena);
+    if (p->kept_arena) ArenaRelease(p->kept_arena);
+    ArenaRelease(p->file_arena);
+    ArenaRelease(p->arena);     /* p itself is in it */
+}
+
 /* the languages this project has files in but no frontend installed for,
  * as "go, rust"; empty when there are none */
 String8 Proj_Missing(Project *p, Arena *arena) {

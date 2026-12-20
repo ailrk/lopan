@@ -30,6 +30,7 @@ typedef enum {
     VCmd_Export,        /* write the map as a page */
     VCmd_Rescan,        /* look at the disk now */
     VCmd_OpenProject,   /* ask for another directory */
+    VCmd_CloseProject,  /* back to the start */
     VCmd_Fullscreen,
     VCmd_Op,            /* an edit of the project: `text` is one operation (docs/edit.md);
                            with has_pos, what it makes should land at x, y on the map */
@@ -52,6 +53,7 @@ View   *View_Make(void);
 /* a new index for the same or another project; the view keeps it (and
  * releases the one before). Boxes must be laid out. */
 void    View_SetIndex(View *v, Project *p, Index *ix, f64 now);
+void    View_Clear(View *v);                    /* no project: the index goes; draw nothing of it until the next */
 Index  *View_Index(View *v);
 /* the boxes of the index it has were laid out again: move to them */
 void    View_Relaid(View *v, f64 now);
