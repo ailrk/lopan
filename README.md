@@ -88,10 +88,10 @@ written, and a Haskell module is told its new name.
 ### Layers
 
 The panel at the top right also lists layers: other things to see on the
-same map. Six come with lopan: `churn` (how often each file changes, as
+same map. Seven come with lopan: `churn` (how often each file changes, as
 a tint), `age` (strong where it changed lately), `owner` (who changed it
-most, a colour each), `level` (how far a file stands above what depends
-on nothing, blue to red), `cycle` (files that use each other in a ring, a
+most, a colour each), `level` (where a file stands between foundations and entry points,
+blue to red; `steps` counts it across the whole project), `cycle` (files that use each other in a ring, a
 colour for each ring) and
 `coupling` (lines between files that change together though nothing in
 the code ties them). A layer is a

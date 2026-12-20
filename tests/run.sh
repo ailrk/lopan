@@ -462,7 +462,8 @@ EOF
     check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tkind$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
     check "layers: churn counts the commits of a file" 'has $i "^a\tsrc/c.js\tchurn\t3$" && has $i "^a\tsrc/top.js\tchurn\t1$"'
     check "layers: files in a ring are told which ring, others nothing" 'has $i "^a\tsrc/a.js\tcycle\t2 files: [ab].js$" && has $i "^a\tsrc/b.js\tcycle\t2 files: [ab].js$" && ! has $i "^a\tsrc/c.js\tcycle\t"'
-    check "layers: levels rise from what depends on nothing" 'has $i "^a\tsrc/c.js\tlevel\t0$" && has $i "^a\tsrc/a.js\tlevel\t1$" && has $i "^a\tsrc/b.js\tlevel\t1$" && has $i "^a\tsrc/top.js\tlevel\t2$"'
+    check "layers: levels rise from what depends on nothing" 'has $i "^a\tsrc/c.js\tsteps\t0$" && has $i "^a\tsrc/a.js\tsteps\t1$" && has $i "^a\tsrc/b.js\tsteps\t1$" && has $i "^a\tsrc/top.js\tsteps\t2$"'
+    check "layers: level is the share of the way up: every entry point 100, every foundation 0" 'has $i "^a\tsrc/c.js\tlevel\t0$" && has $i "^a\tsrc/a.js\tlevel\t50$" && has $i "^a\tsrc/top.js\tlevel\t100$"'
     check "layers: who changed a file most" 'has $i "^a\tsrc/top.js\towner\tt$" && has $i "^a\tnotes.txt\towner\tt$"'
     check "layers: age is counted from the newest commit" 'has $i "^a\tsrc/a.js\tage\t0$"'
     check "layers: changed together with nothing in the code between them" 'has $i "^e\tcoupling\tnotes.txt\ttodo.txt\t3\t"'
@@ -484,7 +485,7 @@ EOF
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
         check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'
     fi
-    check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer level | grep -qP "^a\tsrc/top.js\tlevel\t2$"'
+    check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer steps | grep -qP "^a\tsrc/top.js\tsteps\t2$"'
 fi
 
 # a finer grain: the syntax inside a definition

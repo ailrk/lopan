@@ -81,15 +81,16 @@ They are commands like any other, `lopan layer NAME`, reading an index:
 | `churn` | tint | in how many of the last 5000 commits each file changed (of each repository, when the project holds several) |
 | `age` | fade | days since each file last changed, counted from the newest commit: strong is just changed |
 | `owner` | kind | who changed each file in the most commits: the seven names with the most files, and "others" |
-| `level` | scale | how far a file stands above what depends on nothing: 0 uses no other file, a file is one above the highest it uses |
+| `level` | scale | where a file stands in its own part of the project, 0 to 100: the steps below it over the steps below and above it. Every entry point is 100 and every foundation 0, however deep the part it belongs to |
+| `steps` | scale | how far above what depends on nothing, counted across the whole project: 0 uses no other file, a file is one above the highest it uses |
 | `cycle` | kind | files that use each other in a ring, directly or through others. Each ring is a word and so a colour: its size and the file in it most of the others use |
 | `coupling` | lines | files that changed in the same commits three times or more and that nothing in the code ties together: what you would not find by reading |
 
 The ones that read git say so when there is too little history to go by
-(a repository cloned with `--depth 1`). `level`, `cycle` and `coupling`
+(a repository cloned with `--depth 1`). `level`, `steps`, `cycle` and `coupling`
 read only the index and are run inside lopan, without a process.
 
-`level` and `cycle` follow calls, uses and imports between files. A
+`level`, `steps` and `cycle` follow calls, uses and imports between files. A
 header that declares what a `.c` file defines is not using it (that is a
 `declare` edge), but a header whose macro calls into the `.c` file is.
 

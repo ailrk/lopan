@@ -207,7 +207,7 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
      * on the index as it is: writing it out for another process to read
      * back costs more than they do. */
     if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) && Str8Match(base_name(d->argv[0]), Str8Lit("lopan"))
-        && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
+        && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
         Out o = OutMake();
         Layer_Builtin(d->argv[2], ix, &o);
         b32 done = layer_take(d, ix, Str8Copy(arena, OutString(&o)), message, arena);
@@ -562,36 +562,56 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
     return g;
 }
 
-/* level: how far a file stands above what depends on nothing. 0 uses no
- * other file of the project; a file is one above the highest it uses.
- * Files that use each other in a ring share a level. A tint. */
-internal void layer_level(Index *ix, Out *out) {
+/* Where a file stands between what depends on nothing and what nothing
+ * depends on.
+ *   steps   how far above the bottom: 0 uses no other file of the project,
+ *           a file is one above the highest it uses. Absolute: a test that
+ *           drives a whole library stands higher than the library's own
+ *           entry point.
+ *   level   the same as a share of the way, 0 to 100: steps below it over
+ *           steps below and above it. Every entry point is 100 and every
+ *           foundation 0, whichever part of the project it belongs to and
+ *           however deep that part is.
+ * Files that use each other in a ring share a place. */
+internal void layer_height(Index *ix, Out *out, b32 relative) {
     Arena *arena = ArenaAlloc(GB(2));
     FileGraph g = file_graph(ix, arena);
-    u32 *level = PushArray(arena, u32, g.comp_count + 1);
-    /* edges go from lower component numbers to higher: the highest are settled first */
+    u32 *below = PushArray(arena, u32, g.comp_count + 1), *above = PushArray(arena, u32, g.comp_count + 1);
     u32 *members_first = PushArray(arena, u32, g.comp_count + 2), *members = PushArray(arena, u32, g.file_count + 1);
     for (u32 i = 0; i < g.file_count; i++) members_first[g.comp[i] + 1]++;
     for (u32 c = 0; c < g.comp_count; c++) members_first[c + 1] += members_first[c];
     u32 *mfill = PushArray(arena, u32, g.comp_count + 1);
     MemCopy(mfill, members_first, sizeof(u32) * g.comp_count);
     for (u32 i = 0; i < g.file_count; i++) members[mfill[g.comp[i]]++] = i;
+    /* edges go from lower component numbers to higher: the highest are settled first for what is below */
     for (u32 c = g.comp_count; c-- > 0;) {
         u32 best = 0;
         for (u32 m = members_first[c]; m < members_first[c + 1]; m++) {
             u32 x = members[m];
             for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
                 u32 d = g.comp[g.to[e]];
-                if (d != c && level[d] + 1 > best) best = level[d] + 1;
+                if (d != c && below[d] + 1 > best) best = below[d] + 1;
             }
         }
-        level[c] = best;
+        below[c] = best;
+    }
+    /* and the lowest first for what is above: each passes its height on to what it uses */
+    for (u32 c = 0; c < g.comp_count; c++) {
+        for (u32 m = members_first[c]; m < members_first[c + 1]; m++) {
+            u32 x = members[m];
+            for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
+                u32 d = g.comp[g.to[e]];
+                if (d != c && above[c] + 1 > above[d]) above[d] = above[c] + 1;
+            }
+        }
     }
     for (u32 i = 0; i < g.file_count; i++) {
-        /* a file tied to nothing has no place among the levels */
+        /* a file tied to nothing has no place */
         if (g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1]) continue;
+        u32 c = g.comp[i];
         OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id);
-        OutF(out, "\tlevel\t%u\n", level[g.comp[i]]);
+        if (relative) OutF(out, "\tlevel\t%u\n", below[c] + above[c] ? (below[c] * 100 + (below[c] + above[c]) / 2) / (below[c] + above[c]) : 50);
+        else OutF(out, "\tsteps\t%u\n", below[c]);
     }
     ArenaRelease(arena);
 }
@@ -638,7 +658,8 @@ b32 Layer_Builtin(String8 name, Index *ix, Out *out) {
     else if (Str8Match(name, Str8Lit("age")))      layer_age(ix, out);
     else if (Str8Match(name, Str8Lit("owner")))    layer_owner(ix, out);
     else if (Str8Match(name, Str8Lit("coupling"))) layer_coupling(ix, out);
-    else if (Str8Match(name, Str8Lit("level"))) layer_level(ix, out);
+    else if (Str8Match(name, Str8Lit("level"))) layer_height(ix, out, b_true);
+    else if (Str8Match(name, Str8Lit("steps"))) layer_height(ix, out, b_false);
     else if (Str8Match(name, Str8Lit("cycle"))) layer_cycle(ix, out);
     else return b_false;
     return b_true;

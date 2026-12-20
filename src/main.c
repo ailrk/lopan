@@ -25,7 +25,7 @@ internal char const *usage =
     "  lopan scan DIR [--grain G] [--refs] [--layer NAME]... [--layers]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
     "  lopan layer NAME [FILE...]         one of the layers that come with lopan, from an index (stdin if\n"
-    "                                     no FILE): churn, age, owner, level, cycle, coupling. Prints its records (docs/layers.md)\n"
+    "                                     no FILE): churn, age, owner, level, steps, cycle, coupling. Prints its records (docs/layers.md)\n"
     "  lopan layout [--fresh] FILE...     a box for every node; boxes in the input are kept\n"
     "  lopan jobs [--kind dir|file] FILE...\n"
     "                                     what still needs a label\n"
@@ -119,11 +119,11 @@ int main(int argc, char **argv) {
     Out out = OutMake();
 
     if (Str8Match(cmd, Str8Lit("layer"))) {
-        if (argc < 3) OS_Die(Str8Lit("layer: which one? (churn, age, owner, level, cycle, coupling)"));
+        if (argc < 3) OS_Die(Str8Lit("layer: which one? (churn, age, owner, level, steps, cycle, coupling)"));
         if (argc == 3) read_into(ix, Str8Lit("-"));
         for (int i = 3; i < argc; i++) read_into(ix, Str8C(argv[i]));
         Idx_Link(ix);
-        if (!Layer_Builtin(Str8C(argv[2]), ix, &out)) OS_DieF("no layer called %s comes with lopan (churn, age, owner, level, cycle, coupling)", argv[2]);
+        if (!Layer_Builtin(Str8C(argv[2]), ix, &out)) OS_DieF("no layer called %s comes with lopan (churn, age, owner, level, steps, cycle, coupling)", argv[2]);
         print(&out);
         return 0;
     }
