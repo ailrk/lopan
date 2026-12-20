@@ -12,14 +12,21 @@ stand in for what a page does not have.
 | `app_web.c` | the window: gives the page its turn after each frame, and has no folder dialog |
 
 ```sh
-nix shell nixpkgs#emscripten -c web/build.sh [DIR]   # -> dist/web/, DIR is the project the page shows
+nix shell nixpkgs#emscripten -c web/build.sh [DIR]   # a page that opens DIR -> dist/web/index.*
+nix shell nixpkgs#emscripten -c web/build.sh --bare  # the module alone -> dist/web/lopan.*
 cd dist/web && python3 -m http.server                  # open http://localhost:8000 (?log shows what it says)
 ```
 
+`--bare` is for a page that brings the files itself: it fills `/work/NAME`
+in the module's file system and calls `main` with that directory. That is
+what lopan-web (`../lopan-web`) does. `$WEB_GRAMMARS` chooses the languages
+(default: c cpp javascript typescript tsx python go rust java haskell ruby
+lua bash; about 15 MB of wasm, less than a third of that compressed).
+
 ## What it is so far
 
-A first try. The page opens one project bundled into it at build time,
-and reads C only.
+The page opens one project given at build time (`--bare`: whatever the
+page hands it). The window fills the page and follows it when resized.
 
 Works: the map, layout, selection and its lines, search, the menu, the
 small map, settings, pins, history, and the layers that need only the
@@ -28,8 +35,7 @@ files, 63,000 places).
 
 Not there:
 
-- other languages (each grammar needs adding to `ts_web.c` and the build);
+- languages beyond the thirteen above (a word in `$WEB_GRAMMARS` each);
 - git, so no churn, age, owner, coupling, changed together, not committed;
-- choosing a project in the page (from GitHub, or a dropped folder);
 - keeping settings and pins between visits (they live in memory);
 - editing writes to the in-memory copy only; "open in the editor" does nothing.

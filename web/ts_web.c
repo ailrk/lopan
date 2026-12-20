@@ -17,8 +17,8 @@ static jmp_buf g_ts_out;
 static int     g_ts_code;
 static void web_ts_exit(int code) { g_ts_code = code; longjmp(g_ts_out, 1); }
 
-/* the grammars this build has */
-#define GRAMMARS(X) X(c)
+/* the grammars this build has: GRAMMARS(X), written by build.sh */
+#include "grammars.h"
 #define DECLARE(name) const TSLanguage *tree_sitter_##name(void);
 GRAMMARS(DECLARE)
 typedef const TSLanguage *(*GrammarFn)(void);
