@@ -49,7 +49,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | `u` | undo |
 | `a` | all the way: the lines of the selection are followed as far as they go, so you see everything it reaches and everything that reaches it (what a change could break). Again: one step |
 | right click | a menu of what can be done there: go, open in the editor, the way from the selection, all it reaches, copy where it is (`file:line`), its name, its text or its id, rename, move, new file, remove. It also shows what the layers say of the place. On the map itself: search, how fine to cut, lay out afresh, export, settings |
-| the tab on the small map | its size: small, medium, big, away (remembered) |
+| the button on the small map | its size: small, big, put away (remembered) |
 | `,` | settings: theme, how fine to cut, the editor, the size of the interface, where the cache and the state are kept |
 | `[` `]` | back and forward through the places you looked at |
 | `w` | with two places picked (click one, Shift+click the other): the way between them, who calls whom from one to the other |

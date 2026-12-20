@@ -96,7 +96,7 @@ struct View {
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
     u8       heat_style;
-    u32      mini_size;         /* the small map: 0 small, 1 medium, 2 big, 3 not shown */
+    u32      mini_size;         /* the small map: 0 small, 1 big, 2 put away */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
     u32      layer_count;
     f32     *heat;              /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
@@ -629,7 +629,7 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 
 void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
-void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 3u); }
+void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
 void View_SetGrain(View *v, String8 grain) {
     v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
@@ -1926,7 +1926,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         rest = Str8Skip(rest, Min(rest.size, best + 1));
     }
     u8 d = v->layers[k].drawing;
-    u32 rows = d == Draw_Kind ? v->kind_count : d == Draw_Tint ? 2 : 1;
+    u32 rows = d == Draw_Kind ? Max(v->kind_count, 1u) : d == Draw_Tint ? 2 : d == Draw_Lines ? 3 : 1;
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     f32 ty = y + U(v, 21);
@@ -1985,9 +1985,11 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
     } else {
-        Gfx_Curve(g, x + pad, ty + rh * 0.6f, x + pad + U(v, 14), ty, x + pad + U(v, 28), ty + rh * 0.6f, U(v, 2.5f), v->pal.out);
-        text_fit(v, Font_Sans, fs, Str8Lit("shown for the selection"), w - pad * 2 - U(v, 36), &shown, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, fs, x + pad + U(v, 36), ty + rh * 0.55f, shown, v->pal.ink, 0);
+        Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f, U(v, 2.5f), v->pal.out);
+        Gfx_Disc(g, x + pad + U(v, 60), ty + rh * 0.7f, U(v, 3.5f), v->pal.out);
+        ty += rh + U(v, 4);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 0.3f, Str8Lit("Select a file: lines run"), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 1.3f, Str8Lit("to the ones tied to it."), v->pal.ink, 0);
     }
 }
 
@@ -2161,8 +2163,8 @@ internal void draw_info(View *v) {
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */
-    f32 sizes[3][2] = { { 200, 140 }, { 340, 240 }, { 520, 370 } };
-    u32 q = Min(v->mini_size, 2u);
+    f32 sizes[2][2] = { { 340, 240 }, { 520, 370 } };
+    u32 q = v->mini_size == 1 ? 1 : 0;
     f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f), max_h = Min(U(v, sizes[q][1]), v->H * 0.5f);
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
@@ -2176,27 +2178,20 @@ internal void draw_mini(View *v) {
     f32 x, y, w, h; f64 k;
     mini_geo(v, &x, &y, &w, &h, &k);
     f32 pad = U(v, 6);
-    /* its size is a click on the tab at its corner: small, medium, big, away */
-    f32 tab = U(v, 22);
-    if (v->mini_size == 3) {
-        f32 tx = v->W - tab - U(v, 14), ty = v->H - tab - U(v, 38);
-        panel(v, tx, ty, tab, tab);
-        if (mouse_in(v, tx, ty, tab, tab)) g->rect(g->ctx, tx, ty, tab, tab, v->pal.hover);
-        Gfx_Frame(g, tx + tab * 0.28f, ty + tab * 0.32f, tab * 0.44f, tab * 0.36f, 1.5f, v->pal.dim);
-        hot_add(v, tx, ty, tab, tab, Hot_MiniSize, 0);
+    /* a button in its corner: small, big, put away (then the button alone, where the corner was) */
+    f32 bt = U(v, 20);
+    if (v->mini_size == 2) {
+        f32 tx = v->W - bt - U(v, 14), ty = v->H - bt - U(v, 38);
+        panel(v, tx, ty, bt, bt);
+        if (mouse_in(v, tx, ty, bt, bt)) g->rect(g->ctx, tx, ty, bt, bt, v->pal.hover);
+        /* a little map: bring it back */
+        Gfx_Frame(g, tx + bt * 0.22f, ty + bt * 0.28f, bt * 0.56f, bt * 0.44f, 1.5f, v->pal.dim);
+        g->rect(g->ctx, tx + bt * 0.34f, ty + bt * 0.40f, bt * 0.18f, bt * 0.14f, v->pal.dim);
+        hot_add(v, tx, ty, bt, bt, Hot_MiniSize, 0);
         return;
     }
     panel(v, x - pad, y - pad, w + pad * 2, h + pad * 2);
     hot_add(v, x - pad, y - pad, w + pad * 2, h + pad * 2, Hot_Mini, 0);
-    {
-        f32 tx = x - pad, ty = y - pad - tab - U(v, 4);
-        panel(v, tx, ty, tab, tab);
-        if (mouse_in(v, tx, ty, tab, tab)) g->rect(g->ctx, tx, ty, tab, tab, v->pal.hover);
-        /* a box for the size it will take next */
-        f32 next = v->mini_size == 0 ? 0.5f : v->mini_size == 1 ? 0.7f : 0.3f;
-        Gfx_Frame(g, tx + tab * (1 - next) / 2, ty + tab * (1 - next * 0.8f) / 2, tab * next, tab * next * 0.8f, 1.5f, v->pal.dim);
-        hot_add(v, tx, ty, tab, tab, Hot_MiniSize, 0);
-    }
     Box64 rb = v->box[v->ix->root];
     Index *ix = v->ix;
     /* directories and files, two levels deep, enough to recognise the shape */
@@ -2223,6 +2218,24 @@ internal void draw_mini(View *v) {
     if (fy1 - fy0 < 3) fy1 = fy0 + 3;
     g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.in, 0.16f));
     Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.in);
+    /* the button, over the map's top right corner: bigger when small, away when big */
+    {
+        f32 tx = x + w - bt, ty = y;
+        b32 over = mouse_in(v, tx, ty, bt, bt);
+        g->rect(g->ctx, tx, ty, bt, bt, Fade(v->pal.panel, over ? 1.0f : 0.82f));
+        Gfx_Frame(g, tx, ty, bt, bt, 1, v->pal.panel_line);
+        Color ink = over ? v->pal.ink : v->pal.dim;
+        if (v->mini_size == 0) {
+            /* two corners pulling apart: make it big */
+            f32 m = bt * 0.26f, t = 1.5f, a2 = bt * 0.26f;
+            g->rect(g->ctx, tx + bt - m - a2, ty + m, a2, t, ink); g->rect(g->ctx, tx + bt - m - t, ty + m, t, a2, ink);
+            g->rect(g->ctx, tx + m, ty + bt - m - t, a2, t, ink);  g->rect(g->ctx, tx + m, ty + bt - m - a2, t, a2, ink);
+        } else {
+            /* a bar at the bottom: put it away */
+            g->rect(g->ctx, tx + bt * 0.26f, ty + bt * 0.66f, bt * 0.48f, 2, ink);
+        }
+        hot_add(v, tx, ty, bt, bt, Hot_MiniSize, 0);
+    }
 }
 
 internal char const *help_lines[] = {
@@ -2918,8 +2931,8 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
         case Hot_MiniSize: {
-            v->mini_size = (v->mini_size + 1) % 4;
-            char const *names[] = { "small", "", "big", "off" };
+            v->mini_size = (v->mini_size + 1) % 3;
+            char const *names[] = { "", "big", "off" };
             command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
         } break;
         default: break;
