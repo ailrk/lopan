@@ -115,6 +115,7 @@ struct View {
     u8      *hub;               /* per node: used from so many files that it says little */
     u32      hub_count;
     b32      show_hubs;
+    b32      reach;             /* the lines of a selection are followed all the way, not one step */
     u32      type_count;
 
     /* history */
@@ -426,6 +427,59 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
     return n;
 }
 
+/* Everything `node` reaches along the lines that are switched on (or, with
+ * `back`, everything that reaches it), each step from a place or from
+ * something inside it. The nearer, the higher its count, so the nearest
+ * are the ones drawn in full. */
+internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
+    Index *ix = v->ix;
+    u32 n = ix->node_count, count = 0;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Arena *arena = scratch.arena;
+    u32 *first = PushArray(arena, u32, n + 2);
+    u8  *type_of = PushArray(arena, u8, ix->edge_count + 1);       /* 1 + type, 0: not walked */
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE) continue;
+        /* a header that declares a function does not depend on it: else all who include the header would */
+        if (Str8Match(e->type, Str8Lit("declare"))) continue;
+        u32 type = 0;
+        while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
+        if (type == v->type_count || !v->type_on[type]) continue;
+        if (v->hub[e->dst] && !v->show_hubs) continue;
+        type_of[i] = (u8)(type + 1);
+        for (u32 at = back ? e->dst : e->src; at != NONE; at = N(v, at)->parent) first[at + 1]++;
+    }
+    for (u32 i = 0; i < n; i++) first[i + 1] += first[i];
+    u32 *fill = PushArrayNoZero(arena, u32, n + 1);
+    MemCopy(fill, first, sizeof(u32) * n);
+    u32 *to = PushArrayNoZero(arena, u32, first[n] + 1);
+    u8  *tt = PushArrayNoZero(arena, u8, first[n] + 1);
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        if (!type_of[i]) continue;
+        Edge *e = &ix->edges[i];
+        for (u32 at = back ? e->dst : e->src; at != NONE; at = N(v, at)->parent) { tt[fill[at]] = type_of[i]; to[fill[at]++] = back ? e->src : e->dst; }
+    }
+    u32 *depth = PushArray(arena, u32, n + 1);
+    u32 *queue = PushArrayNoZero(arena, u32, n + 1);
+    u32 head = 0, tail = 0;
+    queue[tail++] = node; depth[node] = 1;
+    while (head < tail) {
+        u32 x = queue[head++];
+        for (u32 k = first[x]; k < first[x + 1]; k++) {
+            u32 d = to[k];
+            if (depth[d] || inside(v, d, node) || inside(v, node, d) || inside(v, d, x) || inside(v, x, d)) continue;
+            depth[d] = depth[x] + 1;
+            queue[tail++] = d;
+            Rel *r = &list[count++];
+            r->node = d; r->type = (u32)(tt[k] - 1);
+            r->count = depth[d] == 2 ? 1000 : 1000 / depth[d] + 1;
+        }
+    }
+    ScratchRelease(scratch);
+    return count;
+}
+
 internal void select_node(View *v, u32 node) {
     v->sel = node;
     v->way_count = 0;
@@ -452,6 +506,10 @@ internal void select_node(View *v, u32 node) {
             Rel *r = undirected ? &v->out[v->out_count++] : &v->in[v->in_count++];
             r->node = e->src; r->count = e->count; r->type = type;
         }
+    }
+    if (v->reach) {
+        v->out_count = reach_fill(v, node, b_false, v->out);
+        v->in_count  = reach_fill(v, node, b_true,  v->in);
     }
     v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
     v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
@@ -766,6 +824,7 @@ b32 View_Pick(View *v, String8 id) {
     return b_true;
 }
 
+u32 View_Related(View *v, b32 used_by) { return used_by ? v->in_distinct : v->out_distinct; }
 u32 View_WayCount(View *v) { return v->way_count > 1 ? v->way_count : 0; }
 String8 View_WayAt(View *v, u32 i) { return i < v->way_count ? N(v, v->way[i])->id : Str8(0, 0); }
 
@@ -1774,13 +1833,13 @@ internal void draw_info(View *v) {
             u32 count = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
             if (!count) continue;
             char title[64];
-            int tl = snprintf(title, sizeof(title), "%s  %u", side ? "used by" : "depends on", distinct);
+            int tl = snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? "reached from" : "reaches") : (side ? "used by" : "depends on"), distinct);
             g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), side ? v->pal.in : v->pal.out, 0);
             ty += rh;
             for (u32 k = 0; k < count; k++) {
                 char note[200];
                 String8 wh = where_of(v, top[k].node);
-                int nl = top[k].count > 1 ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
+                int nl = top[k].count > 1 && !v->reach ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
                                           : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
                 ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
             }
@@ -1860,6 +1919,7 @@ internal char const *help_lines[] = {
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
     "w", "the way between two picked places: who calls whom from one to the other",
+    "a", "all the way: follow the lines of the selection as far as they go (again: one step)",
     "g", "how fine to cut: definitions, blocks inside them, or single lines",
     "G", "group: give big directories and long files parts (again: take them away)",
     "l", "label files and directories (the labeller: see docs/labels.md)",
@@ -2503,6 +2563,11 @@ void View_Text(View *v, String8 s) {
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
     case 'w': show_way(v); break;
+    case 'a':
+        v->reach = !v->reach;
+        select_node(v, v->sel);
+        View_Toast(v, v->reach ? Str8Lit("all the way: everything the selection reaches, and everything that reaches it") : Str8Lit("one step: what the selection touches directly"), v->now);
+        break;
     case 'e': edit_selection(v); break;
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
     case 't': View_SetDark(v, !v->dark); break;

@@ -477,6 +477,8 @@ EOF
     if [ -x "$lapp" ]; then
         out=$("$lapp" "$ly" --script "goto src/c.js; value churn; layer churn; value churn; layer biggest; goto src/a.js; pick src/b.js; type w; way" 2>&1) || true
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
+        out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
+        check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'
     fi
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer level | grep -qP "^a\tsrc/top.js\tlevel\t2$"'
 fi

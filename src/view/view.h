@@ -83,6 +83,7 @@ void    View_Search(View *v, String8 query);
 void    View_Zoom(View *v, f64 factor);
 String8 View_Selection(View *v);                /* id; empty if none */
 b32     View_Pick(View *v, String8 id);         /* as Shift+click on it: one more picked */
+u32     View_Related(View *v, b32 used_by);     /* how many places the selection is tied to, one way */
 u32     View_WayCount(View *v);                 /* places on the way being shown (w); 0 if none */
 String8 View_WayAt(View *v, u32 i);
 

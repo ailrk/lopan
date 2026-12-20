@@ -628,6 +628,7 @@ internal int script_run(App *a, String8 script) {
             for (u32 k = 0; k < 5; k++) { u64 t0 = OS_NowMs(); draw(a); u64 t = OS_NowMs() - t0; if (t < best) best = t; }
             fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
         }
+        else if (Str8Match(word, Str8Lit("related"))) printf("%u %u\n", View_Related(a->view, b_false), View_Related(a->view, b_true));
         else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);
         else if (Str8Match(word, Str8Lit("value")))  { String8 s = View_LayerValue(a->view, rest); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
