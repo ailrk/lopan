@@ -220,6 +220,39 @@ static void test_watch(Arena *arena) {
     if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* ---- a project that stays open: refreshing is free until something changes ---- */
+
+static void test_project_watch(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir) return;
+    String8 root = Str8C(dir);
+    OS_MakeDirs(Str8PathJoin(arena, root, Str8Lit("src")));
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/notes.txt")), Str8Lit("one\n"));
+    Project *p = Proj_Open(root, Str8(0, 0), Proj_Quiet | Proj_NoCache);
+    Proj_KeepRunning(p);
+    CHECK(!Proj_Refresh(p));                                                                   /* nothing changed */
+    CHECK(!Proj_Refresh(p));
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/notes.txt")), Str8Lit("one\ntwo\n"));
+    CHECK(Proj_Refresh(p));                                                                    /* a file changed */
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/more.txt")), Str8Lit("x\n"));
+    CHECK(Proj_Refresh(p));                                                                    /* a file came */
+    OS_MakeDirs(Str8PathJoin(arena, root, Str8Lit("src/deep/er")));
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/deep/er/new.txt")), Str8Lit("x\n"));
+    Proj_Refresh(p);
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/deep/er/new.txt")), Str8Lit("y\n"));
+    CHECK(Proj_Refresh(p));                                                                    /* and is watched in its new directory */
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/.notes.txt.swp")), Str8Lit("x"));
+    CHECK(!Proj_Refresh(p));                                                                   /* an editor's swap file is not a change */
+    Index *ix = Idx_Make();
+    Proj_Index(p, ix);
+    CHECK(Idx_Find(ix, Str8Lit("src/deep/er/new.txt")) != NODE_NONE);
+    Idx_Release(ix);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
 /* ---- settings: kept in a file, read back ---- */
 
 static void test_settings(Arena *arena) {
@@ -258,6 +291,7 @@ int main(void) {
     test_index(arena);
     test_layout();
     test_watch(arena);
+    test_project_watch(arena);
     test_settings(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

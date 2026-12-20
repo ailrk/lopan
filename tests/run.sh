@@ -173,6 +173,16 @@ if command -v node > /dev/null 2>&1; then
         if (d.nodes.length < 10 || d.files.length != 4 || d.edges.some(e => e[0] >= d.nodes.length)) process.exit(1);
         if (d.nodes.some((n, i) => n[0] >= i)) process.exit(1);      // parents come first
     " "$t/a.html"'
+    # colours are read from what the frontend said only when asked for: the
+    # same whether it said it just now or it was kept from the last time
+    rm -rf "$XDG_CACHE_HOME/lopan"
+    "$lopan" export "$p" -o "$t/c1.html" > /dev/null 2>&1
+    "$lopan" export "$p" -o "$t/c2.html" > /dev/null 2>&1
+    paint_of='const s = require("fs").readFileSync(process.argv[1], "utf8");
+        const d = JSON.parse(s.split("<script type=\"application/json\" id=\"data\">")[1].split("</script>")[0]);
+        console.log(JSON.stringify(d.paint));'
+    check "the page colours the code" '[ "$(node -e "$paint_of" "$t/c1.html" | grep -o "[0-9]*,[0-9]*,[0-9]*,[0-9]" | wc -l)" -gt 3 ]'
+    check "colours from the cache are the same" '[ "$(node -e "$paint_of" "$t/c1.html")" = "$(node -e "$paint_of" "$t/c2.html")" ]'
 fi
 
 # labels
