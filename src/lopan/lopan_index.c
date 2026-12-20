@@ -379,6 +379,25 @@ internal void apply_groups(Index *ix) {
     if (any) index_nodes(ix);
 }
 
+/* the attributes alone: sorted, tied to their nodes, one per node and key.
+ * Enough after adding attributes to an index that is linked. */
+void Idx_LinkAttrs(Index *ix) {
+    qsort(ix->attrs, ix->attr_count, sizeof(Attr), cmp_attr);
+    u32 out = 0;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr a = ix->attrs[i];
+        a.node = Idx_Find(ix, a.id);
+        if (a.node == NODE_NONE) continue;
+        if (out && Str8Match(ix->attrs[out-1].id, a.id) && Str8Match(ix->attrs[out-1].key, a.key)) continue;
+        ix->attrs[out++] = a;
+        Node *n = &ix->nodes[a.node];
+        if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
+    }
+    ix->attr_count = out;
+    ix->attr_arena->pos = (usize)ix->attr_count * sizeof(Attr);      /* what is added after this goes where the array now ends */
+}
+
 void Idx_Link(Index *ix) {
     u32 kept = 0;
     index_nodes(ix);
@@ -470,21 +489,7 @@ void Idx_Link(Index *ix) {
     ix->ref_arena->pos = (usize)ix->ref_count * sizeof(Ref);      /* what is added after this goes where the array now ends */
     qsort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref);
 
-    /* attributes */
-    qsort(ix->attrs, ix->attr_count, sizeof(Attr), cmp_attr);
-    out = 0;
-    for (u32 i = 0; i < ix->attr_count; i++) {
-        Attr a = ix->attrs[i];
-        a.node = Idx_Find(ix, a.id);
-        if (a.node == NODE_NONE) continue;
-        if (out && Str8Match(ix->attrs[out-1].id, a.id) && Str8Match(ix->attrs[out-1].key, a.key)) continue;
-        ix->attrs[out++] = a;
-        Node *n = &ix->nodes[a.node];
-        if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
-        if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
-    }
-    ix->attr_count = out;
-    ix->attr_arena->pos = (usize)ix->attr_count * sizeof(Attr);      /* what is added after this goes where the array now ends */
+    Idx_LinkAttrs(ix);
 
     Idx_LinkLabels(ix);
 
@@ -498,6 +503,9 @@ void Idx_Link(Index *ix) {
         n->x = b->x; n->y = b->y; n->w = b->w; n->h = b->h;
         n->head = b->head; n->ncol = b->ncol; n->colw = b->colw;
     }
+    /* given to the nodes, the records are done with: linking again must not put back a box the layout has since moved */
+    ix->box_count = 0;
+    ix->box_arena->pos = 0;
 }
 
 u32 *Idx_PreOrder(Index *ix, Arena *arena) {

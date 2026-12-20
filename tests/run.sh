@@ -459,9 +459,9 @@ EOF
     printf 'size tint "Lines in each file." .lopan/size.sh\nbiggest lines .lopan/size.sh\n' > "$ly/.lopan/layers"
     "$lopan" scan "$ly" --layers > "$t/layers.idx"
     i=$t/layers.idx
-    check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tmark$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
+    check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tkind$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
     check "layers: churn counts the commits of a file" 'has $i "^a\tsrc/c.js\tchurn\t3$" && has $i "^a\tsrc/top.js\tchurn\t1$"'
-    check "layers: files in a ring are marked, others not" 'has $i "^a\tsrc/a.js\tcycle\t2$" && has $i "^a\tsrc/b.js\tcycle\t2$" && ! has $i "^a\tsrc/c.js\tcycle\t"'
+    check "layers: files in a ring are told which ring, others nothing" 'has $i "^a\tsrc/a.js\tcycle\t2 files: [ab].js$" && has $i "^a\tsrc/b.js\tcycle\t2 files: [ab].js$" && ! has $i "^a\tsrc/c.js\tcycle\t"'
     check "layers: levels rise from what depends on nothing" 'has $i "^a\tsrc/c.js\tlevel\t0$" && has $i "^a\tsrc/a.js\tlevel\t1$" && has $i "^a\tsrc/b.js\tlevel\t1$" && has $i "^a\tsrc/top.js\tlevel\t2$"'
     check "layers: who changed a file most" 'has $i "^a\tsrc/top.js\towner\tt$" && has $i "^a\tnotes.txt\towner\tt$"'
     check "layers: age is counted from the newest commit" 'has $i "^a\tsrc/a.js\tage\t0$"'

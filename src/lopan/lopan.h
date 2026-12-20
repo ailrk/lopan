@@ -123,6 +123,7 @@ void    Idx_Parse(Index *ix, String8 text, String8 where);
  * adding records and before anything below. May be called again. */
 void    Idx_Link(Index *ix);
 /* only match labels to nodes again (after hashes changed) */
+void    Idx_LinkAttrs(Index *ix);                         /* after adding attributes only: far less work than Idx_Link */
 void    Idx_LinkLabels(Index *ix);
 u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
 String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */

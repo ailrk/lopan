@@ -16,6 +16,10 @@ a  <node>  <layer>  <value>            something about a node
 e  <layer>  <src>  <dst>  [<count>]    a line between two nodes
 ```
 
+A line that starts with `!` is for the person looking, not for the map:
+it is shown once, when the layer is switched on (`! no coverage.info
+here: run the tests first`).
+
 Fields are separated by tabs. Nodes are named by id, as in the index.
 Anything else it prints, and records under another name, are ignored. An
 exit code other than 0 means it failed, and nothing is taken.
@@ -35,14 +39,16 @@ on it. Keep it short.
 | drawing | the records | how it is shown |
 |---|---|---|
 | `tint` | a number per node | pale to strong, by rank among the values there are |
+| `fade` | a number per node | the same the other way round: the lowest is the strongest |
+| `scale` | a number per node | two colours, so both ends stand out: blue for the lowest, red for the highest |
 | `kind` | a word per node | one colour for each word (up to eight) |
 | `mark` | any value | the node is marked: a frame and a dot |
 | `lines` | edges | lines, switched on and off like calls and imports |
 
-One tint and one kind are shown at a time; marks and lines add up. A
+One of tint, fade and scale and one kind are shown at a time; marks and lines add up. A
 `lines` layer stays in the list of layers; its row switches its lines. A
-directory or file that is closed shows the strongest tint and any mark of
-what is inside it. A layer never moves a box: the layout does not look at
+directory or file that is closed shows the strongest tint, the commonest
+word and any mark of what is inside it. A layer never moves a box: the layout does not look at
 what layers add.
 
 A command without a slash is looked for next to lopan, then in `PATH`. A
@@ -73,11 +79,15 @@ They are commands like any other, `lopan layer NAME`, reading an index:
 | layer | drawing | what it says |
 |---|---|---|
 | `churn` | tint | in how many of the last 5000 commits each file changed (of each repository, when the project holds several) |
-| `age` | tint | days since each file last changed, counted from the newest commit: strong is long untouched |
+| `age` | fade | days since each file last changed, counted from the newest commit: strong is just changed |
 | `owner` | kind | who changed each file in the most commits: the seven names with the most files, and "others" |
-| `level` | tint | how far a file stands above what depends on nothing: 0 uses no other file, a file is one above the highest it uses |
-| `cycle` | mark | files that use each other in a ring, directly or through others; the value is the size of the ring |
+| `level` | scale | how far a file stands above what depends on nothing: 0 uses no other file, a file is one above the highest it uses |
+| `cycle` | kind | files that use each other in a ring, directly or through others. Each ring is a word and so a colour: its size and the file in it most of the others use |
 | `coupling` | lines | files that changed in the same commits three times or more and that nothing in the code ties together: what you would not find by reading |
+
+The ones that read git say so when there is too little history to go by
+(a repository cloned with `--depth 1`). `level`, `cycle` and `coupling`
+read only the index and are run inside lopan, without a process.
 
 `level` and `cycle` follow calls, uses and imports between files. A
 header that declares what a `.c` file defines is not using it (that is a

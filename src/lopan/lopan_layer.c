@@ -37,7 +37,8 @@ struct Layers {
 };
 
 internal b32 drawing_known(String8 d) {
-    return Str8Match(d, Str8Lit("tint")) || Str8Match(d, Str8Lit("kind")) || Str8Match(d, Str8Lit("mark")) || Str8Match(d, Str8Lit("lines"));
+    return Str8Match(d, Str8Lit("tint")) || Str8Match(d, Str8Lit("fade")) || Str8Match(d, Str8Lit("scale")) || Str8Match(d, Str8Lit("kind"))
+        || Str8Match(d, Str8Lit("mark")) || Str8Match(d, Str8Lit("lines"));
 }
 
 internal String8 word_eat(String8 *s) {
@@ -153,14 +154,72 @@ internal u64 repo_stamp(Arena *arena, String8 root) {
     return 0;
 }
 
+internal String8 base_name(String8 path) {
+    for (usize i = path.size; i-- > 0;) if (path.str[i] == '/') return Str8Skip(path, i + 1);
+    return path;
+}
+
+/* what a layer answered, into the index (linked again, so the next can read it) */
+internal b32 layer_take(LayerDef *d, Index *ix, String8 answer, Out *message, Arena *arena) {
+    /* only what it says under its own name is taken */
+    Out o = OutMake();
+    OutStr(&o, Str8Lit("lopan\t1\n"));
+    u32 taken = 0, lines = 0;
+    String8 note = {0};
+    while (answer.size) {
+        String8 line = Str8Eat(&answer, '\n');
+        /* `! text`: something for the person looking, not for the map */
+        if (line.size > 2 && line.str[0] == '!' && (line.str[1] == '\t' || line.str[1] == ' ')) { if (!note.size) note = Str8Trim(Str8Skip(line, 2)); continue; }
+        if (line.size < 3 || line.str[1] != '\t' || (line.str[0] != 'a' && line.str[0] != 'e')) continue;
+        String8 rest = Str8Skip(line, 2);
+        String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
+        if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name)) continue;
+        /* a record cut short is completed or left out, never a reason to stop */
+        if (line.str[0] == 'a') {
+            if (!f1.size) continue;
+            OutStr(&o, Str8Lit("a\t")); OutStr(&o, f1); OutStr(&o, Str8Lit("\t")); OutStr(&o, f2);
+            OutStr(&o, Str8Lit("\t")); OutStr(&o, Str8Eat(&rest, '\t')); OutStr(&o, Str8Lit("\n"));
+        } else {
+            String8 dst = Str8Eat(&rest, '\t'), count = Str8Eat(&rest, '\t');
+            if (!f2.size || !dst.size) continue;
+            lines++;
+            OutF(&o, "e\t%.*s\t%.*s\t%.*s\t%llu\tlayer\n", Str8Expand(f1), Str8Expand(f2), Str8Expand(dst),
+                 (unsigned long long)Max((u64)1, Str8ToU64(count, 10)));
+        }
+        taken++;
+    }
+    if (taken) Idx_Parse(ix, OutString(&o), d->name);
+    ArenaRelease(o.arena);
+    if (message && note.size) OutF(message, "%.*s: %.*s", Str8Expand(d->name), (int)Min(note.size, 200), (char*)note.str);
+    else if (message && !taken) OutF(message, "%.*s: nothing to show here", Str8Expand(d->name));
+    /* it ran, whatever it found: said on the root, so an empty answer is not taken for one not asked */
+    Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(arena, Str8Lit("layer-ran:"), d->name), Str8F(arena, "%u", taken));
+    if (lines) Idx_Link(ix); else Idx_LinkAttrs(ix);
+    return b_true;
+}
+
 b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
     LayerDef *d = 0;
     for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) d = &l->v[i];
     if (!d) { if (message) OutF(message, "no layer called %.*s", Str8Expand(name)); return b_false; }
     Arena *arena = ArenaAlloc(GB(4));
-    String8 input = layer_input(l, ix, arena);
-    Hash h = HashBytes(input);
-    String8 key = HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(HashToHex(arena, h)), Str8Expand(d->line),
+    /* The ones of lopan's own that read nothing but the index are run here,
+     * on the index as it is: writing it out for another process to read
+     * back costs more than they do. */
+    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) && Str8Match(base_name(d->argv[0]), Str8Lit("lopan"))
+        && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
+        Out o = OutMake();
+        Layer_Builtin(d->argv[2], ix, &o);
+        b32 done = layer_take(d, ix, Str8Copy(arena, OutString(&o)), message, arena);
+        ArenaRelease(o.arena);
+        ArenaRelease(arena);
+        return done;
+    }
+    /* what the answer depends on: the project as it is (the root's hash
+     * covers every file's text), the command, the repository's state. The
+     * index is written out for the command only if there is no answer kept. */
+    String8 root_hash = ix->root != NONE ? ix->nodes[ix->root].hash : Str8(0, 0);
+    String8 key = HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(root_hash), Str8Expand(d->line),
                                                    (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
     char file[96];
     snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char*)d->name.str);
@@ -176,6 +235,7 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
     b32 ok = b_true;
     if (!have) {
         i32 code = 0;
+        String8 input = layer_input(l, ix, arena);
         OS_SetEnv("LOPAN_HOME", Lopan_Home(arena));
         answer = OS_Run(arena, d->argv, d->argc, Proj_Root(p), input, b_true, &code);
         if (code != 0) {
@@ -190,35 +250,7 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
             ArenaRelease(o.arena);
         }
     }
-    if (ok) {
-        /* only what it says under its own name is taken */
-        Out o = OutMake();
-        OutStr(&o, Str8Lit("lopan\t1\n"));
-        u32 taken = 0;
-        while (answer.size) {
-            String8 line = Str8Eat(&answer, '\n');
-            if (line.size < 3 || line.str[1] != '\t' || (line.str[0] != 'a' && line.str[0] != 'e')) continue;
-            String8 rest = Str8Skip(line, 2);
-            String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
-            if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name)) continue;
-            /* a record cut short is completed or left out, never a reason to stop */
-            if (line.str[0] == 'a') {
-                if (!f1.size) continue;
-                OutStr(&o, Str8Lit("a\t")); OutStr(&o, f1); OutStr(&o, Str8Lit("\t")); OutStr(&o, f2);
-                OutStr(&o, Str8Lit("\t")); OutStr(&o, Str8Eat(&rest, '\t')); OutStr(&o, Str8Lit("\n"));
-            } else {
-                String8 dst = Str8Eat(&rest, '\t'), count = Str8Eat(&rest, '\t');
-                if (!f2.size || !dst.size) continue;
-                OutF(&o, "e\t%.*s\t%.*s\t%.*s\t%llu\tlayer\n", Str8Expand(f1), Str8Expand(f2), Str8Expand(dst),
-                     (unsigned long long)Max((u64)1, Str8ToU64(count, 10)));
-            }
-            taken++;
-        }
-        if (taken) Idx_Parse(ix, OutString(&o), d->name);
-        ArenaRelease(o.arena);
-        /* it ran, whatever it found: said on the root, so an empty answer is not taken for one not asked */
-        Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(arena, Str8Lit("layer-ran:"), d->name), Str8F(arena, "%u", taken));
-    }
+    if (ok) layer_take(d, ix, answer, message, arena);
     ArenaRelease(arena);
     return ok;
 }
@@ -246,6 +278,7 @@ typedef struct { u32 node, commit; } Touch;
 typedef struct {
     Touch  *touches; u32 touch_count;
     u64    *when;    String8 *who;  u32 commit_count;     /* per commit: seconds since 1970, author */
+    b32     shallow;        /* a repository was cloned without its past */
 } History;
 
 internal History history(Index *ix, Arena *arena) {
@@ -280,6 +313,11 @@ internal History history(Index *ix, Arena *arena) {
         i32 code;
         String8 log = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
         if (code != 0) continue;
+        {
+            String8 sv[] = { Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."), Str8Lit("rev-parse"), Str8Lit("--is-shallow-repository") };
+            i32 sc;
+            if (Str8HasPrefix(Str8Trim(OS_RunCapture(arena, sv, ArrayCount(sv), &sc)), Str8Lit("true"))) h.shallow = b_true;
+        }
         while (log.size) {
             String8 line = Str8Eat(&log, '\n');
             if (!line.size) continue;
@@ -310,10 +348,20 @@ internal History history(Index *ix, Arena *arena) {
     return h;
 }
 
+/* too little of the past to say anything from: said, and nothing else is */
+internal b32 history_thin(History *h, Out *out) {
+    if (h->commit_count >= 3) return b_false;
+    if (h->shallow) OutF(out, "!\tthe repository was cloned without its history (%u commit%s): nothing to go by. `git fetch --unshallow` brings it\n", h->commit_count, h->commit_count == 1 ? "" : "s");
+    else if (!h->commit_count) OutStr(out, Str8Lit("!\tno git history here\n"));
+    else OutF(out, "!\tonly %u commit%s: too little history to go by\n", h->commit_count, h->commit_count == 1 ? "" : "s");
+    return b_true;
+}
+
 /* churn: in how many commits each file changed. A tint. */
 internal void layer_churn(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
+    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
     u32 *count = PushArray(arena, u32, ix->node_count + 1);
     for (u32 i = 0; i < h.touch_count; i++) count[h.touches[i].node]++;
     for (u32 i = 0; i < ix->node_count; i++) {
@@ -325,11 +373,12 @@ internal void layer_churn(Index *ix, Out *out) {
 }
 
 /* age: days since each file last changed, counted from the newest commit
- * there is (so the answer does not change by itself overnight). A tint:
- * strong is long untouched. */
+ * there is (so the answer does not change by itself overnight). Drawn as
+ * a fade: strong is just changed, pale is long untouched. */
 internal void layer_age(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
+    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
     u64 *last = PushArray(arena, u64, ix->node_count + 1), newest = 0;
     for (u32 i = 0; i < h.commit_count; i++) if (h.when[i] > newest) newest = h.when[i];
     for (u32 i = 0; i < h.touch_count; i++) {
@@ -349,6 +398,7 @@ internal void layer_age(Index *ix, Out *out) {
 internal void layer_owner(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
+    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
     /* authors, numbered */
     String8 *names = PushArray(arena, String8, h.commit_count + 1);
     u32 *author = PushArray(arena, u32, h.commit_count + 1), name_count = 0;
@@ -413,6 +463,8 @@ internal void layer_coupling(Index *ix, Out *out) {
         tied[tied_count++] = a < b ? ((u64)a << 32) | b : ((u64)b << 32) | a;
     }
     qsort(tied, tied_count, sizeof(u64), cmp_u64_);
+    u32 together = 0, found = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) if (Str8Match(ix->edges[i].type, Str8Lit("cochange"))) together++;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         if (!Str8Match(e->type, Str8Lit("cochange")) || e->count < 3 || e->src == NONE || e->dst == NONE) continue;
@@ -422,7 +474,10 @@ internal void layer_coupling(Index *ix, Out *out) {
         if (lo < tied_count && tied[lo] == key) continue;
         OutStr(out, Str8Lit("e\tcoupling\t")); OutField(out, ix->nodes[e->src].id); OutStr(out, Str8Lit("\t")); OutField(out, ix->nodes[e->dst].id);
         OutF(out, "\t%u\n", e->count);
+        found++;
     }
+    if (!together) OutStr(out, Str8Lit("!\tno files here changed together often enough to tell (too little git history?)\n"));
+    else if (!found) OutStr(out, Str8Lit("!\tall that changes together is tied in the code: no hidden coupling found\n"));
     ArenaRelease(arena);
 }
 
@@ -541,16 +596,40 @@ internal void layer_level(Index *ix, Out *out) {
     ArenaRelease(arena);
 }
 
-/* cycle: files that use each other in a ring, directly or through others;
- * the value is how many files the ring has. A mark. */
+/* cycle: files that use each other in a ring, directly or through others.
+ * A kind: each ring is a word of its own ("27 files: gyt.h"), named by
+ * its size and the file in it that most of the others use; the biggest
+ * first, so they get the colours. Past seven: "smaller rings". */
 internal void layer_cycle(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(2));
     FileGraph g = file_graph(ix, arena);
+    /* per ring: the file with the most edges in from its own ring */
+    u32 *best = PushArray(arena, u32, g.comp_count + 1), *best_in = PushArray(arena, u32, g.comp_count + 1);
+    for (u32 c = 0; c < g.comp_count; c++) best[c] = NONE;
     for (u32 i = 0; i < g.file_count; i++) {
-        if (g.comp_size[g.comp[i]] < 2) continue;
-        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id);
-        OutF(out, "\tcycle\t%u\n", g.comp_size[g.comp[i]]);
+        u32 c = g.comp[i];
+        if (g.comp_size[c] < 2) continue;
+        u32 in = 0;
+        for (u32 e = g.rfirst[i]; e < g.rfirst[i + 1]; e++) if (g.comp[g.rto[e]] == c) in++;
+        if (best[c] == NONE || in > best_in[c]) { best[c] = i; best_in[c] = in; }
     }
+    u8 *done = PushArray(arena, u8, g.comp_count + 1);
+    u32 rings = 0;
+    for (u32 c = 0; c < g.comp_count; c++) if (g.comp_size[c] >= 2) rings++;
+    for (u32 pick = 0; pick < rings; pick++) {
+        u32 c = NONE;
+        for (u32 k = 0; k < g.comp_count; k++) if (g.comp_size[k] >= 2 && !done[k] && (c == NONE || g.comp_size[k] > g.comp_size[c])) c = k;
+        if (c == NONE) break;
+        done[c] = 1;
+        for (u32 i = 0; i < g.file_count; i++) {
+            if (g.comp[i] != c) continue;
+            OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id); OutStr(out, Str8Lit("\tcycle\t"));
+            if (pick < 7) { OutF(out, "%u files: ", g.comp_size[c]); OutField(out, ix->nodes[g.files[best[c]]].name); }
+            else OutStr(out, Str8Lit("smaller rings"));
+            OutStr(out, Str8Lit("\n"));
+        }
+    }
+    if (!rings) OutStr(out, Str8Lit("!\tno files use each other in a ring\n"));
     ArenaRelease(arena);
 }
 

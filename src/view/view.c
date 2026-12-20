@@ -44,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -94,11 +94,14 @@ struct View {
     u32      sel, hover, hover_ref;
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
-    struct { u8 name[48]; u32 name_len; u8 drawing; b32 ran, on; char range[40]; u8 about[160]; u32 about_len; } layers[32];
+    struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40]; u8 about[160]; u32 about_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
+    u8       heat_style;
+    b32      panel_folded;      /* the lines and layers are out of the way, under their title */
     u32      layer_count;
     f32     *heat;              /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
     u8      *heat_own;          /* the node has the value itself (else: the most of what is inside it) */
     u8      *kind_of;           /* per node, for the kind layer that is on: 1 + which word; 0 none */
+    u8      *kind_own;          /* it has the word itself (else: a word of something inside it) */
     u8       kind_words[8][40]; u32 kind_lens[8], kind_count;
     u8      *marked;            /* per node: 1 marked itself, 2 something inside it is */
     u32      way[24], way_count;         /* the chain of calls and uses from one picked place to another */
@@ -624,6 +627,7 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 }
 
 void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
+void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
 
 void View_SetGrain(View *v, String8 grain) {
     v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
@@ -679,7 +683,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     usize keep_n = v->sel_id.size;
     MemCopy(keep_sel, v->sel_id.str, keep_n);
 
-    if (old) Idx_Release(old);
+    if (old && old != ix) Idx_Release(old);      /* the same index again: it got more records (a layer ran) */
     ArenaRelease(v->ix_arena);
     v->ix_arena = next;
     v->ix = ix; v->proj = p;
@@ -1276,7 +1280,8 @@ internal void layers_rebuild(View *v) {
         u32 k = v->layer_count++;
         MemZero(&v->layers[k], sizeof(v->layers[k]));
         MemCopy(v->layers[k].name, name.str, name.size); v->layers[k].name_len = (u32)name.size;
-        v->layers[k].drawing = Str8Match(a->value, Str8Lit("tint")) ? Draw_Tint : Str8Match(a->value, Str8Lit("kind")) ? Draw_Kind
+        v->layers[k].style = Str8Match(a->value, Str8Lit("fade")) ? 1 : Str8Match(a->value, Str8Lit("scale")) ? 2 : 0;
+        v->layers[k].drawing = Str8Match(a->value, Str8Lit("tint")) || v->layers[k].style ? Draw_Tint : Str8Match(a->value, Str8Lit("kind")) ? Draw_Kind
                              : Str8Match(a->value, Str8Lit("mark")) ? Draw_Mark : Draw_Lines;
         ArenaTemp scratch = ScratchGet(0, 0);
         v->layers[k].ran = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-ran:"), name)).size != 0;
@@ -1298,6 +1303,7 @@ internal void layers_rebuild(View *v) {
         if (!v->layers[k].on) continue;
         String8 name = layer_name(v, k);
         if (v->layers[k].drawing == Draw_Tint && !v->heat) {
+            v->heat_style = v->layers[k].style;
             v->heat = PushArrayNoZero(v->ix_arena, f32, n + 1);
             v->heat_own = PushArray(v->ix_arena, u8, n + 1);
             for (u32 i = 0; i < n; i++) v->heat[i] = -1;
@@ -1316,6 +1322,7 @@ internal void layers_rebuild(View *v) {
                 u32 lo = 0, hi = distinct;
                 while (lo < hi) { u32 mid = (lo + hi) / 2; if (vals[mid] < x) lo = mid + 1; else hi = mid; }
                 v->heat[a->node] = distinct > 1 ? (f32)lo / (f32)(distinct - 1) : 1;
+                if (v->layers[k].style == 1) v->heat[a->node] = 1 - v->heat[a->node];     /* the lowest is the strongest */
                 v->heat_own[a->node] = 1;
             }
             if (distinct) snprintf(v->layers[k].range, sizeof(v->layers[k].range), "%g \xe2\x80\x93 %g", vals[0], vals[distinct - 1]);
@@ -1327,6 +1334,7 @@ internal void layers_rebuild(View *v) {
             }
         } else if (v->layers[k].drawing == Draw_Kind && !v->kind_of) {
             v->kind_of = PushArray(v->ix_arena, u8, n + 1);
+            v->kind_own = PushArray(v->ix_arena, u8, n + 1);
             for (u32 i = 0; i < ix->attr_count; i++) {
                 Attr *a = &ix->attrs[i];
                 if (!Str8Match(a->key, name) || a->node == NONE || !a->value.size) continue;
@@ -1339,6 +1347,25 @@ internal void layers_rebuild(View *v) {
                     v->kind_count++;
                 }
                 v->kind_of[a->node] = (u8)(w + 1);
+            }
+            for (u32 i = 0; i < n; i++) v->kind_own[i] = v->kind_of[i] != 0;
+            /* closed, what holds them shows the word most of them have */
+            {
+                ArenaTemp scratch = ScratchGet(0, 0);
+                u32 *tally = PushArray(scratch.arena, u32, (usize)(n + 1) * 9);
+                for (u32 i = n; i-- > 1;) {
+                    u32 up = N(v, i)->parent;
+                    if (up == NONE) continue;
+                    if (v->kind_own[i]) tally[(usize)up * 9 + v->kind_of[i]]++;
+                    else for (u32 q = 1; q < 9; q++) tally[(usize)up * 9 + q] += tally[(usize)i * 9 + q];
+                }
+                for (u32 i = 0; i < n; i++) {
+                    if (v->kind_own[i]) continue;
+                    u32 best = 0;
+                    for (u32 q = 1; q < 9; q++) if (tally[(usize)i * 9 + q] > tally[(usize)i * 9 + best]) best = q;
+                    if (best && tally[(usize)i * 9 + best]) v->kind_of[i] = (u8)best;
+                }
+                ScratchRelease(scratch);
             }
         } else if (v->layers[k].drawing == Draw_Mark) {
             if (!v->marked) v->marked = PushArray(v->ix_arena, u8, n + 1);
@@ -1389,9 +1416,18 @@ String8 View_LayerValue(View *v, String8 name) {
 /* what the layers that are on paint over a node's own colour */
 internal void draw_layer_paint(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 open) {
     Gfx *g = v->g;
-    if (v->heat && v->heat[i] >= 0 && (v->heat_own[i] || !open))
-        g->rect(g->ctx, x, y, w, h, Fade(v->pal.heat, 0.07f + 0.50f * v->heat[i]));
-    if (v->kind_of && v->kind_of[i])
+    if (v->heat && v->heat[i] >= 0 && (v->heat_own[i] || !open)) {
+        f32 t = v->heat[i];
+        if (v->heat_style == 2) {
+            /* two colours, so both ends are seen: blue low, red high, pale between */
+            Color lo = v->pal.kinds[0], hi = v->pal.kinds[5];
+            Color c = t < 0.5f ? lo : hi;
+            g->rect(g->ctx, x, y, w, h, Fade(c, 0.08f + 0.55f * fabsf(t - 0.5f) * 2));
+        } else {
+            g->rect(g->ctx, x, y, w, h, Fade(v->pal.heat, 0.05f + 0.62f * t * t));
+        }
+    }
+    if (v->kind_of && v->kind_of[i] && (v->kind_own[i] || !open))
         g->rect(g->ctx, x, y, w, h, Fade(v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f));
 }
 
@@ -1864,9 +1900,31 @@ internal void draw_layers(View *v) {
     for (u32 t = 0; t < v->type_count; t++) if (!type_is_layer(v, t)) rows++;
     if (v->hub_count) rows++;
     if (!rows && !extra) return;
-    f32 rh = U(v, 22), w = U(v, 196), h = (rows + extra) * rh + U(v, 12) + (extra && rows ? U(v, 9) : 0);
+    f32 rh = U(v, 22), w = U(v, 196), head = U(v, 26);
+    f32 h = head + (rows + extra) * rh + U(v, 8) + (extra && rows ? U(v, 9) : 0);
     f32 x = v->W - w - U(v, 12), y = U(v, 12);
+    /* its title folds it away: only what is on stays named */
+    if (v->panel_folded) {
+        u32 on = 0;
+        for (u32 k = 0; k < v->layer_count; k++) if (v->layers[k].on) on++;
+        char title[64];
+        int tl = on ? snprintf(title, sizeof(title), "Lines and layers  \xc2\xb7  %u on", on) : snprintf(title, sizeof(title), "Lines and layers");
+        f32 tw = g->text_width(g->ctx, Font_Sans, U(v, 12.5f), Str8(title, tl)) + U(v, 44);
+        f32 fx = v->W - tw - U(v, 12);
+        panel(v, fx, y, tw, head + U(v, 2));
+        if (mouse_in(v, fx, y, tw, head)) g->rect(g->ctx, fx, y, tw, head + U(v, 2), v->pal.hover);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), fx + U(v, 12), y + head * 0.68f, Str8(title, tl), v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), fx + tw - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim, 0);
+        hot_add(v, fx, y, tw, head + U(v, 2), Hot_Fold, 0);
+        return;
+    }
     panel(v, x, y, w, h);
+    if (mouse_in(v, x, y, w, head)) g->rect(g->ctx, x, y, w, head, v->pal.hover);
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, Str8Lit("Lines and layers"), v->pal.dim, 0);
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
+    hot_add(v, x, y, w, head, Hot_Fold, 0);
+    y += head - U(v, 4);
+    h -= head - U(v, 4);
     String8 tip = {0};
     f32 tip_y = 0;
     u32 row = 0;
@@ -1919,7 +1977,9 @@ internal void draw_layers(View *v) {
         for (u32 q = 0; q < v->kind_count; q++) {
             f32 ry = ky + U(v, 6) + q * rh, bs = U(v, 12);
             g->rect(g->ctx, x + U(v, 12), ry + (rh - bs) / 2, bs, bs, Fade(v->pal.kinds[q % 8], 0.55f));
-            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12) + bs + U(v, 8), ry + rh * 0.68f, Str8(v->kind_words[q], v->kind_lens[q]), v->pal.ink, 0);
+            u8 kb[80]; String8 ks;
+            text_fit(v, Font_Sans, U(v, 13), Str8(v->kind_words[q], v->kind_lens[q]), w - bs - U(v, 32), &ks, kb, sizeof(kb));
+            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12) + bs + U(v, 8), ry + rh * 0.68f, ks, v->pal.ink, 0);
         }
     }
 }
@@ -2748,6 +2808,10 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             break;
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
+        case Hot_Fold:
+            v->panel_folded = !v->panel_folded;
+            command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
+            break;
         case Hot_Grain:  pick_grain(v, h->arg); break;
         case Hot_Hit:    searched_add(v, v->hits[h->arg]); go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;

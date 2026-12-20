@@ -11,6 +11,8 @@
 # The drawing says how they are shown:
 #
 #   tint    a number per node: pale to strong, by rank among those that have one
+#   fade    the same, the other way round: the lowest is the strongest
+#   scale   a number per node on two colours: blue for the lowest, red for the highest
 #   kind    a word per node: one colour for each word
 #   mark    a node that has it is marked, whatever the value
 #   lines   edges of this name, switched on and off like calls and imports
@@ -20,8 +22,8 @@
 # same name replaces the one here.
 
 churn    tint  "Commits per file. Strong: changes often."  lopan layer churn
-age      tint  "Days since last change. Strong: long untouched."  lopan layer age
+age      fade  "Days since last change. Strong: changed recently."  lopan layer age
 owner    kind  "Who changed each file most."  lopan layer owner
-level    tint  "Height above the foundations. Pale: used by all. Strong: entry points."  lopan layer level
-cycle    mark  "Files that depend on each other in a ring."  lopan layer cycle
+level    scale "Height above the foundations. Blue: used by all. Red: entry points."  lopan layer level
+cycle    kind  "Files that depend on each other in a ring. A colour for each ring."  lopan layer cycle
 coupling lines "Files that change together with no code link."  lopan layer coupling

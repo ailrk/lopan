@@ -157,7 +157,8 @@ internal void show_index(App *a, b32 first, String8 wish, f64 wx, f64 wy) {
         Out msg = OutMake();
         for (u32 i = 0; i < a->layers_on_count; i++) {
             msg.arena->pos = 0;
-            if (!Layers_Run(a->layers, a->proj, ix, a->layers_on[i], &msg)) View_Toast(a->view, OutString(&msg), app_now(a));
+            Layers_Run(a->layers, a->proj, ix, a->layers_on[i], &msg);
+            if (OutString(&msg).size && first) View_Toast(a->view, OutString(&msg), app_now(a));
         }
         ArenaRelease(msg.arena);
         Idx_Link(ix);
@@ -255,6 +256,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     if (k < 0.5 || k > 4) k = 1;
     View_SetScale(a->view, base_scale(a) * (f32)k);
     if (follow.size) View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
+    View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
     Arena *arena = a->arena;
     ViewSetting rows[] = {
         { Str8Lit("theme"),  theme.size ? theme : Str8Lit("system"), Str8Lit("light, dark, or as the system says"), b_false },
@@ -470,9 +472,19 @@ internal void run_commands(App *a) {
             } else {
                 if (at == a->layers_on_count && at < ArrayCount(a->layers_on)) a->layers_on[a->layers_on_count++] = Str8Copy(a->arena, c.text);
                 if (c.line == 1) {
+                    /* onto the map that is open: nothing is read or laid out again */
                     String8 name = Str8Copy(a->arena, c.text);
-                    show_index(a, b_false, Str8Lit("-"), 0, 0);
-                    View_LayersChanged(a->view, name);
+                    Index *vi = View_Index(a->view);
+                    Out msg = OutMake();
+                    u64 t0 = OS_NowMs();
+                    u32 edges = vi->edge_count;
+                    b32 ok = Layers_Run(a->layers, a->proj, vi, name, &msg);
+                    /* lines are edges: the view counts them again. Values on nodes need nothing of the kind */
+                    if (vi->edge_count != edges) View_SetIndex(a->view, a->proj, vi, app_now(a));
+                    if (ok) View_LayersChanged(a->view, name);
+                    if (OS_Env("LOPAN_DEBUG").size) OS_EPrintF("layer %.*s %llu ms\n", Str8Expand(name), (unsigned long long)(OS_NowMs() - t0));
+                    if (OutString(&msg).size) View_Toast(a->view, OutString(&msg), app_now(a));
+                    ArenaRelease(msg.arena);
                 }
             }
         } break;
