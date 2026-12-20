@@ -28,30 +28,37 @@ All of this goes through two generic pieces: the inbox
 `lopan-agent` must be on your `PATH` (`just build` puts it in `dist/`;
 `nix build` in `result/bin/`).
 
-**MCP, for Claude Code and Copilot alike.** Copy `agents/mcp.json` to the
-project root as `.mcp.json`:
+**The usual way: once, for every project, nothing in any of them.**
 
-```json
-{ "mcpServers": { "lopan": { "type": "stdio", "command": "lopan-agent", "args": ["mcp"] } } }
-```
+    lopan-agent setup claude      # or: setup copilot
+    lopan-agent status            # what is set up
+    lopan-agent remove claude     # undo it
 
-Claude Code reads it (or: `claude mcp add lopan -- lopan-agent mcp`).
-GitHub Copilot reads `.mcp.json` too: in VS Code as a workspace MCP server,
-in Copilot CLI after the folder is trusted (or `~/.copilot/mcp-config.json`
-for every project, same format). The agent starts `lopan-agent` itself, in
-the project; there is no server to run.
+`setup` writes only to your own configuration:
 
-**Hooks for Claude Code.** Merge `agents/claude-code/settings.json` into
-`.claude/settings.json` (this project) or `~/.claude/settings.json` (all of
-them). Your prompts and Claude's replies then appear in the timeline.
+| | Claude Code | GitHub Copilot CLI |
+|---|---|---|
+| the MCP server | `claude mcp add --scope user` (Claude's own command) | `~/.copilot/mcp-config.json` |
+| the hooks | `~/.claude/settings.json` | `~/.copilot/hooks/lopan.json` |
 
-**Hooks for GitHub Copilot CLI.** Copy `agents/copilot/lopan.json` to
-`.github/hooks/lopan.json` (or `~/.copilot/hooks/`). Your prompts appear in
-the timeline; Copilot's own words come through `say`.
+It adds its entries next to yours and leaves the rest as it was; the file
+as it was before is kept beside it (`.before-lopan`). `--dry-run` shows
+what it would do. `remove` takes out only what `setup` added.
 
-**Telling it to.** Add `agents/AGENTS.md` to the project's `AGENTS.md`
-(both read it; Copilot also reads `.github/copilot-instructions.md`). The
-MCP server also tells the agent how to use it when it connects.
+Nothing is written to a project, and nothing happens in one lopan does not
+have open: the hooks then do nothing at all, and `say` and `show` tell the
+agent that nobody is watching. The messages themselves live in your state
+directory ([inbox.md](inbox.md)), never in the project.
+
+You don't need an `AGENTS.md` either: ask the agent to use lopan when you
+want it ("show me what calls Pack_Stats on the map"). The tools describe
+themselves.
+
+**For a team that wants it in the repository.** Commit `agents/mcp.json`
+as `.mcp.json` at the project root (Claude Code and Copilot both read it);
+everyone then needs `lopan-agent` on their `PATH`. Hooks are better kept
+personal (`setup`). `agents/AGENTS.md` is a paragraph for the project's
+`AGENTS.md` if you want agents to narrate their work unasked.
 
 ## Whether an agent may move your map
 

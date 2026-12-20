@@ -73,6 +73,13 @@ internal String8 inbox_for(Arena *arena, String8 dir) {
     return Inbox_Path(arena, dir);
 }
 
+b32 Inbox_Exists(String8 dir) {
+    Arena *arena = ArenaAlloc(MB(16));
+    b32 there = OS_StatPath(inbox_for(arena, dir)).kind == OS_Kind_File;
+    ArenaRelease(arena);
+    return there;
+}
+
 b32 Inbox_Append(String8 root, InboxMsg m) {
     Arena *arena = ArenaAlloc(MB(64));
     String8 path = inbox_for(arena, root);

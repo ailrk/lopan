@@ -6,6 +6,8 @@
  *                            the current directory)
  *   lopan-agent hook         an agent's event (its JSON on stdin) to the
  *                            inbox: what you asked, what it answered
+ *   lopan-agent setup claude|copilot    all of it in the user's own
+ *                            configuration: no file in any project
  *
  * The agent starts it and talks JSON-RPC over stdin and stdout, a message
  * a line. There is no server to run: it lives as long as the agent's
@@ -319,6 +321,7 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     msg.text = j_str(args, show ? "why" : "text");
     if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) { OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place)); return; }
     if (!show && !msg.text.size) { OutStr(o, Str8Lit("Nothing to say (text).")); return; }
+    if (!Inbox_Exists(m->root)) { OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it.")); return; }
     if (!Inbox_Append(m->root, msg)) { OutStr(o, Str8Lit("The message could not be written.")); return; }
     OutStr(o, show ? Str8Lit("Shown to the user, if they have the map open (and allow it).") : Str8Lit("Said."));
     Unused(arena);
@@ -356,7 +359,236 @@ internal void run_hook(String8 dir, String8 from) {
     if (!where.size) where = OS_Env("CLAUDE_PROJECT_DIR");
     if (!where.size) where = Str8Lit(".");
     String8 root = OS_RealPath(arena, where);
-    if (root.size) Inbox_Append(root, m);
+    /* only to a project lopan has open (it made the inbox): elsewhere, nothing at all */
+    if (root.size && Inbox_Exists(root)) Inbox_Append(root, m);
+}
+
+/* ---- setup: everything in the user's own configuration, nothing in a project ---- */
+
+/* JSON written back, two spaces a level, members in the order they were */
+internal void j_write(Out *o, JVal *v, u32 depth) {
+    switch (v->kind) {
+    case J_Null: OutStr(o, Str8Lit("null")); break;
+    case J_Bool: OutStr(o, v->b ? Str8Lit("true") : Str8Lit("false")); break;
+    case J_Num:  OutStr(o, v->str); break;
+    case J_Str:  j_put_str(o, v->str); break;
+    case J_Arr: case J_Obj: {
+        b32 obj = v->kind == J_Obj;
+        if (!v->first) { OutStr(o, obj ? Str8Lit("{}") : Str8Lit("[]")); break; }
+        OutStr(o, obj ? Str8Lit("{\n") : Str8Lit("[\n"));
+        for (JVal *m = v->first; m; m = m->next) {
+            for (u32 i = 0; i <= depth; i++) OutStr(o, Str8Lit("  "));
+            if (obj) { j_put_str(o, m->key); OutStr(o, Str8Lit(": ")); }
+            j_write(o, m, depth + 1);
+            OutStr(o, m->next ? Str8Lit(",\n") : Str8Lit("\n"));
+        }
+        for (u32 i = 0; i < depth; i++) OutStr(o, Str8Lit("  "));
+        OutStr(o, obj ? Str8Lit("}") : Str8Lit("]"));
+    } break;
+    default: OutStr(o, Str8Lit("null")); break;
+    }
+}
+
+internal JVal *j_parse_text(Arena *arena, String8 text) {
+    JParse j = { arena, text.str, text.str + text.size, b_false };
+    JVal *v = j_value(&j, 0);
+    j_space(&j);
+    return j.bad || j.p != j.end ? 0 : v;
+}
+
+/* obj[key], made (as an empty object or array) if missing */
+internal JVal *j_member(Arena *arena, JVal *obj, char const *key, JKind kind) {
+    JVal *m = j_get(obj, key);
+    if (m) return m;
+    m = PushStruct(arena, JVal);
+    m->kind = kind; m->key = Str8Copy(arena, Str8C(key));
+    JVal **tail = &obj->first;
+    while (*tail) tail = &(*tail)->next;
+    *tail = m;
+    return m;
+}
+
+internal void j_append(JVal *arr, JVal *item) {
+    JVal **tail = &arr->first;
+    while (*tail) tail = &(*tail)->next;
+    item->next = 0; item->key = Str8(0, 0);
+    *tail = item;
+}
+
+/* does this value (a hook entry, at any depth) run lopan-agent? */
+internal b32 j_mentions(JVal *v, String8 word) {
+    if (!v) return b_false;
+    if (v->kind == J_Str) return Str8FindSubstr(v->str, word) != STR8_NOT_FOUND;
+    for (JVal *m = v->first; m; m = m->next) if (j_mentions(m, word)) return b_true;
+    return b_false;
+}
+
+/* the items of an array that do not mention `word`; true if any went */
+internal b32 j_drop(JVal *arr, String8 word) {
+    if (!arr || arr->kind != J_Arr) return b_false;
+    b32 any = b_false;
+    for (JVal **at = &arr->first; *at;) {
+        if (j_mentions(*at, word)) { *at = (*at)->next; any = b_true; }
+        else at = &(*at)->next;
+    }
+    return any;
+}
+
+/* remove an object's member by name; true if it was there */
+internal b32 j_remove(JVal *obj, char const *key) {
+    if (!obj || obj->kind != J_Obj) return b_false;
+    for (JVal **at = &obj->first; *at; at = &(*at)->next)
+        if (Str8Match((*at)->key, Str8C(key))) { *at = (*at)->next; return b_true; }
+    return b_false;
+}
+
+typedef struct { b32 dry; Arena *arena; String8 agent; } Setup;
+
+/* a JSON file read (missing: an empty object), changed by `edit`, written back with a copy of the old one beside it */
+internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *root), char const *what) {
+    String8 old = OS_FileRead(st->arena, path);
+    JVal *root = old.size ? j_parse_text(st->arena, old) : 0;
+    if (old.size && (!root || root->kind != J_Obj)) { fprintf(stderr, "  %.*s is not a JSON object: left alone\n", Str8Expand(path)); return b_false; }
+    if (!root) { root = PushStruct(st->arena, JVal); root->kind = J_Obj; }
+    if (!edit(st, root)) { printf("  %.*s: %s already\n", Str8Expand(path), what); return b_true; }
+    Out o = OutMake();
+    j_write(&o, root, 0);
+    OutStr(&o, Str8Lit("\n"));
+    if (st->dry) printf("  would write %.*s (%s):\n%.*s", Str8Expand(path), what, Str8Expand(OutString(&o)));
+    else {
+        OS_MakeDirs(Str8PathDir(path));
+        String8 backup = Str8Cat2(st->arena, path, Str8Lit(".before-lopan"));
+        if (old.size && OS_StatPath(backup).kind != OS_Kind_File) OS_FileWrite(backup, old);    /* the first one: as it was before lopan */
+        OS_FileWrite(path, OutString(&o));
+        printf("  %.*s: %s%s\n", Str8Expand(path), what, old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
+    }
+    ArenaRelease(o.arena);
+    return b_true;
+}
+
+internal String8 home_path(Arena *arena, char const *env, char const *fallback) {
+    String8 base = OS_Env(env);
+    if (base.size) return Str8Copy(arena, base);
+    return Str8PathJoin(arena, OS_Env("HOME"), Str8C(fallback));
+}
+
+/* Claude Code: hooks in ~/.claude/settings.json */
+internal b32 claude_hooks_add(Setup *st, JVal *root) {
+    JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
+    b32 changed = b_false;
+    char const *events[] = { "UserPromptSubmit", "Stop" };
+    for (u32 i = 0; i < 2; i++) {
+        JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
+        if (j_mentions(list, Str8Lit("lopan-agent"))) continue;
+        String8 entry = Str8F(st->arena, "{\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}", Str8Expand(st->agent));
+        j_append(list, j_parse_text(st->arena, entry));
+        changed = b_true;
+    }
+    return changed;
+}
+internal b32 claude_hooks_remove(Setup *st, JVal *root) {
+    Unused(st);
+    JVal *hooks = j_get(root, "hooks");
+    if (!hooks) return b_false;
+    b32 changed = b_false;
+    char const *events[] = { "UserPromptSubmit", "Stop" };
+    for (u32 i = 0; i < 2; i++) {
+        JVal *list = j_get(hooks, events[i]);
+        if (j_drop(list, Str8Lit("lopan-agent"))) changed = b_true;
+        if (list && !list->first) j_remove(hooks, events[i]);
+    }
+    if (!hooks->first) j_remove(root, "hooks");
+    return changed;
+}
+
+/* Copilot CLI: the server in ~/.copilot/mcp-config.json */
+internal b32 copilot_mcp_add(Setup *st, JVal *root) {
+    JVal *servers = j_member(st->arena, root, "mcpServers", J_Obj);
+    if (j_get(servers, "lopan")) return b_false;
+    JVal *entry = j_parse_text(st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":\"%.*s\",\"args\":[\"mcp\"],\"tools\":[\"*\"]}", Str8Expand(st->agent)));
+    entry->key = Str8Lit("lopan");
+    JVal **tail = &servers->first;
+    while (*tail) tail = &(*tail)->next;
+    *tail = entry;
+    return b_true;
+}
+internal b32 copilot_mcp_remove(Setup *st, JVal *root) {
+    Unused(st);
+    return j_remove(j_get(root, "mcpServers"), "lopan");
+}
+
+/* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
+internal int run_claude(Setup *st, char const *args) {
+    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
+    if (!bin.size) bin = Str8Lit("claude");
+    String8 cmd = Str8F(st->arena, "%.*s %s", Str8Expand(bin), args);
+    if (st->dry) { printf("  would run: %.*s\n", Str8Expand(cmd)); return 0; }
+    printf("  running: %.*s\n", Str8Expand(cmd));
+    int r = system((char*)Str8CStr(st->arena, Str8Cat2(st->arena, cmd, Str8Lit(" >/dev/null 2>&1"))));
+    if (r != 0) printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
+    return r;
+}
+
+internal int run_claude_quiet(Setup *st, char const *args) {
+    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
+    if (!bin.size) bin = Str8Lit("claude");
+    return system((char*)Str8CStr(st->arena, Str8F(st->arena, "%.*s %s >/dev/null 2>&1", Str8Expand(bin), args)));
+}
+
+internal int setup(int argc, char **argv) {
+    Setup st = {0};
+    st.arena = ArenaAlloc(GB(1));
+    String8 verb = Str8C(argv[1]), who = {0};
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (Str8Match(a, Str8Lit("--dry-run"))) st.dry = b_true; else who = a;
+    }
+    /* the command the agents run: lopan-agent when that is what PATH finds, else this very file */
+    String8 self = OS_ExePath(st.arena);
+    st.agent = Str8Lit("lopan-agent");
+    {
+        i32 code;
+        String8 argv_w[] = { Str8Lit("sh"), Str8Lit("-c"), Str8Lit("command -v lopan-agent") };
+        String8 found = Str8Trim(OS_RunCapture(st.arena, argv_w, 3, &code));
+        if (code != 0 || !found.size) st.agent = self;
+    }
+    b32 add = Str8Match(verb, Str8Lit("setup"));
+    String8 claude_settings = Str8PathJoin(st.arena, home_path(st.arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
+    String8 copilot_home = home_path(st.arena, "COPILOT_HOME", ".copilot");
+    String8 copilot_mcp = Str8PathJoin(st.arena, copilot_home, Str8Lit("mcp-config.json"));
+    String8 copilot_hooks = Str8PathJoin(st.arena, copilot_home, Str8Lit("hooks/lopan.json"));
+    if (Str8Match(verb, Str8Lit("status"))) {
+        String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
+        printf("claude:  hooks %s (%.*s)\n", Str8FindSubstr(cs, Str8Lit("lopan-agent")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(claude_settings));
+        printf("         the MCP server: see `claude mcp get lopan`\n");
+        printf("copilot: MCP server %s (%.*s)\n", Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));
+        printf("         hooks %s (%.*s)\n", OS_StatPath(copilot_hooks).kind == OS_Kind_File ? "on" : "off", Str8Expand(copilot_hooks));
+        return 0;
+    }
+    if (!Str8Match(who, Str8Lit("claude")) && !Str8Match(who, Str8Lit("copilot"))) {
+        fprintf(stderr, "lopan-agent %s claude|copilot [--dry-run]\n", argv[1]);
+        return 2;
+    }
+    printf("%s lopan for %.*s, in your own configuration (nothing in any project):\n", add ? "Setting up" : "Removing", Str8Expand(who));
+    if (Str8Match(who, Str8Lit("claude"))) {
+        if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0) printf("  the MCP server: there already\n");
+        else if (add) run_claude(&st, (char*)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp", Str8Expand(st.agent))));
+        else     run_claude(&st, "mcp remove --scope user lopan");
+        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove, add ? "hooks for your prompts and Claude's replies" : "hooks removed");
+    } else {
+        edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove, add ? "the MCP server" : "MCP server removed");
+        if (add) {
+            String8 hooks = Str8F(st.arena, "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
+                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n", Str8Expand(st.agent), Str8Expand(st.agent));
+            if (st.dry) printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
+            else { OS_MakeDirs(Str8PathDir(copilot_hooks)); OS_FileWrite(copilot_hooks, hooks); printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks)); }
+        } else if (OS_StatPath(copilot_hooks).kind == OS_Kind_File) {
+            if (st.dry) printf("  would remove %.*s\n", Str8Expand(copilot_hooks));
+            else { OS_Remove(copilot_hooks); printf("  %.*s: removed\n", Str8Expand(copilot_hooks)); }
+        }
+    }
+    if (add && !st.dry) printf("Done. Open a project in lopan, press f, and work with %.*s as usual.\n", Str8Expand(who));
+    return 0;
 }
 
 /* ---- the protocol ---- */
@@ -473,8 +705,12 @@ int main(int argc, char **argv) {
         run_hook(hdir, from.size ? from : Str8Lit("agent"));
         return 0;
     }
+    if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status"))) return setup(argc, argv);
     if (!Str8Match(cmd, Str8Lit("mcp"))) {
-        fprintf(stderr, "lopan-agent mcp [DIR]   the map as MCP tools for an agent (stdin, stdout)\n"
+        fprintf(stderr, "lopan-agent setup claude|copilot [--dry-run]   set it up in your own configuration (no file in any project)\n"
+                        "lopan-agent remove claude|copilot [--dry-run]  undo that\n"
+                        "lopan-agent status                             what is set up\n"
+                        "lopan-agent mcp [DIR]   the map as MCP tools for an agent (stdin, stdout)\n"
                         "lopan-agent hook [DIR] [--from NAME]   an agent's event (JSON on stdin) to the inbox\n"
                         "(docs/agents.md)\n");
         return Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) ? 0 : 2;

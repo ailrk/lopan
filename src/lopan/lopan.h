@@ -208,6 +208,7 @@ typedef struct {
 } InboxMsg;
 String8  Inbox_Path(Arena *arena, String8 root);    /* root: the project's real path */
 b32      Inbox_Append(String8 root, InboxMsg m);
+b32      Inbox_Exists(String8 dir);                 /* a window has (had) this project, or one above it, open */
 /* what was added since *offset (which moves on): whole lines only */
 u32      Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
 u64      Inbox_End(String8 path);                   /* where to start reading so as to see only what comes */

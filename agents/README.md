@@ -6,8 +6,8 @@ directory and the rest builds and works as before. See
 
 | file | |
 |---|---|
-| `lopan_agent.c` | `lopan-agent`: `mcp` (the map as MCP tools) and `hook` (an agent's events to the inbox) |
-| `mcp.json` | the MCP server, for `.mcp.json` at the project root (Claude Code, GitHub Copilot) |
-| `claude-code/settings.json` | hooks for Claude Code: your prompts and its replies in lopan's timeline |
-| `copilot/lopan.json` | hooks for GitHub Copilot CLI (`.github/hooks/lopan.json`): your prompts |
-| `AGENTS.md` | a paragraph for a project's `AGENTS.md` or `.github/copilot-instructions.md` |
+| `lopan_agent.c` | `lopan-agent`: `setup`/`remove`/`status` (in your own configuration, nothing in any project), `mcp` (the map as MCP tools), `hook` (an agent's events to the inbox) |
+| `mcp.json` | only for teams that commit it: the MCP server as `.mcp.json` at the project root |
+| `claude-code/settings.json` | the hooks `setup claude` adds, to read |
+| `copilot/lopan.json` | the hooks `setup copilot` writes, to read |
+| `AGENTS.md` | optional: a paragraph for a project's `AGENTS.md` |
