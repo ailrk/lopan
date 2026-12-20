@@ -44,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -100,6 +100,8 @@ struct View {
     struct { u8 id[400], note[100]; u32 id_len, note_len; } pins[64];
     u32      pin_count;
     b32      pins_open;         /* the list of them (P) */
+    /* what is typed into a list that is open (pins, history) narrows it; one row is the one Enter takes */
+    u8       list_query[64]; u32 list_len, list_at;
     b32      hist_open;         /* the list of places looked at (h) */
     u32      mini_size;         /* the small map: 0 small, 1 big, 2 put away */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
@@ -2443,51 +2445,124 @@ internal void draw_pins(View *v) {
     }
 }
 
-/* the pins as a list */
-internal void draw_pins_list(View *v) {
-    Gfx *g = v->g;
-    f32 rh = U(v, 24), w = U(v, 440), h = Max(v->pin_count, 1u) * rh + U(v, 62);
-    f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
-    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
-    panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), Str8Lit("Pins"), v->pal.ink, 0);
-    if (!v->pin_count) g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), y + U(v, 52), Str8Lit("none yet: select a place and press p"), v->pal.dim, 0);
-    f32 ry = y + U(v, 36);
-    for (u32 k = 0; k < v->pin_count; k++) {
-        u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
-        String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
-        if (at == NONE) { ry = row(v, x, ry, w, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, b_false); }
-        else ry = row(v, x, ry, w, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, at == v->sel);
-        ry += rh - U(v, 22);
-    }
-    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12), Str8Lit("click to go there  \xc2\xb7  p pins or unpins the selection  \xc2\xb7  Esc"), v->pal.dim, 0);
+/* ---- the lists (pins, where you have been): typing narrows them ---- */
+
+internal i32 fuzzy(String8 q, String8 s);
+
+/* how well what was typed is found in a row's words; below zero: not at all */
+internal i32 list_score(View *v, String8 a, String8 b) {
+    if (!v->list_len) return 0;
+    u8 q[64], text[400];
+    for (u32 i = 0; i < v->list_len; i++) { u8 c = v->list_query[i]; q[i] = c >= 'A' && c <= 'Z' ? c + 32 : c; }
+    usize n = Min(a.size, 250);
+    MemCopy(text, a.str, n);
+    text[n++] = ' ';
+    usize m = Min(b.size, sizeof(text) - n);
+    MemCopy(text + n, b.str, m);
+    return fuzzy(Str8(q, v->list_len), Str8(text, n + m));
 }
 
-/* the places looked at, newest first; the one the map is at is marked */
-internal void draw_history(View *v) {
-    Gfx *g = v->g;
-    u32 shown[24], count = 0;
-    for (u32 i = v->hist_count; i-- > 0 && count < ArrayCount(shown);) {
-        if (!v->hist[i].sel.size || Idx_Find(v->ix, v->hist[i].sel) == NONE) continue;
-        /* the same place twice in a row is one row */
-        if (count && Str8Match(v->hist[shown[count-1]].sel, v->hist[i].sel)) continue;
-        shown[count++] = i;
+/* the rows of an open list that what was typed leaves, the best first: indices of pins, or of history places */
+internal u32 list_rows(View *v, u32 *rows, u32 cap) {
+    u32 count = 0;
+    i32 scores[64];
+    if (cap > 64) cap = 64;
+    if (v->pins_open) {
+        for (u32 k = 0; k < v->pin_count; k++) {
+            u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
+            String8 name = at != NONE ? display_name(v, at) : Str8(v->pins[k].id, v->pins[k].id_len);
+            i32 sc = list_score(v, name, Str8(v->pins[k].note, v->pins[k].note_len));
+            if (sc < 0) continue;
+            u32 pos = count;
+            while (v->list_len && pos > 0 && scores[pos-1] < sc) pos--;
+            if (pos >= cap) continue;
+            for (u32 j = Min(count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
+            rows[pos] = k; scores[pos] = sc;
+            if (count < cap) count++;
+        }
+    } else if (v->hist_open) {
+        String8 last = {0};
+        for (u32 i = v->hist_count; i-- > 0;) {
+            if (!v->hist[i].sel.size || Str8Match(last, v->hist[i].sel)) continue;     /* the same place twice in a row is one row */
+            u32 at = Idx_Find(v->ix, v->hist[i].sel);
+            if (at == NONE) continue;
+            last = v->hist[i].sel;
+            i32 sc = list_score(v, display_name(v, at), where_of(v, at));
+            if (sc < 0) continue;
+            u32 pos = count;
+            while (v->list_len && pos > 0 && scores[pos-1] < sc) pos--;
+            if (pos >= cap) continue;
+            for (u32 j = Min(count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
+            rows[pos] = i; scores[pos] = sc;
+            if (count < cap) count++;
+        }
     }
-    f32 rh = U(v, 24), w = U(v, 380), h = Max(count, 1u) * rh + U(v, 62);
+    return count;
+}
+
+internal void list_open(View *v, b32 pins) {
+    v->pins_open = pins; v->hist_open = !pins;
+    v->list_len = 0; v->list_at = 0;
+}
+
+/* the row Enter takes (or the one clicked): go there */
+internal void list_take(View *v, u32 row) {
+    b32 pins = v->pins_open;
+    v->pins_open = v->hist_open = b_false;
+    if (pins) {
+        u32 at = row < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[row].id, v->pins[row].id_len)) : NONE;
+        if (at != NONE) go_to(v, at, b_true);
+    } else history_jump(v, row);
+}
+
+internal void draw_list(View *v) {
+    Gfx *g = v->g;
+    b32 pins = v->pins_open;
+    u32 rows[24];
+    u32 count = list_rows(v, rows, ArrayCount(rows));
+    if (v->list_at >= count) v->list_at = count ? count - 1 : 0;
+    f32 rh = U(v, 24), w = U(v, 460), h = Max(count, 1u) * rh + U(v, 96);
     f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), Str8Lit("Where you have been"), v->pal.ink, 0);
-    if (!count) g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), y + U(v, 52), Str8Lit("nowhere yet: select a place, go to another"), v->pal.dim, 0);
-    f32 ry = y + U(v, 36);
-    for (u32 q = 0; q < count; q++) {
-        u32 at = Idx_Find(v->ix, v->hist[shown[q]].sel);
-        b32 here = shown[q] == v->hist_at || (v->hist_at == v->hist_count && at == v->sel && q == 0);
-        if (here) g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
-        ry = row(v, x, ry, w, display_name(v, at), where_of(v, at), Hot_Hist, shown[q], here);
-        ry += rh - U(v, 22);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), pins ? Str8Lit("Pins") : Str8Lit("Where you have been"), v->pal.ink, 0);
+    /* what is typed */
+    f32 qy = y + U(v, 36), qh = U(v, 26);
+    Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, 5), v->pal.hover);
+    f32 tx = x + U(v, 22);
+    if (v->list_len) tx += g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
+    else g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8Lit("type to narrow"), v->pal.dim, 0);
+    if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
+    f32 ry = qy + qh + U(v, 6);
+    if (!count) {
+        String8 none = v->list_len ? Str8Lit("nothing like that") : pins ? Str8Lit("none yet: select a place and press p") : Str8Lit("nowhere yet: select a place, go to another");
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), ry + rh * 0.68f, none, v->pal.dim, 0);
     }
-    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12), Str8Lit("click to go there  \xc2\xb7  [ and ] step through  \xc2\xb7  Esc"), v->pal.dim, 0);
+    for (u32 q = 0; q < count; q++) {
+        u32 k = rows[q];
+        b32 on = q == v->list_at;
+        f32 del = pins ? U(v, 28) : 0;
+        if (pins) {
+            u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
+            String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
+            if (at == NONE) row(v, x, ry, w - del, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, on);
+            else row(v, x, ry, w - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
+            /* take the pin away */
+            b32 over = mouse_in(v, x + w - del, ry, del, U(v, 22));
+            if (on || over) g->rect(g->ctx, x + w - del, ry, del, U(v, 22), v->pal.hover);
+            g->text(g->ctx, Font_Sans, U(v, 14), x + w - del + U(v, 9), ry + U(v, 22) * 0.70f, Str8Lit("\xc3\x97"), over ? v->pal.kinds[5] : v->pal.dim, 0);
+            hot_add(v, x + w - del, ry, del, U(v, 22), Hot_PinDel, k);
+        } else {
+            u32 at = Idx_Find(v->ix, v->hist[k].sel);
+            b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel);
+            if (here) g->rect(g->ctx, x, ry, U(v, 3), U(v, 22), v->pal.in);
+            row(v, x, ry, w, display_name(v, at), where_of(v, at), Hot_Hist, k, on);
+        }
+        ry += rh;
+    }
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12),
+            pins ? Str8Lit("Enter or click: go there  \xc2\xb7  Delete or \xc3\x97: take the pin away  \xc2\xb7  Esc")
+                 : Str8Lit("Enter or click: go there  \xc2\xb7  Esc"), v->pal.dim, 0);
 }
 
 /* a click on a row: one of a few values takes its next; one that is typed opens the box with what it is now */
@@ -2666,10 +2741,10 @@ internal void menu_do(View *v, u32 k) {
     case Act_Afresh:   command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0)); break;
     case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case Act_Help:     v->help = b_true; break;
-    case Act_History:  v->hist_open = b_true; break;
+    case Act_History:  list_open(v, b_false); break;
     case Act_Pin:      if (at != NONE) pin_toggle(v, at); break;
     case Act_PinNote:  if (at != NONE) pin_note(v, at); break;
-    case Act_Pins:     v->pins_open = b_true; break;
+    case Act_Pins:     list_open(v, b_true); break;
     case Act_Grain:    v->grain_menu = b_true; break;
     default: break;
     }
@@ -2813,8 +2888,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_info(v);
     draw_search(v);
     draw_footer(v);
-    if (v->hist_open) draw_history(v);
-    if (v->pins_open) draw_pins_list(v);
+    if (v->hist_open || v->pins_open) draw_list(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);
     if (v->grain_menu) draw_grain_menu(v);
@@ -3139,18 +3213,11 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     }
     if (button != VButton_Left) return;
     if (v->help) { v->help = b_false; return; }
-    if (v->pins_open) {
+    if (v->pins_open || v->hist_open) {
         Hot *m = hot_at(v, x, y);
-        if (m && m->kind == Hot_Pin) {
-            v->pins_open = b_false;
-            u32 at = m->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[m->arg].id, v->pins[m->arg].id_len)) : NONE;
-            if (at != NONE) go_to(v, at, b_true);
-        } else if (!m || m->kind != Hot_Panel) v->pins_open = b_false;
-        return;
-    }
-    if (v->hist_open) {
-        Hot *m = hot_at(v, x, y);
-        if (m && m->kind == Hot_Hist) { v->hist_open = b_false; history_jump(v, m->arg); } else if (!m || m->kind != Hot_Panel) v->hist_open = b_false;
+        if (m && m->kind == Hot_PinDel) { pin_remove(v, m->arg); }
+        else if (m && (m->kind == Hot_Pin || m->kind == Hot_Hist)) list_take(v, m->arg);
+        else if (!m || m->kind != Hot_Panel) v->pins_open = v->hist_open = b_false;
         return;
     }
     if (v->menu_open) {
@@ -3170,7 +3237,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             break;
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
-        case Hot_Hist: v->hist_open = b_false; history_jump(v, h->arg); break;
+        case Hot_Hist: list_take(v, h->arg); break;
         case Hot_Pin: {
             v->pins_open = b_false;
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
@@ -3295,8 +3362,25 @@ void View_Key(View *v, u32 key, u32 mods) {
     }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
     if (v->menu_open) { v->menu_open = b_false; if (key == VKey_Escape) return; }
-    if (v->hist_open) { v->hist_open = b_false; if (key == VKey_Escape) return; }
-    if (v->pins_open) { v->pins_open = b_false; if (key == VKey_Escape) return; }
+    if (v->hist_open || v->pins_open) {
+        u32 rows[24];
+        u32 count = list_rows(v, rows, ArrayCount(rows));
+        switch (key) {
+        case VKey_Escape: v->hist_open = v->pins_open = b_false; break;
+        case VKey_Enter:  if (v->list_at < count) list_take(v, rows[v->list_at]); break;
+        case VKey_Down: case VKey_Tab: if (count) v->list_at = (v->list_at + 1) % count; break;
+        case VKey_Up:     if (count) v->list_at = (v->list_at + count - 1) % count; break;
+        case VKey_Delete: if (v->pins_open && v->list_at < count) pin_remove(v, rows[v->list_at]); break;
+        case VKey_Backspace:
+            if (mods & VMod_Ctrl) v->list_len = 0;
+            while (v->list_len && (v->list_query[v->list_len-1] & 0xc0) == 0x80) v->list_len--;
+            if (v->list_len) v->list_len--;
+            v->list_at = 0;
+            break;
+        default: break;
+        }
+        return;
+    }
     if (v->settings_open && !v->searching && key == VKey_Escape) { v->settings_open = b_false; return; }
     if (v->searching) {
         switch (key) {
@@ -3373,6 +3457,11 @@ void View_Text(View *v, String8 s) {
         if (v->prompt == Prompt_Search) run_search(v);
         return;
     }
+    if (v->pins_open || v->hist_open) {
+        for (usize i = 0; i < s.size && v->list_len < sizeof(v->list_query); i++) if (s.str[i] >= 0x20) v->list_query[v->list_len++] = s.str[i];
+        v->list_at = 0;
+        return;
+    }
     if (s.size != 1) return;
     if (v->help) { v->help = b_false; return; }
     if (v->grain_menu) {
@@ -3397,9 +3486,9 @@ void View_Text(View *v, String8 s) {
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
     case ',': v->settings_open = !v->settings_open; break;
-    case 'h': v->hist_open = !v->hist_open; break;
+    case 'h': list_open(v, b_false); break;
     case 'p': pin_toggle(v, v->sel); break;
-    case 'P': v->pins_open = !v->pins_open; break;
+    case 'P': list_open(v, b_true); break;
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;

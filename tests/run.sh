@@ -486,6 +486,8 @@ EOF
         check "app: pins are kept with the project" '[ "$(grep -c . "$ly/.lopan/pins")" = 2 ] && grep -q "^src/c.js#c" "$ly/.lopan/pins"'
         pinned=$("$lapp" "$ly" --script "pins; goto src/top.js; type p; pins" 2>&1 | tr '\n' ' ') || true
         check "app: and are there the next time; p on a pinned place takes it away (got: $pinned)" '[ "$pinned" = "2 1 " ]'
+        listed=$("$lapp" "$ly" --script "goto src/a.js; type p; goto src/b.js; type p; key escape; type P; type bjs; key enter; print; type P; type ajs; key delete; pins; key escape; type h; type ajs; key enter; print" 2>&1 | tr '\n' ' ') || true
+        check "app: the lists narrow as you type; Delete takes a pin away (got: $listed)" '[ "$listed" = "src/b.js 2 src/a.js " ]'
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
         check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'
