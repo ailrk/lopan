@@ -30,11 +30,22 @@ exit code other than 0 means it failed, and nothing is taken.
 `.lopan/layers`. One line each:
 
 ```
-name  drawing  ["a line on what it shows"]  command...
+name  drawing  ["a line on what it shows"]  [low="…"] [high="…"]  command...
 ```
 
-The line in quotes is shown beside the layer's row while the pointer is
-on it. Keep it short.
+That line is all a layer needs to say to get the standard interface:
+
+- a row in the panel, with the line in quotes shown while the pointer is
+  on it;
+- a legend under the panel while the layer is on: its name, the line in
+  quotes, and what its colours mean. For a tint, fade or scale that is
+  the run of colours with the lowest and the highest value there is,
+  each with the words given as `low` and `high` (`0 foundations`, `100
+  entry points`). For a kind it is every word with its colour. Keep the
+  line short.
+
+One layer is shown at a time: switching one on switches the other off.
+The lines of the code itself (calls, imports…) stay as they are set.
 
 | drawing | the records | how it is shown |
 |---|---|---|
@@ -45,8 +56,7 @@ on it. Keep it short.
 | `mark` | any value | the node is marked: a frame and a dot |
 | `lines` | edges | lines, switched on and off like calls and imports |
 
-One of tint, fade and scale and one kind are shown at a time; marks and lines add up. A
-`lines` layer stays in the list of layers; its row switches its lines. A
+A `lines` layer has its row among the layers like the others. A
 directory or file that is closed shows the strongest tint, the commonest
 word and any mark of what is inside it. A layer never moves a box: the layout does not look at
 what layers add.
@@ -111,7 +121,7 @@ awk -F: '
 
 ```
 # .lopan/layers
-coverage  tint  "Lines run by the tests, in percent."  .lopan/coverage.sh
+coverage  tint  "Lines run by the tests, in percent."  low="untested" high="covered"  .lopan/coverage.sh
 ```
 
 The index on stdin is there for a layer that needs it; this one does

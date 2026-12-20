@@ -655,7 +655,7 @@ class MapView {
     const m = this.mini;
     if (!m || !this.index) return;
     const r = this.index.root, dpr = this.dpr;
-    const k = Math.min(190 / r.w, 130 / r.h), w = Math.max(20, r.w * k), h = Math.max(20, r.h * k);
+    const k = Math.min(Math.min(300, this.W * 0.25) / r.w, Math.min(210, this.H * 0.28) / r.h), w = Math.max(20, r.w * k), h = Math.max(20, r.h * k);
     if (m.width !== Math.round(w * dpr)) { m.width = Math.round(w * dpr); m.height = Math.round(h * dpr); m.style.width = w + 'px'; m.style.height = h + 'px'; }
     const c = m.getContext('2d'), P = this.P;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);

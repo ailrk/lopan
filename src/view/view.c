@@ -94,7 +94,7 @@ struct View {
     u32      sel, hover, hover_ref;
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
-    struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40]; u8 about[160]; u32 about_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
+    struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
     u8       heat_style;
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
     u32      layer_count;
@@ -1288,6 +1288,9 @@ internal void layers_rebuild(View *v) {
         String8 about = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-about:"), name));
         v->layers[k].about_len = (u32)Min(about.size, sizeof(v->layers[k].about));
         MemCopy(v->layers[k].about, about.str, v->layers[k].about_len);
+        String8 low = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-low:"), name)), high = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-high:"), name));
+        v->layers[k].low_len = (u32)Min(low.size, sizeof(v->layers[k].low));    MemCopy(v->layers[k].low, low.str, v->layers[k].low_len);
+        v->layers[k].high_len = (u32)Min(high.size, sizeof(v->layers[k].high)); MemCopy(v->layers[k].high, high.str, v->layers[k].high_len);
         ScratchRelease(scratch);
         for (u32 w = 0; w < was_count; w++)
             if (was_len[w] == name.size && memcmp(was_name[w], name.str, name.size) == 0) v->layers[k].on = was_on[w] && v->layers[k].ran;
@@ -1326,6 +1329,7 @@ internal void layers_rebuild(View *v) {
                 v->heat_own[a->node] = 1;
             }
             if (distinct) snprintf(v->layers[k].range, sizeof(v->layers[k].range), "%g \xe2\x80\x93 %g", vals[0], vals[distinct - 1]);
+            if (distinct) { snprintf(v->layers[k].lo, sizeof(v->layers[k].lo), "%g", vals[0]); snprintf(v->layers[k].hi, sizeof(v->layers[k].hi), "%g", vals[distinct - 1]); }
             ScratchRelease(scratch);
             /* what holds them shows the most of what is inside, while it is closed */
             for (u32 i = n; i-- > 1;) {
@@ -1386,9 +1390,11 @@ void View_LayersChanged(View *v, String8 on) {
     layers_rebuild(v);
     for (u32 k = 0; k < v->layer_count; k++) {
         if (!on.size || !Str8Match(layer_name(v, k), on) || !v->layers[k].ran) continue;
-        /* one tint and one kind at a time */
-        for (u32 o = 0; o < v->layer_count; o++)
-            if (o != k && v->layers[o].drawing == v->layers[k].drawing && v->layers[k].drawing <= Draw_Kind) v->layers[o].on = b_false;
+        /* one layer at a time */
+        for (u32 o = 0; o < v->layer_count; o++) if (o != k) {
+            if (v->layers[o].on) command(v, VCmd_Layer, Str8(0, 0), 0, layer_name(v, o));
+            v->layers[o].on = b_false;
+        }
         v->layers[k].on = b_true;
     }
     layers_rebuild(v);
@@ -1894,6 +1900,89 @@ internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
     for (u32 i = 0; i < count; i++) g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
 
+/* What the colours of the layer that is on mean, under the panel: made
+ * from what its line in the table says, the same for every layer. */
+internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
+    Gfx *g = v->g;
+    u32 k = 0;
+    while (k < v->layer_count && !v->layers[k].on) k++;
+    if (k == v->layer_count) return;
+    f32 pad = U(v, 12), fs = U(v, 12.5f), lh = U(v, 17), rh = U(v, 21);
+    /* what it shows, broken to the width */
+    String8 lines[5]; u32 count = 0;
+    String8 rest = Str8(v->layers[k].about, v->layers[k].about_len);
+    while (rest.size && count < ArrayCount(lines)) {
+        usize cut = 0, best = 0;
+        while (cut < rest.size) {
+            usize next = cut;
+            while (next < rest.size && rest.str[next] != ' ') next++;
+            if (g->text_width(g->ctx, Font_Sans, fs, Str8Prefix(rest, next)) > w - pad * 2 && best) break;
+            best = next; cut = next + 1;
+        }
+        if (!best) best = rest.size;
+        lines[count++] = Str8Prefix(rest, best);
+        rest = Str8Skip(rest, Min(rest.size, best + 1));
+    }
+    u8 d = v->layers[k].drawing;
+    u32 rows = d == Draw_Kind ? v->kind_count : d == Draw_Tint ? 2 : 1;
+    f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
+    panel(v, x, y, w, h);
+    f32 ty = y + U(v, 21);
+    g->text(g->ctx, Font_Bold, U(v, 13), x + pad, ty, layer_name(v, k), v->pal.ink, 0);
+    for (u32 i = 0; i < count; i++) { ty += lh; g->text(g->ctx, Font_Sans, fs, x + pad, ty, lines[i], v->pal.dim, 0); }
+    ty += U(v, 10);
+    u8 buf[120]; String8 shown;
+    if (d == Draw_Tint) {
+        /* the colours from the lowest to the highest, as they are painted */
+        f32 bw = w - pad * 2, bh = U(v, 12);
+        u32 steps = 24;
+        g->rect(g->ctx, x + pad, ty, bw, bh, v->pal.file);
+        for (u32 i = 0; i < steps; i++) {
+            f32 t = (f32)i / (f32)(steps - 1);
+            if (v->layers[k].style == 1) t = 1 - t;
+            Color c = v->heat_style == 2 ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.08f + 0.55f * fabsf(t - 0.5f) * 2)
+                                         : Fade(v->pal.heat, 0.05f + 0.62f * t * t);
+            g->rect(g->ctx, x + pad + bw * i / steps, ty, bw / steps + 1, bh, c);
+        }
+        Gfx_Frame(g, x + pad, ty, bw, bh, 1, v->pal.panel_line);
+        ty += U(v, 22);
+        for (u32 end = 0; end < 2; end++) {
+            char text[100];
+            String8 word = end ? Str8(v->layers[k].high, v->layers[k].high_len) : Str8(v->layers[k].low, v->layers[k].low_len);
+            int n = snprintf(text, sizeof(text), "%s  %.*s", end ? v->layers[k].hi : v->layers[k].lo, (int)Min(word.size, 60), (char*)word.str);
+            f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
+            f32 t = end ? 1 : 0;
+            if (v->layers[k].style == 1) t = 1 - t;
+            g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
+            g->rect(g->ctx, x + pad, by, bs, bs, v->heat_style == 2 ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.63f) : Fade(v->pal.heat, 0.05f + 0.62f * t * t));
+            Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
+            text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
+            ty += rh;
+        }
+    } else if (d == Draw_Kind) {
+        for (u32 q = 0; q < v->kind_count; q++) {
+            f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
+            g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
+            g->rect(g->ctx, x + pad, by, bs, bs, Fade(v->pal.kinds[q % 8], 0.30f));
+            Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
+            text_fit(v, Font_Sans, fs, Str8(v->kind_words[q], v->kind_lens[q]), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
+            ty += rh;
+        }
+        if (!v->kind_count) g->text(g->ctx, Font_Sans, fs, x + pad, ty + rh * 0.55f, Str8Lit("nothing to show here"), v->pal.dim, 0);
+    } else if (d == Draw_Mark) {
+        f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
+        Gfx_Frame(g, x + pad, by, bs, bs, U(v, 2), v->pal.mark);
+        char text[60];
+        int n = snprintf(text, sizeof(text), "marked: %s", v->layers[k].range[0] ? v->layers[k].range : "0");
+        g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, Str8(text, n), v->pal.ink, 0);
+    } else {
+        Gfx_Curve(g, x + pad, ty + rh * 0.6f, x + pad + U(v, 14), ty, x + pad + U(v, 28), ty + rh * 0.6f, U(v, 2.5f), v->pal.out);
+        g->text(g->ctx, Font_Sans, fs, x + pad + U(v, 36), ty + rh * 0.55f, Str8Lit("a line of this layer; select a place to see its"), v->pal.ink, 0);
+    }
+}
+
 internal void draw_layers(View *v) {
     Gfx *g = v->g;
     u32 rows = 0, extra = v->layer_count;
@@ -1907,15 +1996,13 @@ internal void draw_layers(View *v) {
     if (v->panel_folded) {
         u32 on = 0;
         for (u32 k = 0; k < v->layer_count; k++) if (v->layers[k].on) on++;
-        char title[64];
-        int tl = on ? snprintf(title, sizeof(title), "Lines and layers  \xc2\xb7  %u on", on) : snprintf(title, sizeof(title), "Lines and layers");
-        f32 tw = g->text_width(g->ctx, Font_Sans, U(v, 12.5f), Str8(title, tl)) + U(v, 44);
-        f32 fx = v->W - tw - U(v, 12);
-        panel(v, fx, y, tw, head + U(v, 2));
-        if (mouse_in(v, fx, y, tw, head)) g->rect(g->ctx, fx, y, tw, head + U(v, 2), v->pal.hover);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), fx + U(v, 12), y + head * 0.68f, Str8(title, tl), v->pal.dim, 0);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), fx + tw - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim, 0);
-        hot_add(v, fx, y, tw, head + U(v, 2), Hot_Fold, 0);
+        Unused(on);
+        panel(v, x, y, w, head + U(v, 2));
+        if (mouse_in(v, x, y, w, head)) g->rect(g->ctx, x, y, w, head + U(v, 2), v->pal.hover);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, Str8Lit("Lines and layers"), v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim, 0);
+        hot_add(v, x, y, w, head + U(v, 2), Hot_Fold, 0);
+        draw_legend(v, x, y + head + U(v, 10), w);
         return;
     }
     panel(v, x, y, w, h);
@@ -1964,24 +2051,13 @@ internal void draw_layers(View *v) {
         Gfx_Round(g, bx, by, bs, bs, bs / 2, on ? c : v->pal.panel_line);
         if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, (bs - 3) / 2, v->pal.panel);
         f32 tx = bx + bs + U(v, 8);
-        f32 used = g->text(g->ctx, Font_Sans, U(v, 13), tx, ry + rh * 0.68f, layer_name(v, k), v->pal.ink, 0);
-        if (on && v->layers[k].range[0])
-            g->text(g->ctx, Font_Sans, U(v, 12), tx + used + U(v, 8), ry + rh * 0.68f, Str8C(v->layers[k].range), v->pal.dim, 0);
+        u8 nb[80]; String8 ns;
+        text_fit(v, Font_Sans, U(v, 13), layer_name(v, k), x + w - tx - U(v, 10), &ns, nb, sizeof(nb));
+        g->text(g->ctx, Font_Sans, U(v, 13), tx, ry + rh * 0.68f, ns, v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_VLayer, k);
     }
     draw_tip(v, x, tip_y, tip);
-    /* a kind layer says what each colour is */
-    if (v->kind_of && v->kind_count) {
-        f32 ky = y + h + U(v, 8), kh = v->kind_count * rh + U(v, 12);
-        panel(v, x, ky, w, kh);
-        for (u32 q = 0; q < v->kind_count; q++) {
-            f32 ry = ky + U(v, 6) + q * rh, bs = U(v, 12);
-            g->rect(g->ctx, x + U(v, 12), ry + (rh - bs) / 2, bs, bs, Fade(v->pal.kinds[q % 8], 0.55f));
-            u8 kb[80]; String8 ks;
-            text_fit(v, Font_Sans, U(v, 13), Str8(v->kind_words[q], v->kind_lens[q]), w - bs - U(v, 32), &ks, kb, sizeof(kb));
-            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12) + bs + U(v, 8), ry + rh * 0.68f, ks, v->pal.ink, 0);
-        }
-    }
+    draw_legend(v, x, y + h + U(v, 8), w);
 }
 
 internal void draw_info(View *v) {
@@ -2076,7 +2152,8 @@ internal void draw_info(View *v) {
 
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
-    f32 max_w = U(v, 190), max_h = U(v, 130);
+    /* big enough to find a directory on, and never more than a quarter of the window */
+    f32 max_w = Min(U(v, 300), v->W * 0.25f), max_h = Min(U(v, 210), v->H * 0.28f);
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
     *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 44);
@@ -2729,21 +2806,16 @@ internal void toggle_layer(View *v, u32 k) {
         return;
     }
     b32 on = !v->layers[k].on;
-    if (v->layers[k].drawing == Draw_Lines) {
-        v->layers[k].on = on;
-        command(v, VCmd_Layer, Str8(0, 0), on ? 2 : 0, name);
-        layers_rebuild(v);
-        select_node(v, v->sel);
-        return;
+    /* one layer at a time: two say less than one */
+    if (on) for (u32 o = 0; o < v->layer_count; o++) {
+        if (o == k) continue;
+        if (v->layers[o].on) command(v, VCmd_Layer, Str8(0, 0), 0, layer_name(v, o));
+        v->layers[o].on = b_false;
     }
-    if (on) for (u32 o = 0; o < v->layer_count; o++)
-        if (o != k && v->layers[o].drawing == v->layers[k].drawing && v->layers[k].drawing <= Draw_Kind) {
-            if (v->layers[o].on) command(v, VCmd_Layer, Str8(0, 0), 0, layer_name(v, o));
-            v->layers[o].on = b_false;
-        }
     v->layers[k].on = on;
     command(v, VCmd_Layer, Str8(0, 0), on ? 2 : 0, name);      /* 2: on again, nothing to run */
     layers_rebuild(v);
+    select_node(v, v->sel);
 }
 
 internal void mini_move(View *v, f32 x, f32 y) {

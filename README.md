@@ -96,7 +96,8 @@ colour for each ring) and
 `coupling` (lines between files that change together though nothing in
 the code ties them). A layer is a
 command that reads the index and prints a value per node or lines
-between nodes; a project adds its own (coverage, owners, a profile) with
+between nodes; one is shown at a time, with a legend of what its
+colours mean. A project adds its own (coverage, owners, a profile) with
 one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
 
 ![level: foundations in blue, entry points in red](docs/img/layers.png)

@@ -25,7 +25,7 @@
 #define NONE NODE_NONE
 
 typedef struct {
-    String8 name, drawing, line, about;
+    String8 name, drawing, line, about, low, high;      /* low, high: what the two ends of a tint mean */
     String8 argv[34];
     u32     argc;
 } LayerDef;
@@ -63,6 +63,16 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
             about = Str8Substr(line, 1, end);
             line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
         }
+        /* then low="…" and high="…": what the two ends of its colours mean, for the legend */
+        String8 low = {0}, high = {0};
+        for (;;) {
+            b32 lo = Str8HasPrefix(line, Str8Lit("low=\"")), hi = Str8HasPrefix(line, Str8Lit("high=\""));
+            if (!lo && !hi) break;
+            usize from = lo ? 5 : 6, end = from;
+            while (end < line.size && line.str[end] != '"') end++;
+            if (lo) low = Str8Substr(line, from, end); else high = Str8Substr(line, from, end);
+            line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
+        }
         if (!line.size || !drawing_known(drawing) || l->count == 64) continue;
         /* a later table may say a layer of the same name again: it replaces the first */
         u32 at = 0;
@@ -72,6 +82,7 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
         MemZero(d, sizeof(*d));
         d->name = Str8Copy(arena, name); d->drawing = Str8Copy(arena, drawing); d->line = Str8Copy(arena, line);
         d->about = Str8Copy(arena, about);
+        d->low = Str8Copy(arena, low); d->high = Str8Copy(arena, high);
         String8 rest = d->line;
         while (rest.size && d->argc < 32) d->argv[d->argc++] = word_eat(&rest);
         /* a command shipped next to lopan is found without PATH */
@@ -103,6 +114,8 @@ void Layers_List(Layers *l, Index *ix) {
     for (u32 i = 0; i < l->count; i++) {
         Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer:"), l->v[i].name), l->v[i].drawing);
         if (l->v[i].about.size) Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-about:"), l->v[i].name), l->v[i].about);
+        if (l->v[i].low.size)  Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-low:"), l->v[i].name), l->v[i].low);
+        if (l->v[i].high.size) Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-high:"), l->v[i].name), l->v[i].high);
     }
     ScratchRelease(scratch);
 }

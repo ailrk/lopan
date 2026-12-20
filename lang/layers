@@ -1,6 +1,9 @@
 # The layers: other things to see on the same map (docs/layers.md).
 #
-#   name  drawing  ["a line on what it shows"]  command...
+#   name  drawing  ["a line on what it shows"]  [low="…"] [high="…"]  command...
+#
+# low and high say what the two ends of a tint, fade or scale mean; the
+# legend shows them beside the lowest and the highest value.
 #
 # The command gets the index on stdin, runs in the project's directory and
 # prints records under its own name:
@@ -8,7 +11,8 @@
 #   a <node> <name> <value>          something about a node
 #   e <name> <src> <dst> <count>     a line between two nodes
 #
-# The drawing says how they are shown:
+# The drawing says how they are shown. One layer is shown at a time, with
+# a legend made from what is said here:
 #
 #   tint    a number per node: pale to strong, by rank among those that have one
 #   fade    the same, the other way round: the lowest is the strongest
@@ -21,10 +25,10 @@
 # PATH. A project adds its own in .lopan/layers (same format); one of the
 # same name replaces the one here.
 
-churn    tint  "Commits per file. Strong: changes often."  lopan layer churn
-age      fade  "Days since last change. Strong: changed recently."  lopan layer age
+churn    tint  "Commits that touched each file."  low="rarely changed" high="changed often"  lopan layer churn
+age      fade  "Days since each file last changed."  low="just changed" high="long untouched"  lopan layer age
 owner    kind  "Who changed each file most."  lopan layer owner
-level    scale "Where a file stands in its own part, 0 to 100. Blue: foundations. Red: entry points."  lopan layer level
-steps    scale "Steps above what depends on nothing, counted across the whole project."  lopan layer steps
+level    scale "Where a file stands in its own part of the project, 0 to 100."  low="foundations" high="entry points"  lopan layer level
+steps    scale "Steps above what depends on nothing, across the whole project."  low="depends on nothing" high="top"  lopan layer steps
 cycle    kind  "Files that depend on each other in a ring. A colour for each ring."  lopan layer cycle
 coupling lines "Files that change together with no code link."  lopan layer coupling
