@@ -68,9 +68,12 @@ They are commands like any other, `lopan layer NAME`, reading an index:
 
 | layer | drawing | what it says |
 |---|---|---|
-| `churn` | tint | in how many of the last 5000 commits each file changed |
+| `churn` | tint | in how many of the last 5000 commits each file changed (of each repository, when the project holds several) |
+| `age` | tint | days since each file last changed, counted from the newest commit: strong is long untouched |
+| `owner` | kind | who changed each file in the most commits: the seven names with the most files, and "others" |
 | `level` | tint | how far a file stands above what depends on nothing: 0 uses no other file, a file is one above the highest it uses |
 | `cycle` | mark | files that use each other in a ring, directly or through others; the value is the size of the ring |
+| `coupling` | lines | files that changed in the same commits three times or more and that nothing in the code ties together: what you would not find by reading |
 
 `level` and `cycle` follow calls, uses and imports between files. A
 header that declares what a `.c` file defines is not using it (that is a

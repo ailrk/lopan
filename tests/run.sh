@@ -442,9 +442,12 @@ if command -v git > /dev/null 2>&1; then
         printf 'import { a } from "./a.js";\nimport { c } from "./c.js";\nexport function b() { return a() + c(); }\n' > src/b.js
         printf 'export function c() { return 1; }\n' > src/c.js
         printf 'import { a } from "./a.js";\na();\n' > src/top.js
+        echo one > notes.txt && echo one > todo.txt
         git add -A && git commit -qm one
-        echo '// more' >> src/c.js && git commit -qam two
-        echo '// more' >> src/c.js && git commit -qam three
+        echo '// more' >> src/c.js && echo two >> notes.txt && echo two >> todo.txt && git commit -qam two
+        echo '// more' >> src/c.js && echo three >> notes.txt && echo three >> todo.txt && git -c user.name=other commit -qam three --author 'other <o@o>'
+        echo '// more' >> src/a.js && echo '// more' >> src/b.js && git commit -qam four
+        echo '// more' >> src/a.js && echo '// more' >> src/b.js && git commit -qam five
     ) > /dev/null 2>&1
     # the project's own layer: the size of each file as a tint, and a line from every file to the biggest
     cat > "$ly/.lopan/size.sh" <<'EOF'
@@ -457,10 +460,14 @@ EOF
     "$lopan" scan "$ly" --layers > "$t/layers.idx"
     i=$t/layers.idx
     check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tmark$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
-    check "layers: churn counts the commits of a file" 'has $i "^a\tsrc/c.js\tchurn\t3$" && has $i "^a\tsrc/a.js\tchurn\t1$"'
+    check "layers: churn counts the commits of a file" 'has $i "^a\tsrc/c.js\tchurn\t3$" && has $i "^a\tsrc/top.js\tchurn\t1$"'
     check "layers: files in a ring are marked, others not" 'has $i "^a\tsrc/a.js\tcycle\t2$" && has $i "^a\tsrc/b.js\tcycle\t2$" && ! has $i "^a\tsrc/c.js\tcycle\t"'
     check "layers: levels rise from what depends on nothing" 'has $i "^a\tsrc/c.js\tlevel\t0$" && has $i "^a\tsrc/a.js\tlevel\t1$" && has $i "^a\tsrc/b.js\tlevel\t1$" && has $i "^a\tsrc/top.js\tlevel\t2$"'
-    check "layers: a project brings its own" 'has $i "^a\tsrc/b.js\tsize\t3$" && has $i "^e\tbiggest\tsrc/a.js\tsrc/b.js\t1"'
+    check "layers: who changed a file most" 'has $i "^a\tsrc/top.js\towner\tt$" && has $i "^a\tnotes.txt\towner\tt$"'
+    check "layers: age is counted from the newest commit" 'has $i "^a\tsrc/a.js\tage\t0$"'
+    check "layers: changed together with nothing in the code between them" 'has $i "^e\tcoupling\tnotes.txt\ttodo.txt\t3\t"'
+    check "layers: but not when the code explains it" '! has $i "^e\tcoupling\tsrc/a.js\tsrc/b.js\t"'
+    check "layers: a project brings its own" 'has $i "^a\tsrc/b.js\tsize\t5$" && has $i "^e\tbiggest\tsrc/a.js\tsrc/b.js\t1"'
     check "layers: only what a layer says under its own name is taken" '! grep -q "not mine" $i'
     check "layers: without asking, none" '! "$lopan" scan "$ly" | grep -q "layer:"'
     check "layers: one by name" '"$lopan" scan "$ly" --layer cycle | grep -q "cycle" && ! "$lopan" scan "$ly" --layer cycle | grep -qP "\tchurn\t"'

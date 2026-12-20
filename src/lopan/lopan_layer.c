@@ -1,5 +1,6 @@
 #include "lopan.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /*
@@ -218,6 +219,8 @@ void Layers_Release(Layers *l) { ArenaRelease(l->arena); }
 
 internal b32 kind_is_(Node *n, char const *k) { return Str8Match(n->kind, Str8C(k)); }
 
+internal int cmp_u64_(void const *a, void const *b) { u64 x = *(u64 const*)a, y = *(u64 const*)b; return (x > y) - (x < y); }
+
 internal u32 file_of_(Index *ix, u32 at) {
     for (; at != NONE; at = ix->nodes[at].parent) {
         if (kind_is_(&ix->nodes[at], "file")) return at;
@@ -226,11 +229,17 @@ internal u32 file_of_(Index *ix, u32 at) {
     return NONE;
 }
 
-/* churn: in how many commits each file changed (the last 5000 commits of
- * each repository the project is in or holds). A tint. */
-internal void layer_churn(Index *ix, Out *out) {
-    Arena *arena = ArenaAlloc(GB(4));
-    u32 *count = PushArray(arena, u32, ix->node_count + 1);
+/* What git remembers, for the layers that ask: the last 5000 commits of
+ * each repository the project is in or holds, newest first. Every time a
+ * commit changed a file of the index is one Touch. */
+typedef struct { u32 node, commit; } Touch;
+typedef struct {
+    Touch  *touches; u32 touch_count;
+    u64    *when;    String8 *who;  u32 commit_count;     /* per commit: seconds since 1970, author */
+} History;
+
+internal History history(Index *ix, Arena *arena) {
+    History h = {0};
     /* the repositories: the directory itself (or one it is inside), else those up to three directories down */
     String8 repos[256];
     u32 repo_count = 0;
@@ -251,10 +260,11 @@ internal void layer_churn(Index *ix, Out *out) {
             if (OS_StatPath(Str8PathJoin(arena, n->id, Str8Lit(".git"))).kind != OS_Kind_None) repos[repo_count++] = n->id;
         }
     }
+    u32 touch_cap = 0, commit_cap = 0;
     for (u32 r = 0; r < repo_count; r++) {
         String8 argv[] = {
             Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."), Str8Lit("-c"), Str8Lit("core.quotepath=off"),
-            Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01"),
+            Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01%ct%x09%an"),
             Str8Lit("-n"), Str8Lit("5000"), Str8Lit("--relative"), Str8Lit("--"), Str8Lit("."),
         };
         i32 code;
@@ -262,15 +272,146 @@ internal void layer_churn(Index *ix, Out *out) {
         if (code != 0) continue;
         while (log.size) {
             String8 line = Str8Eat(&log, '\n');
-            if (!line.size || line.str[0] == 1) continue;
+            if (!line.size) continue;
+            if (line.str[0] == 1) {
+                line = Str8Skip(line, 1);
+                String8 t = Str8Eat(&line, '\t');
+                if (h.commit_count == commit_cap) {
+                    u32 cap = commit_cap ? commit_cap * 2 : 1024;
+                    u64 *w = PushArray(arena, u64, cap); String8 *a = PushArray(arena, String8, cap);
+                    if (h.commit_count) { MemCopy(w, h.when, sizeof(u64) * h.commit_count); MemCopy(a, h.who, sizeof(String8) * h.commit_count); }
+                    h.when = w; h.who = a; commit_cap = cap;
+                }
+                h.when[h.commit_count] = Str8ToU64(t, 10); h.who[h.commit_count++] = line;
+                continue;
+            }
+            if (!h.commit_count) continue;
             u32 at = Idx_Find(ix, repos[r].size ? Str8PathJoin(arena, repos[r], line) : line);
-            if (at != NONE) count[at]++;
+            if (at == NONE) continue;
+            if (h.touch_count == touch_cap) {
+                u32 cap = touch_cap ? touch_cap * 2 : 4096;
+                Touch *t = PushArray(arena, Touch, cap);
+                if (h.touch_count) MemCopy(t, h.touches, sizeof(Touch) * h.touch_count);
+                h.touches = t; touch_cap = cap;
+            }
+            h.touches[h.touch_count].node = at; h.touches[h.touch_count++].commit = h.commit_count - 1;
         }
     }
+    return h;
+}
+
+/* churn: in how many commits each file changed. A tint. */
+internal void layer_churn(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(4));
+    History h = history(ix, arena);
+    u32 *count = PushArray(arena, u32, ix->node_count + 1);
+    for (u32 i = 0; i < h.touch_count; i++) count[h.touches[i].node]++;
     for (u32 i = 0; i < ix->node_count; i++) {
         if (!count[i]) continue;
         OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id);
         OutF(out, "\tchurn\t%u\n", count[i]);
+    }
+    ArenaRelease(arena);
+}
+
+/* age: days since each file last changed, counted from the newest commit
+ * there is (so the answer does not change by itself overnight). A tint:
+ * strong is long untouched. */
+internal void layer_age(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(4));
+    History h = history(ix, arena);
+    u64 *last = PushArray(arena, u64, ix->node_count + 1), newest = 0;
+    for (u32 i = 0; i < h.commit_count; i++) if (h.when[i] > newest) newest = h.when[i];
+    for (u32 i = 0; i < h.touch_count; i++) {
+        u64 t = h.when[h.touches[i].commit];
+        if (t > last[h.touches[i].node]) last[h.touches[i].node] = t;
+    }
+    for (u32 i = 0; i < ix->node_count; i++) {
+        if (!last[i]) continue;
+        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id);
+        OutF(out, "\tage\t%llu\n", (unsigned long long)((newest - last[i]) / 86400));
+    }
+    ArenaRelease(arena);
+}
+
+/* owner: who changed each file in the most commits. A kind: the seven
+ * names with the most files, and "others". */
+internal void layer_owner(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(4));
+    History h = history(ix, arena);
+    /* authors, numbered */
+    String8 *names = PushArray(arena, String8, h.commit_count + 1);
+    u32 *author = PushArray(arena, u32, h.commit_count + 1), name_count = 0;
+    for (u32 i = 0; i < h.commit_count; i++) {
+        u32 k = 0;
+        while (k < name_count && !Str8Match(names[k], h.who[i])) k++;
+        if (k == name_count) names[name_count++] = h.who[i];
+        author[i] = k;
+    }
+    /* per file, the author with the most touches: touches are sorted by (node, author) and counted in runs */
+    u32 n = ix->node_count;
+    u32 *first = PushArray(arena, u32, n + 2), *by = PushArray(arena, u32, h.touch_count + 1);
+    for (u32 i = 0; i < h.touch_count; i++) first[h.touches[i].node + 1]++;
+    for (u32 i = 0; i < n; i++) first[i + 1] += first[i];
+    u32 *fill = PushArray(arena, u32, n + 1);
+    MemCopy(fill, first, sizeof(u32) * n);
+    for (u32 i = 0; i < h.touch_count; i++) by[fill[h.touches[i].node]++] = author[h.touches[i].commit];
+    u32 *owner = PushArray(arena, u32, n + 1), *files = PushArray(arena, u32, name_count + 1);
+    u32 *tally = PushArray(arena, u32, name_count + 1);
+    for (u32 i = 0; i < n; i++) {
+        owner[i] = NONE;
+        if (first[i] == first[i + 1]) continue;
+        u32 best = NONE;
+        for (u32 k = first[i]; k < first[i + 1]; k++) { tally[by[k]]++; if (best == NONE || tally[by[k]] > tally[best]) best = by[k]; }
+        for (u32 k = first[i]; k < first[i + 1]; k++) tally[by[k]] = 0;
+        owner[i] = best; files[best]++;
+    }
+    /* the seven with the most files keep their names */
+    u8 *top = PushArray(arena, u8, name_count + 1);
+    for (u32 pick = 0; pick < 7; pick++) {
+        u32 best = NONE;
+        for (u32 k = 0; k < name_count; k++) if (!top[k] && files[k] && (best == NONE || files[k] > files[best])) best = k;
+        if (best == NONE) break;
+        top[best] = 1;
+    }
+    /* the most files first, so the colours are given in that order */
+    for (u32 pass = 0; pass < 2; pass++) {
+        for (u32 i = 0; i < n; i++) {
+            if (owner[i] == NONE || (pass == 0) != (top[owner[i]] != 0)) continue;
+            OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id); OutStr(out, Str8Lit("\towner\t"));
+            OutField(out, pass == 0 ? names[owner[i]] : Str8Lit("others")); OutStr(out, Str8Lit("\n"));
+        }
+    }
+    ArenaRelease(arena);
+}
+
+/* coupling: files that changed in the same commits three times or more
+ * and that nothing in the code ties together: no call, use, import or
+ * declaration between them, either way. Lines. (The index already has
+ * what changed together, as `cochange` edges; this takes away the pairs
+ * the code explains.) */
+internal void layer_coupling(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(2));
+    /* pairs of files the code ties, as sorted (low, high) keys */
+    u64 *tied = PushArray(arena, u64, ix->edge_count + 1);
+    u32 tied_count = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (Str8Match(e->type, Str8Lit("cochange")) || Idx_IsLayer(ix, e->type) || e->src == NONE || e->dst == NONE) continue;
+        u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
+        if (a == NONE || b == NONE || a == b) continue;
+        tied[tied_count++] = a < b ? ((u64)a << 32) | b : ((u64)b << 32) | a;
+    }
+    qsort(tied, tied_count, sizeof(u64), cmp_u64_);
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (!Str8Match(e->type, Str8Lit("cochange")) || e->count < 3 || e->src == NONE || e->dst == NONE) continue;
+        u64 key = e->src < e->dst ? ((u64)e->src << 32) | e->dst : ((u64)e->dst << 32) | e->src;
+        u32 lo = 0, hi = tied_count;
+        while (lo < hi) { u32 mid = (lo + hi) / 2; if (tied[mid] < key) lo = mid + 1; else hi = mid; }
+        if (lo < tied_count && tied[lo] == key) continue;
+        OutStr(out, Str8Lit("e\tcoupling\t")); OutField(out, ix->nodes[e->src].id); OutStr(out, Str8Lit("\t")); OutField(out, ix->nodes[e->dst].id);
+        OutF(out, "\t%u\n", e->count);
     }
     ArenaRelease(arena);
 }
@@ -405,6 +546,9 @@ internal void layer_cycle(Index *ix, Out *out) {
 
 b32 Layer_Builtin(String8 name, Index *ix, Out *out) {
     if      (Str8Match(name, Str8Lit("churn"))) layer_churn(ix, out);
+    else if (Str8Match(name, Str8Lit("age")))      layer_age(ix, out);
+    else if (Str8Match(name, Str8Lit("owner")))    layer_owner(ix, out);
+    else if (Str8Match(name, Str8Lit("coupling"))) layer_coupling(ix, out);
     else if (Str8Match(name, Str8Lit("level"))) layer_level(ix, out);
     else if (Str8Match(name, Str8Lit("cycle"))) layer_cycle(ix, out);
     else return b_false;

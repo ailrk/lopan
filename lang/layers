@@ -20,5 +20,8 @@
 # same name replaces the one here.
 
 churn   tint    lopan layer churn
+age     tint    lopan layer age
+owner   kind    lopan layer owner
 level   tint    lopan layer level
 cycle   mark    lopan layer cycle
+coupling lines  lopan layer coupling
