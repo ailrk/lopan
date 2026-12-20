@@ -259,6 +259,8 @@ internal b32 too_close(Rect *a, Rect *b, f64 gap) {
     return a->x < b->x + b->w + eps && b->x < a->x + a->w + eps && a->y < b->y + b->h + eps && b->y < a->y + a->h + eps;
 }
 
+internal int cmp_f64(void const *a, void const *b) { f64 x = *(f64 const*)a, y = *(f64 const*)b; return (x > y) - (x < y); }
+
 internal void lay_pack(Layout *L, u32 at) {
     Index *ix = L->ix;
     Node  *c  = &ix->nodes[at];
@@ -280,6 +282,15 @@ internal void lay_pack(Layout *L, u32 at) {
         }
     }
     f64 gap = Max(2.0, floor(0.03 * sqrt(area) * 4 + 0.5) / 4);
+    /* A file of many small things (eight hundred #defines) is big, and its
+     * things are not: the space between them goes by them, or they float
+     * far apart. No more than twice the height of the middle one. */
+    if (n >= 8) {
+        f64 *hs = PushArrayNoZero(scratch.arena, f64, n);
+        for (u32 k = 0; k < n; k++) hs[k] = r[k].h;
+        qsort(hs, n, sizeof(f64), cmp_f64);
+        gap = Max(2.0, Min(gap, floor(2 * hs[n / 2] * 4 + 0.5) / 4));
+    }
 
     /* the layout before: what was here keeps its place */
     u32 known = 0;
