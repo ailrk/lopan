@@ -253,6 +253,46 @@ static void test_project_watch(Arena *arena) {
     if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* ---- the inbox: what is appended is read back, once ---- */
+
+static void test_inbox(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir) return;
+    Settings_Set("state", Str8C(dir));
+    String8 root = Str8Lit("/some/project");
+    String8 path = Inbox_Path(arena, root);
+    CHECK(Str8HasPrefix(path, Str8C(dir)));
+    u64 at = Inbox_End(path);
+    CHECK(at == 0);
+    InboxMsg m = { Str8Lit("say"), 0, Str8Lit("claude"), Str8Lit("src/a.c:3"), Str8Lit("two\tparts\nand a line\\") };
+    CHECK(Inbox_Append(root, m));
+    InboxMsg f = { Str8Lit("focus"), 0, Str8Lit("tests"), Str8Lit("src/a.c#main"), Str8(0, 0) };
+    CHECK(Inbox_Append(root, f));
+    InboxMsg *got;
+    u32 n = Inbox_Read(arena, path, &at, &got);
+    CHECK(n == 2);
+    if (n == 2) {
+        CHECK_STR(got[0].kind, "say");
+        CHECK_STR(got[0].from, "claude");
+        CHECK_STR(got[0].place, "src/a.c:3");
+        CHECK_STR(got[0].text, "two\tparts\nand a line\\");
+        CHECK(got[0].time > 1700000000);
+        CHECK_STR(got[1].kind, "focus");
+    }
+    CHECK(Inbox_Read(arena, path, &at, &got) == 0);              /* read once */
+    /* half a line (a writer at work) waits for its end */
+    OS_FileAppend(path, Str8Lit("say\t1\tx\t\thalf"));
+    CHECK(Inbox_Read(arena, path, &at, &got) == 0);
+    OS_FileAppend(path, Str8Lit(" done\n"));
+    n = Inbox_Read(arena, path, &at, &got);
+    CHECK(n == 1 && Str8Match(got[0].text, Str8Lit("half done")));
+    Settings_Set("state", Str8(0, 0));
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
 /* ---- settings: kept in a file, read back ---- */
 
 static void test_settings(Arena *arena) {
@@ -293,6 +333,7 @@ int main(void) {
     test_watch(arena);
     test_project_watch(arena);
     test_settings(arena);
+    test_inbox(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

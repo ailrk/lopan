@@ -7,22 +7,126 @@
 
 /* ---- the log of changes, while following ---- */
 
-/* Under the search box: what changed and how long ago, the newest at the
- * bottom, older lines fading as they rise. A click goes there. */
+/* A place named by someone else (an agent, the inbox): a node id, path:line
+ * (the smallest place over that line), or a path. NONE if there is none. */
+internal u32 place_find(View *v, String8 place) {
+    if (!place.size || !v->ix) return NONE;
+    u32 at = Idx_Find(v->ix, place);
+    if (at != NONE) return at;
+    usize colon = Str8FindByteRev(place, ':');
+    if (colon == STR8_NOT_FOUND) return NONE;
+    String8 path = Str8Prefix(place, colon), line_s = Str8Skip(place, colon + 1);
+    usize dash = Str8FindByte(line_s, '-');          /* path:10-20: where it starts */
+    if (dash != STR8_NOT_FOUND) line_s = Str8Prefix(line_s, dash);
+    u32 file = Idx_Find(v->ix, path);
+    if (file == NONE) return NONE;
+    u32 line = (u32)Str8ToU64(line_s, 10);
+    if (!line) return file;
+    /* down through what covers the line */
+    for (u32 cur = file;;) {
+        u32 next = NONE;
+        for (u32 c = N(v, cur)->first_child; c != NONE; c = N(v, c)->next_sibling)
+            if (N(v, c)->line0 <= line && line <= N(v, c)->line1) { next = c; break; }
+        if (next == NONE) return cur;
+        cur = next;
+    }
+}
+
+/* the timeline: a message is one entry */
+internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 text, f64 now) {
+    if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
+    if (v->feed_up) v->feed_up++;
+    u32 k = v->feed_count++;
+    MemZero(&v->feed[k], sizeof(v->feed[k]));
+    v->feed[k].kind = kind;
+    v->feed[k].at = now;
+    v->feed[k].name_len = (u32)Min(from.size, sizeof(v->feed[k].name));   MemCopy(v->feed[k].name, from.str, v->feed[k].name_len);
+    v->feed[k].id_len = (u32)Min(place.size, sizeof(v->feed[k].id));      MemCopy(v->feed[k].id, place.str, v->feed[k].id_len);
+    v->feed[k].text_len = (u32)Min(text.size, sizeof(v->feed[k].text));   MemCopy(v->feed[k].text, text.str, v->feed[k].text_len);
+}
+
+void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now) {
+    if (!v->ix) return;
+    b32 prompt = Str8Match(kind, Str8Lit("prompt"));
+    feed_push(v, prompt ? Feed_Prompt : Feed_Say, from, place, text, now);
+    /* not following: the log is not on screen, so it is said once */
+    if (!v->follow && text.size) {
+        char t[220];
+        int n = snprintf(t, sizeof(t), "%.*s: %.*s", (int)Min(from.size, 30), (char*)from.str, (int)Min(text.size, 160), (char*)text.str);
+        for (int i = 0; i < n; i++) if (t[i] == '\n' || t[i] == '\t') t[i] = ' ';
+        View_Toast(v, Str8(t, Min(n, (int)sizeof(t) - 1)), now);
+    }
+}
+
+b32 View_Show(View *v, String8 place, String8 from, f64 now) {
+    u32 at = place_find(v, place);
+    if (at == NONE) return b_false;
+    history_push(v);
+    select_node(v, at);
+    fly_to_box(v, focus_box(v, at), reading_scale(v));
+    char t[160];
+    String8 name = display_name(v, at);
+    int n = snprintf(t, sizeof(t), "showed %.*s", (int)Min(name.size, 100), (char*)name.str);
+    feed_push(v, Feed_Say, from, place, Str8(t, n), now);
+    return b_true;
+}
+
+/* text broken at spaces into lines no wider than `room`, the first no wider
+ * than `first` (it starts after something); newlines are kept */
+internal u32 wrap_text(View *v, FontId font, f32 fs, String8 text, f32 first, f32 room, String8 *lines, u32 max) {
+    u32 count = 0;
+    while (text.size && count < max) {
+        String8 para = Str8Eat(&text, '\n');
+        do {
+            usize cut = 0, best = 0;
+            f32 width = count ? room : first;
+            while (cut < para.size) {
+                usize next = cut;
+                while (next < para.size && para.str[next] != ' ') next++;
+                if (v->g->text_width(v->g->ctx, font, fs, Str8Prefix(para, next)) > width && best) break;
+                best = next; cut = next + 1;
+            }
+            if (!best) best = para.size;
+            lines[count++] = Str8Prefix(para, best);
+            para = Str8Skip(para, Min(para.size, best + 1));
+        } while (para.size && count < max);
+    }
+    return count;
+}
+
+#define FEED_MSG_LINES 6        /* a long message shows its beginning; the rest is a click away (its place) */
+
+/* Under the search box: what changed and what was said, the newest at the
+ * bottom. A change, or a message about a place, goes there on a click. */
 internal void draw_feed(View *v) {
     Gfx *g = v->g;
     v->feed_w = 0;
     if (!v->follow || v->searching) return;
-    f32 rh = U(v, 22), w = U(v, 340), x = U(v, 12), y = U(v, 58);
-    u32 room = (u32)Max(3, Min(12.0f, (v->H * 0.42f) / rh));
-    u32 shown = Min(v->feed_count, room);
-    if (v->feed_up + shown > v->feed_count) v->feed_up = v->feed_count - shown;
-    f32 h = Max(shown, 1u) * rh + U(v, 36);
+    f32 rh = U(v, 22), lh = U(v, 17), w = U(v, 360), x = U(v, 12), y = U(v, 58), fs = U(v, 12.5f);
+    f32 room = Max(U(v, 140), v->H * 0.5f);
+    if (v->feed_up >= v->feed_count) v->feed_up = v->feed_count ? v->feed_count - 1 : 0;
+    /* how tall each entry is, from the newest up, until the room is used */
+    u32 end = v->feed_count - v->feed_up, first = end;
+    f32 used = 0;
+    f32 heights[ArrayCount(v->feed)];
+    while (first > 0) {
+        u32 q = first - 1;
+        f32 hq = rh;
+        if (v->feed[q].kind != Feed_Change) {
+            String8 lines[FEED_MSG_LINES];
+            f32 nw = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len))) + U(v, 8);
+            u32 n = wrap_text(v, Font_Sans, fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
+            hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
+        }
+        if (used + hq > room && first != end) break;
+        heights[q] = hq; used += hq; first--;
+    }
+    u32 shown = end - first;
+    f32 h = Max(used, rh) + U(v, 36);
     panel(v, x, y, w, h);
     v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
-    g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), Str8Lit("CHANGES"), v->pal.in, 0);
-    if (!shown) { g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + U(v, 26) + rh * 0.68f, Str8Lit("waiting for the first one\xe2\x80\xa6"), v->pal.dim, 0); return; }
-    /* how many there are, and how far back this is */
+    g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), Str8Lit("FOLLOWING"), v->pal.in, 0);
+    if (!v->feed_count) { g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f, Str8Lit("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0); return; }
     {
         char note[64];
         int n = v->feed_up ? snprintf(note, sizeof(note), "%u newer below  \xe2\x86\x93", v->feed_up)
@@ -33,36 +137,53 @@ internal void draw_feed(View *v) {
         }
     }
     f32 ry = y + U(v, 26);
-    u32 end = v->feed_count - v->feed_up;
-    for (u32 q = end - shown; q < end; q++) {
+    for (u32 q = first; q < end; q++) {
+        f32 hq = heights[q];
         f64 age = v->now - v->feed[q].at;
         char when[24];
         if (age < 5) snprintf(when, sizeof(when), "now");
         else if (age < 90) snprintf(when, sizeof(when), "%ds", (int)age);
         else if (age < 5400) snprintf(when, sizeof(when), "%dm", (int)(age / 60));
         else snprintf(when, sizeof(when), "%dh", (int)(age / 3600));
-        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
-        /* just arrived: lit, then it settles */
-        if (age < GLOW_SECONDS) g->rect(g->ctx, x, ry, U(v, 3), rh, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
-        f32 fs = U(v, 12.5f);
+        b32 linked = v->feed[q].kind == Feed_Change || place_find(v, Str8(v->feed[q].id, v->feed[q].id_len)) != NONE;
+        if (linked && mouse_in(v, x, ry, w, hq)) g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
+        if (age < GLOW_SECONDS) g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
         g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
         f32 tx = x + U(v, 48);
         u8 buf[160]; String8 cut;
-        if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, Str8Lit("new "), v->pal.out, 0);
-        f32 used = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
-        f32 left = x + w - tx - used - U(v, 20);
-        if (left > U(v, 30) && v->feed[q].where_len) {
-            text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf, sizeof(buf));
-            g->text(g->ctx, Font_Sans, fs * 0.94f, tx + used + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
+        if (v->feed[q].kind == Feed_Change) {
+            if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, Str8Lit("new "), v->pal.out, 0);
+            f32 wn = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
+            g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
+            f32 left = x + w - tx - wn - U(v, 20);
+            if (left > U(v, 30) && v->feed[q].where_len) {
+                text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf, sizeof(buf));
+                g->text(g->ctx, Font_Sans, fs * 0.94f, tx + wn + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
+            }
+        } else {
+            /* who, then what was said: an agent in its colour, what someone asked in the other */
+            Color who_c = v->feed[q].kind == Feed_Prompt ? v->pal.out : v->pal.in;
+            String8 who = Str8(v->feed[q].name, v->feed[q].name_len);
+            String8 lines[FEED_MSG_LINES];
+            f32 room_w = w - U(v, 60);
+            f32 wy = ry + U(v, 6) + lh * 0.78f;
+            f32 ww = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
+            u32 n = wrap_text(v, Font_Sans, fs, Str8(v->feed[q].text, v->feed[q].text_len), room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
+            g->text(g->ctx, Font_Bold, fs, tx, wy, cut, who_c, 0);
+            /* the first line beside the name if it fits, the rest under */
+            for (u32 i = 0; i < n; i++) {
+                f32 lx = i == 0 ? tx + ww + U(v, 8) : tx;
+                u8 lb[400]; String8 lc;
+                text_fit(v, Font_Sans, fs, lines[i], x + w - lx - U(v, 12), &lc, lb, sizeof(lb));
+                g->text(g->ctx, Font_Sans, fs, lx, wy + lh * (f32)i, lc, v->pal.ink, 0);
+            }
         }
-        hot_add(v, x, ry, w, rh, Hot_Feed, q);
-        ry += rh;
+        hot_add(v, x, ry, w, hq, Hot_Feed, q);
+        ry += hq;
     }
-    /* where this is in all of it */
     if (v->feed_count > shown) {
-        f32 track = shown * rh, bar = Max(U(v, 14), track * shown / v->feed_count);
-        f32 top = y + U(v, 26) + (track - bar) * (f32)(end - shown) / (f32)(v->feed_count - shown);
+        f32 track = used, bar = Max(U(v, 14), track * shown / v->feed_count);
+        f32 top = y + U(v, 26) + (track - bar) * (f32)(end - shown) / (f32)Max(1u, v->feed_count - shown);
         g->rect(g->ctx, x + w - U(v, 5), top, U(v, 3), bar, Fade(v->pal.dim, 0.55f));
     }
 }

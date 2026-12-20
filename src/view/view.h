@@ -72,6 +72,7 @@ b32     View_MenuPick(View *v, String8 label);          /* as a click on the row
 typedef struct { String8 key, value, hint; b32 text; } ViewSetting;
 void    View_Settings(View *v, ViewSetting *rows, u32 count);
 void    View_SetFollow(View *v, b32 follow);
+b32     View_Following(View *v);
 void    View_SetFolded(View *v, b32 folded);
 void    View_SetMiniSize(View *v, u32 size);    /* the small map: 0 small, 1 big, 2 put away */    /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
@@ -79,6 +80,10 @@ void    View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */
 void    View_SetPins(View *v, String8 pins);
 u32     View_PinCount(View *v);
+/* from the inbox: a message (say, prompt) for the timeline of follow mode */
+void    View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
+/* someone asks to show a place (a node id, path:line, path); false if there is no such place */
+b32     View_Show(View *v, String8 place, String8 from, f64 now);
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);

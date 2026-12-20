@@ -195,6 +195,21 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
  * refreshes. */
 b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
+/* ---- the inbox (lopan_inbox.c, docs/inbox.md) ---- */
+
+/* Messages from other programs (an agent, a test run) to whoever has the
+ * map of a project open: one file per project, appended to. */
+typedef struct {
+    String8 kind;               /* say, prompt or focus */
+    u64     time;               /* seconds since 1970; 0 when appending: now */
+    String8 from, place, text;  /* place: a node id, path:line or path; may be empty */
+} InboxMsg;
+String8  Inbox_Path(Arena *arena, String8 root);    /* root: the project's real path */
+b32      Inbox_Append(String8 root, InboxMsg m);
+/* what was added since *offset (which moves on): whole lines only */
+u32      Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
+u64      Inbox_End(String8 path);                   /* where to start reading so as to see only what comes */
+
 /* ---- settings (lopan_settings.c) ---- */
 
 /* `key value` lines in the user's configuration directory; `cache` and

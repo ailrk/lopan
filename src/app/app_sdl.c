@@ -33,6 +33,10 @@ typedef struct {
     Gfx          *gfx;
     char         *copied;           /* a script has no clipboard: what would have gone there */
     b32           dirty;            /* the picture is not what is on the screen: draw */
+    /* the inbox (docs/inbox.md): messages from other programs, watched like the files */
+    String8       inbox_path;
+    u64           inbox_at;         /* read up to here */
+    OS_Watch     *inbox_watch;
     SDL_Cursor   *cursors[3];       /* arrow, pointing hand, move */
     u32           cursor;
     View         *view;
@@ -201,6 +205,15 @@ internal void open_project(App *a, String8 dir) {
     }
     a->proj = Proj_Open(real, a->grain, Proj_Quiet);
     Proj_KeepRunning(a->proj);
+    /* what other programs say from now on (what they said before is history) */
+    a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
+    a->inbox_at = Inbox_End(a->inbox_path);
+    if (a->inbox_path.size) {
+        String8 inbox_dir = Str8PathDir(a->inbox_path);
+        OS_MakeDirs(inbox_dir);
+        if (!a->inbox_watch) a->inbox_watch = OS_WatchMake();
+        OS_WatchDirs(a->inbox_watch, &inbox_dir, 1);
+    }
     if (a->layers) Layers_Release(a->layers);
     a->layers = Layers_Load(a->proj);
     a->layers_on_count = 0;
@@ -233,6 +246,30 @@ internal void open_project(App *a, String8 dir) {
         }
     }
     a->next_refresh = OS_NowMs() + REFRESH_MS;
+}
+
+/* What others said since last time: messages to the timeline, and places
+ * to show when the settings allow an agent to move the map. */
+internal void read_inbox(App *a) {
+    if (!a->proj || !a->inbox_path.size) return;
+    /* told nothing changed: nothing to read (a page, or no inotify: look) */
+    if (a->inbox_watch && OS_WatchPoll(a->inbox_watch) == 0) return;
+    ArenaTemp t = ScratchGet(0, 0);
+    InboxMsg *msgs;
+    u32 n = Inbox_Read(t.arena, a->inbox_path, &a->inbox_at, &msgs);
+    String8 allow = Settings_Get("agents");     /* move (the default), follow, show */
+    for (u32 i = 0; i < n; i++) {
+        InboxMsg *m = &msgs[i];
+        if (Str8Match(m->kind, Str8Lit("focus"))) {
+            b32 may = !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
+            if (may && View_Show(a->view, m->place, m->from, app_now(a))) {
+                if (m->text.size) View_Message(a->view, Str8Lit("say"), m->from, m->place, m->text, app_now(a));
+            } else View_Message(a->view, Str8Lit("say"), m->from, m->place,
+                                m->text.size ? m->text : Str8F(t.arena, "wants to show %.*s", Str8Expand(m->place)), app_now(a));
+        } else View_Message(a->view, m->kind, m->from, m->place, m->text, app_now(a));
+        a->dirty = b_true;
+    }
+    ScratchRelease(t);
 }
 
 internal void refresh(App *a) {
@@ -269,6 +306,7 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("theme"),  theme.size ? theme : Str8Lit("system"), Str8Lit("light, dark, or as the system says"), b_false },
         { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), Str8Lit("how fine a project is cut when opened"), b_false },
         { Str8Lit("follow"), follow.size ? follow : Str8Lit("off"), Str8Lit("go to each change as it is written"), b_false },
+        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), Str8Lit("may an agent move the map: move, follow (only then), show (never)"), b_false },
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), Str8Lit("the small map: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), Str8Lit("size of the interface (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), Str8Lit("command for e: {file} and {line} are filled in"), b_true },
@@ -287,6 +325,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("theme")))  next = Str8Match(now, Str8Lit("light")) ? "dark" : Str8Match(now, Str8Lit("dark")) ? "system" : "light";
         if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
+        if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
         if (!next) return;
         text = Str8C(next);     /* empty: back to what it is by itself */
@@ -744,7 +783,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("drag")))   { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Left, n[2], n[3]); }
         else if (Str8Match(word, Str8Lit("wheel")))  View_Wheel(a->view, n[0], n[1], n[2], 0);
         else if (Str8Match(word, Str8Lit("wait")))   a->clock += n[0];
-        else if (Str8Match(word, Str8Lit("refresh"))) refresh(a);
+        else if (Str8Match(word, Str8Lit("refresh"))) { refresh(a); read_inbox(a); }
         else if (Str8Match(word, Str8Lit("sh")))     { ArenaTemp t = ScratchGet(0, 0); if (system(Str8CStr(t.arena, rest)) != 0) fails++; ScratchRelease(t); }
         else if (Str8Match(word, Str8Lit("way")))    { u32 c = View_WayCount(a->view); for (u32 k = 0; k < c; k++) printf("%s%.*s", k ? " -> " : "", Str8Expand(View_WayAt(a->view, k))); printf("\n"); }
         else if (Str8Match(word, Str8Lit("time")))   {
@@ -929,6 +968,7 @@ int main(int argc, char **argv) {
             a->dirty = b_true;
         }
         if (a->proj) run_commands(a);
+        if (a->proj) read_inbox(a);
         if (a->proj && OS_NowMs() >= a->next_refresh) {
             refresh(a);
             /* a slow look at the disk is not repeated at once */

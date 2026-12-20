@@ -101,6 +101,7 @@ i32       OS_WatchPoll(OS_Watch *w);                            /* 1 changed, 0 
 void    OS_SetUserDir(OS_DirKind kind, String8 path);
 void    OS_SetEnv(char const *name, String8 value);
 u64     OS_NowMs(void);                            /* a clock that only goes forward */
+u64     OS_UnixTime(void);                         /* seconds since 1970: the calendar's, not a stopwatch's */
 void    OS_SleepMs(u32 ms);
 
 String8 OS_GetCwd(Arena *arena);

@@ -640,6 +640,16 @@ if [ -x "$app" ]; then
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy where; copied" 2>&1 | tail -1) || true
     check "app: the menu copies where a place is (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
+    # the inbox: another program tells the map something, or asks it to show a place
+    "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
+    check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'
+    out=$("$app" "$m" --script "sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print" 2>&1 | tail -1) || true
+    check "inbox: a focus moves the map (got: $out)" '[ "$out" = "web/lib/util.js#clamp" ]'
+    out=$("$app" "$m" --script "goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js:2; refresh; print" 2>&1 | tail -1) || true
+    check "inbox: path:line is the place over that line (got: $out)" 'echo "$out" | grep -q "^web/lib/util.js#"'
+    out=$("$app" "$m" --script "set agents show; goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print; set agents" 2>&1 | tail -1) || true
+    check "inbox: not when the settings say agents only show (got: $out)" '[ "$out" = "web/main.js#main" ]'
+    rm -f "$t/config/lopan/settings"
     # [ and ]: back and forward through what was looked at
     out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
     check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'

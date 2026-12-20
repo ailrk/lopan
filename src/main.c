@@ -17,6 +17,11 @@ internal char const *usage =
     "                                     COMMAND reads jobs, prints `l` records (docs/labels.md);\n"
     "                                     default $LOPAN_LABELLER, else `head`: what each file says of itself\n"
     "\n"
+    "  lopan tell DIR [--from WHO] [--at PLACE] [--prompt | --focus] [TEXT | -]\n"
+    "                                     a message to whoever has the map of DIR open (docs/inbox.md):\n"
+    "                                     shown in follow mode; --focus asks the map to show PLACE\n"
+    "                                     (a node id, path:line or path). TEXT - : from stdin\n"
+    "\n"
     "  lopan group DIR [--min N] [--clear] [--print]\n"
     "                                     give big flat directories and long files parts, found from what\n"
     "                                     is tied to what (N: how many children make one big; default 16)\n"
@@ -118,6 +123,31 @@ int main(int argc, char **argv) {
     Index *ix = Idx_Make();
     Out out = OutMake();
 
+    if (Str8Match(cmd, Str8Lit("tell"))) {
+        InboxMsg m = {0};
+        String8 dir = {0}, text = {0};
+        m.kind = Str8Lit("say"); m.from = OS_Env("LOPAN_FROM");
+        for (int i = 2; i < argc; i++) {
+            String8 a = Str8C(argv[i]);
+            if      (Str8Match(a, Str8Lit("--from")) && i + 1 < argc) m.from = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--at")) && i + 1 < argc)   m.place = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--focus")))                m.kind = Str8Lit("focus");
+            else if (Str8Match(a, Str8Lit("--prompt")))               m.kind = Str8Lit("prompt");
+            else if (!dir.size) dir = a;
+            else if (Str8Match(a, Str8Lit("-")))                      text = OS_ReadAll(ix->arena, OS_STDIN);
+            else text = text.size ? Str8Cat3(ix->arena, text, Str8Lit(" "), a) : a;
+        }
+        if (!dir.size) OS_Die(Str8Lit("tell: which project? (a directory)"));
+        String8 root = OS_RealPath(ix->arena, dir);
+        if (!root.size) OS_DieF("%.*s does not exist", Str8Expand(dir));
+        while (text.size && (text.str[text.size-1] == '\n' || text.str[text.size-1] == ' ')) text.size--;
+        if (Str8Match(m.kind, Str8Lit("focus")) && !m.place.size) { m.place = text; text = Str8(0, 0); }
+        if (!text.size && !m.place.size) OS_Die(Str8Lit("tell: nothing to say"));
+        if (!m.from.size) m.from = Str8Lit("someone");
+        m.text = text;
+        if (!Inbox_Append(root, m)) OS_Die(Str8Lit("tell: the inbox could not be written"));
+        return 0;
+    }
     if (Str8Match(cmd, Str8Lit("layer"))) {
         if (argc < 3) OS_Die(Str8Lit("layer: which one? (churn, age, owner, level, steps, cycle, coupling)"));
         if (argc == 3) read_into(ix, Str8Lit("-"));

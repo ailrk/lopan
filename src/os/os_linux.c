@@ -388,6 +388,8 @@ void OS_SetEnv(char const *name, String8 value) {
     WithCPath(p, value, setenv(name, p, 1));
 }
 
+u64 OS_UnixTime(void) { return (u64)time(0); }
+
 u64 OS_NowMs(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);

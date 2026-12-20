@@ -43,6 +43,7 @@ typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
+enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
 enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
@@ -156,7 +157,9 @@ struct View {
     /* changed places, newest first */
     u32      recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
-    struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh; } feed[240];
+    /* the timeline of follow mode: changes, and messages from other programs (the inbox) */
+    struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh;
+             u8 kind; u8 text[900]; u32 text_len; } feed[240];       /* kind: Feed_Change, Feed_Say, Feed_Prompt */
     u32      feed_count;
     u32      feed_up;           /* rows scrolled back from the newest; 0: the newest is in sight */
     f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */
@@ -188,6 +191,7 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void layers_rebuild(View *v);
+internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
 internal void toggle_layer(View *v, u32 k);
 internal void draw_moving(View *v);
@@ -663,6 +667,7 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 }
 
 void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
+b32 View_Following(View *v) { return v->follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
@@ -840,6 +845,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
             v->feed[k].name_len = (u32)Min(name.size, sizeof(v->feed[k].name));   MemCopy(v->feed[k].name, name.str, v->feed[k].name_len);
             v->feed[k].where_len = (u32)Min(where.size, sizeof(v->feed[k].where)); MemCopy(v->feed[k].where, where.str, v->feed[k].where_len);
             v->feed[k].at = now; v->feed[k].fresh = recent_new[q];
+            v->feed[k].kind = Feed_Change; v->feed[k].text_len = 0;
         }
         if (recent_count) {
             MemCopy(v->recent, recent, sizeof(u32) * recent_count);
@@ -1160,7 +1166,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Hist: list_take(v, h->arg); break;
         case Hot_Feed:
-            if (h->arg < v->feed_count) { u32 at = Idx_Find(v->ix, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len)); if (at != NONE) go_to(v, at, b_true); }
+            if (h->arg < v->feed_count) { u32 at = place_find(v, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len)); if (at != NONE) go_to(v, at, b_true); }
             break;
         case Hot_Pin: {
             v->pins_open = b_false;

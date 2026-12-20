@@ -99,6 +99,16 @@ imports that name it along: `#include "../base/x.h"`, `import
 './lib/util'` and `import App.Types` are rewritten wherever they are
 written, and a Haskell module is told its new name.
 
+### Messages from other programs
+
+Anything can tell whoever has the map open what it is doing: `lopan tell
+DIR --from tests "3 failed" --at src/pack.c:120`. In follow mode the
+messages join the timeline of changes, like a chat; a message about a
+place goes there on a click, and `--focus` asks the map to show it (the
+settings say whether an agent may move the map). That is how an agent
+narrates its work; see [docs/inbox.md](docs/inbox.md) and
+[docs/agents.md](docs/agents.md).
+
 ### Layers
 
 The panel at the top right also lists layers: other things to see on the
