@@ -86,7 +86,9 @@ project's lines stay inside it.
 
 The map watches the project. When a file changes on disk, only that file
 is read again; what changed glows for a few seconds, and nothing else
-moves. `e` starts `$LOPAN_EDITOR`, a command with `{file}` and `{line}` in
+moves. Left alone it costs nothing: the system says when a file changes
+(inotify on Linux) instead of lopan looking, and nothing is drawn unless
+something changed. `e` starts `$LOPAN_EDITOR`, a command with `{file}` and `{line}` in
 it (`code -g {file}:{line}`, `kitty nvim +{line} {file}`); without it,
 `$TERMINAL -e $EDITOR`, else `xdg-open`.
 
@@ -202,16 +204,20 @@ dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay > gyt.html
 src/base/    types, arenas, strings, SHA-256 (from gyt)
 src/os/      everything that touches the operating system
 src/lopan/   the core: index, project, layout, labels, the page. libc only.
+             lopan_project.c includes its parts: project_frontends.c,
+             project_git.c, project_index.c
              lopan.h has the map of it
 src/main.c   the `lopan` command
 src/gfx/     what the view needs from a screen (gfx.h), and SDL3 behind it
 src/view/    the map on screen: camera, drawing, selection, search. No SDL.
+             view.c is the module; view_*.c are its parts (map, layers, panels,
+             lists, menu, editing), included by it
 src/app/     the window: lopan-app
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per language: a query file; and the table of frontends
 third_party/ stb_truetype.h (glyphs)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
-tests/       run.sh: end to end, on small projects it writes
+tests/       run.sh: end to end, on small projects it writes; unit.c: the parts alone
 wasm/        lopan compiled to WebAssembly: the sources as they are, with what a browser lacks
 web/         the web site: paste a repository, lopan (from wasm/) draws its map
 ```

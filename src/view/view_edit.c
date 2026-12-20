@@ -1,0 +1,256 @@
+/*
+ * What is under the pointer, and moving a place by hand.
+ *
+ * Part of view.c: included there, in this place, and not
+ * compiled by itself (it uses what comes before it in that file).
+ */
+
+/* ---- picking ---- */
+
+internal u32 node_at(View *v, f32 px, f32 py) {
+    if (!v->ix || v->ix->root == NONE) return NONE;
+    u32 at = v->ix->root;
+    Box64 b = cur_box(v, at);
+    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    if (mx < b.x || my < b.y || mx >= b.x + b.w || my >= b.y + b.h) return NONE;
+    for (;;) {
+        if (!is_open(v, at)) return at;
+        u32 hit = NONE;
+        for (u32 c = N(v, at)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            Box64 cb = cur_box(v, c);
+            if (mx >= cb.x && my >= cb.y && mx < cb.x + cb.w && my < cb.y + cb.h) { hit = c; break; }
+        }
+        if (hit == NONE) return at;
+        at = hit;
+    }
+}
+
+/* the mention under a point of a text leaf shown as real text, or NONE */
+internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
+    if (node == NONE) return NONE;
+    Node *n = N(v, node);
+    u32 file = v->file_of[node];
+    if (n->first_child != NONE || !n->ncol || file == NONE || v->ref_start[file] == NONE) return NONE;
+    TextGeo t = text_geo(v, node, cur_box(v, node));
+    if (t.lh < TEXT_PX * v->ui) return NONE;
+    f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
+    if (rel_x < 0 || rel_y < 0) return NONE;
+    u32 c = (u32)(rel_x / (t.colw + 4)), row = (u32)rel_y;
+    u32 col = (u32)(rel_x - c * (t.colw + 4));
+    if (c >= t.ncol || row >= t.rows || col >= t.colw) return NONE;
+    u32 line = n->line0 + c * t.rows + row;
+    if (line > n->line1) return NONE;
+    FileText *ft = file_text(v, file);
+    String8 text = file_line(ft, line - 1);
+    Index *ix = v->ix;
+    u32 lo = v->ref_start[file], hi = ix->ref_count;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2;
+        Ref *r = &ix->refs[v->ref_order[mid]];
+        if (v->file_of[r->src] == file && r->line < line) lo = mid + 1; else hi = mid;
+    }
+    for (u32 k = lo; k < ix->ref_count; k++) {
+        Ref *r = &ix->refs[v->ref_order[k]];
+        if (v->file_of[r->src] != file || r->line != line) break;
+        if (r->src == r->dst) continue;
+        if (r->col < 1 || r->col - 1 > text.size) continue;
+        u32 dc = 0;
+        for (usize q = 0; q + 1 < r->col; q++) {
+            u8 ch = text.str[q];
+            if (ch == '\t') dc = (dc / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dc++;
+        }
+        if (col >= dc && col < dc + r->name.size) return v->ref_order[k];
+    }
+    return NONE;
+}
+
+internal Hot *hot_at(View *v, f32 x, f32 y) {
+    for (u32 i = v->hot_count; i-- > 0;) {
+        Hot *h = &v->hot[i];
+        if (x >= h->x && y >= h->y && x < h->x + h->w && y < h->y + h->h) return h;
+    }
+    return 0;
+}
+
+internal Link *link_at(View *v, f32 x, f32 y) {
+    /* How far the pointer is from each line: from the pieces between points
+     * along it, not from the points (on a long line they are far apart, and
+     * the pointer could sit on the line between two and miss). The nearest
+     * within reach wins; the full lines before the faint ones at equal distance. */
+    f32 best = U(v, 12);
+    Link *hit = 0;
+    for (u32 i = 0; i < v->link_count; i++) {
+        Link *l = &v->links[i];
+        /* nowhere near its box: not this one */
+        f32 x0 = Min(l->ax, Min(l->bx, l->cx)) - best, x1 = Max(l->ax, Max(l->bx, l->cx)) + best;
+        f32 y0 = Min(l->ay, Min(l->by, l->cy)) - best, y1 = Max(l->ay, Max(l->by, l->cy)) + best;
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+        f32 px = l->ax, py = l->ay;
+        for (int k = 1; k <= 24; k++) {
+            f32 u = k / 24.0f, w = 1 - u;
+            f32 qx = w * w * l->ax + 2 * w * u * l->cx + u * u * l->bx;
+            f32 qy = w * w * l->ay + 2 * w * u * l->cy + u * u * l->by;
+            f32 dx = qx - px, dy = qy - py, len2 = dx * dx + dy * dy;
+            f32 t = len2 > 0 ? Clamp(0, ((x - px) * dx + (y - py) * dy) / len2, 1) : 0;
+            f32 ex = px + dx * t - x, ey = py + dy * t - y;
+            f32 d = sqrtf(ex * ex + ey * ey);
+            if (d < best) { best = d; hit = l; }
+            px = qx; py = qy;
+        }
+    }
+    return hit;
+}
+
+/* ---- moving a place by hand ---- */
+
+internal b32 can_hold(View *v, u32 target, u32 moving) {
+    if (target == NONE) return b_false;
+    if (v->cls[moving] < 2) return v->cls[target] == 0 && !v->grp[target];  /* files and directories go into directories */
+    if (v->grp[target]) return b_false;                                 /* a group is not in the code: what it is in is asked */
+    if (v->cls[target] == 1) return N(v, target)->line1 > 0;            /* definitions go into a file with text */
+    return v->cls[target] == 2 && N(v, target)->first_child != NONE;    /* or into a definition that has parts */
+}
+
+/* where the dragged place would go if dropped at a point: the innermost
+ * thing under it that can hold it; NONE if nothing can */
+internal u32 drop_target(View *v, f32 px, f32 py, u32 *under) {
+    u32 m = v->moving;
+    *under = NONE;
+    if (!v->ix || m == NONE) return NONE;
+    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    u32 at = v->ix->root;
+    Box64 rb = v->box[at];
+    if (mx < rb.x || my < rb.y || mx >= rb.x + rb.w || my >= rb.y + rb.h) return NONE;
+    for (;;) {
+        u32 hit = NONE;
+        if (is_open(v, at)) for (u32 c = N(v, at)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            if (c == m) continue;
+            Box64 cb = v->box[c];
+            if (mx >= cb.x && my >= cb.y && mx < cb.x + cb.w && my < cb.y + cb.h) { hit = c; break; }
+        }
+        if (hit == NONE) break;
+        at = hit;
+    }
+    u32 target = at;
+    while (target != NONE && !can_hold(v, target, m)) { *under = target; target = N(v, target)->parent; }
+    if (target == NONE || N(v, *under == NONE ? target : *under)->parent != target) { if (*under != NONE && N(v, *under)->parent != target) *under = NONE; }
+    return target;
+}
+
+internal b32 is_stack(View *v, u32 i) { return v->cls[i] == 2 && !v->grp[i] && N(v, i)->first_child != NONE; }
+
+internal void draw_moving(View *v) {
+    Gfx *g = v->g;
+    u32 m = v->moving;
+    if (m == NONE) return;
+    Box64 b = v->box[m];
+    f32 w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
+    f32 x = v->mx - (f32)(v->grab_x * v->s), y = v->my - (f32)(v->grab_y * v->s);
+    u32 t = v->drop;
+    char msg[400];
+    int n;
+    Color tone = v->pal.out;
+    if (t == NONE) {
+        n = snprintf(msg, sizeof(msg), "cannot go here");
+        tone = v->pal.dim;
+    } else {
+        Box64 tb = v->box[t];
+        Gfx_Frame(g, (f32)(tb.x * v->s + v->ox) - 2, (f32)(tb.y * v->s + v->oy) - 2, (f32)(tb.w * v->s) + 4, (f32)(tb.h * v->s) + 4, U(v, 3), tone);
+        String8 tn = display_name(v, t);
+        if (t == N(v, m)->parent && !is_stack(v, t)) n = snprintf(msg, sizeof(msg), "put here (the code stays as it is)");
+        else if (t == N(v, m)->parent) n = snprintf(msg, sizeof(msg), "reorder inside %.*s", (int)Min(tn.size, 200), (char*)tn.str);
+        else n = snprintf(msg, sizeof(msg), "move into %.*s", (int)Min(tn.size, 200), (char*)tn.str);
+    }
+    g->rect(g->ctx, x, y, w, h, Fade(tone, 0.16f));
+    Gfx_Frame(g, x, y, w, h, U(v, 2), tone);
+    String8 name = display_name(v, m);
+    f32 fs = U(v, 12);
+    f32 tw = g->text_width(g->ctx, Font_Bold, fs, name), pad = U(v, 8);
+    f32 px = v->mx + U(v, 14), py = v->my + U(v, 18);
+    f32 mw = g->text_width(g->ctx, Font_Sans, fs, Str8(msg, n));
+    Gfx_Round(g, px, py, Max(tw, mw) + pad * 2, fs * 3.4f, U(v, 6), Fade(v->pal.panel, 0.95f));
+    g->text(g->ctx, Font_Bold, fs, px + pad, py + fs * 1.35f, name, v->pal.ink, 0);
+    g->text(g->ctx, Font_Sans, fs, px + pad, py + fs * 2.75f, Str8(msg, n), tone, 0);
+}
+
+/* one operation as a line: verb, id, hash, then up to two more fields.
+ * Tabs and newlines cannot be in the ids we send. */
+internal usize op_line(View *v, u8 *buf, usize cap, char const *verb, u32 node, String8 a, String8 b) {
+    Node *n = N(v, node);
+    int len = snprintf((char*)buf, cap, "%s\t%.*s\t%.*s\t%.*s%s%.*s\n", verb, (int)Min(n->id.size, 400), (char*)n->id.str,
+                       (int)n->hash.size, (char*)n->hash.str, (int)Min(a.size, 300), (char*)a.str,
+                       b.size ? "\t" : "", (int)Min(b.size, 200), (char*)b.str);
+    return len < 0 ? 0 : Min((usize)len, cap);
+}
+
+internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
+    u8 buf[1000];
+    usize len = op_line(v, buf, sizeof(buf), verb, node, a, b);
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    c->has_pos = has_pos; c->x = x; c->y = y;
+}
+
+internal b32 in_multi(View *v, u32 node) {
+    for (u32 i = 0; i < v->multi_count; i++) if (v->multi[i] == node) return b_true;
+    return b_false;
+}
+
+/* the same operation on every place picked, as one command (and one undo).
+ * A place inside another picked place goes with it and is not named. */
+internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
+    static u8 buf[16000];
+    usize len = 0;
+    /* the lead last: it is the one that is selected afterwards, and placed */
+    for (u32 pass = 0; pass < 2; pass++) for (u32 i = 0; i < v->multi_count; i++) {
+        u32 node = v->multi[i];
+        if ((node == lead) != (pass == 1)) continue;
+        if ((v->cls[node] < 2) != (v->cls[lead] < 2)) continue;
+        b32 covered = b_false;
+        for (u32 k = 0; k < v->multi_count && !covered; k++) covered = v->multi[k] != node && inside(v, node, v->multi[k]);
+        if (covered || N(v, node)->parent == NONE || len + 1000 > sizeof(buf)) continue;
+        len += op_line(v, buf + len, sizeof(buf) - len, verb, node, a, node == lead ? b : Str8(0, 0));
+    }
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    c->has_pos = has_pos; c->x = x; c->y = y;
+}
+
+internal void drop_moving(View *v, f32 px, f32 py) {
+    u32 m = v->moving, under;
+    u32 t = drop_target(v, px, py, &under);
+    v->moving = v->drop = NONE;
+    if (t == NONE) { View_Toast(v, Str8Lit("it cannot go there"), v->now); return; }
+    f64 nx = (px - v->ox) / v->s - v->grab_x, ny = (py - v->oy) / v->s - v->grab_y;
+    if (t == N(v, m)->parent && !is_stack(v, t)) {
+        /* the same container: only the map changes. Its box, and all inside it, move */
+        Index *ix = v->ix;
+        f64 dx = nx - ix->nodes[m].x, dy = ny - ix->nodes[m].y;
+        for (u32 i = 0; i < ix->node_count; i++) {
+            if (!inside(v, i, m)) continue;
+            ix->nodes[i].x += dx; ix->nodes[i].y += dy;
+        }
+        command(v, VCmd_Arrange, Str8(0, 0), 0, Str8(0, 0));
+        return;
+    }
+    /* into a stack: after the part the pointer is below */
+    String8 after = Str8(0, 0);
+    if (is_stack(v, t)) {
+        f64 my = (py - v->oy) / v->s;
+        u32 best = NONE;
+        for (u32 c = N(v, t)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            if (c == m) continue;
+            Box64 cb = v->box[c];
+            if (cb.y + cb.h / 2 <= my && (best == NONE || cb.y > v->box[best].y)) best = c;
+        }
+        if (best != NONE) after = N(v, best)->id;
+        else {
+            /* above everything: after the opening line, which is the first text part */
+            for (u32 c = N(v, t)->first_child; c != NONE; c = N(v, c)->next_sibling)
+                if (c != m && (best == NONE || v->box[c].y < v->box[best].y)) best = c;
+            if (best != NONE) after = N(v, best)->id;
+        }
+    } else if (v->cls[m] == 2 && under != NONE && under != m) {
+        after = N(v, under)->id;        /* dropped on a definition of the file: after it in the source */
+    }
+    if (v->multi_count > 1 && in_multi(v, m)) op_send_all(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
+    else op_send(v, "move", m, N(v, t)->id, after, b_true, nx, ny);
+}

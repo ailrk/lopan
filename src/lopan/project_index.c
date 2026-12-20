@@ -1,0 +1,504 @@
+/*
+ * From the project to the index: nodes, and every mention matched to what it means.
+ *
+ * Part of lopan_project.c: included there, in this place, and not
+ * compiled by itself (it uses what comes before it in that file).
+ */
+
+/* ---- the index ---- */
+
+internal String8 dir_hash(Index *ix, u32 at) {
+    Node *n = &ix->nodes[at];
+    if (!Str8Match(n->kind, Str8Lit("dir"))) return n->hash;
+    HashCtx ctx;
+    HashBegin(&ctx);
+    for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
+        String8 h = dir_hash(ix, c);
+        Node *child = &ix->nodes[c];
+        HashUpdate(&ctx, child->kind); HashUpdate(&ctx, Str8Lit(" "));
+        HashUpdate(&ctx, h);           HashUpdate(&ctx, Str8Lit(" "));
+        HashUpdate(&ctx, child->name); HashUpdate(&ctx, Str8Lit("\n"));
+    }
+    n->hash = HashToHex(ix->arena, HashEnd(&ctx));
+    return n->hash;
+}
+
+typedef struct { String8 name; u32 file, node; b32 private, member; } GName;
+typedef struct { String8 key; u32 file; } GPath;
+
+internal int cmp_gname(void const *a, void const *b) {
+    GName const *x = a, *y = b;
+    int c = Str8Cmp(x->name, y->name);
+    if (c) return c;
+    if (x->file != y->file) return x->file < y->file ? -1 : 1;
+    return (x->node > y->node) - (x->node < y->node);
+}
+
+internal int cmp_gpath(void const *a, void const *b) {
+    GPath const *x = a, *y = b;
+    int c = Str8Cmp(x->key, y->key);
+    if (c) return c;
+    return (x->file > y->file) - (x->file < y->file);
+}
+
+internal u32 gpath_first(GPath *v, u32 count, String8 key) {
+    u32 lo = 0, hi = count;
+    while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (Str8Cmp(v[mid].key, key) < 0) lo = mid + 1; else hi = mid; }
+    return lo;
+}
+
+internal usize common_prefix(String8 a, String8 b) {
+    usize n = 0;
+    while (n < a.size && n < b.size && a.str[n] == b.str[n]) n++;
+    return n;
+}
+
+/* the file an import names, or NONE.
+ *   ./x, ../x    from the importing file's directory
+ *   anything     from that directory, else any file whose path ends with it
+ * A target without an extension also matches x.<any> and x/index.<any>. */
+internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target) {
+    PFile *f = &p->files[file];
+    b32 relative = Str8HasPrefix(target, Str8Lit("./")) || Str8HasPrefix(target, Str8Lit("../"));
+    b32 has_ext = ext_of(target).size != 0;
+    String8 near = path_resolve(arena, Str8PathDir(f->path), target);
+    if (near.size) {
+        u32 at = file_find(p, near);
+        if (at != NONE) return at;
+    }
+    String8 base = base_of(target);
+    String8 key = has_ext ? no_ext(base) : base;
+    u32 best = NONE;
+    usize best_score = 0;
+    for (u32 pass = 0; pass < 4; pass++) {
+        /* pass 0: files named like the target; then: the file that speaks for a directory named like it */
+        if (pass >= 1 && has_ext) break;
+        /* a directory stands for the file in it that speaks for it */
+        char const *speakers[] = { "", "index", "__init__", "mod" };
+        String8 look = pass == 0 ? key : Str8C(speakers[pass]);
+        for (u32 i = gpath_first(by_base, p->file_count, look); i < p->file_count && Str8Match(by_base[i].key, look); i++) {
+            u32 c = by_base[i].file;
+            if (c == file) continue;
+            String8 cand = p->files[c].path;
+            String8 stem = has_ext ? cand : no_ext(cand);
+            if (pass >= 1) stem = Str8PathDir(cand);
+            /* beside the importer, as written: nothing is nearer */
+            b32 beside = near.size && Str8Match(stem, near);
+            b32 hit = beside;
+            if (!hit && !relative) {
+                hit = Str8Match(stem, target)
+                   || (stem.size > target.size && stem.str[stem.size - target.size - 1] == '/'
+                       && Str8Match(Str8Suffix(stem, target.size), target));
+            }
+            if (!hit) continue;
+            usize score = common_prefix(cand, f->path) + 1;
+            if (beside) score += (usize)1 << 20;
+            /* a module named without its file type is one of the importer's
+             * own language before anything else (nat.ml, not nat.h) */
+            if (!has_ext && Str8Match(p->files[c].space, f->space)) score += (usize)1 << 24;
+            if (score > best_score) { best = c; best_score = score; }
+        }
+        if (best != NONE) break;
+    }
+    /* a module written Util may be the file util.* (OCaml) */
+    if (best == NONE && base.size && base.str[0] >= 'A' && base.str[0] <= 'Z') {
+        u8 *lower = (u8*)ArenaPushAligned(arena, target.size + 1, 1);
+        MemCopy(lower, target.str, target.size);
+        usize at = target.size - base.size;
+        lower[at] = (u8)(lower[at] + 32);
+        return resolve_import(p, arena, by_base, file, Str8(lower, target.size));
+    }
+    return best;
+}
+
+ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
+    GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
+    u32 total = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        by_base[i].key = no_ext(base_of(p->files[i].path));
+        by_base[i].file = i;
+        total += p->files[i].imp_count;
+    }
+    sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
+    ProjImport *out = PushArrayNoZero(arena, ProjImport, total + 1);
+    u32 n = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        for (u32 k = 0; k < f->imp_count; k++) {
+            u32 to = resolve_import(p, arena, by_base, i, f->imps[k].target);
+            if (to == NONE || to == i) continue;
+            out[n].from = f->path; out[n].target = f->imps[k].target;
+            out[n].to = p->files[to].path; out[n].line = f->imps[k].line;
+            n++;
+        }
+    }
+    *count = n;
+    return out;
+}
+
+/* is the definition inside something called `name`? App.Util holds for
+ * Util, and Util for App.Util */
+internal b32 held_by(PFile *f, u32 node, String8 name) {
+    u32 up = f->nodes[node].parent;
+    if (up == NONE) return b_false;
+    String8 holder = f->nodes[up].name;
+    if (Str8Match(holder, name)) return b_true;
+    String8 a = holder.size > name.size ? holder : name, b = holder.size > name.size ? name : holder;
+    if (!b.size || a.size == b.size) return b_false;
+    u8 sep = a.str[a.size - b.size - 1];
+    return (sep == '.' || sep == ':') && Str8Match(Str8Suffix(a, b.size), b);
+}
+
+void Proj_Index(Project *p, Index *ix) {
+    Arena *arena = ArenaAlloc(GB(8));
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
+
+    StrList dirs = {0};
+    u32 name_total = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        String8 path = f->path;
+        String8 dir = Str8PathDir(path);
+        Idx_AddNode(ix, path, dir.size ? dir : Str8Lit("."), Str8Lit("file"), base_of(path), f->hash, f->lines ? 1 : 0, f->lines);
+        Idx_AddAttr(ix, path, Str8Lit("bytes"), Str8F(arena, "%llu", (unsigned long long)f->size));
+        if (f->lines) {
+            Idx_AddAttr(ix, path, Str8Lit("cols"), Str8F(arena, "%u", f->cols));
+            if (f->head.size) Idx_AddAttr(ix, path, Str8Lit("head"), f->head);
+        }
+        for (usize k = 0; k < path.size; k++) if (path.str[k] == '/') list_push(arena, &dirs, Str8Prefix(path, k));
+        for (u32 k = 0; k < f->node_count; k++) {
+            PNode *n = &f->nodes[k];
+            String8 up = n->parent == NONE ? path : f->nodes[n->parent].id;
+            Idx_AddNode(ix, n->id, up, n->kind, n->name.size ? n->name : (n->gap ? Str8(0, 0) : n->kind), n->hash, n->line0, n->line1);
+            Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
+            /* what is inside a definition is read top to bottom */
+            if (n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
+            if (n->private) Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));
+        }
+        name_total += f->name_count;
+    }
+    sort_(dirs.v, dirs.count, sizeof(String8), cmp_str);
+    for (u32 i = 0; i < dirs.count; i++) {
+        String8 d = dirs.v[i];
+        if (i && Str8Match(d, dirs.v[i-1])) continue;
+        String8 up = Str8PathDir(d);
+        Idx_AddNode(ix, d, up.size ? up : Str8Lit("."), Str8Lit("dir"), base_of(d), Str8(0, 0), 0, 0);
+    }
+
+    /* every name defined anywhere, and every file by its base name */
+    GName *names = PushArrayNoZero(arena, GName, name_total + 1);
+    GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
+    u32 nn = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        for (u32 k = 0; k < f->name_count; k++) {
+            names[nn].name = f->names[k].name; names[nn].file = i;
+            names[nn].node = f->names[k].node; names[nn].member = f->names[k].member; names[nn++].private = f->names[k].private;
+        }
+        by_base[i].key = no_ext(base_of(f->path));
+        by_base[i].file = i;
+    }
+    sort_(names, nn, sizeof(GName), cmp_gname);
+    sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
+
+    /* what every file imports, first: a name is looked for along these */
+    u32 *imp_first = PushArrayNoZero(arena, u32, p->file_count + 1);
+    u32 *imp_list, imp_total = 0;
+    for (u32 i = 0; i < p->file_count; i++) imp_total += p->files[i].imp_count;
+    imp_list = PushArrayNoZero(arena, u32, imp_total + 1);
+    u8 *imp_passed = PushArray(arena, u8, imp_total + 1);
+    imp_total = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        imp_first[i] = imp_total;
+        for (u32 k = 0; k < f->imp_count; k++) {
+            ArenaTemp t = ArenaTempBegin(arena);
+            u32 to = resolve_import(p, arena, by_base, i, f->imps[k].target);
+            ArenaTempEnd(t);
+            imp_passed[imp_total] = f->imps[k].passed ? 1 : 0;
+            imp_list[imp_total++] = to == i ? NONE : to;
+        }
+    }
+    imp_first[p->file_count] = imp_total;
+    /* reached[x] == i + 1: file x is reached from file i through imports */
+    u32 *reached = PushArray(arena, u32, p->file_count + 1);
+    u32 *queue = PushArrayNoZero(arena, u32, p->file_count + 1);
+
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        ArenaTemp scratch = ArenaTempBegin(arena);
+        u32 *imported = PushArrayNoZero(arena, u32, f->imp_count + 1);
+        u32 imported_n = 0;
+        b32 reach_done = b_false;
+        for (u32 k = 0; k < f->imp_count; k++) {
+            u32 to = imp_list[imp_first[i] + k];
+            if (to == NONE) continue;
+            /* imported only under a name: its names are not seen bare */
+            if (!f->imps[k].qualified) imported[imported_n++] = to;
+            /* from the node the import is written in, to the file */
+            u32 l = f->imps[k].line, src = NONE;
+            for (u32 q = 0; q < f->node_count; q++) {
+                PNode *n = &f->nodes[q];
+                if (n->line0 <= l && l <= n->line1 && (src == NONE || n->line1 - n->line0 <= f->nodes[src].line1 - f->nodes[src].line0)) src = q;
+            }
+            Idx_AddEdge(ix, Str8Lit("import"), src == NONE ? f->path : f->nodes[src].id, p->files[to].path, 1, Str8Lit("path"));
+        }
+
+        /* where each definition's own name is written: a mention of itself,
+         * of type `def`, which is not an edge but is what a rename needs */
+        for (u32 k = 0; k < f->site_count; k++) {
+            PSite *st = &f->sites[k];
+            String8 nid = f->nodes[st->node].id;
+            Idx_AddRef(ix, Str8Lit("def"), nid, st->line, st->col, st->name, nid);
+        }
+
+        for (u32 k = 0; k < f->ref_count; k++) {
+            PRef *r = &f->refs[k];
+            if (!f->node_count && !nn) break;
+            u32 lo = 0, hi = nn;
+            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (Str8Cmp(names[mid].name, r->name) < 0) lo = mid + 1; else hi = mid; }
+            u32 first = lo, end = lo;
+            while (end < nn && Str8Match(names[end].name, r->name)) end++;
+            if (first == end) continue;
+            /* a name means something only in its own language: a Haskell
+             * `render` is not what a JavaScript `render` mentions */
+#define SAME_SPACE(q) Str8Match(p->files[names[q].file].space, f->space)
+
+            /* X.name where X is what this file calls an import: the name is
+             * looked for at the top of that file, and nowhere else */
+            if (r->qual.size) {
+                b32 is_import = b_false;
+                u32 target = NONE, found = NONE;
+                for (u32 k2 = 0; k2 < f->imp_count; k2++) {
+                    if (!Str8Match(f->imps[k2].alias, r->qual)) continue;
+                    is_import = b_true;
+                    u32 to = imp_list[imp_first[i] + k2];
+                    if (to == NONE) continue;
+                    target = to;
+                    for (u32 q = first; q < end && found == NONE; q++)
+                        if (names[q].file == to && p->files[to].nodes[names[q].node].parent == NONE) found = q;
+                    if (found != NONE) break;
+                }
+                if (is_import) {
+                    if (found == NONE) continue;
+                    String8 qsrc = r->node == NONE ? f->path : f->nodes[r->node].id;
+                    String8 qdst = p->files[target].nodes[names[found].node].id;
+                    Idx_AddEdge(ix, r->type, qsrc, qdst, 1, Str8Lit("name"));
+                    Idx_AddRef(ix, r->type, qsrc, r->line, r->col, r->name, qdst);
+                    continue;
+                }
+                if (!r->member) continue;       /* after a name we know nothing of */
+            }
+
+            /* Name.member, with Name written like a type or a module: only a
+             * member of something called Name can be meant. Math.max and
+             * Enum.map are then nobody's, as they should be here. */
+            b32 typed = r->member && r->qual.size && r->qual.str[0] >= 'A' && r->qual.str[0] <= 'Z';
+#define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, r->qual))
+
+            u32 dst_file = NONE, dst_node = NONE;
+            /* 1. this file: the nearest scope around the mention */
+            {
+                u32 a = first, b = end;
+                while (a < b && names[a].file < i) a++;
+                b = a;
+                while (b < end && names[b].file == i) b++;
+                if (a < b) {
+                    u32 scope = r->node == NONE ? NONE : f->nodes[r->node].parent;
+                    u32 found = NONE;
+                    for (;;) {
+                        for (u32 q = a; q < b && found == NONE; q++) {
+                            /* x.name is a member of something: only what the frontend says is one */
+                            if (r->member && !names[q].member) continue;
+                            if (!HELD(q)) continue;
+                            if (f->nodes[names[q].node].parent == scope) found = names[q].node;
+                        }
+                        if (found != NONE || scope == NONE) break;
+                        scope = f->nodes[scope].parent;
+                    }
+                    /* x.name can be a member of anything in the file; a plain name
+                     * cannot see a definition nested inside something else */
+                    for (u32 q = a; q < b && found == NONE && r->member; q++)
+                        if (names[q].member && HELD(q)) found = names[q].node;
+                    if (found != NONE) {
+                        /* a mention of the definition it is in says nothing */
+                        b32 self = b_false;
+                        for (u32 up = r->node; up != NONE; up = f->nodes[up].parent) if (up == found) self = b_true;
+                        if (self) continue;
+                        dst_file = i; dst_node = found;
+                    }
+                }
+            }
+            /* 2. files this one imports */
+            if (dst_file == NONE && imported_n) {
+                u32 hits = 0;
+                for (u32 q = first; q < end; q++) {
+                    if (!SAME_SPACE(q)) continue;
+                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    if (!HELD(q)) continue;
+                    b32 in = b_false;
+                    for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
+                    if (!in) continue;
+                    if (!hits) { dst_file = names[q].file; dst_node = names[q].node; }
+                    hits++;
+                }
+                if (hits != 1) dst_file = NONE;
+            }
+            /* 3. the only public one within reach, 4. or in this directory.
+             * Within reach: what this file imports, and what those pass on
+             * (export again). For a language marked reach=project: any file. */
+            if (dst_file == NONE) {
+                if (f->reach != Reach_Project && !reach_done) {
+                    u32 head = 0, tail = 0;
+                    reached[i] = i + 1;
+                    queue[tail++] = i;
+                    while (head < tail) {
+                        u32 at = queue[head++];
+                        for (u32 e = imp_first[at]; e < imp_first[at + 1]; e++) {
+                            u32 to = imp_list[e];
+                            /* its own imports (not those under a name only), and of those only what they pass on */
+                            if (to == NONE || reached[to] == i + 1) continue;
+                            if (at == i ? f->imps[e - imp_first[i]].qualified : !imp_passed[e]) continue;
+                            reached[to] = i + 1;
+                            queue[tail++] = to;
+                        }
+                    }
+                    reach_done = b_true;
+                }
+                /* Of several, the nearest: the one sharing the deepest
+                 * directory with this file (its own project, in a folder
+                 * of many; its own package, in a project). Two as near as
+                 * each other and the mention is dropped. */
+                u32 best = NONE, best_depth = 0, ties = 0;
+                String8 dir = Str8PathDir(f->path);
+                for (u32 q = first; q < end; q++) {
+                    if (names[q].private || names[q].file == i || !SAME_SPACE(q)) continue;
+                    String8 qdir = Str8PathDir(p->files[names[q].file].path);
+                    if (f->reach != Reach_Project && reached[names[q].file] != i + 1
+                        && !(f->reach == Reach_Directory && Str8Match(qdir, dir))) continue;
+                    /* from another file only what is at the top of its file can be
+                     * meant, or a member when the name is written after a dot */
+                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    if (!HELD(q)) continue;
+                    /* how many directories down the two paths run together (+1, so 0 is "none yet") */
+                    u32 depth = 1;
+                    usize at_k = 0;
+                    while (at_k < dir.size && at_k < qdir.size && dir.str[at_k] == qdir.str[at_k]) {
+                        if (dir.str[at_k] == '/') depth++;
+                        at_k++;
+                    }
+                    if (at_k == dir.size && at_k == qdir.size) depth += dir.size ? 2 : 1;                  /* the same directory */
+                    else if ((at_k == dir.size && qdir.str[at_k] == '/') || (at_k == qdir.size && dir.str[at_k] == '/')) depth++;  /* one inside the other */
+                    if (best != NONE && names[q].file == names[best].file && names[q].node == names[best].node) continue;
+                    if (depth > best_depth) { best = q; best_depth = depth; ties = 0; }
+                    else if (depth == best_depth) ties++;
+                }
+                if (best != NONE && !ties) { dst_file = names[best].file; dst_node = names[best].node; }
+            }
+            if (dst_file == NONE) continue;
+            String8 src = r->node == NONE ? f->path : f->nodes[r->node].id;
+            String8 dst = p->files[dst_file].nodes[dst_node].id;
+            Idx_AddEdge(ix, r->type, src, dst, 1, Str8Lit("name"));
+            Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst);
+        }
+#undef SAME_SPACE
+#undef HELD
+        ArenaTempEnd(scratch);
+    }
+
+    /* what is not committed: on the smallest nodes over the changed lines */
+    for (u32 i = 0; i < p->hunk_count; i++) {
+        Hunk *h = &p->hunks[i];
+        u32 at = file_find(p, h->path);
+        if (at == NONE) continue;
+        PFile *f = &p->files[at];
+        b32 marked = b_false;
+        if (h->line0) for (u32 k = 0; k < f->node_count; k++) {
+            PNode *n = &f->nodes[k];
+            if (n->line1 < h->line0 || n->line0 > h->line1) continue;
+            /* a leaf: nothing of the file is inside it */
+            b32 leaf = b_true;
+            for (u32 q = 0; q < f->node_count && leaf; q++) leaf = f->nodes[q].parent != k;
+            if (!leaf) continue;
+            Idx_AddAttr(ix, n->id, Str8Lit("changed"), h->line0 ? Str8Lit("lines") : Str8Lit("new"));
+            marked = b_true;
+        }
+        if (!marked) Idx_AddAttr(ix, f->path, Str8Lit("changed"), h->line0 ? Str8Lit("lines") : Str8Lit("new"));
+    }
+
+    for (u32 i = 0; i < p->pair_count; i++) {
+        CoPair *cp = &p->pairs[i];
+        if (file_find(p, cp->a) == NONE || file_find(p, cp->b) == NONE) continue;
+        Idx_AddEdge(ix, Str8Lit("cochange"), cp->a, cp->b, cp->count, Str8Lit("git"));
+    }
+
+    Idx_Link(ix);
+    dir_hash(ix, ix->root);
+    /* labels were matched against hashes before the directories had theirs */
+    Idx_LinkLabels(ix);
+    ArenaRelease(arena);
+}
+
+String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
+    String8 local = Str8PathJoin(arena, p->root, Str8Lit(".lopan"));
+    if (OS_StatPath(local).kind == OS_Kind_Dir) return Str8PathJoin(arena, local, Str8C(name));
+    String8 state = OS_UserDir(arena, OS_Dir_State);
+    if (!state.size) return Str8(0, 0);
+    /* one directory per project path, with the grain: a finer map is another map */
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(state), Str8Expand(p->name), 12, (char*)key.str, name);
+}
+
+/* What can be made again (what the frontends said, what the layers found)
+ * goes to the user's cache, never into the project: deleting it costs
+ * time and nothing else. */
+String8 Proj_CachePath(Project *p, Arena *arena, char const *name) {
+    String8 cache = OS_UserDir(arena, OS_Dir_Cache);
+    if (!cache.size) return Str8(0, 0);
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(p->name), 12, (char*)key.str, name);
+}
+
+void Proj_LoadSaved(Project *p, Index *ix) {
+    Arena *arena = ArenaAlloc(GB(4));
+    char const *names[] = { "layout", "labels", "groups" };
+    for (u32 i = 0; i < ArrayCount(names); i++) {
+        String8 path = Proj_DataPath(p, arena, names[i]);
+        if (!path.size || OS_StatPath(path).kind != OS_Kind_File) continue;
+        String8 text = OS_FileRead(arena, path);
+        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) Idx_Parse(ix, text, path);
+    }
+    ArenaRelease(arena);
+    Idx_Link(ix);
+}
+
+void Proj_Save(Project *p, Index *ix, u32 what) {
+    Arena *arena = ArenaAlloc(MB(64));
+    for (u32 pass = 0; pass < 2; pass++) {
+        u32 one = pass ? Idx_Labels : Idx_Boxes;
+        if (!(what & one)) continue;
+        String8 path = Proj_DataPath(p, arena, pass ? "labels" : "layout");
+        if (!path.size) continue;
+        Out o = OutMake();
+        Idx_Write(ix, &o, one);
+        OS_MakeDirs(Str8PathDir(path));
+        OS_FileWrite(path, OutString(&o));
+        ArenaRelease(o.arena);
+    }
+    ArenaRelease(arena);
+}
+
+void Proj_SaveGroups(Project *p, String8 groups) {
+    Arena *arena = ArenaAlloc(MB(16));
+    String8 path = Proj_DataPath(p, arena, "groups");
+    if (path.size) {
+        if (!groups.size) OS_Remove(path);
+        else { OS_MakeDirs(Str8PathDir(path)); OS_FileWrite(path, groups); }
+    }
+    ArenaRelease(arena);
+}
+
+void Scan_Run(Index *ix, String8 root, String8 grain) {
+    Project *p = Proj_Open(root, grain, 0);
+    Proj_Index(p, ix);
+}

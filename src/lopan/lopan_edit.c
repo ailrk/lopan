@@ -283,6 +283,7 @@ internal String8 dotted(Arena *arena, String8 path) {
 }
 
 internal b32 has_word(String8 text, String8 old) {
+    if (!old.size) return b_false;
     for (usize i = 0; i + old.size <= text.size; i++) {
         if (text.str[i] != old.str[0] || (i && word_char(text.str[i-1]))) continue;
         if (memcmp(text.str + i, old.str, old.size) != 0) continue;
@@ -317,6 +318,7 @@ internal b32 word_ends(String8 text, usize at, String8 old, String8 modules) {
 }
 
 internal String8 replace_words(Arena *arena, String8 text, String8 old, String8 fresh, String8 modules, u32 *count) {
+    if (!old.size) return text;
     /* most files do not say it at all: look before making anything */
     usize first = STR8_NOT_FOUND;
     for (usize i = 0; i + old.size <= text.size; i++) {
