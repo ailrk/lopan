@@ -39,6 +39,7 @@ typedef enum {
     VCmd_Grain,         /* cut the map at the grain in `text`: def, block or line */
     VCmd_Label,         /* run the labeller */
     VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
+    VCmd_Searched,      /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */
     VCmd_Layer,         /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group,         /* find parts in big directories and long files; or, if there are groups, drop them */
 } ViewCmdKind;
@@ -68,6 +69,8 @@ void    View_ToggleLayer(View *v, String8 name);        /* as a click on its row
 typedef struct { String8 key, value, hint; b32 text; } ViewSetting;
 void    View_Settings(View *v, ViewSetting *rows, u32 count);
 void    View_SetFollow(View *v, b32 follow);
+/* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
+void    View_SetSearched(View *v, String8 ids);
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);

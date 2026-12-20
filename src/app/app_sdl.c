@@ -201,6 +201,12 @@ internal void open_project(App *a, String8 dir) {
     if (a->layers) Layers_Release(a->layers);
     a->layers = Layers_Load(a->proj);
     a->layers_on_count = 0;
+    {
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 path = Proj_DataPath(a->proj, t.arena, "searched");
+        View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        ScratchRelease(t);
+    }
     show_index(a, b_true, Str8(0, 0), 0, 0);
     a->undo_count = a->redo_count = 0;
     recent_add(a, real);
@@ -446,6 +452,14 @@ internal void run_commands(App *a) {
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Setting: { String8 key = Str8Copy(a->arena, c.path), text = Str8Copy(a->arena, c.text); setting_change(a, key, c.line == 1, text); } break;
+        case VCmd_Searched:
+            if (saves(a)) {
+                ArenaTemp t = ScratchGet(0, 0);
+                String8 path = Proj_DataPath(a->proj, t.arena, "searched");
+                if (path.size) { OS_MakeDirs(Str8PathDir(path)); OS_FileWrite(path, c.text); }
+                ScratchRelease(t);
+            }
+            break;
         case VCmd_Layer: {
             /* line 1: on, and not run yet; 2: on again; 0: off */
             u32 at = 0;

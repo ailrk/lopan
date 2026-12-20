@@ -120,6 +120,8 @@ struct View {
     struct { u8 key[24], value[200], hint[100]; u32 key_len, value_len, hint_len; b32 text; } settings[16];
     u32      setting_count, setting_at;
     b32      settings_open;
+    /* what was gone to from the search, newest first */
+    u8       searched[12][400]; u32 searched_len[12], searched_count;
     u32      type_count;
 
     /* history */
@@ -901,9 +903,42 @@ internal i32 fuzzy(String8 q, String8 s) {
     return score * 16 - (i32)Min(s.size, 200);
 }
 
+/* a place was gone to from the search: it is the newest of those remembered */
+internal void searched_add(View *v, u32 node) {
+    String8 id = N(v, node)->id;
+    if (!id.size || id.size > sizeof(v->searched[0])) return;
+    u32 at = 0;
+    while (at < v->searched_count && !Str8Match(Str8(v->searched[at], v->searched_len[at]), id)) at++;
+    if (at == v->searched_count) { if (v->searched_count < ArrayCount(v->searched)) v->searched_count++; else at--; }
+    for (u32 k = at; k > 0; k--) { MemCopy(v->searched[k], v->searched[k-1], v->searched_len[k-1]); v->searched_len[k] = v->searched_len[k-1]; }
+    MemCopy(v->searched[0], id.str, id.size); v->searched_len[0] = (u32)id.size;
+    u8 buf[12 * 401];
+    usize n = 0;
+    for (u32 k = 0; k < v->searched_count; k++) { MemCopy(buf + n, v->searched[k], v->searched_len[k]); n += v->searched_len[k]; buf[n++] = '\n'; }
+    command(v, VCmd_Searched, Str8(0, 0), 0, Str8(buf, n));
+}
+
+void View_SetSearched(View *v, String8 ids) {
+    v->searched_count = 0;
+    while (ids.size && v->searched_count < ArrayCount(v->searched)) {
+        String8 id = Str8Eat(&ids, '\n');
+        if (!id.size || id.size > sizeof(v->searched[0])) continue;
+        MemCopy(v->searched[v->searched_count], id.str, id.size);
+        v->searched_len[v->searched_count++] = (u32)id.size;
+    }
+}
+
 internal void run_search(View *v) {
     v->hit_count = 0; v->hit_at = 0;
-    if (!v->ix || !v->query_len) return;
+    if (!v->ix) return;
+    if (!v->query_len) {
+        /* nothing typed yet: where the search led before, newest first */
+        for (u32 k = 0; k < v->searched_count && v->hit_count < MAX_HITS; k++) {
+            u32 at = Idx_Find(v->ix, Str8(v->searched[k], v->searched_len[k]));
+            if (at != NONE) v->hits[v->hit_count++] = at;
+        }
+        return;
+    }
     u8 lower[160];
     for (u32 i = 0; i < v->query_len; i++) { u8 c = v->query[i]; lower[i] = c >= 'A' && c <= 'Z' ? c + 32 : c; }
     String8 q = Str8(lower, v->query_len);
@@ -1735,6 +1770,8 @@ internal void draw_search(View *v) {
         f32 tw = g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, q, v->pal.ink, 0);
         if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
         f32 ry = y + bh;
+        if (finding && !v->query_len && v->hit_count)
+            g->text(g->ctx, Font_Sans, U(v, 12), x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), Str8Lit("where you went before")), y + bh * 0.64f, Str8Lit("where you went before"), v->pal.dim, 0);
         if (finding) for (u32 i = 0; i < v->hit_count; i++)
             ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
     } else {
@@ -2451,7 +2488,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Grain:  pick_grain(v, h->arg); break;
-        case Hot_Hit:    go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
+        case Hot_Hit:    searched_add(v, v->hits[h->arg]); go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
         default: break;
@@ -2565,7 +2602,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         case VKey_Escape: v->searching = b_false; break;
         case VKey_Enter:
             v->searching = b_false;
-            if (v->prompt == Prompt_Search) { if (v->hit_count) go_to(v, v->hits[v->hit_at], b_true); break; }
+            if (v->prompt == Prompt_Search) { if (v->hit_count) { searched_add(v, v->hits[v->hit_at]); go_to(v, v->hits[v->hit_at], b_true); } break; }
             if (v->prompt == Prompt_Setting) {
                 command(v, VCmd_Setting, Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len), 1, Str8(v->query, v->query_len));
                 break;

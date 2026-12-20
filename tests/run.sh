@@ -476,6 +476,9 @@ EOF
     lapp=$(dirname "$lopan")/lopan-app
     if [ -x "$lapp" ]; then
         out=$("$lapp" "$ly" --script "goto src/c.js; value churn; layer churn; value churn; layer biggest; goto src/a.js; pick src/b.js; type w; way" 2>&1) || true
+        "$lapp" "$ly" --script "search top.js; key enter; search c.js; key enter" > /dev/null 2>&1 || true
+        was=$("$lapp" "$ly" --script "type /; key enter; print; type /; key down; key enter; print" 2>&1 | tr '\n' ' ') || true
+        check "app: the empty search offers where it led before, newest first (got: $was)" '[ "$was" = "src/c.js src/top.js " ]'
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
         check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'
