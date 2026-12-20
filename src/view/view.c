@@ -44,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -155,6 +155,9 @@ struct View {
 
     /* changed places, newest first */
     u32      recent[64], recent_count, recent_at;
+    /* what changed, as it happened, newest last: read beside the map while following */
+    struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh; } feed[40];
+    u32      feed_count;
     b32      follow;            /* go to each change as it arrives */
 
     /* mouse */
@@ -678,6 +681,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Box64 *box = PushArrayNoZero(next, Box64, n + 1), *from = PushArrayNoZero(next, Box64, n + 1);
     f64 *changed = PushArray(next, f64, n + 1);
     u32 recent[64], recent_count = 0;
+    u8  recent_new[64];
     b32 any_moved = b_false;
     for (u32 i = 0; i < n; i++) {
         Node *nd = &ix->nodes[i];
@@ -708,7 +712,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (changed[i] != now) continue;
         b32 finer = b_false;
         for (u32 c = ix->nodes[i].first_child; c != NONE && !finer; c = ix->nodes[c].next_sibling) finer = changed[c] == now;
-        if (!finer) recent[recent_count++] = i;
+        if (!finer) { recent_new[recent_count] = Idx_Find(old, ix->nodes[i].id) == NONE; recent[recent_count++] = i; }
     }
 
     u8 keep_sel[1024];
@@ -813,12 +817,27 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->down = b_false;
     v->multi_count = 0;
     v->hit_count = 0;
-    if (!same_project) v->layer_count = 0;
+    if (!same_project) { v->layer_count = 0; v->feed_count = 0; }
     layers_rebuild(v);
     select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
     if (same_project) {
         v->morphing = any_moved;
         v->morph_t0 = now;
+        /* each goes on the log of what happened */
+        for (u32 q = 0; q < recent_count; q++) {
+            Node *nd = N(v, recent[q]);
+            if (!nd->id.size || nd->id.size > sizeof(v->feed[0].id)) continue;
+            if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
+            u32 k = v->feed_count++;
+            /* a piece of text between definitions has no name of its own: it is told by its file and line */
+            String8 name = display_name(v, recent[q]);
+            u32 f = v->file_of[recent[q]];
+            String8 where = !nd->name.size ? Str8(0, 0) : f != NONE && f != recent[q] ? N(v, f)->name : nd->parent != NONE ? N(v, nd->parent)->id : Str8(0, 0);
+            MemCopy(v->feed[k].id, nd->id.str, nd->id.size); v->feed[k].id_len = (u32)nd->id.size;
+            v->feed[k].name_len = (u32)Min(name.size, sizeof(v->feed[k].name));   MemCopy(v->feed[k].name, name.str, v->feed[k].name_len);
+            v->feed[k].where_len = (u32)Min(where.size, sizeof(v->feed[k].where)); MemCopy(v->feed[k].where, where.str, v->feed[k].where_len);
+            v->feed[k].at = now; v->feed[k].fresh = recent_new[q];
+        }
         if (recent_count) {
             MemCopy(v->recent, recent, sizeof(u32) * recent_count);
             v->recent_count = recent_count; v->recent_at = 0;
@@ -2333,6 +2352,48 @@ internal void draw_help(View *v) {
     }
 }
 
+/* ---- the log of changes, while following ---- */
+
+/* Under the search box: what changed and how long ago, the newest at the
+ * bottom, older lines fading as they rise. A click goes there. */
+internal void draw_feed(View *v) {
+    Gfx *g = v->g;
+    if (!v->follow || v->searching) return;
+    f32 rh = U(v, 22), w = U(v, 340), x = U(v, 12), y = U(v, 58);
+    u32 room = (u32)Max(3, Min(12.0f, (v->H * 0.42f) / rh));
+    u32 shown = Min(v->feed_count, room);
+    f32 h = Max(shown, 1u) * rh + U(v, 36);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), Str8Lit("CHANGES"), v->pal.in, 0);
+    if (!shown) { g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + U(v, 26) + rh * 0.68f, Str8Lit("waiting for the first one\xe2\x80\xa6"), v->pal.dim, 0); return; }
+    f32 ry = y + U(v, 26);
+    for (u32 q = v->feed_count - shown; q < v->feed_count; q++) {
+        f64 age = v->now - v->feed[q].at;
+        char when[24];
+        if (age < 5) snprintf(when, sizeof(when), "now");
+        else if (age < 90) snprintf(when, sizeof(when), "%ds", (int)age);
+        else if (age < 5400) snprintf(when, sizeof(when), "%dm", (int)(age / 60));
+        else snprintf(when, sizeof(when), "%dh", (int)(age / 3600));
+        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        /* just arrived: lit, then it settles */
+        if (age < GLOW_SECONDS) g->rect(g->ctx, x, ry, U(v, 3), rh, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
+        f32 fs = U(v, 12.5f);
+        g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
+        f32 tx = x + U(v, 48);
+        u8 buf[160]; String8 cut;
+        if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, Str8Lit("new "), v->pal.out, 0);
+        f32 used = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
+        g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
+        f32 left = x + w - tx - used - U(v, 20);
+        if (left > U(v, 30) && v->feed[q].where_len) {
+            text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs * 0.94f, tx + used + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
+        }
+        hot_add(v, x, ry, w, rh, Hot_Feed, q);
+        ry += rh;
+    }
+}
+
 /* ---- pins ---- */
 
 internal u32 pin_find(View *v, u32 node) {
@@ -2891,6 +2952,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_layers(v);
     draw_info(v);
     draw_search(v);
+    draw_feed(v);
     draw_footer(v);
     if (v->hist_open || v->pins_open) draw_list(v);
     if (v->settings_open) draw_settings(v);
@@ -3242,6 +3304,9 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Hist: list_take(v, h->arg); break;
+        case Hot_Feed:
+            if (h->arg < v->feed_count) { u32 at = Idx_Find(v->ix, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len)); if (at != NONE) go_to(v, at, b_true); }
+            break;
         case Hot_Pin: {
             v->pins_open = b_false;
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
