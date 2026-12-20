@@ -350,15 +350,31 @@ String8 OS_Env(char const *name) {
     return v ? Str8C(v) : Str8(0, 0);
 }
 
+internal u8    g_user_dir[3][1024];
+internal usize g_user_dir_len[3];
+
+void OS_SetUserDir(OS_DirKind kind, String8 path) {
+    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0])) return;
+    /* ~ is the home directory, as it would be in a shell */
+    usize n = 0;
+    if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/')) {
+        String8 home = OS_Env("HOME");
+        if (home.size + path.size < sizeof(g_user_dir[0])) { MemCopy(g_user_dir[kind], home.str, home.size); n = home.size; path = Str8Skip(path, 1); }
+    }
+    MemCopy(g_user_dir[kind] + n, path.str, path.size);
+    g_user_dir_len[kind] = n + path.size;
+}
+
 String8 OS_UserDir(Arena *arena, OS_DirKind kind) {
-    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : "XDG_STATE_HOME");
+    if ((u32)kind <= 2 && g_user_dir_len[kind] && g_user_dir[kind][0] == '/') return Str8Copy(arena, Str8(g_user_dir[kind], g_user_dir_len[kind]));
+    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : kind == OS_Dir_State ? "XDG_STATE_HOME" : "XDG_CONFIG_HOME");
     if (set.size && set.str[0] == '/') return Str8Copy(arena, set);
     String8 home = OS_Env("HOME");
     if (!home.size) return Str8(0, 0);
 #if defined(__APPLE__)
     return Str8PathJoin(arena, home, kind == OS_Dir_Cache ? Str8Lit("Library/Caches") : Str8Lit("Library/Application Support"));
 #else
-    return Str8PathJoin(arena, home, kind == OS_Dir_Cache ? Str8Lit(".cache") : Str8Lit(".local/state"));
+    return Str8PathJoin(arena, home, kind == OS_Dir_Cache ? Str8Lit(".cache") : kind == OS_Dir_State ? Str8Lit(".local/state") : Str8Lit(".config"));
 #endif
 }
 

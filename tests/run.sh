@@ -4,7 +4,7 @@ set -eu
 lopan=$(realpath "$1")
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
-export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state"
+export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
 trap 'rm -rf "$t"' EXIT
 fails=0
 ok()   { printf 'ok    %s\n' "$1"; }
@@ -608,6 +608,13 @@ if [ -x "$app" ]; then
     check "app: the way between two picked places (got: $out)" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
     out=$("$app" "$m" --script "goto web/lib/util.js#clamp; pick web/main.js#main; type w; way" 2>&1) || true
     check "app: picked the other way round, it is the same way" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
+    # settings: written to the user's configuration, and they say where the cache is
+    "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
+    check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'
+    "$lopan" scan "$m" > /dev/null
+    check "settings: the cache is where the user said, for every program" 'ls "$t"/elsewhere/lopan/*/parsed > /dev/null'
+    "$app" "$m" --script "set cache; set theme x; set theme" > /dev/null 2>&1 || true
+    rm -f "$t/config/lopan/settings"
     # [ and ]: back and forward through what was looked at
     out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
     check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'

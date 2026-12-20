@@ -229,11 +229,68 @@ internal void refresh(App *a) {
     if (Proj_Refresh(a->proj)) show_index(a, b_false, Str8(0, 0), 0, 0);
 }
 
+/* ---- settings ---- */
+
+internal f32 base_scale(App *a) {
+    f32 scale = a->scripted ? 1 : SDL_GetWindowDisplayScale(a->window);
+    return scale > 0 ? scale : 1;
+}
+
+/* the settings as they are, applied to the window and shown in its panel */
+internal void settings_apply(App *a, b32 theme_too) {
+    String8 theme = Settings_Get("theme"), scale = Settings_Get("scale"), follow = Settings_Get("follow");
+    if (theme_too) {
+        a->dark = Str8Match(theme, Str8Lit("dark")) ? b_true : Str8Match(theme, Str8Lit("light")) ? b_false
+                : (!a->scripted && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+        View_SetDark(a->view, a->dark);
+    }
+    f64 k = scale.size ? strtod((char*)Str8CStr(a->arena, scale), 0) : 1;
+    if (k < 0.5 || k > 4) k = 1;
+    View_SetScale(a->view, base_scale(a) * (f32)k);
+    if (follow.size) View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
+    Arena *arena = a->arena;
+    ViewSetting rows[] = {
+        { Str8Lit("theme"),  theme.size ? theme : Str8Lit("system"), Str8Lit("light, dark, or as the system says"), b_false },
+        { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), Str8Lit("how fine a project is cut when opened"), b_false },
+        { Str8Lit("follow"), follow.size ? follow : Str8Lit("off"), Str8Lit("go to each change as it is written"), b_false },
+        { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), Str8Lit("size of the interface (0.5 to 4)"), b_true },
+        { Str8Lit("editor"), Settings_Get("editor"), Str8Lit("command for e: {file} and {line} are filled in"), b_true },
+        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), Str8Lit("what can be made again is kept here"), b_true },
+        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), Str8Lit("layouts, labels and groups"), b_true },
+    };
+    View_Settings(a->view, rows, ArrayCount(rows));
+}
+
+internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
+    char name[32];
+    snprintf(name, sizeof(name), "%.*s", (int)Min(key.size, 30), (char*)key.str);
+    String8 now = Settings_Get(name);
+    if (!typed) {
+        char const *next = 0;
+        if (Str8Match(key, Str8Lit("theme")))  next = Str8Match(now, Str8Lit("light")) ? "dark" : Str8Match(now, Str8Lit("dark")) ? "system" : "light";
+        if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
+        if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
+        if (!next) return;
+        text = Str8C(next);
+    } else if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state"))) {
+        /* the system's own directory, typed back, is no setting */
+        Settings_Set(name, Str8(0, 0));
+        if (Str8Match(Str8Trim(text), OS_UserDir(a->arena, Str8Match(key, Str8Lit("cache")) ? OS_Dir_Cache : OS_Dir_State))) text = Str8(0, 0);
+    }
+    if (!Settings_Set(name, text)) { View_Toast(a->view, Str8Lit("the settings could not be written"), app_now(a)); }
+    settings_apply(a, Str8Match(key, Str8Lit("theme")));
+    if (Str8Match(key, Str8Lit("grain")))
+        View_Toast(a->view, Str8Lit("the next project opens cut that way  \xc2\xb7  g changes this one"), app_now(a));
+    if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
+        View_Toast(a->view, Str8Lit("used from now on; what is in the old place stays there"), app_now(a));
+}
+
 /* ---- what the view asks for ---- */
 
 internal void open_editor(App *a, String8 path, u32 line) {
     Arena *arena = a->arena;
-    String8 tmpl = OS_Env("LOPAN_EDITOR");
+    String8 tmpl = Settings_Get("editor");
+    if (!tmpl.size) tmpl = OS_Env("LOPAN_EDITOR");
     if (!tmpl.size) {
         String8 ed = OS_Env("VISUAL"), term = OS_Env("TERMINAL");
         if (!ed.size) ed = OS_Env("EDITOR");
@@ -388,6 +445,7 @@ internal void run_commands(App *a) {
             int n = snprintf(msg, sizeof(msg), "cut at: %.*s", Str8Expand(next));
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
+        case VCmd_Setting: { String8 key = Str8Copy(a->arena, c.path), text = Str8Copy(a->arena, c.text); setting_change(a, key, c.line == 1, text); } break;
         case VCmd_Layer: {
             /* line 1: on, and not run yet; 2: on again; 0: off */
             u32 at = 0;
@@ -645,6 +703,7 @@ internal int script_run(App *a, String8 script) {
             fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
         }
         else if (Str8Match(word, Str8Lit("related"))) printf("%u %u\n", View_Related(a->view, b_false), View_Related(a->view, b_true));
+        else if (Str8Match(word, Str8Lit("set")))    { String8 r = rest; String8 key = Str8Eat(&r, ' '); setting_change(a, key, r.size != 0, r); }   /* set KEY [VALUE]: no value, the next one */
         else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);
         else if (Str8Match(word, Str8Lit("value")))  { String8 s = View_LayerValue(a->view, rest); printf("%.*s\n", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("print")))  { String8 s = View_Selection(a->view); printf("%.*s\n", Str8Expand(s)); }
@@ -670,7 +729,7 @@ internal void handle(App *a, SDL_Event *e) {
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         a->density = SDL_GetWindowPixelDensity(a->window);
-        View_SetScale(a->view, a->density * SDL_GetWindowDisplayScale(a->window) / a->density);
+        settings_apply(a, b_false);
         break;
     case SDL_EVENT_MOUSE_MOTION:
         a->mx = e->motion.x * d; a->my = e->motion.y * d;
@@ -729,6 +788,7 @@ int main(int argc, char **argv) {
     App app = {0};
     App *a = &app;
     a->arena = ArenaAlloc(GB(1));
+    Settings_Load();
     a->groups = OutMake();
     String8 dir = {0}, script = {0};
     int width = 1400, height = 900;
@@ -770,10 +830,9 @@ int main(int argc, char **argv) {
     a->view = View_Make();
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0) a->density = 1;
-    f32 scale = a->scripted ? 1 : SDL_GetWindowDisplayScale(a->window);
-    View_SetScale(a->view, a->density * (scale > 0 ? scale : 1) / a->density);
-    a->dark = theme >= 0 ? theme : (!a->scripted && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
-    View_SetDark(a->view, a->dark);
+    settings_apply(a, b_true);
+    if (theme >= 0) { a->dark = theme; View_SetDark(a->view, a->dark); }      /* --dark and --light say it for this run */
+    if (!a->grain.size) a->grain = Str8Copy(a->arena, Settings_Get("grain"));
     recent_load(a);
 
     if (dir.size) open_project(a, dir);

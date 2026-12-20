@@ -106,6 +106,7 @@ internal void stats(Index *ix) {
 }
 
 int main(int argc, char **argv) {
+    Settings_Load();        /* where the cache and the state are, if the user said */
     if (argc < 2) open_app(argc, argv, 1);
     String8 cmd = Str8C(argv[1]);
     if (Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) || Str8Match(cmd, Str8Lit("help"))) {

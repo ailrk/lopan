@@ -83,8 +83,10 @@ String8 OS_Env(char const *name);                  /* empty if unset */
  *   macOS                ~/Library/Caches; ~/Library/Application Support
  *   (Windows, when there is an os_windows.c: %LOCALAPPDATA%, both)
  * The XDG variables win everywhere when set. */
-typedef enum { OS_Dir_Cache, OS_Dir_State } OS_DirKind;
+typedef enum { OS_Dir_Cache, OS_Dir_State, OS_Dir_Config } OS_DirKind;     /* Config: what the user chose (~/.config) */
 String8 OS_UserDir(Arena *arena, OS_DirKind kind);
+/* the user said where (a setting): that directory from now on; empty: the system's again */
+void    OS_SetUserDir(OS_DirKind kind, String8 path);
 void    OS_SetEnv(char const *name, String8 value);
 u64     OS_NowMs(void);                            /* a clock that only goes forward */
 void    OS_SleepMs(u32 ms);

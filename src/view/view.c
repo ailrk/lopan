@@ -42,8 +42,8 @@ typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
-enum { Prompt_Search, Prompt_Rename, Prompt_NewFile };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer };
+enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -116,6 +116,10 @@ struct View {
     u32      hub_count;
     b32      show_hubs;
     b32      reach;             /* the lines of a selection are followed all the way, not one step */
+    /* the settings panel (,): rows the application gave */
+    struct { u8 key[24], value[200], hint[100]; u32 key_len, value_len, hint_len; b32 text; } settings[16];
+    u32      setting_count, setting_at;
+    b32      settings_open;
     u32      type_count;
 
     /* history */
@@ -596,6 +600,21 @@ View *View_Make(void) {
 }
 
 void View_SetScale(View *v, f32 ui) { v->ui = ui > 0.25f ? ui : 1; }
+void View_Settings(View *v, ViewSetting *rows, u32 count) {
+    v->setting_count = Min(count, (u32)ArrayCount(v->settings));
+    for (u32 i = 0; i < v->setting_count; i++) {
+        v->settings[i].key_len   = (u32)Min(rows[i].key.size,   sizeof(v->settings[i].key));
+        v->settings[i].value_len = (u32)Min(rows[i].value.size, sizeof(v->settings[i].value));
+        v->settings[i].hint_len  = (u32)Min(rows[i].hint.size,  sizeof(v->settings[i].hint));
+        MemCopy(v->settings[i].key,   rows[i].key.str,   v->settings[i].key_len);
+        MemCopy(v->settings[i].value, rows[i].value.str, v->settings[i].value_len);
+        MemCopy(v->settings[i].hint,  rows[i].hint.str,  v->settings[i].hint_len);
+        v->settings[i].text = rows[i].text;
+    }
+}
+
+void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
+
 void View_SetGrain(View *v, String8 grain) {
     v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
 }
@@ -1700,7 +1719,10 @@ internal void draw_search(View *v) {
         if (v->prompt != Prompt_Search) {
             u8 buf[300]; String8 lead;
             if (v->prompt == Prompt_Rename) lead = Str8Lit("rename to  ");
-            else {
+            else if (v->prompt == Prompt_Setting) {
+                int n = snprintf((char*)buf, sizeof(buf), "%.*s  ", (int)v->settings[v->setting_at].key_len, (char*)v->settings[v->setting_at].key);
+                lead = Str8(buf, n);
+            } else {
                 String8 d = prompt_dir(v);
                 int n = snprintf((char*)buf, sizeof(buf), "new file  %.*s%s", (int)Min(d.size, 200), (char*)d.str, d.size ? "/" : "");
                 lead = Str8(buf, n);
@@ -1941,6 +1963,7 @@ internal char const *help_lines[] = {
     "Shift+click", "pick several: they move and are removed together",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
+    ",", "settings: theme, how fine to cut, the editor, where the cache is",
     "[  ]", "back and forward through the places looked at (also Backspace, Shift+Backspace)",
     "w", "the way between two picked places: who calls whom from one to the other",
     "a", "all the way: follow the lines of the selection as far as they go (again: one step)",
@@ -1967,6 +1990,42 @@ internal void draw_help(View *v) {
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(help_lines[i*2]), v->pal.ink, 0);
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(help_lines[i*2+1]), v->pal.dim, 0);
     }
+}
+
+/* a click on a row: one of a few values takes its next; one that is typed opens the box with what it is now */
+internal void pick_setting(View *v, u32 k) {
+    if (k >= v->setting_count) return;
+    String8 key = Str8(v->settings[k].key, v->settings[k].key_len);
+    if (!v->settings[k].text) { command(v, VCmd_Setting, key, 0, Str8(0, 0)); return; }
+    v->setting_at = k;
+    v->searching = b_true; v->prompt = Prompt_Setting;
+    v->query_len = Min(v->settings[k].value_len, (u32)sizeof(v->query) - 1);
+    MemCopy(v->query, v->settings[k].value, v->query_len);
+    v->hit_count = 0;
+}
+
+internal void draw_settings(View *v) {
+    Gfx *g = v->g;
+    f32 rh = U(v, 30), w = U(v, 640), h = v->setting_count * rh + U(v, 78);
+    f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
+    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 18), y + U(v, 28), Str8Lit("Settings"), v->pal.ink, 0);
+    for (u32 i = 0; i < v->setting_count; i++) {
+        f32 ry = y + U(v, 44) + i * rh;
+        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        String8 val = Str8(v->settings[i].value, v->settings[i].value_len);
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8(v->settings[i].key, v->settings[i].key_len), v->pal.ink, 0);
+        u8 buf[260]; String8 shown;
+        f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Mono, U(v, 12.5f), x + U(v, 90), ry + rh * 0.66f, shown, val.size ? v->pal.link : v->pal.dim, 0);
+        f32 hx = x + U(v, 90) + Max(used + U(v, 14), U(v, 120));
+        text_fit(v, Font_Sans, U(v, 12.5f), Str8(v->settings[i].hint, v->settings[i].hint_len), x + w - hx - U(v, 14), &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), hx, ry + rh * 0.66f, shown, v->pal.dim, 0);
+        hot_add(v, x, ry, w, rh, Hot_Setting, i);
+    }
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14),
+            Str8Lit("click to change  \xc2\xb7  an empty value: what lopan does by itself  \xc2\xb7  Esc to close"), v->pal.dim, 0);
 }
 
 internal char const *grain_names[] = { "def", "block", "line" };
@@ -2078,6 +2137,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_info(v);
     draw_search(v);
     draw_footer(v);
+    if (v->settings_open) draw_settings(v);
     if (v->grain_menu) draw_grain_menu(v);
     if (v->help) draw_help(v);
 }
@@ -2389,6 +2449,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             v->in_top_count  = top_rels(v, v->in,  v->in_count,  v->in_top,  &v->in_distinct);
             break;
         case Hot_VLayer: toggle_layer(v, h->arg); break;
+        case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Grain:  pick_grain(v, h->arg); break;
         case Hot_Hit:    go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
@@ -2498,12 +2559,17 @@ void View_Key(View *v, u32 key, u32 mods) {
         return;
     }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
+    if (v->settings_open && !v->searching && key == VKey_Escape) { v->settings_open = b_false; return; }
     if (v->searching) {
         switch (key) {
         case VKey_Escape: v->searching = b_false; break;
         case VKey_Enter:
             v->searching = b_false;
             if (v->prompt == Prompt_Search) { if (v->hit_count) go_to(v, v->hits[v->hit_at], b_true); break; }
+            if (v->prompt == Prompt_Setting) {
+                command(v, VCmd_Setting, Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len), 1, Str8(v->query, v->query_len));
+                break;
+            }
             if (!v->query_len || v->prompt_node == NONE || v->prompt_node >= v->ix->node_count) break;
             if (v->prompt == Prompt_Rename) {
                 op_send(v, "rename", v->prompt_node, Str8(v->query, v->query_len), Str8(0, 0), b_false, 0, 0);
@@ -2588,6 +2654,7 @@ void View_Text(View *v, String8 s) {
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
+    case ',': v->settings_open = !v->settings_open; break;
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;

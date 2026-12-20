@@ -48,6 +48,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
 | `a` | all the way: the lines of the selection are followed as far as they go, so you see everything it reaches and everything that reaches it (what a change could break). Again: one step |
+| `,` | settings: theme, how fine to cut, the editor, the size of the interface, where the cache and the state are kept |
 | `[` `]` | back and forward through the places you looked at |
 | `w` | with two places picked (click one, Shift+click the other): the way between them, who calls whom from one to the other |
 | `g` | how fine to cut the map: definitions, the blocks inside them, or single lines |
@@ -166,6 +167,11 @@ What can be made again is a cache and goes to the user's cache directory
 never into the project: what the frontends said about each file, by the
 hash of its text, so opening a project again parses only what changed.
 Delete it at will.
+
+Both places can be set, with the theme, the editor and a few more, in
+the settings (the `,` key in the window; the file is
+`~/.config/lopan/settings`, `key value` a line, read by every lopan
+program).
 
 The stages can be run one at a time, and any of them replaced:
 

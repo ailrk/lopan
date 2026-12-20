@@ -193,6 +193,15 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
  * refreshes. */
 b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
+/* ---- settings (lopan_settings.c) ---- */
+
+/* `key value` lines in the user's configuration directory; `cache` and
+ * `state` say where those directories are, so every program loads them. */
+void     Settings_Load(void);
+String8  Settings_Get(char const *key);              /* empty if not set */
+b32      Settings_Set(char const *key, String8 value);   /* empty: unset. Writes the file */
+String8  Settings_Path(Arena *arena);
+
 /* ---- layers (lopan_layer.c, docs/layers.md) ---- */
 
 /* Other things to see on the map, each a command that reads the index and

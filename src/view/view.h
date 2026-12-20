@@ -38,6 +38,7 @@ typedef enum {
     VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them */
     VCmd_Grain,         /* cut the map at the grain in `text`: def, block or line */
     VCmd_Label,         /* run the labeller */
+    VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
     VCmd_Layer,         /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group,         /* find parts in big directories and long files; or, if there are groups, drop them */
 } ViewCmdKind;
@@ -61,6 +62,12 @@ void    View_LayersChanged(View *v, String8 on);
 /* what layer `name` says of the selection; empty if nothing */
 String8 View_LayerValue(View *v, String8 name);
 void    View_ToggleLayer(View *v, String8 name);        /* as a click on its row */
+/* What can be set, for the panel the , key opens: a name, what it is now,
+ * a word on what it does. `text`: its value is typed (else a click takes
+ * the next of a few). The view copies them. */
+typedef struct { String8 key, value, hint; b32 text; } ViewSetting;
+void    View_Settings(View *v, ViewSetting *rows, u32 count);
+void    View_SetFollow(View *v, b32 follow);
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);
