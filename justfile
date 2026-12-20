@@ -100,5 +100,9 @@ run dir=".": build
 map dir: build
     ./dist/lopan export {{dir}} -o dist/$(basename {{dir}}).html
 
+# lopan as a web page (web/README.md); needs emcc
+web dir="src":
+    web/build.sh {{dir}}
+
 clean:
     rm -rf dist compile_commands.json

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lopan</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e8e4da; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #note { position: fixed; inset: 0; display: grid; place-items: center; font: 15px system-ui, sans-serif; color: #6f6a5f; }
+</style>
+<div id="note">loading…</div>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<script>
+  // ?log: what the module says, on the page
+  function weblog(t) {
+    if (location.search.indexOf('log') < 0) return;
+    var p = document.getElementById('log');
+    if (!p) { p = document.createElement('pre'); p.id = 'log'; p.style.cssText = 'position:fixed;left:0;bottom:0;max-height:40vh;overflow:auto;margin:0;padding:6px;background:#fffd;font:11px monospace;z-index:9'; document.body.appendChild(p); }
+    p.textContent += t + '\n';
+  }
+  window.addEventListener('error', function (e) { weblog('error: ' + e.message); });
+  window.addEventListener('unhandledrejection', function (e) { weblog('rejected: ' + e.reason); });
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    arguments: ['/project'],
+    preRun: [function () {
+      ENV.LOPAN_HOME = '/lang';
+      if (location.search.indexOf('log') >= 0) ENV.LOPAN_DEBUG = '1';
+      ENV.HOME = '/home/web';
+      ENV.XDG_CACHE_HOME = '/home/web/.cache';
+      ENV.XDG_STATE_HOME = '/home/web/.state';
+      ENV.XDG_CONFIG_HOME = '/home/web/.config';
+    }],
+    onRuntimeInitialized: function () { document.getElementById('note').remove(); document.getElementById('canvas').focus(); },
+    print: function (t) { console.log(t); weblog(t); },
+    printErr: function (t) { console.warn(t); weblog(t); },
+  };
+</script>
+{{{ SCRIPT }}}
+</html>

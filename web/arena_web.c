@@ -1,0 +1,54 @@
+/*
+ * The arenas, for the web. The sources are compiled as they are; this file
+ * stands around base_arena.c and changes one thing.
+ *
+ * lopan reserves address space generously (ArenaAlloc(GB(64))) and lets
+ * the system back only what is touched. A page in a browser has 4 GB of
+ * address space in all and nothing to reserve with, so here a reservation
+ * is cut down to a size a page can afford, and the arena is told its real
+ * size: one that fills up stops with a message instead of writing past
+ * its end.
+ *
+ * Arenas made while a frontend runs in-process (os_web.c) are noted, so
+ * they can be given back when it returns: natively they go with the
+ * process.
+ */
+#include "../src/base/base_types.h"
+#include "../src/base/base_arena.h"
+#include "../src/os/os.h"
+
+usize Web_ArenaCap(usize cap) {
+    if (cap <= MB(64)) return cap;
+    usize cut = cap / 32;
+    if (cut < MB(32))  cut = MB(32);
+    if (cut > MB(384)) cut = MB(384);
+    return cut;
+}
+
+#define ArenaAlloc   ArenaAlloc_asked
+#define ArenaRelease ArenaRelease_asked
+#include "../src/base/base_arena.c"
+#undef ArenaAlloc
+#undef ArenaRelease
+
+static Arena *g_noted[256];
+static u32    g_noted_count;
+static b32    g_noting;
+
+Arena *ArenaAlloc(usize cap) {
+    Arena *a = ArenaAlloc_asked(Web_ArenaCap(cap));
+    if (g_noting && g_noted_count < 256) g_noted[g_noted_count++] = a;
+    return a;
+}
+
+void ArenaRelease(Arena *arena) {
+    for (u32 i = 0; i < g_noted_count; i++) if (g_noted[i] == arena) { g_noted[i] = g_noted[--g_noted_count]; break; }
+    ArenaRelease_asked(arena);
+}
+
+void Web_ArenaNote(b32 on) { g_noting = on; if (on) g_noted_count = 0; }
+
+void Web_ArenaReleaseNoted(void) {
+    g_noting = b_false;
+    while (g_noted_count) ArenaRelease_asked(g_noted[--g_noted_count]);
+}

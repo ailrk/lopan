@@ -1,0 +1,114 @@
+/*
+ * The operating system, for a page in a browser: os.h as os_linux.c gives
+ * it (Emscripten has files, time and the rest), except what a page does
+ * not have.
+ *
+ *   memory      no address space to reserve: malloc (arena_web.c asks for
+ *               sizes a page can afford)
+ *   processes   none. A frontend is a function in this module (ts_web.c);
+ *               running `lopan-ts LANG` calls it, with its stdin and
+ *               stdout as files. Anything else (git, a layer's script)
+ *               is "not found", which lopan already takes in its stride.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+
+#define OS_MemReserve  OS_MemReserve_native
+#define OS_MemRelease  OS_MemRelease_native
+#define OS_RunCapture  OS_RunCapture_native
+#define OS_Run         OS_Run_native
+#define OS_RunMany     OS_RunMany_native
+#define OS_ProcStart   OS_ProcStart_native
+#define OS_ProcAsk     OS_ProcAsk_native
+#define OS_ProcStop    OS_ProcStop_native
+#define OS_Spawn       OS_Spawn_native
+#define OS_Exec        OS_Exec_native
+#define OS_CpuCount    OS_CpuCount_native
+#include "../src/os/os_linux.c"
+#undef OS_MemReserve
+#undef OS_MemRelease
+#undef OS_RunCapture
+#undef OS_Run
+#undef OS_RunMany
+#undef OS_ProcStart
+#undef OS_ProcAsk
+#undef OS_ProcStop
+#undef OS_Spawn
+#undef OS_Exec
+#undef OS_CpuCount
+
+int  Web_RunTs(int argc, char **argv);
+void Web_ArenaNote(b32 on);
+void Web_ArenaReleaseNoted(void);
+
+void *OS_MemReserve(usize size) {
+    void *mem = malloc(size);
+    if (!mem) OS_Die(Str8Lit("out of memory: the page has no more to give"));
+    return mem;
+}
+void OS_MemRelease(void *ptr, usize size) { (void)size; free(ptr); }
+
+u32 OS_CpuCount(void) { return 1; }
+
+String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
+    (void)arena; (void)argv; (void)argc;
+    *exit_code = 127;       /* as a shell says: not found */
+    return Str8(0, 0);
+}
+
+static b32 is_ts(String8 cmd) {
+    usize at = cmd.size;
+    while (at > 0 && cmd.str[at-1] != '/') at--;
+    return Str8Match(Str8Skip(cmd, at), Str8Lit("lopan-ts"));
+}
+
+String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+    (void)quiet;
+    *exit_code = 127;
+    if (!argc || !is_ts(argv[0])) return Str8(0, 0);
+    /* scratch arenas are made on first use: before the noting, so they stay */
+    { ArenaTemp t = ScratchGet(0, 0); ScratchRelease(t); }
+    char *args[40];
+    u32 n = 0;
+    for (; n < argc && n < 39; n++) args[n] = Str8CStr(arena, argv[n]);
+    args[n] = 0;
+    char was[1024];
+    if (!getcwd(was, sizeof(was))) was[0] = 0;
+    if (cwd.size && chdir(Str8CStr(arena, cwd)) != 0) return Str8(0, 0);
+    /* its stdin and stdout are files for the length of the call */
+    OS_FileWrite(Str8Lit("/tmp/lopan-in"), input);
+    fflush(stdout);
+    int keep_in = dup(0), keep_out = dup(1);
+    if (!freopen("/tmp/lopan-in", "r", stdin) || !freopen("/tmp/lopan-out", "w", stdout)) return Str8(0, 0);
+    Web_ArenaNote(b_true);
+    *exit_code = Web_RunTs((int)n, args);
+    Web_ArenaReleaseNoted();
+    fflush(stdout);
+    dup2(keep_in, 0); dup2(keep_out, 1);
+    close(keep_in); close(keep_out);
+    clearerr(stdin); clearerr(stdout);
+    if (was[0]) { int r = chdir(was); (void)r; }
+    return OS_FileRead(arena, Str8Lit("/tmp/lopan-out"));
+}
+
+u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
+    u32 ok = 0;
+    for (u32 i = 0; i < n; i++) {
+        arenas[i] = ArenaAlloc(GB(4));
+        i32 code = 127;
+        outputs[i] = OS_Run(arenas[i], argv, argc, cwd, inputs[i], quiet, &code);
+        if (codes) codes[i] = code;
+        if (code == 0) ok++;
+    }
+    return ok;
+}
+
+/* nothing stays running, nothing is started */
+OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) { (void)argv; (void)argc; (void)cwd; (void)quiet; OS_Proc p = {0}; return p; }
+b32  OS_ProcAsk(OS_Proc *p, Arena *arena, String8 input, String8 end, String8 *out) { (void)p; (void)arena; (void)input; (void)end; (void)out; return b_false; }
+void OS_ProcStop(OS_Proc *p) { (void)p; }
+b32  OS_Spawn(String8 *argv, u32 argc, String8 cwd) { (void)argv; (void)argc; (void)cwd; return b_false; }
+void OS_Exec(String8 *argv, u32 argc) { (void)argv; (void)argc; }
