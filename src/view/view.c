@@ -156,8 +156,10 @@ struct View {
     /* changed places, newest first */
     u32      recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
-    struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh; } feed[40];
+    struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh; } feed[240];
     u32      feed_count;
+    u32      feed_up;           /* rows scrolled back from the newest; 0: the newest is in sight */
+    f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */
     b32      follow;            /* go to each change as it arrives */
 
     /* mouse */
@@ -817,7 +819,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->down = b_false;
     v->multi_count = 0;
     v->hit_count = 0;
-    if (!same_project) { v->layer_count = 0; v->feed_count = 0; }
+    if (!same_project) { v->layer_count = 0; v->feed_count = 0; v->feed_up = 0; }
     layers_rebuild(v);
     select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
     if (same_project) {
@@ -828,6 +830,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
             Node *nd = N(v, recent[q]);
             if (!nd->id.size || nd->id.size > sizeof(v->feed[0].id)) continue;
             if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
+            if (v->feed_up) v->feed_up++;       /* reading further back: stay on the same lines */
             u32 k = v->feed_count++;
             /* a piece of text between definitions has no name of its own: it is told by its file and line */
             String8 name = display_name(v, recent[q]);
@@ -2358,16 +2361,30 @@ internal void draw_help(View *v) {
  * bottom, older lines fading as they rise. A click goes there. */
 internal void draw_feed(View *v) {
     Gfx *g = v->g;
+    v->feed_w = 0;
     if (!v->follow || v->searching) return;
     f32 rh = U(v, 22), w = U(v, 340), x = U(v, 12), y = U(v, 58);
     u32 room = (u32)Max(3, Min(12.0f, (v->H * 0.42f) / rh));
     u32 shown = Min(v->feed_count, room);
+    if (v->feed_up + shown > v->feed_count) v->feed_up = v->feed_count - shown;
     f32 h = Max(shown, 1u) * rh + U(v, 36);
     panel(v, x, y, w, h);
+    v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), Str8Lit("CHANGES"), v->pal.in, 0);
     if (!shown) { g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + U(v, 26) + rh * 0.68f, Str8Lit("waiting for the first one\xe2\x80\xa6"), v->pal.dim, 0); return; }
+    /* how many there are, and how far back this is */
+    {
+        char note[64];
+        int n = v->feed_up ? snprintf(note, sizeof(note), "%u newer below  \xe2\x86\x93", v->feed_up)
+              : v->feed_count > shown ? snprintf(note, sizeof(note), "%u  \xc2\xb7  wheel for earlier", v->feed_count) : 0;
+        if (n) {
+            f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), x + w - nw - U(v, 12), y + U(v, 19), Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim, 0);
+        }
+    }
     f32 ry = y + U(v, 26);
-    for (u32 q = v->feed_count - shown; q < v->feed_count; q++) {
+    u32 end = v->feed_count - v->feed_up;
+    for (u32 q = end - shown; q < end; q++) {
         f64 age = v->now - v->feed[q].at;
         char when[24];
         if (age < 5) snprintf(when, sizeof(when), "now");
@@ -2391,6 +2408,12 @@ internal void draw_feed(View *v) {
         }
         hot_add(v, x, ry, w, rh, Hot_Feed, q);
         ry += rh;
+    }
+    /* where this is in all of it */
+    if (v->feed_count > shown) {
+        f32 track = shown * rh, bar = Max(U(v, 14), track * shown / v->feed_count);
+        f32 top = y + U(v, 26) + (track - bar) * (f32)(end - shown) / (f32)(v->feed_count - shown);
+        g->rect(g->ctx, x + w - U(v, 5), top, U(v, 3), bar, Fade(v->pal.dim, 0.55f));
     }
 }
 
@@ -3392,6 +3415,13 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     Unused(mods);
     if (!v->ix || v->s <= 0) return;
+    /* over the log of changes the wheel reads back through it */
+    if (v->feed_w > 0 && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y && y < v->feed_y + v->feed_h) {
+        i32 step = dy > 0 ? 2 : -2;
+        i32 up = (i32)v->feed_up + step;
+        v->feed_up = up < 0 ? 0 : (u32)up;      /* the top is held to in drawing */
+        return;
+    }
     Hot *h = hot_at(v, x, y);
     if (h && h->kind != Hot_Mini) return;
     Box64 rb = v->box[v->ix->root];
