@@ -64,6 +64,7 @@ void    View_ToggleLayer(View *v, String8 name);        /* as a click on its row
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);
+u32     View_Cursor(View *v);                   /* 0 arrow, 1 a click does something here, 2 carrying a box */
 b32     View_Animating(View *v);                /* draw again soon */
 void    View_Toast(View *v, String8 text, f64 now);
 

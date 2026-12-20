@@ -48,6 +48,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | `r` · `Delete` · `n` | rename the selection (everywhere it is mentioned) · remove it · new file next to it |
 | `u` | undo |
 | `a` | all the way: the lines of the selection are followed as far as they go, so you see everything it reaches and everything that reaches it (what a change could break). Again: one step |
+| `[` `]` | back and forward through the places you looked at |
 | `w` | with two places picked (click one, Shift+click the other): the way between them, who calls whom from one to the other |
 | `g` | how fine to cut the map: definitions, the blocks inside them, or single lines |
 | `G` | group: give long files and big flat directories parts, found from what is tied to what (again: take them away) |

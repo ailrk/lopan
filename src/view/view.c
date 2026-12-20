@@ -156,6 +156,8 @@ struct View {
     u8       cmd_buf[8][1024 + 16384];
 };
 
+internal Hot *hot_at(View *v, f32 x, f32 y);
+internal Link *link_at(View *v, f32 x, f32 y);
 internal void layers_rebuild(View *v);
 internal void toggle_layer(View *v, u32 k);
 internal void draw_moving(View *v);
@@ -822,6 +824,19 @@ b32 View_Pick(View *v, String8 id) {
     if (!in_multi(v, at)) v->multi[v->multi_count++] = at;
     select_node(v, at);
     return b_true;
+}
+
+/* what the pointer would do here: 0 nothing in particular, 1 a click does something, 2 it is carrying a box */
+u32 View_Cursor(View *v) {
+    if (!v->ix) return 0;
+    if (v->moving != NONE) return 2;
+    if (v->down && v->dragged) return 0;
+    Hot *h = hot_at(v, v->mx, v->my);
+    if (h) return h->kind == Hot_Panel ? 0 : 1;
+    if (v->sel != NONE && v->way_count < 2 && link_at(v, v->mx, v->my)) return 1;
+    u32 at = node_at(v, v->mx, v->my);
+    if (at != NONE && ref_at(v, at, v->mx, v->my) != NONE) return 1;
+    return 0;
 }
 
 u32 View_Related(View *v, b32 used_by) { return used_by ? v->in_distinct : v->out_distinct; }
@@ -1587,6 +1602,14 @@ internal void draw_focus(View *v) {
     v->link_count = 0;
     draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f);
     draw_links(v, v->out, v->out_count, v->pal.out, -0.12f);
+    /* the line under the pointer says it can be clicked: it leads to its other end */
+    if (!v->down && !hot_at(v, v->mx, v->my)) {
+        Link *l = link_at(v, v->mx, v->my);
+        if (l) {
+            Gfx_Curve(g, l->ax, l->ay, l->cx, l->cy, l->bx, l->by, U(v, 6), Fade(v->pal.sel, 0.55f));
+            Gfx_Disc(g, l->bx, l->by, U(v, 6), v->pal.sel);
+        }
+    }
     Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), v->pal.sel);
     /* the others picked with it */
     for (u32 i = 0; i < v->multi_count; i++) {
@@ -1918,6 +1941,7 @@ internal char const *help_lines[] = {
     "Shift+click", "pick several: they move and are removed together",
     "Delete", "remove the selection",
     "u", "undo      (Ctrl+Z; Ctrl+Shift+Z: redo)",
+    "[  ]", "back and forward through the places looked at (also Backspace, Shift+Backspace)",
     "w", "the way between two picked places: who calls whom from one to the other",
     "a", "all the way: follow the lines of the selection as far as they go (again: one step)",
     "g", "how fine to cut: definitions, blocks inside them, or single lines",
@@ -2126,7 +2150,7 @@ internal Hot *hot_at(View *v, f32 x, f32 y) {
 }
 
 internal Link *link_at(View *v, f32 x, f32 y) {
-    f32 best = U(v, 7);
+    f32 best = U(v, 10);
     Link *hit = 0;
     for (u32 i = 0; i < v->link_count; i++) {
         Link *l = &v->links[i];
@@ -2428,6 +2452,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         return;
     }
     v->multi_count = 0;
+    /* where the eye was is remembered: [ goes back to it */
+    if (at != NONE && at != v->sel && v->sel != NONE) history_push(v);
     select_node(v, at == v->sel ? NONE : at);
 }
 
@@ -2562,6 +2588,8 @@ void View_Text(View *v, String8 s) {
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
+    case '[': history_go(v, -1); break;
+    case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;
     case 'a':
         v->reach = !v->reach;

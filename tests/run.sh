@@ -608,6 +608,9 @@ if [ -x "$app" ]; then
     check "app: the way between two picked places (got: $out)" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
     out=$("$app" "$m" --script "goto web/lib/util.js#clamp; pick web/main.js#main; type w; way" 2>&1) || true
     check "app: picked the other way round, it is the same way" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
+    # [ and ]: back and forward through what was looked at
+    out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
+    check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'
     # g opens a picker: straight to blocks, and straight back
     out=$("$app" "$m" --script "type g; type b; goto web/main.js#main.@if_statement; print; type g; type d; goto web/main.js#main; print" 2>&1) || true
     check "app: the grain is picked, not cycled through (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main.@if_statement" ] && [ "$(echo "$out" | sed -n 2p)" = "web/main.js#main" ]'

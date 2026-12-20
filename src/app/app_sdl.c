@@ -31,6 +31,8 @@ typedef struct {
     SDL_Window   *window;
     SDL_Renderer *renderer;
     Gfx          *gfx;
+    SDL_Cursor   *cursors[3];       /* arrow, pointing hand, move */
+    u32           cursor;
     View         *view;
     Project      *proj;
     String8       grain;
@@ -484,10 +486,24 @@ internal i32 start_hit(App *a, f32 mx, f32 my) {
     return -1;
 }
 
+/* the pointer says what a click would do */
+internal void show_cursor(App *a) {
+    if (a->scripted || !a->proj) return;
+    if (!a->cursors[0]) {
+        a->cursors[0] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+        a->cursors[1] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+        a->cursors[2] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+    }
+    u32 want = View_Cursor(a->view);
+    if (want > 2) want = 0;
+    if (want != a->cursor && a->cursors[want]) { SDL_SetCursor(a->cursors[want]); a->cursor = want; }
+}
+
 internal void draw(App *a) {
     GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da)));
     if (a->proj) View_Draw(a->view, a->gfx, app_now(a));
     else draw_start(a);
+    show_cursor(a);
     GfxSdl_End(a->gfx);
 }
 
