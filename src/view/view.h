@@ -35,7 +35,8 @@ typedef enum {
                            with has_pos, what it makes should land at x, y on the map */
     VCmd_Undo,
     VCmd_Redo,
-    VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them */
+    VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them (line 1: keeping none, all afresh) */
+    VCmd_Copy,          /* put `text` on the clipboard */
     VCmd_Grain,         /* cut the map at the grain in `text`: def, block or line */
     VCmd_Label,         /* run the labeller */
     VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
@@ -62,7 +63,8 @@ void    View_SetDark(View *v, b32 dark);
 void    View_LayersChanged(View *v, String8 on);
 /* what layer `name` says of the selection; empty if nothing */
 String8 View_LayerValue(View *v, String8 name);
-void    View_ToggleLayer(View *v, String8 name);        /* as a click on its row */
+void    View_ToggleLayer(View *v, String8 name);
+b32     View_MenuPick(View *v, String8 label);          /* as a click on the row of the open menu that starts so */        /* as a click on its row */
 /* What can be set, for the panel the , key opens: a name, what it is now,
  * a word on what it does. `text`: its value is typed (else a click takes
  * the next of a few). The view copies them. */

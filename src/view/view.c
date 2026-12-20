@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
 
 /*
  * How the map is drawn.
@@ -43,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -120,6 +121,12 @@ struct View {
     struct { u8 key[24], value[200], hint[100]; u32 key_len, value_len, hint_len; b32 text; } settings[16];
     u32      setting_count, setting_at;
     b32      settings_open;
+    /* the menu a right click opens: what can be done with what is under the pointer */
+    struct { u8 label[72]; u32 label_len; u8 act; b32 rule; } menu[20];
+    u32      menu_count, menu_node;
+    f32      menu_x, menu_y;
+    b32      menu_open;
+    Link     menu_link;         /* the line it was opened on, if any */
     /* what was gone to from the search, newest first */
     u8       searched[12][400]; u32 searched_len[12], searched_count;
     u32      type_count;
@@ -165,6 +172,7 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void layers_rebuild(View *v);
+internal void menu_do(View *v, u32 k);
 internal void toggle_layer(View *v, u32 k);
 internal void draw_moving(View *v);
 internal b32  in_multi(View *v, u32 node);
@@ -1354,6 +1362,13 @@ void View_LayersChanged(View *v, String8 on) {
     select_node(v, sel);
 }
 
+b32 View_MenuPick(View *v, String8 label) {
+    if (!v->menu_open) return b_false;
+    for (u32 k = 0; k < v->menu_count; k++)
+        if (v->menu[k].act && Str8HasPrefix(Str8(v->menu[k].label, v->menu[k].label_len), label)) { menu_do(v, k); return b_true; }
+    return b_false;
+}
+
 void View_ToggleLayer(View *v, String8 name) {
     for (u32 k = 0; k < v->layer_count; k++) if (Str8Match(layer_name(v, k), name)) { toggle_layer(v, k); return; }
 }
@@ -1986,6 +2001,7 @@ internal char const *help_lines[] = {
     "wheel", "zoom",
     "click", "select: what it depends on, what uses it",
     "click a line", "go to its other end",
+    "right click", "what can be done here: copy where it is, open, the way to it, renameâ¦",
     "click a blue name", "go to its definition",
     "double-click", "go there",
     "/", "search",
@@ -2063,6 +2079,174 @@ internal void draw_settings(View *v) {
     }
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14),
             Str8Lit("click to change  \xc2\xb7  an empty value: what lopan does by itself  \xc2\xb7  Esc to close"), v->pal.dim, 0);
+}
+
+/* ---- the menu of a right click ---- */
+
+enum { Act_None, Act_CopyPos, Act_CopyId, Act_CopyCode, Act_CopyName, Act_Edit, Act_GoTo, Act_Reach, Act_Way, Act_Rename, Act_NewFile,
+       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan };
+
+internal void menu_add(View *v, u8 act, char const *fmt, ...) {
+    if (v->menu_count == ArrayCount(v->menu)) return;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf((char*)v->menu[v->menu_count].label, sizeof(v->menu[0].label), fmt, ap);
+    va_end(ap);
+    v->menu[v->menu_count].label_len = (u32)Min(n, (int)sizeof(v->menu[0].label) - 1);
+    v->menu[v->menu_count].act = act;
+    v->menu[v->menu_count].rule = b_false;
+    v->menu_count++;
+}
+internal void menu_rule(View *v) { if (v->menu_count) v->menu[v->menu_count - 1].rule = b_true; }
+
+/* What is offered goes by what is under the pointer: a line of the
+ * selection, a place (with what the layers that are on say of it, to
+ * read), or the map itself. */
+internal void menu_open_at(View *v, f32 x, f32 y) {
+    v->menu_count = 0; v->menu_open = b_true; v->menu_x = x; v->menu_y = y;
+    v->menu_node = NONE;
+    Link *l = v->sel != NONE && v->way_count < 2 ? link_at(v, x, y) : 0;
+    if (l) {
+        v->menu_link = *l;
+        v->menu_node = l->node;
+        String8 name = display_name(v, l->node);
+        menu_add(v, Act_LinkEnd, "Go to %.*s", (int)Min(name.size, 40), (char*)name.str);
+        menu_add(v, Act_Way, "The way from the selection to it");
+        menu_add(v, Act_CopyPos, "Copy where it is  (file:line)");
+        return;
+    }
+    u32 at = node_at(v, x, y);
+    if (at != NONE && at != v->ix->root) {
+        v->menu_node = at;
+        Node *n = N(v, at);
+        b32 in_file = v->file_of[at] != NONE;
+        String8 name = display_name(v, at);
+        menu_add(v, Act_None, "%.*s", (int)Min(name.size, 60), (char*)name.str);
+        /* what the layers say of it, to read */
+        for (u32 k = 0; k < v->layer_count; k++) {
+            if (!v->layers[k].ran) continue;
+            String8 val = Idx_Attr(v->ix, at, layer_name(v, k));
+            if (val.size) menu_add(v, Act_None, "%.*s  %.*s", (int)v->layers[k].name_len, (char*)v->layers[k].name, (int)Min(val.size, 30), (char*)val.str);
+        }
+        menu_rule(v);
+        menu_add(v, Act_GoTo, "Go there");
+        if (in_file) menu_add(v, Act_Edit, "Open in the editor");
+        if (v->sel != NONE && v->sel != at && !inside(v, at, v->sel) && !inside(v, v->sel, at)) menu_add(v, Act_Way, "The way from the selection to here");
+        menu_add(v, Act_Reach, "All it reaches, and all that reaches it");
+        menu_rule(v);
+        menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy where it is  (file:line)" : "Copy its path");
+        if (n->name.size) menu_add(v, Act_CopyName, "Copy its name");
+        if (in_file && n->line1) menu_add(v, Act_CopyCode, "Copy its text  (%u line%s)", n->line1 - n->line0 + 1, n->line1 == n->line0 ? "" : "s");
+        menu_add(v, Act_CopyId, "Copy its id");
+        menu_rule(v);
+        if (n->name.size) menu_add(v, Act_Rename, "Rename\xe2\x80\xa6");
+        menu_add(v, Act_Move, "Move it  (then drag)");
+        menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
+        menu_add(v, Act_Remove, "Remove");
+        return;
+    }
+    menu_add(v, Act_Whole, "The whole map");
+    menu_add(v, Act_Search, "Search\xe2\x80\xa6");
+    menu_rule(v);
+    menu_add(v, Act_Grain, "How fine to cut\xe2\x80\xa6");
+    menu_add(v, Act_Afresh, "Lay the map out afresh");
+    menu_add(v, Act_Rescan, "Look at the disk again");
+    menu_rule(v);
+    menu_add(v, Act_Export, "Export as a page");
+    menu_add(v, Act_Settings, "Settings\xe2\x80\xa6");
+    menu_add(v, Act_Help, "The keys");
+}
+
+/* path:line of a node (its file's path, the line it starts at), or the path of a file or directory */
+internal String8 node_position(View *v, u32 at, u8 *buf, usize size) {
+    u32 f = v->file_of[at];
+    if (f == NONE || f == at || !N(v, at)->line0) return N(v, f == NONE ? at : f)->id;
+    int n = snprintf((char*)buf, size, "%.*s:%u", (int)Min(N(v, f)->id.size, size - 16), (char*)N(v, f)->id.str, N(v, at)->line0);
+    return Str8(buf, n);
+}
+
+internal void show_way(View *v);
+internal void start_rename(View *v);
+internal void edit_selection(View *v);
+internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y);
+
+internal void menu_do(View *v, u32 k) {
+    v->menu_open = b_false;
+    if (k >= v->menu_count) return;
+    u32 at = v->menu_node;
+    u8 buf[1200];
+    switch (v->menu[k].act) {
+    case Act_CopyPos:  if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf))); View_Toast(v, Str8Lit("copied where it is"), v->now); } break;
+    case Act_CopyId:   if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id); View_Toast(v, Str8Lit("copied its id"), v->now); } break;
+    case Act_CopyName: if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name); View_Toast(v, Str8Lit("copied its name"), v->now); } break;
+    case Act_CopyCode: {
+        if (at == NONE) break;
+        FileText *ft = file_text(v, v->file_of[at]);
+        if (!ft) { View_Toast(v, Str8Lit("its text is not at hand"), v->now); break; }
+        ArenaTemp scratch = ScratchGet(0, 0);
+        Out o = { scratch.arena };
+        u8 *start = scratch.arena->base + scratch.arena->pos;
+        for (u32 li = N(v, at)->line0; li <= N(v, at)->line1; li++) { OutStr(&o, file_line(ft, li - 1)); OutStr(&o, Str8Lit("\n")); }
+        String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
+        b32 cut = text.size > 16000;
+        command(v, VCmd_Copy, Str8(0, 0), 0, cut ? Str8Prefix(text, 16000) : text);
+        View_Toast(v, cut ? Str8Lit("copied its beginning (it is long)") : Str8Lit("copied its text"), v->now);
+        ScratchRelease(scratch);
+    } break;
+    case Act_Edit:     if (at != NONE) { u32 f = v->file_of[at]; if (f != NONE) command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0)); } break;
+    case Act_GoTo:     if (at != NONE) go_to(v, at, b_true); break;
+    case Act_LinkEnd:  if (at != NONE) { history_push(v); fly_to_box(v, focus_box(v, at), reading_scale(v)); } break;
+    case Act_Reach:    if (at != NONE) { if (at != v->sel) { history_push(v); select_node(v, at); } if (!v->reach) { v->reach = b_true; select_node(v, at); } } break;
+    case Act_Way:
+        if (at != NONE && v->sel != NONE && at != v->sel) {
+            u32 from = v->sel;
+            v->multi_count = 0; v->multi[v->multi_count++] = from; v->multi[v->multi_count++] = at;
+            select_node(v, at);
+            show_way(v);
+        }
+        break;
+    case Act_Rename:   if (at != NONE) { select_node(v, at); start_rename(v); } break;
+    case Act_NewFile:  if (at != NONE) { v->prompt_node = at; v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0; } break;
+    case Act_Remove:   if (at != NONE && N(v, at)->parent != NONE) op_send(v, "remove", at, Str8(0, 0), Str8(0, 0), b_false, 0, 0); break;
+    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, Str8Lit("moving: drag it into another place  \xc2\xb7  m to stop"), v->now); } break;
+    case Act_Whole:    history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
+    case Act_Search:   v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
+    case Act_Settings: v->settings_open = b_true; break;
+    case Act_Export:   command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
+    case Act_Afresh:   command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0)); break;
+    case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
+    case Act_Help:     v->help = b_true; break;
+    case Act_Grain:    v->grain_menu = b_true; break;
+    default: break;
+    }
+}
+
+internal void draw_menu(View *v) {
+    Gfx *g = v->g;
+    f32 rh = U(v, 25), w = U(v, 150), pad = U(v, 14);
+    for (u32 i = 0; i < v->menu_count; i++)
+        w = Max(w, g->text_width(g->ctx, v->menu[i].act ? Font_Sans : Font_Bold, U(v, 13), Str8(v->menu[i].label, v->menu[i].label_len)) + pad * 2);
+    w = Min(w, U(v, 460));
+    u32 rules = 0;
+    for (u32 i = 0; i + 1 < v->menu_count; i++) if (v->menu[i].rule) rules++;
+    f32 h = v->menu_count * rh + rules * U(v, 9) + U(v, 10);
+    /* inside the window, wherever it was asked for */
+    f32 x = Min(v->menu_x, v->W - w - U(v, 8)), y = Min(v->menu_y, v->H - h - U(v, 8));
+    if (x < U(v, 8)) x = U(v, 8);
+    if (y < U(v, 8)) y = U(v, 8);
+    panel(v, x, y, w, h);
+    f32 ry = y + U(v, 5);
+    for (u32 i = 0; i < v->menu_count; i++) {
+        b32 can = v->menu[i].act != Act_None;
+        if (can && mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        u8 buf[200]; String8 shown;
+        b32 title = !can && i == 0;
+        text_fit(v, title ? Font_Bold : Font_Sans, U(v, 13), Str8(v->menu[i].label, v->menu[i].label_len), w - pad * 2, &shown, buf, sizeof(buf));
+        g->text(g->ctx, title ? Font_Bold : Font_Sans, U(v, 13), x + pad, ry + rh * 0.68f, shown, can || title ? v->pal.ink : v->pal.dim, 0);
+        if (can) hot_add(v, x, ry, w, rh, Hot_Menu, i);
+        ry += rh;
+        if (v->menu[i].rule && i + 1 < v->menu_count) { g->rect(g->ctx, x + pad, ry + U(v, 4), w - pad * 2, 1, v->pal.panel_line); ry += U(v, 9); }
+    }
 }
 
 internal char const *grain_names[] = { "def", "block", "line" };
@@ -2175,6 +2359,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_search(v);
     draw_footer(v);
     if (v->settings_open) draw_settings(v);
+    if (v->menu_open) draw_menu(v);
     if (v->grain_menu) draw_grain_menu(v);
     if (v->help) draw_help(v);
 }
@@ -2473,8 +2658,20 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     if (!v->ix) return;
     if (button == VButton_Back)    { history_go(v, -1); return; }
     if (button == VButton_Forward) { history_go(v, 1); return; }
+    if (button == VButton_Right) {
+        /* over a panel there is nothing to ask about */
+        Hot *over = v->menu_open ? 0 : hot_at(v, x, y);
+        if (!over && !v->help && !v->grain_menu && !v->settings_open) menu_open_at(v, x, y);
+        else v->menu_open = b_false;
+        return;
+    }
     if (button != VButton_Left) return;
     if (v->help) { v->help = b_false; return; }
+    if (v->menu_open) {
+        Hot *m = hot_at(v, x, y);
+        if (m && m->kind == Hot_Menu) menu_do(v, m->arg); else v->menu_open = b_false;
+        return;
+    }
     Hot *h = hot_at(v, x, y);
     if (h) {
         switch (h->kind) {
@@ -2596,6 +2793,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         return;
     }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
+    if (v->menu_open) { v->menu_open = b_false; if (key == VKey_Escape) return; }
     if (v->settings_open && !v->searching && key == VKey_Escape) { v->settings_open = b_false; return; }
     if (v->searching) {
         switch (key) {

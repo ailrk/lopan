@@ -31,6 +31,7 @@ typedef struct {
     SDL_Window   *window;
     SDL_Renderer *renderer;
     Gfx          *gfx;
+    char         *copied;           /* a script has no clipboard: what would have gone there */
     SDL_Cursor   *cursors[3];       /* arrow, pointing hand, move */
     u32           cursor;
     View         *view;
@@ -505,7 +506,13 @@ internal void run_commands(App *a) {
             int n = snprintf(msg, sizeof(msg), "%u new label%s from `%.*s`", added, added == 1 ? "" : "s", (int)Min(with.size, 80), (char*)with.str);
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
+        case VCmd_Copy:
+            if (!a->scripted) { ArenaTemp t = ScratchGet(0, 0); SDL_SetClipboardText((char*)Str8CStr(t.arena, c.text)); ScratchRelease(t); }
+            else { free(a->copied); a->copied = (char*)malloc(c.text.size + 1); memcpy(a->copied, c.text.str, c.text.size); a->copied[c.text.size] = 0; }
+            break;
         case VCmd_Arrange:
+            /* afresh: no box is kept */
+            if (c.line == 1) { Index *vi = View_Index(a->view); for (u32 i = 0; i < vi->node_count; i++) vi->nodes[i].has_box = b_false; }
             Lay_Run(View_Index(a->view), 0);
             if (saves(a)) Proj_Save(a->proj, View_Index(a->view), Idx_Boxes);
             View_Relaid(a->view, app_now(a));
@@ -717,6 +724,9 @@ internal int script_run(App *a, String8 script) {
             fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
         }
         else if (Str8Match(word, Str8Lit("related"))) printf("%u %u\n", View_Related(a->view, b_false), View_Related(a->view, b_true));
+        else if (Str8Match(word, Str8Lit("rclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Right, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Right, n[0], n[1]); }
+        else if (Str8Match(word, Str8Lit("menu")))   { if (!View_MenuPick(a->view, rest)) { fprintf(stderr, "script: no such row in the menu: %.*s\n", Str8Expand(rest)); fails++; } }
+        else if (Str8Match(word, Str8Lit("copied"))) printf("%s\n", a->copied ? a->copied : "");
         else if (Str8Match(word, Str8Lit("set")))    { String8 r = rest; String8 key = Str8Eat(&r, ' '); setting_change(a, key, r.size != 0, r); }   /* set KEY [VALUE]: no value, the next one */
         else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);
         else if (Str8Match(word, Str8Lit("value")))  { String8 s = View_LayerValue(a->view, rest); printf("%.*s\n", Str8Expand(s)); }

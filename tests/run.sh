@@ -618,6 +618,9 @@ if [ -x "$app" ]; then
     check "settings: the cache is where the user said, for every program" 'ls "$t"/elsewhere/lopan/*/parsed > /dev/null'
     "$app" "$m" --script "set cache; set theme x; set theme" > /dev/null 2>&1 || true
     rm -f "$t/config/lopan/settings"
+    # a right click offers what can be done there; here, the first thing that copies
+    out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy where; copied" 2>&1 | tail -1) || true
+    check "app: the menu copies where a place is (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
     # [ and ]: back and forward through what was looked at
     out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
     check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'
