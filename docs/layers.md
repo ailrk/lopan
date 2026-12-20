@@ -56,7 +56,9 @@ The lines of the code itself (calls, imports…) stay as they are set.
 | `mark` | any value | the node is marked: a frame and a dot |
 | `lines` | edges | lines, switched on and off like calls and imports |
 
-A `lines` layer has its row among the layers like the others. A
+A `lines` layer has its row among the layers like the others. While it
+is on, a selection shows that layer's lines only, in the layer's colour
+and under its name; the code's own lines come back when it is off. A
 directory or file that is closed shows the strongest tint, the commonest
 word and any mark of what is inside it. A layer never moves a box: the layout does not look at
 what layers add.

@@ -44,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -96,6 +96,7 @@ struct View {
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
     u8       heat_style;
+    b32      hist_open;         /* the list of places looked at (h) */
     u32      mini_size;         /* the small map: 0 small, 1 big, 2 put away */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
     u32      layer_count;
@@ -451,6 +452,15 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
  * `back`, everything that reaches it), each step from a place or from
  * something inside it. The nearer, the higher its count, so the nearest
  * are the ones drawn in full. */
+/* the edge type of the lines layer that is on, or NONE: while one is, its lines are the ones shown */
+internal u32 layer_lines_type(View *v) {
+    for (u32 k = 0; k < v->layer_count; k++) {
+        if (!v->layers[k].on || v->layers[k].drawing != 4) continue;        /* Draw_Lines */
+        for (u32 t = 0; t < v->type_count; t++) if (Str8Match(v->types[t], Str8(v->layers[k].name, v->layers[k].name_len))) return t;
+    }
+    return NONE;
+}
+
 internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
     Index *ix = v->ix;
     u32 n = ix->node_count, count = 0;
@@ -512,13 +522,15 @@ internal void select_node(View *v, u32 node) {
     MemCopy(v->sel_id_buf, id.str, n);
     v->sel_id = Str8(v->sel_id_buf, n);
     Index *ix = v->ix;
+    u32 only = layer_lines_type(v);
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         b32 a = inside(v, e->src, node), b = inside(v, e->dst, node);
         u32 type = 0;
         while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
         if (type == v->type_count) continue;
-        b32 undirected = Str8Match(e->type, Str8Lit("cochange"));
+        if (only != NONE && type != only) continue;
+        b32 undirected = Str8Match(e->type, Str8Lit("cochange")) || type == only;
         /* what everything uses says nothing about this place in particular */
         if (a && !b && v->hub[e->dst] && !v->show_hubs) continue;
         if (a && !b) { Rel *r = &v->out[v->out_count++]; r->node = e->dst; r->count = e->count; r->type = type; }
@@ -527,7 +539,7 @@ internal void select_node(View *v, u32 node) {
             r->node = e->src; r->count = e->count; r->type = type;
         }
     }
-    if (v->reach) {
+    if (v->reach && only == NONE) {
         v->out_count = reach_fill(v, node, b_false, v->out);
         v->in_count  = reach_fill(v, node, b_true,  v->in);
     }
@@ -559,6 +571,18 @@ internal void go_to(View *v, u32 node, b32 animate) {
         camera_set(v, s, cx, cy);
         v->flying = b_false;
     }
+}
+
+/* to a place of the history, by where it is in the list */
+internal void history_jump(View *v, u32 at) {
+    if (at >= v->hist_count) return;
+    if (v->hist_at == v->hist_count) { history_push(v); if (at >= v->hist_count) return; }   /* where we are, to come back to */
+    v->hist_at = at;
+    Place *p = &v->hist[at];
+    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
+    v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
+    v->fly_s1 = p->s; v->fly_cx1 = p->cx; v->fly_cy1 = p->cy;
+    v->fly_t0 = v->now; v->flying = b_true;
 }
 
 internal void history_go(View *v, int dir) {
@@ -1721,8 +1745,10 @@ internal void draw_focus(View *v) {
     g->rect(g->ctx, 0, y0, x0, y1 - y0, v->pal.veil);
     g->rect(g->ctx, x1, y0, v->W - x1, y1 - y0, v->pal.veil);
     v->link_count = 0;
+    /* a layer's lines have the layer's colour, and no direction */
+    b32 layered = layer_lines_type(v) != NONE;
     draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f);
-    draw_links(v, v->out, v->out_count, v->pal.out, -0.12f);
+    draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f);
     /* the line under the pointer says it can be clicked: it leads to its other end */
     if (!v->down && !hot_at(v, v->mx, v->my)) {
         Link *l = link_at(v, v->mx, v->my);
@@ -1926,7 +1952,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         rest = Str8Skip(rest, Min(rest.size, best + 1));
     }
     u8 d = v->layers[k].drawing;
-    u32 rows = d == Draw_Kind ? Max(v->kind_count, 1u) : d == Draw_Tint ? 2 : d == Draw_Lines ? 3 : 1;
+    u32 rows = d == Draw_Kind ? Max(v->kind_count, 1u) : d == Draw_Tint ? 2 : d == Draw_Lines ? 4 : 1;
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     f32 ty = y + U(v, 21);
@@ -1985,11 +2011,12 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
     } else {
-        Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f, U(v, 2.5f), v->pal.out);
-        Gfx_Disc(g, x + pad + U(v, 60), ty + rh * 0.7f, U(v, 3.5f), v->pal.out);
+        Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f, U(v, 2.5f), v->pal.mark);
+        Gfx_Disc(g, x + pad + U(v, 60), ty + rh * 0.7f, U(v, 3.5f), v->pal.mark);
         ty += rh + U(v, 4);
         g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 0.3f, Str8Lit("Select a file: lines run"), v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 1.3f, Str8Lit("to the ones tied to it."), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 1.3f, Str8Lit("to the ones tied to it. The"), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 2.3f, Str8Lit("code's lines are hidden."), v->pal.ink, 0);
     }
 }
 
@@ -2139,8 +2166,10 @@ internal void draw_info(View *v) {
             u32 count = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
             if (!count) continue;
             char title[64];
-            int tl = snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? "reached from" : "reaches") : (side ? "used by" : "depends on"), distinct);
-            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), side ? v->pal.in : v->pal.out, 0);
+            u32 lt = layer_lines_type(v);
+            int tl = lt != NONE ? snprintf(title, sizeof(title), "%.*s  %u", (int)Min(v->types[lt].size, 40), (char*)v->types[lt].str, distinct)
+                                : snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? "reached from" : "reaches") : (side ? "used by" : "depends on"), distinct);
+            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), lt != NONE ? v->pal.mark : side ? v->pal.in : v->pal.out, 0);
             ty += rh;
             for (u32 k = 0; k < count; k++) {
                 char note[200];
@@ -2247,6 +2276,7 @@ internal char const *help_lines[] = {
     "Shift+click", "pick a second place",
     "/", "search",
     "[   ]", "back, forward",
+    "h", "where you have been",
     "0", "whole map",
     "e", "open in editor",
     "w", "way between two picked places",
@@ -2279,6 +2309,33 @@ internal void draw_help(View *v) {
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(help_lines[i*2]), v->pal.ink, 0);
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(help_lines[i*2+1]), v->pal.dim, 0);
     }
+}
+
+/* the places looked at, newest first; the one the map is at is marked */
+internal void draw_history(View *v) {
+    Gfx *g = v->g;
+    u32 shown[24], count = 0;
+    for (u32 i = v->hist_count; i-- > 0 && count < ArrayCount(shown);) {
+        if (!v->hist[i].sel.size || Idx_Find(v->ix, v->hist[i].sel) == NONE) continue;
+        /* the same place twice in a row is one row */
+        if (count && Str8Match(v->hist[shown[count-1]].sel, v->hist[i].sel)) continue;
+        shown[count++] = i;
+    }
+    f32 rh = U(v, 24), w = U(v, 380), h = Max(count, 1u) * rh + U(v, 62);
+    f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
+    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), Str8Lit("Where you have been"), v->pal.ink, 0);
+    if (!count) g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), y + U(v, 52), Str8Lit("nowhere yet: select a place, go to another"), v->pal.dim, 0);
+    f32 ry = y + U(v, 36);
+    for (u32 q = 0; q < count; q++) {
+        u32 at = Idx_Find(v->ix, v->hist[shown[q]].sel);
+        b32 here = shown[q] == v->hist_at || (v->hist_at == v->hist_count && at == v->sel && q == 0);
+        if (here) g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
+        ry = row(v, x, ry, w, display_name(v, at), where_of(v, at), Hot_Hist, shown[q], here);
+        ry += rh - U(v, 22);
+    }
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12), Str8Lit("click to go there  \xc2\xb7  [ and ] step through  \xc2\xb7  Esc"), v->pal.dim, 0);
 }
 
 /* a click on a row: one of a few values takes its next; one that is typed opens the box with what it is now */
@@ -2320,7 +2377,7 @@ internal void draw_settings(View *v) {
 /* ---- the menu of a right click ---- */
 
 enum { Act_None, Act_CopyPos, Act_CopyId, Act_CopyCode, Act_CopyName, Act_Edit, Act_GoTo, Act_Reach, Act_Way, Act_Rename, Act_NewFile,
-       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan };
+       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan, Act_History };
 
 internal void menu_add(View *v, u8 act, char const *fmt, ...) {
     if (v->menu_count == ArrayCount(v->menu)) return;
@@ -2383,6 +2440,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     }
     menu_add(v, Act_Whole, "The whole map");
     menu_add(v, Act_Search, "Search\xe2\x80\xa6");
+    menu_add(v, Act_History, "Where you have been\xe2\x80\xa6");
     menu_rule(v);
     menu_add(v, Act_Grain, "How fine to cut\xe2\x80\xa6");
     menu_add(v, Act_Afresh, "Lay the map out afresh");
@@ -2452,6 +2510,7 @@ internal void menu_do(View *v, u32 k) {
     case Act_Afresh:   command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0)); break;
     case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case Act_Help:     v->help = b_true; break;
+    case Act_History:  v->hist_open = b_true; break;
     case Act_Grain:    v->grain_menu = b_true; break;
     default: break;
     }
@@ -2594,6 +2653,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_info(v);
     draw_search(v);
     draw_footer(v);
+    if (v->hist_open) draw_history(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);
     if (v->grain_menu) draw_grain_menu(v);
@@ -2905,6 +2965,11 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     }
     if (button != VButton_Left) return;
     if (v->help) { v->help = b_false; return; }
+    if (v->hist_open) {
+        Hot *m = hot_at(v, x, y);
+        if (m && m->kind == Hot_Hist) { v->hist_open = b_false; history_jump(v, m->arg); } else if (!m || m->kind != Hot_Panel) v->hist_open = b_false;
+        return;
+    }
     if (v->menu_open) {
         Hot *m = hot_at(v, x, y);
         if (m && m->kind == Hot_Menu) menu_do(v, m->arg); else v->menu_open = b_false;
@@ -2922,6 +2987,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             break;
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
+        case Hot_Hist: v->hist_open = b_false; history_jump(v, h->arg); break;
         case Hot_Fold:
             v->panel_folded = !v->panel_folded;
             command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
@@ -3041,6 +3107,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
     if (v->menu_open) { v->menu_open = b_false; if (key == VKey_Escape) return; }
+    if (v->hist_open) { v->hist_open = b_false; if (key == VKey_Escape) return; }
     if (v->settings_open && !v->searching && key == VKey_Escape) { v->settings_open = b_false; return; }
     if (v->searching) {
         switch (key) {
@@ -3137,6 +3204,7 @@ void View_Text(View *v, String8 s) {
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
     case ',': v->settings_open = !v->settings_open; break;
+    case 'h': v->hist_open = !v->hist_open; break;
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;
