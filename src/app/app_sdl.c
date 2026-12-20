@@ -257,11 +257,16 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetScale(a->view, base_scale(a) * (f32)k);
     if (follow.size) View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
     View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
+    {
+        String8 mm = Settings_Get("minimap");
+        View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("small")) ? 0 : Str8Match(mm, Str8Lit("big")) ? 2 : Str8Match(mm, Str8Lit("off")) ? 3 : 1);
+    }
     Arena *arena = a->arena;
     ViewSetting rows[] = {
         { Str8Lit("theme"),  theme.size ? theme : Str8Lit("system"), Str8Lit("light, dark, or as the system says"), b_false },
         { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), Str8Lit("how fine a project is cut when opened"), b_false },
         { Str8Lit("follow"), follow.size ? follow : Str8Lit("off"), Str8Lit("go to each change as it is written"), b_false },
+        { Str8Lit("minimap"), Settings_Get("minimap").size ? Settings_Get("minimap") : Str8Lit("medium"), Str8Lit("the small map: small, medium, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), Str8Lit("size of the interface (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), Str8Lit("command for e: {file} and {line} are filled in"), b_true },
         { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), Str8Lit("what can be made again is kept here"), b_true },
@@ -279,8 +284,9 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("theme")))  next = Str8Match(now, Str8Lit("light")) ? "dark" : Str8Match(now, Str8Lit("dark")) ? "system" : "light";
         if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
+        if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("small")) ? "" : Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "small" : "big";
         if (!next) return;
-        text = Str8C(next);
+        text = Str8C(next);     /* empty: back to what it is by itself */
     } else if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state"))) {
         /* the system's own directory, typed back, is no setting */
         Settings_Set(name, Str8(0, 0));

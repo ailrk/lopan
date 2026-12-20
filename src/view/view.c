@@ -44,7 +44,7 @@ typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -96,6 +96,7 @@ struct View {
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
     u8       heat_style;
+    u32      mini_size;         /* the small map: 0 small, 1 medium, 2 big, 3 not shown */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
     u32      layer_count;
     f32     *heat;              /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
@@ -628,6 +629,7 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 
 void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
+void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 3u); }
 
 void View_SetGrain(View *v, String8 grain) {
     v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
@@ -1928,7 +1930,11 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     f32 ty = y + U(v, 21);
-    g->text(g->ctx, Font_Bold, U(v, 13), x + pad, ty, layer_name(v, k), v->pal.ink, 0);
+    {
+        u8 tb[80]; String8 ts;
+        text_fit(v, Font_Bold, U(v, 13), layer_name(v, k), w - pad * 2, &ts, tb, sizeof(tb));
+        g->text(g->ctx, Font_Bold, U(v, 13), x + pad, ty, ts, v->pal.ink, 0);
+    }
     for (u32 i = 0; i < count; i++) { ty += lh; g->text(g->ctx, Font_Sans, fs, x + pad, ty, lines[i], v->pal.dim, 0); }
     ty += U(v, 10);
     u8 buf[120]; String8 shown;
@@ -1976,10 +1982,12 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         Gfx_Frame(g, x + pad, by, bs, bs, U(v, 2), v->pal.mark);
         char text[60];
         int n = snprintf(text, sizeof(text), "marked: %s", v->layers[k].range[0] ? v->layers[k].range : "0");
-        g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, Str8(text, n), v->pal.ink, 0);
+        text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
     } else {
         Gfx_Curve(g, x + pad, ty + rh * 0.6f, x + pad + U(v, 14), ty, x + pad + U(v, 28), ty + rh * 0.6f, U(v, 2.5f), v->pal.out);
-        g->text(g->ctx, Font_Sans, fs, x + pad + U(v, 36), ty + rh * 0.55f, Str8Lit("a line of this layer; select a place to see its"), v->pal.ink, 0);
+        text_fit(v, Font_Sans, fs, Str8Lit("shown for the selection"), w - pad * 2 - U(v, 36), &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs, x + pad + U(v, 36), ty + rh * 0.55f, shown, v->pal.ink, 0);
     }
 }
 
@@ -2153,7 +2161,9 @@ internal void draw_info(View *v) {
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */
-    f32 max_w = Min(U(v, 300), v->W * 0.25f), max_h = Min(U(v, 210), v->H * 0.28f);
+    f32 sizes[3][2] = { { 200, 140 }, { 340, 240 }, { 520, 370 } };
+    u32 q = Min(v->mini_size, 2u);
+    f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f), max_h = Min(U(v, sizes[q][1]), v->H * 0.5f);
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
     *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 44);
@@ -2166,8 +2176,27 @@ internal void draw_mini(View *v) {
     f32 x, y, w, h; f64 k;
     mini_geo(v, &x, &y, &w, &h, &k);
     f32 pad = U(v, 6);
+    /* its size is a click on the tab at its corner: small, medium, big, away */
+    f32 tab = U(v, 22);
+    if (v->mini_size == 3) {
+        f32 tx = v->W - tab - U(v, 14), ty = v->H - tab - U(v, 38);
+        panel(v, tx, ty, tab, tab);
+        if (mouse_in(v, tx, ty, tab, tab)) g->rect(g->ctx, tx, ty, tab, tab, v->pal.hover);
+        Gfx_Frame(g, tx + tab * 0.28f, ty + tab * 0.32f, tab * 0.44f, tab * 0.36f, 1.5f, v->pal.dim);
+        hot_add(v, tx, ty, tab, tab, Hot_MiniSize, 0);
+        return;
+    }
     panel(v, x - pad, y - pad, w + pad * 2, h + pad * 2);
     hot_add(v, x - pad, y - pad, w + pad * 2, h + pad * 2, Hot_Mini, 0);
+    {
+        f32 tx = x - pad, ty = y - pad - tab - U(v, 4);
+        panel(v, tx, ty, tab, tab);
+        if (mouse_in(v, tx, ty, tab, tab)) g->rect(g->ctx, tx, ty, tab, tab, v->pal.hover);
+        /* a box for the size it will take next */
+        f32 next = v->mini_size == 0 ? 0.5f : v->mini_size == 1 ? 0.7f : 0.3f;
+        Gfx_Frame(g, tx + tab * (1 - next) / 2, ty + tab * (1 - next * 0.8f) / 2, tab * next, tab * next * 0.8f, 1.5f, v->pal.dim);
+        hot_add(v, tx, ty, tab, tab, Hot_MiniSize, 0);
+    }
     Box64 rb = v->box[v->ix->root];
     Index *ix = v->ix;
     /* directories and files, two levels deep, enough to recognise the shape */
@@ -2888,6 +2917,11 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Hit:    searched_add(v, v->hits[h->arg]); go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
+        case Hot_MiniSize: {
+            v->mini_size = (v->mini_size + 1) % 4;
+            char const *names[] = { "small", "", "big", "off" };
+            command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
+        } break;
         default: break;
         }
         return;
