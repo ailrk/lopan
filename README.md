@@ -106,8 +106,11 @@ DIR --from tests "3 failed" --at src/pack.c:120`. In follow mode the
 messages join the timeline of changes, like a chat; a message about a
 place goes there on a click, and `--focus` asks the map to show it (the
 settings say whether an agent may move the map). That is how an agent
-narrates its work; see [docs/inbox.md](docs/inbox.md) and
-[docs/agents.md](docs/agents.md).
+narrates its work. With `lopan-agent` (in `agents/`, optional) an agent
+such as Claude Code or GitHub Copilot also asks the map things over MCP
+(what calls this, where is that defined), and hooks bring your prompts and
+its replies into the timeline; see [docs/agents.md](docs/agents.md) and
+[docs/inbox.md](docs/inbox.md).
 
 ### Layers
 
@@ -228,6 +231,7 @@ lang/        per language: a query file; and the table of frontends
 third_party/ stb_truetype.h (glyphs)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
 tests/       run.sh: end to end, on small projects it writes; unit.c: the parts alone
+agents/      lopan-agent: MCP tools and hooks for coding agents (optional; docs/agents.md)
 wasm/        lopan compiled to WebAssembly: the sources as they are, with what a browser lacks
 web/         the web site: paste a repository, lopan (from wasm/) draws its map
 ```

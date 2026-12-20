@@ -127,6 +127,8 @@ void    Idx_Link(Index *ix);
 void    Idx_LinkAttrs(Index *ix);                         /* after adding attributes only: far less work than Idx_Link */
 void    Idx_LinkLabels(Index *ix);
 u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
+/* a place as written by people: node id, path:line (the smallest place over it), or path */
+u32     Idx_Place(Index *ix, String8 place);
 String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
 b32     Idx_IsLayer(Index *ix, String8 name);            /* the index names a layer so (its edges are not the code's) */
 void    Idx_Write(Index *ix, Out *o, u32 what);
@@ -209,6 +211,7 @@ b32      Inbox_Append(String8 root, InboxMsg m);
 /* what was added since *offset (which moves on): whole lines only */
 u32      Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
 u64      Inbox_End(String8 path);                   /* where to start reading so as to see only what comes */
+void     Inbox_Open(String8 path);                  /* a window reads it: writers from a directory inside the project find it */
 
 /* ---- settings (lopan_settings.c) ---- */
 

@@ -10,26 +10,7 @@
 /* A place named by someone else (an agent, the inbox): a node id, path:line
  * (the smallest place over that line), or a path. NONE if there is none. */
 internal u32 place_find(View *v, String8 place) {
-    if (!place.size || !v->ix) return NONE;
-    u32 at = Idx_Find(v->ix, place);
-    if (at != NONE) return at;
-    usize colon = Str8FindByteRev(place, ':');
-    if (colon == STR8_NOT_FOUND) return NONE;
-    String8 path = Str8Prefix(place, colon), line_s = Str8Skip(place, colon + 1);
-    usize dash = Str8FindByte(line_s, '-');          /* path:10-20: where it starts */
-    if (dash != STR8_NOT_FOUND) line_s = Str8Prefix(line_s, dash);
-    u32 file = Idx_Find(v->ix, path);
-    if (file == NONE) return NONE;
-    u32 line = (u32)Str8ToU64(line_s, 10);
-    if (!line) return file;
-    /* down through what covers the line */
-    for (u32 cur = file;;) {
-        u32 next = NONE;
-        for (u32 c = N(v, cur)->first_child; c != NONE; c = N(v, c)->next_sibling)
-            if (N(v, c)->line0 <= line && line <= N(v, c)->line1) { next = c; break; }
-        if (next == NONE) return cur;
-        cur = next;
-    }
+    return v->ix ? Idx_Place(v->ix, place) : NONE;
 }
 
 /* the timeline: a message is one entry */

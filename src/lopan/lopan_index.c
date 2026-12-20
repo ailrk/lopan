@@ -635,3 +635,31 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
         OutF(o, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%u\t%u\n", n->x, n->y, n->w, n->h, n->head, n->ncol, n->colw);
     }
 }
+
+/* A place as people and programs write it: a node id (src/a.c#main),
+ * path:line (the smallest place over that line; path:10-20 starts at 10),
+ * or a path. NODE_NONE if there is no such place. */
+u32 Idx_Place(Index *ix, String8 place) {
+    place = Str8Trim(place);
+    if (!place.size) return NODE_NONE;
+    u32 at = Idx_Find(ix, place);
+    if (at != NODE_NONE) return at;
+    if (Str8HasPrefix(place, Str8Lit("./"))) return Idx_Place(ix, Str8Skip(place, 2));
+    usize colon = Str8FindByteRev(place, ':');
+    if (colon == STR8_NOT_FOUND) return NODE_NONE;
+    String8 path = Str8Prefix(place, colon), line_s = Str8Skip(place, colon + 1);
+    usize dash = Str8FindByte(line_s, '-');
+    if (dash != STR8_NOT_FOUND) line_s = Str8Prefix(line_s, dash);
+    if (Str8HasPrefix(path, Str8Lit("./"))) path = Str8Skip(path, 2);
+    u32 file = Idx_Find(ix, path);
+    if (file == NODE_NONE) return NODE_NONE;
+    u32 line = (u32)Str8ToU64(line_s, 10);
+    if (!line) return file;
+    for (u32 cur = file;;) {
+        u32 next = NODE_NONE;
+        for (u32 c = ix->nodes[cur].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
+            if (ix->nodes[c].line0 <= line && line <= ix->nodes[c].line1) { next = c; break; }
+        if (next == NODE_NONE) return cur;
+        cur = next;
+    }
+}

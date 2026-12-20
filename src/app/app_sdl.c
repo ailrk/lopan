@@ -210,7 +210,7 @@ internal void open_project(App *a, String8 dir) {
     a->inbox_at = Inbox_End(a->inbox_path);
     if (a->inbox_path.size) {
         String8 inbox_dir = Str8PathDir(a->inbox_path);
-        OS_MakeDirs(inbox_dir);
+        Inbox_Open(a->inbox_path);
         if (!a->inbox_watch) a->inbox_watch = OS_WatchMake();
         OS_WatchDirs(a->inbox_watch, &inbox_dir, 1);
     }

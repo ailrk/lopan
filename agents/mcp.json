@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "lopan": { "type": "stdio", "command": "lopan-agent", "args": ["mcp"] }
+  }
+}

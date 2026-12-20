@@ -76,15 +76,19 @@ app flags="-O2 -g": viewer
     {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app
 
 # optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
-build: viewer plugins app
+build: viewer plugins app agent
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan
 
+# lopan-agent: lopan for coding agents, MCP and hooks (agents/, docs/agents.md). Without agents/, nothing
+agent flags="-O2 -g": viewer
+    if [ -d agents ]; then {{cc}} {{warn}} {{flags}} {{core}} agents/lopan_agent.c {{libs}} -o dist/lopan-agent; fi
+
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
-debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
+debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
     {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan
 
 # portable optimized build (what `nix build` uses)
-dist out="dist/lopan": viewer (plugins "-O2") (app "-O2")
+dist out="dist/lopan": viewer (plugins "-O2") (app "-O2") (agent "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}
 

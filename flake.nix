@@ -46,6 +46,7 @@
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-ts $out/bin/lopan-ts
             install -Dm755 dist/lopan-app $out/bin/lopan-app
+            if [ -f dist/lopan-agent ]; then install -Dm755 dist/lopan-agent $out/bin/lopan-agent; fi
             mkdir -p $out/share/lopan
             cp -rL dist/lang/* $out/share/lopan/
           '';

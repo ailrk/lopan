@@ -59,9 +59,23 @@ internal String8 get_escaped(Arena *arena, String8 s) {
     return Str8(out, n);
 }
 
+/* Where to write for a directory: the inbox of the nearest directory at or
+ * above it that a window has open (it makes the file), else its own. An
+ * agent working in src/ still reaches the map of the whole project. */
+internal String8 inbox_for(Arena *arena, String8 dir) {
+    for (String8 at = dir; at.size > 1; ) {
+        String8 path = Inbox_Path(arena, at);
+        if (path.size && OS_StatPath(path).kind == OS_Kind_File) return path;
+        String8 up = Str8PathDir(at);
+        if (!up.size || up.size >= at.size) break;
+        at = up;
+    }
+    return Inbox_Path(arena, dir);
+}
+
 b32 Inbox_Append(String8 root, InboxMsg m) {
     Arena *arena = ArenaAlloc(MB(64));
-    String8 path = Inbox_Path(arena, root);
+    String8 path = inbox_for(arena, root);
     b32 ok = b_false;
     if (path.size) {
         OS_MakeDirs(Str8PathDir(path));
@@ -119,6 +133,12 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
     }
     *out = msgs;
     return n;
+}
+
+void Inbox_Open(String8 path) {
+    if (!path.size) return;
+    OS_MakeDirs(Str8PathDir(path));
+    OS_FileAppend(path, Str8(0, 0));        /* there to be found (inbox_for) */
 }
 
 u64 Inbox_End(String8 path) {

@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "lopan-agent hook --from claude", "timeout": 5 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "lopan-agent hook --from claude", "timeout": 5 } ] }
+    ]
+  }
+}

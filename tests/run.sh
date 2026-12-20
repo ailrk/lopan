@@ -650,6 +650,28 @@ if [ -x "$app" ]; then
     out=$("$app" "$m" --script "set agents show; goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print; set agents" 2>&1 | tail -1) || true
     check "inbox: not when the settings say agents only show (got: $out)" '[ "$out" = "web/main.js#main" ]'
     rm -f "$t/config/lopan/settings"
+    # lopan-agent: the map as MCP tools, and an agent's events to the inbox
+    agent=$(dirname "$lopan")/lopan-agent
+    if [ -x "$agent" ]; then
+        answers=$(cd "$m" && printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find","arguments":{"query":"clamp"}}}' \
+            '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"describe","arguments":{"place":"web/lib/util.js#clamp"}}}' \
+            '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"say","arguments":{"text":"tidying clamp","place":"web/lib/util.js"}}}' \
+            '{"jsonrpc":"2.0","id":6,"method":"server/discover"}' | "$agent" mcp)
+        check "agent: one answer a request, none to a notification" '[ "$(echo "$answers" | wc -l)" = 6 ]'
+        check "agent: the handshake gives the client its version" 'echo "$answers" | grep -q "\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\""'
+        check "agent: the tools" 'echo "$answers" | grep "\"id\":2," | grep -q "\"name\":\"describe\""'
+        check "agent: find finds" 'echo "$answers" | grep "\"id\":3," | grep -q "clamp  web/lib/util.js:"'
+        check "agent: describe says what uses it" 'echo "$answers" | grep "\"id\":4," | grep -q "used by"'
+        check "agent: say writes the inbox, as claude" 'grep -q "^say	[0-9]*	claude	web/lib/util.js	tidying clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
+        check "agent: an unknown method is refused (a client then uses the handshake)" 'echo "$answers" | grep "\"id\":6," | grep -q "\"code\":-32601"'
+        echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m/web\",\"last_assistant_message\":\"done with clamp\"}" | "$agent" hook --from claude
+        check "agent: a hook brings the reply, from a directory inside the project" 'grep -q "^say	[0-9]*	claude		done with clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
+        check "agent: a hook says nothing and never fails" '[ -z "$(echo garbage | "$agent" hook)" ] && echo "{}" | "$agent" hook'
+    fi
     # [ and ]: back and forward through what was looked at
     out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
     check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'
