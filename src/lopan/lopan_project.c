@@ -653,7 +653,24 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
             def_cap = alias_cap = ref_cap = imp_cap = 0;
             paint_from = 0;
-            if (f) { f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0; f->paint_raw = Str8(0, 0); }
+            if (f) {
+                f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
+                f->paint_raw = Str8(0, 0);
+                /* how many of each this file has, so each array is made once at its size:
+                 * grown by doubling in an arena, every smaller copy would stay behind */
+                u32 nd = 0, na = 0, nr = 0, ni = 0;
+                for (String8 ahead = out; ahead.size;) {
+                    String8 l = Str8Eat(&ahead, '\n');
+                    if (l.size < 2 || l.str[1] != '\t') continue;
+                    u8 c = l.str[0];
+                    if (c == 'f') break;
+                    nd += c == 'd'; na += c == 'a'; nr += c == 'r'; ni += c == 'i';
+                }
+                if (nd) { f->defs = PushArrayNoZero(arena, FDef, nd);      def_cap = nd; }
+                if (na) { f->aliases = PushArrayNoZero(arena, FAlias, na); alias_cap = na; }
+                if (nr) { f->refs = PushArrayNoZero(arena, PRef, nr);      ref_cap = nr; }
+                if (ni) { f->imps = PushArrayNoZero(arena, FImp, ni);      imp_cap = ni; }
+            }
             continue;
         }
         if (!f) continue;
@@ -1181,7 +1198,9 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     if (f->paint_raw.size) {
         /* first asked for: read from the frontend's lines (any other record among them is passed over) */
         String8 rest = f->paint_raw;
-        u32 cap = 0;
+        u32 cap = 1;
+        for (usize i = 0; i < rest.size; i++) cap += rest.str[i] == '\n';     /* at most a colour a line: made once */
+        f->paints = PushArrayNoZero(p->arena, Paint, cap);
         f->paint_count = 0;
         while (rest.size) {
             String8 line = Str8Eat(&rest, '\n');

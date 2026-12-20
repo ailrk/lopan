@@ -13,6 +13,7 @@ Arena *ArenaAlloc(usize cap) {
     Arena *arena = (Arena*)mem;
     arena->base  = mem + ARENA_HEADER;
     arena->pos   = 0;
+    arena->peak  = 0;
     arena->cap   = cap;
     return arena;
 }
@@ -27,6 +28,7 @@ void *ArenaPushAligned(Arena *arena, usize size, usize align) {
         OS_Die(Str8Lit("arena out of reserve"));
     }
     arena->pos = start + size;
+    if (arena->pos > arena->peak) arena->peak = arena->pos;
     return arena->base + start;
 }
 
@@ -40,13 +42,29 @@ void *ArenaPushZero(Arena *arena, usize size) {
     return mem;
 }
 
+/* Memory an arena held for a while and no longer does goes back to the
+ * system, so a program that stays open is as big as what it holds now,
+ * not as the most it ever held (a refresh of a big project uses a lot for
+ * a moment). Small amounts stay: they are used again at once. */
+#define ARENA_GIVE_BACK MB(4)
+
+internal void arena_give_back(Arena *arena) {
+    if (arena->peak < arena->pos + ARENA_GIVE_BACK) return;
+    usize from = AlignUpPow2(arena->pos, KB(64)), to = AlignUpPow2(arena->peak, KB(64));
+    if (to > arena->cap) to = arena->cap;
+    if (to > from) OS_MemDecommit(arena->base + from, to - from);
+    arena->peak = arena->pos;
+}
+
 void ArenaPopTo(Arena *arena, usize pos) {
     Assert(pos <= arena->pos);
     arena->pos = pos;
+    arena_give_back(arena);
 }
 
 void ArenaClear(Arena *arena) {
     arena->pos = 0;
+    arena_give_back(arena);
 }
 
 usize ArenaPos(Arena *arena) {

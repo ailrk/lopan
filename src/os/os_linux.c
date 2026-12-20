@@ -195,6 +195,8 @@ void *OS_MemReserve(usize size) {
 
 void OS_MemRelease(void *ptr, usize size) { munmap(ptr, size); }
 
+void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_DONTNEED); }
+
 String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
     String8 result = Str8(0, 0);
     *exit_code = 127;

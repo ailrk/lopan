@@ -44,6 +44,8 @@ OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir);
 /* memory */
 void   *OS_MemReserve(usize size);
 void    OS_MemRelease(void *ptr, usize size);
+/* the pages are not needed for now: the system may take them back (they read as zero after) */
+void    OS_MemDecommit(void *ptr, usize size);
 
 /* run argv (argv[0] looked up in PATH), stdin closed, stderr dropped;
  * returns its stdout. *exit_code is 127 if it could not be run. */

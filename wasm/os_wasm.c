@@ -21,6 +21,7 @@
 
 #define OS_MemReserve  OS_MemReserve_native
 #define OS_MemRelease  OS_MemRelease_native
+#define OS_MemDecommit OS_MemDecommit_native
 #define OS_RunCapture  OS_RunCapture_native
 #define OS_Run         OS_Run_native
 #define OS_RunMany     OS_RunMany_native
@@ -40,6 +41,7 @@
 #include "../src/os/os_linux.c"
 #undef OS_MemReserve
 #undef OS_MemRelease
+#undef OS_MemDecommit
 #undef OS_RunCapture
 #undef OS_Run
 #undef OS_RunMany
@@ -73,6 +75,8 @@ void *OS_MemReserve(usize size) {
     return mem;
 }
 void OS_MemRelease(void *ptr, usize size) { (void)size; free(ptr); }
+/* malloc'd memory has no pages to hand back by halves; the next user zeroes what it needs (PushArray) */
+void OS_MemDecommit(void *ptr, usize size) { (void)ptr; (void)size; }
 
 u32 OS_CpuCount(void) { return 1; }
 

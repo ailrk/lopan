@@ -20,6 +20,7 @@ struct Arena {
     u8    *base;
     usize  pos;
     usize  cap;
+    usize  peak;        /* the most it held since memory was last given back */
 };
 
 struct ArenaTemp {
