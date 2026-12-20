@@ -9,7 +9,7 @@
  * size: one that fills up stops with a message instead of writing past
  * its end.
  *
- * Arenas made while a frontend runs in-process (os_web.c) are noted, so
+ * Arenas made while a frontend runs in-process (os_wasm.c) are noted, so
  * they can be given back when it returns: natively they go with the
  * process.
  */

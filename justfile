@@ -100,9 +100,18 @@ run dir=".": build
 map dir: build
     ./dist/lopan export {{dir}} -o dist/$(basename {{dir}}).html
 
-# lopan as a web page (web/README.md); needs emcc
-web dir="src":
-    web/build.sh {{dir}}
+# lopan in WebAssembly, as one page that opens DIR (wasm/README.md); needs emcc
+wasm dir="src":
+    wasm/build.sh {{dir}}
+
+# the web site (web/): lopan in WebAssembly, put where the page finds it
+web:
+    wasm/build.sh --bare
+    mkdir -p web/lopan && cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data web/lopan/
+
+# the web site on http://localhost:8000
+serve port="8000":
+    python3 -m http.server {{port}} --directory web
 
 clean:
     rm -rf dist compile_commands.json

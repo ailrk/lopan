@@ -3,9 +3,9 @@
  * it (Emscripten has files, time and the rest), except what a page does
  * not have.
  *
- *   memory      no address space to reserve: malloc (arena_web.c asks for
+ *   memory      no address space to reserve: malloc (arena_wasm.c asks for
  *               sizes a page can afford)
- *   processes   none. A frontend is a function in this module (ts_web.c);
+ *   processes   none. A frontend is a function in this module (ts_wasm.c);
  *               running `lopan-ts LANG` calls it, with its stdin and
  *               stdout as files. Anything else (git, a layer's script)
  *               is "not found", which lopan already takes in its stride.

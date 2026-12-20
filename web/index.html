@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lopan: a map of a code base</title>
+<meta name="description" content="Paste a GitHub repository and get a map of its code you can pan and zoom, drawn by lopan running in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="home">
+  <div class="hero">
+    <h1>lopan</h1>
+    <p class="lead">A map of a code base. Zoom from the whole project down to the code,
+      and see what each part depends on.</p>
+    <form id="open">
+      <input id="repo" type="text" placeholder="owner/repo  or a GitHub link" autocomplete="off" spellcheck="false" autofocus>
+      <button type="submit">Map it</button>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <p class="try">Try
+      <a href="#antirez/kilo">antirez/kilo</a>,
+      <a href="#tree-sitter/tree-sitter-c">tree-sitter/tree-sitter-c</a>,
+      <a href="#jgm/commonmark-hs">jgm/commonmark-hs</a>,
+      <a href="#pallets/click">pallets/click</a>.
+    </p>
+    <p id="recent" class="try" hidden></p>
+    <p class="local">
+      <button id="pick" type="button" class="quiet">Open a folder on this computer</button>
+      <span>or drop one anywhere on the page. It stays in your browser.</span>
+      <input id="folder" type="file" webkitdirectory multiple hidden>
+    </p>
+    <details>
+      <summary>How it works, and its limits</summary>
+      <p>This is <a href="https://github.com/">lopan</a>, the desktop program, compiled to WebAssembly.
+        The files come from GitHub and are read in your browser; nothing is sent anywhere else.</p>
+      <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Haskell, Ruby, Lua and shell are
+        read for their functions and types; other files are on the map as text. Calls and uses are
+        matched by name, without a compiler, so a few lines on the map are wrong or missing.</p>
+      <p>There is no git in a browser, so what comes from history (churn, age, owner, coupling)
+        is not here. Press <kbd>?</kbd> on the map for the keys.</p>
+      <p>GitHub allows 60 anonymous requests an hour from one address (a map takes two). A token lifts
+        that, and lets you map private repositories. It is kept in this browser only.</p>
+      <p><input id="token" type="password" placeholder="GitHub token (optional)" autocomplete="off"></p>
+    </details>
+  </div>
+</main>
+
+<div id="progress" hidden>
+  <div class="box">
+    <div id="stage">Looking for the files</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div id="detail"></div>
+  </div>
+</div>
+
+<div id="map" hidden>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <a id="back" href="#" title="Another project">&larr; <span id="title"></span></a>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

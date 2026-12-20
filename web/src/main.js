@@ -1,0 +1,151 @@
+// The page: a first screen to choose a project, then lopan itself (the
+// desktop program compiled to WebAssembly by ../wasm/, in lopan/) on the files.
+//
+// A project is fetched here (source.js), written into lopan's own file
+// system and opened by its main(), as the program would open a directory.
+// lopan runs once per page: another project is another page load.
+
+import { parseRepo, fromGitHub, fromFiles, filesFromDrop, SourceError } from './source.js';
+
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function progress(stage, part, detail) {
+  $('progress').hidden = false;
+  $('stage').textContent = stage;
+  if (part != null) $('fill').style.width = Math.round(part * 100) + '%';
+  $('detail').textContent = detail || '';
+}
+
+/* ---- the first page ---- */
+
+function showHome(error) {
+  $('map').hidden = true; $('progress').hidden = true; $('home').hidden = false;
+  $('error').hidden = !error; $('error').textContent = error || '';
+  showRecents();
+  document.title = 'lopan: a map of a code base';
+}
+function recents() { try { return JSON.parse(localStorage.getItem('lopan-web-recent') || '[]'); } catch { return []; } }
+function remember(route) {
+  if (route === 'folder') return;
+  try { localStorage.setItem('lopan-web-recent', JSON.stringify([route, ...recents().filter(r => r !== route)].slice(0, 6))); } catch {}
+}
+function showRecents() {
+  const list = recents();
+  $('recent').hidden = !list.length;
+  $('recent').innerHTML = 'Recently: ' + list.map(r => `<a href="#${esc(r)}">${esc(r)}</a>`).join(', ');
+}
+
+/* ---- lopan ---- */
+
+// the module, given the files: they go to /work/NAME, which main() opens
+function runLopan(source, texts) {
+  const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
+  window.Module = {
+    canvas: $('canvas'),
+    noInitialRun: true,
+    locateFile: f => 'lopan/' + f,
+    preRun: [() => {
+      const ENV = Module.ENV;
+      ENV.LOPAN_HOME = '/lang';
+      ENV.HOME = '/home/web';
+      ENV.XDG_CACHE_HOME = '/home/web/.cache';
+      ENV.XDG_STATE_HOME = '/home/web/.state';
+      ENV.XDG_CONFIG_HOME = '/home/web/.config';
+      if (location.search.includes('log')) ENV.LOPAN_DEBUG = '1';
+    }],
+    onRuntimeInitialized: () => {
+      const FS = Module.FS;
+      progress('Mapping', 0.92, `${texts.filter(t => t != null).length} files`);
+      source.files.forEach((f, i) => {
+        const path = dir + '/' + f.path;
+        FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+        FS.writeFile(path, texts[i] != null ? texts[i] : '');
+      });
+      // lopan draws its first frame, then lets the page have its turn: that is when it is ready
+      $('map').hidden = false;
+      $('canvas').focus();
+      setTimeout(() => {
+        Module.callMain([dir]);
+        $('progress').hidden = true;
+      }, 30);
+    },
+    print: t => console.log(t),
+    printErr: t => console.warn(t),
+  };
+  const s = document.createElement('script');
+  s.src = 'lopan/lopan.js';
+  s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');
+  document.body.appendChild(s);
+}
+
+async function load(getSource, route) {
+  try {
+    progress('Looking for the files', 0);
+    const source = await getSource(stage => progress(stage, 0));
+    if (!source.files.length) throw new SourceError('There are no files to map there.');
+    remember(route);
+    $('title').textContent = source.title;
+    document.title = source.title + ' · lopan';
+    // read, a dozen at a time
+    const texts = new Array(source.files.length);
+    let done = 0, next = 0;
+    const worker = async () => {
+      while (next < source.files.length) {
+        const i = next++;
+        try { texts[i] = await source.files[i].read(); } catch { texts[i] = null; }
+        done++;
+        progress('Reading the files', 0.9 * done / source.files.length, `${done} of ${source.files.length}  ·  ${source.files[i].path}`);
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
+    progress('Starting lopan', 0.9);
+    runLopan(source, texts);
+  } catch (err) {
+    showHome(err instanceof SourceError ? err.message : 'Something went wrong: ' + err.message);
+  }
+}
+
+/* ---- where to go ---- */
+
+let opened = false;
+function route() {
+  const r = decodeURIComponent(location.hash.slice(1));
+  if (opened) { location.reload(); return; }        // lopan runs once in a page
+  if (!r) { showHome(); return; }
+  if (r === 'folder') { history.replaceState(null, '', location.pathname); showHome(); return; }
+  const spec = parseRepo(r);
+  if (!spec) { showHome(`"${r}" does not look like a repository. Write it as owner/repo, or paste its GitHub link.`); return; }
+  opened = true;
+  $('home').hidden = true;
+  const token = localStorage.getItem('lopan-web-token') || '';
+  load(say => fromGitHub(spec, { token, say }), r);
+}
+
+$('open').addEventListener('submit', e => {
+  e.preventDefault();
+  const spec = parseRepo($('repo').value);
+  if (!spec) { showHome('Write it as owner/repo, or paste its GitHub link.'); return; }
+  location.hash = `${spec.owner}/${spec.repo}${spec.ref ? '@' + spec.ref : ''}${spec.sub ? '/' + spec.sub : ''}`;
+});
+$('token').value = localStorage.getItem('lopan-web-token') || '';
+$('token').addEventListener('change', () => { try { localStorage.setItem('lopan-web-token', $('token').value.trim()); } catch {} });
+
+function openFolder(list) {
+  if (opened) return;
+  opened = true;
+  history.replaceState(null, '', '#folder');
+  $('home').hidden = true;
+  load(() => fromFiles(list), 'folder');
+}
+$('pick').addEventListener('click', () => $('folder').click());
+$('folder').addEventListener('change', () => openFolder([...$('folder').files]));
+addEventListener('dragover', e => { if (!opened) e.preventDefault(); });
+addEventListener('drop', async e => {
+  if (opened) return;
+  e.preventDefault();
+  try { openFolder(await filesFromDrop(e.dataTransfer)); } catch (err) { showHome('That could not be read: ' + err.message); }
+});
+
+addEventListener('hashchange', route);
+route();

@@ -15,6 +15,9 @@
         "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
         "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix"
       ];
+      # the languages the web site reads: each is linked into the WebAssembly
+      # module, so each adds to the download
+      wasmLanguages = [ "c" "cpp" "javascript" "typescript" "tsx" "python" "go" "rust" "java" "haskell" "ruby" "lua" "bash" ];
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
         name = "${l}.so";
         path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
@@ -49,11 +52,62 @@
           meta.mainProgram = "lopan";
         };
         default = lopan;
+
+        # the web site (web/): lopan compiled to WebAssembly (wasm/) and the
+        # page that gives it a repository. result/ is what to publish.
+        web = pkgs.stdenv.mkDerivation ({
+          pname = "lopan-web";
+          version = "0.2.0";
+          src = pkgs.lib.cleanSource ./.;
+          nativeBuildInputs = [ pkgs.emscripten pkgs.python3 ];
+          WASM_GRAMMARS = builtins.concatStringsSep " " wasmLanguages;
+          TREE_SITTER_SRC = pkgs.tree-sitter.src;
+          LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
+          # emscripten's SDL3, which it would otherwise download while building
+          sdl3Url = "https://github.com/libsdl-org/SDL/archive/release-3.4.2.zip";
+          sdl3Port = pkgs.fetchurl {
+            url = "https://github.com/libsdl-org/SDL/archive/release-3.4.2.zip";
+            sha512 = "a17fe538993a3956e0b85fda21e7b431244e803a5facb35bb7a2bfd9ee23f1aac65838ed3225f526b81410cae7c23da7c40693c2e791385281f0764239116bce";
+          };
+          buildPhase = ''
+            runHook preBuild
+            export HOME=$TMPDIR EM_CACHE=$TMPDIR/emcache
+            cp -r ${pkgs.emscripten}/share/emscripten/cache $EM_CACHE
+            chmod -R u+w $EM_CACHE
+            # unpacked as emscripten would, with the mark it looks for
+            mkdir -p $EM_CACHE/ports/sdl3
+            python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $sdl3Port $EM_CACHE/ports/sdl3
+            echo "$sdl3Url" > $EM_CACHE/ports/sdl3/.emscripten_url
+            cp $sdl3Port $EM_CACHE/ports/sdl3.4.2.zip
+            sh wasm/build.sh --bare
+            runHook postBuild
+          '';
+          installPhase = ''
+            mkdir -p $out/lopan
+            cp -r web/index.html web/style.css web/src $out/
+            cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data $out/lopan/
+          '';
+        } // builtins.listToAttrs (map (g: {
+          # where each grammar's sources are: GRAMMAR_SRC_<name> (wasm/build.sh)
+          name = "GRAMMAR_SRC_${g}";
+          value = pkgs.tree-sitter-grammars."tree-sitter-${g}".src;
+        }) (pkgs.lib.unique (map (l: if l == "tsx" then "typescript" else l) wasmLanguages))));
+      });
+
+      # nix run .#serve: the web site on http://localhost:8000
+      apps = forAll (pkgs: {
+        serve = {
+          type = "app";
+          program = "${pkgs.writeShellScript "lopan-serve" ''
+            echo "lopan on http://localhost:''${1:-8000}"
+            exec ${pkgs.python3}/bin/python3 -m http.server "''${1:-8000}" --directory ${self.packages.${pkgs.system}.web}
+          ''}";
+        };
       });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ just clang clang-tools gdb pkg-config tree-sitter sdl3 ];
+          packages = with pkgs; [ just clang clang-tools gdb pkg-config tree-sitter sdl3 emscripten python3 ];
           LOPAN_GRAMMARS = grammarsOf pkgs;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
         };

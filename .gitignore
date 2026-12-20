@@ -4,3 +4,4 @@ compile_commands.json
 .direnv/
 .cache/
 _cache/
+web/lopan/

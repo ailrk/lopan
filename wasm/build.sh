@@ -1,25 +1,31 @@
 #!/bin/sh
-# lopan for the web: the sources as they are, compiled to WebAssembly with
-# the files in this directory standing in for what a browser lacks.
+# lopan compiled to WebAssembly: the sources as they are, with the files in
+# this directory standing in for what a browser lacks.
 #
-#   web/build.sh [DIR]     a page that opens DIR      -> dist/web/index.{html,js,wasm,data}
-#   web/build.sh --bare    the module alone, for a page that brings its own
-#                          files (lopan-web)          -> dist/web/lopan.{js,wasm,data}
+#   wasm/build.sh [DIR]     a page that opens DIR      -> dist/wasm/index.{html,js,wasm,data}
+#   wasm/build.sh --bare    the module alone, for a page that brings its own
+#                           files (the site in web/)   -> dist/wasm/lopan.{js,wasm,data}
 #
-# Needs emcc (nix shell nixpkgs#emscripten). Grammar and tree-sitter
-# sources come from nix. $WEB_GRAMMARS chooses the languages.
+# Needs emcc (nix shell nixpkgs#emscripten). The sources of tree-sitter and
+# of the grammars come from nix, or from $TREE_SITTER_SRC and
+# $GRAMMAR_SRC_<name> (a nix build passes them). $WASM_GRAMMARS chooses the
+# languages.
 set -eu
 cd "$(dirname "$0")/.."
 bare=0; demo=src
 case "${1:-}" in --bare) bare=1 ;; "") ;; *) demo=$1 ;; esac
-out=dist/web
+out=dist/wasm
 stage=$out/stage
 obj=$out/obj
-grammars=${WEB_GRAMMARS:-"c cpp javascript typescript tsx python go rust java haskell ruby lua bash"}
+grammars=${WASM_GRAMMARS:-"c cpp javascript typescript tsx python go rust java haskell ruby lua bash"}
 fonts=${LOPAN_FONTS:-/usr/share/fonts/TTF}
 src_of() { nix build "nixpkgs#$1" --no-link --print-out-paths; }
+grammar_src() {     # a grammar's sources: $GRAMMAR_SRC_<name>, else nix
+    v=$(printenv "GRAMMAR_SRC_$(echo "$1" | tr - _)" || true)
+    if [ -n "$v" ]; then echo "$v"; else src_of "tree-sitter-grammars.tree-sitter-$1.src"; fi
+}
 ts=${TREE_SITTER_SRC:-$(src_of tree-sitter.src)}
-export EM_CACHE=${EM_CACHE:-$PWD/dist/web/emcache}
+export EM_CACHE=${EM_CACHE:-$PWD/dist/wasm/emcache}
 mkdir -p "$EM_CACHE" "$obj"
 
 # each grammar once: its parser (and scanner) compiled where its own headers are
@@ -30,7 +36,7 @@ for g in $grammars; do
         tsx)        pkg=typescript sub=tsx/src ;;
         *)          pkg=$(echo "$g" | tr _ -) sub=src ;;
     esac
-    dir="$(src_of "tree-sitter-grammars.tree-sitter-$pkg.src")/$sub"
+    dir="$(grammar_src "$pkg")/$sub"
     for f in parser scanner; do
         [ -f "$dir/$f.c" ] || continue
         o="$obj/$g-$f.o"
@@ -51,11 +57,12 @@ cp "$fonts/DejaVuSans.ttf" "$stage/lang/fonts/sans.ttf"
 cp "$fonts/DejaVuSans-Bold.ttf" "$stage/lang/fonts/bold.ttf"
 cp "$fonts/DejaVuSansMono.ttf" "$stage/lang/fonts/mono.ttf"
 
-just viewer > /dev/null       # dist/viewer_html.h, which the export page is made from
+# dist/viewer_html.h, which the export page is made from
+mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
 core="src/base/base_string.c src/base/base_hash.c src/lopan/lopan_index.c src/lopan/lopan_project.c src/lopan/lopan_edit.c
       src/lopan/lopan_group.c src/lopan/lopan_layer.c src/lopan/lopan_settings.c src/lopan/lopan_layout.c src/lopan/lopan_label.c
       src/lopan/lopan_html.c src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c"
-web="web/arena_web.c web/os_web.c web/ts_web.c web/app_web.c"
+web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
 common="-O2 -std=gnu11 -w -Isrc -Idist -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
         -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang"
@@ -67,6 +74,6 @@ if [ $bare = 1 ]; then
 else
     mkdir -p "$stage/project"; cp -r "$demo"/. "$stage/project/"
     emcc $common $core $web $obj/tree_sitter.o $objs \
-        --preload-file "$stage/project@/project" --shell-file web/shell.html -o "$out/index.html"
+        --preload-file "$stage/project@/project" --shell-file wasm/shell.html -o "$out/index.html"
     ls -la "$out"/index.html "$out"/index.js "$out"/index.wasm "$out"/index.data | awk '{print $5, $9}'
 fi

@@ -28,6 +28,15 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
                                       # open in a browser or send to someone
 ```
 
+In a browser: the same program compiled to WebAssembly, behind a page
+where you paste a GitHub repository ([web/](web/README.md)).
+
+```sh
+just web && just serve                # http://localhost:8000
+nix build .#web                       # the site, ready to publish, in result/
+nix run .#serve                       # the same, served
+```
+
 ### In the window
 
 | | |
@@ -203,6 +212,8 @@ lang/        per language: a query file; and the table of frontends
 third_party/ stb_truetype.h (glyphs)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
 tests/       run.sh: end to end, on small projects it writes
+wasm/        lopan compiled to WebAssembly: the sources as they are, with what a browser lacks
+web/         the web site: paste a repository, lopan (from wasm/) draws its map
 ```
 
 Three programs come out. `lopan` needs only libc. `lopan-ts` needs
