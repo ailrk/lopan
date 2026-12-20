@@ -41,6 +41,7 @@ typedef enum {
     VCmd_Label,         /* run the labeller */
     VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
     VCmd_Searched,      /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */
+    VCmd_Pins,          /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
     VCmd_Layer,         /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group,         /* find parts in big directories and long files; or, if there are groups, drop them */
 } ViewCmdKind;
@@ -75,6 +76,9 @@ void    View_SetFolded(View *v, b32 folded);
 void    View_SetMiniSize(View *v, u32 size);    /* the small map: 0 small, 1 big, 2 put away */    /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
 void    View_SetSearched(View *v, String8 ids);
+/* the pins kept from earlier runs (`id<tab>note` a line) */
+void    View_SetPins(View *v, String8 pins);
+u32     View_PinCount(View *v);
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);

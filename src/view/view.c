@@ -43,8 +43,8 @@ typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
-enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist };
+enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 
@@ -96,6 +96,10 @@ struct View {
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     struct { u8 name[48]; u32 name_len; u8 drawing, style; b32 ran, on; char range[40], lo[20], hi[20]; u8 about[160], low[48], high[48]; u32 about_len, low_len, high_len; } layers[32];   /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
     u8       heat_style;
+    /* pins: places marked to come back to, each with a note if it was given one */
+    struct { u8 id[400], note[100]; u32 id_len, note_len; } pins[64];
+    u32      pin_count;
+    b32      pins_open;         /* the list of them (P) */
     b32      hist_open;         /* the list of places looked at (h) */
     u32      mini_size;         /* the small map: 0 small, 1 big, 2 put away */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
@@ -1854,6 +1858,7 @@ internal void draw_search(View *v) {
         if (v->prompt != Prompt_Search) {
             u8 buf[300]; String8 lead;
             if (v->prompt == Prompt_Rename) lead = Str8Lit("rename to  ");
+            else if (v->prompt == Prompt_Note) lead = Str8Lit("note on the pin  ");
             else if (v->prompt == Prompt_Setting) {
                 int n = snprintf((char*)buf, sizeof(buf), "%.*s  ", (int)v->settings[v->setting_at].key_len, (char*)v->settings[v->setting_at].key);
                 lead = Str8(buf, n);
@@ -2246,6 +2251,13 @@ internal void draw_mini(View *v) {
         Box64 b = v->box[v->sel];
         g->rect(g->ctx, x + (f32)((b.x - rb.x) * k) - 1, y + (f32)((b.y - rb.y) * k) - 1, Max(3, (f32)(b.w * k) + 2), Max(3, (f32)(b.h * k) + 2), v->pal.out);
     }
+    /* the pins */
+    for (u32 q = 0; q < v->pin_count; q++) {
+        u32 at = Idx_Find(v->ix, Str8(v->pins[q].id, v->pins[q].id_len));
+        if (at == NONE) continue;
+        Box64 b = v->box[at];
+        Gfx_Disc(g, x + (f32)((b.x + b.w / 2 - rb.x) * k), y + (f32)((b.y + b.h / 2 - rb.y) * k), U(v, 3), v->pal.kinds[5]);
+    }
     /* what the window shows */
     f64 vx0 = (0 - v->ox) / v->s, vy0 = (0 - v->oy) / v->s, vx1 = (v->W - v->ox) / v->s, vy1 = (v->H - v->oy) / v->s;
     f32 fx0 = Clamp(x, x + (f32)((vx0 - rb.x) * k), x + w), fx1 = Clamp(x, x + (f32)((vx1 - rb.x) * k), x + w);
@@ -2284,6 +2296,7 @@ internal char const *help_lines[] = {
     "/", "search",
     "[   ]", "back, forward",
     "h", "where you have been",
+    "p   P", "pin the selection, list the pins",
     "0", "whole map",
     "e", "open in editor",
     "w", "way between two picked places",
@@ -2316,6 +2329,138 @@ internal void draw_help(View *v) {
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(help_lines[i*2]), v->pal.ink, 0);
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(help_lines[i*2+1]), v->pal.dim, 0);
     }
+}
+
+/* ---- pins ---- */
+
+internal u32 pin_find(View *v, u32 node) {
+    String8 id = N(v, node)->id;
+    for (u32 k = 0; k < v->pin_count; k++) if (Str8Match(Str8(v->pins[k].id, v->pins[k].id_len), id)) return k;
+    return NONE;
+}
+
+/* all of them, for the application to keep with the project */
+internal void pins_changed(View *v) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Out o = { scratch.arena };
+    u8 *start = scratch.arena->base + scratch.arena->pos;
+    for (u32 k = 0; k < v->pin_count; k++) {
+        OutStr(&o, Str8(v->pins[k].id, v->pins[k].id_len)); OutStr(&o, Str8Lit("\t"));
+        OutStr(&o, Str8(v->pins[k].note, v->pins[k].note_len)); OutStr(&o, Str8Lit("\n"));
+    }
+    String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
+    command(v, VCmd_Pins, Str8(0, 0), 0, Str8Prefix(text, Min(text.size, 16000)));
+    ScratchRelease(scratch);
+}
+
+internal void pin_set(View *v, u32 node, String8 note, b32 keep_note) {
+    u32 k = pin_find(v, node);
+    if (k == NONE) {
+        if (v->pin_count == ArrayCount(v->pins)) { View_Toast(v, Str8Lit("that is as many pins as there are"), v->now); return; }
+        String8 id = N(v, node)->id;
+        if (id.size > sizeof(v->pins[0].id)) return;
+        k = v->pin_count++;
+        MemCopy(v->pins[k].id, id.str, id.size); v->pins[k].id_len = (u32)id.size;
+        v->pins[k].note_len = 0;
+    }
+    if (!keep_note) {
+        v->pins[k].note_len = (u32)Min(note.size, sizeof(v->pins[k].note));
+        MemCopy(v->pins[k].note, note.str, v->pins[k].note_len);
+    }
+    pins_changed(v);
+}
+
+internal void pin_remove(View *v, u32 k) {
+    if (k >= v->pin_count) return;
+    for (u32 i = k; i + 1 < v->pin_count; i++) v->pins[i] = v->pins[i + 1];
+    v->pin_count--;
+    pins_changed(v);
+}
+
+/* p: the selection gets a pin, or loses the one it has */
+internal void pin_toggle(View *v, u32 node) {
+    if (node == NONE) { View_Toast(v, Str8Lit("select a place to pin"), v->now); return; }
+    u32 k = pin_find(v, node);
+    if (k != NONE) { pin_remove(v, k); View_Toast(v, Str8Lit("unpinned"), v->now); }
+    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, Str8Lit("pinned  \xc2\xb7  P lists the pins"), v->now); }
+}
+
+internal void pin_note(View *v, u32 node) {
+    if (node == NONE) return;
+    u32 k = pin_find(v, node);
+    v->prompt_node = node;
+    v->searching = b_true; v->prompt = Prompt_Note; v->hit_count = 0;
+    v->query_len = k != NONE ? Min(v->pins[k].note_len, (u32)sizeof(v->query) - 1) : 0;
+    if (v->query_len) MemCopy(v->query, v->pins[k].note, v->query_len);
+}
+
+void View_SetPins(View *v, String8 pins) {
+    v->pin_count = 0;
+    while (pins.size && v->pin_count < ArrayCount(v->pins)) {
+        String8 line = Str8Eat(&pins, '\n');
+        String8 id = Str8Eat(&line, '\t');
+        if (!id.size || id.size > sizeof(v->pins[0].id)) continue;
+        u32 k = v->pin_count++;
+        MemCopy(v->pins[k].id, id.str, id.size); v->pins[k].id_len = (u32)id.size;
+        v->pins[k].note_len = (u32)Min(line.size, sizeof(v->pins[k].note));
+        MemCopy(v->pins[k].note, line.str, v->pins[k].note_len);
+    }
+}
+
+u32 View_PinCount(View *v) { return v->pin_count; }
+
+/* A pin stands on its place at any zoom: on the place itself, or on what
+ * holds it while that is closed. Its note is beside it when there is one. */
+internal void draw_pins(View *v) {
+    Gfx *g = v->g;
+    Color c = v->pal.kinds[5];
+    for (u32 k = 0; k < v->pin_count; k++) {
+        u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
+        if (at == NONE) continue;
+        u32 r = rep(v, at);
+        Box64 b = cur_box(v, r);
+        f32 x = (f32)((b.x + b.w) * v->s + v->ox), y = (f32)(b.y * v->s + v->oy);
+        if (x < -40 || y < -40 || x > v->W + 40 || y > v->H + 40) continue;
+        /* a head and a point, standing on the top right corner */
+        f32 rr = U(v, 7), px = x - Min(rr * 1.4f, (f32)(b.w * v->s) / 2), py = y - rr * 0.4f;
+        f32 thick = U(v, 2.5f);
+        Gfx_Curve(g, px, py, px, py + rr, px, py + rr * 2.2f, thick, c);
+        Gfx_Disc(g, px, py - rr * 0.2f, rr, c);
+        Gfx_Disc(g, px, py - rr * 0.2f, rr * 0.38f, v->pal.panel);
+        b32 over = mouse_in(v, px - rr * 1.4f, py - rr * 1.4f, rr * 2.8f, rr * 3.6f);
+        hot_add(v, px - rr * 1.4f, py - rr * 1.4f, rr * 2.8f, rr * 3.6f, Hot_Pin, k);
+        /* the note, or under the pointer the name of what is pinned */
+        String8 text = Str8(v->pins[k].note, v->pins[k].note_len);
+        if (!text.size && (over || r != at)) text = display_name(v, at);
+        if (text.size && (over || v->pins[k].note_len)) {
+            f32 fs = U(v, 11.5f);
+            u8 buf[140]; String8 shown;
+            f32 tw = text_fit(v, Font_Bold, fs, text, U(v, 220), &shown, buf, sizeof(buf));
+            f32 lx = px + rr * 1.5f, ly = py - rr * 0.2f;
+            Gfx_Round(g, lx, ly - fs * 0.8f, tw + fs, fs * 1.6f, fs * 0.4f, Fade(v->pal.panel, 0.94f));
+            g->text(g->ctx, Font_Bold, fs, lx + fs * 0.5f, ly + fs * 0.36f, shown, c, 0);
+        }
+    }
+}
+
+/* the pins as a list */
+internal void draw_pins_list(View *v) {
+    Gfx *g = v->g;
+    f32 rh = U(v, 24), w = U(v, 440), h = Max(v->pin_count, 1u) * rh + U(v, 62);
+    f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
+    g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), Str8Lit("Pins"), v->pal.ink, 0);
+    if (!v->pin_count) g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), y + U(v, 52), Str8Lit("none yet: select a place and press p"), v->pal.dim, 0);
+    f32 ry = y + U(v, 36);
+    for (u32 k = 0; k < v->pin_count; k++) {
+        u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
+        String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
+        if (at == NONE) { ry = row(v, x, ry, w, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, b_false); }
+        else ry = row(v, x, ry, w, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, at == v->sel);
+        ry += rh - U(v, 22);
+    }
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12), Str8Lit("click to go there  \xc2\xb7  p pins or unpins the selection  \xc2\xb7  Esc"), v->pal.dim, 0);
 }
 
 /* the places looked at, newest first; the one the map is at is marked */
@@ -2384,7 +2529,7 @@ internal void draw_settings(View *v) {
 /* ---- the menu of a right click ---- */
 
 enum { Act_None, Act_CopyPos, Act_CopyId, Act_CopyCode, Act_CopyName, Act_Edit, Act_GoTo, Act_Reach, Act_Way, Act_Rename, Act_NewFile,
-       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan, Act_History };
+       Act_Remove, Act_Move, Act_LinkEnd, Act_Whole, Act_Search, Act_Settings, Act_Export, Act_Afresh, Act_Help, Act_Grain, Act_Rescan, Act_History, Act_Pin, Act_PinNote, Act_Pins };
 
 internal void menu_add(View *v, u8 act, char const *fmt, ...) {
     if (v->menu_count == ArrayCount(v->menu)) return;
@@ -2439,6 +2584,9 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         if (in_file && n->line1) menu_add(v, Act_CopyCode, "Copy its text  (%u line%s)", n->line1 - n->line0 + 1, n->line1 == n->line0 ? "" : "s");
         menu_add(v, Act_CopyId, "Copy its id");
         menu_rule(v);
+        menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin it" : "Pin it");
+        menu_add(v, Act_PinNote, pin_find(v, at) != NONE ? "Its note\xe2\x80\xa6" : "Pin it with a note\xe2\x80\xa6");
+        menu_rule(v);
         if (n->name.size) menu_add(v, Act_Rename, "Rename\xe2\x80\xa6");
         menu_add(v, Act_Move, "Move it  (then drag)");
         menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
@@ -2448,6 +2596,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     menu_add(v, Act_Whole, "The whole map");
     menu_add(v, Act_Search, "Search\xe2\x80\xa6");
     menu_add(v, Act_History, "Where you have been\xe2\x80\xa6");
+    menu_add(v, Act_Pins, "Pins\xe2\x80\xa6");
     menu_rule(v);
     menu_add(v, Act_Grain, "How fine to cut\xe2\x80\xa6");
     menu_add(v, Act_Afresh, "Lay the map out afresh");
@@ -2518,6 +2667,9 @@ internal void menu_do(View *v, u32 k) {
     case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
     case Act_Help:     v->help = b_true; break;
     case Act_History:  v->hist_open = b_true; break;
+    case Act_Pin:      if (at != NONE) pin_toggle(v, at); break;
+    case Act_PinNote:  if (at != NONE) pin_note(v, at); break;
+    case Act_Pins:     v->pins_open = b_true; break;
     case Act_Grain:    v->grain_menu = b_true; break;
     default: break;
     }
@@ -2654,6 +2806,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
 
     draw_node(v, v->ix->root);
     if (v->sel != NONE) draw_focus(v);
+    if (v->pin_count) draw_pins(v);
     draw_moving(v);
     draw_mini(v);
     draw_layers(v);
@@ -2661,6 +2814,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_search(v);
     draw_footer(v);
     if (v->hist_open) draw_history(v);
+    if (v->pins_open) draw_pins_list(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);
     if (v->grain_menu) draw_grain_menu(v);
@@ -2985,6 +3139,15 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     }
     if (button != VButton_Left) return;
     if (v->help) { v->help = b_false; return; }
+    if (v->pins_open) {
+        Hot *m = hot_at(v, x, y);
+        if (m && m->kind == Hot_Pin) {
+            v->pins_open = b_false;
+            u32 at = m->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[m->arg].id, v->pins[m->arg].id_len)) : NONE;
+            if (at != NONE) go_to(v, at, b_true);
+        } else if (!m || m->kind != Hot_Panel) v->pins_open = b_false;
+        return;
+    }
     if (v->hist_open) {
         Hot *m = hot_at(v, x, y);
         if (m && m->kind == Hot_Hist) { v->hist_open = b_false; history_jump(v, m->arg); } else if (!m || m->kind != Hot_Panel) v->hist_open = b_false;
@@ -3008,6 +3171,11 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Hist: v->hist_open = b_false; history_jump(v, h->arg); break;
+        case Hot_Pin: {
+            v->pins_open = b_false;
+            u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
+            if (at != NONE) go_to(v, at, b_true);
+        } break;
         case Hot_Fold:
             v->panel_folded = !v->panel_folded;
             command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
@@ -3128,6 +3296,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
     if (v->menu_open) { v->menu_open = b_false; if (key == VKey_Escape) return; }
     if (v->hist_open) { v->hist_open = b_false; if (key == VKey_Escape) return; }
+    if (v->pins_open) { v->pins_open = b_false; if (key == VKey_Escape) return; }
     if (v->settings_open && !v->searching && key == VKey_Escape) { v->settings_open = b_false; return; }
     if (v->searching) {
         switch (key) {
@@ -3135,6 +3304,10 @@ void View_Key(View *v, u32 key, u32 mods) {
         case VKey_Enter:
             v->searching = b_false;
             if (v->prompt == Prompt_Search) { if (v->hit_count) { searched_add(v, v->hits[v->hit_at]); go_to(v, v->hits[v->hit_at], b_true); } break; }
+            if (v->prompt == Prompt_Note) {
+                if (v->prompt_node != NONE && v->prompt_node < v->ix->node_count) pin_set(v, v->prompt_node, Str8(v->query, v->query_len), b_false);
+                break;
+            }
             if (v->prompt == Prompt_Setting) {
                 command(v, VCmd_Setting, Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len), 1, Str8(v->query, v->query_len));
                 break;
@@ -3225,6 +3398,8 @@ void View_Text(View *v, String8 s) {
     case '?': v->help = b_true; break;
     case ',': v->settings_open = !v->settings_open; break;
     case 'h': v->hist_open = !v->hist_open; break;
+    case 'p': pin_toggle(v, v->sel); break;
+    case 'P': v->pins_open = !v->pins_open; break;
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;

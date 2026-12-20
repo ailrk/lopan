@@ -482,6 +482,10 @@ EOF
         "$lapp" "$ly" --script "search top.js; key enter; search c.js; key enter" > /dev/null 2>&1 || true
         was=$("$lapp" "$ly" --script "type /; key enter; print; type /; key down; key enter; print" 2>&1 | tr '\n' ' ') || true
         check "app: the empty search offers where it led before, newest first (got: $was)" '[ "$was" = "src/c.js src/top.js " ]'
+        "$lapp" "$ly" --script "goto src/c.js#c; type p; goto src/top.js; rclick 300 300; key escape; type p" > /dev/null 2>&1 || true
+        check "app: pins are kept with the project" '[ "$(grep -c . "$ly/.lopan/pins")" = 2 ] && grep -q "^src/c.js#c" "$ly/.lopan/pins"'
+        pinned=$("$lapp" "$ly" --script "pins; goto src/top.js; type p; pins" 2>&1 | tr '\n' ' ') || true
+        check "app: and are there the next time; p on a pinned place takes it away (got: $pinned)" '[ "$pinned" = "2 1 " ]'
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
         check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'

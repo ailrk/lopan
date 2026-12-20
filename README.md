@@ -51,6 +51,7 @@ dist/lopan export ~/repo/some-project # the map as one page, map.html: a snapsho
 | right click | a menu of what can be done there: go, open in the editor, the way from the selection, all it reaches, copy where it is (`file:line`), its name, its text or its id, rename, move, new file, remove. It also shows what the layers say of the place. On the map itself: search, how fine to cut, lay out afresh, export, settings |
 | the button on the small map | its size: small, big, put away (remembered) |
 | `,` | settings: theme, how fine to cut, the editor, the size of the interface, where the cache and the state are kept |
+| `p`, `P` | pin the selection (again: unpin); the list of pins. A pin can carry a note (right click, "Pin it with a note"). Pins show at any zoom and on the small map, and are kept with the project |
 | `h` | where you have been: the places looked at, as a list to pick from |
 | `[` `]` | back and forward through the places you looked at |
 | `w` | with two places picked (click one, Shift+click the other): the way between them, who calls whom from one to the other |

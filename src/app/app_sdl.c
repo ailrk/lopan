@@ -207,6 +207,8 @@ internal void open_project(App *a, String8 dir) {
         ArenaTemp t = ScratchGet(0, 0);
         String8 path = Proj_DataPath(a->proj, t.arena, "searched");
         View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        path = Proj_DataPath(a->proj, t.arena, "pins");
+        View_SetPins(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         ScratchRelease(t);
     }
     show_index(a, b_true, Str8(0, 0), 0, 0);
@@ -461,6 +463,14 @@ internal void run_commands(App *a) {
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Setting: { String8 key = Str8Copy(a->arena, c.path), text = Str8Copy(a->arena, c.text); setting_change(a, key, c.line == 1, text); } break;
+        case VCmd_Pins:
+            if (saves(a)) {
+                ArenaTemp t = ScratchGet(0, 0);
+                String8 path = Proj_DataPath(a->proj, t.arena, "pins");
+                if (path.size) { OS_MakeDirs(Str8PathDir(path)); if (c.text.size) OS_FileWrite(path, c.text); else OS_Remove(path); }
+                ScratchRelease(t);
+            }
+            break;
         case VCmd_Searched:
             if (saves(a)) {
                 ArenaTemp t = ScratchGet(0, 0);
@@ -744,6 +754,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("related"))) printf("%u %u\n", View_Related(a->view, b_false), View_Related(a->view, b_true));
         else if (Str8Match(word, Str8Lit("rclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Right, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Right, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("menu")))   { if (!View_MenuPick(a->view, rest)) { fprintf(stderr, "script: no such row in the menu: %.*s\n", Str8Expand(rest)); fails++; } }
+        else if (Str8Match(word, Str8Lit("pins")))   printf("%u\n", View_PinCount(a->view));
         else if (Str8Match(word, Str8Lit("copied"))) printf("%s\n", a->copied ? a->copied : "");
         else if (Str8Match(word, Str8Lit("set")))    { String8 r = rest; String8 key = Str8Eat(&r, ' '); setting_change(a, key, r.size != 0, r); }   /* set KEY [VALUE]: no value, the next one */
         else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);
