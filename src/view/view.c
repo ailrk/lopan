@@ -2529,34 +2529,38 @@ internal void draw_list(View *v) {
     /* what is typed */
     f32 qy = y + U(v, 36), qh = U(v, 26);
     Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, 5), v->pal.hover);
-    f32 tx = x + U(v, 22);
+    f32 tx = x + U(v, 24);
     if (v->list_len) tx += g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
     else g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8Lit("type to narrow"), v->pal.dim, 0);
     if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
     f32 ry = qy + qh + U(v, 6);
     if (!count) {
         String8 none = v->list_len ? Str8Lit("nothing like that") : pins ? Str8Lit("none yet: select a place and press p") : Str8Lit("nowhere yet: select a place, go to another");
-        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 16), ry + rh * 0.68f, none, v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 24), ry + rh * 0.68f, none, v->pal.dim, 0);
     }
+    /* the rows stand under the box: their words begin where its words do, and they end where it ends */
+    f32 rx = x + U(v, 12), rw = w - U(v, 24);
     for (u32 q = 0; q < count; q++) {
         u32 k = rows[q];
         b32 on = q == v->list_at;
-        f32 del = pins ? U(v, 28) : 0;
+        f32 del = pins ? U(v, 26) : 0;
         if (pins) {
             u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
             String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
-            if (at == NONE) row(v, x, ry, w - del, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, on);
-            else row(v, x, ry, w - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
+            if (at == NONE) row(v, rx, ry, rw - del, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, on);
+            else row(v, rx, ry, rw - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
             /* take the pin away */
-            b32 over = mouse_in(v, x + w - del, ry, del, U(v, 22));
-            if (on || over) g->rect(g->ctx, x + w - del, ry, del, U(v, 22), v->pal.hover);
-            g->text(g->ctx, Font_Sans, U(v, 14), x + w - del + U(v, 9), ry + U(v, 22) * 0.70f, Str8Lit("\xc3\x97"), over ? v->pal.kinds[5] : v->pal.dim, 0);
-            hot_add(v, x + w - del, ry, del, U(v, 22), Hot_PinDel, k);
+            f32 dx = rx + rw - del;
+            b32 over = mouse_in(v, dx, ry, del, U(v, 22));
+            if (on || over) g->rect(g->ctx, dx, ry, del, U(v, 22), v->pal.hover);
+            f32 xw = g->text_width(g->ctx, Font_Sans, U(v, 14), Str8Lit("\xc3\x97"));
+            g->text(g->ctx, Font_Sans, U(v, 14), dx + (del - xw) / 2, ry + U(v, 22) * 0.70f, Str8Lit("\xc3\x97"), over ? v->pal.kinds[5] : v->pal.dim, 0);
+            hot_add(v, dx, ry, del, U(v, 22), Hot_PinDel, k);
         } else {
             u32 at = Idx_Find(v->ix, v->hist[k].sel);
             b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel);
-            if (here) g->rect(g->ctx, x, ry, U(v, 3), U(v, 22), v->pal.in);
-            row(v, x, ry, w, display_name(v, at), where_of(v, at), Hot_Hist, k, on);
+            if (here) g->rect(g->ctx, rx, ry, U(v, 3), U(v, 22), v->pal.in);
+            row(v, rx, ry, rw, display_name(v, at), where_of(v, at), Hot_Hist, k, on);
         }
         ry += rh;
     }
