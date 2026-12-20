@@ -265,7 +265,7 @@ class MapView {
   findWay(a, b, imports) {
     const out = new Map();      // a place -> where the lines leaving it, or anything in it, go
     for (const e of this.index.edges) {
-      if (e.type === 'cochange' || !this.layers.get(e.type) || (!imports && e.type === 'import')) continue;
+      if (e.type === 'cochange' || !this.layers.get(e.type) || (!imports && (e.type === 'import' || e.type === 'declare'))) continue;
       // what everything uses leads everywhere; unless it is where the way is to end
       if (this.hubs.has(e.dst) && !this.showHubs && !this.inside(e.dst, b)) continue;
       for (let at = e.src; at; at = at.parent) { let l = out.get(at); if (!l) out.set(at, l = []); l.push(e.dst); }

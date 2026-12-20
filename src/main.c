@@ -5,7 +5,7 @@ internal char const *usage =
     "\n"
     "  lopan [DIR]                        open the map of DIR in a window (no DIR: choose one)\n"
     "        [--grain def|block|line]     how fine to cut: definitions, blocks inside them, single lines\n"
-    "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G]\n"
+    "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G] [--layer NAME]... [--layers]\n"
     "                                     the map as one page to open in a browser (default: map.html)\n"
     "\n"
     "  lopan edit DIR VERB FIELD...       change the project by naming nodes (docs/edit.md):\n"
@@ -22,8 +22,10 @@ internal char const *usage =
     "                                     is tied to what (N: how many children make one big; default 16)\n"
     "\n"
     "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
-    "  lopan scan DIR [--grain G] [--refs]\n"
+    "  lopan scan DIR [--grain G] [--refs] [--layer NAME]... [--layers]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
+    "  lopan layer NAME [FILE...]         one of the layers that come with lopan, from an index (stdin if\n"
+    "                                     no FILE): churn, level, cycle. Prints its records (docs/layers.md)\n"
     "  lopan layout [--fresh] FILE...     a box for every node; boxes in the input are kept\n"
     "  lopan jobs [--kind dir|file] FILE...\n"
     "                                     what still needs a label\n"
@@ -43,6 +45,23 @@ internal void open_app(int argc, char **argv, int from) {
     for (int i = from; i < argc; i++) v[n++] = Str8C(argv[i]);
     OS_Exec(v, n);
     OS_Die(Str8Lit("cannot start lopan-app (the window). `lopan export DIR` writes the map as a page instead."));
+}
+
+/* the layers asked for (or all), added to an index of the project */
+internal void add_layers(Project *p, Index *ix, String8 *want, u32 want_count, b32 all) {
+    if (!want_count && !all) return;
+    Layers *l = Layers_Load(p);
+    Layers_List(l, ix);
+    Out msg = OutMake();
+    for (u32 i = 0; i < (all ? Layers_Count(l) : want_count); i++) {
+        msg.arena->pos = 0;
+        if (!Layers_Run(l, p, ix, all ? Layers_Name(l, i) : want[i], &msg)) {
+            if (all) OS_EPrintF("warning: %.*s\n", Str8Expand(OutString(&msg)));
+            else OS_DieF("%.*s", Str8Expand(OutString(&msg)));
+        }
+    }
+    Idx_Link(ix);
+    Layers_Release(l);
 }
 
 internal void read_into(Index *ix, String8 path) {
@@ -98,13 +117,25 @@ int main(int argc, char **argv) {
     Index *ix = Idx_Make();
     Out out = OutMake();
 
+    if (Str8Match(cmd, Str8Lit("layer"))) {
+        if (argc < 3) OS_Die(Str8Lit("layer: which one? (churn, level, cycle)"));
+        if (argc == 3) read_into(ix, Str8Lit("-"));
+        for (int i = 3; i < argc; i++) read_into(ix, Str8C(argv[i]));
+        Idx_Link(ix);
+        if (!Layer_Builtin(Str8C(argv[2]), ix, &out)) OS_DieF("no layer called %s comes with lopan (churn, level, cycle)", argv[2]);
+        print(&out);
+        return 0;
+    }
     if (Str8Match(cmd, Str8Lit("export")) || Str8Match(cmd, Str8Lit("map"))) {
         String8 dir = {0}, dest = Str8Lit("map.html"), grain = {0};
+        String8 want[32]; u32 want_count = 0; b32 all_layers = b_false;
         for (int i = 2; i < argc; i++) {
             String8 a = Str8C(argv[i]);
             if (Str8Match(a, Str8Lit("-o")) && i + 1 < argc) dest = Str8C(argv[++i]);
             else if (Str8Match(a, Str8Lit("-l")) && i + 1 < argc) read_into(ix, Str8C(argv[++i]));
             else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--layer")) && i + 1 < argc && want_count < 32) want[want_count++] = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--layers"))) all_layers = b_true;
             else if (!dir.size) dir = a;
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
@@ -113,6 +144,7 @@ int main(int argc, char **argv) {
         Proj_Index(p, ix);
         Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
         Lay_Run(ix, 0);
+        add_layers(p, ix, want, want_count, all_layers);     /* after the boxes: a layer moves nothing */
         Html_Write(ix, Proj_Root(p), p, &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
         stats(ix);
@@ -122,15 +154,22 @@ int main(int argc, char **argv) {
     if (Str8Match(cmd, Str8Lit("scan"))) {
         String8 dir = {0}, grain = {0};
         u32 what = Idx_Nodes | Idx_Attrs | Idx_Edges;
+        String8 want[32]; u32 want_count = 0; b32 all_layers = b_false;
         for (int i = 2; i < argc; i++) {
             String8 a = Str8C(argv[i]);
             if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) grain = Str8C(argv[++i]);
             else if (Str8Match(a, Str8Lit("--refs"))) what |= Idx_Refs;
+            else if (Str8Match(a, Str8Lit("--layer")) && i + 1 < argc && want_count < 32) want[want_count++] = Str8C(argv[++i]);
+            else if (Str8Match(a, Str8Lit("--layers"))) all_layers = b_true;
             else if (!dir.size) dir = a;
             else OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
         if (!dir.size) OS_Die(Str8Lit("scan: which directory?"));
-        Scan_Run(ix, dir, grain);
+        if (want_count || all_layers) {
+            Project *p = Proj_Open(dir, grain, 0);
+            Proj_Index(p, ix);
+            add_layers(p, ix, want, want_count, all_layers);
+        } else Scan_Run(ix, dir, grain);
         Idx_Write(ix, &out, what);
         print(&out);
         return 0;

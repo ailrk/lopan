@@ -1233,7 +1233,7 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE) continue;
-        if (!imports && Str8Match(e->type, Str8Lit("import"))) continue;
+        if (!imports && (Str8Match(e->type, Str8Lit("import")) || Str8Match(e->type, Str8Lit("declare")))) continue;
         u32 type = 0;
         while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
         if (type == v->type_count || !v->type_on[type]) continue;
@@ -1402,6 +1402,7 @@ internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
 internal String8 type_word(String8 t) {
     if (Str8Match(t, Str8Lit("call")))     return Str8Lit("calls");
     if (Str8Match(t, Str8Lit("use")))      return Str8Lit("uses");
+    if (Str8Match(t, Str8Lit("declare")))  return Str8Lit("declares");
     if (Str8Match(t, Str8Lit("import")))   return Str8Lit("imports");
     if (Str8Match(t, Str8Lit("cochange"))) return Str8Lit("changed together");
     return t;

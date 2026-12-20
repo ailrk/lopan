@@ -59,6 +59,16 @@
 
 ; ---- mentions ----
 
+; a prototype: the header says the function exists; it does not use it
+(declaration declarator: (function_declarator declarator: (identifier) @ref.declare))
+; and so does a name declared at the top of a file with nothing given to it (extern int x; CmdFn Cmd_Init, Cmd_Add;)
+(declaration declarator: (identifier) @ref.declare)
+; a type only named here, its body elsewhere (typedef struct PackFile PackFile;)
+(type_definition type: (struct_specifier name: (type_identifier) @ref.declare !body) declarator: (type_identifier) @ref.declare)
+(type_definition type: (union_specifier name: (type_identifier) @ref.declare !body) declarator: (type_identifier) @ref.declare)
+(type_definition type: (enum_specifier name: (type_identifier) @ref.declare !body) declarator: (type_identifier) @ref.declare)
+(declaration declarator: (pointer_declarator declarator: (function_declarator declarator: (identifier) @ref.declare)))
+(declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (function_declarator declarator: (identifier) @ref.declare))))
 (call_expression function: (identifier) @ref.call)
 (type_identifier) @ref.use
 (identifier) @ref.use

@@ -8,6 +8,7 @@ srcs   := "src/base/base_arena.c \
            src/lopan/lopan_project.c \
            src/lopan/lopan_edit.c \
            src/lopan/lopan_group.c \
+           src/lopan/lopan_layer.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c \
@@ -21,6 +22,7 @@ core   := "src/base/base_arena.c \
            src/lopan/lopan_project.c \
            src/lopan/lopan_edit.c \
            src/lopan/lopan_group.c \
+           src/lopan/lopan_layer.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c"
@@ -52,7 +54,7 @@ grammars:
 lang: grammars
     #!/bin/sh
     set -eu
-    cp lang/*.scm lang/frontends dist/lang/
+    cp lang/*.scm lang/frontends lang/layers dist/lang/
     f=${LOPAN_FONTS:-}
     if [ -n "$f" ]; then
         mkdir -p dist/lang/fonts

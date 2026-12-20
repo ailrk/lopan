@@ -33,7 +33,7 @@ internal int cmp_gedge(void const *x, void const *y) {
 
 internal f32 edge_weight(String8 type) {
     if (Str8Match(type, Str8Lit("call")) || Str8Match(type, Str8Lit("import"))) return 1.0f;
-    if (Str8Match(type, Str8Lit("use")))      return 0.6f;
+    if (Str8Match(type, Str8Lit("use")) || Str8Match(type, Str8Lit("declare"))) return 0.6f;
     /* changed in the same commits ties a .gitignore to a makefile: true,
      * but not the kind of part this looks for */
     if (Str8Match(type, Str8Lit("cochange"))) return 0;

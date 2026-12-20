@@ -1,0 +1,412 @@
+#include "lopan.h"
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * Layers: other things to see on the same map (docs/layers.md).
+ *
+ * A layer is a command. It gets the index on stdin, runs in the project's
+ * directory, and prints records of the index format under its own name:
+ *
+ *     a <node> <layer> <value>        something about a node
+ *     e <layer> <src> <dst> <count>   a line between two nodes
+ *
+ * The core does not know what a layer means. A table (lang/layers beside
+ * lopan, then .lopan/layers in the project) names each one and says how
+ * its records are drawn: tint, kind, mark or lines. What a layer printed
+ * is kept in the user's cache and used again while the index, the command
+ * and the repository's state are the same.
+ *
+ * The layers that come with lopan are commands like any other:
+ * `lopan layer churn`, and so on (the second half of this file).
+ */
+
+#define NONE NODE_NONE
+
+typedef struct {
+    String8 name, drawing, line;
+    String8 argv[34];
+    u32     argc;
+} LayerDef;
+
+struct Layers {
+    Arena    *arena;
+    LayerDef *v;
+    u32       count;
+};
+
+internal b32 drawing_known(String8 d) {
+    return Str8Match(d, Str8Lit("tint")) || Str8Match(d, Str8Lit("kind")) || Str8Match(d, Str8Lit("mark")) || Str8Match(d, Str8Lit("lines"));
+}
+
+internal String8 word_eat(String8 *s) {
+    *s = Str8Trim(*s);
+    usize k = 0;
+    while (k < s->size && s->str[k] != ' ' && s->str[k] != '\t') k++;
+    String8 w = Str8Prefix(*s, k);
+    *s = Str8Trim(Str8Skip(*s, k));
+    return w;
+}
+
+internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
+    Arena *arena = l->arena;
+    while (text.size) {
+        String8 line = Str8Trim(Str8Eat(&text, '\n'));
+        if (!line.size || line.str[0] == '#') continue;
+        String8 name = word_eat(&line), drawing = word_eat(&line);
+        if (!line.size || !drawing_known(drawing) || l->count == 64) continue;
+        /* a later table may say a layer of the same name again: it replaces the first */
+        u32 at = 0;
+        while (at < l->count && !Str8Match(l->v[at].name, name)) at++;
+        LayerDef *d = &l->v[at];
+        if (at == l->count) l->count++;
+        MemZero(d, sizeof(*d));
+        d->name = Str8Copy(arena, name); d->drawing = Str8Copy(arena, drawing); d->line = Str8Copy(arena, line);
+        String8 rest = d->line;
+        while (rest.size && d->argc < 32) d->argv[d->argc++] = word_eat(&rest);
+        /* a command shipped next to lopan is found without PATH */
+        if (Str8FindByte(d->argv[0], '/') == STR8_NOT_FOUND) {
+            String8 near = Str8PathJoin(arena, exe_dir, d->argv[0]);
+            if (OS_StatPath(near).kind == OS_Kind_File) d->argv[0] = near;
+        }
+    }
+}
+
+Layers *Layers_Load(Project *p) {
+    Arena *arena = ArenaAlloc(MB(16));
+    Layers *l = PushStruct(arena, Layers);
+    l->arena = arena;
+    l->v = PushArray(arena, LayerDef, 64);
+    String8 exe_dir = Str8PathDir(OS_ExePath(arena));
+    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir);
+    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir);
+    return l;
+}
+
+u32     Layers_Count(Layers *l)            { return l->count; }
+String8 Layers_Name(Layers *l, u32 i)      { return i < l->count ? l->v[i].name : Str8(0, 0); }
+String8 Layers_Drawing(Layers *l, u32 i)   { return i < l->count ? l->v[i].drawing : Str8(0, 0); }
+
+/* the index says which layers there are, so whoever draws it can offer them */
+void Layers_List(Layers *l, Index *ix) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    for (u32 i = 0; i < l->count; i++)
+        Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer:"), l->v[i].name), l->v[i].drawing);
+    ScratchRelease(scratch);
+}
+
+internal b32 is_layer(Layers *l, String8 name) {
+    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) return b_true;
+    return b_false;
+}
+
+/* The index as a layer is given it: without what layers added, so that one
+ * layer does not see another's records, and its answer can be kept. */
+internal String8 layer_input(Layers *l, Index *ix, Arena *arena) {
+    Out all = OutMake();
+    Idx_Write(ix, &all, Idx_Nodes | Idx_Edges | Idx_Attrs);
+    String8 text = OutString(&all);
+    u8 *out = (u8*)ArenaPushAligned(arena, text.size + 1, 1);
+    usize n = 0;
+    while (text.size) {
+        u8 *start = text.str;
+        String8 line = Str8Eat(&text, '\n');
+        usize len = (usize)(text.str - start);
+        if (!text.size && line.size && start[len - 1] != '\n') len = line.size;
+        b32 keep = b_true;
+        if (line.size > 2 && line.str[1] == '\t' && (line.str[0] == 'a' || line.str[0] == 'e')) {
+            String8 rest = Str8Skip(line, 2);
+            String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
+            String8 name = line.str[0] == 'e' ? f1 : f2;
+            if (Str8HasPrefix(name, Str8Lit("layer:")) || is_layer(l, name)) keep = b_false;
+        }
+        if (keep) { MemCopy(out + n, start, len); n += len; }
+    }
+    ArenaRelease(all.arena);
+    return Str8(out, n);
+}
+
+/* what a layer may depend on besides the index: where the repository is */
+internal u64 repo_stamp(Arena *arena, String8 root) {
+    String8 at = root;
+    for (u32 up = 0; up < 32 && at.size > 1; up++) {
+        String8 git = Str8PathJoin(arena, at, Str8Lit(".git"));
+        if (OS_StatPath(git).kind != OS_Kind_None) {
+            OS_Stat a = OS_StatPath(Str8PathJoin(arena, git, Str8Lit("index")));
+            OS_Stat b = OS_StatPath(Str8PathJoin(arena, git, Str8Lit("logs/HEAD")));
+            OS_Stat c = OS_StatPath(Str8PathJoin(arena, git, Str8Lit("HEAD")));
+            return a.mtime * 31 + b.mtime * 17 + b.size + c.mtime;
+        }
+        at = Str8PathDir(at);
+    }
+    return 0;
+}
+
+b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
+    LayerDef *d = 0;
+    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) d = &l->v[i];
+    if (!d) { if (message) OutF(message, "no layer called %.*s", Str8Expand(name)); return b_false; }
+    Arena *arena = ArenaAlloc(GB(4));
+    String8 input = layer_input(l, ix, arena);
+    Hash h = HashBytes(input);
+    String8 key = HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(HashToHex(arena, h)), Str8Expand(d->line),
+                                                   (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
+    char file[96];
+    snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char*)d->name.str);
+    String8 path = Proj_CachePath(p, arena, file);
+    String8 answer = {0};
+    b32 have = b_false;
+    if (path.size) {
+        String8 kept = OS_FileRead(arena, path);
+        String8 head = Str8Eat(&kept, '\n');
+        String8 magic = Str8Eat(&head, '\t');
+        if (Str8Match(magic, Str8Lit("lopan-layer 1")) && Str8Match(head, key)) { answer = kept; have = b_true; }
+    }
+    b32 ok = b_true;
+    if (!have) {
+        i32 code = 0;
+        OS_SetEnv("LOPAN_HOME", Lopan_Home(arena));
+        answer = OS_Run(arena, d->argv, d->argc, Proj_Root(p), input, b_true, &code);
+        if (code != 0) {
+            ok = b_false;
+            if (message) OutF(message, "layer %.*s: `%.*s` failed (exit %d)", Str8Expand(d->name), Str8Expand(d->line), code);
+        } else if (path.size) {
+            Out o = OutMake();
+            OutF(&o, "lopan-layer 1\t%.*s\n", Str8Expand(key));
+            OutStr(&o, answer);
+            OS_MakeDirs(Str8PathDir(path));
+            OS_FileWrite(path, OutString(&o));
+            ArenaRelease(o.arena);
+        }
+    }
+    if (ok) {
+        /* only what it says under its own name is taken */
+        Out o = OutMake();
+        OutStr(&o, Str8Lit("lopan\t1\n"));
+        u32 taken = 0;
+        while (answer.size) {
+            String8 line = Str8Eat(&answer, '\n');
+            if (line.size < 3 || line.str[1] != '\t' || (line.str[0] != 'a' && line.str[0] != 'e')) continue;
+            String8 rest = Str8Skip(line, 2);
+            String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
+            if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name)) continue;
+            /* a record cut short is completed or left out, never a reason to stop */
+            if (line.str[0] == 'a') {
+                if (!f1.size) continue;
+                OutStr(&o, Str8Lit("a\t")); OutStr(&o, f1); OutStr(&o, Str8Lit("\t")); OutStr(&o, f2);
+                OutStr(&o, Str8Lit("\t")); OutStr(&o, Str8Eat(&rest, '\t')); OutStr(&o, Str8Lit("\n"));
+            } else {
+                String8 dst = Str8Eat(&rest, '\t'), count = Str8Eat(&rest, '\t');
+                if (!f2.size || !dst.size) continue;
+                OutF(&o, "e\t%.*s\t%.*s\t%.*s\t%llu\tlayer\n", Str8Expand(f1), Str8Expand(f2), Str8Expand(dst),
+                     (unsigned long long)Max((u64)1, Str8ToU64(count, 10)));
+            }
+            taken++;
+        }
+        if (taken) Idx_Parse(ix, OutString(&o), d->name);
+        ArenaRelease(o.arena);
+        /* it ran, whatever it found: said on the root, so an empty answer is not taken for one not asked */
+        Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(arena, Str8Lit("layer-ran:"), d->name), Str8F(arena, "%u", taken));
+    }
+    ArenaRelease(arena);
+    return ok;
+}
+
+void Layers_Release(Layers *l) { ArenaRelease(l->arena); }
+
+/* ---- the layers that come with lopan ---- */
+
+internal b32 kind_is_(Node *n, char const *k) { return Str8Match(n->kind, Str8C(k)); }
+
+internal u32 file_of_(Index *ix, u32 at) {
+    for (; at != NONE; at = ix->nodes[at].parent) {
+        if (kind_is_(&ix->nodes[at], "file")) return at;
+        if (kind_is_(&ix->nodes[at], "dir")) return NONE;
+    }
+    return NONE;
+}
+
+/* churn: in how many commits each file changed (the last 5000 commits of
+ * each repository the project is in or holds). A tint. */
+internal void layer_churn(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(4));
+    u32 *count = PushArray(arena, u32, ix->node_count + 1);
+    /* the repositories: the directory itself (or one it is inside), else those up to three directories down */
+    String8 repos[256];
+    u32 repo_count = 0;
+    {
+        String8 argv[] = { Str8Lit("git"), Str8Lit("rev-parse"), Str8Lit("--is-inside-work-tree") };
+        i32 code;
+        OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        if (code == 0) repos[repo_count++] = Str8(0, 0);
+    }
+    if (!repo_count) {
+        for (u32 i = 0; i < ix->node_count && repo_count < ArrayCount(repos); i++) {
+            Node *n = &ix->nodes[i];
+            if (!kind_is_(n, "dir") || n->depth < 1 || n->depth > 3) continue;
+            b32 inside = b_false;
+            for (u32 k = 0; k < repo_count && !inside; k++)
+                inside = Str8HasPrefix(n->id, repos[k]) && n->id.size > repos[k].size && n->id.str[repos[k].size] == '/';
+            if (inside) continue;
+            if (OS_StatPath(Str8PathJoin(arena, n->id, Str8Lit(".git"))).kind != OS_Kind_None) repos[repo_count++] = n->id;
+        }
+    }
+    for (u32 r = 0; r < repo_count; r++) {
+        String8 argv[] = {
+            Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."), Str8Lit("-c"), Str8Lit("core.quotepath=off"),
+            Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01"),
+            Str8Lit("-n"), Str8Lit("5000"), Str8Lit("--relative"), Str8Lit("--"), Str8Lit("."),
+        };
+        i32 code;
+        String8 log = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        if (code != 0) continue;
+        while (log.size) {
+            String8 line = Str8Eat(&log, '\n');
+            if (!line.size || line.str[0] == 1) continue;
+            u32 at = Idx_Find(ix, repos[r].size ? Str8PathJoin(arena, repos[r], line) : line);
+            if (at != NONE) count[at]++;
+        }
+    }
+    for (u32 i = 0; i < ix->node_count; i++) {
+        if (!count[i]) continue;
+        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id);
+        OutF(out, "\tchurn\t%u\n", count[i]);
+    }
+    ArenaRelease(arena);
+}
+
+/* The files as a graph: an edge from a file to each file it calls, uses
+ * or imports something of. Strongly connected components by two passes
+ * (Kosaraju), without recursion: comp[] numbers them so that every edge
+ * between components goes from a lower number to a higher one. */
+typedef struct {
+    u32 *files, file_count;     /* node indices */
+    u32 *local;                 /* node -> index among files, or NONE */
+    u32 *first, *to;            /* edges out, by file */
+    u32 *rfirst, *rto;          /* edges in */
+    u32 *comp, comp_count;
+    u32 *comp_size;
+} FileGraph;
+
+internal FileGraph file_graph(Index *ix, Arena *arena) {
+    FileGraph g = {0};
+    u32 n = ix->node_count;
+    g.files = PushArray(arena, u32, n + 1);
+    g.local = PushArray(arena, u32, n + 1);
+    for (u32 i = 0; i < n; i++) {
+        g.local[i] = NONE;
+        if (kind_is_(&ix->nodes[i], "file")) { g.local[i] = g.file_count; g.files[g.file_count++] = i; }
+    }
+    u32 fc = g.file_count;
+    u32 *src = PushArray(arena, u32, ix->edge_count + 1), *dst = PushArray(arena, u32, ix->edge_count + 1), ec = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (!Str8Match(e->type, Str8Lit("call")) && !Str8Match(e->type, Str8Lit("use")) && !Str8Match(e->type, Str8Lit("import"))) continue;
+        if (e->src == NONE || e->dst == NONE) continue;
+        u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
+        if (a == NONE || b == NONE || a == b) continue;
+        src[ec] = g.local[a]; dst[ec++] = g.local[b];
+    }
+    g.first = PushArray(arena, u32, fc + 2); g.rfirst = PushArray(arena, u32, fc + 2);
+    g.to = PushArray(arena, u32, ec + 1);    g.rto = PushArray(arena, u32, ec + 1);
+    for (u32 i = 0; i < ec; i++) { g.first[src[i] + 1]++; g.rfirst[dst[i] + 1]++; }
+    for (u32 i = 0; i < fc; i++) { g.first[i + 1] += g.first[i]; g.rfirst[i + 1] += g.rfirst[i]; }
+    u32 *fill = PushArray(arena, u32, fc + 1), *rfill = PushArray(arena, u32, fc + 1);
+    MemCopy(fill, g.first, sizeof(u32) * fc); MemCopy(rfill, g.rfirst, sizeof(u32) * fc);
+    for (u32 i = 0; i < ec; i++) { g.to[fill[src[i]]++] = dst[i]; g.rto[rfill[dst[i]]++] = src[i]; }
+
+    /* pass 1: files in the order their search finishes */
+    u32 *order = PushArray(arena, u32, fc + 1), on = 0;
+    u8  *seen = PushArray(arena, u8, fc + 1);
+    u32 *stack = PushArray(arena, u32, fc + 1), *edge = PushArray(arena, u32, fc + 1);
+    for (u32 s = 0; s < fc; s++) {
+        if (seen[s]) continue;
+        u32 top = 0;
+        stack[0] = s; edge[0] = g.first[s]; seen[s] = 1;
+        for (;;) {
+            u32 x = stack[top];
+            if (edge[top] < g.first[x + 1]) {
+                u32 y = g.to[edge[top]++];
+                if (!seen[y]) { seen[y] = 1; top++; stack[top] = y; edge[top] = g.first[y]; }
+            } else {
+                order[on++] = x;
+                if (!top) break;
+                top--;
+            }
+        }
+    }
+    /* pass 2: against the edges, last finished first; each search is one component */
+    g.comp = PushArray(arena, u32, fc + 1);
+    g.comp_size = PushArray(arena, u32, fc + 1);
+    for (u32 i = 0; i < fc; i++) g.comp[i] = NONE;
+    for (u32 k = on; k-- > 0;) {
+        u32 s = order[k];
+        if (g.comp[s] != NONE) continue;
+        u32 c = g.comp_count++, top = 0;
+        stack[top++] = s; g.comp[s] = c;
+        while (top) {
+            u32 x = stack[--top];
+            g.comp_size[c]++;
+            for (u32 e = g.rfirst[x]; e < g.rfirst[x + 1]; e++) {
+                u32 y = g.rto[e];
+                if (g.comp[y] == NONE) { g.comp[y] = c; stack[top++] = y; }
+            }
+        }
+    }
+    return g;
+}
+
+/* level: how far a file stands above what depends on nothing. 0 uses no
+ * other file of the project; a file is one above the highest it uses.
+ * Files that use each other in a ring share a level. A tint. */
+internal void layer_level(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(2));
+    FileGraph g = file_graph(ix, arena);
+    u32 *level = PushArray(arena, u32, g.comp_count + 1);
+    /* edges go from lower component numbers to higher: the highest are settled first */
+    u32 *members_first = PushArray(arena, u32, g.comp_count + 2), *members = PushArray(arena, u32, g.file_count + 1);
+    for (u32 i = 0; i < g.file_count; i++) members_first[g.comp[i] + 1]++;
+    for (u32 c = 0; c < g.comp_count; c++) members_first[c + 1] += members_first[c];
+    u32 *mfill = PushArray(arena, u32, g.comp_count + 1);
+    MemCopy(mfill, members_first, sizeof(u32) * g.comp_count);
+    for (u32 i = 0; i < g.file_count; i++) members[mfill[g.comp[i]]++] = i;
+    for (u32 c = g.comp_count; c-- > 0;) {
+        u32 best = 0;
+        for (u32 m = members_first[c]; m < members_first[c + 1]; m++) {
+            u32 x = members[m];
+            for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
+                u32 d = g.comp[g.to[e]];
+                if (d != c && level[d] + 1 > best) best = level[d] + 1;
+            }
+        }
+        level[c] = best;
+    }
+    for (u32 i = 0; i < g.file_count; i++) {
+        /* a file tied to nothing has no place among the levels */
+        if (g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1]) continue;
+        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id);
+        OutF(out, "\tlevel\t%u\n", level[g.comp[i]]);
+    }
+    ArenaRelease(arena);
+}
+
+/* cycle: files that use each other in a ring, directly or through others;
+ * the value is how many files the ring has. A mark. */
+internal void layer_cycle(Index *ix, Out *out) {
+    Arena *arena = ArenaAlloc(GB(2));
+    FileGraph g = file_graph(ix, arena);
+    for (u32 i = 0; i < g.file_count; i++) {
+        if (g.comp_size[g.comp[i]] < 2) continue;
+        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id);
+        OutF(out, "\tcycle\t%u\n", g.comp_size[g.comp[i]]);
+    }
+    ArenaRelease(arena);
+}
+
+b32 Layer_Builtin(String8 name, Index *ix, Out *out) {
+    if      (Str8Match(name, Str8Lit("churn"))) layer_churn(ix, out);
+    else if (Str8Match(name, Str8Lit("level"))) layer_level(ix, out);
+    else if (Str8Match(name, Str8Lit("cycle"))) layer_cycle(ix, out);
+    else return b_false;
+    return b_true;
+}

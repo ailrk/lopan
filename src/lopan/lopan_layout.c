@@ -456,6 +456,7 @@ internal f64 type_weight(String8 type) {
     if (Str8Match(type, Str8Lit("call")))     return 1.0;
     if (Str8Match(type, Str8Lit("import")))  return 1.0;
     if (Str8Match(type, Str8Lit("use")))      return 0.6;
+    if (Str8Match(type, Str8Lit("declare")))  return 0.6;    /* a header and what it declares belong together */
     if (Str8Match(type, Str8Lit("cochange"))) return 0.4;
     return 0.5;
 }

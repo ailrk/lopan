@@ -330,6 +330,7 @@ internal void index_nodes(Index *ix) {
         ix->nodes[kept++] = ix->nodes[i];
     }
     ix->node_count = kept;
+    ix->node_arena->pos = (usize)ix->node_count * sizeof(Node);      /* what is added after this goes where the array now ends */
 
     ix->table_size = 16;
     while (ix->table_size < ix->node_count * 2) ix->table_size *= 2;
@@ -454,6 +455,7 @@ void Idx_Link(Index *ix) {
         ix->edges[out++] = ix->edges[i];
     }
     ix->edge_count = out;
+    ix->edge_arena->pos = (usize)ix->edge_count * sizeof(Edge);      /* what is added after this goes where the array now ends */
 
     /* mentions: by the file position they are written at */
     kept = 0;
@@ -465,6 +467,7 @@ void Idx_Link(Index *ix) {
         ix->refs[kept++] = r;
     }
     ix->ref_count = kept;
+    ix->ref_arena->pos = (usize)ix->ref_count * sizeof(Ref);      /* what is added after this goes where the array now ends */
     qsort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref);
 
     /* attributes */
@@ -481,6 +484,7 @@ void Idx_Link(Index *ix) {
         if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
     }
     ix->attr_count = out;
+    ix->attr_arena->pos = (usize)ix->attr_count * sizeof(Attr);      /* what is added after this goes where the array now ends */
 
     Idx_LinkLabels(ix);
 

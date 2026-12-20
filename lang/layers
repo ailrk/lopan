@@ -1,0 +1,24 @@
+# The layers: other things to see on the same map (docs/layers.md).
+#
+#   name  drawing  command...
+#
+# The command gets the index on stdin, runs in the project's directory and
+# prints records under its own name:
+#
+#   a <node> <name> <value>          something about a node
+#   e <name> <src> <dst> <count>     a line between two nodes
+#
+# The drawing says how they are shown:
+#
+#   tint    a number per node: pale to strong, by rank among those that have one
+#   kind    a word per node: one colour for each word
+#   mark    a node that has it is marked, whatever the value
+#   lines   edges of this name, switched on and off like calls and imports
+#
+# A command without a slash is looked for next to lopan first, then in
+# PATH. A project adds its own in .lopan/layers (same format); one of the
+# same name replaces the one here.
+
+churn   tint    lopan layer churn
+level   tint    lopan layer level
+cycle   mark    lopan layer cycle

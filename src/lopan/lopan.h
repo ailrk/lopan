@@ -192,6 +192,25 @@ void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
  * refreshes. */
 b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
+/* ---- layers (lopan_layer.c, docs/layers.md) ---- */
+
+/* Other things to see on the map, each a command that reads the index and
+ * prints attributes and edges under its own name. */
+typedef struct Layers Layers;
+Layers *Layers_Load(Project *p);                 /* lang/layers beside lopan, then .lopan/layers in the project */
+void    Layers_Release(Layers *l);
+u32     Layers_Count(Layers *l);
+String8 Layers_Name(Layers *l, u32 i);
+String8 Layers_Drawing(Layers *l, u32 i);        /* tint, kind, mark or lines */
+/* say on the root which layers there are: `a . layer:<name> <drawing>` */
+void    Layers_List(Layers *l, Index *ix);
+/* Run one (or take its kept answer) and add its records to the index; the
+ * caller links. False, with a message, if there is no such layer or its
+ * command failed. */
+b32     Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message);
+/* the layers that come with lopan: `lopan layer NAME`. False if NAME is not one. */
+b32     Layer_Builtin(String8 name, Index *ix, Out *out);
+
 /* ---- grouping (lopan_group.c) ---- */
 
 /* Find the parts of directories and files with at least `min_children`

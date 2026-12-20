@@ -431,6 +431,44 @@ check "kept: the notes are not part of the project" '! grep -q "\.lopan" "$t/kep
 "$lopan" scan "$kp" > "$t/kept5.idx"
 check "kept: another grain does not spoil it" 'cmp -s "$t/kept4.idx" "$t/kept5.idx"'
 
+# layers: commands that say more about the nodes; the three that come with lopan, and one of the project's own
+if command -v git > /dev/null 2>&1; then
+    ly=$t/layers
+    mkdir -p "$ly/src" "$ly/.lopan"
+    (
+        cd "$ly"
+        git init -q . && git config user.name t && git config user.email t@t
+        printf 'import { b } from "./b.js";\nexport function a() { return b(); }\n' > src/a.js
+        printf 'import { a } from "./a.js";\nimport { c } from "./c.js";\nexport function b() { return a() + c(); }\n' > src/b.js
+        printf 'export function c() { return 1; }\n' > src/c.js
+        printf 'import { a } from "./a.js";\na();\n' > src/top.js
+        git add -A && git commit -qm one
+        echo '// more' >> src/c.js && git commit -qam two
+        echo '// more' >> src/c.js && git commit -qam three
+    ) > /dev/null 2>&1
+    # the project's own layer: the size of each file as a tint, and a line from every file to the biggest
+    cat > "$ly/.lopan/size.sh" <<'EOF'
+#!/bin/sh
+awk -F'\t' '$1 == "n" && $4 == "file" { print "a\t" $2 "\tsize\t" $7; if ($7 > max) { max = $7; big = $2 } files[$2] = 1 }
+            END { for (f in files) if (f != big) print "e\tbiggest\t" f "\t" big "\t1"; print "a\t" big "\tother\tnot mine" }'
+EOF
+    chmod +x "$ly/.lopan/size.sh"
+    printf 'size tint .lopan/size.sh\nbiggest lines .lopan/size.sh\n' > "$ly/.lopan/layers"
+    "$lopan" scan "$ly" --layers > "$t/layers.idx"
+    i=$t/layers.idx
+    check "layers: the index says which there are" 'has $i "^a\t\.\tlayer:churn\ttint$" && has $i "^a\t\.\tlayer:cycle\tmark$" && has $i "^a\t\.\tlayer:biggest\tlines$"'
+    check "layers: churn counts the commits of a file" 'has $i "^a\tsrc/c.js\tchurn\t3$" && has $i "^a\tsrc/a.js\tchurn\t1$"'
+    check "layers: files in a ring are marked, others not" 'has $i "^a\tsrc/a.js\tcycle\t2$" && has $i "^a\tsrc/b.js\tcycle\t2$" && ! has $i "^a\tsrc/c.js\tcycle\t"'
+    check "layers: levels rise from what depends on nothing" 'has $i "^a\tsrc/c.js\tlevel\t0$" && has $i "^a\tsrc/a.js\tlevel\t1$" && has $i "^a\tsrc/b.js\tlevel\t1$" && has $i "^a\tsrc/top.js\tlevel\t2$"'
+    check "layers: a project brings its own" 'has $i "^a\tsrc/b.js\tsize\t3$" && has $i "^e\tbiggest\tsrc/a.js\tsrc/b.js\t1"'
+    check "layers: only what a layer says under its own name is taken" '! grep -q "not mine" $i'
+    check "layers: without asking, none" '! "$lopan" scan "$ly" | grep -q "layer:"'
+    check "layers: one by name" '"$lopan" scan "$ly" --layer cycle | grep -q "cycle" && ! "$lopan" scan "$ly" --layer cycle | grep -qP "\tchurn\t"'
+    check "layers: kept in the cache" 'ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-churn > /dev/null'
+    check "layers: an unknown one is refused" '! "$lopan" scan "$ly" --layer nope > /dev/null 2>&1'
+    check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer level | grep -qP "^a\tsrc/top.js\tlevel\t2$"'
+fi
+
 # a finer grain: the syntax inside a definition
 "$lopan" scan --grain block "$m" > "$t/mb.idx"
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
