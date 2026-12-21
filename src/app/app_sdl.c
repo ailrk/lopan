@@ -733,6 +733,7 @@ internal int script_run(App *a, String8 script) {
             }
         }
         draw(a);                /* so that sizes and hot spots are those of this state */
+        SDL_RenderPresent(a->renderer);     /* as a window would: else the renderer keeps every frame's work queued */
         if (!a->proj && !Str8Match(word, Str8Lit("open")) && !Str8Match(word, Str8Lit("shot")) && !Str8Match(word, Str8Lit("wait"))) {
             fprintf(stderr, "script: %.*s needs a project (open DIR)\n", Str8Expand(word)); fails++; continue;
         }
