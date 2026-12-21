@@ -41,7 +41,7 @@ typedef struct {
     String8       inbox_path;
     u64           inbox_at;         /* read up to here */
     OS_Watch     *inbox_watch;
-    SDL_Cursor   *cursors[3];       /* arrow, pointing hand, move */
+    SDL_Cursor   *cursors[4];       /* arrow, pointing hand, move, text */
     u32           cursor;
     View         *view;
     Project      *proj;
@@ -326,6 +326,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
+    View_SetLeftPans(a->view, Str8Match(Settings_Get("left"), Str8Lit("pan")));
     /* how long lines are drawn: as the boxes are laid out. Before a project is
      * open; after, a change lays the map out again and the view follows then */
     if (!a->proj) View_SetLines(a->view, Lines_Parse(Settings_Get("lines")));
@@ -360,6 +361,7 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("jump to each change as it's saved"), b_false },
         { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("can an agent move the map: move, follow (only while following), show (never)"), b_false },
         { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"), TR("long lines: full (the box as wide as the line), cut (hover for the rest), wrap"), b_false },
+        { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("pan")) ? Str8Lit("pan") : Str8Lit("select"), TR("left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)"), b_false },
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
@@ -379,6 +381,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("file")) ? "def" : Str8Match(now, Str8Lit("block")) ? "file" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
+        if (Str8Match(key, Str8Lit("left")))   next = Str8Match(now, Str8Lit("pan")) ? "" : "pan";
         if (Str8Match(key, Str8Lit("lines")))  next = Str8Match(now, Str8Lit("cut")) ? "wrap" : Str8Match(now, Str8Lit("wrap")) ? "" : "cut";
         if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
         if (Str8Match(key, Str8Lit("language"))) {
@@ -604,9 +607,10 @@ internal void show_cursor(App *a) {
         a->cursors[0] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
         a->cursors[1] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
         a->cursors[2] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+        a->cursors[3] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
     }
     u32 want = View_Cursor(a->view);
-    if (want > 2) want = 0;
+    if (want > 3) want = 0;
     if (want != a->cursor && a->cursors[want]) { SDL_SetCursor(a->cursors[want]); a->cursor = want; }
 }
 
@@ -742,7 +746,11 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("fit")))    View_Fit(a->view);
         else if (Str8Match(word, Str8Lit("zoom")))   View_Zoom(a->view, n[0]);
         else if (Str8Match(word, Str8Lit("search"))) View_Search(a->view, rest);
-        else if (Str8Match(word, Str8Lit("key")))    View_Key(a->view, key_named(rest), 0);
+        else if (Str8Match(word, Str8Lit("key")))    {
+            /* ctrl+x: the letter with Ctrl held */
+            if (rest.size == 6 && Str8HasPrefix(rest, Str8Lit("ctrl+"))) View_Key(a->view, rest.str[5], VMod_Ctrl);
+            else View_Key(a->view, key_named(rest), 0);
+        }
         else if (Str8Match(word, Str8Lit("type")))   { for (usize i = 0; i < rest.size; i++) View_Text(a->view, Str8(rest.str + i, 1)); }
         else if (Str8Match(word, Str8Lit("move")))   View_MouseMove(a->view, n[0], n[1]);
         else if (Str8Match(word, Str8Lit("click")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
@@ -785,7 +793,7 @@ internal int script_run(App *a, String8 script) {
 
 internal u32 mods_now(void) {
     SDL_Keymod m = SDL_GetModState();
-    return ((m & SDL_KMOD_SHIFT) ? VMod_Shift : 0) | ((m & SDL_KMOD_CTRL) ? VMod_Ctrl : 0) | ((m & SDL_KMOD_ALT) ? VMod_Alt : 0);
+    return ((m & SDL_KMOD_SHIFT) ? VMod_Shift : 0) | ((m & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) ? VMod_Ctrl : 0) | ((m & SDL_KMOD_ALT) ? VMod_Alt : 0);
 }
 
 /* the two fingers: where they are between, how far apart */

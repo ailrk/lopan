@@ -72,6 +72,9 @@ Elsewhere:
   next ("from line 412"), pointing the way; a click goes there at the same
   zoom.
 - The middle mouse button pans, from anywhere, over panels too.
+- A left drag on code picks text out of it; Ctrl+C (Cmd+C) copies it.
+  Off the code a left drag still pans. The setting `left pan` brings back
+  a left drag that always pans.
 - A 3D view (the cube button by the corner one): the map tilts, places
   stand up as blocks as tall as the tint layer that is on says (level,
   steps, churn, age...), and the selection's lines arch over the map from

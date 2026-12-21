@@ -267,3 +267,10 @@ each file whole, and the links between files	ファイルを丸ごと、ファ�
 line %u at the top	%u 行目、上へ
 from line %u	%u 行目から
 3D shows when zoomed out; up close the map lies flat to read	3D は縮小したときに表示。近づくと読めるよう平らに戻ります
+left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)	左ドラッグ：select（コード上では文字を選択、Ctrl+C でコピー。それ以外は移動）、または pan（常に移動）
+copied %u lines	%u 行をコピーしました
+copied	コピーしました
+move, from anywhere	どこからでも移動
+pick text; Ctrl+C copies it	文字を選択、Ctrl+C でコピー
+middle button	中ボタン
+drag on code	コード上でドラッグ

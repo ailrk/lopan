@@ -57,6 +57,106 @@ internal u32 diff_at(View *v, u32 node, f32 px, f32 py) {
 
 /* A cut line under the point, near its end (where it is cut, or its last
  * columns): the line, for a card with the rest of it; 0 if none. */
+/* ---- text picked out of the code ---- */
+
+/* The line, and the byte in it, of the code under a point of a piece, when
+ * its code can be read. `clamp`: a point off the piece goes to its nearest
+ * edge (a drag that has left it still picks to there). */
+internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line, u32 *byte) {
+    if (node == NONE) return b_false;
+    Node *n = N(v, node);
+    u32 file = v->file_of[node];
+    if (n->first_child != NONE || !n->ncol || file == NONE || v->tilt > 0) return b_false;
+    TextGeo t = text_geo(v, node, cur_box(v, node));
+    if (t.lh < TEXT_PX * v->ui || !t.rows) return b_false;
+    FileText *ft = file_text(v, file);
+    if (!ft) return b_false;
+    f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
+    i32 c = (i32)floorf(rel_x / (t.colw + 4));
+    if (!clamp && (rel_x < -1 || rel_y < 0 || c < 0 || c >= (i32)t.ncol || rel_y >= t.rows)) return b_false;
+    c = Clamp(0, c, (i32)t.ncol - 1);
+    f32 col = rel_x - c * (t.colw + 4.0f);
+    i32 row = (i32)floorf(rel_y);
+    if (!clamp && (col < -1 || col > t.colw + 1)) return b_false;
+    /* off the top: the start of the column; off the bottom: its end */
+    b32 before = row < 0, after = row >= (i32)t.rows;
+    row = Clamp(0, row, (i32)t.rows - 1);
+    u32 from;
+    while (!text_line_of(&t, (u32)c, (u32)row, line, &from)) {     /* the last column ends early */
+        if (row > 0) row--; else if (c > 0) { c--; row = (i32)t.rows - 1; } else return b_false;
+        after = b_true;
+    }
+    if (*line < 1 || *line > ft->lines) return b_false;
+    String8 text = file_line(ft, *line - 1);
+    if (before) { *byte = 0; return b_true; }
+    if (after) { *byte = (u32)text.size; return b_true; }
+    /* the column on the screen, back to a byte of the line (tabs are several columns) */
+    u32 want = from + (u32)Clamp(0, (i32)floorf(col + 0.5f), (i32)(t.wrap ? t.width : 100000));
+    u32 b = 0, at = 0;
+    while (b < text.size) {
+        u32 next = text.str[b] == '\t' ? (at / 4 + 1) * 4 : at + 1;
+        if (next > want && want - at < next - want) break;      /* nearer its start */
+        if (next > want) { b++; while (b < text.size && (text.str[b] & 0xc0) == 0x80) b++; break; }
+        b++; while (b < text.size && (text.str[b] & 0xc0) == 0x80) b++;
+        at = next;
+    }
+    *byte = b;
+    return b_true;
+}
+
+/* what is picked, from its earlier end to its later */
+internal b32 tsel_range(View *v, u32 *l0, u32 *b0, u32 *l1, u32 *b1) {
+    if (v->tsel_node == NONE) return b_false;
+    b32 swap = v->tsel_b_line < v->tsel_a_line || (v->tsel_b_line == v->tsel_a_line && v->tsel_b_byte < v->tsel_a_byte);
+    *l0 = swap ? v->tsel_b_line : v->tsel_a_line; *b0 = swap ? v->tsel_b_byte : v->tsel_a_byte;
+    *l1 = swap ? v->tsel_a_line : v->tsel_b_line; *b1 = swap ? v->tsel_a_byte : v->tsel_b_byte;
+    return *l0 != *l1 || *b0 != *b1;
+}
+
+/* the text picked, as it is in the file */
+internal String8 tsel_text(View *v, Arena *arena) {
+    u32 l0, b0, l1, b1;
+    if (!tsel_range(v, &l0, &b0, &l1, &b1)) return Str8(0, 0);
+    FileText *ft = file_text(v, v->file_of[v->tsel_node]);
+    if (!ft) return Str8(0, 0);
+    Out o = OutMake();
+    for (u32 l = l0; l <= l1 && l <= ft->lines; l++) {
+        String8 line = file_line(ft, l - 1);
+        usize s = l == l0 ? Min(b0, line.size) : 0, e = l == l1 ? Min(b1, line.size) : line.size;
+        if (e > s) OutStr(&o, Str8Substr(line, s, e));
+        if (l < l1) OutStr(&o, Str8Lit("\n"));
+    }
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return text;
+}
+
+/* Ctrl+C: the text picked, or else (as before) nothing */
+internal void text_copy(View *v) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 text = tsel_text(v, scratch.arena);
+    if (text.size) {
+        command(v, VCmd_Copy, Str8(0, 0), 0, text);
+        u32 lines = 1;
+        for (usize i = 0; i < text.size; i++) lines += text.str[i] == '\n';
+        char msg[80]; int n = snprintf(msg, sizeof(msg), lines > 1 ? TRF("copied %u lines") : TRF("copied"), lines);
+        View_Toast(v, Str8(msg, n), v->now);
+    }
+    ScratchRelease(scratch);
+}
+
+/* behind a row of code that is picked: a band over the picked part of it */
+internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly) {
+    u32 l0, b0, l1, b1;
+    if (!tsel_range(v, &l0, &b0, &l1, &b1) || v->file_of[v->tsel_node] != file || line < l0 || line > l1) return;
+    u32 cs = line == l0 ? line_col(text, b0) : 0;
+    u32 ce = line == l1 ? line_col(text, b1) : line_col(text, text.size) + 1;     /* a line that goes on: its end too */
+    u32 cap = t->wrap ? t->width : t->colw;
+    u32 x0 = Max(cs, from), x1 = Min(ce, from + cap);
+    if (x1 <= x0) return;
+    v->g->rect(v->g->ctx, cx + (x0 - from) * t->cell, ly, (x1 - x0) * t->cell, t->lh, Fade(v->pal.in, 0.22f));
+}
+
 internal u32 cut_at(View *v, u32 node, f32 px, f32 py) {
     if (node == NONE || v->lines == Lines_Wrap) return 0;
     Node *n = N(v, node);

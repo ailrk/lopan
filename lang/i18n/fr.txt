@@ -267,3 +267,10 @@ each file whole, and the links between files	chaque fichier en entier, et les li
 line %u at the top	ligne %u, en haut
 from line %u	depuis la ligne %u
 3D shows when zoomed out; up close the map lies flat to read	La 3D se voit en dézoomant ; de près, la carte se met à plat pour lire
+left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)	glisser à gauche : select (sur le code, choisit du texte, Ctrl+C copie ; ailleurs, déplace) ou pan (déplace toujours)
+copied %u lines	%u lignes copiées
+copied	copié
+move, from anywhere	déplacer, de n'importe où
+pick text; Ctrl+C copies it	choisir du texte ; Ctrl+C le copie
+middle button	bouton du milieu
+drag on code	glisser sur le code

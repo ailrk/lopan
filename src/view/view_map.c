@@ -404,6 +404,8 @@ internal void turn_take(View *v, u32 k) {
     v->fly_t0 = v->now; v->flying = b_true;
 }
 
+internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly);
+
 internal void draw_text(View *v, u32 i, Box64 b) {
     Gfx *g = v->g;
     Node *n = N(v, i);
@@ -443,6 +445,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
                     g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f, v->pal.removed);
                 }
             }
+            if (real && v->tsel_node != NONE) draw_tsel_row(v, &t, file, line, from, text, cx, ly);
             if (!text.size) continue;
             if (real) {
                 draw_code_line(v, ft, li, from, cx, ly, &t, size);

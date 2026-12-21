@@ -821,6 +821,21 @@ if [ -x "$app" ]; then
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
+    # a left drag on code picks text out of it, and Ctrl+C copies it; with `left pan`, it pans
+    out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state" 2>/dev/null) || true
+    set -- $(st "$out" code)
+    if [ -n "${4:-}" ]; then
+        fx=$(awk -v x=$1 -v c=$3 'BEGIN{printf "%d", x + c * 0.6}'); fy=$(awk -v y=$2 -v l=$4 'BEGIN{printf "%d", y + l * 0.5}')
+        tx=$(awk -v x=$1 -v c=$3 'BEGIN{printf "%d", x + c * 8.4}'); ty=$(awk -v y=$2 -v l=$4 'BEGIN{printf "%d", y + l * 1.5}')
+        out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; drag $fx $fy $tx $ty; key ctrl+c; state" 2>/dev/null) || true
+        check "app: a left drag on code picks text over two lines (got: $(st "$out" text_sel))" '[ -n "$(st "$out" text_sel)" ] && [ "$(st "$out" text_sel | cut -d" " -f1 | cut -d: -f1)" -lt "$(st "$out" text_sel | cut -d" " -f2 | cut -d: -f1)" ]'
+        check "app: and Ctrl+C says it copied" 'echo "$out" | grep -q "copied 2 lines"'
+        out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; key escape; state" 2>/dev/null) || true
+        printf 'left pan\n' > "$t/config/lopan/settings"
+        out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; drag $fx $fy $tx $ty; state" 2>/dev/null) || true
+        check "app: with left pan, the same drag pans and picks nothing" '! echo "$out" | grep -q "^text_sel" && [ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'
+        rm -f "$t/config/lopan/settings"
+    else fail "app: a function up close says where its code is"; fi
     # the 3D view: the button beside the corner one tilts the map; blocks stand up; up close it lies flat
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
     out=$("$app" "$ui" --size 1200x800 --script "fit; state" 2>/dev/null) || true
@@ -843,7 +858,7 @@ if [ -x "$app" ]; then
     lc=$t/columns
     mkdir -p "$lc"
     python3 -c 'print("\n".join("int v%d = %d;" % (i, i) for i in range(3000)))' > "$lc/long.c"
-    go="goto long.c; wait 2; zoom 3; drag 600 800 600 300; wait 2"
+    go="goto long.c; wait 2; zoom 3; mdrag 600 800 600 300; wait 2"
     out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; state" 2>/dev/null) || true
     set -- $(echo "$out" | grep "^turn up" | sed -n 2p)
     if [ -n "${5:-}" ]; then

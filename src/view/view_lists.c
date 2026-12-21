@@ -503,6 +503,21 @@ String8 View_State(View *v, Arena *arena) {
         }
         OutF(&o, "uses %u\nuse_at %u\n", total, at);
         if (v->sel != NONE) OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
+        if (v->toast_len) OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
+        {
+            u32 l0, b0, l1, b1;
+            if (tsel_range(v, &l0, &b0, &l1, &b1)) {
+                ArenaTemp t = ScratchGet(&arena, 1);
+                String8 txt = tsel_text(v, t.arena);
+                OutF(&o, "text_sel %u:%u %u:%u %zu\n", l0, b0, l1, b1, txt.size);
+                ScratchRelease(t);
+            }
+            /* where the selection's code starts on the screen, and a row and a column's size */
+            if (v->sel != NONE && N(v, v->sel)->first_child == NONE && N(v, v->sel)->ncol) {
+                TextGeo tg = text_geo(v, v->sel, cur_box(v, v->sel));
+                OutF(&o, "code %d %d %.2f %.2f\n", (int)(tg.x + 2 * tg.cell), (int)tg.top, tg.cell, tg.lh);
+            }
+        }
         InfoShape f;
         info_shape(v, &f);
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists, f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);

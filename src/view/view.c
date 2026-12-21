@@ -224,6 +224,11 @@ struct View {
     b32      help;
     b32      grain_menu;        /* the picker g opens */
     b32      mid_pan;           /* the middle button is held: the map follows the mouse, wherever it is */
+    /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
+    b32      left_pans;         /* the setting `left pan`: a left drag always pans, as it used to */
+    u32      tsel_node;         /* the piece it was picked in, NONE: none */
+    u32      tsel_a_line, tsel_a_byte, tsel_b_line, tsel_b_byte;     /* where the drag began, and where it is */
+    b32      tsel_drag;         /* being dragged out now */
     /* the 3D view (view_tilt.c) */
     b32      tilt_on;           /* asked for: the button beside the corner one */
     f32      tilt;              /* how far the map is tilted now: 0 flat, 1 all the way */
@@ -305,6 +310,10 @@ internal b32 kind_is(String8 kind, char const *list) {
 }
 
 internal b32 tilt_reading(View *v);
+internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line, u32 *byte);
+internal void text_copy(View *v);
+internal b32 tsel_range(View *v, u32 *l0, u32 *b0, u32 *l1, u32 *b1);
+internal String8 tsel_text(View *v, Arena *arena);
 
 internal Color leaf_color(View *v, String8 kind) {
     Palette *p = &v->pal;
@@ -774,7 +783,7 @@ View *View_Make(void) {
     v->ui = 1;
     v->split = 0.45f;
     v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = v->hover_cut = NONE;
-    v->moving = v->drop = v->down_node = NONE;
+    v->moving = v->drop = v->down_node = v->tsel_node = NONE;
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
     return v;
@@ -801,6 +810,7 @@ void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
 void View_SetFeedFolded(View *v, b32 folded) { v->feed_folded = folded; }
 void View_SetPanelsHidden(View *v, b32 hidden) { v->panels_hidden = hidden; }
 void View_SetTilted(View *v, b32 on) { v->tilt_on = on; }
+void View_SetLeftPans(View *v, b32 pans) { v->left_pans = pans; if (pans) v->tsel_node = NONE; }
 void View_SetTouch(View *v, b32 touch) { v->touch = touch; }
 void View_SetLines(View *v, LongLines lines) { v->lines = lines; }
 void View_Fling(View *v, f32 vx, f32 vy) {
@@ -983,7 +993,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (f != NONE) v->ref_start[f] = i;
     }
 
-    v->hover = v->hover_ref = v->flash_ref = v->hover_diff = NONE;
+    v->hover = v->hover_ref = v->flash_ref = v->hover_diff = v->tsel_node = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->down = b_false;
     v->multi_count = 0;
@@ -1091,8 +1101,11 @@ u32 View_Cursor(View *v) {
     Hot *h = hot_at(v, v->mx, v->my);
     if (h) return h->kind == Hot_Panel ? 0 : 1;
     if (v->sel != NONE && v->way_count < 2 && link_at(v, v->mx, v->my)) return 1;
+    if (v->tsel_drag) return 3;
     u32 at = node_at(v, v->mx, v->my);
     if (at != NONE && ref_at(v, at, v->mx, v->my) != NONE) return 1;
+    u32 l, b;
+    if (!v->left_pans && at != NONE && text_point(v, at, v->mx, v->my, b_false, &l, &b)) return 3;     /* code: a drag picks text */
     return 0;
 }
 
@@ -1309,6 +1322,12 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         }
         /* a finger is not as steady as a mouse: a tap may wander further */
         if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, v->touch ? 12 : 4)) v->dragged = b_true;
+        if (v->tsel_drag) {
+            /* picking out text: its end follows the pointer, held to the piece it began in */
+            u32 l, b;
+            if (v->dragged && text_point(v, v->tsel_node, x, y, b_true, &l, &b)) { v->tsel_b_line = l; v->tsel_b_byte = b; }
+            return;
+        }
         b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
         if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
             v->moving = v->down_node;
@@ -1438,6 +1457,15 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     v->down_x = x; v->down_y = y; v->down_mods = mods;
     /* what a drag would move: the selection if the pointer is on it, else what is under it */
     v->down_node = node_at(v, x, y);
+    /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
+    v->tsel_drag = b_false;
+    if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
+        u32 l, b;
+        if (v->down_node != NONE && text_point(v, v->down_node, x, y, b_false, &l, &b)) {
+            v->tsel_drag = b_true; v->tsel_node = v->down_node;
+            v->tsel_a_line = v->tsel_b_line = l; v->tsel_a_byte = v->tsel_b_byte = b;
+        } else v->tsel_node = NONE;
+    }
     if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel)) v->down_node = v->sel;
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
@@ -1449,6 +1477,12 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     if (button == VButton_Middle) { v->mid_pan = b_false; return; }
     if (button != VButton_Left || !v->down) return;
     v->down = b_false;
+    if (v->tsel_drag) {
+        v->tsel_drag = b_false;
+        /* text was picked out: that was all. Only a click: nothing picked, and the click is a click */
+        if (v->tsel_a_line != v->tsel_b_line || v->tsel_a_byte != v->tsel_b_byte) return;
+        v->tsel_node = NONE;
+    }
     if (v->mini_drag) { v->mini_drag = b_false; return; }
     if (v->bar_drag) { v->bar_drag = b_false; return; }
     if (v->fbar_drag) { v->fbar_drag = b_false; return; }
@@ -1636,7 +1670,8 @@ void View_Key(View *v, u32 key, u32 mods) {
     f32 step = U(v, 120);
     switch (key) {
     case VKey_Escape:
-        if (v->moving != NONE) { v->moving = v->drop = NONE; v->down = b_false; }
+        if (v->tsel_node != NONE) v->tsel_node = NONE;      /* the text picked out first */
+        else if (v->moving != NONE) { v->moving = v->drop = NONE; v->down = b_false; }
         else if (v->edit_mode) v->edit_mode = b_false;
         else { v->multi_count = 0; select_node(v, NONE); }
         break;
@@ -1647,6 +1682,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         break;
     case VKey_F2:        start_rename(v); break;
     case VKey_Tab:       v->edit_mode = !v->edit_mode; break;
+    case 'c':            if (mods & VMod_Ctrl) text_copy(v); break;
     case 'z':            if (mods & VMod_Ctrl) command(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'y':            if (mods & VMod_Ctrl) command(v, VCmd_Redo, Str8(0, 0), 0, Str8(0, 0)); break;
     case VKey_Backspace: history_go(v, (mods & VMod_Shift) ? 1 : -1); break;

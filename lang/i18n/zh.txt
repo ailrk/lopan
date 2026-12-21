@@ -267,3 +267,10 @@ each file whole, and the links between files	每个文件完整显示，以及�
 line %u at the top	第 %u 行，在顶部
 from line %u	接第 %u 行
 3D shows when zoomed out; up close the map lies flat to read	缩小时显示 3D；靠近时地图放平以便阅读
+left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)	左键拖动：select（在代码上选取文字，Ctrl+C 复制；别处平移），或 pan（总是平移）
+copied %u lines	已复制 %u 行
+copied	已复制
+move, from anywhere	平移，从任何地方
+pick text; Ctrl+C copies it	选取文字；Ctrl+C 复制
+middle button	中键
+drag on code	在代码上拖动
