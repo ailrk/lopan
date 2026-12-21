@@ -63,8 +63,32 @@ internal void draw_feed(View *v) {
     Gfx *g = v->g;
     v->feed_w = 0;
     if (!v->follow || v->searching) return;
-    f32 rh = U(v, 22), lh = U(v, 17), w = U(v, 360), x = U(v, 12), y = U(v, 58), fs = U(v, 12.5f);
-    f32 room = Max(U(v, 140), v->H * 0.5f);
+    f32 rh = U(v, 22), lh = U(v, 17), w = U(v, 360), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
+    /* its share of the left side (see left_room): half, while the panel of the
+     * selection wants more than that; else what that panel leaves */
+    InfoShape shape;
+    info_shape(v, &shape);
+    f32 avail = left_room(v), half = (avail - U(v, LEFT_GAP)) / 2;
+    f32 most = shape.h > 0 ? Max(half, avail - U(v, LEFT_GAP) - shape.h) : avail;
+    f32 room = Max(U(v, 40), most - U(v, 36));
+    /* folded up: its title alone */
+    f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 4);
+    if (v->feed_folded) {
+        f32 h = U(v, 30);
+        panel(v, x, y, w, h);
+        v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
+        g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
+        if (v->feed_count) {
+            char note[32];
+            int n = snprintf(note, sizeof(note), "%u", v->feed_count);
+            f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->pal.dim, 0);
+        }
+        if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
+        hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
+        return;
+    }
     if (v->feed_up >= v->feed_count) v->feed_up = v->feed_count ? v->feed_count - 1 : 0;
     /* how tall each entry is, from the newest up, until the room is used */
     u32 end = v->feed_count - v->feed_up, first = end;
@@ -87,6 +111,10 @@ internal void draw_feed(View *v) {
     panel(v, x, y, w, h);
     v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
+    /* the button that folds it up to its title */
+    if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xb4"), v->pal.dim, 0);
+    hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
     if (!v->feed_count) { g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f, TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0); return; }
     {
         char note[64];
@@ -94,7 +122,7 @@ internal void draw_feed(View *v) {
               : v->feed_count > shown ? snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  scroll for older"), v->feed_count) : 0;
         if (n) {
             f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
-            g->text(g->ctx, Font_Sans, U(v, 11.5f), x + w - nw - U(v, 12), y + U(v, 19), Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim, 0);
         }
     }
     f32 ry = y + U(v, 26);

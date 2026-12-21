@@ -46,7 +46,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -181,6 +181,7 @@ struct View {
     u32      feed_up;           /* rows scrolled back from the newest; 0: the newest is in sight */
     f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */
     b32      follow;            /* go to each change as it arrives */
+    b32      feed_folded;       /* the log is folded up to its title */
 
     /* mouse */
     f32      mx, my, down_x, down_y;
@@ -754,6 +755,7 @@ void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
 b32 View_Following(View *v) { return v->follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
 void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
+void View_SetFeedFolded(View *v, b32 folded) { v->feed_folded = folded; }
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
 void View_SetGrain(View *v, String8 grain) {
@@ -1278,6 +1280,10 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
             if (at != NONE) go_to(v, at, b_true);
         } break;
+        case Hot_FeedFold:
+            v->feed_folded = !v->feed_folded;
+            command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
+            break;
         case Hot_InfoFold:
             v->info_folded = !v->info_folded;
             command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8Lit("folded") : Str8(0, 0));
@@ -1365,7 +1371,7 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     Unused(mods);
     if (!v->ix || v->s <= 0) return;
     /* over the log of changes the wheel reads back through it */
-    if (v->feed_w > 0 && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y && y < v->feed_y + v->feed_h) {
+    if (v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y && y < v->feed_y + v->feed_h) {
         i32 step = dy > 0 ? 2 : -2;
         i32 up = (i32)v->feed_up + step;
         v->feed_up = up < 0 ? 0 : (u32)up;      /* the top is held to in drawing */

@@ -374,33 +374,60 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
     return y + rh;
 }
 
-internal void draw_info(View *v) {
-    Gfx *g = v->g;
-    u32 i = v->sel != NONE ? v->sel : v->hover;
-    if (i == NONE) return;
-    Node *n = N(v, i);
-    b32 sel = v->sel != NONE;
-    f32 w = Min(U(v, 340), v->W - U(v, 24)), pad = U(v, 12), rh = U(v, 22);
-    u32 lists = sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
-                    + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
+/* How the panel of the selection (or of what is under the pointer) is
+ * made up, and how tall it would be with room for all of it. 0: none. */
+typedef struct { u32 node, lists, code_rows, shown_uses[2][MAX_REL][ROW_USES], shown_n[2][MAX_REL]; b32 sel, foldable, folded; f32 h; } InfoShape;
+
+internal void info_shape(View *v, InfoShape *f) {
+    f->h = 0;
+    f->node = v->sel != NONE ? v->sel : v->hover;
+    if (f->node == NONE) return;
+    Node *n = N(v, f->node);
+    f32 rh = U(v, 22);
+    f->sel = v->sel != NONE;
+    f->lists = f->sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
+                      + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
     /* the lines of code under each row */
-    u32 code_rows = 0, shown_uses[2][MAX_REL][ROW_USES], shown_n[2][MAX_REL];
-    for (u32 side = 0; side < 2 && sel; side++) {
+    f->code_rows = 0;
+    for (u32 side = 0; side < 2 && f->sel; side++) {
         Rel *top = side ? v->in_top : v->out_top;
         u32 count = side ? v->in_top_count : v->out_top_count;
         for (u32 k = 0; k < count; k++) {
-            shown_n[side][k] = v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, shown_uses[side][k], ROW_USES));
-            code_rows += shown_n[side][k];
+            f->shown_n[side][k] = v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, f->shown_uses[side][k], ROW_USES));
+            f->code_rows += f->shown_n[side][k];
         }
     }
     /* folded: the lists give way to one line of what they hold */
-    b32 foldable = sel && lists, folded = foldable && v->info_folded;
-    f32 body = folded ? rh + U(v, 6) : lists * rh + code_rows * U(v, 19) + (lists ? U(v, 8) : 0);
-    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + body;
+    f->foldable = f->sel && f->lists; f->folded = f->foldable && v->info_folded;
+    f32 body = f->folded ? rh + U(v, 6) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
+    f->h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + body;
+}
+
+/* The left side of the window, from under the search box to the bottom,
+ * is shared by the log of follow mode (at the top) and the panel of the
+ * selection (at the bottom). Neither covers the other: while both want
+ * more than half, each has half; one folded, the other has the rest. */
+#define LEFT_TOP  58
+#define LEFT_GAP  10
+
+internal f32 left_room(View *v) { return v->H - U(v, LEFT_TOP) - U(v, 12); }
+
+internal void draw_info(View *v) {
+    Gfx *g = v->g;
+    InfoShape f;
+    info_shape(v, &f);
+    if (!f.h) return;
+    u32 i = f.node;
+    Node *n = N(v, i);
+    b32 sel = f.sel, foldable = f.foldable, folded = f.folded;
+    f32 w = Min(U(v, 340), v->W - U(v, 24)), pad = U(v, 12), rh = U(v, 22);
+    f32 h = f.h;
+    /* what the log above leaves */
+    f32 left = left_room(v) - (v->feed_w > 0 ? v->feed_h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
-    /* too tall for the window: the lists scroll under the name, by the wheel */
+    /* too tall for its room: the lists scroll under the name, by the wheel */
     v->info_over = 0;
-    if (y < U(v, 60)) { v->info_over = U(v, 60) - y; y = U(v, 60); h = v->H - y - U(v, 12); }
+    if (h > left) { v->info_over = h - left; h = left; y = v->H - h - U(v, 12); }
     v->info_scroll = Clamp(0, v->info_scroll, v->info_over);
     v->info_x = x; v->info_y = y; v->info_w = w; v->info_h = h;
     panel(v, x, y, w, h);
@@ -495,8 +522,8 @@ internal void draw_info(View *v) {
                                           : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
                 if (ty + rh > list_top && ty < y + h) ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
                 else ty += rh;
-                for (u32 q = 0; q < shown_n[side][k]; q++) {
-                    if (ty + U(v, 19) > list_top && ty < y + h) ty = use_row(v, x, ty, w, shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
+                for (u32 q = 0; q < f.shown_n[side][k]; q++) {
+                    if (ty + U(v, 19) > list_top && ty < y + h) ty = use_row(v, x, ty, w, f.shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
                     else ty += U(v, 19);
                 }
             }

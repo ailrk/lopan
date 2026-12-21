@@ -292,9 +292,9 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_moving(v);
     draw_mini(v);
     draw_layers(v);
+    draw_feed(v);       /* before the panel of the selection: it takes what the log leaves */
     draw_info(v);
     draw_search(v);
-    draw_feed(v);
     draw_footer(v);
     if (v->sel != NONE) draw_arrows(v);     /* over the panels: they say where to go */
     draw_ref_card(v);
