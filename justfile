@@ -46,11 +46,10 @@ viewer:
     ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
     ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
 
-# the window's icon (src/app/icon.bmp) drawn again from the logo (site/logo.svg): after the logo changes.
-# Needs rsvg-convert and magick, which the build doesn't: the bitmap is kept in the repository.
+# the window's icon (src/app/icon.bmp) made again from the logo (site/logo.png, 256x256): after the logo changes.
+# Needs magick, which the build doesn't: the bitmap is kept in the repository.
 icon:
-    python3 tools/logo.py site
-    rsvg-convert -w 128 -h 128 site/logo.svg | magick png:- -define bmp:format=bmp4 BMP:src/app/icon.bmp
+    magick site/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/app/icon.bmp
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
 # $LOPAN_GRAMMARS; outside it nix builds them.

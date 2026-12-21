@@ -258,8 +258,7 @@ src/app/     the window: lopan-app
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per-language query files, the frontend table, translations
 third_party/ stb_truetype.h (glyph rendering)
-tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
-             logo.py draws the logo
+tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests
 agents/      lopan-agent: MCP tools and hooks for coding agents (optional; docs/agents.md)
 wasm/        lopan compiled to WebAssembly: the same sources, plus what a browser lacks
