@@ -162,7 +162,8 @@ typedef struct Project Project;
  * $LOPAN_HOME, else lang/ next to the program, else ../share/lopan */
 String8  Lopan_Home(Arena *arena);
 
-/* grain: how fine the plugins cut ("" or "def", "block", "line") */
+/* grain: how fine the map is cut: "file" (files are the places, links between
+ * them), "" or "def" (definitions), "block" (and blocks inside them) */
 /* Proj_Quiet: say nothing on stderr (a window says it its own way) */
 /* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time

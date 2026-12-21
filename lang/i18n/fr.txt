@@ -205,7 +205,6 @@ close the project, back to the start	fermer le projet, revenir au début
 clear, quit	effacer, quitter
 functions and types: the usual map	fonctions, types : la carte habituelle
 plus the blocks inside them: ifs, loops, where clauses	et les blocs dedans : un if, une boucle, un where
-down to single statements (slow on a big project)	jusqu'aux instructions (lent sur un gros projet)
 language	langue
 theme	thème
 grain	finesse
@@ -263,3 +262,5 @@ new since the last commit	nouveau depuis le dernier commit
 hide or show the panels (the button in the corner)	masquer ou afficher les panneaux (le bouton dans le coin)
 line %u, %u columns	ligne %u, %u colonnes
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	lignes longues : entières (la boîte aussi large que la ligne), couper (survoler pour le reste), renvoyer
+files	fichiers
+each file whole, and the links between files	chaque fichier en entier, et les liens entre fichiers

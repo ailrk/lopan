@@ -80,6 +80,7 @@ struct Project {
     Arena   *arena;             /* everything that lives as long as the project */
     Arena   *file_arena;        /* the PFile array of the current listing */
     String8  root, name, home, grain;
+    b32      file_grain;        /* grain "file": files are the places; what is inside them is read, not shown */
     PFile   *files;  u32 file_count;
     FrontExt *exts;  u32 ext_count;
     FrontCmd *cmds;  u32 cmd_count;
@@ -347,6 +348,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->root  = real;
     p->name  = base_of(real);
     p->grain = Str8Copy(arena, grain);
+    p->file_grain = Str8Match(grain, Str8Lit("file"));
     p->quiet = (flags & Proj_Quiet) != 0;
     p->home  = Lopan_Home(arena);
     load_frontends(p);

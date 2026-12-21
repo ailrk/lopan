@@ -6,7 +6,7 @@
  * (~/.config/lopan/settings; $LOPAN_SETTINGS names another file).
  *
  *   theme   light | dark | system
- *   grain   def | block | line        how fine a project is cut when opened
+ *   grain   file | def | block        how fine a project is cut when opened
  *   scale   1.0                       size of the interface, times the display's
  *   follow  on | off                  go to each change as it is written
  *   editor  COMMAND                   {file} and {line} are filled in

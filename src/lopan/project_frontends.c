@@ -78,7 +78,8 @@ internal void load_frontends(Project *p) {
                 String8 near = Str8PathJoin(arena, exe_dir, fc->argv[0]);
                 if (OS_StatPath(near).kind == OS_Kind_File) fc->argv[0] = near;
             }
-            if (p->grain.size && !Str8Match(p->grain, Str8Lit("def"))) {
+            /* files only: the frontends still read definitions, for what names mean */
+            if (p->grain.size && !Str8Match(p->grain, Str8Lit("def")) && !p->file_grain) {
                 fc->argv[fc->argc++] = Str8Lit("--grain");
                 fc->argv[fc->argc++] = p->grain;
             }

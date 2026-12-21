@@ -532,10 +532,13 @@ fi
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
 check "what is inside a definition reads top to bottom" 'has "$t/m.idx" "^a\tweb/lib/util.js#Box\tflow\tseq$"'
 check "grain block: edges start from the block" 'has "$t/mb.idx" "^e\tcall\tweb/main.js#main.@if_statement\tweb/main.js#shout\t2\t"'
-"$lopan" scan --grain line "$m" > "$t/ml.idx"
-check "grain line: single statements too" '[ "$(grep -c "^n" "$t/ml.idx")" -gt "$(grep -c "^n" "$t/mb.idx")" ]'
-"$lopan" layout "$t/ml.idx" > "$t/ml.lay"
-check "grain line: still one box per node" '[ "$(grep -cP "^n\t" "$t/ml.idx")" = "$(grep -cP "^b\t" "$t/ml.lay")" ]'
+# the grain of files: files are the places, the links run between them
+"$lopan" scan --grain file "$m" > "$t/mf.idx"
+check "grain file: no node inside a file" '! grep -qP "^n\t[^\t]*#" "$t/mf.idx"'
+check "grain file: a call is an edge between files" 'has "$t/mf.idx" "^e\tcall\tweb/main.js\tweb/lib/util.js\t"'
+check "grain file: no edge from a file to itself" '! grep -qP "^e\t[^\t]*\t([^\t]*)\t\1\t" "$t/mf.idx"'
+"$lopan" layout "$t/mf.idx" > "$t/mf.lay"
+check "grain file: one box per node" '[ "$(grep -cP "^n\t" "$t/mf.idx")" = "$(grep -cP "^b\t" "$t/mf.lay")" ]'
 
 # a layout given the one before keeps what was there where it was
 "$lopan" layout "$t/m.idx" > "$t/m.lay"

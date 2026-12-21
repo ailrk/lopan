@@ -220,7 +220,7 @@ struct View {
     u8       toast[256]; u32 toast_len; f64 toast_t0;
     b32      help;
     b32      grain_menu;        /* the picker g opens */
-    u32      grain;             /* 0 definitions, 1 blocks, 2 lines */
+    u32      grain;             /* 0 files, 1 definitions, 2 blocks */
     ViewCmd  cmds[8]; u32 cmd_count;
     u8       cmd_buf[8][1024 + 16384];
 };
@@ -794,7 +794,7 @@ void View_SetSplit(View *v, f32 split) { v->split = split >= 0.15f && split <= 0
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
 void View_SetGrain(View *v, String8 grain) {
-    v->grain = Str8Match(grain, Str8Lit("block")) ? 1 : Str8Match(grain, Str8Lit("line")) ? 2 : 0;
+    v->grain = Str8Match(grain, Str8Lit("file")) ? 0 : Str8Match(grain, Str8Lit("block")) ? 2 : 1;
 }
 
 void View_SetDark(View *v, b32 dark) { v->dark = dark; v->pal = palette(dark); }
@@ -1642,7 +1642,7 @@ void View_Text(View *v, String8 s) {
     if (v->help) { v->help = b_false; return; }
     if (v->grain_menu) {
         u8 c = s.str[0];
-        pick_grain(v, c == 'd' || c == '1' ? 0 : c == 'b' || c == '2' ? 1 : c == 'l' || c == '3' ? 2 : 3);
+        pick_grain(v, c == 'f' || c == '1' ? 0 : c == 'd' || c == '2' ? 1 : c == 'b' || c == '3' ? 2 : 3);
         return;
     }
     switch (s.str[0]) {

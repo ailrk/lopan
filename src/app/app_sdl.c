@@ -1,7 +1,7 @@
 /*
  * lopan-app: the map as a window (SDL3).
  *
- *   lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH]
+ *   lopan-app [DIR] [--grain file|def|block] [--dark|--light] [--size WxH]
  *             [--script "COMMANDS"]
  *
  * It opens a project, keeps looking at the disk, and shows what changed.
@@ -375,7 +375,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     if (!typed) {
         char const *next = 0;
         if (Str8Match(key, Str8Lit("theme")))  next = Str8Match(now, Str8Lit("light")) ? "dark" : Str8Match(now, Str8Lit("dark")) ? "system" : "light";
-        if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
+        if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("file")) ? "def" : Str8Match(now, Str8Lit("block")) ? "file" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("lines")))  next = Str8Match(now, Str8Lit("cut")) ? "wrap" : Str8Match(now, Str8Lit("wrap")) ? "" : "cut";
@@ -478,7 +478,7 @@ internal void run_commands(App *a) {
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
             open_project_as(a, root, Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(path_base(root)),
-                                           Str8Match(next, Str8Lit("line")) ? TRF("lines") : Str8Match(next, Str8Lit("block")) ? TRF("blocks") : TRF("definitions")));
+                                           Str8Match(next, Str8Lit("file")) ? TRF("files") : Str8Match(next, Str8Lit("block")) ? TRF("blocks") : TRF("definitions")));
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
             int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));

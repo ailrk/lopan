@@ -46,8 +46,8 @@ Changes and agents:
 Big projects:
 
 - The whole Linux tree (97,000 files, 4.7 million places) opens in the
-  window in about two minutes, in about 9 GB; a subsystem such as `net/`
-  in seconds. Names are kept once, a mention is 24 bytes, a file's text is
+  window in about 90 seconds, in about 8.3 GB (the agent: 6.9 GB); a
+  subsystem such as `net/` in seconds. Names are kept once, a mention is 24 bytes, a file's text is
   read when it is shown, and `lopan scan` streams its index.
 - `LOPAN_MEM=1` says where a scan's time and memory go.
 
@@ -64,3 +64,13 @@ Elsewhere:
   `lines` setting). Before, anything past 100 columns was not shown at all.
 - A button in the corner hides every panel; on a touch screen, flick to
   pan, hold for the menu, tap with two fingers to zoom out.
+- A detail level of files (`g`, then `f`; `--grain file`): each file one
+  box with its whole text, the lines running between files. The level of
+  single lines is gone.
+- With `a` (everything reached), what is reached only through something
+  else has a dashed, lighter line, and comes dimmed after the direct ones
+  in the panel.
+- Lines are drawn with soft edges, so a thin line looks the same width
+  wherever it falls.
+- The minimap shows the layers that are on; what changed stays orange.
+- The settings show how much the cache and the saved state take.

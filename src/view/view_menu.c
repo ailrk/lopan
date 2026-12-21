@@ -185,7 +185,7 @@ internal void draw_menu(View *v) {
     }
 }
 
-internal char const *grain_names[] = { "def", "block", "line" };
+internal char const *grain_names[] = { "file", "def", "block" };
 
 internal void pick_grain(View *v, u32 which) {
     v->grain_menu = b_false;
@@ -197,9 +197,9 @@ internal void pick_grain(View *v, u32 which) {
 internal void draw_grain_menu(View *v) {
     Gfx *g = v->g;
     char const *rows[] = {
+        "f", "files", "each file whole, and the links between files",
         "d", "definitions", "functions and types: the usual map",
         "b", "blocks", "plus the blocks inside them: ifs, loops, where clauses",
-        "l", "lines", "down to single statements (slow on a big project)",
     };
     f32 rh = U(v, 30), w = U(v, 520), h = 3 * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);

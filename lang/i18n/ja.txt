@@ -205,7 +205,6 @@ close the project, back to the start	プロジェクトを閉じて最初の画�
 clear, quit	解除、終了
 functions and types: the usual map	関数、型：いつもの地図
 plus the blocks inside them: ifs, loops, where clauses	さらにその中のブロック：if、ループ、where
-down to single statements (slow on a big project)	1 文ずつまで（大きなプロジェクトでは遅い）
 language	言語
 theme	テーマ
 grain	細かさ
@@ -263,3 +262,5 @@ new since the last commit	前回のコミットから追加
 hide or show the panels (the button in the corner)	パネルを隠す・表示する（隅のボタン）
 line %u, %u columns	%u 行目、%u 桁
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	長い行：全部表示（枠を行の幅に）、切る（残りはホバーで）、折り返す
+files	ファイル
+each file whole, and the links between files	ファイルを丸ごと、ファイル間のつながりも

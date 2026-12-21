@@ -205,7 +205,6 @@ close the project, back to the start	关闭项目，回到开始页
 clear, quit	清除、退出
 functions and types: the usual map	函数、类型：常用的地图
 plus the blocks inside them: ifs, loops, where clauses	以及其中的代码块：if、循环、where
-down to single statements (slow on a big project)	细到单条语句（大项目会慢）
 language	语言
 theme	主题
 grain	粒度
@@ -263,3 +262,5 @@ new since the last commit	自上次提交以来新增的
 hide or show the panels (the button in the corner)	隐藏或显示面板（角落里的按钮）
 line %u, %u columns	第 %u 行，%u 列
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	长行：完整（框和行一样宽）、截断（悬停看其余）、换行
+files	文件
+each file whole, and the links between files	每个文件完整显示，以及文件之间的联系

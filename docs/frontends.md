@@ -43,8 +43,10 @@ looked for next to `lopan` first, then in `PATH`.
 
 lopan starts the command once per batch of changed files, with the project
 as working directory, and writes the paths to its stdin, one per line. When
-the user asked for a finer grain it appends `--grain block` or
-`--grain line` to the command; a frontend may ignore that.
+the user asked for a finer grain it appends `--grain block` to the
+command; a frontend may ignore that. (At the grain of files lopan asks for
+definitions as usual: it needs them to know what names mean, and only
+shows the files.)
 
 The frontend answers on stdout, in the same line format as the index (tab
 separated fields, `\\ \t \n \r` escaped), starting with the line
@@ -239,8 +241,7 @@ its own, so a keyword one grammar version lacks costs only itself.
 
 `--grain block` adds, inside each definition, the syntax nodes that own
 whole lines and span more than one: an `if` with its body, a loop, a
-`where` binding, a `case` alternative. `--grain line` adds the one-line
-ones too. They are nodes like any other, named by their syntax kind, and
+`where` binding, a `case` alternative. They are nodes like any other, named by their syntax kind, and
 flagged `s` so their parent keeps source order on the map.
 
 Finer than a line is not offered: the map is laid out in whole lines. The

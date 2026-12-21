@@ -89,7 +89,7 @@ nix run .#serve                       # build and serve it
 | `h` | history: the places you looked at, as a list |
 | `[` `]` | back and forward through history |
 | `w` | with two places selected (click one, Shift+click the other): the call path from one to the other |
-| `g` | detail level: definitions, blocks inside them, or single lines |
+| `g` | detail level: files (each whole, links between files), definitions, or blocks inside them |
 | `G` | group: split long files and big flat directories into parts, based on what connects to what (again to remove the groups) |
 | `l` | label files and directories with the labeller |
 | `x` | write the map as an HTML page (`map.html` in the project) |
@@ -181,7 +181,9 @@ been used on real projects; the rest have only been tried on small
 examples.
 
 `--grain block` splits each definition into its blocks (an `if`, a loop,
-a `where` binding). `--grain line` goes down to single statements.
+a `where` binding). `--grain file` goes the other way: each file is one
+box with its whole text, and the lines run between files, for browsing a
+project file by file.
 
 ### Interface languages
 

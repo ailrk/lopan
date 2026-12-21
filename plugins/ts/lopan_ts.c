@@ -1,7 +1,7 @@
 /*
  * lopan-ts: the tree-sitter frontend, a lopan plugin.
  *
- *   lopan-ts LANG [--grain def|block|line]      paths on stdin, one per line
+ *   lopan-ts LANG [--grain def|block]      paths on stdin, one per line
  *   lopan-ts LANG --serve                       the same, staying for more
  *
  * It knows no language. A language is two files in lopan's language
@@ -94,7 +94,7 @@ typedef struct {
     const TSLanguage *lang;
     TSQuery *query;
     Cap     *caps;
-    u32      grain;         /* 0 def, 1 block, 2 line */
+    u32      grain;         /* 0 def, 1 block */
 } Lang;
 
 internal void die(char const *fmt, String8 a, String8 b) {
@@ -406,8 +406,7 @@ internal void blocks(Arena *arena, Lang *l, String8 text, Defs *defs, TSNode nod
             whole = first == b0 && end == last;
         }
         b32 inside = l0 >= up0 && l1 <= up1 && !(l0 == up0 && l1 == up1);
-        b32 big = l->grain >= 2 || l1 > l0;
-        if (whole && inside && big) {
+        if (whole && inside && l1 > l0) {
             Def *d = vec_push(arena, defs, Def);
             MemZero(d, sizeof(*d));
             d->node = c; d->byte0 = b0; d->byte1 = b1; d->line0 = l0; d->line1 = l1;
@@ -416,7 +415,7 @@ internal void blocks(Arena *arena, Lang *l, String8 text, Defs *defs, TSNode nod
             d->anon = b_true; d->seq = b_true;
             in0 = l0; in1 = l1;
         }
-        if (l1 > l0 || l->grain >= 2) blocks(arena, l, text, defs, c, in0, in1);
+        if (l1 > l0) blocks(arena, l, text, defs, c, in0, in1);
     } while (ts_tree_cursor_goto_next_sibling(&cur));
     ts_tree_cursor_delete(&cur);
 }
@@ -807,8 +806,7 @@ int main(int argc, char **argv) {
             String8 g = Str8C(argv[++i]);
             if      (Str8Match(g, Str8Lit("def")))   grain = 0;
             else if (Str8Match(g, Str8Lit("block"))) grain = 1;
-            else if (Str8Match(g, Str8Lit("line")))  grain = 2;
-            else die("unknown grain %.*s (def, block, line)%.*s", g, Str8Lit(""));
+            else die("unknown grain %.*s (def, block)%.*s", g, Str8Lit(""));
         } else if (Str8Match(a, Str8Lit("--version"))) { printf("lopan-ts " LOPAN_VERSION "\n"); return 0; }
         else if (Str8Match(a, Str8Lit("--serve"))) serve = b_true;
         else if (Str8Match(a, Str8Lit("--tree")) && i + 1 < argc) tree_of = Str8C(argv[++i]);
@@ -816,7 +814,7 @@ int main(int argc, char **argv) {
         else die("unexpected argument %.*s%.*s", a, Str8Lit(""));
     }
     if (!lang_name.size) {
-        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block|line] [--serve]   (paths on stdin)\n"
+        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block] [--serve]   (paths on stdin)\n"
                         "       lopan-ts LANG --tree FILE                         the syntax tree, to write queries against\n");
         return 2;
     }

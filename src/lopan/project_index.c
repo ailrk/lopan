@@ -213,6 +213,18 @@ internal b32 held_by(PFile *f, u32 node, String8 name) {
     return (sep == '.' || sep == ':') && Str8Match(Str8Suffix(a, b.size), b);
 }
 
+/* the place a node of a file is on the map: itself, or at the grain of
+ * files the file (nothing inside a file is shown then) */
+internal String8 place_id(Project *p, PFile *f, u32 node) {
+    return node == NONE || p->file_grain ? f->path : f->nodes[node].id;
+}
+
+/* an edge between two places, unless both are one (at the grain of files, inside a file) */
+internal void add_edge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
+    if (Str8Match(src, dst)) return;
+    Idx_AddEdge(ix, type, src, dst, count, how);
+}
+
 void Proj_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
     mods_build(p, arena);
@@ -233,7 +245,7 @@ void Proj_Index(Project *p, Index *ix) {
             if (f->head.size) Idx_AddAttr(ix, path, Str8Lit("head"), f->head);
         }
         for (usize k = 0; k < path.size; k++) if (path.str[k] == '/') list_push(arena, &dirs, Str8Prefix(path, k));
-        for (u32 k = 0; k < f->node_count; k++) {
+        for (u32 k = 0; k < f->node_count && !p->file_grain; k++) {
             PNode *n = &f->nodes[k];
             String8 up = n->parent == NONE ? path : f->nodes[n->parent].id;
             Idx_AddNode(ix, n->id, up, n->kind, n->name.size ? n->name : (n->gap ? Str8(0, 0) : n->kind), n->hash, n->line0, n->line1);
@@ -373,14 +385,14 @@ void Proj_Index(Project *p, Index *ix) {
                 PNode *n = &f->nodes[q];
                 if (n->line0 <= l && l <= n->line1 && (src == NONE || n->line1 - n->line0 <= f->nodes[src].line1 - f->nodes[src].line0)) src = q;
             }
-            Idx_AddEdge(ix, Str8Lit("import"), src == NONE ? f->path : f->nodes[src].id, p->files[to].path, 1, Str8Lit("path"));
+            add_edge(ix, Str8Lit("import"), place_id(p, f, src), p->files[to].path, 1, Str8Lit("path"));
         }
 
         /* where each definition's own name is written: a mention of itself,
          * of type `def`, which is not an edge but is what a rename needs */
         for (u32 k = 0; k < f->site_count; k++) {
             PSite *st = &f->sites[k];
-            String8 nid = f->nodes[st->node].id;
+            String8 nid = place_id(p, f, st->node);
             Idx_AddRef(ix, Str8Lit("def"), nid, st->line, st->col, st->name, nid, b_false);
         }
 
@@ -415,9 +427,9 @@ void Proj_Index(Project *p, Index *ix) {
                 }
                 if (is_import) {
                     if (found == NONE) continue;
-                    String8 qsrc = r->node == NONE ? f->path : f->nodes[r->node].id;
-                    String8 qdst = p->files[target].nodes[names[found].node].id;
-                    Idx_AddEdge(ix, rtype, qsrc, qdst, 1, Str8Lit("name"));
+                    String8 qsrc = place_id(p, f, r->node);
+                    String8 qdst = place_id(p, &p->files[target], names[found].node);
+                    add_edge(ix, rtype, qsrc, qdst, 1, Str8Lit("name"));
                     Idx_AddRef(ix, rtype, qsrc, r->line, r->col, rname, qdst, b_false);
                     continue;
                 }
@@ -555,9 +567,9 @@ void Proj_Index(Project *p, Index *ix) {
                 }
             }
             if (dst_file == NONE) continue;
-            String8 src = r->node == NONE ? f->path : f->nodes[r->node].id;
-            String8 dst = p->files[dst_file].nodes[dst_node].id;
-            Idx_AddEdge(ix, rtype, src, dst, 1, Str8Lit("name"));
+            String8 src = place_id(p, f, r->node);
+            String8 dst = place_id(p, &p->files[dst_file], dst_node);
+            add_edge(ix, rtype, src, dst, 1, Str8Lit("name"));
             Idx_AddRef(ix, rtype, src, r->line, r->col, rname, dst, guess);
         }
 #undef SAME_SPACE
