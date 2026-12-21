@@ -243,12 +243,14 @@ internal void draw_footer(View *v) {
     String8 hint = TR("?  for shortcuts");
     f32 fs = U(v, 12);
     f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, PANELS_BUTTON + 12);     /* left of the corner button */
-    g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);
+    /* level with the middle of the corner button */
+    f32 base = v->H - U(v, 6 + PANELS_BUTTON / 2) + fs * 0.35f;
+    g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), base, hint, v->pal.dim, 0);
     if (v->pending_count) {
         char buf[96];
         int n = snprintf(buf, sizeof(buf), TRF("%u%s not committed  \xc2\xb7  c to visit"), v->pending_count, v->pending_count == ArrayCount(v->pending) ? "+" : "");
         f32 pw = g->text_width(g->ctx, Font_Sans, fs, Str8(buf, n));
-        f32 px = v->W - w - U(v, 16) - pw - U(v, 26), py = v->H - U(v, 14);
+        f32 px = v->W - w - U(v, 16) - pw - U(v, 26), py = base;
         g->rect(g->ctx, px - U(v, 9), py - fs * 0.8f, U(v, 3), fs, v->pal.glow);
         g->text(g->ctx, Font_Sans, fs, px, py, Str8(buf, n), v->pal.dim, 0);
     }
