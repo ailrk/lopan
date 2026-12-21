@@ -10,6 +10,12 @@ disk, the map updates in place.
 |---|---|
 | ![a project from far away](docs/img/overview.png) | ![a function and its connections](docs/img/focus.png) |
 
+Blue lines end at the exact line that uses the selection, and that line
+is marked in the code. Press `j` and `k` to step through every use in the
+project. Hover a name to see its definition:
+
+![use 2 of 161: the line that calls ScratchGet, marked, with its definition on a card](docs/img/uses.png)
+
 Select two places and press `w` to see how one reaches the other. Here,
 `main` ends up calling `Pack_Stats` through a table of commands:
 

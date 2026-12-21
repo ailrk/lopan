@@ -60,14 +60,29 @@
     <h2>See how things connect</h2>
     <p>Select a function, file or directory and lines run to everything it
       depends on <span class="warm">(orange)</span> and everything that uses it
-      <span class="cool">(blue)</span>. Click a line to go to the other end.</p>
+      <span class="cool">(blue)</span>. Inside the selection, each name it
+      depends on is marked. Places off screen get an arrow at the edge of the
+      window. Click a line or an arrow to go there.</p>
     <p>Press <kbd>a</kbd> to follow the lines all the way out, and you see
       everything a change could break.</p>
   </div>
-  <figure class="shot"><img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and dependents"></figure>
+  <figure class="shot"><img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function: the names it depends on marked in orange, lines to what uses it, and a panel listing both with the lines of code"></figure>
 </section>
 
 <section class="feature flip">
+  <div class="copy">
+    <h2>Find every use</h2>
+    <p>A blue line doesn't stop at the function that uses the selection. It
+      ends at the line that does, and that line is marked where it's written.
+      The panel lists those lines too. Click one to go there.</p>
+    <p>Press <kbd>j</kbd> and <kbd>k</kbd> to step through every use in the
+      project, one line at a time. Hover a name to see its definition without
+      leaving where you are.</p>
+  </div>
+  <figure class="shot"><img src="img/uses.webp" width="1400" height="860" loading="lazy" alt="Use 2 of 161: the line that calls ScratchGet marked in blue, with a card showing ScratchGet's definition under the pointer"></figure>
+</section>
+
+<section class="feature">
   <div class="copy">
     <h2>How does <code>main</code> end up here?</h2>
     <p>Select two places and press <kbd>w</kbd>. lopan finds the chain of calls
@@ -77,7 +92,7 @@
   <figure class="shot"><img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls drawn across the map from main to Pack_Stats"></figure>
 </section>
 
-<section class="feature">
+<section class="feature flip">
   <div class="copy">
     <h2>Watch changes land</h2>
     <p>Press <kbd>f</kbd> and the map jumps to each change as it's saved, with a
@@ -89,7 +104,7 @@
   <figure class="shot"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="Follow mode: a timeline of messages from you, an agent and the tests, next to the file being changed"></figure>
 </section>
 
-<section class="feature flip">
+<section class="feature">
   <div class="copy">
     <h2>Layers on top</h2>
     <p>Colour the map by what git knows or what the code says: how often each
