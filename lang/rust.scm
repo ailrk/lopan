@@ -86,3 +86,6 @@
 "move" @paint.keyword
 "ref" @paint.keyword
 "dyn" @paint.keyword
+
+; privacy: what is pub is seen from other modules; a file that has some keeps the rest
+(_ (visibility_modifier)) @public

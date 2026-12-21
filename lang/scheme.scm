@@ -34,3 +34,6 @@
 (number) @paint.number
 (boolean) @paint.number
 (list . (symbol) @paint.keyword (#any-of? @paint.keyword "define" "lambda" "λ" "let" "let*" "letrec" "if" "cond" "else" "case" "when" "unless" "begin" "set!" "quote" "define-syntax" "syntax-rules" "require" "provide" "struct" "match" "for" "do"))
+
+; privacy: a Racket module that provides names keeps the rest to itself
+(list . (symbol) @_p (#eq? @_p "provide") (symbol) @public.name)

@@ -91,3 +91,12 @@
 "null" @paint.keyword
 "this" @paint.keyword
 "super" @paint.keyword
+
+; privacy
+(function_declaration (modifiers (visibility_modifier) @_v (#eq? @_v "private"))) @private
+(class_declaration (modifiers (visibility_modifier) @_v (#eq? @_v "private"))) @private
+(property_declaration (modifiers (visibility_modifier) @_v (#eq? @_v "private"))) @private
+(object_declaration (modifiers (visibility_modifier) @_v (#eq? @_v "private"))) @private
+
+; the package this file is in: what `import app.util.twice` names
+(package_header (identifier) @module.name)

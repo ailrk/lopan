@@ -73,3 +73,6 @@
 "if" @paint.keyword
 "then" @paint.keyword
 "else" @paint.keyword
+
+; privacy: Local is the file's own
+(sentence (attributes (legacy_attr) @_a (#eq? @_a "Local"))) @private

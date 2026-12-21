@@ -68,3 +68,6 @@
 (function_call name: (dot_index_expression
   table: (identifier) @_std (#any-of? @_std "string" "table" "math" "os" "io" "coroutine" "debug" "utf8")
   field: (identifier) @skip))
+
+; privacy: a local function is its file's own
+(_ local_declaration: (function_declaration) @private)

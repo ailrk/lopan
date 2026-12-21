@@ -80,3 +80,9 @@
 "abstract" @paint.keyword
 "synchronized" @paint.keyword
 "instanceof" @paint.keyword
+
+; privacy
+(method_declaration (modifiers "private")) @private
+(field_declaration (modifiers "private")) @private
+(class_declaration (modifiers "private")) @private
+(constructor_declaration (modifiers "private")) @private

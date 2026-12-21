@@ -146,3 +146,7 @@
 "protected" @paint.keyword
 "keyof" @paint.keyword
 "is" @paint.keyword
+
+; privacy: a module that exports something keeps the rest to itself
+(export_statement) @public
+(export_specifier name: (identifier) @public.name)

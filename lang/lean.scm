@@ -79,3 +79,7 @@
 "private" @paint.keyword
 "protected" @paint.keyword
 "noncomputable" @paint.keyword
+
+; privacy
+(declaration "private") @private
+(declaration (modifiers "private")) @private

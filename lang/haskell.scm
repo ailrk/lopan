@@ -103,3 +103,10 @@
 "infix" @paint.keyword
 "family" @paint.keyword
 "foreign" @paint.keyword
+
+; privacy: a module with an export list keeps the rest to itself
+(exports (export variable: (variable) @public.name))
+(exports (export type: (name) @public.name))
+
+; the module this file is
+(header module: (module) @module.name)

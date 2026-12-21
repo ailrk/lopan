@@ -9,6 +9,10 @@
 (postulate (function (lhs (function_name (atom (qid) @alias)))))
 (data (function (lhs (function_name (atom (qid) @alias)))))
 
+; a clause's patterns (after the function's name) are its own names
+(lhs (_) (_ (qid) @local))
+(function) @scope
+
 (qid) @ref.use
 
 (import (module_name (qid) @import.module))

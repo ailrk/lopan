@@ -67,3 +67,7 @@
 "as" @paint.keyword
 "echo" @paint.keyword
 "const" @paint.keyword
+
+; parameters are the function's own (a $variable is never a function anyway)
+(simple_parameter name: (variable_name (name) @local))
+(variadic_parameter name: (variable_name (name) @local))

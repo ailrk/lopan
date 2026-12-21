@@ -56,6 +56,7 @@ typedef struct {
     FAlias *aliases; u32 alias_count;
     PRef   *refs;    u32 ref_count;
     FImp   *imps;    u32 imp_count;
+    String8 mods[4]; u32 mod_count;     /* the modules it says it is (package app.util; defmodule App.U), as paths */
 
     /* made from it */
     PNode  *nodes;   u32 node_count;

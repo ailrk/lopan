@@ -92,3 +92,9 @@
 "ref" @paint.keyword
 "this" @paint.keyword
 "base" @paint.keyword
+
+; privacy
+(method_declaration (modifier) @_m (#eq? @_m "private")) @private
+(field_declaration (modifier) @_m (#eq? @_m "private")) @private
+(property_declaration (modifier) @_m (#eq? @_m "private")) @private
+(class_declaration (modifier) @_m (#eq? @_m "private")) @private

@@ -41,3 +41,12 @@
 "rescue" @paint.keyword
 "catch" @paint.keyword
 "else" @paint.keyword
+
+; privacy: defp is its module's own
+((call target: (identifier) @_d) @private (#any-of? @_d "defp" "defmacrop"))
+
+; the module a file defines: what `import App.U` names
+(source (call target: (identifier) @_d (#eq? @_d "defmodule") (arguments (alias) @module.name)))
+
+; import, require, use: the module's file, whose functions are then seen by their plain names
+(call target: (identifier) @_i (#any-of? @_i "import" "require" "use") (arguments . (alias) @import.module))

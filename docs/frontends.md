@@ -56,6 +56,7 @@ d  <kind>  <line0>  <line1>  <name>  <flags>     a definition
 a  <line>  <name>                       another name for the definition on that line
 r  <type>  <line>  <col>  <name>  [<flags>  [<after>]]    a mention of a name
 i  <line>  <target>  [<flags>  [<alias>]]                an import
+m  <module>                             the module or package this file says it is
 p  <class>  <line>  <col>  <len>        how to colour a piece of a line
 ```
 
@@ -83,7 +84,13 @@ the name starts.
   that import on, so whoever imports this file also sees what is in the
   target (`export * from './x'`, a Haskell module that exports `module
   X`); `q` its names are seen only through the alias (`import qualified`,
-  `import * as U`). `alias` is the name the import has in this file.
+  `import * as U`); `t` its text becomes part of this file (`#include`,
+  a sourced script), so the two see each other's file-private names.
+  `alias` is the name the import has in this file.
+- **`m`** a module path, written like an import target (`app/util` for
+  `package app.util`, `App/U` for `defmodule App.U`). An import that
+  matches no file by its path is looked for among these, and then without
+  its last part (`import app.util.twice` imports from `app/util`).
 
 - **`p`** is optional and only for viewers: `len` bytes from `col` on that
   line are a `comment`, `string`, `number`, `keyword` or `type`. A node
@@ -136,7 +143,18 @@ lopan goes back to starting it per batch.
   more than one, and the mention is dropped. A definition nested inside
   another is never matched from outside it, except a member (`m`) by a
   mention written after a dot. An edge found this way says `name` in its
-  `how` field: a name matched, no compiler was asked.
+  `how` field: a name matched, no compiler was asked. When it was picked
+  out of several of that name by nearness, the mention is marked a guess
+  (`g`, docs/format.md).
+- **Private** definitions (`p`) are seen only from their own file, and from
+  text that is part of it (`t` imports, both ways). With `u.mli` beside
+  `u.ml`, what `u.ml` defines at its top and `u.mli` does not name is
+  private.
+- **What an import gives**: the definitions at the top of the file, and
+  those directly inside a namespace that is at its top (`defmodule App.U
+  do ... end`).
+- **Local names**: an enumerator, a constructor or a constant (`a`) inside
+  a function's body is that function's own and is never matched.
 - **Name.member.** When the name before the dot is written like a type
   or a module (it starts with a capital: `Util.twice`, `Enum.map`,
   `Math.max`), only a member of something called that can be meant, in
@@ -162,6 +180,9 @@ language either; each language is two files in the language directory.
 | `@name` | in the same pattern: its name |
 | `@label` | in the same pattern: a title to show; several are joined by spaces. The definition gets the `a` flag |
 | `@private` | the definition at exactly this node is private to its file |
+| `@public` | the definition at (or inside) this node is seen from other files: `export`, `pub`. A file that marks any keeps its other top-level definitions private |
+| `@public.name` | a name the file exports (an export list, `provide`); the same rule |
+| `@module.name` | the module or package this file says it is: the `m` record |
 | `@member` | the definition at exactly this node is a member of something (a method): what `x.name` can mean |
 | `@open` | the definition at exactly this node runs on to the line before the next definition: a label and the code under it, a lemma and its proof |
 | `@skip` | the definition at exactly this node is not one (a forward declaration); a mention at this node is not one either (a call of the core library's `map`) |
@@ -172,6 +193,7 @@ language either; each language is two files in the language directory.
 | `@qualified` | the import on this node's lines gives its names only through its alias |
 | `@scan.TYPE` | unparsed text (a C macro body): every identifier in it is a mention |
 | `@import.path` | an import target; quotes are stripped |
+| `@import.text` | the same, for text that becomes part of the file (`#include`): the `t` flag |
 | `@import.module` | the same, with dots turned into slashes |
 | `@import.alias` | in a pattern with one of those: the name the import is given in this file |
 | `@export.path`, `@export.module` | an import that is passed on to whoever imports this file |
@@ -200,14 +222,18 @@ its own, so a keyword one grammar version lacks costs only itself.
 
 1. Get its grammar as `LANG.so` (in this repository: add the name to
    `languages` in `flake.nix`; nixpkgs has a few hundred).
-2. Write `lang/LANG.scm`. Start from the closest existing one; `tree-sitter
-   parse FILE` shows the node names to match.
+2. Write `lang/LANG.scm`. Start from the closest existing one; `lopan-ts
+   LANG --tree FILE` shows the node names to match.
 3. Add its extensions to `lang/frontends`, with the words that fit how the
    language finds names: nothing when using a thing means importing its
    file (Python, Lua), `reach=directory` when a directory is a package
    (Java, OCaml), `reach=project` when names are global or the frontend
    cannot follow the imports (C, Go, Rust).
 4. `echo some/file | lopan-ts LANG` shows what it finds.
+5. Add the language to `tests/matching.sh`: the same small project every
+   language has (an import, a name local to a function, a parameter, a
+   private definition, a name defined twice) and the same checks. A check
+   that fails says which rule the language still needs.
 
 ### Grain
 

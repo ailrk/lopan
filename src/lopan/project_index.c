@@ -57,7 +57,47 @@ internal usize common_prefix(String8 a, String8 b) {
  *   ./x, ../x    from the importing file's directory
  *   anything     from that directory, else any file whose path ends with it
  * A target without an extension also matches x.<any> and x/index.<any>. */
+/* the modules files say they are, sorted: set up before imports are resolved */
+internal GPath *g_mods; internal u32 g_mod_count;
+
+internal void mods_build(Project *p, Arena *arena) {
+    g_mod_count = 0;
+    for (u32 i = 0; i < p->file_count; i++) g_mod_count += p->files[i].mod_count;
+    g_mods = PushArrayNoZero(arena, GPath, g_mod_count + 1);
+    u32 n = 0;
+    for (u32 i = 0; i < p->file_count; i++)
+        for (u32 k = 0; k < p->files[i].mod_count; k++) { g_mods[n].key = p->files[i].mods[k]; g_mods[n++].file = i; }
+    sort_(g_mods, n, sizeof(GPath), cmp_gpath);
+}
+
+/* the one file of the importer's language that says it is this module; NONE
+ * for none, or for several (a package of many files) */
+internal u32 mod_file(Project *p, u32 file, String8 target) {
+    u32 found = NONE;
+    for (u32 i = gpath_first(g_mods, g_mod_count, target); i < g_mod_count && Str8Match(g_mods[i].key, target); i++) {
+        u32 c = g_mods[i].file;
+        if (c == file || !Str8Match(p->files[c].space, p->files[file].space) || c == found) continue;
+        if (found != NONE) return NONE;
+        found = c;
+    }
+    return found;
+}
+
+internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target);
+
+/* An import, to the file it means: by its path, as most languages write it;
+ * else the module a file says it is (defmodule App.U, package app.util),
+ * or the module a name is imported from (import app.util.twice). */
 internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target) {
+    u32 at = resolve_path(p, arena, by_base, file, target);
+    if (at != NONE || !g_mod_count) return at;
+    at = mod_file(p, file, target);
+    if (at != NONE) return at;
+    String8 up = Str8PathDir(target);
+    return up.size ? mod_file(p, file, up) : NONE;
+}
+
+internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target) {
     PFile *f = &p->files[file];
     b32 relative = Str8HasPrefix(target, Str8Lit("./")) || Str8HasPrefix(target, Str8Lit("../"));
     b32 has_ext = ext_of(target).size != 0;
@@ -79,6 +119,9 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
         for (u32 i = gpath_first(by_base, p->file_count, look); i < p->file_count && Str8Match(by_base[i].key, look); i++) {
             u32 c = by_base[i].file;
             if (c == file) continue;
+            /* a file of another language is not what an import means (an
+             * OCaml U is not an Agda U.agda); a file no frontend reads may be */
+            if (f->space.size && p->files[c].space.size && !Str8Match(p->files[c].space, f->space)) continue;
             String8 cand = p->files[c].path;
             String8 stem = has_ext ? cand : no_ext(cand);
             if (pass >= 1) stem = Str8PathDir(cand);
@@ -110,7 +153,7 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
         else if (Str8Match(ext, Str8Lit("mjs"))) { alts[0] = "mts"; }
         else if (Str8Match(ext, Str8Lit("cjs"))) { alts[0] = "cts"; }
         for (u32 k = 0; k < 3 && alts[k]; k++) {
-            u32 at = resolve_import(p, arena, by_base, file, Str8F(arena, "%.*s.%s", Str8Expand(no_ext(target)), alts[k]));
+            u32 at = resolve_path(p, arena, by_base, file, Str8F(arena, "%.*s.%s", Str8Expand(no_ext(target)), alts[k]));
             if (at != NONE) return at;
         }
     }
@@ -120,12 +163,13 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
         MemCopy(lower, target.str, target.size);
         usize at = target.size - base.size;
         lower[at] = (u8)(lower[at] + 32);
-        return resolve_import(p, arena, by_base, file, Str8(lower, target.size));
+        return resolve_path(p, arena, by_base, file, Str8(lower, target.size));
     }
     return best;
 }
 
 ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
+    mods_build(p, arena);
     GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
     u32 total = 0;
     for (u32 i = 0; i < p->file_count; i++) {
@@ -150,6 +194,12 @@ ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
     return out;
 }
 
+internal b32 top_of_file(PFile *f, u32 node) {
+    u32 up = f->nodes[node].parent;
+    if (up == NONE) return b_true;
+    return f->nodes[up].parent == NONE && Str8Match(f->nodes[up].kind, Str8Lit("namespace"));
+}
+
 /* is the definition inside something called `name`? App.Util holds for
  * Util, and Util for App.Util */
 internal b32 held_by(PFile *f, u32 node, String8 name) {
@@ -165,6 +215,7 @@ internal b32 held_by(PFile *f, u32 node, String8 name) {
 
 void Proj_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
+    mods_build(p, arena);
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
 
     StrList dirs = {0};
@@ -205,9 +256,23 @@ void Proj_Index(Project *p, Index *ix) {
     u32 nn = 0;
     for (u32 i = 0; i < p->file_count; i++) {
         PFile *f = &p->files[i];
+        /* an interface beside it (u.mli for u.ml) says what of it is public */
+        PFile *face = 0;
+        {
+            ArenaTemp tmp = ArenaTempBegin(arena);
+            u32 fi = file_find(p, Str8F(arena, "%.*si", Str8Expand(f->path)));
+            ArenaTempEnd(tmp);
+            if (fi != NONE && fi != i && Str8Match(p->files[fi].space, f->space)) face = &p->files[fi];
+        }
         for (u32 k = 0; k < f->name_count; k++) {
             names[nn].name = f->names[k].name; names[nn].file = i;
-            names[nn].node = f->names[k].node; names[nn].member = f->names[k].member; names[nn++].private = f->names[k].private;
+            names[nn].node = f->names[k].node; names[nn].member = f->names[k].member; names[nn].private = f->names[k].private;
+            if (face && f->nodes[f->names[k].node].parent == NONE) {
+                b32 said = b_false;
+                for (u32 q = 0; q < face->name_count && !said; q++) said = Str8Match(face->names[q].name, f->names[k].name);
+                if (!said) names[nn].private = b_true;
+            }
+            nn++;
         }
         by_base[i].key = no_ext(base_of(f->path));
         by_base[i].file = i;
@@ -264,11 +329,23 @@ void Proj_Index(Project *p, Index *ix) {
         /* One unit of text: a file included as text into others sees what
          * they define, file-private or not, and what the other files they
          * include define (the parts of a unity build see each other). */
-        u32 unit_n = 0, *unit = 0;
+        u32 unit_n = 0, *unit = PushArrayNoZero(arena, u32, p->file_count + 1);
+        unit_seen[i] = i + 1;
+        /* down: what it includes as text, and what that includes (a static
+         * helper in a header is the includer's own) */
+        for (u32 k = 0; k < f->imp_count; k++) {
+            u32 to = imp_list[imp_first[i] + k];
+            if (to != NONE && f->imps[k].text && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
+        }
+        for (u32 head = 0; head < unit_n; head++) {
+            u32 at = unit[head];
+            for (u32 k = 0; k < p->files[at].imp_count; k++) {
+                u32 to = imp_list[imp_first[at] + k];
+                if (to != NONE && p->files[at].imps[k].text && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
+            }
+        }
         if (tby_first[i + 1] > tby_first[i]) {
-            unit = PushArrayNoZero(arena, u32, p->file_count + 1);
-            u32 head = 0;
-            unit_seen[i] = i + 1;
+            u32 head = unit_n, up0 = unit_n;
             for (u32 e = tby_first[i]; e < tby_first[i + 1]; e++)
                 if (unit_seen[tby_list[e]] != i + 1) { unit_seen[tby_list[e]] = i + 1; unit[unit_n++] = tby_list[e]; }
             /* up: who includes the includer, and so on (not who includes a header
@@ -280,7 +357,7 @@ void Proj_Index(Project *p, Index *ix) {
             }
             /* then one step down: what else those include (the other parts, their headers) */
             u32 up_n = unit_n;
-            for (u32 u = 0; u < up_n; u++)
+            for (u32 u = up0; u < up_n; u++)
                 for (u32 k = 0; k < p->files[unit[u]].imp_count; k++) {
                     u32 to = imp_list[imp_first[unit[u]] + k];
                     if (to != NONE && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
@@ -336,7 +413,7 @@ void Proj_Index(Project *p, Index *ix) {
                     if (to == NONE) continue;
                     target = to;
                     for (u32 q = first; q < end && found == NONE; q++)
-                        if (names[q].file == to && p->files[to].nodes[names[q].node].parent == NONE) found = q;
+                        if (names[q].file == to && !names[q].private && top_of_file(&p->files[to], names[q].node)) found = q;
                     if (found != NONE) break;
                 }
                 if (is_import) {
@@ -355,6 +432,9 @@ void Proj_Index(Project *p, Index *ix) {
              * Enum.map are then nobody's, as they should be here. */
             b32 typed = r->member && r->qual.size && r->qual.str[0] >= 'A' && r->qual.str[0] <= 'Z';
 #define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, r->qual))
+/* at the top of its file, or directly inside a namespace that is (defmodule
+ * App.U do ... end): what importing the file gives */
+#define TOPMOST(q) top_of_file(&p->files[names[q].file], names[q].node)
 
             /* How many definitions it could mean, by name alone: the public ones
              * at the top of a file of its language, or members for x.name. A
@@ -410,7 +490,9 @@ void Proj_Index(Project *p, Index *ix) {
                 u32 hits = 0;
                 for (u32 q = first; q < end; q++) {
                     if (!SAME_SPACE(q)) continue;
-                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    /* private to its file: seen only by text that is part of that file (#include) */
+                    if (names[q].private && unit_seen[names[q].file] != i + 1) continue;
+                    if (r->member ? !names[q].member : !TOPMOST(q)) continue;
                     if (!HELD(q)) continue;
                     b32 in = b_false;
                     for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
@@ -485,6 +567,7 @@ void Proj_Index(Project *p, Index *ix) {
         }
 #undef SAME_SPACE
 #undef HELD
+#undef TOPMOST
         ArenaTempEnd(scratch);
     }
 

@@ -72,3 +72,8 @@
 "import" @paint.keyword
 "fallthrough" @paint.keyword
 "goto" @paint.keyword
+
+; privacy: a name starting with a small letter is its package's own
+(function_declaration name: (identifier) @_n (#match? @_n "^[a-z_]")) @private
+(method_declaration name: (field_identifier) @_n (#match? @_n "^[a-z_]")) @private
+(type_spec name: (type_identifier) @_n (#match? @_n "^[a-z_]")) @private

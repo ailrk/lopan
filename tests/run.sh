@@ -827,4 +827,7 @@ fi
 
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
+# how names are matched: the same cases in every language
+sh "$here/matching.sh" "$lopan" || fails=$((fails + 1))
+
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

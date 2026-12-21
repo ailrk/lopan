@@ -73,3 +73,12 @@
 "given" @paint.keyword
 "using" @paint.keyword
 "yield" @paint.keyword
+
+; privacy
+(function_definition (modifiers (access_modifier) @_a (#match? @_a "^private"))) @private
+(val_definition (modifiers (access_modifier) @_a (#match? @_a "^private"))) @private
+(class_definition (modifiers (access_modifier) @_a (#match? @_a "^private"))) @private
+(object_definition (modifiers (access_modifier) @_a (#match? @_a "^private"))) @private
+
+; the package this file is in
+(package_clause name: (package_identifier) @module.name)

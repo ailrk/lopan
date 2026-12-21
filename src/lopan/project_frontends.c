@@ -384,7 +384,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             def_cap = alias_cap = ref_cap = imp_cap = 0;
             paint_from = 0;
             if (f) {
-                f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
+                f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = f->mod_count = 0;
                 f->paint_raw = Str8(0, 0);
                 /* how many of each this file has, so each array is made once at its size:
                  * grown by doubling in an arena, every smaller copy would stay behind */
@@ -442,6 +442,8 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
              * the answer, which is kept), and read when asked for. */
             if (!paint_from) paint_from = fld[0].str;
             f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
+        } else if (Str8Match(r, Str8Lit("m")) && nf >= 2) {
+            if (f->mod_count < ArrayCount(f->mods)) f->mods[f->mod_count++] = field(arena, fld[1]);
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];

@@ -19,3 +19,9 @@
 (nil_lit) @paint.number
 (kwd_lit) @paint.type
 (list_lit . value: (sym_lit) @paint.keyword (#any-of? @paint.keyword "defn" "defn-" "def" "defmacro" "defonce" "fn" "let" "if" "when" "cond" "case" "do" "loop" "recur" "ns" "for" "doseq" "try" "catch" "throw" "defprotocol" "defrecord" "deftest"))
+
+; privacy: defn- is its namespace's own
+((list_lit . value: (sym_lit) @_d) @private (#any-of? @_d "defn-" "defmacro-"))
+
+; the parameters of a function
+(list_lit value: (sym_lit) @_d (#any-of? @_d "defn" "defn-" "fn" "defmacro" "defmethod") value: (vec_lit value: (sym_lit) @local))

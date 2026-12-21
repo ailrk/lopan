@@ -63,3 +63,7 @@
 "and" @paint.keyword
 "or" @paint.keyword
 "orelse" @paint.keyword
+
+; privacy: what is pub is seen from other files; a file that has some keeps the rest
+(function_declaration "pub") @public
+(variable_declaration "pub") @public

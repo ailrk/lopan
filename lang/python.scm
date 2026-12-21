@@ -96,3 +96,8 @@
 "nonlocal" @paint.keyword
 "assert" @paint.keyword
 "del" @paint.keyword
+
+; privacy: a name starting with one underscore is the module's own
+(function_definition name: (identifier) @_n (#match? @_n "^_[^_]")) @private
+(class_definition name: (identifier) @_n (#match? @_n "^_[^_]")) @private
+(decorated_definition definition: (function_definition name: (identifier) @_n (#match? @_n "^_[^_]"))) @private

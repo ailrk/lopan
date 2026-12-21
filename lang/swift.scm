@@ -75,3 +75,8 @@
 "where" @paint.keyword
 "as" @paint.keyword
 "is" @paint.keyword
+
+; privacy
+(function_declaration (modifiers (visibility_modifier) @_v (#any-of? @_v "private" "fileprivate"))) @private
+(class_declaration (modifiers (visibility_modifier) @_v (#any-of? @_v "private" "fileprivate"))) @private
+(property_declaration (modifiers (visibility_modifier) @_v (#any-of? @_v "private" "fileprivate"))) @private

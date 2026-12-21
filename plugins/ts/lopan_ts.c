@@ -33,6 +33,9 @@ typedef enum {
     Cap_Name,       /* @name        its name, resolvable from elsewhere */
     Cap_Label,      /* @label       its name on the map only (an instance, a test) */
     Cap_Private,    /* @private     the definition at this node is not visible outside its file */
+    Cap_Public,     /* @public      the definition at this node is seen from other files (export, pub);
+                       @public.name a name the file exports (an export list). A file that says either
+                       of something keeps the rest of its top-level definitions to itself */
     Cap_Member,     /* @member      the definition at this node is a member of something (a method) */
     Cap_Skip,       /* @skip        the definition at this node is not one after all; nor is a mention there one */
     Cap_Open,       /* @open        the definition at this node runs on to the next definition (a label, a lemma and its proof) */
@@ -48,6 +51,7 @@ typedef enum {
     Cap_Scope,      /* @scope       where such names end */
     Cap_Qualified,  /* @qualified   the import on this node's line gives its names only through its alias */
     Cap_Object,     /* @object      in a pattern with a @ref: what the name is written after (x in x.name) */
+    Cap_Module,     /* @module.name the module or package this file says it is (dots become slashes) */
 } CapKind;
 
 typedef struct { CapKind kind; String8 arg; } Cap;
@@ -209,6 +213,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("name")))     c->kind = Cap_Name;
         else if (Str8Match(head, Str8Lit("label")))    c->kind = Cap_Label;
         else if (Str8Match(head, Str8Lit("private")))  c->kind = Cap_Private;
+        else if (Str8Match(head, Str8Lit("public")))   c->kind = Cap_Public;
         else if (Str8Match(head, Str8Lit("member")))   c->kind = Cap_Member;
         else if (Str8Match(head, Str8Lit("skip")))     c->kind = Cap_Skip;
         else if (Str8Match(head, Str8Lit("open")))     c->kind = Cap_Open;
@@ -223,6 +228,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
         else if (Str8Match(head, Str8Lit("scope")))    c->kind = Cap_Scope;
         else if (Str8Match(head, Str8Lit("qualified"))) c->kind = Cap_Qualified;
         else if (Str8Match(head, Str8Lit("object")))   c->kind = Cap_Object;
+        else if (Str8Match(head, Str8Lit("module")))   c->kind = Cap_Module;
         else die("%.*s: unknown capture @%.*s", scm, s);
         if ((c->kind == Cap_Def || c->kind == Cap_Ref || c->kind == Cap_Scan || c->kind == Cap_Import || c->kind == Cap_Export) && !arg.size)
             die("%.*s: @%.*s needs a kind after a dot", scm, s);
@@ -422,7 +428,9 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
 
     Defs defs = {0}; Refs refs = {0}; Locals locals = {0}; Ranges scopes = {0};
     LineRanges qualified = {0};
-    Ranges privates = {0}, skips = {0}, members = {0}, opens = {0};
+    Ranges privates = {0}, skips = {0}, members = {0}, opens = {0}, publics = {0};
+    VEC(String8) public_names = {0};
+    VEC(String8) modules = {0};
     LineRanges docs = {0};
     typedef struct { u32 byte, line; String8 name; } Alias;
     VEC(Alias) aliases = {0};
@@ -462,6 +470,16 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                 break;
             case Cap_Label: label = label.size ? Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n)) : node_text(text, n); break;
             case Cap_Private: { Range *r = vec_push(arena, &privates, Range); r->byte0 = b0; r->byte1 = b1; } break;
+            case Cap_Module: {
+                String8 raw = node_text(text, n);
+                u8 *buf = (u8*)ArenaPushAligned(arena, raw.size + 1, 1);
+                for (usize k = 0; k < raw.size; k++) buf[k] = raw.str[k] == '.' ? '/' : raw.str[k];
+                if (raw.size) *vec_push(arena, &modules, String8) = Str8(buf, raw.size);
+            } break;
+            case Cap_Public:
+                if (Str8Match(c->arg, Str8Lit("name"))) *vec_push(arena, &public_names, String8) = node_text(text, n);
+                else { Range *r = vec_push(arena, &publics, Range); r->byte0 = b0; r->byte1 = b1; }
+                break;
             case Cap_Skip:    { Range *r = vec_push(arena, &skips, Range);    r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Member:  { Range *r = vec_push(arena, &members, Range);  r->byte0 = b0; r->byte1 = b1; } break;
             case Cap_Open:    { Range *r = vec_push(arena, &opens, Range);    r->byte0 = b0; r->byte1 = b1; } break;
@@ -577,6 +595,23 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     }
     defs.count = kept;
 
+    /* a file that says what it exports keeps the rest of its top-level
+     * definitions (those inside no other) to itself */
+    if (publics.count || public_names.count) {
+        for (u32 i = 0; i < defs.count; i++) {
+            Def *d = &defs.v[i];
+            b32 top = b_true;
+            for (u32 k = 0; k < defs.count && top; k++)
+                if (k != i && defs.v[k].byte0 <= d->byte0 && d->byte1 <= defs.v[k].byte1
+                    && (defs.v[k].byte0 != d->byte0 || defs.v[k].byte1 != d->byte1)) top = b_false;
+            if (!top || d->private) continue;
+            b32 pub = b_false;
+            for (u32 k = 0; k < publics.count && !pub; k++) pub = publics.v[k].byte0 <= d->byte0 && d->byte1 <= publics.v[k].byte1;
+            for (u32 k = 0; k < public_names.count && !pub; k++) pub = Str8Match(public_names.v[k], d->name);
+            if (!pub) d->private = b_true;
+        }
+    }
+
     /* a definition starts at the comment directly above it */
     sort_(docs.v, docs.count, sizeof(Lines), cmp_lines);
     for (u32 i = 0; i < defs.count; i++) {
@@ -632,12 +667,16 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
         }
     }
 
-    /* the outermost definitions, which do not overlap: for finding the one around a byte */
-    Range *outer = (Range*)ArenaPush(arena, sizeof(Range) * (top_count + 1));
-    u32 outer_count = 0;
-    for (u32 k = 0; k < top_count; k++) {
-        if (outer_count && defs.v[k].byte0 < outer[outer_count-1].byte1) continue;
-        outer[outer_count].byte0 = defs.v[k].byte0; outer[outer_count++].byte1 = defs.v[k].byte1;
+    /* each definition's parent (the nearest one around it): for finding the
+     * innermost definition around a byte, from the last one that starts before it */
+    u32 *dparent = (u32*)ArenaPush(arena, sizeof(u32) * (top_count + 1));
+    {
+        u32 stack[256], depth = 0;
+        for (u32 k = 0; k < top_count; k++) {
+            while (depth && defs.v[stack[depth-1]].byte1 <= defs.v[k].byte0) depth--;
+            dparent[k] = depth ? stack[depth-1] : 0xffffffffu;
+            if (depth < ArrayCount(stack)) stack[depth++] = k;
+        }
     }
     /* a mention is dropped when it is the name being defined, or a local name */
     for (u32 i = 0; i < locals.count; i++) {
@@ -651,9 +690,13 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             }
         }
         if (!found) {
-            u32 lo = 0, hi = outer_count;
-            while (lo < hi) { u32 mid = (lo + hi) / 2; if (outer[mid].byte1 <= at) lo = mid + 1; else hi = mid; }
-            if (lo < outer_count && outer[lo].byte0 <= at) { best0 = outer[lo].byte0; best1 = outer[lo].byte1; found = b_true; }
+            /* the innermost definition around it: a parameter of a method is the
+             * method's, not the whole class's */
+            u32 lo = 0, hi = top_count;
+            while (lo < hi) { u32 mid = (lo + hi) / 2; if (defs.v[mid].byte0 <= at) lo = mid + 1; else hi = mid; }
+            u32 k = lo ? lo - 1 : 0xffffffffu;
+            while (k != 0xffffffffu && defs.v[k].byte1 <= at) k = dparent[k];
+            if (k != 0xffffffffu) { best0 = defs.v[k].byte0; best1 = defs.v[k].byte1; found = b_true; }
         }
         if (found) { lc->byte0 = best0; lc->byte1 = best1; }
         else       { lc->byte0 = lc->byte1 = 0; }
@@ -668,6 +711,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     sort_(refs.v, refs.count, sizeof(Ref), cmp_ref);
 
     printf("f\t"); put_field(path); printf("\n");
+    for (u32 i = 0; i < modules.count; i++) { printf("m\t"); put_field(modules.v[i]); printf("\n"); }
     for (u32 i = 0; i < defs.count; i++) {
         Def *d = &defs.v[i];
         printf("d\t"); put_field(d->kind);
@@ -756,6 +800,7 @@ int main(int argc, char **argv) {
     String8 lang_name = {0};
     u32 grain = 0;
     b32 serve = b_false;
+    String8 tree_of = {0};
     for (int i = 1; i < argc; i++) {
         String8 a = Str8C(argv[i]);
         if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc) {
@@ -765,11 +810,13 @@ int main(int argc, char **argv) {
             else if (Str8Match(g, Str8Lit("line")))  grain = 2;
             else die("unknown grain %.*s (def, block, line)%.*s", g, Str8Lit(""));
         } else if (Str8Match(a, Str8Lit("--serve"))) serve = b_true;
+        else if (Str8Match(a, Str8Lit("--tree")) && i + 1 < argc) tree_of = Str8C(argv[++i]);
         else if (!lang_name.size) lang_name = a;
         else die("unexpected argument %.*s%.*s", a, Str8Lit(""));
     }
     if (!lang_name.size) {
-        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block|line] [--serve]   (paths on stdin)\n");
+        fprintf(stderr, "usage: lopan-ts LANG [--grain def|block|line] [--serve]   (paths on stdin)\n"
+                        "       lopan-ts LANG --tree FILE                         the syntax tree, to write queries against\n");
         return 2;
     }
     Lang l = load_lang(arena, lang_name);
@@ -777,6 +824,21 @@ int main(int argc, char **argv) {
     TSParser *parser = ts_parser_new();
     if (!ts_parser_set_language(parser, l.lang)) die("the grammar %.*s was built for another tree-sitter%.*s", lang_name, Str8Lit(""));
     TSQueryCursor *cursor = ts_query_cursor_new();
+    if (tree_of.size) {
+        String8 text = OS_FileRead(arena, tree_of);
+        TSTree *tree = ts_parser_parse_string(parser, 0, (char*)text.str, (u32)text.size);
+        char *s = ts_node_string(ts_tree_root_node(tree));
+        /* one node a line, indented by depth: easier to read than one long line */
+        int depth = 0;
+        for (char *c = s; *c; c++) {
+            if (*c == '(') { if (c != s) { putchar('\n'); for (int k = 0; k < depth; k++) fputs("  ", stdout); } depth++; }
+            if (*c == ')') depth--;
+            putchar(*c);
+        }
+        putchar('\n');
+        free(s);
+        return 0;
+    }
 
     static char out_buf[1 << 16];
     setvbuf(stdout, out_buf, _IOFBF, sizeof(out_buf));
