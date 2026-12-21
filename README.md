@@ -74,7 +74,7 @@ nix run .#serve                       # build and serve it
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
 | the button on the minimap | its size: small, big, hidden (remembered) |
 | the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |
-| the ▴ on the follow log | fold it up to its title (remembered). The log and the selection's panel share the left side: each gets half when both need more, and a folded one leaves the other the whole height |
+| the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside; drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
 | `p`, `P` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |

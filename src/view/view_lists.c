@@ -214,13 +214,12 @@ internal void draw_feed(View *v) {
     v->feed_w = 0;
     if (!v->follow || v->searching) return;
     f32 rh = U(v, 22), lh = U(v, 17), w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
-    /* its share of the left side (see left_room): half, while the panel of the
-     * selection wants more than that; else what that panel leaves */
-    InfoShape shape;
-    info_shape(v, &shape);
-    f32 avail = left_room(v), half = (avail - U(v, LEFT_GAP)) / 2;
-    f32 most = shape.h > 0 ? Max(half, avail - U(v, LEFT_GAP) - shape.h) : avail;
-    f32 room = Max(U(v, 40), most - U(v, 36));
+    /* a fixed share of the left side (see left_room), whatever it holds, so
+     * nothing moves as entries come; the user sets it by dragging the gap
+     * below it. The panel of the selection has the rest. */
+    f32 avail = left_room(v);
+    f32 fixed = Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
+    f32 room = Max(U(v, 40), fixed - U(v, 36));
     /* folded up: its title alone */
     f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 4);
     if (v->feed_folded) {
@@ -269,9 +268,16 @@ internal void draw_feed(View *v) {
         used += hq; first--;
     }
     u32 shown = end - first;
-    f32 h = Max(used, rh) + U(v, 36);
+    f32 h = fixed;
     panel(v, x, y, w, h);
     v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
+    /* the gap under it: dragged, it sets how the two panels share the side */
+    {
+        f32 gy = y + h, gh = U(v, LEFT_GAP);
+        b32 on = v->split_drag || mouse_in(v, x, gy - U(v, 2), w, gh + U(v, 4));
+        if (on) Gfx_Round(g, x + w / 2 - U(v, 22), gy + gh / 2 - U(v, 2), U(v, 44), U(v, 4), U(v, 2), Fade(v->pal.dim, v->split_drag ? 0.9f : 0.6f));
+        hot_add(v, x, gy - U(v, 2), w, gh + U(v, 4), Hot_Split, 0);
+    }
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
     /* the button that folds it up to its title */
     if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);

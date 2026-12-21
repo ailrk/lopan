@@ -313,6 +313,10 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetInfoFolded(a->view, Str8Match(Settings_Get("info"), Str8Lit("folded")));
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     {
+        String8 sp = Settings_Get("split");
+        View_SetSplit(a->view, sp.size ? (f32)strtod((char*)Str8CStr(a->arena, sp), 0) : 0.45f);
+    }
+    {
         String8 mm = Settings_Get("minimap");
         View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
     }

@@ -437,6 +437,9 @@ internal void draw_info(View *v) {
     /* too tall for its room: the lists scroll under the name, by the wheel */
     v->info_over = 0;
     if (h > left) { v->info_over = h - left; h = left; y = v->H - h - U(v, 12); }
+    /* beside the log, a selection's panel has all the rest, whatever it holds:
+     * neither moves when the other changes */
+    else if (sel && v->feed_w > 0) { h = left; y = v->H - h - U(v, 12); }
     v->info_scroll = Clamp(0, v->info_scroll, v->info_over);
     v->info_x = x; v->info_y = y; v->info_w = w; v->info_h = h;
     panel(v, x, y, w, h);
