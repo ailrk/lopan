@@ -83,7 +83,7 @@ typedef struct {
 } Edge;
 
 /* one mention of a name, where it is written and what it was matched to */
-typedef struct { String8 type, src_id, name, dst_id; u32 line, col, src, dst; } Ref;
+typedef struct { String8 type, src_id, name, dst_id; u32 line, col, src, dst; b32 guess; } Ref;   /* guess: other definitions had the name too */
 typedef struct { String8 id, key, value; u32 node; } Attr;
 typedef struct { String8 id, hash, text; } Label;
 typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
@@ -116,7 +116,7 @@ void    Idx_Release(Index *ix);
 void    Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
                     String8 hash, u32 line0, u32 line1);
 void    Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how);
-void    Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst);
+void    Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess);
 void    Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value);
 void    Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
 void    Idx_Parse(Index *ix, String8 text, String8 where);

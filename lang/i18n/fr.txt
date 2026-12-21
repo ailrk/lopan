@@ -256,3 +256,4 @@ nothing uses the selection	rien n'utilise la sélection
 use %u of %u	utilisation %u sur %u
 next, previous place that uses the selection	endroit suivant, précédent qui utilise la sélection
 show fewer	en afficher moins
+a guess: other definitions have this name too	une supposition : d'autres définitions portent aussi ce nom

@@ -196,6 +196,7 @@ internal void draw_uses(View *v) {
         if (u.real) {
             Gfx_Round(g, x - 0.2f * t->cell, u.ly + t->lh * 0.08f, w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f, Fade(c, 0.22f));
             g->text(g->ctx, Font_Mono, size, x, u.ly + t->lh * 0.74f, r->name, c, t->cell);
+            if (r->guess) guess_dots(v, x, u.ly + t->lh * 0.86f, w, t->cell, c);
         } else {
             g->rect(g->ctx, x, u.ly + t->lh * 0.22f, w, Max(t->lh * 0.56f, 1), c);
         }

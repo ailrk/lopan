@@ -138,6 +138,14 @@ internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
     }
 }
 
+/* A name matched by guess (others in the project have it too): a row of
+ * faint dots under it, the only sign. */
+internal void guess_dots(View *v, f32 x, f32 base, f32 w, f32 cell, Color c) {
+    Gfx *g = v->g;
+    f32 d = Max(1, cell * 0.16f), step = Max(d * 2.5f, cell * 0.5f);
+    for (f32 at = x + step * 0.25f; at + d <= x + w; at += step) g->rect(g->ctx, at, base, d, d, Fade(c, 0.55f));
+}
+
 internal b32 comment_line(String8 line) {
     String8 t = Str8Trim(line);
     if (t.size >= 2) {
@@ -290,6 +298,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
                 Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f, t.lh * 0.2f, Fade(v->pal.link, 0.18f));
             if (own) continue;
             g->text(g->ctx, Font_Mono, size, x, ly + t.lh * 0.74f, r->name, v->pal.link, t.cell);
+            if (r->guess && !hot) guess_dots(v, x, ly + t.lh * 0.86f, r->name.size * t.cell, t.cell, v->pal.link);
             if (hot) g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
         }
     }

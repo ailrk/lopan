@@ -256,3 +256,4 @@ nothing uses the selection	nichts verwendet die Auswahl
 use %u of %u	Verwendung %u von %u
 next, previous place that uses the selection	nächste, vorige Stelle, die die Auswahl verwendet
 show fewer	weniger anzeigen
+a guess: other definitions have this name too	eine Vermutung: andere Definitionen tragen denselben Namen

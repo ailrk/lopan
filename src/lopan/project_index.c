@@ -271,15 +271,20 @@ void Proj_Index(Project *p, Index *ix) {
             unit_seen[i] = i + 1;
             for (u32 e = tby_first[i]; e < tby_first[i + 1]; e++)
                 if (unit_seen[tby_list[e]] != i + 1) { unit_seen[tby_list[e]] = i + 1; unit[unit_n++] = tby_list[e]; }
+            /* up: who includes the includer, and so on (not who includes a header
+             * the includer includes: that would be half the project) */
             while (head < unit_n) {
                 u32 at = unit[head++];
-                for (u32 e = tby_first[at]; e < tby_first[at + 1]; e++)         /* who includes the includer */
+                for (u32 e = tby_first[at]; e < tby_first[at + 1]; e++)
                     if (unit_seen[tby_list[e]] != i + 1) { unit_seen[tby_list[e]] = i + 1; unit[unit_n++] = tby_list[e]; }
-                for (u32 k = 0; k < p->files[at].imp_count; k++) {            /* and what else it includes */
-                    u32 to = imp_list[imp_first[at] + k];
+            }
+            /* then one step down: what else those include (the other parts, their headers) */
+            u32 up_n = unit_n;
+            for (u32 u = 0; u < up_n; u++)
+                for (u32 k = 0; k < p->files[unit[u]].imp_count; k++) {
+                    u32 to = imp_list[imp_first[unit[u]] + k];
                     if (to != NONE && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
                 }
-            }
         }
         u32 *imported = PushArrayNoZero(arena, u32, f->imp_count + unit_n + 1);
         u32 imported_n = 0;
@@ -304,7 +309,7 @@ void Proj_Index(Project *p, Index *ix) {
         for (u32 k = 0; k < f->site_count; k++) {
             PSite *st = &f->sites[k];
             String8 nid = f->nodes[st->node].id;
-            Idx_AddRef(ix, Str8Lit("def"), nid, st->line, st->col, st->name, nid);
+            Idx_AddRef(ix, Str8Lit("def"), nid, st->line, st->col, st->name, nid, b_false);
         }
 
         for (u32 k = 0; k < f->ref_count; k++) {
@@ -339,7 +344,7 @@ void Proj_Index(Project *p, Index *ix) {
                     String8 qsrc = r->node == NONE ? f->path : f->nodes[r->node].id;
                     String8 qdst = p->files[target].nodes[names[found].node].id;
                     Idx_AddEdge(ix, r->type, qsrc, qdst, 1, Str8Lit("name"));
-                    Idx_AddRef(ix, r->type, qsrc, r->line, r->col, r->name, qdst);
+                    Idx_AddRef(ix, r->type, qsrc, r->line, r->col, r->name, qdst, b_false);
                     continue;
                 }
                 if (!r->member) continue;       /* after a name we know nothing of */
@@ -351,6 +356,22 @@ void Proj_Index(Project *p, Index *ix) {
             b32 typed = r->member && r->qual.size && r->qual.str[0] >= 'A' && r->qual.str[0] <= 'Z';
 #define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, r->qual))
 
+            /* How many definitions it could mean, by name alone: the public ones
+             * at the top of a file of its language, or members for x.name. A
+             * match is a guess when one was chosen out of several by nearness,
+             * or x.name was taken for one member of many. */
+            u32 cands = 0;
+            {
+                u32 last_file = NONE, last_node = NONE;
+                for (u32 q = first; q < end && cands < 2; q++) {
+                    if (!SAME_SPACE(q) || (names[q].private && names[q].file != i)) continue;
+                    if (r->member ? !names[q].member : p->files[names[q].file].nodes[names[q].node].parent != NONE) continue;
+                    if (names[q].file == last_file && names[q].node == last_node) continue;
+                    last_file = names[q].file; last_node = names[q].node;
+                    cands++;
+                }
+            }
+            b32 guess = b_false;
             u32 dst_file = NONE, dst_node = NONE;
             /* 1. this file: the nearest scope around the mention */
             {
@@ -374,7 +395,7 @@ void Proj_Index(Project *p, Index *ix) {
                     /* x.name can be a member of anything in the file; a plain name
                      * cannot see a definition nested inside something else */
                     for (u32 q = a; q < b && found == NONE && r->member; q++)
-                        if (names[q].member && HELD(q)) found = names[q].node;
+                        if (names[q].member && HELD(q)) { found = names[q].node; guess = cands > 1; }
                     if (found != NONE) {
                         /* a mention of the definition it is in says nothing */
                         b32 self = b_false;
@@ -398,6 +419,7 @@ void Proj_Index(Project *p, Index *ix) {
                     hits++;
                 }
                 if (hits != 1) dst_file = NONE;
+                else guess = r->member && cands > 1;        /* x.name: which x's, an import does not say */
             }
             /* 3. the only public one within reach, 4. or in this directory.
              * Within reach: what this file imports, and what those pass on
@@ -448,13 +470,18 @@ void Proj_Index(Project *p, Index *ix) {
                     if (depth > best_depth) { best = q; best_depth = depth; ties = 0; }
                     else if (depth == best_depth) ties++;
                 }
-                if (best != NONE && !ties) { dst_file = names[best].file; dst_node = names[best].node; }
+                if (best != NONE && !ties) {
+                    dst_file = names[best].file; dst_node = names[best].node;
+                    /* reached through imports, it is what the file sees; picked by
+                     * nearness out of the project or its directory, it is a guess */
+                    guess = cands > 1 && (f->reach != Reach_Imports || r->member);
+                }
             }
             if (dst_file == NONE) continue;
             String8 src = r->node == NONE ? f->path : f->nodes[r->node].id;
             String8 dst = p->files[dst_file].nodes[dst_node].id;
             Idx_AddEdge(ix, r->type, src, dst, 1, Str8Lit("name"));
-            Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst);
+            Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst, guess);
         }
 #undef SAME_SPACE
 #undef HELD

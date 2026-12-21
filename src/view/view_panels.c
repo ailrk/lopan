@@ -605,8 +605,10 @@ internal void draw_ref_card(View *v) {
         w = Max(w, g->text_width(g->ctx, Font_Mono, fs, Str8(tmp, n)));
     }
     if (d->label.size) w = Max(w, Min(g->text_width(g->ctx, Font_Sans, U(v, 12.5f), d->label), U(v, 380)));
+    String8 why = TR("a guess: other definitions have this name too");
+    if (r->guess) w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), why));
     w = Min(w + pad * 2, max_w);
-    f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0);
+    f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0) + (r->guess ? lh : 0);
     f32 x = v->mx + U(v, 14), y = v->my + U(v, 22);
     if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
     if (y + h > v->H - U(v, 8)) y = v->my - U(v, 14) - h;
@@ -637,6 +639,11 @@ internal void draw_ref_card(View *v) {
         }
         text_fit(v, Font_Mono, fs, Str8(tmp, n), w - pad * 2, &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, comment_line(lines[i]) ? v->pal.comment : v->pal.code, 0);
+    }
+    if (r->guess) {
+        ty += lh;
+        text_fit(v, Font_Sans, U(v, 11.5f), why, w - pad * 2, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, shown, v->pal.dim, 0);
     }
     g->unclip(g->ctx);
 }

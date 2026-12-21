@@ -89,14 +89,17 @@ functions is also an edge between their files).
 ## r: a mention
 
 ```
-r  <type>  <src>  <line>  <col>  <name>  <dst>
+r  <type>  <src>  <line>  <col>  <name>  <dst>  [g]
 ```
 
 One place where a name is written, and the node it was matched to: the
 edges of type `call` and `use` are these, counted. `src` is the smallest
 node around the mention, `line` its line in the file and `col` the 1-based
 byte column where the name starts. Tools use them to jump from a name in
-the code to its definition, and to rename. `lopan scan` writes them when
+the code to its definition, and to rename. A last field `g` says the match is a guess:
+other definitions in the project have that name too, and the nearest was
+taken (or `x.name` was taken for one member of several). The window
+marks these with a faint dotted line under the name. `lopan scan` writes them when
 asked (`--refs`).
 
 ## a: an attribute

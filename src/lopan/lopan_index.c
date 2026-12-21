@@ -107,13 +107,13 @@ void Idx_Release(Index *ix) {
     ArenaRelease(ix->arena);
 }
 
-void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst) {
+void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
     Ref *r = PushStruct(ix->ref_arena, Ref);
     r->type   = Str8Copy(ix->arena, type);
     r->src_id = Str8Copy(ix->arena, src);
     r->name   = Str8Copy(ix->arena, name);
     r->dst_id = Str8Copy(ix->arena, dst);
-    r->line = line; r->col = col;
+    r->line = line; r->col = col; r->guess = guess;
     ix->ref_count++;
 }
 
@@ -210,7 +210,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         } else if (Str8Match(r, Str8Lit("e")) && nf >= 6) {
             Idx_AddEdge(ix, f[1], f[2], f[3], (u32)Str8ToU64(f[4], 10), f[5]);
         } else if (Str8Match(r, Str8Lit("r")) && nf >= 7) {
-            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6]);
+            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6], nf > 7 && Str8FindByte(f[7], 'g') != STR8_NOT_FOUND);
         } else if (Str8Match(r, Str8Lit("a")) && nf >= 4) {
             Idx_AddAttr(ix, f[1], f[2], f[3]);
         } else if (Str8Match(r, Str8Lit("l")) && nf >= 4) {
@@ -619,6 +619,7 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
         OutF(o, "\t%u\t%u\t", r->line, r->col);
         OutField(o, r->name);
         OutStr(o, Str8Lit("\t"));  OutField(o, r->dst_id);
+        if (r->guess) OutStr(o, Str8Lit("\tg"));
         OutStr(o, Str8Lit("\n"));
     }
     if (what & Idx_Labels) for (u32 i = 0; i < ix->label_count; i++) {
