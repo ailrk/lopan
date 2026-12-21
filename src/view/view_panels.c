@@ -836,6 +836,7 @@ internal char const *help_lines[] = {
     ",", "settings",
     "t", "light / dark",
     "Ctrl+W", "close the project, back to the start",
+    "\\", "hide or show the panels (the button in the corner)",
     "Esc   q", "clear, quit",
 };
 

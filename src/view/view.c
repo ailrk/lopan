@@ -33,6 +33,7 @@
 #define MAX_HITS    12
 #define MAX_REL     12        /* places listed on each side of the panel, until it is unfolded */
 #define MAX_SHOWN   400       /* and once it is */
+#define PANELS_BUTTON 30      /* the corner button that puts every panel away: big enough for a finger */
 #define LEFT_W      360       /* the search box, the follow log and the panel of the selection */
 #define MAX_HISTORY 64
 #define MAX_STRONG  36        /* lines of a selection drawn in full, each side */
@@ -48,7 +49,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar, Hot_Panels };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -187,6 +188,9 @@ struct View {
     f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */
     b32      follow;            /* go to each change as it arrives */
     b32      feed_folded;       /* the log is folded up to its title */
+    b32      panels_hidden;     /* every panel put away, the map alone (the button in the corner, \\) */
+    b32      touch;             /* the last input was a finger: a tap may wander further before it is a drag */
+    f32      fling_vx, fling_vy;    /* a flicked map glides on, slowing (pixels a second) */
 
     /* mouse */
     f32      mx, my, down_x, down_y;
@@ -472,7 +476,7 @@ internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy)
     f64 W = v->W > 1 ? v->W : 1280, H = v->H > 1 ? v->H : 800;
     f64 sc = Min(W * 0.84 / b.w, H * 0.84 / b.h);
     /* a place being looked at goes to the right of the panel that describes it */
-    f64 inset = max_scale > 0 && W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0;
+    f64 inset = max_scale > 0 && W > 900 * v->ui && !v->panels_hidden ? (LEFT_W + 24) * v->ui : 0;
     sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
     if (max_scale > 0 && sc > max_scale) sc = max_scale;
     *s = sc; *cx = b.x + b.w / 2 - inset / (2 * sc); *cy = b.y + b.h / 2;
@@ -771,6 +775,13 @@ b32 View_Following(View *v) { return v->follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
 void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
 void View_SetFeedFolded(View *v, b32 folded) { v->feed_folded = folded; }
+void View_SetPanelsHidden(View *v, b32 hidden) { v->panels_hidden = hidden; }
+void View_SetTouch(View *v, b32 touch) { v->touch = touch; }
+void View_Fling(View *v, f32 vx, f32 vy) {
+    /* too slow to be a flick: the map stays where the finger left it */
+    if (vx * vx + vy * vy < U(v, 300) * U(v, 300)) return;
+    v->fling_vx = vx; v->fling_vy = vy; v->flying = b_false; v->zoom_to = 0;
+}
 void View_SetSplit(View *v, f32 split) { v->split = split >= 0.15f && split <= 0.85f ? split : 0.45f; }
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
@@ -1065,6 +1076,7 @@ void View_Zoom(View *v, f64 factor) {
 
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0) return b_true;
+    if (v->fling_vx != 0 || v->fling_vy != 0) return b_true;
     if (v->flash_ref != NONE && v->now - v->flash_t0 < FLASH_SECONDS) return b_true;
     /* a toast stands still until it fades: only the fading is drawn frame by frame */
     if (v->toast_len && v->now - v->toast_t0 >= 3.4 && v->now - v->toast_t0 < 4.0) return b_true;
@@ -1254,7 +1266,8 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             if (avail > 1) v->split = Clamp(0.15f, (y - U(v, LEFT_TOP)) / avail, 0.85f);
             return;
         }
-        if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, 4)) v->dragged = b_true;
+        /* a finger is not as steady as a mouse: a tap may wander further */
+        if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, v->touch ? 12 : 4)) v->dragged = b_true;
         b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
         if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
             v->moving = v->down_node;
@@ -1274,6 +1287,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
 
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     v->mx = x; v->my = y;
+    v->fling_vx = v->fling_vy = 0;          /* a touch stops a gliding map */
     if (!v->ix) return;
     if (button == VButton_Back)    { history_go(v, -1); return; }
     if (button == VButton_Forward) { history_go(v, 1); return; }
@@ -1350,6 +1364,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
         case Hot_Split:  v->down = b_true; v->split_drag = b_true; break;
+        case Hot_Panels: panels_toggle(v); break;
         case Hot_FeedBar: {
             f32 by = v->fbar_top + (v->fbar_track - v->fbar_h) * (v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1);
             v->fbar_grab = y >= by && y < by + v->fbar_h ? y - by : v->fbar_h / 2;
@@ -1636,6 +1651,7 @@ void View_Text(View *v, String8 s) {
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;
     case '?': v->help = b_true; break;
+    case '\\': panels_toggle(v); break;
     case ',': v->settings_open = !v->settings_open; break;
     case 'h': list_open(v, b_false); break;
     case 'p': pin_toggle(v, v->sel); break;

@@ -534,6 +534,8 @@ String8 View_State(View *v, Arena *arena) {
             }
         }
         OutF(&o, "hover_diff %d\nhover_card %d\n", v->hover_diff != NONE, v->hover_ref != NONE);
+        OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
+             (int)(v->W - U(v, PANELS_BUTTON / 2 + 8)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));
     }
     String8 s = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);

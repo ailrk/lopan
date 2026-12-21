@@ -260,3 +260,4 @@ a guess: other definitions have this name too	une supposition : d'autres défini
 changed since the last commit	modifié depuis le dernier commit
 taken out since the last commit	retiré depuis le dernier commit
 new since the last commit	nouveau depuis le dernier commit
+hide or show the panels (the button in the corner)	masquer ou afficher les panneaux (le bouton dans le coin)

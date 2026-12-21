@@ -260,3 +260,4 @@ a guess: other definitions have this name too	推測：同じ名前の定義が�
 changed since the last commit	前回のコミットから変更
 taken out since the last commit	前回のコミットから削除
 new since the last commit	前回のコミットから追加
+hide or show the panels (the button in the corner)	パネルを隠す・表示する（隅のボタン）

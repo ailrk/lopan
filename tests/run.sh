@@ -811,6 +811,13 @@ if [ -x "$app" ]; then
     if [ "$(st "$out" info_over)" -gt 0 ] 2>/dev/null; then
         check "app: the wheel scrolls the selection's panel" '[ "$(echo "$out" | awk "\$1==\"info_scroll\"" | tail -1 | cut -d" " -f2)" -gt 0 ]'
     fi
+    # the corner button puts every panel away, and that is kept
+    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    b=$(st "$out" panels_button)
+    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; click $b; state" 2>/dev/null) || true
+    check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
+    check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
+    rm -f "$t/config/lopan/settings"
     # what is not committed shows as a diff, and its mark gives the old lines
     if command -v git > /dev/null; then
         dg=$t/diffy

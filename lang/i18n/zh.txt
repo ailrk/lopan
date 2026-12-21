@@ -260,3 +260,4 @@ a guess: other definitions have this name too	猜测：还有别的定义也叫�
 changed since the last commit	自上次提交以来改动的
 taken out since the last commit	自上次提交以来删去的
 new since the last commit	自上次提交以来新增的
+hide or show the panels (the button in the corner)	隐藏或显示面板（角落里的按钮）

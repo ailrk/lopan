@@ -66,6 +66,10 @@ typedef struct {
     struct { SDL_FingerID id; f32 x, y; } fingers[2];
     u32           finger_count;
     b32           pinching;         /* since the second finger came, until the last one goes: no mouse from touch */
+    /* one finger: where and when it came down, how far it went, how fast it last moved (a flick) */
+    struct { u64 t0, last; f32 x0, y0, moved, vx, vy; b32 held; } press;
+    /* two fingers: when the second came, how much they moved (a tap of two is a zoom out) */
+    struct { u64 t0; f32 mx, my, moved; } pair;
     /* slow work on the worker thread (app_work.c) */
     struct Job   *job;              /* the one under way; 0: none */
     f64           job_t0;
@@ -312,6 +316,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
     View_SetInfoFolded(a->view, Str8Match(Settings_Get("info"), Str8Lit("folded")));
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
+    View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     {
         String8 sp = Settings_Get("split");
         View_SetSplit(a->view, sp.size ? (f32)strtod((char*)Str8CStr(a->arena, sp), 0) : 0.45f);
@@ -767,16 +772,33 @@ internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
     *dist = sqrtf(dx * dx + dy * dy);
 }
 
+/* Fingers. One is the mouse (SDL makes it so): a tap selects, a drag pans,
+ * and here a flick glides on and a long press opens the menu (there is no
+ * right button). Two pinch and pan together; a quick tap of two zooms out. */
+#define TAP_SLOP      12        /* pixels a still finger may wander (times the density) */
+#define LONG_PRESS_MS 550
+#define TWO_TAP_MS    300
+
 internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
     if (!a->proj) return;
     f32 x = f->x * a->gfx->w, y = f->y * a->gfx->h;          /* given from 0 to 1 across the window */
+    u64 now = OS_NowMs();
     i32 at = -1;
     for (u32 i = 0; i < a->finger_count; i++) if (a->fingers[i].id == f->fingerID) at = (i32)i;
     if (type == SDL_EVENT_FINGER_DOWN) {
         if (at >= 0 || a->finger_count == 2) return;
         a->fingers[a->finger_count].id = f->fingerID;
         a->fingers[a->finger_count].x = x; a->fingers[a->finger_count].y = y;
-        if (++a->finger_count == 2) { a->pinching = b_true; View_MouseCancel(a->view); }
+        if (++a->finger_count == 2) {
+            a->pinching = b_true; a->press.held = b_false;
+            View_MouseCancel(a->view);
+            f32 d;
+            finger_pair(a, &a->pair.mx, &a->pair.my, &d);
+            a->pair.t0 = now; a->pair.moved = 0;
+        } else {
+            a->press.t0 = a->press.last = now; a->press.x0 = x; a->press.y0 = y;
+            a->press.moved = 0; a->press.vx = a->press.vy = 0; a->press.held = b_true;
+        }
     } else if (type == SDL_EVENT_FINGER_MOTION) {
         if (at < 0) return;
         if (a->finger_count == 2) {
@@ -786,16 +808,51 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
             finger_pair(a, &mx1, &my1, &d1);
             View_PanBy(a->view, mx1 - mx0, my1 - my0);
             if (d0 > 1 && d1 > 1) View_ZoomBy(a->view, mx1, my1, d1 / d0);
-        } else { a->fingers[at].x = x; a->fingers[at].y = y; }
+            a->pair.moved += fabsf(mx1 - mx0) + fabsf(my1 - my0) + fabsf(d1 - d0);
+        } else {
+            f32 dx = x - a->fingers[at].x, dy = y - a->fingers[at].y;
+            a->fingers[at].x = x; a->fingers[at].y = y;
+            a->press.moved = fmaxf(a->press.moved, fabsf(x - a->press.x0) + fabsf(y - a->press.y0));
+            /* how fast, smoothed over the last few moves */
+            f32 dt = (f32)(now - a->press.last) / 1000.0f;
+            if (dt > 0.001f) {
+                a->press.vx = 0.6f * (dx / dt) + 0.4f * a->press.vx;
+                a->press.vy = 0.6f * (dy / dt) + 0.4f * a->press.vy;
+            }
+            a->press.last = now;
+        }
     } else {                                                  /* up, or taken away */
         if (at < 0) return;
+        b32 last = a->finger_count == 1;
+        if (last && !a->pinching && a->press.moved > TAP_SLOP * a->density && now - a->press.last < 80)
+            View_Fling(a->view, a->press.vx, a->press.vy);    /* let go while moving: a flick */
+        if (a->finger_count == 2 && now - a->pair.t0 < TWO_TAP_MS && a->pair.moved < TAP_SLOP * a->density)
+            View_ZoomBy(a->view, a->pair.mx, a->pair.my, 0.5);    /* a tap of two fingers: back out */
         a->fingers[at] = a->fingers[--a->finger_count];
+        a->press.held = b_false;
         if (a->finger_count == 0) a->pinching = b_false;
     }
 }
 
+/* a finger held still long enough: the menu, as a right click would open it.
+ * Returns how long until it would be (ms), or -1 when no finger is waiting. */
+internal i64 long_press(App *a) {
+    if (!a->press.held || a->pinching || a->finger_count != 1) return -1;
+    if (a->press.moved > TAP_SLOP * a->density) { a->press.held = b_false; return -1; }
+    u64 now = OS_NowMs();
+    if (now - a->press.t0 < LONG_PRESS_MS) return (i64)(a->press.t0 + LONG_PRESS_MS - now);
+    a->press.held = b_false;
+    View_MouseCancel(a->view);
+    View_MouseDown(a->view, VButton_Right, a->press.x0, a->press.y0, 1, 0);
+    a->dirty = b_true;
+    return -1;
+}
+
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
+    /* the mouse a finger makes, or a real one: a finger's tap may wander further */
+    if (a->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
+        View_SetTouch(a->view, (e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.which : e->button.which) == SDL_TOUCH_MOUSEID);
     /* while two fingers pinch, the mouse SDL makes of the first one is not listened to */
     if (a->pinching && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP)
         && (e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.which : e->button.which) == SDL_TOUCH_MOUSEID) return;
@@ -951,6 +1008,8 @@ int main(int argc, char **argv) {
             i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
             f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
             if (change >= 0 && change * 1000 < wait) wait = (i64)(change * 1000) + 1;
+            i64 press = a->proj ? long_press(a) : -1;       /* awake when a held finger becomes a menu */
+            if (press >= 0 && press < wait) wait = press + 1;
             got = SDL_WaitEventTimeout(&e, (i32)Clamp(1, wait, 1000));
             if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000)) a->dirty = b_true;
         }
@@ -959,6 +1018,7 @@ int main(int argc, char **argv) {
             if (e.type != SDL_EVENT_USER) { handle(a, &e); a->dirty = b_true; }
             got = SDL_PollEvent(&e);
         }
+        if (a->proj) long_press(a);
         job_poll(a);
         if (SDL_GetAtomicInt(&a->has_pending) && !a->job) {
             SDL_SetAtomicInt(&a->has_pending, 0);

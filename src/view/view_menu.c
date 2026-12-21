@@ -217,11 +217,32 @@ internal void draw_grain_menu(View *v) {
     }
 }
 
+/* The corner button: every panel put away, or back. Always in the same
+ * place, and big enough for a finger: on a phone the panels leave little
+ * of the map. */
+internal void panels_toggle(View *v) {
+    v->panels_hidden = !v->panels_hidden;
+    command(v, VCmd_Setting, Str8Lit("panels"), 1, v->panels_hidden ? Str8Lit("hidden") : Str8(0, 0));
+}
+
+internal void draw_panels_button(View *v) {
+    Gfx *g = v->g;
+    f32 s = U(v, PANELS_BUTTON), x = v->W - s - U(v, 8), y = v->H - s - U(v, 6);
+    b32 over = mouse_in(v, x, y, s, s);
+    Gfx_Round(g, x, y, s, s, U(v, 7), Fade(v->pal.panel, v->panels_hidden ? 0.75f : 0.95f));
+    Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);
+    /* a window with a sidebar: filled while the panels show, an outline when they are away */
+    f32 ix = x + s * 0.24f, iy = y + s * 0.28f, iw = s * 0.52f, ih = s * 0.44f;
+    Gfx_Frame(g, ix, iy, iw, ih, Max(1, U(v, 1.5f)), over ? v->pal.ink : v->pal.dim);
+    if (!v->panels_hidden) g->rect(g->ctx, ix, iy, iw * 0.32f, ih, over ? v->pal.ink : v->pal.dim);
+    hot_add(v, x, y, s, s, Hot_Panels, 0);
+}
+
 internal void draw_footer(View *v) {
     Gfx *g = v->g;
     String8 hint = TR("?  for shortcuts");
     f32 fs = U(v, 12);
-    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint);
+    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, PANELS_BUTTON + 12);     /* left of the corner button */
     g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);
     if (v->pending_count) {
         char buf[96];
@@ -231,6 +252,11 @@ internal void draw_footer(View *v) {
         g->rect(g->ctx, px - U(v, 9), py - fs * 0.8f, U(v, 3), fs, v->pal.glow);
         g->text(g->ctx, Font_Sans, fs, px, py, Str8(buf, n), v->pal.dim, 0);
     }
+}
+
+/* what was just done or found, a moment over the bottom middle; shown with the panels away too */
+internal void draw_toast(View *v) {
+    Gfx *g = v->g;
     if (v->toast_len) {
         f64 age = v->now - v->toast_t0;
         if (age < 4.0) {
@@ -268,6 +294,14 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         if (now - v->fly_t0 >= FLY_SECONDS) v->flying = b_false;
     }
     if (v->morphing && now - v->morph_t0 >= 0.35) v->morphing = b_false;
+    /* flicked: the map glides on, slowing, until it is all but still */
+    if (v->fling_vx != 0 || v->fling_vy != 0) {
+        f64 dt = Clamp(0.0, now - v->last_draw, 0.05);
+        v->ox += v->fling_vx * dt; v->oy += v->fling_vy * dt;
+        f32 keep = (f32)exp(-dt * 4.5);
+        v->fling_vx *= keep; v->fling_vy *= keep;
+        if (v->fling_vx * v->fling_vx + v->fling_vy * v->fling_vy < U(v, 15) * U(v, 15)) v->fling_vx = v->fling_vy = 0;
+    }
     if (v->zoom_to > 0) {
         /* most of the way in a tenth of a second, the point under the pointer staying put */
         f64 dt = Clamp(0.0, now - v->last_draw, 0.1);
@@ -291,13 +325,20 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     if (v->sel != NONE) draw_focus(v);
     if (v->pin_count) draw_pins(v);
     draw_moving(v);
-    draw_mini(v);
-    draw_layers(v);
-    draw_feed(v);       /* before the panel of the selection: it takes what the log leaves */
-    draw_info(v);
-    draw_search(v);
-    draw_footer(v);
-    if (v->sel != NONE) draw_arrows(v);     /* over the panels: they say where to go */
+    if (!v->panels_hidden) {
+        draw_mini(v);
+        draw_layers(v);
+        draw_feed(v);       /* before the panel of the selection: it takes what the log leaves */
+        draw_info(v);
+        draw_search(v);
+        draw_footer(v);
+        if (v->sel != NONE) draw_arrows(v);     /* over the panels: they say where to go */
+    } else {
+        /* put away: nothing of them answers the wheel or a click either */
+        v->feed_w = 0; v->info_over = 0; v->arrow_count = 0;
+    }
+    draw_panels_button(v);
+    draw_toast(v);
     draw_ref_card(v);
     draw_diff_card(v);
     if (v->hist_open || v->pins_open) draw_list(v);
