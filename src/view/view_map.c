@@ -353,11 +353,13 @@ internal void draw_turns(View *v) {
         b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
         Gfx_Round(g, lx, ly, w, h, h * 0.4f, over ? Fade(col, 0.18f) : v->pal.panel);
         Gfx_Frame(g, lx, ly, w, h, Max(1, U(v, 1)), col);
-        /* the arrow, up or down, at the pill's left */
-        f32 ax = lx + fs * 0.45f + aw * 0.4f, a0 = ly + h * 0.22f, a1 = ly + h * 0.78f, tip = up ? a0 : a1, d = up ? 1 : -1;
-        Gfx_Line(g, ax, a0, ax, a1, U(v, 2), col);
-        Gfx_Line(g, ax, tip, ax - U(v, 4), tip + d * U(v, 4), U(v, 2), col);
-        Gfx_Line(g, ax, tip, ax + U(v, 4), tip + d * U(v, 4), U(v, 2), col);
+        /* the arrow at the pill's left, the way the text goes: up and right to
+         * the top of the next column, down and left to the end of the one before */
+        f32 ax = lx + fs * 0.45f + aw * 0.4f, ay = ly + h / 2, r = h * 0.26f, wing = r * 1.1f;
+        f32 tx = up ? ax + r : ax - r, ty = up ? ay - r : ay + r;
+        Gfx_Line(g, up ? ax - r : ax + r, up ? ay + r : ay - r, tx, ty, U(v, 2), col);
+        Gfx_Line(g, tx, ty, up ? tx - wing : tx + wing, ty, U(v, 2), col);
+        Gfx_Line(g, tx, ty, tx, up ? ty + wing : ty - wing, U(v, 2), col);
         g->text(g->ctx, Font_Bold, fs, lx + fs * 0.45f + aw, ly + h / 2 + fs * 0.35f, Str8(text, len), col, 0);
         hot_add(v, lx, ly, w, h, Hot_Turn, k);
     }
@@ -370,12 +372,17 @@ internal void turn_take(View *v, u32 k) {
     Box64 b = v->box[i];
     TextGeo t = text_geo(v, i, b);
     u32 to = v->turn[k].up ? c + 1 : c - 1;
+    /* where that column is, not where the view is now plus a column: the
+     * view may be off to one side, or still on its way from the last click */
     f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;
-    f64 cx = (v->W / 2 - v->ox) / s + ((f64)to - (f64)c) * (t.colw + 4);
+    f64 inset = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0;      /* the panel on the left */
+    f64 cx = b.x + 2 + to * (t.colw + 4.0) + t.colw / 2.0 - inset / (2 * s);
+    f64 cy = v->turn[k].up ? top + margin : end - margin;
+    if ((end - top) * s < v->H - 2 * U(v, 70)) cy = (top + end) / 2;       /* all of it fits: in the middle */
     history_push(v);
     v->zoom_to = 0;
     v->fly_s0 = s; v->fly_cx0 = (v->W / 2 - v->ox) / s; v->fly_cy0 = (v->H / 2 - v->oy) / s;
-    v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = v->turn[k].up ? top + margin : end - margin;
+    v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = cy;
     v->fly_t0 = v->now; v->flying = b_true;
 }
 
@@ -434,7 +441,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             }
         }
     }
-    if (real && t.ncol > 1) turns_find(v, i, &t);
+    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);       /* at the grain of files only: there a file is read like a page */
     /* names that lead somewhere, over the text in the link colour */
     if (real && file != NONE && v->ref_start[file] != NONE) {
         Index *ix = v->ix;

@@ -821,18 +821,22 @@ if [ -x "$app" ]; then
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
-    # a long file set in columns: an arrow at the end of each goes to the top of the next
+    # a long file set in columns, at the grain of files: an arrow at the end
+    # of each column goes to the top of the next; at other grains, none
     lc=$t/columns
     mkdir -p "$lc"
-    python3 -c 'print("\n".join("int v%d = %d;" % (i, i) for i in range(600)))' > "$lc/long.c"
-    out=$("$app" "$lc" --grain file --size 1200x1600 --script "goto long.c; wait 2; zoom 2; wait 2; state" 2>/dev/null) || true
-    set -- $(echo "$out" | grep "^turn up" | head -1)
+    python3 -c 'print("\n".join("int v%d = %d;" % (i, i) for i in range(3000)))' > "$lc/long.c"
+    go="goto long.c; wait 2; zoom 3; drag 600 800 600 300; wait 2"
+    out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; state" 2>/dev/null) || true
+    set -- $(echo "$out" | grep "^turn up" | sed -n 2p)
     if [ -n "${5:-}" ]; then
-        line=$3; cam0=$(st "$out" camera | cut -d" " -f1)
-        out=$("$app" "$lc" --grain file --size 1200x1600 --script "goto long.c; wait 2; zoom 2; wait 2; click $4 $5; wait 2; state" 2>/dev/null) || true
-        check "app: the arrow at a column's end goes one column on (got: $(st "$out" camera))" '[ "$(st "$out" camera | cut -d" " -f1)" -gt "$cam0" ]'
-        check "app: and the top of that column, with an arrow back, is near the top" 'echo "$out" | awk -v l=$((line - 1)) "\$1==\"turn\" && \$2==\"down\" && \$3==l && \$5 < 200 {f=1} END {exit !f}"'
+        line=$3
+        out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; click $4 $5; wait 2; state" 2>/dev/null) || true
+        # the column it went to: its top (with the arrow back) in sight, clear of the panel on the left
+        check "app: the arrow at a column's end goes to the top of the next" 'echo "$out" | awk -v l=$((line - 1)) "\$1==\"turn\" && \$2==\"down\" && \$3==l && \$4 > 384 && \$4 < 1200 && \$5 < 200 {f=1} END {exit !f}"'
     else fail "app: a long file in columns has arrows between them"; fi
+    out=$("$app" "$lc" --size 1200x900 --script "$go; state" 2>/dev/null) || true
+    check "app: no arrows between columns at the grain of definitions" '! echo "$out" | grep -q "^turn "'
     # lines longer than their box: cut with the rest on a card, or wrapped
     ll=$t/longlines
     mkdir -p "$ll"
