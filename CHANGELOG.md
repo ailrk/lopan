@@ -67,6 +67,9 @@ Elsewhere:
 - A detail level of files (`g`, then `f`; `--grain file`): each file one
   box with its whole text, the lines running between files. The level of
   single lines is gone.
+- A long piece of code set in several columns has an arrow at the end of
+  each column ("line 413 at the top") and at the top of the next ("from
+  line 412"); a click goes there at the same zoom.
 - With `a` (everything reached), what is reached only through something
   else has a dashed, lighter line, and comes dimmed after the direct ones
   in the panel.

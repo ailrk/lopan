@@ -311,6 +311,74 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
     }
 }
 
+/* A piece set in several columns is read down one and on at the top of the
+ * next, a long way up. Where a column ends in sight, an arrow below the gap
+ * beside it points up to where the text goes on, and where one starts, an
+ * arrow above it points down to where it came from; a click goes there.
+ * Found while the text is drawn, drawn over the whole map (draw_turns). */
+internal void turn_add(View *v, u32 i, u32 c, b32 up, f32 x, f32 y, u32 line) {
+    if (v->turn_count == ArrayCount(v->turn)) return;
+    v->turn[v->turn_count].node = i; v->turn[v->turn_count].c = c; v->turn[v->turn_count].up = up;
+    v->turn[v->turn_count].x = x; v->turn[v->turn_count].y = y; v->turn[v->turn_count].line = line;
+    v->turn_count++;
+}
+
+internal void turns_find(View *v, u32 i, TextGeo *t) {
+    f32 bottom = t->top + t->rows * t->lh;
+    for (u32 c = 0; c < t->ncol; c++) {
+        f32 cx = t->x + (2 + c * (t->colw + 4)) * t->cell;
+        if (cx > v->W || cx + t->colw * t->cell < 0) continue;
+        u32 line, from;
+        /* the end of this column in sight: where the next one starts */
+        if (c + 1 < t->ncol && bottom > 0 && bottom < v->H && text_line_of(t, c + 1, 0, &line, &from))
+            turn_add(v, i, c, b_true, cx + (t->colw + 2) * t->cell, bottom, line);
+        /* the top of this column in sight: where the one before ends */
+        if (c > 0 && t->top > 0 && t->top < v->H && text_line_of(t, c - 1, t->rows - 1, &line, &from))
+            turn_add(v, i, c, b_false, cx - 2 * t->cell, t->top, line);
+    }
+}
+
+internal void draw_turns(View *v) {
+    Gfx *g = v->g;
+    Color col = v->pal.turn;
+    for (u32 k = 0; k < v->turn_count; k++) {
+        b32 up = v->turn[k].up;
+        char text[64];
+        int len = up ? snprintf(text, sizeof(text), TRF("line %u at the top"), v->turn[k].line)
+                     : snprintf(text, sizeof(text), TRF("from line %u"), v->turn[k].line);
+        f32 fs = U(v, 11.5f), aw = U(v, 12), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f + aw, h = fs * 1.6f;
+        /* centred on the gap between the columns: below the end, above the start, off the code */
+        f32 lx = v->turn[k].x - w / 2, ly = up ? v->turn[k].y + U(v, 5) : v->turn[k].y - h - U(v, 5);
+        if (lx + w < 0 || lx > v->W || ly + h < 0 || ly > v->H) continue;
+        b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
+        Gfx_Round(g, lx, ly, w, h, h * 0.4f, over ? Fade(col, 0.18f) : v->pal.panel);
+        Gfx_Frame(g, lx, ly, w, h, Max(1, U(v, 1)), col);
+        /* the arrow, up or down, at the pill's left */
+        f32 ax = lx + fs * 0.45f + aw * 0.4f, a0 = ly + h * 0.22f, a1 = ly + h * 0.78f, tip = up ? a0 : a1, d = up ? 1 : -1;
+        Gfx_Line(g, ax, a0, ax, a1, U(v, 2), col);
+        Gfx_Line(g, ax, tip, ax - U(v, 4), tip + d * U(v, 4), U(v, 2), col);
+        Gfx_Line(g, ax, tip, ax + U(v, 4), tip + d * U(v, 4), U(v, 2), col);
+        g->text(g->ctx, Font_Bold, fs, lx + fs * 0.45f + aw, ly + h / 2 + fs * 0.35f, Str8(text, len), col, 0);
+        hot_add(v, lx, ly, w, h, Hot_Turn, k);
+    }
+}
+
+/* a click on one: the view slides to the top of the next column, or the end of the one before, at the same zoom */
+internal void turn_take(View *v, u32 k) {
+    if (k >= v->turn_count) return;
+    u32 i = v->turn[k].node, c = v->turn[k].c;
+    Box64 b = v->box[i];
+    TextGeo t = text_geo(v, i, b);
+    u32 to = v->turn[k].up ? c + 1 : c - 1;
+    f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;
+    f64 cx = (v->W / 2 - v->ox) / s + ((f64)to - (f64)c) * (t.colw + 4);
+    history_push(v);
+    v->zoom_to = 0;
+    v->fly_s0 = s; v->fly_cx0 = (v->W / 2 - v->ox) / s; v->fly_cy0 = (v->H / 2 - v->oy) / s;
+    v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = v->turn[k].up ? top + margin : end - margin;
+    v->fly_t0 = v->now; v->flying = b_true;
+}
+
 internal void draw_text(View *v, u32 i, Box64 b) {
     Gfx *g = v->g;
     Node *n = N(v, i);
@@ -366,6 +434,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             }
         }
     }
+    if (real && t.ncol > 1) turns_find(v, i, &t);
     /* names that lead somewhere, over the text in the link colour */
     if (real && file != NONE && v->ref_start[file] != NONE) {
         Index *ix = v->ix;

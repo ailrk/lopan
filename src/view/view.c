@@ -50,7 +50,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar, Hot_Panels };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar, Hot_Panels, Hot_Turn };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -58,6 +58,7 @@ typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far 
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
     Color out, in, sel, panel, panel_line, link, glow, hover, removed, added;   /* lines taken out, and new, since the last commit */
+    Color turn;                     /* the arrows from the end of a column of code to the top of the next */
     Color heat, mark, kinds[8];     /* what layers paint with */
     Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
@@ -142,6 +143,8 @@ struct View {
     u32      spot_count;
     /* the places at the far end of a line that are off screen, gathered on the edge of the window */
     Arrow    arrow[48];
+    struct { u32 node, c, line; b32 up; f32 x, y; } turn[16];  /* this frame's arrows between columns of code: from column c, up to the next or down to the one before; drawn at x, y over the map */
+    u32      turn_count;
     u32      arrow_count;
 
     /* edge types */
@@ -251,6 +254,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0x2b2a27); p.comment = Rgb(0x8d8778); p.greek = Rgba(0x323028, 0.30f);
         p.veil = Rgba(0xe8e4da, 0.66f); p.out = Rgb(0xc2410c); p.in = Rgb(0x1d6fd1); p.sel = Rgb(0x111111);
         p.panel = Rgb(0xfbfaf6); p.panel_line = Rgb(0xcfc8b8); p.link = Rgb(0x1a56a8);
+        p.turn = Rgb(0x0f766e);
         p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f); p.removed = Rgb(0xc62828); p.added = Rgb(0x2e7d32);
         p.heat = Rgb(0xc0186f); p.mark = Rgb(0x6d28d9);
         p.kinds[0] = Rgb(0x2563eb); p.kinds[1] = Rgb(0xd97706); p.kinds[2] = Rgb(0x16a34a); p.kinds[3] = Rgb(0xc026d3);
@@ -267,6 +271,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0xd4d8dd); p.comment = Rgb(0x7c8590); p.greek = Rgba(0xd2d7de, 0.28f);
         p.veil = Rgba(0x121416, 0.68f); p.out = Rgb(0xff9a57); p.in = Rgb(0x6cb2ff); p.sel = Rgb(0xffffff);
         p.panel = Rgb(0x1c1f23); p.panel_line = Rgb(0x353c45); p.link = Rgb(0x8cc4ff);
+        p.turn = Rgb(0x2dd4bf);
         p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f); p.removed = Rgb(0xff6b6b); p.added = Rgb(0x57c25e);
         p.heat = Rgb(0xff5cae); p.mark = Rgb(0xb794ff);
         p.kinds[0] = Rgb(0x60a5fa); p.kinds[1] = Rgb(0xfbbf24); p.kinds[2] = Rgb(0x4ade80); p.kinds[3] = Rgb(0xe879f9);
@@ -1337,6 +1342,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Hist: list_take(v, h->arg); break;
         case Hot_Use:    go_to_use(v, h->arg); break;
         case Hot_Arrow:  arrow_take(v, h->arg); break;
+        case Hot_Turn:   turn_take(v, h->arg); break;
         case Hot_Feed:
             /* what an agent is doing: a click opens it step by step, or folds it */
             if (h->arg < v->feed_count && v->feed[h->arg].kind == Feed_Act) { v->feed[h->arg].open = !v->feed[h->arg].open; break; }

@@ -279,7 +279,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     if (resized && v->fitted && v->W > 0) { cx = (v->W / 2 - v->ox) / v->s; cy = (v->H / 2 - v->oy) / v->s; }
     f32 old_w = v->W;
     v->W = g->w; v->H = g->h;
-    v->hot_count = 0; v->link_count = 0;
+    v->hot_count = 0; v->link_count = 0; v->turn_count = 0;
     if (!v->ix || v->ix->root == NONE) {
         String8 msg = TR("no project");
         f32 w = g->text_width(g->ctx, Font_Sans, U(v, 16), msg);
@@ -328,6 +328,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     if (v->sel != NONE) draw_focus(v);
     if (v->pin_count) draw_pins(v);
     draw_moving(v);
+    draw_turns(v);
     if (!v->panels_hidden) {
         draw_mini(v);
         draw_layers(v);

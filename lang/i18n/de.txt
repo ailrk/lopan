@@ -264,3 +264,5 @@ line %u, %u columns	Zeile %u, %u Spalten
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	lange Zeilen: ganz (der Kasten so breit wie die Zeile), abschneiden (Rest beim Darüberfahren), umbrechen
 files	Dateien
 each file whole, and the links between files	jede Datei ganz, und die Verbindungen zwischen Dateien
+line %u at the top	Zeile %u, oben
+from line %u	ab Zeile %u

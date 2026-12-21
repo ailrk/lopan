@@ -264,3 +264,5 @@ line %u, %u columns	ligne %u, %u colonnes
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	lignes longues : entières (la boîte aussi large que la ligne), couper (survoler pour le reste), renvoyer
 files	fichiers
 each file whole, and the links between files	chaque fichier en entier, et les liens entre fichiers
+line %u at the top	ligne %u, en haut
+from line %u	depuis la ligne %u

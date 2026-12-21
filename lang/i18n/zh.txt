@@ -264,3 +264,5 @@ line %u, %u columns	第 %u 行，%u 列
 long lines: full (the box as wide as the line), cut (hover for the rest), wrap	长行：完整（框和行一样宽）、截断（悬停看其余）、换行
 files	文件
 each file whole, and the links between files	每个文件完整显示，以及文件之间的联系
+line %u at the top	第 %u 行，在顶部
+from line %u	接第 %u 行

@@ -183,7 +183,9 @@ examples.
 `--grain block` splits each definition into its blocks (an `if`, a loop,
 a `where` binding). `--grain file` goes the other way: each file is one
 box with its whole text, and the lines run between files, for browsing a
-project file by file.
+project file by file. A long file is set in columns; the teal arrow at the
+end of a column takes you to the top of the next, and the one at the top
+of a column back to the end of the one before.
 
 ### Interface languages
 
