@@ -233,7 +233,7 @@ internal void draw_arrows(View *v) {
         f32 fs = U(v, 11.5f), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f, h = fs * 1.5f;
         f32 lx = Clamp(U(v, 4), a->x - w / 2 - a->dx * (w / 2), v->W - w - U(v, 4));
         f32 ly = Clamp(U(v, 4), a->y - h / 2 - a->dy * U(v, 14), v->H - h - U(v, 4));
-        /* not over a panel: along the edge, away from it, or not at all */
+        /* not over a panel or another arrow's name: along the edge, away from it, or not at all */
         b32 side = fabsf(a->dx) * v->H > fabsf(a->dy) * v->W;       /* on the left or right edge */
         f32 x0 = lx, y0 = ly;
         b32 clear = b_false;
@@ -244,7 +244,6 @@ internal void draw_arrows(View *v) {
             clear = b_true;
             for (u32 q = 0; q < v->hot_count && clear; q++) {
                 Hot *o = &v->hot[q];
-                if (o->kind == Hot_Arrow) continue;
                 if (lx < o->x + o->w + U(v, 20) && lx + w + U(v, 20) > o->x && ly < o->y + o->h && ly + h > o->y) clear = b_false;
             }
         }
