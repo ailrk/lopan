@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=lopan
+Comment=A map of a code base
+Exec=lopan-app %f
+Icon=lopan
+Terminal=false
+Categories=Development;
+StartupWMClass=lopan

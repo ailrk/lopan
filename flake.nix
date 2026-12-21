@@ -49,6 +49,9 @@
             if [ -f dist/lopan-agent ]; then install -Dm755 dist/lopan-agent $out/bin/lopan-agent; fi
             mkdir -p $out/share/lopan
             cp -rL dist/lang/* $out/share/lopan/
+            # the app among a desktop's applications, with the logo for its icon
+            install -Dm644 src/app/lopan.desktop $out/share/applications/lopan.desktop
+            install -Dm644 site/logo.svg $out/share/icons/hicolor/scalable/apps/lopan.svg
           '';
           meta.mainProgram = "lopan";
         };

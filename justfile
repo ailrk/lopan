@@ -39,11 +39,18 @@ ts     := "src/base/base_arena.c src/base/base_string.c src/os/os_linux.c plugin
 default:
     @just --list
 
-# the viewer page as a C array, compiled into the binary
+# the viewer page, and the window's icon, as C arrays, compiled into the binaries
 viewer:
     mkdir -p dist
     {{cc}} -O1 tools/embed.c -o dist/embed
     ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
+    ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
+
+# the window's icon (src/app/icon.bmp) drawn again from the logo (site/logo.svg): after the logo changes.
+# Needs rsvg-convert and magick, which the build doesn't: the bitmap is kept in the repository.
+icon:
+    python3 tools/logo.py site
+    rsvg-convert -w 128 -h 128 site/logo.svg | magick png:- -define bmp:format=bmp4 BMP:src/app/icon.bmp
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
 # $LOPAN_GRAMMARS; outside it nix builds them.
@@ -126,6 +133,15 @@ web:
 # the web site on http://localhost:8000
 serve port="8000":
     python3 -m http.server {{port}} --directory web
+
+# the home page (site/), with the web app under app/, in dist/site; `just web` first for the app
+site:
+    rm -rf dist/site && mkdir -p dist/site && cp -r site/. dist/site/ && rm -f dist/site/README.md
+    if [ -d web/lopan ]; then cp -r web dist/site/app && rm -f dist/site/app/README.md; else echo "no web/lopan: run just web for the app"; fi
+
+# the home page on http://localhost:8001
+serve-site port="8001": site
+    python3 -m http.server {{port}} --directory dist/site
 
 clean:
     rm -rf dist compile_commands.json

@@ -20,6 +20,9 @@
 #pragma push_macro("internal")
 #undef internal
 #include <SDL3/SDL_main.h>
+#ifndef __EMSCRIPTEN__
+#include "icon_bmp.h"       /* generated from src/app/icon.bmp (see the justfile) */
+#endif
 #pragma pop_macro("internal")
 #include <stdio.h>
 #include <stdlib.h>
@@ -889,6 +892,11 @@ int main(int argc, char **argv) {
     flags |= a->scripted ? SDL_WINDOW_HIDDEN : SDL_WINDOW_HIGH_PIXEL_DENSITY;
     a->window = SDL_CreateWindow("lopan", width, height, flags);
     if (!a->window) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
+#ifndef __EMSCRIPTEN__
+    /* the window's icon (a page has its own). A desktop may take it from lopan.desktop instead: both are the logo */
+    SDL_Surface *icon = SDL_LoadBMP_IO(SDL_IOFromConstMem(icon_bmp, icon_bmp_len), true);
+    if (icon) { SDL_SetWindowIcon(a->window, icon); SDL_DestroySurface(icon); }
+#endif
     a->renderer = SDL_CreateRenderer(a->window, a->scripted ? "software" : 0);
     if (!a->renderer) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
     if (!a->scripted) SDL_SetRenderVSync(a->renderer, 1);

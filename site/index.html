@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lopan: a map of your code base</title>
+<meta name="description" content="lopan draws a code base as a map you can pan and zoom, from the whole project down to a single line, and shows what each part depends on.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+</head>
+<body>
+
+<header class="top">
+  <a class="mark" href="#"><img class="logo" src="logo.svg" alt="" width="28" height="28">lopan</a>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/ailrk/lopan/tree/master/docs">Docs</a>
+    <a href="https://github.com/ailrk/lopan">GitHub</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="hero-text">
+    <h1><span>Your code base,</span> <span>as a map.</span></h1>
+    <p class="lead">Zoom from the whole project down to a single line. Click anything to see
+      what it depends on and what depends on it. When a file changes, the map
+      updates in place.</p>
+    <div class="cta">
+      <a class="button" href="app/">Try it in your browser</a>
+      <a class="button quiet" href="#install">Install</a>
+    </div>
+    <p class="fine">Free and open source. Runs on Linux, or in any modern browser.</p>
+  </div>
+  <figure class="shot hero-shot">
+    <img src="img/dark.webp" width="1400" height="860"
+      alt="lopan in the dark theme, zoomed in on one file: its functions as labelled boxes, lines running out to other files, and a panel listing what the file depends on and what uses it">
+  </figure>
+</section>
+
+<section class="zoom" aria-label="Zoom levels">
+  <figure>
+    <div class="frame"><img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="The whole project: directories as boxes, files inside them"></div>
+    <figcaption><b>Project</b> Directories and files, sized by how much code they hold.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><img src="img/file.webp" width="1400" height="860" loading="lazy" alt="One file opened up into its functions, with lines to other files"></div>
+    <figcaption><b>File</b> Its functions and types, placed next to what they call.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><img src="img/code.webp" width="1400" height="860" loading="lazy" alt="A single function's source code, selected"></div>
+    <figcaption><b>Code</b> The source itself. Click a name to jump to its definition.</figcaption>
+  </figure>
+</section>
+
+<section id="features" class="feature">
+  <div class="copy">
+    <h2>See how things connect</h2>
+    <p>Select a function, file or directory and lines run to everything it
+      depends on <span class="warm">(orange)</span> and everything that uses it
+      <span class="cool">(blue)</span>. Click a line to go to the other end.</p>
+    <p>Press <kbd>a</kbd> to follow the lines all the way out, and you see
+      everything a change could break.</p>
+  </div>
+  <figure class="shot"><img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and dependents"></figure>
+</section>
+
+<section class="feature flip">
+  <div class="copy">
+    <h2>How does <code>main</code> end up here?</h2>
+    <p>Select two places and press <kbd>w</kbd>. lopan finds the chain of calls
+      between them and draws it across the map, step by step.</p>
+    <p class="path">main → find_cmd → g_cmds → Cmd_Stats → Pack_Stats</p>
+  </div>
+  <figure class="shot"><img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls drawn across the map from main to Pack_Stats"></figure>
+</section>
+
+<section class="feature">
+  <div class="copy">
+    <h2>Watch changes land</h2>
+    <p>Press <kbd>f</kbd> and the map jumps to each change as it's saved, with a
+      running log beside it. Anything that differs from the last commit gets a
+      bar, so you can find what was edited even if the map wasn't open.</p>
+    <p>Other programs can post to the same log with <code>lopan tell</code>: a test run,
+      a build, or a coding agent explaining what it's doing.</p>
+  </div>
+  <figure class="shot"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="Follow mode: a timeline of messages from you, an agent and the tests, next to the file being changed"></figure>
+</section>
+
+<section class="feature flip">
+  <div class="copy">
+    <h2>Layers on top</h2>
+    <p>Colour the map by what git knows or what the code says: how often each
+      file changes, how recently, who owns it, where it sits between
+      foundations and entry points, which files form cycles, and which ones
+      change together with no code connecting them.</p>
+    <p>A layer is any command that prints a value per file. Add coverage or a
+      profiler run with one line in <code>.lopan/layers</code>.</p>
+  </div>
+  <figure class="shot"><img src="img/level.webp" width="1400" height="860" loading="lazy" alt="The level layer: foundations tinted blue, entry points tinted red, with a legend"></figure>
+</section>
+
+<section class="grid" aria-label="More">
+  <div>
+    <h3>Edit from the map</h3>
+    <p>Drag a function into another file, rename a type everywhere, move a
+      directory. Imports that point to moved files are rewritten, and every
+      change can be undone exactly.</p>
+  </div>
+  <div>
+    <h3>Works with coding agents</h3>
+    <p>Claude Code, Copilot and other MCP clients can ask the map what calls
+      what, and narrate their work in your timeline. Setup goes in your user
+      config, with no files added to your repository.</p>
+  </div>
+  <div>
+    <h3>Small and quiet</h3>
+    <p>Written in C. The core needs only libc. When nothing changes it uses no
+      CPU: the OS reports file changes and nothing is redrawn until something
+      moves.</p>
+  </div>
+  <div>
+    <h3>Share a snapshot</h3>
+    <p><code>lopan export</code> writes the whole map to one HTML file you can
+      open anywhere or send to someone.</p>
+  </div>
+  <div>
+    <h3>In the browser too</h3>
+    <p>The same program compiled to WebAssembly. Paste a GitHub repository and
+      get its map. Files are read in your browser and go nowhere else.</p>
+  </div>
+  <div>
+    <h3>Six interface languages</h3>
+    <p>English, 简体中文, Español, Français, 日本語 and Deutsch. Each one is a
+      single text file, so adding another is easy.</p>
+  </div>
+</section>
+
+<section class="langs">
+  <h2>29 programming languages</h2>
+  <ul class="list"><li>C</li><li>C++</li><li>JavaScript</li><li>TypeScript</li><li>Python</li><li>Go</li><li>Rust</li><li>Java</li><li>Kotlin</li><li>Scala</li><li>C#</li><li>Swift</li><li>Zig</li><li>Haskell</li><li>OCaml</li><li>Ruby</li><li>PHP</li><li>Lua</li><li>Elixir</li><li>Shell</li><li>Nix</li><li>Scheme</li><li>Racket</li><li>Common Lisp</li><li>Clojure</li><li>Lean</li><li>Rocq</li><li>Agda</li><li>Assembly</li></ul>
+  <p class="note">Read through tree-sitter. Adding a language takes a grammar and a
+    query file of 40 to 100 lines. Everything else still shows up, as plain text.</p>
+</section>
+
+<section id="install" class="install">
+  <h2>Install</h2>
+  <div class="cols">
+    <div>
+      <h3>With Nix</h3>
+<pre><code>nix run github:ailrk/lopan -- ~/code/project</code></pre>
+    </div>
+    <div>
+      <h3>From source</h3>
+<pre><code>git clone https://github.com/ailrk/lopan
+cd lopan && nix develop
+just build
+dist/lopan ~/code/project</code></pre>
+    </div>
+  </div>
+  <p class="note">Building by hand needs a C compiler, SDL3 and tree-sitter.
+    See the <a href="https://github.com/ailrk/lopan#readme">README</a> for the details and the full list of shortcuts.</p>
+</section>
+
+</main>
+
+<footer>
+  <span>lopan is free software under the AGPL-3.0.</span>
+  <a href="https://github.com/ailrk/lopan">Source on GitHub</a>
+</footer>
+
+<!-- A picture clicked is shown whole, in the middle of the page; a click anywhere, or Escape, puts it back. -->
+<dialog class="whole" aria-label="The picture, whole"><img alt=""></dialog>
+<script>
+(() => {
+  const whole = document.querySelector('dialog.whole'), shown = whole.querySelector('img');
+  for (const img of document.querySelectorAll('figure img')) {
+    img.addEventListener('click', () => { shown.src = img.currentSrc || img.src; shown.alt = img.alt; whole.showModal(); });
+  }
+  whole.addEventListener('click', () => whole.close());
+})();
+</script>
+
+</body>
+</html>
