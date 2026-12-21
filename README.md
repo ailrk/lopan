@@ -58,7 +58,7 @@ nix run .#serve                       # build and serve it
 | | |
 |---|---|
 | drag, wheel | pan, zoom. The middle button pans from anywhere, over panels too, without picking anything |
-| the cube button (bottom right) | the map at a slant, in 3D: the place that's on top of a tint layer (level, steps, churn, age…) stands as tall as its value, and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
+| the cube button (bottom right) | the map at a slant, in 3D: places stand up as blocks, as tall as the active tint layer says (level, steps, churn, age…), and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
 | click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends. Places off screen get an arrow at the edge of the window, which you can click. The panel lists the lines of code under each place it names; click one to go to it |
 | click a line | jump to the other end; a blue one goes to the line that uses the selection |
 | `j` · `k` | the next or previous place in the project that uses the selection, line by line |
