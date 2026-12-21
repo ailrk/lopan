@@ -110,6 +110,7 @@ struct Project {
      * few things over and over (a function is mentioned thousands of times),
      * so a mention holds a number, not a string. */
     Intern   names;
+    Arena   *text_arena;        /* the text of files asked for (Proj_Text) */
 };
 
 /* ---- small things ---- */
@@ -349,6 +350,7 @@ void Proj_Close(Project *p) {
     if (p->hunk_arena) ArenaRelease(p->hunk_arena);
     if (p->kept_arena) ArenaRelease(p->kept_arena);
     Intern_Release(&p->names);
+    if (p->text_arena) ArenaRelease(p->text_arena);
     ArenaRelease(p->file_arena);
     ArenaRelease(p->arena);     /* p itself is in it */
 }
@@ -480,9 +482,20 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     return f->paints;
 }
 
+/* A file's text, read from disk the first time it is asked for and kept
+ * from then on: most files are never shown, and a big project's text is
+ * gigabytes. What is kept stays where it is while the project is open. */
 String8 Proj_Text(Project *p, String8 path) {
     u32 at = file_find(p, path);
-    return at == NONE ? Str8(0, 0) : p->files[at].text;
+    if (at == NONE) return Str8(0, 0);
+    PFile *f = &p->files[at];
+    if (!f->text.size && f->lines) {
+        if (!p->text_arena) p->text_arena = ArenaAlloc(GB(16));
+        ArenaTemp tmp = ScratchGet(0, 0);
+        f->text = OS_FileRead(p->text_arena, Str8PathJoin(tmp.arena, p->root, f->path));
+        ScratchRelease(tmp);
+    }
+    return f->text;
 }
 
 b32 Proj_Refresh(Project *p) {
@@ -571,11 +584,13 @@ b32 Proj_Refresh(Project *p) {
         f->hash  = Str8Copy(arena, hash);
         b32 is_text = text.size <= PROJ_MAX_TEXT;
         for (usize k = 0; is_text && k < Min(text.size, 8000); k++) if (!text.str[k]) is_text = b_false;
+        /* its text is not kept: what is needed is counted here, and the
+         * rest read again when asked for (Proj_Text) */
         if (is_text) {
-            f->text = Str8Copy(arena, text);
-            Scan_TextMetrics(f->text, &f->lines, &f->cols);
-            f->head = head_of(arena, f->text);
+            Scan_TextMetrics(text, &f->lines, &f->cols);
+            f->head = head_of(arena, text);
         }
+        f->text = Str8(0, 0);
         f->front = front_for(p, path, &f->space, &f->reach);
         if (!f->lines) f->front = NONE;
         f->dirty = b_true;

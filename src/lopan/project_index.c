@@ -607,7 +607,7 @@ void Proj_Index(Project *p, Index *ix) {
     if (OS_Env("LOPAN_MEM").size) {
         u64 text = 0, refs = 0, defs = 0, nodes = 0, nnames = 0;
         for (u32 i = 0; i < p->file_count; i++) {
-            text += p->files[i].text.size; refs += p->files[i].ref_count; defs += p->files[i].def_count;
+            text += p->files[i].size; refs += p->files[i].ref_count; defs += p->files[i].def_count;
             nodes += p->files[i].node_count; nnames += p->files[i].name_count;
         }
 #define MB_(a) ((a) ? (double)(a)->peak / (1 << 20) : 0.0)

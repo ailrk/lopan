@@ -164,20 +164,26 @@ internal void assemble(Project *p, PFile *f) {
         for (u32 i = 0; i < f->ref_count; i++) f->refs[i].node = NONE;
         return;
     }
+    /* The text, read again for this: the project does not keep it (see
+     * Proj_Text). It may have changed since the file was listed; the
+     * next refresh sees to that, and here the lines are counted again. */
+    ArenaTemp tmp = ScratchGet(0, 0);
+    String8 text = f->text.size ? f->text : OS_FileRead(tmp.arena, Str8PathJoin(tmp.arena, p->root, f->path));
+    Scan_TextMetrics(text, &f->lines, &f->cols);
 
-    u32 *line_at = PushArrayNoZero(arena, u32, f->lines + 2);   /* byte where line k+1 starts */
+    u32 *line_at = PushArrayNoZero(tmp.arena, u32, f->lines + 2);   /* byte where line k+1 starts */
     {
         u32 l = 0;
         line_at[l++] = 0;
-        for (usize i = 0; i < f->text.size && l <= f->lines; i++) if (f->text.str[i] == '\n') line_at[l++] = (u32)i + 1;
-        while (l <= f->lines + 1) line_at[l++] = (u32)f->text.size;
+        for (usize i = 0; i < text.size && l <= f->lines; i++) if (text.str[i] == '\n') line_at[l++] = (u32)i + 1;
+        while (l <= f->lines + 1) line_at[l++] = (u32)text.size;
     }
 
     sort_(f->defs, f->def_count, sizeof(FDef), cmp_fdef);
 
     u32 cap = f->def_count * 2 + 2;
     PNode *nodes = PushArray(arena, PNode, cap);
-    u32   *last_child = PushArrayNoZero(arena, u32, cap + 1);   /* [0] is the file's */
+    u32   *last_child = PushArrayNoZero(tmp.arena, u32, cap + 1);   /* [0] is the file's */
     PName *names = PushArray(arena, PName, f->def_count + f->alias_count + 1);
     PSite *sites = PushArray(arena, PSite, f->def_count + 1);
     u32 nn = 0, name_n = 0, site_n = 0;
@@ -207,7 +213,7 @@ internal void assemble(Project *p, PFile *f) {
         }
         /* a signature and its clauses: one name, one kind, nothing between */
         if (prev != NONE && !d.anon && !nodes[prev].anon && Str8Match(nodes[prev].name, d.name)
-            && Str8Match(nodes[prev].kind, d.kind) && blank_lines(f->text, line_at, nodes[prev].line1 + 1, d.line0 - 1)) {
+            && Str8Match(nodes[prev].kind, d.kind) && blank_lines(text, line_at, nodes[prev].line1 + 1, d.line0 - 1)) {
             nodes[prev].line1 = d.line1;
             if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = prev; }
             if (depth < ArrayCount(stack)) stack[depth++] = prev;
@@ -226,7 +232,7 @@ internal void assemble(Project *p, PFile *f) {
     u32 def_nodes = nn;
 
     /* the innermost definition on each line */
-    u32 *owner = PushArrayNoZero(arena, u32, f->lines + 2);
+    u32 *owner = PushArrayNoZero(tmp.arena, u32, f->lines + 2);
     for (u32 l = 0; l <= f->lines + 1; l++) owner[l] = NONE;
     for (u32 i = 0; i < def_nodes; i++)
         for (u32 l = nodes[i].line0; l <= nodes[i].line1; l++) owner[l] = i;
@@ -282,8 +288,8 @@ internal void assemble(Project *p, PFile *f) {
             b32 end = k == def_nodes;
             if (!end && nodes[k].parent != container) continue;
             u32 g0 = line, g1 = end ? to : nodes[k].line0 - 1;
-            while (g0 <= g1 && blank_lines(f->text, line_at, g0, g0)) g0++;
-            while (g1 >= g0 && blank_lines(f->text, line_at, g1, g1)) g1--;
+            while (g0 <= g1 && blank_lines(text, line_at, g0, g0)) g0++;
+            while (g1 >= g0 && blank_lines(text, line_at, g1, g1)) g1--;
             if (g0 <= g1 && nn < cap) {
                 PNode *n = &nodes[nn++];
                 n->kind = Str8Lit("text");
@@ -298,7 +304,7 @@ internal void assemble(Project *p, PFile *f) {
             line = nodes[k].line1 + 1;
         }
     }
-    for (u32 i = 0; i < nn; i++) node_finish(arena, &nodes[i], f->text, line_at);
+    for (u32 i = 0; i < nn; i++) node_finish(arena, &nodes[i], text, line_at);
 
     for (u32 i = 0; i < f->ref_count; i++) {
         PRef *r = &f->refs[i];
@@ -307,6 +313,7 @@ internal void assemble(Project *p, PFile *f) {
     f->nodes = nodes; f->node_count = nn;
     f->names = names; f->name_count = name_n;
     f->sites = sites; f->site_count = site_n;
+    ScratchRelease(tmp);
 }
 
 /* ---- running the plugins ---- */
