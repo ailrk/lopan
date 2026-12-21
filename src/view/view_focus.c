@@ -132,31 +132,29 @@ internal void step_use(View *v, int dir) {
     }
 }
 
-/* Where the lines meet the code, for those in sight: a blue line ends
- * beside the first use of the selection in each piece of code, an orange
- * one leaves from the first name in the selection of what it goes to. */
+/* Where the blue lines meet the code, for those in sight: each ends beside
+ * the first use of the selection in its piece of code. */
 internal void collect_spots(View *v) {
     v->spot_count = 0;
     for (u32 k = 0; k < v->use_count && v->spot_count < ArrayCount(v->spot); k++) {
         if (!use_on(v, k)) continue;
+        if (!use_in(v, k)) continue;
         Ref *r = use_ref(v, k);
-        b32 out = !use_in(v, k);
         UseGeo u;
-        if (!use_geo(v, r, &u) || (out && !u.named)) continue;
-        u32 key = out ? rep(v, r->dst) : u.leaf;
+        if (!use_geo(v, r, &u)) continue;
         u32 j = 0;
-        while (j < v->spot_count && (v->spot[j].key != key || v->spot[j].out != out)) j++;
+        while (j < v->spot_count && v->spot[j].key != u.leaf) j++;
         if (j < v->spot_count) continue;
-        v->spot[j].key = key; v->spot[j].out = (u8)out;
-        v->spot[j].x = out ? u.colx + (u.col + r->name.size + 0.3f) * u.t.cell : u.colx - u.t.cell;
+        v->spot[j].key = u.leaf;
+        v->spot[j].x = u.colx - u.t.cell;
         v->spot[j].y = u.ly + u.t.lh / 2;
         v->spot_count++;
     }
 }
 
-internal b32 spot_of(View *v, u32 key, b32 out, f32 *x, f32 *y) {
+internal b32 spot_of(View *v, u32 key, f32 *x, f32 *y) {
     for (u32 j = 0; j < v->spot_count; j++)
-        if (v->spot[j].key == key && v->spot[j].out == out) { *x = v->spot[j].x; *y = v->spot[j].y; return b_true; }
+        if (v->spot[j].key == key) { *x = v->spot[j].x; *y = v->spot[j].y; return b_true; }
     return b_false;
 }
 
@@ -298,21 +296,14 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         Box64 rb = cur_box(v, r);
         f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);
         /* a use of the selection in sight: the line ends beside it */
-        if (to_uses) spot_of(v, r, b_false, &tx, &ty);
+        if (to_uses) spot_of(v, r, &tx, &ty);
         /* off the window: an arrow on its edge says where */
         b32 away = off_screen(v, r);
         if (away && i < MAX_STRONG) arrow_add(v, tx, ty, r, !to_uses);
         f32 dx = tx - fx, dy = ty - fy;
-        /* start where the way to it leaves the selection, so its inside stays clear;
-         * or, what it goes to named in the selection's text in sight, beside that
-         * name: on the side of the selection it goes out of, at the name's height */
+        /* start where the way to it leaves the selection, so its inside stays clear */
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
-        f32 ax = fx + dx * k, ay = fy + dy * k, nx, ny;
-        (void)nx;
-        if (!to_uses && spot_of(v, r, b_true, &nx, &ny)) {
-            ay = ny;
-            ax = (f32)((tx > fx ? sb.x + sb.w : sb.x) * s + v->ox);
-        }
+        f32 ax = fx + dx * k, ay = fy + dy * k;
         f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
         /* the strongest ties are drawn in full; past those, a faint line
          * each, so a place tied to a thousand others still shows where they

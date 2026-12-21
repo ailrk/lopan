@@ -127,10 +127,8 @@ struct View {
     u32      use_at;            /* j and k: the use of the selection gone to last; NONE before the first */
     u32      flash_ref;         /* a use just gone to, lit for a moment */
     f64      flash_t0;
-    /* where a line of the selection meets the code, per place at its other end: in, the
-     * first use of the selection in that piece of code; out, the first name in the
-     * selection of something in that place */
-    struct { u32 key; u8 out; f32 x, y; } spot[512];
+    /* where a blue line meets the code: per piece of code, the first use of the selection in it */
+    struct { u32 key; f32 x, y; } spot[512];
     u32      spot_count;
     /* the places at the far end of a line that are off screen, gathered on the edge of the window */
     Arrow    arrow[48];
