@@ -43,7 +43,7 @@ nix run .#serve                       # build and serve it
 | | |
 |---|---|
 | drag, wheel | pan, zoom |
-| click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours) |
+| click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends |
 | click a line | jump to the other end |
 | click a blue name in the code | jump to its definition |
 | double-click | zoom to it |

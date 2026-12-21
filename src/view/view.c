@@ -120,6 +120,9 @@ struct View {
     Rel     *out, *in;   u32 out_count, in_count;
     Rel      out_top[MAX_REL], in_top[MAX_REL];
     u32      out_top_count, in_top_count, out_distinct, in_distinct;
+    u32     *uses, use_count;   /* mentions across the selection's edge, both ways: places in ref_order */
+    struct { u32 leaf; f32 x, y; } spot[512];   /* the first use of the selection in sight, per piece of code */
+    u32      spot_count;
 
     /* edge types */
     String8  types[32];
@@ -578,7 +581,7 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 internal void select_node(View *v, u32 node) {
     v->sel = node;
     v->way_count = 0;
-    v->out_count = v->in_count = 0;
+    v->out_count = v->in_count = v->use_count = 0;
     v->out_top_count = v->in_top_count = 0;
     v->sel_id = Str8(v->sel_id_buf, 0);
     if (node == NONE || !v->ix) return;
@@ -602,6 +605,17 @@ internal void select_node(View *v, u32 node) {
         else if (b && !a) {
             Rel *r = undirected ? &v->out[v->out_count++] : &v->in[v->in_count++];
             r->node = e->src; r->count = e->count; r->type = type;
+        }
+    }
+    /* where, in the code, the selection is named by what uses it, and
+     * names what it uses: the exact places its lines stand for */
+    if (only == NONE) {
+        for (u32 k = 0; k < ix->ref_count; k++) {
+            Ref *r = &ix->refs[v->ref_order[k]];
+            if (r->src == NONE || r->dst == NONE || r->src == r->dst) continue;
+            b32 a = inside(v, r->src, node), b = inside(v, r->dst, node);
+            if (a == b || (a && v->hub[r->dst] && !v->show_hubs)) continue;
+            v->uses[v->use_count++] = k;
         }
     }
     if (v->reach && only == NONE) {
@@ -874,6 +888,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     /* mentions by file and position */
     v->ref_order = PushArrayNoZero(next, u32, ix->ref_count + 1);
     v->ref_start = PushArrayNoZero(next, u32, n + 2);
+    v->uses      = PushArrayNoZero(next, u32, ix->ref_count + 1);
+    v->use_count = 0;
     for (u32 i = 0; i < ix->ref_count; i++) v->ref_order[i] = i;
     g_sort_view = v;
     if (ix->ref_count > 1) qsort(v->ref_order, ix->ref_count, sizeof(u32), cmp_ref_idx);

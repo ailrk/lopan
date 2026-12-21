@@ -23,7 +23,105 @@ internal void pill(View *v, FontId font, f32 size, f32 cx, f32 cy, String8 s, Co
     g->text(g->ctx, font, size, cx - w / 2, cy + size * 0.35f, s, ink, 0);
 }
 
-internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
+/* ---- the uses: where, in the code, the selection's lines begin and end ---- */
+
+/* where a mention is drawn now: the piece of code that holds its line, if
+ * that is open on screen with its lines in sight */
+typedef struct { u32 leaf, row, col, c; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;
+
+internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
+    u32 at = r->src;
+    for (;;) {                              /* down to the smallest piece that holds the line */
+        u32 c = N(v, at)->first_child;
+        for (; c != NONE; c = N(v, c)->next_sibling) {
+            Node *m = N(v, c);
+            if (m->line0 && m->line0 <= r->line && r->line <= m->line1) break;
+        }
+        if (c == NONE) break;
+        at = c;
+    }
+    Node *n = N(v, at);
+    if (n->first_child != NONE || !n->ncol || !n->line1 || r->line < n->line0 || r->line > n->line1) return b_false;
+    if (inside(v, at, v->sel) != inside(v, r->src, v->sel)) return b_false;
+    if (rep(v, at) != at || v->file_of[at] == NONE) return b_false;
+    u->leaf = at;
+    u->t = text_geo(v, at, cur_box(v, at));
+    if (u->t.lh < 1.3f || !u->t.rows) return b_false;
+    u32 rel = r->line - n->line0;
+    u->c = rel / u->t.rows; u->row = rel % u->t.rows;
+    u->colx = u->t.x + (2 + u->c * (u->t.colw + 4)) * u->t.cell;
+    u->ly = u->t.top + u->row * u->t.lh;
+    if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0) return b_false;
+    u->real = u->t.lh >= TEXT_PX * v->ui;
+    u->ft = file_text(v, v->file_of[at]);
+    if (!u->ft) return b_false;
+    /* the column of the name, tabs counted as they are drawn */
+    String8 line = file_line(u->ft, r->line - 1);
+    u->named = r->col >= 1 && r->col - 1 + r->name.size <= line.size;
+    u32 col = 0;
+    for (usize q = 0; u->named && q + 1 < r->col; q++) {
+        u8 ch = line.str[q];
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+    }
+    u->col = col;
+    if (col + r->name.size > u->t.colw) u->named = b_false;
+    return b_true;
+}
+
+/* the first use of the selection in sight in each piece of code: where its blue line ends */
+internal void collect_spots(View *v) {
+    v->spot_count = 0;
+    for (u32 k = 0; k < v->use_count && v->spot_count < ArrayCount(v->spot); k++) {
+        Ref *r = &v->ix->refs[v->ref_order[v->uses[k]]];
+        if (!inside(v, r->dst, v->sel)) continue;
+        UseGeo u;
+        if (!use_geo(v, r, &u)) continue;
+        u32 j = 0;
+        while (j < v->spot_count && v->spot[j].leaf != u.leaf) j++;
+        if (j < v->spot_count) continue;
+        v->spot[v->spot_count].leaf = u.leaf;
+        v->spot[v->spot_count].x = u.colx - u.t.cell;
+        v->spot[v->spot_count].y = u.ly + u.t.lh / 2;
+        v->spot_count++;
+    }
+}
+
+/* Each use marked where it is written. Uses of the selection, out under
+ * the veil, get their line lifted back to full strength, a bar beside it
+ * and the name in blue; what the selection uses is named in orange in its
+ * own text. Zoomed out too far for letters, the bar and a stroke where the
+ * name would be. */
+internal void draw_uses(View *v) {
+    Gfx *g = v->g;
+    u32 last_leaf = NONE, last_line = 0;
+    for (u32 k = 0; k < v->use_count; k++) {
+        Ref *r = &v->ix->refs[v->ref_order[v->uses[k]]];
+        UseGeo u;
+        if (!use_geo(v, r, &u)) continue;
+        b32 in = inside(v, r->dst, v->sel);
+        Color c = in ? v->pal.in : v->pal.out;
+        TextGeo *t = &u.t;
+        f32 size = t->cell / g->mono_advance(g->ctx);
+        b32 again = u.leaf == last_leaf && r->line == last_line;
+        last_leaf = u.leaf; last_line = r->line;
+        if (in && !again) {
+            if (u.real) g->rect(g->ctx, u.colx - 0.5f * t->cell, u.ly, (t->colw + 1) * t->cell, t->lh, leaf_color(v, N(v, u.leaf)->kind));
+            g->rect(g->ctx, u.colx - 0.5f * t->cell, u.ly, (t->colw + 1) * t->cell, t->lh, Fade(c, 0.10f));
+            g->rect(g->ctx, u.colx - 1.6f * t->cell, u.ly, Max(2, 0.55f * t->cell), t->lh, c);
+            if (u.real) draw_code_line(v, u.ft, r->line - 1, u.colx, u.ly, t, size);
+        }
+        if (!u.named) continue;
+        f32 x = u.colx + u.col * t->cell, w = r->name.size * t->cell;
+        if (u.real) {
+            Gfx_Round(g, x - 0.2f * t->cell, u.ly + t->lh * 0.08f, w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f, Fade(c, 0.22f));
+            g->text(g->ctx, Font_Mono, size, x, u.ly + t->lh * 0.74f, r->name, c, t->cell);
+        } else {
+            g->rect(g->ctx, x, u.ly + t->lh * 0.22f, w, Max(t->lh * 0.56f, 1), c);
+        }
+    }
+}
+
+internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b32 to_uses) {
     Gfx *g = v->g;
     f64 s = v->s;
     Box64 sb = cur_box(v, v->sel);
@@ -48,6 +146,9 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend) {
         u32 r = reps[i].node;
         Box64 rb = cur_box(v, r);
         f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);
+        /* a use of the selection in sight: the line ends beside it */
+        for (u32 j = 0; to_uses && j < v->spot_count; j++)
+            if (v->spot[j].leaf == r) { tx = v->spot[j].x; ty = v->spot[j].y; break; }
         f32 dx = tx - fx, dy = ty - fy;
         /* start where the way to it leaves the selection, so its inside stays clear */
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
@@ -235,8 +336,10 @@ internal void draw_focus(View *v) {
     v->link_count = 0;
     /* a layer's lines have the layer's colour, and no direction */
     b32 layered = layer_lines_type(v) != NONE;
-    draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f);
-    draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f);
+    collect_spots(v);
+    draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f, b_true);
+    draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f, b_false);
+    draw_uses(v);
     /* the line under the pointer says it can be clicked: it leads to its other end */
     if (!v->down && !hot_at(v, v->mx, v->my)) {
         Link *l = link_at(v, v->mx, v->my);

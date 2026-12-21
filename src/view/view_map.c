@@ -161,6 +161,62 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
     return t;
 }
 
+/* one line of code, cut to its column, in the colours its frontend gave */
+internal void draw_code_line(View *v, FileText *ft, u32 li, f32 cx, f32 ly, TextGeo *tg, f32 size) {
+    Gfx *g = v->g;
+    TextGeo t = *tg;
+    String8 line = file_line(ft, li);
+    /* cut to the column: by characters, tabs counted as they are drawn */
+    usize cut = 0; u32 col = 0;
+    while (cut < line.size && col < t.colw) {
+        u8 ch = line.str[cut];
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+        cut++;
+    }
+    while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
+    String8 shown = Str8Prefix(line, cut);
+    f32 base = ly + t.lh * 0.74f;
+    /* the colours a frontend gave for this line, if any */
+    u32 p0 = 0, p1 = 0;
+    if (ft->paint_count) {
+        u32 lo = 0, hi = ft->paint_count;
+        while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (ft->paints[mid].line < li + 1) lo = mid + 1; else hi = mid; }
+        p0 = p1 = lo;
+        while (p1 < ft->paint_count && ft->paints[p1].line == li + 1) p1++;
+    }
+    /* a tab after the indentation would land differently in a piece drawn on its own */
+    b32 plain = p0 == p1;
+    for (usize k = 0, lead = 1; k < shown.size && !plain; k++) {
+        if (shown.str[k] != '\t' && shown.str[k] != ' ') lead = 0;
+        else if (shown.str[k] == '\t' && !lead) plain = b_true;
+    }
+    if (plain) {
+        Color ink = !ft->paint_count && comment_line(line) ? v->pal.comment : v->pal.code;
+        g->text(g->ctx, Font_Mono, size, cx, base, shown, ink, t.cell);
+    } else {
+        /* piece by piece: plain text up to a span, the span in its colour, and on */
+        usize at = 0; u32 dcol = 0;
+        for (u32 q = p0; q <= p1 && at < shown.size; q++) {
+            usize s0 = q < p1 ? Min((usize)ft->paints[q].col - 1, shown.size) : shown.size;
+            usize s1 = q < p1 ? Min(s0 + ft->paints[q].len, shown.size) : shown.size;
+            if (s0 < at) { if (s1 <= at) continue; s0 = at; }      /* inside the one before */
+            for (u32 piece = 0; piece < 2; piece++) {
+                usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
+                if (a1 <= a0) continue;
+                String8 part = Str8Substr(shown, a0, a1);
+                Color ink = piece ? v->pal.paint[ft->paints[q].cls] : v->pal.code;
+                /* leading tabs are in the first piece, which starts at column 0 */
+                g->text(g->ctx, Font_Mono, size, cx + dcol * t.cell, base, part, ink, t.cell);
+                for (usize k = a0; k < a1; k++) {
+                    u8 ch = shown.str[k];
+                    if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol++;
+                }
+            }
+            at = s1;
+        }
+    }
+}
+
 internal void draw_text(View *v, u32 i, Box64 b) {
     Gfx *g = v->g;
     Node *n = N(v, i);
@@ -183,55 +239,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             if (!line.size) continue;
             f32 ly = t.top + r * t.lh;
             if (real) {
-                /* cut to the column: by characters, tabs counted as they are drawn */
-                usize cut = 0; u32 col = 0;
-                while (cut < line.size && col < t.colw) {
-                    u8 ch = line.str[cut];
-                    if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
-                    cut++;
-                }
-                while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
-                String8 shown = Str8Prefix(line, cut);
-                f32 base = ly + t.lh * 0.74f;
-                /* the colours a frontend gave for this line, if any */
-                u32 p0 = 0, p1 = 0;
-                if (ft->paint_count) {
-                    u32 lo = 0, hi = ft->paint_count;
-                    while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (ft->paints[mid].line < li + 1) lo = mid + 1; else hi = mid; }
-                    p0 = p1 = lo;
-                    while (p1 < ft->paint_count && ft->paints[p1].line == li + 1) p1++;
-                }
-                /* a tab after the indentation would land differently in a piece drawn on its own */
-                b32 plain = p0 == p1;
-                for (usize k = 0, lead = 1; k < shown.size && !plain; k++) {
-                    if (shown.str[k] != '\t' && shown.str[k] != ' ') lead = 0;
-                    else if (shown.str[k] == '\t' && !lead) plain = b_true;
-                }
-                if (plain) {
-                    Color ink = !ft->paint_count && comment_line(line) ? v->pal.comment : v->pal.code;
-                    g->text(g->ctx, Font_Mono, size, cx, base, shown, ink, t.cell);
-                } else {
-                    /* piece by piece: plain text up to a span, the span in its colour, and on */
-                    usize at = 0; u32 dcol = 0;
-                    for (u32 q = p0; q <= p1 && at < shown.size; q++) {
-                        usize s0 = q < p1 ? Min((usize)ft->paints[q].col - 1, shown.size) : shown.size;
-                        usize s1 = q < p1 ? Min(s0 + ft->paints[q].len, shown.size) : shown.size;
-                        if (s0 < at) { if (s1 <= at) continue; s0 = at; }      /* inside the one before */
-                        for (u32 piece = 0; piece < 2; piece++) {
-                            usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
-                            if (a1 <= a0) continue;
-                            String8 part = Str8Substr(shown, a0, a1);
-                            Color ink = piece ? v->pal.paint[ft->paints[q].cls] : v->pal.code;
-                            /* leading tabs are in the first piece, which starts at column 0 */
-                            g->text(g->ctx, Font_Mono, size, cx + dcol * t.cell, base, part, ink, t.cell);
-                            for (usize k = a0; k < a1; k++) {
-                                u8 ch = shown.str[k];
-                                if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol++;
-                            }
-                        }
-                        at = s1;
-                    }
-                }
+                draw_code_line(v, ft, li, cx, ly, &t, size);
             } else {
                 u32 ind = 0, len = 0;
                 for (usize k = 0; k < line.size; k++) {
