@@ -147,7 +147,7 @@ void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols) {
         if (c == '\n') { l++; if (col > widest) widest = col; col = 0; }
         else if (c == '\t') col = (col / 4 + 1) * 4;
         else if (c == '\r') {}
-        else if ((c & 0xc0) != 0x80) col++;         /* count characters, not bytes */
+        else if ((c & 0xc0) != 0x80) col += Utf8Cells(text.str + i, text.size - i);    /* characters, not bytes; a wide one is two */
     }
     if (text.size && text.str[text.size-1] != '\n') { l++; if (col > widest) widest = col; }
     *lines = l;
@@ -161,7 +161,7 @@ u32 Scan_TextWraps(String8 text, u32 width) {
         if (c == '\n') { if (col > width) extra += (col - 1) / width; col = 0; }
         else if (c == '\t') col = (col / 4 + 1) * 4;
         else if (c == '\r') {}
-        else if ((c & 0xc0) != 0x80) col++;
+        else if ((c & 0xc0) != 0x80) col += i < text.size ? Utf8Cells(text.str + i, text.size - i) : 1;
     }
     return extra;
 }

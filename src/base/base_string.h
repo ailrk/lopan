@@ -50,6 +50,12 @@ usize    Str8FindByteRev(String8 s, u8 byte);
 usize    Str8FindSubstr(String8 haystack, String8 needle);
 b32      Str8Match(String8 a, String8 b);
 b32      Str8HasPrefix(String8 s, String8 prefix);
+
+/* how many cells of a grid of code a character takes: 2 for the wide ones
+ * (CJK, Hangul, kana, fullwidth forms, most emoji), else 1 */
+u32      CodepointCells(u32 cp);
+/* the same for the character whose first byte is at s, n bytes from there to the end */
+u32      Utf8Cells(u8 const *s, usize n);
 i32      Str8Cmp(String8 a, String8 b);      /* bytewise, shorter first on tie */
 
 /* tokenizing: pops up to (not including) `sep` from *s, consuming sep */

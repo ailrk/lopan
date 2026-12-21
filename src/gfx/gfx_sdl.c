@@ -220,15 +220,19 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
             cp = ' ';
         }
         Glyph *g = glyph_get(s, font, px, cp);
+        u32 cells = advance > 0 ? CodepointCells(cp) : 1;
         if (g->w && c.a) {
-            f32 gx = floorf(pen + 0.5f) + g->ox, gy = by + g->oy;
+            /* on a grid, a wide character in the middle of its two cells */
+            f32 centre = cells > 1 ? (advance * cells - g->advance) / 2 : 0;
+            f32 gx = floorf(pen + centre + 0.5f) + g->ox, gy = by + g->oy;
             if (s->gfx.project || (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0)) {
                 f32 q[8] = { gx, gy, gx + g->w, gy, gx + g->w, gy + g->h, gx, gy + g->h };
                 push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS, (f32)(g->y + g->h) / ATLAS, c);
             }
         }
-        pen += advance > 0 ? advance : g->advance;
-        col++;
+        /* on a grid, a wide character (CJK) takes two cells */
+        pen += advance > 0 ? advance * cells : g->advance;
+        col += cells;
     }
     return pen - x;
 }

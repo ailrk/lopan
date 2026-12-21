@@ -94,3 +94,5 @@ Elsewhere:
   wherever it falls.
 - The minimap shows the layers that are on; what changed stays orange.
 - The settings show how much the cache and the saved state take.
+- Chinese, Japanese and Korean in code take two columns each, as in a
+  terminal, instead of running into each other.

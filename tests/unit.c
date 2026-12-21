@@ -76,6 +76,20 @@ static void test_strings(Arena *arena) {
     CHECK(Str8FindSubstr(Str8Lit("hello world"), Str8Lit("o w")) == 4);
     CHECK(Str8FindSubstr(Str8Lit("hello"), Str8Lit("xyz")) == STR8_NOT_FOUND);
     CHECK(Str8Cmp(Str8Lit("ab"), Str8Lit("abc")) < 0);
+    /* on a grid of code a wide character takes two cells: CJK, kana, Hangul, fullwidth; others one */
+    CHECK(Utf8Cells((u8 const*)"a", 1) == 1);
+    CHECK(Utf8Cells((u8 const*)"\xc3\xa9", 2) == 1);            /* é */
+    CHECK(Utf8Cells((u8 const*)"\xe4\xb8\xad", 3) == 2);        /* 中 */
+    CHECK(Utf8Cells((u8 const*)"\xe3\x81\x82", 3) == 2);        /* あ */
+    CHECK(Utf8Cells((u8 const*)"\xea\xb0\x80", 3) == 2);        /* 가 */
+    CHECK(Utf8Cells((u8 const*)"\xe2\x80\xa6", 3) == 1);        /* … */
+    CHECK(Utf8Cells((u8 const*)"\xef\xbc\x81", 3) == 2);        /* ！ fullwidth */
+    CHECK(Utf8Cells((u8 const*)"\xe4\xb8", 2) == 1);             /* cut short: no reading past the end */
+    {
+        u32 lines, cols;
+        Scan_TextMetrics(Str8Lit("ab\xe4\xb8\xad\xe6\x96\x87\n"), &lines, &cols);
+        CHECK(lines == 1 && cols == 6);                        /* two letters, two wide characters */
+    }
     CHECK(Str8Cmp(Str8Lit("b"), Str8Lit("abc")) > 0);
     CHECK(Str8ToU64(Str8Lit("1234"), 10) == 1234);
     CHECK(Str8ToU64(Str8Lit("ff"), 16) == 255);

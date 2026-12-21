@@ -67,6 +67,32 @@ b32 Str8Match(String8 a, String8 b) {
     return a.size == b.size && (!a.size || MemMatch(a.str, b.str, a.size));
 }
 
+u32 CodepointCells(u32 cp) {
+    if (cp < 0x1100) return 1;
+    return (cp <= 0x115f) ||                        /* Hangul jamo */
+           (cp >= 0x2e80 && cp <= 0x303e) ||        /* CJK radicals, punctuation */
+           (cp >= 0x3041 && cp <= 0x33ff) ||        /* kana, CJK symbols */
+           (cp >= 0x3400 && cp <= 0x4dbf) ||        /* CJK extension A */
+           (cp >= 0x4e00 && cp <= 0x9fff) ||        /* CJK */
+           (cp >= 0xa000 && cp <= 0xa4cf) ||        /* Yi */
+           (cp >= 0xac00 && cp <= 0xd7a3) ||        /* Hangul syllables */
+           (cp >= 0xf900 && cp <= 0xfaff) ||        /* CJK compatibility */
+           (cp >= 0xfe30 && cp <= 0xfe4f) ||        /* CJK compatibility forms */
+           (cp >= 0xff00 && cp <= 0xff60) ||        /* fullwidth forms */
+           (cp >= 0xffe0 && cp <= 0xffe6) ||
+           (cp >= 0x1f300 && cp <= 0x1f64f) ||      /* emoji */
+           (cp >= 0x1f900 && cp <= 0x1f9ff) ||
+           (cp >= 0x20000 && cp <= 0x3fffd) ? 2 : 1;    /* CJK extensions B on */
+}
+
+u32 Utf8Cells(u8 const *s, usize n) {
+    u8 c = s[0];
+    if (c < 0xe1 || n < 3) return 1;                /* below U+1100 */
+    if (c < 0xf0) return CodepointCells(((u32)(c & 0x0f) << 12) | ((u32)(s[1] & 0x3f) << 6) | (s[2] & 0x3f));
+    if (n < 4) return 1;
+    return CodepointCells(((u32)(c & 0x07) << 18) | ((u32)(s[1] & 0x3f) << 12) | ((u32)(s[2] & 0x3f) << 6) | (s[3] & 0x3f));
+}
+
 b32 Str8HasPrefix(String8 s, String8 prefix) {
     return prefix.size <= s.size && (!prefix.size || MemMatch(s.str, prefix.str, prefix.size));
 }

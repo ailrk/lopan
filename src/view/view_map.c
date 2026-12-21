@@ -191,7 +191,7 @@ internal u32 line_col(String8 line, usize upto) {
     u32 col = 0;
     for (usize q = 0; q < upto && q < line.size; q++) {
         u8 ch = line.str[q];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + q, line.size - q);
     }
     return col;
 }
@@ -270,7 +270,7 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
     usize skip = 0; u32 col = 0;
     while (skip < line.size && col < from) {
         u8 ch = line.str[skip];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + skip, line.size - skip);
         skip++;
     }
     while (skip < line.size && (line.str[skip] & 0xc0) == 0x80) skip++;
@@ -278,7 +278,7 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
     usize cut = skip;
     while (cut < line.size && col - start < t.colw) {
         u8 ch = line.str[cut];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + cut, line.size - cut);
         cut++;
     }
     while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
@@ -318,7 +318,7 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
                 g->text(g->ctx, Font_Mono, size, cx + dcol * t.cell, base, part, ink, t.cell);
                 for (usize k = a0; k < a1; k++) {
                     u8 ch = shown.str[k];
-                    if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol++;
+                    if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol += Utf8Cells(shown.str + k, shown.size - k);
                 }
             }
             at = s1;

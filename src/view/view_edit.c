@@ -94,7 +94,7 @@ internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line,
     u32 want = from + (u32)Clamp(0, (i32)floorf(col + 0.5f), (i32)(t.wrap ? t.width : 100000));
     u32 b = 0, at = 0;
     while (b < text.size) {
-        u32 next = text.str[b] == '\t' ? (at / 4 + 1) * 4 : at + 1;
+        u32 next = text.str[b] == '\t' ? (at / 4 + 1) * 4 : at + Utf8Cells(text.str + b, text.size - b);
         if (next > want && want - at < next - want) break;      /* nearer its start */
         if (next > want) { b++; while (b < text.size && (text.str[b] & 0xc0) == 0x80) b++; break; }
         b++; while (b < text.size && (text.str[b] & 0xc0) == 0x80) b++;
