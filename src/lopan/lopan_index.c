@@ -7,13 +7,21 @@
 /* ---- output ---- */
 
 Out OutMake(void) {
-    Out o = { ArenaAlloc(GB(4)) };
+    Out o = { .arena = ArenaAlloc(GB(4)) };
     return o;
+}
+
+void OutFlush(Out *o) {
+    if (!o->to || !o->arena->pos) return;
+    OS_WriteAll(o->to, Str8(o->arena->base, o->arena->pos));
+    ArenaClear(o->arena);
 }
 
 void OutStr(Out *o, String8 s) {
     if (!s.size) return;
     MemCopy(ArenaPushAligned(o->arena, s.size, 1), s.str, s.size);
+    /* written out as it goes: an index of a big project is gigabytes of text */
+    if (o->to && o->arena->pos >= MB(8)) OutFlush(o);
 }
 
 void OutF(Out *o, char const *fmt, ...) {

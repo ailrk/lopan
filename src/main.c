@@ -206,8 +206,9 @@ int main(int argc, char **argv) {
             Proj_Index(p, ix);
             add_layers(p, ix, want, want_count, all_layers);
         } else Scan_Run(ix, dir, grain);
+        out.to = OS_STDOUT;                     /* streamed: not the whole index in memory at once */
         Idx_Write(ix, &out, what);
-        print(&out);
+        OutFlush(&out);
         return 0;
     }
 

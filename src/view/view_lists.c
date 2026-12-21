@@ -423,7 +423,7 @@ internal u32 pin_find(View *v, u32 node) {
 /* all of them, for the application to keep with the project */
 internal void pins_changed(View *v) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    Out o = { scratch.arena };
+    Out o = { .arena = scratch.arena };
     u8 *start = scratch.arena->base + scratch.arena->pos;
     for (u32 k = 0; k < v->pin_count; k++) {
         OutStr(&o, Str8(v->pins[k].id, v->pins[k].id_len)); OutStr(&o, Str8Lit("\t"));

@@ -124,7 +124,7 @@ internal String8 paste_lines(Arena *arena, String8 text, u32 after, String8 piec
     String8 before = lines_get(&l, 1, after), rest = lines_get(&l, after + 1, l.count);
     b32 gap_before = after >= 1 && !line_blank(&l, after);
     b32 gap_after  = after < l.count && !line_blank(&l, after + 1);
-    Out o = { arena };
+    Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     OutStr(&o, before);
     if (gap_before) OutStr(&o, Str8Lit("\n"));

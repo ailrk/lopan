@@ -115,6 +115,17 @@ struct Project {
 
 /* ---- small things ---- */
 
+/* LOPAN_MEM=1: how long each step of a refresh took, for chasing big projects */
+internal void time_note(char const *step) {
+    static u64 last;
+    static int asked = -1;            /* -1: not looked at yet */
+    if (asked < 0) asked = OS_Env("LOPAN_MEM").size != 0;
+    if (!asked) return;
+    u64 now = OS_NowMs();
+    if (last) fprintf(stderr, "time: %-22s %6llu ms\n", step, (unsigned long long)(now - last));
+    last = now;
+}
+
 internal void sort_(void *v, usize count, usize size, int (*cmp)(void const *, void const *)) {
     if (count > 1) qsort(v, count, size, cmp);
 }
@@ -358,7 +369,7 @@ void Proj_Close(Project *p) {
 /* the languages this project has files in but no frontend installed for,
  * as "go, rust"; empty when there are none */
 String8 Proj_Missing(Project *p, Arena *arena) {
-    Out o = { arena };
+    Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     u32 count = 0;
     for (u32 c = 0; c < p->cmd_count; c++) {
@@ -500,6 +511,7 @@ String8 Proj_Text(Project *p, String8 path) {
 
 b32 Proj_Refresh(Project *p) {
     u64 t0 = OS_NowMs();
+    time_note("start");
     /* told that nothing changed: nothing to look at */
     if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) { p->last_parsed = 0; p->last_ms = 0; return b_false; }
     p->hinted = b_false;
@@ -604,6 +616,7 @@ b32 Proj_Refresh(Project *p) {
     p->file_count = next_count;
     ArenaRelease(list_arena);
 
+    time_note("listing the files");
     /* a commit changes nothing on disk but what counts as uncommitted */
     {
         ArenaTemp scratch = ScratchGet(0, 0);
@@ -625,7 +638,9 @@ b32 Proj_Refresh(Project *p) {
             p->git_stamp = stamp;
         }
     }
+    time_note("git");
     p->last_parsed = changed ? run_frontends(p) : 0;
+    time_note("frontends, assembling");
 
     if (changed && p->watch) watch_dirs(p);
     p->last_ms = OS_NowMs() - t0;

@@ -46,9 +46,13 @@
 
 /* ---- output buffer: an arena used as one growing string ---- */
 
-typedef struct { Arena *arena; } Out;
+typedef struct {
+    Arena *arena;
+    int    to;          /* a file to write to as it grows (OS_STDOUT, say): it then holds only what is not yet written; 0: it holds all */
+} Out;
 
 Out     OutMake(void);
+void    OutFlush(Out *o);               /* what it holds, written to `to` (and let go) */
 void    OutStr(Out *o, String8 s);
 void    OutF(Out *o, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
 void    OutField(Out *o, String8 s);    /* one field of the index format, escaped */

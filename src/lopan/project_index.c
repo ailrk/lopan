@@ -318,7 +318,8 @@ void Proj_Index(Project *p, Index *ix) {
                 if (to != NONE && p->files[i].imps[k].text) tby_list[fill[to]++] = i;
             }
     }
-    u32 *unit_seen = PushArray(arena, u32, p->file_count + 1);
+    u32 *unit_seen = PushArray(arena, u32, p->file_count + 1);    /* == i + 1: in file i's unit of text */
+    u32 *imp_seen  = PushArray(arena, u32, p->file_count + 1);    /* == i + 1: file i sees its names (unit, imports) */
     /* reached[x] == i + 1: file x is reached from file i through imports */
     u32 *reached = PushArray(arena, u32, p->file_count + 1);
     u32 *queue = PushArrayNoZero(arena, u32, p->file_count + 1);
@@ -326,52 +327,39 @@ void Proj_Index(Project *p, Index *ix) {
     for (u32 i = 0; i < p->file_count; i++) {
         PFile *f = &p->files[i];
         ArenaTemp scratch = ArenaTempBegin(arena);
-        /* One unit of text: a file included as text into others sees what
-         * they define, file-private or not, and what the other files they
-         * include define (the parts of a unity build see each other). */
+        /* One unit of text: text included into a file is part of it, both ways.
+         *  - down: what the file includes as text, and what that includes (a
+         *    static helper in a header is the includer's own);
+         *  - up: a file included by exactly one other is a part of it (a unity
+         *    build: view_focus.c inside view.c), and sees what that one
+         *    defines and includes. A header included by many is part of none
+         *    of them: walking up from it would take in the whole project. */
         u32 unit_n = 0, *unit = PushArrayNoZero(arena, u32, p->file_count + 1);
         unit_seen[i] = i + 1;
-        /* down: what it includes as text, and what that includes (a static
-         * helper in a header is the includer's own) */
-        for (u32 k = 0; k < f->imp_count; k++) {
-            u32 to = imp_list[imp_first[i] + k];
-            if (to != NONE && f->imps[k].text && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
-        }
+#define UNIT_ADD(x) do { u32 x_ = (x); if (x_ != NONE && unit_seen[x_] != i + 1) { unit_seen[x_] = i + 1; unit[unit_n++] = x_; } } while (0)
+        for (u32 k = 0; k < f->imp_count; k++) if (f->imps[k].text) UNIT_ADD(imp_list[imp_first[i] + k]);
         for (u32 head = 0; head < unit_n; head++) {
             u32 at = unit[head];
-            for (u32 k = 0; k < p->files[at].imp_count; k++) {
-                u32 to = imp_list[imp_first[at] + k];
-                if (to != NONE && p->files[at].imps[k].text && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
-            }
+            for (u32 k = 0; k < p->files[at].imp_count; k++) if (p->files[at].imps[k].text) UNIT_ADD(imp_list[imp_first[at] + k]);
         }
-        if (tby_first[i + 1] > tby_first[i]) {
-            u32 head = unit_n, up0 = unit_n;
-            for (u32 e = tby_first[i]; e < tby_first[i + 1]; e++)
-                if (unit_seen[tby_list[e]] != i + 1) { unit_seen[tby_list[e]] = i + 1; unit[unit_n++] = tby_list[e]; }
-            /* up: who includes the includer, and so on (not who includes a header
-             * the includer includes: that would be half the project) */
-            while (head < unit_n) {
-                u32 at = unit[head++];
-                for (u32 e = tby_first[at]; e < tby_first[at + 1]; e++)
-                    if (unit_seen[tby_list[e]] != i + 1) { unit_seen[tby_list[e]] = i + 1; unit[unit_n++] = tby_list[e]; }
-            }
-            /* then one step down: what else those include (the other parts, their headers) */
-            u32 up_n = unit_n;
-            for (u32 u = up0; u < up_n; u++)
-                for (u32 k = 0; k < p->files[unit[u]].imp_count; k++) {
-                    u32 to = imp_list[imp_first[unit[u]] + k];
-                    if (to != NONE && unit_seen[to] != i + 1) { unit_seen[to] = i + 1; unit[unit_n++] = to; }
-                }
+        for (u32 at = i, steps = 0; tby_first[at + 1] - tby_first[at] == 1 && steps < 16; steps++) {
+            u32 whole = tby_list[tby_first[at]];
+            if (unit_seen[whole] == i + 1 && whole != at) break;            /* round again */
+            UNIT_ADD(whole);
+            /* the other parts and headers of the whole, one step down */
+            for (u32 k = 0; k < p->files[whole].imp_count; k++) UNIT_ADD(imp_list[imp_first[whole] + k]);
+            at = whole;
         }
-        u32 *imported = PushArrayNoZero(arena, u32, f->imp_count + unit_n + 1);
+#undef UNIT_ADD
+        /* what this file can see names of, marked for a quick look: its unit and its imports */
         u32 imported_n = 0;
-        for (u32 k = 0; k < unit_n; k++) imported[imported_n++] = unit[k];
+        for (u32 k = 0; k < unit_n; k++) { imp_seen[unit[k]] = i + 1; imported_n++; }
         b32 reach_done = b_false;
         for (u32 k = 0; k < f->imp_count; k++) {
             u32 to = imp_list[imp_first[i] + k];
             if (to == NONE) continue;
             /* imported only under a name: its names are not seen bare */
-            if (!f->imps[k].qualified) imported[imported_n++] = to;
+            if (!f->imps[k].qualified) { imp_seen[to] = i + 1; imported_n++; }
             /* from the node the import is written in, to the file */
             u32 l = f->imps[k].line, src = NONE;
             for (u32 q = 0; q < f->node_count; q++) {
@@ -496,9 +484,7 @@ void Proj_Index(Project *p, Index *ix) {
                     if (names[q].private && unit_seen[names[q].file] != i + 1) continue;
                     if (r->member ? !names[q].member : !TOPMOST(q)) continue;
                     if (!HELD(q)) continue;
-                    b32 in = b_false;
-                    for (u32 m = 0; m < imported_n && !in; m++) in = imported[m] == names[q].file;
-                    if (!in) continue;
+                    if (imp_seen[names[q].file] != i + 1) continue;
                     if (!hits) { dst_file = names[q].file; dst_node = names[q].node; }
                     hits++;
                 }
@@ -599,10 +585,13 @@ void Proj_Index(Project *p, Index *ix) {
         Idx_AddEdge(ix, Str8Lit("cochange"), cp->a, cp->b, cp->count, Str8Lit("git"));
     }
 
+    time_note("matching");
     Idx_Link(ix);
+    time_note("linking");
     dir_hash(ix, ix->root);
     /* labels were matched against hashes before the directories had theirs */
     Idx_LinkLabels(ix);
+    time_note("hashes, labels");
     /* LOPAN_MEM=1: where the memory went, for chasing big projects */
     if (OS_Env("LOPAN_MEM").size) {
         u64 text = 0, refs = 0, defs = 0, nodes = 0, nnames = 0;

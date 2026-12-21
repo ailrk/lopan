@@ -115,7 +115,7 @@ internal void menu_do(View *v, u32 k) {
         FileText *ft = file_text(v, v->file_of[at]);
         if (!ft) { View_Toast(v, TR("text not available"), v->now); break; }
         ArenaTemp scratch = ScratchGet(0, 0);
-        Out o = { scratch.arena };
+        Out o = { .arena = scratch.arena };
         u8 *start = scratch.arena->base + scratch.arena->pos;
         for (u32 li = N(v, at)->line0; li <= N(v, at)->line1; li++) { OutStr(&o, file_line(ft, li - 1)); OutStr(&o, Str8Lit("\n")); }
         String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
