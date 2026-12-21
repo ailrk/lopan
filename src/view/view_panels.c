@@ -837,7 +837,12 @@ internal void draw_mini(View *v) {
         f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k), bh = (f32)(b.h * k);
         if (bw < 1.5f || bh < 1.5f) continue;
         g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, v->cls[i] == 0 ? 0.07f : 0.13f));
-        if ((v->mod[i] & 3) && v->cls[i] == 1) g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.55f));
+        /* the layers that are on, as on the map; a directory deeper than the
+         * minimap goes shows what is inside it. What changed is drawn last: it wins */
+        b32 open = v->cls[i] == 0 && n->depth < 3;
+        draw_layer_paint(v, i, bx, by, bw, bh, open);
+        draw_layer_mark(v, i, bx, by, bw, bh, open);
+        if ((v->mod[i] & 3) && v->cls[i] == 1) g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.9f));
         if (v->changed[i] > 0 && v->now - v->changed[i] < GLOW_SECONDS && v->cls[i] == 1)
             g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
     }
