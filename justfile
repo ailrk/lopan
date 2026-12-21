@@ -5,6 +5,7 @@ warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DL
 srcs   := "src/base/base_arena.c \
            src/base/base_string.c \
            src/base/base_hash.c \
+           src/base/base_intern.c \
            src/os/os_linux.c \
            src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \
@@ -22,6 +23,7 @@ libs   := "-lm"
 core   := "src/base/base_arena.c \
            src/base/base_string.c \
            src/base/base_hash.c \
+           src/base/base_intern.c \
            src/os/os_linux.c \
            src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \

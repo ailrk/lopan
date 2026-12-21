@@ -36,6 +36,7 @@
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
 #include "../base/base_hash.h"
+#include "../base/base_intern.h"
 #include "../os/os.h"
 
 /* the version, from the file VERSION (the build passes it) */
@@ -94,7 +95,8 @@ typedef struct { String8 id, hash, text; } Label;
 typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
 
 typedef struct {
-    Arena *arena;               /* strings */
+    Arena *arena;               /* strings made here (group ids, the table below) */
+    Intern strings;             /* ids, kinds, names, types: each kept once */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
     Node  *nodes;  u32 node_count;
     Edge  *edges;  u32 edge_count;

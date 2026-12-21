@@ -104,15 +104,16 @@ Index *Idx_Make(void) {
 void Idx_Release(Index *ix) {
     ArenaRelease(ix->node_arena); ArenaRelease(ix->edge_arena); ArenaRelease(ix->attr_arena);
     ArenaRelease(ix->label_arena); ArenaRelease(ix->box_arena); ArenaRelease(ix->ref_arena);
+    Intern_Release(&ix->strings);
     ArenaRelease(ix->arena);
 }
 
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
     Ref *r = PushStruct(ix->ref_arena, Ref);
-    r->type   = Str8Copy(ix->arena, type);
-    r->src_id = Str8Copy(ix->arena, src);
-    r->name   = Str8Copy(ix->arena, name);
-    r->dst_id = Str8Copy(ix->arena, dst);
+    r->type   = Intern_Keep(&ix->strings, type);
+    r->src_id = Intern_Keep(&ix->strings, src);
+    r->name   = Intern_Keep(&ix->strings, name);
+    r->dst_id = Intern_Keep(&ix->strings, dst);
     r->line = line; r->col = col; r->guess = guess;
     ix->ref_count++;
 }
@@ -120,10 +121,10 @@ void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8
 void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
                  String8 hash, u32 line0, u32 line1) {
     Node *n = PushStruct(ix->node_arena, Node);
-    n->id        = Str8Copy(ix->arena, id);
-    n->parent_id = Str8Copy(ix->arena, parent);
-    n->kind      = Str8Copy(ix->arena, kind);
-    n->name      = Str8Copy(ix->arena, name);
+    n->id        = Intern_Keep(&ix->strings, id);
+    n->parent_id = Intern_Keep(&ix->strings, parent);
+    n->kind      = Intern_Keep(&ix->strings, kind);
+    n->name      = Intern_Keep(&ix->strings, name);
     n->hash      = Str8Copy(ix->arena, hash);
     n->line0     = line0;
     n->line1     = line1;
@@ -132,25 +133,25 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
 
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
     Edge *e = PushStruct(ix->edge_arena, Edge);
-    e->type   = Str8Copy(ix->arena, type);
-    e->src_id = Str8Copy(ix->arena, src);
-    e->dst_id = Str8Copy(ix->arena, dst);
-    e->how    = Str8Copy(ix->arena, how);
+    e->type   = Intern_Keep(&ix->strings, type);
+    e->src_id = Intern_Keep(&ix->strings, src);
+    e->dst_id = Intern_Keep(&ix->strings, dst);
+    e->how    = Intern_Keep(&ix->strings, how);
     e->count  = count;
     ix->edge_count++;
 }
 
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
     Attr *a = PushStruct(ix->attr_arena, Attr);
-    a->id    = Str8Copy(ix->arena, id);
-    a->key   = Str8Copy(ix->arena, key);
-    a->value = Str8Copy(ix->arena, value);
+    a->id    = Intern_Keep(&ix->strings, id);
+    a->key   = Intern_Keep(&ix->strings, key);
+    a->value = Intern_Keep(&ix->strings, value);
     ix->attr_count++;
 }
 
 void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
     Label *l = PushStruct(ix->label_arena, Label);
-    l->id   = Str8Copy(ix->arena, id);
+    l->id   = Intern_Keep(&ix->strings, id);
     l->hash = Str8Copy(ix->arena, hash);
     l->text = Str8Copy(ix->arena, text);
     ix->label_count++;
@@ -185,7 +186,11 @@ internal f64 to_f64(String8 s) {
 void Idx_Parse(Index *ix, String8 text, String8 where) {
     u32 line_no = 0;
     b32 header = b_false;
+    /* a line's fields, unescaped, until the index keeps what it keeps of them */
+    ArenaTemp tmp = ScratchGet(0, 0);
+    u64 tmp_from = tmp.arena->pos;
     while (text.size) {
+        ArenaPopTo(tmp.arena, tmp_from);
         String8 line = Str8Eat(&text, '\n');
         line_no++;
         if (line.size && line.str[line.size-1] == '\r') line.size--;
@@ -194,7 +199,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         u32 nf = 0;
         while (nf < ArrayCount(f)) {
             b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
-            f[nf++] = unescape(ix->arena, Str8Eat(&line, '\t'));
+            f[nf++] = unescape(tmp.arena, Str8Eat(&line, '\t'));
             if (last) break;
         }
         String8 r = f[0];
@@ -217,7 +222,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             Idx_AddLabel(ix, f[1], f[2], f[3]);
         } else if (Str8Match(r, Str8Lit("b")) && nf >= 9) {
             Box *b = PushStruct(ix->box_arena, Box);
-            b->id   = f[1];
+            b->id   = Intern_Keep(&ix->strings, f[1]);
             b->x    = to_f64(f[2]); b->y = to_f64(f[3]);
             b->w    = to_f64(f[4]); b->h = to_f64(f[5]);
             b->head = to_f64(f[6]);
@@ -229,6 +234,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         }
         /* other record types: written by a newer tool, skipped */
     }
+    ScratchRelease(tmp);
 }
 
 /* ---- linking ---- */

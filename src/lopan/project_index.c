@@ -614,7 +614,7 @@ void Proj_Index(Project *p, Index *ix) {
         fprintf(stderr, "mem: %u files, text %.0f MB; %llu defs, %llu nodes, %llu names, %llu mentions\n",
                 p->file_count, text / 1048576.0, (unsigned long long)defs, (unsigned long long)nodes, (unsigned long long)nnames, (unsigned long long)refs);
         fprintf(stderr, "mem: project %.0f MB, files %.0f MB, kept %.0f MB, matching %.0f MB, names kept once %.0f MB (%u)\n",
-                MB_(p->arena), MB_(p->file_arena), MB_(p->kept_arena), MB_(arena), MB_(p->atom_text) + MB_(p->atom_list), p->atom_count);
+                MB_(p->arena), MB_(p->file_arena), MB_(p->kept_arena), MB_(arena), Intern_Bytes(&p->names) / 1048576.0, p->names.count);
         u64 paint_raw = 0, sites = 0, paints = 0;
         for (u32 i = 0; i < p->file_count; i++) {
             paint_raw += p->files[i].paint_raw.size; sites += p->files[i].site_count; paints += p->files[i].paint_count;
@@ -622,6 +622,7 @@ void Proj_Index(Project *p, Index *ix) {
         fprintf(stderr, "mem: in it: mentions %.0f MB (%zu B each), defs %.0f MB, nodes %.0f MB, names %.0f MB, sites %.0f MB, colours kept as text %.0f MB, colours read %.0f MB\n",
                 refs * sizeof(PRef) / 1048576.0, sizeof(PRef), defs * sizeof(FDef) / 1048576.0, nodes * sizeof(PNode) / 1048576.0,
                 nnames * sizeof(PName) / 1048576.0, sites * sizeof(PSite) / 1048576.0, paint_raw / 1048576.0, paints * sizeof(Paint) / 1048576.0);
+        fprintf(stderr, "mem: index strings kept once %.0f MB (%u)\n", Intern_Bytes(&ix->strings) / 1048576.0, ix->strings.count);
         fprintf(stderr, "mem: index strings %.0f MB, nodes %.0f MB, edges %.0f MB (%u), attrs %.0f MB, refs %.0f MB (%u)\n",
                 MB_(ix->arena), MB_(ix->node_arena), MB_(ix->edge_arena), ix->edge_count, MB_(ix->attr_arena), MB_(ix->ref_arena), ix->ref_count);
 #undef MB_
