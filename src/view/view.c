@@ -143,7 +143,7 @@ struct View {
     u32      spot_count;
     /* the places at the far end of a line that are off screen, gathered on the edge of the window */
     Arrow    arrow[48];
-    struct { u32 node, c, line; b32 up; f32 x, y; } turn[16];  /* this frame's arrows between columns of code: from column c, up to the next or down to the one before; drawn at x, y over the map */
+    struct { u32 node, c, line; b32 up; f32 x, x1, y; } turn[16];  /* this frame's arrows between columns of code: from column c, up to the next or down to the one before; column c spans x..x1 on screen, y is its end or top */
     u32      turn_count;
     u32      arrow_count;
 

@@ -537,8 +537,9 @@ String8 View_State(View *v, Arena *arena) {
         OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut_line, (int)v->lines);
         /* the arrows between columns: which way, to what line, where to click; and where the view is */
         for (u32 k = 0; k < v->turn_count; k++) {
-            f32 h = U(v, 11.5f) * 1.6f, y = v->turn[k].up ? v->turn[k].y + U(v, 5) + h / 2 : v->turn[k].y - U(v, 5) - h / 2;
-            OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)v->turn[k].x, (int)y);
+            char text[64]; int len; f32 lx, ly, w, h;
+            turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
+            OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)(lx + w / 2), (int)(ly + h / 2));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,

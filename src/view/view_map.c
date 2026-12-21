@@ -316,10 +316,10 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
  * beside it points up to where the text goes on, and where one starts, an
  * arrow above it points down to where it came from; a click goes there.
  * Found while the text is drawn, drawn over the whole map (draw_turns). */
-internal void turn_add(View *v, u32 i, u32 c, b32 up, f32 x, f32 y, u32 line) {
+internal void turn_add(View *v, u32 i, u32 c, b32 up, f32 x, f32 x1, f32 y, u32 line) {
     if (v->turn_count == ArrayCount(v->turn)) return;
     v->turn[v->turn_count].node = i; v->turn[v->turn_count].c = c; v->turn[v->turn_count].up = up;
-    v->turn[v->turn_count].x = x; v->turn[v->turn_count].y = y; v->turn[v->turn_count].line = line;
+    v->turn[v->turn_count].x = x; v->turn[v->turn_count].x1 = x1; v->turn[v->turn_count].y = y; v->turn[v->turn_count].line = line;
     v->turn_count++;
 }
 
@@ -331,11 +331,29 @@ internal void turns_find(View *v, u32 i, TextGeo *t) {
         u32 line, from;
         /* the end of this column in sight: where the next one starts */
         if (c + 1 < t->ncol && bottom > 0 && bottom < v->H && text_line_of(t, c + 1, 0, &line, &from))
-            turn_add(v, i, c, b_true, cx + (t->colw + 2) * t->cell, bottom, line);
+            turn_add(v, i, c, b_true, cx, cx + t->colw * t->cell, bottom, line);
         /* the top of this column in sight: where the one before ends */
         if (c > 0 && t->top > 0 && t->top < v->H && text_line_of(t, c - 1, t->rows - 1, &line, &from))
-            turn_add(v, i, c, b_false, cx - 2 * t->cell, t->top, line);
+            turn_add(v, i, c, b_false, cx, cx + t->colw * t->cell, t->top, line);
     }
+}
+
+/* where a turn's pill is: under the end of its column or over its top, at
+ * the column's left where its lines start and the eye is, kept in sight
+ * while any of the column is */
+internal void turn_rect(View *v, u32 k, f32 *lx, f32 *ly, f32 *w, f32 *h, char *text, int *len) {
+    Gfx *g = v->g;
+    b32 up = v->turn[k].up;
+    *len = up ? snprintf(text, 64, TRF("line %u at the top"), v->turn[k].line)
+              : snprintf(text, 64, TRF("from line %u"), v->turn[k].line);
+    *len = Min(*len, 63);
+    f32 fs = U(v, 11.5f);
+    *w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, *len)) + fs * 0.9f + U(v, 12); *h = fs * 1.6f;
+    f32 clear = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : U(v, 4);     /* the panel on the left */
+    f32 x = Max(v->turn[k].x, clear);
+    if (x + *w > v->turn[k].x1) x = Max(v->turn[k].x, v->turn[k].x1 - *w);
+    *lx = x;
+    *ly = up ? v->turn[k].y + U(v, 5) : v->turn[k].y - *h - U(v, 5);
 }
 
 internal void draw_turns(View *v) {
@@ -343,12 +361,9 @@ internal void draw_turns(View *v) {
     Color col = v->pal.turn;
     for (u32 k = 0; k < v->turn_count; k++) {
         b32 up = v->turn[k].up;
-        char text[64];
-        int len = up ? snprintf(text, sizeof(text), TRF("line %u at the top"), v->turn[k].line)
-                     : snprintf(text, sizeof(text), TRF("from line %u"), v->turn[k].line);
-        f32 fs = U(v, 11.5f), aw = U(v, 12), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f + aw, h = fs * 1.6f;
-        /* centred on the gap between the columns: below the end, above the start, off the code */
-        f32 lx = v->turn[k].x - w / 2, ly = up ? v->turn[k].y + U(v, 5) : v->turn[k].y - h - U(v, 5);
+        char text[64]; int len;
+        f32 fs = U(v, 11.5f), aw = U(v, 12), lx, ly, w, h;
+        turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
         if (lx + w < 0 || lx > v->W || ly + h < 0 || ly > v->H) continue;
         b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
         Gfx_Round(g, lx, ly, w, h, h * 0.4f, over ? Fade(col, 0.18f) : v->pal.panel);
@@ -376,7 +391,10 @@ internal void turn_take(View *v, u32 k) {
      * view may be off to one side, or still on its way from the last click */
     f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;
     f64 inset = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0;      /* the panel on the left */
-    f64 cx = b.x + 2 + to * (t.colw + 4.0) + t.colw / 2.0 - inset / (2 * s);
+    f64 left = b.x + 2 + to * (t.colw + 4.0);
+    f64 cx = left + t.colw / 2.0 - inset / (2 * s);
+    /* wider than the room: its left, where the lines start, just clear of the panel */
+    if (t.colw * s > v->W - inset - 2 * U(v, 40)) cx = left + (v->W / 2 - inset - U(v, 40)) / s;
     f64 cy = v->turn[k].up ? top + margin : end - margin;
     if ((end - top) * s < v->H - 2 * U(v, 70)) cy = (top + end) / 2;       /* all of it fits: in the middle */
     history_push(v);
