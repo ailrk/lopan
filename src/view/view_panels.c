@@ -648,6 +648,78 @@ internal void draw_ref_card(View *v) {
     g->unclip(g->ctx);
 }
 
+/* A mark of a change under the pointer: a card with what was there before
+ * (in red, each line after a minus) and what is there now (after a plus). */
+internal void draw_diff_card(View *v) {
+    if (v->hover_diff == NONE || v->hover_diff_node == NONE || v->down || v->menu_open || v->searching || v->help) return;
+    FileText *ft = file_text(v, v->file_of[v->hover_diff_node]);
+    if (!ft || v->hover_diff >= ft->hunk_count) return;
+    ProjHunk *hk = &ft->hunks[v->hover_diff];
+    Gfx *g = v->g;
+    f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 16.5f);
+    enum { MAXL = 8 };
+    String8 olds[MAXL], news[MAXL];
+    u32 no = 0, nn = 0, more_old = 0, more_new = 0;
+    for (String8 rest = hk->old; rest.size;) {
+        String8 l = Str8Eat(&rest, '\n');
+        if (no < MAXL) olds[no++] = l; else more_old++;
+    }
+    if (!hk->only_removed)
+        for (u32 li = hk->line0; li <= hk->line1 && li <= ft->lines; li++) {
+            if (nn < MAXL) news[nn++] = file_line(ft, li - 1); else more_new++;
+        }
+    String8 head = hk->only_removed ? TR("taken out since the last commit") : no ? TR("changed since the last commit") : TR("new since the last commit");
+    /* indentation the lines share, taken off */
+    usize cut = (usize)-1;
+    for (u32 k = 0; k < no + nn; k++) {
+        String8 l = k < no ? olds[k] : news[k - no];
+        if (!Str8Trim(l).size) continue;
+        usize s = 0;
+        while (s < l.size && (l.str[s] == ' ' || l.str[s] == '\t')) s++;
+        if (s < cut) cut = s;
+    }
+    if (cut == (usize)-1) cut = 0;
+    f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), head);
+    u8 tmp[600];
+#define CARD_LINE(src, mark) do { \
+        usize n_ = 0; tmp[n_++] = (mark); tmp[n_++] = ' '; \
+        for (usize q = Min(cut, (src).size); q < (src).size && n_ < sizeof(tmp) - 4; q++) { \
+            if ((src).str[q] == '\t') { tmp[n_++] = ' '; tmp[n_++] = ' '; tmp[n_++] = ' '; tmp[n_++] = ' '; } else tmp[n_++] = (src).str[q]; } \
+        line_out = Str8(tmp, n_); } while (0)
+    String8 line_out;
+    for (u32 k = 0; k < no + nn; k++) { CARD_LINE(k < no ? olds[k] : news[k - no], k < no ? '-' : '+'); w = Max(w, g->text_width(g->ctx, Font_Mono, fs, line_out)); }
+    w = Min(w + pad * 2, Min(U(v, 640), v->W - U(v, 24)));
+    u32 rows = no + nn + (more_old > 0) + (more_new > 0);
+    f32 h = pad * 2 + U(v, 12) + U(v, 6) + rows * lh;
+    f32 x = v->mx + U(v, 16), y = v->my + U(v, 18);
+    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
+    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 12) - h;
+    if (x < U(v, 8)) x = U(v, 8);
+    panel(v, x, y, w, h);
+    g->clip(g->ctx, x, y, w, h);
+    u8 buf[640]; String8 shown;
+    f32 ty = y + pad + U(v, 10);
+    text_fit(v, Font_Sans, U(v, 11.5f), head, w - pad * 2, &shown, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, shown, v->pal.dim, 0);
+    ty += U(v, 6);
+    for (u32 k = 0; k < no + nn; k++) {
+        b32 gone = k < no;
+        ty += lh;
+        CARD_LINE(gone ? olds[k] : news[k - no], gone ? '-' : '+');
+        g->rect(g->ctx, x + 1, ty - lh * 0.74f, w - 2, lh, Fade(gone ? v->pal.removed : v->pal.glow, 0.10f));
+        text_fit(v, Font_Mono, fs, line_out, w - pad * 2, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, gone ? v->pal.removed : v->pal.code, 0);
+        if ((gone && k + 1 == no && more_old) || (!gone && k + 1 == no + nn && more_new)) {
+            ty += lh;
+            char more[48];
+            int ml = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more"), gone ? more_old : more_new);
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, Str8(more, ml), v->pal.dim, 0);
+        }
+    }
+#undef CARD_LINE
+    g->unclip(g->ctx);
+}
+
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */

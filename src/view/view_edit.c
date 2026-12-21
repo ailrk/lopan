@@ -25,6 +25,33 @@ internal u32 node_at(View *v, f32 px, f32 py) {
     }
 }
 
+/* the hunk whose mark in the gutter (the two cells left of a column of text)
+ * is under a point, or NONE; its code in *node */
+internal u32 diff_at(View *v, u32 node, f32 px, f32 py) {
+    if (node == NONE) return NONE;
+    Node *n = N(v, node);
+    u32 file = v->file_of[node];
+    if (n->first_child != NONE || !n->ncol || file == NONE) return NONE;
+    FileText *ft = file_text(v, file);
+    if (!ft || !ft->hunk_count) return NONE;
+    TextGeo t = text_geo(v, node, cur_box(v, node));
+    if (t.lh < TEXT_PX * v->ui) return NONE;
+    f32 rel_x = (px - t.x) / t.cell, rel_y = (py - t.top) / t.lh;
+    if (rel_x < 0 || rel_y < 0) return NONE;
+    u32 c = (u32)(rel_x / (t.colw + 4));
+    f32 within = rel_x - c * (t.colw + 4);
+    if (c >= t.ncol || within >= 2) return NONE;
+    u32 row = (u32)rel_y;
+    if (row >= t.rows) return NONE;
+    u32 line = n->line0 + c * t.rows + row;
+    for (u32 h = 0; h < ft->hunk_count; h++) {
+        ProjHunk *hk = &ft->hunks[h];
+        if (!hk->line0) continue;
+        if (hk->only_removed ? (line == hk->line0 || line == hk->line0 + 1) : (line >= hk->line0 && line <= hk->line1)) return h;
+    }
+    return NONE;
+}
+
 /* the mention under a point of a text leaf shown as real text, or NONE */
 internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
     if (node == NONE) return NONE;

@@ -70,7 +70,7 @@ typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
 enum { Reach_Imports, Reach_Directory, Reach_Project };
 typedef struct { String8 *argv; u32 argc; String8 line; b32 serves, missing, warned; OS_Proc proc; } FrontCmd;
 typedef struct { String8 a, b; u32 count; } CoPair;
-typedef struct { String8 path; u32 line0, line1; } Hunk;     /* lines not in the last commit; 0 0 = the whole file */
+typedef struct { String8 path; u32 line0, line1; b32 only_removed; String8 old; } Hunk;     /* lines not in the last commit; 0 0 = the whole file; old: what was there */
 
 typedef struct Kept { String8 key, raw; b32 used; } Kept;
 
@@ -412,6 +412,22 @@ String8 Proj_Root(Project *p) { return p->root; }
 u64 Proj_LastMs(Project *p) { return p->last_ms; }
 u32 Proj_LastParsed(Project *p) { return p->last_parsed; }
 u32 Proj_FrontendCount(Project *p) { return p->cmd_count; }
+
+ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
+    *count = 0;
+    u32 n = 0;
+    for (u32 i = 0; i < p->hunk_count; i++) if (Str8Match(p->hunks[i].path, path)) n++;
+    if (!n) return 0;
+    ProjHunk *out = PushArray(arena, ProjHunk, n);
+    for (u32 i = 0; i < p->hunk_count; i++) {
+        Hunk *h = &p->hunks[i];
+        if (!Str8Match(h->path, path)) continue;
+        ProjHunk *o = &out[(*count)++];
+        o->line0 = h->line0; o->line1 = h->line1; o->only_removed = h->only_removed;
+        o->old = Str8Copy(arena, h->old);
+    }
+    return out;
+}
 
 Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     u32 at = file_find(p, path);

@@ -257,3 +257,6 @@ use %u of %u	使用箇所 %u / %u
 next, previous place that uses the selection	選択を使う次の場所、前の場所
 show fewer	折りたたむ
 a guess: other definitions have this name too	推測：同じ名前の定義がほかにもあります
+changed since the last commit	前回のコミットから変更
+taken out since the last commit	前回のコミットから削除
+new since the last commit	前回のコミットから追加

@@ -57,6 +57,7 @@ nix run .#serve                       # build and serve it
 | click a line | jump to the other end; a blue one goes to the line that uses the selection |
 | `j` · `k` | the next or previous place in the project that uses the selection, line by line |
 | click a blue name in the code | jump to its definition |
+| hover the bar beside changed lines | what was there in the last commit (red) and what is there now. Lines not yet committed are tinted, with a bar in the margin; a thin red line marks where lines were taken out |
 | hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
 | double-click | zoom to it |
 | `/` | search |

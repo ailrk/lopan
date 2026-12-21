@@ -257,3 +257,6 @@ use %u of %u	utilisation %u sur %u
 next, previous place that uses the selection	endroit suivant, précédent qui utilise la sélection
 show fewer	en afficher moins
 a guess: other definitions have this name too	une supposition : d'autres définitions portent aussi ce nom
+changed since the last commit	modifié depuis le dernier commit
+taken out since the last commit	retiré depuis le dernier commit
+new since the last commit	nouveau depuis le dernier commit

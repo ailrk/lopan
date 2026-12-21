@@ -179,6 +179,12 @@ ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count);
 enum { Paint_Comment = 1, Paint_String, Paint_Number, Paint_Keyword, Paint_Type };
 typedef struct { u32 line; u16 col, len; u8 cls; } Paint;
 Paint   *Proj_Paint(Project *p, String8 path, u32 *count);
+/* What of a file differs from the last commit (git diff), copied into `arena`:
+ * lines line0..line1 are new or changed and `old` is what was there before
+ * (its lines, each ended by a newline); only_removed: nothing new, the old
+ * lines were after line0. One with line0 0 is a file git does not know. */
+typedef struct { u32 line0, line1; b32 only_removed; String8 old; } ProjHunk;
+ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count);
 void     Proj_SetQuiet(Project *p, b32 quiet);   /* no warnings on stderr */
 String8  Proj_Missing(Project *p, Arena *arena);    /* languages with files here and no frontend installed: "go, rust" */
 void     Proj_KeepRunning(Project *p);           /* keep frontends that can stay, for quick updates */

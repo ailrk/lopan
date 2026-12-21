@@ -282,6 +282,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             if (step >= 1.0) v->zoom_to = 0;
             v->hover = node_at(v, v->mx, v->my);
             v->hover_ref = ref_at(v, v->hover, v->mx, v->my);
+            v->hover_diff = diff_at(v, v->hover, v->mx, v->my); v->hover_diff_node = v->hover;
         }
     }
     v->last_draw = now;
@@ -298,6 +299,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_footer(v);
     if (v->sel != NONE) draw_arrows(v);     /* over the panels: they say where to go */
     draw_ref_card(v);
+    draw_diff_card(v);
     if (v->hist_open || v->pins_open) draw_list(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);

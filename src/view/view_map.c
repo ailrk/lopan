@@ -243,9 +243,25 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         for (i32 r = r0; r < r1; r++) {
             u32 li = n->line0 - 1 + c * t.rows + (u32)r;
             if (li > n->line1 - 1 || li >= ft->lines) break;
+            f32 ly = t.top + r * t.lh;
+            /* what differs from the last commit: new or changed lines tinted with a
+             * bar beside them; where lines were taken out, a thin mark under the line before */
+            for (u32 h = 0; h < ft->hunk_count; h++) {
+                ProjHunk *hk = &ft->hunks[h];
+                if (!hk->line0) continue;
+                b32 lit = v->hover_diff == h && v->hover_diff_node == i;
+                if (!hk->only_removed && li + 1 >= hk->line0 && li + 1 <= hk->line1) {
+                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh, Fade(v->pal.glow, lit ? 0.20f : 0.09f));
+                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh, Fade(v->pal.glow, lit ? 1 : 0.8f));
+                    if (hk->old.size && li + 1 == hk->line0)        /* it replaced something: a red tick at its top */
+                        g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f), v->pal.removed);
+                } else if (hk->only_removed && li + 1 == hk->line0) {
+                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.08f), (t.colw + 1.9f) * t.cell, Max(lit ? 2 : 1, t.lh * 0.08f), Fade(v->pal.removed, lit ? 1 : 0.75f));
+                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f, v->pal.removed);
+                }
+            }
             String8 line = file_line(ft, li);
             if (!line.size) continue;
-            f32 ly = t.top + r * t.lh;
             if (real) {
                 draw_code_line(v, ft, li, cx, ly, &t, size);
             } else {

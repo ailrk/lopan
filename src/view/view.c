@@ -42,7 +42,7 @@
 #define FLASH_SECONDS 1.6     /* a use gone to is lit this long */
 
 typedef struct { f64 x, y, w, h; } Box64;
-typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; } FileText;
+typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; ProjHunk *hunks; u32 hunk_count; } FileText;   /* hunks: what differs from the last commit */
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
@@ -55,7 +55,7 @@ typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far 
 
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
-    Color out, in, sel, panel, panel_line, link, glow, hover;
+    Color out, in, sel, panel, panel_line, link, glow, hover, removed;   /* removed: lines taken out since the last commit */
     Color heat, mark, kinds[8];     /* what layers paint with */
     Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
@@ -97,6 +97,7 @@ struct View {
 
     /* selection */
     u32      sel, hover, hover_ref;
+    u32      hover_diff, hover_diff_node;   /* the hunk whose mark in the gutter is under the pointer, and the code it is in */
     b32      proj_busy;         /* View_SetBusy */
     u32      multi[64], multi_count;     /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
@@ -222,6 +223,7 @@ internal void draw_moving(View *v);
 internal b32  in_multi(View *v, u32 node);
 internal u32  node_at(View *v, f32 px, f32 py);
 internal u32  ref_at(View *v, u32 node, f32 px, f32 py);
+internal u32  diff_at(View *v, u32 node, f32 px, f32 py);
 
 /* ---- colours ---- */
 
@@ -235,7 +237,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0x2b2a27); p.comment = Rgb(0x8d8778); p.greek = Rgba(0x323028, 0.30f);
         p.veil = Rgba(0xe8e4da, 0.66f); p.out = Rgb(0xc2410c); p.in = Rgb(0x1d6fd1); p.sel = Rgb(0x111111);
         p.panel = Rgb(0xfbfaf6); p.panel_line = Rgb(0xcfc8b8); p.link = Rgb(0x1a56a8);
-        p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f);
+        p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f); p.removed = Rgb(0xc62828);
         p.heat = Rgb(0xc0186f); p.mark = Rgb(0x6d28d9);
         p.kinds[0] = Rgb(0x2563eb); p.kinds[1] = Rgb(0xd97706); p.kinds[2] = Rgb(0x16a34a); p.kinds[3] = Rgb(0xc026d3);
         p.kinds[4] = Rgb(0x0891b2); p.kinds[5] = Rgb(0xdc2626); p.kinds[6] = Rgb(0x65a30d); p.kinds[7] = Rgb(0x7c3aed);
@@ -251,7 +253,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0xd4d8dd); p.comment = Rgb(0x7c8590); p.greek = Rgba(0xd2d7de, 0.28f);
         p.veil = Rgba(0x121416, 0.68f); p.out = Rgb(0xff9a57); p.in = Rgb(0x6cb2ff); p.sel = Rgb(0xffffff);
         p.panel = Rgb(0x1c1f23); p.panel_line = Rgb(0x353c45); p.link = Rgb(0x8cc4ff);
-        p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f);
+        p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f); p.removed = Rgb(0xff6b6b);
         p.heat = Rgb(0xff5cae); p.mark = Rgb(0xb794ff);
         p.kinds[0] = Rgb(0x60a5fa); p.kinds[1] = Rgb(0xfbbf24); p.kinds[2] = Rgb(0x4ade80); p.kinds[3] = Rgb(0xe879f9);
         p.kinds[4] = Rgb(0x22d3ee); p.kinds[5] = Rgb(0xf87171); p.kinds[6] = Rgb(0xa3e635); p.kinds[7] = Rgb(0xa78bfa);
@@ -438,6 +440,8 @@ internal FileText *file_text(View *v, u32 file) {
     FileText *ft = PushStruct(v->ix_arena, FileText);
     ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
     ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
+    /* copied: the project clears its own when it next looks at git */
+    ft->hunks = v->proj ? Proj_Hunks(v->proj, v->ix_arena, N(v, file)->id, &ft->hunk_count) : 0;
     u32 count = 1;
     for (usize i = 0; i < ft->text.size; i++) if (ft->text.str[i] == '\n') count++;
     ft->line_at = PushArrayNoZero(v->ix_arena, u32, count + 1);
@@ -735,7 +739,7 @@ View *View_Make(void) {
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
     v->ui = 1;
-    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = NONE;
+    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
@@ -777,7 +781,7 @@ void View_Clear(View *v) {
     if (v->ix_arena) ArenaRelease(v->ix_arena);
     v->ix_arena = 0;
     v->ix = 0; v->proj = 0;
-    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = NONE;
+    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = NONE;
     v->sel_id = Str8(v->sel_id_buf, 0);
     v->multi_count = v->way_count = 0;
     v->hist_count = v->hist_at = 0;
@@ -930,7 +934,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (f != NONE) v->ref_start[f] = i;
     }
 
-    v->hover = v->hover_ref = v->flash_ref = NONE;
+    v->hover = v->hover_ref = v->flash_ref = v->hover_diff = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->down = b_false;
     v->multi_count = 0;
@@ -1241,9 +1245,10 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         if (v->dragged && !armed) { v->ox += dx; v->oy += dy; v->flying = b_false; }
         return;
     }
-    if (hot_at(v, x, y)) { v->hover = v->hover_ref = NONE; return; }
+    if (hot_at(v, x, y)) { v->hover = v->hover_ref = v->hover_diff = NONE; return; }
     v->hover = node_at(v, x, y);
     v->hover_ref = ref_at(v, v->hover, x, y);
+    v->hover_diff = diff_at(v, v->hover, x, y); v->hover_diff_node = v->hover;
 }
 
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {

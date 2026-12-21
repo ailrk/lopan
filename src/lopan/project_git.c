@@ -94,8 +94,17 @@ internal void uncommitted(Project *p) {
         Arena *out_arena = ArenaAlloc(GB(2));
         String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
         String8 path = {0};
+        /* the lines each hunk removed, gathered as they come: "-" lines after its @@ */
+        Out old = OutMake();
+        u32 cur = NONE;
+#define OLD_END() do { if (cur != NONE) list[cur].old = Str8Copy(strings, OutString(&old)); ArenaClear(old.arena); cur = NONE; } while (0)
         while (code == 0 && out.size) {
             String8 line = Str8Eat(&out, '\n');
+            if (cur != NONE && line.size && line.str[0] == '-' && !Str8HasPrefix(line, Str8Lit("--- "))) {
+                OutStr(&old, Str8Skip(line, 1)); OutStr(&old, Str8Lit("\n"));
+                continue;
+            }
+            if (Str8HasPrefix(line, Str8Lit("@@ ")) || Str8HasPrefix(line, Str8Lit("diff "))) OLD_END();
             if (Str8HasPrefix(line, Str8Lit("+++ "))) {
                 path = Str8Skip(line, 4);
                 if (Str8HasPrefix(path, Str8Lit("b/"))) path = prefix.size ? Str8PathJoin(strings, prefix, Str8Skip(path, 2)) : Str8Copy(strings, Str8Skip(path, 2));
@@ -113,9 +122,15 @@ internal void uncommitted(Project *p) {
                 list[count].path = path;
                 list[count].line0 = d ? c : (c ? c : 1);
                 list[count].line1 = d ? c + d - 1 : (c ? c : 1);
+                list[count].only_removed = d == 0;
+                list[count].old = Str8(0, 0);
+                cur = count;
                 count++;
             }
         }
+        OLD_END();
+#undef OLD_END
+        ArenaRelease(old.arena);
         ArenaRelease(out_arena);
     }
     {
@@ -129,6 +144,7 @@ internal void uncommitted(Project *p) {
             PushStruct(arena, Hunk);
             list[count].path = prefix.size ? Str8PathJoin(strings, prefix, path) : Str8Copy(strings, path);
             list[count].line0 = list[count].line1 = 0;
+            list[count].only_removed = b_false; list[count].old = Str8(0, 0);
             count++;
         }
         ArenaRelease(out_arena);
@@ -136,7 +152,7 @@ internal void uncommitted(Project *p) {
     }
     /* the array first, then its strings behind it */
     for (u32 i = 0; i < count; i++) *PushStruct(p->hunk_arena, Hunk) = list[i];
-    for (u32 i = 0; i < count; i++) p->hunks[i].path = Str8Copy(p->hunk_arena, list[i].path);
+    for (u32 i = 0; i < count; i++) { p->hunks[i].path = Str8Copy(p->hunk_arena, list[i].path); p->hunks[i].old = Str8Copy(p->hunk_arena, list[i].old); }
     p->hunk_count = count;
     ArenaRelease(arena);
     ArenaRelease(strings);
