@@ -91,6 +91,7 @@ struct Project {
     Arena   *hunk_arena;
     u64      git_stamp;         /* of .git/index, to notice a commit */
     b32      in_git, quiet, keep_running;
+    b32      colours;           /* keeps what the frontends say of colours (not: Proj_NoColours) */
     OS_Watch *watch;            /* told when files change; 0: look every time */
     b32      hinted;            /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
     /* what the frontends said, kept between runs (the file `parsed` among
@@ -350,6 +351,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->home  = Lopan_Home(arena);
     load_frontends(p);
     p->keeps = !(flags & Proj_NoCache);
+    p->colours = !(flags & Proj_NoColours);
     if (p->keeps) kept_load(p);
     Proj_Refresh(p);
     if (p->in_git) cochange(p);

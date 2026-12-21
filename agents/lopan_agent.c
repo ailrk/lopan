@@ -796,7 +796,7 @@ int main(int argc, char **argv) {
     m.root = OS_RealPath(m.keep, dir);
     if (!m.root.size) { fprintf(stderr, "lopan-agent: %s does not exist\n", (char*)Str8CStr(m.keep, dir)); return 1; }
     m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
-    m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet);
+    m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours);      /* it never shows code */
     Proj_KeepRunning(m.proj);
 
     /* a line in, a line out: stdout carries nothing else */

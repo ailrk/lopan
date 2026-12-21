@@ -160,8 +160,9 @@ String8  Lopan_Home(Arena *arena);
 /* Proj_Quiet: say nothing on stderr (a window says it its own way) */
 /* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time
- * does not parse them. Proj_NoCache: neither read nor write it. */
-enum { Proj_Quiet = 1, Proj_NoCache = 2 };
+ * does not parse them. Proj_NoCache: neither read nor write it.
+ * Proj_NoColours: keep no colours (a program that never shows code: the agent). */
+enum { Proj_Quiet = 1, Proj_NoCache = 2, Proj_NoColours = 4 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags);
 void     Proj_Close(Project *p);                   /* stops what it keeps running, frees it */
 b32      Proj_Changed(Project *p);                 /* cheap: might Proj_Refresh find something? */

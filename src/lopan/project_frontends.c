@@ -348,10 +348,17 @@ internal void capture_file(Project *p, PFile *f, u8 *from, u8 *to) {
     if (open_end) OutStr(p->capture, Str8Lit("\n"));
 }
 
-/* A file's colours, copied out of the answer it was read from: the answer
- * itself goes once it is read */
-internal void paint_keep(Project *p, PFile *f) {
-    if (f && f->paint_raw.size) f->paint_raw = Str8Copy(p->arena, f->paint_raw);
+/* A file whose answer is all read: its colours copied out of the answer
+ * (which goes once it is read), its nodes made from its definitions, and
+ * those let go: they live in the answer's scratch, and are of no use after */
+internal void file_read(Project *p, PFile *f) {
+    if (!f) return;
+    if (f->paint_raw.size) f->paint_raw = Str8Copy(p->arena, f->paint_raw);
+    sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
+    assemble(p, f);
+    f->dirty = b_false;
+    f->defs = 0; f->def_count = 0;
+    f->aliases = 0; f->alias_count = 0;
 }
 
 /* An answer, read where it is. What is kept is taken out of it: names
@@ -371,6 +378,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         if (!line.size) continue;
         /* a colour (most lines are): noted where it is, read later (Proj_Paint) */
         if (f && header && line.size > 2 && line.str[0] == 'p' && line.str[1] == '\t') {
+            if (!p->colours) continue;
             if (!paint_from) paint_from = line.str;
             f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
             continue;
@@ -395,7 +403,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         }
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
             capture_file(p, f, seg, fld[0].str);
-            paint_keep(p, f);
+            file_read(p, f);
             seg = out.size ? out.str : end;
             u32 at = file_find(p, field(tmp.arena, fld[1]));
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
@@ -414,8 +422,8 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
                     if (c == 'f') break;
                     nd += c == 'd'; na += c == 'a'; nr += c == 'r'; ni += c == 'i';
                 }
-                if (nd) { f->defs = PushArrayNoZero(arena, FDef, nd);      def_cap = nd; }
-                if (na) { f->aliases = PushArrayNoZero(arena, FAlias, na); alias_cap = na; }
+                if (nd) { f->defs = PushArrayNoZero(tmp.arena, FDef, nd);      def_cap = nd; }
+                if (na) { f->aliases = PushArrayNoZero(tmp.arena, FAlias, na); alias_cap = na; }
                 if (nr) { f->refs = PushArrayNoZero(arena, PRef, nr);      ref_cap = nr; }
                 if (ni) { f->imps = PushArrayNoZero(arena, FImp, ni);      imp_cap = ni; }
             }
@@ -423,7 +431,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         }
         if (!f) continue;
         if (Str8Match(r, Str8Lit("d")) && nf >= 5) {
-            PUSH_GROW(arena, f->defs, f->def_count, def_cap, FDef);
+            PUSH_GROW(tmp.arena, f->defs, f->def_count, def_cap, FDef);
             FDef *d = &f->defs[f->def_count++];
             MemZero(d, sizeof(*d));
             d->kind  = interned(p, field(tmp.arena, fld[1]));
@@ -440,7 +448,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             if (!d->name.size) d->anon = b_true;
             if (nf >= 8) { d->name_line = (u32)Str8ToU64(fld[6], 10); d->name_col = (u32)Str8ToU64(fld[7], 10); }
         } else if (Str8Match(r, Str8Lit("a")) && nf >= 3) {
-            PUSH_GROW(arena, f->aliases, f->alias_count, alias_cap, FAlias);
+            PUSH_GROW(tmp.arena, f->aliases, f->alias_count, alias_cap, FAlias);
             FAlias *a = &f->aliases[f->alias_count++];
             a->line = (u32)Str8ToU64(fld[1], 10);
             a->name = interned(p, field(tmp.arena, fld[2]));
@@ -458,6 +466,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             /* Colours are half of what a frontend says, and only a file whose
              * text is shown needs them: their lines are kept as they are
              * (copied out at the end of the file), and read when asked for. */
+            if (!p->colours) continue;
             if (!paint_from) paint_from = fld[0].str;
             f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
         } else if (Str8Match(r, Str8Lit("m")) && nf >= 2) {
@@ -474,7 +483,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         }
     }
     capture_file(p, f, seg, end);
-    paint_keep(p, f);
+    file_read(p, f);
     ScratchRelease(tmp);
 }
 
