@@ -371,6 +371,19 @@ internal void index_nodes(Index *ix) {
         while (ix->table[at] != NODE_NONE) at = (at + 1) & mask;
         ix->table[at] = i;
     }
+    /* and by the number of its id: edges, mentions and attributes give their ends so */
+    ix->node_of_id_count = ix->strings.count;
+    ix->node_of_id = PushArrayNoZero(ix->arena, u32, ix->node_of_id_count + 1);
+    for (u32 k = 0; k <= ix->node_of_id_count; k++) ix->node_of_id[k] = NODE_NONE;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        u32 id = Intern_Id(&ix->strings, ix->nodes[i].id);
+        if (id < ix->node_of_id_count) ix->node_of_id[id] = i;
+    }
+}
+
+u32 Idx_FindId(Index *ix, u32 id) {
+    if (id < ix->node_of_id_count) return ix->node_of_id[id];
+    return Idx_Find(ix, Idx_Id(ix, id));        /* a string kept after the table was made */
 }
 
 /* Groups. An attribute `group` on a node says it is shown inside a box of
@@ -390,7 +403,7 @@ internal void apply_groups(Index *ix) {
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
         if (!Str8Match(a->key, Str8Lit("group")) || !a->value.size) continue;
-        u32 at = Idx_Find(ix, Idx_Id(ix, a->id));
+        u32 at = Idx_FindId(ix, a->id);
         if (at == NODE_NONE || at >= before) continue;
         Node *n = &ix->nodes[at];
         u32 up = Idx_Find(ix, n->parent_id);
@@ -416,7 +429,7 @@ void Idx_LinkAttrs(Index *ix) {
     u32 known = 0;
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr a = ix->attrs[i];
-        a.node = Idx_Find(ix, Idx_Id(ix, a.id));
+        a.node = Idx_FindId(ix, a.id);
         if (a.node != NODE_NONE) ix->attrs[known++] = a;
     }
     qsort(ix->attrs, known, sizeof(Attr), cmp_attr);
@@ -498,8 +511,8 @@ void Idx_Link(Index *ix) {
     u32 dropped = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge e = ix->edges[i];
-        e.src = Idx_Find(ix, Idx_Id(ix, e.src_id));
-        e.dst = Idx_Find(ix, Idx_Id(ix, e.dst_id));
+        e.src = Idx_FindId(ix, e.src_id);
+        e.dst = Idx_FindId(ix, e.dst_id);
         if (e.src == NODE_NONE || e.dst == NODE_NONE) { dropped++; continue; }
         ix->edges[kept++] = e;
     }
@@ -536,8 +549,8 @@ void Idx_Link(Index *ix) {
     kept = 0;
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref r = ix->refs[i];
-        r.src = Idx_Find(ix, Idx_Id(ix, r.src_id));
-        r.dst = Idx_Find(ix, Idx_Id(ix, r.dst_id));
+        r.src = Idx_FindId(ix, r.src_id);
+        r.dst = Idx_FindId(ix, r.dst_id);
         if (r.src == NODE_NONE || r.dst == NODE_NONE) continue;
         ix->refs[kept++] = r;
     }

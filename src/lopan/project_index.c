@@ -23,13 +23,13 @@ internal String8 dir_hash(Index *ix, u32 at) {
     return n->hash;
 }
 
-typedef struct { String8 name; u32 file, node; b32 private, member; } GName;
+/* a definition by its name: atom is the name's number (atom()), what names are sorted and looked up by */
+typedef struct { String8 name; u32 atom, file, node; b32 private, member; } GName;
 typedef struct { String8 key; u32 file; } GPath;
 
 internal int cmp_gname(void const *a, void const *b) {
     GName const *x = a, *y = b;
-    int c = Str8Cmp(x->name, y->name);
-    if (c) return c;
+    if (x->atom != y->atom) return x->atom < y->atom ? -1 : 1;     /* by number, not by letter: no order is needed but sameness */
     if (x->file != y->file) return x->file < y->file ? -1 : 1;
     return (x->node > y->node) - (x->node < y->node);
 }
@@ -254,6 +254,7 @@ void Proj_Index(Project *p, Index *ix) {
         Idx_AddNode(ix, d, up.size ? up : Str8Lit("."), Str8Lit("dir"), base_of(d), Str8(0, 0), 0, 0);
     }
 
+    time_note("matching: nodes");
     /* every name defined anywhere, and every file by its base name */
     GName *names = PushArrayNoZero(arena, GName, name_total + 1);
     GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
@@ -269,7 +270,7 @@ void Proj_Index(Project *p, Index *ix) {
             if (fi != NONE && fi != i && Str8Match(p->files[fi].space, f->space)) face = &p->files[fi];
         }
         for (u32 k = 0; k < f->name_count; k++) {
-            names[nn].name = f->names[k].name; names[nn].file = i;
+            names[nn].name = f->names[k].name; names[nn].atom = atom(p, f->names[k].name); names[nn].file = i;
             names[nn].node = f->names[k].node; names[nn].member = f->names[k].member; names[nn].private = f->names[k].private;
             if (face && f->nodes[f->names[k].node].parent == NONE) {
                 b32 said = b_false;
@@ -284,6 +285,7 @@ void Proj_Index(Project *p, Index *ix) {
     sort_(names, nn, sizeof(GName), cmp_gname);
     sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
 
+    time_note("matching: names sorted");
     /* what every file imports, first: a name is looked for along these */
     u32 *imp_first = PushArrayNoZero(arena, u32, p->file_count + 1);
     u32 *imp_list, imp_total = 0;
@@ -324,6 +326,7 @@ void Proj_Index(Project *p, Index *ix) {
     }
     u32 *unit_seen = PushArray(arena, u32, p->file_count + 1);    /* == i + 1: in file i's unit of text */
     u32 *imp_seen  = PushArray(arena, u32, p->file_count + 1);    /* == i + 1: file i sees its names (unit, imports) */
+    time_note("matching: imports");
     /* reached[x] == i + 1: file x is reached from file i through imports */
     u32 *reached = PushArray(arena, u32, p->file_count + 1);
     u32 *queue = PushArrayNoZero(arena, u32, p->file_count + 1);
@@ -387,9 +390,9 @@ void Proj_Index(Project *p, Index *ix) {
             /* the mention's words, from the names kept once */
             String8 rname = atom_str(p, r->name), rqual = atom_str(p, r->qual), rtype = atom_str(p, r->type);
             u32 lo = 0, hi = nn;
-            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (Str8Cmp(names[mid].name, rname) < 0) lo = mid + 1; else hi = mid; }
+            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (names[mid].atom < r->name) lo = mid + 1; else hi = mid; }
             u32 first = lo, end = lo;
-            while (end < nn && Str8Match(names[end].name, rname)) end++;
+            while (end < nn && names[end].atom == r->name) end++;
             if (first == end) continue;
             /* a name means something only in its own language: a Haskell
              * `render` is not what a JavaScript `render` mentions */

@@ -106,6 +106,7 @@ typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
 typedef struct {
     Arena *arena;               /* strings made here (group ids, the table below) */
     Intern strings;             /* ids, kinds, names, types: each kept once */
+    u32   *node_of_id;  u32 node_of_id_count;  /* a node by the number of its id in strings (Idx_FindId) */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
     Node  *nodes;  u32 node_count;
     Edge  *edges;  u32 edge_count;
@@ -144,6 +145,7 @@ void    Idx_LinkAttrs(Index *ix);                         /* after adding attrib
 void    Idx_LinkLabels(Index *ix);
 u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
 String8 Idx_Id(Index *ix, u32 id);                       /* an id an edge or mention gives as a number: its string */
+u32     Idx_FindId(Index *ix, u32 id);                   /* the node with that id, by its number: no string looked at */
 /* a place as written by people: node id, path:line (the smallest place over it), or path */
 u32     Idx_Place(Index *ix, String8 place);
 String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
