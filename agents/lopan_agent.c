@@ -133,6 +133,8 @@ internal JVal *j_get(JVal *obj, char const *key) {
     return 0;
 }
 internal String8 j_str(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && v->kind == J_Str ? v->str : Str8(0, 0); }
+internal String8 j_raw(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0); }
+internal String8 base_name(String8 path) { usize s = Str8FindByteRev(path, '/'); return s == STR8_NOT_FOUND ? path : Str8Skip(path, s + 1); }
 
 internal void j_put_str(Out *o, String8 s) {
     OutStr(o, Str8Lit("\""));
@@ -335,6 +337,59 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
  * no event name in its own format), subagentStop (response), notification
  * (message); its agentStop carries no text. Whatever is not recognised is
  * left alone. Always quiet, always exit 0: a hook must never get in the way. */
+internal JVal *j_parse_text(Arena *arena, String8 text);
+
+/* a path the agent gave, as the project names it: from its root when inside it */
+internal String8 hook_rel(String8 root, String8 path) {
+    if (root.size && path.size > root.size + 1 && Str8HasPrefix(path, root) && path.str[root.size] == '/') return Str8Skip(path, root.size + 1);
+    return path;
+}
+
+/* What a tool the agent ran says about what it is doing, in a few words, and
+ * the place it is about. Edits are left out: lopan sees the files change. */
+internal void hook_act(Arena *arena, String8 root, String8 tool, JVal *in, InboxMsg *m) {
+    String8 t = tool;
+    String8 file = in ? j_str(in, "file_path") : Str8(0, 0);
+    if (!file.size && in) file = j_str(in, "path");
+    String8 rel = hook_rel(root, file);
+    if (Str8Match(t, Str8Lit("Read")) || Str8Match(t, Str8Lit("view"))) {
+        if (!rel.size) return;
+        m->text = Str8F(arena, "reading %.*s", Str8Expand(base_name(rel)));
+        String8 off = in ? j_raw(in, "offset") : Str8(0, 0);
+        m->place = off.size ? Str8F(arena, "%.*s:%.*s", Str8Expand(rel), Str8Expand(off)) : rel;
+    } else if (Str8Match(t, Str8Lit("Grep")) || Str8Match(t, Str8Lit("grep"))) {
+        String8 pat = j_str(in, "pattern");
+        if (!pat.size) return;
+        m->text = rel.size ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s", Str8Expand(Str8Prefix(pat, 60)), Str8Expand(base_name(rel)))
+                           : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
+        m->place = rel;
+    } else if (Str8Match(t, Str8Lit("Glob")) || Str8Match(t, Str8Lit("glob"))) {
+        String8 pat = j_str(in, "pattern");
+        if (!pat.size) return;
+        m->text = Str8F(arena, "looking for files \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
+    } else if (Str8Match(t, Str8Lit("Bash")) || Str8Match(t, Str8Lit("bash")) || Str8Match(t, Str8Lit("shell"))) {
+        String8 what = j_str(in, "description");
+        if (!what.size) {
+            String8 cmd = Str8Trim(j_str(in, "command"));
+            usize nl = Str8FindByte(cmd, '\n');
+            if (nl != STR8_NOT_FOUND) cmd = Str8Prefix(cmd, nl);
+            if (!cmd.size) return;
+            what = Str8F(arena, "running: %.*s%s", Str8Expand(Str8Prefix(cmd, 70)), cmd.size > 70 ? "\xe2\x80\xa6" : "");
+        }
+        m->text = what;
+    } else if (Str8Match(t, Str8Lit("Task")) || Str8Match(t, Str8Lit("Agent"))) {
+        String8 what = j_str(in, "description");
+        if (!what.size) return;
+        m->text = Str8F(arena, "handing off: %.*s", Str8Expand(what));
+    } else if (Str8Match(t, Str8Lit("WebFetch")) || Str8Match(t, Str8Lit("WebSearch"))) {
+        String8 what = j_str(in, "url");
+        if (!what.size) what = j_str(in, "query");
+        if (!what.size) return;
+        m->text = Str8F(arena, "on the web: %.*s", Str8Expand(Str8Prefix(what, 80)));
+    }
+    if (m->text.size) m->kind = Str8Lit("act");
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -342,9 +397,23 @@ internal void run_hook(String8 dir, String8 from) {
     JVal *ev = j_value(&j, 0);
     if (j.bad || ev->kind != J_Obj) return;
     String8 event = j_str(ev, "hook_event_name");
+    /* the project: as given, else where the agent works; only one lopan has
+     * open (it made the inbox) hears anything, and elsewhere nothing happens */
+    String8 where = dir.size ? dir : j_str(ev, "cwd");
+    if (!where.size) where = OS_Env("CLAUDE_PROJECT_DIR");
+    if (!where.size) where = Str8Lit(".");
+    String8 root = OS_RealPath(arena, where);
+    if (!root.size || !Inbox_Exists(root)) return;
     InboxMsg m = {0};
     m.from = from;
     if (Str8Match(event, Str8Lit("UserPromptSubmit")) || (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
+        /* Claude Code reads what this prints as context for the prompt: that the
+         * user watches, and how to keep them in the picture */
+        if (event.size)
+            printf("lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
+                   "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
+                   "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
+                   "Without those tools: lopan tell . --from claude --at PLACE \"...\". Not for small talk.\n");
         m.kind = Str8Lit("prompt"); m.text = j_str(ev, "prompt");
         if (!OS_Env("LOPAN_FROM").size) m.from = Str8Lit("you");
     } else if (Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SubagentStop"))) {
@@ -353,15 +422,16 @@ internal void run_hook(String8 dir, String8 from) {
         m.kind = Str8Lit("say"); m.text = j_str(ev, "response");
     } else if (Str8Match(event, Str8Lit("Notification")) || (!event.size && j_get(ev, "notification_type"))) {
         m.kind = Str8Lit("say"); m.text = j_str(ev, "message");
+    } else if (Str8Match(event, Str8Lit("PostToolUse"))) {
+        hook_act(arena, root, j_str(ev, "tool_name"), j_get(ev, "tool_input"), &m);
+    } else if (!event.size && j_get(ev, "toolName")) {
+        /* Copilot CLI: its arguments come as JSON in a string */
+        JVal *args = j_get(ev, "toolArgs");
+        if (args && args->kind == J_Str) args = j_parse_text(arena, args->str);
+        hook_act(arena, root, j_str(ev, "toolName"), args, &m);
     }
     if (!m.kind.size || !Str8Trim(m.text).size) return;
-    /* the project: as given, else where the agent works */
-    String8 where = dir.size ? dir : j_str(ev, "cwd");
-    if (!where.size) where = OS_Env("CLAUDE_PROJECT_DIR");
-    if (!where.size) where = Str8Lit(".");
-    String8 root = OS_RealPath(arena, where);
-    /* only to a project lopan has open (it made the inbox): elsewhere, nothing at all */
-    if (root.size && Inbox_Exists(root)) Inbox_Append(root, m);
+    Inbox_Append(root, m);
 }
 
 /* ---- setup: everything in the user's own configuration, nothing in a project ---- */
@@ -477,11 +547,13 @@ internal String8 home_path(Arena *arena, char const *env, char const *fallback) 
 internal b32 claude_hooks_add(Setup *st, JVal *root) {
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     b32 changed = b_false;
-    char const *events[] = { "UserPromptSubmit", "Stop" };
-    for (u32 i = 0; i < 2; i++) {
+    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
+    for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
         if (j_mentions(list, Str8Lit("lopan-agent"))) continue;
-        String8 entry = Str8F(st->arena, "{\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}", Str8Expand(st->agent));
+        /* after a tool: only those that say what it is looking at or running */
+        char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
+        String8 entry = Str8F(st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}", matcher, Str8Expand(st->agent));
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
@@ -492,8 +564,8 @@ internal b32 claude_hooks_remove(Setup *st, JVal *root) {
     JVal *hooks = j_get(root, "hooks");
     if (!hooks) return b_false;
     b32 changed = b_false;
-    char const *events[] = { "UserPromptSubmit", "Stop" };
-    for (u32 i = 0; i < 2; i++) {
+    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
+    for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_get(hooks, events[i]);
         if (j_drop(list, Str8Lit("lopan-agent"))) changed = b_true;
         if (list && !list->first) j_remove(hooks, events[i]);
@@ -575,12 +647,13 @@ internal int setup(int argc, char **argv) {
         if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0) printf("  the MCP server: there already\n");
         else if (add) run_claude(&st, (char*)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp", Str8Expand(st.agent))));
         else     run_claude(&st, "mcp remove --scope user lopan");
-        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove, add ? "hooks for your prompts and Claude's replies" : "hooks removed");
+        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove, add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
     } else {
         edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove, add ? "the MCP server" : "MCP server removed");
         if (add) {
             String8 hooks = Str8F(st.arena, "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
-                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n", Str8Expand(st.agent), Str8Expand(st.agent));
+                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
+                                  "    \"postToolUse\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n", Str8Expand(st.agent), Str8Expand(st.agent), Str8Expand(st.agent));
             if (st.dry) printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
             else { OS_MakeDirs(Str8PathDir(copilot_hooks)); OS_FileWrite(copilot_hooks, hooks); printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks)); }
         } else if (OS_StatPath(copilot_hooks).kind == OS_Kind_File) {

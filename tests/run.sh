@@ -692,12 +692,16 @@ if [ -x "$app" ]; then
         check "agent: an unknown method is refused (a client then uses the handshake)" 'echo "$answers" | grep "\"id\":6," | grep -q "\"code\":-32601"'
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m/web\",\"last_assistant_message\":\"done with clamp\"}" | "$agent" hook --from claude
         check "agent: a hook brings the reply, from a directory inside the project" 'grep -q "^say	[0-9]*	claude		done with clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
+        echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m\",\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"$m/web/lib/util.js\",\"offset\":3}}" | "$agent" hook --from claude
+        check "agent: a tool it runs becomes a line of what it is doing" 'grep -q "^act	[0-9]*	claude	web/lib/util.js:3	reading util.js$" "$XDG_STATE_HOME"/lopan/inbox/*'
+        ctx=$(echo "{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"$m\",\"prompt\":\"hi\"}" | "$agent" hook --from claude)
+        check "agent: with a prompt, it is asked to narrate on the map" 'echo "$ctx" | grep -q "say tool"'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"
         echo '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$fh/.claude/settings.json"
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
-        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 2 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 3 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
         HOME="$fh" COPILOT_HOME= "$agent" setup copilot >/dev/null
         check "agent: setup for copilot, in the home directory only" '[ -f "$fh/.copilot/hooks/lopan.json" ] && grep -q "\"lopan\"" "$fh/.copilot/mcp-config.json"'
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" CLAUDE_CONFIG_DIR= "$agent" remove claude >/dev/null

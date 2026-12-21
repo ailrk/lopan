@@ -46,7 +46,7 @@ typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
-enum { Feed_Change, Feed_Say, Feed_Prompt };
+enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
 enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;

@@ -8,7 +8,8 @@
  *
  *   <kind> TAB <time> TAB <from> TAB <place> TAB <text>
  *
- *   kind    say (a message), prompt (what someone asked), focus (show the place)
+ *   kind    say (a message), prompt (what someone asked), focus (show the place),
+ *           act (what an agent is doing: reading, searching, running; one quiet line)
  *   time    seconds since 1970
  *   from    who: "claude", "copilot", "tests"
  *   place   a node id, path:line, or a path; may be empty
@@ -130,7 +131,8 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         String8 line = Str8Eat(&rest, '\n');
         if (!line.size) continue;
         String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), from = Str8Eat(&line, '\t'), place = Str8Eat(&line, '\t');
-        if (!Str8Match(kind, Str8Lit("say")) && !Str8Match(kind, Str8Lit("prompt")) && !Str8Match(kind, Str8Lit("focus"))) continue;
+        if (!Str8Match(kind, Str8Lit("say")) && !Str8Match(kind, Str8Lit("prompt")) && !Str8Match(kind, Str8Lit("focus"))
+            && !Str8Match(kind, Str8Lit("act"))) continue;
         InboxMsg *m = &msgs[n++];
         m->kind = Str8Copy(arena, kind);
         m->time = Str8ToU64(time, 10);

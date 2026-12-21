@@ -24,6 +24,9 @@ echo "a longer message" | lopan tell DIR --from ci -
   - `show`: never. The message is shown with the place a click away.
 - `--prompt` marks a request someone made; it gets its own colour.
 
+The text may use a little markdown: `**bold**`, `*emphasis*`, `` `code` ``,
+`# headings`, `- lists`, links (shown by their words).
+
 A place is a node id (`src/a.c#main`), `path:line` (the smallest place
 covering that line), or a path.
 
@@ -45,7 +48,7 @@ Each line looks like this:
 
 | field | |
 |---|---|
-| kind | `say`, `prompt` or `focus` |
+| kind | `say`, `prompt`, `focus`, or `act`: what an agent is doing (reading, searching, running), shown as one quiet line that the next `act` from the same sender joins |
 | time | seconds since 1970 |
 | from | the sender |
 | place | node id, `path:line`, path, or empty |

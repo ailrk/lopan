@@ -24,11 +24,14 @@ lives in `agents/` and can be left out of the build.
 | the same without MCP | `lopan tell` from a shell | yes | yes | any that runs commands |
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
 | every reply in the timeline | hooks | yes | no: its stop event has no text, so it narrates with `say` | where hooks include it |
+| what it reads, searches and runs, as one quiet line | hooks (after each tool) | yes | yes (CLI) | where hooks include it |
+| asked to narrate with `say` and point with `show` | hooks (a line of context with each prompt, while lopan has the project open) | yes | no | |
 
 ## Setup
 
 `lopan-agent` has to be on your `PATH` (`just build` puts it in `dist/`,
-`nix build` in `result/bin/`).
+`nix build` in `result/bin/`). After an update, run `setup` again to get
+hooks added since.
 
 **Recommended: set it up once for all projects, with no files in any of
 them.**

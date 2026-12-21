@@ -126,6 +126,13 @@ internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line,
     }
 }
 
+/* the font a message is wrapped by: the widest of its styles, so no line
+ * is wider than the room once its bold and code are drawn */
+internal FontId feed_wrap_font(View *v, u32 q) {
+    for (u32 k = 0; k < v->feed[q].text_len; k++) if (v->feed[q].style[k] != Md_Plain) return Font_Bold;
+    return Font_Sans;
+}
+
 /* the timeline: a message is one entry */
 internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 text, f64 now) {
     if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
@@ -141,6 +148,35 @@ internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 t
 
 void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now) {
     if (!v->ix) return;
+    /* what an agent is doing: one line, the newest few steps of the same agent
+     * in a row (reading pack.c · searching Pack_Stats · running just test) */
+    if (Str8Match(kind, Str8Lit("act"))) {
+        u32 last = v->feed_count ? v->feed_count - 1 : NONE;
+        if (last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120
+            && Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from)) {
+            /* the steps before, the newest last; the oldest go when there are more than four */
+            u8 buf[900]; usize n = 0;
+            String8 old = Str8(v->feed[last].text, v->feed[last].text_len);
+            u32 steps = 1;
+            for (usize k = 0; k + 2 < old.size; k++) if (MemMatch(old.str + k, "\xc2\xb7", 2)) steps++;
+            while (steps >= 4) {
+                usize at = 0;
+                while (at + 2 <= old.size && !MemMatch(old.str + at, "\xc2\xb7", 2)) at++;
+                old = Str8Skip(old, Min(old.size, at + 3));
+                steps--;
+            }
+            n = Min(old.size, sizeof(buf) - 8);
+            MemCopy(buf, old.str, n);
+            MemCopy(buf + n, "  \xc2\xb7  ", 6); n += 6;
+            usize add = Min(text.size, sizeof(buf) - n);
+            MemCopy(buf + n, text.str, add); n += add;
+            v->feed[last].text_len = (u32)n; MemCopy(v->feed[last].text, buf, n);
+            MemZero(v->feed[last].style, n);
+            v->feed[last].id_len = (u32)Min(place.size, sizeof(v->feed[last].id)); MemCopy(v->feed[last].id, place.str, v->feed[last].id_len);
+            v->feed[last].at = now;
+        } else feed_push(v, Feed_Act, from, place, text, now);
+        return;
+    }
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
     feed_push(v, prompt ? Feed_Prompt : Feed_Say, from, place, text, now);
     text = Str8(v->feed[v->feed_count - 1].text, v->feed[v->feed_count - 1].text_len);     /* without its markdown */
@@ -207,10 +243,10 @@ internal void draw_feed(View *v) {
     f32 heights[ArrayCount(v->feed)];
     for (u32 q = 0; q < v->feed_count; q++) {
         f32 hq = rh;
-        if (v->feed[q].kind != Feed_Change) {
+        if (v->feed[q].kind != Feed_Change && v->feed[q].kind != Feed_Act) {
             String8 lines[FEED_MSG_LINES];
             f32 nw = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len))) + U(v, 8);
-            u32 n = wrap_text(v, Font_Sans, fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
+            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
             hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
         }
         heights[q] = hq;
@@ -275,6 +311,20 @@ internal void draw_feed(View *v) {
                 text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf, sizeof(buf));
                 g->text(g->ctx, Font_Sans, fs * 0.94f, tx + wn + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
             }
+        } else if (v->feed[q].kind == Feed_Act) {
+            /* what an agent is doing: quiet, one line, the newest step kept in sight */
+            f32 wn = text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs * 0.94f, tx, ry + rh * 0.68f, cut, v->pal.dim, 0);
+            String8 t = Str8(v->feed[q].text, v->feed[q].text_len);
+            f32 space = x + w - U(v, 12) - (tx + wn + U(v, 8));
+            /* too long: its beginning goes, not its end */
+            while (t.size > 4 && g->text_width(g->ctx, Font_Sans, fs * 0.94f, t) > space - U(v, 12)) {
+                t = Str8Skip(t, 1);
+                while (t.size && (t.str[0] & 0xc0) == 0x80) t = Str8Skip(t, 1);
+            }
+            f32 at = tx + wn + U(v, 8);
+            if (t.size < v->feed[q].text_len) at += g->text(g->ctx, Font_Sans, fs * 0.94f, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, fs * 0.94f, at, ry + rh * 0.68f, t, v->pal.dim, 0);
         } else {
             /* who, then what was said: an agent in its colour, what someone asked in the other */
             Color who_c = v->feed[q].kind == Feed_Prompt ? v->pal.out : v->pal.in;
@@ -283,7 +333,7 @@ internal void draw_feed(View *v) {
             f32 room_w = w - U(v, 60);
             f32 wy = ry + U(v, 6) + lh * 0.78f;
             f32 ww = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
-            u32 n = wrap_text(v, Font_Sans, fs, Str8(v->feed[q].text, v->feed[q].text_len), room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
+            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len), room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
             g->text(g->ctx, Font_Bold, fs, tx, wy, cut, who_c, 0);
             /* the first line beside the name if it fits, the rest under */
             for (u32 i = 0; i < n; i++) {
