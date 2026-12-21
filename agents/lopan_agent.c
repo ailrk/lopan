@@ -307,7 +307,7 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
         u32 f = r->src;
         while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file"))) f = ix->nodes[f].parent;
         if (++k > 100) continue;
-        OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? r->src_id : ix->nodes[f].id), r->line, r->col,
+        OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? Idx_Id(ix, r->src_id) : ix->nodes[f].id), r->line, r->col,
              Str8Expand(r->type), Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }

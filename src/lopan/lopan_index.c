@@ -119,9 +119,9 @@ void Idx_Release(Index *ix) {
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
     Ref *r = PushStruct(ix->ref_arena, Ref);
     r->type   = Intern_Keep(&ix->strings, type);
-    r->src_id = Intern_Keep(&ix->strings, src);
+    r->src_id = Intern_Id(&ix->strings, src);
     r->name   = Intern_Keep(&ix->strings, name);
-    r->dst_id = Intern_Keep(&ix->strings, dst);
+    r->dst_id = Intern_Id(&ix->strings, dst);
     r->line = line; r->col = col; r->guess = guess;
     ix->ref_count++;
 }
@@ -142,8 +142,8 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
     Edge *e = PushStruct(ix->edge_arena, Edge);
     e->type   = Intern_Keep(&ix->strings, type);
-    e->src_id = Intern_Keep(&ix->strings, src);
-    e->dst_id = Intern_Keep(&ix->strings, dst);
+    e->src_id = Intern_Id(&ix->strings, src);
+    e->dst_id = Intern_Id(&ix->strings, dst);
     e->how    = Intern_Keep(&ix->strings, how);
     e->count  = count;
     ix->edge_count++;
@@ -151,7 +151,7 @@ void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, S
 
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
     Attr *a = PushStruct(ix->attr_arena, Attr);
-    a->id    = Intern_Keep(&ix->strings, id);
+    a->id    = Intern_Id(&ix->strings, id);
     a->key   = Intern_Keep(&ix->strings, key);
     a->value = Intern_Keep(&ix->strings, value);
     ix->attr_count++;
@@ -307,6 +307,8 @@ internal u64 id_hash(String8 s) {
     return h ^ (h >> 29);
 }
 
+String8 Idx_Id(Index *ix, u32 id) { return Intern_Str(&ix->strings, id); }
+
 u32 Idx_Find(Index *ix, String8 id) {
     if (!ix->table_size) return NODE_NONE;
     u32 mask = ix->table_size - 1;
@@ -388,7 +390,7 @@ internal void apply_groups(Index *ix) {
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
         if (!Str8Match(a->key, Str8Lit("group")) || !a->value.size) continue;
-        u32 at = Idx_Find(ix, a->id);
+        u32 at = Idx_Find(ix, Idx_Id(ix, a->id));
         if (at == NODE_NONE || at >= before) continue;
         Node *n = &ix->nodes[at];
         u32 up = Idx_Find(ix, n->parent_id);
@@ -414,7 +416,7 @@ void Idx_LinkAttrs(Index *ix) {
     u32 known = 0;
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr a = ix->attrs[i];
-        a.node = Idx_Find(ix, a.id);
+        a.node = Idx_Find(ix, Idx_Id(ix, a.id));
         if (a.node != NODE_NONE) ix->attrs[known++] = a;
     }
     qsort(ix->attrs, known, sizeof(Attr), cmp_attr);
@@ -496,8 +498,8 @@ void Idx_Link(Index *ix) {
     u32 dropped = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge e = ix->edges[i];
-        e.src = Idx_Find(ix, e.src_id);
-        e.dst = Idx_Find(ix, e.dst_id);
+        e.src = Idx_Find(ix, Idx_Id(ix, e.src_id));
+        e.dst = Idx_Find(ix, Idx_Id(ix, e.dst_id));
         if (e.src == NODE_NONE || e.dst == NODE_NONE) { dropped++; continue; }
         ix->edges[kept++] = e;
     }
@@ -534,8 +536,8 @@ void Idx_Link(Index *ix) {
     kept = 0;
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref r = ix->refs[i];
-        r.src = Idx_Find(ix, r.src_id);
-        r.dst = Idx_Find(ix, r.dst_id);
+        r.src = Idx_Find(ix, Idx_Id(ix, r.src_id));
+        r.dst = Idx_Find(ix, Idx_Id(ix, r.dst_id));
         if (r.src == NODE_NONE || r.dst == NODE_NONE) continue;
         ix->refs[kept++] = r;
     }
@@ -614,7 +616,7 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     }
     if (what & Idx_Attrs) for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
-        OutStr(o, Str8Lit("a\t")); OutField(o, a->id);
+        OutStr(o, Str8Lit("a\t")); OutField(o, Idx_Id(ix, a->id));
         OutStr(o, Str8Lit("\t"));  OutField(o, a->key);
         OutStr(o, Str8Lit("\t"));  OutField(o, a->value);
         OutStr(o, Str8Lit("\n"));
@@ -622,8 +624,8 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Edges) for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         OutStr(o, Str8Lit("e\t")); OutField(o, e->type);
-        OutStr(o, Str8Lit("\t"));  OutField(o, e->src_id);
-        OutStr(o, Str8Lit("\t"));  OutField(o, e->dst_id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, e->src_id));
+        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, e->dst_id));
         OutF(o, "\t%u\t", e->count);
         OutField(o, e->how);
         OutStr(o, Str8Lit("\n"));
@@ -631,10 +633,10 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Refs) for (u32 i = 0; i < ix->ref_count; i++) {
         Ref *r = &ix->refs[i];
         OutStr(o, Str8Lit("r\t")); OutField(o, r->type);
-        OutStr(o, Str8Lit("\t"));  OutField(o, r->src_id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, r->src_id));
         OutF(o, "\t%u\t%u\t", r->line, r->col);
         OutField(o, r->name);
-        OutStr(o, Str8Lit("\t"));  OutField(o, r->dst_id);
+        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, r->dst_id));
         if (r->guess) OutStr(o, Str8Lit("\tg"));
         OutStr(o, Str8Lit("\n"));
     }

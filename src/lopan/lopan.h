@@ -89,14 +89,17 @@ typedef struct {
 } Node;
 
 typedef struct {
-    String8 type, src_id, dst_id, how;
+    String8 type, how;
+    u32     src_id, dst_id;     /* the ends' ids, as numbers in the index's strings (Idx_Id): until Idx_Link finds the nodes */
     u32     src, dst, count;
     u32     type_rank;      /* (Idx_Link: where its type stands among the types, by name) */
 } Edge;
 
-/* one mention of a name, where it is written and what it was matched to */
-typedef struct { String8 type, src_id, name, dst_id; u32 line, col, src, dst; b32 guess; } Ref;   /* guess: other definitions had the name too */
-typedef struct { String8 id, key, value; u32 node; } Attr;
+/* one mention of a name, where it is written and what it was matched to.
+ * src_id, dst_id: the ends' ids as numbers (Idx_Id), until linked into src, dst.
+ * guess: other definitions had the name too */
+typedef struct { String8 type, name; u32 src_id, dst_id, line, col, src, dst; b32 guess; } Ref;
+typedef struct { String8 key, value; u32 id, node; } Attr;     /* id: the node's, as a number (Idx_Id), until linked into node */
 typedef struct { String8 id, hash, text; } Label;
 typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
 
@@ -140,6 +143,7 @@ void    Idx_Link(Index *ix);
 void    Idx_LinkAttrs(Index *ix);                         /* after adding attributes only: far less work than Idx_Link */
 void    Idx_LinkLabels(Index *ix);
 u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
+String8 Idx_Id(Index *ix, u32 id);                       /* an id an edge or mention gives as a number: its string */
 /* a place as written by people: node id, path:line (the smallest place over it), or path */
 u32     Idx_Place(Index *ix, String8 place);
 String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
