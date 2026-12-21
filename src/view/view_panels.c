@@ -553,7 +553,13 @@ internal void draw_info(View *v) {
         if (v->info_over > 0) {
             f32 track = y + h - list_top - U(v, 8), frac = track / (track + v->info_over);
             f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
-            Gfx_Round(g, x + w - U(v, 6), by, U(v, 3), bh, U(v, 1.5f), Fade(v->pal.dim, 0.5f));
+            v->bar_top = list_top; v->bar_track = track; v->bar_h = bh;
+            /* it can be taken and dragged, or its track clicked to go there */
+            f32 hx = x + w - U(v, 14);
+            b32 on = v->bar_drag || mouse_in(v, hx, list_top, U(v, 14), track);
+            f32 bw = on ? U(v, 6) : U(v, 3);
+            Gfx_Round(g, x + w - U(v, 4) - bw, by, bw, bh, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.5f));
+            hot_add(v, hx, list_top, U(v, 14), track, Hot_InfoBar, 0);
         }
     }
     g->unclip(g->ctx);

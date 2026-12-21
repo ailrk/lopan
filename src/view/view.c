@@ -48,7 +48,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -189,6 +189,8 @@ struct View {
     /* mouse */
     f32      mx, my, down_x, down_y;
     b32      down, dragged, mini_drag;
+    b32      bar_drag;          /* the scroll bar of the panel is held */
+    f32      bar_grab, bar_top, bar_track, bar_h;     /* where it was taken; its track and length, as drawn */
     u32      down_mods;
 
     /* editing: a place being dragged somewhere else */
@@ -1205,6 +1207,13 @@ internal void toggle_layer(View *v, u32 k) {
     select_node(v, v->sel);
 }
 
+/* the scroll bar of the panel, held, follows the pointer */
+internal void bar_move(View *v, f32 y) {
+    f32 room = v->bar_track - v->bar_h;
+    if (room <= 0 || v->info_over <= 0) return;
+    v->info_scroll = Clamp(0, (y - v->bar_grab - v->bar_top) / room * v->info_over, v->info_over);
+}
+
 internal void mini_move(View *v, f32 x, f32 y) {
     f32 mx, my, mw, mh; f64 k;
     mini_geo(v, &mx, &my, &mw, &mh, &k);
@@ -1219,6 +1228,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     if (!v->ix) return;
     if (v->down) {
         if (v->mini_drag) { mini_move(v, x, y); return; }
+        if (v->bar_drag) { bar_move(v, y); return; }
         if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, 4)) v->dragged = b_true;
         b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
         if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
@@ -1302,6 +1312,12 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Hit:    searched_add(v, v->hits[h->arg]); go_to(v, v->hits[h->arg], b_true); v->searching = b_false; break;
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
+        case Hot_InfoBar: {
+            /* taken where it is held; on its track, the bar's middle comes to the pointer */
+            f32 by = v->bar_top + (v->bar_track - v->bar_h) * (v->info_over > 0 ? v->info_scroll / v->info_over : 0);
+            v->bar_grab = y >= by && y < by + v->bar_h ? y - by : v->bar_h / 2;
+            v->down = b_true; v->bar_drag = b_true; bar_move(v, y);
+        } break;
         case Hot_MiniSize: {
             v->mini_size = (v->mini_size + 1) % 3;
             char const *names[] = { "", "big", "off" };
@@ -1328,6 +1344,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     if (button != VButton_Left || !v->down) return;
     v->down = b_false;
     if (v->mini_drag) { v->mini_drag = b_false; return; }
+    if (v->bar_drag) { v->bar_drag = b_false; return; }
     if (v->moving != NONE) { drop_moving(v, x, y); return; }
     if (v->dragged || !v->ix) return;
     /* a click. A line of the selection: go to its far end */
@@ -1413,7 +1430,7 @@ void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
 void View_PanBy(View *v, f32 dx, f32 dy) { v->ox += dx; v->oy += dy; v->flying = b_false; }
 
 void View_MouseCancel(View *v) {
-    v->down = b_false; v->dragged = b_false; v->mini_drag = b_false;
+    v->down = b_false; v->dragged = b_false; v->mini_drag = b_false; v->bar_drag = b_false;
     v->moving = NONE;
 }
 
