@@ -38,13 +38,15 @@ function showRecents() {
 
 /* ---- lopan ---- */
 
+let build = '';     // ?v=HASH of lopan's files (lopan/lopan.version), so a cached lopan.js never meets a newer lopan.wasm
+
 // the module, given the files: they go to /work/NAME, which main() opens
 function runLopan(source, texts) {
   const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
   window.Module = {
     canvas: $('canvas'),
     noInitialRun: true,
-    locateFile: f => 'lopan/' + f,
+    locateFile: f => 'lopan/' + f + build,
     preRun: [() => {
       const ENV = Module.ENV;
       ENV.LOPAN_HOME = '/lang';
@@ -73,10 +75,16 @@ function runLopan(source, texts) {
     print: t => console.log(t),
     printErr: t => console.warn(t),
   };
-  const s = document.createElement('script');
-  s.src = 'lopan/lopan.js';
-  s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');
-  document.body.appendChild(s);
+  // which build: asked every time (never from a cache), and every file of the module is fetched under it
+  fetch('lopan/lopan.version', { cache: 'no-store' })
+    .then(r => r.ok ? r.text() : '').catch(() => '')
+    .then(v => {
+      build = v.trim() ? '?v=' + v.trim() : '';
+      const s = document.createElement('script');
+      s.src = 'lopan/lopan.js' + build;
+      s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');
+      document.body.appendChild(s);
+    });
 }
 
 async function load(getSource, route) {

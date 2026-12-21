@@ -70,6 +70,9 @@ if [ $bare = 1 ]; then
     # the page fills /project and calls main itself
     emcc $common $core $web $obj/tree_sitter.o $objs \
         -sINVOKE_RUN=0 -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -o "$out/lopan.js"
+    # which build this is: the page asks for the files under it, so a browser
+    # never puts a cached lopan.js together with a newer lopan.wasm
+    cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | sha256sum | cut -c1-12 > "$out/lopan.version"
     ls -la "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | awk '{print $5, $9}'
 else
     mkdir -p "$stage/project"; cp -r "$demo"/. "$stage/project/"

@@ -86,7 +86,11 @@
           installPhase = ''
             mkdir -p $out/lopan
             cp -r web/index.html web/style.css web/src $out/
-            cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data $out/lopan/
+            cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version $out/lopan/
+            # the page's own script and style under the build too: a server may keep them a year
+            v=$(cat dist/wasm/lopan.version)
+            sed -i "s|src/main.js\"|src/main.js?v=$v\"|; s|style.css\"|style.css?v=$v\"|" $out/index.html
+            sed -i "s|'./source.js'|'./source.js?v=$v'|" $out/src/main.js
           '';
         } // builtins.listToAttrs (map (g: {
           # where each grammar's sources are: GRAMMAR_SRC_<name> (wasm/build.sh)
