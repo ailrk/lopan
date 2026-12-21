@@ -18,6 +18,12 @@ project. Hover a name to see its definition:
 
 ![use 2 of 161: the line that calls ScratchGet, marked, with its definition on a card](docs/img/uses.png)
 
+What you haven't committed shows in the code as a diff: new and changed
+lines in green, a red line where lines were taken out. Hover the margin
+beside them to see the old lines against the new:
+
+![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](docs/img/diff.webp)
+
 Select two places and press `w` to see how one reaches the other. Here,
 `main` ends up calling `Pack_Stats` through a table of commands:
 
@@ -74,7 +80,8 @@ nix run .#serve                       # build and serve it
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
 | the button on the minimap | its size: small, big, hidden (remembered) |
 | the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |
-| the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside; drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
+| the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside (the wheel, or drag the bar on the right); drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
+| click an agent's grey line in the log | open it: every step it took (reading, searching, running), each a click from its place |
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
 | `p`, `P` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |
@@ -131,7 +138,7 @@ With `lopan-agent` (in `agents/`, optional), an agent such as Claude Code
 or GitHub Copilot can also query the map over MCP ("what calls this?",
 "where is that defined?"). Hooks put your prompts and its replies in the
 timeline, with one quiet line of what it is reading, searching and running
-in between, each part a click away. While the map is open, the agent is
+in between; a click opens it step by step, each step a click from its place. While the map is open, the agent is
 asked to say what it found or changed, and to point at code on your map
 when it explains it. See [docs/agents.md](docs/agents.md) and
 [docs/inbox.md](docs/inbox.md).

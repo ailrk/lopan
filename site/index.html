@@ -101,12 +101,25 @@
     <p>Other programs can post to the same log with <code>lopan tell</code>: a test run,
       a build, or a coding agent explaining what it's doing. With a coding
       agent hooked up, you also see one quiet line of what it is reading,
-      searching and running, each part a click away.</p>
+      searching and running; a click opens it step by step.</p>
   </div>
   <figure class="shot"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="Follow mode: your question, a line of what the agent is reading, its answer with code in it, and a test result, next to the file being changed"></figure>
 </section>
 
 <section class="feature">
+  <div class="copy">
+    <h2>See what changed</h2>
+    <p>What you haven't committed shows in the code itself: new and changed
+      lines in green, a red line where lines were taken out. Hover the margin
+      beside them and the old lines appear against the new, as a diff in a
+      terminal would show them.</p>
+    <p>An agent's edit, a branch you came back to, your own work from
+      yesterday: you see what moved without leaving the map.</p>
+  </div>
+  <figure class="shot"><img src="img/diff.webp" width="1400" height="860" loading="lazy" alt="Pack_Stats with uncommitted changes tinted green, and a card with the two old lines in red against the three new ones in green"></figure>
+</section>
+
+<section class="feature flip">
   <div class="copy">
     <h2>Layers on top</h2>
     <p>Colour the map by what git knows or what the code says: how often each
