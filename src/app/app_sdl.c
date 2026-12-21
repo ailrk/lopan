@@ -736,6 +736,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("rclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Right, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Right, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("menu")))   { if (!View_MenuPick(a->view, rest)) { fprintf(stderr, "script: no such row in the menu: %.*s\n", Str8Expand(rest)); fails++; } }
         else if (Str8Match(word, Str8Lit("pins")))   printf("%u\n", View_PinCount(a->view));
+        else if (Str8Match(word, Str8Lit("state")))  { String8 s = View_State(a->view, a->arena); printf("%.*s", Str8Expand(s)); }
         else if (Str8Match(word, Str8Lit("copied"))) printf("%s\n", a->copied ? a->copied : "");
         else if (Str8Match(word, Str8Lit("set")))    { String8 r = rest; String8 key = Str8Eat(&r, ' '); setting_change(a, key, r.size != 0, r); }   /* set KEY [VALUE]: no value, the next one */
         else if (Str8Match(word, Str8Lit("layer")))  View_ToggleLayer(a->view, rest);

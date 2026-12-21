@@ -85,6 +85,7 @@ void    View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */
 void    View_SetPins(View *v, String8 pins);
 u32     View_PinCount(View *v);
+String8 View_State(View *v, Arena *arena);       /* what a test checks: `key value` lines (the script's state) */
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */
 void    View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */

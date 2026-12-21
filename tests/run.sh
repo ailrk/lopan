@@ -757,6 +757,72 @@ if [ -x "$app" ]; then
     cp -r "$ed" "$ae.2"
     "$app" "$ae.2" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; goto hs/Main.hs; key delete; type u; type u" > /dev/null 2>&1 || true
     check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'
+
+    # what the window shows, through `state` (key value lines) and its coordinates
+    st() { echo "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print; exit }'; }
+    ui=$t/ui
+    cp -r "$m" "$ui"
+    # the uses of a selection, and j to the first of them
+    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; state; type j; state" 2>/dev/null) || true
+    check "app: the uses of the selection are counted (got: $(st "$out" uses))" '[ "$(st "$out" uses)" -ge 1 ]'
+    check "app: j goes to the first use" '[ "$(echo "$out" | awk "\$1==\"use_at\"" | tail -1 | cut -d" " -f2)" = 1 ]'
+    check "app: the panel lists lines of code under its rows" '[ "$(st "$out" info_code_rows)" -ge 1 ]'
+    # a folded panel stays folded: the setting is read
+    mkdir -p "$t/config/lopan" && printf 'info folded\n' > "$t/config/lopan/settings"
+    out=$("$app" "$ui" --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    check "app: the selection's panel folded, as the settings say" '[ "$(st "$out" info_folded)" = 1 ]'
+    rm -f "$t/config/lopan/settings"
+    # an agent's steps make one line in the log, and a click opens it
+    agent_bin=$(dirname "$lopan")/lopan-agent
+    if [ -x "$agent_bin" ]; then
+        steps=""
+        for f in web/main.js web/lib/util.js; do
+            printf '{"hook_event_name":"PostToolUse","cwd":"%s","tool_name":"Read","tool_input":{"file_path":"%s/%s"}}' "$ui" "$ui" "$f" > "$t/ev-$(basename $f)"
+            steps="$steps sh $agent_bin hook --from claude < $t/ev-$(basename $f);"
+        done
+        printf '{"hook_event_name":"PostToolUse","cwd":"%s","tool_name":"Bash","tool_input":{"command":"make test"}}' "$ui" > "$t/ev-run"
+        steps="$steps sh $agent_bin hook --from claude < $t/ev-run;"
+        out=$("$app" "$ui" --size 1200x800 --script "type f; $steps refresh; state" 2>/dev/null) || true
+        check "app: an agent's steps join one line of the log (got: $(st "$out" last))" '[ "$(st "$out" last)" = "act 3 0" ]'
+        row=$(st "$out" feed_row)
+        out=$("$app" "$ui" --size 1200x800 --script "type f; $steps refresh; click $row; state" 2>/dev/null) || true
+        check "app: a click opens it, step by step (got: $(st "$out" last))" '[ "$(st "$out" last)" = "act 3 1" ]'
+    fi
+    # the gap between the log and the selection's panel sets their split, and is kept
+    out=$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    set -- $(st "$out" split_at)
+    if [ -n "${2:-}" ]; then
+        out=$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; drag $1 $2 $1 $(($2 + 80)); state" 2>/dev/null) || true
+        check "app: dragging the gap changes the split (got: $(st "$out" split))" '[ "$(st "$out" split)" != "0.45" ]'
+        check "app: and the split is kept" 'grep -q "^split 0\." "$t/config/lopan/settings"'
+        rm -f "$t/config/lopan/settings"
+    else fail "app: the gap between the panels is there to drag"; fi
+    # the log's scroll bar, dragged to its top, shows the oldest
+    many=""
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do many="$many sh $lopan tell $ui --from tests 'line $k';"; done
+    out=$("$app" "$ui" --size 1200x800 --script "type f; $many refresh; state" 2>/dev/null) || true
+    set -- $(st "$out" feed_bar)
+    if [ -n "${3:-}" ]; then
+        out=$("$app" "$ui" --size 1200x800 --script "type f; $many refresh; drag $1 $(($3 - 4)) $1 $2; state" 2>/dev/null) || true
+        check "app: the log's scroll bar drags back to older lines (got: $(st "$out" feed_up))" '[ "$(st "$out" feed_up)" -gt 0 ]'
+    else fail "app: a long log has a scroll bar"; fi
+    # the selection's panel, too long for its room, scrolls by the wheel
+    out=$("$app" "$ui" --size 1200x420 --script "type f; goto web/main.js; state; wheel 100 400 -5; state" 2>/dev/null) || true
+    if [ "$(st "$out" info_over)" -gt 0 ] 2>/dev/null; then
+        check "app: the wheel scrolls the selection's panel" '[ "$(echo "$out" | awk "\$1==\"info_scroll\"" | tail -1 | cut -d" " -f2)" -gt 0 ]'
+    fi
+    # what is not committed shows as a diff, and its mark gives the old lines
+    if command -v git > /dev/null; then
+        dg=$t/diffy
+        cp -r "$m" "$dg" && rm -rf "$dg/.lopan"
+        (cd "$dg" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm one) > /dev/null 2>&1
+        sed -i 's/  return Math.min(hi, Math.max(lo, v));/  const r = Math.max(lo, v);\n  return Math.min(hi, r);/' "$dg/web/lib/util.js"
+        out=$("$app" "$dg" --size 1200x800 --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+        check "app: a change not committed is marked in the code (got: $(st "$out" hunks) hunks)" '[ "$(st "$out" hunks)" -ge 1 ] && [ "$(st "$out" old)" -gt 0 ]'
+        g=$(st "$out" gutter)
+        out=$("$app" "$dg" --size 1200x800 --script "goto web/lib/util.js#clamp; move $g; state" 2>/dev/null) || true
+        check "app: its mark, under the pointer, opens the old lines" '[ "$(st "$out" hover_diff)" = 1 ]'
+    fi
 fi
 
 # groups: the parts of a long file, found from what calls what

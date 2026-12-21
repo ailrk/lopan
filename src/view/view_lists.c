@@ -490,6 +490,56 @@ void View_SetPins(View *v, String8 pins) {
 
 u32 View_PinCount(View *v) { return v->pin_count; }
 
+/* What the window shows that a test can check, `key value` a line, and where
+ * to point to work it (the script's `state`). */
+String8 View_State(View *v, Arena *arena) {
+    Out o = OutMake();
+    if (v->ix) {
+        u32 total = 0, at = 0;
+        for (u32 k = 0; k < v->use_count; k++) {
+            if (!use_on(v, k) || !use_in(v, k)) continue;
+            total++;
+            if (k == v->use_at) at = total;
+        }
+        OutF(&o, "uses %u\nuse_at %u\n", total, at);
+        InfoShape f;
+        info_shape(v, &f);
+        OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists, f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
+        if (v->info_over > 0) OutF(&o, "info_bar %d %d %d\n", (int)(v->info_x + v->info_w - U(v, 7)), (int)v->bar_top, (int)(v->bar_top + v->bar_track));
+        OutF(&o, "feed %u\nfeed_folded %d\nfeed_up %u\nsplit %.2f\n", v->feed_count, v->feed_folded, v->feed_up, v->split);
+        if (v->feed_w > 0 && !v->feed_folded) {
+            OutF(&o, "split_at %d %d\n", (int)(v->feed_x + v->feed_w / 2), (int)(v->feed_y + v->feed_h + U(v, LEFT_GAP) / 2));
+            OutF(&o, "feed_row %d %d\nfeed_h %d\n", (int)(v->feed_x + U(v, 120)), (int)(v->feed_y + U(v, 26) + U(v, 11)), (int)v->feed_h);
+            if (v->fbar_back) OutF(&o, "feed_bar %d %d %d\n", (int)(v->feed_x + v->feed_w - U(v, 7)), (int)v->fbar_top, (int)(v->fbar_top + v->fbar_track));
+        }
+        if (v->feed_count) {
+            u32 q = v->feed_count - 1, steps = 1;
+            for (u32 k = 0; k < v->feed[q].text_len; k++) steps += v->feed[q].text[k] == '\n';
+            char const *kinds[] = { "change", "say", "prompt", "act" };
+            OutF(&o, "last %s %u %d\n", kinds[v->feed[q].kind & 3], steps, v->feed[q].open);
+        }
+        /* what of the selection's file differs from the last commit, and where the first mark is */
+        if (v->sel != NONE && v->file_of[v->sel] != NONE) {
+            FileText *ft = file_text(v, v->file_of[v->sel]);
+            OutF(&o, "hunks %u\n", ft ? ft->hunk_count : 0);
+            Node *n = N(v, v->sel);
+            for (u32 h = 0; ft && h < ft->hunk_count; h++) {
+                ProjHunk *hk = &ft->hunks[h];
+                if (!hk->line0 || n->first_child != NONE || !n->ncol || hk->line0 < n->line0 || hk->line0 > n->line1) continue;
+                TextGeo t = text_geo(v, v->sel, cur_box(v, v->sel));
+                if (!t.rows) break;
+                u32 rel = hk->line0 - n->line0, c = rel / t.rows, row = rel % t.rows;
+                OutF(&o, "gutter %d %d\nold %u\n", (int)(t.x + (c * (t.colw + 4) + 1) * t.cell), (int)(t.top + row * t.lh + t.lh / 2), (u32)hk->old.size);
+                break;
+            }
+        }
+        OutF(&o, "hover_diff %d\nhover_card %d\n", v->hover_diff != NONE, v->hover_ref != NONE);
+    }
+    String8 s = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return s;
+}
+
 /* A pin stands on its place at any zoom: on the place itself, or on what
  * holds it while that is closed. Its note is beside it when there is one. */
 internal void draw_pins(View *v) {
