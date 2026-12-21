@@ -746,6 +746,7 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("click")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("sclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, VMod_Shift); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("dclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 2, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
+        else if (Str8Match(word, Str8Lit("mdrag")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Middle, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Middle, n[2], n[3]); }
         else if (Str8Match(word, Str8Lit("drag")))   { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Left, n[2], n[3]); }
         else if (Str8Match(word, Str8Lit("wheel")))  View_Wheel(a->view, n[0], n[1], n[2], 0);
         else if (Str8Match(word, Str8Lit("wait")))   a->clock += n[0];
@@ -907,6 +908,7 @@ internal void handle(App *a, SDL_Event *e) {
     } break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (a->proj && e->button.button == SDL_BUTTON_LEFT) View_MouseUp(a->view, VButton_Left, e->button.x * d, e->button.y * d);
+        if (a->proj && e->button.button == SDL_BUTTON_MIDDLE) View_MouseUp(a->view, VButton_Middle, e->button.x * d, e->button.y * d);
         break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (a->proj) View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now());

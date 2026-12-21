@@ -71,6 +71,7 @@ Elsewhere:
   at the end of each column ("line 413 at the top") and at the top of the
   next ("from line 412"), pointing the way; a click goes there at the same
   zoom.
+- The middle mouse button pans, from anywhere, over panels too.
 - With `a` (everything reached), what is reached only through something
   else has a dashed, lighter line, and comes dimmed after the direct ones
   in the panel.

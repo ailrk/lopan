@@ -57,7 +57,7 @@ nix run .#serve                       # build and serve it
 
 | | |
 |---|---|
-| drag, wheel | pan, zoom |
+| drag, wheel | pan, zoom. The middle button pans from anywhere, over panels too, without picking anything |
 | click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends. Places off screen get an arrow at the edge of the window, which you can click. The panel lists the lines of code under each place it names; click one to go to it |
 | click a line | jump to the other end; a blue one goes to the line that uses the selection |
 | `j` · `k` | the next or previous place in the project that uses the selection, line by line |

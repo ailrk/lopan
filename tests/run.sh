@@ -821,6 +821,9 @@ if [ -x "$app" ]; then
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
+    # the middle button pans, even when it starts over a panel
+    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
+    check "app: a middle drag pans the map, from over a panel too" '[ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'
     # a long file set in columns, at the grain of files: an arrow at the end
     # of each column goes to the top of the next; at other grains, none
     lc=$t/columns

@@ -223,6 +223,7 @@ struct View {
     u8       toast[256]; u32 toast_len; f64 toast_t0;
     b32      help;
     b32      grain_menu;        /* the picker g opens */
+    b32      mid_pan;           /* the middle button is held: the map follows the mouse, wherever it is */
     u32      grain;             /* 0 files, 1 definitions, 2 blocks */
     ViewCmd  cmds[8]; u32 cmd_count;
     u8       cmd_buf[8][1024 + 16384];
@@ -1271,6 +1272,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     f32 dx = x - v->mx, dy = y - v->my;
     v->mx = x; v->my = y;
     if (!v->ix) return;
+    if (v->mid_pan) { v->ox += dx; v->oy += dy; v->flying = b_false; return; }
     if (v->down) {
         if (v->mini_drag) { mini_move(v, x, y); return; }
         if (v->bar_drag) { bar_move(v, y); return; }
@@ -1306,6 +1308,8 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     if (!v->ix) return;
     if (button == VButton_Back)    { history_go(v, -1); return; }
     if (button == VButton_Forward) { history_go(v, 1); return; }
+    /* the middle button pans, over anything: nothing is picked or moved */
+    if (button == VButton_Middle) { v->mid_pan = b_true; v->flying = b_false; v->zoom_to = 0; return; }
     if (button == VButton_Right) {
         /* over a panel there is nothing to ask about */
         Hot *over = v->menu_open ? 0 : hot_at(v, x, y);
@@ -1415,6 +1419,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
 }
 
 void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
+    if (button == VButton_Middle) { v->mid_pan = b_false; return; }
     if (button != VButton_Left || !v->down) return;
     v->down = b_false;
     if (v->mini_drag) { v->mini_drag = b_false; return; }
