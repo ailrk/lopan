@@ -293,6 +293,10 @@ static void test_inbox(Arena *arena) {
     if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* the settings, config, state and cache of this run: never the user's own */
+static char g_home[] = "/tmp/lopan-unit-home-XXXXXX";
+static char g_settings_file[128];
+
 /* ---- settings: kept in a file, read back ---- */
 
 static void test_settings(Arena *arena) {
@@ -317,7 +321,9 @@ static void test_settings(Arena *arena) {
     CHECK_STR(OS_UserDir(t.arena, OS_Dir_Cache), "/tmp/lopan-unit-cache");
     ScratchRelease(t);
     Settings_Set("cache", Str8(0, 0));
-    unsetenv("LOPAN_SETTINGS");
+    /* back to the run's own file (never unset: the next Settings_Set would write the user's) */
+    setenv("LOPAN_SETTINGS", g_settings_file, 1);
+    Settings_Load();
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
@@ -368,6 +374,13 @@ static void test_i18n(Arena *arena) {
 
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
+    if (!mkdtemp(g_home)) { fprintf(stderr, "cannot make a directory for the run\n"); return 1; }
+    snprintf(g_settings_file, sizeof(g_settings_file), "%s/settings", g_home);
+    setenv("LOPAN_SETTINGS", g_settings_file, 1);
+    setenv("XDG_CONFIG_HOME", g_home, 1);
+    setenv("XDG_STATE_HOME", g_home, 1);
+    setenv("XDG_CACHE_HOME", g_home, 1);
+    Settings_Load();
     test_hash(arena);
     test_strings(arena);
     test_arena();
@@ -379,5 +392,8 @@ int main(void) {
     test_inbox(arena);
     test_i18n(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", g_home);
     return g_failed ? 1 : 0;
 }
