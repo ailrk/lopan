@@ -100,6 +100,20 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
         }
         if (best != NONE) break;
     }
+    /* TypeScript names the file it will become: ./x.js is ./x.ts (or .tsx)
+     * when there is no x.js; likewise .mjs .mts, .cjs .cts, .jsx .tsx */
+    if (best == NONE && has_ext) {
+        String8 ext = ext_of(target);
+        char const *alts[3] = {0};
+        if      (Str8Match(ext, Str8Lit("js")))  { alts[0] = "ts"; alts[1] = "tsx"; alts[2] = "d.ts"; }
+        else if (Str8Match(ext, Str8Lit("jsx"))) { alts[0] = "tsx"; }
+        else if (Str8Match(ext, Str8Lit("mjs"))) { alts[0] = "mts"; }
+        else if (Str8Match(ext, Str8Lit("cjs"))) { alts[0] = "cts"; }
+        for (u32 k = 0; k < 3 && alts[k]; k++) {
+            u32 at = resolve_import(p, arena, by_base, file, Str8F(arena, "%.*s.%s", Str8Expand(no_ext(target)), alts[k]));
+            if (at != NONE) return at;
+        }
+    }
     /* a module written Util may be the file util.* (OCaml) */
     if (best == NONE && base.size && base.str[0] >= 'A' && base.str[0] <= 'Z') {
         u8 *lower = (u8*)ArenaPushAligned(arena, target.size + 1, 1);

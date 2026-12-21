@@ -98,6 +98,16 @@ check "scan is deterministic" 'cmp -s "$t/a.idx" "$t/b.idx"'
 "$lopan" cat "$t/a.idx" > "$t/c.idx"
 check "an index survives being read and written" 'cmp -s "$t/a.idx" "$t/c.idx"'
 
+# TypeScript names the file a module becomes: ./b.js is b.ts when there is no b.js
+ts="$t/tsproj"; mkdir -p "$ts/src/lib" "$ts/src/ui"
+printf 'export function clamp(x: number) { return x; }\n' > "$ts/src/lib/b.ts"
+printf "import { clamp } from '../lib/b.js';\nexport const y = clamp(2);\n" > "$ts/src/ui/a.ts"
+printf 'export const z = 1;\n' > "$ts/src/lib/c.js"
+printf "import { z } from './c.js';\nexport const w = z;\n" > "$ts/src/lib/d.ts"
+"$lopan" scan "$ts" > "$t/ts.idx"
+check "an import of x.js finds x.ts" 'grep -q "^e	import	src/ui/a.ts[^	]*	src/lib/b.ts	" "$t/ts.idx"'
+check "a real x.js is found first" 'grep -q "^e	import	src/lib/d.ts[^	]*	src/lib/c.js	" "$t/ts.idx"'
+
 i=$t/a.idx
 check "the root is the project"     'has $i "^n\t\\.\t\tdir\t[0-9a-f]{32}\t0\t0\tproj$"'
 check "directories are nodes"       'has $i "^n\tsrc/util\tsrc\tdir\t"'
