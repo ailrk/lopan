@@ -166,6 +166,21 @@ run) with one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
 
 ![level: foundations in blue, entry points in red](docs/img/layers.png)
 
+### 3D view
+
+The cube button in the bottom-right corner tilts the map. Each place that
+isn't opened stands up as a block, as tall as the active layer says: with
+`level` on, entry points are tall and foundations low; with `churn`, the
+files that change most. The selection's lines arch over the map from the
+top of one block to the top of another, and can be hovered and clicked as
+usual. Click a block to select it; drag, the middle button and the wheel
+work as on the flat map.
+
+It is for looking over a project. Zoom in far enough to read code and the
+map lies flat again; zoom out and it tilts back. The choice is remembered.
+
+![the 3D view: blocks as tall as their level, and view.c's lines arching to what it uses](docs/img/3d.webp)
+
 ### Programming languages
 
 lopan reads these through tree-sitter: C, C++, JavaScript, TypeScript,
