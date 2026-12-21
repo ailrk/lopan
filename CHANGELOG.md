@@ -43,6 +43,14 @@ Changes and agents:
   between them to set the split. Both fold away, and both scroll by the
   wheel or by dragging their bar.
 
+Big projects:
+
+- The whole Linux tree (97,000 files, 4.7 million places) opens in the
+  window in about two minutes, in about 9 GB; a subsystem such as `net/`
+  in seconds. Names are kept once, a mention is 24 bytes, a file's text is
+  read when it is shown, and `lopan scan` streams its index.
+- `LOPAN_MEM=1` says where a scan's time and memory go.
+
 Elsewhere:
 
 - The window in five more languages: 简体中文, Español, Français, 日本語,
