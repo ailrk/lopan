@@ -199,12 +199,14 @@ examples.
 
 `--grain block` splits each definition into its blocks (an `if`, a loop,
 a `where` binding). `--grain interface` keeps the definitions but shows each function as its
-head alone: the doc comment above it and its signature, then a line
-saying how much of the body is left out. What other files can use has a
-blue bar down its side; what is private to its file (`static`, unexported,
-`_name`, `defp`…) is pale. Types stay whole, and the code between
-definitions is hidden. It is for reading a project's interfaces and how
-they connect, without the bodies.
+head alone: the doc comment above it and its prototype (the signature,
+cut where the body opens: no `{`, no `= ...`, no trailing `:`), then a line
+saying how much of the body is left out. In each file, what other files
+can use comes first, with a blue bar down its side; then, after a gap,
+what is private to it (`static`, unexported, `_name`, `defp`…), pale.
+Each group is in source order, in columns like a page. Types stay whole,
+and the code between definitions is hidden. It is for reading a project's
+interfaces and how they connect, without the bodies.
 
 ![gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature](docs/img/interface.webp)
 

@@ -443,7 +443,12 @@ void Idx_LinkAttrs(Index *ix) {
         if (Str8Match(a.key, Str8Lit("wraps"))) n->wraps = (u32)Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("wraps_full"))) n->wraps_full = (u32)Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
-        if (Str8Match(a.key, Str8Lit("sig")))   n->sig = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("sig"))) {
+            String8 rest = a.value;
+            n->sig = (u32)Str8ToU64(Str8Eat(&rest, ' '), 10);
+            n->sig_line = (u32)Str8ToU64(Str8Eat(&rest, ' '), 10);
+            n->sig_byte = (u32)Str8ToU64(rest, 10);
+        }
         if (Str8Match(a.key, Str8Lit("scope"))) n->private = Str8Match(a.value, Str8Lit("file"));
         if (a.node == ix->root && Str8Match(a.key, Str8Lit("view"))) ix->interface = Str8Match(a.value, Str8Lit("interface"));
     }

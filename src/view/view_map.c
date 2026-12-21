@@ -173,7 +173,16 @@ typedef struct {
     u32 *row_at;                    /* the file's rows before each of its lines, at that width */
     FileText *ft;
     u32 base;                       /* the file's row where the piece starts (wrapped) */
+    u32 cut_line, cut_byte;         /* interfaces: this line (1-based in the file) is drawn to that byte, the prototype alone */
+    b32 head_only;                  /* interfaces: the head alone is drawn; a line past it is under it, where the body is said to be */
 } TextGeo;
+
+/* a line of the piece as it is drawn: whole, or (a prototype's) cut where its body opens */
+internal String8 geo_line(TextGeo *t, FileText *ft, u32 li) {
+    String8 s = file_line(ft, li);
+    if (t->cut_line == li + 1 && t->cut_byte < s.size) s.size = t->cut_byte;
+    return s;
+}
 
 typedef struct { u32 c, row, col; } TextAt;
 
@@ -221,7 +230,10 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
         }
     }
     /* interfaces: a function's head alone (the line under it says what is left out) */
-    if (v->ix->interface && n->sig) { t.total = n->sig; t.wrap = b_false; t.ncol = 1; }
+    if (v->ix->interface && n->sig) {
+        t.total = n->sig; t.wrap = b_false; t.ncol = 1; t.head_only = b_true;
+        if (n->sig_line && n->sig_byte) { t.cut_line = n->line0 + n->sig_line - 1; t.cut_byte = n->sig_byte; }
+    }
     t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
     return t;
 }
@@ -229,6 +241,7 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
 /* where the column `col` of a line is drawn */
 internal TextAt text_at(TextGeo *t, u32 line, u32 col) {
     u32 row = line - t->line0;
+    if (t->head_only && row >= t->total) { TextAt under = { 0, t->total, 0 }; return under; }
     if (t->wrap) { row = t->row_at[line - 1] - t->base + col / t->width; col %= t->width; }
     TextAt a = { t->rows ? row / t->rows : 0, t->rows ? row % t->rows : 0, col };
     return a;
@@ -252,7 +265,7 @@ internal b32 text_line_of(TextGeo *t, u32 c, u32 row, u32 *line, u32 *from) {
 internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f32 ly, TextGeo *tg, f32 size) {
     Gfx *g = v->g;
     TextGeo t = *tg;
-    String8 line = file_line(ft, li);
+    String8 line = geo_line(&t, ft, li);
     /* from the column `from`, by characters, tabs counted as they are drawn */
     usize skip = 0; u32 col = 0;
     while (skip < line.size && col < from) {
@@ -427,7 +440,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             u32 line, from;
             if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines) break;
             u32 li = line - 1;
-            String8 text = file_line(ft, li);
+            String8 text = geo_line(&t, ft, li);
             u32 width = line_col(text, text.size);
             b32 last_row = !t.wrap || from + t.width >= width;       /* of its line */
             f32 ly = t.top + r * t.lh;
@@ -464,17 +477,17 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             }
         }
     }
-    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);
-    /* interfaces: under the head, how much of the body is left out */
-    if (v->ix->interface && n->sig && real) {
+    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);       /* at the grain of files only: there a file is read like a page */
+    /* interfaces: under the head, how much of the body is left out (none: all of it on the prototype's line) */
+    u32 left = v->ix->interface && n->sig ? n->line1 - n->line0 + 1 - n->sig : 0;
+    if (left && real) {
         f32 ly = t.top + t.rows * t.lh;
         if (ly > v->vy0 - t.lh && ly < v->vy1) {
             char more[64];
-            u32 left = n->line1 - n->line0 + 1 - n->sig;
             int len = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more lines"), left);
             g->text(g->ctx, Font_Mono, size, t.x + 2 * t.cell, ly + t.lh * 0.74f, Str8(more, len), Fade(v->pal.dim, 0.8f), t.cell);
         }
-    }       /* at the grain of files only: there a file is read like a page */
+    }
     /* names that lead somewhere, over the text in the link colour */
     if (real && file != NONE && v->ref_start[file] != NONE) {
         Index *ix = v->ix;
@@ -493,7 +506,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             if (v->file_of[r->src] != file || r->line > n->line1) break;
             b32 own = r->src == r->dst;                 /* the definition's own name */
             if (own && r->dst != lit) continue;
-            String8 line = file_line(ft, r->line - 1);
+            String8 line = geo_line(&t, ft, r->line - 1);
             if (r->col < 1 || r->col - 1 + r->name.size > line.size) continue;
             TextAt a = text_at(&t, r->line, line_col(line, r->col - 1));
             if ((i32)a.row < r0 || (i32)a.row >= r1) continue;

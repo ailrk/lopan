@@ -60,11 +60,12 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     u->t = text_geo(v, at, cur_box(v, at));
     if (u->t.lh < 1.3f || !u->t.rows) return b_false;
     /* the name's column in its line, tabs counted as they are drawn */
-    String8 line = file_line(u->ft, r->line - 1);
+    String8 line = geo_line(&u->t, u->ft, r->line - 1);       /* (a prototype: cut where its body opens) */
     u->named = r->col >= 1 && r->col - 1 + r->name.size <= line.size;
     u32 col = u->named ? line_col(line, r->col - 1) : 0;
     TextAt a = text_at(&u->t, r->line, col);
     u->c = a.c; u->row = a.row; u->col = a.col; u->from = col - a.col;
+    if (u->t.head_only && u->row >= u->t.total) u->named = b_false;      /* in a body left out: its line is the one saying so */
     u->colx = u->t.x + (2 + u->c * (u->t.colw + 4)) * u->t.cell;
     u->ly = u->t.top + u->row * u->t.lh;
     if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0) return b_false;

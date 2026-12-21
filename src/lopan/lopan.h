@@ -76,6 +76,7 @@ typedef struct {
     u32     wraps;              /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
     u32     wraps_full;         /* and at LOPAN_FULL (lines longer than that are wrapped there when shown whole) */
     u32     sig;                /* drawn as an interface: a function's head (doc comment and signature), in lines; 0 all of it */
+    u32     sig_line, sig_byte; /* and its line the body opens on (from line0, 1-based; 0 none), kept to that many bytes: the prototype alone */
     b32     private;            /* seen only where it is (scope file): not part of an interface */
     u64     bytes;
 

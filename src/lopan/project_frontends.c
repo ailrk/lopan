@@ -134,27 +134,60 @@ internal b32 blank_lines(String8 text, u32 *line_at, u32 l0, u32 l1) {
 
 /* A function's head, for the interface grain: the lines from its start
  * (its doc comment, its attributes) through its signature, which ends
- * where its body opens: a line with a `{`, one ending in `:`, one with an
- * `=` (any language: no compiler is asked). A docstring right after it
- * (Python) is its doc too. 0 when the head is all of it, or not known. */
-internal u32 head_lines(PNode *n, String8 text, u32 *line_at) {
+ * where its body opens, outside any brackets: a `{`, an `=`, or a `:` at
+ * the end of the line (any language: no compiler is asked). The line the
+ * body opens on is cut there, so what shows is the prototype alone:
+ * `void f(int x)`, not `void f(int x) {`. A docstring right after it
+ * (Python) is its doc too. Returns the head's lines, 0 when it is all of
+ * it or not known; *cut_line (its own line, 1-based in the file) is kept
+ * to *cut_byte bytes (0: whole). */
+internal u32 head_lines(PNode *n, String8 text, u32 *line_at, u32 *cut_line, u32 *cut_byte) {
+    *cut_line = 0; *cut_byte = 0;
     if (!n->name_line || n->name_line < n->line0 || n->name_line > n->line1) return 0;
-    u32 end = n->name_line;
-    for (u32 l = n->name_line; l <= n->line1 && l < n->name_line + 8; l++) {
-        String8 s = Str8Trim(Str8Substr(text, line_at[l-1], line_at[l]));
-        end = l;
-        b32 opens = Str8FindByte(s, '{') != STR8_NOT_FOUND || (s.size && s.str[s.size-1] == ':');
-        for (usize i = 0; i + 1 < s.size && !opens; i++)
-            if (s.str[i] == '=' && s.str[i+1] != '=' && (i == 0 || (s.str[i-1] != '=' && s.str[i-1] != '!' && s.str[i-1] != '<' && s.str[i-1] != '>'))) opens = b_true;
-        if (opens || (s.size && s.str[s.size-1] == ';')) break;
+    u32 end = 0;
+    i32 depth = 0;
+    b32 typed = b_false;            /* a line before had a `::` (a Haskell type, given apart from the equations) */
+    for (u32 l = n->name_line; l <= n->line1 && l < n->name_line + 8 && !end; l++) {
+        String8 s = Str8Substr(text, line_at[l-1], line_at[l]);
+        while (s.size && (s.str[s.size-1] == '\n' || s.str[s.size-1] == '\r')) s.size--;
+        usize last = s.size;
+        while (last && (s.str[last-1] == ' ' || s.str[last-1] == '\t')) last--;
+        usize at = (usize)-1;
+        b32 colons = b_false;
+        for (usize i = 0; i < last && at == (usize)-1; i++) {
+            u8 ch = s.str[i], nx = i + 1 < last ? s.str[i+1] : 0, pv = i ? s.str[i-1] : 0;
+            if (ch == '(' || ch == '[') depth++;
+            else if (ch == ')' || ch == ']') depth--;
+            else if (depth <= 0) {
+                if (ch == ':' && nx == ':') colons = b_true;
+                if (ch == '{') at = i;
+                else if (ch == '=' && nx != '=' && nx != '>' && pv != '=' && pv != '!' && pv != '<' && pv != '>'
+                         && pv != ':' && pv != '+' && pv != '-' && pv != '*' && pv != '/') at = i;
+                else if (ch == ':' && i + 1 == last && pv != ':') at = i;
+            }
+        }
+        if (at != (usize)-1) {
+            /* the equations after a type said apart: the type is the prototype */
+            if (typed && l > n->name_line) { end = l - 1; break; }
+            while (at && (s.str[at-1] == ' ' || s.str[at-1] == '\t')) at--;
+            if (!at) { end = l > n->name_line ? l - 1 : l; break; }      /* the brace on a line of its own */
+            end = l; *cut_line = l; *cut_byte = (u32)at;
+            break;
+        }
+        if (last && s.str[last-1] == ';' && depth <= 0) { end = l; break; }     /* a prototype already */
+        if (colons) typed = b_true;
     }
+    if (!end) end = Min(n->line1, n->name_line + 7);
     /* a docstring that opens the body */
     if (end < n->line1) {
         String8 s = Str8Trim(Str8Substr(text, line_at[end], line_at[end+1]));
-        if (Str8HasPrefix(s, Str8Lit("\"\"\"")) || Str8HasPrefix(s, Str8Lit("'''")) || Str8HasPrefix(s, Str8Lit("r\"\"\""))) {
-            String8 q = Str8HasPrefix(s, Str8Lit("'''")) ? Str8Lit("'''") : Str8Lit("\"\"\"");
+        String8 q3 = Str8Lit("\"\"\""), q1 = Str8Lit("'''");
+        b32 raw = s.size && s.str[0] == 'r';
+        String8 body = raw ? Str8Skip(s, 1) : s;
+        if (Str8HasPrefix(body, q3) || Str8HasPrefix(body, q1)) {
+            String8 q = Str8HasPrefix(body, q1) ? q1 : q3;
             u32 l = end + 1;
-            b32 closed = Str8FindSubstr(Str8Skip(s, 3 + (s.str[0] == 'r')), q) != STR8_NOT_FOUND;
+            b32 closed = Str8FindSubstr(Str8Skip(body, 3), q) != STR8_NOT_FOUND;
             while (!closed && l < n->line1 && l < end + 40) {
                 l++;
                 closed = Str8FindSubstr(Str8Substr(text, line_at[l-1], line_at[l]), q) != STR8_NOT_FOUND;
@@ -162,8 +195,9 @@ internal u32 head_lines(PNode *n, String8 text, u32 *line_at) {
             end = l;
         }
     }
-    u32 sig = end - n->line0 + 1;
-    return sig < n->line1 - n->line0 + 1 ? sig : 0;
+    u32 span = n->line1 - n->line0 + 1, sig = end - n->line0 + 1;
+    if (sig >= span && !*cut_byte) return 0;
+    return Min(sig, span);
 }
 
 internal b32 callable_kind(String8 kind);
@@ -175,7 +209,7 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     Scan_TextMetrics(own, &lines, &n->cols);
     n->wraps = n->cols > LOPAN_WRAP ? Scan_TextWraps(own, LOPAN_WRAP) : 0;
     n->wraps_full = n->cols > LOPAN_FULL ? Scan_TextWraps(own, LOPAN_FULL) : 0;
-    n->sig = callable_kind(n->kind) ? head_lines(n, text, line_at) : 0;
+    n->sig = callable_kind(n->kind) ? head_lines(n, text, line_at, &n->sig_line, &n->sig_byte) : 0;
 }
 
 internal PNode *g_sort_nodes;

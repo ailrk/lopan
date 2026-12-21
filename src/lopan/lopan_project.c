@@ -37,6 +37,7 @@ typedef struct {
     u32     line0, line1, cols, wraps, wraps_full;
     u32     name_line;          /* where its name is written; 0 not known */
     u32     sig;                /* a function's head: its doc comment and its signature, in lines (0: none, or all of it) */
+    u32     sig_line, sig_byte; /* the head's line the body opens on, and how much of it is the prototype (0: all) */
     u32     parent;             /* in the file's nodes; NONE = the file */
     b32     anon, private, seq, gap, member;
 } PNode;

@@ -254,7 +254,8 @@ void Proj_Index(Project *p, Index *ix) {
             Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
             if (n->wraps) Idx_AddAttr(ix, n->id, Str8Lit("wraps"), Str8F(arena, "%u", n->wraps));
             if (n->wraps_full) Idx_AddAttr(ix, n->id, Str8Lit("wraps_full"), Str8F(arena, "%u", n->wraps_full));
-            if (n->sig && p->iface_grain) Idx_AddAttr(ix, n->id, Str8Lit("sig"), Str8F(arena, "%u", n->sig));
+            /* lines of the head; the line the body opens on, from the node's first; how much of it is the prototype */
+            if (n->sig && p->iface_grain) Idx_AddAttr(ix, n->id, Str8Lit("sig"), Str8F(arena, "%u %u %u", n->sig, n->sig_byte ? n->sig_line - n->line0 + 1 : 0, n->sig_byte));
             /* what is inside a definition is read top to bottom */
             if (n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
             if (n->private) Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));

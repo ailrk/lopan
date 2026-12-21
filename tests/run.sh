@@ -536,6 +536,7 @@ check "grain block: edges start from the block" 'has "$t/mb.idx" "^e\tcall\tweb/
 "$lopan" scan --grain interface "$m" > "$t/mi.idx"
 check "grain interface: the index says how it is drawn" 'has "$t/mi.idx" "^a\t\.\tview\tinterface$"'
 check "grain interface: a function knows how long its head is" 'grep -qP "^a\tweb/[^\t]*#[^\t]*\tsig\t[1-9]" "$t/mi.idx"'
+check "grain interface: a prototype is cut where the body opens (no trailing {)" 'grep -qP "^a\tweb/[^\t]*#[^\t]*\tsig\t[0-9]+ [1-9][0-9]* [1-9]" "$t/mi.idx"'
 check "grain interface: the same places as definitions" '[ "$(grep -c "^n" "$t/mi.idx")" = "$(grep -c "^n" "$t/m.idx")" ]'
 "$lopan" layout "$t/mi.idx" > "$t/mi.lay"; "$lopan" layout "$t/m.idx" > "$t/md.lay"
 # the function with the most left out

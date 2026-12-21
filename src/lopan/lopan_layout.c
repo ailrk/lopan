@@ -77,7 +77,8 @@ internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
             u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
             n->ncol = 1; n->colw = colw;
             n->w = colw + 2 * LAY_TEXT_PAD_X;
-            n->h = (n->sig + 1) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
+            b32 more = n->line1 - n->line0 + 1 > n->sig;       /* a line under it saying how much is left out */
+            n->h = (n->sig + more) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
             return;
         }
     }
@@ -109,17 +110,34 @@ internal int cmp_kid_line(void const *a, void const *b) {
     return Str8Cmp(x->id, y->id);
 }
 
-internal void lay_stack(Layout *L, u32 at) {
+/* interfaces: what others can use first, then what is the file's own; each in source order */
+internal int cmp_kid_iface(void const *a, void const *b) {
+    Node *x = &g_sort_ix->nodes[*(u32 const*)a], *y = &g_sort_ix->nodes[*(u32 const*)b];
+    if (x->private != y->private) return x->private ? 1 : -1;
+    return cmp_kid_line(a, b);
+}
+
+internal b32 is_gap_text(Node *n) { return !n->child_count && !n->name.size && Str8Match(n->kind, Str8Lit("text")); }
+
+/* Parts read top to bottom, set in columns like a page. `iface`: a file's
+ * interface: its public parts first, a gap, then its private ones; the
+ * code between them left out; and a strip at the top for its name. */
+internal void lay_stack_as(Layout *L, u32 at, b32 iface) {
     Index *ix = L->ix;
     Node  *c  = &ix->nodes[at];
     ArenaTemp scratch = ScratchGet(0, 0);
     u32 *kids = PushArrayNoZero(scratch.arena, u32, c->child_count);
     u32 n = 0;
-    for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) kids[n++] = ch;
+    for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) {
+        if (iface && is_gap_text(&ix->nodes[ch])) { ix->nodes[ch].x = 0; ix->nodes[ch].y = 0; continue; }    /* not drawn */
+        kids[n++] = ch;
+    }
     g_sort_ix = ix;
-    if (n > 1) qsort(kids, n, sizeof(u32), cmp_kid_line);
-    f64 pad = 1.0, between = 0.5, col_gap = 3.0, total = 0, w = 0, tallest_kid = 0;
+    if (n > 1) qsort(kids, n, sizeof(u32), iface ? cmp_kid_iface : cmp_kid_line);
+    f64 pad = 1.0, between = iface ? 1.0 : 0.5, col_gap = 3.0, total = 0, w = 0, tallest_kid = 0;
+    f64 group_gap = 3.0, head = iface ? 4.0 : 0;
     for (u32 k = 0; k < n; k++) {
+        if (iface && k && ix->nodes[kids[k]].private != ix->nodes[kids[k-1]].private) total += group_gap;
         Node *ch = &ix->nodes[kids[k]];
         /* a step is one column of text: it is the stack that is set in columns */
         if (!ch->child_count && ch->ncol > 1) {
@@ -142,22 +160,26 @@ internal void lay_stack(Layout *L, u32 at) {
     /* not more columns than its biggest part allows: one part taller than
      * a column would leave the others nearly empty */
     while (cols > 1 && tallest_kid > total / cols * 1.15) cols--;
-    f64 target = total / cols, x = pad, y = pad, tallest = 0;
+    f64 top = pad + head, target = total / cols, x = pad, y = top, tallest = top;
     u32 col = 0;
     for (u32 k = 0; k < n; k++) {
         Node *ch = &ix->nodes[kids[k]];
-        if (y > pad && y - pad + ch->h / 2 > target && col < cols - 1) { x += w + col_gap; y = pad; col++; }
+        /* where the public ones end and the private begin: a gap, so the two read apart */
+        if (iface && k && ch->private != ix->nodes[kids[k-1]].private && y > top) y += group_gap;
+        if (y > top && y - top + ch->h / 2 > target && col < cols - 1) { x += w + col_gap; y = top; col++; }
         ch->x = x; ch->y = y;
         y += ch->h + between;
         tallest = Max(tallest, y - between);
         if (!ch->child_count) ch->w = w;        /* steps are as wide as the widest: they read as one column */
     }
-    c->head = 0;
+    c->head = head;
     c->w = x + w + pad;
     c->h = tallest + pad;
     c->ncol = c->colw = 0;
     ScratchRelease(scratch);
 }
+
+internal void lay_stack(Layout *L, u32 at) { lay_stack_as(L, at, b_false); }
 
 /* the best free spot for child i next to the `step` children in seq */
 internal void lay_place(Rect *r, f64 *W, u32 n, u32 *seq, u32 step, u32 i, f64 gap, Rect const *want) {
@@ -282,6 +304,13 @@ internal void lay_pack(Layout *L, u32 at) {
     Node  *c  = &ix->nodes[at];
     u32    n  = c->child_count;
     if (Str8Match(Idx_Attr(ix, at, Str8Lit("flow")), Str8Lit("seq"))) { lay_stack(L, at); return; }
+    /* interfaces: a file (or a class) of definitions is its interface, read down a page */
+    if (ix->interface && !Str8Match(c->kind, Str8Lit("dir"))) {
+        b32 parts = b_false;
+        for (u32 ch = c->first_child; ch != NODE_NONE && !parts; ch = ix->nodes[ch].next_sibling)
+            if (!ix->nodes[ch].child_count && !is_gap_text(&ix->nodes[ch])) parts = b_true;
+        if (parts) { lay_stack_as(L, at, b_true); return; }
+    }
     ArenaTemp scratch = ScratchGet(0, 0);
     u32  *kids = PushArrayNoZero(scratch.arena, u32, n);
     Rect *r    = PushArray(scratch.arena, Rect, n);
