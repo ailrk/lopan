@@ -230,8 +230,7 @@ internal void draw_panels_button(View *v) {
     /* its right edge where the minimap's is */
     f32 s = U(v, PANELS_BUTTON), x = v->W - s - U(v, 14), y = v->H - s - U(v, 6);
     b32 over = mouse_in(v, x, y, s, s);
-    Gfx_Round(g, x, y, s, s, U(v, 7), Fade(v->pal.panel, v->panels_hidden ? 0.75f : 0.95f));
-    Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);
+    square_button(v, x, y, s, over, v->panels_hidden);
     /* a window with a sidebar: filled while the panels show, an outline when they are away */
     f32 ix = x + s * 0.24f, iy = y + s * 0.28f, iw = s * 0.52f, ih = s * 0.44f;
     Gfx_Frame(g, ix, iy, iw, ih, Max(1, U(v, 1.5f)), over ? v->pal.ink : v->pal.dim);

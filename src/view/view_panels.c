@@ -777,6 +777,13 @@ internal void draw_cut_card(View *v) {
     g->unclip(g->ctx);
 }
 
+/* a square button over the map, as the corner ones are: dimmed when what it stands for is away */
+internal void square_button(View *v, f32 x, f32 y, f32 s, b32 over, b32 dim) {
+    Gfx *g = v->g;
+    Gfx_Round(g, x, y, s, s, U(v, 7), Fade(v->pal.panel, dim ? 0.75f : 0.95f));
+    Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);
+}
+
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */
@@ -785,7 +792,7 @@ internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f), max_h = Min(U(v, sizes[q][1]), v->H * 0.5f);
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
-    *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 44);
+    *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 56);     /* clear of the line at the bottom and the corner button */
     *k = sc;
 }
 
@@ -798,13 +805,15 @@ internal void draw_mini(View *v) {
     /* a button in its corner: small, big, put away (then the button alone, where the corner was) */
     f32 bt = U(v, 20);
     if (v->mini_size == 2) {
-        f32 tx = v->W - bt - U(v, 14), ty = v->H - bt - U(v, 38);
-        panel(v, tx, ty, bt, bt);
-        if (mouse_in(v, tx, ty, bt, bt)) g->rect(g->ctx, tx, ty, bt, bt, v->pal.hover);
+        /* put away: a button like the corner one, just above it */
+        f32 s = U(v, PANELS_BUTTON), tx = v->W - s - U(v, 14), ty = v->H - 2 * s - U(v, 6 + 8);
+        b32 over = mouse_in(v, tx, ty, s, s);
+        square_button(v, tx, ty, s, over, b_false);
         /* a little map: bring it back */
-        Gfx_Frame(g, tx + bt * 0.22f, ty + bt * 0.28f, bt * 0.56f, bt * 0.44f, 1.5f, v->pal.dim);
-        g->rect(g->ctx, tx + bt * 0.34f, ty + bt * 0.40f, bt * 0.18f, bt * 0.14f, v->pal.dim);
-        hot_add(v, tx, ty, bt, bt, Hot_MiniSize, 0);
+        Color ic = over ? v->pal.ink : v->pal.dim;
+        Gfx_Frame(g, tx + s * 0.24f, ty + s * 0.28f, s * 0.52f, s * 0.44f, Max(1, U(v, 1.5f)), ic);
+        g->rect(g->ctx, tx + s * 0.36f, ty + s * 0.40f, s * 0.16f, s * 0.12f, ic);
+        hot_add(v, tx, ty, s, s, Hot_MiniSize, 0);
         return;
     }
     panel(v, x - pad, y - pad, w + pad * 2, h + pad * 2);
