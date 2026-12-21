@@ -64,11 +64,15 @@ internal int cmp_ledge(void const *x, void const *y) {
     return (a->b > b->b) - (a->b < b->b);
 }
 
-internal void lay_leaf(Node *n) {
+/* A piece of code is as big as its text: as wide as its widest line (up to
+ * LOPAN_WRAP, or LOPAN_FULL when lines are shown whole), as tall as its
+ * lines (and the rows they wrap onto), in columns when it is long. */
+internal void lay_leaf(Node *n, LongLines mode) {
     u32 lines = (n->line0 && n->line1 >= n->line0) ? n->line1 - n->line0 + 1 : 0;
     n->head = 0;
     if (!lines) { n->w = 30; n->h = 12; n->ncol = 0; n->colw = 0; return; }
-    u32 colw = Clamp(20, n->cols ? n->cols : 80, 100);
+    u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
+    if (mode == Lines_Wrap) lines += n->wraps;
     u32 best = 1;
     f64 best_score = 1e300;
     for (u32 k = 1; k <= 64; k++) {
@@ -472,7 +476,7 @@ internal f64 type_weight(String8 type) {
     return 0.5;
 }
 
-void Lay_Run(Index *ix, Index *prev) {
+void Lay_Run(Index *ix, Index *prev, LongLines lines) {
     if (!ix->node_count) return;
     ArenaTemp scratch = ScratchGet(0, 0);
     Layout L = {0};
@@ -523,7 +527,7 @@ void Lay_Run(Index *ix, Index *prev) {
         Node *n = &ix->nodes[order[k]];
         n->has_box = b_true;
         if (n->child_count) lay_pack(&L, order[k]);
-        else lay_leaf(n);
+        else lay_leaf(n, lines);
     }
     /* positions, parents before children */
     ix->nodes[ix->root].x = ix->nodes[ix->root].y = 0;

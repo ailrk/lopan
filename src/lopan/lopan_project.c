@@ -34,7 +34,7 @@ typedef struct { u32 line; String8 target, alias; b32 passed, qualified, text; }
 
 typedef struct {
     String8 id, kind, name, hash;
-    u32     line0, line1, cols;
+    u32     line0, line1, cols, wraps;
     u32     parent;             /* in the file's nodes; NONE = the file */
     b32     anon, private, seq, gap, member;
 } PNode;
@@ -47,7 +47,7 @@ typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a defi
 typedef struct {
     String8 path, hash, text, head;
     u64     size, mtime;
-    u32     lines, cols;
+    u32     lines, cols, wraps;
     u32     front;              /* NONE: no plugin for it */
     String8 space;              /* the language its names belong to */
     u32     reach;              /* where its names can come from: Reach_* */
@@ -143,6 +143,22 @@ void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols) {
     if (text.size && text.str[text.size-1] != '\n') { l++; if (col > widest) widest = col; }
     *lines = l;
     *cols  = widest;
+}
+
+u32 Scan_TextWraps(String8 text, u32 width) {
+    u32 extra = 0, col = 0;
+    for (usize i = 0; i <= text.size; i++) {
+        u8 c = i < text.size ? text.str[i] : '\n';
+        if (c == '\n') { if (col > width) extra += (col - 1) / width; col = 0; }
+        else if (c == '\t') col = (col / 4 + 1) * 4;
+        else if (c == '\r') {}
+        else if ((c & 0xc0) != 0x80) col++;
+    }
+    return extra;
+}
+
+LongLines Lines_Parse(String8 s) {
+    return Str8Match(s, Str8Lit("wrap")) ? Lines_Wrap : Str8Match(s, Str8Lit("full")) ? Lines_Full : Lines_Cut;
 }
 
 internal int cmp_str(void const *a, void const *b) {
@@ -600,6 +616,7 @@ b32 Proj_Refresh(Project *p) {
          * rest read again when asked for (Proj_Text) */
         if (is_text) {
             Scan_TextMetrics(text, &f->lines, &f->cols);
+            f->wraps = f->cols > LOPAN_WRAP ? Scan_TextWraps(text, LOPAN_WRAP) : 0;
             f->head = head_of(arena, text);
         }
         f->text = Str8(0, 0);

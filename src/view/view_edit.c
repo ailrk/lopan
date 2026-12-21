@@ -41,15 +41,35 @@ internal u32 diff_at(View *v, u32 node, f32 px, f32 py) {
     u32 c = (u32)(rel_x / (t.colw + 4));
     f32 within = rel_x - c * (t.colw + 4);
     if (c >= t.ncol || within >= 2) return NONE;
-    u32 row = (u32)rel_y;
-    if (row >= t.rows) return NONE;
-    u32 line = n->line0 + c * t.rows + row;
+    u32 row = (u32)rel_y, line, from;
+    if (row >= t.rows || !text_line_of(&t, c, row, &line, &from)) return NONE;
     for (u32 h = 0; h < ft->hunk_count; h++) {
         ProjHunk *hk = &ft->hunks[h];
         if (!hk->line0) continue;
         if (hk->only_removed ? (line == hk->line0 || line == hk->line0 + 1) : (line >= hk->line0 && line <= hk->line1)) return h;
     }
     return NONE;
+}
+
+/* A cut line under the point, near its end (where it is cut, or its last
+ * columns): the line, for a card with the rest of it; 0 if none. */
+internal u32 cut_at(View *v, u32 node, f32 px, f32 py) {
+    if (node == NONE || v->lines == Lines_Wrap) return 0;
+    Node *n = N(v, node);
+    u32 file = v->file_of[node];
+    if (n->first_child != NONE || !n->ncol || file == NONE) return 0;
+    TextGeo t = text_geo(v, node, cur_box(v, node));
+    if (t.lh < TEXT_PX * v->ui) return 0;
+    f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
+    if (rel_x < 0 || rel_y < 0) return 0;
+    u32 c = (u32)(rel_x / (t.colw + 4)), row = (u32)rel_y, line, from;
+    f32 col = rel_x - c * (t.colw + 4);
+    if (c >= t.ncol || row >= t.rows || col < (f32)t.colw - 12 || col > t.colw + 2) return 0;
+    if (!text_line_of(&t, c, row, &line, &from) || line > n->line1) return 0;
+    FileText *ft = file_text(v, file);
+    if (!ft) return 0;
+    String8 text = file_line(ft, line - 1);
+    return line_col(text, text.size) > t.colw ? line : 0;
 }
 
 /* the mention under a point of a text leaf shown as real text, or NONE */
@@ -63,10 +83,10 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
     f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
     if (rel_x < 0 || rel_y < 0) return NONE;
     u32 c = (u32)(rel_x / (t.colw + 4)), row = (u32)rel_y;
-    u32 col = (u32)(rel_x - c * (t.colw + 4));
+    u32 col = (u32)(rel_x - c * (t.colw + 4)), line, from;
     if (c >= t.ncol || row >= t.rows || col >= t.colw) return NONE;
-    u32 line = n->line0 + c * t.rows + row;
-    if (line > n->line1) return NONE;
+    if (!text_line_of(&t, c, row, &line, &from) || line > n->line1) return NONE;
+    col += from;                    /* the column in the whole line */
     FileText *ft = file_text(v, file);
     if (!ft) return NONE;
     String8 text = file_line(ft, line - 1);
@@ -82,11 +102,7 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
         if (v->file_of[r->src] != file || r->line != line) break;
         if (r->src == r->dst) continue;
         if (r->col < 1 || r->col - 1 > text.size) continue;
-        u32 dc = 0;
-        for (usize q = 0; q + 1 < r->col; q++) {
-            u8 ch = text.str[q];
-            if (ch == '\t') dc = (dc / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dc++;
-        }
+        u32 dc = line_col(text, r->col - 1);
         if (col >= dc && col < dc + r->name.size) return v->ref_order[k];
     }
     return NONE;

@@ -161,7 +161,7 @@ static void test_layout(void) {
     }
     ScratchRelease(t);
     Idx_Link(ix);
-    Lay_Run(ix, 0);
+    Lay_Run(ix, 0, Lines_Cut);
     b32 boxed = b_true, inside = b_true, apart = b_true;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
@@ -182,7 +182,7 @@ static void test_layout(void) {
     /* laid out again from where it was: nothing moves */
     Out before = OutMake();
     Idx_Write(ix, &before, Idx_Boxes);
-    Lay_Run(ix, 0);
+    Lay_Run(ix, 0, Lines_Cut);
     Out after = OutMake();
     Idx_Write(ix, &after, Idx_Boxes);
     CHECK(Str8Match(OutString(&before), OutString(&after)));

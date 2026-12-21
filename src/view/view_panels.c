@@ -723,6 +723,51 @@ internal void draw_diff_card(View *v) {
     g->unclip(g->ctx);
 }
 
+/* A cut line under the pointer: a card with the whole of it, wrapped to fit */
+internal void draw_cut_card(View *v) {
+    if (!v->hover_cut_line || v->hover_cut == NONE || v->down || v->menu_open || v->searching || v->help) return;
+    if (v->hover_ref != NONE || v->hover_diff != NONE) return;
+    FileText *ft = file_text(v, v->file_of[v->hover_cut]);
+    if (!ft || v->hover_cut_line > ft->lines) return;
+    Gfx *g = v->g;
+    String8 line = file_line(ft, v->hover_cut_line - 1);
+    /* tabs as spaces, the indentation off: what is long is the rest */
+    u8 buf[4096]; usize n = 0, at = 0;
+    while (at < line.size && (line.str[at] == ' ' || line.str[at] == '\t')) at++;
+    for (; at < line.size && n < sizeof(buf) - 4; at++) {
+        if (line.str[at] == '\t') { buf[n++] = ' '; buf[n++] = ' '; } else buf[n++] = line.str[at];
+    }
+    String8 text = Str8(buf, n);
+    f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 16.5f);
+    f32 adv = g->text_width(g->ctx, Font_Mono, fs, Str8Lit("m"));
+    u32 per = (u32)Max(20, Min(100, (v->W * 0.6f) / adv));       /* characters a row of the card */
+    enum { MAXR = 14 };
+    String8 rows[MAXR]; u32 count = 0;
+    for (usize k = 0; k < text.size && count < MAXR; ) {
+        usize e = k, chars = 0;
+        while (e < text.size && chars < per) { e++; while (e < text.size && (text.str[e] & 0xc0) == 0x80) e++; chars++; }
+        rows[count++] = Str8Substr(text, k, e);
+        k = e;
+    }
+    char head[80];
+    int hl = snprintf(head, sizeof(head), TRF("line %u, %u columns"), v->hover_cut_line, line_col(line, line.size));
+    f32 w = Max(g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl)), per * adv) + pad * 2;
+    if (count < MAXR) w = Min(w, (count == 1 ? g->text_width(g->ctx, Font_Mono, fs, rows[0]) : per * adv) + pad * 2);
+    w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl)) + pad * 2);
+    f32 h = pad * 2 + U(v, 16) + count * lh;
+    f32 x = v->mx + U(v, 16), y = v->my + U(v, 18);
+    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
+    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 12) - h;
+    if (x < U(v, 8)) x = U(v, 8);
+    panel(v, x, y, w, h);
+    g->clip(g->ctx, x, y, w, h);
+    f32 ty = y + pad + U(v, 10);
+    g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, Str8(head, hl), v->pal.dim, 0);
+    ty += U(v, 6);
+    for (u32 k = 0; k < count; k++) { ty += lh; g->text(g->ctx, Font_Mono, fs, x + pad, ty, rows[k], v->pal.code, 0); }
+    g->unclip(g->ctx);
+}
+
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */

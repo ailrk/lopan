@@ -425,6 +425,7 @@ void Idx_LinkAttrs(Index *ix) {
         ix->attrs[out++] = a;
         Node *n = &ix->nodes[a.node];
         if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("wraps"))) n->wraps = (u32)Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
     }
     ix->attr_count = out;

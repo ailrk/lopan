@@ -261,3 +261,5 @@ changed since the last commit	自上次提交以来改动的
 taken out since the last commit	自上次提交以来删去的
 new since the last commit	自上次提交以来新增的
 hide or show the panels (the button in the corner)	隐藏或显示面板（角落里的按钮）
+lines longer than their box: cut (hover for the rest), wrap, full	比框更长的行：截断（悬停看其余）、换行、完整
+line %u, %u columns	第 %u 行，%u 列

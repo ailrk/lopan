@@ -43,7 +43,8 @@
 #define FLASH_SECONDS 1.6     /* a use gone to is lit this long */
 
 typedef struct { f64 x, y, w, h; } Box64;
-typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; ProjHunk *hunks; u32 hunk_count; } FileText;   /* hunks: what differs from the last commit */
+typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; ProjHunk *hunks; u32 hunk_count;
+                 u32 *row_at; } FileText;   /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */   /* hunks: what differs from the last commit */
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
@@ -190,6 +191,8 @@ struct View {
     b32      feed_folded;       /* the log is folded up to its title */
     b32      panels_hidden;     /* every panel put away, the map alone (the button in the corner, \\) */
     b32      touch;             /* the last input was a finger: a tap may wander further before it is a drag */
+    LongLines lines;            /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
+    u32      hover_cut, hover_cut_line;    /* a cut line under the pointer (its piece, its line): the rest on a card */
     f32      fling_vx, fling_vy;    /* a flicked map glides on, slowing (pixels a second) */
 
     /* mouse */
@@ -233,6 +236,7 @@ internal b32  in_multi(View *v, u32 node);
 internal u32  node_at(View *v, f32 px, f32 py);
 internal u32  ref_at(View *v, u32 node, f32 px, f32 py);
 internal u32  diff_at(View *v, u32 node, f32 px, f32 py);
+internal u32  cut_at(View *v, u32 node, f32 px, f32 py);
 
 /* ---- colours ---- */
 
@@ -749,7 +753,7 @@ View *View_Make(void) {
     v->ix_arena = ArenaAlloc(GB(16));
     v->ui = 1;
     v->split = 0.45f;
-    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = NONE;
+    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = v->hover_cut = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
@@ -777,6 +781,7 @@ void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
 void View_SetFeedFolded(View *v, b32 folded) { v->feed_folded = folded; }
 void View_SetPanelsHidden(View *v, b32 hidden) { v->panels_hidden = hidden; }
 void View_SetTouch(View *v, b32 touch) { v->touch = touch; }
+void View_SetLines(View *v, LongLines lines) { v->lines = lines; }
 void View_Fling(View *v, f32 vx, f32 vy) {
     /* too slow to be a flick: the map stays where the finger left it */
     if (vx * vx + vy * vy < U(v, 300) * U(v, 300)) return;
@@ -1283,6 +1288,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     v->hover = node_at(v, x, y);
     v->hover_ref = ref_at(v, v->hover, x, y);
     v->hover_diff = diff_at(v, v->hover, x, y); v->hover_diff_node = v->hover;
+    v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, x, y) : 0; v->hover_cut = v->hover;
 }
 
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {

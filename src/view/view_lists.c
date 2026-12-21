@@ -528,12 +528,13 @@ String8 View_State(View *v, Arena *arena) {
                 if (!hk->line0 || n->first_child != NONE || !n->ncol || hk->line0 < n->line0 || hk->line0 > n->line1) continue;
                 TextGeo t = text_geo(v, v->sel, cur_box(v, v->sel));
                 if (!t.rows) break;
-                u32 rel = hk->line0 - n->line0, c = rel / t.rows, row = rel % t.rows;
-                OutF(&o, "gutter %d %d\nold %u\n", (int)(t.x + (c * (t.colw + 4) + 1) * t.cell), (int)(t.top + row * t.lh + t.lh / 2), (u32)hk->old.size);
+                TextAt a = text_at(&t, hk->line0, 0);
+                OutF(&o, "gutter %d %d\nold %u\n", (int)(t.x + (a.c * (t.colw + 4) + 1) * t.cell), (int)(t.top + a.row * t.lh + t.lh / 2), (u32)hk->old.size);
                 break;
             }
         }
         OutF(&o, "hover_diff %d\nhover_card %d\n", v->hover_diff != NONE, v->hover_ref != NONE);
+        OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut_line, (int)v->lines);
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
              (int)(v->W - U(v, PANELS_BUTTON / 2 + 8)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));
     }

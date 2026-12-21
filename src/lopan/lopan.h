@@ -73,6 +73,7 @@ typedef struct {
 
     /* attributes the tools read (`a` records) */
     u32     cols;               /* widest line */
+    u32     wraps;              /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
     u64     bytes;
 
     /* the `b` record */
@@ -206,6 +207,7 @@ u32      Proj_FrontendCount(Project *p);
 void     Scan_Run(Index *ix, String8 root, String8 grain);
 /* lines and widest line of a text (tabs are 4 wide) */
 void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
+u32      Scan_TextWraps(String8 text, u32 width);   /* rows more, its lines wrapped at `width` columns */
 
 /* ---- editing (lopan_edit.c, docs/edit.md) ---- */
 
@@ -286,7 +288,14 @@ u32      Group_Auto(Index *ix, u32 min_children, Out *o);
 /* a box for every node. Boxes from before (those of `prev` when given,
  * else those already on the nodes) are kept: what was there stays where
  * it was and only what is new is placed. */
-void    Lay_Run(Index *ix, Index *prev);
+/* Lines longer than a piece of code is wide: cut at LOPAN_WRAP columns
+ * (the rest on a card), wrapped there onto more rows, or shown whole (the
+ * box as wide as its widest line, up to LOPAN_FULL). The setting `lines`. */
+#define LOPAN_WRAP 100
+#define LOPAN_FULL 1000
+typedef enum { Lines_Cut, Lines_Wrap, Lines_Full } LongLines;
+LongLines Lines_Parse(String8 s);       /* cut, wrap, full; anything else: cut */
+void    Lay_Run(Index *ix, Index *prev, LongLines lines);
 void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
 /* Ask a labeller for the labels that are missing: files, then directories.
  * `command` is run by sh with the jobs on stdin and answers with `l`

@@ -155,36 +155,117 @@ internal b32 comment_line(String8 line) {
     return t.size == 1 && t.str[0] == '*';
 }
 
-/* where on screen a text leaf puts its lines */
-typedef struct { f32 x, top, lh, cell; u32 rows, ncol, colw, total; } TextGeo;
+/* ---- where a piece of code puts its lines ----
+ *
+ * Its lines run down columns of `rows` rows (a long piece is set in several
+ * columns side by side). A row is one line; with long lines wrapped
+ * (Lines_Wrap) it is a stretch of LOPAN_WRAP columns of one. text_at turns
+ * a line and a column of it into the column and row of the piece where it
+ * is drawn, text_line_of a row back into its line. Everything that finds a
+ * line on screen, or what is under the pointer, goes through these two. */
+
+typedef struct {
+    f32 x, top, lh, cell;           /* on screen: the piece's corner, a row's height, a column's width */
+    u32 rows, ncol, colw, total;    /* rows a column, columns, their width, rows in all */
+    u32 line0;
+    b32 wrap;                       /* its long lines wrapped: rows are found in ft's table */
+    FileText *ft;
+    u32 base;                       /* the file's row where the piece starts (wrapped) */
+} TextGeo;
+
+typedef struct { u32 c, row, col; } TextAt;
+
+/* how wide a line is drawn, in columns, up to its byte `upto` (tabs every 4) */
+internal u32 line_col(String8 line, usize upto) {
+    u32 col = 0;
+    for (usize q = 0; q < upto && q < line.size; q++) {
+        u8 ch = line.str[q];
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+    }
+    return col;
+}
+
+/* the file's rows with its lines wrapped: rows before each line, made when first asked for */
+internal u32 *file_rows(View *v, FileText *ft) {
+    if (ft->row_at) return ft->row_at;
+    ft->row_at = PushArrayNoZero(v->ix_arena, u32, ft->lines + 1);
+    u32 at = 0;
+    for (u32 li = 0; li < ft->lines; li++) {
+        ft->row_at[li] = at;
+        u32 w = line_col(file_line(ft, li), (usize)-1);
+        at += w > LOPAN_WRAP ? (w + LOPAN_WRAP - 1) / LOPAN_WRAP : 1;
+    }
+    ft->row_at[ft->lines] = at;
+    return ft->row_at;
+}
 
 internal TextGeo text_geo(View *v, u32 i, Box64 b) {
     Node *n = N(v, i);
     TextGeo t;
+    MemZero(&t, sizeof(t));
     t.cell = (f32)v->s; t.lh = (f32)(2 * v->s);
     t.x = (f32)(b.x * v->s + v->ox); t.top = (f32)(b.y * v->s + v->oy) + t.cell;
-    t.ncol = n->ncol; t.colw = n->colw;
+    t.ncol = n->ncol; t.colw = n->colw; t.line0 = n->line0;
     t.total = n->line1 - n->line0 + 1;
+    /* wrapped only where there is something to wrap: the rest is a line a row */
+    if (v->lines == Lines_Wrap && n->wraps && v->file_of[i] != NONE) {
+        FileText *ft = file_text(v, v->file_of[i]);
+        if (ft && n->line1 <= ft->lines) {
+            u32 *rows = file_rows(v, ft);
+            t.wrap = b_true; t.ft = ft; t.base = rows[n->line0 - 1];
+            t.total = rows[n->line1] - t.base;
+        }
+    }
     t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
     return t;
 }
 
-/* one line of code, cut to its column, in the colours its frontend gave */
-internal void draw_code_line(View *v, FileText *ft, u32 li, f32 cx, f32 ly, TextGeo *tg, f32 size) {
+/* where the column `col` of a line is drawn */
+internal TextAt text_at(TextGeo *t, u32 line, u32 col) {
+    u32 row = line - t->line0;
+    if (t->wrap) { row = t->ft->row_at[line - 1] - t->base + col / LOPAN_WRAP; col %= LOPAN_WRAP; }
+    TextAt a = { t->rows ? row / t->rows : 0, t->rows ? row % t->rows : 0, col };
+    return a;
+}
+
+/* the line a row of the piece shows, and the column of that line the row starts at */
+internal b32 text_line_of(TextGeo *t, u32 c, u32 row, u32 *line, u32 *from) {
+    u32 r = c * t->rows + row;
+    if (r >= t->total) return b_false;
+    if (!t->wrap) { *line = t->line0 + r; *from = 0; return b_true; }
+    u32 want = t->base + r, lo = t->line0 - 1, hi = t->line0 - 1 + t->total;   /* a line takes a row at least */
+    if (hi > t->ft->lines) hi = t->ft->lines;
+    while (hi - lo > 1) { u32 mid = lo + (hi - lo) / 2; if (t->ft->row_at[mid] <= want) lo = mid; else hi = mid; }
+    *line = lo + 1;
+    *from = (want - t->ft->row_at[lo]) * LOPAN_WRAP;
+    return b_true;
+}
+
+/* one row of code: a line from its column `from`, cut to the width of the
+ * piece, in the colours its frontend gave */
+internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f32 ly, TextGeo *tg, f32 size) {
     Gfx *g = v->g;
     TextGeo t = *tg;
     String8 line = file_line(ft, li);
-    /* cut to the column: by characters, tabs counted as they are drawn */
-    usize cut = 0; u32 col = 0;
-    while (cut < line.size && col < t.colw) {
+    /* from the column `from`, by characters, tabs counted as they are drawn */
+    usize skip = 0; u32 col = 0;
+    while (skip < line.size && col < from) {
+        u8 ch = line.str[skip];
+        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
+        skip++;
+    }
+    while (skip < line.size && (line.str[skip] & 0xc0) == 0x80) skip++;
+    u32 start = col;
+    usize cut = skip;
+    while (cut < line.size && col - start < t.colw) {
         u8 ch = line.str[cut];
         if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
         cut++;
     }
     while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
-    String8 shown = Str8Prefix(line, cut);
+    String8 shown = Str8Substr(line, skip, cut);
     f32 base = ly + t.lh * 0.74f;
-    /* the colours a frontend gave for this line, if any */
+    /* the colours a frontend gave for this line, if any (their columns are bytes of the whole line) */
     u32 p0 = 0, p1 = 0;
     if (ft->paint_count) {
         u32 lo = 0, hi = ft->paint_count;
@@ -194,7 +275,7 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, f32 cx, f32 ly, Text
     }
     /* a tab after the indentation would land differently in a piece drawn on its own */
     b32 plain = p0 == p1;
-    for (usize k = 0, lead = 1; k < shown.size && !plain; k++) {
+    for (usize k = 0, lead = skip == 0; k < shown.size && !plain; k++) {
         if (shown.str[k] != '\t' && shown.str[k] != ' ') lead = 0;
         else if (shown.str[k] == '\t' && !lead) plain = b_true;
     }
@@ -205,8 +286,9 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, f32 cx, f32 ly, Text
         /* piece by piece: plain text up to a span, the span in its colour, and on */
         usize at = 0; u32 dcol = 0;
         for (u32 q = p0; q <= p1 && at < shown.size; q++) {
-            usize s0 = q < p1 ? Min((usize)ft->paints[q].col - 1, shown.size) : shown.size;
-            usize s1 = q < p1 ? Min(s0 + ft->paints[q].len, shown.size) : shown.size;
+            usize c0 = q < p1 ? (usize)ft->paints[q].col - 1 : (usize)-1;
+            usize s0 = q < p1 ? (c0 > skip ? Min(c0 - skip, shown.size) : 0) : shown.size;
+            usize s1 = q < p1 ? Min((c0 + ft->paints[q].len > skip ? c0 + ft->paints[q].len - skip : 0), shown.size) : shown.size;
             if (s0 < at) { if (s1 <= at) continue; s0 = at; }      /* inside the one before */
             for (u32 piece = 0; piece < 2; piece++) {
                 usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
@@ -241,8 +323,12 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         f32 cx = t.x + (2 + c * (t.colw + 4)) * t.cell;
         if (cx > v->W || cx + t.colw * t.cell < 0) continue;
         for (i32 r = r0; r < r1; r++) {
-            u32 li = n->line0 - 1 + c * t.rows + (u32)r;
-            if (li > n->line1 - 1 || li >= ft->lines) break;
+            u32 line, from;
+            if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines) break;
+            u32 li = line - 1;
+            String8 text = file_line(ft, li);
+            u32 width = line_col(text, text.size);
+            b32 last_row = !t.wrap || from + LOPAN_WRAP >= width;     /* of its line */
             f32 ly = t.top + r * t.lh;
             /* what differs from the last commit: new or changed lines tinted with a
              * bar beside them; where lines were taken out, a thin mark under the line before */
@@ -250,33 +336,29 @@ internal void draw_text(View *v, u32 i, Box64 b) {
                 ProjHunk *hk = &ft->hunks[h];
                 if (!hk->line0) continue;
                 b32 lit = v->hover_diff == h && v->hover_diff_node == i;
-                if (!hk->only_removed && li + 1 >= hk->line0 && li + 1 <= hk->line1) {
+                if (!hk->only_removed && line >= hk->line0 && line <= hk->line1) {
                     g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh, Fade(v->pal.added, lit ? 0.26f : 0.15f));
                     g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh, Fade(v->pal.added, lit ? 1 : 0.85f));
-                    if (hk->old.size && li + 1 == hk->line0)        /* it replaced something: a red tick at its top */
+                    if (hk->old.size && line == hk->line0 && from == 0)        /* it replaced something: a red tick at its top */
                         g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f), v->pal.removed);
-                } else if (hk->only_removed && li + 1 == hk->line0) {
+                } else if (hk->only_removed && line == hk->line0 && last_row) {
                     g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.1f), (t.colw + 1.9f) * t.cell, Max(lit ? 2 : 1.5f, t.lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
                     g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f, v->pal.removed);
                 }
             }
-            String8 line = file_line(ft, li);
-            if (!line.size) continue;
+            if (!text.size) continue;
             if (real) {
-                draw_code_line(v, ft, li, cx, ly, &t, size);
+                draw_code_line(v, ft, li, from, cx, ly, &t, size);
+                /* more of it than the piece is wide, not wrapped: a mark at the edge (the rest on a card) */
+                if (!t.wrap && width > t.colw)
+                    g->text(g->ctx, Font_Mono, size, cx + t.colw * t.cell, ly + t.lh * 0.74f, Str8Lit("\xe2\x80\xba"), v->pal.dim, t.cell);
             } else {
-                u32 ind = 0, len = 0;
-                for (usize k = 0; k < line.size; k++) {
-                    u8 ch = line.str[k];
-                    if (ch == '\t') len = (len / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) len++;
-                    if (ind == (u32)k && (ch == ' ' || ch == '\t')) ind = ch == '\t' ? len : ind + 1;
-                }
-                /* `ind` counted bytes until the first non-blank; turn into columns */
+                /* too small to read: a bar where the text is, from its indentation */
                 u32 lead = 0;
-                for (usize k = 0; k < line.size && (line.str[k] == ' ' || line.str[k] == '\t'); k++)
-                    lead = line.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
-                if (len > t.colw) len = t.colw;
-                if (len > lead) g->rect(g->ctx, cx + lead * t.cell, ly + t.lh * 0.28f, (len - lead) * t.cell, Max(t.lh * 0.44f, 0.7f), v->pal.greek);
+                for (usize k = 0; k < text.size && (text.str[k] == ' ' || text.str[k] == '\t'); k++)
+                    lead = text.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
+                u32 a0 = from > lead ? 0 : lead - from, a1 = width > from ? Min(width - from, t.colw) : 0;
+                if (a1 > a0) g->rect(g->ctx, cx + a0 * t.cell, ly + t.lh * 0.28f, (a1 - a0) * t.cell, Max(t.lh * 0.44f, 0.7f), v->pal.greek);
             }
         }
     }
@@ -298,17 +380,12 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             if (v->file_of[r->src] != file || r->line > n->line1) break;
             b32 own = r->src == r->dst;                 /* the definition's own name */
             if (own && r->dst != lit) continue;
-            u32 rel = r->line - n->line0, c = rel / t.rows, row = rel % t.rows;
-            if ((i32)row < r0 || (i32)row >= r1) continue;
             String8 line = file_line(ft, r->line - 1);
             if (r->col < 1 || r->col - 1 + r->name.size > line.size) continue;
-            u32 col = 0;
-            for (usize q = 0; q + 1 < r->col; q++) {
-                u8 ch = line.str[q];
-                if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
-            }
-            if (col + r->name.size > t.colw) continue;
-            f32 x = t.x + (2 + c * (t.colw + 4) + col) * t.cell, ly = t.top + row * t.lh;
+            TextAt a = text_at(&t, r->line, line_col(line, r->col - 1));
+            if ((i32)a.row < r0 || (i32)a.row >= r1) continue;
+            if (a.col + r->name.size > t.colw) continue;        /* cut, or over the end of a wrapped row */
+            f32 x = t.x + (2 + a.c * (t.colw + 4) + a.col) * t.cell, ly = t.top + a.row * t.lh;
             b32 hot = v->hover_ref == v->ref_order[k];
             if (lit != NONE && r->dst == lit)
                 Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f, t.lh * 0.2f, Fade(v->pal.link, 0.18f));

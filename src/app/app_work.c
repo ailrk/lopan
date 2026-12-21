@@ -452,11 +452,15 @@ internal void do_undo(App *a, b32 redo) {
 internal void arrange_work(App *a, Job *j) {
     Index *ix = j->old;
     if (j->flag) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;
-    Lay_Run(ix, 0);
+    Lay_Run(ix, 0, Lines_Parse(Settings_Get("lines")));
     if (saves_for(a, j->proj)) Proj_Save(j->proj, ix, Idx_Boxes);
 }
 
-internal void arrange_done(App *a, Job *j) { Unused(j); View_Relaid(a->view, app_now(a)); }
+internal void arrange_done(App *a, Job *j) {
+    Unused(j);
+    View_SetLines(a->view, Lines_Parse(Settings_Get("lines")));    /* drawn as the boxes were made */
+    View_Relaid(a->view, app_now(a));
+}
 
 internal void arrange(App *a, b32 afresh) {
     Job *j = job_new(a, arrange_work, arrange_done, TR("laying out the map"));

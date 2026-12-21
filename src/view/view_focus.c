@@ -49,33 +49,27 @@ internal u32 use_leaf(View *v, Ref *r) {
 
 /* where a mention is drawn now: the piece of code that holds its line, if
  * that is open on screen with its lines in sight */
-typedef struct { u32 leaf, row, col, c; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;
+typedef struct { u32 leaf, row, col, c, from; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;   /* from: where in its line the row starts */
 
 internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     u32 at = use_leaf(v, r);
     if (at == NONE || rep(v, at) != at) return b_false;
-    Node *n = N(v, at);
     u->leaf = at;
+    u->ft = file_text(v, v->file_of[at]);
+    if (!u->ft) return b_false;
     u->t = text_geo(v, at, cur_box(v, at));
     if (u->t.lh < 1.3f || !u->t.rows) return b_false;
-    u32 rel = r->line - n->line0;
-    u->c = rel / u->t.rows; u->row = rel % u->t.rows;
+    /* the name's column in its line, tabs counted as they are drawn */
+    String8 line = file_line(u->ft, r->line - 1);
+    u->named = r->col >= 1 && r->col - 1 + r->name.size <= line.size;
+    u32 col = u->named ? line_col(line, r->col - 1) : 0;
+    TextAt a = text_at(&u->t, r->line, col);
+    u->c = a.c; u->row = a.row; u->col = a.col; u->from = col - a.col;
     u->colx = u->t.x + (2 + u->c * (u->t.colw + 4)) * u->t.cell;
     u->ly = u->t.top + u->row * u->t.lh;
     if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0) return b_false;
     u->real = u->t.lh >= TEXT_PX * v->ui;
-    u->ft = file_text(v, v->file_of[at]);
-    if (!u->ft) return b_false;
-    /* the column of the name, tabs counted as they are drawn */
-    String8 line = file_line(u->ft, r->line - 1);
-    u->named = r->col >= 1 && r->col - 1 + r->name.size <= line.size;
-    u32 col = 0;
-    for (usize q = 0; u->named && q + 1 < r->col; q++) {
-        u8 ch = line.str[q];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col++;
-    }
-    u->col = col;
-    if (col + r->name.size > u->t.colw) u->named = b_false;
+    if (u->col + r->name.size > u->t.colw) u->named = b_false;     /* cut, or over the end of a wrapped row */
     return b_true;
 }
 
@@ -88,8 +82,11 @@ internal void go_to_use(View *v, u32 k) {
     if (leaf == NONE) { u32 to = use_in(v, k) ? r->src : r->dst; history_push(v); fly_to_box(v, focus_box(v, to), reading_scale(v)); return; }
     Node *n = N(v, leaf);
     Box64 b = v->box[leaf];
-    u32 rows = (n->line1 - n->line0 + n->ncol) / n->ncol, rel = r->line - n->line0;
-    Box64 line = { b.x + 2 + (rel / rows) * (n->colw + 4.0), b.y + 1 + (rel % rows) * 2.0, n->colw, 2 };
+    TextGeo t = text_geo(v, leaf, b);           /* only its rows and columns are used here, not the screen */
+    FileText *ft = file_text(v, v->file_of[leaf]);
+    String8 text = ft ? file_line(ft, r->line - 1) : Str8(0, 0);
+    TextAt a = text_at(&t, r->line, r->col >= 1 ? line_col(text, r->col - 1) : 0);
+    Box64 line = { b.x + 2 + a.c * (n->colw + 4.0), b.y + 1 + a.row * 2.0, n->colw, 2 };
     history_push(v);
     fly_to_box(v, line, reading_scale(v));
     v->flash_ref = v->ref_order[v->uses[k]];
@@ -183,7 +180,7 @@ internal void draw_uses(View *v) {
             if (u.real) g->rect(g->ctx, bx, u.ly, bw, t->lh, leaf_color(v, N(v, u.leaf)->kind));
             g->rect(g->ctx, bx, u.ly, bw, t->lh, Fade(c, 0.10f));
             g->rect(g->ctx, u.colx - 1.6f * t->cell, u.ly, Max(2, 0.55f * t->cell), t->lh, c);
-            if (u.real) draw_code_line(v, u.ft, r->line - 1, u.colx, u.ly, t, size);
+            if (u.real) draw_code_line(v, u.ft, r->line - 1, u.from, u.colx, u.ly, t, size);
         }
         /* the one just gone to: a frame that fades */
         if (v->ref_order[v->uses[k]] == v->flash_ref && flash < 1) {

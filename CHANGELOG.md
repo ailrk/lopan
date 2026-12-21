@@ -59,3 +59,7 @@ Elsewhere:
   `just all` builds everything.
 - A logo, also the window's and the desktop's icon.
 - `--version` on every program, from one `VERSION` file.
+- Long lines: cut with the rest on a card, wrapped, or shown whole (the
+  `lines` setting). Before, anything past 100 columns was not shown at all.
+- A button in the corner hides every panel; on a touch screen, flick to
+  pan, hold for the menu, tap with two fingers to zoom out.

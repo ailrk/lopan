@@ -239,7 +239,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     }
     u64 t1 = OS_NowMs();
     busy_stage(a, "laying it out");
-    Lay_Run(ix, first ? 0 : old);
+    Lay_Run(ix, first ? 0 : old, Lines_Parse(Settings_Get("lines")));
     u64 t2 = OS_NowMs();
     if (saves_for(a, p)) Proj_Save(p, ix, Idx_Boxes);
     if (ms) { ms[0] = t1 - t0; ms[1] = t2 - t1; }
@@ -317,6 +317,9 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetInfoFolded(a->view, Str8Match(Settings_Get("info"), Str8Lit("folded")));
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
+    /* how long lines are drawn: as the boxes are laid out. Before a project is
+     * open; after, a change lays the map out again and the view follows then */
+    if (!a->proj) View_SetLines(a->view, Lines_Parse(Settings_Get("lines")));
     {
         String8 sp = Settings_Get("split");
         View_SetSplit(a->view, sp.size ? (f32)strtod((char*)Str8CStr(a->arena, sp), 0) : 0.45f);
@@ -340,6 +343,7 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("detail level a project opens at"), b_false },
         { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("jump to each change as it's saved"), b_false },
         { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("can an agent move the map: move, follow (only while following), show (never)"), b_false },
+        { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("cut"), TR("lines longer than their box: cut (hover for the rest), wrap, full"), b_false },
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
@@ -359,6 +363,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
+        if (Str8Match(key, Str8Lit("lines")))  next = Str8Match(now, Str8Lit("wrap")) ? "full" : Str8Match(now, Str8Lit("full")) ? "" : "wrap";
         if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
         if (Str8Match(key, Str8Lit("language"))) {
             /* the system's, then each there is a file for, then the system's again */
@@ -379,6 +384,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
         View_Toast(a->view, TR("applies to the next project you open  \xc2\xb7  g changes this one"), app_now(a));
+    if (Str8Match(key, Str8Lit("lines")) && a->proj) arrange(a, b_false);     /* the boxes take the new width or height */
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
         View_Toast(a->view, TR("used from now on; the old folder is left alone"), app_now(a));
 }

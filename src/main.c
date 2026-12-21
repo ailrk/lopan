@@ -180,7 +180,9 @@ int main(int argc, char **argv) {
         Proj_Index(p, ix);
         add_layers(p, ix, want, want_count, all_layers);
         Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
-        Lay_Run(ix, 0);
+        /* the page draws lines cut or whole, not wrapped: wrapped is laid out cut */
+        LongLines lines = Lines_Parse(Settings_Get("lines"));
+        Lay_Run(ix, 0, lines == Lines_Wrap ? Lines_Cut : lines);
         Html_Write(ix, Proj_Root(p), p, &out);
         if (!OS_FileWrite(dest, OutString(&out))) OS_DieF("cannot write %.*s", Str8Expand(dest));
         stats(ix);
@@ -313,7 +315,7 @@ int main(int argc, char **argv) {
 
     if (Str8Match(cmd, Str8Lit("layout"))) {
         if (fresh) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;
-        Lay_Run(ix, 0);
+        Lay_Run(ix, 0, Lines_Parse(Settings_Get("lines")));
         Idx_Write(ix, &out, Idx_Boxes);
     } else if (Str8Match(cmd, Str8Lit("jobs"))) {
         Label_Jobs(ix, kind, &out);

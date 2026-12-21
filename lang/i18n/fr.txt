@@ -261,3 +261,5 @@ changed since the last commit	modifié depuis le dernier commit
 taken out since the last commit	retiré depuis le dernier commit
 new since the last commit	nouveau depuis le dernier commit
 hide or show the panels (the button in the corner)	masquer ou afficher les panneaux (le bouton dans le coin)
+lines longer than their box: cut (hover for the rest), wrap, full	lignes plus longues que leur boîte : couper (survoler pour le reste), renvoyer, entières
+line %u, %u columns	ligne %u, %u colonnes

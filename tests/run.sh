@@ -818,6 +818,18 @@ if [ -x "$app" ]; then
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
+    # lines longer than their box: cut with the rest on a card, or wrapped
+    ll=$t/longlines
+    mkdir -p "$ll"
+    python3 -c 'print("int sum(int x) {\n    return " + " + ".join("value_%d" % i for i in range(40)) + ";\n}")' > "$ll/long.c"
+    "$lopan" scan "$ll" > "$t/ll.idx"
+    check "long lines: a piece says how many rows its lines wrap onto" 'has "$t/ll.idx" "^a\tlong.c#sum\twraps\t[1-9]"'
+    out=$("$app" "$ll" --size 1300x500 --script "goto long.c#sum; state" 2>/dev/null) || true
+    check "long lines: cut by default" '[ "$(st "$out" lines)" = 0 ]'
+    printf 'lines wrap\n' > "$t/config/lopan/settings"
+    out=$("$app" "$ll" --size 1300x500 --script "goto long.c#sum; state; print" 2>/dev/null) || true
+    check "long lines: wrapped, as the setting says, and the map still works (got: $(echo "$out" | tail -1))" '[ "$(st "$out" lines)" = 1 ] && [ "$(echo "$out" | tail -1)" = "long.c#sum" ]'
+    rm -f "$t/config/lopan/settings"
     # what is not committed shows as a diff, and its mark gives the old lines
     if command -v git > /dev/null; then
         dg=$t/diffy

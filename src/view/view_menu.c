@@ -317,6 +317,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             v->hover = node_at(v, v->mx, v->my);
             v->hover_ref = ref_at(v, v->hover, v->mx, v->my);
             v->hover_diff = diff_at(v, v->hover, v->mx, v->my); v->hover_diff_node = v->hover;
+            v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, v->mx, v->my) : 0; v->hover_cut = v->hover;
         }
     }
     v->last_draw = now;
@@ -341,6 +342,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_toast(v);
     draw_ref_card(v);
     draw_diff_card(v);
+    draw_cut_card(v);
     if (v->hist_open || v->pins_open) draw_list(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);

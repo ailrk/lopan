@@ -136,6 +136,7 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     u32 lines;
     n->hash = HashToHex(arena, HashBytes(own));
     Scan_TextMetrics(own, &lines, &n->cols);
+    n->wraps = n->cols > LOPAN_WRAP ? Scan_TextWraps(own, LOPAN_WRAP) : 0;
 }
 
 internal PNode *g_sort_nodes;
