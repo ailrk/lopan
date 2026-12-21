@@ -251,12 +251,12 @@ internal void draw_text(View *v, u32 i, Box64 b) {
                 if (!hk->line0) continue;
                 b32 lit = v->hover_diff == h && v->hover_diff_node == i;
                 if (!hk->only_removed && li + 1 >= hk->line0 && li + 1 <= hk->line1) {
-                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh, Fade(v->pal.glow, lit ? 0.20f : 0.09f));
-                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh, Fade(v->pal.glow, lit ? 1 : 0.8f));
+                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh, Fade(v->pal.added, lit ? 0.26f : 0.15f));
+                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh, Fade(v->pal.added, lit ? 1 : 0.85f));
                     if (hk->old.size && li + 1 == hk->line0)        /* it replaced something: a red tick at its top */
                         g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f), v->pal.removed);
                 } else if (hk->only_removed && li + 1 == hk->line0) {
-                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.08f), (t.colw + 1.9f) * t.cell, Max(lit ? 2 : 1, t.lh * 0.08f), Fade(v->pal.removed, lit ? 1 : 0.75f));
+                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.1f), (t.colw + 1.9f) * t.cell, Max(lit ? 2 : 1.5f, t.lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
                     g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f, v->pal.removed);
                 }
             }

@@ -709,9 +709,9 @@ internal void draw_diff_card(View *v) {
         b32 gone = k < no;
         ty += lh;
         CARD_LINE(gone ? olds[k] : news[k - no], gone ? '-' : '+');
-        g->rect(g->ctx, x + 1, ty - lh * 0.74f, w - 2, lh, Fade(gone ? v->pal.removed : v->pal.glow, 0.10f));
+        g->rect(g->ctx, x + 1, ty - lh * 0.74f, w - 2, lh, Fade(gone ? v->pal.removed : v->pal.added, 0.16f));
         text_fit(v, Font_Mono, fs, line_out, w - pad * 2, &shown, buf, sizeof(buf));
-        g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, gone ? v->pal.removed : v->pal.code, 0);
+        g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, gone ? v->pal.removed : v->pal.added, 0);
         if ((gone && k + 1 == no && more_old) || (!gone && k + 1 == no + nn && more_new)) {
             ty += lh;
             char more[48];

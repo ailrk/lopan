@@ -55,7 +55,7 @@ typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far 
 
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
-    Color out, in, sel, panel, panel_line, link, glow, hover, removed;   /* removed: lines taken out since the last commit */
+    Color out, in, sel, panel, panel_line, link, glow, hover, removed, added;   /* lines taken out, and new, since the last commit */
     Color heat, mark, kinds[8];     /* what layers paint with */
     Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
@@ -240,7 +240,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0x2b2a27); p.comment = Rgb(0x8d8778); p.greek = Rgba(0x323028, 0.30f);
         p.veil = Rgba(0xe8e4da, 0.66f); p.out = Rgb(0xc2410c); p.in = Rgb(0x1d6fd1); p.sel = Rgb(0x111111);
         p.panel = Rgb(0xfbfaf6); p.panel_line = Rgb(0xcfc8b8); p.link = Rgb(0x1a56a8);
-        p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f); p.removed = Rgb(0xc62828);
+        p.glow = Rgb(0xd97706); p.hover = Rgba(0x000000, 0.07f); p.removed = Rgb(0xc62828); p.added = Rgb(0x2e7d32);
         p.heat = Rgb(0xc0186f); p.mark = Rgb(0x6d28d9);
         p.kinds[0] = Rgb(0x2563eb); p.kinds[1] = Rgb(0xd97706); p.kinds[2] = Rgb(0x16a34a); p.kinds[3] = Rgb(0xc026d3);
         p.kinds[4] = Rgb(0x0891b2); p.kinds[5] = Rgb(0xdc2626); p.kinds[6] = Rgb(0x65a30d); p.kinds[7] = Rgb(0x7c3aed);
@@ -256,7 +256,7 @@ internal Palette palette(b32 dark) {
         p.code = Rgb(0xd4d8dd); p.comment = Rgb(0x7c8590); p.greek = Rgba(0xd2d7de, 0.28f);
         p.veil = Rgba(0x121416, 0.68f); p.out = Rgb(0xff9a57); p.in = Rgb(0x6cb2ff); p.sel = Rgb(0xffffff);
         p.panel = Rgb(0x1c1f23); p.panel_line = Rgb(0x353c45); p.link = Rgb(0x8cc4ff);
-        p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f); p.removed = Rgb(0xff6b6b);
+        p.glow = Rgb(0xffb020); p.hover = Rgba(0xffffff, 0.08f); p.removed = Rgb(0xff6b6b); p.added = Rgb(0x57c25e);
         p.heat = Rgb(0xff5cae); p.mark = Rgb(0xb794ff);
         p.kinds[0] = Rgb(0x60a5fa); p.kinds[1] = Rgb(0xfbbf24); p.kinds[2] = Rgb(0x4ade80); p.kinds[3] = Rgb(0xe879f9);
         p.kinds[4] = Rgb(0x22d3ee); p.kinds[5] = Rgb(0xf87171); p.kinds[6] = Rgb(0xa3e635); p.kinds[7] = Rgb(0xa78bfa);
