@@ -296,6 +296,8 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_search(v);
     draw_feed(v);
     draw_footer(v);
+    if (v->sel != NONE) draw_arrows(v);     /* over the panels: they say where to go */
+    draw_ref_card(v);
     if (v->hist_open || v->pins_open) draw_list(v);
     if (v->settings_open) draw_settings(v);
     if (v->menu_open) draw_menu(v);

@@ -251,3 +251,7 @@ depends on nothing	何にも依存しない
 top	最上位
 Files that depend on each other in a cycle. One colour per cycle.	輪になって互いに依存するファイル。輪ごとに色分け。
 Files that change together with no code link.	コード上のつながりがないのに一緒に変わるファイル。
+select something, then j and k go through the places that use it	何かを選んでから、j と k でそれを使う場所を順に見られます
+nothing uses the selection	選択したものを使う場所はありません
+use %u of %u	使用箇所 %u / %u
+next, previous place that uses the selection	選択を使う次の場所、前の場所

@@ -251,3 +251,7 @@ depends on nothing	什么都不依赖
 top	顶层
 Files that depend on each other in a cycle. One colour per cycle.	相互依赖成环的文件。每个环一种颜色。
 Files that change together with no code link.	没有代码联系却总是一起改动的文件。
+select something, then j and k go through the places that use it	选中一项后，按 j 和 k 逐个查看使用它的地方
+nothing uses the selection	没有地方使用选中项
+use %u of %u	第 %u 处，共 %u 处
+next, previous place that uses the selection	下一个、上一个使用选中项的地方

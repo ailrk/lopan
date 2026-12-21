@@ -267,10 +267,13 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             Ref *r = &ix->refs[v->ref_order[mid]];
             if (v->file_of[r->src] == file && r->line < n->line0) lo = mid + 1; else hi = mid;
         }
+        /* the thing named under the pointer: all its names in sight are lit */
+        u32 lit = v->hover_ref != NONE ? ix->refs[v->hover_ref].dst : NONE;
         for (u32 k = lo; k < ix->ref_count; k++) {
             Ref *r = &ix->refs[v->ref_order[k]];
             if (v->file_of[r->src] != file || r->line > n->line1) break;
-            if (r->src == r->dst) continue;             /* the definition's own name */
+            b32 own = r->src == r->dst;                 /* the definition's own name */
+            if (own && r->dst != lit) continue;
             u32 rel = r->line - n->line0, c = rel / t.rows, row = rel % t.rows;
             if ((i32)row < r0 || (i32)row >= r1) continue;
             String8 line = file_line(ft, r->line - 1);
@@ -283,6 +286,9 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             if (col + r->name.size > t.colw) continue;
             f32 x = t.x + (2 + c * (t.colw + 4) + col) * t.cell, ly = t.top + row * t.lh;
             b32 hot = v->hover_ref == v->ref_order[k];
+            if (lit != NONE && r->dst == lit)
+                Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f, t.lh * 0.2f, Fade(v->pal.link, 0.18f));
+            if (own) continue;
             g->text(g->ctx, Font_Mono, size, x, ly + t.lh * 0.74f, r->name, v->pal.link, t.cell);
             if (hot) g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
         }

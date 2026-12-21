@@ -37,6 +37,7 @@
 #define MAX_FAINT   400       /* and faintly */
 #define FLY_SECONDS 0.42
 #define GLOW_SECONDS 14.0
+#define FLASH_SECONDS 1.6     /* a use gone to is lit this long */
 
 typedef struct { f64 x, y, w, h; } Box64;
 typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; } FileText;
@@ -45,9 +46,10 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
+typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
 
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
@@ -121,8 +123,18 @@ struct View {
     Rel      out_top[MAX_REL], in_top[MAX_REL];
     u32      out_top_count, in_top_count, out_distinct, in_distinct;
     u32     *uses, use_count;   /* mentions across the selection's edge, both ways: places in ref_order */
-    struct { u32 leaf; f32 x, y; } spot[512];   /* the first use of the selection in sight, per piece of code */
+    u8      *use_type;          /* per use: its kind of line, to follow what is switched on */
+    u32      use_at;            /* j and k: the use of the selection gone to last; NONE before the first */
+    u32      flash_ref;         /* a use just gone to, lit for a moment */
+    f64      flash_t0;
+    /* where a line of the selection meets the code, per place at its other end: in, the
+     * first use of the selection in that piece of code; out, the first name in the
+     * selection of something in that place */
+    struct { u32 key; u8 out; f32 x, y; } spot[512];
     u32      spot_count;
+    /* the places at the far end of a line that are off screen, gathered on the edge of the window */
+    Arrow    arrow[48];
+    u32      arrow_count;
 
     /* edge types */
     String8  types[32];
@@ -194,6 +206,7 @@ struct View {
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
+internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -582,6 +595,7 @@ internal void select_node(View *v, u32 node) {
     v->sel = node;
     v->way_count = 0;
     v->out_count = v->in_count = v->use_count = 0;
+    v->use_at = NONE;
     v->out_top_count = v->in_top_count = 0;
     v->sel_id = Str8(v->sel_id_buf, 0);
     if (node == NONE || !v->ix) return;
@@ -615,6 +629,10 @@ internal void select_node(View *v, u32 node) {
             if (r->src == NONE || r->dst == NONE || r->src == r->dst) continue;
             b32 a = inside(v, r->src, node), b = inside(v, r->dst, node);
             if (a == b || (a && v->hub[r->dst] && !v->show_hubs)) continue;
+            u32 type = 0;
+            while (type < v->type_count && !Str8Match(v->types[type], r->type)) type++;
+            if (type == v->type_count) continue;
+            v->use_type[v->use_count] = (u8)type;
             v->uses[v->use_count++] = k;
         }
     }
@@ -709,7 +727,7 @@ View *View_Make(void) {
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
     v->ui = 1;
-    v->sel = v->hover = v->hover_ref = NONE;
+    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
@@ -749,7 +767,7 @@ void View_Clear(View *v) {
     if (v->ix_arena) ArenaRelease(v->ix_arena);
     v->ix_arena = 0;
     v->ix = 0; v->proj = 0;
-    v->sel = v->hover = v->hover_ref = NONE;
+    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = NONE;
     v->sel_id = Str8(v->sel_id_buf, 0);
     v->multi_count = v->way_count = 0;
     v->hist_count = v->hist_at = 0;
@@ -889,6 +907,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->ref_order = PushArrayNoZero(next, u32, ix->ref_count + 1);
     v->ref_start = PushArrayNoZero(next, u32, n + 2);
     v->uses      = PushArrayNoZero(next, u32, ix->ref_count + 1);
+    v->use_type  = PushArrayNoZero(next, u8, ix->ref_count + 1);
     v->use_count = 0;
     for (u32 i = 0; i < ix->ref_count; i++) v->ref_order[i] = i;
     g_sort_view = v;
@@ -899,7 +918,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (f != NONE) v->ref_start[f] = i;
     }
 
-    v->hover = v->hover_ref = NONE;
+    v->hover = v->hover_ref = v->flash_ref = NONE;
     v->moving = v->drop = v->down_node = NONE;
     v->down = b_false;
     v->multi_count = 0;
@@ -1023,6 +1042,7 @@ void View_Zoom(View *v, f64 factor) {
 
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0) return b_true;
+    if (v->flash_ref != NONE && v->now - v->flash_t0 < FLASH_SECONDS) return b_true;
     /* a toast stands still until it fades: only the fading is drawn frame by frame */
     if (v->toast_len && v->now - v->toast_t0 >= 3.4 && v->now - v->toast_t0 < 4.0) return b_true;
     for (u32 i = 0; i < v->recent_count; i++) if (v->now - v->changed[v->recent[i]] < GLOW_SECONDS) return b_true;
@@ -1245,6 +1265,8 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_VLayer: toggle_layer(v, h->arg); break;
         case Hot_Setting: pick_setting(v, h->arg); break;
         case Hot_Hist: list_take(v, h->arg); break;
+        case Hot_Use:    go_to_use(v, h->arg); break;
+        case Hot_Arrow:  arrow_take(v, h->arg); break;
         case Hot_Feed:
             if (h->arg < v->feed_count) { u32 at = place_find(v, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len)); if (at != NONE) go_to(v, at, b_true); }
             break;
@@ -1296,6 +1318,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
             f32 da = (l->ax - x) * (l->ax - x) + (l->ay - y) * (l->ay - y);
             f32 db = (l->bx - x) * (l->bx - x) + (l->by - y) * (l->by - y);
             u32 keep = v->sel;
+            /* to where it uses the selection, if it does: that line, not the whole of it */
+            if (db >= da || off_screen(v, l->node)) { u32 k = first_use_in(v, l->node); if (k != NONE) { go_to_use(v, k); return; } }
             history_push(v);
             if (db >= da || off_screen(v, l->node)) fly_to_box(v, focus_box(v, l->node), reading_scale(v));
             else fly_to_box(v, focus_box(v, keep), reading_scale(v));
@@ -1528,6 +1552,8 @@ void View_Text(View *v, String8 s) {
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;
+    case 'j': step_use(v, 1); break;
+    case 'k': step_use(v, -1); break;
     case 'a':
         v->reach = !v->reach;
         select_node(v, v->sel);

@@ -319,6 +319,61 @@ internal void draw_layers(View *v) {
     draw_legend(v, x, y + h + U(v, 8), w);
 }
 
+/* The uses behind a row of the panel: for "used by", the lines in that
+ * place that use the selection; for "depends on", the lines in the
+ * selection that name it. Places in v->uses, the first `max`; how many in all. */
+internal u32 row_uses(View *v, u32 node, b32 in, u32 *out, u32 max) {
+    u32 n = 0;
+    for (u32 k = 0; k < v->use_count; k++) {
+        if (!use_on(v, k) || use_in(v, k) != in) continue;
+        Ref *r = use_ref(v, k);
+        if (!inside(v, in ? r->src : r->dst, node)) continue;
+        /* one row a line */
+        if (n && n <= max && use_ref(v, out[n - 1])->line == r->line && use_ref(v, out[n - 1])->src == r->src) continue;
+        if (n < max) out[n] = k;
+        n++;
+    }
+    return n;
+}
+
+#define ROW_USES 2      /* lines of code under a row of the panel */
+
+/* a line of code under a row: its number, then the line, the name in the colour of its side */
+internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
+    Gfx *g = v->g;
+    f32 rh = U(v, 19), pad = U(v, 12), fs = U(v, 11.5f);
+    if (mouse_in(v, x, y, w, rh)) g->rect(g->ctx, x, y, w, rh, v->pal.hover);
+    hot_add(v, x, y, w, rh, Hot_Use, k);
+    Ref *r = use_ref(v, k);
+    FileText *ft = file_text(v, v->file_of[r->src]);
+    if (!ft) return y + rh;
+    char num[16];
+    int nl = snprintf(num, sizeof(num), "%u", r->line);
+    f32 base = y + rh * 0.7f, nx = x + pad + U(v, 10);
+    g->text(g->ctx, Font_Mono, fs * 0.9f, nx, base, Str8(num, nl), v->pal.dim, 0);
+    f32 cx = nx + U(v, 40);
+    /* the line from its first letter, tabs as spaces */
+    String8 line = file_line(ft, r->line - 1);
+    usize lead = 0;
+    while (lead < line.size && (line.str[lead] == ' ' || line.str[lead] == '\t')) lead++;
+    u8 text[300];
+    usize len = 0;
+    for (usize q = lead; q < line.size && len < sizeof(text); q++) text[len++] = line.str[q] == '\t' ? ' ' : line.str[q];
+    String8 shown; u8 buf[320];
+    text_fit(v, Font_Mono, fs, Str8(text, len), x + w - pad - cx, &shown, buf, sizeof(buf));
+    g->text(g->ctx, Font_Mono, fs, cx, base, shown, v->pal.code, 0);
+    /* the name, if it is in what fits */
+    if (r->col >= 1 && r->col - 1 >= lead) {
+        usize at = r->col - 1 - lead, end = at + r->name.size;
+        b32 cut = shown.size < len;
+        if (end <= (cut ? shown.size - 3 : shown.size)) {
+            f32 nx2 = cx + g->text_width(g->ctx, Font_Mono, fs, Str8(text, at));
+            g->text(g->ctx, Font_Mono, fs, nx2, base, Str8(text + at, r->name.size), c, 0);
+        }
+    }
+    return y + rh;
+}
+
 internal void draw_info(View *v) {
     Gfx *g = v->g;
     u32 i = v->sel != NONE ? v->sel : v->hover;
@@ -328,7 +383,17 @@ internal void draw_info(View *v) {
     f32 w = Min(U(v, 340), v->W - U(v, 24)), pad = U(v, 12), rh = U(v, 22);
     u32 lists = sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
                     + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
-    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + lists * rh + (lists ? U(v, 8) : 0);
+    /* the lines of code under each row */
+    u32 code_rows = 0, shown_uses[2][MAX_REL][ROW_USES], shown_n[2][MAX_REL];
+    for (u32 side = 0; side < 2 && sel; side++) {
+        Rel *top = side ? v->in_top : v->out_top;
+        u32 count = side ? v->in_top_count : v->out_top_count;
+        for (u32 k = 0; k < count; k++) {
+            shown_n[side][k] = v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, shown_uses[side][k], ROW_USES));
+            code_rows += shown_n[side][k];
+        }
+    }
+    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + lists * rh + code_rows * U(v, 19) + (lists ? U(v, 8) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     if (y < U(v, 60)) { y = U(v, 60); h = v->H - y - U(v, 12); }
     panel(v, x, y, w, h);
@@ -399,6 +464,7 @@ internal void draw_info(View *v) {
                 int nl = top[k].count > 1 && !v->reach ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
                                           : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
                 ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
+                for (u32 q = 0; q < shown_n[side][k]; q++) ty = use_row(v, x, ty, w, shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
             }
             if (distinct > count) {
                 char more[64];
@@ -407,6 +473,82 @@ internal void draw_info(View *v) {
                 ty += rh;
             }
         }
+    }
+    g->unclip(g->ctx);
+}
+
+/* A name under the pointer that leads somewhere: a card with what it leads
+ * to, its comment and the line that declares it, so a glance can do
+ * instead of a trip there and back. */
+internal void draw_ref_card(View *v) {
+    if (v->hover_ref == NONE || v->down || v->menu_open || v->searching || v->help) return;
+    Gfx *g = v->g;
+    Ref *r = &v->ix->refs[v->hover_ref];
+    if (r->dst == NONE || r->src == r->dst) return;
+    Node *d = N(v, r->dst);
+    f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 17), max_w = Min(U(v, 560), v->W - U(v, 24));
+    String8 lines[6]; u32 count = 0;
+    FileText *ft = d->line1 && v->file_of[r->dst] != NONE ? file_text(v, v->file_of[r->dst]) : 0;
+    if (ft) {
+        /* the comment above it (the last three lines of it), then its first line
+         * of code, and the next while the declaration goes on */
+        u32 top = d->line0;
+        while (top > 1 && d->line0 - top < 3 && comment_line(file_line(ft, top - 2))) top--;
+        for (u32 li = top; li <= d->line1 && li <= ft->lines && count < ArrayCount(lines); li++) {
+            String8 t = file_line(ft, li - 1);
+            if (!Str8Trim(t).size) { if (count) break; continue; }
+            lines[count++] = t;
+            if (comment_line(t)) continue;
+            u8 e = Str8Trim(t).str[Str8Trim(t).size - 1];
+            if (e != ',' && e != '(') break;
+        }
+    }
+    char head[200];
+    String8 wh = where_of(v, r->dst);
+    int hl = snprintf(head, sizeof(head), "%.*s  \xc2\xb7  %.*s", (int)Min(d->kind.size, 30), (char*)d->kind.str, (int)Min(wh.size, 120), (char*)wh.str);
+    /* as wide as what it says, up to a limit */
+    f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl));
+    u8 tmp[600];
+    for (u32 i = 0; i < count; i++) {
+        usize n = 0;
+        for (usize q = 0; q < lines[i].size && n < sizeof(tmp); q++) {
+            if (lines[i].str[q] == '\t') { for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++) tmp[n++] = ' '; } else tmp[n++] = lines[i].str[q];
+        }
+        w = Max(w, g->text_width(g->ctx, Font_Mono, fs, Str8(tmp, n)));
+    }
+    if (d->label.size) w = Max(w, Min(g->text_width(g->ctx, Font_Sans, U(v, 12.5f), d->label), U(v, 380)));
+    w = Min(w + pad * 2, max_w);
+    f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0);
+    f32 x = v->mx + U(v, 14), y = v->my + U(v, 22);
+    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
+    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 14) - h;
+    if (x < U(v, 8)) x = U(v, 8);
+    panel(v, x, y, w, h);
+    g->clip(g->ctx, x, y, w, h);
+    u8 buf[640]; String8 shown;
+    f32 ty = y + pad + U(v, 10);
+    text_fit(v, Font_Sans, U(v, 11.5f), Str8(head, hl), w - pad * 2, &shown, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, shown, v->pal.dim, 0);
+    ty += U(v, 6);
+    if (d->label.size) {
+        ty += lh;
+        text_fit(v, Font_Sans, U(v, 12.5f), d->label, w - pad * 2, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + pad, ty, shown, v->pal.ink, 0);
+        ty += U(v, 4);
+    }
+    /* the code, with the indentation the first line has taken off all */
+    usize cut = 0;
+    if (count) while (cut < lines[0].size && (lines[0].str[cut] == ' ' || lines[0].str[cut] == '\t')) cut++;
+    for (u32 i = 0; i < count; i++) {
+        ty += lh;
+        usize from = 0;
+        while (from < cut && from < lines[i].size && (lines[i].str[from] == ' ' || lines[i].str[from] == '\t')) from++;
+        usize n = 0;
+        for (usize q = from; q < lines[i].size && n < sizeof(tmp); q++) {
+            if (lines[i].str[q] == '\t') { for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++) tmp[n++] = ' '; } else tmp[n++] = lines[i].str[q];
+        }
+        text_fit(v, Font_Mono, fs, Str8(tmp, n), w - pad * 2, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, comment_line(lines[i]) ? v->pal.comment : v->pal.code, 0);
     }
     g->unclip(g->ctx);
 }
@@ -510,6 +652,7 @@ internal char const *help_lines[] = {
     "0", "whole map",
     "e", "open in editor",
     "w", "path between two selected places",
+    "j   k", "next, previous place that uses the selection",
     "a", "follow lines to the end",
     "c", "next changed place",
     "f", "follow changes",

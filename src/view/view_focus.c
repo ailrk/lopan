@@ -25,13 +25,14 @@ internal void pill(View *v, FontId font, f32 size, f32 cx, f32 cy, String8 s, Co
 
 /* ---- the uses: where, in the code, the selection's lines begin and end ---- */
 
-/* where a mention is drawn now: the piece of code that holds its line, if
- * that is open on screen with its lines in sight */
-typedef struct { u32 leaf, row, col, c; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;
+internal Ref *use_ref(View *v, u32 k) { return &v->ix->refs[v->ref_order[v->uses[k]]]; }
+internal b32 use_on(View *v, u32 k)   { return v->type_on[v->use_type[k]]; }
+internal b32 use_in(View *v, u32 k)   { return inside(v, use_ref(v, k)->dst, v->sel); }   /* it uses the selection */
 
-internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
+/* the smallest piece of code that holds a mention's line: what draws it */
+internal u32 use_leaf(View *v, Ref *r) {
     u32 at = r->src;
-    for (;;) {                              /* down to the smallest piece that holds the line */
+    for (;;) {
         u32 c = N(v, at)->first_child;
         for (; c != NONE; c = N(v, c)->next_sibling) {
             Node *m = N(v, c);
@@ -41,9 +42,19 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
         at = c;
     }
     Node *n = N(v, at);
-    if (n->first_child != NONE || !n->ncol || !n->line1 || r->line < n->line0 || r->line > n->line1) return b_false;
-    if (inside(v, at, v->sel) != inside(v, r->src, v->sel)) return b_false;
-    if (rep(v, at) != at || v->file_of[at] == NONE) return b_false;
+    if (n->first_child != NONE || !n->ncol || !n->line1 || r->line < n->line0 || r->line > n->line1) return NONE;
+    if (inside(v, at, v->sel) != inside(v, r->src, v->sel) || v->file_of[at] == NONE) return NONE;
+    return at;
+}
+
+/* where a mention is drawn now: the piece of code that holds its line, if
+ * that is open on screen with its lines in sight */
+typedef struct { u32 leaf, row, col, c; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;
+
+internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
+    u32 at = use_leaf(v, r);
+    if (at == NONE || rep(v, at) != at) return b_false;
+    Node *n = N(v, at);
     u->leaf = at;
     u->t = text_geo(v, at, cur_box(v, at));
     if (u->t.lh < 1.3f || !u->t.rows) return b_false;
@@ -68,22 +79,85 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     return b_true;
 }
 
-/* the first use of the selection in sight in each piece of code: where its blue line ends */
+/* To a use: its line in the middle of the window, at a size to read, lit
+ * for a moment. The selection stays. */
+internal void go_to_use(View *v, u32 k) {
+    if (k >= v->use_count) return;
+    Ref *r = use_ref(v, k);
+    u32 leaf = use_leaf(v, r);
+    if (leaf == NONE) { u32 to = use_in(v, k) ? r->src : r->dst; history_push(v); fly_to_box(v, focus_box(v, to), reading_scale(v)); return; }
+    Node *n = N(v, leaf);
+    Box64 b = v->box[leaf];
+    u32 rows = (n->line1 - n->line0 + n->ncol) / n->ncol, rel = r->line - n->line0;
+    Box64 line = { b.x + 2 + (rel / rows) * (n->colw + 4.0), b.y + 1 + (rel % rows) * 2.0, n->colw, 2 };
+    history_push(v);
+    fly_to_box(v, line, reading_scale(v));
+    v->flash_ref = v->ref_order[v->uses[k]];
+    v->flash_t0 = v->now;
+}
+
+/* the first use of the selection from inside a place: where its blue line leads */
+internal u32 first_use_in(View *v, u32 node) {
+    for (u32 k = 0; k < v->use_count; k++)
+        if (use_on(v, k) && use_in(v, k) && inside(v, use_ref(v, k)->src, node)) return k;
+    return NONE;
+}
+
+/* j, k: the next or the one before of the places that use the selection, through the whole project */
+internal void step_use(View *v, int dir) {
+    if (v->sel == NONE) { View_Toast(v, TR("select something, then j and k go through the places that use it"), v->now); return; }
+    u32 total = 0, at = 0;
+    for (u32 k = 0; k < v->use_count; k++) if (use_on(v, k) && use_in(v, k)) total++;
+    if (!total) { View_Toast(v, TR("nothing uses the selection"), v->now); return; }
+    /* the n-th of them, counting from the one gone to last */
+    u32 now = NONE;
+    for (u32 k = 0, n = 0; k < v->use_count; k++) {
+        if (!use_on(v, k) || !use_in(v, k)) continue;
+        if (k == v->use_at) now = n;
+        n++;
+    }
+    at = now == NONE ? (dir > 0 ? 0 : total - 1) : (now + total + (u32)dir) % total;
+    for (u32 k = 0, n = 0; k < v->use_count; k++) {
+        if (!use_on(v, k) || !use_in(v, k)) continue;
+        if (n++ != at) continue;
+        v->use_at = k;
+        go_to_use(v, k);
+        Ref *r = use_ref(v, k);
+        char msg[200];
+        int len = snprintf(msg, sizeof(msg), TRF("use %u of %u"), at + 1, total);
+        String8 name = display_name(v, r->src);
+        len += snprintf(msg + len, sizeof(msg) - len, "  \xc2\xb7  %.*s:%u", (int)Min(name.size, 60), (char*)name.str, r->line);
+        View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
+        break;
+    }
+}
+
+/* Where the lines meet the code, for those in sight: a blue line ends
+ * beside the first use of the selection in each piece of code, an orange
+ * one leaves from the first name in the selection of what it goes to. */
 internal void collect_spots(View *v) {
     v->spot_count = 0;
     for (u32 k = 0; k < v->use_count && v->spot_count < ArrayCount(v->spot); k++) {
-        Ref *r = &v->ix->refs[v->ref_order[v->uses[k]]];
-        if (!inside(v, r->dst, v->sel)) continue;
+        if (!use_on(v, k)) continue;
+        Ref *r = use_ref(v, k);
+        b32 out = !use_in(v, k);
         UseGeo u;
-        if (!use_geo(v, r, &u)) continue;
+        if (!use_geo(v, r, &u) || (out && !u.named)) continue;
+        u32 key = out ? rep(v, r->dst) : u.leaf;
         u32 j = 0;
-        while (j < v->spot_count && v->spot[j].leaf != u.leaf) j++;
+        while (j < v->spot_count && (v->spot[j].key != key || v->spot[j].out != out)) j++;
         if (j < v->spot_count) continue;
-        v->spot[v->spot_count].leaf = u.leaf;
-        v->spot[v->spot_count].x = u.colx - u.t.cell;
-        v->spot[v->spot_count].y = u.ly + u.t.lh / 2;
+        v->spot[j].key = key; v->spot[j].out = (u8)out;
+        v->spot[j].x = out ? u.colx + (u.col + r->name.size + 0.3f) * u.t.cell : u.colx - u.t.cell;
+        v->spot[j].y = u.ly + u.t.lh / 2;
         v->spot_count++;
     }
+}
+
+internal b32 spot_of(View *v, u32 key, b32 out, f32 *x, f32 *y) {
+    for (u32 j = 0; j < v->spot_count; j++)
+        if (v->spot[j].key == key && v->spot[j].out == out) { *x = v->spot[j].x; *y = v->spot[j].y; return b_true; }
+    return b_false;
 }
 
 /* Each use marked where it is written. Uses of the selection, out under
@@ -94,21 +168,30 @@ internal void collect_spots(View *v) {
 internal void draw_uses(View *v) {
     Gfx *g = v->g;
     u32 last_leaf = NONE, last_line = 0;
+    f64 flash = v->flash_ref != NONE ? (v->now - v->flash_t0) / FLASH_SECONDS : 2;
     for (u32 k = 0; k < v->use_count; k++) {
-        Ref *r = &v->ix->refs[v->ref_order[v->uses[k]]];
+        if (!use_on(v, k)) continue;
+        Ref *r = use_ref(v, k);
         UseGeo u;
         if (!use_geo(v, r, &u)) continue;
-        b32 in = inside(v, r->dst, v->sel);
+        b32 in = use_in(v, k);
         Color c = in ? v->pal.in : v->pal.out;
         TextGeo *t = &u.t;
         f32 size = t->cell / g->mono_advance(g->ctx);
         b32 again = u.leaf == last_leaf && r->line == last_line;
         last_leaf = u.leaf; last_line = r->line;
+        f32 bx = u.colx - 0.5f * t->cell, bw = (t->colw + 1) * t->cell;
         if (in && !again) {
-            if (u.real) g->rect(g->ctx, u.colx - 0.5f * t->cell, u.ly, (t->colw + 1) * t->cell, t->lh, leaf_color(v, N(v, u.leaf)->kind));
-            g->rect(g->ctx, u.colx - 0.5f * t->cell, u.ly, (t->colw + 1) * t->cell, t->lh, Fade(c, 0.10f));
+            if (u.real) g->rect(g->ctx, bx, u.ly, bw, t->lh, leaf_color(v, N(v, u.leaf)->kind));
+            g->rect(g->ctx, bx, u.ly, bw, t->lh, Fade(c, 0.10f));
             g->rect(g->ctx, u.colx - 1.6f * t->cell, u.ly, Max(2, 0.55f * t->cell), t->lh, c);
             if (u.real) draw_code_line(v, u.ft, r->line - 1, u.colx, u.ly, t, size);
+        }
+        /* the one just gone to: a frame that fades */
+        if (v->ref_order[v->uses[k]] == v->flash_ref && flash < 1) {
+            f32 a = (f32)(1 - flash);
+            Gfx_Frame(g, bx - 2, u.ly - 2, bw + 4, t->lh + 4, U(v, 2.5f), Fade(v->pal.sel, a));
+            g->rect(g->ctx, bx, u.ly, bw, t->lh, Fade(c, 0.22f * a));
         }
         if (!u.named) continue;
         f32 x = u.colx + u.col * t->cell, w = r->name.size * t->cell;
@@ -119,6 +202,74 @@ internal void draw_uses(View *v) {
             g->rect(g->ctx, x, u.ly + t->lh * 0.22f, w, Max(t->lh * 0.56f, 1), c);
         }
     }
+}
+
+/* ---- the far ends that are out of the window: arrows on its edge ---- */
+
+internal void arrow_add(View *v, f32 tx, f32 ty, u32 node, b32 out) {
+    f32 cx = v->W / 2, cy = v->H / 2, dx = tx - cx, dy = ty - cy, m = U(v, 34);
+    f32 t = Min((v->W / 2 - m) / (fabsf(dx) + 1e-6f), (v->H / 2 - m) / (fabsf(dy) + 1e-6f));
+    f32 x = cx + dx * t, y = Min(cy + dy * t, v->H - U(v, 52));      /* above the line of status at the bottom */
+    /* near ones of the same side become one, with a count */
+    for (u32 i = 0; i < v->arrow_count; i++) {
+        if (v->arrow[i].out != out) continue;
+        f32 ex = v->arrow[i].x - x, ey = v->arrow[i].y - y;
+        if (ex * ex + ey * ey < U(v, 60) * U(v, 60)) { v->arrow[i].count++; return; }
+    }
+    if (v->arrow_count == ArrayCount(v->arrow)) return;
+    f32 len = sqrtf(dx * dx + dy * dy) + 1e-6f;
+    v->arrow[v->arrow_count++] = (Arrow){ x, y, dx / len, dy / len, node, 1, (u8)out };
+}
+
+internal void draw_arrows(View *v) {
+    Gfx *g = v->g;
+    for (u32 i = 0; i < v->arrow_count; i++) {
+        Arrow *a = &v->arrow[i];
+        Color c = a->out ? v->pal.out : v->pal.in;
+        f32 px = -a->dy, py = a->dx, tip = U(v, 9), back = U(v, 3), wing = U(v, 7);
+        f32 hx = a->x + a->dx * U(v, 14), hy = a->y + a->dy * U(v, 14);
+        /* its name, inward of the arrow; how many more lie that way */
+        char text[160];
+        String8 name = display_name(v, a->node);
+        int len = snprintf(text, sizeof(text), a->count > 1 ? "%.*s  +%u" : "%.*s", (int)Min(name.size, 40), (char*)name.str, a->count - 1);
+        f32 fs = U(v, 11.5f), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f, h = fs * 1.5f;
+        f32 lx = Clamp(U(v, 4), a->x - w / 2 - a->dx * (w / 2), v->W - w - U(v, 4));
+        f32 ly = Clamp(U(v, 4), a->y - h / 2 - a->dy * U(v, 14), v->H - h - U(v, 4));
+        /* not over a panel: along the edge, away from it, or not at all */
+        b32 side = fabsf(a->dx) * v->H > fabsf(a->dy) * v->W;       /* on the left or right edge */
+        f32 x0 = lx, y0 = ly;
+        b32 clear = b_false;
+        for (u32 tries = 0; tries < 24 && !clear; tries++) {
+            f32 shift = (f32)((tries + 1) / 2) * U(v, 30) * (tries % 2 ? 1 : -1);
+            lx = side ? x0 : Clamp(U(v, 4), x0 + shift, v->W - w - U(v, 4));
+            ly = side ? Clamp(U(v, 4), y0 + shift, v->H - h - U(v, 4)) : y0;
+            clear = b_true;
+            for (u32 q = 0; q < v->hot_count && clear; q++) {
+                Hot *o = &v->hot[q];
+                if (o->kind == Hot_Arrow) continue;
+                if (lx < o->x + o->w + U(v, 20) && lx + w + U(v, 20) > o->x && ly < o->y + o->h && ly + h > o->y) clear = b_false;
+            }
+        }
+        if (!clear) continue;
+        hx += lx - x0; hy += ly - y0;
+        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back + px * wing, hy - a->dy * back + py * wing, U(v, 3), c);
+        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back - px * wing, hy - a->dy * back - py * wing, U(v, 3), c);
+
+        b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
+        Gfx_Round(g, lx, ly, w, h, fs * 0.4f, Fade(over ? v->pal.sel : v->pal.panel, over ? 0.25f : 0.92f));
+        g->text(g->ctx, Font_Bold, fs, lx + fs * 0.45f, ly + h / 2 + fs * 0.35f, Str8(text, len), c, 0);
+        hot_add(v, lx, ly, w, h, Hot_Arrow, i);
+    }
+}
+
+/* a click on an arrow: to the place it points at; one that uses the selection, to the line that does */
+internal void arrow_take(View *v, u32 i) {
+    if (i >= v->arrow_count) return;
+    u32 node = v->arrow[i].node;
+    u32 k = v->arrow[i].out ? NONE : first_use_in(v, node);
+    if (k != NONE) { go_to_use(v, k); return; }
+    history_push(v);
+    fly_to_box(v, focus_box(v, node), reading_scale(v));
 }
 
 internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b32 to_uses) {
@@ -147,12 +298,21 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         Box64 rb = cur_box(v, r);
         f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);
         /* a use of the selection in sight: the line ends beside it */
-        for (u32 j = 0; to_uses && j < v->spot_count; j++)
-            if (v->spot[j].leaf == r) { tx = v->spot[j].x; ty = v->spot[j].y; break; }
+        if (to_uses) spot_of(v, r, b_false, &tx, &ty);
+        /* off the window: an arrow on its edge says where */
+        b32 away = off_screen(v, r);
+        if (away && i < MAX_STRONG) arrow_add(v, tx, ty, r, !to_uses);
         f32 dx = tx - fx, dy = ty - fy;
-        /* start where the way to it leaves the selection, so its inside stays clear */
+        /* start where the way to it leaves the selection, so its inside stays clear;
+         * or, what it goes to named in the selection's text in sight, beside that
+         * name: on the side of the selection it goes out of, at the name's height */
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
-        f32 ax = fx + dx * k, ay = fy + dy * k;
+        f32 ax = fx + dx * k, ay = fy + dy * k, nx, ny;
+        (void)nx;
+        if (!to_uses && spot_of(v, r, b_true, &nx, &ny)) {
+            ay = ny;
+            ax = (f32)((tx > fx ? sb.x + sb.w : sb.x) * s + v->ox);
+        }
         f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
         /* the strongest ties are drawn in full; past those, a faint line
          * each, so a place tied to a thousand others still shows where they
@@ -322,6 +482,7 @@ internal void draw_way(View *v) {
 }
 
 internal void draw_focus(View *v) {
+    v->arrow_count = 0;
     if (v->way_count > 1) { v->link_count = 0; draw_way(v); return; }
     Gfx *g = v->g;
     Box64 b = cur_box(v, v->sel);

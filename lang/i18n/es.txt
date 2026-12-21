@@ -251,3 +251,7 @@ depends on nothing	no depende de nada
 top	arriba
 Files that depend on each other in a cycle. One colour per cycle.	Archivos que dependen unos de otros en anillo. Un color por anillo.
 Files that change together with no code link.	Archivos que cambian juntos sin vínculo en el código.
+select something, then j and k go through the places that use it	selecciona algo y luego j y k recorren los sitios que lo usan
+nothing uses the selection	nada usa la selección
+use %u of %u	uso %u de %u
+next, previous place that uses the selection	siguiente y anterior sitio que usa la selección
