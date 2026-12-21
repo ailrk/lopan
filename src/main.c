@@ -3,42 +3,42 @@
 internal char const *usage =
     "lopan: a map of a code base\n"
     "\n"
-    "  lopan [DIR]                        open the map of DIR in a window (no DIR: choose one)\n"
-    "        [--grain def|block|line]     how fine to cut: definitions, blocks inside them, single lines\n"
+    "  lopan [DIR]                        open the map of DIR in a window (no DIR: pick one)\n"
+    "        [--grain def|block|line]     detail level: definitions, blocks inside them, or single lines\n"
     "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G] [--layer NAME]... [--layers]\n"
-    "                                     the map as one page to open in a browser (default: map.html)\n"
+    "                                     write the map as one HTML page (default: map.html)\n"
     "\n"
-    "  lopan edit DIR VERB FIELD...       change the project by naming nodes (docs/edit.md):\n"
+    "  lopan edit DIR VERB FIELD...       change the project by node id (docs/edit.md):\n"
     "                                       move ID HASH INTO [AFTER]   remove ID [HASH]\n"
     "                                       rename ID HASH NAME         new file PATH [TEXT]\n"
     "                                     prints the operations that undo it; `lopan edit DIR -` reads them back\n"
     "\n"
-    "  lopan label DIR [--with COMMAND]   name the files and directories that have no current label.\n"
-    "                                     COMMAND reads jobs, prints `l` records (docs/labels.md);\n"
-    "                                     default $LOPAN_LABELLER, else `head`: what each file says of itself\n"
+    "  lopan label DIR [--with COMMAND]   label files and directories whose label is missing or stale.\n"
+    "                                     COMMAND reads jobs and prints `l` records (docs/labels.md);\n"
+    "                                     default $LOPAN_LABELLER, else `head`: each file's opening comment\n"
     "\n"
     "  lopan tell DIR [--from WHO] [--at PLACE] [--prompt | --focus] [TEXT | -]\n"
-    "                                     a message to whoever has the map of DIR open (docs/inbox.md):\n"
-    "                                     shown in follow mode; --focus asks the map to show PLACE\n"
-    "                                     (a node id, path:line or path). TEXT - : from stdin\n"
+    "                                     send a message to whoever has DIR open (docs/inbox.md).\n"
+    "                                     It shows in follow mode; --focus asks the map to jump to PLACE\n"
+    "                                     (a node id, path:line or path). TEXT -: read from stdin\n"
     "\n"
     "  lopan group DIR [--min N] [--clear] [--print]\n"
-    "                                     give big flat directories and long files parts, found from what\n"
-    "                                     is tied to what (N: how many children make one big; default 16)\n"
+    "                                     split big flat directories and long files into groups of\n"
+    "                                     related children (N: how many children count as big; default 16)\n"
     "\n"
-    "the stages, one at a time (FILE is a lopan file, - for stdin; several are merged):\n"
+    "single stages (FILE is a lopan file, - for stdin; several files are merged):\n"
     "  lopan scan DIR [--grain G] [--refs] [--layer NAME]... [--layers]\n"
     "                                     the index: nodes, attributes, edges (and every mention)\n"
-    "  lopan layer NAME [FILE...]         one of the layers that come with lopan, from an index (stdin if\n"
-    "                                     no FILE): churn, age, owner, level, steps, cycle, coupling. Prints its records (docs/layers.md)\n"
-    "  lopan layout [--fresh] FILE...     a box for every node; boxes in the input are kept\n"
+    "  lopan layer NAME [FILE...]         run a built-in layer on an index (stdin if no FILE):\n"
+    "                                     churn, age, owner, level, steps, cycle, coupling (docs/layers.md)\n"
+    "  lopan layout [--fresh] FILE...     a box for every node; boxes already in the input are kept\n"
     "  lopan jobs [--kind dir|file] FILE...\n"
     "                                     what still needs a label\n"
     "  lopan html --root DIR FILE...      the map page, from index + boxes (+ labels)\n"
-    "  lopan cat FILE...                  the files merged into one, sorted\n"
+    "  lopan cat FILE...                  merge files into one, sorted\n"
     "  lopan stats FILE...                counts\n"
     "\n"
-    "docs/ has the file format, the frontend protocol and how to add a language.\n";
+    "docs/ covers the file format, the frontend protocol and adding a language.\n";
 
 /* the window is another program, so that this one needs nothing but libc */
 internal void open_app(int argc, char **argv, int from) {
@@ -49,7 +49,7 @@ internal void open_app(int argc, char **argv, int from) {
     v[n++] = OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-app");
     for (int i = from; i < argc; i++) v[n++] = Str8C(argv[i]);
     OS_Exec(v, n);
-    OS_Die(Str8Lit("cannot start lopan-app (the window). `lopan export DIR` writes the map as a page instead."));
+    OS_Die(Str8Lit("cannot start lopan-app (the window). Use `lopan export DIR` to get the map as an HTML page instead."));
 }
 
 /* the layers asked for (or all), added to an index of the project */

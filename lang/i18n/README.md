@@ -1,9 +1,8 @@
-# lopan in other languages
+# Translations
 
-The window's words in a language are a file here, `<code>.txt`: `zh.txt`,
-`es.txt`. The setting `language` (the `,` panel) picks one; empty, lopan
-follows the system (`LC_ALL`, `LC_MESSAGES`, `LANG`), or in the web page
-the browser. `zh_CN.UTF-8` uses `zh-CN.txt` if there is one, else `zh.txt`.
+Each language is one file here, `<code>.txt`: `zh.txt`, `es.txt`. The
+`language` setting (the `,` panel) picks one. Left empty, lopan follows
+the system (`LC_ALL`, `LC_MESSAGES`, `LANG`), or the browser on the web. `zh_CN.UTF-8` uses `zh-CN.txt` if there is one, else `zh.txt`.
 
 ## The format
 
@@ -14,35 +13,38 @@ Search   /<TAB>搜索   /
 %u picked<TAB>已选 %u 个
 ```
 
-- The first line is the language's name, in itself: the setting shows it.
-- After that, a line an entry: the English exactly as the code has it, a
-  tab, the translation. Spaces count, at either end too.
+- The first line is the language's own name for itself, shown in the
+  setting.
+- After that, one entry per line: the English exactly as it appears in
+  the code, a tab, then the translation. Spaces matter, including at
+  either end.
 - `\t` and `\n` stand for a tab and a line end. Lines starting with `#`
   are notes.
-- `%u`, `%s`, `%.*s`, `%llu`... are filled in by the program: the
-  translation keeps every one, in the same order (the tests check).
-- Keys stay keys: "c to visit" keeps the `c`.
-- What a file does not have stays in English, so a translation can be
-  finished a little at a time.
+- `%u`, `%s`, `%.*s`, `%llu`... are filled in by the program. The
+  translation has to keep all of them, in the same order (the tests
+  check this).
+- Keyboard keys stay as they are: "c to visit" keeps the `c`.
+- Anything missing from a file stays in English, so a translation can be
+  done bit by bit.
 
-## Adding a language, or a word
+## Adding a language or a string
 
-    tools/i18n-strings.sh                    every text of the window
-    tools/i18n-strings.sh lang/i18n/de.txt   those de.txt does not have yet
+    tools/i18n-strings.sh                    every string in the window
+    tools/i18n-strings.sh lang/i18n/de.txt   the ones de.txt is missing
 
-`order` lists the languages in the order the setting goes through them.
+`order` sets the order the setting cycles through.
 
-In the code, a text of the window is written `TR("...")`, a printf format
-`TRF("...")` (src/lopan/lopan_i18n.c). A plural is two whole formats
-(`n == 1 ? TRF("%u file") : TRF("%u files")`), never an "s" added. After
-adding one, `tools/i18n-strings.sh lang/i18n/zh.txt` and the others show
-what to translate; `just test` fails until every file has it.
+In the code, a window string is written `TR("...")` and a printf format
+`TRF("...")` (src/lopan/lopan_i18n.c). Plurals are two complete formats
+(`n == 1 ? TRF("%u file") : TRF("%u files")`), never an added "s". After
+adding a string, `tools/i18n-strings.sh lang/i18n/zh.txt` (and so on)
+shows what needs translating; `just test` fails until every file has it.
 
 ## Fonts
 
-The window draws with DejaVu, which has no Chinese, Japanese or Korean.
-For those, lopan looks the first time such a character is drawn:
-`$LOPAN_FONT_FALLBACK` (paths, `:` between), `fonts/fallback.*` beside
-these files, then what fontconfig has for the language. The web page
-fetches one (`lopan/fallback.ttc`) for readers whose browser asks for
-those languages.
+The window uses DejaVu, which has no Chinese, Japanese or Korean glyphs.
+The first time such a character is drawn, lopan looks for a fallback:
+`$LOPAN_FONT_FALLBACK` (paths separated by `:`), `fonts/fallback.*` next
+to these files, then whatever fontconfig offers for the language. The web
+page downloads one (`lopan/fallback.ttc`) only for visitors whose browser
+prefers one of those languages.

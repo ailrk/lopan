@@ -35,8 +35,8 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         v->menu_node = l->node;
         String8 name = display_name(v, l->node);
         menu_add(v, Act_LinkEnd, "Go to %.*s", (int)Min(name.size, 40), (char*)name.str);
-        menu_add(v, Act_Way, "The way from the selection to it");
-        menu_add(v, Act_CopyPos, "Copy where it is  (file:line)");
+        menu_add(v, Act_Way, "Path from the selection to it");
+        menu_add(v, Act_CopyPos, "Copy location  (file:line)");
         return;
     }
     u32 at = node_at(v, x, y);
@@ -54,36 +54,36 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         }
         menu_rule(v);
         menu_add(v, Act_GoTo, "Go there");
-        if (in_file) menu_add(v, Act_Edit, "Open in the editor");
-        if (v->sel != NONE && v->sel != at && !inside(v, at, v->sel) && !inside(v, v->sel, at)) menu_add(v, Act_Way, "The way from the selection to here");
-        menu_add(v, Act_Reach, "All it reaches, and all that reaches it");
+        if (in_file) menu_add(v, Act_Edit, "Open in editor");
+        if (v->sel != NONE && v->sel != at && !inside(v, at, v->sel) && !inside(v, v->sel, at)) menu_add(v, Act_Way, "Path from the selection to here");
+        menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
-        menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy where it is  (file:line)" : "Copy its path");
-        if (n->name.size) menu_add(v, Act_CopyName, "Copy its name");
-        if (in_file && n->line1) menu_add(v, Act_CopyCode, n->line1 == n->line0 ? "Copy its text  (%u line)" : "Copy its text  (%u lines)", n->line1 - n->line0 + 1);
-        menu_add(v, Act_CopyId, "Copy its id");
+        menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
+        if (n->name.size) menu_add(v, Act_CopyName, "Copy name");
+        if (in_file && n->line1) menu_add(v, Act_CopyCode, n->line1 == n->line0 ? "Copy text  (%u line)" : "Copy text  (%u lines)", n->line1 - n->line0 + 1);
+        menu_add(v, Act_CopyId, "Copy id");
         menu_rule(v);
-        menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin it" : "Pin it");
-        menu_add(v, Act_PinNote, pin_find(v, at) != NONE ? "Its note\xe2\x80\xa6" : "Pin it with a note\xe2\x80\xa6");
+        menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin" : "Pin");
+        menu_add(v, Act_PinNote, pin_find(v, at) != NONE ? "Edit note\xe2\x80\xa6" : "Pin with a note\xe2\x80\xa6");
         menu_rule(v);
         if (n->name.size) menu_add(v, Act_Rename, "Rename\xe2\x80\xa6");
-        menu_add(v, Act_Move, "Move it  (then drag)");
+        menu_add(v, Act_Move, "Move  (then drag)");
         menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
         menu_add(v, Act_Remove, "Remove");
         return;
     }
-    menu_add(v, Act_Whole, "The whole map");
+    menu_add(v, Act_Whole, "Whole map");
     menu_add(v, Act_Search, "Search\xe2\x80\xa6");
-    menu_add(v, Act_History, "Where you have been\xe2\x80\xa6");
+    menu_add(v, Act_History, "History\xe2\x80\xa6");
     menu_add(v, Act_Pins, "Pins\xe2\x80\xa6");
     menu_rule(v);
-    menu_add(v, Act_Grain, "How fine to cut\xe2\x80\xa6");
-    menu_add(v, Act_Afresh, "Lay the map out afresh");
-    menu_add(v, Act_Rescan, "Look at the disk again");
+    menu_add(v, Act_Grain, "Detail level\xe2\x80\xa6");
+    menu_add(v, Act_Afresh, "Redo the layout");
+    menu_add(v, Act_Rescan, "Rescan files");
     menu_rule(v);
-    menu_add(v, Act_Export, "Export as a page");
+    menu_add(v, Act_Export, "Export as HTML");
     menu_add(v, Act_Settings, "Settings\xe2\x80\xa6");
-    menu_add(v, Act_Help, "The keys");
+    menu_add(v, Act_Help, "Keyboard shortcuts");
     menu_rule(v);
     menu_add(v, Act_Close, "Close the project  (Ctrl+W)");
 }
@@ -107,13 +107,13 @@ internal void menu_do(View *v, u32 k) {
     u32 at = v->menu_node;
     u8 buf[1200];
     switch (v->menu[k].act) {
-    case Act_CopyPos:  if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf))); View_Toast(v, TR("copied where it is"), v->now); } break;
-    case Act_CopyId:   if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id); View_Toast(v, TR("copied its id"), v->now); } break;
-    case Act_CopyName: if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name); View_Toast(v, TR("copied its name"), v->now); } break;
+    case Act_CopyPos:  if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf))); View_Toast(v, TR("copied location"), v->now); } break;
+    case Act_CopyId:   if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id); View_Toast(v, TR("copied id"), v->now); } break;
+    case Act_CopyName: if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name); View_Toast(v, TR("copied name"), v->now); } break;
     case Act_CopyCode: {
         if (at == NONE) break;
         FileText *ft = file_text(v, v->file_of[at]);
-        if (!ft) { View_Toast(v, TR("its text is not at hand"), v->now); break; }
+        if (!ft) { View_Toast(v, TR("text not available"), v->now); break; }
         ArenaTemp scratch = ScratchGet(0, 0);
         Out o = { scratch.arena };
         u8 *start = scratch.arena->base + scratch.arena->pos;
@@ -121,7 +121,7 @@ internal void menu_do(View *v, u32 k) {
         String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
         b32 cut = text.size > 16000;
         command(v, VCmd_Copy, Str8(0, 0), 0, cut ? Str8Prefix(text, 16000) : text);
-        View_Toast(v, cut ? TR("copied its beginning (it is long)") : TR("copied its text"), v->now);
+        View_Toast(v, cut ? TR("copied the first part (it's long)") : TR("copied text"), v->now);
         ScratchRelease(scratch);
     } break;
     case Act_Edit:     if (at != NONE) { u32 f = v->file_of[at]; if (f != NONE) command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0)); } break;
@@ -139,7 +139,7 @@ internal void menu_do(View *v, u32 k) {
     case Act_Rename:   if (at != NONE) { select_node(v, at); start_rename(v); } break;
     case Act_NewFile:  if (at != NONE) { v->prompt_node = at; v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0; } break;
     case Act_Remove:   if (at != NONE && N(v, at)->parent != NONE) op_send(v, "remove", at, Str8(0, 0), Str8(0, 0), b_false, 0, 0); break;
-    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, TR("moving: drag it into another place  \xc2\xb7  m to stop"), v->now); } break;
+    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, TR("moving: drag it somewhere else  \xc2\xb7  m to stop"), v->now); } break;
     case Act_Whole:    history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case Act_Search:   v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
     case Act_Settings: v->settings_open = b_true; break;
@@ -197,14 +197,14 @@ internal void pick_grain(View *v, u32 which) {
 internal void draw_grain_menu(View *v) {
     Gfx *g = v->g;
     char const *rows[] = {
-        "d", "definitions", "functions, types: the usual map",
-        "b", "blocks", "and the blocks inside them: an if, a loop, a where",
+        "d", "definitions", "functions and types: the usual map",
+        "b", "blocks", "plus the blocks inside them: ifs, loops, where clauses",
         "l", "lines", "down to single statements (slow on a big project)",
     };
     f32 rh = U(v, 30), w = U(v, 520), h = 3 * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("How fine to cut the map"), v->pal.dim, 0);
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("Detail level"), v->pal.dim, 0);
     for (u32 i = 0; i < 3; i++) {
         f32 ry = y + U(v, 38) + i * rh;
         b32 current = i == v->grain;
@@ -219,7 +219,7 @@ internal void draw_grain_menu(View *v) {
 
 internal void draw_footer(View *v) {
     Gfx *g = v->g;
-    String8 hint = TR("?  for the keys");
+    String8 hint = TR("?  for shortcuts");
     f32 fs = U(v, 12);
     f32 w = g->text_width(g->ctx, Font_Sans, fs, hint);
     g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);

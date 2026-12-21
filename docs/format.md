@@ -7,8 +7,8 @@ A stage reads the records it knows and adds its own; a file may hold any
 subset of the record types, and several files are merged by reading them
 one after another.
 
-The format is the part of lopan meant to last. It is small enough to write
-from another language in an afternoon. (Language frontends speak a smaller
+The format is the part of lopan meant to last. It's small enough that you
+could write it from another language in an afternoon. (Language frontends speak a smaller
 protocol and leave ids and hashes to lopan: see frontends.md. A tool that
 knows a whole project, such as a compiler's index, can instead write this
 format directly.)

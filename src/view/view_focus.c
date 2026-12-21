@@ -149,7 +149,7 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
 /* w: from the first place picked to the second, or the other way round */
 internal void show_way(View *v) {
     if (v->multi_count != 2) {
-        View_Toast(v, TR("pick two places (click one, Shift+click the other), then w shows the way between them"), v->now);
+        View_Toast(v, TR("select two places (click one, Shift+click the other), then press w for the path between them"), v->now);
         return;
     }
     u32 a = v->multi[0], b = v->multi[1];
@@ -158,7 +158,7 @@ internal void show_way(View *v) {
     /* who calls and uses whom says more than who includes whom: imports
      * are walked only when there is no way without them */
     if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) && !find_way(v, b, a, b_true)) {
-        View_Toast(v, TR("no way between them along the lines that are switched on"), v->now);
+        View_Toast(v, TR("no path between them through the lines that are on"), v->now);
         return;
     }
     /* all of it on screen */

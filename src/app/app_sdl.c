@@ -204,7 +204,7 @@ internal void busy_stage(App *a, char const *what) { __atomic_store_n(&a->busy_s
  * `msg`: what the last layer that ran said. */
 internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, String8 wish, f64 wx, f64 wy, Index *old, Out *msg, u64 *ms) {
     u64 t0 = OS_NowMs();
-    busy_stage(a, "making the map");
+    busy_stage(a, "building the map");
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
     /* what the layers that are on say (the layout does not look at it: a layer moves nothing) */
@@ -321,16 +321,16 @@ internal void settings_apply(App *a, b32 theme_too) {
         language = chosen.size ? name : Str8F(arena, "%.*s (%.*s)", Str8Expand(Tr(Str8Lit("system"))), Str8Expand(name));
     }
     ViewSetting rows[] = {
-        { Str8Lit("language"), language, TR("the words of this window: a language lopan has a file for (lang/i18n)"), b_false },
-        { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark, or as the system says"), b_false },
-        { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("how fine a project is cut when opened"), b_false },
-        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("go to each change as it is written"), b_false },
-        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("may an agent move the map: move, follow (only then), show (never)"), b_false },
-        { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("the small map: small, big, off"), b_false },
-        { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("size of the interface (0.5 to 4)"), b_true },
-        { Str8Lit("editor"), Settings_Get("editor"), TR("command for e: {file} and {line} are filled in"), b_true },
-        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), TR("what can be made again is kept here"), b_true },
-        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), TR("layouts, labels and groups"), b_true },
+        { Str8Lit("language"), language, TR("interface language (one file each in lang/i18n)"), b_false },
+        { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark, or follow the system"), b_false },
+        { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("detail level a project opens at"), b_false },
+        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("jump to each change as it's saved"), b_false },
+        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("can an agent move the map: move, follow (only while following), show (never)"), b_false },
+        { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
+        { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
+        { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
+        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), TR("data that can be rebuilt"), b_true },
+        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), TR("saved layouts, labels and groups"), b_true },
     };
     View_Settings(a->view, rows, ArrayCount(rows));
 }
@@ -360,13 +360,13 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         Settings_Set(name, Str8(0, 0));
         if (Str8Match(Str8Trim(text), OS_UserDir(a->arena, Str8Match(key, Str8Lit("cache")) ? OS_Dir_Cache : OS_Dir_State))) text = Str8(0, 0);
     }
-    if (!Settings_Set(name, text)) { View_Toast(a->view, TR("the settings could not be written"), app_now(a)); }
+    if (!Settings_Set(name, text)) { View_Toast(a->view, TR("couldn't save the settings"), app_now(a)); }
     if (Str8Match(key, Str8Lit("language"))) Tr_Load(Settings_Get("language"));
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
-        View_Toast(a->view, TR("the next project opens cut that way  \xc2\xb7  g changes this one"), app_now(a));
+        View_Toast(a->view, TR("applies to the next project you open  \xc2\xb7  g changes this one"), app_now(a));
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
-        View_Toast(a->view, TR("used from now on; what is in the old place stays there"), app_now(a));
+        View_Toast(a->view, TR("used from now on; the old folder is left alone"), app_now(a));
 }
 
 /* ---- what the view asks for ---- */
@@ -441,11 +441,11 @@ internal void run_commands(App *a) {
             String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
-            open_project_as(a, root, Str8F(a->arena, TRF("cutting %.*s at %s"), Str8Expand(path_base(root)),
+            open_project_as(a, root, Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(path_base(root)),
                                            Str8Match(next, Str8Lit("line")) ? TRF("lines") : Str8Match(next, Str8Lit("block")) ? TRF("blocks") : TRF("definitions")));
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
-            int n = snprintf(msg, sizeof(msg), TRF("cut at: %.*s"), Str8Expand(next));
+            int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Setting: { String8 key = Str8Copy(a->arena, c.path), text = Str8Copy(a->arena, c.text); setting_change(a, key, c.line == 1, text); } break;
@@ -490,9 +490,9 @@ internal void run_commands(App *a) {
             }
             if (saves(a)) Proj_SaveGroups(a->proj, OutString(&a->groups));
             char msg[120];
-            int n = has ? snprintf(msg, sizeof(msg), "%s", TRF("groups taken away  \xc2\xb7  G to make them again"))
-                  : made ? snprintf(msg, sizeof(msg), TRF("%u groups  \xc2\xb7  G to take them away"), made)
-                  : snprintf(msg, sizeof(msg), "%s", TRF("nothing here is big and loose enough to divide"));
+            int n = has ? snprintf(msg, sizeof(msg), "%s", TRF("groups removed  \xc2\xb7  G to group again"))
+                  : made ? snprintf(msg, sizeof(msg), TRF("%u groups  \xc2\xb7  G to remove them"), made)
+                  : snprintf(msg, sizeof(msg), "%s", TRF("nothing here is big enough to group"));
             reindex(a, TR("grouping"), Str8(msg, n));
         } break;
         case VCmd_Label: {

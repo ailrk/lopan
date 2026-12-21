@@ -93,7 +93,7 @@ internal void draw_search(View *v) {
         if (v->prompt != Prompt_Search) {
             u8 buf[300]; String8 lead;
             if (v->prompt == Prompt_Rename) lead = TR("rename to  ");
-            else if (v->prompt == Prompt_Note) lead = TR("note on the pin  ");
+            else if (v->prompt == Prompt_Note) lead = TR("pin note  ");
             else if (v->prompt == Prompt_Setting) {
                 int n = snprintf((char*)buf, sizeof(buf), "%.*s  ", (int)v->settings[v->setting_at].key_len, (char*)v->settings[v->setting_at].key);
                 lead = Str8(buf, n);
@@ -111,7 +111,7 @@ internal void draw_search(View *v) {
         if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
         f32 ry = y + bh;
         if (finding && !v->query_len && v->hit_count)
-            g->text(g->ctx, Font_Sans, U(v, 12), x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), TR("where you went before")), y + bh * 0.64f, TR("where you went before"), v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, U(v, 12), x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), TR("recent")), y + bh * 0.64f, TR("recent"), v->pal.dim, 0);
         if (finding) for (u32 i = 0; i < v->hit_count; i++)
             ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
     } else {
@@ -236,9 +236,9 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f, U(v, 2.5f), v->pal.mark);
         Gfx_Disc(g, x + pad + U(v, 60), ty + rh * 0.7f, U(v, 3.5f), v->pal.mark);
         ty += rh + U(v, 4);
-        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 0.3f, TR("Select a file: lines run"), v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 1.3f, TR("to the ones tied to it. The"), v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 2.3f, TR("code's lines are hidden."), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 0.3f, TR("Select a file to see lines"), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 1.3f, TR("to the files linked to it."), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 2.3f, TR("Code lines are hidden."), v->pal.ink, 0);
     }
 }
 
@@ -290,7 +290,7 @@ internal void draw_layers(View *v) {
         if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
         char buf[64];
         String8 word = type_word(v->types[hubs ? 0 : i]);
-        if (hubs) word = Str8(buf, snprintf(buf, sizeof(buf), TRF("everyday names  %u"), v->hub_count));
+        if (hubs) word = Str8(buf, snprintf(buf, sizeof(buf), TRF("common names  %u"), v->hub_count));
         g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, hubs ? v->pal.dim : v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_Layer, i);
     }
@@ -502,24 +502,24 @@ internal char const *help_lines[] = {
     "click a line", "go to its other end",
     "double-click", "go there",
     "right click", "menu: copy, open, rename\xe2\x80\xa6",
-    "Shift+click", "pick a second place",
+    "Shift+click", "select a second place",
     "/", "search",
     "[   ]", "back, forward",
-    "h", "where you have been",
+    "h", "history",
     "p   P", "pin the selection, list the pins",
     "0", "whole map",
     "e", "open in editor",
-    "w", "way between two picked places",
-    "a", "follow lines all the way",
+    "w", "path between two selected places",
+    "a", "follow lines to the end",
     "c", "next changed place",
     "f", "follow changes",
-    "g", "how fine to cut",
+    "g", "detail level",
     "G", "group big files and folders",
     "m", "move mode (drag into another place)",
     "r   n   Delete", "rename, new file, remove",
     "u", "undo",
-    "l", "label",
-    "x", "export as a page",
+    "l", "label files",
+    "x", "export as HTML",
     ",", "settings",
     "t", "light / dark",
     "Ctrl+W", "close the project, back to the start",

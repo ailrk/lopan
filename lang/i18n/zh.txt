@@ -1,91 +1,91 @@
 # 简体中文
 # lopan in this language: the English, a tab, the translation (lang/i18n/README).
-2 picked  ·  w shows the way between them	已选 2 个  ·  按 w 显示它们之间的路径
-%u picked	已选 %u 个
-select a file or something in one	请选择一个文件或文件中的内容
-select what to rename first	请先选择要重命名的内容
-this has no name to change	它没有可修改的名字
-select what to remove first	请先选择要删除的内容
-all the way: everything the selection reaches, and everything that reaches it	一路到底：选中项能到达的一切，以及能到达它的一切
-one step: what the selection touches directly	一步：选中项直接相连的内容
-following: the map will go to each change as it is written	跟随中：每次改动写入时，地图都会跳过去
-no longer following changes	不再跟随改动
-nothing has changed: no edits since the map opened, nothing uncommitted	没有变化：地图打开后没有编辑，也没有未提交的内容
-cannot go here	不能放在这里
-put here (the code stays as it is)	放在这里（代码保持不变）
+2 selected  ·  w shows the path between them	已选 2 个  ·  按 w 显示它们之间的路径
+%u selected	已选 %u 个
+select a file, or something in a file	请选择一个文件或文件中的内容
+select something to rename first	请先选择要重命名的内容
+this can't be renamed	它没有可修改的名字
+select something to remove first	请先选择要删除的内容
+showing everything the selection reaches, and everything that reaches it	一路到底：选中项能到达的一切，以及能到达它的一切
+showing direct links only	一步：选中项直接相连的内容
+following: the map jumps to each change as it's saved	跟随中：每次改动写入时，地图都会跳过去
+stopped following changes	不再跟随改动
+no changes since the map opened, and nothing uncommitted	没有变化：地图打开后没有编辑，也没有未提交的内容
+can't drop it here	不能放在这里
+place it here (the code doesn't change)	放在这里（代码保持不变）
 reorder inside %.*s	在 %.*s 内重新排序
 move into %.*s	移入 %.*s
-it cannot go there	它不能放到那里
-pick two places (click one, Shift+click the other), then w shows the way between them	选两个地方（单击一个，Shift+单击另一个），然后按 w 显示它们之间的路径
+it can't go there	它不能放到那里
+select two places (click one, Shift+click the other), then press w for the path between them	选两个地方（单击一个，Shift+单击另一个），然后按 w 显示它们之间的路径
 one is inside the other	一个在另一个里面
-no way between them along the lines that are switched on	沿着已开启的连线，它们之间没有路径
+no path between them through the lines that are on	沿着已开启的连线，它们之间没有路径
 %u step:  	%u 步：
 %u steps:  	%u 步：
-showed %.*s	已显示 %.*s
+showing %.*s	已显示 %.*s
 FOLLOWING	跟随中
 waiting for the first change…	等待第一次改动…
 %u newer below  ↓	下方有 %u 条更新  ↓
-%u  ·  wheel for earlier	%u  ·  滚动查看更早的
+%u  ·  scroll for older	%u  ·  滚动查看更早的
 now	刚刚
 %ds	%d 秒
 %dm	%d 分
 %dh	%d 时
 new 	新 
-that is as many pins as there are	图钉已经用完了
+pin limit reached	图钉已经用完了
 select a place to pin	请选择要钉住的地方
 unpinned	已取消钉住
-pinned  ·  P lists the pins	已钉住  ·  按 P 列出图钉
+pinned  ·  P shows all pins	已钉住  ·  按 P 列出图钉
 Pins	图钉
-Where you have been	去过的地方
-type to narrow	输入以筛选
-nothing like that	没有匹配的
+History	去过的地方
+type to filter	输入以筛选
+no matches	没有匹配的
 none yet: select a place and press p	还没有：选择一个地方后按 p
-nowhere yet: select a place, go to another	还没去过哪里：选一个地方，再去另一个
-gone	已消失
-Enter or click: go there  ·  Delete or ×: take the pin away  ·  Esc	Enter 或单击：前往  ·  Delete 或 ×：拔掉图钉  ·  Esc
-Enter or click: go there  ·  Esc	Enter 或单击：前往  ·  Esc
+empty: select a place, then go to another	还没去过哪里：选一个地方，再去另一个
+missing	已消失
+Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter 或单击：前往  ·  Delete 或 ×：拔掉图钉  ·  Esc
+Enter or click: go  ·  Esc: close	Enter 或单击：前往  ·  Esc
 Settings	设置
-click to change  ·  an empty value: what lopan does by itself  ·  Esc to close	单击以更改  ·  留空：lopan 自己决定  ·  Esc 关闭
+click to change  ·  empty means the default  ·  Esc to close	单击以更改  ·  留空：lopan 自己决定  ·  Esc 关闭
 Go to %.*s	前往 %.*s
-The way from the selection to it	从选中项到它的路径
-Copy where it is  (file:line)	复制位置  （文件:行）
+Path from the selection to it	从选中项到它的路径
+Copy location  (file:line)	复制位置  （文件:行）
 Go there	前往
-Open in the editor	在编辑器中打开
-The way from the selection to here	从选中项到这里的路径
-All it reaches, and all that reaches it	它能到达的一切，以及能到达它的一切
-Copy its path	复制路径
-Copy its name	复制名字
-Copy its text  (%u line)	复制文本  （%u 行）
-Copy its text  (%u lines)	复制文本  （%u 行）
-Copy its id	复制 id
-Unpin it	取消钉住
-Pin it	钉住
-Its note…	它的备注…
-Pin it with a note…	钉住并加备注…
+Open in editor	在编辑器中打开
+Path from the selection to here	从选中项到这里的路径
+Everything it reaches, and what reaches it	它能到达的一切，以及能到达它的一切
+Copy path	复制路径
+Copy name	复制名字
+Copy text  (%u line)	复制文本  （%u 行）
+Copy text  (%u lines)	复制文本  （%u 行）
+Copy id	复制 id
+Unpin	取消钉住
+Pin	钉住
+Edit note…	它的备注…
+Pin with a note…	钉住并加备注…
 Rename…	重命名…
-Move it  (then drag)	移动  （然后拖动）
+Move  (then drag)	移动  （然后拖动）
 New file here…	在这里新建文件…
 Remove	删除
-The whole map	整张地图
+Whole map	整张地图
 Search…	搜索…
-Where you have been…	去过的地方…
+History…	去过的地方…
 Pins…	图钉…
-How fine to cut…	切分粒度…
-Lay the map out afresh	重新排布地图
-Look at the disk again	重新读取磁盘
-Export as a page	导出为网页
+Detail level…	切分粒度…
+Redo the layout	重新排布地图
+Rescan files	重新读取磁盘
+Export as HTML	导出为网页
 Settings…	设置…
-The keys	快捷键
+Keyboard shortcuts	快捷键
 Close the project  (Ctrl+W)	关闭项目  （Ctrl+W）
-copied where it is	已复制位置
-copied its id	已复制 id
-copied its name	已复制名字
-its text is not at hand	它的文本不可用
-copied its beginning (it is long)	已复制开头部分（它很长）
-copied its text	已复制文本
-moving: drag it into another place  ·  m to stop	移动中：把它拖到别处  ·  按 m 停止
-How fine to cut the map	地图切分的粒度
-?  for the keys	?  查看快捷键
+copied location	已复制位置
+copied id	已复制 id
+copied name	已复制名字
+text not available	它的文本不可用
+copied the first part (it's long)	已复制开头部分（它很长）
+copied text	已复制文本
+moving: drag it somewhere else  ·  m to stop	移动中：把它拖到别处  ·  按 m 停止
+Detail level	地图切分的粒度
+?  for shortcuts	?  查看快捷键
 %u%s not committed  ·  c to visit	%u%s 处未提交  ·  按 c 查看
 no project	没有项目
 calls	调用
@@ -94,9 +94,9 @@ declares	声明
 imports	导入
 changed together	一起改动
 rename to  	重命名为  
-note on the pin  	图钉备注  
+pin note  	图钉备注  
 new file  %.*s%s	新文件  %.*s%s
-where you went before	之前去过的地方
+recent	之前去过的地方
 Search   /	搜索   /
 MOVING   drag a place to move it  ·  m to stop	移动中   拖动一个地方来移动它  ·  按 m 停止
 FOLLOWING   the map goes to each change  ·  f to stop	跟随中   地图会跳到每一次改动  ·  按 f 停止
@@ -107,12 +107,12 @@ A header says something exists that is defined elsewhere.	头文件声明了某�
 Files that were changed in the same commits.	在同一批提交中被修改的文件。
 nothing to show here	这里没有可显示的
 marked: %s	已标记：%s
-Select a file: lines run	选中一个文件：连线会
-to the ones tied to it. The	通向与它相连的文件。
-code's lines are hidden.	代码内部的连线会隐藏。
+Select a file to see lines	选中一个文件：连线会
+to the files linked to it.	通向与它相连的文件。
+Code lines are hidden.	代码内部的连线会隐藏。
 Lines and layers	连线与图层
 Names used almost everywhere; hidden to keep the lines readable.	几乎到处都在用的名字；隐藏起来让连线更清楚。
-everyday names  %u	常见名字  %u
+common names  %u	常见名字  %u
   ·  %u lines	  ·  %u 行
   ·  %u inside	  ·  内含 %u 个
 reached from	被到达自
@@ -121,36 +121,36 @@ used by	被使用于
 depends on	依赖
 … %u more	… 还有 %u 个
 wants to show %.*s	想要显示 %.*s
-the words of this window: a language lopan has a file for (lang/i18n)	这个窗口的文字：lopan 有对应文件的语言（lang/i18n）
+interface language (one file each in lang/i18n)	这个窗口的文字：lopan 有对应文件的语言（lang/i18n）
 system	跟随系统
-light, dark, or as the system says	浅色、深色或跟随系统
-how fine a project is cut when opened	打开项目时切分的粒度
+light, dark, or follow the system	浅色、深色或跟随系统
+detail level a project opens at	打开项目时切分的粒度
 off	关
-go to each change as it is written	每次改动写入时跳过去
-may an agent move the map: move, follow (only then), show (never)	智能体能否移动地图：move（可以）、follow（仅跟随时）、show（从不）
-the small map: small, big, off	小地图：小、大、关
-size of the interface (0.5 to 4)	界面大小（0.5 到 4）
-command for e: {file} and {line} are filled in	按 e 时的命令：会填入 {file} 和 {line}
-what can be made again is kept here	可以重新生成的内容存放在这里
-layouts, labels and groups	布局、标签和分组
-the settings could not be written	无法写入设置
-the next project opens cut that way  ·  g changes this one	下一个项目会按这个粒度打开  ·  按 g 修改当前项目
-used from now on; what is in the old place stays there	从现在起使用；旧位置的内容保留在那里
-cutting %.*s at %s	正在切分 %.*s：%s
+jump to each change as it's saved	每次改动写入时跳过去
+can an agent move the map: move, follow (only while following), show (never)	智能体能否移动地图：move（可以）、follow（仅跟随时）、show（从不）
+minimap: small, big, off	小地图：小、大、关
+interface scale (0.5 to 4)	界面大小（0.5 到 4）
+command for e, with {file} and {line} filled in	按 e 时的命令：会填入 {file} 和 {line}
+data that can be rebuilt	可以重新生成的内容存放在这里
+saved layouts, labels and groups	布局、标签和分组
+couldn't save the settings	无法写入设置
+applies to the next project you open  ·  g changes this one	下一个项目会按这个粒度打开  ·  按 g 修改当前项目
+used from now on; the old folder is left alone	从现在起使用；旧位置的内容保留在那里
+indexing %.*s by %s	正在切分 %.*s：%s
 lines	行
 blocks	块
 definitions	定义
-cut at: %.*s	切分粒度：%.*s
-groups taken away  ·  G to make them again	已取消分组  ·  按 G 重新分组
-%u groups  ·  G to take them away	%u 个分组  ·  按 G 取消
-nothing here is big and loose enough to divide	这里没有大而松散到可以拆分的东西
+detail: %.*s	切分粒度：%.*s
+groups removed  ·  G to group again	已取消分组  ·  按 G 重新分组
+%u groups  ·  G to remove them	%u 个分组  ·  按 G 取消
+nothing here is big enough to group	这里没有大而松散到可以拆分的东西
 %u new label from `%.*s`	%u 个新标签，来自 `%.*s`
 %u new labels from `%.*s`	%u 个新标签，来自 `%.*s`
 a map of a code base	代码库的地图
 open a project directory	打开项目目录
 working	处理中
   ·  %.0f s	  ·  %.0f 秒
-no language frontends found: files are shown without their insides	没有找到语言前端：文件只显示外壳
+no language frontends found: files are shown without their contents	没有找到语言前端：文件只显示外壳
 no grammar installed for: %.*s  (shown as text)	没有安装这些语言的语法：%.*s  （按文本显示）
 not a directory	不是目录
 opening %.*s	正在打开 %.*s
@@ -166,7 +166,7 @@ nothing to redo	没有可重做的
 nothing to undo	没有可撤销的
 redoing	正在重做
 undoing	正在撤销
-laying the map out	正在排布地图
+laying out the map	正在排布地图
 writing map.html	正在写入 map.html
 layer %.*s	图层 %.*s
 grouping	正在分组
@@ -181,30 +181,30 @@ select	选择
 go to its other end	跳到它的另一端
 go there	前往
 menu: copy, open, rename…	菜单：复制、打开、重命名…
-pick a second place	选第二个地方
+select a second place	选第二个地方
 search	搜索
 back, forward	后退、前进
-where you have been	去过的地方
+history	去过的地方
 pin the selection, list the pins	钉住选中项、列出图钉
 whole map	整张地图
 open in editor	在编辑器中打开
-way between two picked places	两个选中地方之间的路径
-follow lines all the way	沿连线一路追到底
+path between two selected places	两个选中地方之间的路径
+follow lines to the end	沿连线一路追到底
 next changed place	下一个改动的地方
 follow changes	跟随改动
-how fine to cut	切分粒度
+detail level	切分粒度
 group big files and folders	给大的文件和文件夹分组
 move mode (drag into another place)	移动模式（拖到别处）
 rename, new file, remove	重命名、新建文件、删除
 undo	撤销
-label	标签
-export as a page	导出为网页
+label files	标签
+export as HTML	导出为网页
 settings	设置
 light / dark	浅色 / 深色
 close the project, back to the start	关闭项目，回到开始页
 clear, quit	清除、退出
-functions, types: the usual map	函数、类型：常用的地图
-and the blocks inside them: an if, a loop, a where	以及其中的代码块：if、循环、where
+functions and types: the usual map	函数、类型：常用的地图
+plus the blocks inside them: ifs, loops, where clauses	以及其中的代码块：if、循环、where
 down to single statements (slow on a big project)	细到单条语句（大项目会慢）
 language	语言
 theme	主题
@@ -226,7 +226,7 @@ move	移动
 show	显示
 big	大
 small	小
-making the map	正在生成地图
+building the map	正在生成地图
 laying it out	正在排布
 reading the files	正在读取文件
 churn	变动频率
@@ -246,8 +246,8 @@ Who changed each file most.	每个文件改动最多的人。
 Where a file stands in its own part of the project, 0 to 100.	文件在它所属那部分项目中的位置，0 到 100。
 foundations	基础
 entry points	入口
-Steps above what depends on nothing, across the whole project.	在整个项目中，比“什么都不依赖的文件”高出的级数。
+Steps up from files that depend on nothing, across the whole project.	在整个项目中，比“什么都不依赖的文件”高出的级数。
 depends on nothing	什么都不依赖
 top	顶层
-Files that depend on each other in a ring. A colour for each ring.	相互依赖成环的文件。每个环一种颜色。
+Files that depend on each other in a cycle. One colour per cycle.	相互依赖成环的文件。每个环一种颜色。
 Files that change together with no code link.	没有代码联系却总是一起改动的文件。

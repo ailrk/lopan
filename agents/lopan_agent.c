@@ -597,9 +597,9 @@ internal char const *tools_json =
     "{\"tools\":["
     "{\"name\":\"find\",\"description\":\"Find functions, types, files and directories by name in the project's map (lopan). Case does not matter; a query with / or # matches paths. Returns kind, name and file:lines.\","
       "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"a name, part of one, or a path\"},\"kind\":{\"type\":\"string\",\"description\":\"only this kind: fn, type, struct, class, method, file, dir...\"}},\"required\":[\"query\"]}},"
-    "{\"name\":\"describe\",\"description\":\"What a place in the code is, and what it is tied to: what it depends on (calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a path.\","
+    "{\"name\":\"describe\",\"description\":\"What a place in the code is and how it connects: what it depends on (calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a path.\","
       "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
-    "{\"name\":\"inside\",\"description\":\"What is inside a directory, file or definition: its children with their kinds and lines. No place: the whole project.\","
+    "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds and lines. Without a place: the whole project.\","
       "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}}}},"
     "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: file:line:column and the place each mention is in. Matched by name, without a compiler.\","
       "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
@@ -707,11 +707,11 @@ int main(int argc, char **argv) {
     }
     if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status"))) return setup(argc, argv);
     if (!Str8Match(cmd, Str8Lit("mcp"))) {
-        fprintf(stderr, "lopan-agent setup claude|copilot [--dry-run]   set it up in your own configuration (no file in any project)\n"
-                        "lopan-agent remove claude|copilot [--dry-run]  undo that\n"
-                        "lopan-agent status                             what is set up\n"
-                        "lopan-agent mcp [DIR]   the map as MCP tools for an agent (stdin, stdout)\n"
-                        "lopan-agent hook [DIR] [--from NAME]   an agent's event (JSON on stdin) to the inbox\n"
+        fprintf(stderr, "lopan-agent setup claude|copilot [--dry-run]   add lopan to your user config (no files in any project)\n"
+                        "lopan-agent remove claude|copilot [--dry-run]  undo setup\n"
+                        "lopan-agent status                             show what is set up\n"
+                        "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
+                        "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
                         "(docs/agents.md)\n");
         return Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) ? 0 : 2;
     }

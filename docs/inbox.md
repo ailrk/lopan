@@ -1,10 +1,10 @@
 # The inbox: messages from other programs
 
-Anything can tell whoever has the map of a project open what it is
-doing: an agent explaining a change, a test run saying what failed, a
-script asking the map to show a place. lopan does not know who writes. A
-line is a message, and the window shows it in the timeline of follow mode
-(`f`), with the changes it went with.
+Any program can post a message to whoever has a project's map open: an
+agent explaining a change, a test run reporting a failure, a script asking
+the map to show a place. lopan doesn't care who writes. Each line is a
+message, and the window shows it in the follow-mode timeline (`f`) next to
+the changes it came with.
 
 ```sh
 lopan tell DIR "rewrote the pack writer: one hash per object now"
@@ -14,30 +14,30 @@ lopan tell DIR --from you --prompt "make writing packs faster"
 echo "a longer message" | lopan tell DIR --from ci -
 ```
 
-- `--from WHO` names the sender; it is shown before the message
-  (default `$LOPAN_FROM`, else `someone`).
-- `--at PLACE` makes the message about a place: a click goes there.
-- `--focus` asks the map to show the place. The settings (`,`, `agents`)
-  say whether it may:
-  - `move`, the default: always;
-  - `follow`: only while following;
-  - `show`: never. The message is shown, with the place a click away.
-- `--prompt` is what someone asked, shown in its own colour.
+- `--from WHO` names the sender, shown before the message (default
+  `$LOPAN_FROM`, else `someone`).
+- `--at PLACE` ties the message to a place; clicking it goes there.
+- `--focus` asks the map to jump to the place. The `agents` setting (`,`)
+  decides whether it may:
+  - `move` (default): always;
+  - `follow`: only in follow mode;
+  - `show`: never. The message is shown with the place a click away.
+- `--prompt` marks a request someone made; it gets its own colour.
 
 A place is a node id (`src/a.c#main`), `path:line` (the smallest place
-over that line), or a path.
+covering that line), or a path.
 
-Not following, a message appears once as a toast. Messages from before
-the window was opened are not shown again.
+When you're not in follow mode, a message shows once as a toast. Messages
+sent before the window opened aren't shown again.
 
 ## The file
 
-One per project, in the user's state directory: not in the project, not
-for git. Its path is `~/.local/state/lopan/inbox/<name>-<hash of the
-project's path>`. Any number of programs append to it; it is cut to its
-newer half when it passes 1 MB.
+There is one file per project, in your state directory, not in the
+project and not in git: `~/.local/state/lopan/inbox/<name>-<hash of the
+project path>`. Any number of programs can append to it. When it grows
+past 1 MB it is cut down to its newer half.
 
-A line:
+Each line looks like this:
 
 ```
 <kind> TAB <time> TAB <from> TAB <place> TAB <text>
@@ -47,13 +47,13 @@ A line:
 |---|---|
 | kind | `say`, `prompt` or `focus` |
 | time | seconds since 1970 |
-| from | who |
+| from | the sender |
 | place | node id, `path:line`, path, or empty |
-| text | the message; tab, newline, carriage return and backslash written `\t` `\n` `\r` `\\` |
+| text | the message; tab, newline, carriage return and backslash are written `\t` `\n` `\r` `\\` |
 
-A program that cannot run `lopan tell` can append such lines itself.
+A program that can't run `lopan tell` can append these lines itself.
 
 ## Agents
 
-For an agent there is more than telling: it can also ask the map things
-(what calls this, where is that defined). See [agents.md](agents.md).
+Agents can do more than post messages: they can also query the map ("what
+calls this?", "where is that defined?"). See [agents.md](agents.md).

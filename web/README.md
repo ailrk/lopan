@@ -1,12 +1,13 @@
-# The web site
+# The web app
 
 lopan in the browser. Paste a GitHub repository (or open a folder) and get
 its map, drawn by lopan itself: the desktop program compiled to WebAssembly
-(`../wasm/`), with the same map, keys, menu, layers, pins and search.
+(`../wasm/`), with the same map, shortcuts, menu, layers, pins and search.
 
-It is a static site: this page fetches the files, writes them into lopan's
-in-memory file system and starts lopan on that directory, as the program
-would open one on disk. Another project is another page load.
+It's a static site. The page fetches the files, writes them into lopan's
+in-memory file system and starts lopan on that directory, just as the
+desktop program opens one on disk. Opening another project reloads the
+page.
 
 ```sh
 just web             # lopan for the web, into web/lopan/ (needs emcc: nix develop has it)
@@ -15,14 +16,14 @@ nix build .#web      # the whole site, ready to publish, in result/
 nix run .#serve      # the same, served
 ```
 
-`src/source.js` (where files come from: GitHub, a folder, a drop) is the
-one code-lens has.
+`src/source.js` (where files come from: GitHub, a folder, drag and drop)
+is shared with code-lens.
 
 ## Limits
 
-- Thirteen languages are read: C, C++, JavaScript, TypeScript, Python, Go,
-  Rust, Java, Haskell, Ruby, Lua, shell. More is a word in
-  `$WASM_GRAMMARS`; each adds to the download.
-- No git, so nothing that comes from history (churn, age, owner, coupling).
-- Settings and pins last as long as the page.
-- Editing changes only the copy in the browser.
+- Twelve languages: C, C++, JavaScript, TypeScript, Python, Go, Rust,
+  Java, Haskell, Ruby, Lua and shell. Adding one is a word in
+  `$WASM_GRAMMARS`, but each one makes the download bigger.
+- No git, so nothing based on history (churn, age, owner, coupling).
+- Settings and pins are lost when the page closes.
+- Edits only change the copy in the browser.

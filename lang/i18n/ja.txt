@@ -1,91 +1,91 @@
 # 日本語
 # lopan in this language: the English, a tab, the translation (lang/i18n/README).
-2 picked  ·  w shows the way between them	2 つ選択  ·  w で間の道筋
-%u picked	%u つ選択
-select a file or something in one	ファイルかその中のものを選んでください
-select what to rename first	まず名前を変えるものを選んでください
-this has no name to change	これには変えられる名前がありません
-select what to remove first	まず削除するものを選んでください
-all the way: everything the selection reaches, and everything that reaches it	どこまでも：選択が届くすべてと、選択に届くすべて
-one step: what the selection touches directly	一歩：選択が直接触れるもの
-following: the map will go to each change as it is written	追跡中：変更が書かれるたびに地図がそこへ移ります
-no longer following changes	変更の追跡をやめました
-nothing has changed: no edits since the map opened, nothing uncommitted	変更なし：地図を開いてから編集も未コミットもありません
-cannot go here	ここには置けません
-put here (the code stays as it is)	ここに置く（コードはそのまま）
+2 selected  ·  w shows the path between them	2 つ選択  ·  w で間の道筋
+%u selected	%u つ選択
+select a file, or something in a file	ファイルかその中のものを選んでください
+select something to rename first	まず名前を変えるものを選んでください
+this can't be renamed	これには変えられる名前がありません
+select something to remove first	まず削除するものを選んでください
+showing everything the selection reaches, and everything that reaches it	どこまでも：選択が届くすべてと、選択に届くすべて
+showing direct links only	一歩：選択が直接触れるもの
+following: the map jumps to each change as it's saved	追跡中：変更が書かれるたびに地図がそこへ移ります
+stopped following changes	変更の追跡をやめました
+no changes since the map opened, and nothing uncommitted	変更なし：地図を開いてから編集も未コミットもありません
+can't drop it here	ここには置けません
+place it here (the code doesn't change)	ここに置く（コードはそのまま）
 reorder inside %.*s	%.*s の中で並べ替え
 move into %.*s	%.*s へ移動
-it cannot go there	そこには置けません
-pick two places (click one, Shift+click the other), then w shows the way between them	2 か所を選び（1 つをクリック、もう 1 つを Shift+クリック）、w で間の道筋を表示
+it can't go there	そこには置けません
+select two places (click one, Shift+click the other), then press w for the path between them	2 か所を選び（1 つをクリック、もう 1 つを Shift+クリック）、w で間の道筋を表示
 one is inside the other	一方がもう一方の中にあります
-no way between them along the lines that are switched on	表示中の線をたどっても、間に道筋がありません
+no path between them through the lines that are on	表示中の線をたどっても、間に道筋がありません
 %u step:  	%u 歩：
 %u steps:  	%u 歩：
-showed %.*s	%.*s を表示
+showing %.*s	%.*s を表示
 FOLLOWING	追跡中
 waiting for the first change…	最初の変更を待っています…
 %u newer below  ↓	下に新しいもの %u 件  ↓
-%u  ·  wheel for earlier	%u  ·  ホイールで以前のもの
+%u  ·  scroll for older	%u  ·  ホイールで以前のもの
 now	今
 %ds	%d秒
 %dm	%d分
 %dh	%d時間
 new 	新 
-that is as many pins as there are	ピンはこれ以上ありません
+pin limit reached	ピンはこれ以上ありません
 select a place to pin	ピン留めする場所を選んでください
 unpinned	ピンを外しました
-pinned  ·  P lists the pins	ピン留めしました  ·  P で一覧
+pinned  ·  P shows all pins	ピン留めしました  ·  P で一覧
 Pins	ピン
-Where you have been	訪れた場所
-type to narrow	入力して絞り込む
-nothing like that	該当なし
+History	訪れた場所
+type to filter	入力して絞り込む
+no matches	該当なし
 none yet: select a place and press p	まだありません：場所を選んで p
-nowhere yet: select a place, go to another	まだどこにも：場所を選び、別の場所へ
-gone	消えました
-Enter or click: go there  ·  Delete or ×: take the pin away  ·  Esc	Enter かクリック：移動  ·  Delete か ×：ピンを外す  ·  Esc
-Enter or click: go there  ·  Esc	Enter かクリック：移動  ·  Esc
+empty: select a place, then go to another	まだどこにも：場所を選び、別の場所へ
+missing	消えました
+Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter かクリック：移動  ·  Delete か ×：ピンを外す  ·  Esc
+Enter or click: go  ·  Esc: close	Enter かクリック：移動  ·  Esc
 Settings	設定
-click to change  ·  an empty value: what lopan does by itself  ·  Esc to close	クリックで変更  ·  空の値：lopan に任せる  ·  Esc で閉じる
+click to change  ·  empty means the default  ·  Esc to close	クリックで変更  ·  空の値：lopan に任せる  ·  Esc で閉じる
 Go to %.*s	%.*s へ移動
-The way from the selection to it	選択からそこへの道筋
-Copy where it is  (file:line)	場所をコピー  （ファイル:行）
+Path from the selection to it	選択からそこへの道筋
+Copy location  (file:line)	場所をコピー  （ファイル:行）
 Go there	そこへ移動
-Open in the editor	エディタで開く
-The way from the selection to here	選択からここへの道筋
-All it reaches, and all that reaches it	これが届くすべてと、これに届くすべて
-Copy its path	パスをコピー
-Copy its name	名前をコピー
-Copy its text  (%u line)	テキストをコピー  （%u 行）
-Copy its text  (%u lines)	テキストをコピー  （%u 行）
-Copy its id	id をコピー
-Unpin it	ピンを外す
-Pin it	ピン留め
-Its note…	メモ…
-Pin it with a note…	メモ付きでピン留め…
+Open in editor	エディタで開く
+Path from the selection to here	選択からここへの道筋
+Everything it reaches, and what reaches it	これが届くすべてと、これに届くすべて
+Copy path	パスをコピー
+Copy name	名前をコピー
+Copy text  (%u line)	テキストをコピー  （%u 行）
+Copy text  (%u lines)	テキストをコピー  （%u 行）
+Copy id	id をコピー
+Unpin	ピンを外す
+Pin	ピン留め
+Edit note…	メモ…
+Pin with a note…	メモ付きでピン留め…
 Rename…	名前を変更…
-Move it  (then drag)	移動  （ドラッグで）
+Move  (then drag)	移動  （ドラッグで）
 New file here…	ここに新しいファイル…
 Remove	削除
-The whole map	地図全体
+Whole map	地図全体
 Search…	検索…
-Where you have been…	訪れた場所…
+History…	訪れた場所…
 Pins…	ピン…
-How fine to cut…	分割の細かさ…
-Lay the map out afresh	地図を配置し直す
-Look at the disk again	ディスクを見直す
-Export as a page	ページとして書き出す
+Detail level…	分割の細かさ…
+Redo the layout	地図を配置し直す
+Rescan files	ディスクを見直す
+Export as HTML	ページとして書き出す
 Settings…	設定…
-The keys	キー操作
+Keyboard shortcuts	キー操作
 Close the project  (Ctrl+W)	プロジェクトを閉じる  （Ctrl+W）
-copied where it is	場所をコピーしました
-copied its id	id をコピーしました
-copied its name	名前をコピーしました
-its text is not at hand	テキストが手元にありません
-copied its beginning (it is long)	冒頭をコピーしました（長いため）
-copied its text	テキストをコピーしました
-moving: drag it into another place  ·  m to stop	移動中：別の場所へドラッグ  ·  m で終了
-How fine to cut the map	地図をどこまで細かく分けるか
-?  for the keys	?  でキー操作
+copied location	場所をコピーしました
+copied id	id をコピーしました
+copied name	名前をコピーしました
+text not available	テキストが手元にありません
+copied the first part (it's long)	冒頭をコピーしました（長いため）
+copied text	テキストをコピーしました
+moving: drag it somewhere else  ·  m to stop	移動中：別の場所へドラッグ  ·  m で終了
+Detail level	地図をどこまで細かく分けるか
+?  for shortcuts	?  でキー操作
 %u%s not committed  ·  c to visit	未コミット %u%s 件  ·  c で巡回
 no project	プロジェクトなし
 calls	呼び出し
@@ -94,9 +94,9 @@ declares	宣言
 imports	インポート
 changed together	同時に変更
 rename to  	新しい名前  
-note on the pin  	ピンのメモ  
+pin note  	ピンのメモ  
 new file  %.*s%s	新しいファイル  %.*s%s
-where you went before	以前に行った場所
+recent	以前に行った場所
 Search   /	検索   /
 MOVING   drag a place to move it  ·  m to stop	移動中   場所をドラッグして移動  ·  m で終了
 FOLLOWING   the map goes to each change  ·  f to stop	追跡中   地図が変更ごとに移動  ·  f で終了
@@ -107,12 +107,12 @@ A header says something exists that is defined elsewhere.	ヘッダーが、別�
 Files that were changed in the same commits.	同じコミットで変更されたファイル。
 nothing to show here	ここに表示するものはありません
 marked: %s	印：%s
-Select a file: lines run	ファイルを選ぶと、つながった
-to the ones tied to it. The	ファイルへ線が引かれます。
-code's lines are hidden.	コード内の線は隠れます。
+Select a file to see lines	ファイルを選ぶと、つながった
+to the files linked to it.	ファイルへ線が引かれます。
+Code lines are hidden.	コード内の線は隠れます。
 Lines and layers	線とレイヤー
 Names used almost everywhere; hidden to keep the lines readable.	ほぼどこでも使われる名前。線を読みやすくするため隠しています。
-everyday names  %u	よく使う名前  %u
+common names  %u	よく使う名前  %u
   ·  %u lines	  ·  %u 行
   ·  %u inside	  ·  中に %u 個
 reached from	届く元
@@ -121,36 +121,36 @@ used by	使われている先
 depends on	依存先
 … %u more	… ほか %u 件
 wants to show %.*s	%.*s を見せたがっています
-the words of this window: a language lopan has a file for (lang/i18n)	このウィンドウの言葉：lopan にファイルがある言語（lang/i18n）
+interface language (one file each in lang/i18n)	このウィンドウの言葉：lopan にファイルがある言語（lang/i18n）
 system	システム
-light, dark, or as the system says	ライト、ダーク、またはシステムに従う
-how fine a project is cut when opened	プロジェクトを開くときの分割の細かさ
+light, dark, or follow the system	ライト、ダーク、またはシステムに従う
+detail level a project opens at	プロジェクトを開くときの分割の細かさ
 off	オフ
-go to each change as it is written	変更が書かれるたびにそこへ移動
-may an agent move the map: move, follow (only then), show (never)	エージェントが地図を動かせるか：move（可）、follow（追跡中のみ）、show（不可）
-the small map: small, big, off	小さな地図：小、大、オフ
-size of the interface (0.5 to 4)	画面の大きさ（0.5〜4）
-command for e: {file} and {line} are filled in	e で実行するコマンド：{file} と {line} が入ります
-what can be made again is kept here	作り直せるものはここに置かれます
-layouts, labels and groups	配置、ラベル、グループ
-the settings could not be written	設定を書き込めませんでした
-the next project opens cut that way  ·  g changes this one	次のプロジェクトはこの細かさで開きます  ·  g で今のものを変更
-used from now on; what is in the old place stays there	今後はこちらを使います。古い場所の中身はそのまま
-cutting %.*s at %s	%.*s を分割中：%s
+jump to each change as it's saved	変更が書かれるたびにそこへ移動
+can an agent move the map: move, follow (only while following), show (never)	エージェントが地図を動かせるか：move（可）、follow（追跡中のみ）、show（不可）
+minimap: small, big, off	小さな地図：小、大、オフ
+interface scale (0.5 to 4)	画面の大きさ（0.5〜4）
+command for e, with {file} and {line} filled in	e で実行するコマンド：{file} と {line} が入ります
+data that can be rebuilt	作り直せるものはここに置かれます
+saved layouts, labels and groups	配置、ラベル、グループ
+couldn't save the settings	設定を書き込めませんでした
+applies to the next project you open  ·  g changes this one	次のプロジェクトはこの細かさで開きます  ·  g で今のものを変更
+used from now on; the old folder is left alone	今後はこちらを使います。古い場所の中身はそのまま
+indexing %.*s by %s	%.*s を分割中：%s
 lines	行
 blocks	ブロック
 definitions	定義
-cut at: %.*s	分割：%.*s
-groups taken away  ·  G to make them again	グループを解除しました  ·  G で作り直す
-%u groups  ·  G to take them away	%u グループ  ·  G で解除
-nothing here is big and loose enough to divide	ここには分けるほど大きくまとまりのないものはありません
+detail: %.*s	分割：%.*s
+groups removed  ·  G to group again	グループを解除しました  ·  G で作り直す
+%u groups  ·  G to remove them	%u グループ  ·  G で解除
+nothing here is big enough to group	ここには分けるほど大きくまとまりのないものはありません
 %u new label from `%.*s`	新しいラベル %u 個（`%.*s` から）
 %u new labels from `%.*s`	新しいラベル %u 個（`%.*s` から）
 a map of a code base	コードベースの地図
 open a project directory	プロジェクトのフォルダーを開く
 working	処理中
   ·  %.0f s	  ·  %.0f 秒
-no language frontends found: files are shown without their insides	言語フロントエンドが見つかりません：ファイルの中身は表示されません
+no language frontends found: files are shown without their contents	言語フロントエンドが見つかりません：ファイルの中身は表示されません
 no grammar installed for: %.*s  (shown as text)	文法がインストールされていません：%.*s  （テキストとして表示）
 not a directory	フォルダーではありません
 opening %.*s	%.*s を開いています
@@ -166,7 +166,7 @@ nothing to redo	やり直すものはありません
 nothing to undo	元に戻すものはありません
 redoing	やり直し中
 undoing	元に戻し中
-laying the map out	地図を配置中
+laying out the map	地図を配置中
 writing map.html	map.html を書き出し中
 layer %.*s	レイヤー %.*s
 grouping	グループ化中
@@ -181,30 +181,30 @@ select	選択
 go to its other end	反対の端へ移動
 go there	そこへ移動
 menu: copy, open, rename…	メニュー：コピー、開く、名前変更…
-pick a second place	2 つ目の場所を選ぶ
+select a second place	2 つ目の場所を選ぶ
 search	検索
 back, forward	戻る、進む
-where you have been	訪れた場所
+history	訪れた場所
 pin the selection, list the pins	選択をピン留め、ピン一覧
 whole map	地図全体
 open in editor	エディタで開く
-way between two picked places	選んだ 2 か所の間の道筋
-follow lines all the way	線をどこまでもたどる
+path between two selected places	選んだ 2 か所の間の道筋
+follow lines to the end	線をどこまでもたどる
 next changed place	次の変更箇所
 follow changes	変更を追跡
-how fine to cut	分割の細かさ
+detail level	分割の細かさ
 group big files and folders	大きなファイルとフォルダーをグループ化
 move mode (drag into another place)	移動モード（別の場所へドラッグ）
 rename, new file, remove	名前変更、新規ファイル、削除
 undo	元に戻す
-label	ラベル
-export as a page	ページとして書き出す
+label files	ラベル
+export as HTML	ページとして書き出す
 settings	設定
 light / dark	ライト / ダーク
 close the project, back to the start	プロジェクトを閉じて最初の画面へ
 clear, quit	解除、終了
-functions, types: the usual map	関数、型：いつもの地図
-and the blocks inside them: an if, a loop, a where	さらにその中のブロック：if、ループ、where
+functions and types: the usual map	関数、型：いつもの地図
+plus the blocks inside them: ifs, loops, where clauses	さらにその中のブロック：if、ループ、where
 down to single statements (slow on a big project)	1 文ずつまで（大きなプロジェクトでは遅い）
 language	言語
 theme	テーマ
@@ -226,7 +226,7 @@ move	移動
 show	表示
 big	大
 small	小
-making the map	地図を作成中
+building the map	地図を作成中
 laying it out	配置中
 reading the files	ファイルを読み込み中
 churn	変更頻度
@@ -246,8 +246,8 @@ Who changed each file most.	各ファイルを最も多く変更した人。
 Where a file stands in its own part of the project, 0 to 100.	ファイルがプロジェクト内の自分の部分でどこに立つか（0〜100）。
 foundations	土台
 entry points	入口
-Steps above what depends on nothing, across the whole project.	プロジェクト全体で、何にも依存しないものから何段上か。
+Steps up from files that depend on nothing, across the whole project.	プロジェクト全体で、何にも依存しないものから何段上か。
 depends on nothing	何にも依存しない
 top	最上位
-Files that depend on each other in a ring. A colour for each ring.	輪になって互いに依存するファイル。輪ごとに色分け。
+Files that depend on each other in a cycle. One colour per cycle.	輪になって互いに依存するファイル。輪ごとに色分け。
 Files that change together with no code link.	コード上のつながりがないのに一緒に変わるファイル。

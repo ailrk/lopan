@@ -660,8 +660,8 @@ if [ -x "$app" ]; then
     "$app" "$m" --script "set cache; set theme x; set theme" > /dev/null 2>&1 || true
     rm -f "$t/config/lopan/settings"
     # a right click offers what can be done there; here, the first thing that copies
-    out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy where; copied" 2>&1 | tail -1) || true
-    check "app: the menu copies where a place is (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
+    out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
+    check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'

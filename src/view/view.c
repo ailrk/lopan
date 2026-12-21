@@ -1303,8 +1303,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         }
         char msg[96];
         int n = v->multi_count == 2
-            ? snprintf(msg, sizeof(msg), "%s", TRF("2 picked  \xc2\xb7  w shows the way between them"))
-            : snprintf(msg, sizeof(msg), TRF("%u picked"), v->multi_count);
+            ? snprintf(msg, sizeof(msg), "%s", TRF("2 selected  \xc2\xb7  w shows the path between them"))
+            : snprintf(msg, sizeof(msg), TRF("%u selected"), v->multi_count);
         if (v->multi_count > 1) View_Toast(v, Str8(msg, n), v->now);
         return;
     }
@@ -1357,15 +1357,15 @@ internal void edit_selection(View *v) {
     u32 i = v->sel != NONE ? v->sel : v->hover;
     if (i == NONE) return;
     u32 f = v->file_of[i];
-    if (f == NONE) { View_Toast(v, TR("select a file or something in one"), v->now); return; }
+    if (f == NONE) { View_Toast(v, TR("select a file, or something in a file"), v->now); return; }
     command(v, VCmd_Edit, N(v, f)->id, N(v, i)->line0 ? N(v, i)->line0 : 1, Str8(0, 0));
 }
 
 internal void start_rename(View *v) {
     u32 i = v->sel;
-    if (i == NONE) { View_Toast(v, TR("select what to rename first"), v->now); return; }
+    if (i == NONE) { View_Toast(v, TR("select something to rename first"), v->now); return; }
     Node *n = N(v, i);
-    if (!n->name.size || n->parent == NONE) { View_Toast(v, TR("this has no name to change"), v->now); return; }
+    if (!n->name.size || n->parent == NONE) { View_Toast(v, TR("this can't be renamed"), v->now); return; }
     v->searching = b_true; v->prompt = Prompt_Rename; v->prompt_node = i;
     v->query_len = (u32)Min(n->name.size, sizeof(v->query));
     MemCopy(v->query, n->name.str, v->query_len);
@@ -1446,7 +1446,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         else { v->multi_count = 0; select_node(v, NONE); }
         break;
     case VKey_Delete:
-        if (v->sel == NONE) View_Toast(v, TR("select what to remove first"), v->now);
+        if (v->sel == NONE) View_Toast(v, TR("select something to remove first"), v->now);
         else if (v->multi_count > 1) op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         else if (N(v, v->sel)->parent != NONE) op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         break;
@@ -1515,7 +1515,7 @@ void View_Text(View *v, String8 s) {
     case 'a':
         v->reach = !v->reach;
         select_node(v, v->sel);
-        View_Toast(v, v->reach ? TR("all the way: everything the selection reaches, and everything that reaches it") : TR("one step: what the selection touches directly"), v->now);
+        View_Toast(v, v->reach ? TR("showing everything the selection reaches, and everything that reaches it") : TR("showing direct links only"), v->now);
         break;
     case 'e': edit_selection(v); break;
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
@@ -1523,14 +1523,14 @@ void View_Text(View *v, String8 s) {
     case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'f':
         v->follow = !v->follow;
-        View_Toast(v, v->follow ? TR("following: the map will go to each change as it is written") : TR("no longer following changes"), v->now);
+        View_Toast(v, v->follow ? TR("following: the map jumps to each change as it's saved") : TR("stopped following changes"), v->now);
         break;
     case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'c':
         /* what changed while the map was open first; else what is not committed */
         if (v->recent_count) { go_to(v, v->recent[v->recent_at % v->recent_count], b_true); v->recent_at++; }
         else if (v->pending_count) { go_to(v, v->pending[v->pending_at % v->pending_count], b_true); v->pending_at++; }
-        else View_Toast(v, TR("nothing has changed: no edits since the map opened, nothing uncommitted"), v->now);
+        else View_Toast(v, TR("no changes since the map opened, and nothing uncommitted"), v->now);
         break;
     default: break;
     }

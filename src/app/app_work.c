@@ -270,7 +270,7 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     if (!Proj_FrontendCount(a->proj))
-        View_Toast(a->view, TR("no language frontends found: files are shown without their insides"), app_now(a));
+        View_Toast(a->view, TR("no language frontends found: files are shown without their contents"), app_now(a));
     else {
         /* languages the project has and this installation cannot read: said once, on the map */
         String8 missing = Proj_Missing(a->proj, a->arena);
@@ -459,7 +459,7 @@ internal void arrange_work(App *a, Job *j) {
 internal void arrange_done(App *a, Job *j) { Unused(j); View_Relaid(a->view, app_now(a)); }
 
 internal void arrange(App *a, b32 afresh) {
-    Job *j = job_new(a, arrange_work, arrange_done, TR("laying the map out"));
+    Job *j = job_new(a, arrange_work, arrange_done, TR("laying out the map"));
     j->flag = afresh;
     job_start(a, j);
 }

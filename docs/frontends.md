@@ -3,7 +3,7 @@
 lopan's core knows files, directories and the index format. It does not
 know any programming language. What is inside a file comes from a
 *frontend*: a separate program, run by lopan, that reads source files and
-says what it sees.
+reports what it finds.
 
 ```
 lopan (core)                         frontend plugin
@@ -13,15 +13,15 @@ lopan (core)                         frontend plugin
   definitions, writes edges
 ```
 
-The split is the point. A frontend reports only what it can see in one
-file. Everything that needs the whole project (ids, hashes, matching a
+This split is deliberate. A frontend reports only what it can see in a
+single file. Everything that needs the whole project (ids, hashes, matching a
 mention to a definition, finding the file an import names) is done once,
 in the core, the same way for every language.
 
 ## The frontends table
 
-`frontends`, in lopan's language directory, says which program reads which
-files:
+`frontends`, in lopan's language directory, maps file extensions to
+programs:
 
 ```
 # extension  command
@@ -32,7 +32,7 @@ py    my-python-frontend --fast
 ```
 
 Words before the command (`serve`, `names=X`, `reach=project`) say how
-lopan treats the frontend; they are explained below and in the table
+lopan treats the frontend; they're explained below and in the table
 itself.
 
 The language directory is `$LOPAN_HOME`, else `lang/` next to the `lopan`
@@ -89,8 +89,8 @@ the name starts.
   line are a `comment`, `string`, `number`, `keyword` or `type`. A node
   that covers several lines is one record per line.
 
-A frontend that fails or prints something else is ignored with a warning;
-its files still appear on the map, as plain text.
+If a frontend fails or prints something unexpected, lopan warns and moves
+on; its files still appear on the map as plain text.
 
 When many files are waiting (a first scan), lopan starts the command
 several times at once and deals the files out, so a frontend should not
@@ -99,7 +99,7 @@ keep state between files.
 ### Staying running
 
 Some frontends are slow to start (a large grammar to load). One that can
-stay is marked in the table with `serve` before its command:
+keep running is marked with `serve` before its command:
 
 ```
 hs    serve lopan-ts haskell
@@ -141,7 +141,7 @@ lopan goes back to starting it per batch.
   or a module (it starts with a capital: `Util.twice`, `Enum.map`,
   `Math.max`), only a member of something called that can be meant, in
   this file or another; `App.Util` answers to `Util`. If the project has
-  no such thing, the mention is nobody's.
+  no such thing, the mention is dropped.
 - **Imports.** `./x` and `../x` are looked up from the importing file's
   directory. Anything else is tried there first, then as the end of any
   file's path. A target without an extension also matches `x.<any>` and
@@ -149,8 +149,8 @@ lopan goes back to starting it per batch.
 
 ## lopan-ts: any language with a tree-sitter grammar
 
-`lopan-ts LANG` is the frontend lopan ships. It knows no language either:
-a language is two files in the language directory.
+`lopan-ts LANG` is the frontend that ships with lopan. It doesn't know any
+language either; each language is two files in the language directory.
 
 - `LANG.so`: the tree-sitter grammar, built as a shared library.
 - `LANG.scm`: a tree-sitter query whose capture names tell lopan-ts what
@@ -189,8 +189,8 @@ so put the specific patterns above the general ones.
 Grammars change between versions: a node is renamed, a field appears. A
 pattern the loaded grammar does not know is left out and the rest still
 work, so one query file can serve several versions of a grammar by
-carrying both spellings. `LOPAN_DEBUG=1` says which patterns were left
-out.
+carrying both spellings. `LOPAN_DEBUG=1` lists the patterns that were
+skipped.
 
 A `@name` loses a colon at its end (a label is named without it). A
 pattern that is only a string, like `"if" @paint.keyword`, is a pattern of
