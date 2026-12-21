@@ -179,7 +179,7 @@ struct View {
     /* what changed, as it happened, newest last: read beside the map while following */
     /* the timeline of follow mode: changes, and messages from other programs (the inbox) */
     struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh;
-             u8 kind; u8 text[900]; u32 text_len; } feed[240];       /* kind: Feed_Change, Feed_Say, Feed_Prompt */
+             u8 kind; u8 text[900], style[900]; u32 text_len; } feed[240];   /* style: Md_* per byte of text */       /* kind: Feed_Change, Feed_Say, Feed_Prompt */
     u32      feed_count;
     u32      feed_up;           /* rows scrolled back from the newest; 0: the newest is in sight */
     f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */

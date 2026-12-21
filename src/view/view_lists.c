@@ -13,6 +13,119 @@ internal u32 place_find(View *v, String8 place) {
     return v->ix ? Idx_Place(v->ix, place) : NONE;
 }
 
+/* ---- what agents write: a little markdown ---- */
+
+enum { Md_Plain, Md_Bold, Md_Code, Md_Em };
+
+internal b32 md_word(u8 c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c >= 0x80; }
+
+/* the marker `m` (1 or 2 bytes) closes again on this line, after some text */
+internal b32 md_closes(String8 s, usize from, String8 m) {
+    for (usize k = from + 1; k + m.size <= s.size && s.str[k] != '\n'; k++)
+        if (MemMatch(s.str + k, m.str, m.size) && s.str[k-1] != ' ') return b_true;
+    return b_false;
+}
+
+/* Markdown, as agents write it, to plain text and a style per byte: **bold**,
+ * *em* and _em_ (not the _ in snake_case), `code`, # headings (bold), - and
+ * * lists (a bullet), > quotes (em), ``` blocks (code), [links](url) (the
+ * words only). What does not close is left as it was written. */
+internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
+    u32 n = 0;
+    b32 bold = b_false, em = b_false, fence = b_false;
+#define PUT(c, st) do { if (n < cap) { out[n] = (c); style[n] = (st); n++; } } while (0)
+    for (usize i = 0; i < s.size;) {
+        b32 line_start = i == 0 || s.str[i-1] == '\n';
+        if (line_start) {
+            usize j = i;
+            while (j < s.size && s.str[j] == ' ') j++;
+            String8 rest = Str8Skip(s, j);
+            if (Str8HasPrefix(rest, Str8Lit("```"))) {         /* a fence: the line itself goes */
+                fence = !fence;
+                while (j < s.size && s.str[j] != '\n') j++;
+                i = j < s.size ? j + 1 : j;
+                continue;
+            }
+            if (fence) {
+                for (; i < s.size && s.str[i] != '\n'; i++) PUT(s.str[i], Md_Code);
+                if (i < s.size) { PUT('\n', Md_Plain); i++; }
+                continue;
+            }
+            usize h = j;
+            while (h < s.size && s.str[h] == '#') h++;
+            if (h > j && h - j <= 6 && h < s.size && s.str[h] == ' ') {   /* a heading: the line in bold */
+                for (i = h + 1; i < s.size && s.str[i] != '\n'; i++) PUT(s.str[i], Md_Bold);
+                continue;
+            }
+            if (j + 1 < s.size && (s.str[j] == '-' || s.str[j] == '*' || s.str[j] == '+') && s.str[j+1] == ' ') {
+                for (usize k = i; k < j; k++) PUT(' ', Md_Plain);
+                PUT(0xe2, Md_Plain); PUT(0x80, Md_Plain); PUT(0xa2, Md_Plain); PUT(' ', Md_Plain);   /* • */
+                i = j + 2;
+                continue;
+            }
+            if (j < s.size && s.str[j] == '>') { i = j + 1; if (i < s.size && s.str[i] == ' ') i++; em = b_true; }
+        }
+        u8 c = s.str[i];
+        if (c == '\n') { PUT('\n', Md_Plain); i++; em = b_false; bold = b_false; continue; }
+        if (c == '`') {
+            usize e = i + 1;
+            while (e < s.size && s.str[e] != '`' && s.str[e] != '\n') e++;
+            if (e < s.size && s.str[e] == '`' && e > i + 1) {
+                for (usize k = i + 1; k < e; k++) PUT(s.str[k], Md_Code);
+                i = e + 1;
+                continue;
+            }
+        }
+        if ((c == '*' || c == '_') && i + 1 < s.size && s.str[i+1] == c) {
+            String8 m = Str8(s.str + i, 2);
+            if (bold || md_closes(s, i + 1, m)) { bold = !bold; i += 2; continue; }
+        }
+        if (c == '*' || c == '_') {
+            b32 inside_word = c == '_' && i && md_word(s.str[i-1]) && i + 1 < s.size && md_word(s.str[i+1]);
+            if (!inside_word && (em || (i + 1 < s.size && s.str[i+1] != ' ' && md_closes(s, i, Str8(s.str + i, 1))))) { em = !em; i++; continue; }
+        }
+        if (c == '[') {
+            usize e = i + 1;
+            while (e < s.size && s.str[e] != ']' && s.str[e] != '\n') e++;
+            if (e + 1 < s.size && s.str[e] == ']' && s.str[e+1] == '(') {
+                usize u = e + 2;
+                while (u < s.size && s.str[u] != ')' && s.str[u] != '\n') u++;
+                if (u < s.size && s.str[u] == ')') {
+                    for (usize k = i + 1; k < e; k++) PUT(s.str[k], bold ? Md_Bold : em ? Md_Em : Md_Plain);
+                    i = u + 1;
+                    continue;
+                }
+            }
+        }
+        PUT(c, bold ? Md_Bold : em ? Md_Em : Md_Plain);
+        i++;
+    }
+#undef PUT
+    while (n && (out[n-1] == '\n' || out[n-1] == ' ')) n--;
+    return n;
+}
+
+/* a line of a message, run by run in the style of each piece; cut with an
+ * ellipsis at `right` */
+internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line, u8 const *style, Color ink) {
+    Gfx *g = v->g;
+    for (usize a = 0; a < line.size && x < right;) {
+        usize b = a;
+        while (b < line.size && style[b] == style[a]) b++;
+        u8 st = style[a];
+        FontId font = st == Md_Bold ? Font_Bold : st == Md_Code ? Font_Mono : Font_Sans;
+        f32 size = st == Md_Code ? fs * 0.92f : fs;
+        Color c = st == Md_Em ? v->pal.dim : st == Md_Code ? v->pal.code : ink;
+        u8 buf[400]; String8 shown;
+        f32 tw = text_fit(v, font, size, Str8Substr(line, a, b), right - x, &shown, buf, sizeof(buf));
+        if (st == Md_Code && shown.size) Gfx_Round(g, x - size * 0.15f, base - size * 0.95f, tw + size * 0.3f, size * 1.3f, size * 0.25f, Fade(v->pal.dim, 0.15f));
+        g->text(g->ctx, font, size, x, base, shown, c, 0);
+        if (shown.size < b - a) break;          /* cut: nothing fits after it */
+        x += tw;
+        a = b;
+    }
+}
+
 /* the timeline: a message is one entry */
 internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 text, f64 now) {
     if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
@@ -23,13 +136,14 @@ internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 t
     v->feed[k].at = now;
     v->feed[k].name_len = (u32)Min(from.size, sizeof(v->feed[k].name));   MemCopy(v->feed[k].name, from.str, v->feed[k].name_len);
     v->feed[k].id_len = (u32)Min(place.size, sizeof(v->feed[k].id));      MemCopy(v->feed[k].id, place.str, v->feed[k].id_len);
-    v->feed[k].text_len = (u32)Min(text.size, sizeof(v->feed[k].text));   MemCopy(v->feed[k].text, text.str, v->feed[k].text_len);
+    v->feed[k].text_len = md_plain(text, v->feed[k].text, v->feed[k].style, sizeof(v->feed[k].text));
 }
 
 void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now) {
     if (!v->ix) return;
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
     feed_push(v, prompt ? Feed_Prompt : Feed_Say, from, place, text, now);
+    text = Str8(v->feed[v->feed_count - 1].text, v->feed[v->feed_count - 1].text_len);     /* without its markdown */
     /* not following: the log is not on screen, so it is said once */
     if (!v->follow && text.size) {
         char t[220];
@@ -174,9 +288,8 @@ internal void draw_feed(View *v) {
             /* the first line beside the name if it fits, the rest under */
             for (u32 i = 0; i < n; i++) {
                 f32 lx = i == 0 ? tx + ww + U(v, 8) : tx;
-                u8 lb[400]; String8 lc;
-                text_fit(v, Font_Sans, fs, lines[i], x + w - lx - U(v, 12), &lc, lb, sizeof(lb));
-                g->text(g->ctx, Font_Sans, fs, lx, wy + lh * (f32)i, lc, v->pal.ink, 0);
+                usize off = (usize)(lines[i].str - v->feed[q].text);
+                md_line(v, fs, lx, wy + lh * (f32)i, x + w - U(v, 12), lines[i], v->feed[q].style + off, v->pal.ink);
             }
         }
         hot_add(v, x, ry, w, hq, Hot_Feed, q);
