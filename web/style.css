@@ -9,16 +9,17 @@
   :root { --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45; --out: #ff9a57; --accent: #6cb2ff; }
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 [hidden] { display: none !important; }
 kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 
-/* ---- the first page ---- */
-#home { min-height: 100%; display: grid; place-items: center; padding: 6vh 20px; }
-.hero { width: min(600px, 100%); }
-.hero h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 650; }
+/* ---- the first page: where to start a map, then what lopan does ---- */
+#home { padding: 0 20px; }
+.hero { width: min(600px, 100%); margin: 0 auto; min-height: min(86vh, 720px); display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
+.hero h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 650; display: flex; align-items: center; gap: 12px; }
+.hero h1 img { width: 40px; height: 40px; }
 .lead { font-size: 18px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
 #open { display: flex; gap: 8px; }
 #repo { flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px; color: var(--ink); background: var(--panel);
@@ -49,3 +50,17 @@ details p { margin: 10px 0 0; }
 #back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; padding: 4px 12px; border-radius: 999px;
   background: var(--panel); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; z-index: 3; }
 #back:hover { color: var(--ink); text-decoration: none; }
+
+/* ---- the docs under it: one column, read top to bottom ---- */
+.docs { width: min(760px, 100%); margin: 0 auto; padding: 0 0 60px; font-size: 15px; line-height: 1.6; }
+.docs .next { color: var(--dim); border-top: 1px solid var(--line); padding-top: 28px; }
+.docs section { margin: 44px 0 0; }
+.docs h2 { font-size: 21px; margin: 0 0 8px; letter-spacing: -.01em; }
+.docs p { margin: 0 0 10px; }
+.docs img { display: block; width: 100%; height: auto; margin: 14px 0 0; border: 1px solid var(--line); border-radius: 8px; }
+.docs ul { padding-left: 20px; margin: 0; }
+.docs li { margin: 0 0 6px; }
+.docs code { font: 13px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.docs pre { background: #1f1d19; color: #ece8de; border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 8px 0 12px; }
+.docs pre code { background: none; border: 0; padding: 0; color: inherit; }
+.docs footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }

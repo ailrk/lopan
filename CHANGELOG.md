@@ -55,7 +55,7 @@ Elsewhere:
 
 - The window in five more languages: 简体中文, Español, Français, 日本語,
   Deutsch.
-- A home page (`site/`), published to GitHub Pages with the web app under
-  `app/`; `just all` builds everything.
+- lopan's page on GitHub Pages: the web app, with the docs under it;
+  `just all` builds everything.
 - A logo, also the window's and the desktop's icon.
 - `--version` on every program, from one `VERSION` file.

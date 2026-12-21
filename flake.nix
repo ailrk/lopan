@@ -53,14 +53,15 @@
             cp -rL dist/lang/* $out/share/lopan/
             # the app among a desktop's applications, with the logo for its icon
             install -Dm644 src/app/lopan.desktop $out/share/applications/lopan.desktop
-            install -Dm644 site/logo.png $out/share/icons/hicolor/256x256/apps/lopan.png
+            install -Dm644 web/logo.png $out/share/icons/hicolor/256x256/apps/lopan.png
           '';
           meta.mainProgram = "lopan";
         };
         default = lopan;
 
-        # the web site (web/): lopan compiled to WebAssembly (wasm/) and the
-        # page that gives it a repository. result/ is what to publish.
+        # the web site (web/): lopan compiled to WebAssembly (wasm/), the page
+        # that gives it a repository, and the docs under it. result/ is what
+        # GitHub Pages publishes (.github/workflows/pages.yml).
         web = pkgs.stdenv.mkDerivation ({
           pname = "lopan-web";
           inherit version;
@@ -90,7 +91,7 @@
           '';
           installPhase = ''
             mkdir -p $out/lopan
-            cp -r web/index.html web/style.css web/src $out/
+            cp -r web/index.html web/style.css web/src web/img web/logo.png $out/
             cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version $out/lopan/
             # Chinese, Japanese, Korean: fetched by the page only for readers of those
             cp ${pkgs.wqy_microhei}/share/fonts/truetype/wqy-microhei.ttc $out/lopan/fallback.ttc
@@ -104,16 +105,6 @@
           name = "GRAMMAR_SRC_${g}";
           value = pkgs.tree-sitter-grammars."tree-sitter-${g}".src;
         }) (pkgs.lib.unique (map (l: if l == "tsx" then "typescript" else l) wasmLanguages))));
-
-        # the home page (site/) with the web site under app/: what GitHub Pages
-        # publishes (.github/workflows/pages.yml)
-        site = pkgs.runCommand "lopan-site" { } ''
-          mkdir -p $out
-          cp -r ${./site}/. $out/
-          chmod -R u+w $out
-          rm -f $out/README.md
-          cp -r ${web} $out/app
-        '';
       });
 
       # nix run .#serve: the web site on http://localhost:8000

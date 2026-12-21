@@ -1,4 +1,4 @@
-<img src="site/logo.png" width="64" height="64" alt="lopan's logo: a bagua plate with a sinan, the spoon-shaped first compass">
+<img src="web/logo.png" width="64" height="64" alt="lopan's logo: a bagua plate with a sinan, the spoon-shaped first compass">
 
 # lopan
 
@@ -35,8 +35,7 @@ Select two places and press `w` to see how one reaches the other. Here,
 nix develop            # or: direnv allow
 just build             # -> dist/lopan, dist/lopan-app, dist/lopan-ts
 just test
-just all               # everything: the programs, the web app, and the home
-                       # page with the web app under app/ (dist/site)
+just all               # everything: the programs and the web app
 
 dist/lopan ~/repo/some-project        # open the map in a window
 dist/lopan                            # no directory: pick one, or a recent one
@@ -284,7 +283,6 @@ tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit 
 agents/      lopan-agent: MCP tools and hooks for coding agents (optional; docs/agents.md)
 wasm/        lopan compiled to WebAssembly: the same sources, plus what a browser lacks
 web/         the web app: paste a repository, lopan (from wasm/) draws its map
-site/        the project's home page
 ```
 
 Three programs come out of the build. `lopan` needs only libc. `lopan-ts`

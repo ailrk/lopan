@@ -50,10 +50,10 @@ viewer:
     ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
     ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
 
-# the window's icon (src/app/icon.bmp) made again from the logo (site/logo.png, 256x256): after the logo changes.
+# the window's icon (src/app/icon.bmp) made again from the logo (web/logo.png, 256x256): after the logo changes.
 # Needs magick, which the build doesn't: the bitmap is kept in the repository.
 icon:
-    magick site/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/app/icon.bmp
+    magick web/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/app/icon.bmp
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
 # $LOPAN_GRAMMARS; outside it nix builds them.
@@ -88,10 +88,9 @@ plugins flags="-O2 -g": lang
 app flags="-O2 -g": viewer
     {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app
 
-# everything: the programs, their languages, the web app and the home page
-# with the web app under app/ (dist/site, what GitHub Pages serves). Needs
-# emcc, as in `nix develop`
-all: build lang site
+# everything: the programs, their languages, and the web app (web/, which is
+# also the project's page on GitHub Pages). Needs emcc, as in `nix develop`
+all: build lang web
 
 # optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
 build: viewer plugins app agent
@@ -142,15 +141,6 @@ web:
 serve port="8000":
     python3 -m http.server {{port}} --directory web
 
-# the home page (site/), with the web app (web/, built first) under app/, in
-# dist/site. `nix build .#site` makes the same, as GitHub Pages publishes it
-site: web
-    rm -rf dist/site && mkdir -p dist/site && cp -r site/. dist/site/ && rm -f dist/site/README.md
-    cp -r web dist/site/app && rm -f dist/site/app/README.md
-
-# the home page on http://localhost:8001
-serve-site port="8001": site
-    python3 -m http.server {{port}} --directory dist/site
 
 clean:
     rm -rf dist compile_commands.json

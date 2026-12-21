@@ -6,12 +6,13 @@
 <title>lopan: a map of a code base</title>
 <meta name="description" content="Paste a GitHub repository and get a map of its code you can pan and zoom, drawn by lopan running in your browser.">
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="logo.png" type="image/png">
 </head>
 <body>
 
 <main id="home">
   <div class="hero">
-    <h1>lopan</h1>
+    <h1><img src="logo.png" alt="" width="40" height="40">lopan</h1>
     <p class="lead">A map of a code base. Zoom from the whole project down to the code,
       and see what each part depends on.</p>
     <form id="open">
@@ -33,7 +34,7 @@
     </p>
     <details>
       <summary>How it works, and its limits</summary>
-      <p>This is <a href="https://github.com/">lopan</a>, the desktop program, compiled to WebAssembly.
+      <p>This is <a href="https://github.com/ailrk/lopan">lopan</a>, the desktop program, compiled to WebAssembly.
         The files come from GitHub and are read in your browser; nothing is sent anywhere else.</p>
       <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Haskell, Ruby, Lua and shell are
         read for their functions and types; other files show up as plain text. Calls and uses are
@@ -45,6 +46,108 @@
       <p><input id="token" type="password" placeholder="GitHub token (optional)" autocomplete="off"></p>
     </details>
   </div>
+
+  <article class="docs">
+    <p class="next">What it does, in order. The same program runs on the desktop, with more:
+      it watches files as they change and reads git history. <a href="#install">Install it</a>.</p>
+
+    <section>
+      <h2>The map</h2>
+      <p>Directories are boxes, files are boxes inside them, sized by how much code they hold.
+        Scroll or pinch to zoom; drag to pan. <kbd>0</kbd> shows everything again.</p>
+      <img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="A whole project: directories and files as boxes">
+    </section>
+
+    <section>
+      <h2>Zoom into a file, then into the code</h2>
+      <p>Zoom in and a file opens into its functions and types, placed next to what they call.
+        Zoom further and you read the source. Click a name in the code to go to its definition.</p>
+      <img src="img/file.webp" width="1400" height="860" loading="lazy" alt="A file opened into its functions">
+      <img src="img/code.webp" width="1400" height="860" loading="lazy" alt="A function's source code">
+    </section>
+
+    <section>
+      <h2>What it depends on, what uses it</h2>
+      <p>Click a function, file or directory. Orange lines go to what it depends on, blue lines
+        to what uses it. Inside the selection, the names it depends on are marked. The panel on the
+        left lists both, with the lines of code. Places off screen get an arrow at the edge.</p>
+      <p><kbd>a</kbd> follows the lines all the way out: everything a change could reach.</p>
+      <img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and the lines that use it">
+    </section>
+
+    <section>
+      <h2>Every use, line by line</h2>
+      <p>A blue line ends at the exact line that uses the selection. <kbd>j</kbd> and <kbd>k</kbd>
+        step through every use in the project. Hover a name to see its definition.</p>
+      <p>Names are matched without a compiler. When several definitions share a name and lopan
+        picked one, the name gets a faint dotted underline.</p>
+      <img src="img/uses.webp" width="1400" height="860" loading="lazy" alt="Use 2 of 161, with the definition shown on a card">
+    </section>
+
+    <section>
+      <h2>The path between two places</h2>
+      <p>Click one place, Shift+click another, press <kbd>w</kbd>. lopan draws the chain of calls
+        from one to the other.</p>
+      <img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls from main to Pack_Stats">
+    </section>
+
+    <section>
+      <h2>What changed (desktop)</h2>
+      <p>Lines you haven't committed are green; a red line marks where lines were removed. Hover the
+        margin to see the old lines next to the new.</p>
+      <img src="img/diff.webp" width="1400" height="860" loading="lazy" alt="Uncommitted changes in green, with the old lines on a card">
+    </section>
+
+    <section>
+      <h2>Follow mode and coding agents (desktop)</h2>
+      <p>Press <kbd>f</kbd> and the map jumps to each file as it is saved, with a log of changes on
+        the left. Other programs post to the same log with <code>lopan tell</code>: tests, a build,
+        a coding agent. With Claude Code or Copilot hooked up, the log also shows what the agent
+        reads, searches and runs.</p>
+      <img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="The follow log with a question, an agent's steps and a test result">
+    </section>
+
+    <section>
+      <h2>Layers</h2>
+      <p>Colour the map by a value per file: how often it changes, how recently, who owns it, where it
+        sits between foundations and entry points, which files form cycles. A layer is any command
+        that prints a value per file.</p>
+      <img src="img/level.webp" width="1400" height="860" loading="lazy" alt="The level layer: foundations blue, entry points red">
+    </section>
+
+    <section>
+      <h2>More</h2>
+      <ul>
+        <li><b>Edit from the map:</b> drag a function into another file, rename a type everywhere, move a
+          directory. Imports are rewritten, and every change can be undone.</li>
+        <li><b>Export:</b> <code>lopan export</code> writes the map to one HTML file.</li>
+        <li><b>Panels:</b> the button in the bottom-right corner (or <kbd>\</kbd>) hides them all.</li>
+        <li><b>Shortcuts:</b> press <kbd>?</kbd> on the map.</li>
+      </ul>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <p>Linux. With Nix:</p>
+      <pre><code>nix run github:ailrk/lopan -- ~/code/project</code></pre>
+      <p>From source (needs a C compiler, SDL3 and tree-sitter; <code>nix develop</code> has them):</p>
+      <pre><code>git clone https://github.com/ailrk/lopan
+cd lopan && just build
+dist/lopan ~/code/project</code></pre>
+      <p>Details are in the <a href="https://github.com/ailrk/lopan#readme">README</a>.</p>
+    </section>
+
+    <section>
+      <h2>Languages</h2>
+      <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala, C#, Swift, Zig,
+        Haskell, OCaml, Ruby, PHP, Lua, Elixir, shell, Nix, Scheme, Racket, Common Lisp, Clojure,
+        Lean, Rocq, Agda and assembly, read through tree-sitter. Other files show up as plain text.
+        In the browser: C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Haskell, Ruby, Lua
+        and shell.</p>
+    </section>
+
+    <footer>lopan is free software (AGPL-3.0). <a href="https://github.com/ailrk/lopan">Source on GitHub</a>.</footer>
+  </article>
 </main>
 
 <div id="progress" hidden>

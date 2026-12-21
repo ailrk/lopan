@@ -1,5 +1,5 @@
-# The home page, with lopan in the browser under app/, on GitHub Pages.
-# Built by nix (`nix build .#site`), as anyone can build it.
+# lopan in the browser, with its docs under it, on GitHub Pages.
+# Built by nix (`nix build .#web`), as anyone can build it.
 # In the repository's settings, Pages takes its source from GitHub Actions.
 name: pages
 
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      - run: nix build .#site
+      - run: nix build .#web
       - run: cp -rL result public
       - uses: actions/upload-pages-artifact@v3
         with:
