@@ -167,6 +167,17 @@ dist/lopan ~/code/project</code></pre>
   <a id="back" href="#" title="Another project">&larr; <span id="title"></span></a>
 </div>
 
+<!-- A picture clicked is shown whole, in the middle of the page; a click anywhere, or Escape, puts it back. -->
+<dialog class="whole" aria-label="The picture, whole"><img alt=""></dialog>
+<script>
+(() => {
+  const whole = document.querySelector('dialog.whole'), shown = whole.querySelector('img');
+  for (const img of document.querySelectorAll('.docs img')) {
+    img.addEventListener('click', () => { shown.src = img.currentSrc || img.src; shown.alt = img.alt; whole.showModal(); });
+  }
+  whole.addEventListener('click', () => whole.close());
+})();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

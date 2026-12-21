@@ -16,8 +16,8 @@ a:hover { text-decoration: underline; }
 kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 
 /* ---- the first page: where to start a map, then what lopan does ---- */
-#home { padding: 0 20px; }
-.hero { width: min(600px, 100%); margin: 0 auto; min-height: min(86vh, 720px); display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
+#home { padding: 0 20px; --column: 760px; }      /* the app's part and the docs under it: one width */
+.hero { width: min(var(--column), 100%); margin: 0 auto; min-height: min(86vh, 720px); display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
 .hero h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 650; display: flex; align-items: center; gap: 12px; }
 .hero h1 img { width: 40px; height: 40px; }
 .lead { font-size: 18px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
@@ -31,7 +31,7 @@ button.quiet { background: transparent; color: var(--ink); border: 1px solid var
 #error { color: var(--out); margin: 12px 2px 0; }
 .try { color: var(--dim); margin: 16px 2px 0; }
 .local { margin: 28px 2px 0; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-details { margin: 34px 2px 0; color: var(--dim); max-width: 34em; }
+details { margin: 34px 2px 0; color: var(--dim); }
 summary { cursor: pointer; color: var(--ink); }
 details p { margin: 10px 0 0; }
 #token { font: 14px var(--mono); width: 100%; padding: 9px 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; outline: 0; }
@@ -52,7 +52,7 @@ details p { margin: 10px 0 0; }
 #back:hover { color: var(--ink); text-decoration: none; }
 
 /* ---- the docs under it: one column, read top to bottom ---- */
-.docs { width: min(760px, 100%); margin: 0 auto; padding: 0 0 60px; font-size: 15px; line-height: 1.6; }
+.docs { width: min(var(--column), 100%); margin: 0 auto; padding: 0 0 60px; font-size: 15px; line-height: 1.6; }
 .docs .next { color: var(--dim); border-top: 1px solid var(--line); padding-top: 28px; }
 .docs section { margin: 44px 0 0; }
 .docs h2 { font-size: 21px; margin: 0 0 8px; letter-spacing: -.01em; }
@@ -63,4 +63,9 @@ details p { margin: 10px 0 0; }
 .docs code { font: 13px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
 .docs pre { background: #1f1d19; color: #ece8de; border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 8px 0 12px; }
 .docs pre code { background: none; border: 0; padding: 0; color: inherit; }
+/* a picture clicked is shown whole, in the middle of the page; a click anywhere, or Escape, puts it back */
+.docs img { cursor: zoom-in; }
+dialog.whole { max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; overflow: visible; cursor: zoom-out; }
+dialog.whole::backdrop { background: rgb(10 9 7 / .82); backdrop-filter: blur(3px); }
+dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; border-radius: 8px; box-shadow: 0 24px 80px rgb(0 0 0 / .55); }
 .docs footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
