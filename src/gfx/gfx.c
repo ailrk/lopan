@@ -2,8 +2,17 @@
 
 #include <math.h>
 
+internal void polyline(Gfx *g, f32 const *p, int n, f32 t, f32 dash, Color c);
+
 void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 t, Color c) {
     if (w <= 0 || h <= 0) return;
+    if (g->project && t * 2 < w && t * 2 < h) {
+        /* tilted: a stroke around its middle line, as wide on the screen as asked */
+        f32 a = x + t / 2, b = y + t / 2, r = x + w - t / 2, d = y + h - t / 2;
+        f32 p[12] = { (a + r) / 2, b, r, b, r, d, a, d, a, b, (a + r) / 2, b };
+        polyline(g, p, 5, t, 0, c);
+        return;
+    }
     if (t * 2 >= w || t * 2 >= h) { g->rect(g->ctx, x, y, w, h, c); return; }
     g->rect(g->ctx, x, y, w, t, c);
     g->rect(g->ctx, x, y + h - t, w, t, c);
@@ -66,41 +75,49 @@ internal void stroke(Gfx *g, f32 const *p, f32 const *m, int n, f32 t, f32 dash,
     }
 }
 
-void Gfx_Polyline(Gfx *g, f32 const *p, int n, f32 t, f32 dash, Color c) {
+/* a stroke through points. Tilted (Gfx.project), the points are moved
+ * first and the stroke drawn where they land, so it is as wide on the
+ * screen as asked, near or far, and its edges stay soft: moving the
+ * stroke's corners instead would squeeze it, thinner the further back */
+internal void polyline(Gfx *g, f32 const *p, int n, f32 t, f32 dash, Color c) {
     enum { MAX = 64 };
     if (n < 1) return;
     if (n > MAX) n = MAX;
-    f32 m[(MAX + 1) * 2];
+    f32 q[(MAX + 1) * 2], m[(MAX + 1) * 2];
+    void (*project)(void *, f32 *, f32 *) = g->project;
+    for (int i = 0; i <= n; i++) {
+        q[i*2] = p[i*2]; q[i*2+1] = p[i*2+1];
+        if (project) project(g->project_user, &q[i*2], &q[i*2+1]);
+    }
     for (int i = 0; i <= n; i++) {
         int a = i > 0 ? i - 1 : 0, b = i < n ? i + 1 : n;
-        f32 dx = p[b*2] - p[a*2], dy = p[b*2+1] - p[a*2+1], len = sqrtf(dx * dx + dy * dy);
+        f32 dx = q[b*2] - q[a*2], dy = q[b*2+1] - q[a*2+1], len = sqrtf(dx * dx + dy * dy);
         if (len < 1e-4f) { m[i*2] = 0; m[i*2+1] = 1; continue; }
         m[i*2] = -dy / len; m[i*2+1] = dx / len;
     }
-    stroke(g, p, m, n, t, dash, c);
+    g->project = 0;
+    stroke(g, q, m, n, t, dash, c);
+    g->project = project;
 }
 
+void Gfx_Polyline(Gfx *g, f32 const *p, int n, f32 t, f32 dash, Color c) { polyline(g, p, n, t, dash, c); }
+
 void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 t, Color c) {
-    f32 dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
-    if (len < 1e-4f) return;
-    f32 p[4] = { x0, y0, x1, y1 }, nx = -dy / len, ny = dx / len, m[4] = { nx, ny, nx, ny };
-    stroke(g, p, m, 1, t, 0, c);
+    f32 p[4] = { x0, y0, x1, y1 };
+    if ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) < 1e-8f) return;
+    polyline(g, p, 1, t, 0, c);
 }
 
 internal void curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, f32 dash, Color c) {
     enum { N = 28 };
-    f32 p[(N + 1) * 2], m[(N + 1) * 2];
+    f32 p[(N + 1) * 2];
     for (int i = 0; i <= N; i++) {
         f32 u = (f32)i / N, v = 1 - u;
         p[i*2]   = v * v * x0 + 2 * v * u * cx + u * u * x1;
         p[i*2+1] = v * v * y0 + 2 * v * u * cy + u * u * y1;
-        f32 tx = 2 * v * (cx - x0) + 2 * u * (x1 - cx);
-        f32 ty = 2 * v * (cy - y0) + 2 * u * (y1 - cy);
-        f32 len = sqrtf(tx * tx + ty * ty);
-        if (len < 1e-4f) { tx = x1 - x0; ty = y1 - y0; len = sqrtf(tx * tx + ty * ty); if (len < 1e-4f) return; }
-        m[i*2] = -ty / len; m[i*2+1] = tx / len;
     }
-    stroke(g, p, m, N, t, dash, c);
+    if ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) < 1e-8f && (cx - x0) * (cx - x0) + (cy - y0) * (cy - y0) < 1e-8f) return;
+    polyline(g, p, N, t, dash, c);
 }
 
 void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, Color c) {

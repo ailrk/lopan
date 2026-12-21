@@ -204,7 +204,7 @@ internal u32 tilt_pick(View *v, f32 x, f32 y) {
 }
 
 /* a line of the selection, arching from the top of one block to the top of another */
-internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, f32 by, f32 zb, f32 thick, f32 dash, Color c) {
+internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, f32 by, f32 zb, f32 thick, f32 dash, Color c, f32 *seen) {
     enum { N = 32 };
     f32 pts[(N + 1) * 2];
     f32 len = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
@@ -219,6 +219,12 @@ internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, 
     v->g->project = 0;
     Gfx_Polyline(v->g, pts, N, thick, dash, c);
     v->g->project = was;
+    /* where it is seen, as a curve through its ends and its middle: for a click on it */
+    if (seen) {
+        seen[0] = pts[0]; seen[1] = pts[1];
+        seen[2] = 2 * pts[N] - (pts[0] + pts[N * 2]) / 2; seen[3] = 2 * pts[N + 1] - (pts[1] + pts[N * 2 + 1]) / 2;
+        seen[4] = pts[N * 2]; seen[5] = pts[N * 2 + 1];
+    }
 }
 
 /* the button beside the corner one: the map at a slant, or flat */

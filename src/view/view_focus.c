@@ -304,18 +304,19 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
         f32 ax = fx + dx * k, ay = fy + dy * k;
         f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
+        f32 seen[6] = { ax, ay, cx, cy, tx, ty };     /* where the line is seen: tilted, tilt_arc says */
         /* the strongest ties are drawn in full; past those, a faint line
          * each, so a place tied to a thousand others still shows where they
          * are without burying the map */
         if (i >= MAX_STRONG) {
             if (i < MAX_FAINT) {
-                if (v->tilt > 0) tilt_arc(v, ax, ay, stand_z(v, v->sel), cx, cy, tx, ty, stand_z(v, r), U(v, 1), reps[i].far ? U(v, 4) : 0, Fade(color, 0.16f));
+                if (v->tilt > 0) tilt_arc(v, ax, ay, stand_z(v, v->sel), cx, cy, tx, ty, stand_z(v, r), U(v, 1), reps[i].far ? U(v, 4) : 0, Fade(color, 0.16f), seen);
                 else if (reps[i].far) Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
                 else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
                 /* faint, and still a line that leads somewhere */
                 if (v->link_count < MAX_LINKS) {
                     Link *l = &v->links[v->link_count++];
-                    l->ax = ax; l->ay = ay; l->cx = cx; l->cy = cy; l->bx = tx; l->by = ty; l->node = r;
+                    l->ax = seen[0]; l->ay = seen[1]; l->cx = seen[2]; l->cy = seen[3]; l->bx = seen[4]; l->by = seen[5]; l->node = r;
                 }
             }
             continue;
@@ -324,20 +325,20 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         v->tilt_z = zb;            /* the frame and the dot on top of the block it reaches */
         if (reps[i].far) {
             /* reached only through something else: the same colour, dashed and lighter */
-            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, U(v, 2), U(v, 7), Fade(color, 0.6f));
+            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, U(v, 2), U(v, 7), Fade(color, 0.6f), seen);
             else Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
             Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 1), Fade(color, 0.7f));
             Gfx_Disc(g, tx, ty, U(v, 2.5f), Fade(color, 0.8f));
         } else {
             f32 thick = Min(U(v, 6), U(v, 2) + 0.8f * log2f((f32)reps[i].count + 1));
-            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, thick, 0, Fade(color, 0.72f));
+            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, thick, 0, Fade(color, 0.72f), seen);
             else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
             Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
             Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
         }
         if (v->link_count < MAX_LINKS) {
             Link *l = &v->links[v->link_count++];
-            l->ax = ax; l->ay = ay; l->cx = cx; l->cy = cy; l->bx = tx; l->by = ty; l->node = r;
+            l->ax = seen[0]; l->ay = seen[1]; l->cx = seen[2]; l->cy = seen[3]; l->bx = seen[4]; l->by = seen[5]; l->node = r;
         }
         /* a name tag, unless the place is big enough to be read as it is */
         b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->ui;
@@ -519,8 +520,12 @@ internal void draw_focus(View *v) {
     if (!v->down && !hot_at(v, v->mx, v->my)) {
         Link *l = link_at(v, v->mx, v->my);
         if (l) {
+            /* (its points are where it is seen already: not tilted again) */
+            void (*was)(void *, f32 *, f32 *) = g->project;
+            g->project = 0;
             Gfx_Curve(g, l->ax, l->ay, l->cx, l->cy, l->bx, l->by, U(v, 6), Fade(v->pal.sel, 0.55f));
             Gfx_Disc(g, l->bx, l->by, U(v, 6), v->pal.sel);
+            g->project = was;
         }
     }
     v->tilt_z = stand_z(v, v->sel);

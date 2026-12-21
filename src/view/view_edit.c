@@ -121,7 +121,6 @@ internal Hot *hot_at(View *v, f32 x, f32 y) {
 }
 
 internal Link *link_at(View *v, f32 x, f32 y) {
-    if (v->tilt > 0) return 0;        /* tilted, the lines arch: their flat shape is not where they are seen */
     /* How far the pointer is from each line: from the pieces between points
      * along it, not from the points (on a long line they are far apart, and
      * the pointer could sit on the line between two and miss). The nearest

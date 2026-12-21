@@ -548,6 +548,10 @@ String8 View_State(View *v, Arena *arena) {
             u32 k = v->pick_count - 1; f32 *q = v->pick[k].q;
             OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k].node)->id), (int)((q[0] + q[2] + q[4] + q[6]) / 4), (int)((q[1] + q[3] + q[5] + q[7]) / 4));
         }
+        if (v->link_count) {
+            Link *l = &v->links[0];     /* a point on the first line of the selection, halfway along */
+            OutF(&o, "link_mid %d %d\n", (int)((l->ax + 2 * l->cx + l->bx) / 4), (int)((l->ay + 2 * l->cy + l->by) / 4));
+        }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
              (int)(v->W - U(v, PANELS_BUTTON / 2 + 14)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));
