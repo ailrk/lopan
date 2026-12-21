@@ -33,7 +33,7 @@ section { width: min(var(--wide), 100% - 40px); margin: 0 auto; }
        padding: 22px 0; }
 .mark { color: var(--ink); font-weight: 700; font-size: 20px; display: flex; align-items: center; gap: 10px; letter-spacing: -.01em; }
 .mark:hover { text-decoration: none; }
-.logo { width: 28px; height: 28px; }
+.logo { width: 32px; height: 32px; }   /* half of the drawing's 64 pixels */
 nav { display: flex; gap: 26px; font-size: 15px; }
 nav a { color: var(--dim); }
 nav a:hover { color: var(--ink); text-decoration: none; }
