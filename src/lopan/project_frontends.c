@@ -354,7 +354,8 @@ internal void capture_file(Project *p, PFile *f, u8 *from, u8 *to) {
  * those let go: they live in the answer's scratch, and are of no use after */
 internal void file_read(Project *p, PFile *f) {
     if (!f) return;
-    if (f->paint_raw.size) f->paint_raw = Str8Copy(p->arena, f->paint_raw);
+    f->paint_packed = paints_pack(p->arena, f->paint_raw);
+    f->paint_raw = Str8(0, 0);
     sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
     assemble(p, f);
     f->dirty = b_false;

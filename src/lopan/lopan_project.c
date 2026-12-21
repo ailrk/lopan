@@ -65,7 +65,8 @@ typedef struct {
     PName  *names;   u32 name_count;
     PSite  *sites;   u32 site_count;
     Paint  *paints;  u32 paint_count;    /* how to colour its text, by line and column */
-    String8 paint_raw;                    /* the same, as the frontend wrote it: read when first asked for */
+    String8 paint_raw;                    /* the same, as the frontend wrote it, while its answer is read */
+    String8 paint_packed;                 /* and kept packed after (paints_pack): unpacked when first asked for */
 } PFile;
 
 typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
@@ -75,6 +76,8 @@ typedef struct { String8 a, b; u32 count; } CoPair;
 typedef struct { String8 path; u32 line0, line1; b32 only_removed; String8 old; } Hunk;     /* lines not in the last commit; 0 0 = the whole file; old: what was there */
 
 typedef struct Kept { String8 key, raw; b32 used; } Kept;
+
+internal String8 paints_pack(Arena *arena, String8 raw);
 
 struct Project {
     Arena   *arena;             /* everything that lives as long as the project */
@@ -478,36 +481,75 @@ ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     return out;
 }
 
+/* A file's colours are kept packed (paints_pack): a few bytes each, where
+ * the frontend's lines are some twenty; most files are never shown, and a
+ * big project has millions of colours. Unpacked when the file is. */
+internal void put_varint(u8 **at, u32 x) { while (x >= 0x80) { *(*at)++ = (u8)(x | 0x80); x >>= 7; } *(*at)++ = (u8)x; }
+internal u32 get_varint(u8 const **at, u8 const *end) {
+    u32 x = 0; int shift = 0;
+    while (*at < end && shift < 32) { u8 b = *(*at)++; x |= (u32)(b & 0x7f) << shift; if (!(b & 0x80)) break; shift += 7; }
+    return x;
+}
+
+/* the frontend's colour lines (any other record among them passed over), as packed bytes */
+internal String8 paints_pack(Arena *arena, String8 raw) {
+    if (!raw.size) return Str8(0, 0);
+    ArenaTemp tmp = ScratchGet(&arena, 1);
+    u32 cap = 1, n = 0;
+    for (usize i = 0; i < raw.size; i++) cap += raw.str[i] == '\n';
+    Paint *ps = PushArrayNoZero(tmp.arena, Paint, cap);
+    String8 rest = raw;
+    while (rest.size && n < cap) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (line.size < 3 || line.str[0] != 'p' || line.str[1] != '\t') continue;
+        line = Str8Skip(line, 2);
+        String8 cls = Str8Eat(&line, '\t'), ln = Str8Eat(&line, '\t'), col = Str8Eat(&line, '\t'), len = Str8Eat(&line, '\t');
+        if (!len.size) continue;
+        u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
+                : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
+                : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
+        if (!code) continue;
+        Paint *pt = &ps[n++];
+        pt->line = (u32)Str8ToU64(ln, 10);
+        pt->col  = (u16)Min(Str8ToU64(col, 10), 65535);
+        pt->len  = (u16)Min(Str8ToU64(len, 10), 65535);
+        pt->cls  = code;
+    }
+    sort_(ps, n, sizeof(Paint), cmp_paint);
+    /* how many, then each: the line after the one before, column, length, kind */
+    u8 *buf = PushArrayNoZero(tmp.arena, u8, (usize)n * 16 + 8), *at = buf;
+    put_varint(&at, n);
+    u32 prev = 0;
+    for (u32 i = 0; i < n; i++) {
+        put_varint(&at, ps[i].line - prev); prev = ps[i].line;
+        put_varint(&at, ps[i].col); put_varint(&at, ps[i].len);
+        *at++ = ps[i].cls;
+    }
+    String8 packed = Str8Copy(arena, Str8(buf, (usize)(at - buf)));
+    ScratchRelease(tmp);
+    return packed;
+}
+
 Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     u32 at = file_find(p, path);
     if (at == NONE) { *count = 0; return 0; }
     PFile *f = &p->files[at];
-    if (f->paint_raw.size) {
-        /* first asked for: read from the frontend's lines (any other record among them is passed over) */
-        String8 rest = f->paint_raw;
-        u32 cap = 1;
-        for (usize i = 0; i < rest.size; i++) cap += rest.str[i] == '\n';     /* at most a colour a line: made once */
-        f->paints = PushArrayNoZero(p->arena, Paint, cap);
+    if (f->paint_packed.size) {
+        /* first asked for: unpacked, and kept so */
+        u8 const *in = f->paint_packed.str, *end = in + f->paint_packed.size;
+        u32 n = get_varint(&in, end), line = 0;
+        f->paints = PushArrayNoZero(p->arena, Paint, n + 1);
         f->paint_count = 0;
-        while (rest.size) {
-            String8 line = Str8Eat(&rest, '\n');
-            if (line.size < 3 || line.str[0] != 'p' || line.str[1] != '\t') continue;
-            line = Str8Skip(line, 2);
-            String8 cls = Str8Eat(&line, '\t'), ln = Str8Eat(&line, '\t'), col = Str8Eat(&line, '\t'), len = Str8Eat(&line, '\t');
-            if (!len.size) continue;
-            u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
-                    : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
-                    : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
-            if (!code) continue;
-            PUSH_GROW(p->arena, f->paints, f->paint_count, cap, Paint);
+        for (u32 i = 0; i < n && in < end; i++) {
             Paint *pt = &f->paints[f->paint_count++];
-            pt->line = (u32)Str8ToU64(ln, 10);
-            pt->col  = (u16)Min(Str8ToU64(col, 10), 65535);
-            pt->len  = (u16)Min(Str8ToU64(len, 10), 65535);
-            pt->cls  = code;
+            line += get_varint(&in, end);
+            pt->line = line;
+            u32 col = get_varint(&in, end), len = get_varint(&in, end);      /* (not inside Min: it reads its arguments twice) */
+            pt->col = (u16)Min(col, 65535);
+            pt->len = (u16)Min(len, 65535);
+            pt->cls = in < end ? *in++ : 0;
         }
-        sort_(f->paints, f->paint_count, sizeof(Paint), cmp_paint);
-        f->paint_raw = Str8(0, 0);
+        f->paint_packed = Str8(0, 0);
     }
     *count = f->paint_count;
     return f->paints;

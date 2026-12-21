@@ -625,9 +625,9 @@ void Proj_Index(Project *p, Index *ix) {
                 MB_(p->arena), MB_(p->file_arena), MB_(p->kept_arena), MB_(arena), Intern_Bytes(&p->names) / 1048576.0, p->names.count);
         u64 paint_raw = 0, sites = 0, paints = 0;
         for (u32 i = 0; i < p->file_count; i++) {
-            paint_raw += p->files[i].paint_raw.size; sites += p->files[i].site_count; paints += p->files[i].paint_count;
+            paint_raw += p->files[i].paint_packed.size; sites += p->files[i].site_count; paints += p->files[i].paint_count;
         }
-        fprintf(stderr, "mem: in it: mentions %.0f MB (%zu B each), defs %.0f MB, nodes %.0f MB, names %.0f MB, sites %.0f MB, colours kept as text %.0f MB, colours read %.0f MB\n",
+        fprintf(stderr, "mem: in it: mentions %.0f MB (%zu B each), defs %.0f MB, nodes %.0f MB, names %.0f MB, sites %.0f MB, colours kept packed %.0f MB, colours read %.0f MB\n",
                 refs * sizeof(PRef) / 1048576.0, sizeof(PRef), defs * sizeof(FDef) / 1048576.0, nodes * sizeof(PNode) / 1048576.0,
                 nnames * sizeof(PName) / 1048576.0, sites * sizeof(PSite) / 1048576.0, paint_raw / 1048576.0, paints * sizeof(Paint) / 1048576.0);
         fprintf(stderr, "mem: index strings kept once %.0f MB (%u)\n", Intern_Bytes(&ix->strings) / 1048576.0, ix->strings.count);

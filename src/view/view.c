@@ -847,8 +847,11 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     for (u32 i = 0; i < n; i++) {
         Node *nd = &ix->nodes[i];
         box[i].x = nd->x; box[i].y = nd->y; box[i].w = nd->w; box[i].h = nd->h;
-        from[i] = box[i];
+        /* where it was is for the glide from an old layout to this one: a
+         * project just opened has none, and the pages are not touched
+         * (View_Relaid fills them when there is one) */
         if (!same_project) continue;
+        from[i] = box[i];
         u32 was = Idx_Find(old, nd->id);
         if (was == NONE) { changed[i] = now; continue; }
         from[i] = v->box[was];
