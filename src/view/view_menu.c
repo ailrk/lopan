@@ -14,7 +14,7 @@ internal void menu_add(View *v, u8 act, char const *fmt, ...) {
     if (v->menu_count == ArrayCount(v->menu)) return;
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf((char*)v->menu[v->menu_count].label, sizeof(v->menu[0].label), fmt, ap);
+    int n = vsnprintf((char*)v->menu[v->menu_count].label, sizeof(v->menu[0].label), TrC(fmt), ap);
     va_end(ap);
     v->menu[v->menu_count].label_len = (u32)Min(n, (int)sizeof(v->menu[0].label) - 1);
     v->menu[v->menu_count].act = act;
@@ -60,7 +60,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_rule(v);
         menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy where it is  (file:line)" : "Copy its path");
         if (n->name.size) menu_add(v, Act_CopyName, "Copy its name");
-        if (in_file && n->line1) menu_add(v, Act_CopyCode, "Copy its text  (%u line%s)", n->line1 - n->line0 + 1, n->line1 == n->line0 ? "" : "s");
+        if (in_file && n->line1) menu_add(v, Act_CopyCode, n->line1 == n->line0 ? "Copy its text  (%u line)" : "Copy its text  (%u lines)", n->line1 - n->line0 + 1);
         menu_add(v, Act_CopyId, "Copy its id");
         menu_rule(v);
         menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin it" : "Pin it");
@@ -107,13 +107,13 @@ internal void menu_do(View *v, u32 k) {
     u32 at = v->menu_node;
     u8 buf[1200];
     switch (v->menu[k].act) {
-    case Act_CopyPos:  if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf))); View_Toast(v, Str8Lit("copied where it is"), v->now); } break;
-    case Act_CopyId:   if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id); View_Toast(v, Str8Lit("copied its id"), v->now); } break;
-    case Act_CopyName: if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name); View_Toast(v, Str8Lit("copied its name"), v->now); } break;
+    case Act_CopyPos:  if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf))); View_Toast(v, TR("copied where it is"), v->now); } break;
+    case Act_CopyId:   if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id); View_Toast(v, TR("copied its id"), v->now); } break;
+    case Act_CopyName: if (at != NONE) { command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name); View_Toast(v, TR("copied its name"), v->now); } break;
     case Act_CopyCode: {
         if (at == NONE) break;
         FileText *ft = file_text(v, v->file_of[at]);
-        if (!ft) { View_Toast(v, Str8Lit("its text is not at hand"), v->now); break; }
+        if (!ft) { View_Toast(v, TR("its text is not at hand"), v->now); break; }
         ArenaTemp scratch = ScratchGet(0, 0);
         Out o = { scratch.arena };
         u8 *start = scratch.arena->base + scratch.arena->pos;
@@ -121,7 +121,7 @@ internal void menu_do(View *v, u32 k) {
         String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
         b32 cut = text.size > 16000;
         command(v, VCmd_Copy, Str8(0, 0), 0, cut ? Str8Prefix(text, 16000) : text);
-        View_Toast(v, cut ? Str8Lit("copied its beginning (it is long)") : Str8Lit("copied its text"), v->now);
+        View_Toast(v, cut ? TR("copied its beginning (it is long)") : TR("copied its text"), v->now);
         ScratchRelease(scratch);
     } break;
     case Act_Edit:     if (at != NONE) { u32 f = v->file_of[at]; if (f != NONE) command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0)); } break;
@@ -139,7 +139,7 @@ internal void menu_do(View *v, u32 k) {
     case Act_Rename:   if (at != NONE) { select_node(v, at); start_rename(v); } break;
     case Act_NewFile:  if (at != NONE) { v->prompt_node = at; v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0; } break;
     case Act_Remove:   if (at != NONE && N(v, at)->parent != NONE) op_send(v, "remove", at, Str8(0, 0), Str8(0, 0), b_false, 0, 0); break;
-    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, Str8Lit("moving: drag it into another place  \xc2\xb7  m to stop"), v->now); } break;
+    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, TR("moving: drag it into another place  \xc2\xb7  m to stop"), v->now); } break;
     case Act_Whole:    history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case Act_Search:   v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
     case Act_Settings: v->settings_open = b_true; break;
@@ -204,28 +204,28 @@ internal void draw_grain_menu(View *v) {
     f32 rh = U(v, 30), w = U(v, 520), h = 3 * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), Str8Lit("How fine to cut the map"), v->pal.dim, 0);
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("How fine to cut the map"), v->pal.dim, 0);
     for (u32 i = 0; i < 3; i++) {
         f32 ry = y + U(v, 38) + i * rh;
         b32 current = i == v->grain;
         if (current || mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         if (current) g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8C(rows[i*3]), v->pal.ink, 0);
-        f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, Str8C(rows[i*3+1]), v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 58) + nw, ry + rh * 0.66f, Str8C(rows[i*3+2]), v->pal.dim, 0);
+        f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, Str8C(TrC(rows[i*3+1])), v->pal.ink, 0);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 58) + nw, ry + rh * 0.66f, Str8C(TrC(rows[i*3+2])), v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_Grain, i);
     }
 }
 
 internal void draw_footer(View *v) {
     Gfx *g = v->g;
-    String8 hint = Str8Lit("?  for the keys");
+    String8 hint = TR("?  for the keys");
     f32 fs = U(v, 12);
     f32 w = g->text_width(g->ctx, Font_Sans, fs, hint);
     g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), v->H - U(v, 14), hint, v->pal.dim, 0);
     if (v->pending_count) {
         char buf[96];
-        int n = snprintf(buf, sizeof(buf), "%u%s not committed  \xc2\xb7  c to visit", v->pending_count, v->pending_count == ArrayCount(v->pending) ? "+" : "");
+        int n = snprintf(buf, sizeof(buf), TRF("%u%s not committed  \xc2\xb7  c to visit"), v->pending_count, v->pending_count == ArrayCount(v->pending) ? "+" : "");
         f32 pw = g->text_width(g->ctx, Font_Sans, fs, Str8(buf, n));
         f32 px = v->W - w - U(v, 16) - pw - U(v, 26), py = v->H - U(v, 14);
         g->rect(g->ctx, px - U(v, 9), py - fs * 0.8f, U(v, 3), fs, v->pal.glow);
@@ -253,7 +253,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     v->W = g->w; v->H = g->h;
     v->hot_count = 0; v->link_count = 0;
     if (!v->ix || v->ix->root == NONE) {
-        String8 msg = Str8Lit("no project");
+        String8 msg = TR("no project");
         f32 w = g->text_width(g->ctx, Font_Sans, U(v, 16), msg);
         g->text(g->ctx, Font_Sans, U(v, 16), (v->W - w) / 2, v->H / 2, msg, v->pal.dim, 0);
         return;

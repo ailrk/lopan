@@ -1,0 +1,38 @@
+#!/bin/sh
+# Every text of lopan's window that a translation can give (lang/i18n/*.txt):
+# what is in TR("..."), TRF("...") and menu_add(..., "..."), the keys and
+# the menu of grains, settings, the stages of slow work, and what the layers
+# that come with lopan say (lang/layers). One a line, as the file wants it.
+#   tools/i18n-strings.sh               all of them
+#   tools/i18n-strings.sh lang/i18n/zh.txt   those the file has no translation for
+set -eu
+cd "$(dirname "$0")/.."
+all() {
+    src="src/view/*.c src/app/*.c"
+    # C strings, in the calls that say they are words of the window
+    grep -ohE '(TRF?|menu_add\(v, Act_[A-Za-z]+,( [^"]*\?)?) *\(? *"([^"\\]|\\.)*"( *: *"([^"\\]|\\.)*")?' $src \
+        | grep -oE '"([^"\\]|\\.)*"' | sed 's/^"//; s/"$//'
+    # the help: every second string of help_lines; the grains: every 2nd and 3rd of rows[]
+    sed -n '/help_lines\[\] = {/,/^};/p' src/view/view_panels.c | grep -oE '"([^"\\]|\\.)*", "([^"\\]|\\.)*"' | sed -E 's/^"([^"\\]|\\.)*", "//; s/"$//'
+    sed -n '/char const \*rows\[\] = {/,/};/p' src/view/view_menu.c | grep -oE '"([^"\\]|\\.)*"' | sed 's/"//g' | awk 'NR % 3 != 1'
+    # settings: their names and the words they take; the stages of slow work
+    printf '%s\n' 'drag  ·  wheel' click 'click a line' double-click 'right click' 'Shift+click'
+    printf '%s\n' language theme grain follow agents minimap scale editor cache state \
+        system light dark def block line on off move show big small
+    grep -ohE 'busy_stage\(a, "[^"]*"\)' src/app/*.c | sed -E 's/.*"(.*)".*/\1/'
+    # the layers: names, what each is, the words at its two ends
+    grep -vE '^(#|$)' lang/layers | awk '{print $1}'
+    grep -vE '^(#|$)' lang/layers | grep -oE '"[^"]*"' | sed 's/"//g'
+    # the kinds of lines
+    printf '%s\n' calls uses declares imports "changed together"
+}
+# C escapes made the text they stand for (\xc2\xb7 is ·), duplicates once
+all | while IFS= read -r s; do printf '%b\n' "$s"; done | awk '{ t = $0; gsub(/%(\.\*s|llu|\.0f|[sudg])/, "", t) } t ~ /[[:alpha:]]/ && !seen[$0]++' > "${TMPDIR:-/tmp}/lopan-i18n.$$"
+if [ $# -ge 1 ]; then
+    cut -f1 "$1" | grep -v '^#' | sort -u > "${TMPDIR:-/tmp}/lopan-i18n-have.$$"
+    grep -vxF -f "${TMPDIR:-/tmp}/lopan-i18n-have.$$" "${TMPDIR:-/tmp}/lopan-i18n.$$" || true
+    rm -f "${TMPDIR:-/tmp}/lopan-i18n-have.$$"
+else
+    cat "${TMPDIR:-/tmp}/lopan-i18n.$$"
+fi
+rm -f "${TMPDIR:-/tmp}/lopan-i18n.$$"

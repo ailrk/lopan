@@ -52,6 +52,7 @@ rm -rf "$stage"; mkdir -p "$stage/lang/fonts"
 echo "#define GRAMMARS(X)$list" > "$stage/grammars.h"
 for g in $grammars; do [ -f "lang/$g.scm" ] && cp "lang/$g.scm" "$stage/lang/"; done
 cp lang/frontends "$stage/lang/"
+mkdir -p "$stage/lang/i18n" && cp lang/i18n/*.txt lang/i18n/order "$stage/lang/i18n/"
 grep -vE '^(churn|age|owner|coupling) ' lang/layers > "$stage/lang/layers"     # git is not in a browser
 cp "$fonts/DejaVuSans.ttf" "$stage/lang/fonts/sans.ttf"
 cp "$fonts/DejaVuSans-Bold.ttf" "$stage/lang/fonts/bold.ttf"
@@ -60,7 +61,7 @@ cp "$fonts/DejaVuSansMono.ttf" "$stage/lang/fonts/mono.ttf"
 # dist/viewer_html.h, which the export page is made from
 mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
 core="src/base/base_string.c src/base/base_hash.c src/lopan/lopan_index.c src/lopan/lopan_project.c src/lopan/lopan_edit.c
-      src/lopan/lopan_group.c src/lopan/lopan_layer.c src/lopan/lopan_settings.c src/lopan/lopan_inbox.c src/lopan/lopan_layout.c src/lopan/lopan_label.c
+      src/lopan/lopan_group.c src/lopan/lopan_layer.c src/lopan/lopan_settings.c src/lopan/lopan_inbox.c src/lopan/lopan_i18n.c src/lopan/lopan_layout.c src/lopan/lopan_label.c
       src/lopan/lopan_html.c src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
 common="-O2 -std=gnu11 -w -Isrc -Idist -I$stage -I$ts/lib/include --use-port=sdl3

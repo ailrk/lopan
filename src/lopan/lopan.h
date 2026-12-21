@@ -210,6 +210,15 @@ typedef struct {
     String8 from, place, text;  /* place: a node id, path:line or path; may be empty */
 } InboxMsg;
 String8  Inbox_Path(Arena *arena, String8 root);    /* root: the project's real path */
+/* ---- the interface in the user's language (lopan_i18n.c, lang/i18n/) ---- */
+void        Tr_Load(String8 language);         /* a code (zh, de); empty: the system's; en: none */
+String8     Tr(String8 en);                    /* in that language, or as it is */
+char const *TrC(char const *en);               /* a printf format, the same way */
+String8     Tr_Language(void);                 /* the code in force */
+u32         Tr_Languages(Arena *arena, String8 *codes, String8 *names, u32 max);
+#define TR(s)  Tr(Str8Lit(s))
+#define TRF(s) TrC(s)
+
 b32      Inbox_Append(String8 root, InboxMsg m);
 b32      Inbox_Exists(String8 dir);                 /* a window has (had) this project, or one above it, open */
 /* what was added since *offset (which moves on): whole lines only */

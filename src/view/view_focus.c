@@ -149,16 +149,16 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
 /* w: from the first place picked to the second, or the other way round */
 internal void show_way(View *v) {
     if (v->multi_count != 2) {
-        View_Toast(v, Str8Lit("pick two places (click one, Shift+click the other), then w shows the way between them"), v->now);
+        View_Toast(v, TR("pick two places (click one, Shift+click the other), then w shows the way between them"), v->now);
         return;
     }
     u32 a = v->multi[0], b = v->multi[1];
-    if (inside(v, a, b) || inside(v, b, a)) { View_Toast(v, Str8Lit("one is inside the other"), v->now); return; }
+    if (inside(v, a, b) || inside(v, b, a)) { View_Toast(v, TR("one is inside the other"), v->now); return; }
     v->way_count = 0;
     /* who calls and uses whom says more than who includes whom: imports
      * are walked only when there is no way without them */
     if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) && !find_way(v, b, a, b_true)) {
-        View_Toast(v, Str8Lit("no way between them along the lines that are switched on"), v->now);
+        View_Toast(v, TR("no way between them along the lines that are switched on"), v->now);
         return;
     }
     /* all of it on screen */
@@ -171,7 +171,7 @@ internal void show_way(View *v) {
     history_push(v);
     fly_to_box(v, all, 0);
     char msg[240];
-    int len = snprintf(msg, sizeof(msg), "%u step%s:  ", v->way_count - 1, v->way_count == 2 ? "" : "s");
+    int len = snprintf(msg, sizeof(msg), v->way_count == 2 ? TRF("%u step:  ") : TRF("%u steps:  "), v->way_count - 1);
     for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg) - 40; i++) {
         String8 name = display_name(v, v->way[i]);
         len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 28), (char*)name.str);

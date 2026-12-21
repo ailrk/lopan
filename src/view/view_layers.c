@@ -34,7 +34,7 @@ internal void layers_rebuild(View *v) {
                              : Str8Match(a->value, Str8Lit("mark")) ? Draw_Mark : Draw_Lines;
         ArenaTemp scratch = ScratchGet(0, 0);
         v->layers[k].ran = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-ran:"), name)).size != 0;
-        String8 about = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-about:"), name));
+        String8 about = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-about:"), name));   /* in English: translated when drawn */
         v->layers[k].about_len = (u32)Min(about.size, sizeof(v->layers[k].about));
         MemCopy(v->layers[k].about, about.str, v->layers[k].about_len);
         String8 low = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-low:"), name)), high = Idx_Attr(ix, ix->root, Str8Cat2(scratch.arena, Str8Lit("layer-high:"), name));

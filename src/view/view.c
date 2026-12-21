@@ -361,6 +361,51 @@ void View_Toast(View *v, String8 text, f64 now) {
     v->toast_t0 = now;
 }
 
+/* ---- text broken into lines ---- */
+
+/* the character at s[at] and its length in bytes */
+internal u32 utf8_at(String8 s, usize at, usize *len) {
+    u8 c = s.str[at];
+    usize n = c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+    if (at + n > s.size) n = s.size - at;
+    u32 cp = n == 1 ? c : c & (0xff >> (n + 1));
+    for (usize i = 1; i < n; i++) cp = cp << 6 | (s.str[at + i] & 63);
+    *len = n ? n : 1;
+    return cp;
+}
+
+/* Chinese, Japanese, Korean and their punctuation: a line may end between any two */
+internal b32 wide_char(u32 cp) { return cp >= 0x2e80 && cp < 0xa000 ? b_true : cp >= 0xac00 && cp < 0xd7b0 ? b_true : cp >= 0xf900 && cp < 0xfb00 ? b_true : cp >= 0xff00 && cp < 0xffef; }
+
+/* Lines no wider than `room` (the first: `first`): broken at spaces, at
+ * line ends, and between wide characters; a word too long for a line is
+ * cut where the room ends. */
+internal u32 wrap_text(View *v, FontId font, f32 fs, String8 text, f32 first, f32 room, String8 *lines, u32 max) {
+    u32 count = 0;
+    while (text.size && count < max) {
+        String8 para = Str8Eat(&text, '\n');
+        do {
+            f32 width = count ? room : first;
+            usize at = 0, brk = 0, skip = 0;   /* the last place it may break, and what is dropped there */
+            while (at < para.size) {
+                usize len;
+                u32 cp = utf8_at(para, at, &len);
+                if (cp == ' ') { brk = at; skip = 1; }
+                else if (wide_char(cp) && at) { brk = at; skip = 0; }
+                if (v->g->text_width(v->g->ctx, font, fs, Str8Prefix(para, at + len)) > width && at) {
+                    if (!brk) { brk = at; skip = 0; }      /* no break: cut where it no longer fits */
+                    break;
+                }
+                at += len;
+            }
+            usize end = at >= para.size ? para.size : brk;
+            lines[count++] = Str8Prefix(para, end);
+            para = Str8Skip(para, Min(para.size, end + (at >= para.size ? 0 : skip)));
+        } while (para.size && count < max);
+    }
+    return count;
+}
+
 /* ---- file text ---- */
 
 internal FileText *file_text(View *v, u32 file) {
@@ -1258,8 +1303,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         }
         char msg[96];
         int n = v->multi_count == 2
-            ? snprintf(msg, sizeof(msg), "2 picked  \xc2\xb7  w shows the way between them")
-            : snprintf(msg, sizeof(msg), "%u picked", v->multi_count);
+            ? snprintf(msg, sizeof(msg), "%s", TRF("2 picked  \xc2\xb7  w shows the way between them"))
+            : snprintf(msg, sizeof(msg), TRF("%u picked"), v->multi_count);
         if (v->multi_count > 1) View_Toast(v, Str8(msg, n), v->now);
         return;
     }
@@ -1312,15 +1357,15 @@ internal void edit_selection(View *v) {
     u32 i = v->sel != NONE ? v->sel : v->hover;
     if (i == NONE) return;
     u32 f = v->file_of[i];
-    if (f == NONE) { View_Toast(v, Str8Lit("select a file or something in one"), v->now); return; }
+    if (f == NONE) { View_Toast(v, TR("select a file or something in one"), v->now); return; }
     command(v, VCmd_Edit, N(v, f)->id, N(v, i)->line0 ? N(v, i)->line0 : 1, Str8(0, 0));
 }
 
 internal void start_rename(View *v) {
     u32 i = v->sel;
-    if (i == NONE) { View_Toast(v, Str8Lit("select what to rename first"), v->now); return; }
+    if (i == NONE) { View_Toast(v, TR("select what to rename first"), v->now); return; }
     Node *n = N(v, i);
-    if (!n->name.size || n->parent == NONE) { View_Toast(v, Str8Lit("this has no name to change"), v->now); return; }
+    if (!n->name.size || n->parent == NONE) { View_Toast(v, TR("this has no name to change"), v->now); return; }
     v->searching = b_true; v->prompt = Prompt_Rename; v->prompt_node = i;
     v->query_len = (u32)Min(n->name.size, sizeof(v->query));
     MemCopy(v->query, n->name.str, v->query_len);
@@ -1401,7 +1446,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         else { v->multi_count = 0; select_node(v, NONE); }
         break;
     case VKey_Delete:
-        if (v->sel == NONE) View_Toast(v, Str8Lit("select what to remove first"), v->now);
+        if (v->sel == NONE) View_Toast(v, TR("select what to remove first"), v->now);
         else if (v->multi_count > 1) op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         else if (N(v, v->sel)->parent != NONE) op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         break;
@@ -1470,7 +1515,7 @@ void View_Text(View *v, String8 s) {
     case 'a':
         v->reach = !v->reach;
         select_node(v, v->sel);
-        View_Toast(v, v->reach ? Str8Lit("all the way: everything the selection reaches, and everything that reaches it") : Str8Lit("one step: what the selection touches directly"), v->now);
+        View_Toast(v, v->reach ? TR("all the way: everything the selection reaches, and everything that reaches it") : TR("one step: what the selection touches directly"), v->now);
         break;
     case 'e': edit_selection(v); break;
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
@@ -1478,14 +1523,14 @@ void View_Text(View *v, String8 s) {
     case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'f':
         v->follow = !v->follow;
-        View_Toast(v, v->follow ? Str8Lit("following: the map will go to each change as it is written") : Str8Lit("no longer following changes"), v->now);
+        View_Toast(v, v->follow ? TR("following: the map will go to each change as it is written") : TR("no longer following changes"), v->now);
         break;
     case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'c':
         /* what changed while the map was open first; else what is not committed */
         if (v->recent_count) { go_to(v, v->recent[v->recent_at % v->recent_count], b_true); v->recent_at++; }
         else if (v->pending_count) { go_to(v, v->pending[v->pending_at % v->pending_count], b_true); v->pending_at++; }
-        else View_Toast(v, Str8Lit("nothing has changed: no edits since the map opened, nothing uncommitted"), v->now);
+        else View_Toast(v, TR("nothing has changed: no edits since the map opened, nothing uncommitted"), v->now);
         break;
     default: break;
     }

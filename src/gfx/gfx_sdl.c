@@ -36,6 +36,12 @@ typedef struct {
     u32           glyph_count;
     stbtt_fontinfo fonts[Font_Count];
     b32           has_font[Font_Count];
+    /* fonts for what the others have no glyph for (Chinese, Japanese...): read the first time one is needed */
+    struct { String8 path; stbtt_fontinfo info; b32 tried, ok; } fallback[4];
+    u32           fallback_count;
+    void        (*finder)(Gfx *g);  /* asked for fallbacks the first time a glyph is missing */
+    b32           found;
+    Arena        *arena;
     f32           mono_adv;
     SDL_Vertex   *verts;  int vert_count;
     int          *indices; int index_count;
@@ -105,9 +111,21 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
         if (!s->glyphs[at].key) break;
     }
     stbtt_fontinfo *f = &s->fonts[s->has_font[font] ? font : Font_Sans];
-    f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);
     int gi = stbtt_FindGlyphIndex(f, (int)cp);
+    if (!gi && cp > 0x7f && !s->found && s->finder) { s->found = b_true; s->finder(&s->gfx); }
+    for (u32 k = 0; !gi && cp > 0x7f && k < s->fallback_count; k++) {
+        if (!s->fallback[k].tried) {
+            s->fallback[k].tried = b_true;
+            String8 data = OS_FileRead(s->arena, s->fallback[k].path);
+            int off = data.size ? stbtt_GetFontOffsetForIndex(data.str, 0) : -1;
+            s->fallback[k].ok = off >= 0 && stbtt_InitFont(&s->fallback[k].info, data.str, off);
+        }
+        if (!s->fallback[k].ok) continue;
+        int fgi = stbtt_FindGlyphIndex(&s->fallback[k].info, (int)cp);
+        if (fgi) { f = &s->fallback[k].info; gi = fgi; }
+    }
     if (!gi && cp != '?' && cp > 0x20) gi = stbtt_FindGlyphIndex(f, 0xfffd);
+    f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);
     int x0, y0, x1, y1, adv, lsb;
     stbtt_GetGlyphBitmapBox(f, gi, scale, scale, &x0, &y0, &x1, &y1);
     stbtt_GetGlyphHMetrics(f, gi, &adv, &lsb);
@@ -220,6 +238,7 @@ internal void sdl_unclip(void *ctx) {
 Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     Arena *arena = ArenaAlloc(GB(1));
     GfxSdl *s = PushStruct(arena, GfxSdl);
+    s->arena = arena;
     s->renderer = renderer;
     s->pixels  = (u8*)ArenaPush(arena, (usize)ATLAS * ATLAS * 4);
     s->glyphs  = PushArray(arena, Glyph, GLYPH_SLOTS);
@@ -271,3 +290,12 @@ void GfxSdl_Begin(Gfx *g, Color clear) {
 void GfxSdl_End(Gfx *g) {
     flush(g->ctx);
 }
+
+void GfxSdl_AddFallback(Gfx *g, String8 path) {
+    GfxSdl *s = (GfxSdl*)g->ctx;
+    if (!path.size || s->fallback_count == ArrayCount(s->fallback)) return;
+    for (u32 k = 0; k < s->fallback_count; k++) if (Str8Match(s->fallback[k].path, path)) return;
+    s->fallback[s->fallback_count++].path = Str8Copy(s->arena, path);
+}
+
+void GfxSdl_SetFallbackFinder(Gfx *g, void (*finder)(Gfx *g)) { ((GfxSdl*)g->ctx)->finder = finder; }

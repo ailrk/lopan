@@ -152,15 +152,15 @@ internal void draw_moving(View *v) {
     int n;
     Color tone = v->pal.out;
     if (t == NONE) {
-        n = snprintf(msg, sizeof(msg), "cannot go here");
+        n = snprintf(msg, sizeof(msg), "%s", TRF("cannot go here"));
         tone = v->pal.dim;
     } else {
         Box64 tb = v->box[t];
         Gfx_Frame(g, (f32)(tb.x * v->s + v->ox) - 2, (f32)(tb.y * v->s + v->oy) - 2, (f32)(tb.w * v->s) + 4, (f32)(tb.h * v->s) + 4, U(v, 3), tone);
         String8 tn = display_name(v, t);
-        if (t == N(v, m)->parent && !is_stack(v, t)) n = snprintf(msg, sizeof(msg), "put here (the code stays as it is)");
-        else if (t == N(v, m)->parent) n = snprintf(msg, sizeof(msg), "reorder inside %.*s", (int)Min(tn.size, 200), (char*)tn.str);
-        else n = snprintf(msg, sizeof(msg), "move into %.*s", (int)Min(tn.size, 200), (char*)tn.str);
+        if (t == N(v, m)->parent && !is_stack(v, t)) n = snprintf(msg, sizeof(msg), "%s", TRF("put here (the code stays as it is)"));
+        else if (t == N(v, m)->parent) n = snprintf(msg, sizeof(msg), TRF("reorder inside %.*s"), (int)Min(tn.size, 200), (char*)tn.str);
+        else n = snprintf(msg, sizeof(msg), TRF("move into %.*s"), (int)Min(tn.size, 200), (char*)tn.str);
     }
     g->rect(g->ctx, x, y, w, h, Fade(tone, 0.16f));
     Gfx_Frame(g, x, y, w, h, U(v, 2), tone);
@@ -219,7 +219,7 @@ internal void drop_moving(View *v, f32 px, f32 py) {
     u32 m = v->moving, under;
     u32 t = drop_target(v, px, py, &under);
     v->moving = v->drop = NONE;
-    if (t == NONE) { View_Toast(v, Str8Lit("it cannot go there"), v->now); return; }
+    if (t == NONE) { View_Toast(v, TR("it cannot go there"), v->now); return; }
     f64 nx = (px - v->ox) / v->s - v->grab_x, ny = (py - v->oy) / v->s - v->grab_y;
     if (t == N(v, m)->parent && !is_stack(v, t)) {
         /* the same container: only the map changes. Its box, and all inside it, move */

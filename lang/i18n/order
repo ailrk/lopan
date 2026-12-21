@@ -1,0 +1,8 @@
+# The order the language setting goes through (and lists) them: a code a line.
+# A language with a file here but not in this list comes after these.
+en
+zh
+es
+fr
+ja
+de

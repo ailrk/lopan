@@ -42,6 +42,8 @@ let build = '';     // ?v=HASH of lopan's files (lopan/lopan.version), so a cach
 
 // the module, given the files: they go to /work/NAME, which main() opens
 function runLopan(source, texts) {
+  const wantsCjk = /^(zh|ja|ko)/i.test(navigator.language || '');
+  let cjkFont = Promise.resolve(null);     // fetched beside the module once the build is known
   const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
   window.Module = {
     canvas: $('canvas'),
@@ -54,10 +56,15 @@ function runLopan(source, texts) {
       ENV.XDG_CACHE_HOME = '/home/web/.cache';
       ENV.XDG_STATE_HOME = '/home/web/.state';
       ENV.XDG_CONFIG_HOME = '/home/web/.config';
+      // the browser's language, as the system's: zh-CN is zh_CN (lang/i18n has a file per language)
+      ENV.LANG = (navigator.language || 'en').replace('-', '_') + '.UTF-8';
       if (location.search.includes('log')) ENV.LOPAN_DEBUG = '1';
     }],
-    onRuntimeInitialized: () => {
+    onRuntimeInitialized: async () => {
       const FS = Module.FS;
+      // a font with their characters, for Chinese, Japanese and Korean readers (the module has none: it is big)
+      const cjk = await cjkFont;
+      if (cjk) FS.writeFile('/lang/fonts/fallback.ttc', new Uint8Array(cjk));
       progress('Mapping', 0.92, `${texts.filter(t => t != null).length} files`);
       source.files.forEach((f, i) => {
         const path = dir + '/' + f.path;
@@ -80,6 +87,7 @@ function runLopan(source, texts) {
     .then(r => r.ok ? r.text() : '').catch(() => '')
     .then(v => {
       build = v.trim() ? '?v=' + v.trim() : '';
+      if (wantsCjk) cjkFont = fetch('lopan/fallback.ttc' + build).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
       const s = document.createElement('script');
       s.src = 'lopan/lopan.js' + build;
       s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');

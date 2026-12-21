@@ -323,6 +323,49 @@ static void test_settings(Arena *arena) {
     if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* ---- the window's words in another language ---- */
+
+static void test_i18n(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir) return;
+    String8 i18n = Str8F(arena, "%s/i18n", dir);
+    OS_MakeDirs(i18n);
+    OS_FileWrite(Str8F(arena, "%.*s/xx.txt", Str8Expand(i18n)), Str8Lit("# Xish\n# a note\nSearch   /\tXearch   /\n%u picked\tpicked: %u\nline one\\nand two\tL\\tT\n"));
+    OS_FileWrite(Str8F(arena, "%.*s/yy.txt", Str8Expand(i18n)), Str8Lit("# Yish\n"));
+    OS_FileWrite(Str8F(arena, "%.*s/aa.txt", Str8Expand(i18n)), Str8Lit("# Aish\n"));
+    OS_FileWrite(Str8F(arena, "%.*s/order", Str8Expand(i18n)), Str8Lit("# order\nen\nyy\nxx\n"));
+    setenv("LOPAN_HOME", dir, 1);
+    Tr_Load(Str8Lit("xx"));
+    CHECK(Str8Match(Tr_Language(), Str8Lit("xx")));
+    CHECK(Str8Match(TR("Search   /"), Str8Lit("Xearch   /")));
+    CHECK(Str8Match(TR("not in the file"), Str8Lit("not in the file")));       /* missing: as it is */
+    char buf[64];
+    snprintf(buf, sizeof(buf), TRF("%u picked"), 3u);
+    CHECK(strcmp(buf, "picked: 3") == 0);
+    CHECK(Str8Match(TR("line one\nand two"), Str8Lit("L\tT")));            /* \n and \t written so */
+    /* the system's: xx_ZZ.UTF-8 is xx-ZZ, and failing that xx */
+    setenv("LANG", "xx_ZZ.UTF-8", 1); unsetenv("LC_ALL"); unsetenv("LC_MESSAGES"); unsetenv("LANGUAGE");
+    Tr_Load(Str8(0, 0));
+    CHECK(Str8Match(Tr_Language(), Str8Lit("xx")));
+    setenv("LANG", "C.UTF-8", 1);
+    Tr_Load(Str8(0, 0));
+    CHECK(Str8Match(Tr_Language(), Str8Lit("en")));
+    CHECK(Str8Match(TR("Search   /"), Str8Lit("Search   /")));
+    /* English first, then as the order says, then the rest by code */
+    String8 codes[8], names[8];
+    u32 n = Tr_Languages(arena, codes, names, 8);
+    CHECK(n == 4);
+    if (n == 4) {
+        CHECK(Str8Match(codes[0], Str8Lit("en")) && Str8Match(codes[1], Str8Lit("yy")) && Str8Match(codes[2], Str8Lit("xx")) && Str8Match(codes[3], Str8Lit("aa")));
+        CHECK(Str8Match(names[2], Str8Lit("Xish")));
+    }
+    unsetenv("LOPAN_HOME");
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     test_hash(arena);
@@ -334,6 +377,7 @@ int main(void) {
     test_project_watch(arena);
     test_settings(arena);
     test_inbox(arena);
+    test_i18n(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

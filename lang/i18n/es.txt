@@ -1,0 +1,253 @@
+# Español
+# lopan in this language: the English, a tab, the translation (lang/i18n/README).
+2 picked  ·  w shows the way between them	2 elegidos  ·  w muestra el camino entre ellos
+%u picked	%u elegidos
+select a file or something in one	selecciona un archivo o algo dentro de uno
+select what to rename first	selecciona primero qué renombrar
+this has no name to change	esto no tiene un nombre que cambiar
+select what to remove first	selecciona primero qué quitar
+all the way: everything the selection reaches, and everything that reaches it	hasta el final: todo lo que alcanza la selección y todo lo que la alcanza
+one step: what the selection touches directly	un paso: lo que la selección toca directamente
+following: the map will go to each change as it is written	siguiendo: el mapa irá a cada cambio en cuanto se escriba
+no longer following changes	ya no se siguen los cambios
+nothing has changed: no edits since the map opened, nothing uncommitted	nada ha cambiado: ninguna edición desde que se abrió el mapa, nada sin confirmar
+cannot go here	no puede ir aquí
+put here (the code stays as it is)	poner aquí (el código queda igual)
+reorder inside %.*s	reordenar dentro de %.*s
+move into %.*s	mover a %.*s
+it cannot go there	no puede ir allí
+pick two places (click one, Shift+click the other), then w shows the way between them	elige dos lugares (clic en uno, Mayús+clic en el otro); luego w muestra el camino entre ellos
+one is inside the other	uno está dentro del otro
+no way between them along the lines that are switched on	no hay camino entre ellos por las líneas activadas
+%u step:  	%u paso:  
+%u steps:  	%u pasos:  
+showed %.*s	se mostró %.*s
+FOLLOWING	SIGUIENDO
+waiting for the first change…	esperando el primer cambio…
+%u newer below  ↓	%u más recientes abajo  ↓
+%u  ·  wheel for earlier	%u  ·  rueda para ver anteriores
+now	ahora
+%ds	%d s
+%dm	%d min
+%dh	%d h
+new 	nuevo 
+that is as many pins as there are	no caben más chinchetas
+select a place to pin	selecciona un lugar para fijar
+unpinned	desfijado
+pinned  ·  P lists the pins	fijado  ·  P lista las chinchetas
+Pins	Chinchetas
+Where you have been	Dónde has estado
+type to narrow	escribe para filtrar
+nothing like that	nada parecido
+none yet: select a place and press p	ninguna aún: selecciona un lugar y pulsa p
+nowhere yet: select a place, go to another	ningún sitio aún: selecciona un lugar, ve a otro
+gone	ya no está
+Enter or click: go there  ·  Delete or ×: take the pin away  ·  Esc	Enter o clic: ir allí  ·  Supr o ×: quitar la chincheta  ·  Esc
+Enter or click: go there  ·  Esc	Enter o clic: ir allí  ·  Esc
+Settings	Ajustes
+click to change  ·  an empty value: what lopan does by itself  ·  Esc to close	clic para cambiar  ·  un valor vacío: lo que lopan hace por sí mismo  ·  Esc para cerrar
+Go to %.*s	Ir a %.*s
+The way from the selection to it	El camino desde la selección hasta allí
+Copy where it is  (file:line)	Copiar dónde está  (archivo:línea)
+Go there	Ir allí
+Open in the editor	Abrir en el editor
+The way from the selection to here	El camino desde la selección hasta aquí
+All it reaches, and all that reaches it	Todo lo que alcanza y todo lo que lo alcanza
+Copy its path	Copiar su ruta
+Copy its name	Copiar su nombre
+Copy its text  (%u line)	Copiar su texto  (%u línea)
+Copy its text  (%u lines)	Copiar su texto  (%u líneas)
+Copy its id	Copiar su id
+Unpin it	Desfijar
+Pin it	Fijar
+Its note…	Su nota…
+Pin it with a note…	Fijar con una nota…
+Rename…	Renombrar…
+Move it  (then drag)	Moverlo  (luego arrastra)
+New file here…	Archivo nuevo aquí…
+Remove	Quitar
+The whole map	Todo el mapa
+Search…	Buscar…
+Where you have been…	Dónde has estado…
+Pins…	Chinchetas…
+How fine to cut…	Qué tan fino cortar…
+Lay the map out afresh	Distribuir el mapa de nuevo
+Look at the disk again	Volver a mirar el disco
+Export as a page	Exportar como página
+Settings…	Ajustes…
+The keys	Las teclas
+Close the project  (Ctrl+W)	Cerrar el proyecto  (Ctrl+W)
+copied where it is	copiado dónde está
+copied its id	id copiado
+copied its name	nombre copiado
+its text is not at hand	su texto no está a mano
+copied its beginning (it is long)	copiado su comienzo (es largo)
+copied its text	texto copiado
+moving: drag it into another place  ·  m to stop	moviendo: arrástralo a otro lugar  ·  m para parar
+How fine to cut the map	Qué tan fino cortar el mapa
+?  for the keys	?  para las teclas
+%u%s not committed  ·  c to visit	%u%s sin confirmar  ·  c para visitar
+no project	ningún proyecto
+calls	llamadas
+uses	usos
+declares	declaraciones
+imports	importaciones
+changed together	cambiados juntos
+rename to  	renombrar a  
+note on the pin  	nota de la chincheta  
+new file  %.*s%s	archivo nuevo  %.*s%s
+where you went before	dónde fuiste antes
+Search   /	Buscar   /
+MOVING   drag a place to move it  ·  m to stop	MOVIENDO   arrastra un lugar para moverlo  ·  m para parar
+FOLLOWING   the map goes to each change  ·  f to stop	SIGUIENDO   el mapa va a cada cambio  ·  f para parar
+A function calls another.	Una función llama a otra.
+A name is mentioned: a type, a constant, a variable.	Se menciona un nombre: un tipo, una constante, una variable.
+A file includes or imports another.	Un archivo incluye o importa otro.
+A header says something exists that is defined elsewhere.	Una cabecera dice que existe algo definido en otro sitio.
+Files that were changed in the same commits.	Archivos que se cambiaron en los mismos commits.
+nothing to show here	nada que mostrar aquí
+marked: %s	marcado: %s
+Select a file: lines run	Selecciona un archivo: las líneas
+to the ones tied to it. The	van a los que están ligados a él.
+code's lines are hidden.	Las líneas del código se ocultan.
+Lines and layers	Líneas y capas
+Names used almost everywhere; hidden to keep the lines readable.	Nombres usados casi en todas partes; ocultos para que las líneas se lean bien.
+everyday names  %u	nombres comunes  %u
+  ·  %u lines	  ·  %u líneas
+  ·  %u inside	  ·  %u dentro
+reached from	alcanzado desde
+reaches	alcanza
+used by	usado por
+depends on	depende de
+… %u more	… %u más
+wants to show %.*s	quiere mostrar %.*s
+the words of this window: a language lopan has a file for (lang/i18n)	las palabras de esta ventana: un idioma para el que lopan tiene archivo (lang/i18n)
+system	sistema
+light, dark, or as the system says	claro, oscuro o como diga el sistema
+how fine a project is cut when opened	qué tan fino se corta un proyecto al abrirlo
+off	no
+go to each change as it is written	ir a cada cambio en cuanto se escriba
+may an agent move the map: move, follow (only then), show (never)	¿puede un agente mover el mapa?: move (sí), follow (solo entonces), show (nunca)
+the small map: small, big, off	el mapa pequeño: pequeño, grande, no
+size of the interface (0.5 to 4)	tamaño de la interfaz (0,5 a 4)
+command for e: {file} and {line} are filled in	orden para e: se rellenan {file} y {line}
+what can be made again is kept here	lo que se puede volver a hacer se guarda aquí
+layouts, labels and groups	disposiciones, etiquetas y grupos
+the settings could not be written	no se pudieron escribir los ajustes
+the next project opens cut that way  ·  g changes this one	el próximo proyecto se abrirá así  ·  g cambia este
+used from now on; what is in the old place stays there	se usa desde ahora; lo que hay en el sitio anterior se queda allí
+cutting %.*s at %s	cortando %.*s en %s
+lines	líneas
+blocks	bloques
+definitions	definiciones
+cut at: %.*s	cortado en: %.*s
+groups taken away  ·  G to make them again	grupos quitados  ·  G para volver a hacerlos
+%u groups  ·  G to take them away	%u grupos  ·  G para quitarlos
+nothing here is big and loose enough to divide	aquí nada es lo bastante grande y suelto para dividirlo
+%u new label from `%.*s`	%u etiqueta nueva de `%.*s`
+%u new labels from `%.*s`	%u etiquetas nuevas de `%.*s`
+a map of a code base	un mapa de un código
+open a project directory	abrir el directorio de un proyecto
+working	trabajando
+  ·  %.0f s	  ·  %.0f s
+no language frontends found: files are shown without their insides	no se encontraron frontends de lenguaje: los archivos se muestran sin su interior
+no grammar installed for: %.*s  (shown as text)	no hay gramática instalada para: %.*s  (se muestra como texto)
+not a directory	no es un directorio
+opening %.*s	abriendo %.*s
+updated in %llu ms  ·  %u file read  ·  c to see what changed	actualizado en %llu ms  ·  %u archivo leído  ·  c para ver qué cambió
+updated in %llu ms  ·  %u files read  ·  c to see what changed	actualizado en %llu ms  ·  %u archivos leídos  ·  c para ver qué cambió
+updating	actualizando
+%.*s done  ·  %.*s  ·  u to undo	%.*s hecho  ·  %.*s  ·  u para deshacer
+%.*s done  ·  u to undo	%.*s hecho  ·  u para deshacer
+changing the files	cambiando los archivos
+redone	rehecho
+undone	deshecho
+nothing to redo	nada que rehacer
+nothing to undo	nada que deshacer
+redoing	rehaciendo
+undoing	deshaciendo
+laying the map out	distribuyendo el mapa
+writing map.html	escribiendo map.html
+layer %.*s	capa %.*s
+grouping	agrupando
+drag  ·  wheel	arrastrar  ·  rueda
+click	clic
+click a line	clic en una línea
+double-click	doble clic
+right click	clic derecho
+Shift+click	Mayús+clic
+move, zoom	mover, ampliar
+select	seleccionar
+go to its other end	ir a su otro extremo
+go there	ir allí
+menu: copy, open, rename…	menú: copiar, abrir, renombrar…
+pick a second place	elegir un segundo lugar
+search	buscar
+back, forward	atrás, adelante
+where you have been	dónde has estado
+pin the selection, list the pins	fijar la selección, listar las chinchetas
+whole map	todo el mapa
+open in editor	abrir en el editor
+way between two picked places	camino entre dos lugares elegidos
+follow lines all the way	seguir las líneas hasta el final
+next changed place	siguiente lugar cambiado
+follow changes	seguir los cambios
+how fine to cut	qué tan fino cortar
+group big files and folders	agrupar archivos y carpetas grandes
+move mode (drag into another place)	modo mover (arrastrar a otro lugar)
+rename, new file, remove	renombrar, archivo nuevo, quitar
+undo	deshacer
+label	etiquetar
+export as a page	exportar como página
+settings	ajustes
+light / dark	claro / oscuro
+close the project, back to the start	cerrar el proyecto, volver al inicio
+clear, quit	limpiar, salir
+functions, types: the usual map	funciones, tipos: el mapa habitual
+and the blocks inside them: an if, a loop, a where	y los bloques dentro: un if, un bucle, un where
+down to single statements (slow on a big project)	hasta cada sentencia (lento en un proyecto grande)
+language	idioma
+theme	tema
+grain	grano
+follow	seguir
+agents	agentes
+minimap	minimapa
+scale	escala
+editor	editor
+cache	caché
+state	estado
+light	claro
+dark	oscuro
+def	def
+block	bloque
+line	línea
+on	sí
+move	mover
+show	mostrar
+big	grande
+small	pequeño
+making the map	haciendo el mapa
+laying it out	distribuyéndolo
+reading the files	leyendo los archivos
+churn	cambios
+age	antigüedad
+owner	autor
+level	nivel
+steps	pasos
+cycle	ciclo
+coupling	acoplamiento
+Commits that touched each file.	Commits que tocaron cada archivo.
+rarely changed	rara vez cambiado
+changed often	cambiado a menudo
+Days since each file last changed.	Días desde el último cambio de cada archivo.
+just changed	recién cambiado
+long untouched	sin tocar hace mucho
+Who changed each file most.	Quién cambió más cada archivo.
+Where a file stands in its own part of the project, 0 to 100.	Dónde está un archivo en su parte del proyecto, de 0 a 100.
+foundations	cimientos
+entry points	puntos de entrada
+Steps above what depends on nothing, across the whole project.	Pasos por encima de lo que no depende de nada, en todo el proyecto.
+depends on nothing	no depende de nada
+top	arriba
+Files that depend on each other in a ring. A colour for each ring.	Archivos que dependen unos de otros en anillo. Un color por anillo.
+Files that change together with no code link.	Archivos que cambian juntos sin vínculo en el código.

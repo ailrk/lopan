@@ -87,6 +87,8 @@
             mkdir -p $out/lopan
             cp -r web/index.html web/style.css web/src $out/
             cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version $out/lopan/
+            # Chinese, Japanese, Korean: fetched by the page only for readers of those
+            cp ${pkgs.wqy_microhei}/share/fonts/truetype/wqy-microhei.ttc $out/lopan/fallback.ttc
             # the page's own script and style under the build too: a server may keep them a year
             v=$(cat dist/wasm/lopan.version)
             sed -i "s|src/main.js\"|src/main.js?v=$v\"|; s|style.css\"|style.css?v=$v\"|" $out/index.html

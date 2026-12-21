@@ -1,0 +1,253 @@
+# Deutsch
+# lopan in this language: the English, a tab, the translation (lang/i18n/README).
+2 picked  ·  w shows the way between them	2 ausgewählt  ·  w zeigt den Weg dazwischen
+%u picked	%u ausgewählt
+select a file or something in one	wähle eine Datei oder etwas darin
+select what to rename first	wähle zuerst, was umbenannt werden soll
+this has no name to change	das hat keinen Namen zum Ändern
+select what to remove first	wähle zuerst, was entfernt werden soll
+all the way: everything the selection reaches, and everything that reaches it	ganz durch: alles, was die Auswahl erreicht, und alles, was sie erreicht
+one step: what the selection touches directly	ein Schritt: was die Auswahl direkt berührt
+following: the map will go to each change as it is written	folgen: die Karte geht zu jeder Änderung, sobald sie geschrieben ist
+no longer following changes	Änderungen werden nicht mehr verfolgt
+nothing has changed: no edits since the map opened, nothing uncommitted	nichts geändert: keine Bearbeitung seit dem Öffnen, nichts Unbestätigtes
+cannot go here	kann nicht hierher
+put here (the code stays as it is)	hierher legen (der Code bleibt, wie er ist)
+reorder inside %.*s	innerhalb von %.*s umordnen
+move into %.*s	nach %.*s verschieben
+it cannot go there	das kann nicht dorthin
+pick two places (click one, Shift+click the other), then w shows the way between them	wähle zwei Stellen (eine anklicken, die andere mit Umschalt+Klick), dann zeigt w den Weg dazwischen
+one is inside the other	eins liegt im anderen
+no way between them along the lines that are switched on	kein Weg zwischen ihnen entlang der eingeschalteten Linien
+%u step:  	%u Schritt:
+%u steps:  	%u Schritte:
+showed %.*s	%.*s gezeigt
+FOLLOWING	FOLGEN
+waiting for the first change…	warte auf die erste Änderung…
+%u newer below  ↓	%u neuere unten  ↓
+%u  ·  wheel for earlier	%u  ·  Mausrad für frühere
+now	jetzt
+%ds	%d s
+%dm	%d min
+%dh	%d h
+new 	neu
+that is as many pins as there are	mehr Pins gibt es nicht
+select a place to pin	wähle eine Stelle zum Anheften
+unpinned	Pin entfernt
+pinned  ·  P lists the pins	angeheftet  ·  P listet die Pins
+Pins	Pins
+Where you have been	Wo du warst
+type to narrow	tippen zum Eingrenzen
+nothing like that	nichts dergleichen
+none yet: select a place and press p	noch keine: wähle eine Stelle und drücke p
+nowhere yet: select a place, go to another	noch nirgends: wähle eine Stelle, geh zu einer anderen
+gone	verschwunden
+Enter or click: go there  ·  Delete or ×: take the pin away  ·  Esc	Enter oder Klick: hingehen  ·  Entf oder ×: Pin entfernen  ·  Esc
+Enter or click: go there  ·  Esc	Enter oder Klick: hingehen  ·  Esc
+Settings	Einstellungen
+click to change  ·  an empty value: what lopan does by itself  ·  Esc to close	klicken zum Ändern  ·  leer: was lopan von selbst tut  ·  Esc zum Schließen
+Go to %.*s	Zu %.*s gehen
+The way from the selection to it	Der Weg von der Auswahl dorthin
+Copy where it is  (file:line)	Ort kopieren  (Datei:Zeile)
+Go there	Hingehen
+Open in the editor	Im Editor öffnen
+The way from the selection to here	Der Weg von der Auswahl hierher
+All it reaches, and all that reaches it	Alles, was es erreicht, und alles, was es erreicht
+Copy its path	Pfad kopieren
+Copy its name	Namen kopieren
+Copy its text  (%u line)	Text kopieren  (%u Zeile)
+Copy its text  (%u lines)	Text kopieren  (%u Zeilen)
+Copy its id	ID kopieren
+Unpin it	Pin entfernen
+Pin it	Anheften
+Its note…	Seine Notiz…
+Pin it with a note…	Mit Notiz anheften…
+Rename…	Umbenennen…
+Move it  (then drag)	Verschieben  (dann ziehen)
+New file here…	Neue Datei hier…
+Remove	Entfernen
+The whole map	Die ganze Karte
+Search…	Suchen…
+Where you have been…	Wo du warst…
+Pins…	Pins…
+How fine to cut…	Wie fein zerlegen…
+Lay the map out afresh	Karte neu anordnen
+Look at the disk again	Festplatte neu lesen
+Export as a page	Als Seite exportieren
+Settings…	Einstellungen…
+The keys	Die Tasten
+Close the project  (Ctrl+W)	Projekt schließen  (Strg+W)
+copied where it is	Ort kopiert
+copied its id	ID kopiert
+copied its name	Name kopiert
+its text is not at hand	sein Text ist nicht zur Hand
+copied its beginning (it is long)	Anfang kopiert (er ist lang)
+copied its text	Text kopiert
+moving: drag it into another place  ·  m to stop	verschieben: an eine andere Stelle ziehen  ·  m zum Beenden
+How fine to cut the map	Wie fein die Karte zerlegt wird
+?  for the keys	?  für die Tasten
+%u%s not committed  ·  c to visit	%u%s nicht bestätigt  ·  c zum Besuchen
+no project	kein Projekt
+calls	Aufrufe
+uses	Verwendungen
+declares	Deklarationen
+imports	Importe
+changed together	zusammen geändert
+rename to  	umbenennen in
+note on the pin  	Notiz zum Pin
+new file  %.*s%s	neue Datei  %.*s%s
+where you went before	wo du vorher warst
+Search   /	Suchen   /
+MOVING   drag a place to move it  ·  m to stop	VERSCHIEBEN   eine Stelle ziehen, um sie zu verschieben  ·  m zum Beenden
+FOLLOWING   the map goes to each change  ·  f to stop	FOLGEN   die Karte geht zu jeder Änderung  ·  f zum Beenden
+A function calls another.	Eine Funktion ruft eine andere auf.
+A name is mentioned: a type, a constant, a variable.	Ein Name wird erwähnt: ein Typ, eine Konstante, eine Variable.
+A file includes or imports another.	Eine Datei bindet eine andere ein oder importiert sie.
+A header says something exists that is defined elsewhere.	Ein Header sagt, dass es etwas gibt, das anderswo definiert ist.
+Files that were changed in the same commits.	Dateien, die in denselben Commits geändert wurden.
+nothing to show here	hier gibt es nichts zu zeigen
+marked: %s	markiert: %s
+Select a file: lines run	Wähle eine Datei: Linien führen
+to the ones tied to it. The	zu denen, die mit ihr verbunden sind.
+code's lines are hidden.	Die Linien im Code sind verborgen.
+Lines and layers	Linien und Ebenen
+Names used almost everywhere; hidden to keep the lines readable.	Fast überall verwendete Namen; ausgeblendet, damit die Linien lesbar bleiben.
+everyday names  %u	Alltagsnamen  %u
+  ·  %u lines	  ·  %u Zeilen
+  ·  %u inside	  ·  %u darin
+reached from	erreicht von
+reaches	erreicht
+used by	verwendet von
+depends on	hängt ab von
+… %u more	… %u weitere
+wants to show %.*s	möchte %.*s zeigen
+the words of this window: a language lopan has a file for (lang/i18n)	die Wörter dieses Fensters: eine Sprache, für die lopan eine Datei hat (lang/i18n)
+system	System
+light, dark, or as the system says	hell, dunkel oder wie das System sagt
+how fine a project is cut when opened	wie fein ein Projekt beim Öffnen zerlegt wird
+off	aus
+go to each change as it is written	zu jeder Änderung gehen, sobald sie geschrieben ist
+may an agent move the map: move, follow (only then), show (never)	darf ein Agent die Karte bewegen: move (ja), follow (nur dann), show (nie)
+the small map: small, big, off	die kleine Karte: klein, groß, aus
+size of the interface (0.5 to 4)	Größe der Oberfläche (0,5 bis 4)
+command for e: {file} and {line} are filled in	Befehl für e: {file} und {line} werden eingesetzt
+what can be made again is kept here	was neu erstellt werden kann, liegt hier
+layouts, labels and groups	Anordnungen, Beschriftungen und Gruppen
+the settings could not be written	die Einstellungen konnten nicht geschrieben werden
+the next project opens cut that way  ·  g changes this one	das nächste Projekt öffnet so zerlegt  ·  g ändert dieses
+used from now on; what is in the old place stays there	ab jetzt verwendet; was am alten Ort liegt, bleibt dort
+cutting %.*s at %s	%.*s wird zerlegt in %s
+lines	Zeilen
+blocks	Blöcke
+definitions	Definitionen
+cut at: %.*s	zerlegt in: %.*s
+groups taken away  ·  G to make them again	Gruppen entfernt  ·  G macht sie wieder
+%u groups  ·  G to take them away	%u Gruppen  ·  G entfernt sie
+nothing here is big and loose enough to divide	hier ist nichts groß und lose genug zum Aufteilen
+%u new label from `%.*s`	%u neue Beschriftung von `%.*s`
+%u new labels from `%.*s`	%u neue Beschriftungen von `%.*s`
+a map of a code base	eine Karte einer Codebasis
+open a project directory	ein Projektverzeichnis öffnen
+working	arbeite
+  ·  %.0f s	  ·  %.0f s
+no language frontends found: files are shown without their insides	keine Sprach-Frontends gefunden: Dateien werden ohne Inneres gezeigt
+no grammar installed for: %.*s  (shown as text)	keine Grammatik installiert für: %.*s  (als Text gezeigt)
+not a directory	kein Verzeichnis
+opening %.*s	%.*s wird geöffnet
+updated in %llu ms  ·  %u file read  ·  c to see what changed	aktualisiert in %llu ms  ·  %u Datei gelesen  ·  c zeigt, was sich geändert hat
+updated in %llu ms  ·  %u files read  ·  c to see what changed	aktualisiert in %llu ms  ·  %u Dateien gelesen  ·  c zeigt, was sich geändert hat
+updating	aktualisiere
+%.*s done  ·  %.*s  ·  u to undo	%.*s erledigt  ·  %.*s  ·  u macht rückgängig
+%.*s done  ·  u to undo	%.*s erledigt  ·  u macht rückgängig
+changing the files	ändere die Dateien
+redone	wiederhergestellt
+undone	rückgängig gemacht
+nothing to redo	nichts zum Wiederherstellen
+nothing to undo	nichts rückgängig zu machen
+redoing	stelle wieder her
+undoing	mache rückgängig
+laying the map out	ordne die Karte an
+writing map.html	schreibe map.html
+layer %.*s	Ebene %.*s
+grouping	gruppiere
+drag  ·  wheel	ziehen  ·  Mausrad
+click	Klick
+click a line	Klick auf eine Linie
+double-click	Doppelklick
+right click	Rechtsklick
+Shift+click	Umschalt+Klick
+move, zoom	bewegen, zoomen
+select	auswählen
+go to its other end	zu ihrem anderen Ende gehen
+go there	hingehen
+menu: copy, open, rename…	Menü: kopieren, öffnen, umbenennen…
+pick a second place	eine zweite Stelle wählen
+search	suchen
+back, forward	zurück, vor
+where you have been	wo du warst
+pin the selection, list the pins	Auswahl anheften, Pins auflisten
+whole map	ganze Karte
+open in editor	im Editor öffnen
+way between two picked places	Weg zwischen zwei gewählten Stellen
+follow lines all the way	Linien ganz durch verfolgen
+next changed place	nächste geänderte Stelle
+follow changes	Änderungen folgen
+how fine to cut	wie fein zerlegen
+group big files and folders	große Dateien und Ordner gruppieren
+move mode (drag into another place)	Verschiebemodus (an eine andere Stelle ziehen)
+rename, new file, remove	umbenennen, neue Datei, entfernen
+undo	rückgängig
+label	beschriften
+export as a page	als Seite exportieren
+settings	Einstellungen
+light / dark	hell / dunkel
+close the project, back to the start	Projekt schließen, zurück zum Anfang
+clear, quit	leeren, beenden
+functions, types: the usual map	Funktionen, Typen: die übliche Karte
+and the blocks inside them: an if, a loop, a where	und die Blöcke darin: ein if, eine Schleife, ein where
+down to single statements (slow on a big project)	bis zu einzelnen Anweisungen (langsam bei großen Projekten)
+language	Sprache
+theme	Design
+grain	Körnung
+follow	folgen
+agents	Agenten
+minimap	Minikarte
+scale	Skalierung
+editor	Editor
+cache	Cache
+state	Zustand
+light	hell
+dark	dunkel
+def	Def
+block	Block
+line	Zeile
+on	an
+move	bewegen
+show	zeigen
+big	groß
+small	klein
+making the map	erstelle die Karte
+laying it out	ordne an
+reading the files	lese die Dateien
+churn	Änderungsrate
+age	Alter
+owner	Autor
+level	Ebene
+steps	Stufen
+cycle	Zyklus
+coupling	Kopplung
+Commits that touched each file.	Commits, die jede Datei berührt haben.
+rarely changed	selten geändert
+changed often	oft geändert
+Days since each file last changed.	Tage seit der letzten Änderung jeder Datei.
+just changed	gerade geändert
+long untouched	lange unberührt
+Who changed each file most.	Wer jede Datei am meisten geändert hat.
+Where a file stands in its own part of the project, 0 to 100.	Wo eine Datei in ihrem Teil des Projekts steht, 0 bis 100.
+foundations	Fundamente
+entry points	Einstiegspunkte
+Steps above what depends on nothing, across the whole project.	Stufen über dem, was von nichts abhängt, im ganzen Projekt.
+depends on nothing	hängt von nichts ab
+top	oben
+Files that depend on each other in a ring. A colour for each ring.	Dateien, die im Ring voneinander abhängen. Eine Farbe je Ring.
+Files that change together with no code link.	Dateien, die sich ohne Code-Verbindung zusammen ändern.

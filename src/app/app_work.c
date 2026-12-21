@@ -106,7 +106,7 @@ internal void busy_frame(App *a) {
     Gfx *g = a->gfx;
     f32 ui = a->density;
     f64 now = app_now(a), t = now - a->job_t0;
-    String8 label = a->job ? a->job->label : Str8Lit("working");
+    String8 label = a->job ? a->job->label : TR("working");
     Color bg = a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da));
     GfxSdl_Begin(g, bg);
     if (a->proj) {
@@ -116,7 +116,7 @@ internal void busy_frame(App *a) {
     Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
     char const *stage = __atomic_load_n(&a->busy_stage, __ATOMIC_RELAXED);
     char line2[96];
-    int n2 = snprintf(line2, sizeof(line2), "%s", stage ? stage : "");
+    int n2 = snprintf(line2, sizeof(line2), "%s", stage ? TrC(stage) : "");
     if (t >= 1) n2 += snprintf(line2 + n2, sizeof(line2) - (usize)n2, "%s%.0f s", n2 ? "  \xc2\xb7  " : "", t);
     f32 w1 = g->text_width(g->ctx, Font_Bold, 15 * ui, label), w2 = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(line2, (usize)n2));
     f32 cw = Max(w1, w2) + 104 * ui, ch = 76 * ui;
@@ -141,7 +141,7 @@ internal void draw_working(App *a) {
     f32 ui = a->density;
     char text[96];
     int n = snprintf(text, sizeof(text), "%.*s", (int)Min(j->label.size, 60), (char*)j->label.str);
-    if (t >= 1) n += snprintf(text + n, sizeof(text) - (usize)n, "  \xc2\xb7  %.0f s", t);
+    if (t >= 1) n += snprintf(text + n, sizeof(text) - (usize)n, TRF("  \xc2\xb7  %.0f s"), t);
     f32 tw = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(text, (usize)n));
     f32 w = tw + 46 * ui, h = 30 * ui, x = g->w * 0.5f - w * 0.5f, y = 14 * ui;
     Gfx_Round(g, x + 1 * ui, y + 2 * ui, w, h, h * 0.5f, Rgba(0x000000, a->dark ? 0.3f : 0.1f));
@@ -270,13 +270,13 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     if (!Proj_FrontendCount(a->proj))
-        View_Toast(a->view, Str8Lit("no language frontends found: files are shown without their insides"), app_now(a));
+        View_Toast(a->view, TR("no language frontends found: files are shown without their insides"), app_now(a));
     else {
         /* languages the project has and this installation cannot read: said once, on the map */
         String8 missing = Proj_Missing(a->proj, a->arena);
         if (missing.size) {
             char msg[240];
-            int n = snprintf(msg, sizeof(msg), "no grammar installed for: %.*s  (shown as text)", (int)Min(missing.size, 160), (char*)missing.str);
+            int n = snprintf(msg, sizeof(msg), TRF("no grammar installed for: %.*s  (shown as text)"), (int)Min(missing.size, 160), (char*)missing.str);
             View_Toast(a->view, Str8(msg, n), app_now(a));
         }
     }
@@ -287,11 +287,11 @@ internal void open_done(App *a, Job *j) {
 internal void open_project_as(App *a, String8 dir, String8 label) {
     String8 real = OS_RealPath(a->arena, dir);
     if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) {
-        View_Toast(a->view, Str8Lit("not a directory"), app_now(a));
+        View_Toast(a->view, TR("not a directory"), app_now(a));
         return;
     }
     if (a->job) job_wait(a);
-    if (!label.size) label = Str8F(a->arena, "opening %.*s", Str8Expand(path_base(real)));
+    if (!label.size) label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(path_base(real)));
     a->layers_on_count = 0;
     Job *j = job_new(a, open_work, open_done, label);
     j->modal = b_true;
@@ -319,14 +319,15 @@ internal void refresh_done(App *a, Job *j) {
         OS_EPrintF("refresh %llu ms (read %u files), in all %llu ms\n", (unsigned long long)Proj_LastMs(a->proj), Proj_LastParsed(a->proj), (unsigned long long)took);
     char text[200];
     u32 read = Proj_LastParsed(a->proj);
-    int n = snprintf(text, sizeof(text), "updated in %llu ms  \xc2\xb7  %u file%s read  \xc2\xb7  c to see what changed", (unsigned long long)took, read, read == 1 ? "" : "s");
+    int n = snprintf(text, sizeof(text), read == 1 ? TRF("updated in %llu ms  \xc2\xb7  %u file read  \xc2\xb7  c to see what changed")
+                                                    : TRF("updated in %llu ms  \xc2\xb7  %u files read  \xc2\xb7  c to see what changed"), (unsigned long long)took, read);
     View_Toast(a->view, Str8(text, n), app_now(a));
 }
 
 /* when the watch says something may have changed (cheap to ask) */
 internal void refresh(App *a) {
     if (!a->proj || a->job || !Proj_Changed(a->proj)) return;
-    job_start(a, job_new(a, refresh_work, refresh_done, Str8Lit("updating")));
+    job_start(a, job_new(a, refresh_work, refresh_done, TR("updating")));
 }
 
 /* F5: look at everything, whatever the watch says */
@@ -408,13 +409,13 @@ internal void op_done(App *a, Job *j) {
     char text[260];
     String8 also = OutString(&j->msg);
     int n = also.size
-        ? snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str, (int)Min(also.size, 80), (char*)also.str)
-        : snprintf(text, sizeof(text), "%.*s done  \xc2\xb7  u to undo", (int)Min(verb.size, 40), (char*)verb.str);
+        ? snprintf(text, sizeof(text), TRF("%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo"), (int)Min(verb.size, 40), (char*)verb.str, (int)Min(also.size, 80), (char*)also.str)
+        : snprintf(text, sizeof(text), TRF("%.*s done  \xc2\xb7  u to undo"), (int)Min(verb.size, 40), (char*)verb.str);
     View_Toast(a->view, Str8(text, n), app_now(a));
 }
 
 internal void do_op(App *a, ViewCmd *c) {
-    Job *j = job_new(a, op_work, op_done, Str8Lit("changing the files"));
+    Job *j = job_new(a, op_work, op_done, TR("changing the files"));
     j->text = Str8Copy(j->arena, c->text);
     j->flag = c->has_pos; j->wx = c->x; j->wy = c->y;
     job_start(a, j);
@@ -431,14 +432,14 @@ internal void undo_done(App *a, Job *j) {
     if (j->flag) stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
     else         stack_push(a, a->redo, &a->redo_count, OutString(&j->undo));
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
-    View_Toast(a->view, j->flag ? Str8Lit("redone") : Str8Lit("undone"), app_now(a));
+    View_Toast(a->view, j->flag ? TR("redone") : TR("undone"), app_now(a));
 }
 
 internal void do_undo(App *a, b32 redo) {
     String8 *from = redo ? a->redo : a->undo;
     u32 *from_n = redo ? &a->redo_count : &a->undo_count;
-    if (!*from_n) { View_Toast(a->view, redo ? Str8Lit("nothing to redo") : Str8Lit("nothing to undo"), app_now(a)); return; }
-    Job *j = job_new(a, undo_work, undo_done, redo ? Str8Lit("redoing") : Str8Lit("undoing"));
+    if (!*from_n) { View_Toast(a->view, redo ? TR("nothing to redo") : TR("nothing to undo"), app_now(a)); return; }
+    Job *j = job_new(a, undo_work, undo_done, redo ? TR("redoing") : TR("undoing"));
     j->text = Str8Copy(j->arena, from[--*from_n]);
     j->flag = redo;
     job_start(a, j);
@@ -458,7 +459,7 @@ internal void arrange_work(App *a, Job *j) {
 internal void arrange_done(App *a, Job *j) { Unused(j); View_Relaid(a->view, app_now(a)); }
 
 internal void arrange(App *a, b32 afresh) {
-    Job *j = job_new(a, arrange_work, arrange_done, Str8Lit("laying the map out"));
+    Job *j = job_new(a, arrange_work, arrange_done, TR("laying the map out"));
     j->flag = afresh;
     job_start(a, j);
 }
@@ -482,7 +483,7 @@ internal void export_done(App *a, Job *j) {
 
 internal void export_page(App *a) {
     if (!View_Index(a->view) || !a->proj) return;
-    job_start(a, job_new(a, export_work, export_done, Str8Lit("writing map.html")));
+    job_start(a, job_new(a, export_work, export_done, TR("writing map.html")));
 }
 
 /* ---- a layer, switched on: what it says is fetched there, taken here ---- */
@@ -506,7 +507,7 @@ internal void layer_done(App *a, Job *j) {
 }
 
 internal void layer_on(App *a, String8 name) {
-    Job *j = job_new(a, layer_work, layer_done, Str8F(a->arena, "layer %.*s", Str8Expand(name)));
+    Job *j = job_new(a, layer_work, layer_done, Str8F(a->arena, TRF("layer %.*s"), Str8Expand(name)));
     j->name = Str8Copy(j->arena, name);
     job_start(a, j);
 }

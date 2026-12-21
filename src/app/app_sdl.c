@@ -117,6 +117,35 @@ internal void find_fonts(Arena *arena, String8 *paths) {
     }
 }
 
+/* Fonts for what DejaVu has no glyph for: Chinese, Japanese, Korean...
+ * Asked for only the first time such a character is drawn. In order:
+ * $LOPAN_FONT_FALLBACK (paths, : between), fonts/fallback.* in lopan's
+ * directory (the page puts one there), then what fontconfig has for those
+ * languages. One the renderer cannot read (a variable CFF2 font) is
+ * passed over for the next. */
+internal void find_fallbacks(Gfx *g) {
+    ArenaTemp t = ScratchGet(0, 0);
+    Arena *arena = t.arena;
+    String8 env = OS_Env("LOPAN_FONT_FALLBACK");
+    while (env.size) { String8 p = Str8Eat(&env, ':'); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
+    String8 home = Lopan_Home(arena);
+    char const *own[] = { "fonts/fallback.ttf", "fonts/fallback.ttc", "fonts/fallback.otf" };
+    for (u32 i = 0; i < ArrayCount(own) && home.size; i++) {
+        String8 p = Str8PathJoin(arena, home, Str8C(own[i]));
+        if (usable_font(p)) GfxSdl_AddFallback(g, p);
+    }
+    char const *langs[] = { ":lang=zh-cn", ":lang=ja", ":lang=ko" };
+    for (u32 i = 0; i < ArrayCount(langs); i++) { String8 p = fc_match(arena, langs[i]); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
+    String8 argv[] = { Str8Lit("fc-list"), Str8Lit(":lang=zh"), Str8Lit("-f"), Str8Lit("%{file}\n") };
+    i32 code;
+    String8 list = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+    while (code == 0 && list.size) {
+        String8 p = Str8Trim(Str8Eat(&list, '\n'));
+        if (Str8FindSubstr(p, Str8Lit("Serif")) == STR8_NOT_FOUND && Str8FindSubstr(p, Str8Lit("Mono")) == STR8_NOT_FOUND && usable_font(p)) GfxSdl_AddFallback(g, p);
+    }
+    ScratchRelease(t);
+}
+
 /* ---- recent projects ---- */
 
 internal String8 recent_path(Arena *arena) {
@@ -251,7 +280,7 @@ internal void read_inbox(App *a) {
             if (may && View_Show(a->view, m->place, m->from, app_now(a))) {
                 if (m->text.size) View_Message(a->view, Str8Lit("say"), m->from, m->place, m->text, app_now(a));
             } else View_Message(a->view, Str8Lit("say"), m->from, m->place,
-                                m->text.size ? m->text : Str8F(t.arena, "wants to show %.*s", Str8Expand(m->place)), app_now(a));
+                                m->text.size ? m->text : Str8F(t.arena, TRF("wants to show %.*s"), Str8Expand(m->place)), app_now(a));
         } else View_Message(a->view, m->kind, m->from, m->place, m->text, app_now(a));
         a->dirty = b_true;
     }
@@ -283,16 +312,25 @@ internal void settings_apply(App *a, b32 theme_too) {
         View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
     }
     Arena *arena = a->arena;
+    /* the language by its own name; none set: the system's, and which that is */
+    String8 language = {0};
+    {
+        String8 codes[32], names[32], in_force = Tr_Language(), chosen = Settings_Get("language"), name = in_force;
+        u32 n = Tr_Languages(arena, codes, names, ArrayCount(codes));
+        for (u32 i = 0; i < n; i++) if (Str8Match(codes[i], in_force)) name = names[i];
+        language = chosen.size ? name : Str8F(arena, "%.*s (%.*s)", Str8Expand(Tr(Str8Lit("system"))), Str8Expand(name));
+    }
     ViewSetting rows[] = {
-        { Str8Lit("theme"),  theme.size ? theme : Str8Lit("system"), Str8Lit("light, dark, or as the system says"), b_false },
-        { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), Str8Lit("how fine a project is cut when opened"), b_false },
-        { Str8Lit("follow"), follow.size ? follow : Str8Lit("off"), Str8Lit("go to each change as it is written"), b_false },
-        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), Str8Lit("may an agent move the map: move, follow (only then), show (never)"), b_false },
-        { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), Str8Lit("the small map: small, big, off"), b_false },
-        { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), Str8Lit("size of the interface (0.5 to 4)"), b_true },
-        { Str8Lit("editor"), Settings_Get("editor"), Str8Lit("command for e: {file} and {line} are filled in"), b_true },
-        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), Str8Lit("what can be made again is kept here"), b_true },
-        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), Str8Lit("layouts, labels and groups"), b_true },
+        { Str8Lit("language"), language, TR("the words of this window: a language lopan has a file for (lang/i18n)"), b_false },
+        { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark, or as the system says"), b_false },
+        { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("how fine a project is cut when opened"), b_false },
+        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("go to each change as it is written"), b_false },
+        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("may an agent move the map: move, follow (only then), show (never)"), b_false },
+        { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("the small map: small, big, off"), b_false },
+        { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("size of the interface (0.5 to 4)"), b_true },
+        { Str8Lit("editor"), Settings_Get("editor"), TR("command for e: {file} and {line} are filled in"), b_true },
+        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), TR("what can be made again is kept here"), b_true },
+        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), TR("layouts, labels and groups"), b_true },
     };
     View_Settings(a->view, rows, ArrayCount(rows));
 }
@@ -308,6 +346,13 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
+        if (Str8Match(key, Str8Lit("language"))) {
+            /* the system's, then each there is a file for, then the system's again */
+            String8 codes[32], names[32];
+            u32 n = Tr_Languages(a->arena, codes, names, ArrayCount(codes)), at = n;
+            for (u32 i = 0; i < n; i++) if (Str8Match(codes[i], now)) at = i;
+            next = (char const*)Str8CStr(a->arena, at == n ? codes[0] : at + 1 < n ? codes[at + 1] : Str8(0, 0));
+        }
         if (!next) return;
         text = Str8C(next);     /* empty: back to what it is by itself */
     } else if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state"))) {
@@ -315,12 +360,13 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         Settings_Set(name, Str8(0, 0));
         if (Str8Match(Str8Trim(text), OS_UserDir(a->arena, Str8Match(key, Str8Lit("cache")) ? OS_Dir_Cache : OS_Dir_State))) text = Str8(0, 0);
     }
-    if (!Settings_Set(name, text)) { View_Toast(a->view, Str8Lit("the settings could not be written"), app_now(a)); }
+    if (!Settings_Set(name, text)) { View_Toast(a->view, TR("the settings could not be written"), app_now(a)); }
+    if (Str8Match(key, Str8Lit("language"))) Tr_Load(Settings_Get("language"));
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
-        View_Toast(a->view, Str8Lit("the next project opens cut that way  \xc2\xb7  g changes this one"), app_now(a));
+        View_Toast(a->view, TR("the next project opens cut that way  \xc2\xb7  g changes this one"), app_now(a));
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
-        View_Toast(a->view, Str8Lit("used from now on; what is in the old place stays there"), app_now(a));
+        View_Toast(a->view, TR("used from now on; what is in the old place stays there"), app_now(a));
 }
 
 /* ---- what the view asks for ---- */
@@ -395,11 +441,11 @@ internal void run_commands(App *a) {
             String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
-            open_project_as(a, root, Str8F(a->arena, "cutting %.*s at %s", Str8Expand(path_base(root)),
-                                           Str8Match(next, Str8Lit("line")) ? "lines" : Str8Match(next, Str8Lit("block")) ? "blocks" : "definitions"));
+            open_project_as(a, root, Str8F(a->arena, TRF("cutting %.*s at %s"), Str8Expand(path_base(root)),
+                                           Str8Match(next, Str8Lit("line")) ? TRF("lines") : Str8Match(next, Str8Lit("block")) ? TRF("blocks") : TRF("definitions")));
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
-            int n = snprintf(msg, sizeof(msg), "cut at: %.*s", Str8Expand(next));
+            int n = snprintf(msg, sizeof(msg), TRF("cut at: %.*s"), Str8Expand(next));
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Setting: { String8 key = Str8Copy(a->arena, c.path), text = Str8Copy(a->arena, c.text); setting_change(a, key, c.line == 1, text); } break;
@@ -444,10 +490,10 @@ internal void run_commands(App *a) {
             }
             if (saves(a)) Proj_SaveGroups(a->proj, OutString(&a->groups));
             char msg[120];
-            int n = has ? snprintf(msg, sizeof(msg), "groups taken away  \xc2\xb7  G to make them again")
-                  : made ? snprintf(msg, sizeof(msg), "%u groups  \xc2\xb7  G to take them away", made)
-                  : snprintf(msg, sizeof(msg), "nothing here is big and loose enough to divide");
-            reindex(a, Str8Lit("grouping"), Str8(msg, n));
+            int n = has ? snprintf(msg, sizeof(msg), "%s", TRF("groups taken away  \xc2\xb7  G to make them again"))
+                  : made ? snprintf(msg, sizeof(msg), TRF("%u groups  \xc2\xb7  G to take them away"), made)
+                  : snprintf(msg, sizeof(msg), "%s", TRF("nothing here is big and loose enough to divide"));
+            reindex(a, TR("grouping"), Str8(msg, n));
         } break;
         case VCmd_Label: {
             String8 with = OS_Env("LOPAN_LABELLER");
@@ -456,7 +502,7 @@ internal void run_commands(App *a) {
             u32 added = Label_Run(ix, with, Proj_Root(a->proj), b_true);
             if (saves(a)) Proj_Save(a->proj, ix, Idx_Labels);
             char msg[160];
-            int n = snprintf(msg, sizeof(msg), "%u new label%s from `%.*s`", added, added == 1 ? "" : "s", (int)Min(with.size, 80), (char*)with.str);
+            int n = snprintf(msg, sizeof(msg), added == 1 ? TRF("%u new label from `%.*s`") : TRF("%u new labels from `%.*s`"), added, (int)Min(with.size, 80), (char*)with.str);
             View_Toast(a->view, Str8(msg, n), app_now(a));
         } break;
         case VCmd_Copy:
@@ -480,10 +526,10 @@ internal void draw_start(App *a) {
     Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
     f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui;
     g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
-    g->text(g->ctx, Font_Sans, 15 * ui, x, y + 30 * ui, Str8Lit("a map of a code base"), dim, 0);
+    g->text(g->ctx, Font_Sans, 15 * ui, x, y + 30 * ui, TR("a map of a code base"), dim, 0);
     y += 84 * ui;
     g->text(g->ctx, Font_Bold, 14 * ui, x, y, Str8Lit("Ctrl+O"), ink, 0);
-    g->text(g->ctx, Font_Sans, 14 * ui, x + 70 * ui, y, Str8Lit("open a project directory"), ink, 0);
+    g->text(g->ctx, Font_Sans, 14 * ui, x + 70 * ui, y, TR("open a project directory"), ink, 0);
     y += 44 * ui;
     if (a->recent_count) {
         g->text(g->ctx, Font_Sans, 12 * ui, x, y, Str8Lit("recent"), dim, 0);
@@ -815,6 +861,7 @@ int main(int argc, char **argv) {
     App *a = &app;
     a->arena = ArenaAlloc(GB(1));
     Settings_Load();
+    Tr_Load(Settings_Get("language"));
     a->groups = OutMake();
     String8 dir = {0}, script = {0};
     int width = 1400, height = 900;
@@ -853,6 +900,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "lopan-app: no usable font. Set LOPAN_FONT_SANS and LOPAN_FONT_MONO to .ttf files.\n");
         return 1;
     }
+    GfxSdl_SetFallbackFinder(a->gfx, find_fallbacks);
     a->view = View_Make();
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0) a->density = 1;

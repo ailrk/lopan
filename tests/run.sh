@@ -2,6 +2,7 @@
 # run.sh LOPAN: end-to-end tests on a small project made here.
 set -eu
 lopan=$(realpath "$1")
+here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
@@ -97,6 +98,17 @@ printf '\000\001\002binary' > "$p/docs/blob.bin"
 check "scan is deterministic" 'cmp -s "$t/a.idx" "$t/b.idx"'
 "$lopan" cat "$t/a.idx" > "$t/c.idx"
 check "an index survives being read and written" 'cmp -s "$t/a.idx" "$t/c.idx"'
+
+# the translations: each keeps the % fields of its English, in their order, and has every word of the window
+for f in "$here/../lang/i18n/"*.txt; do
+    l=$(basename "$f" .txt)
+    bad=$(grep -v '^#' "$f" | awk -F'\t' '{ a = $1; b = $2; sa = ""; sb = "";
+        while (match(a, /%(\.\*s|llu|\.0f|[sudg])/)) { sa = sa substr(a, RSTART, RLENGTH); a = substr(a, RSTART + RLENGTH) }
+        while (match(b, /%(\.\*s|llu|\.0f|[sudg])/)) { sb = sb substr(b, RSTART, RLENGTH); b = substr(b, RSTART + RLENGTH) }
+        if (sa != sb) print $1 }')
+    check "translation $l keeps the % fields" '[ -z "$bad" ]'
+    check "translation $l has every word of the window" '[ -z "$("$here/../tools/i18n-strings.sh" "$f")" ]'
+done
 
 # TypeScript names the file a module becomes: ./b.js is b.ts when there is no b.js
 ts="$t/tsproj"; mkdir -p "$ts/src/lib" "$ts/src/ui"

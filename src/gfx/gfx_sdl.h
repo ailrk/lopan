@@ -16,5 +16,7 @@
 Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths);
 void GfxSdl_Begin(Gfx *g, Color clear);     /* reads the output size */
 void GfxSdl_End(Gfx *g);                    /* draws what is batched; the caller presents */
+void GfxSdl_AddFallback(Gfx *g, String8 path);  /* a font for glyphs the others lack, read when first needed */
+void GfxSdl_SetFallbackFinder(Gfx *g, void (*finder)(Gfx *g));  /* called (once) the first time a glyph is missing */
 
 #endif

@@ -11,6 +11,7 @@ srcs   := "src/base/base_arena.c \
            src/lopan/lopan_layer.c \
            src/lopan/lopan_settings.c \
            src/lopan/lopan_inbox.c \
+           src/lopan/lopan_i18n.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c \
@@ -27,6 +28,7 @@ core   := "src/base/base_arena.c \
            src/lopan/lopan_layer.c \
            src/lopan/lopan_settings.c \
            src/lopan/lopan_inbox.c \
+           src/lopan/lopan_i18n.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c"
@@ -59,6 +61,7 @@ lang: grammars
     #!/bin/sh
     set -eu
     cp lang/*.scm lang/frontends lang/layers dist/lang/
+    mkdir -p dist/lang/i18n && cp lang/i18n/*.txt lang/i18n/order dist/lang/i18n/
     f=${LOPAN_FONTS:-}
     if [ -n "$f" ]; then
         mkdir -p dist/lang/fonts

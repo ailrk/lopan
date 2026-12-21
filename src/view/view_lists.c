@@ -47,33 +47,13 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     fly_to_box(v, focus_box(v, at), reading_scale(v));
     char t[160];
     String8 name = display_name(v, at);
-    int n = snprintf(t, sizeof(t), "showed %.*s", (int)Min(name.size, 100), (char*)name.str);
+    int n = snprintf(t, sizeof(t), TRF("showed %.*s"), (int)Min(name.size, 100), (char*)name.str);
     feed_push(v, Feed_Say, from, place, Str8(t, n), now);
     return b_true;
 }
 
 /* text broken at spaces into lines no wider than `room`, the first no wider
  * than `first` (it starts after something); newlines are kept */
-internal u32 wrap_text(View *v, FontId font, f32 fs, String8 text, f32 first, f32 room, String8 *lines, u32 max) {
-    u32 count = 0;
-    while (text.size && count < max) {
-        String8 para = Str8Eat(&text, '\n');
-        do {
-            usize cut = 0, best = 0;
-            f32 width = count ? room : first;
-            while (cut < para.size) {
-                usize next = cut;
-                while (next < para.size && para.str[next] != ' ') next++;
-                if (v->g->text_width(v->g->ctx, font, fs, Str8Prefix(para, next)) > width && best) break;
-                best = next; cut = next + 1;
-            }
-            if (!best) best = para.size;
-            lines[count++] = Str8Prefix(para, best);
-            para = Str8Skip(para, Min(para.size, best + 1));
-        } while (para.size && count < max);
-    }
-    return count;
-}
 
 #define FEED_MSG_LINES 6        /* a long message shows its beginning; the rest is a click away (its place) */
 
@@ -106,12 +86,12 @@ internal void draw_feed(View *v) {
     f32 h = Max(used, rh) + U(v, 36);
     panel(v, x, y, w, h);
     v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
-    g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), Str8Lit("FOLLOWING"), v->pal.in, 0);
-    if (!v->feed_count) { g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f, Str8Lit("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0); return; }
+    g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
+    if (!v->feed_count) { g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f, TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0); return; }
     {
         char note[64];
-        int n = v->feed_up ? snprintf(note, sizeof(note), "%u newer below  \xe2\x86\x93", v->feed_up)
-              : v->feed_count > shown ? snprintf(note, sizeof(note), "%u  \xc2\xb7  wheel for earlier", v->feed_count) : 0;
+        int n = v->feed_up ? snprintf(note, sizeof(note), TRF("%u newer below  \xe2\x86\x93"), v->feed_up)
+              : v->feed_count > shown ? snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  wheel for earlier"), v->feed_count) : 0;
         if (n) {
             f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
             g->text(g->ctx, Font_Sans, U(v, 11.5f), x + w - nw - U(v, 12), y + U(v, 19), Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim, 0);
@@ -122,10 +102,10 @@ internal void draw_feed(View *v) {
         f32 hq = heights[q];
         f64 age = v->now - v->feed[q].at;
         char when[24];
-        if (age < 5) snprintf(when, sizeof(when), "now");
-        else if (age < 90) snprintf(when, sizeof(when), "%ds", (int)age);
-        else if (age < 5400) snprintf(when, sizeof(when), "%dm", (int)(age / 60));
-        else snprintf(when, sizeof(when), "%dh", (int)(age / 3600));
+        if (age < 5) snprintf(when, sizeof(when), "%s", TRF("now"));
+        else if (age < 90) snprintf(when, sizeof(when), TRF("%ds"), (int)age);
+        else if (age < 5400) snprintf(when, sizeof(when), TRF("%dm"), (int)(age / 60));
+        else snprintf(when, sizeof(when), TRF("%dh"), (int)(age / 3600));
         b32 linked = v->feed[q].kind == Feed_Change || place_find(v, Str8(v->feed[q].id, v->feed[q].id_len)) != NONE;
         if (linked && mouse_in(v, x, ry, w, hq)) g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
         if (age < GLOW_SECONDS) g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
@@ -133,7 +113,7 @@ internal void draw_feed(View *v) {
         f32 tx = x + U(v, 48);
         u8 buf[160]; String8 cut;
         if (v->feed[q].kind == Feed_Change) {
-            if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, Str8Lit("new "), v->pal.out, 0);
+            if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, TR("new "), v->pal.out, 0);
             f32 wn = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
             g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
             f32 left = x + w - tx - wn - U(v, 20);
@@ -194,7 +174,7 @@ internal void pins_changed(View *v) {
 internal void pin_set(View *v, u32 node, String8 note, b32 keep_note) {
     u32 k = pin_find(v, node);
     if (k == NONE) {
-        if (v->pin_count == ArrayCount(v->pins)) { View_Toast(v, Str8Lit("that is as many pins as there are"), v->now); return; }
+        if (v->pin_count == ArrayCount(v->pins)) { View_Toast(v, TR("that is as many pins as there are"), v->now); return; }
         String8 id = N(v, node)->id;
         if (id.size > sizeof(v->pins[0].id)) return;
         k = v->pin_count++;
@@ -217,10 +197,10 @@ internal void pin_remove(View *v, u32 k) {
 
 /* p: the selection gets a pin, or loses the one it has */
 internal void pin_toggle(View *v, u32 node) {
-    if (node == NONE) { View_Toast(v, Str8Lit("select a place to pin"), v->now); return; }
+    if (node == NONE) { View_Toast(v, TR("select a place to pin"), v->now); return; }
     u32 k = pin_find(v, node);
-    if (k != NONE) { pin_remove(v, k); View_Toast(v, Str8Lit("unpinned"), v->now); }
-    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, Str8Lit("pinned  \xc2\xb7  P lists the pins"), v->now); }
+    if (k != NONE) { pin_remove(v, k); View_Toast(v, TR("unpinned"), v->now); }
+    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, TR("pinned  \xc2\xb7  P lists the pins"), v->now); }
 }
 
 internal void pin_note(View *v, u32 node) {
@@ -361,17 +341,17 @@ internal void draw_list(View *v) {
     f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), pins ? Str8Lit("Pins") : Str8Lit("Where you have been"), v->pal.ink, 0);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), pins ? TR("Pins") : TR("Where you have been"), v->pal.ink, 0);
     /* what is typed */
     f32 qy = y + U(v, 36), qh = U(v, 26);
     Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, 5), v->pal.hover);
     f32 tx = x + U(v, 24);
     if (v->list_len) tx += g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
-    else g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8Lit("type to narrow"), v->pal.dim, 0);
+    else g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, TR("type to narrow"), v->pal.dim, 0);
     if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
     f32 ry = qy + qh + U(v, 6);
     if (!count) {
-        String8 none = v->list_len ? Str8Lit("nothing like that") : pins ? Str8Lit("none yet: select a place and press p") : Str8Lit("nowhere yet: select a place, go to another");
+        String8 none = v->list_len ? TR("nothing like that") : pins ? TR("none yet: select a place and press p") : TR("nowhere yet: select a place, go to another");
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 24), ry + rh * 0.68f, none, v->pal.dim, 0);
     }
     /* the rows stand under the box: their words begin where its words do, and they end where it ends */
@@ -383,7 +363,7 @@ internal void draw_list(View *v) {
         if (pins) {
             u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
             String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
-            if (at == NONE) row(v, rx, ry, rw - del, Str8(v->pins[k].id, v->pins[k].id_len), Str8Lit("gone"), Hot_Pin, k, on);
+            if (at == NONE) row(v, rx, ry, rw - del, Str8(v->pins[k].id, v->pins[k].id_len), TR("gone"), Hot_Pin, k, on);
             else row(v, rx, ry, rw - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
             /* take the pin away */
             f32 dx = rx + rw - del;
@@ -401,8 +381,8 @@ internal void draw_list(View *v) {
         ry += rh;
     }
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12),
-            pins ? Str8Lit("Enter or click: go there  \xc2\xb7  Delete or \xc3\x97: take the pin away  \xc2\xb7  Esc")
-                 : Str8Lit("Enter or click: go there  \xc2\xb7  Esc"), v->pal.dim, 0);
+            pins ? TR("Enter or click: go there  \xc2\xb7  Delete or \xc3\x97: take the pin away  \xc2\xb7  Esc")
+                 : TR("Enter or click: go there  \xc2\xb7  Esc"), v->pal.dim, 0);
 }
 
 /* a click on a row: one of a few values takes its next; one that is typed opens the box with what it is now */
@@ -423,12 +403,13 @@ internal void draw_settings(View *v) {
     f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
-    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 18), y + U(v, 28), Str8Lit("Settings"), v->pal.ink, 0);
+    g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 18), y + U(v, 28), TR("Settings"), v->pal.ink, 0);
     for (u32 i = 0; i < v->setting_count; i++) {
         f32 ry = y + U(v, 44) + i * rh;
         if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         String8 val = Str8(v->settings[i].value, v->settings[i].value_len);
-        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8(v->settings[i].key, v->settings[i].key_len), v->pal.ink, 0);
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Tr(Str8(v->settings[i].key, v->settings[i].key_len)), v->pal.ink, 0);
+        if (!v->settings[i].text) val = Tr(val);
         u8 buf[260]; String8 shown;
         f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Mono, U(v, 12.5f), x + U(v, 90), ry + rh * 0.66f, shown, val.size ? v->pal.link : v->pal.dim, 0);
@@ -438,5 +419,5 @@ internal void draw_settings(View *v) {
         hot_add(v, x, ry, w, rh, Hot_Setting, i);
     }
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14),
-            Str8Lit("click to change  \xc2\xb7  an empty value: what lopan does by itself  \xc2\xb7  Esc to close"), v->pal.dim, 0);
+            TR("click to change  \xc2\xb7  an empty value: what lopan does by itself  \xc2\xb7  Esc to close"), v->pal.dim, 0);
 }

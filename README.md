@@ -147,6 +147,15 @@ Haskell have been used on real projects, the others on small examples.
 loop, a `where` binding) become places of their own. `--grain line` goes
 down to single statements.
 
+### In your language
+
+The window speaks English, 简体中文, Español, Français, 日本語 and
+Deutsch: the `language` setting (the `,` panel), or by itself the
+system's (in the web page, the browser's). Chinese, Japanese and Korean
+are drawn with a font from the system (natively) or one the page fetches.
+A language is one text file; [lang/i18n/README.md](lang/i18n/README.md)
+says how to add one.
+
 ## How it works
 
 ```
