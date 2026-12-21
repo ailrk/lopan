@@ -261,12 +261,13 @@ internal void draw_feed(View *v) {
     }
     /* scrolled back no further than where the oldest is at the top with the
      * room filled: past that, a turn of the wheel would only drop the newest */
+    u32 feed_back;
     {
         u32 fit = 0;
         f32 sum = 0;
         while (fit < v->feed_count && (sum + heights[fit] <= room || !fit)) sum += heights[fit++];
-        u32 back = v->feed_count - fit;
-        if (v->feed_up > back) v->feed_up = back;
+        feed_back = v->feed_count - fit;
+        if (v->feed_up > feed_back) v->feed_up = feed_back;
     }
     /* from the newest shown up, until the room is used */
     u32 end = v->feed_count - v->feed_up, first = end;
@@ -397,10 +398,17 @@ internal void draw_feed(View *v) {
         if (!(v->feed[q].kind == Feed_Act && v->feed[q].open)) hot_add(v, x, ry, w, hq, Hot_Feed, q);
         ry += hq;
     }
-    if (v->feed_count > shown) {
-        f32 track = used, bar = Max(U(v, 14), track * shown / v->feed_count);
-        f32 top = y + U(v, 26) + (track - bar) * (f32)(end - shown) / (f32)Max(1u, v->feed_count - shown);
-        g->rect(g->ctx, x + w - U(v, 5), top, U(v, 3), bar, Fade(v->pal.dim, 0.55f));
+    v->fbar_back = 0;
+    if (feed_back > 0) {
+        /* how far back it is: at the top, the oldest; held, it is dragged, or its track clicked */
+        f32 track = room, bar = Max(U(v, 18), track * shown / v->feed_count), top0 = y + U(v, 26);
+        f32 top = top0 + (track - bar) * (1 - (f32)v->feed_up / (f32)feed_back);
+        v->fbar_top = top0; v->fbar_track = track; v->fbar_h = bar; v->fbar_back = feed_back;
+        f32 hx = x + w - U(v, 14);
+        b32 on = v->fbar_drag || mouse_in(v, hx, top0, U(v, 14), track);
+        f32 bw = on ? U(v, 6) : U(v, 3);
+        Gfx_Round(g, x + w - U(v, 4) - bw, top, bw, bar, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.55f));
+        hot_add(v, hx, top0, U(v, 14), track, Hot_FeedBar, 0);
     }
 }
 

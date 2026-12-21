@@ -48,7 +48,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -193,6 +193,8 @@ struct View {
     b32      down, dragged, mini_drag;
     b32      bar_drag;          /* the scroll bar of the panel is held */
     b32      split_drag;        /* the gap between the log and the panel of the selection is held */
+    b32      fbar_drag;         /* the scroll bar of the log is held */
+    f32      fbar_grab, fbar_top, fbar_track, fbar_h;  u32 fbar_back;   /* where; its track as drawn; how far back the log goes */
     f32      split;             /* the log's share of the left side, 0.15 to 0.85 */
     f32      bar_grab, bar_top, bar_track, bar_h;     /* where it was taken; its track and length, as drawn */
     u32      down_mods;
@@ -1223,6 +1225,14 @@ internal void bar_move(View *v, f32 y) {
     v->info_scroll = Clamp(0, (y - v->bar_grab - v->bar_top) / room * v->info_over, v->info_over);
 }
 
+/* the log's scroll bar, held: at the top the oldest, at the bottom the newest */
+internal void fbar_move(View *v, f32 y) {
+    f32 room = v->fbar_track - v->fbar_h;
+    if (room <= 0 || !v->fbar_back) return;
+    f32 pos = Clamp(0, (y - v->fbar_grab - v->fbar_top) / room, 1);
+    v->feed_up = (u32)((1 - pos) * v->fbar_back + 0.5f);
+}
+
 internal void mini_move(View *v, f32 x, f32 y) {
     f32 mx, my, mw, mh; f64 k;
     mini_geo(v, &mx, &my, &mw, &mh, &k);
@@ -1238,6 +1248,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     if (v->down) {
         if (v->mini_drag) { mini_move(v, x, y); return; }
         if (v->bar_drag) { bar_move(v, y); return; }
+        if (v->fbar_drag) { fbar_move(v, y); return; }
         if (v->split_drag) {
             f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
             if (avail > 1) v->split = Clamp(0.15f, (y - U(v, LEFT_TOP)) / avail, 0.85f);
@@ -1339,6 +1350,11 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Search: v->searching = b_true; v->prompt = Prompt_Search; run_search(v); break;
         case Hot_Mini:   v->down = b_true; v->mini_drag = b_true; mini_move(v, x, y); break;
         case Hot_Split:  v->down = b_true; v->split_drag = b_true; break;
+        case Hot_FeedBar: {
+            f32 by = v->fbar_top + (v->fbar_track - v->fbar_h) * (v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1);
+            v->fbar_grab = y >= by && y < by + v->fbar_h ? y - by : v->fbar_h / 2;
+            v->down = b_true; v->fbar_drag = b_true; fbar_move(v, y);
+        } break;
         case Hot_InfoBar: {
             /* taken where it is held; on its track, the bar's middle comes to the pointer */
             f32 by = v->bar_top + (v->bar_track - v->bar_h) * (v->info_over > 0 ? v->info_scroll / v->info_over : 0);
@@ -1372,6 +1388,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     v->down = b_false;
     if (v->mini_drag) { v->mini_drag = b_false; return; }
     if (v->bar_drag) { v->bar_drag = b_false; return; }
+    if (v->fbar_drag) { v->fbar_drag = b_false; return; }
     if (v->split_drag) {
         v->split_drag = b_false;
         char t[16]; int n = snprintf(t, sizeof(t), "%.2f", v->split);
@@ -1463,7 +1480,7 @@ void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
 void View_PanBy(View *v, f32 dx, f32 dy) { v->ox += dx; v->oy += dy; v->flying = b_false; }
 
 void View_MouseCancel(View *v) {
-    v->down = b_false; v->dragged = b_false; v->mini_drag = b_false; v->bar_drag = b_false; v->split_drag = b_false;
+    v->down = b_false; v->dragged = b_false; v->mini_drag = b_false; v->bar_drag = b_false; v->split_drag = b_false; v->fbar_drag = b_false;
     v->moving = NONE;
 }
 
