@@ -46,7 +46,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -109,6 +109,9 @@ struct View {
     b32      hist_open;         /* the list of places looked at (h) */
     u32      mini_size;         /* the small map: 0 small, 1 big, 2 put away */
     b32      panel_folded;      /* the lines and layers are out of the way, under their title */
+    b32      info_folded;       /* what the selection depends on and what uses it: one line of counts */
+    f32      info_scroll, info_over;    /* the lists of the panel, scrolled; how much they are too tall by */
+    f32      info_x, info_y, info_w, info_h;     /* where the panel was drawn, for the wheel */
     u32      layer_count;
     f32     *heat;              /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
     u8      *heat_own;          /* the node has the value itself (else: the most of what is inside it) */
@@ -590,6 +593,7 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 }
 
 internal void select_node(View *v, u32 node) {
+    if (node != v->sel) v->info_scroll = 0;
     v->sel = node;
     v->way_count = 0;
     v->out_count = v->in_count = v->use_count = 0;
@@ -749,6 +753,7 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 void View_SetFollow(View *v, b32 follow) { v->follow = follow; }
 b32 View_Following(View *v) { return v->follow; }
 void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
+void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
 void View_SetGrain(View *v, String8 grain) {
@@ -1273,6 +1278,10 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
             if (at != NONE) go_to(v, at, b_true);
         } break;
+        case Hot_InfoFold:
+            v->info_folded = !v->info_folded;
+            command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8Lit("folded") : Str8(0, 0));
+            break;
         case Hot_Fold:
             v->panel_folded = !v->panel_folded;
             command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
@@ -1360,6 +1369,11 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
         i32 step = dy > 0 ? 2 : -2;
         i32 up = (i32)v->feed_up + step;
         v->feed_up = up < 0 ? 0 : (u32)up;      /* the top is held to in drawing */
+        return;
+    }
+    /* over the panel of the selection, too tall for the window: its lists scroll */
+    if (v->info_over > 0 && x >= v->info_x && x < v->info_x + v->info_w && y >= v->info_y && y < v->info_y + v->info_h) {
+        v->info_scroll = Clamp(0, v->info_scroll - dy * U(v, 44), v->info_over);
         return;
     }
     Hot *h = hot_at(v, x, y);

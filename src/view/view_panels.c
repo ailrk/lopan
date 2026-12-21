@@ -393,11 +393,25 @@ internal void draw_info(View *v) {
             code_rows += shown_n[side][k];
         }
     }
-    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + lists * rh + code_rows * U(v, 19) + (lists ? U(v, 8) : 0);
+    /* folded: the lists give way to one line of what they hold */
+    b32 foldable = sel && lists, folded = foldable && v->info_folded;
+    f32 body = folded ? rh + U(v, 6) : lists * rh + code_rows * U(v, 19) + (lists ? U(v, 8) : 0);
+    f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + body;
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
-    if (y < U(v, 60)) { y = U(v, 60); h = v->H - y - U(v, 12); }
+    /* too tall for the window: the lists scroll under the name, by the wheel */
+    v->info_over = 0;
+    if (y < U(v, 60)) { v->info_over = U(v, 60) - y; y = U(v, 60); h = v->H - y - U(v, 12); }
+    v->info_scroll = Clamp(0, v->info_scroll, v->info_over);
+    v->info_x = x; v->info_y = y; v->info_w = w; v->info_h = h;
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
+    if (foldable) {
+        /* the button that folds the lists away, and brings them back */
+        f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 6);
+        if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
+        hot_add(v, bx, by, bs, bs, Hot_InfoFold, 0);
+    }
     char meta[160];
     u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
     int ml = snprintf(meta, sizeof(meta), "%.*s", (int)Min(n->kind.size, 40), (char*)n->kind.str);
@@ -446,8 +460,24 @@ internal void draw_info(View *v) {
         }
         ty += U(v, 4);
     }
-    if (sel) {
+    if (folded) {
+        /* depends on 16  ·  used by 1 */
         ty += U(v, 6);
+        f32 at = x + pad;
+        for (u32 side = 0; side < 2; side++) {
+            u32 distinct = side ? v->in_distinct : v->out_distinct;
+            if (!(side ? v->in_top_count : v->out_top_count)) continue;
+            char title[64];
+            int tl = snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? TRF("reached from") : TRF("reaches")) : (side ? TRF("used by") : TRF("depends on")), distinct);
+            at += g->text(g->ctx, Font_Bold, U(v, 12), at, ty + rh * 0.68f, Str8(title, tl), side ? v->pal.in : v->pal.out, 0) + U(v, 18);
+        }
+    } else if (sel) {
+        ty += U(v, 6);
+        /* the lists, under what names the place: they are what scrolls */
+        f32 list_top = ty;
+        g->unclip(g->ctx);
+        g->clip(g->ctx, x, list_top, w, y + h - list_top);
+                ty -= v->info_scroll;
         for (u32 side = 0; side < 2; side++) {
             Rel *top = side ? v->in_top : v->out_top;
             u32 count = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
@@ -463,8 +493,12 @@ internal void draw_info(View *v) {
                 String8 wh = where_of(v, top[k].node);
                 int nl = top[k].count > 1 && !v->reach ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
                                           : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
-                ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
-                for (u32 q = 0; q < shown_n[side][k]; q++) ty = use_row(v, x, ty, w, shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
+                if (ty + rh > list_top && ty < y + h) ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
+                else ty += rh;
+                for (u32 q = 0; q < shown_n[side][k]; q++) {
+                    if (ty + U(v, 19) > list_top && ty < y + h) ty = use_row(v, x, ty, w, shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
+                    else ty += U(v, 19);
+                }
             }
             if (distinct > count) {
                 char more[64];
@@ -472,6 +506,12 @@ internal void draw_info(View *v) {
                 g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), v->pal.dim, 0);
                 ty += rh;
             }
+        }
+        /* how far down it is, while there is more than shows */
+        if (v->info_over > 0) {
+            f32 track = y + h - list_top - U(v, 8), frac = track / (track + v->info_over);
+            f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
+            Gfx_Round(g, x + w - U(v, 6), by, U(v, 3), bh, U(v, 1.5f), Fade(v->pal.dim, 0.5f));
         }
     }
     g->unclip(g->ctx);

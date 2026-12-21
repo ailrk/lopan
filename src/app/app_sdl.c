@@ -310,6 +310,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetScale(a->view, base_scale(a) * (f32)k);
     if (follow.size) View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
     View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
+    View_SetInfoFolded(a->view, Str8Match(Settings_Get("info"), Str8Lit("folded")));
     {
         String8 mm = Settings_Get("minimap");
         View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);

@@ -76,6 +76,7 @@ void    View_Settings(View *v, ViewSetting *rows, u32 count);
 void    View_SetFollow(View *v, b32 follow);
 b32     View_Following(View *v);
 void    View_SetFolded(View *v, b32 folded);
+void    View_SetInfoFolded(View *v, b32 folded);    /* the panel of the selection: its lists folded away */
 void    View_SetMiniSize(View *v, u32 size);    /* the small map: 0 small, 1 big, 2 put away */    /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
 void    View_SetSearched(View *v, String8 ids);

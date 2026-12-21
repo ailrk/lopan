@@ -62,6 +62,7 @@ nix run .#serve                       # build and serve it
 | `a` | show everything the selection reaches and everything that reaches it, following lines as far as they go. Useful for asking what a change could break. Press again for direct links only |
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
 | the button on the minimap | its size: small, big, hidden (remembered) |
+| the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists are taller than the window, the wheel scrolls them |
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
 | `p`, `P` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |
