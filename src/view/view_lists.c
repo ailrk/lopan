@@ -152,29 +152,33 @@ void View_Message(View *v, String8 kind, String8 from, String8 place, String8 te
      * in a row (reading pack.c · searching Pack_Stats · running just test) */
     if (Str8Match(kind, Str8Lit("act"))) {
         u32 last = v->feed_count ? v->feed_count - 1 : NONE;
-        if (last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120
-            && Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from)) {
-            /* the steps before, the newest last; the oldest go when there are more than four */
-            u8 buf[900]; usize n = 0;
-            String8 old = Str8(v->feed[last].text, v->feed[last].text_len);
-            u32 steps = 1;
-            for (usize k = 0; k + 2 < old.size; k++) if (MemMatch(old.str + k, "\xc2\xb7", 2)) steps++;
-            while (steps >= 4) {
-                usize at = 0;
-                while (at + 2 <= old.size && !MemMatch(old.str + at, "\xc2\xb7", 2)) at++;
-                old = Str8Skip(old, Min(old.size, at + 3));
-                steps--;
-            }
-            n = Min(old.size, sizeof(buf) - 8);
-            MemCopy(buf, old.str, n);
-            MemCopy(buf + n, "  \xc2\xb7  ", 6); n += 6;
-            usize add = Min(text.size, sizeof(buf) - n);
-            MemCopy(buf + n, text.str, add); n += add;
-            v->feed[last].text_len = (u32)n; MemCopy(v->feed[last].text, buf, n);
-            MemZero(v->feed[last].style, n);
-            v->feed[last].id_len = (u32)Min(place.size, sizeof(v->feed[last].id)); MemCopy(v->feed[last].id, place.str, v->feed[last].id_len);
-            v->feed[last].at = now;
-        } else feed_push(v, Feed_Act, from, place, text, now);
+        if (!(last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120
+              && Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from))) {
+            feed_push(v, Feed_Act, from, place, Str8(0, 0), now);
+            last = v->feed_count - 1;
+        }
+        /* one step more: its words and its place, a line each; the oldest go
+         * when there is no room (the line shows the newest) */
+#define e (&v->feed[last])
+        text = Str8Prefix(text, 200); place = Str8Prefix(place, 300);
+        for (u32 k = 0; k < text.size; k++) if (text.str[k] == '\n') text.size = k;
+        while (e->text_len && (e->text_len + text.size + 1 > sizeof(e->text) || e->places_len + place.size + 1 > sizeof(e->places))) {
+            usize t1 = 0, p1 = 0;
+            while (t1 < e->text_len && e->text[t1] != '\n') t1++;
+            while (p1 < e->places_len && e->places[p1] != '\n') p1++;
+            t1 = Min(t1 + 1, e->text_len); p1 = Min(p1 + 1, e->places_len);
+            MemMove(e->text, e->text + t1, e->text_len - t1); e->text_len -= (u32)t1;
+            MemMove(e->places, e->places + p1, e->places_len - p1); e->places_len -= (u32)p1;
+        }
+        b32 had = e->text_len != 0;
+        if (had) e->text[e->text_len++] = '\n';
+        MemCopy(e->text + e->text_len, text.str, text.size); e->text_len += (u32)text.size;
+        if (had) e->places[e->places_len++] = '\n';
+        MemCopy(e->places + e->places_len, place.str, place.size); e->places_len += (u32)place.size;
+        MemZero(e->style, e->text_len);
+        e->id_len = (u32)Min(place.size, sizeof(e->id)); MemCopy(e->id, place.str, e->id_len);
+        e->at = now;
+#undef e
         return;
     }
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
@@ -248,6 +252,11 @@ internal void draw_feed(View *v) {
             u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
             hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
         }
+        if (v->feed[q].kind == Feed_Act && v->feed[q].open) {
+            u32 steps = 1;
+            for (u32 k = 0; k < v->feed[q].text_len; k++) steps += v->feed[q].text[k] == '\n';
+            hq = rh + steps * lh + U(v, 6);
+        }
         heights[q] = hq;
     }
     /* scrolled back no further than where the oldest is at the top with the
@@ -318,19 +327,56 @@ internal void draw_feed(View *v) {
                 g->text(g->ctx, Font_Sans, fs * 0.94f, tx + wn + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
             }
         } else if (v->feed[q].kind == Feed_Act) {
-            /* what an agent is doing: quiet, one line, the newest step kept in sight */
-            f32 wn = text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf, sizeof(buf));
-            g->text(g->ctx, Font_Sans, fs * 0.94f, tx, ry + rh * 0.68f, cut, v->pal.dim, 0);
-            String8 t = Str8(v->feed[q].text, v->feed[q].text_len);
-            f32 space = x + w - U(v, 12) - (tx + wn + U(v, 8));
-            /* too long: its beginning goes, not its end */
-            while (t.size > 4 && g->text_width(g->ctx, Font_Sans, fs * 0.94f, t) > space - U(v, 12)) {
-                t = Str8Skip(t, 1);
-                while (t.size && (t.str[0] & 0xc0) == 0x80) t = Str8Skip(t, 1);
+            /* what an agent is doing: quiet. Folded, one line with the newest step
+             * kept in sight; open, each step on its line, a click from its place */
+            f32 afs = fs * 0.94f;
+            f32 wn = text_fit(v, Font_Sans, afs, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, afs, tx, ry + rh * 0.68f, cut, v->pal.dim, 0);
+            String8 all = Str8(v->feed[q].text, v->feed[q].text_len);
+            u32 steps = 1;
+            for (usize k = 0; k < all.size; k++) steps += all.str[k] == '\n';
+            f32 at = tx + wn + U(v, 8), right = x + w - U(v, 12);
+            if (!v->feed[q].open) {
+                /* the steps joined with dots; too long, its beginning goes, not its end */
+                u8 joined[1400]; usize n = 0;
+                for (usize k = 0; k < all.size && n + 6 < sizeof(joined); k++) {
+                    if (all.str[k] == '\n') { MemCopy(joined + n, "  \xc2\xb7  ", 6); n += 6; }
+                    else joined[n++] = all.str[k];
+                }
+                String8 t = Str8(joined, n);
+                f32 arrow = g->text_width(g->ctx, Font_Sans, afs, Str8Lit("  \xe2\x96\xb8"));
+                f32 fit = right - at - arrow - U(v, 12);
+                /* whole steps go from the front first; only the newest alone is ever cut */
+                while (g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
+                    usize dot = 0;
+                    while (dot + 2 <= t.size && !MemMatch(t.str + dot, "\xc2\xb7", 2)) dot++;
+                    if (dot + 2 > t.size) break;
+                    t = Str8Skip(t, Min(t.size, dot + 4));
+                }
+                while (t.size > 4 && g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
+                    t = Str8Skip(t, 1);
+                    while (t.size && (t.str[0] & 0xc0) == 0x80) t = Str8Skip(t, 1);
+                }
+                if (t.size < n) at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+                at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, t, v->pal.dim, 0);
+                if (steps > 1) g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("  \xe2\x96\xb8"), v->pal.dim, 0);
+            } else {
+                char cnt[32];
+                int cl = snprintf(cnt, sizeof(cnt), "\xe2\x96\xbe  %u", steps);
+                g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8(cnt, cl), v->pal.dim, 0);
+                hot_add(v, x, ry, w, rh, Hot_Feed, q);
+                f32 sy = ry + rh;
+                u32 k = 0;
+                for (String8 rest = all; rest.size || k == 0; k++) {
+                    String8 step = Str8Eat(&rest, '\n');
+                    if (mouse_in(v, x, sy, w, lh)) g->rect(g->ctx, x, sy, w, lh, v->pal.hover);
+                    text_fit(v, Font_Sans, afs, step, right - (tx + U(v, 12)), &cut, buf, sizeof(buf));
+                    g->text(g->ctx, Font_Sans, afs, tx + U(v, 12), sy + lh * 0.72f, cut, v->pal.dim, 0);
+                    if (k < 256) hot_add(v, x, sy, w, lh, Hot_Step, (q << 8) | k);
+                    sy += lh;
+                    if (!rest.size) break;
+                }
             }
-            f32 at = tx + wn + U(v, 8);
-            if (t.size < v->feed[q].text_len) at += g->text(g->ctx, Font_Sans, fs * 0.94f, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
-            g->text(g->ctx, Font_Sans, fs * 0.94f, at, ry + rh * 0.68f, t, v->pal.dim, 0);
         } else {
             /* who, then what was said: an agent in its colour, what someone asked in the other */
             Color who_c = v->feed[q].kind == Feed_Prompt ? v->pal.out : v->pal.in;
@@ -348,7 +394,7 @@ internal void draw_feed(View *v) {
                 md_line(v, fs, lx, wy + lh * (f32)i, x + w - U(v, 12), lines[i], v->feed[q].style + off, v->pal.ink);
             }
         }
-        hot_add(v, x, ry, w, hq, Hot_Feed, q);
+        if (!(v->feed[q].kind == Feed_Act && v->feed[q].open)) hot_add(v, x, ry, w, hq, Hot_Feed, q);
         ry += hq;
     }
     if (v->feed_count > shown) {

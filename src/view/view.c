@@ -48,7 +48,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -180,7 +180,8 @@ struct View {
     /* what changed, as it happened, newest last: read beside the map while following */
     /* the timeline of follow mode: changes, and messages from other programs (the inbox) */
     struct { u8 id[300], name[64], where[64]; u32 id_len, name_len, where_len; f64 at; b32 fresh;
-             u8 kind; u8 text[900], style[900]; u32 text_len; } feed[240];   /* style: Md_* per byte of text */       /* kind: Feed_Change, Feed_Say, Feed_Prompt */
+             u8 kind; u8 text[900], style[900]; u32 text_len;
+             u8 places[900]; u32 places_len; b32 open; } feed[240];   /* Act: steps one a line in text, their places one a line in places; open: shown step by step */   /* style: Md_* per byte of text */       /* kind: Feed_Change, Feed_Say, Feed_Prompt */
     u32      feed_count;
     u32      feed_up;           /* rows scrolled back from the newest; 0: the newest is in sight */
     f32      feed_x, feed_y, feed_w, feed_h;    /* where the log was drawn, for the wheel */
@@ -1302,8 +1303,19 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Use:    go_to_use(v, h->arg); break;
         case Hot_Arrow:  arrow_take(v, h->arg); break;
         case Hot_Feed:
+            /* what an agent is doing: a click opens it step by step, or folds it */
+            if (h->arg < v->feed_count && v->feed[h->arg].kind == Feed_Act) { v->feed[h->arg].open = !v->feed[h->arg].open; break; }
             if (h->arg < v->feed_count) { u32 at = place_find(v, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len)); if (at != NONE) go_to(v, at, b_true); }
             break;
+        case Hot_Step: {
+            /* one step of an opened line of what an agent did: to its place */
+            u32 q = h->arg >> 8, k = h->arg & 0xff;
+            if (q >= v->feed_count) break;
+            String8 rest = Str8(v->feed[q].places, v->feed[q].places_len), pl = {0};
+            for (u32 j = 0; j <= k && rest.size; j++) pl = Str8Eat(&rest, '\n');
+            u32 at = pl.size ? place_find(v, pl) : NONE;
+            if (at != NONE) go_to(v, at, b_true);
+        } break;
         case Hot_Pin: {
             v->pins_open = b_false;
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;

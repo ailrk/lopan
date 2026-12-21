@@ -48,7 +48,7 @@ Each line looks like this:
 
 | field | |
 |---|---|
-| kind | `say`, `prompt`, `focus`, or `act`: what an agent is doing (reading, searching, running), shown as one quiet line that the next `act` from the same sender joins |
+| kind | `say`, `prompt`, `focus`, or `act`: what an agent is doing (reading, searching, running), shown as one quiet line that the next `act` from the same sender joins; a click opens it step by step, each step a click from its place |
 | time | seconds since 1970 |
 | from | the sender |
 | place | node id, `path:line`, path, or empty |
