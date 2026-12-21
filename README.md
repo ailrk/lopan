@@ -57,7 +57,7 @@ nix run .#serve                       # build and serve it
 | click a line | jump to the other end; a blue one goes to the line that uses the selection |
 | `j` · `k` | the next or previous place in the project that uses the selection, line by line |
 | click a blue name in the code | jump to its definition |
-| hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up |
+| hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
 | double-click | zoom to it |
 | `/` | search |
 | `Backspace` | back (Shift+Backspace: forward) |
@@ -120,15 +120,19 @@ appear, and a Haskell module gets its new name.
 
 Any program can post a message to whoever has the map open:
 `lopan tell DIR --from tests "3 failed" --at src/pack.c:120`. In follow
-mode, messages show up in the timeline of changes like a chat. A message
-about a place takes you there when clicked, and `--focus` asks the map to
-jump there (a setting controls whether agents may move your map). This is
-how a coding agent can narrate its work.
+mode, messages show up in the timeline of changes like a chat, with a
+little markdown (bold, code, lists). A message about a place takes you
+there when clicked, and `--focus` asks the map to jump there (a setting
+controls whether agents may move your map). This is how a coding agent can
+narrate its work.
 
 With `lopan-agent` (in `agents/`, optional), an agent such as Claude Code
 or GitHub Copilot can also query the map over MCP ("what calls this?",
-"where is that defined?"), and hooks put your prompts and its replies in
-the timeline. See [docs/agents.md](docs/agents.md) and
+"where is that defined?"). Hooks put your prompts and its replies in the
+timeline, with one quiet line of what it is reading, searching and running
+in between, each part a click away. While the map is open, the agent is
+asked to say what it found or changed, and to point at code on your map
+when it explains it. See [docs/agents.md](docs/agents.md) and
 [docs/inbox.md](docs/inbox.md).
 
 ### Layers
@@ -201,8 +205,13 @@ the window  /  an HTML page
   in one file. The core assigns ids and hashes, resolves imports to files
   by path, and matches mentions to definitions by name, within one
   language and only where the file's imports say the name could come
-  from. Edges found this way are marked as such (`name` in their last
-  field): no compiler was involved.
+  from. Private definitions stay in their file, names defined inside a
+  function stay in it, and included text counts as part of the file that
+  includes it. Edges found this way are marked as such (`name` in their
+  last field): no compiler was involved. When several definitions share a
+  name and the nearest was taken, the mention is marked a guess.
+  `tests/matching.sh` holds every language to the same cases: an import,
+  a local name, a parameter, a private definition, a name defined twice.
 - **Layout.** A piece of code is as big as its text. A container is laid
   out from its children alone: the one the others depend on most goes in
   the middle, the rest next to what they connect to. The previous layout
@@ -275,8 +284,10 @@ else whatever fontconfig finds).
 
 ## Known limitations
 
-- Edges are matched by name. A local variable that shadows a global in a
-  way the query file doesn't describe produces a wrong edge. A name that
+- Edges are matched by name, not by a compiler. Where several definitions
+  share a name, the nearest is taken and marked as a guess (a faint
+  dotted line under it). A local variable that shadows a global in a way
+  the query file doesn't describe produces a wrong edge. A name that
   reaches a file in a way the frontend doesn't report (a build system's
   include path, a TypeScript path alias) produces no edge at all.
 - A renamed definition keeps its place if its size didn't change, and a

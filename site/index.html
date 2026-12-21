@@ -99,9 +99,11 @@
       running log beside it. Anything that differs from the last commit gets a
       bar, so you can find what was edited even if the map wasn't open.</p>
     <p>Other programs can post to the same log with <code>lopan tell</code>: a test run,
-      a build, or a coding agent explaining what it's doing.</p>
+      a build, or a coding agent explaining what it's doing. With a coding
+      agent hooked up, you also see one quiet line of what it is reading,
+      searching and running, each part a click away.</p>
   </div>
-  <figure class="shot"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="Follow mode: a timeline of messages from you, an agent and the tests, next to the file being changed"></figure>
+  <figure class="shot"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="Follow mode: your question, a line of what the agent is reading, its answer with code in it, and a test result, next to the file being changed"></figure>
 </section>
 
 <section class="feature">
@@ -127,8 +129,9 @@
   <div>
     <h3>Works with coding agents</h3>
     <p>Claude Code, Copilot and other MCP clients can ask the map what calls
-      what, and narrate their work in your timeline. Setup goes in your user
-      config, with no files added to your repository.</p>
+      what, narrate their work in your timeline, and point at code on your
+      map while they explain it. Setup goes in your user config, with no
+      files added to your repository.</p>
   </div>
   <div>
     <h3>Small and quiet</h3>
@@ -156,8 +159,10 @@
 <section class="langs">
   <h2>29 programming languages</h2>
   <ul class="list"><li>C</li><li>C++</li><li>JavaScript</li><li>TypeScript</li><li>Python</li><li>Go</li><li>Rust</li><li>Java</li><li>Kotlin</li><li>Scala</li><li>C#</li><li>Swift</li><li>Zig</li><li>Haskell</li><li>OCaml</li><li>Ruby</li><li>PHP</li><li>Lua</li><li>Elixir</li><li>Shell</li><li>Nix</li><li>Scheme</li><li>Racket</li><li>Common Lisp</li><li>Clojure</li><li>Lean</li><li>Rocq</li><li>Agda</li><li>Assembly</li></ul>
-  <p class="note">Read through tree-sitter. Adding a language takes a grammar and a
-    query file of 40 to 100 lines. Everything else still shows up, as plain text.</p>
+  <p class="note">Read through tree-sitter, and every language is held to the same
+    tests of how names are matched: imports, private definitions, local names.
+    Adding a language takes a grammar and a query file of 40 to 100 lines.
+    Everything else still shows up, as plain text.</p>
 </section>
 
 <section id="install" class="install">
