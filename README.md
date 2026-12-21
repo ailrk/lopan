@@ -1,3 +1,5 @@
+<img src="site/logo.png" width="64" height="64" alt="lopan's logo: a bagua plate with a sinan, the spoon-shaped first compass">
+
 # lopan
 
 lopan draws your code base as a map you can pan and zoom. Zoomed out you
