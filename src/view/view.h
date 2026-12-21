@@ -99,6 +99,9 @@ void    View_MouseMove(View *v, f32 x, f32 y);
 void    View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
 void    View_MouseUp(View *v, u32 button, f32 x, f32 y);
 void    View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods);
+void    View_ZoomBy(View *v, f32 x, f32 y, f64 factor);    /* at once, the point (x, y) staying put: a pinch */
+void    View_PanBy(View *v, f32 dx, f32 dy);
+void    View_MouseCancel(View *v);              /* the button is no longer down, and it was no click (a second finger came) */
 void    View_Key(View *v, u32 key, u32 mods);
 void    View_Text(View *v, String8 utf8);
 /* the next thing the application should do; VCmd_None when there is none */

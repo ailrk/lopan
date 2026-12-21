@@ -59,6 +59,10 @@ typedef struct {
     SDL_AtomicInt has_pending;
     /* start screen */
     f32           mx, my;
+    /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
+    struct { SDL_FingerID id; f32 x, y; } fingers[2];
+    u32           finger_count;
+    b32           pinching;         /* since the second finger came, until the last one goes: no mouse from touch */
     /* slow work on the worker thread (app_work.c) */
     struct Job   *job;              /* the one under way; 0: none */
     f64           job_t0;
@@ -698,9 +702,55 @@ internal u32 mods_now(void) {
     return ((m & SDL_KMOD_SHIFT) ? VMod_Shift : 0) | ((m & SDL_KMOD_CTRL) ? VMod_Ctrl : 0) | ((m & SDL_KMOD_ALT) ? VMod_Alt : 0);
 }
 
+/* the two fingers: where they are between, how far apart */
+internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
+    *mx = (a->fingers[0].x + a->fingers[1].x) * 0.5f;
+    *my = (a->fingers[0].y + a->fingers[1].y) * 0.5f;
+    f32 dx = a->fingers[0].x - a->fingers[1].x, dy = a->fingers[0].y - a->fingers[1].y;
+    *dist = sqrtf(dx * dx + dy * dy);
+}
+
+internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
+    if (!a->proj) return;
+    f32 x = f->x * a->gfx->w, y = f->y * a->gfx->h;          /* given from 0 to 1 across the window */
+    i32 at = -1;
+    for (u32 i = 0; i < a->finger_count; i++) if (a->fingers[i].id == f->fingerID) at = (i32)i;
+    if (type == SDL_EVENT_FINGER_DOWN) {
+        if (at >= 0 || a->finger_count == 2) return;
+        a->fingers[a->finger_count].id = f->fingerID;
+        a->fingers[a->finger_count].x = x; a->fingers[a->finger_count].y = y;
+        if (++a->finger_count == 2) { a->pinching = b_true; View_MouseCancel(a->view); }
+    } else if (type == SDL_EVENT_FINGER_MOTION) {
+        if (at < 0) return;
+        if (a->finger_count == 2) {
+            f32 mx0, my0, d0, mx1, my1, d1;
+            finger_pair(a, &mx0, &my0, &d0);
+            a->fingers[at].x = x; a->fingers[at].y = y;
+            finger_pair(a, &mx1, &my1, &d1);
+            View_PanBy(a->view, mx1 - mx0, my1 - my0);
+            if (d0 > 1 && d1 > 1) View_ZoomBy(a->view, mx1, my1, d1 / d0);
+        } else { a->fingers[at].x = x; a->fingers[at].y = y; }
+    } else {                                                  /* up, or taken away */
+        if (at < 0) return;
+        a->fingers[at] = a->fingers[--a->finger_count];
+        if (a->finger_count == 0) a->pinching = b_false;
+    }
+}
+
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
+    /* while two fingers pinch, the mouse SDL makes of the first one is not listened to */
+    if (a->pinching && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP)
+        && (e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.which : e->button.which) == SDL_TOUCH_MOUSEID) return;
     switch (e->type) {
+    case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_CANCELED:
+        handle_finger(a, &e->tfinger, e->type);
+        break;
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    case SDL_EVENT_PINCH_UPDATE:                              /* a touchpad's pinch, where the system says it is one */
+        if (a->proj) View_ZoomBy(a->view, a->mx, a->my, e->pinch.scale);
+        break;
+#endif
     case SDL_EVENT_QUIT: a->quit = b_true; break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:

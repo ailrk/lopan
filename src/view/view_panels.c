@@ -73,9 +73,16 @@ internal String8 prompt_dir(View *v) {
     return N(v, d)->id;
 }
 
+/* The search box and the lines-and-layers panel share the top. The box
+ * gives way down to 160; narrower than that, the panel goes below it. */
+#define LAYERS_W 196
+internal f32 search_room(View *v) { return v->W - U(v, 12 + 12 + LAYERS_W + 12); }
+internal f32 search_w(View *v) { return Clamp(U(v, 160), search_room(v), U(v, 340)); }
+internal b32 layers_below(View *v) { return search_room(v) < U(v, 160); }
+
 internal void draw_search(View *v) {
     Gfx *g = v->g;
-    f32 x = U(v, 12), y = U(v, 12), w = U(v, 340), bh = U(v, 36);
+    f32 x = U(v, 12), y = U(v, 12), w = search_w(v), bh = U(v, 36);
     b32 finding = v->searching && v->prompt == Prompt_Search;
     f32 h = bh + (finding ? v->hit_count * U(v, 22) + (v->hit_count ? U(v, 6) : 0) : 0);
     panel(v, x, y, w, h);
@@ -266,9 +273,9 @@ internal void draw_layers(View *v) {
     for (u32 t = 0; t < v->type_count; t++) if (!type_is_layer(v, t)) rows++;
     if (v->hub_count) rows++;
     if (!rows && !extra) return;
-    f32 rh = U(v, 22), w = U(v, 196), head = U(v, 26);
+    f32 rh = U(v, 22), w = U(v, LAYERS_W), head = U(v, 26);
     f32 h = head + (rows + extra) * rh + U(v, 8) + (extra && rows ? U(v, 9) : 0);
-    f32 x = v->W - w - U(v, 12), y = U(v, 12);
+    f32 x = v->W - w - U(v, 12), y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
     /* its title folds it away: only what is on stays named */
     if (v->panel_folded) {
         u32 on = 0;
@@ -343,7 +350,7 @@ internal void draw_info(View *v) {
     if (i == NONE) return;
     Node *n = N(v, i);
     b32 sel = v->sel != NONE;
-    f32 w = U(v, 340), pad = U(v, 12), rh = U(v, 22);
+    f32 w = Min(U(v, 340), v->W - U(v, 24)), pad = U(v, 12), rh = U(v, 22);
     u32 lists = sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
                     + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
     f32 h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + lists * rh + (lists ? U(v, 8) : 0);

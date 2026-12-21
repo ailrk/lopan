@@ -58,9 +58,41 @@ static bool web_present(SDL_Renderer *r) {
     return ok;
 }
 
+/* A touchpad's pinch, as browsers give it, made a zoom. Chrome, Firefox
+ * and Edge send it as a wheel with ctrlKey set (and zoom the whole page
+ * unless told not to); its steps are a fifth of a mouse wheel's, so they
+ * are passed on to SDL five times bigger. Safari sends gesture events
+ * with a scale instead: turned into wheel steps of the same zoom. Two
+ * fingers on a touch screen need none of this: SDL has them as fingers. */
+EM_JS(void, web_pinch_install, (void), {
+    const canvas = Module['canvas'];
+    if (!canvas || canvas.lopanPinch) return;
+    canvas.lopanPinch = true;
+    const wheel = (target, x, y, deltaY) => target.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: deltaY, deltaMode: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    window.addEventListener('wheel', e => {
+        if (!e.ctrlKey || e.target !== canvas) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        wheel(canvas, e.clientX, e.clientY, (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 5);
+    }, { capture: true, passive: false });
+    let last = 1, gx = 0, gy = 0;
+    canvas.addEventListener('gesturestart', e => { e.preventDefault(); last = 1; gx = e.clientX; gy = e.clientY; }, { passive: false });
+    canvas.addEventListener('gesturechange', e => {
+        e.preventDefault();
+        if (!(e.scale > 0)) return;
+        /* a zoom by r is a wheel of -500 ln r here (100 to a step, a step zooms by e^0.2) */
+        wheel(canvas, gx, gy, -500 * Math.log(e.scale / last));
+        last = e.scale;
+    }, { passive: false });
+    canvas.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+});
+
 /* the window is the page: it fills it, and follows it when it is resized */
 static SDL_Window *web_window(const char *title, int w, int h, SDL_WindowFlags flags) {
-    return SDL_CreateWindow(title, w, h, flags | SDL_WINDOW_FILL_DOCUMENT);
+    SDL_Window *win = SDL_CreateWindow(title, w, h, flags | SDL_WINDOW_FILL_DOCUMENT);
+    web_pinch_install();
+    return win;
 }
 
 /* a page has no folder dialog: the project comes with the page */

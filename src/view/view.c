@@ -1290,6 +1290,24 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     v->flying = b_false;
 }
 
+void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
+    if (!v->ix || v->s <= 0 || factor <= 0) return;
+    Box64 rb = v->box[v->ix->root];
+    f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
+    f64 s = Clamp(min_s, v->s * factor, max_s), k = s / v->s;
+    v->ox = x - (x - v->ox) * k;
+    v->oy = y - (y - v->oy) * k;
+    v->s = s;
+    v->zoom_to = 0; v->flying = b_false;
+}
+
+void View_PanBy(View *v, f32 dx, f32 dy) { v->ox += dx; v->oy += dy; v->flying = b_false; }
+
+void View_MouseCancel(View *v) {
+    v->down = b_false; v->dragged = b_false; v->mini_drag = b_false;
+    v->moving = NONE;
+}
+
 internal void edit_selection(View *v) {
     u32 i = v->sel != NONE ? v->sel : v->hover;
     if (i == NONE) return;
