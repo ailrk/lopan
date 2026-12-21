@@ -89,13 +89,9 @@ internal void draw_feed(View *v) {
         hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
         return;
     }
-    if (v->feed_up >= v->feed_count) v->feed_up = v->feed_count ? v->feed_count - 1 : 0;
-    /* how tall each entry is, from the newest up, until the room is used */
-    u32 end = v->feed_count - v->feed_up, first = end;
-    f32 used = 0;
+    /* how tall each entry is */
     f32 heights[ArrayCount(v->feed)];
-    while (first > 0) {
-        u32 q = first - 1;
+    for (u32 q = 0; q < v->feed_count; q++) {
         f32 hq = rh;
         if (v->feed[q].kind != Feed_Change) {
             String8 lines[FEED_MSG_LINES];
@@ -103,8 +99,24 @@ internal void draw_feed(View *v) {
             u32 n = wrap_text(v, Font_Sans, fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
             hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
         }
+        heights[q] = hq;
+    }
+    /* scrolled back no further than where the oldest is at the top with the
+     * room filled: past that, a turn of the wheel would only drop the newest */
+    {
+        u32 fit = 0;
+        f32 sum = 0;
+        while (fit < v->feed_count && (sum + heights[fit] <= room || !fit)) sum += heights[fit++];
+        u32 back = v->feed_count - fit;
+        if (v->feed_up > back) v->feed_up = back;
+    }
+    /* from the newest shown up, until the room is used */
+    u32 end = v->feed_count - v->feed_up, first = end;
+    f32 used = 0;
+    while (first > 0) {
+        f32 hq = heights[first - 1];
         if (used + hq > room && first != end) break;
-        heights[q] = hq; used += hq; first--;
+        used += hq; first--;
     }
     u32 shown = end - first;
     f32 h = Max(used, rh) + U(v, 36);
