@@ -67,9 +67,20 @@ internal int cmp_ledge(void const *x, void const *y) {
 /* A piece of code is as big as its text: as wide as its widest line (up to
  * LOPAN_WRAP, or LOPAN_FULL when lines are shown whole), as tall as its
  * lines (and the rows they wrap onto), in columns when it is long. */
-internal void lay_leaf(Node *n, LongLines mode) {
+internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
     u32 lines = (n->line0 && n->line1 >= n->line0) ? n->line1 - n->line0 + 1 : 0;
     n->head = 0;
+    if (iface) {
+        /* interfaces: the code between definitions is not one; a function is its head and a line saying how much is left out */
+        if (Str8Match(n->kind, Str8Lit("text")) && !n->name.size) { n->w = 2; n->h = 1; n->ncol = 0; n->colw = 0; return; }
+        if (n->sig) {
+            u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
+            n->ncol = 1; n->colw = colw;
+            n->w = colw + 2 * LAY_TEXT_PAD_X;
+            n->h = (n->sig + 1) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
+            return;
+        }
+    }
     if (!lines) { n->w = 30; n->h = 12; n->ncol = 0; n->colw = 0; return; }
     u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
     if (mode == Lines_Wrap) lines += n->wraps;
@@ -528,7 +539,7 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
         Node *n = &ix->nodes[order[k]];
         n->has_box = b_true;
         if (n->child_count) lay_pack(&L, order[k]);
-        else lay_leaf(n, lines);
+        else lay_leaf(n, lines, ix->interface);
     }
     /* positions, parents before children */
     ix->nodes[ix->root].x = ix->nodes[ix->root].y = 0;

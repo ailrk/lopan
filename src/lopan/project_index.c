@@ -229,6 +229,8 @@ void Proj_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
     mods_build(p, arena);
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
+    /* drawn as interfaces: a function as its head alone (the layout and the window read it) */
+    if (p->iface_grain) Idx_AddAttr(ix, Str8Lit("."), Str8Lit("view"), Str8Lit("interface"));
 
     StrList dirs = {0};
     u32 name_total = 0;
@@ -252,6 +254,7 @@ void Proj_Index(Project *p, Index *ix) {
             Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
             if (n->wraps) Idx_AddAttr(ix, n->id, Str8Lit("wraps"), Str8F(arena, "%u", n->wraps));
             if (n->wraps_full) Idx_AddAttr(ix, n->id, Str8Lit("wraps_full"), Str8F(arena, "%u", n->wraps_full));
+            if (n->sig && p->iface_grain) Idx_AddAttr(ix, n->id, Str8Lit("sig"), Str8F(arena, "%u", n->sig));
             /* what is inside a definition is read top to bottom */
             if (n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
             if (n->private) Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));

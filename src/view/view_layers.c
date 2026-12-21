@@ -204,6 +204,8 @@ internal void draw_node(View *v, u32 i) {
     f32 x = (f32)(b.x * s + v->ox), y = (f32)(b.y * s + v->oy), w = (f32)(b.w * s), h = (f32)(b.h * s);
     if (x > v->vx1 || y > v->vy1 || x + w < v->vx0 || y + h < v->vy0) return;
     if (w < 1.2f && h < 1.2f) return;
+    /* interfaces: the code between definitions is not shown */
+    if (v->ix->interface && n->first_child == NONE && !n->name.size && Str8Match(n->kind, Str8Lit("text"))) return;
     /* tilted, a box no one opened stands up as a block, drawn after the floor (draw_blocks) */
     if (!v->in_block && is_block(v, i)) { v->blocks[v->block_count++] = i; return; }
     b32 container = n->first_child != NONE;
@@ -231,6 +233,11 @@ internal void draw_node(View *v, u32 i) {
             f32 a = (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
             if (a > 0.03f) draw_name(v, i, x, y, w, h, a, b_false);
         }
+    }
+    /* interfaces: what others can use has a bar down its side; what is only its file's own is pale */
+    if (v->ix->interface && cls == 2) {
+        if (n->private) { if (i != v->sel) g->rect(g->ctx, x, y, w, h, Fade(v->pal.bg, 0.5f)); }      /* (the one looked at stays readable: it has no bar) */
+        else g->rect(g->ctx, x, y, Clamp(2, w * 0.025f, U(v, 4)), h, v->pal.in);
     }
     if (v->marked) draw_layer_mark(v, i, x, y, w, h, open);
     /* not committed: a bar down its left side, at whatever size it is seen */

@@ -91,7 +91,7 @@ nix run .#serve                       # build and serve it
 | `h` | history: the places you looked at, as a list |
 | `[` `]` | back and forward through history |
 | `w` | with two places selected (click one, Shift+click the other): the call path from one to the other |
-| `g` | detail level: files (each whole, links between files), definitions, or blocks inside them |
+| `g` | detail level: files (each whole, links between files), interfaces (each function as its doc comment and signature), definitions, or blocks inside them |
 | `G` | group: split long files and big flat directories into parts, based on what connects to what (again to remove the groups) |
 | `l` | label files and directories with the labeller |
 | `x` | write the map as an HTML page (`map.html` in the project) |
@@ -198,7 +198,17 @@ been used on real projects; the rest have only been tried on small
 examples.
 
 `--grain block` splits each definition into its blocks (an `if`, a loop,
-a `where` binding). `--grain file` goes the other way: each file is one
+a `where` binding). `--grain interface` keeps the definitions but shows each function as its
+head alone: the doc comment above it and its signature, then a line
+saying how much of the body is left out. What other files can use has a
+blue bar down its side; what is private to its file (`static`, unexported,
+`_name`, `defp`…) is pale. Types stay whole, and the code between
+definitions is hidden. It is for reading a project's interfaces and how
+they connect, without the bodies.
+
+![gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature](docs/img/interface.webp)
+
+`--grain file` goes the other way: each file is one
 box with its whole text, and the lines run between files, for browsing a
 project file by file. A long file is set in columns; the teal arrow at the
 end of a column takes you to the top of the next, and the one at the top

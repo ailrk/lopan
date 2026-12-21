@@ -220,6 +220,8 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
             t.total = t.row_at[n->line1] - t.base;
         }
     }
+    /* interfaces: a function's head alone (the line under it says what is left out) */
+    if (v->ix->interface && n->sig) { t.total = n->sig; t.wrap = b_false; t.ncol = 1; }
     t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
     return t;
 }
@@ -462,7 +464,17 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             }
         }
     }
-    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);       /* at the grain of files only: there a file is read like a page */
+    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);
+    /* interfaces: under the head, how much of the body is left out */
+    if (v->ix->interface && n->sig && real) {
+        f32 ly = t.top + t.rows * t.lh;
+        if (ly > v->vy0 - t.lh && ly < v->vy1) {
+            char more[64];
+            u32 left = n->line1 - n->line0 + 1 - n->sig;
+            int len = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more lines"), left);
+            g->text(g->ctx, Font_Mono, size, t.x + 2 * t.cell, ly + t.lh * 0.74f, Str8(more, len), Fade(v->pal.dim, 0.8f), t.cell);
+        }
+    }       /* at the grain of files only: there a file is read like a page */
     /* names that lead somewhere, over the text in the link colour */
     if (real && file != NONE && v->ref_start[file] != NONE) {
         Index *ix = v->ix;

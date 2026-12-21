@@ -238,7 +238,7 @@ struct View {
     b32      in_block;          /* drawing a block's top: draw_node draws it, not puts it off */
     struct { u32 node; f32 q[8]; } pick[2048];  /* the tops of the blocks drawn, where they are seen, for a click */
     u32      pick_count;
-    u32      grain;             /* 0 files, 1 definitions, 2 blocks */
+    u32      grain;             /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
     ViewCmd  cmds[8]; u32 cmd_count;
     u8       cmd_buf[8][1024 + 16384];
 };
@@ -822,7 +822,7 @@ void View_SetSplit(View *v, f32 split) { v->split = split >= 0.15f && split <= 0
 void View_SetMiniSize(View *v, u32 size) { v->mini_size = Min(size, 2u); }
 
 void View_SetGrain(View *v, String8 grain) {
-    v->grain = Str8Match(grain, Str8Lit("file")) ? 0 : Str8Match(grain, Str8Lit("block")) ? 2 : 1;
+    v->grain = Str8Match(grain, Str8Lit("file")) ? 0 : Str8Match(grain, Str8Lit("interface")) ? 1 : Str8Match(grain, Str8Lit("block")) ? 3 : 2;
 }
 
 void View_SetDark(View *v, b32 dark) { v->dark = dark; v->pal = palette(dark); }
@@ -1717,7 +1717,7 @@ void View_Text(View *v, String8 s) {
     if (v->help) { v->help = b_false; return; }
     if (v->grain_menu) {
         u8 c = s.str[0];
-        pick_grain(v, c == 'f' || c == '1' ? 0 : c == 'd' || c == '2' ? 1 : c == 'b' || c == '3' ? 2 : 3);
+        pick_grain(v, c == 'f' || c == '1' ? 0 : c == 'i' || c == '2' ? 1 : c == 'd' || c == '3' ? 2 : c == 'b' || c == '4' ? 3 : 4);
         return;
     }
     switch (s.str[0]) {

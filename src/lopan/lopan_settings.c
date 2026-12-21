@@ -6,7 +6,7 @@
  * (~/.config/lopan/settings; $LOPAN_SETTINGS names another file).
  *
  *   theme   light | dark | system
- *   grain   file | def | block        how fine a project is cut when opened
+ *   grain   file | interface | def | block   how fine a project is cut when opened
  *   view    3d                        the map at a slant (the button beside the corner one)
  *   left    pan                       a left drag always pans (else on code it picks text)
  *   scale   1.0                       size of the interface, times the display's

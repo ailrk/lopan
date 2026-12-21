@@ -5,7 +5,7 @@ internal char const *usage =
     "\n"
     "  lopan --version                    the version\n"
     "  lopan [DIR]                        open the map of DIR in a window (no DIR: pick one)\n"
-    "        [--grain file|def|block]     detail level: files, definitions, or blocks inside them\n"
+    "        [--grain file|interface|def|block]   detail level: files, interfaces (heads of functions), definitions, or blocks inside them\n"
     "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G] [--layer NAME]... [--layers]\n"
     "                                     write the map as one HTML page (default: map.html)\n"
     "\n"

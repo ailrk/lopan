@@ -274,3 +274,6 @@ move, from anywhere	desplazar, desde cualquier sitio
 pick text; Ctrl+C copies it	elegir texto; Ctrl+C lo copia
 middle button	botón central
 drag on code	arrastrar sobre el código
+interfaces	interfaces
+each function as its doc comment and signature; what others can use is marked	cada función como su comentario y su firma; lo que otros pueden usar se marca
+… %u more lines	… %u líneas más

@@ -35,6 +35,8 @@ typedef struct { u32 line; String8 target, alias; b32 passed, qualified, text; }
 typedef struct {
     String8 id, kind, name, hash;
     u32     line0, line1, cols, wraps, wraps_full;
+    u32     name_line;          /* where its name is written; 0 not known */
+    u32     sig;                /* a function's head: its doc comment and its signature, in lines (0: none, or all of it) */
     u32     parent;             /* in the file's nodes; NONE = the file */
     b32     anon, private, seq, gap, member;
 } PNode;
@@ -84,6 +86,7 @@ struct Project {
     Arena   *file_arena;        /* the PFile array of the current listing */
     String8  root, name, home, grain;
     b32      file_grain;        /* grain "file": files are the places; what is inside them is read, not shown */
+    b32      iface_grain;       /* grain "interface": definitions as usual, a function shown as its head alone */
     PFile   *files;  u32 file_count;
     FrontExt *exts;  u32 ext_count;
     FrontCmd *cmds;  u32 cmd_count;
@@ -352,6 +355,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->name  = base_of(real);
     p->grain = Str8Copy(arena, grain);
     p->file_grain = Str8Match(grain, Str8Lit("file"));
+    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
     p->quiet = (flags & Proj_Quiet) != 0;
     p->home  = Lopan_Home(arena);
     load_frontends(p);

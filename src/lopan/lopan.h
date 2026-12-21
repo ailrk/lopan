@@ -75,6 +75,8 @@ typedef struct {
     u32     cols;               /* widest line */
     u32     wraps;              /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
     u32     wraps_full;         /* and at LOPAN_FULL (lines longer than that are wrapped there when shown whole) */
+    u32     sig;                /* drawn as an interface: a function's head (doc comment and signature), in lines; 0 all of it */
+    b32     private;            /* seen only where it is (scope file): not part of an interface */
     u64     bytes;
 
     /* the `b` record */
@@ -106,6 +108,7 @@ typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
 typedef struct {
     Arena *arena;               /* strings made here (group ids, the table below) */
     Intern strings;             /* ids, kinds, names, types: each kept once */
+    b32    interface;           /* the grain of interfaces (root's view = interface): functions as their heads alone */
     u32   *node_of_id;  u32 node_of_id_count;  /* a node by the number of its id in strings (Idx_FindId) */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
     Node  *nodes;  u32 node_count;
@@ -163,7 +166,8 @@ typedef struct Project Project;
 String8  Lopan_Home(Arena *arena);
 
 /* grain: how fine the map is cut: "file" (files are the places, links between
- * them), "" or "def" (definitions), "block" (and blocks inside them) */
+ * them), "interface" (definitions, a function drawn as its doc comment and
+ * signature), "" or "def" (definitions), "block" (and blocks inside them) */
 /* Proj_Quiet: say nothing on stderr (a window says it its own way) */
 /* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time

@@ -532,6 +532,17 @@ fi
 check "grain block: an if inside a function" 'has "$t/mb.idx" "^n\tweb/main.js#main.@if_statement\tweb/main.js#main\tif_statement\t[0-9a-f]{32}\t8\t11\t"'
 check "what is inside a definition reads top to bottom" 'has "$t/m.idx" "^a\tweb/lib/util.js#Box\tflow\tseq$"'
 check "grain block: edges start from the block" 'has "$t/mb.idx" "^e\tcall\tweb/main.js#main.@if_statement\tweb/main.js#shout\t2\t"'
+# the grain of interfaces: a function is its doc comment and signature; what is private is marked
+"$lopan" scan --grain interface "$m" > "$t/mi.idx"
+check "grain interface: the index says how it is drawn" 'has "$t/mi.idx" "^a\t\.\tview\tinterface$"'
+check "grain interface: a function knows how long its head is" 'grep -qP "^a\tweb/[^\t]*#[^\t]*\tsig\t[1-9]" "$t/mi.idx"'
+check "grain interface: the same places as definitions" '[ "$(grep -c "^n" "$t/mi.idx")" = "$(grep -c "^n" "$t/m.idx")" ]'
+"$lopan" layout "$t/mi.idx" > "$t/mi.lay"; "$lopan" layout "$t/m.idx" > "$t/md.lay"
+# the function with the most left out
+f=$(awk -F'\t' '$1=="a" && $3=="sig" {sig[$2]=$4} $1=="n" {span[$2]=$7-$6+1} END {for (k in sig) if (span[k]-sig[k] > best) {best=span[k]-sig[k]; f=k} print f}' "$t/mi.idx")
+hi=$(grep -P "^b\t\Q$f\E\t" "$t/mi.lay" | cut -f6); hd=$(grep -P "^b\t\Q$f\E\t" "$t/md.lay" | cut -f6)
+check "grain interface: a function's box is its head, smaller than the whole (got: $hi against $hd)" 'awk -v a="$hi" -v b="$hd" "BEGIN{exit !(a + 0 < b + 0)}"'
+
 # the grain of files: files are the places, the links run between them
 "$lopan" scan --grain file "$m" > "$t/mf.idx"
 check "grain file: no node inside a file" '! grep -qP "^n\t[^\t]*#" "$t/mf.idx"'

@@ -443,6 +443,9 @@ void Idx_LinkAttrs(Index *ix) {
         if (Str8Match(a.key, Str8Lit("wraps"))) n->wraps = (u32)Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("wraps_full"))) n->wraps_full = (u32)Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("sig")))   n->sig = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("scope"))) n->private = Str8Match(a.value, Str8Lit("file"));
+        if (a.node == ix->root && Str8Match(a.key, Str8Lit("view"))) ix->interface = Str8Match(a.value, Str8Lit("interface"));
     }
     ix->attr_count = out;
     ix->attr_arena->pos = (usize)ix->attr_count * sizeof(Attr);      /* what is added after this goes where the array now ends */

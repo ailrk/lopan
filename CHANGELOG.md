@@ -64,6 +64,10 @@ Elsewhere:
   `lines` setting). Before, anything past 100 columns was not shown at all.
 - A button in the corner hides every panel; on a touch screen, flick to
   pan, hold for the menu, tap with two fingers to zoom out.
+- A detail level of interfaces (`g`, then `i`; `--grain interface`):
+  each function shown as its doc comment and signature, with how much of
+  its body is left out; what other files can use has a bar, what is
+  private to its file is pale.
 - A detail level of files (`g`, then `f`; `--grain file`): each file one
   box with its whole text, the lines running between files. The level of
   single lines is gone.

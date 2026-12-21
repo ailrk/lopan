@@ -79,7 +79,7 @@ internal void load_frontends(Project *p) {
                 if (OS_StatPath(near).kind == OS_Kind_File) fc->argv[0] = near;
             }
             /* files only: the frontends still read definitions, for what names mean */
-            if (p->grain.size && !Str8Match(p->grain, Str8Lit("def")) && !p->file_grain) {
+            if (p->grain.size && !Str8Match(p->grain, Str8Lit("def")) && !p->file_grain && !p->iface_grain) {
                 fc->argv[fc->argc++] = Str8Lit("--grain");
                 fc->argv[fc->argc++] = p->grain;
             }
@@ -132,6 +132,42 @@ internal b32 blank_lines(String8 text, u32 *line_at, u32 l0, u32 l1) {
     return b_true;
 }
 
+/* A function's head, for the interface grain: the lines from its start
+ * (its doc comment, its attributes) through its signature, which ends
+ * where its body opens: a line with a `{`, one ending in `:`, one with an
+ * `=` (any language: no compiler is asked). A docstring right after it
+ * (Python) is its doc too. 0 when the head is all of it, or not known. */
+internal u32 head_lines(PNode *n, String8 text, u32 *line_at) {
+    if (!n->name_line || n->name_line < n->line0 || n->name_line > n->line1) return 0;
+    u32 end = n->name_line;
+    for (u32 l = n->name_line; l <= n->line1 && l < n->name_line + 8; l++) {
+        String8 s = Str8Trim(Str8Substr(text, line_at[l-1], line_at[l]));
+        end = l;
+        b32 opens = Str8FindByte(s, '{') != STR8_NOT_FOUND || (s.size && s.str[s.size-1] == ':');
+        for (usize i = 0; i + 1 < s.size && !opens; i++)
+            if (s.str[i] == '=' && s.str[i+1] != '=' && (i == 0 || (s.str[i-1] != '=' && s.str[i-1] != '!' && s.str[i-1] != '<' && s.str[i-1] != '>'))) opens = b_true;
+        if (opens || (s.size && s.str[s.size-1] == ';')) break;
+    }
+    /* a docstring that opens the body */
+    if (end < n->line1) {
+        String8 s = Str8Trim(Str8Substr(text, line_at[end], line_at[end+1]));
+        if (Str8HasPrefix(s, Str8Lit("\"\"\"")) || Str8HasPrefix(s, Str8Lit("'''")) || Str8HasPrefix(s, Str8Lit("r\"\"\""))) {
+            String8 q = Str8HasPrefix(s, Str8Lit("'''")) ? Str8Lit("'''") : Str8Lit("\"\"\"");
+            u32 l = end + 1;
+            b32 closed = Str8FindSubstr(Str8Skip(s, 3 + (s.str[0] == 'r')), q) != STR8_NOT_FOUND;
+            while (!closed && l < n->line1 && l < end + 40) {
+                l++;
+                closed = Str8FindSubstr(Str8Substr(text, line_at[l-1], line_at[l]), q) != STR8_NOT_FOUND;
+            }
+            end = l;
+        }
+    }
+    u32 sig = end - n->line0 + 1;
+    return sig < n->line1 - n->line0 + 1 ? sig : 0;
+}
+
+internal b32 callable_kind(String8 kind);
+
 internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     String8 own = Str8Substr(text, line_at[n->line0-1], line_at[n->line1]);
     u32 lines;
@@ -139,6 +175,7 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     Scan_TextMetrics(own, &lines, &n->cols);
     n->wraps = n->cols > LOPAN_WRAP ? Scan_TextWraps(own, LOPAN_WRAP) : 0;
     n->wraps_full = n->cols > LOPAN_FULL ? Scan_TextWraps(own, LOPAN_FULL) : 0;
+    n->sig = callable_kind(n->kind) ? head_lines(n, text, line_at) : 0;
 }
 
 internal PNode *g_sort_nodes;
@@ -226,6 +263,7 @@ internal void assemble(Project *p, PFile *f) {
         PNode *n = &nodes[nn];
         n->kind = d.kind; n->name = d.name; n->line0 = d.line0; n->line1 = d.line1;
         n->parent = up; n->anon = d.anon; n->private = d.private; n->seq = d.seq; n->member = d.member;
+        n->name_line = d.name_line;
         if (!d.anon && d.name.size) { names[name_n].name = d.name; names[name_n].node = nn; names[name_n].member = d.member; names[name_n++].private = d.private; }
         if (d.name_line) { sites[site_n].name = d.name; sites[site_n].line = d.name_line; sites[site_n].col = d.name_col; sites[site_n++].node = nn; }
         last_child[up == NONE ? 0 : up + 1] = nn;

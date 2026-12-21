@@ -38,7 +38,7 @@ typedef enum {
     VCmd_Redo,
     VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them (line 1: keeping none, all afresh) */
     VCmd_Copy,          /* put `text` on the clipboard */
-    VCmd_Grain,         /* cut the map at the grain in `text`: file, def or block */
+    VCmd_Grain,         /* cut the map at the grain in `text`: file, interface, def or block */
     VCmd_Label,         /* run the labeller */
     VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
     VCmd_Searched,      /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */

@@ -274,3 +274,6 @@ move, from anywhere	平移，从任何地方
 pick text; Ctrl+C copies it	选取文字；Ctrl+C 复制
 middle button	中键
 drag on code	在代码上拖动
+interfaces	接口
+each function as its doc comment and signature; what others can use is marked	每个函数只显示文档注释和签名；可供外部使用的会标出
+… %u more lines	… 还有 %u 行

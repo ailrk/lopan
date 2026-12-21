@@ -274,3 +274,6 @@ move, from anywhere	verschieben, von überall
 pick text; Ctrl+C copies it	Text wählen; Strg+C kopiert ihn
 middle button	mittlere Taste
 drag on code	auf Code ziehen
+interfaces	Schnittstellen
+each function as its doc comment and signature; what others can use is marked	jede Funktion als Doku-Kommentar und Signatur; was andere nutzen können, ist markiert
+… %u more lines	… %u Zeilen mehr

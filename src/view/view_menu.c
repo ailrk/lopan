@@ -185,11 +185,11 @@ internal void draw_menu(View *v) {
     }
 }
 
-internal char const *grain_names[] = { "file", "def", "block" };
+internal char const *grain_names[] = { "file", "interface", "def", "block" };
 
 internal void pick_grain(View *v, u32 which) {
     v->grain_menu = b_false;
-    if (which > 2 || which == v->grain) return;
+    if (which > 3 || which == v->grain) return;
     command(v, VCmd_Grain, Str8(0, 0), 0, Str8C(grain_names[which]));
 }
 
@@ -198,14 +198,15 @@ internal void draw_grain_menu(View *v) {
     Gfx *g = v->g;
     char const *rows[] = {
         "f", "files", "each file whole, and the links between files",
+        "i", "interfaces", "each function as its doc comment and signature; what others can use is marked",
         "d", "definitions", "functions and types: the usual map",
         "b", "blocks", "plus the blocks inside them: ifs, loops, where clauses",
     };
-    f32 rh = U(v, 30), w = U(v, 520), h = 3 * rh + U(v, 52);
+    f32 rh = U(v, 30), w = U(v, 640), h = 4 * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("Detail level"), v->pal.dim, 0);
-    for (u32 i = 0; i < 3; i++) {
+    for (u32 i = 0; i < 4; i++) {
         f32 ry = y + U(v, 38) + i * rh;
         b32 current = i == v->grain;
         if (current || mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
