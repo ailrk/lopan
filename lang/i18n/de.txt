@@ -185,7 +185,7 @@ select a second place	eine zweite Stelle wählen
 search	suchen
 back, forward	zurück, vor
 history	wo du warst
-pin the selection, list the pins	Auswahl anheften, Pins auflisten
+pin the selection (again to unpin), list the pins	die Auswahl anheften (noch einmal zum Lösen), die Pins auflisten
 whole map	ganze Karte
 open in editor	im Editor öffnen
 path between two selected places	Weg zwischen zwei gewählten Stellen
@@ -261,5 +261,5 @@ changed since the last commit	seit dem letzten Commit geändert
 taken out since the last commit	seit dem letzten Commit entfernt
 new since the last commit	seit dem letzten Commit neu
 hide or show the panels (the button in the corner)	die Panels aus- oder einblenden (der Knopf in der Ecke)
-lines longer than their box: cut (hover for the rest), wrap, full	Zeilen, länger als ihr Kasten: abschneiden (Rest beim Darüberfahren), umbrechen, ganz
 line %u, %u columns	Zeile %u, %u Spalten
+long lines: full (the box as wide as the line), cut (hover for the rest), wrap	lange Zeilen: ganz (der Kasten so breit wie die Zeile), abschneiden (Rest beim Darüberfahren), umbrechen

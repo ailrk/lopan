@@ -185,7 +185,7 @@ select a second place	2 つ目の場所を選ぶ
 search	検索
 back, forward	戻る、進む
 history	訪れた場所
-pin the selection, list the pins	選択をピン留め、ピン一覧
+pin the selection (again to unpin), list the pins	選択をピン留め（もう一度で外す）、ピンの一覧
 whole map	地図全体
 open in editor	エディタで開く
 path between two selected places	選んだ 2 か所の間の道筋
@@ -261,5 +261,5 @@ changed since the last commit	前回のコミットから変更
 taken out since the last commit	前回のコミットから削除
 new since the last commit	前回のコミットから追加
 hide or show the panels (the button in the corner)	パネルを隠す・表示する（隅のボタン）
-lines longer than their box: cut (hover for the rest), wrap, full	枠より長い行：切る（残りはホバーで）、折り返す、全部表示
 line %u, %u columns	%u 行目、%u 桁
+long lines: full (the box as wide as the line), cut (hover for the rest), wrap	長い行：全部表示（枠を行の幅に）、切る（残りはホバーで）、折り返す

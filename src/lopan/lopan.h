@@ -74,6 +74,7 @@ typedef struct {
     /* attributes the tools read (`a` records) */
     u32     cols;               /* widest line */
     u32     wraps;              /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
+    u32     wraps_full;         /* and at LOPAN_FULL (lines longer than that are wrapped there when shown whole) */
     u64     bytes;
 
     /* the `b` record */
@@ -290,11 +291,12 @@ u32      Group_Auto(Index *ix, u32 min_children, Out *o);
  * it was and only what is new is placed. */
 /* Lines longer than a piece of code is wide: cut at LOPAN_WRAP columns
  * (the rest on a card), wrapped there onto more rows, or shown whole (the
- * box as wide as its widest line, up to LOPAN_FULL). The setting `lines`. */
+ * box as wide as its widest line, up to LOPAN_FULL; longer ones, a line of
+ * minified JSON, wrapped at that). The setting `lines`; whole when not set. */
 #define LOPAN_WRAP 100
-#define LOPAN_FULL 1000
+#define LOPAN_FULL 300         /* real code rarely goes past it; what does (minified, data) wraps there */
 typedef enum { Lines_Cut, Lines_Wrap, Lines_Full } LongLines;
-LongLines Lines_Parse(String8 s);       /* cut, wrap, full; anything else: cut */
+LongLines Lines_Parse(String8 s);       /* cut, wrap, full; anything else: full */
 void    Lay_Run(Index *ix, Index *prev, LongLines lines);
 void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
 /* Ask a labeller for the labels that are missing: files, then directories.

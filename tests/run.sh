@@ -514,11 +514,11 @@ EOF
         "$lapp" "$ly" --script "search top.js; key enter; search c.js; key enter" > /dev/null 2>&1 || true
         was=$("$lapp" "$ly" --script "type /; key enter; print; type /; key down; key enter; print" 2>&1 | tr '\n' ' ') || true
         check "app: the empty search offers where it led before, newest first (got: $was)" '[ "$was" = "src/c.js src/top.js " ]'
-        "$lapp" "$ly" --script "goto src/c.js#c; type p; goto src/top.js; rclick 300 300; key escape; type p" > /dev/null 2>&1 || true
+        "$lapp" "$ly" --script "goto src/c.js#c; type s; goto src/top.js; rclick 300 300; key escape; type s" > /dev/null 2>&1 || true
         check "app: pins are kept with the project" '[ "$(grep -c . "$ly/.lopan/pins")" = 2 ] && grep -q "^src/c.js#c" "$ly/.lopan/pins"'
-        pinned=$("$lapp" "$ly" --script "pins; goto src/top.js; type p; pins" 2>&1 | tr '\n' ' ') || true
-        check "app: and are there the next time; p on a pinned place takes it away (got: $pinned)" '[ "$pinned" = "2 1 " ]'
-        listed=$("$lapp" "$ly" --script "goto src/a.js; type p; goto src/b.js; type p; key escape; type P; type bjs; key enter; print; type P; type ajs; key delete; pins; key escape; type h; type ajs; key enter; print" 2>&1 | tr '\n' ' ') || true
+        pinned=$("$lapp" "$ly" --script "pins; goto src/top.js; type s; pins" 2>&1 | tr '\n' ' ') || true
+        check "app: and are there the next time; s on a pinned place takes it away (got: $pinned)" '[ "$pinned" = "2 1 " ]'
+        listed=$("$lapp" "$ly" --script "goto src/a.js; type s; goto src/b.js; type s; key escape; type p; type bjs; key enter; print; type p; type ajs; key delete; pins; key escape; type h; type ajs; key enter; print" 2>&1 | tr '\n' ' ') || true
         check "app: the lists narrow as you type; Delete takes a pin away (got: $listed)" '[ "$listed" = "src/b.js 2 src/a.js " ]'
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
@@ -825,7 +825,7 @@ if [ -x "$app" ]; then
     "$lopan" scan "$ll" > "$t/ll.idx"
     check "long lines: a piece says how many rows its lines wrap onto" 'has "$t/ll.idx" "^a\tlong.c#sum\twraps\t[1-9]"'
     out=$("$app" "$ll" --size 1300x500 --script "goto long.c#sum; state" 2>/dev/null) || true
-    check "long lines: cut by default" '[ "$(st "$out" lines)" = 0 ]'
+    check "long lines: shown whole by default" '[ "$(st "$out" lines)" = 2 ]'
     printf 'lines wrap\n' > "$t/config/lopan/settings"
     out=$("$app" "$ll" --size 1300x500 --script "goto long.c#sum; state; print" 2>/dev/null) || true
     check "long lines: wrapped, as the setting says, and the map still works (got: $(echo "$out" | tail -1))" '[ "$(st "$out" lines)" = 1 ] && [ "$(echo "$out" | tail -1)" = "long.c#sum" ]'

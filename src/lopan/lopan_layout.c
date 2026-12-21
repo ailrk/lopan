@@ -73,6 +73,7 @@ internal void lay_leaf(Node *n, LongLines mode) {
     if (!lines) { n->w = 30; n->h = 12; n->ncol = 0; n->colw = 0; return; }
     u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
     if (mode == Lines_Wrap) lines += n->wraps;
+    if (mode == Lines_Full) lines += n->wraps_full;         /* longer than LOPAN_FULL: wrapped there */
     u32 best = 1;
     f64 best_score = 1e300;
     for (u32 k = 1; k <= 64; k++) {

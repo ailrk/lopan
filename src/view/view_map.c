@@ -169,6 +169,8 @@ typedef struct {
     u32 rows, ncol, colw, total;    /* rows a column, columns, their width, rows in all */
     u32 line0;
     b32 wrap;                       /* its long lines wrapped: rows are found in ft's table */
+    u32 width;                      /* at how many columns (LOPAN_WRAP; LOPAN_FULL for whole lines past it) */
+    u32 *row_at;                    /* the file's rows before each of its lines, at that width */
     FileText *ft;
     u32 base;                       /* the file's row where the piece starts (wrapped) */
 } TextGeo;
@@ -185,18 +187,19 @@ internal u32 line_col(String8 line, usize upto) {
     return col;
 }
 
-/* the file's rows with its lines wrapped: rows before each line, made when first asked for */
-internal u32 *file_rows(View *v, FileText *ft) {
-    if (ft->row_at) return ft->row_at;
-    ft->row_at = PushArrayNoZero(v->ix_arena, u32, ft->lines + 1);
+/* the file's rows with its lines wrapped at `width`: rows before each line, made when first asked for */
+internal u32 *file_rows(View *v, FileText *ft, u32 width) {
+    u32 **cache = width == LOPAN_WRAP ? &ft->row_at : &ft->row_at_full;
+    if (*cache) return *cache;
+    u32 *rows = PushArrayNoZero(v->ix_arena, u32, ft->lines + 1);
     u32 at = 0;
     for (u32 li = 0; li < ft->lines; li++) {
-        ft->row_at[li] = at;
+        rows[li] = at;
         u32 w = line_col(file_line(ft, li), (usize)-1);
-        at += w > LOPAN_WRAP ? (w + LOPAN_WRAP - 1) / LOPAN_WRAP : 1;
+        at += w > width ? (w + width - 1) / width : 1;
     }
-    ft->row_at[ft->lines] = at;
-    return ft->row_at;
+    rows[ft->lines] = at;
+    return *cache = rows;
 }
 
 internal TextGeo text_geo(View *v, u32 i, Box64 b) {
@@ -208,12 +211,13 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
     t.ncol = n->ncol; t.colw = n->colw; t.line0 = n->line0;
     t.total = n->line1 - n->line0 + 1;
     /* wrapped only where there is something to wrap: the rest is a line a row */
-    if (v->lines == Lines_Wrap && n->wraps && v->file_of[i] != NONE) {
+    u32 width = v->lines == Lines_Wrap && n->wraps ? LOPAN_WRAP : v->lines == Lines_Full && n->wraps_full ? LOPAN_FULL : 0;
+    if (width && v->file_of[i] != NONE) {
         FileText *ft = file_text(v, v->file_of[i]);
         if (ft && n->line1 <= ft->lines) {
-            u32 *rows = file_rows(v, ft);
-            t.wrap = b_true; t.ft = ft; t.base = rows[n->line0 - 1];
-            t.total = rows[n->line1] - t.base;
+            t.row_at = file_rows(v, ft, width);
+            t.wrap = b_true; t.width = width; t.ft = ft; t.base = t.row_at[n->line0 - 1];
+            t.total = t.row_at[n->line1] - t.base;
         }
     }
     t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
@@ -223,7 +227,7 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
 /* where the column `col` of a line is drawn */
 internal TextAt text_at(TextGeo *t, u32 line, u32 col) {
     u32 row = line - t->line0;
-    if (t->wrap) { row = t->ft->row_at[line - 1] - t->base + col / LOPAN_WRAP; col %= LOPAN_WRAP; }
+    if (t->wrap) { row = t->row_at[line - 1] - t->base + col / t->width; col %= t->width; }
     TextAt a = { t->rows ? row / t->rows : 0, t->rows ? row % t->rows : 0, col };
     return a;
 }
@@ -235,9 +239,9 @@ internal b32 text_line_of(TextGeo *t, u32 c, u32 row, u32 *line, u32 *from) {
     if (!t->wrap) { *line = t->line0 + r; *from = 0; return b_true; }
     u32 want = t->base + r, lo = t->line0 - 1, hi = t->line0 - 1 + t->total;   /* a line takes a row at least */
     if (hi > t->ft->lines) hi = t->ft->lines;
-    while (hi - lo > 1) { u32 mid = lo + (hi - lo) / 2; if (t->ft->row_at[mid] <= want) lo = mid; else hi = mid; }
+    while (hi - lo > 1) { u32 mid = lo + (hi - lo) / 2; if (t->row_at[mid] <= want) lo = mid; else hi = mid; }
     *line = lo + 1;
-    *from = (want - t->ft->row_at[lo]) * LOPAN_WRAP;
+    *from = (want - t->row_at[lo]) * t->width;
     return b_true;
 }
 
@@ -328,7 +332,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             u32 li = line - 1;
             String8 text = file_line(ft, li);
             u32 width = line_col(text, text.size);
-            b32 last_row = !t.wrap || from + LOPAN_WRAP >= width;     /* of its line */
+            b32 last_row = !t.wrap || from + t.width >= width;       /* of its line */
             f32 ly = t.top + r * t.lh;
             /* what differs from the last commit: new or changed lines tinted with a
              * bar beside them; where lines were taken out, a thin mark under the line before */

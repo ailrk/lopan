@@ -79,13 +79,13 @@ nix run .#serve                       # build and serve it
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
 | the button on the minimap | its size: small, big, hidden (remembered) |
 | the button in the bottom-right corner, or `\` | hide every panel and show the map alone; again to bring them back (remembered) |
-| `,` then `lines` | long lines: cut (a `›` at the edge; hover there for the whole line), wrapped onto more rows, or shown whole (the box as wide as the longest line) |
+| `,` then `lines` | long lines: shown whole (the default: the box as wide as the longest line, up to 300 columns; longer lines, like minified JSON, wrap at 300), cut at 100 (a `›` at the edge; hover there for the whole line), or wrapped at 100 |
 | on a touch screen | drag to pan, and flick to let it glide; pinch to zoom; tap to select; tap with two fingers to zoom out; hold a finger still for the menu |
 | the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |
 | the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside (the wheel, or drag the bar on the right); drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
 | click an agent's grey line in the log | open it: every step it took (reading, searching, running), each a click from its place |
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
-| `p`, `P` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
+| `s`, `p` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |
 | `[` `]` | back and forward through history |
 | `w` | with two places selected (click one, Shift+click the other): the call path from one to the other |

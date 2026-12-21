@@ -229,6 +229,7 @@ void Proj_Index(Project *p, Index *ix) {
         if (f->lines) {
             Idx_AddAttr(ix, path, Str8Lit("cols"), Str8F(arena, "%u", f->cols));
             if (f->wraps) Idx_AddAttr(ix, path, Str8Lit("wraps"), Str8F(arena, "%u", f->wraps));
+            if (f->wraps_full) Idx_AddAttr(ix, path, Str8Lit("wraps_full"), Str8F(arena, "%u", f->wraps_full));
             if (f->head.size) Idx_AddAttr(ix, path, Str8Lit("head"), f->head);
         }
         for (usize k = 0; k < path.size; k++) if (path.str[k] == '/') list_push(arena, &dirs, Str8Prefix(path, k));
@@ -238,6 +239,7 @@ void Proj_Index(Project *p, Index *ix) {
             Idx_AddNode(ix, n->id, up, n->kind, n->name.size ? n->name : (n->gap ? Str8(0, 0) : n->kind), n->hash, n->line0, n->line1);
             Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
             if (n->wraps) Idx_AddAttr(ix, n->id, Str8Lit("wraps"), Str8F(arena, "%u", n->wraps));
+            if (n->wraps_full) Idx_AddAttr(ix, n->id, Str8Lit("wraps_full"), Str8F(arena, "%u", n->wraps_full));
             /* what is inside a definition is read top to bottom */
             if (n->parent != NONE) Idx_AddAttr(ix, f->nodes[n->parent].id, Str8Lit("flow"), Str8Lit("seq"));
             if (n->private) Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));

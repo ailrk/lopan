@@ -227,7 +227,8 @@ internal void panels_toggle(View *v) {
 
 internal void draw_panels_button(View *v) {
     Gfx *g = v->g;
-    f32 s = U(v, PANELS_BUTTON), x = v->W - s - U(v, 8), y = v->H - s - U(v, 6);
+    /* its right edge where the minimap's is */
+    f32 s = U(v, PANELS_BUTTON), x = v->W - s - U(v, 14), y = v->H - s - U(v, 6);
     b32 over = mouse_in(v, x, y, s, s);
     Gfx_Round(g, x, y, s, s, U(v, 7), Fade(v->pal.panel, v->panels_hidden ? 0.75f : 0.95f));
     Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);

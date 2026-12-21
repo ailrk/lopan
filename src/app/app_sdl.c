@@ -343,7 +343,7 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("detail level a project opens at"), b_false },
         { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("jump to each change as it's saved"), b_false },
         { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("can an agent move the map: move, follow (only while following), show (never)"), b_false },
-        { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("cut"), TR("lines longer than their box: cut (hover for the rest), wrap, full"), b_false },
+        { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"), TR("long lines: full (the box as wide as the line), cut (hover for the rest), wrap"), b_false },
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
@@ -363,7 +363,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("grain")))  next = Str8Match(now, Str8Lit("block")) ? "line" : Str8Match(now, Str8Lit("line")) ? "def" : "block";
         if (Str8Match(key, Str8Lit("follow"))) next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents"))) next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
-        if (Str8Match(key, Str8Lit("lines")))  next = Str8Match(now, Str8Lit("wrap")) ? "full" : Str8Match(now, Str8Lit("full")) ? "" : "wrap";
+        if (Str8Match(key, Str8Lit("lines")))  next = Str8Match(now, Str8Lit("cut")) ? "wrap" : Str8Match(now, Str8Lit("wrap")) ? "" : "cut";
         if (Str8Match(key, Str8Lit("minimap"))) next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
         if (Str8Match(key, Str8Lit("language"))) {
             /* the system's, then each there is a file for, then the system's again */

@@ -44,7 +44,7 @@
 
 typedef struct { f64 x, y, w, h; } Box64;
 typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; ProjHunk *hunks; u32 hunk_count;
-                 u32 *row_at; } FileText;   /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */   /* hunks: what differs from the last commit */
+                 u32 *row_at, *row_at_full; } FileText;   /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */   /* hunks: what differs from the last commit */
 typedef struct { u32 node, count, type; } Rel;
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
@@ -1660,8 +1660,8 @@ void View_Text(View *v, String8 s) {
     case '\\': panels_toggle(v); break;
     case ',': v->settings_open = !v->settings_open; break;
     case 'h': list_open(v, b_false); break;
-    case 'p': pin_toggle(v, v->sel); break;
-    case 'P': list_open(v, b_true); break;
+    case 's': pin_toggle(v, v->sel); break;     /* s: near the hand; again on a pinned place takes the pin away */
+    case 'p': list_open(v, b_true); break;
     case '[': history_go(v, -1); break;
     case ']': history_go(v, 1); break;
     case 'w': show_way(v); break;

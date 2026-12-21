@@ -185,7 +185,7 @@ select a second place	选第二个地方
 search	搜索
 back, forward	后退、前进
 history	去过的地方
-pin the selection, list the pins	钉住选中项、列出图钉
+pin the selection (again to unpin), list the pins	钉住选中项（再按一次取消）、列出图钉
 whole map	整张地图
 open in editor	在编辑器中打开
 path between two selected places	两个选中地方之间的路径
@@ -261,5 +261,5 @@ changed since the last commit	自上次提交以来改动的
 taken out since the last commit	自上次提交以来删去的
 new since the last commit	自上次提交以来新增的
 hide or show the panels (the button in the corner)	隐藏或显示面板（角落里的按钮）
-lines longer than their box: cut (hover for the rest), wrap, full	比框更长的行：截断（悬停看其余）、换行、完整
 line %u, %u columns	第 %u 行，%u 列
+long lines: full (the box as wide as the line), cut (hover for the rest), wrap	长行：完整（框和行一样宽）、截断（悬停看其余）、换行
