@@ -27,6 +27,8 @@ Select two places and press `w` to see how one reaches the other. Here,
 nix develop            # or: direnv allow
 just build             # -> dist/lopan, dist/lopan-app, dist/lopan-ts
 just test
+just all               # everything: the programs, the web app, and the home
+                       # page with the web app under app/ (dist/site)
 
 dist/lopan ~/repo/some-project        # open the map in a window
 dist/lopan                            # no directory: pick one, or a recent one

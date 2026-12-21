@@ -85,6 +85,11 @@ plugins flags="-O2 -g": lang
 app flags="-O2 -g": viewer
     {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app
 
+# everything: the programs, their languages, the web app and the home page
+# with the web app under app/ (dist/site, what GitHub Pages serves). Needs
+# emcc, as in `nix develop`
+all: build lang site
+
 # optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
 build: viewer plugins app agent
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan
@@ -134,10 +139,11 @@ web:
 serve port="8000":
     python3 -m http.server {{port}} --directory web
 
-# the home page (site/), with the web app under app/, in dist/site; `just web` first for the app
-site:
+# the home page (site/), with the web app (web/, built first) under app/, in
+# dist/site. `nix build .#site` makes the same, as GitHub Pages publishes it
+site: web
     rm -rf dist/site && mkdir -p dist/site && cp -r site/. dist/site/ && rm -f dist/site/README.md
-    if [ -d web/lopan ]; then cp -r web dist/site/app && rm -f dist/site/app/README.md; else echo "no web/lopan: run just web for the app"; fi
+    cp -r web dist/site/app && rm -f dist/site/app/README.md
 
 # the home page on http://localhost:8001
 serve-site port="8001": site

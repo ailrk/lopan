@@ -102,6 +102,16 @@
           name = "GRAMMAR_SRC_${g}";
           value = pkgs.tree-sitter-grammars."tree-sitter-${g}".src;
         }) (pkgs.lib.unique (map (l: if l == "tsx" then "typescript" else l) wasmLanguages))));
+
+        # the home page (site/) with the web site under app/: what GitHub Pages
+        # publishes (.github/workflows/pages.yml)
+        site = pkgs.runCommand "lopan-site" { } ''
+          mkdir -p $out
+          cp -r ${./site}/. $out/
+          chmod -R u+w $out
+          rm -f $out/README.md
+          cp -r ${web} $out/app
+        '';
       });
 
       # nix run .#serve: the web site on http://localhost:8000
