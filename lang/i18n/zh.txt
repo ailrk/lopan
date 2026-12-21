@@ -255,3 +255,4 @@ select something, then j and k go through the places that use it	选中一项后
 nothing uses the selection	没有地方使用选中项
 use %u of %u	第 %u 处，共 %u 处
 next, previous place that uses the selection	下一个、上一个使用选中项的地方
+show fewer	收起

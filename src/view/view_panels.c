@@ -77,7 +77,10 @@ internal String8 prompt_dir(View *v) {
  * gives way down to 160; narrower than that, the panel goes below it. */
 #define LAYERS_W 196
 internal f32 search_room(View *v) { return v->W - U(v, 12 + 12 + LAYERS_W + 12); }
-internal f32 search_w(View *v) { return Clamp(U(v, 160), search_room(v), U(v, 340)); }
+internal f32 search_w(View *v) { return Clamp(U(v, 160), search_room(v), U(v, LEFT_W)); }
+/* the follow log and the panel of the selection, under it: as wide as the
+ * search box, unless that is too narrow to read them in */
+internal f32 left_w(View *v) { return Max(search_w(v), Min(U(v, 300), v->W - U(v, 24))); }
 internal b32 layers_below(View *v) { return search_room(v) < U(v, 160); }
 
 internal void draw_search(View *v) {
@@ -376,7 +379,7 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
 
 /* How the panel of the selection (or of what is under the pointer) is
  * made up, and how tall it would be with room for all of it. 0: none. */
-typedef struct { u32 node, lists, code_rows, shown_uses[2][MAX_REL][ROW_USES], shown_n[2][MAX_REL]; b32 sel, foldable, folded; f32 h; } InfoShape;
+typedef struct { u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN]; b32 sel, foldable, folded; f32 h; } InfoShape;
 
 internal void info_shape(View *v, InfoShape *f) {
     f->h = 0;
@@ -385,13 +388,19 @@ internal void info_shape(View *v, InfoShape *f) {
     Node *n = N(v, f->node);
     f32 rh = U(v, 22);
     f->sel = v->sel != NONE;
-    f->lists = f->sel ? (v->out_top_count ? v->out_top_count + 1 + (v->out_distinct > v->out_top_count) : 0)
-                      + (v->in_top_count ? v->in_top_count + 1 + (v->in_distinct > v->in_top_count) : 0) : 0;
+    /* each side: its title, its places (the first few, or all once unfolded), and
+     * a row that unfolds the rest, or folds them again */
+    f->lists = 0;
+    for (u32 side = 0; side < 2; side++) {
+        u32 count = side ? v->in_top_count : v->out_top_count;
+        f->rows[side] = f->sel ? Min(count, v->rel_open[side] ? MAX_SHOWN : MAX_REL) : 0;
+        if (f->rows[side]) f->lists += 1 + f->rows[side] + (count > MAX_REL);
+    }
     /* the lines of code under each row */
     f->code_rows = 0;
     for (u32 side = 0; side < 2 && f->sel; side++) {
         Rel *top = side ? v->in_top : v->out_top;
-        u32 count = side ? v->in_top_count : v->out_top_count;
+        u32 count = f->rows[side];
         for (u32 k = 0; k < count; k++) {
             f->shown_n[side][k] = v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, f->shown_uses[side][k], ROW_USES));
             f->code_rows += f->shown_n[side][k];
@@ -420,7 +429,7 @@ internal void draw_info(View *v) {
     u32 i = f.node;
     Node *n = N(v, i);
     b32 sel = f.sel, foldable = f.foldable, folded = f.folded;
-    f32 w = Min(U(v, 340), v->W - U(v, 24)), pad = U(v, 12), rh = U(v, 22);
+    f32 w = left_w(v), pad = U(v, 12), rh = U(v, 22);
     f32 h = f.h;
     /* what the log above leaves */
     f32 left = left_room(v) - (v->feed_w > 0 ? v->feed_h + U(v, LEFT_GAP) : 0);
@@ -507,7 +516,7 @@ internal void draw_info(View *v) {
                 ty -= v->info_scroll;
         for (u32 side = 0; side < 2; side++) {
             Rel *top = side ? v->in_top : v->out_top;
-            u32 count = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
+            u32 count = f.rows[side], all = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
             if (!count) continue;
             char title[64];
             u32 lt = layer_lines_type(v);
@@ -527,10 +536,16 @@ internal void draw_info(View *v) {
                     else ty += U(v, 19);
                 }
             }
-            if (distinct > count) {
+            if (all > MAX_REL) {
+                /* the rest, unfolded by a click; or folded again */
                 char more[64];
-                int l = snprintf(more, sizeof(more), TRF("… %u more"), distinct - count);
-                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), v->pal.dim, 0);
+                int l = count < all ? snprintf(more, sizeof(more), TRF("… %u more"), distinct - count)
+                                    : snprintf(more, sizeof(more), "%s", TRF("show fewer"));
+                if (ty + rh > list_top && ty < y + h) {
+                    if (mouse_in(v, x, ty, w, rh)) g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
+                    hot_add(v, x, ty, w, rh, Hot_More, side);
+                }
+                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), side ? v->pal.in : v->pal.out, 0);
                 ty += rh;
             }
         }

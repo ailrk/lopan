@@ -255,3 +255,4 @@ select something, then j and k go through the places that use it	何かを選ん
 nothing uses the selection	選択したものを使う場所はありません
 use %u of %u	使用箇所 %u / %u
 next, previous place that uses the selection	選択を使う次の場所、前の場所
+show fewer	折りたたむ

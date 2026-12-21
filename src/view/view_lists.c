@@ -63,7 +63,7 @@ internal void draw_feed(View *v) {
     Gfx *g = v->g;
     v->feed_w = 0;
     if (!v->follow || v->searching) return;
-    f32 rh = U(v, 22), lh = U(v, 17), w = U(v, 360), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
+    f32 rh = U(v, 22), lh = U(v, 17), w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
     /* its share of the left side (see left_room): half, while the panel of the
      * selection wants more than that; else what that panel leaves */
     InfoShape shape;

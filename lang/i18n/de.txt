@@ -255,3 +255,4 @@ select something, then j and k go through the places that use it	etwas auswähle
 nothing uses the selection	nichts verwendet die Auswahl
 use %u of %u	Verwendung %u von %u
 next, previous place that uses the selection	nächste, vorige Stelle, die die Auswahl verwendet
+show fewer	weniger anzeigen

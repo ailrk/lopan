@@ -31,7 +31,9 @@
 #define MAX_HOT     512
 #define MAX_LINKS   900
 #define MAX_HITS    12
-#define MAX_REL     12
+#define MAX_REL     12        /* places listed on each side of the panel, until it is unfolded */
+#define MAX_SHOWN   400       /* and once it is */
+#define LEFT_W      360       /* the search box, the follow log and the panel of the selection */
 #define MAX_HISTORY 64
 #define MAX_STRONG  36        /* lines of a selection drawn in full, each side */
 #define MAX_FAINT   400       /* and faintly */
@@ -46,7 +48,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt };
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -123,7 +125,8 @@ struct View {
     u8       sel_id_buf[1024];
     String8  sel_id;
     Rel     *out, *in;   u32 out_count, in_count;
-    Rel      out_top[MAX_REL], in_top[MAX_REL];
+    Rel     *out_top, *in_top;  /* each place once, the strongest first */
+    b32      rel_open[2];       /* the panel lists all of them: depends on, used by */
     u32      out_top_count, in_top_count, out_distinct, in_distinct;
     u32     *uses, use_count;   /* mentions across the selection's edge, both ways: places in ref_order */
     u8      *use_type;          /* per use: its kind of line, to follow what is switched on */
@@ -458,7 +461,7 @@ internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy)
     f64 W = v->W > 1 ? v->W : 1280, H = v->H > 1 ? v->H : 800;
     f64 sc = Min(W * 0.84 / b.w, H * 0.84 / b.h);
     /* a place being looked at goes to the right of the panel that describes it */
-    f64 inset = max_scale > 0 && W > 900 * v->ui ? 364 * v->ui : 0;
+    f64 inset = max_scale > 0 && W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0;
     sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
     if (max_scale > 0 && sc > max_scale) sc = max_scale;
     *s = sc; *cx = b.x + b.w / 2 - inset / (2 * sc); *cy = b.y + b.h / 2;
@@ -524,7 +527,7 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
         v->acc[v->touched[i]] = 0;
     }
     if (v->touched_count > 1) qsort(all, v->touched_count, sizeof(Rel), cmp_rel);
-    u32 n = Min(v->touched_count, MAX_REL);
+    u32 n = v->touched_count;
     for (u32 i = 0; i < n; i++) top[i] = all[i];
     *distinct = v->touched_count;
     ScratchRelease(scratch);
@@ -594,7 +597,7 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 }
 
 internal void select_node(View *v, u32 node) {
-    if (node != v->sel) v->info_scroll = 0;
+    if (node != v->sel) { v->info_scroll = 0; v->rel_open[0] = v->rel_open[1] = b_false; }
     v->sel = node;
     v->way_count = 0;
     v->out_count = v->in_count = v->use_count = 0;
@@ -840,6 +843,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->touched = PushArrayNoZero(next, u32, n + 1);
     v->out     = PushArrayNoZero(next, Rel, ix->edge_count + 1);
     v->in      = PushArrayNoZero(next, Rel, ix->edge_count + 1);
+    v->out_top = PushArrayNoZero(next, Rel, ix->edge_count + 1);
+    v->in_top  = PushArrayNoZero(next, Rel, ix->edge_count + 1);
     u32 *order = Idx_PreOrder(ix, next);
     for (u32 k = 0; k < n; k++) {
         u32 i = order[k];
@@ -1280,6 +1285,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
             if (at != NONE) go_to(v, at, b_true);
         } break;
+        case Hot_More:   v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1]; break;
         case Hot_FeedFold:
             v->feed_folded = !v->feed_folded;
             command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
