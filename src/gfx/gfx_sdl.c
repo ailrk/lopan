@@ -70,20 +70,24 @@ internal void atlas_reset(GfxSdl *s) {
     s->dirty = b_true; s->dirty_y0 = 0; s->dirty_y1 = ATLAS;
 }
 
-internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color c) {
+internal void push_quad4(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color const *c4) {
     if (s->vert_count + 4 > MAX_VERTS) flush(s);
-    SDL_FColor col = { c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f };
     SDL_Vertex *v = &s->verts[s->vert_count];
     f32 uv[8] = { u0, v0, u1, v0, u1, v1, u0, v1 };
     for (int i = 0; i < 4; i++) {
         v[i].position.x = xy[i*2]; v[i].position.y = xy[i*2+1];
-        v[i].color = col;
+        v[i].color = (SDL_FColor){ c4[i].r / 255.0f, c4[i].g / 255.0f, c4[i].b / 255.0f, c4[i].a / 255.0f };
         v[i].tex_coord.x = uv[i*2]; v[i].tex_coord.y = uv[i*2+1];
     }
     int *ix = &s->indices[s->index_count];
     int b = s->vert_count;
     ix[0] = b; ix[1] = b + 1; ix[2] = b + 2; ix[3] = b; ix[4] = b + 2; ix[5] = b + 3;
     s->vert_count += 4; s->index_count += 6;
+}
+
+internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color c) {
+    Color c4[4] = { c, c, c, c };
+    push_quad4(s, xy, u0, v0, u1, v1, c4);
 }
 
 #define WHITE_UV (2.0f / ATLAS)
@@ -100,6 +104,12 @@ internal void sdl_quad(void *ctx, f32 const *xy, Color c) {
     GfxSdl *s = ctx;
     if (!c.a) return;
     push_quad(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
+}
+
+internal void sdl_quad_shade(void *ctx, f32 const *xy, Color const *c4) {
+    GfxSdl *s = ctx;
+    if (!c4[0].a && !c4[1].a && !c4[2].a && !c4[3].a) return;
+    push_quad4(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c4);
 }
 
 internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
@@ -269,6 +279,7 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     s->gfx.ctx = s;
     s->gfx.rect = sdl_rect;
     s->gfx.quad = sdl_quad;
+    s->gfx.quad_shade = sdl_quad_shade;
     s->gfx.text = sdl_text;
     s->gfx.text_width = sdl_text_width;
     s->gfx.mono_advance = sdl_mono_advance;

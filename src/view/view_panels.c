@@ -37,7 +37,12 @@ internal String8 type_word(String8 t) {
 }
 
 /* a row of a list: a name, then a dimmer note; returns the next y */
+internal f32 row_ink(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u32 kind, u32 arg, b32 on, Color ink);
 internal f32 row(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u32 kind, u32 arg, b32 on) {
+    return row_ink(v, x, y, w, name, note, kind, arg, on, v->pal.ink);
+}
+
+internal f32 row_ink(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u32 kind, u32 arg, b32 on, Color ink) {
     Gfx *g = v->g;
     f32 fs = U(v, 13), rh = U(v, 22);
     b32 over = mouse_in(v, x, y, w, rh);
@@ -45,7 +50,7 @@ internal f32 row(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u32 k
     u8 buf[512]; String8 shown;
     f32 pad = U(v, 12);
     f32 used = text_fit(v, Font_Sans, fs, name, w - pad * 2, &shown, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, fs, x + pad, y + rh * 0.68f, shown, v->pal.ink, 0);
+    g->text(g->ctx, Font_Sans, fs, x + pad, y + rh * 0.68f, shown, ink, 0);
     f32 room = w - pad * 2 - used - U(v, 8);
     if (note.size && room > U(v, 30)) {
         text_fit(v, Font_Sans, fs * 0.92f, note, room, &shown, buf, sizeof(buf));
@@ -532,8 +537,12 @@ internal void draw_info(View *v) {
                 String8 wh = where_of(v, top[k].node);
                 int nl = top[k].count > 1 && !v->reach ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
                                           : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
-                if (ty + rh > list_top && ty < y + h) ty = row(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false);
-                else ty += rh;
+                if (ty + rh > list_top && ty < y + h) {
+                    /* reached only through others: dimmer, with a dashed tick as its line is dashed */
+                    Color lc = side ? v->pal.in : v->pal.out;
+                    if (top[k].far) for (int d = 0; d < 3; d++) g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
+                    ty = row_ink(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false, top[k].far ? v->pal.dim : v->pal.ink);
+                } else ty += rh;
                 for (u32 q = 0; q < f.shown_n[side][k]; q++) {
                     if (ty + U(v, 19) > list_top && ty < y + h) ty = use_row(v, x, ty, w, f.shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
                     else ty += U(v, 19);

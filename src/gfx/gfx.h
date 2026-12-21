@@ -24,6 +24,8 @@ struct Gfx {
     void (*rect)(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c);
     /* a convex quad, corners in order */
     void (*quad)(void *ctx, f32 const *xy8, Color c);
+    /* the same, a colour at each corner, blended between (soft edges); may be absent */
+    void (*quad_shade)(void *ctx, f32 const *xy8, Color const *c4);
     /* x is the left edge, y the baseline; returns the width drawn.
      * `advance` > 0 puts every character that far from the last (code,
      * which must line up with the map's cells whatever the font says). */
@@ -40,6 +42,8 @@ void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 thick, Color c);
 void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 thick, Color c);
 /* a quadratic curve from 0 to 1, bent toward c */
 void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 thick, Color c);
+/* the same in dashes `dash` long, as long gaps between */
+void Gfx_CurveDashed(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 thick, f32 dash, Color c);
 void Gfx_Disc(Gfx *g, f32 x, f32 y, f32 r, Color c);
 /* a rectangle with its corners cut round */
 void Gfx_Round(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 r, Color c);

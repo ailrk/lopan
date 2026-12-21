@@ -11,32 +11,90 @@ void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 t, Color c) {
     g->rect(g->ctx, x + w - t, y + t, t, h - 2 * t, c);
 }
 
+/* A stroke along points p[0..n] with unit normals m[0..n], `t` wide.
+ * Its edges are a pixel of fade, so a line looks as wide as it is wherever
+ * it falls on the pixels (without, a line a pixel or two wide comes out
+ * one pixel here and two there, and thin ones break up). Thinner than a
+ * pixel: a pixel, as faint as it is thin. dash > 0: in dashes that long. */
+internal void stroke_piece(Gfx *g, f32 ax, f32 ay, f32 bx, f32 by, f32 amx, f32 amy, f32 bmx, f32 bmy, f32 in, f32 out, f32 t, Color c) {
+    if (in > 0) {
+        f32 q[8] = { ax + amx * in, ay + amy * in, bx + bmx * in, by + bmy * in, bx - bmx * in, by - bmy * in, ax - amx * in, ay - amy * in };
+        g->quad(g->ctx, q, c);
+    }
+    if (!g->quad_shade) return;
+    Color clear = c; clear.a = 0;
+    for (int side = -1; side <= 1; side += 2) {
+        f32 i0 = side * Max(in, 0), o = side * out;
+        f32 q[8] = { ax + amx * i0, ay + amy * i0, bx + bmx * i0, by + bmy * i0, bx + bmx * o, by + bmy * o, ax + amx * o, ay + amy * o };
+        Color cs[4] = { c, c, clear, clear };
+        if (in < 0) cs[0].a = cs[1].a = (u8)(c.a * (t * 0.5f + 0.5f));      /* under a pixel at the middle too */
+        g->quad_shade(g->ctx, q, cs);
+    }
+}
+
+/* A stroke along points p[0..n] with unit normals m[0..n], `t` wide.
+ * Its edges are a pixel of fade, so a line looks as wide as it is wherever
+ * it falls on the pixels (without, a line a pixel or two wide comes out
+ * one pixel here and two there, and thin ones break up). Thinner than a
+ * pixel: a pixel, as faint as it is thin. dash > 0: in dashes that long. */
+internal void stroke(Gfx *g, f32 const *p, f32 const *m, int n, f32 t, f32 dash, Color c) {
+    if (t < 1) { c.a = (u8)(c.a * Max(t, 0)); t = 1; }
+    if (!c.a) return;
+    f32 in = t * 0.5f - 0.5f, out = t * 0.5f + 0.5f;
+    if (!g->quad_shade) in = out = t * 0.5f;
+    f32 along = 0;
+    for (int i = 0; i < n; i++) {
+        f32 ax = p[i*2], ay = p[i*2+1], bx = p[i*2+2], by = p[i*2+3];
+        f32 amx = m[i*2], amy = m[i*2+1], bmx = m[i*2+2], bmy = m[i*2+3];
+        f32 seg = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        if (dash <= 0) { stroke_piece(g, ax, ay, bx, by, amx, amy, bmx, bmy, in, out, t, c); continue; }
+        /* cut where the dashes begin and end */
+        f32 u = 0;
+        while (u < 1 && seg > 1e-4f) {
+            f32 at = along + u * seg, phase = fmodf(at, dash * 2);
+            b32 on = phase < dash;
+            f32 next = Min(1, u + ((on ? dash : dash * 2) - phase) / seg);
+            if (next <= u) next = Min(1, u + 1e-3f);
+            if (on) {
+                f32 x0 = ax + (bx - ax) * u, y0 = ay + (by - ay) * u, x1 = ax + (bx - ax) * next, y1 = ay + (by - ay) * next;
+                f32 m0x = amx + (bmx - amx) * u, m0y = amy + (bmy - amy) * u, m1x = amx + (bmx - amx) * next, m1y = amy + (bmy - amy) * next;
+                stroke_piece(g, x0, y0, x1, y1, m0x, m0y, m1x, m1y, in, out, t, c);
+            }
+            u = next;
+        }
+        along += seg;
+    }
+}
+
 void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 t, Color c) {
     f32 dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
     if (len < 1e-4f) return;
-    f32 nx = -dy / len * t * 0.5f, ny = dx / len * t * 0.5f;
-    f32 q[8] = { x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny };
-    g->quad(g->ctx, q, c);
+    f32 p[4] = { x0, y0, x1, y1 }, nx = -dy / len, ny = dx / len, m[4] = { nx, ny, nx, ny };
+    stroke(g, p, m, 1, t, 0, c);
 }
 
-void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, Color c) {
+internal void curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, f32 dash, Color c) {
     enum { N = 28 };
-    f32 lx[N + 1], ly[N + 1], rx[N + 1], ry[N + 1];
+    f32 p[(N + 1) * 2], m[(N + 1) * 2];
     for (int i = 0; i <= N; i++) {
         f32 u = (f32)i / N, v = 1 - u;
-        f32 px = v * v * x0 + 2 * v * u * cx + u * u * x1;
-        f32 py = v * v * y0 + 2 * v * u * cy + u * u * y1;
+        p[i*2]   = v * v * x0 + 2 * v * u * cx + u * u * x1;
+        p[i*2+1] = v * v * y0 + 2 * v * u * cy + u * u * y1;
         f32 tx = 2 * v * (cx - x0) + 2 * u * (x1 - cx);
         f32 ty = 2 * v * (cy - y0) + 2 * u * (y1 - cy);
         f32 len = sqrtf(tx * tx + ty * ty);
         if (len < 1e-4f) { tx = x1 - x0; ty = y1 - y0; len = sqrtf(tx * tx + ty * ty); if (len < 1e-4f) return; }
-        f32 nx = -ty / len * t * 0.5f, ny = tx / len * t * 0.5f;
-        lx[i] = px + nx; ly[i] = py + ny; rx[i] = px - nx; ry[i] = py - ny;
+        m[i*2] = -ty / len; m[i*2+1] = tx / len;
     }
-    for (int i = 0; i < N; i++) {
-        f32 q[8] = { lx[i], ly[i], lx[i+1], ly[i+1], rx[i+1], ry[i+1], rx[i], ry[i] };
-        g->quad(g->ctx, q, c);
-    }
+    stroke(g, p, m, N, t, dash, c);
+}
+
+void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, Color c) {
+    curve(g, x0, y0, cx, cy, x1, y1, t, 0, c);
+}
+
+void Gfx_CurveDashed(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 t, f32 dash, Color c) {
+    curve(g, x0, y0, cx, cy, x1, y1, t, dash, c);
 }
 
 internal void fan(Gfx *g, f32 x, f32 y, f32 r, f32 a0, f32 a1, int steps, Color c) {

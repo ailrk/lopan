@@ -45,7 +45,7 @@
 typedef struct { f64 x, y, w, h; } Box64;
 typedef struct { String8 text; u32 *line_at; u32 lines; Paint *paints; u32 paint_count; ProjHunk *hunks; u32 hunk_count;
                  u32 *row_at, *row_at_full; } FileText;   /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */   /* hunks: what differs from the last commit */
-typedef struct { u32 node, count, type; } Rel;
+typedef struct { u32 node, count, type; b32 far; } Rel;     /* far: reached through others, not directly (the a key) */
 typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
@@ -82,6 +82,7 @@ struct View {
     f64     *changed;           /* when its content last changed; 0 = not seen to */
     FileText **text;            /* file nodes, made on first use */
     u32     *acc, *touched;     /* scratch for adding up edges per region */
+    u8      *acc_near;          /* and whether any of them is direct */
     u32      touched_count;
     b32      morphing;
     f64      morph_t0;
@@ -538,12 +539,14 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
         if (!v->type_on[list[i].type]) continue;
         if (!v->acc[list[i].node]) v->touched[v->touched_count++] = list[i].node;
         v->acc[list[i].node] += list[i].count;
+        if (!list[i].far) v->acc_near[list[i].node] = 1;
     }
     ArenaTemp scratch = ScratchGet(0, 0);
     Rel *all = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
     for (u32 i = 0; i < v->touched_count; i++) {
         all[i].node = v->touched[i]; all[i].count = v->acc[v->touched[i]]; all[i].type = 0;
-        v->acc[v->touched[i]] = 0;
+        all[i].far = !v->acc_near[v->touched[i]];
+        v->acc[v->touched[i]] = 0; v->acc_near[v->touched[i]] = 0;
     }
     if (v->touched_count > 1) qsort(all, v->touched_count, sizeof(Rel), cmp_rel);
     u32 n = v->touched_count;
@@ -607,7 +610,7 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
             depth[d] = depth[x] + 1;
             queue[tail++] = d;
             Rel *r = &list[count++];
-            r->node = d; r->type = (u32)(tt[k] - 1);
+            r->node = d; r->type = (u32)(tt[k] - 1); r->far = depth[d] > 2;
             r->count = depth[d] == 2 ? 1000 : 1000 / depth[d] + 1;
         }
     }
@@ -640,10 +643,10 @@ internal void select_node(View *v, u32 node) {
         b32 undirected = Str8Match(e->type, Str8Lit("cochange")) || type == only;
         /* what everything uses says nothing about this place in particular */
         if (a && !b && v->hub[e->dst] && !v->show_hubs) continue;
-        if (a && !b) { Rel *r = &v->out[v->out_count++]; r->node = e->dst; r->count = e->count; r->type = type; }
+        if (a && !b) { Rel *r = &v->out[v->out_count++]; r->node = e->dst; r->count = e->count; r->type = type; r->far = b_false; }
         else if (b && !a) {
             Rel *r = undirected ? &v->out[v->out_count++] : &v->in[v->in_count++];
-            r->node = e->src; r->count = e->count; r->type = type;
+            r->node = e->src; r->count = e->count; r->type = type; r->far = b_false;
         }
     }
     /* where, in the code, the selection is named by what uses it, and
@@ -869,6 +872,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->grp     = PushArray(next, u8, n + 1);
     v->text    = PushArray(next, FileText*, n + 1);
     v->acc     = PushArray(next, u32, n + 1);
+    v->acc_near = PushArray(next, u8, n + 1);
     v->touched = PushArrayNoZero(next, u32, n + 1);
     v->out     = PushArrayNoZero(next, Rel, ix->edge_count + 1);
     v->in      = PushArrayNoZero(next, Rel, ix->edge_count + 1);

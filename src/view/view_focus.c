@@ -279,12 +279,14 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         if (inside(v, v->sel, r)) continue;         /* it contains the selection */
         if (!v->acc[r]) v->touched[v->touched_count++] = r;
         v->acc[r] += list[i].count;
+        if (!list[i].far) v->acc_near[r] = 1;
     }
     ArenaTemp scratch = ScratchGet(0, 0);
     Rel *reps = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
     for (u32 i = 0; i < v->touched_count; i++) {
         reps[i].node = v->touched[i]; reps[i].count = v->acc[v->touched[i]];
-        v->acc[v->touched[i]] = 0;
+        reps[i].far = !v->acc_near[v->touched[i]];
+        v->acc[v->touched[i]] = 0; v->acc_near[v->touched[i]] = 0;
     }
     if (v->touched_count > 1) qsort(reps, v->touched_count, sizeof(Rel), cmp_rel);
     u32 tags = 0;
@@ -307,7 +309,8 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
          * are without burying the map */
         if (i >= MAX_STRONG) {
             if (i < MAX_FAINT) {
-                Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
+                if (reps[i].far) Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
+                else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
                 /* faint, and still a line that leads somewhere */
                 if (v->link_count < MAX_LINKS) {
                     Link *l = &v->links[v->link_count++];
@@ -316,10 +319,17 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
             }
             continue;
         }
-        f32 thick = Min(U(v, 6), U(v, 1.2f) + 0.9f * log2f((f32)reps[i].count + 1));
-        Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
-        Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
-        Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
+        if (reps[i].far) {
+            /* reached only through something else: the same colour, dashed and lighter */
+            Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
+            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 1), Fade(color, 0.7f));
+            Gfx_Disc(g, tx, ty, U(v, 2.5f), Fade(color, 0.8f));
+        } else {
+            f32 thick = Min(U(v, 6), U(v, 2) + 0.8f * log2f((f32)reps[i].count + 1));
+            Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
+            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
+            Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
+        }
         if (v->link_count < MAX_LINKS) {
             Link *l = &v->links[v->link_count++];
             l->ax = ax; l->ay = ay; l->cx = cx; l->cy = cy; l->bx = tx; l->by = ty; l->node = r;
