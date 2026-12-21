@@ -29,7 +29,7 @@
 
 typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq, member; } FDef;
 typedef struct { u32 line; String8 name; } FAlias;
-typedef struct { u32 line; String8 target, alias; b32 passed, qualified; } FImp;
+typedef struct { u32 line; String8 target, alias; b32 passed, qualified, text; } FImp;   /* text: its text is part of this file (#include) */
 
 typedef struct {
     String8 id, kind, name, hash;

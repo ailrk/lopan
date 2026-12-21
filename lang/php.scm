@@ -17,10 +17,10 @@
 (named_type (name) @ref.use)
 (name) @ref.use
 
-(require_expression (string (string_content) @import.path))
-(require_once_expression (string (string_content) @import.path))
-(include_expression (string (string_content) @import.path))
-(include_once_expression (string (string_content) @import.path))
+(require_expression (string (string_content) @import.text))
+(require_once_expression (string (string_content) @import.text))
+(include_expression (string (string_content) @import.text))
+(include_once_expression (string (string_content) @import.text))
 
 (comment) @doc
 

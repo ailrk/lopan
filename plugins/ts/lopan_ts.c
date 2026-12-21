@@ -428,7 +428,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     VEC(Alias) aliases = {0};
     typedef struct { u32 byte0, byte1, line, col; String8 cls; } Paint;
     VEC(Paint) paints = {0};
-    typedef struct { u32 line; String8 target, raw, alias; b32 passed, qualified; } Import;
+    typedef struct { u32 line; String8 target, raw, alias; b32 passed, qualified, text; } Import;
     VEC(Import) imports = {0};
     VEC(String8) passed_on = {0};
 
@@ -530,6 +530,7 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
                     Import *im = vec_push(arena, &imports, Import);
                     im->line = p0.row + 1; im->target = target; im->raw = raw; im->alias = Str8(0, 0);
                     im->passed = c->kind == Cap_Export; im->qualified = b_false;
+                    im->text = Str8Match(c->arg, Str8Lit("text"));
                 }
             } break;
             case Cap_Doc: {
@@ -729,20 +730,21 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             if (qualified.v[k].line0 <= imports.v[i].line && imports.v[i].line <= qualified.v[k].line1) imports.v[i].qualified = b_true;
     for (u32 i = 0; i < imports.count; i++) {
         /* one pattern with the alias and one without may both have matched it */
-        b32 again = b_false, passed = imports.v[i].passed, qual = imports.v[i].qualified;
+        b32 again = b_false, passed = imports.v[i].passed, qual = imports.v[i].qualified, as_text = imports.v[i].text;
         String8 alias = imports.v[i].alias;
         for (u32 k = 0; k < imports.count; k++) {
             if (k == i || imports.v[k].line != imports.v[i].line || !Str8Match(imports.v[k].target, imports.v[i].target)) continue;
             if (k < i) again = b_true;
             passed = passed || imports.v[k].passed;
             qual = qual || imports.v[k].qualified;
+            as_text = as_text || imports.v[k].text;
             if (!alias.size) alias = imports.v[k].alias;
         }
         if (again) continue;
         /* qualified without a name of its own: its names are written after the module's */
         if (qual && !alias.size) alias = imports.v[i].raw;
         printf("i\t%u\t", imports.v[i].line); put_field(imports.v[i].target);
-        if (passed || qual || alias.size) printf("\t%s%s", passed ? "x" : "", qual ? "q" : "");
+        if (passed || qual || as_text || alias.size) printf("\t%s%s%s", passed ? "x" : "", qual ? "q" : "", as_text ? "t" : "");
         if (alias.size) { printf("\t"); put_field(alias); }
         printf("\n");
     }

@@ -5,8 +5,8 @@
 (command name: (command_name (word) @ref.call))
 
 ; source file, . file
-(command name: (command_name (word) @_s (#any-of? @_s "source" ".")) argument: (word) @import.path)
-(command name: (command_name (word) @_s (#any-of? @_s "source" ".")) argument: (string (string_content) @import.path))
+(command name: (command_name (word) @_s (#any-of? @_s "source" ".")) argument: (word) @import.text)
+(command name: (command_name (word) @_s (#any-of? @_s "source" ".")) argument: (string (string_content) @import.text))
 
 (comment) @doc
 

@@ -149,6 +149,13 @@ internal int cmp_sibling_name(void const *a, void const *b) {
     return (x > y) - (x < y);       /* in source order */
 }
 
+/* the kinds of definition that have a body of code, where what is defined stays inside */
+internal b32 callable_kind(String8 kind) {
+    char const *k[] = { "fn", "method", "macro", "theorem", "instance", "label", "test" };
+    for (u32 i = 0; i < ArrayCount(k); i++) if (Str8Match(kind, Str8C(k[i]))) return b_true;
+    return b_false;
+}
+
 internal void assemble(Project *p, PFile *f) {
     Arena *arena = p->arena;
     f->node_count = f->name_count = f->site_count = 0;
@@ -228,6 +235,9 @@ internal void assemble(Project *p, PFile *f) {
         FAlias *a = &f->aliases[i];
         u32 at = a->line >= 1 && a->line <= f->lines ? owner[a->line] : NONE;
         if (at == NONE || Str8Match(nodes[at].name, a->name)) continue;
+        /* an enumerator, a constructor, a constant in the body of a function is
+         * that function's own: no name anyone else could mean (any language) */
+        if (callable_kind(nodes[at].kind)) continue;
         names[name_n].name = a->name; names[name_n].node = at; names[name_n].member = nodes[at].member; names[name_n++].private = nodes[at].private;
     }
 
@@ -439,6 +449,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             im->target = field(arena, fld[2]);
             im->passed = nf > 3 && Str8FindByte(fld[3], 'x') != STR8_NOT_FOUND;
             im->qualified = nf > 3 && Str8FindByte(fld[3], 'q') != STR8_NOT_FOUND;
+            im->text = nf > 3 && Str8FindByte(fld[3], 't') != STR8_NOT_FOUND;
             im->alias = nf > 4 ? field(arena, fld[4]) : Str8(0, 0);
         }
     }

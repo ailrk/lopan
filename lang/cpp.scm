@@ -74,7 +74,7 @@
 (identifier) @ref.use
 (preproc_arg) @scan.use
 
-(preproc_include path: (string_literal) @import.path)
+(preproc_include path: (string_literal) @import.text)
 
 ; ---- names that stay inside a function ----
 
@@ -154,7 +154,7 @@
 (call_expression function: (field_expression field: (field_identifier) @ref.call.member))
 (call_expression function: (qualified_identifier name: (identifier) @ref.call))
 (namespace_identifier) @ref.use
-(preproc_include path: (system_lib_string) @import.path)
+(preproc_include path: (system_lib_string) @import.text)
 
 (optional_parameter_declaration declarator: (identifier) @local)
 (parameter_declaration declarator: (reference_declarator (identifier) @local))

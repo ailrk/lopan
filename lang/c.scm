@@ -74,7 +74,7 @@
 (identifier) @ref.use
 (preproc_arg) @scan.use
 
-(preproc_include path: (string_literal) @import.path)
+(preproc_include path: (string_literal) @import.text)
 
 ; ---- names that stay inside a function ----
 
