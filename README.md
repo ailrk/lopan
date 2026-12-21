@@ -200,7 +200,8 @@ examples.
 `--grain block` splits each definition into its blocks (an `if`, a loop,
 a `where` binding). `--grain interface` keeps the definitions but shows each function as its
 head alone: the doc comment above it and its prototype (the signature,
-cut where the body opens: no `{`, no `= ...`, no trailing `:`), then a line
+cut where the body opens: no `{`, `=`, `:=`, `do` or trailing `:`; a type given
+apart from its equations, as in Haskell or Agda, is the prototype), then a line
 saying how much of the body is left out. In each file, what other files
 can use comes first, with a blue bar down its side; then, after a gap,
 what is private to it (`static`, unexported, `_name`, `defp`…), pale.

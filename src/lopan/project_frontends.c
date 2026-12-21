@@ -133,49 +133,80 @@ internal b32 blank_lines(String8 text, u32 *line_at, u32 l0, u32 l1) {
 }
 
 /* A function's head, for the interface grain: the lines from its start
- * (its doc comment, its attributes) through its signature, which ends
- * where its body opens, outside any brackets: a `{`, an `=`, or a `:` at
- * the end of the line (any language: no compiler is asked). The line the
- * body opens on is cut there, so what shows is the prototype alone:
- * `void f(int x)`, not `void f(int x) {`. A docstring right after it
- * (Python) is its doc too. Returns the head's lines, 0 when it is all of
- * it or not known; *cut_line (its own line, 1-based in the file) is kept
- * to *cut_byte bytes (0: whole). */
+ * (its doc comment, its attributes) through its signature. The signature
+ * ends where the body opens, outside any brackets: a `{`, an `=` or `:=`,
+ * a `:` or a `do` at the end of the line, a `, do:`; and in a language
+ * that has none of these (Ruby, Lua, Lisps), at a line whose brackets are
+ * closed with the next line further in. Any language, no compiler asked.
+ * The line the body opens on is cut there, so what shows is the
+ * prototype alone: `void f(int x)`, not `void f(int x) {`. A type given
+ * apart from its equations (Haskell, Agda) is the prototype; a docstring
+ * right after it (Python) is its doc. Returns the head's lines, 0 when it
+ * is all of it or not known; *cut_line (its own line, 1-based in the
+ * file) is kept to *cut_byte bytes (0: whole). */
+internal usize lead_of(String8 s) { usize i = 0; while (i < s.size && (s.str[i] == ' ' || s.str[i] == '\t')) i++; return i; }
+
 internal u32 head_lines(PNode *n, String8 text, u32 *line_at, u32 *cut_line, u32 *cut_byte) {
     *cut_line = 0; *cut_byte = 0;
     if (!n->name_line || n->name_line < n->line0 || n->name_line > n->line1) return 0;
     u32 end = 0;
-    i32 depth = 0;
-    b32 typed = b_false;            /* a line before had a `::` (a Haskell type, given apart from the equations) */
+    String8 first = Str8Substr(text, line_at[n->name_line-1], line_at[n->name_line]);
+    usize lead = lead_of(first);
+    /* a Lisp form: its own opening bracket is not one left open */
+    b32 lisp = lead < first.size && first.str[lead] == '(';
+    i32 depth = lisp ? -1 : 0;
+    b32 typed = b_false;            /* a line before was a type given apart (`f :: T`, `f : T`) */
     for (u32 l = n->name_line; l <= n->line1 && l < n->name_line + 8 && !end; l++) {
         String8 s = Str8Substr(text, line_at[l-1], line_at[l]);
         while (s.size && (s.str[s.size-1] == '\n' || s.str[s.size-1] == '\r')) s.size--;
         usize last = s.size;
         while (last && (s.str[last-1] == ' ' || s.str[last-1] == '\t')) last--;
         usize at = (usize)-1;
-        b32 colons = b_false;
+        b32 type_line = b_false;
         for (usize i = 0; i < last && at == (usize)-1; i++) {
             u8 ch = s.str[i], nx = i + 1 < last ? s.str[i+1] : 0, pv = i ? s.str[i-1] : 0;
             if (ch == '(' || ch == '[') depth++;
-            else if (ch == ')' || ch == ']') depth--;
+            else if (ch == ')' || ch == ']') {
+                depth--;
+                /* a Lisp form's parameters closed with its body still to come on the line: cut after them */
+                if (lisp && l == n->name_line && depth == 0) {
+                    usize rest = i + 1;
+                    while (rest < last && (s.str[rest] == ' ' || s.str[rest] == '\t')) rest++;
+                    if (rest < last && s.str[rest] != ')') at = i + 1;
+                }
+            }
             else if (depth <= 0) {
-                if (ch == ':' && nx == ':') colons = b_true;
+                if (ch == ':' && nx == ':') type_line = b_true;
+                if (ch == ':' && pv == ' ' && nx == ' ') type_line = b_true;
                 if (ch == '{') at = i;
+                else if (ch == ':' && nx == '=') at = i;
                 else if (ch == '=' && nx != '=' && nx != '>' && pv != '=' && pv != '!' && pv != '<' && pv != '>'
                          && pv != ':' && pv != '+' && pv != '-' && pv != '*' && pv != '/') at = i;
                 else if (ch == ':' && i + 1 == last && pv != ':') at = i;
+                else if (ch == ',' && i + 4 < last && Str8HasPrefix(Str8Skip(Str8Prefix(s, last), i), Str8Lit(", do:"))) at = i;
+                else if (ch == 'd' && nx == 'o' && i + 2 == last && (pv == ' ' || pv == ')')) at = i;
             }
         }
         if (at != (usize)-1) {
             /* the equations after a type said apart: the type is the prototype */
             if (typed && l > n->name_line) { end = l - 1; break; }
             while (at && (s.str[at-1] == ' ' || s.str[at-1] == '\t')) at--;
-            if (!at) { end = l > n->name_line ? l - 1 : l; break; }      /* the brace on a line of its own */
+            if (at <= lead_of(s)) { end = l > n->name_line ? l - 1 : l; break; }     /* the brace on a line of its own */
             end = l; *cut_line = l; *cut_byte = (u32)at;
             break;
         }
         if (last && s.str[last-1] == ';' && depth <= 0) { end = l; break; }     /* a prototype already */
-        if (colons) typed = b_true;
+        if (type_line) typed = b_true;
+        /* no opener: brackets closed, and the next line further in, not going on from this one */
+        if (depth <= 0 && !typed && l < n->line1 && last) {
+            u8 tail = s.str[last-1];
+            String8 next = Str8Substr(text, line_at[l], line_at[l+1]);
+            usize nl = lead_of(next);
+            u8 head = nl < next.size ? next.str[nl] : 0;
+            b32 goes_on = Str8FindByte(Str8Lit(",\\([|&+-*/<>=:."), tail) != STR8_NOT_FOUND
+                       || Str8FindByte(Str8Lit("-=|,.+*&:"), head) != STR8_NOT_FOUND;
+            if (nl > lead && nl < next.size && !goes_on) { end = l; break; }
+        }
     }
     if (!end) end = Min(n->line1, n->name_line + 7);
     /* a docstring that opens the body */

@@ -870,4 +870,29 @@ lang rocq   rocq/Main.v       rocq/U.v           1  twice outer area shadow secr
 lang agda   agda/Main.agda    agda/U.agda        1  twice outer area shadow secret dup
 lang nix    nix/main.nix      nix/u.nix          0  twice outer area shadow secret dup
 
+# interfaces: in every language, a function's prototype ends before its body
+"$lopan" scan --grain interface "$m" > "$t/mi.idx" 2>/dev/null
+bad=$(python3 - "$t/mi.idx" "$m" <<'PY'
+import sys
+idx = open(sys.argv[1]).read().split('\n'); root = sys.argv[2]
+nodes, sig = {}, {}
+for l in idx:
+    f = l.split('\t')
+    if f[0] == 'n' and len(f) > 7: nodes[f[1]] = int(f[5])
+    if f[0] == 'a' and len(f) > 3 and f[2] == 'sig': sig[f[1]] = [int(x) for x in f[3].split()]
+langs = set()
+for k, (n, cl, cb) in sig.items():
+    l0 = nodes[k]; path = k.split('#')[0]
+    lines = open(root + '/' + path).read().split('\n')
+    langs.add(path.split('/')[0])
+    # the line the body opens on, as cut; else the head's last line (unless that is a docstring)
+    t = (lines[l0 + cl - 2][:cb] if cl else lines[l0 + n - 2]).rstrip()
+    if not cl and t.lstrip()[:3] in ('"""', "'''"): continue
+    if t.endswith(('{', ':=', ' do', '=')) or (t.endswith(':') and not t.endswith('::')):
+        print(k + ': ' + t.strip())
+if len(langs) < 20: print('only %d languages have heads' % len(langs))
+PY
+)
+check "interfaces: every language's prototypes end before the body${bad:+ (got: $bad)}" '[ -z "$bad" ]'
+
 [ "$fails" = 0 ] && echo "matching: all passed" || { echo "matching: $fails failed"; exit 1; }
