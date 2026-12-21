@@ -57,6 +57,9 @@ Elsewhere:
   Deutsch.
 - lopan's page on GitHub Pages: the web app, with the docs under it;
   `just all` builds everything.
+- The web app reads every language the desktop does. Each grammar is a
+  module of its own, fetched only when a project has that language: the
+  page itself went from 15 MB of WebAssembly to 2.4 MB (600 KB compressed).
 - A logo, also the window's and the desktop's icon.
 - `--version` on every program, from one `VERSION` file.
 - Long lines: shown whole by default, up to 300 columns, and wrapped past

@@ -10,6 +10,11 @@
 # of the grammars come from nix, or from $TREE_SITTER_SRC and
 # $GRAMMAR_SRC_<name> (a nix build passes them). $WASM_GRAMMARS chooses the
 # languages.
+#
+# Each grammar is a module of its own (grammars/NAME.so, a side module),
+# not linked in: the page fetches the ones a project needs and lopan-ts
+# opens them with dlopen, as it opens NAME.so on a desktop. A language
+# costs nothing to a project that has none of it.
 set -eu
 cd "$(dirname "$0")/.."
 bare=0; demo=src
@@ -17,7 +22,7 @@ case "${1:-}" in --bare) bare=1 ;; "") ;; *) demo=$1 ;; esac
 out=dist/wasm
 stage=$out/stage
 obj=$out/obj
-grammars=${WASM_GRAMMARS:-"c cpp javascript typescript tsx python go rust java haskell ruby lua bash"}
+grammars=${WASM_GRAMMARS:-"c cpp javascript typescript tsx haskell python go java kotlin c_sharp rust ruby lua zig ocaml ocaml_interface scheme commonlisp lean rocq nasm gas php scala swift bash elixir clojure agda nix"}
 fonts=${LOPAN_FONTS:-/usr/share/fonts/TTF}
 src_of() { nix build "nixpkgs#$1" --no-link --print-out-paths; }
 grammar_src() {     # a grammar's sources: $GRAMMAR_SRC_<name>, else nix
@@ -28,28 +33,38 @@ ts=${TREE_SITTER_SRC:-$(src_of tree-sitter.src)}
 export EM_CACHE=${EM_CACHE:-$PWD/dist/wasm/emcache}
 mkdir -p "$EM_CACHE" "$obj"
 
-# each grammar once: its parser (and scanner) compiled where its own headers are
-objs=""; list=""
+# each grammar a side module of its own: its parser (and scanner), compiled
+# where its own headers are, exporting tree_sitter_NAME
+mkdir -p "$out/grammars"
 for g in $grammars; do
     case $g in
-        typescript) pkg=typescript sub=typescript/src ;;
-        tsx)        pkg=typescript sub=tsx/src ;;
-        *)          pkg=$(echo "$g" | tr _ -) sub=src ;;
+        typescript)      pkg=typescript sub=typescript/src ;;
+        tsx)             pkg=typescript sub=tsx/src ;;
+        ocaml)           pkg=ocaml sub=grammars/ocaml/src ;;
+        ocaml_interface) pkg=ocaml sub=grammars/interface/src ;;
+        php)             pkg=php sub=php/src ;;
+        *)               pkg=$(echo "$g" | tr _ -) sub=src ;;
     esac
     dir="$(grammar_src "$pkg")/$sub"
-    for f in parser scanner; do
-        [ -f "$dir/$f.c" ] || continue
-        o="$obj/$g-$f.o"
-        [ -f "$o" ] || emcc -Os -w -I"$dir" -c "$dir/$f.c" -o "$o"
-        objs="$objs $o"
-    done
-    list="$list X($g)"
+    so="$out/grammars/$g.so"
+    [ -f "$so" ] && [ "$so" -nt wasm/build.sh ] && continue
+    srcs="$dir/parser.c"; exports="_tree_sitter_$g"
+    if [ -f "$dir/scanner.c" ]; then
+        srcs="$srcs $dir/scanner.c"
+        # the language's table points at its scanner: those must be found in it too
+        for f in create destroy scan serialize deserialize; do exports="$exports,_tree_sitter_${g}_external_scanner_$f"; done
+    fi
+    emcc -Os -w -I"$dir" -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS="$exports" $srcs -o "$so"
 done
-[ -f "$obj/tree_sitter.o" ] || emcc -O2 -w -I"$ts/lib/include" -I"$ts/lib/src" -c "$ts/lib/src/lib.c" -o "$obj/tree_sitter.o"
+[ -f "$obj/tree_sitter_pic.o" ] || emcc -O2 -w -fPIC -I"$ts/lib/include" -I"$ts/lib/src" -c "$ts/lib/src/lib.c" -o "$obj/tree_sitter_pic.o"
+
+# what the grammars ask of the module that opens them (malloc, iswspace,
+# ...): kept and exported by it, though nothing of its own uses them
+asked=$(python3 wasm/imports.py "$out"/grammars/*.so | grep -v '^tree_sitter_' | sed 's/^/_/' | paste -sd, -)
+echo "the grammars ask the module for: $asked"
 
 # what the page finds on its disk: the language files, the fonts, and (not bare) the project
 rm -rf "$stage"; mkdir -p "$stage/lang/fonts"
-echo "#define GRAMMARS(X)$list" > "$stage/grammars.h"
 for g in $grammars; do [ -f "lang/$g.scm" ] && cp "lang/$g.scm" "$stage/lang/"; done
 cp lang/frontends "$stage/lang/"
 mkdir -p "$stage/lang/i18n" && cp lang/i18n/*.txt lang/i18n/order "$stage/lang/i18n/"
@@ -66,18 +81,20 @@ core="src/base/base_string.c src/base/base_hash.c src/base/base_intern.c src/lop
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
 common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(cat VERSION)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
-        -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang"
+        -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang
+        -sMAIN_MODULE=2 -sEXPORTED_FUNCTIONS=_main${asked:+,$asked}"
 if [ $bare = 1 ]; then
     # the page fills /project and calls main itself
-    emcc $common $core $web $obj/tree_sitter.o $objs \
+    emcc $common $core $web $obj/tree_sitter_pic.o \
         -sINVOKE_RUN=0 -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -o "$out/lopan.js"
     # which build this is: the page asks for the files under it, so a browser
     # never puts a cached lopan.js together with a newer lopan.wasm
-    cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | sha256sum | cut -c1-12 > "$out/lopan.version"
+    cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data "$out"/grammars/*.so | sha256sum | cut -c1-12 > "$out/lopan.version"
     ls -la "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | awk '{print $5, $9}'
+    du -ch "$out"/grammars/*.so | tail -1 | sed 's/total/grammars (each fetched only when a project needs it)/'
 else
     mkdir -p "$stage/project"; cp -r "$demo"/. "$stage/project/"
-    emcc $common $core $web $obj/tree_sitter.o $objs \
-        --preload-file "$stage/project@/project" --shell-file wasm/shell.html -o "$out/index.html"
+    emcc $common $core $web $obj/tree_sitter_pic.o \
+        --preload-file "$stage/project@/project" --preload-file "$out/grammars@/lang" --use-preload-plugins --shell-file wasm/shell.html -o "$out/index.html"
     ls -la "$out"/index.html "$out"/index.js "$out"/index.wasm "$out"/index.data | awk '{print $5, $9}'
 fi

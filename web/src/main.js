@@ -65,6 +65,21 @@ function runLopan(source, texts) {
       // a font with their characters, for Chinese, Japanese and Korean readers (the module has none: it is big)
       const cjk = await cjkFont;
       if (cjk) FS.writeFile('/lang/fonts/fallback.ttc', new Uint8Array(cjk));
+      // the grammars of the languages the project has, and no others: each is a
+      // module of its own (lopan/grammars/NAME.so), compiled here while it comes,
+      // which lopan-ts then opens as /lang/NAME.so (lang/frontends says which is whose)
+      const byExt = {};
+      for (const line of FS.readFile('/lang/frontends', { encoding: 'utf8' }).split('\n')) {
+        const w = line.trim().split(/\s+/), at = w.indexOf('lopan-ts');
+        if (w[0] && !w[0].startsWith('#') && at > 0 && w[at + 1]) byExt[w[0]] = w[at + 1];
+      }
+      const want = new Set();
+      for (const f of source.files) { const m = /\.([^./]+)$/.exec(f.path); if (m && byExt[m[1]]) want.add(byExt[m[1]]); }
+      if (want.size) progress('Fetching the grammars', 0.91, [...want].join(', '));
+      await Promise.all([...want].map(g => new Promise(done => {
+        FS.createPreloadedFile('/lang', g + '.so', 'lopan/grammars/' + g + '.so' + build, true, false, done,
+                               () => { console.warn('lopan: no grammar for ' + g + ': its files show as text'); done(); });
+      })));
       progress('Mapping', 0.92, `${texts.filter(t => t != null).length} files`);
       source.files.forEach((f, i) => {
         const path = dir + '/' + f.path;

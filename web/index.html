@@ -36,8 +36,8 @@
       <summary>How it works, and its limits</summary>
       <p>This is <a href="https://github.com/ailrk/lopan">lopan</a>, the desktop program, compiled to WebAssembly.
         The files come from GitHub and are read in your browser; nothing is sent anywhere else.</p>
-      <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Haskell, Ruby, Lua and shell are
-        read for their functions and types; other files show up as plain text. Calls and uses are
+      <p>Every language the desktop program reads is read here too, for its functions and types; other
+        files show up as plain text. Only the languages a project has are downloaded. Calls and uses are
         matched by name, without a compiler, so a few lines on the map are wrong or missing.</p>
       <p>There is no git in a browser, so what comes from history (churn, age, owner, coupling)
         isn't available. Press <kbd>?</kbd> on the map for keyboard shortcuts.</p>
@@ -166,8 +166,7 @@ dist/lopan ~/code/project</code></pre>
       <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala, C#, Swift, Zig,
         Haskell, OCaml, Ruby, PHP, Lua, Elixir, shell, Nix, Scheme, Racket, Common Lisp, Clojure,
         Lean, Rocq, Agda and assembly, read through tree-sitter. Other files show up as plain text.
-        In the browser: C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Haskell, Ruby, Lua
-        and shell.</p>
+        The same in the browser, which downloads only the languages a project has.</p>
     </section>
 
     <footer>lopan is free software (AGPL-3.0). <a href="https://github.com/ailrk/lopan">Source on GitHub</a>.</footer>

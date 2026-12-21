@@ -15,9 +15,11 @@
         "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
         "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix"
       ];
-      # the languages the web site reads: each is linked into the WebAssembly
-      # module, so each adds to the download
-      wasmLanguages = [ "c" "cpp" "javascript" "typescript" "tsx" "python" "go" "rust" "java" "haskell" "ruby" "lua" "bash" ];
+      # the web site reads them all: each grammar is a module of its own,
+      # fetched only by a page whose project has that language
+      wasmLanguages = languages;
+      # the package a grammar's sources are in (some share one)
+      grammarPkg = l: if l == "tsx" then "typescript" else if l == "ocaml_interface" then "ocaml" else l;
       # the version, in one place: VERSION
       version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
@@ -93,6 +95,7 @@
             mkdir -p $out/lopan
             cp -r web/index.html web/style.css web/src web/img web/logo.png $out/
             cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version $out/lopan/
+            cp -r dist/wasm/grammars $out/lopan/
             # Chinese, Japanese, Korean: fetched by the page only for readers of those
             cp ${pkgs.wqy_microhei}/share/fonts/truetype/wqy-microhei.ttc $out/lopan/fallback.ttc
             # the page's own script and style under the build too: a server may keep them a year
@@ -103,8 +106,8 @@
         } // builtins.listToAttrs (map (g: {
           # where each grammar's sources are: GRAMMAR_SRC_<name> (wasm/build.sh)
           name = "GRAMMAR_SRC_${g}";
-          value = pkgs.tree-sitter-grammars."tree-sitter-${g}".src;
-        }) (pkgs.lib.unique (map (l: if l == "tsx" then "typescript" else l) wasmLanguages))));
+          value = pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] g}".src;
+        }) (pkgs.lib.unique (map grammarPkg wasmLanguages))));
       });
 
       # nix run .#serve: the web site on http://localhost:8000
