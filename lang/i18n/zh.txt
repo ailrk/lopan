@@ -266,3 +266,4 @@ files	文件
 each file whole, and the links between files	每个文件完整显示，以及文件之间的联系
 line %u at the top	第 %u 行，在顶部
 from line %u	接第 %u 行
+3D shows when zoomed out; up close the map lies flat to read	缩小时显示 3D；靠近时地图放平以便阅读

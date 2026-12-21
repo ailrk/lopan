@@ -35,6 +35,11 @@ struct Gfx {
     f32  (*mono_advance)(void *ctx);
     void (*clip)(void *ctx, f32 x, f32 y, f32 w, f32 h);
     void (*unclip)(void *ctx);
+
+    /* when set, every corner drawn goes through it first, text too, and
+     * clipping is to what the clip's corners become (the 3D view tilts the map so) */
+    void (*project)(void *user, f32 *x, f32 *y);
+    void  *project_user;
 };
 
 /* shapes made from the above */
@@ -42,6 +47,8 @@ void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 thick, Color c);
 void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 thick, Color c);
 /* a quadratic curve from 0 to 1, bent toward c */
 void Gfx_Curve(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 thick, Color c);
+/* a stroke through n + 1 points, dashed if dash > 0 */
+void Gfx_Polyline(Gfx *g, f32 const *xy, int n, f32 thick, f32 dash, Color c);
 /* the same in dashes `dash` long, as long gaps between */
 void Gfx_CurveDashed(Gfx *g, f32 x0, f32 y0, f32 cx, f32 cy, f32 x1, f32 y1, f32 thick, f32 dash, Color c);
 void Gfx_Disc(Gfx *g, f32 x, f32 y, f32 r, Color c);

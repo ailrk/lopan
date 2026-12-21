@@ -72,6 +72,10 @@ Elsewhere:
   next ("from line 412"), pointing the way; a click goes there at the same
   zoom.
 - The middle mouse button pans, from anywhere, over panels too.
+- A 3D view (the cube button by the corner one): the map tilts, places
+  stand up as blocks as tall as the tint layer that is on says (level,
+  steps, churn, age...), and the selection's lines arch over the map from
+  block to block. Zoomed in far enough to read, it lies flat again.
 - With `a` (everything reached), what is reached only through something
   else has a dashed, lighter line, and comes dimmed after the direct ones
   in the panel.

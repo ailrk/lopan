@@ -94,6 +94,7 @@ String8 View_State(View *v, Arena *arena);       /* what a test checks: `key val
 void    View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32     View_Show(View *v, String8 place, String8 from, f64 now);
+void    View_SetTilted(View *v, b32 on);           /* the 3D view asked for (the setting `view 3d`) */
 void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
 Color   View_Background(View *v);
 void    View_Draw(View *v, Gfx *g, f64 now);

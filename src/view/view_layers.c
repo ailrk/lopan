@@ -202,8 +202,10 @@ internal void draw_node(View *v, u32 i) {
     Box64 b = cur_box(v, i);
     f64 s = v->s;
     f32 x = (f32)(b.x * s + v->ox), y = (f32)(b.y * s + v->oy), w = (f32)(b.w * s), h = (f32)(b.h * s);
-    if (x > v->W || y > v->H || x + w < 0 || y + h < 0) return;
+    if (x > v->vx1 || y > v->vy1 || x + w < v->vx0 || y + h < v->vy0) return;
     if (w < 1.2f && h < 1.2f) return;
+    /* tilted, a box no one opened stands up as a block, drawn after the floor (draw_blocks) */
+    if (!v->in_block && is_block(v, i)) { v->blocks[v->block_count++] = i; return; }
     b32 container = n->first_child != NONE;
     u8 cls = v->cls[i];
     Color fill = cls == 0 || v->grp[i] ? v->pal.dir[n->depth % 3] : container ? v->pal.file : leaf_color(v, n->kind);

@@ -502,6 +502,7 @@ String8 View_State(View *v, Arena *arena) {
             if (k == v->use_at) at = total;
         }
         OutF(&o, "uses %u\nuse_at %u\n", total, at);
+        if (v->sel != NONE) OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
         InfoShape f;
         info_shape(v, &f);
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists, f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
@@ -540,6 +541,12 @@ String8 View_State(View *v, Arena *arena) {
             char text[64]; int len; f32 lx, ly, w, h;
             turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
             OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)(lx + w / 2), (int)(ly + h / 2));
+        }
+        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)(v->W - U(v, PANELS_BUTTON * 1.5f + 22)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)), v->pick_count);
+        if (v->pick_count) {
+            /* the nearest block, and the middle of its top: a click there picks it */
+            u32 k = v->pick_count - 1; f32 *q = v->pick[k].q;
+            OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k].node)->id), (int)((q[0] + q[2] + q[4] + q[6]) / 4), (int)((q[1] + q[3] + q[5] + q[7]) / 4));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,

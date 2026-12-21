@@ -35,7 +35,7 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
     u8 chain[512];
     String8 name = v->cls[i] == 0 ? chain_name(v, i, chain, sizeof(chain)) : display_name(v, i);
     /* the part of the box that is on screen */
-    f32 x0 = Max(x, 0), y0 = Max(y, 0), x1 = Min(x + w, v->W), y1 = Min(y + h, v->H);
+    f32 x0 = Max(x, v->vx0), y0 = Max(y, v->vy0), x1 = Min(x + w, v->vx1), y1 = Min(y + h, v->vy1);
     f32 vw = x1 - x0, vh = y1 - y0;
     if (vw < U(v, 24) || vh < U(v, 12)) return;
     f32 fs = Min(vh * 0.3f, U(v, 44));
@@ -118,9 +118,9 @@ internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
     if (chain_link(v, i)) return;
     b32 cramped = hh < U(v, 15);
     f32 fs = floorf(Clamp(U(v, 10.5f), hh * 0.6f, U(v, 17)));
-    f32 tx = Max(x, 0) + Max(U(v, 6), fs * 0.6f);
-    f32 room = Min(x + w, v->W) - tx - U(v, 8);
-    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < 0) return;
+    f32 tx = Max(x, v->vx0) + Max(U(v, 6), fs * 0.6f);
+    f32 room = Min(x + w, v->vx1) - tx - U(v, 8);
+    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < v->vy0) return;
     u8 buf[512], name_buf[512]; String8 shown;
     f32 used = text_fit(v, Font_Bold, fs, chain_name(v, i, name_buf, sizeof(name_buf)), room, &shown, buf, sizeof(buf));
     if (!shown.size) return;
@@ -412,13 +412,13 @@ internal void draw_text(View *v, u32 i, Box64 b) {
     TextGeo t = text_geo(v, i, b);
     b32 real = t.lh >= TEXT_PX * v->ui;
     f32 size = t.cell / g->mono_advance(g->ctx);
-    i32 r0 = (i32)floorf(-t.top / t.lh), r1 = (i32)ceilf((v->H - t.top) / t.lh);
+    i32 r0 = (i32)floorf((v->vy0 - t.top) / t.lh), r1 = (i32)ceilf((v->vy1 - t.top) / t.lh);
     if (r0 < 0) r0 = 0;
     if (r1 > (i32)t.rows) r1 = (i32)t.rows;
     u32 file = v->file_of[i];
     for (u32 c = 0; c < t.ncol; c++) {
         f32 cx = t.x + (2 + c * (t.colw + 4)) * t.cell;
-        if (cx > v->W || cx + t.colw * t.cell < 0) continue;
+        if (cx > v->vx1 || cx + t.colw * t.cell < v->vx0) continue;
         for (i32 r = r0; r < r1; r++) {
             u32 line, from;
             if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines) break;

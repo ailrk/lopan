@@ -266,3 +266,4 @@ files	ファイル
 each file whole, and the links between files	ファイルを丸ごと、ファイル間のつながりも
 line %u at the top	%u 行目、上へ
 from line %u	%u 行目から
+3D shows when zoomed out; up close the map lies flat to read	3D は縮小したときに表示。近づくと読めるよう平らに戻ります

@@ -7,6 +7,7 @@
  *
  *   theme   light | dark | system
  *   grain   file | def | block        how fine a project is cut when opened
+ *   view    3d                        the map at a slant (the button beside the corner one)
  *   scale   1.0                       size of the interface, times the display's
  *   follow  on | off                  go to each change as it is written
  *   editor  COMMAND                   {file} and {line} are filled in

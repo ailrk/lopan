@@ -242,7 +242,7 @@ internal void draw_footer(View *v) {
     Gfx *g = v->g;
     String8 hint = TR("?  for shortcuts");
     f32 fs = U(v, 12);
-    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, PANELS_BUTTON + 12);     /* left of the corner button */
+    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, 2 * PANELS_BUTTON + 20);     /* left of the corner buttons */
     /* level with the middle of the corner button */
     f32 base = v->H - U(v, 6 + PANELS_BUTTON / 2) + fs * 0.35f;
     g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), base, hint, v->pal.dim, 0);
@@ -322,12 +322,17 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, v->mx, v->my) : 0; v->hover_cut = v->hover;
         }
     }
+    tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1));     /* the tilt glides by the time since the last frame */
     v->last_draw = now;
 
+    /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
+    tilt_begin(v);
     draw_node(v, v->ix->root);
+    draw_blocks(v);
     if (v->sel != NONE) draw_focus(v);
     if (v->pin_count) draw_pins(v);
     draw_moving(v);
+    tilt_end(v);
     draw_turns(v);
     if (!v->panels_hidden) {
         draw_mini(v);
@@ -342,6 +347,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         v->feed_w = 0; v->info_over = 0; v->arrow_count = 0;
     }
     draw_panels_button(v);
+    draw_tilt_button(v);
     draw_toast(v);
     draw_ref_card(v);
     draw_diff_card(v);

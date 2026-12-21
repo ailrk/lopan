@@ -266,3 +266,4 @@ files	Dateien
 each file whole, and the links between files	jede Datei ganz, und die Verbindungen zwischen Dateien
 line %u at the top	Zeile %u, oben
 from line %u	ab Zeile %u
+3D shows when zoomed out; up close the map lies flat to read	3D zeigt sich beim Herauszoomen; aus der Nähe liegt die Karte zum Lesen flach

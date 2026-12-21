@@ -66,6 +66,20 @@ internal void stroke(Gfx *g, f32 const *p, f32 const *m, int n, f32 t, f32 dash,
     }
 }
 
+void Gfx_Polyline(Gfx *g, f32 const *p, int n, f32 t, f32 dash, Color c) {
+    enum { MAX = 64 };
+    if (n < 1) return;
+    if (n > MAX) n = MAX;
+    f32 m[(MAX + 1) * 2];
+    for (int i = 0; i <= n; i++) {
+        int a = i > 0 ? i - 1 : 0, b = i < n ? i + 1 : n;
+        f32 dx = p[b*2] - p[a*2], dy = p[b*2+1] - p[a*2+1], len = sqrtf(dx * dx + dy * dy);
+        if (len < 1e-4f) { m[i*2] = 0; m[i*2+1] = 1; continue; }
+        m[i*2] = -dy / len; m[i*2+1] = dx / len;
+    }
+    stroke(g, p, m, n, t, dash, c);
+}
+
 void Gfx_Line(Gfx *g, f32 x0, f32 y0, f32 x1, f32 y1, f32 t, Color c) {
     f32 dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
     if (len < 1e-4f) return;

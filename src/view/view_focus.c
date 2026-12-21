@@ -212,7 +212,7 @@ internal void arrow_add(View *v, f32 tx, f32 ty, u32 node, b32 out) {
         f32 ex = v->arrow[i].x - x, ey = v->arrow[i].y - y;
         if (ex * ex + ey * ey < U(v, 60) * U(v, 60)) { v->arrow[i].count++; return; }
     }
-    if (v->arrow_count == ArrayCount(v->arrow)) return;
+    if (v->arrow_count == ArrayCount(v->arrow) || v->tilt > 0) return;     /* tilted: what is off the window is not where a flat arrow would say */
     f32 len = sqrtf(dx * dx + dy * dy) + 1e-6f;
     v->arrow[v->arrow_count++] = (Arrow){ x, y, dx / len, dy / len, node, 1, (u8)out };
 }
@@ -309,7 +309,8 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
          * are without burying the map */
         if (i >= MAX_STRONG) {
             if (i < MAX_FAINT) {
-                if (reps[i].far) Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
+                if (v->tilt > 0) tilt_arc(v, ax, ay, stand_z(v, v->sel), cx, cy, tx, ty, stand_z(v, r), U(v, 1), reps[i].far ? U(v, 4) : 0, Fade(color, 0.16f));
+                else if (reps[i].far) Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
                 else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
                 /* faint, and still a line that leads somewhere */
                 if (v->link_count < MAX_LINKS) {
@@ -319,14 +320,18 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
             }
             continue;
         }
+        f32 za = stand_z(v, v->sel), zb = stand_z(v, r);
+        v->tilt_z = zb;            /* the frame and the dot on top of the block it reaches */
         if (reps[i].far) {
             /* reached only through something else: the same colour, dashed and lighter */
-            Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
+            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, U(v, 2), U(v, 7), Fade(color, 0.6f));
+            else Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
             Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 1), Fade(color, 0.7f));
             Gfx_Disc(g, tx, ty, U(v, 2.5f), Fade(color, 0.8f));
         } else {
             f32 thick = Min(U(v, 6), U(v, 2) + 0.8f * log2f((f32)reps[i].count + 1));
-            Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
+            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, thick, 0, Fade(color, 0.72f));
+            else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
             Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
             Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
         }
@@ -336,8 +341,15 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         }
         /* a name tag, unless the place is big enough to be read as it is */
         b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->ui;
-        if (tags < 24 && !readable && N(v, r)->name.size && tx > 0 && ty > 0 && tx < v->W && ty < v->H) {
-            pill(v, Font_Bold, U(v, 11.5f), tx, ty - U(v, 16), N(v, r)->name, color);
+        v->tilt_z = 0;
+        /* tilted: upright over the block, where it is seen */
+        f32 px = tx, py = ty;
+        if (v->tilt > 0) tilt_project(v, tx, ty, zb, &px, &py);
+        if (tags < 24 && !readable && N(v, r)->name.size && px > 0 && py > 0 && px < v->W && py < v->H) {
+            void (*was)(void *, f32 *, f32 *) = g->project;
+            g->project = 0;
+            pill(v, Font_Bold, U(v, 11.5f), px, py - U(v, 16), N(v, r)->name, color);
+            g->project = was;
             tags++;
         }
     }
@@ -487,11 +499,15 @@ internal void draw_focus(View *v) {
     f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
     /* veil everything but the selection */
     /* on whole pixels, or the four pieces show seams between them */
-    f32 x0 = floorf(Clamp(0, x, v->W)), x1 = floorf(Clamp(0, x + w, v->W)), y0 = floorf(Clamp(0, y, v->H)), y1 = floorf(Clamp(0, y + h, v->H));
-    g->rect(g->ctx, 0, 0, v->W, y0, v->pal.veil);
-    g->rect(g->ctx, 0, y1, v->W, v->H - y1, v->pal.veil);
-    g->rect(g->ctx, 0, y0, x0, y1 - y0, v->pal.veil);
-    g->rect(g->ctx, x1, y0, v->W - x1, y1 - y0, v->pal.veil);
+    /* (tilted: over all that is in sight, at the height of the selection's top) */
+    f32 L = v->vx0, T = v->vy0, R = v->vx1, B = v->vy1;
+    v->tilt_z = stand_z(v, v->sel);
+    f32 x0 = floorf(Clamp(L, x, R)), x1 = floorf(Clamp(L, x + w, R)), y0 = floorf(Clamp(T, y, B)), y1 = floorf(Clamp(T, y + h, B));
+    g->rect(g->ctx, L, T, R - L, y0 - T, v->pal.veil);
+    g->rect(g->ctx, L, y1, R - L, B - y1, v->pal.veil);
+    g->rect(g->ctx, L, y0, x0 - L, y1 - y0, v->pal.veil);
+    g->rect(g->ctx, x1, y0, R - x1, y1 - y0, v->pal.veil);
+    v->tilt_z = 0;
     v->link_count = 0;
     /* a layer's lines have the layer's colour, and no direction */
     b32 layered = layer_lines_type(v) != NONE;
@@ -507,7 +523,9 @@ internal void draw_focus(View *v) {
             Gfx_Disc(g, l->bx, l->by, U(v, 6), v->pal.sel);
         }
     }
+    v->tilt_z = stand_z(v, v->sel);
     Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), v->pal.sel);
+    v->tilt_z = 0;
     /* the others picked with it */
     for (u32 i = 0; i < v->multi_count; i++) {
         if (v->multi[i] == v->sel) continue;

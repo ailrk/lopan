@@ -821,6 +821,20 @@ if [ -x "$app" ]; then
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
+    # the 3D view: the button beside the corner one tilts the map; blocks stand up; up close it lies flat
+    glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
+    out=$("$app" "$ui" --size 1200x800 --script "fit; state" 2>/dev/null) || true
+    tb=$(st "$out" tilt_button)
+    out=$("$app" "$ui" --size 1200x800 --script "fit; click $tb; $glide state" 2>/dev/null) || true
+    check "app: 3D: the button tilts the map (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "1.00" ]'
+    check "app: 3D: and that is kept" 'grep -q "^view 3d$" "$t/config/lopan/settings"'
+    check "app: 3D: places stand up as blocks" '[ "$(st "$out" blocks)" -gt 0 ]'
+    set -- $(st "$out" block); want=${1:-none}
+    out=$("$app" "$ui" --size 1200x800 --script "fit; $glide click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
+    check "app: 3D: a click on a block's top picks it (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" selected)" = "$want" ]'
+    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; $glide state" 2>/dev/null) || true
+    check "app: 3D: up close, the map lies flat to read (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "0.00" ]'
+    rm -f "$t/config/lopan/settings"
     # the middle button pans, even when it starts over a panel
     out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
     check "app: a middle drag pans the map, from over a panel too" '[ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'

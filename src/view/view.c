@@ -50,7 +50,7 @@ typedef struct { f64 cx, cy, s; String8 sel; } Place;
 
 enum { Feed_Change, Feed_Say, Feed_Prompt, Feed_Act };   /* Act: what an agent is doing (reading, searching, running), one line */
 enum { Prompt_Search, Prompt_Rename, Prompt_NewFile, Prompt_Setting, Prompt_Note };
-enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar, Hot_Panels, Hot_Turn };
+enum { Hot_Node = 1, Hot_Layer, Hot_Hit, Hot_Panel, Hot_Mini, Hot_Search, Hot_Button, Hot_Grain, Hot_VLayer, Hot_Setting, Hot_Menu, Hot_Fold, Hot_MiniSize, Hot_Hist, Hot_Pin, Hot_PinDel, Hot_Feed, Hot_Use, Hot_Arrow, Hot_InfoFold, Hot_FeedFold, Hot_More, Hot_InfoBar, Hot_Split, Hot_Step, Hot_FeedBar, Hot_Panels, Hot_Turn, Hot_Tilt };
 typedef struct { f32 x, y, w, h; u32 kind, arg; } Hot;
 typedef struct { f32 ax, ay, cx, cy, bx, by; u32 node; } Link;
 typedef struct { f32 x, y, dx, dy; u32 node, count; u8 out; } Arrow;   /* a far end off the window, on its edge */
@@ -224,6 +224,15 @@ struct View {
     b32      help;
     b32      grain_menu;        /* the picker g opens */
     b32      mid_pan;           /* the middle button is held: the map follows the mouse, wherever it is */
+    /* the 3D view (view_tilt.c) */
+    b32      tilt_on;           /* asked for: the button beside the corner one */
+    f32      tilt;              /* how far the map is tilted now: 0 flat, 1 all the way */
+    f32      tilt_z;            /* how high what is being drawn stands, in pixels */
+    f32      vx0, vy0, vx1, vy1;    /* the part of the flat screen in sight (tilted, more than the window) */
+    u32     *blocks; u32 block_count;   /* this frame's blocks, drawn after the floor, far to near */
+    b32      in_block;          /* drawing a block's top: draw_node draws it, not puts it off */
+    struct { u32 node; f32 q[8]; } pick[2048];  /* the tops of the blocks drawn, where they are seen, for a click */
+    u32      pick_count;
     u32      grain;             /* 0 files, 1 definitions, 2 blocks */
     ViewCmd  cmds[8]; u32 cmd_count;
     u8       cmd_buf[8][1024 + 16384];
@@ -294,6 +303,8 @@ internal b32 kind_is(String8 kind, char const *list) {
     }
     return b_false;
 }
+
+internal b32 tilt_reading(View *v);
 
 internal Color leaf_color(View *v, String8 kind) {
     Palette *p = &v->pal;
@@ -789,6 +800,7 @@ void View_SetFolded(View *v, b32 folded) { v->panel_folded = folded; }
 void View_SetInfoFolded(View *v, b32 folded) { v->info_folded = folded; }
 void View_SetFeedFolded(View *v, b32 folded) { v->feed_folded = folded; }
 void View_SetPanelsHidden(View *v, b32 hidden) { v->panels_hidden = hidden; }
+void View_SetTilted(View *v, b32 on) { v->tilt_on = on; }
 void View_SetTouch(View *v, b32 touch) { v->touch = touch; }
 void View_SetLines(View *v, LongLines lines) { v->lines = lines; }
 void View_Fling(View *v, f32 vx, f32 vy) {
@@ -879,6 +891,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->text    = PushArray(next, FileText*, n + 1);
     v->acc     = PushArray(next, u32, n + 1);
     v->acc_near = PushArray(next, u8, n + 1);
+    v->blocks  = PushArrayNoZero(next, u32, n + 1);
     v->touched = PushArrayNoZero(next, u32, n + 1);
     v->out     = PushArrayNoZero(next, Rel, ix->edge_count + 1);
     v->in      = PushArrayNoZero(next, Rel, ix->edge_count + 1);
@@ -1091,6 +1104,7 @@ void View_Zoom(View *v, f64 factor) {
 
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0) return b_true;
+    if (v->tilt != (v->tilt_on && !tilt_reading(v) ? 1.0f : 0.0f)) return b_true;      /* tilting or flattening */
     if (v->fling_vx != 0 || v->fling_vy != 0) return b_true;
     if (v->flash_ref != NONE && v->now - v->flash_t0 < FLASH_SECONDS) return b_true;
     /* a toast stands still until it fades: only the fading is drawn frame by frame */
@@ -1208,6 +1222,8 @@ void View_Search(View *v, String8 query) {
     run_search(v);
 }
 
+#include "view_tilt.c"
+
 #include "view_map.c"
 
 #include "view_layers.c"
@@ -1272,6 +1288,12 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     f32 dx = x - v->mx, dy = y - v->my;
     v->mx = x; v->my = y;
     if (!v->ix) return;
+    if (v->tilt > 0) {
+        /* tilted: the map point under the pointer follows it */
+        f32 ax, ay, bx, by;
+        tilt_unproject(v, x - dx, y - dy, &ax, &ay); tilt_unproject(v, x, y, &bx, &by);
+        dx = bx - ax; dy = by - ay;
+    }
     if (v->mid_pan) { v->ox += dx; v->oy += dy; v->flying = b_false; return; }
     if (v->down) {
         if (v->mini_drag) { mini_move(v, x, y); return; }
@@ -1288,8 +1310,9 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
             v->moving = v->down_node;
             Box64 b = v->box[v->moving];
-            v->grab_x = (v->down_x - v->ox) / v->s - b.x;
-            v->grab_y = (v->down_y - v->oy) / v->s - b.y;
+            f64 gx, gy;
+            map_point(v, v->down_x, v->down_y, &gx, &gy);
+            v->grab_x = gx - b.x; v->grab_y = gy - b.y;
         }
         if (v->moving != NONE) { u32 under; v->drop = drop_target(v, x, y, &under); return; }
         if (v->dragged && !armed) { v->ox += dx; v->oy += dy; v->flying = b_false; }
@@ -1347,6 +1370,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         case Hot_Use:    go_to_use(v, h->arg); break;
         case Hot_Arrow:  arrow_take(v, h->arg); break;
         case Hot_Turn:   turn_take(v, h->arg); break;
+        case Hot_Tilt:   tilt_toggle(v); break;
         case Hot_Feed:
             /* what an agent is doing: a click opens it step by step, or folds it */
             if (h->arg < v->feed_count && v->feed[h->arg].kind == Feed_Act) { v->feed[h->arg].open = !v->feed[h->arg].open; break; }
@@ -1498,6 +1522,7 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     /* notches add up while the glide is still on its way */
     f64 from = v->zoom_to > 0 ? v->zoom_to : v->s;
     v->zoom_to = Clamp(min_s, from * exp(dy * 0.2), max_s);
+    tilt_unproject(v, x, y, &x, &y);       /* about the map point under the pointer */
     v->zoom_x = x; v->zoom_y = y;
     v->flying = b_false;
 }

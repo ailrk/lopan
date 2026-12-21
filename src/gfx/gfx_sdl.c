@@ -71,6 +71,20 @@ internal void atlas_reset(GfxSdl *s) {
 }
 
 internal void push_quad4(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color const *c4) {
+    f32 moved[8];
+    if (s->gfx.project) {
+        /* tilted: the corners where they are seen; nothing drawn that is all off one side */
+        for (int i = 0; i < 4; i++) { moved[i*2] = xy[i*2]; moved[i*2+1] = xy[i*2+1]; s->gfx.project(s->gfx.project_user, &moved[i*2], &moved[i*2+1]); }
+        xy = moved;
+        b32 l = b_true, r = b_true, t = b_true, b = b_true;
+        for (int i = 0; i < 4; i++) {
+            if (xy[i*2] >= 0) l = b_false;
+            if (xy[i*2] <= s->gfx.w) r = b_false;
+            if (xy[i*2+1] >= 0) t = b_false;
+            if (xy[i*2+1] <= s->gfx.h) b = b_false;
+        }
+        if (l || r || t || b) return;
+    }
     if (s->vert_count + 4 > MAX_VERTS) flush(s);
     SDL_Vertex *v = &s->verts[s->vert_count];
     f32 uv[8] = { u0, v0, u1, v0, u1, v1, u0, v1 };
@@ -95,7 +109,7 @@ internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1
 internal void sdl_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
     GfxSdl *s = ctx;
     if (w <= 0 || h <= 0 || !c.a) return;
-    if (x > s->gfx.w || y > s->gfx.h || x + w < 0 || y + h < 0) return;
+    if (!s->gfx.project && (x > s->gfx.w || y > s->gfx.h || x + w < 0 || y + h < 0)) return;
     f32 q[8] = { x, y, x + w, y, x + w, y + h, x, y + h };
     push_quad(s, q, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
 }
@@ -208,7 +222,7 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
         Glyph *g = glyph_get(s, font, px, cp);
         if (g->w && c.a) {
             f32 gx = floorf(pen + 0.5f) + g->ox, gy = by + g->oy;
-            if (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0) {
+            if (s->gfx.project || (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0)) {
                 f32 q[8] = { gx, gy, gx + g->w, gy, gx + g->w, gy + g->h, gx, gy + g->h };
                 push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS, (f32)(g->y + g->h) / ATLAS, c);
             }
@@ -235,6 +249,16 @@ internal f32 sdl_mono_advance(void *ctx) { return ((GfxSdl*)ctx)->mono_adv; }
 internal void sdl_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
     GfxSdl *s = ctx;
     flush(s);
+    if (s->gfx.project) {
+        /* tilted: around what its corners become */
+        f32 cx[4] = { x, x + w, x + w, x }, cy[4] = { y, y, y + h, y + h };
+        f32 x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
+        for (int i = 0; i < 4; i++) {
+            s->gfx.project(s->gfx.project_user, &cx[i], &cy[i]);
+            x0 = Min(x0, cx[i]); y0 = Min(y0, cy[i]); x1 = Max(x1, cx[i]); y1 = Max(y1, cy[i]);
+        }
+        x = x0; y = y0; w = x1 - x0; h = y1 - y0;
+    }
     SDL_Rect r = { (int)x, (int)y, (int)ceilf(w), (int)ceilf(h) };
     SDL_SetRenderClipRect(s->renderer, &r);
 }

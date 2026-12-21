@@ -10,8 +10,12 @@
 internal u32 node_at(View *v, f32 px, f32 py) {
     if (!v->ix || v->ix->root == NONE) return NONE;
     u32 at = v->ix->root;
+    /* tilted: a block's top under the point, if one is; else what is on the map under it */
+    u32 top = tilt_pick(v, px, py);
+    if (top != NONE) return top;
     Box64 b = cur_box(v, at);
-    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    f64 mx, my;
+    map_point(v, px, py, &mx, &my);
     if (mx < b.x || my < b.y || mx >= b.x + b.w || my >= b.y + b.h) return NONE;
     for (;;) {
         if (!is_open(v, at)) return at;
@@ -117,6 +121,7 @@ internal Hot *hot_at(View *v, f32 x, f32 y) {
 }
 
 internal Link *link_at(View *v, f32 x, f32 y) {
+    if (v->tilt > 0) return 0;        /* tilted, the lines arch: their flat shape is not where they are seen */
     /* How far the pointer is from each line: from the pieces between points
      * along it, not from the points (on a long line they are far apart, and
      * the pointer could sit on the line between two and miss). The nearest
@@ -161,7 +166,8 @@ internal u32 drop_target(View *v, f32 px, f32 py, u32 *under) {
     u32 m = v->moving;
     *under = NONE;
     if (!v->ix || m == NONE) return NONE;
-    f64 mx = (px - v->ox) / v->s, my = (py - v->oy) / v->s;
+    f64 mx, my;
+    map_point(v, px, py, &mx, &my);
     u32 at = v->ix->root;
     Box64 rb = v->box[at];
     if (mx < rb.x || my < rb.y || mx >= rb.x + rb.w || my >= rb.y + rb.h) return NONE;
@@ -263,7 +269,9 @@ internal void drop_moving(View *v, f32 px, f32 py) {
     u32 t = drop_target(v, px, py, &under);
     v->moving = v->drop = NONE;
     if (t == NONE) { View_Toast(v, TR("it can't go there"), v->now); return; }
-    f64 nx = (px - v->ox) / v->s - v->grab_x, ny = (py - v->oy) / v->s - v->grab_y;
+    f64 nx, ny;
+    map_point(v, px, py, &nx, &ny);
+    nx -= v->grab_x; ny -= v->grab_y;
     if (t == N(v, m)->parent && !is_stack(v, t)) {
         /* the same container: only the map changes. Its box, and all inside it, move */
         Index *ix = v->ix;
@@ -278,7 +286,8 @@ internal void drop_moving(View *v, f32 px, f32 py) {
     /* into a stack: after the part the pointer is below */
     String8 after = Str8(0, 0);
     if (is_stack(v, t)) {
-        f64 my = (py - v->oy) / v->s;
+        f64 mx_, my;
+        map_point(v, px, py, &mx_, &my);
         u32 best = NONE;
         for (u32 c = N(v, t)->first_child; c != NONE; c = N(v, c)->next_sibling) {
             if (c == m) continue;
