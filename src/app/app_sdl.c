@@ -382,6 +382,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
 
 internal void open_editor(App *a, String8 path, u32 line) {
     Arena *arena = a->arena;
+    Settings_Load();        /* as the file says now: it may have been edited by hand */
     String8 tmpl = Settings_Get("editor");
     if (!tmpl.size) tmpl = OS_Env("LOPAN_EDITOR");
     if (!tmpl.size) {

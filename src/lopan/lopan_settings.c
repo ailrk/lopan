@@ -57,9 +57,11 @@ String8 Settings_Get(char const *key) {
     return Str8(0, 0);
 }
 
-/* set (an empty value: back to what lopan does by itself) and write the file */
+/* set (an empty value: back to what lopan does by itself) and write the file.
+ * The file is read again first: only this key changes, and what someone else
+ * wrote there since (an edit by hand, another lopan) stays. */
 b32 Settings_Set(char const *key, String8 value) {
-    if (!g_arena) g_arena = ArenaAlloc(MB(16));
+    Settings_Load();
     value = Str8Trim(value);
     u32 at = 0;
     while (at < g_setting_count && !Str8Match(g_settings[at].key, Str8C(key))) at++;
