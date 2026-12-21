@@ -302,6 +302,14 @@ internal f32 base_scale(App *a) {
 }
 
 /* the settings as they are, applied to the window and shown in its panel */
+/* a size as people read it: 0 B, 812 KB, 4.2 MB, 37 MB, 1.6 GB */
+internal String8 size_text(Arena *arena, u64 bytes) {
+    char const *units[] = { "B", "KB", "MB", "GB", "TB" };
+    f64 x = (f64)bytes; u32 u = 0;
+    while (x >= 1024 && u < 4) { x /= 1024; u++; }
+    return u == 0 || x >= 10 ? Str8F(arena, "%.0f %s", x, units[u]) : Str8F(arena, "%.1f %s", x, units[u]);
+}
+
 internal void settings_apply(App *a, b32 theme_too) {
     String8 theme = Settings_Get("theme"), scale = Settings_Get("scale"), follow = Settings_Get("follow");
     if (theme_too) {
@@ -337,6 +345,13 @@ internal void settings_apply(App *a, b32 theme_too) {
         for (u32 i = 0; i < n; i++) if (Str8Match(codes[i], in_force)) name = names[i];
         language = chosen.size ? name : Str8F(arena, "%.*s (%.*s)", Str8Expand(Tr(Str8Lit("system"))), Str8Expand(name));
     }
+    /* what lopan keeps on this machine, so it can be seen growing */
+    String8 cache_dir = Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache);
+    String8 state_dir = Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State);
+    String8 cache_hint = Str8F(arena, "%.*s \xc2\xb7 %.*s", Str8Expand(TR("data that can be rebuilt")),
+                               Str8Expand(size_text(arena, OS_DirUsage(Str8PathJoin(arena, cache_dir, Str8Lit("lopan"))))));
+    String8 state_hint = Str8F(arena, "%.*s \xc2\xb7 %.*s", Str8Expand(TR("saved layouts, labels and groups")),
+                               Str8Expand(size_text(arena, OS_DirUsage(Str8PathJoin(arena, state_dir, Str8Lit("lopan"))))));
     ViewSetting rows[] = {
         { Str8Lit("language"), language, TR("interface language (one file each in lang/i18n)"), b_false },
         { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark, or follow the system"), b_false },
@@ -347,8 +362,8 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
-        { Str8Lit("cache"),  Settings_Get("cache").size ? Settings_Get("cache") : OS_UserDir(arena, OS_Dir_Cache), TR("data that can be rebuilt"), b_true },
-        { Str8Lit("state"),  Settings_Get("state").size ? Settings_Get("state") : OS_UserDir(arena, OS_Dir_State), TR("saved layouts, labels and groups"), b_true },
+        { Str8Lit("cache"),  cache_dir, cache_hint, b_true },
+        { Str8Lit("state"),  state_dir, state_hint, b_true },
     };
     View_Settings(a->view, rows, ArrayCount(rows));
 }

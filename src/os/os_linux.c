@@ -186,6 +186,33 @@ OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir) {
     return result;
 }
 
+internal u64 dir_usage(char *path, usize len, usize cap, u32 depth) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return 0;
+    u64 total = (u64)st.st_blocks * 512;
+    if (!S_ISDIR(st.st_mode) || depth > 64) return total;
+    DIR *d = opendir(path);
+    if (!d) return total;
+    struct dirent *e;
+    while ((e = readdir(d)) != 0) {
+        if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2]))) continue;
+        usize n = Str8C(e->d_name).size;
+        if (len + 1 + n + 1 > cap) continue;
+        path[len] = '/'; MemCopy(path + len + 1, e->d_name, n + 1);
+        total += dir_usage(path, len + 1 + n, cap, depth + 1);
+        path[len] = 0;
+    }
+    closedir(d);
+    return total;
+}
+
+u64 OS_DirUsage(String8 dir) {
+    char path[PATH_MAX];
+    if (!dir.size || dir.size >= sizeof(path)) return 0;
+    MemCopy(path, dir.str, dir.size); path[dir.size] = 0;
+    return dir_usage(path, dir.size, sizeof(path), 0);
+}
+
 void *OS_MemReserve(usize size) {
     void *mem = mmap(0, size, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);

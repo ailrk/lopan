@@ -40,6 +40,8 @@ b32     OS_FileAppend(String8 path, String8 data); /* at its end; made if missin
 /* direct children names (not paths) with their kind, excluding . and .. */
 typedef struct { String8 *names; u8 *kinds; u32 count; } OS_DirEntries;
 OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir);
+/* the disk space a directory and everything under it takes, as du counts it (links not followed) */
+u64     OS_DirUsage(String8 dir);
 
 /* memory */
 void   *OS_MemReserve(usize size);
