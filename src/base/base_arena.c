@@ -3,7 +3,9 @@
 
 #define ARENA_HEADER    64
 #define SCRATCH_COUNT   2
-#define SCRATCH_RESERVE GB(8)
+#ifndef SCRATCH_RESERVE
+#define SCRATCH_RESERVE GB(8)       /* reserved, not used: the system backs only what is touched */
+#endif
 
 global __thread Arena *g_scratch[SCRATCH_COUNT];
 

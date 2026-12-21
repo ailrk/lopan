@@ -72,6 +72,8 @@ void Web_ArenaNote(b32 on);
 void Web_ArenaReleaseNoted(void);
 
 void *OS_MemReserve(usize size) {
+    /* usize is 64 bits, a page's addresses 32: more than that cannot be had, and must not be cut short silently */
+    if (size > (usize)0xffffffffu) OS_Die(Str8Lit("out of memory: asked for more than a page can address"));
     void *mem = malloc(size);
     if (!mem) OS_Die(Str8Lit("out of memory: the page has no more to give"));
     return mem;

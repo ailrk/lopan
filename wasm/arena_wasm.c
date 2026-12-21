@@ -25,6 +25,9 @@ usize Web_ArenaCap(usize cap) {
     return cut;
 }
 
+/* the scratch arenas are made inside base_arena.c, past the cut below:
+ * their reservation is given here (8 GB is not a size a page has) */
+#define SCRATCH_RESERVE MB(256)
 #define ArenaAlloc   ArenaAlloc_asked
 #define ArenaRelease ArenaRelease_asked
 #include "../src/base/base_arena.c"
