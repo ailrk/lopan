@@ -40,7 +40,8 @@ typedef struct {
 } PNode;
 
 typedef struct { String8 name; u32 node; b32 private, member; } PName;
-typedef struct { String8 type, name, qual; u32 line, col, node; b32 member; } PRef;
+/* a mention: its name and what it is written after (qual) are atoms, as is its type */
+typedef struct { u32 name, qual, line, col, node; u32 type : 31, member : 1; } PRef;
 typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
 
 typedef struct {
@@ -104,6 +105,15 @@ struct Project {
     String8  capture_cmd;
     u64      last_ms;           /* what the last refresh cost */
     u32      last_parsed;
+
+    /* Names, each kept once (see atom()): what the frontends say names
+     * the same few things over and over (a function is mentioned thousands
+     * of times), so a mention holds a number, not a string. */
+    Arena   *atom_text;         /* the names, one after another */
+    Arena   *atom_list;         /* String8 per atom, its number the index (0: the empty name) */
+    Arena   *atom_slot_arena;   /* the table below, made again (from atom_list) when it grows */
+    u32     *atom_slots;        /* open addressing: atom numbers by hash; 0 = free */
+    u32      atom_count, atom_slot_count;
 };
 
 /* ---- small things ---- */
@@ -248,6 +258,58 @@ internal String8 field(Arena *arena, String8 s) {
     return unescape(arena, s);
 }
 
+/* ---- names, each kept once ---- */
+
+internal u64 atom_hash(String8 s) {
+    u64 h = 1469598103934665603ull;             /* FNV-1a */
+    for (usize i = 0; i < s.size; i++) { h ^= s.str[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+internal String8 atom_str(Project *p, u32 a) {
+    return a < p->atom_count ? ((String8 *)p->atom_list->base)[a] : Str8(0, 0);
+}
+
+/* The number of a name: the same for the same name, for as long as the
+ * project is open. 0 is the empty name. */
+internal u32 atom(Project *p, String8 s) {
+    if (!s.size) return 0;
+    if (!p->atom_list) {
+        p->atom_text = ArenaAlloc(GB(4));
+        p->atom_list = ArenaAlloc(GB(4));
+        p->atom_slot_arena = ArenaAlloc(GB(4));
+        *PushStruct(p->atom_list, String8) = Str8(0, 0);
+        p->atom_count = 1;
+    }
+    /* grown at half full, so a free slot is always near */
+    if (2 * (p->atom_count + 1) > p->atom_slot_count) {
+        u32 n = p->atom_slot_count ? p->atom_slot_count * 2 : 1 << 16;
+        ArenaClear(p->atom_slot_arena);
+        u32 *slots = PushArray(p->atom_slot_arena, u32, n);
+        String8 *list = (String8 *)p->atom_list->base;
+        for (u32 a = 1; a < p->atom_count; a++) {
+            u32 at = (u32)atom_hash(list[a]) & (n - 1);
+            while (slots[at]) at = (at + 1) & (n - 1);
+            slots[at] = a;
+        }
+        p->atom_slots = slots; p->atom_slot_count = n;
+    }
+    String8 *list = (String8 *)p->atom_list->base;
+    u32 at = (u32)atom_hash(s) & (p->atom_slot_count - 1);
+    while (p->atom_slots[at]) {
+        u32 a = p->atom_slots[at];
+        if (Str8Match(list[a], s)) return a;
+        at = (at + 1) & (p->atom_slot_count - 1);
+    }
+    String8 kept = Str8Copy(p->atom_text, s);
+    *PushStruct(p->atom_list, String8) = kept;
+    p->atom_slots[at] = p->atom_count;
+    return p->atom_count++;
+}
+
+/* the name, kept once: a string that lives as long as the project */
+internal String8 interned(Project *p, String8 s) { return atom_str(p, atom(p, s)); }
+
 
 internal String8 ext_of(String8 path) {
     usize slash = Str8FindByteRev(path, '/');
@@ -334,6 +396,7 @@ void Proj_Close(Project *p) {
     OS_WatchFree(p->watch);
     if (p->hunk_arena) ArenaRelease(p->hunk_arena);
     if (p->kept_arena) ArenaRelease(p->kept_arena);
+    if (p->atom_list) { ArenaRelease(p->atom_list); ArenaRelease(p->atom_text); ArenaRelease(p->atom_slot_arena); }
     ArenaRelease(p->file_arena);
     ArenaRelease(p->arena);     /* p itself is in it */
 }

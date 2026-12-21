@@ -392,10 +392,12 @@ void Proj_Index(Project *p, Index *ix) {
         for (u32 k = 0; k < f->ref_count; k++) {
             PRef *r = &f->refs[k];
             if (!f->node_count && !nn) break;
+            /* the mention's words, from the names kept once */
+            String8 rname = atom_str(p, r->name), rqual = atom_str(p, r->qual), rtype = atom_str(p, r->type);
             u32 lo = 0, hi = nn;
-            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (Str8Cmp(names[mid].name, r->name) < 0) lo = mid + 1; else hi = mid; }
+            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (Str8Cmp(names[mid].name, rname) < 0) lo = mid + 1; else hi = mid; }
             u32 first = lo, end = lo;
-            while (end < nn && Str8Match(names[end].name, r->name)) end++;
+            while (end < nn && Str8Match(names[end].name, rname)) end++;
             if (first == end) continue;
             /* a name means something only in its own language: a Haskell
              * `render` is not what a JavaScript `render` mentions */
@@ -403,11 +405,11 @@ void Proj_Index(Project *p, Index *ix) {
 
             /* X.name where X is what this file calls an import: the name is
              * looked for at the top of that file, and nowhere else */
-            if (r->qual.size) {
+            if (rqual.size) {
                 b32 is_import = b_false;
                 u32 target = NONE, found = NONE;
                 for (u32 k2 = 0; k2 < f->imp_count; k2++) {
-                    if (!Str8Match(f->imps[k2].alias, r->qual)) continue;
+                    if (!Str8Match(f->imps[k2].alias, rqual)) continue;
                     is_import = b_true;
                     u32 to = imp_list[imp_first[i] + k2];
                     if (to == NONE) continue;
@@ -420,8 +422,8 @@ void Proj_Index(Project *p, Index *ix) {
                     if (found == NONE) continue;
                     String8 qsrc = r->node == NONE ? f->path : f->nodes[r->node].id;
                     String8 qdst = p->files[target].nodes[names[found].node].id;
-                    Idx_AddEdge(ix, r->type, qsrc, qdst, 1, Str8Lit("name"));
-                    Idx_AddRef(ix, r->type, qsrc, r->line, r->col, r->name, qdst, b_false);
+                    Idx_AddEdge(ix, rtype, qsrc, qdst, 1, Str8Lit("name"));
+                    Idx_AddRef(ix, rtype, qsrc, r->line, r->col, rname, qdst, b_false);
                     continue;
                 }
                 if (!r->member) continue;       /* after a name we know nothing of */
@@ -430,8 +432,8 @@ void Proj_Index(Project *p, Index *ix) {
             /* Name.member, with Name written like a type or a module: only a
              * member of something called Name can be meant. Math.max and
              * Enum.map are then nobody's, as they should be here. */
-            b32 typed = r->member && r->qual.size && r->qual.str[0] >= 'A' && r->qual.str[0] <= 'Z';
-#define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, r->qual))
+            b32 typed = r->member && rqual.size && rqual.str[0] >= 'A' && rqual.str[0] <= 'Z';
+#define HELD(q) (!typed || held_by(&p->files[names[q].file], names[q].node, rqual))
 /* at the top of its file, or directly inside a namespace that is (defmodule
  * App.U do ... end): what importing the file gives */
 #define TOPMOST(q) top_of_file(&p->files[names[q].file], names[q].node)
@@ -562,8 +564,8 @@ void Proj_Index(Project *p, Index *ix) {
             if (dst_file == NONE) continue;
             String8 src = r->node == NONE ? f->path : f->nodes[r->node].id;
             String8 dst = p->files[dst_file].nodes[dst_node].id;
-            Idx_AddEdge(ix, r->type, src, dst, 1, Str8Lit("name"));
-            Idx_AddRef(ix, r->type, src, r->line, r->col, r->name, dst, guess);
+            Idx_AddEdge(ix, rtype, src, dst, 1, Str8Lit("name"));
+            Idx_AddRef(ix, rtype, src, r->line, r->col, rname, dst, guess);
         }
 #undef SAME_SPACE
 #undef HELD
@@ -611,7 +613,8 @@ void Proj_Index(Project *p, Index *ix) {
 #define MB_(a) ((a) ? (double)(a)->peak / (1 << 20) : 0.0)
         fprintf(stderr, "mem: %u files, text %.0f MB; %llu defs, %llu nodes, %llu names, %llu mentions\n",
                 p->file_count, text / 1048576.0, (unsigned long long)defs, (unsigned long long)nodes, (unsigned long long)nnames, (unsigned long long)refs);
-        fprintf(stderr, "mem: project %.0f MB, files %.0f MB, kept %.0f MB, matching %.0f MB\n", MB_(p->arena), MB_(p->file_arena), MB_(p->kept_arena), MB_(arena));
+        fprintf(stderr, "mem: project %.0f MB, files %.0f MB, kept %.0f MB, matching %.0f MB, names kept once %.0f MB (%u)\n",
+                MB_(p->arena), MB_(p->file_arena), MB_(p->kept_arena), MB_(arena), MB_(p->atom_text) + MB_(p->atom_list), p->atom_count);
         u64 paint_raw = 0, sites = 0, paints = 0;
         for (u32 i = 0; i < p->file_count; i++) {
             paint_raw += p->files[i].paint_raw.size; sites += p->files[i].site_count; paints += p->files[i].paint_count;

@@ -339,11 +339,18 @@ internal void capture_file(Project *p, PFile *f, u8 *from, u8 *to) {
     if (open_end) OutStr(p->capture, Str8Lit("\n"));
 }
 
+/* A file's colours, copied out of the answer it was read from: the answer
+ * itself goes once it is read */
+internal void paint_keep(Project *p, PFile *f) {
+    if (f && f->paint_raw.size) f->paint_raw = Str8Copy(p->arena, f->paint_raw);
+}
+
+/* An answer, read where it is. What is kept is taken out of it: names
+ * (interned, see atom()), numbers, and the lines of colour; nothing points
+ * into it afterwards, so whoever holds it may let it go. */
 internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
     Arena *arena = p->arena;
-    /* kept whole with the project: the names in it are used where they
-     * are, not copied one by one */
-    out = Str8Copy(arena, out);
+    ArenaTemp tmp = ScratchGet(0, 0);           /* fields with escapes, undone, until interned */
     PFile *f = 0;
     u8 *seg = 0, *end = out.str + out.size;    /* where the lines of the file being read began */
     u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0;
@@ -371,6 +378,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         if (!header) {
             if (b_true) {
                 OS_EPrintF("warning: `%.*s` does not speak the frontend protocol; ignored\n", Str8Expand(who));
+                ScratchRelease(tmp);
                 return;
             }
             header = b_true;
@@ -378,8 +386,9 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         }
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
             capture_file(p, f, seg, fld[0].str);
+            paint_keep(p, f);
             seg = out.size ? out.str : end;
-            u32 at = file_find(p, field(arena, fld[1]));
+            u32 at = file_find(p, field(tmp.arena, fld[1]));
             f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
             def_cap = alias_cap = ref_cap = imp_cap = 0;
             paint_from = 0;
@@ -408,10 +417,10 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             PUSH_GROW(arena, f->defs, f->def_count, def_cap, FDef);
             FDef *d = &f->defs[f->def_count++];
             MemZero(d, sizeof(*d));
-            d->kind  = field(arena, fld[1]);
+            d->kind  = interned(p, field(tmp.arena, fld[1]));
             d->line0 = (u32)Str8ToU64(fld[2], 10);
             d->line1 = (u32)Str8ToU64(fld[3], 10);
-            d->name  = field(arena, fld[4]);
+            d->name  = interned(p, field(tmp.arena, fld[4]));
             String8 flags = nf > 5 ? fld[5] : Str8(0, 0);
             for (usize k = 0; k < flags.size; k++) {
                 if (flags.str[k] == 'a') d->anon = b_true;
@@ -425,37 +434,39 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
             PUSH_GROW(arena, f->aliases, f->alias_count, alias_cap, FAlias);
             FAlias *a = &f->aliases[f->alias_count++];
             a->line = (u32)Str8ToU64(fld[1], 10);
-            a->name = field(arena, fld[2]);
+            a->name = interned(p, field(tmp.arena, fld[2]));
         } else if (Str8Match(r, Str8Lit("r")) && nf >= 5) {
             PUSH_GROW(arena, f->refs, f->ref_count, ref_cap, PRef);
             PRef *x = &f->refs[f->ref_count++];
-            x->type = field(arena, fld[1]);
+            x->type = atom(p, field(tmp.arena, fld[1]));
             x->line = (u32)Str8ToU64(fld[2], 10);
             x->col  = (u32)Str8ToU64(fld[3], 10);
-            x->name = field(arena, fld[4]);
+            x->name = atom(p, field(tmp.arena, fld[4]));
             x->node = NONE;
             x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
-            x->qual = nf > 6 ? field(arena, fld[6]) : Str8(0, 0);
+            x->qual = nf > 6 ? atom(p, field(tmp.arena, fld[6])) : 0;
         } else if (Str8Match(r, Str8Lit("p")) && nf >= 5) {
             /* Colours are half of what a frontend says, and only a file whose
-             * text is shown needs them: the lines are kept as they are (in
-             * the answer, which is kept), and read when asked for. */
+             * text is shown needs them: their lines are kept as they are
+             * (copied out at the end of the file), and read when asked for. */
             if (!paint_from) paint_from = fld[0].str;
             f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
         } else if (Str8Match(r, Str8Lit("m")) && nf >= 2) {
-            if (f->mod_count < ArrayCount(f->mods)) f->mods[f->mod_count++] = field(arena, fld[1]);
+            if (f->mod_count < ArrayCount(f->mods)) f->mods[f->mod_count++] = interned(p, field(tmp.arena, fld[1]));
         } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
             PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
             FImp *im = &f->imps[f->imp_count++];
             im->line   = (u32)Str8ToU64(fld[1], 10);
-            im->target = field(arena, fld[2]);
+            im->target = interned(p, field(tmp.arena, fld[2]));
             im->passed = nf > 3 && Str8FindByte(fld[3], 'x') != STR8_NOT_FOUND;
             im->qualified = nf > 3 && Str8FindByte(fld[3], 'q') != STR8_NOT_FOUND;
             im->text = nf > 3 && Str8FindByte(fld[3], 't') != STR8_NOT_FOUND;
-            im->alias = nf > 4 ? field(arena, fld[4]) : Str8(0, 0);
+            im->alias = nf > 4 ? interned(p, field(tmp.arena, fld[4])) : Str8(0, 0);
         }
     }
     capture_file(p, f, seg, end);
+    paint_keep(p, f);
+    ScratchRelease(tmp);
 }
 
 /* ---- what the frontends said, kept between runs ---- */
