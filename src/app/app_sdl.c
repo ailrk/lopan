@@ -866,6 +866,7 @@ internal void handle(App *a, SDL_Event *e) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 1 && (!strcmp(argv[1], "--version") || !strcmp(argv[1], "-V"))) { printf("lopan-app " LOPAN_VERSION "\n"); return 0; }
     App app = {0};
     App *a = &app;
     a->arena = ArenaAlloc(GB(1));
@@ -891,7 +892,7 @@ int main(int argc, char **argv) {
     }
     a->scripted = script.size != 0;
     if (a->scripted) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-    SDL_SetAppMetadata("lopan", "0.2", "lopan");
+    SDL_SetAppMetadata("lopan", LOPAN_VERSION, "lopan");
     if (!SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "lopan-app: %s\n", SDL_GetError()); return 1; }
 
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;

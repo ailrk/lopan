@@ -1,5 +1,7 @@
 cc     := env_var_or_default("CC", "clang")
-warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist"
+# the version, in one place: VERSION
+version := `cat VERSION`
+warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DLOPAN_VERSION=\\\"" + version + "\\\""
 srcs   := "src/base/base_arena.c \
            src/base/base_string.c \
            src/base/base_hash.c \

@@ -18,6 +18,8 @@
       # the languages the web site reads: each is linked into the WebAssembly
       # module, so each adds to the download
       wasmLanguages = [ "c" "cpp" "javascript" "typescript" "tsx" "python" "go" "rust" "java" "haskell" "ruby" "lua" "bash" ];
+      # the version, in one place: VERSION
+      version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
         name = "${l}.so";
         path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
@@ -28,7 +30,7 @@
         grammars = grammarsOf pkgs;
         lopan = pkgs.stdenv.mkDerivation {
           pname = "lopan";
-          version = "0.2.0";
+          inherit version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
           buildInputs = [ pkgs.tree-sitter pkgs.sdl3 ];
@@ -61,7 +63,7 @@
         # page that gives it a repository. result/ is what to publish.
         web = pkgs.stdenv.mkDerivation ({
           pname = "lopan-web";
-          version = "0.2.0";
+          inherit version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.emscripten pkgs.python3 ];
           WASM_GRAMMARS = builtins.concatStringsSep " " wasmLanguages;

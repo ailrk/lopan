@@ -727,7 +727,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
             else m->from = Str8Copy(m->keep, client);
         }
         Out r = OutMake();
-        OutF(&r, "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\",\"version\":\"0.2.0\"},\"instructions\":", use);
+        OutF(&r, "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\",\"version\":\"" LOPAN_VERSION "\"},\"instructions\":", use);
         j_put_str(&r, Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
@@ -768,6 +768,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
 int main(int argc, char **argv) {
     Settings_Load();
     String8 cmd = argc > 1 ? Str8C(argv[1]) : Str8(0, 0);
+    if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V"))) { printf("lopan-agent " LOPAN_VERSION "\n"); return 0; }
     String8 dir = argc > 2 ? Str8C(argv[2]) : Str8(0, 0);
     if (Str8Match(cmd, Str8Lit("hook"))) {
         /* --from NAME: who the agent is; else claude, copilot... as the harness that runs it says, else "agent" */

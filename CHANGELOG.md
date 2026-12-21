@@ -1,0 +1,53 @@
+# Changes
+
+The version is in `VERSION`; `lopan --version` prints it.
+
+## 0.3.0
+
+Finding your way:
+
+- Selecting something marks its exact uses in the code: in its own text,
+  the names it depends on; in the code that uses it, the line that does.
+  Blue lines end at that line.
+- `j` and `k` step through every use of the selection in the project.
+- The panel lists the lines of code under each place it names; click one to
+  go there. "… N more" unfolds the rest of a list.
+- Places off screen get an arrow at the edge of the window.
+- Hover a name for a card with its definition; every mention of it in view
+  lights up.
+
+Matching:
+
+- Every language is held to the same tests (`tests/matching.sh`): an
+  import is followed, a name defined inside a function stays there, a
+  parameter hides a definition of the same name, a private definition is
+  not seen from another file, a name defined twice is not guessed at.
+- Privacy is read in 19 languages: `export`, `pub`, export lists,
+  `provide`, `_names`, lowercase Go names, `private`, `defn-`, `defp`,
+  `Local`, an OCaml `.mli`.
+- Included text (`#include`, a sourced script) counts as part of the file
+  that includes it; declared modules (`package`, `defmodule`) can be
+  imported.
+- A match picked out of several of the same name is marked as a guess: a
+  faint dotted line under it.
+
+Changes and agents:
+
+- What isn't committed shows in the code as a diff: new and changed lines
+  in green, a red line where lines were taken out. Hover the margin for the
+  old lines against the new.
+- The follow log reads a little markdown, and shows what an agent is
+  reading, searching and running as one quiet line that opens step by step.
+- With a prompt, an agent is asked to narrate its work on the map.
+- The log and the selection's panel keep fixed heights; drag the gap
+  between them to set the split. Both fold away, and both scroll by the
+  wheel or by dragging their bar.
+
+Elsewhere:
+
+- The window in five more languages: 简体中文, Español, Français, 日本語,
+  Deutsch.
+- A home page (`site/`), published to GitHub Pages with the web app under
+  `app/`; `just all` builds everything.
+- A logo, also the window's and the desktop's icon.
+- `--version` on every program, from one `VERSION` file.

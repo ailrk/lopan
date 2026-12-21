@@ -64,7 +64,7 @@ core="src/base/base_string.c src/base/base_hash.c src/lopan/lopan_index.c src/lo
       src/lopan/lopan_group.c src/lopan/lopan_layer.c src/lopan/lopan_settings.c src/lopan/lopan_inbox.c src/lopan/lopan_i18n.c src/lopan/lopan_layout.c src/lopan/lopan_label.c
       src/lopan/lopan_html.c src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
-common="-O2 -std=gnu11 -w -Isrc -Idist -I$stage -I$ts/lib/include --use-port=sdl3
+common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(cat VERSION)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
         -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang"
 if [ $bare = 1 ]; then

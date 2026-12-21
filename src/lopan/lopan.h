@@ -38,6 +38,11 @@
 #include "../base/base_hash.h"
 #include "../os/os.h"
 
+/* the version, from the file VERSION (the build passes it) */
+#ifndef LOPAN_VERSION
+#define LOPAN_VERSION "unknown"
+#endif
+
 /* ---- output buffer: an arena used as one growing string ---- */
 
 typedef struct { Arena *arena; } Out;

@@ -1,8 +1,9 @@
 #include "lopan/lopan.h"
 
 internal char const *usage =
-    "lopan: a map of a code base\n"
+    "lopan " LOPAN_VERSION ": a map of a code base\n"
     "\n"
+    "  lopan --version                    the version\n"
     "  lopan [DIR]                        open the map of DIR in a window (no DIR: pick one)\n"
     "        [--grain def|block|line]     detail level: definitions, blocks inside them, or single lines\n"
     "  lopan export DIR [-o OUT.html] [-l LABELS]... [--grain G] [--layer NAME]... [--layers]\n"
@@ -114,6 +115,10 @@ int main(int argc, char **argv) {
     Settings_Load();        /* where the cache and the state are, if the user said */
     if (argc < 2) open_app(argc, argv, 1);
     String8 cmd = Str8C(argv[1]);
+    if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V")) || Str8Match(cmd, Str8Lit("version"))) {
+        OS_WriteAll(OS_STDOUT, Str8Lit("lopan " LOPAN_VERSION "\n"));
+        return 0;
+    }
     if (Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) || Str8Match(cmd, Str8Lit("help"))) {
         OS_WriteAll(OS_STDOUT, Str8C(usage));
         return 0;

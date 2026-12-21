@@ -829,6 +829,7 @@ if command -v git > /dev/null 2>&1; then
     check "many projects: not committed, per repository" 'has $i "^a\ttwo/src/helper.c[^\t]*\tchanged\t" && ! has $i "^a\tone/[^\t]*\tchanged\t"'
 fi
 
+check "--version says the version in VERSION" '[ "$("$lopan" --version)" = "lopan $(cat "$here/../VERSION")" ]'
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
 # how names are matched: the same cases in every language

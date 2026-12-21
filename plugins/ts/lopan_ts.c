@@ -809,7 +809,8 @@ int main(int argc, char **argv) {
             else if (Str8Match(g, Str8Lit("block"))) grain = 1;
             else if (Str8Match(g, Str8Lit("line")))  grain = 2;
             else die("unknown grain %.*s (def, block, line)%.*s", g, Str8Lit(""));
-        } else if (Str8Match(a, Str8Lit("--serve"))) serve = b_true;
+        } else if (Str8Match(a, Str8Lit("--version"))) { printf("lopan-ts " LOPAN_VERSION "\n"); return 0; }
+        else if (Str8Match(a, Str8Lit("--serve"))) serve = b_true;
         else if (Str8Match(a, Str8Lit("--tree")) && i + 1 < argc) tree_of = Str8C(argv[++i]);
         else if (!lang_name.size) lang_name = a;
         else die("unexpected argument %.*s%.*s", a, Str8Lit(""));
