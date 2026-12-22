@@ -1020,142 +1020,183 @@ internal int cmp_file_size(void const *a, void const *b) {
     return (x > y) - (x < y);
 }
 
+/* The files frontend c is to read (changed, of its language, with lines),
+ * their old answers cleared; into mine. A path with a newline in it cannot
+ * be passed on a line. */
+internal u32 front_files(Project *p, u32 c, u32 *mine) {
+    u32 n = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        if (!f->dirty || f->front != c || !f->lines) {
+            continue;
+        }
+        if (Str8FindByte(f->path, '\n') != STR8_NOT_FOUND) {
+            continue;
+        }
+        f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
+        f->paint_raw = Str8(0, 0);
+        mine[n++] = i;
+    }
+    return n;
+}
+
+/* Files read before, by this frontend as it is now: their kept answers are
+ * taken, and they are left out of mine. How many are left. */
+internal u32 front_from_kept(Project *p, FrontCmd *fc, String8 cmd_key, u32 *mine, u32 n) {
+    Out again = OutMake();
+    OutStr(&again, Str8Lit("lopan-front 1\n"));
+    u32 left = 0;
+    for (u32 k = 0; k < n; k++) {
+        PFile *f = &p->files[mine[k]];
+        b32 keyable = Str8FindByte(f->path, '\t') == STR8_NOT_FOUND && Str8FindByte(f->path, '\\') == STR8_NOT_FOUND;
+        Kept *kept = keyable ? kept_find(p, f->hash, cmd_key) : 0;
+        if (!kept) {
+            mine[left++] = mine[k];
+            continue;
+        }
+        kept->used = b_true;
+        OutStr(&again, Str8Lit("f\t"));
+        OutStr(&again, f->path);
+        OutStr(&again, Str8Lit("\n"));
+        OutStr(&again, kept->raw);
+    }
+    if (left < n) {
+        parse_answer(p, OutString(&again), fc->line, b_true);
+    }
+    ArenaRelease(again.arena);
+    return left;
+}
+
+/* A few files, and a frontend that stays running: asked, with no start-up
+ * to pay. False if it died (it is then run the usual way). */
+internal b32 front_ask_server(Project *p, FrontCmd *fc, u32 *mine, u32 n, Arena *scratch, Out *fresh) {
+    if (!fc->proc.pid) {
+        front_serve(p, fc);
+    }
+    Out list = OutMake();
+    for (u32 k = 0; k < n; k++) {
+        OutStr(&list, p->files[mine[k]].path);
+        OutStr(&list, Str8Lit("\n"));
+    }
+    OutStr(&list, Str8Lit("\n"));
+    String8 answer;
+    b32 answered = OS_ProcAsk(&fc->proc, scratch, OutString(&list), Str8Lit("."), &answer);
+    if (answered) {
+        p->capture = p->keeps ? fresh : 0;
+        parse_answer(p, answer, fc->line, b_true);
+        p->capture = 0;
+    } else {
+        OS_ProcStop(&fc->proc);
+        fc->serves = b_false;
+    }
+    ArenaRelease(list.arena);
+    return answered;
+}
+
+/* The files dealt out to as many runs as there are processors (its work is
+ * all in reading code, file by file), by size, biggest first, each to the
+ * run with the least so far, so the runs end together. */
+internal void front_run_all(Project *p, u32 c, u32 *mine, u32 n, Out *fresh) {
+    FrontCmd *fc = &p->cmds[c];
+    u32 runs = Min(OS_CpuCount(), (n + 15) / 16);
+    runs = Clamp(1, runs, 32);
+    g_sort_files = p->files;
+    sort_(mine, n, sizeof(u32), cmp_file_size);
+
+    Out lists[32];
+    u64 load[32] = { 0 };
+    String8 inputs[32], outputs[32];
+    Arena *arenas[32];
+    i32 codes[32];
+    for (u32 r = 0; r < runs; r++) {
+        lists[r] = OutMake();
+    }
+    for (u32 k = 0; k < n; k++) {
+        u32 least = 0;
+        for (u32 r = 1; r < runs; r++) {
+            if (load[r] < load[least]) {
+                least = r;
+            }
+        }
+        OutStr(&lists[least], p->files[mine[k]].path);
+        OutStr(&lists[least], Str8Lit("\n"));
+        load[least] += p->files[mine[k]].size + 2000;
+    }
+    for (u32 r = 0; r < runs; r++) {
+        inputs[r] = OutString(&lists[r]);
+    }
+    u32 ok = OS_RunMany(fc->argv, fc->argc, p->root, p->quiet, runs, inputs, outputs, arenas, codes);
+
+    /* exit 3 or not found: this frontend is not installed. Its files are
+     * text, and it is not asked again. Anything else is said once. */
+    for (u32 r = 0; r < runs && ok != runs; r++) {
+        if (codes[r] == 3 || codes[r] == 127) {
+            fc->missing = b_true;
+        } else if (codes[r] != 0 && !fc->warned && !p->quiet) {
+            fc->warned = b_true;
+            OS_EPrintF("warning: frontend `%.*s` failed (exit %d); its files are shown as text\n", Str8Expand(fc->line),
+                       codes[r]);
+        }
+    }
+    for (u32 r = 0; r < runs; r++) {
+        p->capture = p->keeps && codes[r] == 0 ? fresh : 0; /* an answer cut short is not kept */
+        parse_answer(p, outputs[r], fc->line, b_false);
+        p->capture = 0;
+        ArenaRelease(arenas[r]);
+        ArenaRelease(lists[r].arena);
+    }
+}
+
+/* frontend c reads its files: from what was kept, from a frontend that
+ * stays, or by running it. How many files it read. */
+internal u32 front_read(Project *p, u32 c, Out *fresh) {
+    FrontCmd *fc = &p->cmds[c];
+    Arena *scratch = ArenaAlloc(GB(1));
+    u32 *mine = PushArrayNoZero(scratch, u32, p->file_count + 1);
+    u32 n = front_files(p, c, mine);
+    if (fc->missing) {
+        n = 0;
+    }
+    String8 cmd_key = HashToHex(scratch, HashBytes(fc->line));
+    if (n && p->kept_count) {
+        n = front_from_kept(p, fc, cmd_key, mine, n);
+    }
+    p->capture_cmd = cmd_key;
+
+    u32 parsed = 0;
+    if (n && n <= 8 && fc->serves && p->keep_running && front_ask_server(p, fc, mine, n, scratch, fresh)) {
+        parsed += n;
+        n = 0;
+    }
+    if (n) {
+        front_run_all(p, c, mine, n, fresh);
+        parsed += n;
+    }
+    ArenaRelease(scratch);
+    return parsed;
+}
+
+/* every changed file read by its frontend, then made into places; what was
+ * read is kept for next time. How many files were read. */
 internal u32 run_frontends(Project *p) {
     u32 parsed = 0;
     Out fresh = OutMake();
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
-        /* the files of this frontend, dealt out to as many runs as there
-         * are processors: its work is all in reading code, file by file.
-         * Dealt by size, biggest first, so the runs end together. */
-        Arena *scratch = ArenaAlloc(GB(1));
-        u32 *mine = PushArrayNoZero(scratch, u32, p->file_count + 1), n = 0;
-        for (u32 i = 0; i < p->file_count; i++) {
-            PFile *f = &p->files[i];
-            if (!f->dirty || f->front != c || !f->lines)
-                continue;
-            /* a path with a newline in it cannot be passed on a line */
-            if (Str8FindByte(f->path, '\n') != STR8_NOT_FOUND)
-                continue;
-            f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = 0;
-            f->paint_raw = Str8(0, 0);
-            mine[n++] = i;
-        }
-        FrontCmd *fc = &p->cmds[c];
-        if (fc->missing)
-            n = 0;
-        String8 cmd_key = HashToHex(scratch, HashBytes(fc->line));
-        /* files read before, by this frontend as it is now: its answer was kept */
-        if (n && p->kept_count) {
-            Out again = OutMake();
-            OutStr(&again, Str8Lit("lopan-front 1\n"));
-            u32 left = 0;
-            for (u32 k = 0; k < n; k++) {
-                PFile *f = &p->files[mine[k]];
-                Kept *kept =
-                    Str8FindByte(f->path, '\t') == STR8_NOT_FOUND && Str8FindByte(f->path, '\\') == STR8_NOT_FOUND
-                        ? kept_find(p, f->hash, cmd_key)
-                        : 0;
-                if (!kept) {
-                    mine[left++] = mine[k];
-                    continue;
-                }
-                kept->used = b_true;
-                OutStr(&again, Str8Lit("f\t"));
-                OutStr(&again, f->path);
-                OutStr(&again, Str8Lit("\n"));
-                OutStr(&again, kept->raw);
-            }
-            if (left < n)
-                parse_answer(p, OutString(&again), fc->line, b_true);
-            ArenaRelease(again.arena);
-            n = left;
-        }
-        p->capture_cmd = cmd_key;
-        if (n && n <= 8 && fc->serves && p->keep_running) {
-            /* a few files, and a frontend that stays: no start-up to pay */
-            if (!fc->proc.pid)
-                front_serve(p, fc);
-            Out list = OutMake();
-            for (u32 k = 0; k < n; k++) {
-                OutStr(&list, p->files[mine[k]].path);
-                OutStr(&list, Str8Lit("\n"));
-            }
-            OutStr(&list, Str8Lit("\n"));
-            String8 answer;
-            if (OS_ProcAsk(&fc->proc, scratch, OutString(&list), Str8Lit("."), &answer)) {
-                p->capture = p->keeps ? &fresh : 0;
-                parse_answer(p, answer, fc->line, b_true);
-                p->capture = 0;
-                parsed += n;
-                n = 0;
-            } else {
-                OS_ProcStop(&fc->proc); /* it died: the usual way, below */
-                fc->serves = b_false;
-            }
-            ArenaRelease(list.arena);
-        }
-        if (n) {
-            u32 runs = Min(OS_CpuCount(), (n + 15) / 16);
-            if (runs > 32)
-                runs = 32;
-            if (runs < 1)
-                runs = 1;
-            g_sort_files = p->files;
-            sort_(mine, n, sizeof(u32), cmp_file_size);
-            Out lists[32];
-            u64 load[32] = { 0 };
-            String8 inputs[32], outputs[32];
-            Arena *arenas[32];
-            for (u32 r = 0; r < runs; r++)
-                lists[r] = OutMake();
-            for (u32 k = 0; k < n; k++) {
-                u32 least = 0;
-                for (u32 r = 1; r < runs; r++)
-                    if (load[r] < load[least])
-                        least = r;
-                OutStr(&lists[least], p->files[mine[k]].path);
-                OutStr(&lists[least], Str8Lit("\n"));
-                load[least] += p->files[mine[k]].size + 2000;
-            }
-            for (u32 r = 0; r < runs; r++)
-                inputs[r] = OutString(&lists[r]);
-            i32 codes[32];
-            u32 ok =
-                OS_RunMany(p->cmds[c].argv, p->cmds[c].argc, p->root, p->quiet, runs, inputs, outputs, arenas, codes);
-            /* exit 3 or not found: this frontend is not installed. Its files
-             * are text, and it is not asked again. Anything else is said once. */
-            for (u32 r = 0; r < runs && ok != runs; r++) {
-                if (codes[r] == 3 || codes[r] == 127)
-                    fc->missing = b_true;
-                else if (codes[r] != 0 && !fc->warned && !p->quiet) {
-                    fc->warned = b_true;
-                    OS_EPrintF("warning: frontend `%.*s` failed (exit %d); its files are shown as text\n",
-                               Str8Expand(fc->line), codes[r]);
-                }
-            }
-            for (u32 r = 0; r < runs; r++) {
-                p->capture = p->keeps && codes[r] == 0 ? &fresh : 0; /* an answer cut short is not kept */
-                parse_answer(p, outputs[r], p->cmds[c].line, b_false);
-                p->capture = 0;
-                ArenaRelease(arenas[r]);
-                ArenaRelease(lists[r].arena);
-            }
-            parsed += n;
-        }
-        ArenaRelease(scratch);
+        parsed += front_read(p, c, &fresh);
     }
     for (u32 i = 0; i < p->file_count; i++) {
         PFile *f = &p->files[i];
-        if (!f->dirty)
+        if (!f->dirty) {
             continue;
+        }
         sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
         assemble(p, f);
         f->dirty = b_false;
     }
-    if (p->keeps)
+    if (p->keeps) {
         kept_store(p, &fresh);
-
+    }
     ArenaRelease(fresh.arena);
     return parsed;
 }
