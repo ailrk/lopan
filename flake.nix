@@ -26,6 +26,63 @@
         name = "${l}.so";
         path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
       }) languages);
+      # lopan for Windows, cross-built on x86_64 Linux: nix build .#windows,
+      # then run result/lopan.exe (on Windows, or here with Wine)
+      windowsOf = pkgs: let
+        w = pkgs.pkgsCross.mingw-msvcrt-x86_64;
+      in w.stdenv.mkDerivation ({
+        pname = "lopan-windows";
+        inherit version;
+        src = pkgs.lib.cleanSource ./.;
+        nativeBuildInputs = [ pkgs.just ];
+        buildInputs = [ w.windows.mcfgthreads ];
+        TREE_SITTER_SRC = pkgs.tree-sitter.src;
+        SDL3_DEV = w.sdl3.dev;
+        SDL3_DLL = "${w.sdl3.out}/bin/SDL3.dll";
+        MCF_DLL = "${w.windows.mcfgthreads}/bin/libmcfgthread-2.dll";
+        FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
+        GRAMMARS = builtins.concatStringsSep " " languages;
+        buildPhase = ''
+          runHook preBuild
+          export HOME=$TMPDIR
+          mkdir -p dist out/lang/i18n out/lang/fonts
+          # the viewer page as a C array, by a program that runs here
+          ${pkgs.stdenv.cc}/bin/cc -O1 tools/embed.c -o dist/embed
+          ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
+          ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
+          W="-std=c11 -O2 -w -Isrc -Idist -DLOPAN_VERSION=\"${version}\" -D__USE_MINGW_ANSI_STDIO=1"
+          core=$(just --set os_src src/os/os_windows.c --evaluate core)
+          gui=$(just --evaluate gui)
+          ts=$TREE_SITTER_SRC/lib
+          $CC $W $core src/main.c -static -o out/lopan.exe
+          $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
+          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base/base_arena.c src/base/base_string.c src/os/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
+          $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -o out/lopan-app.exe
+          cp $SDL3_DLL $MCF_DLL out/
+          # each grammar from its sources, as lang/grammars says where in them
+          for g in $GRAMMARS; do
+            dir=$(awk -v n=$g '$1 == n { print $4 }' lang/grammars)
+            pkg=$g
+            case $g in tsx) pkg=typescript ;; ocaml_interface) pkg=ocaml ;; wast) pkg=wat ;; esac
+            var=GRAMMAR_SRC_$pkg
+            srcdir=''${!var}/$dir
+            files=$srcdir/parser.c
+            [ -f $srcdir/scanner.c ] && files="$files $srcdir/scanner.c"
+            $CC -shared -O2 -w -I$srcdir $files -static-libgcc -o out/lang/$g.so
+          done
+          cp lang/*.scm lang/frontends lang/layers out/lang/
+          cp lang/i18n/*.txt lang/i18n/order out/lang/i18n/
+          cp $FONTS/DejaVuSans.ttf out/lang/fonts/sans.ttf
+          cp $FONTS/DejaVuSans-Bold.ttf out/lang/fonts/bold.ttf
+          cp $FONTS/DejaVuSansMono.ttf out/lang/fonts/mono.ttf
+          runHook postBuild
+        '';
+        installPhase = "cp -r out $out";
+        dontStrip = true;
+      } // builtins.listToAttrs (map (g: {
+        name = "GRAMMAR_SRC_${g}";
+        value = pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] g}".src;
+      }) (pkgs.lib.unique (map grammarPkg languages))));
     in
     {
       packages = forAll (pkgs: rec {
@@ -108,6 +165,8 @@
           name = "GRAMMAR_SRC_${g}";
           value = pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] g}".src;
         }) (pkgs.lib.unique (map grammarPkg wasmLanguages))));
+      } // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        windows = windowsOf pkgs;
       });
 
       # nix run .#serve: the web site on http://localhost:8000

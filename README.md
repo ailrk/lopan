@@ -62,6 +62,13 @@ and Consolas on Windows). On Windows, `SDL3.dll` must be next to
 call git need git in `PATH`. These two builds have not had much use yet:
 please report what breaks.
 
+To try the Windows build from Linux, cross-built by nix and run with Wine:
+
+```sh
+nix build .#windows                   # result/: the programs, grammars, fonts and DLLs
+wine result/lopan-app.exe ~/repo/some-project
+```
+
 There is also a browser version: the same program compiled to
 WebAssembly, behind a page where you paste a GitHub repository
 ([web/](web/README.md)).
