@@ -1082,98 +1082,151 @@ internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     *k = sc;
 }
 
-internal void draw_mini(View *v) {
-    Gfx *g = v->g;
-    if (v->W < U(v, 760) || v->H < U(v, 420))
-        return;
+/* the minimap: where it is on the screen, and how the map is scaled into it */
+typedef struct {
     f32 x, y, w, h;
-    f64 k;
-    mini_geo(v, &x, &y, &w, &h, &k);
-    f32 pad = U(v, 6);
-    /* a button in its corner: small, big, put away (then the button alone, where the corner was) */
-    f32 bt = U(v, 20);
-    if (v->mini_size == 2) {
-        /* put away: a button like the corner one, just above it */
-        f32 s = U(v, PANELS_BUTTON), tx = v->W - s - U(v, 14), ty = v->H - 2 * s - U(v, 6 + 8);
-        b32 over = mouse_in(v, tx, ty, s, s);
-        square_button(v, tx, ty, s, over, b_false);
-        /* a little map: bring it back */
-        Color ic = over ? v->pal.ink : v->pal.dim;
-        Gfx_Frame(g, tx + s * 0.24f, ty + s * 0.28f, s * 0.52f, s * 0.44f, Max(1, U(v, 1.5f)), ic);
-        g->rect(g->ctx, tx + s * 0.36f, ty + s * 0.40f, s * 0.16f, s * 0.12f, ic);
-        hot_add(v, tx, ty, s, s, Hot_MiniSize, 0);
-        return;
-    }
-    panel(v, x - pad, y - pad, w + pad * 2, h + pad * 2);
-    hot_add(v, x - pad, y - pad, w + pad * 2, h + pad * 2, Hot_Mini, 0);
-    Box64 rb = v->box[v->ix->root];
+    f64 k;      /* minimap pixels per map unit */
+    Box64 root; /* the whole map */
+} MiniMap;
+
+/* from map coordinates to the minimap's */
+internal f32 mini_x(MiniMap *m, f64 map_x) {
+    return m->x + (f32)((map_x - m->root.x) * m->k);
+}
+
+internal f32 mini_y(MiniMap *m, f64 map_y) {
+    return m->y + (f32)((map_y - m->root.y) * m->k);
+}
+
+internal f32 mini_len(MiniMap *m, f64 map_len) {
+    return (f32)(map_len * m->k);
+}
+
+/* put away: a button like the corner one, just above it, a little map on it to bring the minimap back */
+internal void draw_mini_away(View *v) {
+    Gfx *g = v->g;
+    f32 s = U(v, PANELS_BUTTON), tx = v->W - s - U(v, 14), ty = v->H - 2 * s - U(v, 6 + 8);
+    b32 over = mouse_in(v, tx, ty, s, s);
+    square_button(v, tx, ty, s, over, b_false);
+    Color ic = over ? v->pal.ink : v->pal.dim;
+    Gfx_Frame(g, tx + s * 0.24f, ty + s * 0.28f, s * 0.52f, s * 0.44f, Max(1, U(v, 1.5f)), ic);
+    g->rect(g->ctx, tx + s * 0.36f, ty + s * 0.40f, s * 0.16f, s * 0.12f, ic);
+    hot_add(v, tx, ty, s, s, Hot_MiniSize, 0);
+}
+
+/* Directories and files, a few levels deep, enough to recognise the shape;
+ * the layers that are on, as on the map (a directory deeper than the
+ * minimap goes shows what is inside it). What changed is drawn last: it wins. */
+internal void draw_mini_places(View *v, MiniMap *m) {
+    Gfx *g = v->g;
     Index *ix = v->ix;
-    /* directories and files, two levels deep, enough to recognise the shape */
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2)
+        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2) {
             continue;
+        }
         Box64 b = v->box[i];
-        f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k),
-            bh = (f32)(b.h * k);
-        if (bw < 1.5f || bh < 1.5f)
+        f32 bx = mini_x(m, b.x), by = mini_y(m, b.y), bw = mini_len(m, b.w), bh = mini_len(m, b.h);
+        if (bw < 1.5f || bh < 1.5f) {
             continue;
-        g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, v->cls[i] == 0 ? 0.07f : 0.13f));
-        /* the layers that are on, as on the map; a directory deeper than the
-         * minimap goes shows what is inside it. What changed is drawn last: it wins */
-        b32 open = v->cls[i] == 0 && n->depth < 3;
+        }
+        b32 is_dir = v->cls[i] == 0, is_file = v->cls[i] == 1;
+        g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, is_dir ? 0.07f : 0.13f));
+
+        b32 open = is_dir && n->depth < 3;
         draw_layer_paint(v, i, bx, by, bw, bh, open);
         draw_layer_mark(v, i, bx, by, bw, bh, open);
-        if ((v->mod[i] & 3) && v->cls[i] == 1)
+
+        f64 since_change = v->now - v->changed[i];
+        if ((v->mod[i] & 3) && is_file) {
             g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.9f));
-        if (v->changed[i] > 0 && v->now - v->changed[i] < GLOW_SECONDS && v->cls[i] == 1)
-            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2),
-                    Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
+        }
+        if (v->changed[i] > 0 && since_change < GLOW_SECONDS && is_file) {
+            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - since_change / GLOW_SECONDS)));
+        }
     }
+}
+
+/* the selection, outlined, and the pins, as dots */
+internal void draw_mini_marks(View *v, MiniMap *m) {
+    Gfx *g = v->g;
     if (v->sel != NONE) {
         Box64 b = v->box[v->sel];
-        g->rect(g->ctx, x + (f32)((b.x - rb.x) * k) - 1, y + (f32)((b.y - rb.y) * k) - 1, Max(3, (f32)(b.w * k) + 2),
-                Max(3, (f32)(b.h * k) + 2), v->pal.out);
+        g->rect(g->ctx, mini_x(m, b.x) - 1, mini_y(m, b.y) - 1, Max(3, mini_len(m, b.w) + 2),
+                Max(3, mini_len(m, b.h) + 2), v->pal.out);
     }
-    /* the pins */
     for (u32 q = 0; q < v->pin_count; q++) {
         u32 at = Idx_Find(v->ix, Str8(v->pins[q].id, v->pins[q].id_len));
-        if (at == NONE)
+        if (at == NONE) {
             continue;
+        }
         Box64 b = v->box[at];
-        Gfx_Disc(g, x + (f32)((b.x + b.w / 2 - rb.x) * k), y + (f32)((b.y + b.h / 2 - rb.y) * k), U(v, 3),
-                 v->pal.kinds[5]);
+        Gfx_Disc(g, mini_x(m, b.x + b.w / 2), mini_y(m, b.y + b.h / 2), U(v, 3), v->pal.kinds[5]);
     }
-    /* what the window shows */
-    f64 vx0 = (0 - v->ox) / v->s, vy0 = (0 - v->oy) / v->s, vx1 = (v->W - v->ox) / v->s, vy1 = (v->H - v->oy) / v->s;
-    f32 fx0 = Clamp(x, x + (f32)((vx0 - rb.x) * k), x + w), fx1 = Clamp(x, x + (f32)((vx1 - rb.x) * k), x + w);
-    f32 fy0 = Clamp(y, y + (f32)((vy0 - rb.y) * k), y + h), fy1 = Clamp(y, y + (f32)((vy1 - rb.y) * k), y + h);
-    if (fx1 - fx0 < 3)
+}
+
+/* what the window shows, as a frame, kept inside the minimap and at least 3 pixels a side */
+internal void draw_mini_window(View *v, MiniMap *m) {
+    Gfx *g = v->g;
+    /* the window's corners, on the map */
+    f64 vx0 = (0 - v->ox) / v->s, vy0 = (0 - v->oy) / v->s;
+    f64 vx1 = (v->W - v->ox) / v->s, vy1 = (v->H - v->oy) / v->s;
+
+    f32 fx0 = Clamp(m->x, mini_x(m, vx0), m->x + m->w), fx1 = Clamp(m->x, mini_x(m, vx1), m->x + m->w);
+    f32 fy0 = Clamp(m->y, mini_y(m, vy0), m->y + m->h), fy1 = Clamp(m->y, mini_y(m, vy1), m->y + m->h);
+    if (fx1 - fx0 < 3) {
         fx1 = fx0 + 3;
-    if (fy1 - fy0 < 3)
+    }
+    if (fy1 - fy0 < 3) {
         fy1 = fy0 + 3;
+    }
     g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.in, 0.16f));
     Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.in);
-    /* the button, over the map's top right corner: bigger when small, away when big */
-    {
-        f32 tx = x + w - bt, ty = y;
-        b32 over = mouse_in(v, tx, ty, bt, bt);
-        g->rect(g->ctx, tx, ty, bt, bt, Fade(v->pal.panel, over ? 1.0f : 0.82f));
-        Gfx_Frame(g, tx, ty, bt, bt, 1, v->pal.panel_line);
-        Color ink = over ? v->pal.ink : v->pal.dim;
-        if (v->mini_size == 0) {
-            /* two corners pulling apart: make it big */
-            f32 m = bt * 0.26f, t = 1.5f, a2 = bt * 0.26f;
-            g->rect(g->ctx, tx + bt - m - a2, ty + m, a2, t, ink);
-            g->rect(g->ctx, tx + bt - m - t, ty + m, t, a2, ink);
-            g->rect(g->ctx, tx + m, ty + bt - m - t, a2, t, ink);
-            g->rect(g->ctx, tx + m, ty + bt - m - a2, t, a2, ink);
-        } else {
-            /* a bar at the bottom: put it away */
-            g->rect(g->ctx, tx + bt * 0.26f, ty + bt * 0.66f, bt * 0.48f, 2, ink);
-        }
-        hot_add(v, tx, ty, bt, bt, Hot_MiniSize, 0);
+}
+
+/* the button over the minimap's top right corner: bigger when small, away when big */
+internal void draw_mini_size_button(View *v, MiniMap *m) {
+    Gfx *g = v->g;
+    f32 bt = U(v, 20);
+    f32 tx = m->x + m->w - bt, ty = m->y;
+    b32 over = mouse_in(v, tx, ty, bt, bt);
+    g->rect(g->ctx, tx, ty, bt, bt, Fade(v->pal.panel, over ? 1.0f : 0.82f));
+    Gfx_Frame(g, tx, ty, bt, bt, 1, v->pal.panel_line);
+    Color ink = over ? v->pal.ink : v->pal.dim;
+    if (v->mini_size == 0) {
+        /* two corners pulling apart: make it big */
+        f32 m_ = bt * 0.26f, t = 1.5f, arm = bt * 0.26f;
+        g->rect(g->ctx, tx + bt - m_ - arm, ty + m_, arm, t, ink);
+        g->rect(g->ctx, tx + bt - m_ - t, ty + m_, t, arm, ink);
+        g->rect(g->ctx, tx + m_, ty + bt - m_ - t, arm, t, ink);
+        g->rect(g->ctx, tx + m_, ty + bt - m_ - arm, t, arm, ink);
+    } else {
+        /* a bar at the bottom: put it away */
+        g->rect(g->ctx, tx + bt * 0.26f, ty + bt * 0.66f, bt * 0.48f, 2, ink);
     }
+    hot_add(v, tx, ty, bt, bt, Hot_MiniSize, 0);
+}
+
+/* the whole map, small, in the bottom right corner (not in a small window) */
+internal void draw_mini(View *v) {
+    if (v->W < U(v, 760) || v->H < U(v, 420)) {
+        return;
+    }
+    if (v->mini_size == 2) {
+        draw_mini_away(v);
+        return;
+    }
+    MiniMap m;
+    mini_geo(v, &m.x, &m.y, &m.w, &m.h, &m.k);
+    m.root = v->box[v->ix->root];
+
+    f32 pad = U(v, 6);
+    panel(v, m.x - pad, m.y - pad, m.w + pad * 2, m.h + pad * 2);
+    hot_add(v, m.x - pad, m.y - pad, m.w + pad * 2, m.h + pad * 2, Hot_Mini, 0);
+    draw_mini_places(v, &m);
+    draw_mini_marks(v, &m);
+    draw_mini_window(v, &m);
+    draw_mini_size_button(v, &m);
 }
 
 /* clang-format off */
