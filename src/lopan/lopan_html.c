@@ -76,8 +76,9 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
         OutF(o, "[%d,%u,", n->parent == NODE_NONE ? -1 : (i32)num[n->parent], kind);
         OutJson(o, n->name); OutStr(o, Str8Lit(","));
         OutJson(o, n->id);
-        OutF(o, ",%.2f,%.2f,%.2f,%.2f,%.2f,%u,%u,%d,%u,%u,", n->x, n->y, n->w, n->h, n->head,
-             n->ncol, n->colw, file[i], n->line0, n->line1);
+        f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
+        for (u32 q = 0; q < 5; q++) { OutStr(o, Str8Lit(",")); OutF2(o, v[q]); }
+        OutF(o, ",%u,%u,%d,%u,%u,", n->ncol, n->colw, file[i], n->line0, n->line1);
         OutJson(o, n->label);
         OutF(o, ",%d,%d]%s\n", n->label_stale ? 1 : 0, Idx_Attr(ix, i, Str8Lit("changed")).size ? 1 : 0, k + 1 < ix->node_count ? "," : "");
     }

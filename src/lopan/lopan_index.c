@@ -1,5 +1,6 @@
 #include "lopan.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,32 @@ void OutF(Out *o, char const *fmt, ...) {
     int n = vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
     OutStr(o, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
+}
+
+/* Without printf for what layouts hold, numbers within a rounding of a
+ * hundredth: those are not near a halfway point, where only printf knows
+ * which way it rounds. The rest it is given. */
+void OutF2(Out *o, f64 v) {
+    f64 r = v * 100;
+    if (r > -1e12 && r < 1e12) {
+        i64 c = (i64)(r < 0 ? r - 0.5 : r + 0.5);
+        f64 off = r - (f64)c;
+        if (off > -0.25 && off < 0.25 && (c != 0 || !signbit(v))) {      /* (-0.00 too is printf's) */
+            u8 buf[24], *p = buf;
+            u64 m = c < 0 ? (u64)-c : (u64)c;
+            if (c < 0) *p++ = '-';
+            p = PutU64(p, m / 100);
+            *p++ = '.'; *p++ = (u8)('0' + m / 10 % 10); *p++ = (u8)('0' + m % 10);
+            OutStr(o, Str8(buf, p - buf));
+            return;
+        }
+    }
+    OutF(o, "%.2f", v);
+}
+
+void OutU32(Out *o, u32 v) {
+    u8 buf[12];
+    OutStr(o, Str8(buf, PutU64(buf, v) - buf));
 }
 
 void OutField(Out *o, String8 s) {
@@ -661,7 +688,11 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
         Node *n = &ix->nodes[i];
         if (!n->has_box) continue;
         OutStr(o, Str8Lit("b\t")); OutField(o, n->id);
-        OutF(o, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%u\t%u\n", n->x, n->y, n->w, n->h, n->head, n->ncol, n->colw);
+        f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
+        for (u32 k = 0; k < 5; k++) { OutStr(o, Str8Lit("\t")); OutF2(o, v[k]); }
+        OutStr(o, Str8Lit("\t")); OutU32(o, n->ncol);
+        OutStr(o, Str8Lit("\t")); OutU32(o, n->colw);
+        OutStr(o, Str8Lit("\n"));
     }
 }
 

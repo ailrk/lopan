@@ -56,6 +56,8 @@ void    OutFlush(Out *o);               /* what it holds, written to `to` (and l
 void    OutStr(Out *o, String8 s);
 void    OutF(Out *o, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
 void    OutField(Out *o, String8 s);    /* one field of the index format, escaped */
+void    OutF2(Out *o, f64 v);           /* v as "%.2f" writes it */
+void    OutU32(Out *o, u32 v);
 void    OutJson(Out *o, String8 s);     /* a JSON string, with its quotes */
 String8 OutString(Out *o);
 
