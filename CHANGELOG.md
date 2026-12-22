@@ -2,6 +2,16 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.4.1
+
+- Web: grammars that write to `stderr` (Swift) load. Before, one failing
+  grammar stopped every grammar loaded after it, and the page crashed.
+- Web: a grammar that can't be loaded leaves its files as plain text.
+- Web: a page that embeds lopan can talk to the map: `Module.lopanTell`
+  sends a message or moves the map, and the events `lopan-select` and
+  `lopan-places` report the selection and every place on the map.
+- The home page: shorter text, and the top part fills the first screen.
+
 ## 0.4.0
 
 Changed:
