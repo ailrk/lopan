@@ -2069,6 +2069,200 @@ void View_MouseMove(View *v, f32 x, f32 y) {
     v->hover_cut = v->hover;
 }
 
+/* a click on the timeline: an agent's steps open or fold; anything else goes to its place */
+internal void click_feed(View *v, u32 q) {
+    if (q >= v->feed_count) {
+        return;
+    }
+    FeedEntry *e = &v->feed[q];
+    if (e->kind == Feed_Act) {
+        e->open = !e->open;
+        return;
+    }
+    u32 at = place_find(v, Str8(e->id, e->id_len));
+    if (at != NONE) {
+        go_to(v, at, b_true);
+    }
+}
+
+/* one step of an opened line of what an agent did (q << 8 | k): to its place */
+internal void click_step(View *v, u32 arg) {
+    u32 q = arg >> 8, k = arg & 0xff;
+    if (q >= v->feed_count) {
+        return;
+    }
+    String8 rest = Str8(v->feed[q].places, v->feed[q].places_len), place = { 0 };
+    for (u32 j = 0; j <= k && rest.size; j++) {
+        place = Str8Eat(&rest, '\n');
+    }
+    u32 at = place.size ? place_find(v, place) : NONE;
+    if (at != NONE) {
+        go_to(v, at, b_true);
+    }
+}
+
+/* a scroll bar taken at y: where it is held, or on its track, by its middle */
+internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h) {
+    return y >= bar_y && y < bar_y + bar_h ? y - bar_y : bar_h / 2;
+}
+
+internal void grab_feed_bar(View *v, f32 y) {
+    f32 at_back = v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1;
+    f32 by = v->fbar_top + (v->fbar_track - v->fbar_h) * at_back;
+    v->fbar_grab = bar_grab_at(y, by, v->fbar_h);
+    v->down = b_true;
+    v->fbar_drag = b_true;
+    fbar_move(v, y);
+}
+
+internal void grab_info_bar(View *v, f32 y) {
+    f32 by = v->bar_top + (v->bar_track - v->bar_h) * (v->info_over > 0 ? v->info_scroll / v->info_over : 0);
+    v->bar_grab = bar_grab_at(y, by, v->bar_h);
+    v->down = b_true;
+    v->bar_drag = b_true;
+    bar_move(v, y);
+}
+
+/* a left click on something drawn to be clicked: a row, a button, a bar */
+internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
+    switch (h->kind) {
+    case Hot_Node:
+        go_to(v, h->arg, b_true);
+        break;
+    case Hot_Layer:
+        if (h->arg == v->type_count) {
+            v->show_hubs = !v->show_hubs;
+            select_node(v, v->sel);
+            break;
+        }
+        v->type_on[h->arg] = !v->type_on[h->arg];
+        v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
+        v->in_top_count = top_rels(v, v->in, v->in_count, v->in_top, &v->in_distinct);
+        break;
+    case Hot_VLayer:
+        toggle_layer(v, h->arg);
+        break;
+    case Hot_Setting:
+        pick_setting(v, h->arg);
+        break;
+    case Hot_Hist:
+        list_take(v, h->arg);
+        break;
+    case Hot_Use:
+        go_to_use(v, h->arg);
+        break;
+    case Hot_Arrow:
+        arrow_take(v, h->arg);
+        break;
+    case Hot_Turn:
+        turn_take(v, h->arg);
+        break;
+    case Hot_Tilt:
+        tilt_toggle(v);
+        break;
+    case Hot_Feed:
+        click_feed(v, h->arg);
+        break;
+    case Hot_Step:
+        click_step(v, h->arg);
+        break;
+    case Hot_Pin: {
+        v->pins_open = b_false;
+        u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
+        if (at != NONE)
+            go_to(v, at, b_true);
+    } break;
+    case Hot_More:
+        v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
+        break;
+    case Hot_FeedFold:
+        v->feed_folded = !v->feed_folded;
+        command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
+        break;
+    case Hot_InfoFold:
+        v->info_folded = !v->info_folded;
+        command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
+        break;
+    case Hot_Fold:
+        v->panel_folded = !v->panel_folded;
+        command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
+        break;
+    case Hot_Grain:
+        pick_grain(v, h->arg);
+        break;
+    case Hot_Hit:
+        searched_add(v, v->hits[h->arg]);
+        go_to(v, v->hits[h->arg], b_true);
+        v->searching = b_false;
+        break;
+    case Hot_Search:
+        v->searching = b_true;
+        v->prompt = Prompt_Search;
+        run_search(v);
+        break;
+    case Hot_Mini:
+        v->down = b_true;
+        v->mini_drag = b_true;
+        mini_move(v, x, y);
+        break;
+    case Hot_Split:
+        v->down = b_true;
+        v->split_drag = b_true;
+        break;
+    case Hot_Panels:
+        panels_toggle(v);
+        break;
+    case Hot_FeedBar:
+        grab_feed_bar(v, y);
+        break;
+    case Hot_InfoBar:
+        grab_info_bar(v, y);
+        break;
+    case Hot_MiniSize: {
+        v->mini_size = (v->mini_size + 1) % 3;
+        char const *names[] = { "", "big", "off" };
+        command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
+    } break;
+    default:
+        break;
+    }
+}
+
+/* a left press on the map itself: what a drag would move, or text it would pick out; two clicks go there */
+internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
+    if (v->searching)
+        v->searching = b_false;
+    v->down = b_true;
+    v->dragged = b_false;
+    v->mini_drag = b_false;
+    v->down_x = x;
+    v->down_y = y;
+    v->down_mods = mods;
+    /* what a drag would move: the selection if the pointer is on it, else what is under it */
+    v->down_node = node_at(v, x, y);
+    /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
+    v->tsel_drag = b_false;
+    if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
+        u32 l, b;
+        if (v->down_node != NONE && text_point(v, v->down_node, x, y, b_false, &l, &b)) {
+            v->tsel_drag = b_true;
+            v->tsel_node = v->down_node;
+            v->tsel_a_line = v->tsel_b_line = l;
+            v->tsel_a_byte = v->tsel_b_byte = b;
+        } else
+            v->tsel_node = NONE;
+    }
+    if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel))
+        v->down_node = v->sel;
+    if (clicks >= 2) {
+        u32 at = node_at(v, x, y);
+        if (at != NONE) {
+            go_to(v, at, b_true);
+            v->down = b_false;
+        }
+    }
+}
+
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     v->mx = x;
     v->my = y;
@@ -2125,172 +2319,14 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     }
     Hot *h = hot_at(v, x, y);
     if (h) {
-        switch (h->kind) {
-        case Hot_Node:
-            go_to(v, h->arg, b_true);
-            break;
-        case Hot_Layer:
-            if (h->arg == v->type_count) {
-                v->show_hubs = !v->show_hubs;
-                select_node(v, v->sel);
-                break;
-            }
-            v->type_on[h->arg] = !v->type_on[h->arg];
-            v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
-            v->in_top_count = top_rels(v, v->in, v->in_count, v->in_top, &v->in_distinct);
-            break;
-        case Hot_VLayer:
-            toggle_layer(v, h->arg);
-            break;
-        case Hot_Setting:
-            pick_setting(v, h->arg);
-            break;
-        case Hot_Hist:
-            list_take(v, h->arg);
-            break;
-        case Hot_Use:
-            go_to_use(v, h->arg);
-            break;
-        case Hot_Arrow:
-            arrow_take(v, h->arg);
-            break;
-        case Hot_Turn:
-            turn_take(v, h->arg);
-            break;
-        case Hot_Tilt:
-            tilt_toggle(v);
-            break;
-        case Hot_Feed:
-            /* what an agent is doing: a click opens it step by step, or folds it */
-            if (h->arg < v->feed_count && v->feed[h->arg].kind == Feed_Act) {
-                v->feed[h->arg].open = !v->feed[h->arg].open;
-                break;
-            }
-            if (h->arg < v->feed_count) {
-                u32 at = place_find(v, Str8(v->feed[h->arg].id, v->feed[h->arg].id_len));
-                if (at != NONE)
-                    go_to(v, at, b_true);
-            }
-            break;
-        case Hot_Step: {
-            /* one step of an opened line of what an agent did: to its place */
-            u32 q = h->arg >> 8, k = h->arg & 0xff;
-            if (q >= v->feed_count)
-                break;
-            String8 rest = Str8(v->feed[q].places, v->feed[q].places_len), pl = { 0 };
-            for (u32 j = 0; j <= k && rest.size; j++)
-                pl = Str8Eat(&rest, '\n');
-            u32 at = pl.size ? place_find(v, pl) : NONE;
-            if (at != NONE)
-                go_to(v, at, b_true);
-        } break;
-        case Hot_Pin: {
-            v->pins_open = b_false;
-            u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
-            if (at != NONE)
-                go_to(v, at, b_true);
-        } break;
-        case Hot_More:
-            v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
-            break;
-        case Hot_FeedFold:
-            v->feed_folded = !v->feed_folded;
-            command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
-            break;
-        case Hot_InfoFold:
-            v->info_folded = !v->info_folded;
-            command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
-            break;
-        case Hot_Fold:
-            v->panel_folded = !v->panel_folded;
-            command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
-            break;
-        case Hot_Grain:
-            pick_grain(v, h->arg);
-            break;
-        case Hot_Hit:
-            searched_add(v, v->hits[h->arg]);
-            go_to(v, v->hits[h->arg], b_true);
-            v->searching = b_false;
-            break;
-        case Hot_Search:
-            v->searching = b_true;
-            v->prompt = Prompt_Search;
-            run_search(v);
-            break;
-        case Hot_Mini:
-            v->down = b_true;
-            v->mini_drag = b_true;
-            mini_move(v, x, y);
-            break;
-        case Hot_Split:
-            v->down = b_true;
-            v->split_drag = b_true;
-            break;
-        case Hot_Panels:
-            panels_toggle(v);
-            break;
-        case Hot_FeedBar: {
-            f32 by = v->fbar_top +
-                     (v->fbar_track - v->fbar_h) * (v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1);
-            v->fbar_grab = y >= by && y < by + v->fbar_h ? y - by : v->fbar_h / 2;
-            v->down = b_true;
-            v->fbar_drag = b_true;
-            fbar_move(v, y);
-        } break;
-        case Hot_InfoBar: {
-            /* taken where it is held; on its track, the bar's middle comes to the pointer */
-            f32 by = v->bar_top + (v->bar_track - v->bar_h) * (v->info_over > 0 ? v->info_scroll / v->info_over : 0);
-            v->bar_grab = y >= by && y < by + v->bar_h ? y - by : v->bar_h / 2;
-            v->down = b_true;
-            v->bar_drag = b_true;
-            bar_move(v, y);
-        } break;
-        case Hot_MiniSize: {
-            v->mini_size = (v->mini_size + 1) % 3;
-            char const *names[] = { "", "big", "off" };
-            command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
-        } break;
-        default:
-            break;
-        }
+        click_hot(v, h, x, y);
         return;
     }
     if (v->grain_menu) {
         v->grain_menu = b_false;
         return;
     }
-    if (v->searching)
-        v->searching = b_false;
-    v->down = b_true;
-    v->dragged = b_false;
-    v->mini_drag = b_false;
-    v->down_x = x;
-    v->down_y = y;
-    v->down_mods = mods;
-    /* what a drag would move: the selection if the pointer is on it, else what is under it */
-    v->down_node = node_at(v, x, y);
-    /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
-    v->tsel_drag = b_false;
-    if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
-        u32 l, b;
-        if (v->down_node != NONE && text_point(v, v->down_node, x, y, b_false, &l, &b)) {
-            v->tsel_drag = b_true;
-            v->tsel_node = v->down_node;
-            v->tsel_a_line = v->tsel_b_line = l;
-            v->tsel_a_byte = v->tsel_b_byte = b;
-        } else
-            v->tsel_node = NONE;
-    }
-    if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel))
-        v->down_node = v->sel;
-    if (clicks >= 2) {
-        u32 at = node_at(v, x, y);
-        if (at != NONE) {
-            go_to(v, at, b_true);
-            v->down = b_false;
-        }
-    }
+    press_map(v, x, y, clicks, mods);
 }
 
 void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
