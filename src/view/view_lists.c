@@ -689,7 +689,7 @@ String8 View_State(View *v, Arena *arena) {
                 OutF(&o, "code %d %d %.2f %.2f\n", (int)(tg.x + 2 * tg.cell), (int)tg.top, tg.cell, tg.lh);
             }
         }
-        InfoShape f;
+        InfoShape f = { 0 }; /* nothing selected: info_shape leaves it as it is */
         info_shape(v, &f);
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
              f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
