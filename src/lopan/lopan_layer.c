@@ -360,6 +360,30 @@ void Layers_Release(Layers *l) {
 
 /* ---- the layers that come with lopan ---- */
 
+/* Values grouped by key (0 .. keys - 1), in the order they came: key k's
+ * are list[first[k] .. first[k + 1]]. value 0: each one's own index. */
+typedef struct {
+    u32 *first, *list;
+} Buckets;
+
+internal Buckets bucket(Arena *arena, u32 const *key, u32 const *value, u32 count, u32 keys) {
+    Buckets b;
+    b.first = PushArray(arena, u32, keys + 2);
+    b.list = PushArray(arena, u32, count + 1);
+    for (u32 i = 0; i < count; i++) {
+        b.first[key[i] + 1]++;
+    }
+    for (u32 k = 0; k < keys; k++) {
+        b.first[k + 1] += b.first[k];
+    }
+    u32 *fill = PushArray(arena, u32, keys + 1);
+    MemCopy(fill, b.first, sizeof(u32) * keys);
+    for (u32 i = 0; i < count; i++) {
+        b.list[fill[key[i]]++] = value ? value[i] : i;
+    }
+    return b;
+}
+
 internal b32 kind_is_(Node *n, char const *k) {
     return Str8Match(n->kind, Str8C(k));
 }
@@ -582,15 +606,14 @@ internal void layer_owner(Index *ix, Out *out) {
     }
     /* per file, the author with the most touches: touches are sorted by (node, author) and counted in runs */
     u32 n = ix->node_count;
-    u32 *first = PushArray(arena, u32, n + 2), *by = PushArray(arena, u32, h.touch_count + 1);
-    for (u32 i = 0; i < h.touch_count; i++)
-        first[h.touches[i].node + 1]++;
-    for (u32 i = 0; i < n; i++)
-        first[i + 1] += first[i];
-    u32 *fill = PushArray(arena, u32, n + 1);
-    MemCopy(fill, first, sizeof(u32) * n);
-    for (u32 i = 0; i < h.touch_count; i++)
-        by[fill[h.touches[i].node]++] = author[h.touches[i].commit];
+    u32 *touch_node = PushArray(arena, u32, h.touch_count + 1),
+        *touch_author = PushArray(arena, u32, h.touch_count + 1);
+    for (u32 i = 0; i < h.touch_count; i++) {
+        touch_node[i] = h.touches[i].node;
+        touch_author[i] = author[h.touches[i].commit];
+    }
+    Buckets touches = bucket(arena, touch_node, touch_author, h.touch_count, n);
+    u32 *first = touches.first, *by = touches.list;
     u32 *owner = PushArray(arena, u32, n + 1), *files = PushArray(arena, u32, name_count + 1);
     u32 *tally = PushArray(arena, u32, name_count + 1);
     for (u32 i = 0; i < n; i++) {
@@ -700,6 +723,76 @@ typedef struct {
     u32 *comp_size;
 } FileGraph;
 
+/* the files, in the order a search along the edges finishes with them */
+internal u32 *finish_order(FileGraph *g, Arena *arena) {
+    u32 fc = g->file_count;
+    u32 *order = PushArray(arena, u32, fc + 1), done = 0;
+    u8 *seen = PushArray(arena, u8, fc + 1);
+    u32 *stack = PushArray(arena, u32, fc + 1), *next_edge = PushArray(arena, u32, fc + 1);
+    for (u32 s = 0; s < fc; s++) {
+        if (seen[s]) {
+            continue;
+        }
+        u32 top = 0;
+        stack[0] = s;
+        next_edge[0] = g->first[s];
+        seen[s] = 1;
+        for (;;) {
+            u32 x = stack[top];
+            if (next_edge[top] < g->first[x + 1]) {
+                u32 y = g->to[next_edge[top]++];
+                if (!seen[y]) {
+                    seen[y] = 1;
+                    top++;
+                    stack[top] = y;
+                    next_edge[top] = g->first[y];
+                }
+            } else {
+                order[done++] = x;
+                if (!top) {
+                    break;
+                }
+                top--;
+            }
+        }
+    }
+    return order;
+}
+
+/* Files that reach each other (a cycle) are one component: searched
+ * against the edges, last finished first, each search is one. */
+internal void find_components(FileGraph *g, Arena *arena, u32 *order) {
+    u32 fc = g->file_count;
+    u32 *stack = PushArray(arena, u32, fc + 1);
+    g->comp = PushArray(arena, u32, fc + 1);
+    g->comp_size = PushArray(arena, u32, fc + 1);
+    for (u32 i = 0; i < fc; i++) {
+        g->comp[i] = NONE;
+    }
+    for (u32 k = fc; k-- > 0;) {
+        u32 s = order[k];
+        if (g->comp[s] != NONE) {
+            continue;
+        }
+        u32 c = g->comp_count++, top = 0;
+        stack[top++] = s;
+        g->comp[s] = c;
+        while (top) {
+            u32 x = stack[--top];
+            g->comp_size[c]++;
+            for (u32 e = g->rfirst[x]; e < g->rfirst[x + 1]; e++) {
+                u32 y = g->rto[e];
+                if (g->comp[y] == NONE) {
+                    g->comp[y] = c;
+                    stack[top++] = y;
+                }
+            }
+        }
+    }
+}
+
+/* The files and the code's lines between them (calls, uses, imports; not
+ * within a file), both ways, and the components they make. */
 internal FileGraph file_graph(Index *ix, Arena *arena) {
     FileGraph g = { 0 };
     u32 n = ix->node_count;
@@ -712,94 +805,31 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
             g.files[g.file_count++] = i;
         }
     }
-    u32 fc = g.file_count;
-    u32 *src = PushArray(arena, u32, ix->edge_count + 1), *dst = PushArray(arena, u32, ix->edge_count + 1), ec = 0;
+
+    u32 *src = PushArray(arena, u32, ix->edge_count + 1), *dst = PushArray(arena, u32, ix->edge_count + 1);
+    u32 ec = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (!Str8Match(e->type, Str8Lit("call")) && !Str8Match(e->type, Str8Lit("use")) &&
-            !Str8Match(e->type, Str8Lit("import")))
+        b32 code = Str8Match(e->type, Str8Lit("call")) || Str8Match(e->type, Str8Lit("use")) ||
+                   Str8Match(e->type, Str8Lit("import"));
+        if (!code || e->src == NONE || e->dst == NONE) {
             continue;
-        if (e->src == NONE || e->dst == NONE)
-            continue;
+        }
         u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
-        if (a == NONE || b == NONE || a == b)
+        if (a == NONE || b == NONE || a == b) {
             continue;
+        }
         src[ec] = g.local[a];
         dst[ec++] = g.local[b];
     }
-    g.first = PushArray(arena, u32, fc + 2);
-    g.rfirst = PushArray(arena, u32, fc + 2);
-    g.to = PushArray(arena, u32, ec + 1);
-    g.rto = PushArray(arena, u32, ec + 1);
-    for (u32 i = 0; i < ec; i++) {
-        g.first[src[i] + 1]++;
-        g.rfirst[dst[i] + 1]++;
-    }
-    for (u32 i = 0; i < fc; i++) {
-        g.first[i + 1] += g.first[i];
-        g.rfirst[i + 1] += g.rfirst[i];
-    }
-    u32 *fill = PushArray(arena, u32, fc + 1), *rfill = PushArray(arena, u32, fc + 1);
-    MemCopy(fill, g.first, sizeof(u32) * fc);
-    MemCopy(rfill, g.rfirst, sizeof(u32) * fc);
-    for (u32 i = 0; i < ec; i++) {
-        g.to[fill[src[i]]++] = dst[i];
-        g.rto[rfill[dst[i]]++] = src[i];
-    }
+    Buckets out = bucket(arena, src, dst, ec, g.file_count);
+    Buckets in = bucket(arena, dst, src, ec, g.file_count);
+    g.first = out.first;
+    g.to = out.list;
+    g.rfirst = in.first;
+    g.rto = in.list;
 
-    /* pass 1: files in the order their search finishes */
-    u32 *order = PushArray(arena, u32, fc + 1), on = 0;
-    u8 *seen = PushArray(arena, u8, fc + 1);
-    u32 *stack = PushArray(arena, u32, fc + 1), *edge = PushArray(arena, u32, fc + 1);
-    for (u32 s = 0; s < fc; s++) {
-        if (seen[s])
-            continue;
-        u32 top = 0;
-        stack[0] = s;
-        edge[0] = g.first[s];
-        seen[s] = 1;
-        for (;;) {
-            u32 x = stack[top];
-            if (edge[top] < g.first[x + 1]) {
-                u32 y = g.to[edge[top]++];
-                if (!seen[y]) {
-                    seen[y] = 1;
-                    top++;
-                    stack[top] = y;
-                    edge[top] = g.first[y];
-                }
-            } else {
-                order[on++] = x;
-                if (!top)
-                    break;
-                top--;
-            }
-        }
-    }
-    /* pass 2: against the edges, last finished first; each search is one component */
-    g.comp = PushArray(arena, u32, fc + 1);
-    g.comp_size = PushArray(arena, u32, fc + 1);
-    for (u32 i = 0; i < fc; i++)
-        g.comp[i] = NONE;
-    for (u32 k = on; k-- > 0;) {
-        u32 s = order[k];
-        if (g.comp[s] != NONE)
-            continue;
-        u32 c = g.comp_count++, top = 0;
-        stack[top++] = s;
-        g.comp[s] = c;
-        while (top) {
-            u32 x = stack[--top];
-            g.comp_size[c]++;
-            for (u32 e = g.rfirst[x]; e < g.rfirst[x + 1]; e++) {
-                u32 y = g.rto[e];
-                if (g.comp[y] == NONE) {
-                    g.comp[y] = c;
-                    stack[top++] = y;
-                }
-            }
-        }
-    }
+    find_components(&g, arena, finish_order(&g, arena));
     return g;
 }
 
@@ -818,51 +848,51 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
     Arena *arena = ArenaAlloc(GB(2));
     FileGraph g = file_graph(ix, arena);
     u32 *below = PushArray(arena, u32, g.comp_count + 1), *above = PushArray(arena, u32, g.comp_count + 1);
-    u32 *members_first = PushArray(arena, u32, g.comp_count + 2), *members = PushArray(arena, u32, g.file_count + 1);
-    for (u32 i = 0; i < g.file_count; i++)
-        members_first[g.comp[i] + 1]++;
-    for (u32 c = 0; c < g.comp_count; c++)
-        members_first[c + 1] += members_first[c];
-    u32 *mfill = PushArray(arena, u32, g.comp_count + 1);
-    MemCopy(mfill, members_first, sizeof(u32) * g.comp_count);
-    for (u32 i = 0; i < g.file_count; i++)
-        members[mfill[g.comp[i]]++] = i;
+    Buckets members = bucket(arena, g.comp, 0, g.file_count, g.comp_count);
+
     /* edges go from lower component numbers to higher: the highest are settled first for what is below */
     for (u32 c = g.comp_count; c-- > 0;) {
         u32 best = 0;
-        for (u32 m = members_first[c]; m < members_first[c + 1]; m++) {
-            u32 x = members[m];
+        for (u32 m = members.first[c]; m < members.first[c + 1]; m++) {
+            u32 x = members.list[m];
             for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
                 u32 d = g.comp[g.to[e]];
-                if (d != c && below[d] + 1 > best)
+                if (d != c && below[d] + 1 > best) {
                     best = below[d] + 1;
+                }
             }
         }
         below[c] = best;
     }
     /* and the lowest first for what is above: each passes its height on to what it uses */
     for (u32 c = 0; c < g.comp_count; c++) {
-        for (u32 m = members_first[c]; m < members_first[c + 1]; m++) {
-            u32 x = members[m];
+        for (u32 m = members.first[c]; m < members.first[c + 1]; m++) {
+            u32 x = members.list[m];
             for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
                 u32 d = g.comp[g.to[e]];
-                if (d != c && above[c] + 1 > above[d])
+                if (d != c && above[c] + 1 > above[d]) {
                     above[d] = above[c] + 1;
+                }
             }
         }
     }
+
     for (u32 i = 0; i < g.file_count; i++) {
         /* a file tied to nothing has no place */
-        if (g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1])
+        b32 no_ties = g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1];
+        if (no_ties) {
             continue;
+        }
         u32 c = g.comp[i];
         OutStr(out, Str8Lit("a\t"));
         OutField(out, ix->nodes[g.files[i]].id);
-        if (relative)
-            OutF(out, "\tlevel\t%u\n",
-                 below[c] + above[c] ? (below[c] * 100 + (below[c] + above[c]) / 2) / (below[c] + above[c]) : 50);
-        else
+        if (relative) {
+            u32 span = below[c] + above[c];
+            u32 level = span ? (below[c] * 100 + span / 2) / span : 50;
+            OutF(out, "\tlevel\t%u\n", level);
+        } else {
             OutF(out, "\tsteps\t%u\n", below[c]);
+        }
     }
     ArenaRelease(arena);
 }
