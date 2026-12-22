@@ -2,7 +2,7 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
-## Unreleased
+## 0.5.0
 
 - macOS and Windows: lopan builds and runs there (Windows tested under
   Wine so far). The OS layer has a Windows part (`os_windows.c`) and
@@ -13,6 +13,14 @@ The version is in `VERSION`; `lopan --version` prints it.
 - `#match?` in queries no longer needs the system's regex library.
 - Memory an arena gave back really goes back to the system: it was asked
   for at an address the system does not take.
+- `nix build .#windows`: the Windows programs, cross-built, to run with Wine.
+- The selection's "depends on" and "used by" lists start folded; opened,
+  they stay open (the setting `info`).
+- Shorter text in the window: mode chips, toasts, settings, shortcuts.
+- Web: lopan downloads and starts while the project's files are read, and
+  the grammars come as soon as the file list says which; the list is one
+  GitHub request, not two; files are read 32 at a time. The fonts are cut
+  down to what code is written in: 500 KB less to download.
 
 ## 0.4.1
 

@@ -38,13 +38,41 @@ function showRecents() {
 
 /* ---- lopan ---- */
 
-let build = '';     // ?v=HASH of lopan's files (lopan/lopan.version), so a cached lopan.js never meets a newer lopan.wasm
+// which build: asked first thing, never from a cache, and every file of the
+// module is fetched under it (?v=HASH), so a cached lopan.js never meets a
+// newer lopan.wasm. The table of which grammar reads which files comes with it.
+let build = '';
+const version = fetch('lopan/lopan.version', { cache: 'no-store' })
+  .then(r => r.ok ? r.text() : '').catch(() => '')
+  .then(v => (build = v.trim() ? '?v=' + v.trim() : ''));
+const grammarOf = version
+  .then(b => fetch('lopan/frontends' + b)).then(r => r.ok ? r.text() : '').catch(() => '')
+  .then(text => {
+    const byExt = {};
+    for (const line of text.split('\n')) {
+      const w = line.trim().split(/\s+/), at = w.indexOf('lopan-ts');
+      if (w[0] && !w[0].startsWith('#') && at > 0 && w[at + 1]) byExt[w[0]] = w[at + 1];
+    }
+    return byExt;
+  });
 
-// the module, given the files: they go to /work/NAME, which main() opens
-function runLopan(source, texts) {
+// someone about to open a project: lopan starts coming while they type
+let warmed = false;
+function warm() {
+  if (warmed) return;
+  warmed = true;
+  version.then(b => { for (const f of ['lopan.js', 'lopan.wasm', 'lopan.data']) fetch('lopan/' + f + b).catch(() => {}); });
+}
+
+// lopan's module, started as soon as a project is chosen: it downloads and
+// compiles while the files are read. Then the grammars the project needs,
+// fetched as soon as the list of files says which; then the files.
+function startLopan() {
+  let haveGrammars, haveFiles;
+  const grammars = new Promise(r => haveGrammars = r), files = new Promise(r => haveFiles = r);
   const wantsCjk = /^(zh|ja|ko)/i.test(navigator.language || '');
-  let cjkFont = Promise.resolve(null);     // fetched beside the module once the build is known
-  const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
+  const cjkFont = !wantsCjk ? Promise.resolve(null)
+    : version.then(b => fetch('lopan/fallback.ttc' + b)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   window.Module = {
     canvas: $('canvas'),
     noInitialRun: true,
@@ -62,25 +90,19 @@ function runLopan(source, texts) {
     }],
     onRuntimeInitialized: async () => {
       const FS = Module.FS;
+      // each grammar is a module of its own, compiled here as it is handed
+      // over; lopan-ts opens it as /lang/NAME.so (lang/frontends says which is whose)
+      for (const [g, bytes] of await grammars) {
+        const ok = bytes && await new Promise(done =>
+          FS.createPreloadedFile('/lang', g + '.so', new Uint8Array(bytes), true, false, () => done(true), () => done(false)));
+        if (!ok) console.warn('lopan: no grammar for ' + g + ': its files show as text');
+      }
       // a font with their characters, for Chinese, Japanese and Korean readers (the module has none: it is big)
       const cjk = await cjkFont;
       if (cjk) FS.writeFile('/lang/fonts/fallback.ttc', new Uint8Array(cjk));
-      // the grammars of the languages the project has, and no others: each is a
-      // module of its own (lopan/grammars/NAME.so), compiled here while it comes,
-      // which lopan-ts then opens as /lang/NAME.so (lang/frontends says which is whose)
-      const byExt = {};
-      for (const line of FS.readFile('/lang/frontends', { encoding: 'utf8' }).split('\n')) {
-        const w = line.trim().split(/\s+/), at = w.indexOf('lopan-ts');
-        if (w[0] && !w[0].startsWith('#') && at > 0 && w[at + 1]) byExt[w[0]] = w[at + 1];
-      }
-      const want = new Set();
-      for (const f of source.files) { const m = /\.([^./]+)$/.exec(f.path); if (m && byExt[m[1]]) want.add(byExt[m[1]]); }
-      if (want.size) progress('Fetching the grammars', 0.91, [...want].join(', '));
-      await Promise.all([...want].map(g => new Promise(done => {
-        FS.createPreloadedFile('/lang', g + '.so', 'lopan/grammars/' + g + '.so' + build, true, false, done,
-                               () => { console.warn('lopan: no grammar for ' + g + ': its files show as text'); done(); });
-      })));
-      progress('Mapping', 0.92, `${texts.filter(t => t != null).length} files`);
+      const { source, texts } = await files;
+      progress('Mapping', 0.95, `${texts.filter(t => t != null).length} files`);
+      const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
       source.files.forEach((f, i) => {
         const path = dir + '/' + f.path;
         FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
@@ -97,28 +119,35 @@ function runLopan(source, texts) {
     print: t => console.log(t),
     printErr: t => console.warn(t),
   };
-  // which build: asked every time (never from a cache), and every file of the module is fetched under it
-  fetch('lopan/lopan.version', { cache: 'no-store' })
-    .then(r => r.ok ? r.text() : '').catch(() => '')
-    .then(v => {
-      build = v.trim() ? '?v=' + v.trim() : '';
-      if (wantsCjk) cjkFont = fetch('lopan/fallback.ttc' + build).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-      const s = document.createElement('script');
-      s.src = 'lopan/lopan.js' + build;
-      s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');
-      document.body.appendChild(s);
-    });
+  version.then(b => {
+    const s = document.createElement('script');
+    s.src = 'lopan/lopan.js' + b;
+    s.onerror = () => showHome('lopan itself is missing from this site (lopan/lopan.js): build it with `just web`.');
+    document.body.appendChild(s);
+  });
+  return {
+    // the grammars of the languages these files are in, and no others
+    grammarsFor: list => grammarOf.then(byExt => {
+      const want = new Set();
+      for (const f of list) { const m = /\.([^./]+)$/.exec(f.path); if (m && byExt[m[1]]) want.add(byExt[m[1]]); }
+      return Promise.all([...want].map(g => fetch('lopan/grammars/' + g + '.so' + build)
+        .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null).then(bytes => [g, bytes])));
+    }).then(haveGrammars),
+    filesRead: (source, texts) => haveFiles({ source, texts }),
+  };
 }
 
 async function load(getSource, route) {
   try {
     progress('Looking for the files', 0);
+    const lopan = startLopan();
     const source = await getSource(stage => progress(stage, 0));
     if (!source.files.length) throw new SourceError('No files found.');
     remember(route);
     $('title').textContent = source.title;
     document.title = source.title + ' · lopan';
-    // read, a dozen at a time
+    lopan.grammarsFor(source.files);
+    // read, many at a time (one connection carries them all)
     const texts = new Array(source.files.length);
     let done = 0, next = 0;
     const worker = async () => {
@@ -129,9 +158,9 @@ async function load(getSource, route) {
         progress('Reading the files', 0.9 * done / source.files.length, `${done} of ${source.files.length}  ·  ${source.files[i].path}`);
       }
     };
-    await Promise.all(Array.from({ length: 12 }, worker));
-    progress('Starting lopan', 0.9);
-    runLopan(source, texts);
+    await Promise.all(Array.from({ length: 32 }, worker));
+    progress('Starting lopan', 0.92);
+    lopan.filesRead(source, texts);
   } catch (err) {
     showHome(err instanceof SourceError ? err.message : 'Something went wrong: ' + err.message);
   }
@@ -170,6 +199,10 @@ function openFolder(list) {
   load(() => fromFiles(list), 'folder');
 }
 $('pick').addEventListener('click', () => $('folder').click());
+// a hand on the form or on a sample: lopan starts coming
+// (typing, not focus: the box has focus as the page opens)
+$('repo').addEventListener('input', warm, { once: true });
+for (const el of [$('open'), $('pick'), ...document.querySelectorAll('.try a')]) el.addEventListener('pointerenter', warm, { once: true });
 $('folder').addEventListener('change', () => openFolder([...$('folder').files]));
 addEventListener('dragover', e => { if (!opened) e.preventDefault(); });
 addEventListener('drop', async e => {

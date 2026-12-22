@@ -125,7 +125,7 @@
           pname = "lopan-web";
           inherit version;
           src = pkgs.lib.cleanSource ./.;
-          nativeBuildInputs = [ pkgs.emscripten pkgs.python3 ];
+          nativeBuildInputs = [ pkgs.emscripten pkgs.python3 pkgs.python3Packages.fonttools ];
           WASM_GRAMMARS = builtins.concatStringsSep " " wasmLanguages;
           TREE_SITTER_SRC = pkgs.tree-sitter.src;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
@@ -151,7 +151,7 @@
           installPhase = ''
             mkdir -p $out/lopan
             cp -r web/index.html web/style.css web/src web/img web/logo.png $out/
-            cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version $out/lopan/
+            cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version dist/wasm/frontends $out/lopan/
             cp -r dist/wasm/grammars $out/lopan/
             # Chinese, Japanese, Korean: fetched by the page only for readers of those
             cp ${pkgs.wqy_microhei}/share/fonts/truetype/wqy-microhei.ttc $out/lopan/fallback.ttc

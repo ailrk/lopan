@@ -71,9 +71,22 @@ for g in $grammars; do [ -f "lang/$g.scm" ] && cp "lang/$g.scm" "$stage/lang/"; 
 cp lang/frontends "$stage/lang/"
 mkdir -p "$stage/lang/i18n" && cp lang/i18n/*.txt lang/i18n/order "$stage/lang/i18n/"
 grep -vE '^(churn|age|owner|coupling) ' lang/layers > "$stage/lang/layers"     # git is not in a browser
-cp "$fonts/DejaVuSans.ttf" "$stage/lang/fonts/sans.ttf"
-cp "$fonts/DejaVuSans-Bold.ttf" "$stage/lang/fonts/bold.ttf"
-cp "$fonts/DejaVuSansMono.ttf" "$stage/lang/fonts/mono.ttf"
+# The fonts, cut down to what code is written in (Latin, Greek, Cyrillic,
+# punctuation, arrows, maths, box drawing...): half the download. Without
+# hinting, which the renderer (stb_truetype) does not use, nor any layout
+# feature but kerning. Chinese, Japanese and Korean come from the fallback
+# font the page fetches for those readers. Without pyftsubset: whole.
+font() {
+    if command -v pyftsubset >/dev/null 2>&1; then
+        pyftsubset "$fonts/$1" --output-file="$2" --no-hinting --layout-features=kern \
+            --unicodes=U+0000-04FF,U+1E00-1EFF,U+2000-2BFF,U+FB00-FB06,U+FFFD
+    else
+        cp "$fonts/$1" "$2"
+    fi
+}
+font DejaVuSans.ttf "$stage/lang/fonts/sans.ttf"
+font DejaVuSans-Bold.ttf "$stage/lang/fonts/bold.ttf"
+font DejaVuSansMono.ttf "$stage/lang/fonts/mono.ttf"
 
 # dist/viewer_html.h, which the export page is made from
 mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
@@ -91,7 +104,9 @@ if [ $bare = 1 ]; then
         -sINVOKE_RUN=0 -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -o "$out/lopan.js"
     # which build this is: the page asks for the files under it, so a browser
     # never puts a cached lopan.js together with a newer lopan.wasm
-    cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data "$out"/grammars/*.so | sha256sum | cut -c1-12 > "$out/lopan.version"
+    # which grammar reads which files, for the page to fetch them before lopan starts
+    cp lang/frontends "$out/frontends"
+    cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data "$out"/frontends "$out"/grammars/*.so | sha256sum | cut -c1-12 > "$out/lopan.version"
     ls -la "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | awk '{print $5, $9}'
     du -ch "$out"/grammars/*.so | tail -1 | sed 's/total/grammars (each fetched only when a project needs it)/'
 else

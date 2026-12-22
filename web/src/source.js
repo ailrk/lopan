@@ -80,9 +80,9 @@ function rawOf({ owner, repo, ref }, listing) {
 async function listFresh({ owner, repo, ref }, token, say) {
   say('Looking up the repository');
   try {
-    if (!ref) ref = (await getJson(`https://api.github.com/repos/${owner}/${repo}`, token)).default_branch;
-    const tree = await getJson(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token);
-    return { ref, sha: tree.sha, truncated: !!tree.truncated, raw: p => `https://raw.githubusercontent.com/${owner}/${repo}/${tree.sha}/${p}`,
+    // HEAD is the default branch: one request, not two
+    const tree = await getJson(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref || 'HEAD')}?recursive=1`, token);
+    return { ref: ref || 'HEAD', sha: tree.sha, truncated: !!tree.truncated, raw: p => `https://raw.githubusercontent.com/${owner}/${repo}/${tree.sha}/${p}`,
              entries: tree.tree.filter(e => e.type === 'blob').map(e => ({ path: e.path, size: e.size || 0 })) };
   } catch (err) {
     if (!(err instanceof SourceError) || err.message !== 'rate-limit') {

@@ -131,7 +131,7 @@ wasm dir="src":
 # the web site (web/): lopan in WebAssembly, put where the page finds it
 web:
     wasm/build.sh --bare
-    mkdir -p web/lopan && cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version web/lopan/
+    mkdir -p web/lopan && cp -r dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version dist/wasm/frontends dist/wasm/grammars web/lopan/
 
 # the web site on http://localhost:8000
 serve port="8000":
