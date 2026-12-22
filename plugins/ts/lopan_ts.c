@@ -674,549 +674,743 @@ internal void blocks(Arena *arena, Lang *l, String8 text, Defs *defs, TSNode nod
     ts_tree_cursor_delete(&cur);
 }
 
-internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *cursor, String8 path, String8 text) {
-    TSTree *tree = ts_parser_parse_string(parser, 0, (char *)text.str, (u32)text.size);
-    if (!tree)
-        return;
-    TSNode root = ts_tree_root_node(tree);
+/* ---- reading one file ----
+ *
+ * The query is run over the file's syntax tree, and what its captures
+ * caught is gathered into a Scan. Then, step by step: the definitions are
+ * settled, given their comments and their extent, the local names are tied
+ * to where they live, and everything is written out as lopan's records. */
 
-    Defs defs = { 0 };
-    Refs refs = { 0 };
-    Locals locals = { 0 };
-    Ranges scopes = { 0 };
-    LineRanges qualified = { 0 };
-    Ranges privates = { 0 }, skips = { 0 }, members = { 0 }, opens = { 0 }, publics = { 0 };
-    VEC(String8) public_names = { 0 };
-    VEC(String8) modules = { 0 };
-    LineRanges docs = { 0 };
-    typedef struct {
-        u32 byte, line;
-        String8 name;
-    } Alias;
-    VEC(Alias) aliases = { 0 };
-    typedef struct {
-        u32 byte0, byte1, line, col;
-        String8 cls;
-    } Paint;
-    VEC(Paint) paints = { 0 };
-    typedef struct {
-        u32 line;
-        String8 target, raw, alias;
-        b32 passed, qualified, text;
-    } Import;
-    VEC(Import) imports = { 0 };
-    VEC(String8) passed_on = { 0 };
+typedef struct {
+    u32 byte, line;
+    String8 name;
+} Alias;
 
-    ts_query_cursor_exec(cursor, l->query, root);
-    TSQueryMatch m;
-    while (ts_query_cursor_next_match(cursor, &m)) {
-        if (!predicates_hold(l, text, &m))
+typedef struct {
+    u32 byte0, byte1, line, col;
+    String8 cls;
+} Paint;
+
+typedef struct {
+    u32 line;
+    String8 target, raw, alias;
+    b32 passed, qualified, text;
+} Import;
+
+typedef VEC(String8) Names;
+typedef VEC(Alias) Aliases;
+typedef VEC(Paint) Paints;
+typedef VEC(Import) Imports;
+
+#define NOWHERE 0xffffffffu
+
+/* what a file's captures say, and what is worked out from them */
+typedef struct {
+    Arena *arena;
+    Lang *lang;
+    String8 text;
+
+    Defs defs;            /* definitions */
+    Refs refs;            /* mentions of names */
+    Locals locals;        /* names that live inside something: parameters, local variables */
+    Ranges scopes;        /* where a local name lives, when the language says (@scope) */
+    Ranges privates;      /* definitions marked private */
+    Ranges publics;       /* what a file exports, by where it is */
+    Names public_names;   /* ... or by name */
+    Ranges skips;         /* nodes that are neither definitions nor mentions */
+    Ranges members;       /* definitions that belong to a type (a.name finds them) */
+    Ranges opens;         /* definitions that run on to the next one (a section, a label) */
+    LineRanges qualified; /* lines whose imports are used as module.name */
+    LineRanges docs;      /* comments, which belong to the definition below them */
+    Names modules;        /* the modules the file declares itself to be */
+    Aliases aliases;      /* other names a definition goes by */
+    Paints paints;        /* colours */
+    Imports imports;
+    Names passed_on; /* names the file exports again */
+
+    u32 top_count; /* definitions before the blocks inside them were added */
+    u32 *parent;   /* each of those: the definition around it, or NOWHERE */
+    u32 *own;      /* where names of definitions and aliases are written, sorted */
+    u32 own_count;
+} Scan;
+
+internal void range_add(Arena *arena, Ranges *ranges, u32 byte0, u32 byte1) {
+    Range *r = vec_push(arena, ranges, Range);
+    r->byte0 = byte0;
+    r->byte1 = byte1;
+}
+
+internal void lines_add(Arena *arena, LineRanges *lines, TSNode n) {
+    Lines *x = vec_push(arena, lines, Lines);
+    x->line0 = ts_node_start_point(n).row + 1;
+    x->line1 = last_line(n);
+}
+
+/* a.b.c as a path: a/b/c */
+internal String8 dots_to_slashes(Arena *arena, String8 s) {
+    u8 *buf = (u8 *)ArenaPushAligned(arena, s.size + 1, 1);
+    for (usize k = 0; k < s.size; k++) {
+        buf[k] = s.str[k] == '.' ? '/' : s.str[k];
+    }
+    return Str8(buf, s.size);
+}
+
+internal Ref *ref_add(Scan *s, u32 byte, u32 line, u32 col, u32 pattern, String8 type, String8 name) {
+    Ref *r = vec_push(s->arena, &s->refs, Ref);
+    r->byte = byte;
+    r->line = line;
+    r->col = col;
+    r->pattern = pattern;
+    r->type = type;
+    r->name = name;
+    r->member = b_false;
+    r->object = Str8(0, 0);
+    return r;
+}
+
+/* @scan: every name in the node is a mention (a macro's body, a string of code) */
+internal void names_in(Scan *s, TSNode n, u32 pattern, String8 type) {
+    String8 text = s->text;
+    u32 end = ts_node_end_byte(n);
+    TSPoint start = ts_node_start_point(n);
+    u32 line = start.row + 1;
+    u32 col = start.column + 1;
+
+    for (u32 k = ts_node_start_byte(n); k < end;) {
+        u8 ch = text.str[k];
+
+        if (ch == '\n') {
+            line++;
+            col = 1;
+            k++;
             continue;
-        Def *def = 0;
-        u32 ref_at = 0xffffffffu;
-        String8 object = { 0 };
-        u32 import_at = 0xffffffffu;
-        String8 import_alias = { 0 };
-        String8 name = { 0 }, label = { 0 };
-        u32 name_byte = 0xffffffffu, name_line = 0, name_col = 0;
-        for (u32 i = 0; i < m.capture_count; i++) {
-            TSNode n = m.captures[i].node;
-            Cap *c = &l->caps[m.captures[i].index];
-            u32 b0 = ts_node_start_byte(n), b1 = ts_node_end_byte(n);
-            TSPoint p0 = ts_node_start_point(n);
-            switch (c->kind) {
-            case Cap_Def:
-                def = vec_push(arena, &defs, Def);
-                MemZero(def, sizeof(*def));
-                def->node = n;
-                def->byte0 = b0;
-                def->byte1 = b1;
-                def->line0 = p0.row + 1;
-                def->line1 = last_line(n);
-                def->pattern = m.pattern_index;
-                def->kind = c->arg;
-                break;
-            case Cap_Name:
-                name = node_text(text, n);
-                name_byte = b0;
-                name_line = p0.row + 1;
-                name_col = p0.column + 1;
-                while (name.size > 1 && name.str[name.size - 1] == ':')
-                    name.size--; /* a label is named without its colon */
-                break;
-            case Cap_Label:
-                label = label.size ? Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n)) : node_text(text, n);
-                break;
-            case Cap_Private: {
-                Range *r = vec_push(arena, &privates, Range);
-                r->byte0 = b0;
-                r->byte1 = b1;
-            } break;
-            case Cap_Module: {
-                String8 raw = node_text(text, n);
-                u8 *buf = (u8 *)ArenaPushAligned(arena, raw.size + 1, 1);
-                for (usize k = 0; k < raw.size; k++)
-                    buf[k] = raw.str[k] == '.' ? '/' : raw.str[k];
-                if (raw.size)
-                    *vec_push(arena, &modules, String8) = Str8(buf, raw.size);
-            } break;
-            case Cap_Public:
-                if (Str8Match(c->arg, Str8Lit("name")))
-                    *vec_push(arena, &public_names, String8) = node_text(text, n);
-                else {
-                    Range *r = vec_push(arena, &publics, Range);
-                    r->byte0 = b0;
-                    r->byte1 = b1;
-                }
-                break;
-            case Cap_Skip: {
-                Range *r = vec_push(arena, &skips, Range);
-                r->byte0 = b0;
-                r->byte1 = b1;
-            } break;
-            case Cap_Member: {
-                Range *r = vec_push(arena, &members, Range);
-                r->byte0 = b0;
-                r->byte1 = b1;
-            } break;
-            case Cap_Open: {
-                Range *r = vec_push(arena, &opens, Range);
-                r->byte0 = b0;
-                r->byte1 = b1;
-            } break;
-            case Cap_Scope: {
-                Range *r = vec_push(arena, &scopes, Range);
-                r->byte0 = b0;
-                r->byte1 = b1;
-            } break;
-            case Cap_Alias: {
-                Alias *a = vec_push(arena, &aliases, Alias);
-                a->byte = b0;
-                a->line = p0.row + 1;
-                a->name = node_text(text, n);
-            } break;
-            case Cap_Ref: {
-                Ref *r = vec_push(arena, &refs, Ref);
-                r->byte = b0;
-                r->line = p0.row + 1;
-                r->col = p0.column + 1;
-                r->pattern = m.pattern_index;
-                r->type = c->arg;
-                r->name = node_text(text, n);
-                /* @ref.call.member: the name after a dot */
-                r->member = b_false;
-                usize dot = Str8FindByte(r->type, '.');
-                if (dot != STR8_NOT_FOUND) {
-                    r->member = Str8Match(Str8Skip(r->type, dot + 1), Str8Lit("member"));
-                    r->type = Str8Prefix(r->type, dot);
-                }
-                r->object = Str8(0, 0);
-                ref_at = refs.count - 1;
-            } break;
-            case Cap_Object:
-                /* the name alone: some grammars give `M.` for the M of M.name */
-                object = node_text(text, n);
-                while (object.size && (object.str[object.size - 1] == '.' || object.str[object.size - 1] == ':'))
-                    object.size--;
-                break;
-            case Cap_Qualified: {
-                Lines *q = vec_push(arena, &qualified, Lines);
-                q->line0 = p0.row + 1;
-                q->line1 = last_line(n);
-            } break;
-            case Cap_Scan: {
-                u32 line = p0.row + 1, col = p0.column + 1;
-                for (u32 k = b0; k < b1;) {
-                    u8 ch = text.str[k];
-                    if (ch == '\n') {
-                        line++;
-                        col = 1;
-                        k++;
-                        continue;
-                    }
-                    if (ch == '"' || ch == '\'') {
-                        u32 q = k + 1;
-                        while (q < b1 && text.str[q] != ch && text.str[q] != '\n')
-                            q += text.str[q] == '\\' ? 2 : 1;
-                        if (q < b1 && text.str[q] == ch)
-                            q++;
-                        col += q - k;
-                        k = q;
-                        continue;
-                    }
-                    if (ident_start(ch)) {
-                        u32 q = k;
-                        while (q < b1 && ident_char(text.str[q]))
-                            q++;
-                        Ref *r = vec_push(arena, &refs, Ref);
-                        r->byte = k;
-                        r->line = line;
-                        r->col = col;
-                        r->pattern = m.pattern_index;
-                        r->type = c->arg;
-                        r->name = Str8Substr(text, k, q);
-                        r->member = b_false;
-                        r->object = Str8(0, 0);
-                        col += q - k;
-                        k = q;
-                        continue;
-                    }
-                    if (ch >= '0' && ch <= '9') { /* 0x1f, 10u: not names */
-                        while (k < b1 && ident_char(text.str[k])) {
-                            k++;
-                            col++;
-                        }
-                        continue;
-                    }
-                    k++;
-                    col++;
-                }
-            } break;
-            case Cap_Import:
-            case Cap_Export: {
-                String8 raw = node_text(text, n);
-                if (Str8Match(c->arg, Str8Lit("alias"))) {
-                    import_alias = raw;
-                    break;
-                }
-                if (Str8Match(c->arg, Str8Lit("name"))) {
-                    *vec_push(arena, &passed_on, String8) = raw;
-                    break;
-                }
-                String8 target = strip_quotes(raw);
-                if (Str8Match(c->arg, Str8Lit("module"))) {
-                    u8 *buf = (u8 *)ArenaPushAligned(arena, target.size + 1, 1);
-                    for (usize k = 0; k < target.size; k++)
-                        buf[k] = target.str[k] == '.' ? '/' : target.str[k];
-                    target = Str8(buf, target.size);
-                }
-                if (target.size) {
-                    import_at = imports.count;
-                    Import *im = vec_push(arena, &imports, Import);
-                    im->line = p0.row + 1;
-                    im->target = target;
-                    im->raw = raw;
-                    im->alias = Str8(0, 0);
-                    im->passed = c->kind == Cap_Export;
-                    im->qualified = b_false;
-                    im->text = Str8Match(c->arg, Str8Lit("text"));
-                }
-            } break;
-            case Cap_Doc: {
-                Lines *d = vec_push(arena, &docs, Lines);
-                d->line0 = p0.row + 1;
-                d->line1 = last_line(n);
-            } break;
-            case Cap_Paint: {
-                Paint *pt = vec_push(arena, &paints, Paint);
-                pt->byte0 = b0;
-                pt->byte1 = b1;
-                pt->line = p0.row + 1;
-                pt->col = p0.column + 1;
-                pt->cls = c->arg;
-            } break;
-            case Cap_Local: {
-                Local *lc = vec_push(arena, &locals, Local);
-                lc->byte0 = b0;
-                lc->byte1 = b1;
-                lc->name = node_text(text, n);
-            } break;
-            case Cap_None:
+        }
+
+        /* a string: passed over whole */
+        if (ch == '"' || ch == '\'') {
+            u32 q = k + 1;
+            while (q < end && text.str[q] != ch && text.str[q] != '\n') {
+                q += text.str[q] == '\\' ? 2 : 1;
+            }
+            if (q < end && text.str[q] == ch) {
+                q++;
+            }
+            col += q - k;
+            k = q;
+            continue;
+        }
+
+        if (ident_start(ch)) {
+            u32 q = k;
+            while (q < end && ident_char(text.str[q])) {
+                q++;
+            }
+            ref_add(s, k, line, col, pattern, type, Str8Substr(text, k, q));
+            col += q - k;
+            k = q;
+            continue;
+        }
+
+        /* a number (0x1f, 10u): not a name */
+        if (ch >= '0' && ch <= '9') {
+            while (k < end && ident_char(text.str[k])) {
+                k++;
+                col++;
+            }
+            continue;
+        }
+
+        k++;
+        col++;
+    }
+}
+
+/* what one match of the query caught, added to the scan */
+internal void take_match(Scan *s, TSQueryMatch *m) {
+    Arena *arena = s->arena;
+    String8 text = s->text;
+
+    Def *def = 0;
+    String8 name = { 0 }, label = { 0 };
+    u32 name_byte = NOWHERE, name_line = 0, name_col = 0;
+    u32 ref_at = NOWHERE;    /* the mention it caught, if any */
+    String8 object = { 0 };  /* x, of x.name */
+    u32 import_at = NOWHERE; /* the import it caught, if any */
+    String8 import_alias = { 0 };
+
+    for (u32 i = 0; i < m->capture_count; i++) {
+        TSNode n = m->captures[i].node;
+        Cap *c = &s->lang->caps[m->captures[i].index];
+        u32 b0 = ts_node_start_byte(n);
+        u32 b1 = ts_node_end_byte(n);
+        TSPoint p0 = ts_node_start_point(n);
+
+        switch (c->kind) {
+        case Cap_Def:
+            def = vec_push(arena, &s->defs, Def);
+            MemZero(def, sizeof(*def));
+            def->node = n;
+            def->byte0 = b0;
+            def->byte1 = b1;
+            def->line0 = p0.row + 1;
+            def->line1 = last_line(n);
+            def->pattern = m->pattern_index;
+            def->kind = c->arg;
+            break;
+
+        case Cap_Name:
+            name = node_text(text, n);
+            name_byte = b0;
+            name_line = p0.row + 1;
+            name_col = p0.column + 1;
+            /* a label is named without its colon */
+            while (name.size > 1 && name.str[name.size - 1] == ':') {
+                name.size--;
+            }
+            break;
+
+        case Cap_Label:
+            if (label.size) {
+                label = Str8Cat3(arena, label, Str8Lit(" "), node_text(text, n));
+            } else {
+                label = node_text(text, n);
+            }
+            break;
+
+        case Cap_Private:
+            range_add(arena, &s->privates, b0, b1);
+            break;
+
+        case Cap_Public:
+            if (Str8Match(c->arg, Str8Lit("name"))) {
+                *vec_push(arena, &s->public_names, String8) = node_text(text, n);
+            } else {
+                range_add(arena, &s->publics, b0, b1);
+            }
+            break;
+
+        case Cap_Skip:
+            range_add(arena, &s->skips, b0, b1);
+            break;
+
+        case Cap_Member:
+            range_add(arena, &s->members, b0, b1);
+            break;
+
+        case Cap_Open:
+            range_add(arena, &s->opens, b0, b1);
+            break;
+
+        case Cap_Scope:
+            range_add(arena, &s->scopes, b0, b1);
+            break;
+
+        case Cap_Module: {
+            String8 raw = node_text(text, n);
+            if (raw.size) {
+                *vec_push(arena, &s->modules, String8) = dots_to_slashes(arena, raw);
+            }
+        } break;
+
+        case Cap_Alias: {
+            Alias *a = vec_push(arena, &s->aliases, Alias);
+            a->byte = b0;
+            a->line = p0.row + 1;
+            a->name = node_text(text, n);
+        } break;
+
+        case Cap_Ref: {
+            Ref *r = ref_add(s, b0, p0.row + 1, p0.column + 1, m->pattern_index, c->arg, node_text(text, n));
+            /* @ref.call.member: the name after a dot */
+            usize dot = Str8FindByte(r->type, '.');
+            if (dot != STR8_NOT_FOUND) {
+                r->member = Str8Match(Str8Skip(r->type, dot + 1), Str8Lit("member"));
+                r->type = Str8Prefix(r->type, dot);
+            }
+            ref_at = s->refs.count - 1;
+        } break;
+
+        case Cap_Object:
+            /* the name alone: some grammars give `M.` for the M of M.name */
+            object = node_text(text, n);
+            while (object.size && (object.str[object.size - 1] == '.' || object.str[object.size - 1] == ':')) {
+                object.size--;
+            }
+            break;
+
+        case Cap_Qualified:
+            lines_add(arena, &s->qualified, n);
+            break;
+
+        case Cap_Scan:
+            names_in(s, n, m->pattern_index, c->arg);
+            break;
+
+        case Cap_Import:
+        case Cap_Export: {
+            String8 raw = node_text(text, n);
+            if (Str8Match(c->arg, Str8Lit("alias"))) {
+                import_alias = raw;
                 break;
             }
+            if (Str8Match(c->arg, Str8Lit("name"))) {
+                *vec_push(arena, &s->passed_on, String8) = raw;
+                break;
+            }
+            String8 target = strip_quotes(raw);
+            if (Str8Match(c->arg, Str8Lit("module"))) {
+                target = dots_to_slashes(arena, target);
+            }
+            if (!target.size) {
+                break;
+            }
+            import_at = s->imports.count;
+            Import *im = vec_push(arena, &s->imports, Import);
+            im->line = p0.row + 1;
+            im->target = target;
+            im->raw = raw;
+            im->alias = Str8(0, 0);
+            im->passed = c->kind == Cap_Export;
+            im->qualified = b_false;
+            im->text = Str8Match(c->arg, Str8Lit("text"));
+        } break;
+
+        case Cap_Doc:
+            lines_add(arena, &s->docs, n);
+            break;
+
+        case Cap_Paint: {
+            Paint *pt = vec_push(arena, &s->paints, Paint);
+            pt->byte0 = b0;
+            pt->byte1 = b1;
+            pt->line = p0.row + 1;
+            pt->col = p0.column + 1;
+            pt->cls = c->arg;
+        } break;
+
+        case Cap_Local: {
+            Local *lc = vec_push(arena, &s->locals, Local);
+            lc->byte0 = b0;
+            lc->byte1 = b1;
+            lc->name = node_text(text, n);
+        } break;
+
+        case Cap_None:
+            break;
         }
-        if (ref_at != 0xffffffffu)
-            refs.v[ref_at].object = object;
-        if (import_at != 0xffffffffu && import_alias.size)
-            imports.v[import_at].alias = import_alias;
-        if (def) {
-            def->name_byte = name_byte;
-            def->name_line = name_line;
-            def->name_col = name_col;
-            if (name.size)
-                def->name = name;
-            else if (label.size) {
+    }
+
+    /* the parts of one match that belong together */
+    if (ref_at != NOWHERE) {
+        s->refs.v[ref_at].object = object;
+    }
+    if (import_at != NOWHERE && import_alias.size) {
+        s->imports.v[import_at].alias = import_alias;
+    }
+    if (def) {
+        def->name_byte = name_byte;
+        def->name_line = name_line;
+        def->name_col = name_col;
+        if (name.size) {
+            def->name = name;
+        } else {
+            /* no name: anonymous, though a label may say what it is */
+            def->anon = b_true;
+            if (label.size) {
                 def->name = label;
-                def->anon = b_true;
-            } else
-                def->anon = b_true;
+            }
         }
     }
+}
 
-    /* definitions: one per syntax node, minus the skipped */
-    sort_(defs.v, defs.count, sizeof(Def), cmp_def);
+/* is there a range in `ranges` exactly over d */
+internal b32 marks(Ranges *ranges, Def *d) {
+    for (u32 k = 0; k < ranges->count; k++) {
+        if (ranges->v[k].byte0 == d->byte0 && ranges->v[k].byte1 == d->byte1) {
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* one definition per syntax node, in order, without the skipped, marked as their captures say */
+internal void settle_defs(Scan *s) {
+    Defs *defs = &s->defs;
+    sort_(defs->v, defs->count, sizeof(Def), cmp_def);
     u32 kept = 0;
-    for (u32 i = 0; i < defs.count; i++) {
-        Def *d = &defs.v[i];
-        if (kept && defs.v[kept - 1].byte0 == d->byte0 && defs.v[kept - 1].byte1 == d->byte1)
+    for (u32 i = 0; i < defs->count; i++) {
+        Def *d = &defs->v[i];
+        b32 same_as_last = kept && defs->v[kept - 1].byte0 == d->byte0 && defs->v[kept - 1].byte1 == d->byte1;
+        if (same_as_last) {
             continue;
-        for (u32 k = 0; k < skips.count; k++)
-            if (skips.v[k].byte0 == d->byte0 && skips.v[k].byte1 == d->byte1)
-                d->skip = b_true;
-        if (d->skip)
+        }
+        if (marks(&s->skips, d)) {
             continue;
-        for (u32 k = 0; k < privates.count; k++)
-            if (privates.v[k].byte0 == d->byte0 && privates.v[k].byte1 == d->byte1)
-                d->private = b_true;
-        for (u32 k = 0; k < members.count; k++)
-            if (members.v[k].byte0 == d->byte0 && members.v[k].byte1 == d->byte1)
-                d->member = b_true;
-        for (u32 k = 0; k < opens.count; k++)
-            if (opens.v[k].byte0 == d->byte0 && opens.v[k].byte1 == d->byte1)
-                d->open = b_true;
-        defs.v[kept++] = *d;
+        }
+        if (marks(&s->privates, d)) {
+            d->private = b_true;
+        }
+        if (marks(&s->members, d)) {
+            d->member = b_true;
+        }
+        if (marks(&s->opens, d)) {
+            d->open = b_true;
+        }
+        defs->v[kept++] = *d;
     }
-    defs.count = kept;
+    defs->count = kept;
+}
 
-    /* a file that says what it exports keeps the rest of its top-level
-     * definitions (those inside no other) to itself */
-    if (publics.count || public_names.count) {
-        for (u32 i = 0; i < defs.count; i++) {
-            Def *d = &defs.v[i];
-            b32 top = b_true;
-            for (u32 k = 0; k < defs.count && top; k++)
-                if (k != i && defs.v[k].byte0 <= d->byte0 && d->byte1 <= defs.v[k].byte1 &&
-                    (defs.v[k].byte0 != d->byte0 || defs.v[k].byte1 != d->byte1))
-                    top = b_false;
-            if (!top || d->private)
-                continue;
-            b32 pub = b_false;
-            for (u32 k = 0; k < publics.count && !pub; k++)
-                pub = publics.v[k].byte0 <= d->byte0 && d->byte1 <= publics.v[k].byte1;
-            for (u32 k = 0; k < public_names.count && !pub; k++)
-                pub = Str8Match(public_names.v[k], d->name);
-            if (!pub)
-                d->private = b_true;
+/* is definition i inside another one */
+internal b32 inside_another(Defs *defs, u32 i) {
+    Def *d = &defs->v[i];
+    for (u32 k = 0; k < defs->count; k++) {
+        Def *o = &defs->v[k];
+        b32 around = o->byte0 <= d->byte0 && d->byte1 <= o->byte1;
+        b32 same = o->byte0 == d->byte0 && o->byte1 == d->byte1;
+        if (k != i && around && !same) {
+            return b_true;
         }
     }
+    return b_false;
+}
 
-    /* a definition starts at the comment directly above it */
-    sort_(docs.v, docs.count, sizeof(Lines), cmp_lines);
-    for (u32 i = 0; i < defs.count; i++) {
-        Def *d = &defs.v[i];
+internal b32 exported(Scan *s, Def *d) {
+    for (u32 k = 0; k < s->publics.count; k++) {
+        if (s->publics.v[k].byte0 <= d->byte0 && d->byte1 <= s->publics.v[k].byte1) {
+            return b_true;
+        }
+    }
+    for (u32 k = 0; k < s->public_names.count; k++) {
+        if (Str8Match(s->public_names.v[k], d->name)) {
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* a file that says what it exports keeps the rest of its top-level
+ * definitions (those inside no other) to itself */
+internal void private_unless_exported(Scan *s) {
+    if (!s->publics.count && !s->public_names.count) {
+        return;
+    }
+    for (u32 i = 0; i < s->defs.count; i++) {
+        Def *d = &s->defs.v[i];
+        if (d->private || inside_another(&s->defs, i)) {
+            continue;
+        }
+        if (!exported(s, d)) {
+            d->private = b_true;
+        }
+    }
+}
+
+/* the comment that ends on the line just above `line`: its index in docs (sorted), or NOWHERE */
+internal u32 comment_above(LineRanges *docs, u32 line) {
+    u32 lo = 0, hi = docs->count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (docs->v[mid].line1 < line - 1) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    b32 found = lo < docs->count && docs->v[lo].line1 == line - 1 && docs->v[lo].line0 < line;
+    return found ? lo : NOWHERE;
+}
+
+/* a definition starts at the comments directly above it (not a comment at
+ * the end of the line of code before) */
+internal void take_doc_comments(Scan *s) {
+    Defs *defs = &s->defs;
+    LineRanges *docs = &s->docs;
+    sort_(docs->v, docs->count, sizeof(Lines), cmp_lines);
+    for (u32 i = 0; i < defs->count; i++) {
+        Def *d = &defs->v[i];
         for (;;) {
-            u32 lo = 0, hi = docs.count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) / 2;
-                if (docs.v[mid].line1 < d->line0 - 1)
-                    lo = mid + 1;
-                else
-                    hi = mid;
-            }
-            if (lo == docs.count || docs.v[lo].line1 != d->line0 - 1 || docs.v[lo].line0 >= d->line0)
+            u32 c = comment_above(docs, d->line0);
+            if (c == NOWHERE) {
                 break;
-            /* not a comment at the end of a line of code */
+            }
+            u32 comment_line = docs->v[c].line0;
+
+            /* is the comment on a line of its own: no earlier definition's code ends on its line */
             b32 own_line = b_true;
-            for (u32 k = 0; k < i && own_line; k++)
-                if (defs.v[k].line1 >= docs.v[lo].line0 && defs.v[k].line0 < docs.v[lo].line0 &&
-                    defs.v[k].line1 < d->line0)
-                    own_line = defs.v[k].line1 < docs.v[lo].line0;
-            if (!own_line)
-                break;
-            d->line0 = docs.v[lo].line0;
-        }
-    }
-
-    /* an open definition runs on to the line before the next definition
-     * (or the end of the file), less the blank lines at its end */
-    {
-        u32 total_lines = 1;
-        for (usize k = 0; k < text.size; k++)
-            if (text.str[k] == '\n')
-                total_lines++;
-        if (text.size && text.str[text.size - 1] == '\n')
-            total_lines--;
-        for (u32 i = 0; i < defs.count; i++) {
-            Def *d = &defs.v[i];
-            if (!d->open)
-                continue;
-            u32 until = total_lines;
-            for (u32 k = i + 1; k < defs.count; k++)
-                if (defs.v[k].line0 > d->line1) {
-                    until = defs.v[k].line0 - 1;
-                    break;
-                }
-            /* back over blank lines */
-            usize at = 0;
-            u32 line = 1;
-            u32 last_code = d->line1;
-            for (usize k = 0; k <= text.size && line <= until; k++) {
-                if (k == text.size || text.str[k] == '\n') {
-                    if (line > d->line1) {
-                        b32 blank = b_true;
-                        for (usize q = at; q < k; q++)
-                            if (text.str[q] != ' ' && text.str[q] != '\t' && text.str[q] != '\r')
-                                blank = b_false;
-                        if (!blank)
-                            last_code = line;
-                    }
-                    line++;
-                    at = k + 1;
+            for (u32 k = 0; k < i && own_line; k++) {
+                Def *e = &defs->v[k];
+                b32 spans_it = e->line1 >= comment_line && e->line0 < comment_line && e->line1 < d->line0;
+                if (spans_it) {
+                    own_line = e->line1 < comment_line;
                 }
             }
-            if (last_code > d->line1)
-                d->line1 = last_code;
+            if (!own_line) {
+                break;
+            }
+            d->line0 = comment_line;
         }
     }
+}
 
-    u32 top_count = defs.count;
-    if (l->grain >= 1) {
-        line_table(arena, text);
-        for (u32 i = 0; i < top_count; i++) {
-            Def d = defs.v[i];
-            blocks(arena, l, text, &defs, d.node, d.line0, d.line1);
+internal u32 lines_in(String8 text) {
+    u32 lines = 1;
+    for (usize k = 0; k < text.size; k++) {
+        if (text.str[k] == '\n') {
+            lines++;
         }
     }
+    if (text.size && text.str[text.size - 1] == '\n') {
+        lines--;
+    }
+    return lines;
+}
 
-    /* each definition's parent (the nearest one around it): for finding the
-     * innermost definition around a byte, from the last one that starts before it */
-    u32 *dparent = (u32 *)ArenaPush(arena, sizeof(u32) * (top_count + 1));
-    {
-        u32 stack[256], depth = 0;
-        for (u32 k = 0; k < top_count; k++) {
-            while (depth && defs.v[stack[depth - 1]].byte1 <= defs.v[k].byte0)
-                depth--;
-            dparent[k] = depth ? stack[depth - 1] : 0xffffffffu;
-            if (depth < ArrayCount(stack))
-                stack[depth++] = k;
+/* the last line from `from` to `until` with more than blanks on it; `from - 1` if none */
+internal u32 last_code_line(String8 text, u32 from, u32 until) {
+    usize line_start = 0;
+    u32 line = 1;
+    u32 last = from - 1;
+    for (usize k = 0; k <= text.size && line <= until; k++) {
+        b32 line_end = k == text.size || text.str[k] == '\n';
+        if (!line_end) {
+            continue;
+        }
+        if (line >= from) {
+            b32 blank = b_true;
+            for (usize q = line_start; q < k; q++) {
+                if (text.str[q] != ' ' && text.str[q] != '\t' && text.str[q] != '\r') {
+                    blank = b_false;
+                }
+            }
+            if (!blank) {
+                last = line;
+            }
+        }
+        line++;
+        line_start = k + 1;
+    }
+    return last;
+}
+
+/* an open definition runs on to the line before the next definition (or
+ * the end of the file), less the blank lines at its end */
+internal void extend_open_defs(Scan *s) {
+    Defs *defs = &s->defs;
+    u32 total_lines = lines_in(s->text);
+    for (u32 i = 0; i < defs->count; i++) {
+        Def *d = &defs->v[i];
+        if (!d->open) {
+            continue;
+        }
+        u32 until = total_lines;
+        for (u32 k = i + 1; k < defs->count; k++) {
+            if (defs->v[k].line0 > d->line1) {
+                until = defs->v[k].line0 - 1;
+                break;
+            }
+        }
+        u32 last = last_code_line(s->text, d->line1 + 1, until);
+        if (last > d->line1) {
+            d->line1 = last;
         }
     }
-    /* a mention is dropped when it is the name being defined, or a local name */
-    for (u32 i = 0; i < locals.count; i++) {
-        Local *lc = &locals.v[i];
-        u32 at = lc->byte0, best0 = 0, best1 = 0;
+}
+
+/* each top-level definition's parent: the nearest one around it */
+internal void find_parents(Scan *s) {
+    Defs *defs = &s->defs;
+    s->parent = (u32 *)ArenaPush(s->arena, sizeof(u32) * (s->top_count + 1));
+    u32 stack[256], depth = 0;
+    for (u32 k = 0; k < s->top_count; k++) {
+        while (depth && defs->v[stack[depth - 1]].byte1 <= defs->v[k].byte0) {
+            depth--;
+        }
+        s->parent[k] = depth ? stack[depth - 1] : NOWHERE;
+        if (depth < ArrayCount(stack)) {
+            stack[depth++] = k;
+        }
+    }
+}
+
+/* the innermost definition around a byte, or NOWHERE: from the last one
+ * that starts before it, out through its parents */
+internal u32 def_around(Scan *s, u32 at) {
+    Defs *defs = &s->defs;
+    u32 lo = 0, hi = s->top_count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (defs->v[mid].byte0 <= at) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    u32 k = lo ? lo - 1 : NOWHERE;
+    while (k != NOWHERE && defs->v[k].byte1 <= at) {
+        k = s->parent[k];
+    }
+    return k;
+}
+
+/* Each local name gets the bytes it lives in: the smallest @scope around
+ * it, else the innermost definition around it (a parameter of a method is
+ * the method's, not the whole class's), else nowhere. */
+internal void place_locals(Scan *s) {
+    for (u32 i = 0; i < s->locals.count; i++) {
+        Local *lc = &s->locals.v[i];
+        u32 at = lc->byte0;
+
         b32 found = b_false;
-        for (u32 k = 0; k < scopes.count; k++) {
-            Range *s = &scopes.v[k];
-            if (s->byte0 <= at && at < s->byte1 && (!found || s->byte1 - s->byte0 < best1 - best0)) {
-                best0 = s->byte0;
-                best1 = s->byte1;
+        u32 best0 = 0, best1 = 0;
+        for (u32 k = 0; k < s->scopes.count; k++) {
+            Range *sc = &s->scopes.v[k];
+            b32 around = sc->byte0 <= at && at < sc->byte1;
+            b32 smaller = !found || sc->byte1 - sc->byte0 < best1 - best0;
+            if (around && smaller) {
+                best0 = sc->byte0;
+                best1 = sc->byte1;
                 found = b_true;
             }
         }
         if (!found) {
-            /* the innermost definition around it: a parameter of a method is the
-             * method's, not the whole class's */
-            u32 lo = 0, hi = top_count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) / 2;
-                if (defs.v[mid].byte0 <= at)
-                    lo = mid + 1;
-                else
-                    hi = mid;
-            }
-            u32 k = lo ? lo - 1 : 0xffffffffu;
-            while (k != 0xffffffffu && defs.v[k].byte1 <= at)
-                k = dparent[k];
-            if (k != 0xffffffffu) {
-                best0 = defs.v[k].byte0;
-                best1 = defs.v[k].byte1;
+            u32 k = def_around(s, at);
+            if (k != NOWHERE) {
+                best0 = s->defs.v[k].byte0;
+                best1 = s->defs.v[k].byte1;
                 found = b_true;
             }
         }
-        if (found) {
-            lc->byte0 = best0;
-            lc->byte1 = best1;
-        } else {
-            lc->byte0 = lc->byte1 = 0;
+
+        lc->byte0 = found ? best0 : 0;
+        lc->byte1 = found ? best1 : 0;
+    }
+}
+
+/* where the names of definitions and aliases are written (they are caught as mentions too) */
+internal void own_names(Scan *s) {
+    s->own = (u32 *)ArenaPush(s->arena, sizeof(u32) * (s->top_count + s->aliases.count + 1));
+    s->own_count = 0;
+    for (u32 k = 0; k < s->top_count; k++) {
+        if (s->defs.v[k].name_byte != NOWHERE) {
+            s->own[s->own_count++] = s->defs.v[k].name_byte;
         }
     }
-    /* where names of definitions and aliases are written, sorted */
-    u32 *own = (u32 *)ArenaPush(arena, sizeof(u32) * (top_count + aliases.count + 1));
-    u32 own_count = 0;
-    for (u32 k = 0; k < top_count; k++)
-        if (defs.v[k].name_byte != 0xffffffffu)
-            own[own_count++] = defs.v[k].name_byte;
-    for (u32 k = 0; k < aliases.count; k++)
-        own[own_count++] = aliases.v[k].byte;
-    sort_(own, own_count, sizeof(u32), cmp_u32);
-    sort_(locals.v, locals.count, sizeof(Local), cmp_local);
-    sort_(refs.v, refs.count, sizeof(Ref), cmp_ref);
+    for (u32 k = 0; k < s->aliases.count; k++) {
+        s->own[s->own_count++] = s->aliases.v[k].byte;
+    }
+    sort_(s->own, s->own_count, sizeof(u32), cmp_u32);
+}
 
+internal b32 is_own_name(Scan *s, u32 byte) {
+    u32 lo = 0, hi = s->own_count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (s->own[mid] < byte) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo < s->own_count && s->own[lo] == byte;
+}
+
+/* is r a local name, inside where it lives (locals sorted by name) */
+internal b32 is_local(Scan *s, Ref *r) {
+    Locals *locals = &s->locals;
+    u32 lo = 0, hi = locals->count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (Str8Cmp(locals->v[mid].name, r->name) < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    for (; lo < locals->count && Str8Match(locals->v[lo].name, r->name); lo++) {
+        if (locals->v[lo].byte0 <= r->byte && r->byte < locals->v[lo].byte1) {
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* a mention that is not one: @skip on the very node, the name of a definition or alias, a local name */
+internal b32 not_a_mention(Scan *s, Ref *r) {
+    for (u32 k = 0; k < s->skips.count; k++) {
+        if (s->skips.v[k].byte0 == r->byte) {
+            return b_true;
+        }
+    }
+    return is_own_name(s, r->byte) || is_local(s, r);
+}
+
+internal void write_defs(Scan *s, String8 path) {
     printf("f\t");
     put_field(path);
     printf("\n");
-    for (u32 i = 0; i < modules.count; i++) {
+    for (u32 i = 0; i < s->modules.count; i++) {
         printf("m\t");
-        put_field(modules.v[i]);
+        put_field(s->modules.v[i]);
         printf("\n");
     }
-    for (u32 i = 0; i < defs.count; i++) {
-        Def *d = &defs.v[i];
+    for (u32 i = 0; i < s->defs.count; i++) {
+        Def *d = &s->defs.v[i];
         printf("d\t");
         put_field(d->kind);
         printf("\t%u\t%u\t", d->line0, d->line1);
         put_field(d->name);
         printf("\t%s%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "", d->member ? "m" : "");
-        if (d->name_line)
+        if (d->name_line) {
             printf("\t%u\t%u", d->name_line, d->name_col);
+        }
         printf("\n");
     }
-    for (u32 i = 0; i < aliases.count; i++) {
-        printf("a\t%u\t", aliases.v[i].line);
-        put_field(aliases.v[i].name);
+    for (u32 i = 0; i < s->aliases.count; i++) {
+        printf("a\t%u\t", s->aliases.v[i].line);
+        put_field(s->aliases.v[i].name);
         printf("\n");
     }
-    for (u32 i = 0; i < refs.count; i++) {
-        Ref *r = &refs.v[i];
-        if (i && refs.v[i - 1].byte == r->byte)
+}
+
+internal void write_refs(Scan *s) {
+    for (u32 i = 0; i < s->refs.count; i++) {
+        Ref *r = &s->refs.v[i];
+        b32 same_place_as_last = i && s->refs.v[i - 1].byte == r->byte;
+        if (same_place_as_last || not_a_mention(s, r)) {
             continue;
-        b32 drop = b_false;
-        /* @skip on the very node: not a mention, whatever else caught it */
-        for (u32 k = 0; k < skips.count && !drop; k++)
-            drop = skips.v[k].byte0 == r->byte;
-        if (drop)
-            continue;
-        /* names of definitions and aliases are captured as mentions too */
-        {
-            u32 lo = 0, hi = own_count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) / 2;
-                if (own[mid] < r->byte)
-                    lo = mid + 1;
-                else
-                    hi = mid;
-            }
-            drop = lo < own_count && own[lo] == r->byte;
         }
-        if (!drop && locals.count) {
-            u32 lo = 0, hi = locals.count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) / 2;
-                if (Str8Cmp(locals.v[mid].name, r->name) < 0)
-                    lo = mid + 1;
-                else
-                    hi = mid;
-            }
-            for (; lo < locals.count && Str8Match(locals.v[lo].name, r->name) && !drop; lo++)
-                drop = locals.v[lo].byte0 <= r->byte && r->byte < locals.v[lo].byte1;
-        }
-        if (drop)
-            continue;
         printf("r\t");
         put_field(r->type);
         printf("\t%u\t%u\t", r->line, r->col);
         put_field(r->name);
         /* what it is written after, when that is a plain name: x of x.name */
-        if (r->member || r->object.size)
+        if (r->member || r->object.size) {
             printf("\t%s", r->member ? "m" : "");
+        }
         if (r->object.size) {
             printf("\t");
             put_field(r->object);
         }
         printf("\n");
     }
-    /* colours, a record per line a node covers */
-    for (u32 i = 0; i < paints.count; i++) {
-        Paint *pt = &paints.v[i];
+}
+
+/* colours, a record per line a node covers */
+internal void write_paints(Scan *s) {
+    String8 text = s->text;
+    for (u32 i = 0; i < s->paints.count; i++) {
+        Paint *pt = &s->paints.v[i];
         u32 line = pt->line, col = pt->col, at = pt->byte0;
         while (at < pt->byte1) {
             u32 end = at;
-            while (end < pt->byte1 && text.str[end] != '\n')
+            while (end < pt->byte1 && text.str[end] != '\n') {
                 end++;
+            }
             u32 len = end - at;
-            while (len && text.str[at + len - 1] == '\r')
+            while (len && text.str[at + len - 1] == '\r') {
                 len--;
+            }
             if (len) {
                 printf("p\t");
                 put_field(pt->cls);
@@ -1227,46 +1421,115 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
             col = 1;
         }
     }
+}
+
+internal void write_imports(Scan *s) {
+    Imports *imports = &s->imports;
+
     /* an import is passed on when the file exports its module, or the name it gave it */
-    for (u32 i = 0; i < imports.count; i++)
-        for (u32 k = 0; k < passed_on.count && !imports.v[i].passed; k++)
-            imports.v[i].passed =
-                Str8Match(passed_on.v[k], imports.v[i].raw) || Str8Match(passed_on.v[k], imports.v[i].alias);
-    for (u32 i = 0; i < imports.count; i++)
-        for (u32 k = 0; k < qualified.count; k++)
-            if (qualified.v[k].line0 <= imports.v[i].line && imports.v[i].line <= qualified.v[k].line1)
-                imports.v[i].qualified = b_true;
-    for (u32 i = 0; i < imports.count; i++) {
-        /* one pattern with the alias and one without may both have matched it */
-        b32 again = b_false, passed = imports.v[i].passed, qual = imports.v[i].qualified, as_text = imports.v[i].text;
-        String8 alias = imports.v[i].alias;
-        for (u32 k = 0; k < imports.count; k++) {
-            if (k == i || imports.v[k].line != imports.v[i].line ||
-                !Str8Match(imports.v[k].target, imports.v[i].target))
-                continue;
-            if (k < i)
-                again = b_true;
-            passed = passed || imports.v[k].passed;
-            qual = qual || imports.v[k].qualified;
-            as_text = as_text || imports.v[k].text;
-            if (!alias.size)
-                alias = imports.v[k].alias;
+    for (u32 i = 0; i < imports->count; i++) {
+        Import *im = &imports->v[i];
+        for (u32 k = 0; k < s->passed_on.count && !im->passed; k++) {
+            im->passed = Str8Match(s->passed_on.v[k], im->raw) || Str8Match(s->passed_on.v[k], im->alias);
         }
-        if (again)
+    }
+    for (u32 i = 0; i < imports->count; i++) {
+        Import *im = &imports->v[i];
+        for (u32 k = 0; k < s->qualified.count; k++) {
+            if (s->qualified.v[k].line0 <= im->line && im->line <= s->qualified.v[k].line1) {
+                im->qualified = b_true;
+            }
+        }
+    }
+
+    for (u32 i = 0; i < imports->count; i++) {
+        Import *im = &imports->v[i];
+
+        /* one pattern with the alias and one without may both have matched it: written once, with what each knew */
+        b32 again = b_false;
+        b32 passed = im->passed, qual = im->qualified, as_text = im->text;
+        String8 alias = im->alias;
+        for (u32 k = 0; k < imports->count; k++) {
+            Import *other = &imports->v[k];
+            b32 same = k != i && other->line == im->line && Str8Match(other->target, im->target);
+            if (!same) {
+                continue;
+            }
+            if (k < i) {
+                again = b_true;
+            }
+            passed = passed || other->passed;
+            qual = qual || other->qualified;
+            as_text = as_text || other->text;
+            if (!alias.size) {
+                alias = other->alias;
+            }
+        }
+        if (again) {
             continue;
+        }
+
         /* qualified without a name of its own: its names are written after the module's */
-        if (qual && !alias.size)
-            alias = imports.v[i].raw;
-        printf("i\t%u\t", imports.v[i].line);
-        put_field(imports.v[i].target);
-        if (passed || qual || as_text || alias.size)
+        if (qual && !alias.size) {
+            alias = im->raw;
+        }
+
+        printf("i\t%u\t", im->line);
+        put_field(im->target);
+        if (passed || qual || as_text || alias.size) {
             printf("\t%s%s%s", passed ? "x" : "", qual ? "q" : "", as_text ? "t" : "");
+        }
         if (alias.size) {
             printf("\t");
             put_field(alias);
         }
         printf("\n");
     }
+}
+
+internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *cursor, String8 path, String8 text) {
+    TSTree *tree = ts_parser_parse_string(parser, 0, (char *)text.str, (u32)text.size);
+    if (!tree) {
+        return;
+    }
+    Scan s = { .arena = arena, .lang = l, .text = text };
+
+    /* what the query catches */
+    ts_query_cursor_exec(cursor, l->query, ts_tree_root_node(tree));
+    TSQueryMatch m;
+    while (ts_query_cursor_next_match(cursor, &m)) {
+        if (predicates_hold(l, text, &m)) {
+            take_match(&s, &m);
+        }
+    }
+
+    /* the definitions, as they will be written */
+    settle_defs(&s);
+    private_unless_exported(&s);
+    take_doc_comments(&s);
+    extend_open_defs(&s);
+
+    /* finer grains: the blocks inside each definition */
+    s.top_count = s.defs.count;
+    if (l->grain >= 1) {
+        line_table(arena, text);
+        for (u32 i = 0; i < s.top_count; i++) {
+            Def d = s.defs.v[i];
+            blocks(arena, l, text, &s.defs, d.node, d.line0, d.line1);
+        }
+    }
+
+    /* which mentions are not mentions */
+    find_parents(&s);
+    place_locals(&s);
+    own_names(&s);
+    sort_(s.locals.v, s.locals.count, sizeof(Local), cmp_local);
+    sort_(s.refs.v, s.refs.count, sizeof(Ref), cmp_ref);
+
+    write_defs(&s, path);
+    write_refs(&s);
+    write_paints(&s);
+    write_imports(&s);
     ts_tree_delete(tree);
 }
 
