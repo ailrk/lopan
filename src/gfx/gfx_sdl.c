@@ -13,38 +13,44 @@
 #include "../../third_party/stb_truetype.h"
 #pragma GCC diagnostic pop
 
-#define ATLAS      2048
-#define GLYPH_SLOTS 32768       /* a power of two */
-#define MAX_VERTS  60000
+#define ATLAS       2048
+#define GLYPH_SLOTS 32768 /* a power of two */
+#define MAX_VERTS   60000
 
 typedef struct {
-    u64 key;                    /* 0 = empty */
+    u64 key; /* 0 = empty */
     u16 x, y, w, h;
     i16 ox, oy;
     f32 advance;
 } Glyph;
 
 typedef struct {
-    Gfx          gfx;
+    Gfx gfx;
     SDL_Renderer *renderer;
-    SDL_Texture  *texture;
-    u8           *pixels;       /* ATLAS x ATLAS, RGBA */
-    b32           dirty;
-    int           dirty_y0, dirty_y1;
-    int           pen_x, pen_y, row_h;
-    Glyph        *glyphs;
-    u32           glyph_count;
+    SDL_Texture *texture;
+    u8 *pixels; /* ATLAS x ATLAS, RGBA */
+    b32 dirty;
+    int dirty_y0, dirty_y1;
+    int pen_x, pen_y, row_h;
+    Glyph *glyphs;
+    u32 glyph_count;
     stbtt_fontinfo fonts[Font_Count];
-    b32           has_font[Font_Count];
+    b32 has_font[Font_Count];
     /* fonts for what the others have no glyph for (Chinese, Japanese...): read the first time one is needed */
-    struct { String8 path; stbtt_fontinfo info; b32 tried, ok; } fallback[4];
-    u32           fallback_count;
-    void        (*finder)(Gfx *g);  /* asked for fallbacks the first time a glyph is missing */
-    b32           found;
-    Arena        *arena;
-    f32           mono_adv;
-    SDL_Vertex   *verts;  int vert_count;
-    int          *indices; int index_count;
+    struct {
+        String8 path;
+        stbtt_fontinfo info;
+        b32 tried, ok;
+    } fallback[4];
+    u32 fallback_count;
+    void (*finder)(Gfx *g); /* asked for fallbacks the first time a glyph is missing */
+    b32 found;
+    Arena *arena;
+    f32 mono_adv;
+    SDL_Vertex *verts;
+    int vert_count;
+    int *indices;
+    int index_count;
 } GfxSdl;
 
 internal void flush(GfxSdl *s) {
@@ -53,7 +59,8 @@ internal void flush(GfxSdl *s) {
         SDL_UpdateTexture(s->texture, &r, s->pixels + (usize)s->dirty_y0 * ATLAS * 4, ATLAS * 4);
         s->dirty = b_false;
     }
-    if (s->vert_count) SDL_RenderGeometry(s->renderer, s->texture, s->verts, s->vert_count, s->indices, s->index_count);
+    if (s->vert_count)
+        SDL_RenderGeometry(s->renderer, s->texture, s->verts, s->vert_count, s->indices, s->index_count);
     s->vert_count = s->index_count = 0;
 }
 
@@ -62,41 +69,64 @@ internal void atlas_reset(GfxSdl *s) {
     MemZero(s->glyphs, sizeof(Glyph) * GLYPH_SLOTS);
     s->glyph_count = 0;
     /* the white spot plain shapes are drawn from */
-    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
-        u8 *p = s->pixels + ((usize)y * ATLAS + x) * 4;
-        p[0] = p[1] = p[2] = p[3] = 255;
-    }
-    s->pen_x = 6; s->pen_y = 0; s->row_h = 6;
-    s->dirty = b_true; s->dirty_y0 = 0; s->dirty_y1 = ATLAS;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++) {
+            u8 *p = s->pixels + ((usize)y * ATLAS + x) * 4;
+            p[0] = p[1] = p[2] = p[3] = 255;
+        }
+    s->pen_x = 6;
+    s->pen_y = 0;
+    s->row_h = 6;
+    s->dirty = b_true;
+    s->dirty_y0 = 0;
+    s->dirty_y1 = ATLAS;
 }
 
 internal void push_quad4(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color const *c4) {
     f32 moved[8];
     if (s->gfx.project) {
         /* tilted: the corners where they are seen; nothing drawn that is all off one side */
-        for (int i = 0; i < 4; i++) { moved[i*2] = xy[i*2]; moved[i*2+1] = xy[i*2+1]; s->gfx.project(s->gfx.project_user, &moved[i*2], &moved[i*2+1]); }
+        for (int i = 0; i < 4; i++) {
+            moved[i * 2] = xy[i * 2];
+            moved[i * 2 + 1] = xy[i * 2 + 1];
+            s->gfx.project(s->gfx.project_user, &moved[i * 2], &moved[i * 2 + 1]);
+        }
         xy = moved;
         b32 l = b_true, r = b_true, t = b_true, b = b_true;
         for (int i = 0; i < 4; i++) {
-            if (xy[i*2] >= 0) l = b_false;
-            if (xy[i*2] <= s->gfx.w) r = b_false;
-            if (xy[i*2+1] >= 0) t = b_false;
-            if (xy[i*2+1] <= s->gfx.h) b = b_false;
+            if (xy[i * 2] >= 0)
+                l = b_false;
+            if (xy[i * 2] <= s->gfx.w)
+                r = b_false;
+            if (xy[i * 2 + 1] >= 0)
+                t = b_false;
+            if (xy[i * 2 + 1] <= s->gfx.h)
+                b = b_false;
         }
-        if (l || r || t || b) return;
+        if (l || r || t || b)
+            return;
     }
-    if (s->vert_count + 4 > MAX_VERTS) flush(s);
+    if (s->vert_count + 4 > MAX_VERTS)
+        flush(s);
     SDL_Vertex *v = &s->verts[s->vert_count];
     f32 uv[8] = { u0, v0, u1, v0, u1, v1, u0, v1 };
     for (int i = 0; i < 4; i++) {
-        v[i].position.x = xy[i*2]; v[i].position.y = xy[i*2+1];
+        v[i].position.x = xy[i * 2];
+        v[i].position.y = xy[i * 2 + 1];
         v[i].color = (SDL_FColor){ c4[i].r / 255.0f, c4[i].g / 255.0f, c4[i].b / 255.0f, c4[i].a / 255.0f };
-        v[i].tex_coord.x = uv[i*2]; v[i].tex_coord.y = uv[i*2+1];
+        v[i].tex_coord.x = uv[i * 2];
+        v[i].tex_coord.y = uv[i * 2 + 1];
     }
     int *ix = &s->indices[s->index_count];
     int b = s->vert_count;
-    ix[0] = b; ix[1] = b + 1; ix[2] = b + 2; ix[3] = b; ix[4] = b + 2; ix[5] = b + 3;
-    s->vert_count += 4; s->index_count += 6;
+    ix[0] = b;
+    ix[1] = b + 1;
+    ix[2] = b + 2;
+    ix[3] = b;
+    ix[4] = b + 2;
+    ix[5] = b + 3;
+    s->vert_count += 4;
+    s->index_count += 6;
 }
 
 internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1, Color c) {
@@ -108,21 +138,25 @@ internal void push_quad(GfxSdl *s, f32 const *xy, f32 u0, f32 v0, f32 u1, f32 v1
 
 internal void sdl_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
     GfxSdl *s = ctx;
-    if (w <= 0 || h <= 0 || !c.a) return;
-    if (!s->gfx.project && (x > s->gfx.w || y > s->gfx.h || x + w < 0 || y + h < 0)) return;
+    if (w <= 0 || h <= 0 || !c.a)
+        return;
+    if (!s->gfx.project && (x > s->gfx.w || y > s->gfx.h || x + w < 0 || y + h < 0))
+        return;
     f32 q[8] = { x, y, x + w, y, x + w, y + h, x, y + h };
     push_quad(s, q, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
 }
 
 internal void sdl_quad(void *ctx, f32 const *xy, Color c) {
     GfxSdl *s = ctx;
-    if (!c.a) return;
+    if (!c.a)
+        return;
     push_quad(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c);
 }
 
 internal void sdl_quad_shade(void *ctx, f32 const *xy, Color const *c4) {
     GfxSdl *s = ctx;
-    if (!c4[0].a && !c4[1].a && !c4[2].a && !c4[3].a) return;
+    if (!c4[0].a && !c4[1].a && !c4[2].a && !c4[3].a)
+        return;
     push_quad4(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c4);
 }
 
@@ -131,12 +165,17 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
     u32 mask = GLYPH_SLOTS - 1;
     u32 at = (u32)((key * 0x9e3779b97f4a7c15ull) >> 40) & mask;
     for (;; at = (at + 1) & mask) {
-        if (s->glyphs[at].key == key) return &s->glyphs[at];
-        if (!s->glyphs[at].key) break;
+        if (s->glyphs[at].key == key)
+            return &s->glyphs[at];
+        if (!s->glyphs[at].key)
+            break;
     }
     stbtt_fontinfo *f = &s->fonts[s->has_font[font] ? font : Font_Sans];
     int gi = stbtt_FindGlyphIndex(f, (int)cp);
-    if (!gi && cp > 0x7f && !s->found && s->finder) { s->found = b_true; s->finder(&s->gfx); }
+    if (!gi && cp > 0x7f && !s->found && s->finder) {
+        s->found = b_true;
+        s->finder(&s->gfx);
+    }
     for (u32 k = 0; !gi && cp > 0x7f && k < s->fallback_count; k++) {
         if (!s->fallback[k].tried) {
             s->fallback[k].tried = b_true;
@@ -144,45 +183,75 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
             int off = data.size ? stbtt_GetFontOffsetForIndex(data.str, 0) : -1;
             s->fallback[k].ok = off >= 0 && stbtt_InitFont(&s->fallback[k].info, data.str, off);
         }
-        if (!s->fallback[k].ok) continue;
+        if (!s->fallback[k].ok)
+            continue;
         int fgi = stbtt_FindGlyphIndex(&s->fallback[k].info, (int)cp);
-        if (fgi) { f = &s->fallback[k].info; gi = fgi; }
+        if (fgi) {
+            f = &s->fallback[k].info;
+            gi = fgi;
+        }
     }
-    if (!gi && cp != '?' && cp > 0x20) gi = stbtt_FindGlyphIndex(f, 0xfffd);
+    if (!gi && cp != '?' && cp > 0x20)
+        gi = stbtt_FindGlyphIndex(f, 0xfffd);
     f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);
     int x0, y0, x1, y1, adv, lsb;
     stbtt_GetGlyphBitmapBox(f, gi, scale, scale, &x0, &y0, &x1, &y1);
     stbtt_GetGlyphHMetrics(f, gi, &adv, &lsb);
     int w = x1 - x0, h = y1 - y0;
-    if (w < 0) w = 0;
-    if (h < 0) h = 0;
-    if (w > 512 || h > 512) { w = h = 0; }
-    if (s->pen_x + w + 1 > ATLAS) { s->pen_x = 0; s->pen_y += s->row_h + 1; s->row_h = 0; }
+    if (w < 0)
+        w = 0;
+    if (h < 0)
+        h = 0;
+    if (w > 512 || h > 512) {
+        w = h = 0;
+    }
+    if (s->pen_x + w + 1 > ATLAS) {
+        s->pen_x = 0;
+        s->pen_y += s->row_h + 1;
+        s->row_h = 0;
+    }
     if (s->pen_y + h + 1 > ATLAS || s->glyph_count > GLYPH_SLOTS / 2) {
         /* full: draw what refers to it, start over */
         flush(s);
         atlas_reset(s);
         return glyph_get(s, font, size, cp);
     }
-    Glyph g = {0};
+    Glyph g = { 0 };
     g.key = key;
-    g.x = (u16)s->pen_x; g.y = (u16)s->pen_y; g.w = (u16)w; g.h = (u16)h;
-    g.ox = (i16)x0; g.oy = (i16)y0;
+    g.x = (u16)s->pen_x;
+    g.y = (u16)s->pen_y;
+    g.w = (u16)w;
+    g.h = (u16)h;
+    g.ox = (i16)x0;
+    g.oy = (i16)y0;
     g.advance = adv * scale;
     if (w && h) {
         static u8 tmp[512 * 512];
         stbtt_MakeGlyphBitmap(f, tmp, w, h, w, scale, scale, gi);
         for (int y = 0; y < h; y++) {
             u8 *row = s->pixels + (((usize)s->pen_y + y) * ATLAS + s->pen_x) * 4;
-            for (int x = 0; x < w; x++) { row[x*4] = row[x*4+1] = row[x*4+2] = 255; row[x*4+3] = tmp[y * w + x]; }
+            for (int x = 0; x < w; x++) {
+                row[x * 4] = row[x * 4 + 1] = row[x * 4 + 2] = 255;
+                row[x * 4 + 3] = tmp[y * w + x];
+            }
         }
-        if (!s->dirty) { s->dirty = b_true; s->dirty_y0 = s->pen_y; s->dirty_y1 = s->pen_y + h; }
-        else { if (s->pen_y < s->dirty_y0) s->dirty_y0 = s->pen_y; if (s->pen_y + h > s->dirty_y1) s->dirty_y1 = s->pen_y + h; }
+        if (!s->dirty) {
+            s->dirty = b_true;
+            s->dirty_y0 = s->pen_y;
+            s->dirty_y1 = s->pen_y + h;
+        } else {
+            if (s->pen_y < s->dirty_y0)
+                s->dirty_y0 = s->pen_y;
+            if (s->pen_y + h > s->dirty_y1)
+                s->dirty_y1 = s->pen_y + h;
+        }
         s->pen_x += w + 1;
-        if (h > s->row_h) s->row_h = h;
+        if (h > s->row_h)
+            s->row_h = h;
     }
     at = (u32)((key * 0x9e3779b97f4a7c15ull) >> 40) & mask;
-    while (s->glyphs[at].key) at = (at + 1) & mask;
+    while (s->glyphs[at].key)
+        at = (at + 1) & mask;
     s->glyphs[at] = g;
     s->glyph_count++;
     return &s->glyphs[at];
@@ -191,11 +260,17 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
 internal u32 utf8_next(String8 s, usize *at) {
     u8 c = s.str[*at];
     u32 n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
-    if (!n || *at + n > s.size) { (*at)++; return 0xfffd; }
+    if (!n || *at + n > s.size) {
+        (*at)++;
+        return 0xfffd;
+    }
     u32 cp = n == 1 ? c : c & (0xff >> (n + 1));
     for (u32 i = 1; i < n; i++) {
         u8 d = s.str[*at + i];
-        if ((d & 0xc0) != 0x80) { (*at)++; return 0xfffd; }
+        if ((d & 0xc0) != 0x80) {
+            (*at)++;
+            return 0xfffd;
+        }
         cp = cp << 6 | (d & 0x3f);
     }
     *at += n;
@@ -216,7 +291,12 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
     for (usize at = 0; at < str.size;) {
         u32 cp = utf8_next(str, &at);
         if (cp == '\t') {
-            if (advance > 0) { u32 to = (col / 4 + 1) * 4; pen += (to - col) * advance; col = to; continue; }
+            if (advance > 0) {
+                u32 to = (col / 4 + 1) * 4;
+                pen += (to - col) * advance;
+                col = to;
+                continue;
+            }
             cp = ' ';
         }
         Glyph *g = glyph_get(s, font, px, cp);
@@ -227,7 +307,8 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
             f32 gx = floorf(pen + centre + 0.5f) + g->ox, gy = by + g->oy;
             if (s->gfx.project || (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0)) {
                 f32 q[8] = { gx, gy, gx + g->w, gy, gx + g->w, gy + g->h, gx, gy + g->h };
-                push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS, (f32)(g->y + g->h) / ATLAS, c);
+                push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS,
+                          (f32)(g->y + g->h) / ATLAS, c);
             }
         }
         /* on a grid, a wide character (CJK) takes two cells */
@@ -248,7 +329,9 @@ internal f32 sdl_text_width(void *ctx, FontId font, f32 size, String8 str) {
     return w;
 }
 
-internal f32 sdl_mono_advance(void *ctx) { return ((GfxSdl*)ctx)->mono_adv; }
+internal f32 sdl_mono_advance(void *ctx) {
+    return ((GfxSdl *)ctx)->mono_adv;
+}
 
 internal void sdl_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
     GfxSdl *s = ctx;
@@ -259,9 +342,15 @@ internal void sdl_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
         f32 x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
         for (int i = 0; i < 4; i++) {
             s->gfx.project(s->gfx.project_user, &cx[i], &cy[i]);
-            x0 = Min(x0, cx[i]); y0 = Min(y0, cy[i]); x1 = Max(x1, cx[i]); y1 = Max(y1, cy[i]);
+            x0 = Min(x0, cx[i]);
+            y0 = Min(y0, cy[i]);
+            x1 = Max(x1, cx[i]);
+            y1 = Max(y1, cy[i]);
         }
-        x = x0; y = y0; w = x1 - x0; h = y1 - y0;
+        x = x0;
+        y = y0;
+        w = x1 - x0;
+        h = y1 - y0;
     }
     SDL_Rect r = { (int)x, (int)y, (int)ceilf(w), (int)ceilf(h) };
     SDL_SetRenderClipRect(s->renderer, &r);
@@ -278,20 +367,28 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     GfxSdl *s = PushStruct(arena, GfxSdl);
     s->arena = arena;
     s->renderer = renderer;
-    s->pixels  = (u8*)ArenaPush(arena, (usize)ATLAS * ATLAS * 4);
-    s->glyphs  = PushArray(arena, Glyph, GLYPH_SLOTS);
-    s->verts   = PushArrayNoZero(arena, SDL_Vertex, MAX_VERTS);
+    s->pixels = (u8 *)ArenaPush(arena, (usize)ATLAS * ATLAS * 4);
+    s->glyphs = PushArray(arena, Glyph, GLYPH_SLOTS);
+    s->verts = PushArrayNoZero(arena, SDL_Vertex, MAX_VERTS);
     s->indices = PushArrayNoZero(arena, int, MAX_VERTS / 4 * 6);
     for (int i = 0; i < Font_Count; i++) {
         String8 data = font_paths[i].size ? OS_FileRead(arena, font_paths[i]) : Str8(0, 0);
-        if (!data.size) continue;
+        if (!data.size)
+            continue;
         int off = stbtt_GetFontOffsetForIndex(data.str, 0);
-        if (off >= 0 && stbtt_InitFont(&s->fonts[i], data.str, off)) s->has_font[i] = b_true;
+        if (off >= 0 && stbtt_InitFont(&s->fonts[i], data.str, off))
+            s->has_font[i] = b_true;
     }
     if (!s->has_font[Font_Sans]) {
-        for (int i = 0; i < Font_Count; i++) if (s->has_font[i]) { s->fonts[Font_Sans] = s->fonts[i]; s->has_font[Font_Sans] = b_true; break; }
+        for (int i = 0; i < Font_Count; i++)
+            if (s->has_font[i]) {
+                s->fonts[Font_Sans] = s->fonts[i];
+                s->has_font[Font_Sans] = b_true;
+                break;
+            }
     }
-    if (!s->has_font[Font_Sans]) return 0;
+    if (!s->has_font[Font_Sans])
+        return 0;
     {
         stbtt_fontinfo *f = &s->fonts[s->has_font[Font_Mono] ? Font_Mono : Font_Sans];
         int adv, lsb;
@@ -299,7 +396,8 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
         s->mono_adv = adv * stbtt_ScaleForMappingEmToPixels(f, 1.0f);
     }
     s->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, ATLAS, ATLAS);
-    if (!s->texture) return 0;
+    if (!s->texture)
+        return 0;
     SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(s->texture, SDL_SCALEMODE_NEAREST);
     atlas_reset(s);
@@ -320,7 +418,8 @@ void GfxSdl_Begin(Gfx *g, Color clear) {
     GfxSdl *s = g->ctx;
     int w = 0, h = 0;
     SDL_GetCurrentRenderOutputSize(s->renderer, &w, &h);
-    g->w = (f32)w; g->h = (f32)h;
+    g->w = (f32)w;
+    g->h = (f32)h;
     SDL_SetRenderClipRect(s->renderer, 0);
     SDL_SetRenderDrawColor(s->renderer, clear.r, clear.g, clear.b, 255);
     SDL_RenderClear(s->renderer);
@@ -331,10 +430,15 @@ void GfxSdl_End(Gfx *g) {
 }
 
 void GfxSdl_AddFallback(Gfx *g, String8 path) {
-    GfxSdl *s = (GfxSdl*)g->ctx;
-    if (!path.size || s->fallback_count == ArrayCount(s->fallback)) return;
-    for (u32 k = 0; k < s->fallback_count; k++) if (Str8Match(s->fallback[k].path, path)) return;
+    GfxSdl *s = (GfxSdl *)g->ctx;
+    if (!path.size || s->fallback_count == ArrayCount(s->fallback))
+        return;
+    for (u32 k = 0; k < s->fallback_count; k++)
+        if (Str8Match(s->fallback[k].path, path))
+            return;
     s->fallback[s->fallback_count++].path = Str8Copy(s->arena, path);
 }
 
-void GfxSdl_SetFallbackFinder(Gfx *g, void (*finder)(Gfx *g)) { ((GfxSdl*)g->ctx)->finder = finder; }
+void GfxSdl_SetFallbackFinder(Gfx *g, void (*finder)(Gfx *g)) {
+    ((GfxSdl *)g->ctx)->finder = finder;
+}

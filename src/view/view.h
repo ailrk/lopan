@@ -15,119 +15,155 @@
 typedef struct View View;
 
 enum {
-    VKey_None, VKey_Escape, VKey_Enter, VKey_Backspace, VKey_Delete, VKey_Tab,
-    VKey_Up, VKey_Down, VKey_Left, VKey_Right, VKey_Home, VKey_End, VKey_PageUp, VKey_PageDown,
-    VKey_F2, VKey_F5,
+    VKey_None,
+    VKey_Escape,
+    VKey_Enter,
+    VKey_Backspace,
+    VKey_Delete,
+    VKey_Tab,
+    VKey_Up,
+    VKey_Down,
+    VKey_Left,
+    VKey_Right,
+    VKey_Home,
+    VKey_End,
+    VKey_PageUp,
+    VKey_PageDown,
+    VKey_F2,
+    VKey_F5,
     /* letters with Ctrl or Alt held arrive as their lowercase ASCII code */
 };
-enum { VMod_Shift = 1, VMod_Ctrl = 2, VMod_Alt = 4 };
-enum { VButton_Left = 1, VButton_Middle, VButton_Right, VButton_Back, VButton_Forward };
+enum {
+    VMod_Shift = 1,
+    VMod_Ctrl = 2,
+    VMod_Alt = 4
+};
+enum {
+    VButton_Left = 1,
+    VButton_Middle,
+    VButton_Right,
+    VButton_Back,
+    VButton_Forward
+};
 
 typedef enum {
     VCmd_None,
     VCmd_Quit,
-    VCmd_Edit,          /* open `path` at `line` in the user's editor */
-    VCmd_Export,        /* write the map as a page */
-    VCmd_Rescan,        /* look at the disk now */
-    VCmd_OpenProject,   /* ask for another directory */
-    VCmd_CloseProject,  /* back to the start */
+    VCmd_Edit,         /* open `path` at `line` in the user's editor */
+    VCmd_Export,       /* write the map as a page */
+    VCmd_Rescan,       /* look at the disk now */
+    VCmd_OpenProject,  /* ask for another directory */
+    VCmd_CloseProject, /* back to the start */
     VCmd_Fullscreen,
-    VCmd_Op,            /* an edit of the project: `text` is one operation (docs/edit.md);
+    VCmd_Op, /* an edit of the project: `text` is one operation (docs/edit.md);
                            with has_pos, what it makes should land at x, y on the map */
     VCmd_Undo,
     VCmd_Redo,
-    VCmd_Arrange,       /* boxes were moved by hand: lay out again, keeping them (line 1: keeping none, all afresh) */
-    VCmd_Copy,          /* put `text` on the clipboard */
-    VCmd_Grain,         /* cut the map at the grain in `text`: file, interface, def or block */
-    VCmd_Label,         /* run the labeller */
-    VCmd_Setting,       /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
-    VCmd_Searched,      /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */
-    VCmd_Pins,          /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
-    VCmd_Layer,         /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
-    VCmd_Group,         /* find parts in big directories and long files; or, if there are groups, drop them */
+    VCmd_Arrange, /* boxes were moved by hand: lay out again, keeping them (line 1: keeping none, all afresh) */
+    VCmd_Copy,    /* put `text` on the clipboard */
+    VCmd_Grain,   /* cut the map at the grain in `text`: file, interface, def or block */
+    VCmd_Label,   /* run the labeller */
+    VCmd_Setting, /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
+    VCmd_Searched, /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */
+    VCmd_Pins,     /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
+    VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
+    VCmd_Group, /* find parts in big directories and long files; or, if there are groups, drop them */
 } ViewCmdKind;
 
-typedef struct { ViewCmdKind kind; String8 path, text; u32 line; b32 has_pos; f64 x, y; } ViewCmd;
+typedef struct {
+    ViewCmdKind kind;
+    String8 path, text;
+    u32 line;
+    b32 has_pos;
+    f64 x, y;
+} ViewCmd;
 
-View   *View_Make(void);
+View *View_Make(void);
 /* a new index for the same or another project; the view keeps it (and
  * releases the one before). Boxes must be laid out. */
-void    View_SetIndex(View *v, Project *p, Index *ix, f64 now);
-void    View_Clear(View *v);                    /* no project: the index goes; draw nothing of it until the next */
-Index  *View_Index(View *v);
+void View_SetIndex(View *v, Project *p, Index *ix, f64 now);
+void View_Clear(View *v); /* no project: the index goes; draw nothing of it until the next */
+Index *View_Index(View *v);
 /* the boxes of the index it has were laid out again: move to them */
-void    View_Relaid(View *v, f64 now);
+void View_Relaid(View *v, f64 now);
 /* select without moving the camera; false if there is no such node */
-b32     View_Select(View *v, String8 id);
-void    View_SetScale(View *v, f32 ui);         /* size of interface text; 1 = 96 dpi */
-void    View_SetDark(View *v, b32 dark);
+b32 View_Select(View *v, String8 id);
+void View_SetScale(View *v, f32 ui); /* size of interface text; 1 = 96 dpi */
+void View_SetDark(View *v, b32 dark);
 /* the index got what a layer says (or not): look at its layers again.
  * `on`, if not empty, is a layer to switch on now that it has run. */
-void    View_LayersChanged(View *v, String8 on);
+void View_LayersChanged(View *v, String8 on);
 /* what layer `name` says of the selection; empty if nothing */
 String8 View_LayerValue(View *v, String8 name);
-void    View_ToggleLayer(View *v, String8 name);
-b32     View_MenuPick(View *v, String8 label);          /* as a click on the row of the open menu that starts so */        /* as a click on its row */
+void View_ToggleLayer(View *v, String8 name);
+b32 View_MenuPick(View *v, String8 label);
+    /* as a click on the row of the open menu that starts so */ /* as a click on its row */
 /* What can be set, for the panel the , key opens: a name, what it is now,
  * a word on what it does. `text`: its value is typed (else a click takes
  * the next of a few). The view copies them. */
-typedef struct { String8 key, value, hint; b32 text; } ViewSetting;
-void    View_Settings(View *v, ViewSetting *rows, u32 count);
-void    View_SetFollow(View *v, b32 follow);
-b32     View_Following(View *v);
-void    View_SetFolded(View *v, b32 folded);
-void    View_SetInfoFolded(View *v, b32 folded);
-void    View_SetFeedFolded(View *v, b32 folded);
-void    View_SetPanelsHidden(View *v, b32 hidden);   /* every panel put away (the corner button) */
-void    View_SetTouch(View *v, b32 touch);          /* the input is a finger: taps may wander further */
-void    View_SetLines(View *v, LongLines lines);    /* long lines cut, wrapped or whole: as the layout was made with */
-void    View_Fling(View *v, f32 vx, f32 vy);        /* the map was flicked: it glides on (pixels a second) */
-void    View_SetSplit(View *v, f32 split);          /* the follow log's share of the left side (0.15 to 0.85; else the default) */    /* the log of follow mode: folded up to its title */    /* the panel of the selection: its lists folded away */
-void    View_SetMiniSize(View *v, u32 size);    /* the small map: 0 small, 1 big, 2 put away */    /* the panel of lines and layers, under its title */
+typedef struct {
+    String8 key, value, hint;
+    b32 text;
+} ViewSetting;
+void View_Settings(View *v, ViewSetting *rows, u32 count);
+void View_SetFollow(View *v, b32 follow);
+b32 View_Following(View *v);
+void View_SetFolded(View *v, b32 folded);
+void View_SetInfoFolded(View *v, b32 folded);
+void View_SetFeedFolded(View *v, b32 folded);
+void View_SetPanelsHidden(View *v, b32 hidden); /* every panel put away (the corner button) */
+void View_SetTouch(View *v, b32 touch);         /* the input is a finger: taps may wander further */
+void View_SetLines(View *v, LongLines lines);   /* long lines cut, wrapped or whole: as the layout was made with */
+void View_Fling(View *v, f32 vx, f32 vy);       /* the map was flicked: it glides on (pixels a second) */
+void View_SetSplit(View *v, f32 split); /* the follow log's share of the left side (0.15 to 0.85; else the default) */
+    /* the log of follow mode: folded up to its title */ /* the panel of the selection: its lists folded away */
+void View_SetMiniSize(View *v, u32 size);
+    /* the small map: 0 small, 1 big, 2 put away */ /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
-void    View_SetSearched(View *v, String8 ids);
+void View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */
-void    View_SetPins(View *v, String8 pins);
-u32     View_PinCount(View *v);
-String8 View_State(View *v, Arena *arena);       /* what a test checks: `key value` lines (the script's state) */
+void View_SetPins(View *v, String8 pins);
+u32 View_PinCount(View *v);
+String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` lines (the script's state) */
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */
-void    View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
+void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
-b32     View_Show(View *v, String8 place, String8 from, f64 now);
-void    View_SetLeftPans(View *v, b32 pans);        /* a left drag always pans (the setting `left pan`), else on code it picks text */
-void    View_SetTilted(View *v, b32 on);           /* the 3D view asked for (the setting `view 3d`) */
-void    View_SetGrain(View *v, String8 grain);  /* the grain the map is cut at now, for the picker */
-Color   View_Background(View *v);
-void    View_Draw(View *v, Gfx *g, f64 now);
-u32     View_Cursor(View *v);                   /* 0 arrow, 1 a click does something here, 2 carrying a box */
-b32     View_Animating(View *v);                /* draw again soon */
+b32 View_Show(View *v, String8 place, String8 from, f64 now);
+void View_SetLeftPans(View *v,
+                      b32 pans);      /* a left drag always pans (the setting `left pan`), else on code it picks text */
+void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `view 3d`) */
+void View_SetGrain(View *v, String8 grain); /* the grain the map is cut at now, for the picker */
+Color View_Background(View *v);
+void View_Draw(View *v, Gfx *g, f64 now);
+u32 View_Cursor(View *v);    /* 0 arrow, 1 a click does something here, 2 carrying a box */
+b32 View_Animating(View *v); /* draw again soon */
 /* seconds until the picture changes with nothing happening (a caret blinks); below zero: never */
-f64     View_NextChange(View *v, f64 now);
-void    View_Toast(View *v, String8 text, f64 now);
+f64 View_NextChange(View *v, f64 now);
+void View_Toast(View *v, String8 text, f64 now);
 
-void    View_MouseMove(View *v, f32 x, f32 y);
-void    View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
-void    View_MouseUp(View *v, u32 button, f32 x, f32 y);
-void    View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods);
-void    View_ZoomBy(View *v, f32 x, f32 y, f64 factor);    /* at once, the point (x, y) staying put: a pinch */
-void    View_PanBy(View *v, f32 dx, f32 dy);
-void    View_MouseCancel(View *v);              /* the button is no longer down, and it was no click (a second finger came) */
-void    View_Key(View *v, u32 key, u32 mods);
-void    View_Text(View *v, String8 utf8);
+void View_MouseMove(View *v, f32 x, f32 y);
+void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
+void View_MouseUp(View *v, u32 button, f32 x, f32 y);
+void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods);
+void View_ZoomBy(View *v, f32 x, f32 y, f64 factor); /* at once, the point (x, y) staying put: a pinch */
+void View_PanBy(View *v, f32 dx, f32 dy);
+void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
+void View_Key(View *v, u32 key, u32 mods);
+void View_Text(View *v, String8 utf8);
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
-ViewCmdKind View_PeekCommand(View *v);          /* the kind of the next one, left where it is */
-void    View_SetBusy(View *v, b32 busy);        /* the project is being worked on elsewhere: read nothing new from it */
+ViewCmdKind View_PeekCommand(View *v); /* the kind of the next one, left where it is */
+void View_SetBusy(View *v, b32 busy);  /* the project is being worked on elsewhere: read nothing new from it */
 
 /* for scripts and tests: act as if the user had asked for it */
-b32     View_Goto(View *v, String8 id);         /* select and fit, no animation */
-void    View_Fit(View *v);                      /* the whole map */
-void    View_Search(View *v, String8 query);
-void    View_Zoom(View *v, f64 factor);
-String8 View_Selection(View *v);                /* id; empty if none */
-b32     View_Pick(View *v, String8 id);         /* as Shift+click on it: one more picked */
-u32     View_Related(View *v, b32 used_by);     /* how many places the selection is tied to, one way */
-u32     View_WayCount(View *v);                 /* places on the way being shown (w); 0 if none */
+b32 View_Goto(View *v, String8 id); /* select and fit, no animation */
+void View_Fit(View *v);             /* the whole map */
+void View_Search(View *v, String8 query);
+void View_Zoom(View *v, f64 factor);
+String8 View_Selection(View *v);        /* id; empty if none */
+b32 View_Pick(View *v, String8 id);     /* as Shift+click on it: one more picked */
+u32 View_Related(View *v, b32 used_by); /* how many places the selection is tied to, one way */
+u32 View_WayCount(View *v);             /* places on the way being shown (w); 0 if none */
 String8 View_WayAt(View *v, u32 i);
 
 #endif /* VIEW_H */

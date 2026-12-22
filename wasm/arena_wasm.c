@@ -18,40 +18,53 @@
 #include "../src/os/os.h"
 
 usize Web_ArenaCap(usize cap) {
-    if (cap <= MB(64)) return cap;
+    if (cap <= MB(64))
+        return cap;
     usize cut = cap / 32;
-    if (cut < MB(32))  cut = MB(32);
-    if (cut > MB(384)) cut = MB(384);
+    if (cut < MB(32))
+        cut = MB(32);
+    if (cut > MB(384))
+        cut = MB(384);
     return cut;
 }
 
 /* the scratch arenas are made inside base_arena.c, past the cut below:
  * their reservation is given here (8 GB is not a size a page has) */
 #define SCRATCH_RESERVE MB(256)
-#define ArenaAlloc   ArenaAlloc_asked
-#define ArenaRelease ArenaRelease_asked
+#define ArenaAlloc      ArenaAlloc_asked
+#define ArenaRelease    ArenaRelease_asked
 #include "../src/base/base_arena.c"
 #undef ArenaAlloc
 #undef ArenaRelease
 
 static Arena *g_noted[256];
-static u32    g_noted_count;
-static b32    g_noting;
+static u32 g_noted_count;
+static b32 g_noting;
 
 Arena *ArenaAlloc(usize cap) {
     Arena *a = ArenaAlloc_asked(Web_ArenaCap(cap));
-    if (g_noting && g_noted_count < 256) g_noted[g_noted_count++] = a;
+    if (g_noting && g_noted_count < 256)
+        g_noted[g_noted_count++] = a;
     return a;
 }
 
 void ArenaRelease(Arena *arena) {
-    for (u32 i = 0; i < g_noted_count; i++) if (g_noted[i] == arena) { g_noted[i] = g_noted[--g_noted_count]; break; }
+    for (u32 i = 0; i < g_noted_count; i++)
+        if (g_noted[i] == arena) {
+            g_noted[i] = g_noted[--g_noted_count];
+            break;
+        }
     ArenaRelease_asked(arena);
 }
 
-void Web_ArenaNote(b32 on) { g_noting = on; if (on) g_noted_count = 0; }
+void Web_ArenaNote(b32 on) {
+    g_noting = on;
+    if (on)
+        g_noted_count = 0;
+}
 
 void Web_ArenaReleaseNoted(void) {
     g_noting = b_false;
-    while (g_noted_count) ArenaRelease_asked(g_noted[--g_noted_count]);
+    while (g_noted_count)
+        ArenaRelease_asked(g_noted[--g_noted_count]);
 }

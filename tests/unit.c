@@ -16,14 +16,33 @@
 
 static int g_checks, g_failed;
 
-#define CHECK(cond) do { g_checks++; if (!(cond)) { g_failed++; fprintf(stderr, "FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
-#define CHECK_STR(a, b) do { String8 a_ = (a); char const *b_ = (b); g_checks++; \
-    if (!Str8Match(a_, Str8C(b_))) { g_failed++; fprintf(stderr, "FAIL  %s:%d  %s is \"%.*s\", not \"%s\"\n", __FILE__, __LINE__, #a, (int)a_.size, (char*)a_.str, b_); } } while (0)
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        g_checks++;                                                                                                    \
+        if (!(cond)) {                                                                                                 \
+            g_failed++;                                                                                                \
+            fprintf(stderr, "FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond);                                           \
+        }                                                                                                              \
+    } while (0)
+#define CHECK_STR(a, b)                                                                                                \
+    do {                                                                                                               \
+        String8 a_ = (a);                                                                                              \
+        char const *b_ = (b);                                                                                          \
+        g_checks++;                                                                                                    \
+        if (!Str8Match(a_, Str8C(b_))) {                                                                               \
+            g_failed++;                                                                                                \
+            fprintf(stderr, "FAIL  %s:%d  %s is \"%.*s\", not \"%s\"\n", __FILE__, __LINE__, #a, (int)a_.size,         \
+                    (char *)a_.str, b_);                                                                               \
+        }                                                                                                              \
+    } while (0)
 
 static String8 hex_full(Arena *arena, Hash h) {
     static char const d[] = "0123456789abcdef";
     u8 *out = PushArrayNoZero(arena, u8, 64);
-    for (int i = 0; i < 32; i++) { out[2*i] = d[h.b[i] >> 4]; out[2*i+1] = d[h.b[i] & 15]; }
+    for (int i = 0; i < 32; i++) {
+        out[2 * i] = d[h.b[i] >> 4];
+        out[2 * i + 1] = d[h.b[i] & 15];
+    }
     return Str8(out, 64);
 }
 
@@ -33,27 +52,36 @@ static void test_hash(Arena *arena) {
     for (int portable = 1; portable >= 0; portable--) {
         HashUsePortable(portable);
         /* FIPS 180-2 vectors */
-        CHECK_STR(hex_full(arena, HashBytes(Str8Lit(""))), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-        CHECK_STR(hex_full(arena, HashBytes(Str8Lit("abc"))), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        CHECK_STR(hex_full(arena, HashBytes(Str8Lit(""))),
+                  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        CHECK_STR(hex_full(arena, HashBytes(Str8Lit("abc"))),
+                  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         CHECK_STR(hex_full(arena, HashBytes(Str8Lit("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
                   "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
         u8 *a = PushArrayNoZero(arena, u8, 1000000);
         memset(a, 'a', 1000000);
-        CHECK_STR(hex_full(arena, HashBytes(Str8(a, 1000000))), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+        CHECK_STR(hex_full(arena, HashBytes(Str8(a, 1000000))),
+                  "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
         /* fed in pieces of every size, the same */
         HashCtx ctx;
         HashBegin(&ctx);
-        for (usize at = 0, k = 1; at < 1000000; at += k, k = k % 97 + 1) HashUpdate(&ctx, Str8(a + at, Min(k, 1000000 - at)));
+        for (usize at = 0, k = 1; at < 1000000; at += k, k = k % 97 + 1)
+            HashUpdate(&ctx, Str8(a + at, Min(k, 1000000 - at)));
         CHECK_STR(hex_full(arena, HashEnd(&ctx)), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
     }
     /* the processor's instructions and the portable code agree on every length */
     u8 data[4096];
     u32 x = 12345;
-    for (int i = 0; i < 4096; i++) { x = x * 1103515245 + 12345; data[i] = (u8)(x >> 16); }
+    for (int i = 0; i < 4096; i++) {
+        x = x * 1103515245 + 12345;
+        data[i] = (u8)(x >> 16);
+    }
     b32 same = b_true;
     for (usize n = 0; n <= 4096 && same; n += (n < 300 ? 1 : 61)) {
-        HashUsePortable(b_true);  Hash p = HashBytes(Str8(data, n));
-        HashUsePortable(b_false); Hash h = HashBytes(Str8(data, n));
+        HashUsePortable(b_true);
+        Hash p = HashBytes(Str8(data, n));
+        HashUsePortable(b_false);
+        Hash h = HashBytes(Str8(data, n));
         same = memcmp(p.b, h.b, 32) == 0;
     }
     CHECK(same);
@@ -77,18 +105,18 @@ static void test_strings(Arena *arena) {
     CHECK(Str8FindSubstr(Str8Lit("hello"), Str8Lit("xyz")) == STR8_NOT_FOUND);
     CHECK(Str8Cmp(Str8Lit("ab"), Str8Lit("abc")) < 0);
     /* on a grid of code a wide character takes two cells: CJK, kana, Hangul, fullwidth; others one */
-    CHECK(Utf8Cells((u8 const*)"a", 1) == 1);
-    CHECK(Utf8Cells((u8 const*)"\xc3\xa9", 2) == 1);            /* é */
-    CHECK(Utf8Cells((u8 const*)"\xe4\xb8\xad", 3) == 2);        /* 中 */
-    CHECK(Utf8Cells((u8 const*)"\xe3\x81\x82", 3) == 2);        /* あ */
-    CHECK(Utf8Cells((u8 const*)"\xea\xb0\x80", 3) == 2);        /* 가 */
-    CHECK(Utf8Cells((u8 const*)"\xe2\x80\xa6", 3) == 1);        /* … */
-    CHECK(Utf8Cells((u8 const*)"\xef\xbc\x81", 3) == 2);        /* ！ fullwidth */
-    CHECK(Utf8Cells((u8 const*)"\xe4\xb8", 2) == 1);             /* cut short: no reading past the end */
+    CHECK(Utf8Cells((u8 const *)"a", 1) == 1);
+    CHECK(Utf8Cells((u8 const *)"\xc3\xa9", 2) == 1);     /* é */
+    CHECK(Utf8Cells((u8 const *)"\xe4\xb8\xad", 3) == 2); /* 中 */
+    CHECK(Utf8Cells((u8 const *)"\xe3\x81\x82", 3) == 2); /* あ */
+    CHECK(Utf8Cells((u8 const *)"\xea\xb0\x80", 3) == 2); /* 가 */
+    CHECK(Utf8Cells((u8 const *)"\xe2\x80\xa6", 3) == 1); /* … */
+    CHECK(Utf8Cells((u8 const *)"\xef\xbc\x81", 3) == 2); /* ！ fullwidth */
+    CHECK(Utf8Cells((u8 const *)"\xe4\xb8", 2) == 1);     /* cut short: no reading past the end */
     {
         u32 lines, cols;
         Scan_TextMetrics(Str8Lit("ab\xe4\xb8\xad\xe6\x96\x87\n"), &lines, &cols);
-        CHECK(lines == 1 && cols == 6);                        /* two letters, two wide characters */
+        CHECK(lines == 1 && cols == 6); /* two letters, two wide characters */
     }
     CHECK(Str8Cmp(Str8Lit("b"), Str8Lit("abc")) > 0);
     CHECK(Str8ToU64(Str8Lit("1234"), 10) == 1234);
@@ -102,7 +130,8 @@ static void test_arena(void) {
     Arena *a = ArenaAlloc(MB(64));
     u8 *p = PushArray(a, u8, 1000);
     b32 zero = b_true;
-    for (int i = 0; i < 1000; i++) zero = zero && p[i] == 0;
+    for (int i = 0; i < 1000; i++)
+        zero = zero && p[i] == 0;
     CHECK(zero);
     usize mark = a->pos;
     ArenaTemp t = ArenaTempBegin(a);
@@ -113,7 +142,8 @@ static void test_arena(void) {
     ArenaTemp s1 = ScratchGet(0, 0);
     ArenaTemp s2 = ScratchGet(&s1.arena, 1);
     CHECK(s1.arena != s2.arena);
-    ScratchRelease(s2); ScratchRelease(s1);
+    ScratchRelease(s2);
+    ScratchRelease(s1);
     ArenaRelease(a);
 }
 
@@ -122,13 +152,15 @@ static void test_arena(void) {
 static void test_index(Arena *arena) {
     Index *ix = Idx_Make();
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
-    Idx_AddNode(ix, Str8Lit("a.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("a.c"), Str8Lit("00112233445566778899aabbccddeeff"), 1, 10);
+    Idx_AddNode(ix, Str8Lit("a.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("a.c"),
+                Str8Lit("00112233445566778899aabbccddeeff"), 1, 10);
     Idx_AddNode(ix, Str8Lit("a.c#f"), Str8Lit("a.c"), Str8Lit("fn"), Str8Lit("f"), Str8(0, 0), 2, 4);
     Idx_AddNode(ix, Str8Lit("a.c#g"), Str8Lit("a.c"), Str8Lit("fn"), Str8Lit("g"), Str8(0, 0), 6, 9);
-    Idx_AddNode(ix, Str8Lit("b\tc.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("b\tc.c"), Str8(0, 0), 1, 1);   /* a tab in a name */
+    Idx_AddNode(ix, Str8Lit("b\tc.c"), Str8Lit("."), Str8Lit("file"), Str8Lit("b\tc.c"), Str8(0, 0), 1,
+                1); /* a tab in a name */
     Idx_AddEdge(ix, Str8Lit("call"), Str8Lit("a.c#f"), Str8Lit("a.c#g"), 2, Str8Lit("name"));
     Idx_AddEdge(ix, Str8Lit("call"), Str8Lit("a.c#f"), Str8Lit("a.c#g"), 1, Str8Lit("name"));
-    Idx_AddEdge(ix, Str8Lit("use"), Str8Lit("a.c#g"), Str8Lit("nowhere"), 1, Str8Lit("name"));                 /* to nothing: dropped */
+    Idx_AddEdge(ix, Str8Lit("use"), Str8Lit("a.c#g"), Str8Lit("nowhere"), 1, Str8Lit("name")); /* to nothing: dropped */
     Idx_AddAttr(ix, Str8Lit("a.c"), Str8Lit("churn"), Str8Lit("7"));
     Idx_Link(ix);
     CHECK(ix->node_count == 5);
@@ -136,7 +168,7 @@ static void test_index(Arena *arena) {
     u32 f = Idx_Find(ix, Str8Lit("a.c#f")), g = Idx_Find(ix, Str8Lit("a.c#g"));
     CHECK(f != NODE_NONE && g != NODE_NONE);
     CHECK(ix->nodes[f].parent == Idx_Find(ix, Str8Lit("a.c")));
-    CHECK(ix->edge_count == 1 && ix->edges[0].count == 3);       /* the same edge twice: counts add */
+    CHECK(ix->edge_count == 1 && ix->edges[0].count == 3); /* the same edge twice: counts add */
     CHECK_STR(Idx_Attr(ix, Idx_Find(ix, Str8Lit("a.c")), Str8Lit("churn")), "7");
     CHECK(Idx_Find(ix, Str8Lit("b\tc.c")) != NODE_NONE);
     /* attributes added after linking are seen once linked again */
@@ -154,8 +186,10 @@ static void test_index(Arena *arena) {
     Idx_Write(back, &o2, Idx_All);
     CHECK(Str8Match(text, OutString(&o2)));
     CHECK(Idx_Find(back, Str8Lit("b\tc.c")) != NODE_NONE);
-    ArenaRelease(o.arena); ArenaRelease(o2.arena);
-    Idx_Release(ix); Idx_Release(back);
+    ArenaRelease(o.arena);
+    ArenaRelease(o2.arena);
+    Idx_Release(ix);
+    Idx_Release(back);
 }
 
 /* ---- layout: every box inside its parent, siblings apart ---- */
@@ -170,7 +204,9 @@ static void test_layout(void) {
         for (int i = 0; i < 9; i++) {
             String8 file = Str8F(t.arena, "d%d/f%d.c", d, i);
             Idx_AddNode(ix, file, dir, Str8Lit("file"), file, Str8(0, 0), 1, 5 + 11 * i);
-            if (i) Idx_AddEdge(ix, Str8Lit("call"), file, Str8F(t.arena, "d%d/f%d.c", (d + i) % 4, i - 1), 1, Str8Lit("name"));
+            if (i)
+                Idx_AddEdge(ix, Str8Lit("call"), file, Str8F(t.arena, "d%d/f%d.c", (d + i) % 4, i - 1), 1,
+                            Str8Lit("name"));
         }
     }
     ScratchRelease(t);
@@ -182,11 +218,13 @@ static void test_layout(void) {
         boxed = boxed && n->has_box && n->w > 0 && n->h > 0;
         if (n->parent != NODE_NONE) {
             Node *p = &ix->nodes[n->parent];
-            inside = inside && n->x >= p->x - 0.01 && n->y >= p->y - 0.01 && n->x + n->w <= p->x + p->w + 0.01 && n->y + n->h <= p->y + p->h + 0.01;
+            inside = inside && n->x >= p->x - 0.01 && n->y >= p->y - 0.01 && n->x + n->w <= p->x + p->w + 0.01 &&
+                     n->y + n->h <= p->y + p->h + 0.01;
         }
         for (u32 j = n->next_sibling; j != NODE_NONE; j = ix->nodes[j].next_sibling) {
             Node *m = &ix->nodes[j];
-            b32 overlap = n->x < m->x + m->w - 0.01 && m->x < n->x + n->w - 0.01 && n->y < m->y + m->h - 0.01 && m->y < n->y + n->h - 0.01;
+            b32 overlap = n->x < m->x + m->w - 0.01 && m->x < n->x + n->w - 0.01 && n->y < m->y + m->h - 0.01 &&
+                          m->y < n->y + n->h - 0.01;
             apart = apart && !overlap;
         }
     }
@@ -200,7 +238,8 @@ static void test_layout(void) {
     Out after = OutMake();
     Idx_Write(ix, &after, Idx_Boxes);
     CHECK(Str8Match(OutString(&before), OutString(&after)));
-    ArenaRelease(before.arena); ArenaRelease(after.arena);
+    ArenaRelease(before.arena);
+    ArenaRelease(after.arena);
     Idx_Release(ix);
 }
 
@@ -208,11 +247,15 @@ static void test_layout(void) {
 
 static void test_watch(Arena *arena) {
     OS_Watch *w = OS_WatchMake();
-    if (!w) { fprintf(stderr, "note  no file watching on this system: skipped\n"); return; }
+    if (!w) {
+        fprintf(stderr, "note  no file watching on this system: skipped\n");
+        return;
+    }
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
     CHECK(dir != 0);
-    if (!dir) return;
+    if (!dir)
+        return;
     String8 root = Str8C(dir), git = Str8PathJoin(arena, root, Str8Lit(".git"));
     OS_MakeDirs(git);
     String8 dirs[2] = { root, git };
@@ -220,18 +263,19 @@ static void test_watch(Arena *arena) {
     CHECK(OS_WatchPoll(w) == 0);
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("a.c")), Str8Lit("int a;\n"));
     CHECK(OS_WatchPoll(w) == 1);
-    CHECK(OS_WatchPoll(w) == 0);                                                   /* told once */
-    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit(".a.c.swp")), Str8Lit("x"));    /* an editor's swap file */
+    CHECK(OS_WatchPoll(w) == 0);                                                /* told once */
+    OS_FileWrite(Str8PathJoin(arena, root, Str8Lit(".a.c.swp")), Str8Lit("x")); /* an editor's swap file */
     CHECK(OS_WatchPoll(w) == 0);
     OS_FileWrite(Str8PathJoin(arena, git, Str8Lit("COMMIT_EDITMSG")), Str8Lit("x")); /* git's own work */
     CHECK(OS_WatchPoll(w) == 0);
-    OS_FileWrite(Str8PathJoin(arena, git, Str8Lit("index")), Str8Lit("x"));        /* what is staged changed */
+    OS_FileWrite(Str8PathJoin(arena, git, Str8Lit("index")), Str8Lit("x")); /* what is staged changed */
     CHECK(OS_WatchPoll(w) == 1);
     OS_Remove(Str8PathJoin(arena, root, Str8Lit("a.c")));
     CHECK(OS_WatchPoll(w) == 1);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
 /* ---- a project that stays open: refreshing is free until something changes ---- */
@@ -239,32 +283,34 @@ static void test_watch(Arena *arena) {
 static void test_project_watch(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
-    if (!dir) return;
+    if (!dir)
+        return;
     String8 root = Str8C(dir);
     OS_MakeDirs(Str8PathJoin(arena, root, Str8Lit("src")));
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/notes.txt")), Str8Lit("one\n"));
     Project *p = Proj_Open(root, Str8(0, 0), Proj_Quiet | Proj_NoCache);
     Proj_KeepRunning(p);
-    CHECK(!Proj_Refresh(p));                                                                   /* nothing changed */
+    CHECK(!Proj_Refresh(p)); /* nothing changed */
     CHECK(!Proj_Refresh(p));
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/notes.txt")), Str8Lit("one\ntwo\n"));
-    CHECK(Proj_Refresh(p));                                                                    /* a file changed */
+    CHECK(Proj_Refresh(p)); /* a file changed */
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/more.txt")), Str8Lit("x\n"));
-    CHECK(Proj_Refresh(p));                                                                    /* a file came */
+    CHECK(Proj_Refresh(p)); /* a file came */
     OS_MakeDirs(Str8PathJoin(arena, root, Str8Lit("src/deep/er")));
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/deep/er/new.txt")), Str8Lit("x\n"));
     Proj_Refresh(p);
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/deep/er/new.txt")), Str8Lit("y\n"));
-    CHECK(Proj_Refresh(p));                                                                    /* and is watched in its new directory */
+    CHECK(Proj_Refresh(p)); /* and is watched in its new directory */
     OS_FileWrite(Str8PathJoin(arena, root, Str8Lit("src/.notes.txt.swp")), Str8Lit("x"));
-    CHECK(!Proj_Refresh(p));                                                                   /* an editor's swap file is not a change */
+    CHECK(!Proj_Refresh(p)); /* an editor's swap file is not a change */
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
     CHECK(Idx_Find(ix, Str8Lit("src/deep/er/new.txt")) != NODE_NONE);
     Idx_Release(ix);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
 /* ---- the inbox: what is appended is read back, once ---- */
@@ -272,7 +318,8 @@ static void test_project_watch(Arena *arena) {
 static void test_inbox(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
-    if (!dir) return;
+    if (!dir)
+        return;
     Settings_Set("state", Str8C(dir));
     String8 root = Str8Lit("/some/project");
     String8 path = Inbox_Path(arena, root);
@@ -294,7 +341,7 @@ static void test_inbox(Arena *arena) {
         CHECK(got[0].time > 1700000000);
         CHECK_STR(got[1].kind, "focus");
     }
-    CHECK(Inbox_Read(arena, path, &at, &got) == 0);              /* read once */
+    CHECK(Inbox_Read(arena, path, &at, &got) == 0); /* read once */
     /* half a line (a writer at work) waits for its end */
     OS_FileAppend(path, Str8Lit("say\t1\tx\t\thalf"));
     CHECK(Inbox_Read(arena, path, &at, &got) == 0);
@@ -304,7 +351,8 @@ static void test_inbox(Arena *arena) {
     Settings_Set("state", Str8(0, 0));
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
 /* the settings, config, state and cache of this run: never the user's own */
@@ -316,9 +364,10 @@ static char g_settings_file[128];
 static void test_settings(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
-    if (!dir) return;
+    if (!dir)
+        return;
     String8 file = Str8PathJoin(arena, Str8C(dir), Str8Lit("settings"));
-    setenv("LOPAN_SETTINGS", (char*)Str8CStr(arena, file), 1);
+    setenv("LOPAN_SETTINGS", (char *)Str8CStr(arena, file), 1);
     Settings_Load();
     CHECK(Settings_Get("theme").size == 0);
     Settings_Set("theme", Str8Lit("dark"));
@@ -340,7 +389,8 @@ static void test_settings(Arena *arena) {
     Settings_Load();
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
 /* ---- the window's words in another language ---- */
@@ -348,10 +398,13 @@ static void test_settings(Arena *arena) {
 static void test_i18n(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
-    if (!dir) return;
+    if (!dir)
+        return;
     String8 i18n = Str8F(arena, "%s/i18n", dir);
     OS_MakeDirs(i18n);
-    OS_FileWrite(Str8F(arena, "%.*s/xx.txt", Str8Expand(i18n)), Str8Lit("# Xish\n# a note\nSearch   /\tXearch   /\n%u picked\tpicked: %u\nline one\\nand two\tL\\tT\n"));
+    OS_FileWrite(
+        Str8F(arena, "%.*s/xx.txt", Str8Expand(i18n)),
+        Str8Lit("# Xish\n# a note\nSearch   /\tXearch   /\n%u picked\tpicked: %u\nline one\\nand two\tL\\tT\n"));
     OS_FileWrite(Str8F(arena, "%.*s/yy.txt", Str8Expand(i18n)), Str8Lit("# Yish\n"));
     OS_FileWrite(Str8F(arena, "%.*s/aa.txt", Str8Expand(i18n)), Str8Lit("# Aish\n"));
     OS_FileWrite(Str8F(arena, "%.*s/order", Str8Expand(i18n)), Str8Lit("# order\nen\nyy\nxx\n"));
@@ -359,13 +412,16 @@ static void test_i18n(Arena *arena) {
     Tr_Load(Str8Lit("xx"));
     CHECK(Str8Match(Tr_Language(), Str8Lit("xx")));
     CHECK(Str8Match(TR("Search   /"), Str8Lit("Xearch   /")));
-    CHECK(Str8Match(TR("not in the file"), Str8Lit("not in the file")));       /* missing: as it is */
+    CHECK(Str8Match(TR("not in the file"), Str8Lit("not in the file"))); /* missing: as it is */
     char buf[64];
     snprintf(buf, sizeof(buf), TRF("%u picked"), 3u);
     CHECK(strcmp(buf, "picked: 3") == 0);
-    CHECK(Str8Match(TR("line one\nand two"), Str8Lit("L\tT")));            /* \n and \t written so */
+    CHECK(Str8Match(TR("line one\nand two"), Str8Lit("L\tT"))); /* \n and \t written so */
     /* the system's: xx_ZZ.UTF-8 is xx-ZZ, and failing that xx */
-    setenv("LANG", "xx_ZZ.UTF-8", 1); unsetenv("LC_ALL"); unsetenv("LC_MESSAGES"); unsetenv("LANGUAGE");
+    setenv("LANG", "xx_ZZ.UTF-8", 1);
+    unsetenv("LC_ALL");
+    unsetenv("LC_MESSAGES");
+    unsetenv("LANGUAGE");
     Tr_Load(Str8(0, 0));
     CHECK(Str8Match(Tr_Language(), Str8Lit("xx")));
     setenv("LANG", "C.UTF-8", 1);
@@ -377,18 +433,23 @@ static void test_i18n(Arena *arena) {
     u32 n = Tr_Languages(arena, codes, names, 8);
     CHECK(n == 4);
     if (n == 4) {
-        CHECK(Str8Match(codes[0], Str8Lit("en")) && Str8Match(codes[1], Str8Lit("yy")) && Str8Match(codes[2], Str8Lit("xx")) && Str8Match(codes[3], Str8Lit("aa")));
+        CHECK(Str8Match(codes[0], Str8Lit("en")) && Str8Match(codes[1], Str8Lit("yy")) &&
+              Str8Match(codes[2], Str8Lit("xx")) && Str8Match(codes[3], Str8Lit("aa")));
         CHECK(Str8Match(names[2], Str8Lit("Xish")));
     }
     unsetenv("LOPAN_HOME");
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
-    if (!mkdtemp(g_home)) { fprintf(stderr, "cannot make a directory for the run\n"); return 1; }
+    if (!mkdtemp(g_home)) {
+        fprintf(stderr, "cannot make a directory for the run\n");
+        return 1;
+    }
     snprintf(g_settings_file, sizeof(g_settings_file), "%s/settings", g_home);
     setenv("LOPAN_SETTINGS", g_settings_file, 1);
     setenv("XDG_CONFIG_HOME", g_home, 1);
@@ -408,6 +469,7 @@ int main(void) {
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);
-    if (system(cmd) != 0) fprintf(stderr, "note  could not remove %s\n", g_home);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", g_home);
     return g_failed ? 1 : 0;
 }

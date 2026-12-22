@@ -19,17 +19,17 @@
  */
 
 typedef struct {
-    Arena *text;            /* the strings, one after another */
-    Arena *list;            /* a String8 per number, the number its index */
-    Arena *slot_arena;      /* the hash table below, made again when it grows */
-    u32   *slots;           /* open addressing: numbers by hash; 0 = free */
-    u32    count, slot_count;
+    Arena *text;       /* the strings, one after another */
+    Arena *list;       /* a String8 per number, the number its index */
+    Arena *slot_arena; /* the hash table below, made again when it grows */
+    u32 *slots;        /* open addressing: numbers by hash; 0 = free */
+    u32 count, slot_count;
 } Intern;
 
-u32     Intern_Id(Intern *t, String8 s);
+u32 Intern_Id(Intern *t, String8 s);
 String8 Intern_Str(Intern *t, u32 id);
 String8 Intern_Keep(Intern *t, String8 s);
-usize   Intern_Bytes(Intern *t);            /* what it holds, for reports */
-void    Intern_Release(Intern *t);
+usize Intern_Bytes(Intern *t); /* what it holds, for reports */
+void Intern_Release(Intern *t);
 
 #endif /* BASE_INTERN_H */

@@ -12,14 +12,21 @@
 #include "../base/base_types.h"
 #include "../base/base_string.h"
 
-typedef struct { u8 r, g, b, a; } Color;
+typedef struct {
+    u8 r, g, b, a;
+} Color;
 
-typedef enum { Font_Sans, Font_Bold, Font_Mono, Font_Count } FontId;
+typedef enum {
+    Font_Sans,
+    Font_Bold,
+    Font_Mono,
+    Font_Count
+} FontId;
 
 typedef struct Gfx Gfx;
 struct Gfx {
     void *ctx;
-    f32   w, h;         /* the surface */
+    f32 w, h; /* the surface */
 
     void (*rect)(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c);
     /* a convex quad, corners in order */
@@ -29,17 +36,17 @@ struct Gfx {
     /* x is the left edge, y the baseline; returns the width drawn.
      * `advance` > 0 puts every character that far from the last (code,
      * which must line up with the map's cells whatever the font says). */
-    f32  (*text)(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance);
-    f32  (*text_width)(void *ctx, FontId font, f32 size, String8 s);
+    f32 (*text)(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance);
+    f32 (*text_width)(void *ctx, FontId font, f32 size, String8 s);
     /* width of one character of the mono font, as a part of its size */
-    f32  (*mono_advance)(void *ctx);
+    f32 (*mono_advance)(void *ctx);
     void (*clip)(void *ctx, f32 x, f32 y, f32 w, f32 h);
     void (*unclip)(void *ctx);
 
     /* when set, every corner drawn goes through it first, text too, and
      * clipping is to what the clip's corners become (the 3D view tilts the map so) */
     void (*project)(void *user, f32 *x, f32 *y);
-    void  *project_user;
+    void *project_user;
 };
 
 /* shapes made from the above */
@@ -55,8 +62,18 @@ void Gfx_Disc(Gfx *g, f32 x, f32 y, f32 r, Color c);
 /* a rectangle with its corners cut round */
 void Gfx_Round(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 r, Color c);
 
-internal inline Color Rgb(u32 hex)          { Color c = { (u8)(hex >> 16), (u8)(hex >> 8), (u8)hex, 255 }; return c; }
-internal inline Color Rgba(u32 hex, f32 a)  { Color c = Rgb(hex); c.a = (u8)(a < 0 ? 0 : a > 1 ? 255 : a * 255 + 0.5f); return c; }
-internal inline Color Fade(Color c, f32 a)  { c.a = (u8)((a < 0 ? 0 : a > 1 ? 1 : a) * c.a + 0.5f); return c; }
+internal inline Color Rgb(u32 hex) {
+    Color c = { (u8)(hex >> 16), (u8)(hex >> 8), (u8)hex, 255 };
+    return c;
+}
+internal inline Color Rgba(u32 hex, f32 a) {
+    Color c = Rgb(hex);
+    c.a = (u8)(a < 0 ? 0 : a > 1 ? 255 : a * 255 + 0.5f);
+    return c;
+}
+internal inline Color Fade(Color c, f32 a) {
+    c.a = (u8)((a < 0 ? 0 : a > 1 ? 1 : a) * c.a + 0.5f);
+    return c;
+}
 
 #endif /* GFX_H */

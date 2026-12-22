@@ -11,8 +11,11 @@
  * showing its children, or that is wholly off screen */
 internal u32 rep(View *v, u32 i) {
     u32 path[128], depth = 0;
-    for (u32 a = i; a != NONE && depth < ArrayCount(path); a = N(v, a)->parent) path[depth++] = a;
-    for (u32 k = depth; k-- > 1;) if (!is_open(v, path[k]) || off_screen(v, path[k])) return path[k];
+    for (u32 a = i; a != NONE && depth < ArrayCount(path); a = N(v, a)->parent)
+        path[depth++] = a;
+    for (u32 k = depth; k-- > 1;)
+        if (!is_open(v, path[k]) || off_screen(v, path[k]))
+            return path[k];
     return path[0];
 }
 
@@ -25,9 +28,15 @@ internal void pill(View *v, FontId font, f32 size, f32 cx, f32 cy, String8 s, Co
 
 /* ---- the uses: where, in the code, the selection's lines begin and end ---- */
 
-internal Ref *use_ref(View *v, u32 k) { return &v->ix->refs[v->ref_order[v->uses[k]]]; }
-internal b32 use_on(View *v, u32 k)   { return v->type_on[v->use_type[k]]; }
-internal b32 use_in(View *v, u32 k)   { return inside(v, use_ref(v, k)->dst, v->sel); }   /* it uses the selection */
+internal Ref *use_ref(View *v, u32 k) {
+    return &v->ix->refs[v->ref_order[v->uses[k]]];
+}
+internal b32 use_on(View *v, u32 k) {
+    return v->type_on[v->use_type[k]];
+}
+internal b32 use_in(View *v, u32 k) {
+    return inside(v, use_ref(v, k)->dst, v->sel);
+} /* it uses the selection */
 
 /* the smallest piece of code that holds a mention's line: what draws it */
 internal u32 use_leaf(View *v, Ref *r) {
@@ -36,54 +45,79 @@ internal u32 use_leaf(View *v, Ref *r) {
         u32 c = N(v, at)->first_child;
         for (; c != NONE; c = N(v, c)->next_sibling) {
             Node *m = N(v, c);
-            if (m->line0 && m->line0 <= r->line && r->line <= m->line1) break;
+            if (m->line0 && m->line0 <= r->line && r->line <= m->line1)
+                break;
         }
-        if (c == NONE) break;
+        if (c == NONE)
+            break;
         at = c;
     }
     Node *n = N(v, at);
-    if (n->first_child != NONE || !n->ncol || !n->line1 || r->line < n->line0 || r->line > n->line1) return NONE;
-    if (inside(v, at, v->sel) != inside(v, r->src, v->sel) || v->file_of[at] == NONE) return NONE;
+    if (n->first_child != NONE || !n->ncol || !n->line1 || r->line < n->line0 || r->line > n->line1)
+        return NONE;
+    if (inside(v, at, v->sel) != inside(v, r->src, v->sel) || v->file_of[at] == NONE)
+        return NONE;
     return at;
 }
 
 /* where a mention is drawn now: the piece of code that holds its line, if
  * that is open on screen with its lines in sight */
-typedef struct { u32 leaf, row, col, c, from; TextGeo t; f32 colx, ly; b32 real, named; FileText *ft; } UseGeo;   /* from: where in its line the row starts */
+typedef struct {
+    u32 leaf, row, col, c, from;
+    TextGeo t;
+    f32 colx, ly;
+    b32 real, named;
+    FileText *ft;
+} UseGeo; /* from: where in its line the row starts */
 
 internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     u32 at = use_leaf(v, r);
-    if (at == NONE || rep(v, at) != at) return b_false;
+    if (at == NONE || rep(v, at) != at)
+        return b_false;
     u->leaf = at;
     u->ft = file_text(v, v->file_of[at]);
-    if (!u->ft) return b_false;
+    if (!u->ft)
+        return b_false;
     u->t = text_geo(v, at, cur_box(v, at));
-    if (u->t.lh < 1.3f || !u->t.rows) return b_false;
+    if (u->t.lh < 1.3f || !u->t.rows)
+        return b_false;
     /* the name's column in its line, tabs counted as they are drawn */
-    String8 line = geo_line(&u->t, u->ft, r->line - 1);       /* (a prototype: cut where its body opens) */
+    String8 line = geo_line(&u->t, u->ft, r->line - 1); /* (a prototype: cut where its body opens) */
     u->named = r->col >= 1 && r->col - 1 + r->name.size <= line.size;
     u32 col = u->named ? line_col(line, r->col - 1) : 0;
     TextAt a = text_at(&u->t, r->line, col);
-    u->c = a.c; u->row = a.row; u->col = a.col; u->from = col - a.col;
-    if (u->t.head_only && u->row >= u->t.total) u->named = b_false;      /* in a body left out: its line is the one saying so */
+    u->c = a.c;
+    u->row = a.row;
+    u->col = a.col;
+    u->from = col - a.col;
+    if (u->t.head_only && u->row >= u->t.total)
+        u->named = b_false; /* in a body left out: its line is the one saying so */
     u->colx = u->t.x + (2 + u->c * (u->t.colw + 4)) * u->t.cell;
     u->ly = u->t.top + u->row * u->t.lh;
-    if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0) return b_false;
+    if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0)
+        return b_false;
     u->real = u->t.lh >= TEXT_PX * v->ui;
-    if (u->col + r->name.size > u->t.colw) u->named = b_false;     /* cut, or over the end of a wrapped row */
+    if (u->col + r->name.size > u->t.colw)
+        u->named = b_false; /* cut, or over the end of a wrapped row */
     return b_true;
 }
 
 /* To a use: its line in the middle of the window, at a size to read, lit
  * for a moment. The selection stays. */
 internal void go_to_use(View *v, u32 k) {
-    if (k >= v->use_count) return;
+    if (k >= v->use_count)
+        return;
     Ref *r = use_ref(v, k);
     u32 leaf = use_leaf(v, r);
-    if (leaf == NONE) { u32 to = use_in(v, k) ? r->src : r->dst; history_push(v); fly_to_box(v, focus_box(v, to), reading_scale(v)); return; }
+    if (leaf == NONE) {
+        u32 to = use_in(v, k) ? r->src : r->dst;
+        history_push(v);
+        fly_to_box(v, focus_box(v, to), reading_scale(v));
+        return;
+    }
     Node *n = N(v, leaf);
     Box64 b = v->box[leaf];
-    TextGeo t = text_geo(v, leaf, b);           /* only its rows and columns are used here, not the screen */
+    TextGeo t = text_geo(v, leaf, b); /* only its rows and columns are used here, not the screen */
     FileText *ft = file_text(v, v->file_of[leaf]);
     String8 text = ft ? file_line(ft, r->line - 1) : Str8(0, 0);
     TextAt a = text_at(&t, r->line, r->col >= 1 ? line_col(text, r->col - 1) : 0);
@@ -97,34 +131,48 @@ internal void go_to_use(View *v, u32 k) {
 /* the first use of the selection from inside a place: where its blue line leads */
 internal u32 first_use_in(View *v, u32 node) {
     for (u32 k = 0; k < v->use_count; k++)
-        if (use_on(v, k) && use_in(v, k) && inside(v, use_ref(v, k)->src, node)) return k;
+        if (use_on(v, k) && use_in(v, k) && inside(v, use_ref(v, k)->src, node))
+            return k;
     return NONE;
 }
 
 /* j, k: the next or the one before of the places that use the selection, through the whole project */
 internal void step_use(View *v, int dir) {
-    if (v->sel == NONE) { View_Toast(v, TR("select something first"), v->now); return; }
+    if (v->sel == NONE) {
+        View_Toast(v, TR("select something first"), v->now);
+        return;
+    }
     u32 total = 0, at = 0;
-    for (u32 k = 0; k < v->use_count; k++) if (use_on(v, k) && use_in(v, k)) total++;
-    if (!total) { View_Toast(v, TR("nothing uses the selection"), v->now); return; }
+    for (u32 k = 0; k < v->use_count; k++)
+        if (use_on(v, k) && use_in(v, k))
+            total++;
+    if (!total) {
+        View_Toast(v, TR("nothing uses the selection"), v->now);
+        return;
+    }
     /* the n-th of them, counting from the one gone to last */
     u32 now = NONE;
     for (u32 k = 0, n = 0; k < v->use_count; k++) {
-        if (!use_on(v, k) || !use_in(v, k)) continue;
-        if (k == v->use_at) now = n;
+        if (!use_on(v, k) || !use_in(v, k))
+            continue;
+        if (k == v->use_at)
+            now = n;
         n++;
     }
     at = now == NONE ? (dir > 0 ? 0 : total - 1) : (now + total + (u32)dir) % total;
     for (u32 k = 0, n = 0; k < v->use_count; k++) {
-        if (!use_on(v, k) || !use_in(v, k)) continue;
-        if (n++ != at) continue;
+        if (!use_on(v, k) || !use_in(v, k))
+            continue;
+        if (n++ != at)
+            continue;
         v->use_at = k;
         go_to_use(v, k);
         Ref *r = use_ref(v, k);
         char msg[200];
         int len = snprintf(msg, sizeof(msg), TRF("use %u of %u"), at + 1, total);
         String8 name = display_name(v, r->src);
-        len += snprintf(msg + len, sizeof(msg) - len, "  \xc2\xb7  %.*s:%u", (int)Min(name.size, 60), (char*)name.str, r->line);
+        len += snprintf(msg + len, sizeof(msg) - len, "  \xc2\xb7  %.*s:%u", (int)Min(name.size, 60), (char *)name.str,
+                        r->line);
         View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
         break;
     }
@@ -135,14 +183,19 @@ internal void step_use(View *v, int dir) {
 internal void collect_spots(View *v) {
     v->spot_count = 0;
     for (u32 k = 0; k < v->use_count && v->spot_count < ArrayCount(v->spot); k++) {
-        if (!use_on(v, k)) continue;
-        if (!use_in(v, k)) continue;
+        if (!use_on(v, k))
+            continue;
+        if (!use_in(v, k))
+            continue;
         Ref *r = use_ref(v, k);
         UseGeo u;
-        if (!use_geo(v, r, &u)) continue;
+        if (!use_geo(v, r, &u))
+            continue;
         u32 j = 0;
-        while (j < v->spot_count && v->spot[j].key != u.leaf) j++;
-        if (j < v->spot_count) continue;
+        while (j < v->spot_count && v->spot[j].key != u.leaf)
+            j++;
+        if (j < v->spot_count)
+            continue;
         v->spot[j].key = u.leaf;
         v->spot[j].x = u.colx - u.t.cell;
         v->spot[j].y = u.ly + u.t.lh / 2;
@@ -152,7 +205,11 @@ internal void collect_spots(View *v) {
 
 internal b32 spot_of(View *v, u32 key, f32 *x, f32 *y) {
     for (u32 j = 0; j < v->spot_count; j++)
-        if (v->spot[j].key == key) { *x = v->spot[j].x; *y = v->spot[j].y; return b_true; }
+        if (v->spot[j].key == key) {
+            *x = v->spot[j].x;
+            *y = v->spot[j].y;
+            return b_true;
+        }
     return b_false;
 }
 
@@ -166,22 +223,27 @@ internal void draw_uses(View *v) {
     u32 last_leaf = NONE, last_line = 0;
     f64 flash = v->flash_ref != NONE ? (v->now - v->flash_t0) / FLASH_SECONDS : 2;
     for (u32 k = 0; k < v->use_count; k++) {
-        if (!use_on(v, k)) continue;
+        if (!use_on(v, k))
+            continue;
         Ref *r = use_ref(v, k);
         UseGeo u;
-        if (!use_geo(v, r, &u)) continue;
+        if (!use_geo(v, r, &u))
+            continue;
         b32 in = use_in(v, k);
         Color c = in ? v->pal.in : v->pal.out;
         TextGeo *t = &u.t;
         f32 size = t->cell / g->mono_advance(g->ctx);
         b32 again = u.leaf == last_leaf && r->line == last_line;
-        last_leaf = u.leaf; last_line = r->line;
+        last_leaf = u.leaf;
+        last_line = r->line;
         f32 bx = u.colx - 0.5f * t->cell, bw = (t->colw + 1) * t->cell;
         if (in && !again) {
-            if (u.real) g->rect(g->ctx, bx, u.ly, bw, t->lh, leaf_color(v, N(v, u.leaf)->kind));
+            if (u.real)
+                g->rect(g->ctx, bx, u.ly, bw, t->lh, leaf_color(v, N(v, u.leaf)->kind));
             g->rect(g->ctx, bx, u.ly, bw, t->lh, Fade(c, 0.10f));
             g->rect(g->ctx, u.colx - 1.6f * t->cell, u.ly, Max(2, 0.55f * t->cell), t->lh, c);
-            if (u.real) draw_code_line(v, u.ft, r->line - 1, u.from, u.colx, u.ly, t, size);
+            if (u.real)
+                draw_code_line(v, u.ft, r->line - 1, u.from, u.colx, u.ly, t, size);
         }
         /* the one just gone to: a frame that fades */
         if (v->ref_order[v->uses[k]] == v->flash_ref && flash < 1) {
@@ -189,12 +251,15 @@ internal void draw_uses(View *v) {
             Gfx_Frame(g, bx - 2, u.ly - 2, bw + 4, t->lh + 4, U(v, 2.5f), Fade(v->pal.sel, a));
             g->rect(g->ctx, bx, u.ly, bw, t->lh, Fade(c, 0.22f * a));
         }
-        if (!u.named) continue;
+        if (!u.named)
+            continue;
         f32 x = u.colx + u.col * t->cell, w = r->name.size * t->cell;
         if (u.real) {
-            Gfx_Round(g, x - 0.2f * t->cell, u.ly + t->lh * 0.08f, w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f, Fade(c, 0.22f));
+            Gfx_Round(g, x - 0.2f * t->cell, u.ly + t->lh * 0.08f, w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f,
+                      Fade(c, 0.22f));
             g->text(g->ctx, Font_Mono, size, x, u.ly + t->lh * 0.74f, r->name, c, t->cell);
-            if (r->guess) guess_dots(v, x, u.ly + t->lh * 0.86f, w, t->cell, c);
+            if (r->guess)
+                guess_dots(v, x, u.ly + t->lh * 0.86f, w, t->cell, c);
         } else {
             g->rect(g->ctx, x, u.ly + t->lh * 0.22f, w, Max(t->lh * 0.56f, 1), c);
         }
@@ -206,14 +271,19 @@ internal void draw_uses(View *v) {
 internal void arrow_add(View *v, f32 tx, f32 ty, u32 node, b32 out) {
     f32 cx = v->W / 2, cy = v->H / 2, dx = tx - cx, dy = ty - cy, m = U(v, 34);
     f32 t = Min((v->W / 2 - m) / (fabsf(dx) + 1e-6f), (v->H / 2 - m) / (fabsf(dy) + 1e-6f));
-    f32 x = cx + dx * t, y = Min(cy + dy * t, v->H - U(v, 52));      /* above the line of status at the bottom */
+    f32 x = cx + dx * t, y = Min(cy + dy * t, v->H - U(v, 52)); /* above the line of status at the bottom */
     /* near ones of the same side become one, with a count */
     for (u32 i = 0; i < v->arrow_count; i++) {
-        if (v->arrow[i].out != out) continue;
+        if (v->arrow[i].out != out)
+            continue;
         f32 ex = v->arrow[i].x - x, ey = v->arrow[i].y - y;
-        if (ex * ex + ey * ey < U(v, 60) * U(v, 60)) { v->arrow[i].count++; return; }
+        if (ex * ex + ey * ey < U(v, 60) * U(v, 60)) {
+            v->arrow[i].count++;
+            return;
+        }
     }
-    if (v->arrow_count == ArrayCount(v->arrow) || v->tilt > 0) return;     /* tilted: what is off the window is not where a flat arrow would say */
+    if (v->arrow_count == ArrayCount(v->arrow) || v->tilt > 0)
+        return; /* tilted: what is off the window is not where a flat arrow would say */
     f32 len = sqrtf(dx * dx + dy * dy) + 1e-6f;
     v->arrow[v->arrow_count++] = (Arrow){ x, y, dx / len, dy / len, node, 1, (u8)out };
 }
@@ -228,12 +298,13 @@ internal void draw_arrows(View *v) {
         /* its name, inward of the arrow; how many more lie that way */
         char text[160];
         String8 name = display_name(v, a->node);
-        int len = snprintf(text, sizeof(text), a->count > 1 ? "%.*s  +%u" : "%.*s", (int)Min(name.size, 40), (char*)name.str, a->count - 1);
+        int len = snprintf(text, sizeof(text), a->count > 1 ? "%.*s  +%u" : "%.*s", (int)Min(name.size, 40),
+                           (char *)name.str, a->count - 1);
         f32 fs = U(v, 11.5f), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f, h = fs * 1.5f;
         f32 lx = Clamp(U(v, 4), a->x - w / 2 - a->dx * (w / 2), v->W - w - U(v, 4));
         f32 ly = Clamp(U(v, 4), a->y - h / 2 - a->dy * U(v, 14), v->H - h - U(v, 4));
         /* not over a panel or another arrow's name: along the edge, away from it, or not at all */
-        b32 side = fabsf(a->dx) * v->H > fabsf(a->dy) * v->W;       /* on the left or right edge */
+        b32 side = fabsf(a->dx) * v->H > fabsf(a->dy) * v->W; /* on the left or right edge */
         f32 x0 = lx, y0 = ly;
         b32 clear = b_false;
         for (u32 tries = 0; tries < 24 && !clear; tries++) {
@@ -243,13 +314,18 @@ internal void draw_arrows(View *v) {
             clear = b_true;
             for (u32 q = 0; q < v->hot_count && clear; q++) {
                 Hot *o = &v->hot[q];
-                if (lx < o->x + o->w + U(v, 20) && lx + w + U(v, 20) > o->x && ly < o->y + o->h && ly + h > o->y) clear = b_false;
+                if (lx < o->x + o->w + U(v, 20) && lx + w + U(v, 20) > o->x && ly < o->y + o->h && ly + h > o->y)
+                    clear = b_false;
             }
         }
-        if (!clear) continue;
-        hx += lx - x0; hy += ly - y0;
-        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back + px * wing, hy - a->dy * back + py * wing, U(v, 3), c);
-        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back - px * wing, hy - a->dy * back - py * wing, U(v, 3), c);
+        if (!clear)
+            continue;
+        hx += lx - x0;
+        hy += ly - y0;
+        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back + px * wing, hy - a->dy * back + py * wing,
+                 U(v, 3), c);
+        Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back - px * wing, hy - a->dy * back - py * wing,
+                 U(v, 3), c);
 
         b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
         Gfx_Round(g, lx, ly, w, h, fs * 0.4f, Fade(over ? v->pal.sel : v->pal.panel, over ? 0.25f : 0.92f));
@@ -260,10 +336,14 @@ internal void draw_arrows(View *v) {
 
 /* a click on an arrow: to the place it points at; one that uses the selection, to the line that does */
 internal void arrow_take(View *v, u32 i) {
-    if (i >= v->arrow_count) return;
+    if (i >= v->arrow_count)
+        return;
     u32 node = v->arrow[i].node;
     u32 k = v->arrow[i].out ? NONE : first_use_in(v, node);
-    if (k != NONE) { go_to_use(v, k); return; }
+    if (k != NONE) {
+        go_to_use(v, k);
+        return;
+    }
     history_push(v);
     fly_to_box(v, focus_box(v, node), reading_scale(v));
 }
@@ -275,78 +355,110 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
     f32 fx = (f32)((sb.x + sb.w / 2) * s + v->ox), fy = (f32)((sb.y + sb.h / 2) * s + v->oy);
     v->touched_count = 0;
     for (u32 i = 0; i < count; i++) {
-        if (!v->type_on[list[i].type]) continue;
+        if (!v->type_on[list[i].type])
+            continue;
         u32 r = rep(v, list[i].node);
-        if (inside(v, v->sel, r)) continue;         /* it contains the selection */
-        if (!v->acc[r]) v->touched[v->touched_count++] = r;
+        if (inside(v, v->sel, r))
+            continue; /* it contains the selection */
+        if (!v->acc[r])
+            v->touched[v->touched_count++] = r;
         v->acc[r] += list[i].count;
-        if (!list[i].far) v->acc_near[r] = 1;
+        if (!list[i].far)
+            v->acc_near[r] = 1;
     }
     ArenaTemp scratch = ScratchGet(0, 0);
     Rel *reps = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
     for (u32 i = 0; i < v->touched_count; i++) {
-        reps[i].node = v->touched[i]; reps[i].count = v->acc[v->touched[i]];
+        reps[i].node = v->touched[i];
+        reps[i].count = v->acc[v->touched[i]];
         reps[i].far = !v->acc_near[v->touched[i]];
-        v->acc[v->touched[i]] = 0; v->acc_near[v->touched[i]] = 0;
+        v->acc[v->touched[i]] = 0;
+        v->acc_near[v->touched[i]] = 0;
     }
-    if (v->touched_count > 1) qsort(reps, v->touched_count, sizeof(Rel), cmp_rel);
+    if (v->touched_count > 1)
+        qsort(reps, v->touched_count, sizeof(Rel), cmp_rel);
     u32 tags = 0;
     for (u32 i = 0; i < v->touched_count; i++) {
         u32 r = reps[i].node;
         Box64 rb = cur_box(v, r);
         f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);
         /* a use of the selection in sight: the line ends beside it */
-        if (to_uses) spot_of(v, r, &tx, &ty);
+        if (to_uses)
+            spot_of(v, r, &tx, &ty);
         /* off the window: an arrow on its edge says where */
         b32 away = off_screen(v, r);
-        if (away && i < MAX_STRONG) arrow_add(v, tx, ty, r, !to_uses);
+        if (away && i < MAX_STRONG)
+            arrow_add(v, tx, ty, r, !to_uses);
         f32 dx = tx - fx, dy = ty - fy;
         /* start where the way to it leaves the selection, so its inside stays clear */
         f32 k = Min(1, Min((f32)(sb.w * s / 2) / (fabsf(dx) + 1e-6f), (f32)(sb.h * s / 2) / (fabsf(dy) + 1e-6f)));
         f32 ax = fx + dx * k, ay = fy + dy * k;
         f32 cx = (ax + tx) / 2 - (ty - ay) * bend, cy = (ay + ty) / 2 + (tx - ax) * bend;
-        f32 seen[6] = { ax, ay, cx, cy, tx, ty };     /* where the line is seen: tilted, tilt_arc says */
+        f32 seen[6] = { ax, ay, cx, cy, tx, ty }; /* where the line is seen: tilted, tilt_arc says */
         /* the strongest ties are drawn in full; past those, a faint line
          * each, so a place tied to a thousand others still shows where they
          * are without burying the map */
         if (i >= MAX_STRONG) {
             if (i < MAX_FAINT) {
-                if (v->tilt > 0) tilt_arc(v, ax, ay, stand_z(v, v->sel), cx, cy, tx, ty, stand_z(v, r), U(v, 1), reps[i].far ? U(v, 4) : 0, Fade(color, 0.16f), seen);
-                else if (reps[i].far) Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
-                else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
+                if (v->tilt > 0)
+                    tilt_arc(v, ax, ay, stand_z(v, v->sel), cx, cy, tx, ty, stand_z(v, r), U(v, 1),
+                             reps[i].far ? U(v, 4) : 0, Fade(color, 0.16f), seen);
+                else if (reps[i].far)
+                    Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 1), U(v, 4), Fade(color, 0.16f));
+                else
+                    Gfx_Curve(g, ax, ay, cx, cy, tx, ty, U(v, 1), Fade(color, 0.16f));
                 /* faint, and still a line that leads somewhere */
                 if (v->link_count < MAX_LINKS) {
                     Link *l = &v->links[v->link_count++];
-                    l->ax = seen[0]; l->ay = seen[1]; l->cx = seen[2]; l->cy = seen[3]; l->bx = seen[4]; l->by = seen[5]; l->node = r;
+                    l->ax = seen[0];
+                    l->ay = seen[1];
+                    l->cx = seen[2];
+                    l->cy = seen[3];
+                    l->bx = seen[4];
+                    l->by = seen[5];
+                    l->node = r;
                 }
             }
             continue;
         }
         f32 za = stand_z(v, v->sel), zb = stand_z(v, r);
-        v->tilt_z = zb;            /* the frame and the dot on top of the block it reaches */
+        v->tilt_z = zb; /* the frame and the dot on top of the block it reaches */
         if (reps[i].far) {
             /* reached only through something else: the same colour, dashed and lighter */
-            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, U(v, 2), U(v, 7), Fade(color, 0.6f), seen);
-            else Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
-            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 1), Fade(color, 0.7f));
+            if (v->tilt > 0)
+                tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, U(v, 2), U(v, 7), Fade(color, 0.6f), seen);
+            else
+                Gfx_CurveDashed(g, ax, ay, cx, cy, tx, ty, U(v, 2), U(v, 7), Fade(color, 0.6f));
+            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 1),
+                      Fade(color, 0.7f));
             Gfx_Disc(g, tx, ty, U(v, 2.5f), Fade(color, 0.8f));
         } else {
             f32 thick = Min(U(v, 6), U(v, 2) + 0.8f * log2f((f32)reps[i].count + 1));
-            if (v->tilt > 0) tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, thick, 0, Fade(color, 0.72f), seen);
-            else Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
-            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2), color);
+            if (v->tilt > 0)
+                tilt_arc(v, ax, ay, za, cx, cy, tx, ty, zb, thick, 0, Fade(color, 0.72f), seen);
+            else
+                Gfx_Curve(g, ax, ay, cx, cy, tx, ty, thick, Fade(color, 0.72f));
+            Gfx_Frame(g, (f32)(rb.x * s + v->ox), (f32)(rb.y * s + v->oy), (f32)(rb.w * s), (f32)(rb.h * s), U(v, 2),
+                      color);
             Gfx_Disc(g, tx, ty, U(v, 3.5f), color);
         }
         if (v->link_count < MAX_LINKS) {
             Link *l = &v->links[v->link_count++];
-            l->ax = seen[0]; l->ay = seen[1]; l->cx = seen[2]; l->cy = seen[3]; l->bx = seen[4]; l->by = seen[5]; l->node = r;
+            l->ax = seen[0];
+            l->ay = seen[1];
+            l->cx = seen[2];
+            l->cy = seen[3];
+            l->bx = seen[4];
+            l->by = seen[5];
+            l->node = r;
         }
         /* a name tag, unless the place is big enough to be read as it is */
         b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->ui;
         v->tilt_z = 0;
         /* tilted: upright over the block, where it is seen */
         f32 px = tx, py = ty;
-        if (v->tilt > 0) tilt_project(v, tx, ty, zb, &px, &py);
+        if (v->tilt > 0)
+            tilt_project(v, tx, ty, zb, &px, &py);
         if (tags < 24 && !readable && N(v, r)->name.size && px > 0 && py > 0 && px < v->W && py < v->H) {
             void (*was)(void *, f32 *, f32 *) = g->project;
             g->project = 0;
@@ -372,46 +484,64 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
     u8 *usable = PushArray(arena, u8, ix->edge_count + 1);
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE) continue;
-        if (!imports && (Str8Match(e->type, Str8Lit("import")) || Str8Match(e->type, Str8Lit("declare")))) continue;
+        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE)
+            continue;
+        if (!imports && (Str8Match(e->type, Str8Lit("import")) || Str8Match(e->type, Str8Lit("declare"))))
+            continue;
         u32 type = 0;
-        while (type < v->type_count && !Str8Match(v->types[type], e->type)) type++;
-        if (type == v->type_count || !v->type_on[type]) continue;
+        while (type < v->type_count && !Str8Match(v->types[type], e->type))
+            type++;
+        if (type == v->type_count || !v->type_on[type])
+            continue;
         /* what everything uses leads everywhere; unless it is where the way is to end */
-        if (v->hub[e->dst] && !v->show_hubs && !inside(v, e->dst, b)) continue;
+        if (v->hub[e->dst] && !v->show_hubs && !inside(v, e->dst, b))
+            continue;
         usable[i] = 1;
-        for (u32 at = e->src; at != NONE; at = N(v, at)->parent) first[at + 1]++;
+        for (u32 at = e->src; at != NONE; at = N(v, at)->parent)
+            first[at + 1]++;
     }
-    for (u32 i = 0; i < n; i++) first[i + 1] += first[i];
+    for (u32 i = 0; i < n; i++)
+        first[i + 1] += first[i];
     u32 *fill = PushArrayNoZero(arena, u32, n + 1);
     MemCopy(fill, first, sizeof(u32) * n);
     u32 *list = PushArrayNoZero(arena, u32, first[n] + 1);
     for (u32 i = 0; i < ix->edge_count; i++) {
-        if (!usable[i]) continue;
-        for (u32 at = ix->edges[i].src; at != NONE; at = N(v, at)->parent) list[fill[at]++] = ix->edges[i].dst;
+        if (!usable[i])
+            continue;
+        for (u32 at = ix->edges[i].src; at != NONE; at = N(v, at)->parent)
+            list[fill[at]++] = ix->edges[i].dst;
     }
     u32 *prev = PushArrayNoZero(arena, u32, n + 1);
     u8 *seen = PushArray(arena, u8, n + 1);
     u32 *queue = PushArrayNoZero(arena, u32, n + 1);
     u32 head = 0, tail = 0, goal = NONE;
-    queue[tail++] = a; seen[a] = 1; prev[a] = NONE;
+    queue[tail++] = a;
+    seen[a] = 1;
+    prev[a] = NONE;
     while (head < tail && goal == NONE) {
         u32 x = queue[head++];
         for (u32 k = first[x]; k < first[x + 1]; k++) {
             u32 d = list[k];
-            if (seen[d] || inside(v, d, x) || inside(v, x, d)) continue;
-            seen[d] = 1; prev[d] = x;
-            if (inside(v, d, b)) { goal = d; break; }
+            if (seen[d] || inside(v, d, x) || inside(v, x, d))
+                continue;
+            seen[d] = 1;
+            prev[d] = x;
+            if (inside(v, d, b)) {
+                goal = d;
+                break;
+            }
             queue[tail++] = d;
         }
     }
     b32 found = b_false;
     if (goal != NONE) {
         u32 len = 0;
-        for (u32 at = goal; at != NONE; at = prev[at]) len++;
+        for (u32 at = goal; at != NONE; at = prev[at])
+            len++;
         if (len <= ArrayCount(v->way)) {
             v->way_count = len;
-            for (u32 at = goal; at != NONE; at = prev[at]) v->way[--len] = at;
+            for (u32 at = goal; at != NONE; at = prev[at])
+                v->way[--len] = at;
             found = b_true;
         }
     }
@@ -426,11 +556,15 @@ internal void show_way(View *v) {
         return;
     }
     u32 a = v->multi[0], b = v->multi[1];
-    if (inside(v, a, b) || inside(v, b, a)) { View_Toast(v, TR("one is inside the other"), v->now); return; }
+    if (inside(v, a, b) || inside(v, b, a)) {
+        View_Toast(v, TR("one is inside the other"), v->now);
+        return;
+    }
     v->way_count = 0;
     /* who calls and uses whom says more than who includes whom: imports
      * are walked only when there is no way without them */
-    if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) && !find_way(v, b, a, b_true)) {
+    if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) &&
+        !find_way(v, b, a, b_true)) {
         View_Toast(v, TR("no path between them"), v->now);
         return;
     }
@@ -438,7 +572,10 @@ internal void show_way(View *v) {
     f64 x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (u32 i = 0; i < v->way_count; i++) {
         Box64 bx = v->box[v->way[i]];
-        x0 = Min(x0, bx.x); y0 = Min(y0, bx.y); x1 = Max(x1, bx.x + bx.w); y1 = Max(y1, bx.y + bx.h);
+        x0 = Min(x0, bx.x);
+        y0 = Min(y0, bx.y);
+        x1 = Max(x1, bx.x + bx.w);
+        y1 = Max(y1, bx.y + bx.h);
     }
     Box64 all = { x0, y0, x1 - x0, y1 - y0 };
     history_push(v);
@@ -447,7 +584,8 @@ internal void show_way(View *v) {
     int len = snprintf(msg, sizeof(msg), v->way_count == 2 ? TRF("%u step:  ") : TRF("%u steps:  "), v->way_count - 1);
     for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg) - 40; i++) {
         String8 name = display_name(v, v->way[i]);
-        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 28), (char*)name.str);
+        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 28),
+                        (char *)name.str);
     }
     View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
 }
@@ -471,7 +609,8 @@ internal void draw_way(View *v) {
         }
         b32 end = r == rep(v, v->way[0]) || r == rep(v, v->way[v->way_count - 1]);
         Gfx_Frame(g, x - 1, y - 1, w + 2, h + 2, U(v, 2.5f), end ? v->pal.sel : v->pal.out);
-        px = cx; py = cy;
+        px = cx;
+        py = cy;
     }
     /* names over the lines, numbered in the order of the way; steps that
      * fall in one box on screen (it is closed) share one tag */
@@ -485,7 +624,8 @@ internal void draw_way(View *v) {
         for (; k < v->way_count && rep(v, v->way[k]) == r; k++) {
             String8 name = display_name(v, v->way[k]);
             if (len < (int)sizeof(text) - 50)
-                len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 40), (char*)name.str);
+                len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? "  \xe2\x86\x92  " : "",
+                                (int)Min(name.size, 40), (char *)name.str);
         }
         b32 end = i == 0 || k == v->way_count;
         pill(v, Font_Bold, U(v, 12), cx, top - U(v, 12), Str8(text, len), end ? v->pal.sel : v->pal.out);
@@ -495,7 +635,11 @@ internal void draw_way(View *v) {
 
 internal void draw_focus(View *v) {
     v->arrow_count = 0;
-    if (v->way_count > 1) { v->link_count = 0; draw_way(v); return; }
+    if (v->way_count > 1) {
+        v->link_count = 0;
+        draw_way(v);
+        return;
+    }
     Gfx *g = v->g;
     Box64 b = cur_box(v, v->sel);
     f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
@@ -504,7 +648,8 @@ internal void draw_focus(View *v) {
     /* (tilted: over all that is in sight, at the height of the selection's top) */
     f32 L = v->vx0, T = v->vy0, R = v->vx1, B = v->vy1;
     v->tilt_z = stand_z(v, v->sel);
-    f32 x0 = floorf(Clamp(L, x, R)), x1 = floorf(Clamp(L, x + w, R)), y0 = floorf(Clamp(T, y, B)), y1 = floorf(Clamp(T, y + h, B));
+    f32 x0 = floorf(Clamp(L, x, R)), x1 = floorf(Clamp(L, x + w, R)), y0 = floorf(Clamp(T, y, B)),
+        y1 = floorf(Clamp(T, y + h, B));
     g->rect(g->ctx, L, T, R - L, y0 - T, v->pal.veil);
     g->rect(g->ctx, L, y1, R - L, B - y1, v->pal.veil);
     g->rect(g->ctx, L, y0, x0 - L, y1 - y0, v->pal.veil);
@@ -514,7 +659,7 @@ internal void draw_focus(View *v) {
     /* a layer's lines have the layer's colour, and no direction */
     b32 layered = layer_lines_type(v) != NONE;
     collect_spots(v);
-    draw_links(v, v->in,  v->in_count,  v->pal.in,  0.12f, b_true);
+    draw_links(v, v->in, v->in_count, v->pal.in, 0.12f, b_true);
     draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f, b_false);
     draw_uses(v);
     /* the line under the pointer says it can be clicked: it leads to its other end */
@@ -534,8 +679,10 @@ internal void draw_focus(View *v) {
     v->tilt_z = 0;
     /* the others picked with it */
     for (u32 i = 0; i < v->multi_count; i++) {
-        if (v->multi[i] == v->sel) continue;
+        if (v->multi[i] == v->sel)
+            continue;
         Box64 mb = cur_box(v, v->multi[i]);
-        Gfx_Frame(g, (f32)(mb.x * v->s + v->ox) - 1, (f32)(mb.y * v->s + v->oy) - 1, (f32)(mb.w * v->s) + 2, (f32)(mb.h * v->s) + 2, U(v, 2), v->pal.sel);
+        Gfx_Frame(g, (f32)(mb.x * v->s + v->ox) - 1, (f32)(mb.y * v->s + v->oy) - 1, (f32)(mb.w * v->s) + 2,
+                  (f32)(mb.h * v->s) + 2, U(v, 2), v->pal.sel);
     }
 }

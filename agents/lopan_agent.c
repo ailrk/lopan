@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
-#include <io.h>          /* read */
+#include <io.h> /* read */
 #else
 #include <unistd.h>
 #endif
@@ -33,42 +33,75 @@
 
 /* ---- JSON: just enough to read a request and write an answer ---- */
 
-typedef enum { J_None, J_Null, J_Bool, J_Num, J_Str, J_Arr, J_Obj } JKind;
+typedef enum {
+    J_None,
+    J_Null,
+    J_Bool,
+    J_Num,
+    J_Str,
+    J_Arr,
+    J_Obj
+} JKind;
 typedef struct JVal JVal;
 struct JVal {
-    JKind   kind;
-    String8 str;                /* a string's text; a number's digits */
-    String8 raw;                /* the value as written (an id is echoed as it came) */
-    b32     b;
-    JVal   *first, *next;       /* an array's items, an object's members */
-    String8 key;                /* a member's name */
+    JKind kind;
+    String8 str; /* a string's text; a number's digits */
+    String8 raw; /* the value as written (an id is echoed as it came) */
+    b32 b;
+    JVal *first, *next; /* an array's items, an object's members */
+    String8 key;        /* a member's name */
 };
 
-typedef struct { Arena *arena; u8 const *p, *end; b32 bad; } JParse;
+typedef struct {
+    Arena *arena;
+    u8 const *p, *end;
+    b32 bad;
+} JParse;
 
-internal void j_space(JParse *j) { while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r')) j->p++; }
+internal void j_space(JParse *j) {
+    while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r'))
+        j->p++;
+}
 
 internal u32 j_hex(JParse *j) {
     u32 v = 0;
     for (int i = 0; i < 4; i++) {
-        if (j->p >= j->end) { j->bad = b_true; return 0; }
+        if (j->p >= j->end) {
+            j->bad = b_true;
+            return 0;
+        }
         u8 c = *j->p++;
-        v = v * 16 + (c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0);
+        v = v * 16 + (c >= '0' && c <= '9'   ? c - '0'
+                      : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                      : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                             : 0);
     }
     return v;
 }
 
 internal String8 j_string(JParse *j) {
-    j->p++;                                         /* the opening quote */
+    j->p++; /* the opening quote */
     u8 *out = PushArrayNoZero(j->arena, u8, (usize)(j->end - j->p) * 2 + 4);
     usize n = 0;
     while (j->p < j->end && *j->p != '"') {
         u8 c = *j->p++;
-        if (c != '\\') { out[n++] = c; continue; }
-        if (j->p >= j->end) break;
+        if (c != '\\') {
+            out[n++] = c;
+            continue;
+        }
+        if (j->p >= j->end)
+            break;
         u8 e = *j->p++;
-        if (e == 'n') out[n++] = '\n'; else if (e == 't') out[n++] = '\t'; else if (e == 'r') out[n++] = '\r';
-        else if (e == 'b') out[n++] = 8; else if (e == 'f') out[n++] = 12;
+        if (e == 'n')
+            out[n++] = '\n';
+        else if (e == 't')
+            out[n++] = '\t';
+        else if (e == 'r')
+            out[n++] = '\r';
+        else if (e == 'b')
+            out[n++] = 8;
+        else if (e == 'f')
+            out[n++] = 12;
         else if (e == 'u') {
             u32 cp = j_hex(j);
             if (cp >= 0xd800 && cp < 0xdc00 && j->p + 6 <= j->end && j->p[0] == '\\' && j->p[1] == 'u') {
@@ -76,79 +109,145 @@ internal String8 j_string(JParse *j) {
                 u32 lo = j_hex(j);
                 cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
             }
-            if (cp < 0x80) out[n++] = (u8)cp;
-            else if (cp < 0x800) { out[n++] = (u8)(0xc0 | cp >> 6); out[n++] = (u8)(0x80 | (cp & 63)); }
-            else if (cp < 0x10000) { out[n++] = (u8)(0xe0 | cp >> 12); out[n++] = (u8)(0x80 | (cp >> 6 & 63)); out[n++] = (u8)(0x80 | (cp & 63)); }
-            else { out[n++] = (u8)(0xf0 | cp >> 18); out[n++] = (u8)(0x80 | (cp >> 12 & 63)); out[n++] = (u8)(0x80 | (cp >> 6 & 63)); out[n++] = (u8)(0x80 | (cp & 63)); }
-        } else out[n++] = e;                        /* \" \\ \/ */
+            if (cp < 0x80)
+                out[n++] = (u8)cp;
+            else if (cp < 0x800) {
+                out[n++] = (u8)(0xc0 | cp >> 6);
+                out[n++] = (u8)(0x80 | (cp & 63));
+            } else if (cp < 0x10000) {
+                out[n++] = (u8)(0xe0 | cp >> 12);
+                out[n++] = (u8)(0x80 | (cp >> 6 & 63));
+                out[n++] = (u8)(0x80 | (cp & 63));
+            } else {
+                out[n++] = (u8)(0xf0 | cp >> 18);
+                out[n++] = (u8)(0x80 | (cp >> 12 & 63));
+                out[n++] = (u8)(0x80 | (cp >> 6 & 63));
+                out[n++] = (u8)(0x80 | (cp & 63));
+            }
+        } else
+            out[n++] = e; /* \" \\ \/ */
     }
-    if (j->p >= j->end) j->bad = b_true; else j->p++;
+    if (j->p >= j->end)
+        j->bad = b_true;
+    else
+        j->p++;
     return Str8(out, n);
 }
 
 internal JVal *j_value(JParse *j, u32 depth) {
     j_space(j);
     JVal *v = PushStruct(j->arena, JVal);
-    if (j->p >= j->end || depth > 64) { j->bad = b_true; return v; }
+    if (j->p >= j->end || depth > 64) {
+        j->bad = b_true;
+        return v;
+    }
     u8 const *start = j->p;
     u8 c = *j->p;
-    if (c == '"') { v->kind = J_Str; v->str = j_string(j); }
-    else if (c == '{' || c == '[') {
+    if (c == '"') {
+        v->kind = J_Str;
+        v->str = j_string(j);
+    } else if (c == '{' || c == '[') {
         b32 obj = c == '{';
         v->kind = obj ? J_Obj : J_Arr;
         j->p++;
         JVal **tail = &v->first;
         j_space(j);
-        if (j->p < j->end && *j->p == (obj ? '}' : ']')) j->p++;
-        else for (;;) {
-            String8 key = {0};
-            if (obj) {
+        if (j->p < j->end && *j->p == (obj ? '}' : ']'))
+            j->p++;
+        else
+            for (;;) {
+                String8 key = { 0 };
+                if (obj) {
+                    j_space(j);
+                    if (j->p >= j->end || *j->p != '"') {
+                        j->bad = b_true;
+                        break;
+                    }
+                    key = j_string(j);
+                    j_space(j);
+                    if (j->p >= j->end || *j->p != ':') {
+                        j->bad = b_true;
+                        break;
+                    }
+                    j->p++;
+                }
+                JVal *item = j_value(j, depth + 1);
+                item->key = key;
+                *tail = item;
+                tail = &item->next;
                 j_space(j);
-                if (j->p >= j->end || *j->p != '"') { j->bad = b_true; break; }
-                key = j_string(j);
-                j_space(j);
-                if (j->p >= j->end || *j->p != ':') { j->bad = b_true; break; }
-                j->p++;
+                if (j->p < j->end && *j->p == ',') {
+                    j->p++;
+                    continue;
+                }
+                if (j->p < j->end && *j->p == (obj ? '}' : ']')) {
+                    j->p++;
+                    break;
+                }
+                j->bad = b_true;
+                break;
             }
-            JVal *item = j_value(j, depth + 1);
-            item->key = key;
-            *tail = item; tail = &item->next;
-            j_space(j);
-            if (j->p < j->end && *j->p == ',') { j->p++; continue; }
-            if (j->p < j->end && *j->p == (obj ? '}' : ']')) { j->p++; break; }
-            j->bad = b_true; break;
-        }
-    } else if (c == 't' || c == 'f') { v->kind = J_Bool; v->b = c == 't'; j->p += c == 't' ? 4 : 5; }
-    else if (c == 'n') { v->kind = J_Null; j->p += 4; }
-    else {
+    } else if (c == 't' || c == 'f') {
+        v->kind = J_Bool;
+        v->b = c == 't';
+        j->p += c == 't' ? 4 : 5;
+    } else if (c == 'n') {
+        v->kind = J_Null;
+        j->p += 4;
+    } else {
         v->kind = J_Num;
-        while (j->p < j->end && (*j->p == '-' || *j->p == '+' || *j->p == '.' || *j->p == 'e' || *j->p == 'E' || (*j->p >= '0' && *j->p <= '9'))) j->p++;
-        v->str = Str8((u8*)start, (usize)(j->p - start));
-        if (!v->str.size) j->bad = b_true;
+        while (j->p < j->end && (*j->p == '-' || *j->p == '+' || *j->p == '.' || *j->p == 'e' || *j->p == 'E' ||
+                                 (*j->p >= '0' && *j->p <= '9')))
+            j->p++;
+        v->str = Str8((u8 *)start, (usize)(j->p - start));
+        if (!v->str.size)
+            j->bad = b_true;
     }
-    if (j->p > j->end) { j->p = j->end; j->bad = b_true; }
-    v->raw = Str8((u8*)start, (usize)(j->p - start));
+    if (j->p > j->end) {
+        j->p = j->end;
+        j->bad = b_true;
+    }
+    v->raw = Str8((u8 *)start, (usize)(j->p - start));
     return v;
 }
 
 internal JVal *j_get(JVal *obj, char const *key) {
-    if (!obj || obj->kind != J_Obj) return 0;
-    for (JVal *m = obj->first; m; m = m->next) if (Str8Match(m->key, Str8C(key))) return m;
+    if (!obj || obj->kind != J_Obj)
+        return 0;
+    for (JVal *m = obj->first; m; m = m->next)
+        if (Str8Match(m->key, Str8C(key)))
+            return m;
     return 0;
 }
-internal String8 j_str(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && v->kind == J_Str ? v->str : Str8(0, 0); }
-internal String8 j_raw(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0); }
+internal String8 j_str(JVal *obj, char const *key) {
+    JVal *v = j_get(obj, key);
+    return v && v->kind == J_Str ? v->str : Str8(0, 0);
+}
+internal String8 j_raw(JVal *obj, char const *key) {
+    JVal *v = j_get(obj, key);
+    return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0);
+}
 
 internal void j_put_str(Out *o, String8 s) {
     OutStr(o, Str8Lit("\""));
     usize from = 0;
     for (usize i = 0; i < s.size; i++) {
         u8 c = s.str[i];
-        if (c >= 0x20 && c != '"' && c != '\\') continue;
+        if (c >= 0x20 && c != '"' && c != '\\')
+            continue;
         OutStr(o, Str8Substr(s, from, i));
-        if (c == '"') OutStr(o, Str8Lit("\\\"")); else if (c == '\\') OutStr(o, Str8Lit("\\\\"));
-        else if (c == '\n') OutStr(o, Str8Lit("\\n")); else if (c == '\t') OutStr(o, Str8Lit("\\t")); else if (c == '\r') OutStr(o, Str8Lit("\\r"));
-        else OutF(o, "\\u%04x", c);
+        if (c == '"')
+            OutStr(o, Str8Lit("\\\""));
+        else if (c == '\\')
+            OutStr(o, Str8Lit("\\\\"));
+        else if (c == '\n')
+            OutStr(o, Str8Lit("\\n"));
+        else if (c == '\t')
+            OutStr(o, Str8Lit("\\t"));
+        else if (c == '\r')
+            OutStr(o, Str8Lit("\\r"));
+        else
+            OutF(o, "\\u%04x", c);
         from = i + 1;
     }
     OutStr(o, Str8Skip(s, from));
@@ -159,16 +258,18 @@ internal void j_put_str(Out *o, String8 s) {
 
 typedef struct {
     Project *proj;
-    Index   *ix;
-    String8  root;
-    String8  from;              /* who the agent is, for the user's timeline */
-    Arena   *keep;              /* what lives as long as the session */
+    Index *ix;
+    String8 root;
+    String8 from; /* who the agent is, for the user's timeline */
+    Arena *keep;  /* what lives as long as the session */
 } Mcp;
 
 internal void mcp_fresh(Mcp *m) {
     b32 changed = Proj_Refresh(m->proj);
-    if (m->ix && !changed) return;
-    if (m->ix) Idx_Release(m->ix);
+    if (m->ix && !changed)
+        return;
+    if (m->ix)
+        Idx_Release(m->ix);
     m->ix = Idx_Make();
     Proj_Index(m->proj, m->ix);
 }
@@ -176,24 +277,37 @@ internal void mcp_fresh(Mcp *m) {
 internal String8 where_of(Index *ix, u32 n, Arena *arena) {
     Node *nd = &ix->nodes[n];
     u32 f = n;
-    while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file"))) f = ix->nodes[f].parent;
-    if (f == NODE_NONE || f == n || !nd->line0) return nd->id;
-    if (nd->line1 > nd->line0) return Str8F(arena, "%.*s:%u-%u", Str8Expand(ix->nodes[f].id), nd->line0, nd->line1);
+    while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file")))
+        f = ix->nodes[f].parent;
+    if (f == NODE_NONE || f == n || !nd->line0)
+        return nd->id;
+    if (nd->line1 > nd->line0)
+        return Str8F(arena, "%.*s:%u-%u", Str8Expand(ix->nodes[f].id), nd->line0, nd->line1);
     return Str8F(arena, "%.*s:%u", Str8Expand(ix->nodes[f].id), nd->line0);
 }
 
-internal u8 lower(u8 c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+internal u8 lower(u8 c) {
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
 
 /* how well q is found in s, case aside: whole, at the start, inside; 0 not at all */
 internal u32 match_score(String8 q, String8 s) {
-    if (!q.size || q.size > s.size) return 0;
+    if (!q.size || q.size > s.size)
+        return 0;
     b32 exact = q.size == s.size, prefix = b_true;
-    for (usize i = 0; i < q.size; i++) if (lower(q.str[i]) != lower(s.str[i])) { prefix = b_false; break; }
-    if (prefix) return exact ? 100 : 60;
+    for (usize i = 0; i < q.size; i++)
+        if (lower(q.str[i]) != lower(s.str[i])) {
+            prefix = b_false;
+            break;
+        }
+    if (prefix)
+        return exact ? 100 : 60;
     for (usize i = 1; i + q.size <= s.size; i++) {
         usize k = 0;
-        while (k < q.size && lower(q.str[k]) == lower(s.str[i + k])) k++;
-        if (k == q.size) return 30;
+        while (k < q.size && lower(q.str[k]) == lower(s.str[i + k]))
+            k++;
+        if (k == q.size)
+            return 30;
     }
     return 0;
 }
@@ -203,86 +317,134 @@ internal u32 match_score(String8 q, String8 s) {
 internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
     String8 q = Str8Trim(j_str(args, "query"));
     String8 kind = j_str(args, "kind");
-    if (!q.size) { OutStr(o, Str8Lit("Say what to look for (query).")); return; }
+    if (!q.size) {
+        OutStr(o, Str8Lit("Say what to look for (query)."));
+        return;
+    }
     b32 by_path = Str8FindByte(q, '/') != STR8_NOT_FOUND || Str8FindByte(q, '#') != STR8_NOT_FOUND;
     Index *ix = m->ix;
     u32 best[30], scores[30], count = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (!n->name.size || Str8Match(n->kind, Str8Lit("text"))) continue;
-        if (kind.size && !Str8Match(n->kind, kind)) continue;
+        if (!n->name.size || Str8Match(n->kind, Str8Lit("text")))
+            continue;
+        if (kind.size && !Str8Match(n->kind, kind))
+            continue;
         u32 sc = match_score(q, by_path ? n->id : n->name);
-        if (!sc) continue;
-        if (!Str8Match(n->kind, Str8Lit("dir")) && !Str8Match(n->kind, Str8Lit("file"))) sc += 5;     /* definitions before files of the same name */
+        if (!sc)
+            continue;
+        if (!Str8Match(n->kind, Str8Lit("dir")) && !Str8Match(n->kind, Str8Lit("file")))
+            sc += 5; /* definitions before files of the same name */
         u32 at = count;
-        while (at > 0 && scores[at-1] < sc) at--;
-        if (at >= ArrayCount(best)) continue;
-        for (u32 k = Min(count, (u32)ArrayCount(best) - 1); k > at; k--) { best[k] = best[k-1]; scores[k] = scores[k-1]; }
-        best[at] = i; scores[at] = sc;
-        if (count < ArrayCount(best)) count++;
+        while (at > 0 && scores[at - 1] < sc)
+            at--;
+        if (at >= ArrayCount(best))
+            continue;
+        for (u32 k = Min(count, (u32)ArrayCount(best) - 1); k > at; k--) {
+            best[k] = best[k - 1];
+            scores[k] = scores[k - 1];
+        }
+        best[at] = i;
+        scores[at] = sc;
+        if (count < ArrayCount(best))
+            count++;
     }
-    if (!count) { OutF(o, "Nothing called %.*s.", Str8Expand(q)); return; }
+    if (!count) {
+        OutF(o, "Nothing called %.*s.", Str8Expand(q));
+        return;
+    }
     for (u32 k = 0; k < count; k++) {
         Node *n = &ix->nodes[best[k]];
-        OutF(o, "%.*s  %.*s  %.*s\n", Str8Expand(n->kind), Str8Expand(n->name), Str8Expand(where_of(ix, best[k], arena)));
-        if (n->id.size && !Str8Match(n->id, where_of(ix, best[k], arena))) OutF(o, "    id %.*s\n", Str8Expand(n->id));
+        OutF(o, "%.*s  %.*s  %.*s\n", Str8Expand(n->kind), Str8Expand(n->name),
+             Str8Expand(where_of(ix, best[k], arena)));
+        if (n->id.size && !Str8Match(n->id, where_of(ix, best[k], arena)))
+            OutF(o, "    id %.*s\n", Str8Expand(n->id));
     }
 }
 
-typedef struct { u32 node, count; } Tie;
-internal int cmp_tie(void const *a, void const *b) { Tie const *x = a, *y = b; return (x->count < y->count) - (x->count > y->count); }
+typedef struct {
+    u32 node, count;
+} Tie;
+internal int cmp_tie(void const *a, void const *b) {
+    Tie const *x = a, *y = b;
+    return (x->count < y->count) - (x->count > y->count);
+}
 
-internal b32 inside_of(Index *ix, u32 n, u32 anc) { for (; n != NODE_NONE; n = ix->nodes[n].parent) if (n == anc) return b_true; return b_false; }
+internal b32 inside_of(Index *ix, u32 n, u32 anc) {
+    for (; n != NODE_NONE; n = ix->nodes[n].parent)
+        if (n == anc)
+            return b_true;
+    return b_false;
+}
 
 /* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
 internal u32 place_arg(Index *ix, JVal *args, Out *o) {
     String8 place = j_str(args, "place");
     u32 at = Idx_Place(ix, place);
-    if (at == NODE_NONE) OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
+    if (at == NODE_NONE)
+        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
     return at;
 }
 
 internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     u32 at = place_arg(ix, args, o);
-    if (at == NODE_NONE) return;
+    if (at == NODE_NONE)
+        return;
     Node *n = &ix->nodes[at];
     OutF(o, "%.*s %.*s\n", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id));
     OutF(o, "at %.*s\n", Str8Expand(where_of(ix, at, arena)));
     OutF(o, "id %.*s\n", Str8Expand(n->id));
-    if (n->label.size) OutF(o, "about: %.*s\n", Str8Expand(n->label));
-    if (n->child_count) OutF(o, "%u inside (see inside)\n", n->child_count);
+    if (n->label.size)
+        OutF(o, "about: %.*s\n", Str8Expand(n->label));
+    if (n->child_count)
+        OutF(o, "%u inside (see inside)\n", n->child_count);
     /* what it is tied to, both ways: summed per place, the most first */
     Tie *out = PushArray(arena, Tie, ix->edge_count + 1), *in = PushArray(arena, Tie, ix->edge_count + 1);
     u32 no = 0, ni = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange"))) continue;
+        if (Str8Match(e->type, Str8Lit("cochange")))
+            continue;
         b32 a = inside_of(ix, e->src, at), b = inside_of(ix, e->dst, at);
-        if (a == b) continue;
-        Tie *list = a ? out : in; u32 *cnt = a ? &no : &ni; u32 other = a ? e->dst : e->src;
+        if (a == b)
+            continue;
+        Tie *list = a ? out : in;
+        u32 *cnt = a ? &no : &ni;
+        u32 other = a ? e->dst : e->src;
         u32 k = 0;
-        while (k < *cnt && list[k].node != other) k++;
-        if (k == *cnt) { list[k].node = other; list[k].count = 0; (*cnt)++; }
+        while (k < *cnt && list[k].node != other)
+            k++;
+        if (k == *cnt) {
+            list[k].node = other;
+            list[k].count = 0;
+            (*cnt)++;
+        }
         list[k].count += e->count;
     }
     qsort(out, no, sizeof(Tie), cmp_tie);
     qsort(in, ni, sizeof(Tie), cmp_tie);
     for (u32 side = 0; side < 2; side++) {
-        Tie *list = side ? in : out; u32 cnt = side ? ni : no;
+        Tie *list = side ? in : out;
+        u32 cnt = side ? ni : no;
         OutF(o, "\n%s (%u):\n", side ? "used by" : "depends on", cnt);
         for (u32 k = 0; k < cnt && k < 25; k++) {
             Node *t = &ix->nodes[list[k].node];
-            OutF(o, "  %.*s  %.*s%s", Str8Expand(t->name.size ? t->name : Str8Lit("(lines)")), Str8Expand(where_of(ix, list[k].node, arena)), list[k].count > 1 ? "" : "\n");
-            if (list[k].count > 1) OutF(o, "  x%u\n", list[k].count);
+            OutF(o, "  %.*s  %.*s%s", Str8Expand(t->name.size ? t->name : Str8Lit("(lines)")),
+                 Str8Expand(where_of(ix, list[k].node, arena)), list[k].count > 1 ? "" : "\n");
+            if (list[k].count > 1)
+                OutF(o, "  x%u\n", list[k].count);
         }
-        if (cnt > 25) OutF(o, "  ... %u more\n", cnt - 25);
+        if (cnt > 25)
+            OutF(o, "  ... %u more\n", cnt - 25);
     }
     /* what the layers that ran say: none here, but attributes a project adds are worth seeing */
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
-        if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) || Str8Match(a->key, Str8Lit("head"))
-            || Str8Match(a->key, Str8Lit("flow")) || Str8Match(a->key, Str8Lit("scope"))) continue;
+        if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
+            Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
+            Str8Match(a->key, Str8Lit("scope")))
+            continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
 }
@@ -291,16 +453,25 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     String8 place = j_str(args, "place");
     u32 at = place.size ? Idx_Place(ix, place) : ix->root;
-    if (at == NODE_NONE) { OutF(o, "No place %.*s.", Str8Expand(place)); return; }
+    if (at == NODE_NONE) {
+        OutF(o, "No place %.*s.", Str8Expand(place));
+        return;
+    }
     Node *n = &ix->nodes[at];
     OutF(o, "%.*s %.*s: %u inside\n", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id), n->child_count);
     u32 k = 0;
     for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
         Node *ch = &ix->nodes[c];
-        if (Str8Match(ch->kind, Str8Lit("text")) && !ch->name.size) continue;          /* the lines between definitions */
-        if (++k > 200) { OutStr(o, Str8Lit("... (more)\n")); break; }
-        OutF(o, "  %.*s  %.*s  %.*s", Str8Expand(ch->kind), Str8Expand(ch->name.size ? ch->name : ch->id), Str8Expand(where_of(ix, c, arena)));
-        if (ch->child_count) OutF(o, "  (%u inside)", ch->child_count);
+        if (Str8Match(ch->kind, Str8Lit("text")) && !ch->name.size)
+            continue; /* the lines between definitions */
+        if (++k > 200) {
+            OutStr(o, Str8Lit("... (more)\n"));
+            break;
+        }
+        OutF(o, "  %.*s  %.*s  %.*s", Str8Expand(ch->kind), Str8Expand(ch->name.size ? ch->name : ch->id),
+             Str8Expand(where_of(ix, c, arena)));
+        if (ch->child_count)
+            OutF(o, "  (%u inside)", ch->child_count);
         OutStr(o, Str8Lit("\n"));
     }
 }
@@ -308,33 +479,52 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     u32 at = place_arg(ix, args, o);
-    if (at == NODE_NONE) return;
+    if (at == NODE_NONE)
+        return;
     u32 k = 0;
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref *r = &ix->refs[i];
-        if (r->dst != at || Str8Match(r->type, Str8Lit("def"))) continue;     /* its own name where it is defined: not a mention */
+        if (r->dst != at || Str8Match(r->type, Str8Lit("def")))
+            continue; /* its own name where it is defined: not a mention */
         u32 f = r->src;
-        while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file"))) f = ix->nodes[f].parent;
-        if (++k > 100) continue;
-        OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? Idx_Id(ix, r->src_id) : ix->nodes[f].id), r->line, r->col,
-             Str8Expand(r->type), Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
+        while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file")))
+            f = ix->nodes[f].parent;
+        if (++k > 100)
+            continue;
+        OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? Idx_Id(ix, r->src_id) : ix->nodes[f].id),
+             r->line, r->col, Str8Expand(r->type),
+             Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
-    if (!k) OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(j_str(args, "place")));
-    else if (k > 100) OutF(o, "... %u in all\n", k);
+    if (!k)
+        OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(j_str(args, "place")));
+    else if (k > 100)
+        OutF(o, "... %u in all\n", k);
     Unused(arena);
 }
 
 internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
-    InboxMsg msg = {0};
+    InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
     msg.from = m->from;
     msg.place = j_str(args, "place");
     msg.text = j_str(args, show ? "why" : "text");
-    if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) { OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place)); return; }
-    if (!show && !msg.text.size) { OutStr(o, Str8Lit("Nothing to say (text).")); return; }
-    if (!Inbox_Exists(m->root)) { OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it.")); return; }
-    if (!Inbox_Append(m->root, msg)) { OutStr(o, Str8Lit("The message could not be written.")); return; }
+    if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) {
+        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place));
+        return;
+    }
+    if (!show && !msg.text.size) {
+        OutStr(o, Str8Lit("Nothing to say (text)."));
+        return;
+    }
+    if (!Inbox_Exists(m->root)) {
+        OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
+        return;
+    }
+    if (!Inbox_Append(m->root, msg)) {
+        OutStr(o, Str8Lit("The message could not be written."));
+        return;
+    }
     OutStr(o, show ? Str8Lit("Shown to the user, if they have the map open (and allow it).") : Str8Lit("Said."));
     Unused(arena);
 }
@@ -350,7 +540,8 @@ internal JVal *j_parse_text(Arena *arena, String8 text);
 
 /* a path the agent gave, as the project names it: from its root when inside it */
 internal String8 hook_rel(String8 root, String8 path) {
-    if (root.size && path.size > root.size + 1 && Str8HasPrefix(path, root) && path.str[root.size] == '/') return Str8Skip(path, root.size + 1);
+    if (root.size && path.size > root.size + 1 && Str8HasPrefix(path, root) && path.str[root.size] == '/')
+        return Str8Skip(path, root.size + 1);
     return path;
 }
 
@@ -359,44 +550,57 @@ internal String8 hook_rel(String8 root, String8 path) {
 internal void hook_act(Arena *arena, String8 root, String8 tool, JVal *in, InboxMsg *m) {
     String8 t = tool;
     String8 file = in ? j_str(in, "file_path") : Str8(0, 0);
-    if (!file.size && in) file = j_str(in, "path");
+    if (!file.size && in)
+        file = j_str(in, "path");
     String8 rel = hook_rel(root, file);
     if (Str8Match(t, Str8Lit("Read")) || Str8Match(t, Str8Lit("view"))) {
-        if (!rel.size) return;
+        if (!rel.size)
+            return;
         m->text = Str8F(arena, "reading %.*s", Str8Expand(Str8PathBase(rel)));
         String8 off = in ? j_raw(in, "offset") : Str8(0, 0);
         m->place = off.size ? Str8F(arena, "%.*s:%.*s", Str8Expand(rel), Str8Expand(off)) : rel;
     } else if (Str8Match(t, Str8Lit("Grep")) || Str8Match(t, Str8Lit("grep"))) {
         String8 pat = j_str(in, "pattern");
-        if (!pat.size) return;
-        m->text = rel.size ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s", Str8Expand(Str8Prefix(pat, 60)), Str8Expand(Str8PathBase(rel)))
-                           : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
+        if (!pat.size)
+            return;
+        m->text = rel.size
+                      ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s",
+                              Str8Expand(Str8Prefix(pat, 60)), Str8Expand(Str8PathBase(rel)))
+                      : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
         m->place = rel;
     } else if (Str8Match(t, Str8Lit("Glob")) || Str8Match(t, Str8Lit("glob"))) {
         String8 pat = j_str(in, "pattern");
-        if (!pat.size) return;
+        if (!pat.size)
+            return;
         m->text = Str8F(arena, "looking for files \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
     } else if (Str8Match(t, Str8Lit("Bash")) || Str8Match(t, Str8Lit("bash")) || Str8Match(t, Str8Lit("shell"))) {
         String8 what = j_str(in, "description");
         if (!what.size) {
             String8 cmd = Str8Trim(j_str(in, "command"));
             usize nl = Str8FindByte(cmd, '\n');
-            if (nl != STR8_NOT_FOUND) cmd = Str8Prefix(cmd, nl);
-            if (!cmd.size) return;
-            what = Str8F(arena, "running: %.*s%s", Str8Expand(Str8Prefix(cmd, 70)), cmd.size > 70 ? "\xe2\x80\xa6" : "");
+            if (nl != STR8_NOT_FOUND)
+                cmd = Str8Prefix(cmd, nl);
+            if (!cmd.size)
+                return;
+            what =
+                Str8F(arena, "running: %.*s%s", Str8Expand(Str8Prefix(cmd, 70)), cmd.size > 70 ? "\xe2\x80\xa6" : "");
         }
         m->text = what;
     } else if (Str8Match(t, Str8Lit("Task")) || Str8Match(t, Str8Lit("Agent"))) {
         String8 what = j_str(in, "description");
-        if (!what.size) return;
+        if (!what.size)
+            return;
         m->text = Str8F(arena, "handing off: %.*s", Str8Expand(what));
     } else if (Str8Match(t, Str8Lit("WebFetch")) || Str8Match(t, Str8Lit("WebSearch"))) {
         String8 what = j_str(in, "url");
-        if (!what.size) what = j_str(in, "query");
-        if (!what.size) return;
+        if (!what.size)
+            what = j_str(in, "query");
+        if (!what.size)
+            return;
         m->text = Str8F(arena, "on the web: %.*s", Str8Expand(Str8Prefix(what, 80)));
     }
-    if (m->text.size) m->kind = Str8Lit("act");
+    if (m->text.size)
+        m->kind = Str8Lit("act");
 }
 
 internal void run_hook(String8 dir, String8 from) {
@@ -404,42 +608,55 @@ internal void run_hook(String8 dir, String8 from) {
     String8 in = OS_ReadAll(arena, OS_STDIN);
     JParse j = { arena, in.str, in.str + in.size, b_false };
     JVal *ev = j_value(&j, 0);
-    if (j.bad || ev->kind != J_Obj) return;
+    if (j.bad || ev->kind != J_Obj)
+        return;
     String8 event = j_str(ev, "hook_event_name");
     /* the project: as given, else where the agent works; only one lopan has
      * open (it made the inbox) hears anything, and elsewhere nothing happens */
     String8 where = dir.size ? dir : j_str(ev, "cwd");
-    if (!where.size) where = OS_Env("CLAUDE_PROJECT_DIR");
-    if (!where.size) where = Str8Lit(".");
+    if (!where.size)
+        where = OS_Env("CLAUDE_PROJECT_DIR");
+    if (!where.size)
+        where = Str8Lit(".");
     String8 root = OS_RealPath(arena, where);
-    if (!root.size || !Inbox_Exists(root)) return;
-    InboxMsg m = {0};
+    if (!root.size || !Inbox_Exists(root))
+        return;
+    InboxMsg m = { 0 };
     m.from = from;
-    if (Str8Match(event, Str8Lit("UserPromptSubmit")) || (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
+    if (Str8Match(event, Str8Lit("UserPromptSubmit")) ||
+        (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
         /* Claude Code reads what this prints as context for the prompt: that the
          * user watches, and how to keep them in the picture */
         if (event.size)
-            printf("lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
-                   "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
-                   "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
-                   "Without those tools: lopan tell . --from claude --at PLACE \"...\". Not for small talk.\n");
-        m.kind = Str8Lit("prompt"); m.text = j_str(ev, "prompt");
-        if (!OS_Env("LOPAN_FROM").size) m.from = Str8Lit("you");
+            printf(
+                "lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
+                "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
+                "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
+                "Without those tools: lopan tell . --from claude --at PLACE \"...\". Not for small talk.\n");
+        m.kind = Str8Lit("prompt");
+        m.text = j_str(ev, "prompt");
+        if (!OS_Env("LOPAN_FROM").size)
+            m.from = Str8Lit("you");
     } else if (Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SubagentStop"))) {
-        m.kind = Str8Lit("say"); m.text = j_str(ev, "last_assistant_message");
+        m.kind = Str8Lit("say");
+        m.text = j_str(ev, "last_assistant_message");
     } else if (!event.size && j_get(ev, "response") && j_get(ev, "agentName")) {
-        m.kind = Str8Lit("say"); m.text = j_str(ev, "response");
+        m.kind = Str8Lit("say");
+        m.text = j_str(ev, "response");
     } else if (Str8Match(event, Str8Lit("Notification")) || (!event.size && j_get(ev, "notification_type"))) {
-        m.kind = Str8Lit("say"); m.text = j_str(ev, "message");
+        m.kind = Str8Lit("say");
+        m.text = j_str(ev, "message");
     } else if (Str8Match(event, Str8Lit("PostToolUse"))) {
         hook_act(arena, root, j_str(ev, "tool_name"), j_get(ev, "tool_input"), &m);
     } else if (!event.size && j_get(ev, "toolName")) {
         /* Copilot CLI: its arguments come as JSON in a string */
         JVal *args = j_get(ev, "toolArgs");
-        if (args && args->kind == J_Str) args = j_parse_text(arena, args->str);
+        if (args && args->kind == J_Str)
+            args = j_parse_text(arena, args->str);
         hook_act(arena, root, j_str(ev, "toolName"), args, &m);
     }
-    if (!m.kind.size || !Str8Trim(m.text).size) return;
+    if (!m.kind.size || !Str8Trim(m.text).size)
+        return;
     Inbox_Append(root, m);
 }
 
@@ -448,24 +665,43 @@ internal void run_hook(String8 dir, String8 from) {
 /* JSON written back, two spaces a level, members in the order they were */
 internal void j_write(Out *o, JVal *v, u32 depth) {
     switch (v->kind) {
-    case J_Null: OutStr(o, Str8Lit("null")); break;
-    case J_Bool: OutStr(o, v->b ? Str8Lit("true") : Str8Lit("false")); break;
-    case J_Num:  OutStr(o, v->str); break;
-    case J_Str:  j_put_str(o, v->str); break;
-    case J_Arr: case J_Obj: {
+    case J_Null:
+        OutStr(o, Str8Lit("null"));
+        break;
+    case J_Bool:
+        OutStr(o, v->b ? Str8Lit("true") : Str8Lit("false"));
+        break;
+    case J_Num:
+        OutStr(o, v->str);
+        break;
+    case J_Str:
+        j_put_str(o, v->str);
+        break;
+    case J_Arr:
+    case J_Obj: {
         b32 obj = v->kind == J_Obj;
-        if (!v->first) { OutStr(o, obj ? Str8Lit("{}") : Str8Lit("[]")); break; }
+        if (!v->first) {
+            OutStr(o, obj ? Str8Lit("{}") : Str8Lit("[]"));
+            break;
+        }
         OutStr(o, obj ? Str8Lit("{\n") : Str8Lit("[\n"));
         for (JVal *m = v->first; m; m = m->next) {
-            for (u32 i = 0; i <= depth; i++) OutStr(o, Str8Lit("  "));
-            if (obj) { j_put_str(o, m->key); OutStr(o, Str8Lit(": ")); }
+            for (u32 i = 0; i <= depth; i++)
+                OutStr(o, Str8Lit("  "));
+            if (obj) {
+                j_put_str(o, m->key);
+                OutStr(o, Str8Lit(": "));
+            }
             j_write(o, m, depth + 1);
             OutStr(o, m->next ? Str8Lit(",\n") : Str8Lit("\n"));
         }
-        for (u32 i = 0; i < depth; i++) OutStr(o, Str8Lit("  "));
+        for (u32 i = 0; i < depth; i++)
+            OutStr(o, Str8Lit("  "));
         OutStr(o, obj ? Str8Lit("}") : Str8Lit("]"));
     } break;
-    default: OutStr(o, Str8Lit("null")); break;
+    default:
+        OutStr(o, Str8Lit("null"));
+        break;
     }
 }
 
@@ -479,68 +715,101 @@ internal JVal *j_parse_text(Arena *arena, String8 text) {
 /* obj[key], made (as an empty object or array) if missing */
 internal JVal *j_member(Arena *arena, JVal *obj, char const *key, JKind kind) {
     JVal *m = j_get(obj, key);
-    if (m) return m;
+    if (m)
+        return m;
     m = PushStruct(arena, JVal);
-    m->kind = kind; m->key = Str8Copy(arena, Str8C(key));
+    m->kind = kind;
+    m->key = Str8Copy(arena, Str8C(key));
     JVal **tail = &obj->first;
-    while (*tail) tail = &(*tail)->next;
+    while (*tail)
+        tail = &(*tail)->next;
     *tail = m;
     return m;
 }
 
 internal void j_append(JVal *arr, JVal *item) {
     JVal **tail = &arr->first;
-    while (*tail) tail = &(*tail)->next;
-    item->next = 0; item->key = Str8(0, 0);
+    while (*tail)
+        tail = &(*tail)->next;
+    item->next = 0;
+    item->key = Str8(0, 0);
     *tail = item;
 }
 
 /* does this value (a hook entry, at any depth) run lopan-agent? */
 internal b32 j_mentions(JVal *v, String8 word) {
-    if (!v) return b_false;
-    if (v->kind == J_Str) return Str8FindSubstr(v->str, word) != STR8_NOT_FOUND;
-    for (JVal *m = v->first; m; m = m->next) if (j_mentions(m, word)) return b_true;
+    if (!v)
+        return b_false;
+    if (v->kind == J_Str)
+        return Str8FindSubstr(v->str, word) != STR8_NOT_FOUND;
+    for (JVal *m = v->first; m; m = m->next)
+        if (j_mentions(m, word))
+            return b_true;
     return b_false;
 }
 
 /* the items of an array that do not mention `word`; true if any went */
 internal b32 j_drop(JVal *arr, String8 word) {
-    if (!arr || arr->kind != J_Arr) return b_false;
+    if (!arr || arr->kind != J_Arr)
+        return b_false;
     b32 any = b_false;
     for (JVal **at = &arr->first; *at;) {
-        if (j_mentions(*at, word)) { *at = (*at)->next; any = b_true; }
-        else at = &(*at)->next;
+        if (j_mentions(*at, word)) {
+            *at = (*at)->next;
+            any = b_true;
+        } else
+            at = &(*at)->next;
     }
     return any;
 }
 
 /* remove an object's member by name; true if it was there */
 internal b32 j_remove(JVal *obj, char const *key) {
-    if (!obj || obj->kind != J_Obj) return b_false;
+    if (!obj || obj->kind != J_Obj)
+        return b_false;
     for (JVal **at = &obj->first; *at; at = &(*at)->next)
-        if (Str8Match((*at)->key, Str8C(key))) { *at = (*at)->next; return b_true; }
+        if (Str8Match((*at)->key, Str8C(key))) {
+            *at = (*at)->next;
+            return b_true;
+        }
     return b_false;
 }
 
-typedef struct { b32 dry; Arena *arena; String8 agent; } Setup;
+typedef struct {
+    b32 dry;
+    Arena *arena;
+    String8 agent;
+} Setup;
 
 /* a JSON file read (missing: an empty object), changed by `edit`, written back with a copy of the old one beside it */
 internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *root), char const *what) {
     String8 old = OS_FileRead(st->arena, path);
     JVal *root = old.size ? j_parse_text(st->arena, old) : 0;
-    if (old.size && (!root || root->kind != J_Obj)) { fprintf(stderr, "  %.*s is not a JSON object: left alone\n", Str8Expand(path)); return b_false; }
-    if (!root) { root = PushStruct(st->arena, JVal); root->kind = J_Obj; }
-    if (!edit(st, root)) { printf("  %.*s: %s already\n", Str8Expand(path), what); return b_true; }
+    if (old.size && (!root || root->kind != J_Obj)) {
+        fprintf(stderr, "  %.*s is not a JSON object: left alone\n", Str8Expand(path));
+        return b_false;
+    }
+    if (!root) {
+        root = PushStruct(st->arena, JVal);
+        root->kind = J_Obj;
+    }
+    if (!edit(st, root)) {
+        printf("  %.*s: %s already\n", Str8Expand(path), what);
+        return b_true;
+    }
     Out o = OutMake();
     j_write(&o, root, 0);
     OutStr(&o, Str8Lit("\n"));
-    if (st->dry) printf("  would write %.*s (%s):\n%.*s", Str8Expand(path), what, Str8Expand(OutString(&o)));
+    if (st->dry)
+        printf("  would write %.*s (%s):\n%.*s", Str8Expand(path), what, Str8Expand(OutString(&o)));
     else {
         OS_MakeDirs(Str8PathDir(path));
         String8 backup = Str8Cat2(st->arena, path, Str8Lit(".before-lopan"));
-        if (old.size && OS_StatPath(backup).kind != OS_Kind_File) OS_FileWrite(backup, old);    /* the first one: as it was before lopan */
+        if (old.size && OS_StatPath(backup).kind != OS_Kind_File)
+            OS_FileWrite(backup, old); /* the first one: as it was before lopan */
         OS_FileWrite(path, OutString(&o));
-        printf("  %.*s: %s%s\n", Str8Expand(path), what, old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
+        printf("  %.*s: %s%s\n", Str8Expand(path), what,
+               old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
     }
     ArenaRelease(o.arena);
     return b_true;
@@ -548,7 +817,8 @@ internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *roo
 
 internal String8 home_path(Arena *arena, char const *env, char const *fallback) {
     String8 base = OS_Env(env);
-    if (base.size) return Str8Copy(arena, base);
+    if (base.size)
+        return Str8Copy(arena, base);
     return Str8PathJoin(arena, OS_Env("HOME"), Str8C(fallback));
 }
 
@@ -559,10 +829,13 @@ internal b32 claude_hooks_add(Setup *st, JVal *root) {
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (j_mentions(list, Str8Lit("lopan-agent"))) continue;
+        if (j_mentions(list, Str8Lit("lopan-agent")))
+            continue;
         /* after a tool: only those that say what it is looking at or running */
         char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
-        String8 entry = Str8F(st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}", matcher, Str8Expand(st->agent));
+        String8 entry = Str8F(
+            st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}",
+            matcher, Str8Expand(st->agent));
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
@@ -571,26 +844,34 @@ internal b32 claude_hooks_add(Setup *st, JVal *root) {
 internal b32 claude_hooks_remove(Setup *st, JVal *root) {
     Unused(st);
     JVal *hooks = j_get(root, "hooks");
-    if (!hooks) return b_false;
+    if (!hooks)
+        return b_false;
     b32 changed = b_false;
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_get(hooks, events[i]);
-        if (j_drop(list, Str8Lit("lopan-agent"))) changed = b_true;
-        if (list && !list->first) j_remove(hooks, events[i]);
+        if (j_drop(list, Str8Lit("lopan-agent")))
+            changed = b_true;
+        if (list && !list->first)
+            j_remove(hooks, events[i]);
     }
-    if (!hooks->first) j_remove(root, "hooks");
+    if (!hooks->first)
+        j_remove(root, "hooks");
     return changed;
 }
 
 /* Copilot CLI: the server in ~/.copilot/mcp-config.json */
 internal b32 copilot_mcp_add(Setup *st, JVal *root) {
     JVal *servers = j_member(st->arena, root, "mcpServers", J_Obj);
-    if (j_get(servers, "lopan")) return b_false;
-    JVal *entry = j_parse_text(st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":\"%.*s\",\"args\":[\"mcp\"],\"tools\":[\"*\"]}", Str8Expand(st->agent)));
+    if (j_get(servers, "lopan"))
+        return b_false;
+    JVal *entry = j_parse_text(
+        st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":\"%.*s\",\"args\":[\"mcp\"],\"tools\":[\"*\"]}",
+                         Str8Expand(st->agent)));
     entry->key = Str8Lit("lopan");
     JVal **tail = &servers->first;
-    while (*tail) tail = &(*tail)->next;
+    while (*tail)
+        tail = &(*tail)->next;
     *tail = entry;
     return b_true;
 }
@@ -602,70 +883,107 @@ internal b32 copilot_mcp_remove(Setup *st, JVal *root) {
 /* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
 internal int run_claude(Setup *st, char const *args) {
     String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    if (!bin.size) bin = Str8Lit("claude");
+    if (!bin.size)
+        bin = Str8Lit("claude");
     String8 cmd = Str8F(st->arena, "%.*s %s", Str8Expand(bin), args);
-    if (st->dry) { printf("  would run: %.*s\n", Str8Expand(cmd)); return 0; }
+    if (st->dry) {
+        printf("  would run: %.*s\n", Str8Expand(cmd));
+        return 0;
+    }
     printf("  running: %.*s\n", Str8Expand(cmd));
-    int r = system((char*)Str8CStr(st->arena, Str8Cat2(st->arena, cmd, Str8Lit(" >/dev/null 2>&1"))));
-    if (r != 0) printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
+    int r = system((char *)Str8CStr(st->arena, Str8Cat2(st->arena, cmd, Str8Lit(" >/dev/null 2>&1"))));
+    if (r != 0)
+        printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
     return r;
 }
 
 internal int run_claude_quiet(Setup *st, char const *args) {
     String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    if (!bin.size) bin = Str8Lit("claude");
-    return system((char*)Str8CStr(st->arena, Str8F(st->arena, "%.*s %s >/dev/null 2>&1", Str8Expand(bin), args)));
+    if (!bin.size)
+        bin = Str8Lit("claude");
+    return system((char *)Str8CStr(st->arena, Str8F(st->arena, "%.*s %s >/dev/null 2>&1", Str8Expand(bin), args)));
 }
 
 internal int setup(int argc, char **argv) {
-    Setup st = {0};
+    Setup st = { 0 };
     st.arena = ArenaAlloc(GB(1));
-    String8 verb = Str8C(argv[1]), who = {0};
+    String8 verb = Str8C(argv[1]), who = { 0 };
     for (int i = 2; i < argc; i++) {
         String8 a = Str8C(argv[i]);
-        if (Str8Match(a, Str8Lit("--dry-run"))) st.dry = b_true; else who = a;
+        if (Str8Match(a, Str8Lit("--dry-run")))
+            st.dry = b_true;
+        else
+            who = a;
     }
     /* the command the agents run: lopan-agent when that is what PATH finds, else this very file */
     String8 self = OS_ExePath(st.arena);
     st.agent = Str8Lit("lopan-agent");
-    if (!OS_FindProgram(st.arena, Str8Lit("lopan-agent")).size) st.agent = self;
+    if (!OS_FindProgram(st.arena, Str8Lit("lopan-agent")).size)
+        st.agent = self;
     b32 add = Str8Match(verb, Str8Lit("setup"));
-    String8 claude_settings = Str8PathJoin(st.arena, home_path(st.arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
+    String8 claude_settings =
+        Str8PathJoin(st.arena, home_path(st.arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
     String8 copilot_home = home_path(st.arena, "COPILOT_HOME", ".copilot");
     String8 copilot_mcp = Str8PathJoin(st.arena, copilot_home, Str8Lit("mcp-config.json"));
     String8 copilot_hooks = Str8PathJoin(st.arena, copilot_home, Str8Lit("hooks/lopan.json"));
     if (Str8Match(verb, Str8Lit("status"))) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
-        printf("claude:  hooks %s (%.*s)\n", Str8FindSubstr(cs, Str8Lit("lopan-agent")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(claude_settings));
+        printf("claude:  hooks %s (%.*s)\n",
+               Str8FindSubstr(cs, Str8Lit("lopan-agent")) != STR8_NOT_FOUND ? "on" : "off",
+               Str8Expand(claude_settings));
         printf("         the MCP server: see `claude mcp get lopan`\n");
-        printf("copilot: MCP server %s (%.*s)\n", Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));
-        printf("         hooks %s (%.*s)\n", OS_StatPath(copilot_hooks).kind == OS_Kind_File ? "on" : "off", Str8Expand(copilot_hooks));
+        printf("copilot: MCP server %s (%.*s)\n",
+               Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));
+        printf("         hooks %s (%.*s)\n", OS_StatPath(copilot_hooks).kind == OS_Kind_File ? "on" : "off",
+               Str8Expand(copilot_hooks));
         return 0;
     }
     if (!Str8Match(who, Str8Lit("claude")) && !Str8Match(who, Str8Lit("copilot"))) {
         fprintf(stderr, "lopan-agent %s claude|copilot [--dry-run]\n", argv[1]);
         return 2;
     }
-    printf("%s lopan for %.*s, in your own configuration (nothing in any project):\n", add ? "Setting up" : "Removing", Str8Expand(who));
+    printf("%s lopan for %.*s, in your own configuration (nothing in any project):\n", add ? "Setting up" : "Removing",
+           Str8Expand(who));
     if (Str8Match(who, Str8Lit("claude"))) {
-        if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0) printf("  the MCP server: there already\n");
-        else if (add) run_claude(&st, (char*)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp", Str8Expand(st.agent))));
-        else     run_claude(&st, "mcp remove --scope user lopan");
-        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove, add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
+        if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0)
+            printf("  the MCP server: there already\n");
+        else if (add)
+            run_claude(&st, (char *)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp",
+                                                             Str8Expand(st.agent))));
+        else
+            run_claude(&st, "mcp remove --scope user lopan");
+        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
+                  add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
     } else {
-        edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove, add ? "the MCP server" : "MCP server removed");
+        edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
+                  add ? "the MCP server" : "MCP server removed");
         if (add) {
-            String8 hooks = Str8F(st.arena, "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
-                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
-                                  "    \"postToolUse\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n", Str8Expand(st.agent), Str8Expand(st.agent), Str8Expand(st.agent));
-            if (st.dry) printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
-            else { OS_MakeDirs(Str8PathDir(copilot_hooks)); OS_FileWrite(copilot_hooks, hooks); printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks)); }
+            String8 hooks = Str8F(st.arena,
+                                  "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": "
+                                  "\"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
+                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from "
+                                  "copilot\", \"timeoutSec\": 5 } ],\n"
+                                  "    \"postToolUse\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from "
+                                  "copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n",
+                                  Str8Expand(st.agent), Str8Expand(st.agent), Str8Expand(st.agent));
+            if (st.dry)
+                printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
+            else {
+                OS_MakeDirs(Str8PathDir(copilot_hooks));
+                OS_FileWrite(copilot_hooks, hooks);
+                printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks));
+            }
         } else if (OS_StatPath(copilot_hooks).kind == OS_Kind_File) {
-            if (st.dry) printf("  would remove %.*s\n", Str8Expand(copilot_hooks));
-            else { OS_Remove(copilot_hooks); printf("  %.*s: removed\n", Str8Expand(copilot_hooks)); }
+            if (st.dry)
+                printf("  would remove %.*s\n", Str8Expand(copilot_hooks));
+            else {
+                OS_Remove(copilot_hooks);
+                printf("  %.*s: removed\n", Str8Expand(copilot_hooks));
+            }
         }
     }
-    if (add && !st.dry) printf("Done. Open a project in lopan, press f, and work with %.*s as usual.\n", Str8Expand(who));
+    if (add && !st.dry)
+        printf("Done. Open a project in lopan, press f, and work with %.*s as usual.\n", Str8Expand(who));
     return 0;
 }
 
@@ -673,18 +991,31 @@ internal int setup(int argc, char **argv) {
 
 internal char const *tools_json =
     "{\"tools\":["
-    "{\"name\":\"find\",\"description\":\"Find functions, types, files and directories by name in the project's map (lopan). Case does not matter; a query with / or # matches paths. Returns kind, name and file:lines.\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"a name, part of one, or a path\"},\"kind\":{\"type\":\"string\",\"description\":\"only this kind: fn, type, struct, class, method, file, dir...\"}},\"required\":[\"query\"]}},"
-    "{\"name\":\"describe\",\"description\":\"What a place in the code is and how it connects: what it depends on (calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a path.\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
-    "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds and lines. Without a place: the whole project.\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}}}},"
-    "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: file:line:column and the place each mention is in. Matched by name, without a compiler.\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
-    "{\"name\":\"say\",\"description\":\"A short message to the user, shown in lopan's timeline beside the changes as they happen (when they follow your work there). Say what you are doing and why at milestones, not every step. place: what it is about (a click takes them there).\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"place\":{\"type\":\"string\"}},\"required\":[\"text\"]}},"
-    "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it. Use it when the user asks to see something, or to point at what you are talking about. The user's settings may only allow a pointer in the timeline.\","
-      "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"why\":{\"type\":\"string\",\"description\":\"a few words shown with it\"}},\"required\":[\"place\"]}}"
+    "{\"name\":\"find\",\"description\":\"Find functions, types, files and directories by name in the project's map "
+    "(lopan). Case does not matter; a query with / or # matches paths. Returns kind, name and file:lines.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"a name, "
+    "part of one, or a path\"},\"kind\":{\"type\":\"string\",\"description\":\"only this kind: fn, type, struct, "
+    "class, method, file, dir...\"}},\"required\":[\"query\"]}},"
+    "{\"name\":\"describe\",\"description\":\"What a place in the code is and how it connects: what it depends on "
+    "(calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a "
+    "path.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
+    "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds "
+    "and lines. Without a place: the whole project.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}}}},"
+    "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: "
+    "file:line:column and the place each mention is in. Matched by name, without a compiler.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
+    "{\"name\":\"say\",\"description\":\"A short message to the user, shown in lopan's timeline beside the changes as "
+    "they happen (when they follow your work there). Say what you are doing and why at milestones, not every step. "
+    "place: what it is about (a click takes them there).\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"place\":{\"type\":"
+    "\"string\"}},\"required\":[\"text\"]}},"
+    "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it. Use it "
+    "when the user asks to see something, or to point at what you are talking about. The user's settings may only "
+    "allow a pointer in the timeline.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"why\":{\"type\":\"string\","
+    "\"description\":\"a few words shown with it\"}},\"required\":[\"place\"]}}"
     "]}";
 
 internal char const *instructions =
@@ -702,7 +1033,8 @@ internal void reply(Out *wire, String8 id, String8 result_json) {
 }
 
 internal void reply_error(Out *wire, String8 id, int code, char const *message) {
-    OutF(wire, "{\"jsonrpc\":\"2.0\",\"id\":%.*s,\"error\":{\"code\":%d,\"message\":", Str8Expand(id.size ? id : Str8Lit("null")), code);
+    OutF(wire, "{\"jsonrpc\":\"2.0\",\"id\":%.*s,\"error\":{\"code\":%d,\"message\":",
+         Str8Expand(id.size ? id : Str8Lit("null")), code);
     j_put_str(wire, Str8C(message));
     OutStr(wire, Str8Lit("}}\n"));
 }
@@ -713,25 +1045,38 @@ internal char const *versions[] = { "2025-11-25", "2025-06-18", "2025-03-26", "2
 internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     JParse j = { arena, line.str, line.str + line.size, b_false };
     JVal *msg = j_value(&j, 0);
-    if (j.bad || msg->kind != J_Obj) { reply_error(wire, Str8(0, 0), -32700, "parse error"); return; }
+    if (j.bad || msg->kind != J_Obj) {
+        reply_error(wire, Str8(0, 0), -32700, "parse error");
+        return;
+    }
     String8 method = j_str(msg, "method");
     JVal *idv = j_get(msg, "id");
     String8 id = idv ? idv->raw : Str8(0, 0);
     JVal *params = j_get(msg, "params");
-    if (!idv) return;                                  /* a notification (initialized, cancelled): nothing to answer */
+    if (!idv)
+        return; /* a notification (initialized, cancelled): nothing to answer */
     if (Str8Match(method, Str8Lit("initialize"))) {
         String8 asked = j_str(params, "protocolVersion");
         char const *use = versions[0];
-        for (u32 i = 0; i < ArrayCount(versions); i++) if (Str8Match(asked, Str8C(versions[i]))) use = versions[i];
+        for (u32 i = 0; i < ArrayCount(versions); i++)
+            if (Str8Match(asked, Str8C(versions[i])))
+                use = versions[i];
         String8 client = j_str(j_get(params, "clientInfo"), "name");
         if (!OS_Env("LOPAN_FROM").size && client.size) {
             /* the name the user knows it by */
-            if (Str8FindSubstr(client, Str8Lit("laude")) != STR8_NOT_FOUND) m->from = Str8Lit("claude");
-            else if (Str8FindSubstr(client, Str8Lit("opilot")) != STR8_NOT_FOUND || Str8FindSubstr(client, Str8Lit("Visual Studio Code")) != STR8_NOT_FOUND) m->from = Str8Lit("copilot");
-            else m->from = Str8Copy(m->keep, client);
+            if (Str8FindSubstr(client, Str8Lit("laude")) != STR8_NOT_FOUND)
+                m->from = Str8Lit("claude");
+            else if (Str8FindSubstr(client, Str8Lit("opilot")) != STR8_NOT_FOUND ||
+                     Str8FindSubstr(client, Str8Lit("Visual Studio Code")) != STR8_NOT_FOUND)
+                m->from = Str8Lit("copilot");
+            else
+                m->from = Str8Copy(m->keep, client);
         }
         Out r = OutMake();
-        OutF(&r, "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\",\"version\":\"" LOPAN_VERSION "\"},\"instructions\":", use);
+        OutF(&r,
+             "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
+             "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
+             use);
         j_put_str(&r, Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
@@ -746,14 +1091,22 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         mcp_fresh(m);
         Out text = OutMake();
         b32 known = b_true;
-        if      (Str8Match(name, Str8Lit("find")))     tool_find(m, arena, args, &text);
-        else if (Str8Match(name, Str8Lit("describe"))) tool_describe(m, arena, args, &text);
-        else if (Str8Match(name, Str8Lit("inside")))   tool_inside(m, arena, args, &text);
-        else if (Str8Match(name, Str8Lit("mentions"))) tool_mentions(m, arena, args, &text);
-        else if (Str8Match(name, Str8Lit("say")))      tool_say(m, arena, args, &text, b_false);
-        else if (Str8Match(name, Str8Lit("show")))     tool_say(m, arena, args, &text, b_true);
-        else known = b_false;
-        if (!known) reply_error(wire, id, -32602, "unknown tool");
+        if (Str8Match(name, Str8Lit("find")))
+            tool_find(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("describe")))
+            tool_describe(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("inside")))
+            tool_inside(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("mentions")))
+            tool_mentions(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("say")))
+            tool_say(m, arena, args, &text, b_false);
+        else if (Str8Match(name, Str8Lit("show")))
+            tool_say(m, arena, args, &text, b_true);
+        else
+            known = b_false;
+        if (!known)
+            reply_error(wire, id, -32602, "unknown tool");
         else {
             Out r = OutMake();
             OutStr(&r, Str8Lit("{\"content\":[{\"type\":\"text\",\"text\":"));
@@ -772,54 +1125,70 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
 int main(int argc, char **argv) {
     Settings_Load();
     String8 cmd = argc > 1 ? Str8C(argv[1]) : Str8(0, 0);
-    if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V"))) { printf("lopan-agent " LOPAN_VERSION "\n"); return 0; }
+    if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V"))) {
+        printf("lopan-agent " LOPAN_VERSION "\n");
+        return 0;
+    }
     String8 dir = argc > 2 ? Str8C(argv[2]) : Str8(0, 0);
     if (Str8Match(cmd, Str8Lit("hook"))) {
         /* --from NAME: who the agent is; else claude, copilot... as the harness that runs it says, else "agent" */
-        String8 from = OS_Env("LOPAN_FROM"), hdir = {0};
+        String8 from = OS_Env("LOPAN_FROM"), hdir = { 0 };
         for (int i = 2; i < argc; i++) {
-            if (Str8Match(Str8C(argv[i]), Str8Lit("--from")) && i + 1 < argc) from = Str8C(argv[++i]);
-            else hdir = Str8C(argv[i]);
+            if (Str8Match(Str8C(argv[i]), Str8Lit("--from")) && i + 1 < argc)
+                from = Str8C(argv[++i]);
+            else
+                hdir = Str8C(argv[i]);
         }
         run_hook(hdir, from.size ? from : Str8Lit("agent"));
         return 0;
     }
-    if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status"))) return setup(argc, argv);
+    if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status")))
+        return setup(argc, argv);
     if (!Str8Match(cmd, Str8Lit("mcp"))) {
-        fprintf(stderr, "lopan-agent setup claude|copilot [--dry-run]   add lopan to your user config (no files in any project)\n"
-                        "lopan-agent remove claude|copilot [--dry-run]  undo setup\n"
-                        "lopan-agent status                             show what is set up\n"
-                        "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
-                        "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
-                        "(docs/agents.md)\n");
+        fprintf(
+            stderr,
+            "lopan-agent setup claude|copilot [--dry-run]   add lopan to your user config (no files in any project)\n"
+            "lopan-agent remove claude|copilot [--dry-run]  undo setup\n"
+            "lopan-agent status                             show what is set up\n"
+            "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
+            "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
+            "(docs/agents.md)\n");
         return Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) ? 0 : 2;
     }
-    if (!dir.size) dir = Str8Lit(".");
-    Mcp m = {0};
+    if (!dir.size)
+        dir = Str8Lit(".");
+    Mcp m = { 0 };
     m.keep = ArenaAlloc(MB(64));
     m.root = OS_RealPath(m.keep, dir);
-    if (!m.root.size) { fprintf(stderr, "lopan-agent: %s does not exist\n", (char*)Str8CStr(m.keep, dir)); return 1; }
+    if (!m.root.size) {
+        fprintf(stderr, "lopan-agent: %s does not exist\n", (char *)Str8CStr(m.keep, dir));
+        return 1;
+    }
     m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
-    m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours);      /* it never shows code */
+    m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours); /* it never shows code */
     Proj_KeepRunning(m.proj);
 
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));
     usize have = 0;
-    u8 *buf = (u8*)OS_MemReserve(GB(1));            /* what has come in and is not yet a whole line */
+    u8 *buf = (u8 *)OS_MemReserve(GB(1)); /* what has come in and is not yet a whole line */
     for (;;) {
-        if (have + 65536 > GB(1)) have = 0;            /* a line of a gigabyte is no message */
+        if (have + 65536 > GB(1))
+            have = 0; /* a line of a gigabyte is no message */
         OS_MemCommit(buf + have, 65536);
         isize n = read(0, buf + have, 65536);
-        if (n <= 0) break;                             /* the agent closed it: done */
+        if (n <= 0)
+            break; /* the agent closed it: done */
         have += (usize)n;
         usize used = 0;
         for (;;) {
-            u8 *nl = (u8*)memchr(buf + used, '\n', have - used);
-            if (!nl) break;
+            u8 *nl = (u8 *)memchr(buf + used, '\n', have - used);
+            if (!nl)
+                break;
             String8 line = Str8Trim(Str8(buf + used, (usize)(nl - (buf + used))));
             used = (usize)(nl - buf) + 1;
-            if (!line.size) continue;
+            if (!line.size)
+                continue;
             arena->pos = 0;
             Out wire = OutMake();
             handle(&m, arena, line, &wire);
@@ -827,7 +1196,10 @@ int main(int argc, char **argv) {
             ArenaRelease(wire.arena);
         }
         /* what is left of a line waits for the rest */
-        if (used) { memmove(buf, buf + used, have - used); have -= used; }
+        if (used) {
+            memmove(buf, buf + used, have - used);
+            have -= used;
+        }
     }
     return 0;
 }

@@ -8,9 +8,15 @@
 /* ---- drawing: panels ---- */
 
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg) {
-    if (v->hot_count == MAX_HOT) return 0;
+    if (v->hot_count == MAX_HOT)
+        return 0;
     Hot *hot = &v->hot[v->hot_count++];
-    hot->x = x; hot->y = y; hot->w = w; hot->h = h; hot->kind = kind; hot->arg = arg;
+    hot->x = x;
+    hot->y = y;
+    hot->w = w;
+    hot->h = h;
+    hot->kind = kind;
+    hot->arg = arg;
     return hot;
 }
 
@@ -28,11 +34,16 @@ internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
 }
 
 internal String8 type_word(String8 t) {
-    if (Str8Match(t, Str8Lit("call")))     return TR("calls");
-    if (Str8Match(t, Str8Lit("use")))      return TR("uses");
-    if (Str8Match(t, Str8Lit("declare")))  return TR("declares");
-    if (Str8Match(t, Str8Lit("import")))   return TR("imports");
-    if (Str8Match(t, Str8Lit("cochange"))) return TR("changed together");
+    if (Str8Match(t, Str8Lit("call")))
+        return TR("calls");
+    if (Str8Match(t, Str8Lit("use")))
+        return TR("uses");
+    if (Str8Match(t, Str8Lit("declare")))
+        return TR("declares");
+    if (Str8Match(t, Str8Lit("import")))
+        return TR("imports");
+    if (Str8Match(t, Str8Lit("cochange")))
+        return TR("changed together");
     return t;
 }
 
@@ -46,8 +57,10 @@ internal f32 row_ink(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u
     Gfx *g = v->g;
     f32 fs = U(v, 13), rh = U(v, 22);
     b32 over = mouse_in(v, x, y, w, rh);
-    if (on || over) g->rect(g->ctx, x, y, w, rh, v->pal.hover);
-    u8 buf[512]; String8 shown;
+    if (on || over)
+        g->rect(g->ctx, x, y, w, rh, v->pal.hover);
+    u8 buf[512];
+    String8 shown;
     f32 pad = U(v, 12);
     f32 used = text_fit(v, Font_Sans, fs, name, w - pad * 2, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, fs, x + pad, y + rh * 0.68f, shown, ink, 0);
@@ -63,7 +76,8 @@ internal f32 row_ink(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u
 internal String8 where_of(View *v, u32 i) {
     /* the file a node is in, or the directory a file is in */
     u32 f = v->file_of[i];
-    if (f != NONE && f != i) return N(v, f)->name;
+    if (f != NONE && f != i)
+        return N(v, f)->name;
     u32 p = N(v, i)->parent;
     return p != NONE ? N(v, p)->id : Str8(0, 0);
 }
@@ -71,22 +85,32 @@ internal String8 where_of(View *v, u32 i) {
 internal String8 prompt_dir(View *v) {
     /* the directory a new file goes into: the selected one, or the one the selection is in */
     u32 i = v->prompt_node;
-    if (i == NONE || !v->ix) return Str8(0, 0);
+    if (i == NONE || !v->ix)
+        return Str8(0, 0);
     u32 f = v->file_of[i];
     u32 d = v->cls[i] == 0 ? i : N(v, f != NONE ? f : i)->parent;
-    if (d == NONE || N(v, d)->parent == NONE) return Str8(0, 0);
+    if (d == NONE || N(v, d)->parent == NONE)
+        return Str8(0, 0);
     return N(v, d)->id;
 }
 
 /* The search box and the lines-and-layers panel share the top. The box
  * gives way down to 160; narrower than that, the panel goes below it. */
 #define LAYERS_W 196
-internal f32 search_room(View *v) { return v->W - U(v, 12 + 12 + LAYERS_W + 12); }
-internal f32 search_w(View *v) { return Clamp(U(v, 160), search_room(v), U(v, LEFT_W)); }
+internal f32 search_room(View *v) {
+    return v->W - U(v, 12 + 12 + LAYERS_W + 12);
+}
+internal f32 search_w(View *v) {
+    return Clamp(U(v, 160), search_room(v), U(v, LEFT_W));
+}
 /* the follow log and the panel of the selection, under it: as wide as the
  * search box, unless that is too narrow to read them in */
-internal f32 left_w(View *v) { return Max(search_w(v), Min(U(v, 300), v->W - U(v, 24))); }
-internal b32 layers_below(View *v) { return search_room(v) < U(v, 160); }
+internal f32 left_w(View *v) {
+    return Max(search_w(v), Min(U(v, 300), v->W - U(v, 24)));
+}
+internal b32 layers_below(View *v) {
+    return search_room(v) < U(v, 160);
+}
 
 internal void draw_search(View *v) {
     Gfx *g = v->g;
@@ -99,37 +123,47 @@ internal void draw_search(View *v) {
     if (v->searching) {
         f32 tx = x + U(v, 12);
         if (v->prompt != Prompt_Search) {
-            u8 buf[300]; String8 lead;
-            if (v->prompt == Prompt_Rename) lead = TR("rename to  ");
-            else if (v->prompt == Prompt_Note) lead = TR("pin note  ");
+            u8 buf[300];
+            String8 lead;
+            if (v->prompt == Prompt_Rename)
+                lead = TR("rename to  ");
+            else if (v->prompt == Prompt_Note)
+                lead = TR("pin note  ");
             else if (v->prompt == Prompt_Setting) {
-                int n = snprintf((char*)buf, sizeof(buf), "%.*s  ", (int)v->settings[v->setting_at].key_len, (char*)v->settings[v->setting_at].key);
+                int n = snprintf((char *)buf, sizeof(buf), "%.*s  ", (int)v->settings[v->setting_at].key_len,
+                                 (char *)v->settings[v->setting_at].key);
                 lead = Str8(buf, n);
             } else {
                 String8 d = prompt_dir(v);
-                int n = snprintf((char*)buf, sizeof(buf), TRF("new file  %.*s%s"), (int)Min(d.size, 200), (char*)d.str, d.size ? "/" : "");
+                int n = snprintf((char *)buf, sizeof(buf), TRF("new file  %.*s%s"), (int)Min(d.size, 200),
+                                 (char *)d.str, d.size ? "/" : "");
                 lead = Str8(buf, n);
             }
-            u8 cut[300]; String8 shown;
+            u8 cut[300];
+            String8 shown;
             text_fit(v, Font_Sans, fs, lead, w * 0.6f, &shown, cut, sizeof(cut));
             tx += g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, shown, v->pal.dim, 0);
         }
         String8 q = Str8(v->query, v->query_len);
         f32 tw = g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, q, v->pal.ink, 0);
-        if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
+        if (fmod(v->now, 1.0) < 0.55)
+            g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
         f32 ry = y + bh;
         if (finding && !v->query_len && v->hit_count)
-            g->text(g->ctx, Font_Sans, U(v, 12), x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), TR("recent")), y + bh * 0.64f, TR("recent"), v->pal.dim, 0);
-        if (finding) for (u32 i = 0; i < v->hit_count; i++)
-            ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
+            g->text(g->ctx, Font_Sans, U(v, 12),
+                    x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), TR("recent")), y + bh * 0.64f,
+                    TR("recent"), v->pal.dim, 0);
+        if (finding)
+            for (u32 i = 0; i < v->hit_count; i++)
+                ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
     } else {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, TR("Search   /"), v->pal.dim, 0);
     }
     f32 chip_x = x + w + U(v, 10);
     for (u32 k = 0; k < 2; k++) {
-        if (k == 0 ? !v->edit_mode : !v->follow) continue;
-        String8 t = k == 0 ? TR("m  moving mode")
-                           : TR("f  following mode");
+        if (k == 0 ? !v->edit_mode : !v->follow)
+            continue;
+        String8 t = k == 0 ? TR("m  moving mode") : TR("f  following mode");
         f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
         Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), k == 0 ? v->pal.out : v->pal.in);
         g->text(g->ctx, Font_Bold, ts, chip_x + pad, y + U(v, 23), t, v->pal.panel, 0);
@@ -139,35 +173,45 @@ internal void draw_search(View *v) {
 
 /* an edge type a layer brought is shown with the layers, not among the code's own */
 internal b32 type_is_layer(View *v, u32 t) {
-    for (u32 k = 0; k < v->layer_count; k++) if (v->layers[k].drawing == Draw_Lines && Str8Match(v->types[t], layer_name(v, k))) return b_true;
+    for (u32 k = 0; k < v->layer_count; k++)
+        if (v->layers[k].drawing == Draw_Lines && Str8Match(v->types[t], layer_name(v, k)))
+            return b_true;
     return b_false;
 }
 
 internal String8 type_about(String8 t) {
-    if (Str8Match(t, Str8Lit("call")))     return TR("A function calls another.");
-    if (Str8Match(t, Str8Lit("use")))      return TR("A name is mentioned: a type, a constant, a variable.");
-    if (Str8Match(t, Str8Lit("import")))   return TR("A file includes or imports another.");
-    if (Str8Match(t, Str8Lit("declare")))  return TR("A header declares what is defined elsewhere.");
-    if (Str8Match(t, Str8Lit("cochange"))) return TR("Files that were changed in the same commits.");
+    if (Str8Match(t, Str8Lit("call")))
+        return TR("A function calls another.");
+    if (Str8Match(t, Str8Lit("use")))
+        return TR("A name is mentioned: a type, a constant, a variable.");
+    if (Str8Match(t, Str8Lit("import")))
+        return TR("A file includes or imports another.");
+    if (Str8Match(t, Str8Lit("declare")))
+        return TR("A header declares what is defined elsewhere.");
+    if (Str8Match(t, Str8Lit("cochange")))
+        return TR("Files that were changed in the same commits.");
     return Str8(0, 0);
 }
 
 /* a word on what a row is, beside the panel, while the pointer is on the row */
 internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
-    if (!text.size) return;
+    if (!text.size)
+        return;
     Gfx *g = v->g;
     f32 fs = U(v, 12.5f), pad = U(v, 10), room = U(v, 300), lh = U(v, 17);
     /* in lines no wider than the room */
     String8 lines[6];
     u32 count = wrap_text(v, Font_Sans, fs, text, room, room, lines, ArrayCount(lines));
     f32 widest = 0;
-    for (u32 i = 0; i < count; i++) widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
+    for (u32 i = 0; i < count; i++)
+        widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
     f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
     f32 x = right - w - U(v, 10), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
     Gfx_Round(g, x + 1, y + 3, w, h, U(v, 7), Rgba(0x000000, 0.10f));
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 8), v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, 7), v->pal.panel);
-    for (u32 i = 0; i < count; i++) g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
+    for (u32 i = 0; i < count; i++)
+        g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
 
 /* What the colours of the layer that is on mean, under the panel: made
@@ -175,25 +219,33 @@ internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
 internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     u32 k = 0;
-    while (k < v->layer_count && !v->layers[k].on) k++;
-    if (k == v->layer_count) return;
+    while (k < v->layer_count && !v->layers[k].on)
+        k++;
+    if (k == v->layer_count)
+        return;
     f32 pad = U(v, 12), fs = U(v, 12.5f), lh = U(v, 17), rh = U(v, 21);
     /* what it shows, broken to the width */
     String8 lines[5];
-    u32 count = wrap_text(v, Font_Sans, fs, Tr(Str8(v->layers[k].about, v->layers[k].about_len)), w - pad * 2, w - pad * 2, lines, ArrayCount(lines));
+    u32 count = wrap_text(v, Font_Sans, fs, Tr(Str8(v->layers[k].about, v->layers[k].about_len)), w - pad * 2,
+                          w - pad * 2, lines, ArrayCount(lines));
     u8 d = v->layers[k].drawing;
     u32 rows = d == Draw_Kind ? Max(v->kind_count, 1u) : d == Draw_Tint ? 2 : d == Draw_Lines ? 4 : 1;
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     f32 ty = y + U(v, 21);
     {
-        u8 tb[80]; String8 ts;
+        u8 tb[80];
+        String8 ts;
         text_fit(v, Font_Bold, U(v, 13), Tr(layer_name(v, k)), w - pad * 2, &ts, tb, sizeof(tb));
         g->text(g->ctx, Font_Bold, U(v, 13), x + pad, ty, ts, v->pal.ink, 0);
     }
-    for (u32 i = 0; i < count; i++) { ty += lh; g->text(g->ctx, Font_Sans, fs, x + pad, ty, lines[i], v->pal.dim, 0); }
+    for (u32 i = 0; i < count; i++) {
+        ty += lh;
+        g->text(g->ctx, Font_Sans, fs, x + pad, ty, lines[i], v->pal.dim, 0);
+    }
     ty += U(v, 10);
-    u8 buf[120]; String8 shown;
+    u8 buf[120];
+    String8 shown;
     if (d == Draw_Tint) {
         /* the colours from the lowest to the highest, as they are painted */
         f32 bw = w - pad * 2, bh = U(v, 12);
@@ -201,22 +253,29 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         g->rect(g->ctx, x + pad, ty, bw, bh, v->pal.file);
         for (u32 i = 0; i < steps; i++) {
             f32 t = (f32)i / (f32)(steps - 1);
-            if (v->layers[k].style == 1) t = 1 - t;
-            Color c = v->heat_style == 2 ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.08f + 0.55f * fabsf(t - 0.5f) * 2)
-                                         : Fade(v->pal.heat, 0.05f + 0.62f * t * t);
+            if (v->layers[k].style == 1)
+                t = 1 - t;
+            Color c = v->heat_style == 2
+                          ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.08f + 0.55f * fabsf(t - 0.5f) * 2)
+                          : Fade(v->pal.heat, 0.05f + 0.62f * t * t);
             g->rect(g->ctx, x + pad + bw * i / steps, ty, bw / steps + 1, bh, c);
         }
         Gfx_Frame(g, x + pad, ty, bw, bh, 1, v->pal.panel_line);
         ty += U(v, 22);
         for (u32 end = 0; end < 2; end++) {
             char text[100];
-            String8 word = Tr(end ? Str8(v->layers[k].high, v->layers[k].high_len) : Str8(v->layers[k].low, v->layers[k].low_len));
-            int n = snprintf(text, sizeof(text), "%s  %.*s", end ? v->layers[k].hi : v->layers[k].lo, (int)Min(word.size, 60), (char*)word.str);
+            String8 word =
+                Tr(end ? Str8(v->layers[k].high, v->layers[k].high_len) : Str8(v->layers[k].low, v->layers[k].low_len));
+            int n = snprintf(text, sizeof(text), "%s  %.*s", end ? v->layers[k].hi : v->layers[k].lo,
+                             (int)Min(word.size, 60), (char *)word.str);
             f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
             f32 t = end ? 1 : 0;
-            if (v->layers[k].style == 1) t = 1 - t;
+            if (v->layers[k].style == 1)
+                t = 1 - t;
             g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
-            g->rect(g->ctx, x + pad, by, bs, bs, v->heat_style == 2 ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.63f) : Fade(v->pal.heat, 0.05f + 0.62f * t * t));
+            g->rect(g->ctx, x + pad, by, bs, bs,
+                    v->heat_style == 2 ? Fade(t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5], 0.63f)
+                                       : Fade(v->pal.heat, 0.05f + 0.62f * t * t));
             Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
             text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
             g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
@@ -228,11 +287,13 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
             g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
             g->rect(g->ctx, x + pad, by, bs, bs, Fade(v->pal.kinds[q % 8], 0.30f));
             Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
-            text_fit(v, Font_Sans, fs, Str8(v->kind_words[q], v->kind_lens[q]), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
+            text_fit(v, Font_Sans, fs, Str8(v->kind_words[q], v->kind_lens[q]), w - pad * 2 - bs - U(v, 8), &shown, buf,
+                     sizeof(buf));
             g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
             ty += rh;
         }
-        if (!v->kind_count) g->text(g->ctx, Font_Sans, fs, x + pad, ty + rh * 0.55f, TR("nothing to show here"), v->pal.dim, 0);
+        if (!v->kind_count)
+            g->text(g->ctx, Font_Sans, fs, x + pad, ty + rh * 0.55f, TR("nothing to show here"), v->pal.dim, 0);
     } else if (d == Draw_Mark) {
         f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
         Gfx_Frame(g, x + pad, by, bs, bs, U(v, 2), v->pal.mark);
@@ -241,7 +302,8 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         text_fit(v, Font_Sans, fs, Str8(text, n), w - pad * 2 - bs - U(v, 8), &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, shown, v->pal.ink, 0);
     } else {
-        Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f, U(v, 2.5f), v->pal.mark);
+        Gfx_Curve(g, x + pad, ty + rh * 0.7f, x + pad + U(v, 30), ty - U(v, 2), x + pad + U(v, 60), ty + rh * 0.7f,
+                  U(v, 2.5f), v->pal.mark);
         Gfx_Disc(g, x + pad + U(v, 60), ty + rh * 0.7f, U(v, 3.5f), v->pal.mark);
         ty += rh + U(v, 4);
         g->text(g->ctx, Font_Sans, fs, x + pad, ty + lh * 0.3f, TR("Select a file to see lines"), v->pal.ink, 0);
@@ -253,39 +315,49 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
 internal void draw_layers(View *v) {
     Gfx *g = v->g;
     u32 rows = 0, extra = v->layer_count;
-    for (u32 t = 0; t < v->type_count; t++) if (!type_is_layer(v, t)) rows++;
-    if (v->hub_count) rows++;
-    if (!rows && !extra) return;
+    for (u32 t = 0; t < v->type_count; t++)
+        if (!type_is_layer(v, t))
+            rows++;
+    if (v->hub_count)
+        rows++;
+    if (!rows && !extra)
+        return;
     f32 rh = U(v, 22), w = U(v, LAYERS_W), head = U(v, 26);
     f32 h = head + (rows + extra) * rh + U(v, 8) + (extra && rows ? U(v, 9) : 0);
     f32 x = v->W - w - U(v, 12), y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
     /* its title folds it away: only what is on stays named */
     if (v->panel_folded) {
         u32 on = 0;
-        for (u32 k = 0; k < v->layer_count; k++) if (v->layers[k].on) on++;
+        for (u32 k = 0; k < v->layer_count; k++)
+            if (v->layers[k].on)
+                on++;
         Unused(on);
         panel(v, x, y, w, head + U(v, 2));
-        if (mouse_in(v, x, y, w, head)) g->rect(g->ctx, x, y, w, head + U(v, 2), v->pal.hover);
+        if (mouse_in(v, x, y, w, head))
+            g->rect(g->ctx, x, y, w, head + U(v, 2), v->pal.hover);
         g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Lines and layers"), v->pal.dim, 0);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim,
+                0);
         hot_add(v, x, y, w, head + U(v, 2), Hot_Fold, 0);
         draw_legend(v, x, y + head + U(v, 10), w);
         return;
     }
     panel(v, x, y, w, h);
-    if (mouse_in(v, x, y, w, head)) g->rect(g->ctx, x, y, w, head, v->pal.hover);
+    if (mouse_in(v, x, y, w, head))
+        g->rect(g->ctx, x, y, w, head, v->pal.hover);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Lines and layers"), v->pal.dim, 0);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
     hot_add(v, x, y, w, head, Hot_Fold, 0);
     y += head - U(v, 4);
     h -= head - U(v, 4);
-    String8 tip = {0};
+    String8 tip = { 0 };
     f32 tip_y = 0;
     u32 row = 0;
     for (u32 i = 0; i <= v->type_count; i++) {
         /* the last row is not an edge type: the things everything uses */
         b32 hubs = i == v->type_count;
-        if (hubs ? !v->hub_count : type_is_layer(v, i)) continue;
+        if (hubs ? !v->hub_count : type_is_layer(v, i))
+            continue;
         b32 on = hubs ? v->show_hubs : v->type_on[i];
         f32 ry = y + U(v, 6) + row++ * rh, bs = U(v, 12);
         if (mouse_in(v, x, ry, w, rh)) {
@@ -295,16 +367,20 @@ internal void draw_layers(View *v) {
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
         Gfx_Round(g, bx, by, bs, bs, U(v, 3), on ? v->pal.in : v->pal.panel_line);
-        if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+        if (!on)
+            Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
         char buf[64];
         String8 word = type_word(v->types[hubs ? 0 : i]);
-        if (hubs) word = Str8(buf, snprintf(buf, sizeof(buf), TRF("common names  %u"), v->hub_count));
-        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, hubs ? v->pal.dim : v->pal.ink, 0);
+        if (hubs)
+            word = Str8(buf, snprintf(buf, sizeof(buf), TRF("common names  %u"), v->hub_count));
+        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, hubs ? v->pal.dim : v->pal.ink,
+                0);
         hot_add(v, x, ry, w, rh, Hot_Layer, i);
     }
     /* the layers, under a line: a box in the colour each paints with */
     f32 ly = y + U(v, 6) + rows * rh + (rows ? U(v, 9) : 0);
-    if (extra && rows) g->rect(g->ctx, x + U(v, 12), ly - U(v, 5), w - U(v, 24), 1, v->pal.panel_line);
+    if (extra && rows)
+        g->rect(g->ctx, x + U(v, 12), ly - U(v, 5), w - U(v, 24), 1, v->pal.panel_line);
     for (u32 k = 0; k < v->layer_count; k++) {
         f32 ry = ly + k * rh, bs = U(v, 12);
         b32 on = v->layers[k].on;
@@ -314,11 +390,15 @@ internal void draw_layers(View *v) {
             tip_y = ry + rh / 2;
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
-        Color c = v->layers[k].drawing == Draw_Tint ? v->pal.heat : v->layers[k].drawing == Draw_Mark ? v->pal.mark : v->pal.in;
+        Color c = v->layers[k].drawing == Draw_Tint   ? v->pal.heat
+                  : v->layers[k].drawing == Draw_Mark ? v->pal.mark
+                                                      : v->pal.in;
         Gfx_Round(g, bx, by, bs, bs, bs / 2, on ? c : v->pal.panel_line);
-        if (!on) Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, (bs - 3) / 2, v->pal.panel);
+        if (!on)
+            Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, (bs - 3) / 2, v->pal.panel);
         f32 tx = bx + bs + U(v, 8);
-        u8 nb[80]; String8 ns;
+        u8 nb[80];
+        String8 ns;
         text_fit(v, Font_Sans, U(v, 13), Tr(layer_name(v, k)), x + w - tx - U(v, 10), &ns, nb, sizeof(nb));
         g->text(g->ctx, Font_Sans, U(v, 13), tx, ry + rh * 0.68f, ns, v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_VLayer, k);
@@ -333,28 +413,34 @@ internal void draw_layers(View *v) {
 internal u32 row_uses(View *v, u32 node, b32 in, u32 *out, u32 max) {
     u32 n = 0;
     for (u32 k = 0; k < v->use_count; k++) {
-        if (!use_on(v, k) || use_in(v, k) != in) continue;
+        if (!use_on(v, k) || use_in(v, k) != in)
+            continue;
         Ref *r = use_ref(v, k);
-        if (!inside(v, in ? r->src : r->dst, node)) continue;
+        if (!inside(v, in ? r->src : r->dst, node))
+            continue;
         /* one row a line */
-        if (n && n <= max && use_ref(v, out[n - 1])->line == r->line && use_ref(v, out[n - 1])->src == r->src) continue;
-        if (n < max) out[n] = k;
+        if (n && n <= max && use_ref(v, out[n - 1])->line == r->line && use_ref(v, out[n - 1])->src == r->src)
+            continue;
+        if (n < max)
+            out[n] = k;
         n++;
     }
     return n;
 }
 
-#define ROW_USES 2      /* lines of code under a row of the panel */
+#define ROW_USES 2 /* lines of code under a row of the panel */
 
 /* a line of code under a row: its number, then the line, the name in the colour of its side */
 internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
     Gfx *g = v->g;
     f32 rh = U(v, 19), pad = U(v, 12), fs = U(v, 11.5f);
-    if (mouse_in(v, x, y, w, rh)) g->rect(g->ctx, x, y, w, rh, v->pal.hover);
+    if (mouse_in(v, x, y, w, rh))
+        g->rect(g->ctx, x, y, w, rh, v->pal.hover);
     hot_add(v, x, y, w, rh, Hot_Use, k);
     Ref *r = use_ref(v, k);
     FileText *ft = file_text(v, v->file_of[r->src]);
-    if (!ft) return y + rh;
+    if (!ft)
+        return y + rh;
     char num[16];
     int nl = snprintf(num, sizeof(num), "%u", r->line);
     f32 base = y + rh * 0.7f, nx = x + pad + U(v, 10);
@@ -363,11 +449,14 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
     /* the line from its first letter, tabs as spaces */
     String8 line = file_line(ft, r->line - 1);
     usize lead = 0;
-    while (lead < line.size && (line.str[lead] == ' ' || line.str[lead] == '\t')) lead++;
+    while (lead < line.size && (line.str[lead] == ' ' || line.str[lead] == '\t'))
+        lead++;
     u8 text[300];
     usize len = 0;
-    for (usize q = lead; q < line.size && len < sizeof(text); q++) text[len++] = line.str[q] == '\t' ? ' ' : line.str[q];
-    String8 shown; u8 buf[320];
+    for (usize q = lead; q < line.size && len < sizeof(text); q++)
+        text[len++] = line.str[q] == '\t' ? ' ' : line.str[q];
+    String8 shown;
+    u8 buf[320];
     text_fit(v, Font_Mono, fs, Str8(text, len), x + w - pad - cx, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Mono, fs, cx, base, shown, v->pal.code, 0);
     /* the name, if it is in what fits */
@@ -384,12 +473,17 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
 
 /* How the panel of the selection (or of what is under the pointer) is
  * made up, and how tall it would be with room for all of it. 0: none. */
-typedef struct { u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN]; b32 sel, foldable, folded; f32 h; } InfoShape;
+typedef struct {
+    u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN];
+    b32 sel, foldable, folded;
+    f32 h;
+} InfoShape;
 
 internal void info_shape(View *v, InfoShape *f) {
     f->h = 0;
     f->node = v->sel != NONE ? v->sel : v->hover;
-    if (f->node == NONE) return;
+    if (f->node == NONE)
+        return;
     Node *n = N(v, f->node);
     f32 rh = U(v, 22);
     f->sel = v->sel != NONE;
@@ -399,7 +493,8 @@ internal void info_shape(View *v, InfoShape *f) {
     for (u32 side = 0; side < 2; side++) {
         u32 count = side ? v->in_top_count : v->out_top_count;
         f->rows[side] = f->sel ? Min(count, v->rel_open[side] ? MAX_SHOWN : MAX_REL) : 0;
-        if (f->rows[side]) f->lists += 1 + f->rows[side] + (count > MAX_REL);
+        if (f->rows[side])
+            f->lists += 1 + f->rows[side] + (count > MAX_REL);
     }
     /* the lines of code under each row */
     f->code_rows = 0;
@@ -407,12 +502,14 @@ internal void info_shape(View *v, InfoShape *f) {
         Rel *top = side ? v->in_top : v->out_top;
         u32 count = f->rows[side];
         for (u32 k = 0; k < count; k++) {
-            f->shown_n[side][k] = v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, f->shown_uses[side][k], ROW_USES));
+            f->shown_n[side][k] =
+                v->reach ? 0 : Min(ROW_USES, row_uses(v, top[k].node, side == 1, f->shown_uses[side][k], ROW_USES));
             f->code_rows += f->shown_n[side][k];
         }
     }
     /* folded: the lists give way to one line of what they hold */
-    f->foldable = f->sel && f->lists; f->folded = f->foldable && v->info_folded;
+    f->foldable = f->sel && f->lists;
+    f->folded = f->foldable && v->info_folded;
     f32 body = f->folded ? rh + U(v, 6) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
     f->h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + body;
 }
@@ -421,16 +518,19 @@ internal void info_shape(View *v, InfoShape *f) {
  * is shared by the log of follow mode (at the top) and the panel of the
  * selection (at the bottom). Neither covers the other: while both want
  * more than half, each has half; one folded, the other has the rest. */
-#define LEFT_TOP  58
-#define LEFT_GAP  10
+#define LEFT_TOP 58
+#define LEFT_GAP 10
 
-internal f32 left_room(View *v) { return v->H - U(v, LEFT_TOP) - U(v, 12); }
+internal f32 left_room(View *v) {
+    return v->H - U(v, LEFT_TOP) - U(v, 12);
+}
 
 internal void draw_info(View *v) {
     Gfx *g = v->g;
     InfoShape f;
     info_shape(v, &f);
-    if (!f.h) return;
+    if (!f.h)
+        return;
     u32 i = f.node;
     Node *n = N(v, i);
     b32 sel = f.sel, foldable = f.foldable, folded = f.folded;
@@ -441,35 +541,53 @@ internal void draw_info(View *v) {
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     /* too tall for its room: the lists scroll under the name, by the wheel */
     v->info_over = 0;
-    if (h > left) { v->info_over = h - left; h = left; y = v->H - h - U(v, 12); }
+    if (h > left) {
+        v->info_over = h - left;
+        h = left;
+        y = v->H - h - U(v, 12);
+    }
     /* beside the log, a selection's panel has all the rest, whatever it holds:
      * neither moves when the other changes */
-    else if (sel && v->feed_w > 0) { h = left; y = v->H - h - U(v, 12); }
+    else if (sel && v->feed_w > 0) {
+        h = left;
+        y = v->H - h - U(v, 12);
+    }
     v->info_scroll = Clamp(0, v->info_scroll, v->info_over);
-    v->info_x = x; v->info_y = y; v->info_w = w; v->info_h = h;
+    v->info_x = x;
+    v->info_y = y;
+    v->info_w = w;
+    v->info_h = h;
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
     if (foldable) {
         /* the button that folds the lists away, and brings them back */
         f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 6);
-        if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
+        if (mouse_in(v, bx, by, bs, bs))
+            Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f,
+                folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
         hot_add(v, bx, by, bs, bs, Hot_InfoFold, 0);
     }
     char meta[160];
     u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
-    int ml = snprintf(meta, sizeof(meta), "%.*s", (int)Min(n->kind.size, 40), (char*)n->kind.str);
-    if (lines) ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u lines"), lines);
-    if (n->child_count) ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u inside"), n->child_count);
+    int ml = snprintf(meta, sizeof(meta), "%.*s", (int)Min(n->kind.size, 40), (char *)n->kind.str);
+    if (lines)
+        ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u lines"), lines);
+    if (n->child_count)
+        ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u inside"), n->child_count);
     /* what the layers that are on say of it */
     for (u32 k = 0; k < v->layer_count && ml < (int)sizeof(meta) - 70; k++) {
-        if (!v->layers[k].on) continue;
+        if (!v->layers[k].on)
+            continue;
         String8 val = Idx_Attr(v->ix, i, layer_name(v, k));
-        if (val.size) ml += snprintf(meta + ml, sizeof(meta) - ml, "  ·  %.*s %.*s", (int)v->layers[k].name_len, (char*)v->layers[k].name, (int)Min(val.size, 20), (char*)val.str);
+        if (val.size)
+            ml += snprintf(meta + ml, sizeof(meta) - ml, "  ·  %.*s %.*s", (int)v->layers[k].name_len,
+                           (char *)v->layers[k].name, (int)Min(val.size, 20), (char *)val.str);
     }
     f32 ty = y + U(v, 20);
     g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty, Str8(meta, ml), v->pal.dim, 0);
-    u8 buf[512]; String8 shown;
+    u8 buf[512];
+    String8 shown;
     ty += U(v, 21);
     text_fit(v, Font_Bold, U(v, 15.5f), display_name(v, i), w - pad * 2, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Bold, U(v, 15.5f), x + pad, ty, shown, v->pal.ink, 0);
@@ -480,10 +598,12 @@ internal void draw_info(View *v) {
         f32 fs = U(v, 11.5f), room = w - pad * 2;
         while (id.size > 4 && g->text_width(g->ctx, Font_Mono, fs, id) > room - fs) {
             id = Str8Skip(id, 1);
-            while (id.size && (id.str[0] & 0xc0) == 0x80) id = Str8Skip(id, 1);
+            while (id.size && (id.str[0] & 0xc0) == 0x80)
+                id = Str8Skip(id, 1);
         }
         f32 at = x + pad;
-        if (id.size < n->id.size) at += g->text(g->ctx, Font_Mono, fs, at, ty, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+        if (id.size < n->id.size)
+            at += g->text(g->ctx, Font_Mono, fs, at, ty, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
         g->text(g->ctx, Font_Mono, fs, at, ty, id, v->pal.dim, 0);
     }
     ty += U(v, 10);
@@ -493,12 +613,16 @@ internal void draw_info(View *v) {
             usize cut = 0, best = 0;
             while (cut < rest.size) {
                 usize next = cut;
-                while (next < rest.size && rest.str[next] != ' ') next++;
-                if (g->text_width(g->ctx, Font_Sans, U(v, 13), Str8Prefix(rest, next)) > w - pad * 2 && best) break;
-                best = next; cut = next + 1;
+                while (next < rest.size && rest.str[next] != ' ')
+                    next++;
+                if (g->text_width(g->ctx, Font_Sans, U(v, 13), Str8Prefix(rest, next)) > w - pad * 2 && best)
+                    break;
+                best = next;
+                cut = next + 1;
             }
             ty += U(v, 18);
-            text_fit(v, Font_Sans, U(v, 13), Str8Prefix(rest, best ? best : rest.size), w - pad * 2, &shown, buf, sizeof(buf));
+            text_fit(v, Font_Sans, U(v, 13), Str8Prefix(rest, best ? best : rest.size), w - pad * 2, &shown, buf,
+                     sizeof(buf));
             g->text(g->ctx, Font_Sans, U(v, 13), x + pad, ty, shown, v->pal.ink, 0);
             rest = Str8Skip(rest, Min(rest.size, best + 1));
         }
@@ -510,10 +634,16 @@ internal void draw_info(View *v) {
         f32 at = x + pad;
         for (u32 side = 0; side < 2; side++) {
             u32 distinct = side ? v->in_distinct : v->out_distinct;
-            if (!(side ? v->in_top_count : v->out_top_count)) continue;
+            if (!(side ? v->in_top_count : v->out_top_count))
+                continue;
             char title[64];
-            int tl = snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? TRF("reached from") : TRF("reaches")) : (side ? TRF("used by") : TRF("depends on")), distinct);
-            at += g->text(g->ctx, Font_Bold, U(v, 12), at, ty + rh * 0.68f, Str8(title, tl), side ? v->pal.in : v->pal.out, 0) + U(v, 18);
+            int tl = snprintf(title, sizeof(title), "%s  %u",
+                              v->reach ? (side ? TRF("reached from") : TRF("reaches"))
+                                       : (side ? TRF("used by") : TRF("depends on")),
+                              distinct);
+            at += g->text(g->ctx, Font_Bold, U(v, 12), at, ty + rh * 0.68f, Str8(title, tl),
+                          side ? v->pal.in : v->pal.out, 0) +
+                  U(v, 18);
         }
     } else if (sel) {
         ty += U(v, 6);
@@ -521,31 +651,49 @@ internal void draw_info(View *v) {
         f32 list_top = ty;
         g->unclip(g->ctx);
         g->clip(g->ctx, x, list_top, w, y + h - list_top);
-                ty -= v->info_scroll;
+        ty -= v->info_scroll;
         for (u32 side = 0; side < 2; side++) {
             Rel *top = side ? v->in_top : v->out_top;
-            u32 count = f.rows[side], all = side ? v->in_top_count : v->out_top_count, distinct = side ? v->in_distinct : v->out_distinct;
-            if (!count) continue;
+            u32 count = f.rows[side], all = side ? v->in_top_count : v->out_top_count,
+                distinct = side ? v->in_distinct : v->out_distinct;
+            if (!count)
+                continue;
             char title[64];
             u32 lt = layer_lines_type(v);
-            int tl = lt != NONE ? snprintf(title, sizeof(title), "%.*s  %u", (int)Min(Tr(v->types[lt]).size, 40), (char*)Tr(v->types[lt]).str, distinct)
-                                : snprintf(title, sizeof(title), "%s  %u", v->reach ? (side ? TRF("reached from") : TRF("reaches")) : (side ? TRF("used by") : TRF("depends on")), distinct);
-            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), lt != NONE ? v->pal.mark : side ? v->pal.in : v->pal.out, 0);
+            int tl = lt != NONE ? snprintf(title, sizeof(title), "%.*s  %u", (int)Min(Tr(v->types[lt]).size, 40),
+                                           (char *)Tr(v->types[lt]).str, distinct)
+                                : snprintf(title, sizeof(title), "%s  %u",
+                                           v->reach ? (side ? TRF("reached from") : TRF("reaches"))
+                                                    : (side ? TRF("used by") : TRF("depends on")),
+                                           distinct);
+            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl),
+                    lt != NONE ? v->pal.mark
+                    : side     ? v->pal.in
+                               : v->pal.out,
+                    0);
             ty += rh;
             for (u32 k = 0; k < count; k++) {
                 char note[200];
                 String8 wh = where_of(v, top[k].node);
-                int nl = top[k].count > 1 && !v->reach ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char*)wh.str, top[k].count)
-                                          : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char*)wh.str);
+                int nl = top[k].count > 1 && !v->reach
+                             ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char *)wh.str,
+                                        top[k].count)
+                             : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char *)wh.str);
                 if (ty + rh > list_top && ty < y + h) {
                     /* reached only through others: dimmer, with a dashed tick as its line is dashed */
                     Color lc = side ? v->pal.in : v->pal.out;
-                    if (top[k].far) for (int d = 0; d < 3; d++) g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
-                    ty = row_ink(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node, b_false, top[k].far ? v->pal.dim : v->pal.ink);
-                } else ty += rh;
+                    if (top[k].far)
+                        for (int d = 0; d < 3; d++)
+                            g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
+                    ty = row_ink(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node,
+                                 b_false, top[k].far ? v->pal.dim : v->pal.ink);
+                } else
+                    ty += rh;
                 for (u32 q = 0; q < f.shown_n[side][k]; q++) {
-                    if (ty + U(v, 19) > list_top && ty < y + h) ty = use_row(v, x, ty, w, f.shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
-                    else ty += U(v, 19);
+                    if (ty + U(v, 19) > list_top && ty < y + h)
+                        ty = use_row(v, x, ty, w, f.shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
+                    else
+                        ty += U(v, 19);
                 }
             }
             if (all > MAX_REL) {
@@ -554,10 +702,12 @@ internal void draw_info(View *v) {
                 int l = count < all ? snprintf(more, sizeof(more), TRF("… %u more"), distinct - count)
                                     : snprintf(more, sizeof(more), "%s", TRF("show fewer"));
                 if (ty + rh > list_top && ty < y + h) {
-                    if (mouse_in(v, x, ty, w, rh)) g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
+                    if (mouse_in(v, x, ty, w, rh))
+                        g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
                     hot_add(v, x, ty, w, rh, Hot_More, side);
                 }
-                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), side ? v->pal.in : v->pal.out, 0);
+                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l),
+                        side ? v->pal.in : v->pal.out, 0);
                 ty += rh;
             }
         }
@@ -565,7 +715,9 @@ internal void draw_info(View *v) {
         if (v->info_over > 0) {
             f32 track = y + h - list_top - U(v, 8), frac = track / (track + v->info_over);
             f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
-            v->bar_top = list_top; v->bar_track = track; v->bar_h = bh;
+            v->bar_top = list_top;
+            v->bar_track = track;
+            v->bar_h = bh;
             /* it can be taken and dragged, or its track clicked to go there */
             f32 hx = x + w - U(v, 14);
             b32 on = v->bar_drag || mouse_in(v, hx, list_top, U(v, 14), track);
@@ -580,61 +732,84 @@ internal void draw_info(View *v) {
 /* where a card w by h goes: right of the mouse and below it (by dx and
  * below), or above it (by above) where there is no room below; inside the window */
 internal void card_by_mouse(View *v, f32 w, f32 h, f32 dx, f32 below, f32 above, f32 *x, f32 *y) {
-    *x = v->mx + dx; *y = v->my + below;
-    if (*x + w > v->W - U(v, 8)) *x = v->W - U(v, 8) - w;
-    if (*y + h > v->H - U(v, 8)) *y = v->my - above - h;
-    if (*x < U(v, 8)) *x = U(v, 8);
+    *x = v->mx + dx;
+    *y = v->my + below;
+    if (*x + w > v->W - U(v, 8))
+        *x = v->W - U(v, 8) - w;
+    if (*y + h > v->H - U(v, 8))
+        *y = v->my - above - h;
+    if (*x < U(v, 8))
+        *x = U(v, 8);
 }
 
 /* A name under the pointer that leads somewhere: a card with what it leads
  * to, its comment and the line that declares it, so a glance can do
  * instead of a trip there and back. */
 internal void draw_ref_card(View *v) {
-    if (v->hover_ref == NONE || v->down || v->menu_open || v->searching || v->help) return;
+    if (v->hover_ref == NONE || v->down || v->menu_open || v->searching || v->help)
+        return;
     Gfx *g = v->g;
     Ref *r = &v->ix->refs[v->hover_ref];
-    if (r->dst == NONE || r->src == r->dst) return;
+    if (r->dst == NONE || r->src == r->dst)
+        return;
     Node *d = N(v, r->dst);
     f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 17), max_w = Min(U(v, 560), v->W - U(v, 24));
-    String8 lines[6]; u32 count = 0;
+    String8 lines[6];
+    u32 count = 0;
     FileText *ft = d->line1 && v->file_of[r->dst] != NONE ? file_text(v, v->file_of[r->dst]) : 0;
     if (ft) {
         /* the comment above it (the last three lines of it), then its first line
          * of code, and the next while the declaration goes on */
         u32 top = d->line0;
-        while (top > 1 && d->line0 - top < 3 && comment_line(file_line(ft, top - 2))) top--;
+        while (top > 1 && d->line0 - top < 3 && comment_line(file_line(ft, top - 2)))
+            top--;
         for (u32 li = top; li <= d->line1 && li <= ft->lines && count < ArrayCount(lines); li++) {
             String8 t = file_line(ft, li - 1);
-            if (!Str8Trim(t).size) { if (count) break; continue; }
+            if (!Str8Trim(t).size) {
+                if (count)
+                    break;
+                continue;
+            }
             lines[count++] = t;
-            if (comment_line(t)) continue;
+            if (comment_line(t))
+                continue;
             u8 e = Str8Trim(t).str[Str8Trim(t).size - 1];
-            if (e != ',' && e != '(') break;
+            if (e != ',' && e != '(')
+                break;
         }
     }
     char head[200];
     String8 wh = where_of(v, r->dst);
-    int hl = snprintf(head, sizeof(head), "%.*s  \xc2\xb7  %.*s", (int)Min(d->kind.size, 30), (char*)d->kind.str, (int)Min(wh.size, 120), (char*)wh.str);
+    int hl = snprintf(head, sizeof(head), "%.*s  \xc2\xb7  %.*s", (int)Min(d->kind.size, 30), (char *)d->kind.str,
+                      (int)Min(wh.size, 120), (char *)wh.str);
     /* as wide as what it says, up to a limit */
     f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl));
     u8 tmp[600];
     for (u32 i = 0; i < count; i++) {
         usize n = 0;
         for (usize q = 0; q < lines[i].size && n < sizeof(tmp); q++) {
-            if (lines[i].str[q] == '\t') { for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++) tmp[n++] = ' '; } else tmp[n++] = lines[i].str[q];
+            if (lines[i].str[q] == '\t') {
+                for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++)
+                    tmp[n++] = ' ';
+            } else
+                tmp[n++] = lines[i].str[q];
         }
         w = Max(w, g->text_width(g->ctx, Font_Mono, fs, Str8(tmp, n)));
     }
-    if (d->label.size) w = Max(w, Min(g->text_width(g->ctx, Font_Sans, U(v, 12.5f), d->label), U(v, 380)));
+    if (d->label.size)
+        w = Max(w, Min(g->text_width(g->ctx, Font_Sans, U(v, 12.5f), d->label), U(v, 380)));
     String8 why = TR("a guess: other definitions have this name too");
-    if (r->guess) w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), why));
+    if (r->guess)
+        w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), why));
     w = Min(w + pad * 2, max_w);
-    f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0) + (r->guess ? lh : 0);
+    f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0) +
+            (r->guess ? lh : 0);
     f32 x, y;
     card_by_mouse(v, w, h, U(v, 14), U(v, 22), U(v, 14), &x, &y);
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
-    u8 buf[640]; String8 shown;
+    u8 buf[640];
+    String8 shown;
     f32 ty = y + pad + U(v, 10);
     text_fit(v, Font_Sans, U(v, 11.5f), Str8(head, hl), w - pad * 2, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, shown, v->pal.dim, 0);
@@ -647,14 +822,21 @@ internal void draw_ref_card(View *v) {
     }
     /* the code, with the indentation the first line has taken off all */
     usize cut = 0;
-    if (count) while (cut < lines[0].size && (lines[0].str[cut] == ' ' || lines[0].str[cut] == '\t')) cut++;
+    if (count)
+        while (cut < lines[0].size && (lines[0].str[cut] == ' ' || lines[0].str[cut] == '\t'))
+            cut++;
     for (u32 i = 0; i < count; i++) {
         ty += lh;
         usize from = 0;
-        while (from < cut && from < lines[i].size && (lines[i].str[from] == ' ' || lines[i].str[from] == '\t')) from++;
+        while (from < cut && from < lines[i].size && (lines[i].str[from] == ' ' || lines[i].str[from] == '\t'))
+            from++;
         usize n = 0;
         for (usize q = from; q < lines[i].size && n < sizeof(tmp); q++) {
-            if (lines[i].str[q] == '\t') { for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++) tmp[n++] = ' '; } else tmp[n++] = lines[i].str[q];
+            if (lines[i].str[q] == '\t') {
+                for (u32 sp = 0; sp < 4 && n < sizeof(tmp); sp++)
+                    tmp[n++] = ' ';
+            } else
+                tmp[n++] = lines[i].str[q];
         }
         text_fit(v, Font_Mono, fs, Str8(tmp, n), w - pad * 2, &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Mono, fs, x + pad, ty, shown, comment_line(lines[i]) ? v->pal.comment : v->pal.code, 0);
@@ -670,43 +852,73 @@ internal void draw_ref_card(View *v) {
 /* A mark of a change under the pointer: a card with what was there before
  * (in red, each line after a minus) and what is there now (after a plus). */
 internal void draw_diff_card(View *v) {
-    if (v->hover_diff == NONE || v->hover_diff_node == NONE || v->down || v->menu_open || v->searching || v->help) return;
+    if (v->hover_diff == NONE || v->hover_diff_node == NONE || v->down || v->menu_open || v->searching || v->help)
+        return;
     FileText *ft = file_text(v, v->file_of[v->hover_diff_node]);
-    if (!ft || v->hover_diff >= ft->hunk_count) return;
+    if (!ft || v->hover_diff >= ft->hunk_count)
+        return;
     ProjHunk *hk = &ft->hunks[v->hover_diff];
     Gfx *g = v->g;
     f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 16.5f);
-    enum { MAXL = 8 };
+    enum {
+        MAXL = 8
+    };
     String8 olds[MAXL], news[MAXL];
     u32 no = 0, nn = 0, more_old = 0, more_new = 0;
     for (String8 rest = hk->old; rest.size;) {
         String8 l = Str8Eat(&rest, '\n');
-        if (no < MAXL) olds[no++] = l; else more_old++;
+        if (no < MAXL)
+            olds[no++] = l;
+        else
+            more_old++;
     }
     if (!hk->only_removed)
         for (u32 li = hk->line0; li <= hk->line1 && li <= ft->lines; li++) {
-            if (nn < MAXL) news[nn++] = file_line(ft, li - 1); else more_new++;
+            if (nn < MAXL)
+                news[nn++] = file_line(ft, li - 1);
+            else
+                more_new++;
         }
-    String8 head = hk->only_removed ? TR("taken out since the last commit") : no ? TR("changed since the last commit") : TR("new since the last commit");
+    String8 head = hk->only_removed ? TR("taken out since the last commit")
+                   : no             ? TR("changed since the last commit")
+                                    : TR("new since the last commit");
     /* indentation the lines share, taken off */
     usize cut = (usize)-1;
     for (u32 k = 0; k < no + nn; k++) {
         String8 l = k < no ? olds[k] : news[k - no];
-        if (!Str8Trim(l).size) continue;
+        if (!Str8Trim(l).size)
+            continue;
         usize s = 0;
-        while (s < l.size && (l.str[s] == ' ' || l.str[s] == '\t')) s++;
-        if (s < cut) cut = s;
+        while (s < l.size && (l.str[s] == ' ' || l.str[s] == '\t'))
+            s++;
+        if (s < cut)
+            cut = s;
     }
-    if (cut == (usize)-1) cut = 0;
+    if (cut == (usize)-1)
+        cut = 0;
     f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), head);
     u8 tmp[600];
-#define CARD_LINE(src, mark) do { \
-        usize n_ = 0; tmp[n_++] = (mark); tmp[n_++] = ' '; \
-        for (usize q = Min(cut, (src).size); q < (src).size && n_ < sizeof(tmp) - 4; q++) { \
-            if ((src).str[q] == '\t') { tmp[n_++] = ' '; tmp[n_++] = ' '; tmp[n_++] = ' '; tmp[n_++] = ' '; } else tmp[n_++] = (src).str[q]; } \
-        line_out = Str8(tmp, n_); } while (0)
+#define CARD_LINE(src, mark)                                                                                           \
+    do {                                                                                                               \
+        usize n_ = 0;                                                                                                  \
+        tmp[n_++] = (mark);                                                                                            \
+        tmp[n_++] = ' ';                                                                                               \
+        for (usize q = Min(cut, (src).size); q < (src).size && n_ < sizeof(tmp) - 4; q++) {                            \
+            if ((src).str[q] == '\t') {                                                                                \
+                tmp[n_++] = ' ';                                                                                       \
+                tmp[n_++] = ' ';                                                                                       \
+                tmp[n_++] = ' ';                                                                                       \
+                tmp[n_++] = ' ';                                                                                       \
+            } else                                                                                                     \
+                tmp[n_++] = (src).str[q];                                                                              \
+        }                                                                                                              \
+        line_out = Str8(tmp, n_);                                                                                      \
+    } while (0)
     String8 line_out;
-    for (u32 k = 0; k < no + nn; k++) { CARD_LINE(k < no ? olds[k] : news[k - no], k < no ? '-' : '+'); w = Max(w, g->text_width(g->ctx, Font_Mono, fs, line_out)); }
+    for (u32 k = 0; k < no + nn; k++) {
+        CARD_LINE(k < no ? olds[k] : news[k - no], k < no ? '-' : '+');
+        w = Max(w, g->text_width(g->ctx, Font_Mono, fs, line_out));
+    }
     w = Min(w + pad * 2, Min(U(v, 640), v->W - U(v, 24)));
     u32 rows = no + nn + (more_old > 0) + (more_new > 0);
     f32 h = pad * 2 + U(v, 12) + U(v, 6) + rows * lh;
@@ -714,7 +926,8 @@ internal void draw_diff_card(View *v) {
     card_by_mouse(v, w, h, U(v, 16), U(v, 18), U(v, 12), &x, &y);
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
-    u8 buf[640]; String8 shown;
+    u8 buf[640];
+    String8 shown;
     f32 ty = y + pad + U(v, 10);
     text_fit(v, Font_Sans, U(v, 11.5f), head, w - pad * 2, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, shown, v->pal.dim, 0);
@@ -739,28 +952,45 @@ internal void draw_diff_card(View *v) {
 
 /* A cut line under the pointer: a card with the whole of it, wrapped to fit */
 internal void draw_cut_card(View *v) {
-    if (!v->hover_cut_line || v->hover_cut == NONE || v->down || v->menu_open || v->searching || v->help) return;
-    if (v->hover_ref != NONE || v->hover_diff != NONE) return;
+    if (!v->hover_cut_line || v->hover_cut == NONE || v->down || v->menu_open || v->searching || v->help)
+        return;
+    if (v->hover_ref != NONE || v->hover_diff != NONE)
+        return;
     FileText *ft = file_text(v, v->file_of[v->hover_cut]);
-    if (!ft || v->hover_cut_line > ft->lines) return;
+    if (!ft || v->hover_cut_line > ft->lines)
+        return;
     Gfx *g = v->g;
     String8 line = file_line(ft, v->hover_cut_line - 1);
     /* tabs as spaces, the indentation off: what is long is the rest */
-    u8 buf[4096]; usize n = 0, at = 0;
-    while (at < line.size && (line.str[at] == ' ' || line.str[at] == '\t')) at++;
+    u8 buf[4096];
+    usize n = 0, at = 0;
+    while (at < line.size && (line.str[at] == ' ' || line.str[at] == '\t'))
+        at++;
     for (; at < line.size && n < sizeof(buf) - 4; at++) {
-        if (line.str[at] == '\t') { buf[n++] = ' '; buf[n++] = ' '; } else buf[n++] = line.str[at];
+        if (line.str[at] == '\t') {
+            buf[n++] = ' ';
+            buf[n++] = ' ';
+        } else
+            buf[n++] = line.str[at];
     }
     String8 text = Str8(buf, n);
     f32 pad = U(v, 10), fs = U(v, 12), lh = U(v, 16.5f);
     f32 adv = g->text_width(g->ctx, Font_Mono, fs, Str8Lit("m"));
-    u32 per = (u32)Max(20, Min(100, (v->W * 0.6f) / adv));       /* characters a row of the card */
-    enum { MAXR = 14 };
-    String8 rows[MAXR]; u32 count = 0;
+    u32 per = (u32)Max(20, Min(100, (v->W * 0.6f) / adv)); /* characters a row of the card */
+    enum {
+        MAXR = 14
+    };
+    String8 rows[MAXR];
+    u32 count = 0;
     usize shown_to = 0;
-    for (usize k = 0; k < text.size && count < MAXR; ) {
+    for (usize k = 0; k < text.size && count < MAXR;) {
         usize e = k, chars = 0;
-        while (e < text.size && chars < per) { e++; while (e < text.size && (text.str[e] & 0xc0) == 0x80) e++; chars++; }
+        while (e < text.size && chars < per) {
+            e++;
+            while (e < text.size && (text.str[e] & 0xc0) == 0x80)
+                e++;
+            chars++;
+        }
         rows[count++] = Str8Substr(text, k, e);
         k = shown_to = e;
     }
@@ -769,7 +999,8 @@ internal void draw_cut_card(View *v) {
     char head[80];
     int hl = snprintf(head, sizeof(head), TRF("line %u, %u columns"), v->hover_cut_line, line_col(line, line.size));
     f32 w = Max(g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl)), per * adv) + pad * 2;
-    if (count < MAXR) w = Min(w, (count == 1 ? g->text_width(g->ctx, Font_Mono, fs, rows[0]) : per * adv) + pad * 2);
+    if (count < MAXR)
+        w = Min(w, (count == 1 ? g->text_width(g->ctx, Font_Mono, fs, rows[0]) : per * adv) + pad * 2);
     w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl)) + pad * 2);
     f32 h = pad * 2 + U(v, 16) + count * lh + (left ? lh : 0);
     f32 x, y;
@@ -779,7 +1010,10 @@ internal void draw_cut_card(View *v) {
     f32 ty = y + pad + U(v, 10);
     g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, Str8(head, hl), v->pal.dim, 0);
     ty += U(v, 6);
-    for (u32 k = 0; k < count; k++) { ty += lh; g->text(g->ctx, Font_Mono, fs, x + pad, ty, rows[k], v->pal.code, 0); }
+    for (u32 k = 0; k < count; k++) {
+        ty += lh;
+        g->text(g->ctx, Font_Mono, fs, x + pad, ty, rows[k], v->pal.code, 0);
+    }
     if (left) {
         char more[64];
         int ml = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more"), left);
@@ -803,15 +1037,19 @@ internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     u32 q = v->mini_size == 1 ? 1 : 0;
     f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f), max_h = Min(U(v, sizes[q][1]), v->H * 0.5f);
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
-    *w = (f32)(rb.w * sc); *h = (f32)(rb.h * sc);
-    *x = v->W - *w - U(v, 20); *y = v->H - *h - U(v, 56);     /* clear of the line at the bottom and the corner button */
+    *w = (f32)(rb.w * sc);
+    *h = (f32)(rb.h * sc);
+    *x = v->W - *w - U(v, 20);
+    *y = v->H - *h - U(v, 56); /* clear of the line at the bottom and the corner button */
     *k = sc;
 }
 
 internal void draw_mini(View *v) {
     Gfx *g = v->g;
-    if (v->W < U(v, 760) || v->H < U(v, 420)) return;
-    f32 x, y, w, h; f64 k;
+    if (v->W < U(v, 760) || v->H < U(v, 420))
+        return;
+    f32 x, y, w, h;
+    f64 k;
     mini_geo(v, &x, &y, &w, &h, &k);
     f32 pad = U(v, 6);
     /* a button in its corner: small, big, put away (then the button alone, where the corner was) */
@@ -835,37 +1073,47 @@ internal void draw_mini(View *v) {
     /* directories and files, two levels deep, enough to recognise the shape */
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2) continue;
+        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2)
+            continue;
         Box64 b = v->box[i];
-        f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k), bh = (f32)(b.h * k);
-        if (bw < 1.5f || bh < 1.5f) continue;
+        f32 bx = x + (f32)((b.x - rb.x) * k), by = y + (f32)((b.y - rb.y) * k), bw = (f32)(b.w * k),
+            bh = (f32)(b.h * k);
+        if (bw < 1.5f || bh < 1.5f)
+            continue;
         g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, v->cls[i] == 0 ? 0.07f : 0.13f));
         /* the layers that are on, as on the map; a directory deeper than the
          * minimap goes shows what is inside it. What changed is drawn last: it wins */
         b32 open = v->cls[i] == 0 && n->depth < 3;
         draw_layer_paint(v, i, bx, by, bw, bh, open);
         draw_layer_mark(v, i, bx, by, bw, bh, open);
-        if ((v->mod[i] & 3) && v->cls[i] == 1) g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.9f));
+        if ((v->mod[i] & 3) && v->cls[i] == 1)
+            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.9f));
         if (v->changed[i] > 0 && v->now - v->changed[i] < GLOW_SECONDS && v->cls[i] == 1)
-            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
+            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2),
+                    Fade(v->pal.glow, (f32)(1 - (v->now - v->changed[i]) / GLOW_SECONDS)));
     }
     if (v->sel != NONE) {
         Box64 b = v->box[v->sel];
-        g->rect(g->ctx, x + (f32)((b.x - rb.x) * k) - 1, y + (f32)((b.y - rb.y) * k) - 1, Max(3, (f32)(b.w * k) + 2), Max(3, (f32)(b.h * k) + 2), v->pal.out);
+        g->rect(g->ctx, x + (f32)((b.x - rb.x) * k) - 1, y + (f32)((b.y - rb.y) * k) - 1, Max(3, (f32)(b.w * k) + 2),
+                Max(3, (f32)(b.h * k) + 2), v->pal.out);
     }
     /* the pins */
     for (u32 q = 0; q < v->pin_count; q++) {
         u32 at = Idx_Find(v->ix, Str8(v->pins[q].id, v->pins[q].id_len));
-        if (at == NONE) continue;
+        if (at == NONE)
+            continue;
         Box64 b = v->box[at];
-        Gfx_Disc(g, x + (f32)((b.x + b.w / 2 - rb.x) * k), y + (f32)((b.y + b.h / 2 - rb.y) * k), U(v, 3), v->pal.kinds[5]);
+        Gfx_Disc(g, x + (f32)((b.x + b.w / 2 - rb.x) * k), y + (f32)((b.y + b.h / 2 - rb.y) * k), U(v, 3),
+                 v->pal.kinds[5]);
     }
     /* what the window shows */
     f64 vx0 = (0 - v->ox) / v->s, vy0 = (0 - v->oy) / v->s, vx1 = (v->W - v->ox) / v->s, vy1 = (v->H - v->oy) / v->s;
     f32 fx0 = Clamp(x, x + (f32)((vx0 - rb.x) * k), x + w), fx1 = Clamp(x, x + (f32)((vx1 - rb.x) * k), x + w);
     f32 fy0 = Clamp(y, y + (f32)((vy0 - rb.y) * k), y + h), fy1 = Clamp(y, y + (f32)((vy1 - rb.y) * k), y + h);
-    if (fx1 - fx0 < 3) fx1 = fx0 + 3;
-    if (fy1 - fy0 < 3) fy1 = fy0 + 3;
+    if (fx1 - fx0 < 3)
+        fx1 = fx0 + 3;
+    if (fy1 - fy0 < 3)
+        fy1 = fy0 + 3;
     g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.in, 0.16f));
     Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.in);
     /* the button, over the map's top right corner: bigger when small, away when big */
@@ -878,8 +1126,10 @@ internal void draw_mini(View *v) {
         if (v->mini_size == 0) {
             /* two corners pulling apart: make it big */
             f32 m = bt * 0.26f, t = 1.5f, a2 = bt * 0.26f;
-            g->rect(g->ctx, tx + bt - m - a2, ty + m, a2, t, ink); g->rect(g->ctx, tx + bt - m - t, ty + m, t, a2, ink);
-            g->rect(g->ctx, tx + m, ty + bt - m - t, a2, t, ink);  g->rect(g->ctx, tx + m, ty + bt - m - a2, t, a2, ink);
+            g->rect(g->ctx, tx + bt - m - a2, ty + m, a2, t, ink);
+            g->rect(g->ctx, tx + bt - m - t, ty + m, t, a2, ink);
+            g->rect(g->ctx, tx + m, ty + bt - m - t, a2, t, ink);
+            g->rect(g->ctx, tx + m, ty + bt - m - a2, t, a2, ink);
         } else {
             /* a bar at the bottom: put it away */
             g->rect(g->ctx, tx + bt * 0.26f, ty + bt * 0.66f, bt * 0.48f, 2, ink);
@@ -888,6 +1138,7 @@ internal void draw_mini(View *v) {
     }
 }
 
+/* clang-format off */
 internal char const *help_lines[] = {
     "drag  \xc2\xb7  wheel", "move, zoom",
     "middle button", "move, from anywhere",
@@ -921,19 +1172,23 @@ internal char const *help_lines[] = {
     "\\", "hide panels",
     "Esc   q", "clear, quit",
 };
+/* clang-format on */
 
 internal void draw_help(View *v) {
     Gfx *g = v->g;
     u32 n = ArrayCount(help_lines) / 2;
     f32 rh = U(v, 24), w = U(v, 200), h = n * rh + U(v, 28);
     /* as wide as its longest line */
-    for (u32 i = 0; i < n; i++) w = Max(w, U(v, 190) + g->text_width(g->ctx, Font_Sans, U(v, 13), Str8C(TrC(help_lines[i*2+1]))));
+    for (u32 i = 0; i < n; i++)
+        w = Max(w, U(v, 190) + g->text_width(g->ctx, Font_Sans, U(v, 13), Str8C(TrC(help_lines[i * 2 + 1]))));
     f32 x = (v->W - w) / 2, y = (v->H - h) / 2;
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
     for (u32 i = 0; i < n; i++) {
         f32 ry = y + U(v, 14) + i * rh;
-        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(TrC(help_lines[i*2])), v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(TrC(help_lines[i*2+1])), v->pal.dim, 0);
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(TrC(help_lines[i * 2])), v->pal.ink,
+                0);
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(TrC(help_lines[i * 2 + 1])),
+                v->pal.dim, 0);
     }
 }

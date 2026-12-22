@@ -67,82 +67,136 @@ b32 OS_FileAppend(String8 path, String8 data);
 b32 OS_Remove(String8 path);
 b32 OS_Rename(String8 from, String8 to);
 
-int  Web_RunTs(int argc, char **argv);
+int Web_RunTs(int argc, char **argv);
 void Web_ArenaNote(b32 on);
 void Web_ArenaReleaseNoted(void);
 
 void *OS_MemReserve(usize size) {
     /* usize is 64 bits, a page's addresses 32: more than that cannot be had, and must not be cut short silently */
-    if (size > (usize)0xffffffffu) OS_Die(Str8Lit("out of memory: asked for more than a page can address"));
+    if (size > (usize)0xffffffffu)
+        OS_Die(Str8Lit("out of memory: asked for more than a page can address"));
     void *mem = malloc(size);
-    if (!mem) OS_Die(Str8Lit("out of memory: the page has no more to give"));
+    if (!mem)
+        OS_Die(Str8Lit("out of memory: the page has no more to give"));
     return mem;
 }
-void OS_MemRelease(void *ptr, usize size) { (void)size; free(ptr); }
+void OS_MemRelease(void *ptr, usize size) {
+    (void)size;
+    free(ptr);
+}
 /* malloc'd memory has no pages to hand back by halves; the next user zeroes what it needs (PushArray) */
-void OS_MemDecommit(void *ptr, usize size) { (void)ptr; (void)size; }
+void OS_MemDecommit(void *ptr, usize size) {
+    (void)ptr;
+    (void)size;
+}
 
-u32 OS_CpuCount(void) { return 1; }
+u32 OS_CpuCount(void) {
+    return 1;
+}
 
 String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
-    (void)arena; (void)argv; (void)argc;
-    *exit_code = 127;       /* as a shell says: not found */
+    (void)arena;
+    (void)argv;
+    (void)argc;
+    *exit_code = 127; /* as a shell says: not found */
     return Str8(0, 0);
 }
 
 static b32 is_ts(String8 cmd) {
     usize at = cmd.size;
-    while (at > 0 && cmd.str[at-1] != '/') at--;
+    while (at > 0 && cmd.str[at - 1] != '/')
+        at--;
     return Str8Match(Str8Skip(cmd, at), Str8Lit("lopan-ts"));
 }
 
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
     (void)quiet;
     *exit_code = 127;
-    if (!argc || !is_ts(argv[0])) return Str8(0, 0);
+    if (!argc || !is_ts(argv[0]))
+        return Str8(0, 0);
     /* scratch arenas are made on first use: before the noting, so they stay */
-    { ArenaTemp t = ScratchGet(0, 0); ScratchRelease(t); }
+    {
+        ArenaTemp t = ScratchGet(0, 0);
+        ScratchRelease(t);
+    }
     char *args[40];
     u32 n = 0;
-    for (; n < argc && n < 39; n++) args[n] = Str8CStr(arena, argv[n]);
+    for (; n < argc && n < 39; n++)
+        args[n] = Str8CStr(arena, argv[n]);
     args[n] = 0;
     char was[1024];
-    if (!getcwd(was, sizeof(was))) was[0] = 0;
-    if (cwd.size && chdir(Str8CStr(arena, cwd)) != 0) return Str8(0, 0);
+    if (!getcwd(was, sizeof(was)))
+        was[0] = 0;
+    if (cwd.size && chdir(Str8CStr(arena, cwd)) != 0)
+        return Str8(0, 0);
     /* its stdin and stdout are files for the length of the call */
     OS_FileWrite(Str8Lit("/tmp/lopan-in"), input);
     fflush(stdout);
     int keep_in = dup(0), keep_out = dup(1);
-    if (!freopen("/tmp/lopan-in", "r", stdin) || !freopen("/tmp/lopan-out", "w", stdout)) return Str8(0, 0);
+    if (!freopen("/tmp/lopan-in", "r", stdin) || !freopen("/tmp/lopan-out", "w", stdout))
+        return Str8(0, 0);
     Web_ArenaNote(b_true);
     *exit_code = Web_RunTs((int)n, args);
     Web_ArenaReleaseNoted();
     fflush(stdout);
-    dup2(keep_in, 0); dup2(keep_out, 1);
-    close(keep_in); close(keep_out);
-    clearerr(stdin); clearerr(stdout);
-    if (was[0]) { int r = chdir(was); (void)r; }
+    dup2(keep_in, 0);
+    dup2(keep_out, 1);
+    close(keep_in);
+    close(keep_out);
+    clearerr(stdin);
+    clearerr(stdout);
+    if (was[0]) {
+        int r = chdir(was);
+        (void)r;
+    }
     return OS_FileRead(arena, Str8Lit("/tmp/lopan-out"));
 }
 
-u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
+u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs,
+               Arena **arenas, i32 *codes) {
     u32 ok = 0;
     for (u32 i = 0; i < n; i++) {
         arenas[i] = ArenaAlloc(GB(4));
         i32 code = 127;
         outputs[i] = OS_Run(arenas[i], argv, argc, cwd, inputs[i], quiet, &code);
-        if (codes) codes[i] = code;
-        if (code == 0) ok++;
+        if (codes)
+            codes[i] = code;
+        if (code == 0)
+            ok++;
     }
     return ok;
 }
 
 /* nothing stays running, nothing is started */
-OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) { (void)argv; (void)argc; (void)cwd; (void)quiet; OS_Proc p = {0}; return p; }
-b32  OS_ProcAsk(OS_Proc *p, Arena *arena, String8 input, String8 end, String8 *out) { (void)p; (void)arena; (void)input; (void)end; (void)out; return b_false; }
-void OS_ProcStop(OS_Proc *p) { (void)p; }
-b32  OS_Spawn(String8 *argv, u32 argc, String8 cwd) { (void)argv; (void)argc; (void)cwd; return b_false; }
-void OS_Exec(String8 *argv, u32 argc) { (void)argv; (void)argc; }
+OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
+    (void)argv;
+    (void)argc;
+    (void)cwd;
+    (void)quiet;
+    OS_Proc p = { 0 };
+    return p;
+}
+b32 OS_ProcAsk(OS_Proc *p, Arena *arena, String8 input, String8 end, String8 *out) {
+    (void)p;
+    (void)arena;
+    (void)input;
+    (void)end;
+    (void)out;
+    return b_false;
+}
+void OS_ProcStop(OS_Proc *p) {
+    (void)p;
+}
+b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
+    (void)argv;
+    (void)argc;
+    (void)cwd;
+    return b_false;
+}
+void OS_Exec(String8 *argv, u32 argc) {
+    (void)argv;
+    (void)argc;
+}
 
 /* ---- watching: a page's files change only when lopan writes them ---- */
 
@@ -150,16 +204,44 @@ static b32 g_written;
 
 static void written(String8 path) {
     /* its own settings, state and cache are not the project */
-    if (!Str8HasPrefix(path, Str8Lit("/home/web/")) && !Str8HasPrefix(path, Str8Lit("/tmp/"))) g_written = b_true;
+    if (!Str8HasPrefix(path, Str8Lit("/home/web/")) && !Str8HasPrefix(path, Str8Lit("/tmp/")))
+        g_written = b_true;
 }
-b32 OS_FileWrite(String8 path, String8 data)  { written(path); return OS_FileWrite_native(path, data); }
-b32 OS_FileAppend(String8 path, String8 data) { written(path); return OS_FileAppend_native(path, data); }
-b32 OS_Remove(String8 path)                   { written(path); return OS_Remove_native(path); }
-b32 OS_Rename(String8 from, String8 to)       { written(from); written(to); return OS_Rename_native(from, to); }
+b32 OS_FileWrite(String8 path, String8 data) {
+    written(path);
+    return OS_FileWrite_native(path, data);
+}
+b32 OS_FileAppend(String8 path, String8 data) {
+    written(path);
+    return OS_FileAppend_native(path, data);
+}
+b32 OS_Remove(String8 path) {
+    written(path);
+    return OS_Remove_native(path);
+}
+b32 OS_Rename(String8 from, String8 to) {
+    written(from);
+    written(to);
+    return OS_Rename_native(from, to);
+}
 
 static int g_watch_mark;
-#define g_watch (*(OS_Watch*)&g_watch_mark)
-OS_Watch *OS_WatchMake(void) { return &g_watch; }
-void      OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) { (void)w; (void)dirs; (void)count; g_written = b_false; }
-i32       OS_WatchPoll(OS_Watch *w) { (void)w; b32 c = g_written; g_written = b_false; return c ? 1 : 0; }
-void      OS_WatchFree(OS_Watch *w) { (void)w; }
+#define g_watch (*(OS_Watch *)&g_watch_mark)
+OS_Watch *OS_WatchMake(void) {
+    return &g_watch;
+}
+void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
+    (void)w;
+    (void)dirs;
+    (void)count;
+    g_written = b_false;
+}
+i32 OS_WatchPoll(OS_Watch *w) {
+    (void)w;
+    b32 c = g_written;
+    g_written = b_false;
+    return c ? 1 : 0;
+}
+void OS_WatchFree(OS_Watch *w) {
+    (void)w;
+}

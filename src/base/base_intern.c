@@ -5,7 +5,8 @@ String8 Intern_Str(Intern *t, u32 id) {
 }
 
 u32 Intern_Id(Intern *t, String8 s) {
-    if (!s.size) return 0;
+    if (!s.size)
+        return 0;
     if (!t->list) {
         /* enough for every name in a Linux tree (reserved: only what is used
          * is backed); a page in a browser cuts these to tens of MB */
@@ -23,16 +24,19 @@ u32 Intern_Id(Intern *t, String8 s) {
         String8 *list = (String8 *)t->list->base;
         for (u32 a = 1; a < t->count; a++) {
             u32 at = (u32)Str8Hash(list[a]) & (n - 1);
-            while (slots[at]) at = (at + 1) & (n - 1);
+            while (slots[at])
+                at = (at + 1) & (n - 1);
             slots[at] = a;
         }
-        t->slots = slots; t->slot_count = n;
+        t->slots = slots;
+        t->slot_count = n;
     }
     String8 *list = (String8 *)t->list->base;
     u32 at = (u32)Str8Hash(s) & (t->slot_count - 1);
     while (t->slots[at]) {
         u32 a = t->slots[at];
-        if (Str8Match(list[a], s)) return a;
+        if (Str8Match(list[a], s))
+            return a;
         at = (at + 1) & (t->slot_count - 1);
     }
     *PushStruct(t->list, String8) = Str8Copy(t->text, s);
@@ -40,13 +44,19 @@ u32 Intern_Id(Intern *t, String8 s) {
     return t->count++;
 }
 
-String8 Intern_Keep(Intern *t, String8 s) { return Intern_Str(t, Intern_Id(t, s)); }
+String8 Intern_Keep(Intern *t, String8 s) {
+    return Intern_Str(t, Intern_Id(t, s));
+}
 
 usize Intern_Bytes(Intern *t) {
     return t->list ? t->text->pos + t->list->pos + t->slot_arena->pos : 0;
 }
 
 void Intern_Release(Intern *t) {
-    if (t->list) { ArenaRelease(t->text); ArenaRelease(t->list); ArenaRelease(t->slot_arena); }
+    if (t->list) {
+        ArenaRelease(t->text);
+        ArenaRelease(t->list);
+        ArenaRelease(t->slot_arena);
+    }
     MemZero(t, sizeof(*t));
 }

@@ -48,17 +48,17 @@
 
 typedef struct {
     Arena *arena;
-    int    to;          /* a file to write to as it grows (OS_STDOUT, say): it then holds only what is not yet written; 0: it holds all */
+    int to; /* a file to write to as it grows (OS_STDOUT, say): it then holds only what is not yet written; 0: it holds all */
 } Out;
 
-Out     OutMake(void);
-void    OutFlush(Out *o);               /* what it holds, written to `to` (and let go) */
-void    OutStr(Out *o, String8 s);
-void    OutF(Out *o, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
-void    OutField(Out *o, String8 s);    /* one field of the index format, escaped */
-void    OutF2(Out *o, f64 v);           /* v as "%.2f" writes it */
-void    OutU32(Out *o, u32 v);
-void    OutJson(Out *o, String8 s);     /* a JSON string, with its quotes */
+Out OutMake(void);
+void OutFlush(Out *o); /* what it holds, written to `to` (and let go) */
+void OutStr(Out *o, String8 s);
+void OutF(Out *o, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
+void OutField(Out *o, String8 s); /* one field of the index format, escaped */
+void OutF2(Out *o, f64 v);        /* v as "%.2f" writes it */
+void OutU32(Out *o, u32 v);
+void OutJson(Out *o, String8 s); /* a JSON string, with its quotes */
 String8 OutString(Out *o);
 
 /* ---- the index ---- */
@@ -68,100 +68,121 @@ String8 OutString(Out *o);
 typedef struct {
     /* the `n` record */
     String8 id, parent_id, kind, name, hash;
-    u32     line0, line1;       /* 1-based, inclusive, in the node's file; 0 0 = no text */
+    u32 line0, line1; /* 1-based, inclusive, in the node's file; 0 0 = no text */
 
     /* links (Idx_Link) */
-    u32     parent, first_child, last_child, next_sibling, child_count, depth;
+    u32 parent, first_child, last_child, next_sibling, child_count, depth;
 
     /* attributes the tools read (`a` records) */
-    u32     cols;               /* widest line */
-    u32     wraps;              /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
-    u32     wraps_full;         /* and at LOPAN_FULL (lines longer than that are wrapped there when shown whole) */
-    u32     sig;                /* drawn as an interface: a function's head (doc comment and signature), in lines; 0 all of it */
-    u32     sig_line, sig_byte; /* and its line the body opens on (from line0, 1-based; 0 none), kept to that many bytes: the prototype alone */
-    b32     private;            /* seen only where it is (scope file): not part of an interface */
-    u64     bytes;
+    u32 cols;       /* widest line */
+    u32 wraps;      /* rows more it takes with its lines wrapped at LOPAN_WRAP columns */
+    u32 wraps_full; /* and at LOPAN_FULL (lines longer than that are wrapped there when shown whole) */
+    u32 sig;        /* drawn as an interface: a function's head (doc comment and signature), in lines; 0 all of it */
+    u32 sig_line,
+        sig_byte; /* and its line the body opens on (from line0, 1-based; 0 none), kept to that many bytes: the prototype alone */
+    b32 private; /* seen only where it is (scope file): not part of an interface */
+    u64 bytes;
 
     /* the `b` record */
-    b32     has_box;
-    f64     x, y, w, h;         /* absolute, in character cells (a line is 2 high) */
-    f64     head;               /* containers: height of the title strip */
-    u32     ncol, colw;         /* text leaves: columns of text and their width */
+    b32 has_box;
+    f64 x, y, w, h; /* absolute, in character cells (a line is 2 high) */
+    f64 head;       /* containers: height of the title strip */
+    u32 ncol, colw; /* text leaves: columns of text and their width */
 
     /* the `l` record */
     String8 label;
-    b32     label_stale;        /* written for another version of the node */
+    b32 label_stale; /* written for another version of the node */
 } Node;
 
 typedef struct {
     String8 type, how;
-    u32     src_id, dst_id;     /* the ends' ids, as numbers in the index's strings (Idx_Id): until Idx_Link finds the nodes */
-    u32     src, dst, count;
-    u32     type_rank;      /* (Idx_Link: where its type stands among the types, by name) */
+    u32 src_id, dst_id; /* the ends' ids, as numbers in the index's strings (Idx_Id): until Idx_Link finds the nodes */
+    u32 src, dst, count;
+    u32 type_rank; /* (Idx_Link: where its type stands among the types, by name) */
 } Edge;
 
 /* one mention of a name, where it is written and what it was matched to.
  * src_id, dst_id: the ends' ids as numbers (Idx_Id), until linked into src, dst.
  * guess: other definitions had the name too */
-typedef struct { String8 type, name; u32 src_id, dst_id, line, col, src, dst; b32 guess; } Ref;
-typedef struct { String8 key, value; u32 id, node; } Attr;     /* id: the node's, as a number (Idx_Id), until linked into node */
-typedef struct { String8 id, hash, text; } Label;
-typedef struct { String8 id; f64 x, y, w, h, head; u32 ncol, colw; } Box;
+typedef struct {
+    String8 type, name;
+    u32 src_id, dst_id, line, col, src, dst;
+    b32 guess;
+} Ref;
+typedef struct {
+    String8 key, value;
+    u32 id, node;
+} Attr; /* id: the node's, as a number (Idx_Id), until linked into node */
+typedef struct {
+    String8 id, hash, text;
+} Label;
+typedef struct {
+    String8 id;
+    f64 x, y, w, h, head;
+    u32 ncol, colw;
+} Box;
 
 typedef struct {
-    Arena *arena;               /* strings made here (group ids, the table below) */
-    Intern strings;             /* ids, kinds, names, types: each kept once */
-    b32    interface;           /* the grain of interfaces (root's view = interface): functions as their heads alone */
-    u32   *node_of_id;  u32 node_of_id_count;  /* a node by the number of its id in strings (Idx_FindId) */
+    Arena *arena;   /* strings made here (group ids, the table below) */
+    Intern strings; /* ids, kinds, names, types: each kept once */
+    b32 interface;  /* the grain of interfaces (root's view = interface): functions as their heads alone */
+    u32 *node_of_id;
+    u32 node_of_id_count; /* a node by the number of its id in strings (Idx_FindId) */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
-    Node  *nodes;  u32 node_count;
-    Edge  *edges;  u32 edge_count;
-    Ref   *refs;   u32 ref_count;
-    Attr  *attrs;  u32 attr_count;
-    Label *labels; u32 label_count;
-    Box   *boxes;  u32 box_count;
-    u32   *table;  u32 table_size;      /* id -> node */
-    u32    root;
+    Node *nodes;
+    u32 node_count;
+    Edge *edges;
+    u32 edge_count;
+    Ref *refs;
+    u32 ref_count;
+    Attr *attrs;
+    u32 attr_count;
+    Label *labels;
+    u32 label_count;
+    Box *boxes;
+    u32 box_count;
+    u32 *table;
+    u32 table_size; /* id -> node */
+    u32 root;
 } Index;
 
 enum {
-    Idx_Nodes  = 1 << 0,
-    Idx_Edges  = 1 << 1,
-    Idx_Attrs  = 1 << 2,
+    Idx_Nodes = 1 << 0,
+    Idx_Edges = 1 << 1,
+    Idx_Attrs = 1 << 2,
     Idx_Labels = 1 << 3,
-    Idx_Boxes  = 1 << 4,
-    Idx_Refs   = 1 << 5,
-    Idx_All    = 63,
+    Idx_Boxes = 1 << 4,
+    Idx_Refs = 1 << 5,
+    Idx_All = 63,
 };
 
-Index  *Idx_Make(void);
-void    Idx_Release(Index *ix);
-void    Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
-                    String8 hash, u32 line0, u32 line1);
-void    Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how);
-void    Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess);
-void    Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value);
-void    Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
-void    Idx_Parse(Index *ix, String8 text, String8 where);
+Index *Idx_Make(void);
+void Idx_Release(Index *ix);
+void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name, String8 hash, u32 line0, u32 line1);
+void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how);
+void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess);
+void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value);
+void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
+void Idx_Parse(Index *ix, String8 text, String8 where);
 /* sorts everything, resolves ids to nodes and builds the tree; call after
  * adding records and before anything below. May be called again. */
-void    Idx_Link(Index *ix);
+void Idx_Link(Index *ix);
 /* only match labels to nodes again (after hashes changed) */
-void    Idx_LinkAttrs(Index *ix);                         /* after adding attributes only: far less work than Idx_Link */
-void    Idx_LinkLabels(Index *ix);
-u32     Idx_Find(Index *ix, String8 id);                 /* NODE_NONE if absent */
-String8 Idx_Id(Index *ix, u32 id);                       /* an id an edge or mention gives as a number: its string */
-u32     Idx_FindId(Index *ix, u32 id);                   /* the node with that id, by its number: no string looked at */
+void Idx_LinkAttrs(Index *ix); /* after adding attributes only: far less work than Idx_Link */
+void Idx_LinkLabels(Index *ix);
+u32 Idx_Find(Index *ix, String8 id); /* NODE_NONE if absent */
+String8 Idx_Id(Index *ix, u32 id);   /* an id an edge or mention gives as a number: its string */
+u32 Idx_FindId(Index *ix, u32 id);   /* the node with that id, by its number: no string looked at */
 /* a place as written by people: node id, path:line (the smallest place over it), or path */
-u32     Idx_Place(Index *ix, String8 place);
-String8 Idx_Attr(Index *ix, u32 node, String8 key);      /* empty if absent */
-b32     Idx_IsLayer(Index *ix, String8 name);            /* the index names a layer so (its edges are not the code's) */
-void    Idx_Write(Index *ix, Out *o, u32 what);
+u32 Idx_Place(Index *ix, String8 place);
+String8 Idx_Attr(Index *ix, u32 node, String8 key); /* empty if absent */
+b32 Idx_IsLayer(Index *ix, String8 name);           /* the index names a layer so (its edges are not the code's) */
+void Idx_Write(Index *ix, Out *o, u32 what);
 /* nodes in depth-first order, parents before children */
-u32    *Idx_PreOrder(Index *ix, Arena *arena);
+u32 *Idx_PreOrder(Index *ix, Arena *arena);
 /* where the ancestries of a and b part ways: the box holding both, and in
  * *under_a, *under_b the box under it on each side (NODE_NONE when one holds the other) */
-u32     Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b);
+u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b);
 
 /* ---- a project on disk (lopan_project.c) ---- */
 
@@ -169,7 +190,7 @@ typedef struct Project Project;
 
 /* the directory holding the `frontends` table and what the plugins need:
  * $LOPAN_HOME, else lang/ next to the program, else ../share/lopan */
-String8  Lopan_Home(Arena *arena);
+String8 Lopan_Home(Arena *arena);
 
 /* grain: how fine the map is cut: "file" (files are the places, links between
  * them), "interface" (definitions, a function drawn as its doc comment and
@@ -179,53 +200,74 @@ String8  Lopan_Home(Arena *arena);
  * used again for files that have not changed, so opening a second time
  * does not parse them. Proj_NoCache: neither read nor write it.
  * Proj_NoColours: keep no colours (a program that never shows code: the agent). */
-enum { Proj_Quiet = 1, Proj_NoCache = 2, Proj_NoColours = 4 };
+enum {
+    Proj_Quiet = 1,
+    Proj_NoCache = 2,
+    Proj_NoColours = 4
+};
 Project *Proj_Open(String8 root, String8 grain, u32 flags);
-void     Proj_Close(Project *p);                   /* stops what it keeps running, frees it */
-b32      Proj_Changed(Project *p);                 /* cheap: might Proj_Refresh find something? */
-void     Proj_Touch(Project *p);                   /* the next refresh looks, whatever the watch says */
+void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
+b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */
+void Proj_Touch(Project *p);  /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
-b32      Proj_Refresh(Project *p);
+b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
-void     Proj_Index(Project *p, Index *ix);
-String8  Proj_Root(Project *p);
+void Proj_Index(Project *p, Index *ix);
+String8 Proj_Root(Project *p);
 /* where what lopan keeps about this project is: .lopan/ in it if that
  * exists (to share the map with the project), else a directory of the
  * user's own. `name` is the file: "layout", "labels". */
-String8  Proj_DataPath(Project *p, Arena *arena, char const *name);
+String8 Proj_DataPath(Project *p, Arena *arena, char const *name);
 /* add the saved layout and labels to an index just made, and link it */
-void     Proj_LoadSaved(Project *p, Index *ix, b32 layout);      /* the saved layout (if `layout`), labels and groups */
-void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
+void Proj_LoadSaved(Project *p, Index *ix, b32 layout); /* the saved layout (if `layout`), labels and groups */
+void Proj_Save(Project *p, Index *ix, u32 what);        /* Idx_Boxes and/or Idx_Labels */
 /* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
-void     Proj_SaveGroups(Project *p, String8 groups);
-String8  Proj_CachePath(Project *p, Arena *arena, char const *name);   /* empty if the system has no cache */
-String8  Proj_Text(Project *p, String8 path);    /* a file's text; empty if none */
+void Proj_SaveGroups(Project *p, String8 groups);
+String8 Proj_CachePath(Project *p, Arena *arena, char const *name); /* empty if the system has no cache */
+String8 Proj_Text(Project *p, String8 path);                        /* a file's text; empty if none */
 /* every import that names a file of the project: where it is written, the
  * target as written, and the file it was taken to mean */
-typedef struct { String8 from, target, to; u32 line; } ProjImport;
+typedef struct {
+    String8 from, target, to;
+    u32 line;
+} ProjImport;
 ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count);
 /* how a frontend said to colour a file: spans sorted by line and column
  * (1-based, in bytes). Not part of the index: only a viewer wants it. */
-enum { Paint_Comment = 1, Paint_String, Paint_Number, Paint_Keyword, Paint_Type };
-typedef struct { u32 line; u16 col, len; u8 cls; } Paint;
-Paint   *Proj_Paint(Project *p, String8 path, u32 *count);
+enum {
+    Paint_Comment = 1,
+    Paint_String,
+    Paint_Number,
+    Paint_Keyword,
+    Paint_Type
+};
+typedef struct {
+    u32 line;
+    u16 col, len;
+    u8 cls;
+} Paint;
+Paint *Proj_Paint(Project *p, String8 path, u32 *count);
 /* What of a file differs from the last commit (git diff), copied into `arena`:
  * lines line0..line1 are new or changed and `old` is what was there before
  * (its lines, each ended by a newline); only_removed: nothing new, the old
  * lines were after line0. One with line0 0 is a file git does not know. */
-typedef struct { u32 line0, line1; b32 only_removed; String8 old; } ProjHunk;
+typedef struct {
+    u32 line0, line1;
+    b32 only_removed;
+    String8 old;
+} ProjHunk;
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count);
-String8  Proj_Missing(Project *p, Arena *arena);    /* languages with files here and no frontend installed: "go, rust" */
-void     Proj_KeepRunning(Project *p);           /* keep frontends that can stay, for quick updates */
-u64      Proj_LastMs(Project *p);                /* what the last refresh cost */
-u32      Proj_LastParsed(Project *p);            /* and how many files went to a plugin */
-u32      Proj_FrontendCount(Project *p);
+String8 Proj_Missing(Project *p, Arena *arena); /* languages with files here and no frontend installed: "go, rust" */
+void Proj_KeepRunning(Project *p);              /* keep frontends that can stay, for quick updates */
+u64 Proj_LastMs(Project *p);                    /* what the last refresh cost */
+u32 Proj_LastParsed(Project *p);                /* and how many files went to a plugin */
+u32 Proj_FrontendCount(Project *p);
 
-void     Scan_Run(Index *ix, String8 root, String8 grain);
+void Scan_Run(Index *ix, String8 root, String8 grain);
 /* lines and widest line of a text (tabs are 4 wide) */
-void     Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
-u32      Scan_TextWraps(String8 text, u32 width);   /* rows more, its lines wrapped at `width` columns */
+void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
+u32 Scan_TextWraps(String8 text, u32 width); /* rows more, its lines wrapped at `width` columns */
 
 /* ---- editing (lopan_edit.c, docs/edit.md) ---- */
 
@@ -235,63 +277,64 @@ u32      Scan_TextWraps(String8 text, u32 width);   /* rows more, its lines wrap
  * moved to `now`; else `message` says why not. On success `message` may
  * say what else was written (imports that followed a move). The caller
  * refreshes. */
-b32      Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
+b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
 
 /* ---- the inbox (lopan_inbox.c, docs/inbox.md) ---- */
 
 /* Messages from other programs (an agent, a test run) to whoever has the
  * map of a project open: one file per project, appended to. */
 typedef struct {
-    String8 kind;               /* say, prompt or focus */
-    u64     time;               /* seconds since 1970; 0 when appending: now */
-    String8 from, place, text;  /* place: a node id, path:line or path; may be empty */
+    String8 kind;              /* say, prompt or focus */
+    u64 time;                  /* seconds since 1970; 0 when appending: now */
+    String8 from, place, text; /* place: a node id, path:line or path; may be empty */
 } InboxMsg;
-String8  Inbox_Path(Arena *arena, String8 root);    /* root: the project's real path */
+String8 Inbox_Path(Arena *arena, String8 root); /* root: the project's real path */
 /* ---- the interface in the user's language (lopan_i18n.c, lang/i18n/) ---- */
-void        Tr_Load(String8 language);         /* a code (zh, de); empty: the system's; en: none */
-String8     Tr(String8 en);                    /* in that language, or as it is */
-char const *TrC(char const *en);               /* a printf format, the same way */
-String8     Tr_Language(void);                 /* the code in force */
-u32         Tr_Languages(Arena *arena, String8 *codes, String8 *names, u32 max);
+void Tr_Load(String8 language);  /* a code (zh, de); empty: the system's; en: none */
+String8 Tr(String8 en);          /* in that language, or as it is */
+char const *TrC(char const *en); /* a printf format, the same way */
+String8 Tr_Language(void);       /* the code in force */
+u32 Tr_Languages(Arena *arena, String8 *codes, String8 *names, u32 max);
 #define TR(s)  Tr(Str8Lit(s))
 #define TRF(s) TrC(s)
 
-b32      Inbox_Append(String8 root, InboxMsg m);
-b32      Inbox_Exists(String8 dir);                 /* a window has (had) this project, or one above it, open */
+b32 Inbox_Append(String8 root, InboxMsg m);
+b32 Inbox_Exists(String8 dir); /* a window has (had) this project, or one above it, open */
 /* what was added since *offset (which moves on): whole lines only */
-u32      Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
-u64      Inbox_End(String8 path);                   /* where to start reading so as to see only what comes */
-void     Inbox_Open(String8 path);                  /* a window reads it: writers from a directory inside the project find it */
+u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
+u64 Inbox_End(String8 path);   /* where to start reading so as to see only what comes */
+void Inbox_Open(String8 path); /* a window reads it: writers from a directory inside the project find it */
 
 /* ---- settings (lopan_settings.c) ---- */
 
 /* `key value` lines in the user's configuration directory; `cache` and
  * `state` say where those directories are, so every program loads them. */
-void     Settings_Load(void);
-String8  Settings_Get(char const *key);              /* empty if not set */
-b32      Settings_Set(char const *key, String8 value);   /* empty: unset. Writes the file */
-String8  Settings_Path(Arena *arena);
+void Settings_Load(void);
+String8 Settings_Get(char const *key);            /* empty if not set */
+b32 Settings_Set(char const *key, String8 value); /* empty: unset. Writes the file */
+String8 Settings_Path(Arena *arena);
 
 /* ---- layers (lopan_layer.c, docs/layers.md) ---- */
 
 /* Other things to see on the map, each a command that reads the index and
  * prints attributes and edges under its own name. */
 typedef struct Layers Layers;
-Layers *Layers_Load(Project *p);                 /* lang/layers beside lopan, then .lopan/layers in the project */
-void    Layers_Release(Layers *l);
-u32     Layers_Count(Layers *l);
+Layers *Layers_Load(Project *p); /* lang/layers beside lopan, then .lopan/layers in the project */
+void Layers_Release(Layers *l);
+u32 Layers_Count(Layers *l);
 String8 Layers_Name(Layers *l, u32 i);
-String8 Layers_Drawing(Layers *l, u32 i);        /* tint, kind, mark or lines */
+String8 Layers_Drawing(Layers *l, u32 i); /* tint, kind, mark or lines */
 /* say on the root which layers there are: `a . layer:<name> <drawing>` */
-void    Layers_List(Layers *l, Index *ix);
+void Layers_List(Layers *l, Index *ix);
 /* Run one (or take its kept answer) and add its records to the index; the
  * caller links. False, with a message, if there is no such layer or its
  * command failed. */
-b32     Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message);   /* Fetch, then Take */
-b32     Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *answer, Out *message);  /* slow; reads ix only */
-b32     Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message);   /* quick; into ix */
+b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message); /* Fetch, then Take */
+b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *answer,
+                 Out *message);                                                    /* slow; reads ix only */
+b32 Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message); /* quick; into ix */
 /* the layers that come with lopan: `lopan layer NAME`. False if NAME is not one. */
-b32     Layer_Builtin(String8 name, Index *ix, Out *out);
+b32 Layer_Builtin(String8 name, Index *ix, Out *out);
 
 /* ---- grouping (lopan_group.c) ---- */
 
@@ -299,7 +342,7 @@ b32     Layer_Builtin(String8 name, Index *ix, Out *out);
  * children from the edges between them, and write them as `group`
  * attributes. Returns how many groups. The index must be linked, and is
  * not changed. */
-u32      Group_Auto(Index *ix, u32 min_children, Out *o);
+u32 Group_Auto(Index *ix, u32 min_children, Out *o);
 
 /* ---- later stages ---- */
 
@@ -311,17 +354,21 @@ u32      Group_Auto(Index *ix, u32 min_children, Out *o);
  * box as wide as its widest line, up to LOPAN_FULL; longer ones, a line of
  * minified JSON, wrapped at that). The setting `lines`; whole when not set. */
 #define LOPAN_WRAP 100
-#define LOPAN_FULL 300         /* real code rarely goes past it; what does (minified, data) wraps there */
-typedef enum { Lines_Cut, Lines_Wrap, Lines_Full } LongLines;
-LongLines Lines_Parse(String8 s);       /* cut, wrap, full; anything else: full */
-void    Lay_Run(Index *ix, Index *prev, LongLines lines);
-void    Label_Jobs(Index *ix, String8 kind, Out *o);     /* kind "" = all */
+#define LOPAN_FULL 300 /* real code rarely goes past it; what does (minified, data) wraps there */
+typedef enum {
+    Lines_Cut,
+    Lines_Wrap,
+    Lines_Full
+} LongLines;
+LongLines Lines_Parse(String8 s); /* cut, wrap, full; anything else: full */
+void Lay_Run(Index *ix, Index *prev, LongLines lines);
+void Label_Jobs(Index *ix, String8 kind, Out *o); /* kind "" = all */
 /* Ask a labeller for the labels that are missing: files, then directories.
  * `command` is run by sh with the jobs on stdin and answers with `l`
  * records; "head" is the labeller built in. Returns how many were added
  * (they are in the index, linked). */
-u32     Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet);
+u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet);
 /* `proj` may be 0: the page then has no colours for the code */
-void    Html_Write(Index *ix, String8 root, Project *proj, Out *o);
+void Html_Write(Index *ix, String8 root, Project *proj, Out *o);
 
 #endif /* LOPAN_H */

@@ -25,26 +25,27 @@
 #define NONE NODE_NONE
 
 typedef struct {
-    String8 name, drawing, line, about, low, high;      /* low, high: what the two ends of a tint mean */
+    String8 name, drawing, line, about, low, high; /* low, high: what the two ends of a tint mean */
     String8 argv[34];
-    u32     argc;
+    u32 argc;
 } LayerDef;
 
 struct Layers {
-    Arena    *arena;
+    Arena *arena;
     LayerDef *v;
-    u32       count;
+    u32 count;
 };
 
 internal b32 drawing_known(String8 d) {
-    return Str8Match(d, Str8Lit("tint")) || Str8Match(d, Str8Lit("fade")) || Str8Match(d, Str8Lit("scale")) || Str8Match(d, Str8Lit("kind"))
-        || Str8Match(d, Str8Lit("mark")) || Str8Match(d, Str8Lit("lines"));
+    return Str8Match(d, Str8Lit("tint")) || Str8Match(d, Str8Lit("fade")) || Str8Match(d, Str8Lit("scale")) ||
+           Str8Match(d, Str8Lit("kind")) || Str8Match(d, Str8Lit("mark")) || Str8Match(d, Str8Lit("lines"));
 }
 
 internal String8 word_eat(String8 *s) {
     *s = Str8Trim(*s);
     usize k = 0;
-    while (k < s->size && s->str[k] != ' ' && s->str[k] != '\t') k++;
+    while (k < s->size && s->str[k] != ' ' && s->str[k] != '\t')
+        k++;
     String8 w = Str8Prefix(*s, k);
     *s = Str8Trim(Str8Skip(*s, k));
     return w;
@@ -54,41 +55,56 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
     Arena *arena = l->arena;
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
-        if (!line.size || line.str[0] == '#') continue;
-        String8 name = word_eat(&line), drawing = word_eat(&line), about = {0};
+        if (!line.size || line.str[0] == '#')
+            continue;
+        String8 name = word_eat(&line), drawing = word_eat(&line), about = { 0 };
         /* then, in quotes, a line for whoever wonders what it shows */
         if (line.size && line.str[0] == '"') {
             usize end = 1;
-            while (end < line.size && line.str[end] != '"') end++;
+            while (end < line.size && line.str[end] != '"')
+                end++;
             about = Str8Substr(line, 1, end);
             line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
         }
         /* then low="…" and high="…": what the two ends of its colours mean, for the legend */
-        String8 low = {0}, high = {0};
+        String8 low = { 0 }, high = { 0 };
         for (;;) {
             b32 lo = Str8HasPrefix(line, Str8Lit("low=\"")), hi = Str8HasPrefix(line, Str8Lit("high=\""));
-            if (!lo && !hi) break;
+            if (!lo && !hi)
+                break;
             usize from = lo ? 5 : 6, end = from;
-            while (end < line.size && line.str[end] != '"') end++;
-            if (lo) low = Str8Substr(line, from, end); else high = Str8Substr(line, from, end);
+            while (end < line.size && line.str[end] != '"')
+                end++;
+            if (lo)
+                low = Str8Substr(line, from, end);
+            else
+                high = Str8Substr(line, from, end);
             line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
         }
-        if (!line.size || !drawing_known(drawing) || l->count == 64) continue;
+        if (!line.size || !drawing_known(drawing) || l->count == 64)
+            continue;
         /* a later table may say a layer of the same name again: it replaces the first */
         u32 at = 0;
-        while (at < l->count && !Str8Match(l->v[at].name, name)) at++;
+        while (at < l->count && !Str8Match(l->v[at].name, name))
+            at++;
         LayerDef *d = &l->v[at];
-        if (at == l->count) l->count++;
+        if (at == l->count)
+            l->count++;
         MemZero(d, sizeof(*d));
-        d->name = Str8Copy(arena, name); d->drawing = Str8Copy(arena, drawing); d->line = Str8Copy(arena, line);
+        d->name = Str8Copy(arena, name);
+        d->drawing = Str8Copy(arena, drawing);
+        d->line = Str8Copy(arena, line);
         d->about = Str8Copy(arena, about);
-        d->low = Str8Copy(arena, low); d->high = Str8Copy(arena, high);
+        d->low = Str8Copy(arena, low);
+        d->high = Str8Copy(arena, high);
         String8 rest = d->line;
-        while (rest.size && d->argc < 32) d->argv[d->argc++] = word_eat(&rest);
+        while (rest.size && d->argc < 32)
+            d->argv[d->argc++] = word_eat(&rest);
         /* a command shipped next to lopan is found without PATH */
         if (Str8FindByte(d->argv[0], '/') == STR8_NOT_FOUND) {
             String8 near = Str8PathJoin(arena, exe_dir, Str8Cat2(arena, d->argv[0], Str8Lit(OS_EXE)));
-            if (OS_StatPath(near).kind == OS_Kind_File) d->argv[0] = near;
+            if (OS_StatPath(near).kind == OS_Kind_File)
+                d->argv[0] = near;
         }
     }
 }
@@ -104,24 +120,36 @@ Layers *Layers_Load(Project *p) {
     return l;
 }
 
-u32     Layers_Count(Layers *l)            { return l->count; }
-String8 Layers_Name(Layers *l, u32 i)      { return i < l->count ? l->v[i].name : Str8(0, 0); }
-String8 Layers_Drawing(Layers *l, u32 i)   { return i < l->count ? l->v[i].drawing : Str8(0, 0); }
+u32 Layers_Count(Layers *l) {
+    return l->count;
+}
+String8 Layers_Name(Layers *l, u32 i) {
+    return i < l->count ? l->v[i].name : Str8(0, 0);
+}
+String8 Layers_Drawing(Layers *l, u32 i) {
+    return i < l->count ? l->v[i].drawing : Str8(0, 0);
+}
 
 /* the index says which layers there are, so whoever draws it can offer them */
 void Layers_List(Layers *l, Index *ix) {
     ArenaTemp scratch = ScratchGet(0, 0);
     for (u32 i = 0; i < l->count; i++) {
         Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer:"), l->v[i].name), l->v[i].drawing);
-        if (l->v[i].about.size) Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-about:"), l->v[i].name), l->v[i].about);
-        if (l->v[i].low.size)  Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-low:"), l->v[i].name), l->v[i].low);
-        if (l->v[i].high.size) Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-high:"), l->v[i].name), l->v[i].high);
+        if (l->v[i].about.size)
+            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-about:"), l->v[i].name),
+                        l->v[i].about);
+        if (l->v[i].low.size)
+            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-low:"), l->v[i].name), l->v[i].low);
+        if (l->v[i].high.size)
+            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-high:"), l->v[i].name), l->v[i].high);
     }
     ScratchRelease(scratch);
 }
 
 internal b32 is_layer(Layers *l, String8 name) {
-    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) return b_true;
+    for (u32 i = 0; i < l->count; i++)
+        if (Str8Match(l->v[i].name, name))
+            return b_true;
     return b_false;
 }
 
@@ -131,21 +159,26 @@ internal String8 layer_input(Layers *l, Index *ix, Arena *arena) {
     Out all = OutMake();
     Idx_Write(ix, &all, Idx_Nodes | Idx_Edges | Idx_Attrs);
     String8 text = OutString(&all);
-    u8 *out = (u8*)ArenaPushAligned(arena, text.size + 1, 1);
+    u8 *out = (u8 *)ArenaPushAligned(arena, text.size + 1, 1);
     usize n = 0;
     while (text.size) {
         u8 *start = text.str;
         String8 line = Str8Eat(&text, '\n');
         usize len = (usize)(text.str - start);
-        if (!text.size && line.size && start[len - 1] != '\n') len = line.size;
+        if (!text.size && line.size && start[len - 1] != '\n')
+            len = line.size;
         b32 keep = b_true;
         if (line.size > 2 && line.str[1] == '\t' && (line.str[0] == 'a' || line.str[0] == 'e')) {
             String8 rest = Str8Skip(line, 2);
             String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
             String8 name = line.str[0] == 'e' ? f1 : f2;
-            if (Str8HasPrefix(name, Str8Lit("layer:")) || Str8HasPrefix(name, Str8Lit("layer-")) || is_layer(l, name)) keep = b_false;
+            if (Str8HasPrefix(name, Str8Lit("layer:")) || Str8HasPrefix(name, Str8Lit("layer-")) || is_layer(l, name))
+                keep = b_false;
         }
-        if (keep) { MemCopy(out + n, start, len); n += len; }
+        if (keep) {
+            MemCopy(out + n, start, len);
+            n += len;
+        }
     }
     ArenaRelease(all.arena);
     return Str8(out, n);
@@ -173,41 +206,62 @@ internal b32 layer_take(LayerDef *d, Index *ix, String8 answer, Out *message, Ar
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
     u32 taken = 0, lines = 0;
-    String8 note = {0};
+    String8 note = { 0 };
     while (answer.size) {
         String8 line = Str8Eat(&answer, '\n');
         /* `! text`: something for the person looking, not for the map */
-        if (line.size > 2 && line.str[0] == '!' && (line.str[1] == '\t' || line.str[1] == ' ')) { if (!note.size) note = Str8Trim(Str8Skip(line, 2)); continue; }
-        if (line.size < 3 || line.str[1] != '\t' || (line.str[0] != 'a' && line.str[0] != 'e')) continue;
+        if (line.size > 2 && line.str[0] == '!' && (line.str[1] == '\t' || line.str[1] == ' ')) {
+            if (!note.size)
+                note = Str8Trim(Str8Skip(line, 2));
+            continue;
+        }
+        if (line.size < 3 || line.str[1] != '\t' || (line.str[0] != 'a' && line.str[0] != 'e'))
+            continue;
         String8 rest = Str8Skip(line, 2);
         String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
-        if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name)) continue;
+        if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name))
+            continue;
         /* a record cut short is completed or left out, never a reason to stop */
         if (line.str[0] == 'a') {
-            if (!f1.size) continue;
-            OutStr(&o, Str8Lit("a\t")); OutStr(&o, f1); OutStr(&o, Str8Lit("\t")); OutStr(&o, f2);
-            OutStr(&o, Str8Lit("\t")); OutStr(&o, Str8Eat(&rest, '\t')); OutStr(&o, Str8Lit("\n"));
+            if (!f1.size)
+                continue;
+            OutStr(&o, Str8Lit("a\t"));
+            OutStr(&o, f1);
+            OutStr(&o, Str8Lit("\t"));
+            OutStr(&o, f2);
+            OutStr(&o, Str8Lit("\t"));
+            OutStr(&o, Str8Eat(&rest, '\t'));
+            OutStr(&o, Str8Lit("\n"));
         } else {
             String8 dst = Str8Eat(&rest, '\t'), count = Str8Eat(&rest, '\t');
-            if (!f2.size || !dst.size) continue;
+            if (!f2.size || !dst.size)
+                continue;
             lines++;
             OutF(&o, "e\t%.*s\t%.*s\t%.*s\t%llu\tlayer\n", Str8Expand(f1), Str8Expand(f2), Str8Expand(dst),
                  (unsigned long long)Max((u64)1, Str8ToU64(count, 10)));
         }
         taken++;
     }
-    if (taken) Idx_Parse(ix, OutString(&o), d->name);
+    if (taken)
+        Idx_Parse(ix, OutString(&o), d->name);
     ArenaRelease(o.arena);
-    if (message && note.size) OutF(message, "%.*s: %.*s", Str8Expand(d->name), (int)Min(note.size, 200), (char*)note.str);
-    else if (message && !taken) OutF(message, "%.*s: nothing to show here", Str8Expand(d->name));
+    if (message && note.size)
+        OutF(message, "%.*s: %.*s", Str8Expand(d->name), (int)Min(note.size, 200), (char *)note.str);
+    else if (message && !taken)
+        OutF(message, "%.*s: nothing to show here", Str8Expand(d->name));
     /* it ran, whatever it found: said on the root, so an empty answer is not taken for one not asked */
     Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(arena, Str8Lit("layer-ran:"), d->name), Str8F(arena, "%u", taken));
-    if (lines) Idx_Link(ix); else Idx_LinkAttrs(ix);
+    if (lines)
+        Idx_Link(ix);
+    else
+        Idx_LinkAttrs(ix);
     return b_true;
 }
 
 internal LayerDef *layer_def(Layers *l, String8 name) {
-    for (u32 i = 0; i < l->count; i++) if (Str8Match(l->v[i].name, name)) return &l->v[i];
+    for (u32 i = 0; i < l->count; i++)
+        if (Str8Match(l->v[i].name, name))
+            return &l->v[i];
     return 0;
 }
 
@@ -217,12 +271,18 @@ internal LayerDef *layer_def(Layers *l, String8 name) {
 b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *out, Out *message) {
     *out = Str8(0, 0);
     LayerDef *d = layer_def(l, name);
-    if (!d) { if (message) OutF(message, "no layer called %.*s", Str8Expand(name)); return b_false; }
+    if (!d) {
+        if (message)
+            OutF(message, "no layer called %.*s", Str8Expand(name));
+        return b_false;
+    }
     /* The ones of lopan's own that read nothing but the index are run here,
      * on the index as it is: writing it out for another process to read
      * back costs more than they do. */
-    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) && Str8Match(Str8PathBase(d->argv[0]), Str8Lit("lopan"))
-        && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
+    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) &&
+        Str8Match(Str8PathBase(d->argv[0]), Str8Lit("lopan")) &&
+        (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) ||
+         Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
         Out o = OutMake();
         Layer_Builtin(d->argv[2], ix, &o);
         *out = Str8Copy(arena, OutString(&o));
@@ -233,18 +293,22 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
      * covers every file's text), the command, the repository's state. The
      * index is written out for the command only if there is no answer kept. */
     String8 root_hash = ix->root != NONE ? ix->nodes[ix->root].hash : Str8(0, 0);
-    String8 key = HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(root_hash), Str8Expand(d->line),
-                                                   (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
+    String8 key =
+        HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(root_hash), Str8Expand(d->line),
+                                         (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
     char file[96];
-    snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char*)d->name.str);
+    snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char *)d->name.str);
     String8 path = Proj_CachePath(p, arena, file);
-    String8 answer = {0};
+    String8 answer = { 0 };
     b32 have = b_false;
     if (path.size) {
         String8 kept = OS_FileRead(arena, path);
         String8 head = Str8Eat(&kept, '\n');
         String8 magic = Str8Eat(&head, '\t');
-        if (Str8Match(magic, Str8Lit("lopan-layer 1")) && Str8Match(head, key)) { answer = kept; have = b_true; }
+        if (Str8Match(magic, Str8Lit("lopan-layer 1")) && Str8Match(head, key)) {
+            answer = kept;
+            have = b_true;
+        }
     }
     b32 ok = b_true;
     if (!have) {
@@ -254,7 +318,8 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
         answer = OS_Run(arena, d->argv, d->argc, Proj_Root(p), input, b_true, &code);
         if (code != 0) {
             ok = b_false;
-            if (message) OutF(message, "layer %.*s: `%.*s` failed (exit %d)", Str8Expand(d->name), Str8Expand(d->line), code);
+            if (message)
+                OutF(message, "layer %.*s: `%.*s` failed (exit %d)", Str8Expand(d->name), Str8Expand(d->line), code);
         } else if (path.size) {
             Out o = OutMake();
             OutF(&o, "lopan-layer 1\t%.*s\n", Str8Expand(key));
@@ -264,13 +329,15 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
             ArenaRelease(o.arena);
         }
     }
-    if (ok) *out = answer;
+    if (ok)
+        *out = answer;
     return ok;
 }
 
 b32 Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message) {
     LayerDef *d = layer_def(l, name);
-    if (!d) return b_false;
+    if (!d)
+        return b_false;
     Arena *arena = ArenaAlloc(GB(1));
     b32 taken = layer_take(d, ix, answer, message, arena);
     ArenaRelease(arena);
@@ -281,23 +348,33 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
     Arena *arena = ArenaAlloc(GB(4));
     String8 answer;
     b32 ok = Layers_Fetch(l, p, ix, name, arena, &answer, message);
-    if (ok) ok = Layers_Take(l, ix, name, answer, message);
+    if (ok)
+        ok = Layers_Take(l, ix, name, answer, message);
     ArenaRelease(arena);
     return ok;
 }
 
-void Layers_Release(Layers *l) { ArenaRelease(l->arena); }
+void Layers_Release(Layers *l) {
+    ArenaRelease(l->arena);
+}
 
 /* ---- the layers that come with lopan ---- */
 
-internal b32 kind_is_(Node *n, char const *k) { return Str8Match(n->kind, Str8C(k)); }
+internal b32 kind_is_(Node *n, char const *k) {
+    return Str8Match(n->kind, Str8C(k));
+}
 
-internal int cmp_u64_(void const *a, void const *b) { u64 x = *(u64 const*)a, y = *(u64 const*)b; return (x > y) - (x < y); }
+internal int cmp_u64_(void const *a, void const *b) {
+    u64 x = *(u64 const *)a, y = *(u64 const *)b;
+    return (x > y) - (x < y);
+}
 
 internal u32 file_of_(Index *ix, u32 at) {
     for (; at != NONE; at = ix->nodes[at].parent) {
-        if (kind_is_(&ix->nodes[at], "file")) return at;
-        if (kind_is_(&ix->nodes[at], "dir")) return NONE;
+        if (kind_is_(&ix->nodes[at], "file"))
+            return at;
+        if (kind_is_(&ix->nodes[at], "dir"))
+            return NONE;
     }
     return NONE;
 }
@@ -305,15 +382,20 @@ internal u32 file_of_(Index *ix, u32 at) {
 /* What git remembers, for the layers that ask: the last 5000 commits of
  * each repository the project is in or holds, newest first. Every time a
  * commit changed a file of the index is one Touch. */
-typedef struct { u32 node, commit; } Touch;
 typedef struct {
-    Touch  *touches; u32 touch_count;
-    u64    *when;    String8 *who;  u32 commit_count;     /* per commit: seconds since 1970, author */
-    b32     shallow;        /* a repository was cloned without its past */
+    u32 node, commit;
+} Touch;
+typedef struct {
+    Touch *touches;
+    u32 touch_count;
+    u64 *when;
+    String8 *who;
+    u32 commit_count; /* per commit: seconds since 1970, author */
+    b32 shallow;      /* a repository was cloned without its past */
 } History;
 
 internal History history(Index *ix, Arena *arena) {
-    History h = {0};
+    History h = { 0 };
     /* the repositories: the directory itself (or one it is inside), else those up to three directories down */
     String8 repos[256];
     u32 repo_count = 0;
@@ -321,59 +403,91 @@ internal History history(Index *ix, Arena *arena) {
         String8 argv[] = { Str8Lit("git"), Str8Lit("rev-parse"), Str8Lit("--is-inside-work-tree") };
         i32 code;
         OS_RunCapture(arena, argv, ArrayCount(argv), &code);
-        if (code == 0) repos[repo_count++] = Str8(0, 0);
+        if (code == 0)
+            repos[repo_count++] = Str8(0, 0);
     }
     if (!repo_count) {
         for (u32 i = 0; i < ix->node_count && repo_count < ArrayCount(repos); i++) {
             Node *n = &ix->nodes[i];
-            if (!kind_is_(n, "dir") || n->depth < 1 || n->depth > 3) continue;
+            if (!kind_is_(n, "dir") || n->depth < 1 || n->depth > 3)
+                continue;
             b32 inside = b_false;
             for (u32 k = 0; k < repo_count && !inside; k++)
-                inside = Str8HasPrefix(n->id, repos[k]) && n->id.size > repos[k].size && n->id.str[repos[k].size] == '/';
-            if (inside) continue;
-            if (OS_StatPath(Str8PathJoin(arena, n->id, Str8Lit(".git"))).kind != OS_Kind_None) repos[repo_count++] = n->id;
+                inside =
+                    Str8HasPrefix(n->id, repos[k]) && n->id.size > repos[k].size && n->id.str[repos[k].size] == '/';
+            if (inside)
+                continue;
+            if (OS_StatPath(Str8PathJoin(arena, n->id, Str8Lit(".git"))).kind != OS_Kind_None)
+                repos[repo_count++] = n->id;
         }
     }
     u32 touch_cap = 0, commit_cap = 0;
     for (u32 r = 0; r < repo_count; r++) {
         String8 argv[] = {
-            Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."), Str8Lit("-c"), Str8Lit("core.quotepath=off"),
-            Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01%ct%x09%an"),
-            Str8Lit("-n"), Str8Lit("5000"), Str8Lit("--relative"), Str8Lit("--"), Str8Lit("."),
+            Str8Lit("git"),
+            Str8Lit("-C"),
+            repos[r].size ? repos[r] : Str8Lit("."),
+            Str8Lit("-c"),
+            Str8Lit("core.quotepath=off"),
+            Str8Lit("log"),
+            Str8Lit("--no-merges"),
+            Str8Lit("--name-only"),
+            Str8Lit("--format=%x01%ct%x09%an"),
+            Str8Lit("-n"),
+            Str8Lit("5000"),
+            Str8Lit("--relative"),
+            Str8Lit("--"),
+            Str8Lit("."),
         };
         i32 code;
         String8 log = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
-        if (code != 0) continue;
+        if (code != 0)
+            continue;
         {
-            String8 sv[] = { Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."), Str8Lit("rev-parse"), Str8Lit("--is-shallow-repository") };
+            String8 sv[] = { Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."),
+                             Str8Lit("rev-parse"), Str8Lit("--is-shallow-repository") };
             i32 sc;
-            if (Str8HasPrefix(Str8Trim(OS_RunCapture(arena, sv, ArrayCount(sv), &sc)), Str8Lit("true"))) h.shallow = b_true;
+            if (Str8HasPrefix(Str8Trim(OS_RunCapture(arena, sv, ArrayCount(sv), &sc)), Str8Lit("true")))
+                h.shallow = b_true;
         }
         while (log.size) {
             String8 line = Str8Eat(&log, '\n');
-            if (!line.size) continue;
+            if (!line.size)
+                continue;
             if (line.str[0] == 1) {
                 line = Str8Skip(line, 1);
                 String8 t = Str8Eat(&line, '\t');
                 if (h.commit_count == commit_cap) {
                     u32 cap = commit_cap ? commit_cap * 2 : 1024;
-                    u64 *w = PushArray(arena, u64, cap); String8 *a = PushArray(arena, String8, cap);
-                    if (h.commit_count) { MemCopy(w, h.when, sizeof(u64) * h.commit_count); MemCopy(a, h.who, sizeof(String8) * h.commit_count); }
-                    h.when = w; h.who = a; commit_cap = cap;
+                    u64 *w = PushArray(arena, u64, cap);
+                    String8 *a = PushArray(arena, String8, cap);
+                    if (h.commit_count) {
+                        MemCopy(w, h.when, sizeof(u64) * h.commit_count);
+                        MemCopy(a, h.who, sizeof(String8) * h.commit_count);
+                    }
+                    h.when = w;
+                    h.who = a;
+                    commit_cap = cap;
                 }
-                h.when[h.commit_count] = Str8ToU64(t, 10); h.who[h.commit_count++] = line;
+                h.when[h.commit_count] = Str8ToU64(t, 10);
+                h.who[h.commit_count++] = line;
                 continue;
             }
-            if (!h.commit_count) continue;
+            if (!h.commit_count)
+                continue;
             u32 at = Idx_Find(ix, repos[r].size ? Str8PathJoin(arena, repos[r], line) : line);
-            if (at == NONE) continue;
+            if (at == NONE)
+                continue;
             if (h.touch_count == touch_cap) {
                 u32 cap = touch_cap ? touch_cap * 2 : 4096;
                 Touch *t = PushArray(arena, Touch, cap);
-                if (h.touch_count) MemCopy(t, h.touches, sizeof(Touch) * h.touch_count);
-                h.touches = t; touch_cap = cap;
+                if (h.touch_count)
+                    MemCopy(t, h.touches, sizeof(Touch) * h.touch_count);
+                h.touches = t;
+                touch_cap = cap;
             }
-            h.touches[h.touch_count].node = at; h.touches[h.touch_count++].commit = h.commit_count - 1;
+            h.touches[h.touch_count].node = at;
+            h.touches[h.touch_count++].commit = h.commit_count - 1;
         }
     }
     return h;
@@ -381,10 +495,18 @@ internal History history(Index *ix, Arena *arena) {
 
 /* too little of the past to say anything from: said, and nothing else is */
 internal b32 history_thin(History *h, Out *out) {
-    if (h->commit_count >= 3) return b_false;
-    if (h->shallow) OutF(out, "!\tthe repository was cloned without its history (%u commit%s): nothing to go by. `git fetch --unshallow` brings it\n", h->commit_count, h->commit_count == 1 ? "" : "s");
-    else if (!h->commit_count) OutStr(out, Str8Lit("!\tno git history here\n"));
-    else OutF(out, "!\tonly %u commit%s: too little history to go by\n", h->commit_count, h->commit_count == 1 ? "" : "s");
+    if (h->commit_count >= 3)
+        return b_false;
+    if (h->shallow)
+        OutF(out,
+             "!\tthe repository was cloned without its history (%u commit%s): nothing to go by. `git fetch "
+             "--unshallow` brings it\n",
+             h->commit_count, h->commit_count == 1 ? "" : "s");
+    else if (!h->commit_count)
+        OutStr(out, Str8Lit("!\tno git history here\n"));
+    else
+        OutF(out, "!\tonly %u commit%s: too little history to go by\n", h->commit_count,
+             h->commit_count == 1 ? "" : "s");
     return b_true;
 }
 
@@ -392,12 +514,18 @@ internal b32 history_thin(History *h, Out *out) {
 internal void layer_churn(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
-    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
+    if (history_thin(&h, out)) {
+        ArenaRelease(arena);
+        return;
+    }
     u32 *count = PushArray(arena, u32, ix->node_count + 1);
-    for (u32 i = 0; i < h.touch_count; i++) count[h.touches[i].node]++;
+    for (u32 i = 0; i < h.touch_count; i++)
+        count[h.touches[i].node]++;
     for (u32 i = 0; i < ix->node_count; i++) {
-        if (!count[i]) continue;
-        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id);
+        if (!count[i])
+            continue;
+        OutStr(out, Str8Lit("a\t"));
+        OutField(out, ix->nodes[i].id);
         OutF(out, "\tchurn\t%u\n", count[i]);
     }
     ArenaRelease(arena);
@@ -409,16 +537,24 @@ internal void layer_churn(Index *ix, Out *out) {
 internal void layer_age(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
-    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
+    if (history_thin(&h, out)) {
+        ArenaRelease(arena);
+        return;
+    }
     u64 *last = PushArray(arena, u64, ix->node_count + 1), newest = 0;
-    for (u32 i = 0; i < h.commit_count; i++) if (h.when[i] > newest) newest = h.when[i];
+    for (u32 i = 0; i < h.commit_count; i++)
+        if (h.when[i] > newest)
+            newest = h.when[i];
     for (u32 i = 0; i < h.touch_count; i++) {
         u64 t = h.when[h.touches[i].commit];
-        if (t > last[h.touches[i].node]) last[h.touches[i].node] = t;
+        if (t > last[h.touches[i].node])
+            last[h.touches[i].node] = t;
     }
     for (u32 i = 0; i < ix->node_count; i++) {
-        if (!last[i]) continue;
-        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id);
+        if (!last[i])
+            continue;
+        OutStr(out, Str8Lit("a\t"));
+        OutField(out, ix->nodes[i].id);
         OutF(out, "\tage\t%llu\n", (unsigned long long)((newest - last[i]) / 86400));
     }
     ArenaRelease(arena);
@@ -429,48 +565,70 @@ internal void layer_age(Index *ix, Out *out) {
 internal void layer_owner(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(4));
     History h = history(ix, arena);
-    if (history_thin(&h, out)) { ArenaRelease(arena); return; }
+    if (history_thin(&h, out)) {
+        ArenaRelease(arena);
+        return;
+    }
     /* authors, numbered */
     String8 *names = PushArray(arena, String8, h.commit_count + 1);
     u32 *author = PushArray(arena, u32, h.commit_count + 1), name_count = 0;
     for (u32 i = 0; i < h.commit_count; i++) {
         u32 k = 0;
-        while (k < name_count && !Str8Match(names[k], h.who[i])) k++;
-        if (k == name_count) names[name_count++] = h.who[i];
+        while (k < name_count && !Str8Match(names[k], h.who[i]))
+            k++;
+        if (k == name_count)
+            names[name_count++] = h.who[i];
         author[i] = k;
     }
     /* per file, the author with the most touches: touches are sorted by (node, author) and counted in runs */
     u32 n = ix->node_count;
     u32 *first = PushArray(arena, u32, n + 2), *by = PushArray(arena, u32, h.touch_count + 1);
-    for (u32 i = 0; i < h.touch_count; i++) first[h.touches[i].node + 1]++;
-    for (u32 i = 0; i < n; i++) first[i + 1] += first[i];
+    for (u32 i = 0; i < h.touch_count; i++)
+        first[h.touches[i].node + 1]++;
+    for (u32 i = 0; i < n; i++)
+        first[i + 1] += first[i];
     u32 *fill = PushArray(arena, u32, n + 1);
     MemCopy(fill, first, sizeof(u32) * n);
-    for (u32 i = 0; i < h.touch_count; i++) by[fill[h.touches[i].node]++] = author[h.touches[i].commit];
+    for (u32 i = 0; i < h.touch_count; i++)
+        by[fill[h.touches[i].node]++] = author[h.touches[i].commit];
     u32 *owner = PushArray(arena, u32, n + 1), *files = PushArray(arena, u32, name_count + 1);
     u32 *tally = PushArray(arena, u32, name_count + 1);
     for (u32 i = 0; i < n; i++) {
         owner[i] = NONE;
-        if (first[i] == first[i + 1]) continue;
+        if (first[i] == first[i + 1])
+            continue;
         u32 best = NONE;
-        for (u32 k = first[i]; k < first[i + 1]; k++) { tally[by[k]]++; if (best == NONE || tally[by[k]] > tally[best]) best = by[k]; }
-        for (u32 k = first[i]; k < first[i + 1]; k++) tally[by[k]] = 0;
-        owner[i] = best; files[best]++;
+        for (u32 k = first[i]; k < first[i + 1]; k++) {
+            tally[by[k]]++;
+            if (best == NONE || tally[by[k]] > tally[best])
+                best = by[k];
+        }
+        for (u32 k = first[i]; k < first[i + 1]; k++)
+            tally[by[k]] = 0;
+        owner[i] = best;
+        files[best]++;
     }
     /* the seven with the most files keep their names */
     u8 *top = PushArray(arena, u8, name_count + 1);
     for (u32 pick = 0; pick < 7; pick++) {
         u32 best = NONE;
-        for (u32 k = 0; k < name_count; k++) if (!top[k] && files[k] && (best == NONE || files[k] > files[best])) best = k;
-        if (best == NONE) break;
+        for (u32 k = 0; k < name_count; k++)
+            if (!top[k] && files[k] && (best == NONE || files[k] > files[best]))
+                best = k;
+        if (best == NONE)
+            break;
         top[best] = 1;
     }
     /* the most files first, so the colours are given in that order */
     for (u32 pass = 0; pass < 2; pass++) {
         for (u32 i = 0; i < n; i++) {
-            if (owner[i] == NONE || (pass == 0) != (top[owner[i]] != 0)) continue;
-            OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[i].id); OutStr(out, Str8Lit("\towner\t"));
-            OutField(out, pass == 0 ? names[owner[i]] : Str8Lit("others")); OutStr(out, Str8Lit("\n"));
+            if (owner[i] == NONE || (pass == 0) != (top[owner[i]] != 0))
+                continue;
+            OutStr(out, Str8Lit("a\t"));
+            OutField(out, ix->nodes[i].id);
+            OutStr(out, Str8Lit("\towner\t"));
+            OutField(out, pass == 0 ? names[owner[i]] : Str8Lit("others"));
+            OutStr(out, Str8Lit("\n"));
         }
     }
     ArenaRelease(arena);
@@ -488,27 +646,44 @@ internal void layer_coupling(Index *ix, Out *out) {
     u32 tied_count = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")) || Idx_IsLayer(ix, e->type) || e->src == NONE || e->dst == NONE) continue;
+        if (Str8Match(e->type, Str8Lit("cochange")) || Idx_IsLayer(ix, e->type) || e->src == NONE || e->dst == NONE)
+            continue;
         u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
-        if (a == NONE || b == NONE || a == b) continue;
+        if (a == NONE || b == NONE || a == b)
+            continue;
         tied[tied_count++] = a < b ? ((u64)a << 32) | b : ((u64)b << 32) | a;
     }
     qsort(tied, tied_count, sizeof(u64), cmp_u64_);
     u32 together = 0, found = 0;
-    for (u32 i = 0; i < ix->edge_count; i++) if (Str8Match(ix->edges[i].type, Str8Lit("cochange"))) together++;
+    for (u32 i = 0; i < ix->edge_count; i++)
+        if (Str8Match(ix->edges[i].type, Str8Lit("cochange")))
+            together++;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (!Str8Match(e->type, Str8Lit("cochange")) || e->count < 3 || e->src == NONE || e->dst == NONE) continue;
+        if (!Str8Match(e->type, Str8Lit("cochange")) || e->count < 3 || e->src == NONE || e->dst == NONE)
+            continue;
         u64 key = e->src < e->dst ? ((u64)e->src << 32) | e->dst : ((u64)e->dst << 32) | e->src;
         u32 lo = 0, hi = tied_count;
-        while (lo < hi) { u32 mid = (lo + hi) / 2; if (tied[mid] < key) lo = mid + 1; else hi = mid; }
-        if (lo < tied_count && tied[lo] == key) continue;
-        OutStr(out, Str8Lit("e\tcoupling\t")); OutField(out, ix->nodes[e->src].id); OutStr(out, Str8Lit("\t")); OutField(out, ix->nodes[e->dst].id);
+        while (lo < hi) {
+            u32 mid = (lo + hi) / 2;
+            if (tied[mid] < key)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo < tied_count && tied[lo] == key)
+            continue;
+        OutStr(out, Str8Lit("e\tcoupling\t"));
+        OutField(out, ix->nodes[e->src].id);
+        OutStr(out, Str8Lit("\t"));
+        OutField(out, ix->nodes[e->dst].id);
         OutF(out, "\t%u\n", e->count);
         found++;
     }
-    if (!together) OutStr(out, Str8Lit("!\tno files here changed together often enough to tell (too little git history?)\n"));
-    else if (!found) OutStr(out, Str8Lit("!\tall that changes together is tied in the code: no hidden coupling found\n"));
+    if (!together)
+        OutStr(out, Str8Lit("!\tno files here changed together often enough to tell (too little git history?)\n"));
+    else if (!found)
+        OutStr(out, Str8Lit("!\tall that changes together is tied in the code: no hidden coupling found\n"));
     ArenaRelease(arena);
 }
 
@@ -517,57 +692,86 @@ internal void layer_coupling(Index *ix, Out *out) {
  * (Kosaraju), without recursion: comp[] numbers them so that every edge
  * between components goes from a lower number to a higher one. */
 typedef struct {
-    u32 *files, file_count;     /* node indices */
-    u32 *local;                 /* node -> index among files, or NONE */
-    u32 *first, *to;            /* edges out, by file */
-    u32 *rfirst, *rto;          /* edges in */
+    u32 *files, file_count; /* node indices */
+    u32 *local;             /* node -> index among files, or NONE */
+    u32 *first, *to;        /* edges out, by file */
+    u32 *rfirst, *rto;      /* edges in */
     u32 *comp, comp_count;
     u32 *comp_size;
 } FileGraph;
 
 internal FileGraph file_graph(Index *ix, Arena *arena) {
-    FileGraph g = {0};
+    FileGraph g = { 0 };
     u32 n = ix->node_count;
     g.files = PushArray(arena, u32, n + 1);
     g.local = PushArray(arena, u32, n + 1);
     for (u32 i = 0; i < n; i++) {
         g.local[i] = NONE;
-        if (kind_is_(&ix->nodes[i], "file")) { g.local[i] = g.file_count; g.files[g.file_count++] = i; }
+        if (kind_is_(&ix->nodes[i], "file")) {
+            g.local[i] = g.file_count;
+            g.files[g.file_count++] = i;
+        }
     }
     u32 fc = g.file_count;
     u32 *src = PushArray(arena, u32, ix->edge_count + 1), *dst = PushArray(arena, u32, ix->edge_count + 1), ec = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (!Str8Match(e->type, Str8Lit("call")) && !Str8Match(e->type, Str8Lit("use")) && !Str8Match(e->type, Str8Lit("import"))) continue;
-        if (e->src == NONE || e->dst == NONE) continue;
+        if (!Str8Match(e->type, Str8Lit("call")) && !Str8Match(e->type, Str8Lit("use")) &&
+            !Str8Match(e->type, Str8Lit("import")))
+            continue;
+        if (e->src == NONE || e->dst == NONE)
+            continue;
         u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
-        if (a == NONE || b == NONE || a == b) continue;
-        src[ec] = g.local[a]; dst[ec++] = g.local[b];
+        if (a == NONE || b == NONE || a == b)
+            continue;
+        src[ec] = g.local[a];
+        dst[ec++] = g.local[b];
     }
-    g.first = PushArray(arena, u32, fc + 2); g.rfirst = PushArray(arena, u32, fc + 2);
-    g.to = PushArray(arena, u32, ec + 1);    g.rto = PushArray(arena, u32, ec + 1);
-    for (u32 i = 0; i < ec; i++) { g.first[src[i] + 1]++; g.rfirst[dst[i] + 1]++; }
-    for (u32 i = 0; i < fc; i++) { g.first[i + 1] += g.first[i]; g.rfirst[i + 1] += g.rfirst[i]; }
+    g.first = PushArray(arena, u32, fc + 2);
+    g.rfirst = PushArray(arena, u32, fc + 2);
+    g.to = PushArray(arena, u32, ec + 1);
+    g.rto = PushArray(arena, u32, ec + 1);
+    for (u32 i = 0; i < ec; i++) {
+        g.first[src[i] + 1]++;
+        g.rfirst[dst[i] + 1]++;
+    }
+    for (u32 i = 0; i < fc; i++) {
+        g.first[i + 1] += g.first[i];
+        g.rfirst[i + 1] += g.rfirst[i];
+    }
     u32 *fill = PushArray(arena, u32, fc + 1), *rfill = PushArray(arena, u32, fc + 1);
-    MemCopy(fill, g.first, sizeof(u32) * fc); MemCopy(rfill, g.rfirst, sizeof(u32) * fc);
-    for (u32 i = 0; i < ec; i++) { g.to[fill[src[i]]++] = dst[i]; g.rto[rfill[dst[i]]++] = src[i]; }
+    MemCopy(fill, g.first, sizeof(u32) * fc);
+    MemCopy(rfill, g.rfirst, sizeof(u32) * fc);
+    for (u32 i = 0; i < ec; i++) {
+        g.to[fill[src[i]]++] = dst[i];
+        g.rto[rfill[dst[i]]++] = src[i];
+    }
 
     /* pass 1: files in the order their search finishes */
     u32 *order = PushArray(arena, u32, fc + 1), on = 0;
-    u8  *seen = PushArray(arena, u8, fc + 1);
+    u8 *seen = PushArray(arena, u8, fc + 1);
     u32 *stack = PushArray(arena, u32, fc + 1), *edge = PushArray(arena, u32, fc + 1);
     for (u32 s = 0; s < fc; s++) {
-        if (seen[s]) continue;
+        if (seen[s])
+            continue;
         u32 top = 0;
-        stack[0] = s; edge[0] = g.first[s]; seen[s] = 1;
+        stack[0] = s;
+        edge[0] = g.first[s];
+        seen[s] = 1;
         for (;;) {
             u32 x = stack[top];
             if (edge[top] < g.first[x + 1]) {
                 u32 y = g.to[edge[top]++];
-                if (!seen[y]) { seen[y] = 1; top++; stack[top] = y; edge[top] = g.first[y]; }
+                if (!seen[y]) {
+                    seen[y] = 1;
+                    top++;
+                    stack[top] = y;
+                    edge[top] = g.first[y];
+                }
             } else {
                 order[on++] = x;
-                if (!top) break;
+                if (!top)
+                    break;
                 top--;
             }
         }
@@ -575,18 +779,24 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
     /* pass 2: against the edges, last finished first; each search is one component */
     g.comp = PushArray(arena, u32, fc + 1);
     g.comp_size = PushArray(arena, u32, fc + 1);
-    for (u32 i = 0; i < fc; i++) g.comp[i] = NONE;
+    for (u32 i = 0; i < fc; i++)
+        g.comp[i] = NONE;
     for (u32 k = on; k-- > 0;) {
         u32 s = order[k];
-        if (g.comp[s] != NONE) continue;
+        if (g.comp[s] != NONE)
+            continue;
         u32 c = g.comp_count++, top = 0;
-        stack[top++] = s; g.comp[s] = c;
+        stack[top++] = s;
+        g.comp[s] = c;
         while (top) {
             u32 x = stack[--top];
             g.comp_size[c]++;
             for (u32 e = g.rfirst[x]; e < g.rfirst[x + 1]; e++) {
                 u32 y = g.rto[e];
-                if (g.comp[y] == NONE) { g.comp[y] = c; stack[top++] = y; }
+                if (g.comp[y] == NONE) {
+                    g.comp[y] = c;
+                    stack[top++] = y;
+                }
             }
         }
     }
@@ -609,11 +819,14 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
     FileGraph g = file_graph(ix, arena);
     u32 *below = PushArray(arena, u32, g.comp_count + 1), *above = PushArray(arena, u32, g.comp_count + 1);
     u32 *members_first = PushArray(arena, u32, g.comp_count + 2), *members = PushArray(arena, u32, g.file_count + 1);
-    for (u32 i = 0; i < g.file_count; i++) members_first[g.comp[i] + 1]++;
-    for (u32 c = 0; c < g.comp_count; c++) members_first[c + 1] += members_first[c];
+    for (u32 i = 0; i < g.file_count; i++)
+        members_first[g.comp[i] + 1]++;
+    for (u32 c = 0; c < g.comp_count; c++)
+        members_first[c + 1] += members_first[c];
     u32 *mfill = PushArray(arena, u32, g.comp_count + 1);
     MemCopy(mfill, members_first, sizeof(u32) * g.comp_count);
-    for (u32 i = 0; i < g.file_count; i++) members[mfill[g.comp[i]]++] = i;
+    for (u32 i = 0; i < g.file_count; i++)
+        members[mfill[g.comp[i]]++] = i;
     /* edges go from lower component numbers to higher: the highest are settled first for what is below */
     for (u32 c = g.comp_count; c-- > 0;) {
         u32 best = 0;
@@ -621,7 +834,8 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
             u32 x = members[m];
             for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
                 u32 d = g.comp[g.to[e]];
-                if (d != c && below[d] + 1 > best) best = below[d] + 1;
+                if (d != c && below[d] + 1 > best)
+                    best = below[d] + 1;
             }
         }
         below[c] = best;
@@ -632,17 +846,23 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
             u32 x = members[m];
             for (u32 e = g.first[x]; e < g.first[x + 1]; e++) {
                 u32 d = g.comp[g.to[e]];
-                if (d != c && above[c] + 1 > above[d]) above[d] = above[c] + 1;
+                if (d != c && above[c] + 1 > above[d])
+                    above[d] = above[c] + 1;
             }
         }
     }
     for (u32 i = 0; i < g.file_count; i++) {
         /* a file tied to nothing has no place */
-        if (g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1]) continue;
+        if (g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1])
+            continue;
         u32 c = g.comp[i];
-        OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id);
-        if (relative) OutF(out, "\tlevel\t%u\n", below[c] + above[c] ? (below[c] * 100 + (below[c] + above[c]) / 2) / (below[c] + above[c]) : 50);
-        else OutF(out, "\tsteps\t%u\n", below[c]);
+        OutStr(out, Str8Lit("a\t"));
+        OutField(out, ix->nodes[g.files[i]].id);
+        if (relative)
+            OutF(out, "\tlevel\t%u\n",
+                 below[c] + above[c] ? (below[c] * 100 + (below[c] + above[c]) / 2) / (below[c] + above[c]) : 50);
+        else
+            OutF(out, "\tsteps\t%u\n", below[c]);
     }
     ArenaRelease(arena);
 }
@@ -656,42 +876,69 @@ internal void layer_cycle(Index *ix, Out *out) {
     FileGraph g = file_graph(ix, arena);
     /* per ring: the file with the most edges in from its own ring */
     u32 *best = PushArray(arena, u32, g.comp_count + 1), *best_in = PushArray(arena, u32, g.comp_count + 1);
-    for (u32 c = 0; c < g.comp_count; c++) best[c] = NONE;
+    for (u32 c = 0; c < g.comp_count; c++)
+        best[c] = NONE;
     for (u32 i = 0; i < g.file_count; i++) {
         u32 c = g.comp[i];
-        if (g.comp_size[c] < 2) continue;
+        if (g.comp_size[c] < 2)
+            continue;
         u32 in = 0;
-        for (u32 e = g.rfirst[i]; e < g.rfirst[i + 1]; e++) if (g.comp[g.rto[e]] == c) in++;
-        if (best[c] == NONE || in > best_in[c]) { best[c] = i; best_in[c] = in; }
+        for (u32 e = g.rfirst[i]; e < g.rfirst[i + 1]; e++)
+            if (g.comp[g.rto[e]] == c)
+                in++;
+        if (best[c] == NONE || in > best_in[c]) {
+            best[c] = i;
+            best_in[c] = in;
+        }
     }
     u8 *done = PushArray(arena, u8, g.comp_count + 1);
     u32 rings = 0;
-    for (u32 c = 0; c < g.comp_count; c++) if (g.comp_size[c] >= 2) rings++;
+    for (u32 c = 0; c < g.comp_count; c++)
+        if (g.comp_size[c] >= 2)
+            rings++;
     for (u32 pick = 0; pick < rings; pick++) {
         u32 c = NONE;
-        for (u32 k = 0; k < g.comp_count; k++) if (g.comp_size[k] >= 2 && !done[k] && (c == NONE || g.comp_size[k] > g.comp_size[c])) c = k;
-        if (c == NONE) break;
+        for (u32 k = 0; k < g.comp_count; k++)
+            if (g.comp_size[k] >= 2 && !done[k] && (c == NONE || g.comp_size[k] > g.comp_size[c]))
+                c = k;
+        if (c == NONE)
+            break;
         done[c] = 1;
         for (u32 i = 0; i < g.file_count; i++) {
-            if (g.comp[i] != c) continue;
-            OutStr(out, Str8Lit("a\t")); OutField(out, ix->nodes[g.files[i]].id); OutStr(out, Str8Lit("\tcycle\t"));
-            if (pick < 7) { OutF(out, "%u files: ", g.comp_size[c]); OutField(out, ix->nodes[g.files[best[c]]].name); }
-            else OutStr(out, Str8Lit("smaller rings"));
+            if (g.comp[i] != c)
+                continue;
+            OutStr(out, Str8Lit("a\t"));
+            OutField(out, ix->nodes[g.files[i]].id);
+            OutStr(out, Str8Lit("\tcycle\t"));
+            if (pick < 7) {
+                OutF(out, "%u files: ", g.comp_size[c]);
+                OutField(out, ix->nodes[g.files[best[c]]].name);
+            } else
+                OutStr(out, Str8Lit("smaller rings"));
             OutStr(out, Str8Lit("\n"));
         }
     }
-    if (!rings) OutStr(out, Str8Lit("!\tno files use each other in a ring\n"));
+    if (!rings)
+        OutStr(out, Str8Lit("!\tno files use each other in a ring\n"));
     ArenaRelease(arena);
 }
 
 b32 Layer_Builtin(String8 name, Index *ix, Out *out) {
-    if      (Str8Match(name, Str8Lit("churn"))) layer_churn(ix, out);
-    else if (Str8Match(name, Str8Lit("age")))      layer_age(ix, out);
-    else if (Str8Match(name, Str8Lit("owner")))    layer_owner(ix, out);
-    else if (Str8Match(name, Str8Lit("coupling"))) layer_coupling(ix, out);
-    else if (Str8Match(name, Str8Lit("level"))) layer_height(ix, out, b_true);
-    else if (Str8Match(name, Str8Lit("steps"))) layer_height(ix, out, b_false);
-    else if (Str8Match(name, Str8Lit("cycle"))) layer_cycle(ix, out);
-    else return b_false;
+    if (Str8Match(name, Str8Lit("churn")))
+        layer_churn(ix, out);
+    else if (Str8Match(name, Str8Lit("age")))
+        layer_age(ix, out);
+    else if (Str8Match(name, Str8Lit("owner")))
+        layer_owner(ix, out);
+    else if (Str8Match(name, Str8Lit("coupling")))
+        layer_coupling(ix, out);
+    else if (Str8Match(name, Str8Lit("level")))
+        layer_height(ix, out, b_true);
+    else if (Str8Match(name, Str8Lit("steps")))
+        layer_height(ix, out, b_false);
+    else if (Str8Match(name, Str8Lit("cycle")))
+        layer_cycle(ix, out);
+    else
+        return b_false;
     return b_true;
 }

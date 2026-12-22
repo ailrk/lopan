@@ -12,16 +12,21 @@ internal f32 text_fit(View *v, FontId font, f32 size, String8 s, f32 room, Strin
     Gfx *g = v->g;
     f32 w = g->text_width(g->ctx, font, size, s);
     *out = s;
-    if (w <= room) return w;
+    if (w <= room)
+        return w;
     usize n = Min(s.size, buf_size - 4);
     while (n > 1) {
         n--;
-        while (n > 1 && (s.str[n] & 0xc0) == 0x80) n--;
+        while (n > 1 && (s.str[n] & 0xc0) == 0x80)
+            n--;
         MemCopy(buf, s.str, n);
-        buf[n] = 0xe2; buf[n+1] = 0x80; buf[n+2] = 0xa6;
+        buf[n] = 0xe2;
+        buf[n + 1] = 0x80;
+        buf[n + 2] = 0xa6;
         *out = Str8(buf, n + 3);
         w = g->text_width(g->ctx, font, size, *out);
-        if (w <= room) return w;
+        if (w <= room)
+            return w;
     }
     *out = Str8(0, 0);
     return 0;
@@ -37,19 +42,24 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
     /* the part of the box that is on screen */
     f32 x0 = Max(x, v->vx0), y0 = Max(y, v->vy0), x1 = Min(x + w, v->vx1), y1 = Min(y + h, v->vy1);
     f32 vw = x1 - x0, vh = y1 - y0;
-    if (vw < U(v, 24) || vh < U(v, 12)) return;
+    if (vw < U(v, 24) || vh < U(v, 12))
+        return;
     f32 fs = Min(vh * 0.3f, U(v, 44));
     f32 tw = g->text_width(g->ctx, Font_Bold, fs, name);
-    if (tw > vw * 0.88f) { fs *= vw * 0.88f / tw; }
+    if (tw > vw * 0.88f) {
+        fs *= vw * 0.88f / tw;
+    }
     u8 cut_buf[300];
     if (fs < U(v, 8.5f)) {
         /* too long to fit at a readable size: its beginning, on a box wide
          * enough for that to say something */
-        if (vw < U(v, 54) || vh < U(v, 14) || alpha < 1) return;
+        if (vw < U(v, 54) || vh < U(v, 14) || alpha < 1)
+            return;
         fs = U(v, 9.5f);
         String8 shown;
         text_fit(v, Font_Bold, fs, name, vw * 0.9f, &shown, cut_buf, sizeof(cut_buf));
-        if (shown.size < 5) return;
+        if (shown.size < 5)
+            return;
         name = shown;
     }
     fs = floorf(fs);
@@ -68,13 +78,16 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
             usize cut = 0, best = 0;
             while (cut < rest.size) {
                 usize next = cut;
-                while (next < rest.size && rest.str[next] != ' ') next++;
-                if (g->text_width(g->ctx, Font_Sans, fs2, Str8Prefix(rest, next)) > room && best) break;
+                while (next < rest.size && rest.str[next] != ' ')
+                    next++;
+                if (g->text_width(g->ctx, Font_Sans, fs2, Str8Prefix(rest, next)) > room && best)
+                    break;
                 best = next;
                 cut = next + 1;
             }
             String8 part = Str8Prefix(rest, best ? best : rest.size);
-            u8 buf[512]; String8 shown;
+            u8 buf[512];
+            String8 shown;
             b32 last = line + 1 == max_lines && best < rest.size;
             f32 pw = text_fit(v, Font_Sans, fs2, part, last ? room * 0.9f : room * 1.2f, &shown, buf, sizeof(buf));
             g->text(g->ctx, Font_Sans, fs2, cx - pw / 2, ly, shown, Fade(v->pal.dim, alpha), 0);
@@ -96,16 +109,20 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
     for (u32 a = i; depth < ArrayCount(path); a = N(v, a)->parent) {
         path[depth++] = a;
         u32 up = N(v, a)->parent;
-        if (up == NONE || !chain_link(v, up)) break;
+        if (up == NONE || !chain_link(v, up))
+            break;
     }
-    if (depth == 1) return display_name(v, i);
+    if (depth == 1)
+        return display_name(v, i);
     usize len = 0;
     for (u32 k = depth; k-- > 0;) {
         String8 name = N(v, path[k])->name;
-        if (len + name.size + 1 >= size) break;
+        if (len + name.size + 1 >= size)
+            break;
         MemCopy(buf + len, name.str, name.size);
         len += name.size;
-        if (k) buf[len++] = '/';
+        if (k)
+            buf[len++] = '/';
     }
     return Str8(buf, len);
 }
@@ -115,15 +132,19 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
  * you can see into should never be nameless. */
 internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
     Gfx *g = v->g;
-    if (chain_link(v, i)) return;
+    if (chain_link(v, i))
+        return;
     b32 cramped = hh < U(v, 15);
     f32 fs = floorf(Clamp(U(v, 10.5f), hh * 0.6f, U(v, 17)));
     f32 tx = Max(x, v->vx0) + Max(U(v, 6), fs * 0.6f);
     f32 room = Min(x + w, v->vx1) - tx - U(v, 8);
-    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < v->vy0) return;
-    u8 buf[512], name_buf[512]; String8 shown;
+    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < v->vy0)
+        return;
+    u8 buf[512], name_buf[512];
+    String8 shown;
     f32 used = text_fit(v, Font_Bold, fs, chain_name(v, i, name_buf, sizeof(name_buf)), room, &shown, buf, sizeof(buf));
-    if (!shown.size) return;
+    if (!shown.size)
+        return;
     f32 base = y + hh * 0.56f + fs * 0.35f;
     if (cramped) {
         base = y + fs * 1.15f;
@@ -143,14 +164,17 @@ internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
 internal void guess_dots(View *v, f32 x, f32 base, f32 w, f32 cell, Color c) {
     Gfx *g = v->g;
     f32 d = Max(1, cell * 0.16f), step = Max(d * 2.5f, cell * 0.5f);
-    for (f32 at = x + step * 0.25f; at + d <= x + w; at += step) g->rect(g->ctx, at, base, d, d, Fade(c, 0.55f));
+    for (f32 at = x + step * 0.25f; at + d <= x + w; at += step)
+        g->rect(g->ctx, at, base, d, d, Fade(c, 0.55f));
 }
 
 internal b32 comment_line(String8 line) {
     String8 t = Str8Trim(line);
     if (t.size >= 2) {
         u8 a = t.str[0], b = t.str[1];
-        if ((a == '/' && (b == '/' || b == '*')) || (a == '*' && (b == ' ' || b == '/')) || (a == '-' && b == '-') || (a == '{' && b == '-')) return b_true;
+        if ((a == '/' && (b == '/' || b == '*')) || (a == '*' && (b == ' ' || b == '/')) || (a == '-' && b == '-') ||
+            (a == '{' && b == '-'))
+            return b_true;
     }
     return t.size == 1 && t.str[0] == '*';
 }
@@ -165,33 +189,39 @@ internal b32 comment_line(String8 line) {
  * line on screen, or what is under the pointer, goes through these two. */
 
 typedef struct {
-    f32 x, top, lh, cell;           /* on screen: the piece's corner, a row's height, a column's width */
-    u32 rows, ncol, colw, total;    /* rows a column, columns, their width, rows in all */
+    f32 x, top, lh, cell;        /* on screen: the piece's corner, a row's height, a column's width */
+    u32 rows, ncol, colw, total; /* rows a column, columns, their width, rows in all */
     u32 line0;
-    b32 wrap;                       /* its long lines wrapped: rows are found in ft's table */
-    u32 width;                      /* at how many columns (LOPAN_WRAP; LOPAN_FULL for whole lines past it) */
-    u32 *row_at;                    /* the file's rows before each of its lines, at that width */
+    b32 wrap;    /* its long lines wrapped: rows are found in ft's table */
+    u32 width;   /* at how many columns (LOPAN_WRAP; LOPAN_FULL for whole lines past it) */
+    u32 *row_at; /* the file's rows before each of its lines, at that width */
     FileText *ft;
-    u32 base;                       /* the file's row where the piece starts (wrapped) */
-    u32 cut_line, cut_byte;         /* interfaces: this line (1-based in the file) is drawn to that byte, the prototype alone */
-    b32 head_only;                  /* interfaces: the head alone is drawn; a line past it is under it, where the body is said to be */
+    u32 base;               /* the file's row where the piece starts (wrapped) */
+    u32 cut_line, cut_byte; /* interfaces: this line (1-based in the file) is drawn to that byte, the prototype alone */
+    b32 head_only; /* interfaces: the head alone is drawn; a line past it is under it, where the body is said to be */
 } TextGeo;
 
 /* a line of the piece as it is drawn: whole, or (a prototype's) cut where its body opens */
 internal String8 geo_line(TextGeo *t, FileText *ft, u32 li) {
     String8 s = file_line(ft, li);
-    if (t->cut_line == li + 1 && t->cut_byte < s.size) s.size = t->cut_byte;
+    if (t->cut_line == li + 1 && t->cut_byte < s.size)
+        s.size = t->cut_byte;
     return s;
 }
 
-typedef struct { u32 c, row, col; } TextAt;
+typedef struct {
+    u32 c, row, col;
+} TextAt;
 
 /* how wide a line is drawn, in columns, up to its byte `upto` (tabs every 4) */
 internal u32 line_col(String8 line, usize upto) {
     u32 col = 0;
     for (usize q = 0; q < upto && q < line.size; q++) {
         u8 ch = line.str[q];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + q, line.size - q);
+        if (ch == '\t')
+            col = (col / 4 + 1) * 4;
+        else if ((ch & 0xc0) != 0x80)
+            col += Utf8Cells(line.str + q, line.size - q);
     }
     return col;
 }
@@ -199,7 +229,8 @@ internal u32 line_col(String8 line, usize upto) {
 /* the file's rows with its lines wrapped at `width`: rows before each line, made when first asked for */
 internal u32 *file_rows(View *v, FileText *ft, u32 width) {
     u32 **cache = width == LOPAN_WRAP ? &ft->row_at : &ft->row_at_full;
-    if (*cache) return *cache;
+    if (*cache)
+        return *cache;
     u32 *rows = PushArrayNoZero(v->ix_arena, u32, ft->lines + 1);
     u32 at = 0;
     for (u32 li = 0; li < ft->lines; li++) {
@@ -215,24 +246,39 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
     Node *n = N(v, i);
     TextGeo t;
     MemZero(&t, sizeof(t));
-    t.cell = (f32)v->s; t.lh = (f32)(2 * v->s);
-    t.x = (f32)(b.x * v->s + v->ox); t.top = (f32)(b.y * v->s + v->oy) + t.cell;
-    t.ncol = n->ncol; t.colw = n->colw; t.line0 = n->line0;
+    t.cell = (f32)v->s;
+    t.lh = (f32)(2 * v->s);
+    t.x = (f32)(b.x * v->s + v->ox);
+    t.top = (f32)(b.y * v->s + v->oy) + t.cell;
+    t.ncol = n->ncol;
+    t.colw = n->colw;
+    t.line0 = n->line0;
     t.total = n->line1 - n->line0 + 1;
     /* wrapped only where there is something to wrap: the rest is a line a row */
-    u32 width = v->lines == Lines_Wrap && n->wraps ? LOPAN_WRAP : v->lines == Lines_Full && n->wraps_full ? LOPAN_FULL : 0;
+    u32 width = v->lines == Lines_Wrap && n->wraps        ? LOPAN_WRAP
+                : v->lines == Lines_Full && n->wraps_full ? LOPAN_FULL
+                                                          : 0;
     if (width && v->file_of[i] != NONE) {
         FileText *ft = file_text(v, v->file_of[i]);
         if (ft && n->line1 <= ft->lines) {
             t.row_at = file_rows(v, ft, width);
-            t.wrap = b_true; t.width = width; t.ft = ft; t.base = t.row_at[n->line0 - 1];
+            t.wrap = b_true;
+            t.width = width;
+            t.ft = ft;
+            t.base = t.row_at[n->line0 - 1];
             t.total = t.row_at[n->line1] - t.base;
         }
     }
     /* interfaces: a function's head alone (the line under it says what is left out) */
     if (v->ix->interface && n->sig) {
-        t.total = n->sig; t.wrap = b_false; t.ncol = 1; t.head_only = b_true;
-        if (n->sig_line && n->sig_byte) { t.cut_line = n->line0 + n->sig_line - 1; t.cut_byte = n->sig_byte; }
+        t.total = n->sig;
+        t.wrap = b_false;
+        t.ncol = 1;
+        t.head_only = b_true;
+        if (n->sig_line && n->sig_byte) {
+            t.cut_line = n->line0 + n->sig_line - 1;
+            t.cut_byte = n->sig_byte;
+        }
     }
     t.rows = t.ncol ? (t.total + t.ncol - 1) / t.ncol : 0;
     return t;
@@ -241,8 +287,14 @@ internal TextGeo text_geo(View *v, u32 i, Box64 b) {
 /* where the column `col` of a line is drawn */
 internal TextAt text_at(TextGeo *t, u32 line, u32 col) {
     u32 row = line - t->line0;
-    if (t->head_only && row >= t->total) { TextAt under = { 0, t->total, 0 }; return under; }
-    if (t->wrap) { row = t->row_at[line - 1] - t->base + col / t->width; col %= t->width; }
+    if (t->head_only && row >= t->total) {
+        TextAt under = { 0, t->total, 0 };
+        return under;
+    }
+    if (t->wrap) {
+        row = t->row_at[line - 1] - t->base + col / t->width;
+        col %= t->width;
+    }
     TextAt a = { t->rows ? row / t->rows : 0, t->rows ? row % t->rows : 0, col };
     return a;
 }
@@ -250,11 +302,23 @@ internal TextAt text_at(TextGeo *t, u32 line, u32 col) {
 /* the line a row of the piece shows, and the column of that line the row starts at */
 internal b32 text_line_of(TextGeo *t, u32 c, u32 row, u32 *line, u32 *from) {
     u32 r = c * t->rows + row;
-    if (r >= t->total) return b_false;
-    if (!t->wrap) { *line = t->line0 + r; *from = 0; return b_true; }
-    u32 want = t->base + r, lo = t->line0 - 1, hi = t->line0 - 1 + t->total;   /* a line takes a row at least */
-    if (hi > t->ft->lines) hi = t->ft->lines;
-    while (hi - lo > 1) { u32 mid = lo + (hi - lo) / 2; if (t->row_at[mid] <= want) lo = mid; else hi = mid; }
+    if (r >= t->total)
+        return b_false;
+    if (!t->wrap) {
+        *line = t->line0 + r;
+        *from = 0;
+        return b_true;
+    }
+    u32 want = t->base + r, lo = t->line0 - 1, hi = t->line0 - 1 + t->total; /* a line takes a row at least */
+    if (hi > t->ft->lines)
+        hi = t->ft->lines;
+    while (hi - lo > 1) {
+        u32 mid = lo + (hi - lo) / 2;
+        if (t->row_at[mid] <= want)
+            lo = mid;
+        else
+            hi = mid;
+    }
     *line = lo + 1;
     *from = (want - t->row_at[lo]) * t->width;
     return b_true;
@@ -267,58 +331,86 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
     TextGeo t = *tg;
     String8 line = geo_line(&t, ft, li);
     /* from the column `from`, by characters, tabs counted as they are drawn */
-    usize skip = 0; u32 col = 0;
+    usize skip = 0;
+    u32 col = 0;
     while (skip < line.size && col < from) {
         u8 ch = line.str[skip];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + skip, line.size - skip);
+        if (ch == '\t')
+            col = (col / 4 + 1) * 4;
+        else if ((ch & 0xc0) != 0x80)
+            col += Utf8Cells(line.str + skip, line.size - skip);
         skip++;
     }
-    while (skip < line.size && (line.str[skip] & 0xc0) == 0x80) skip++;
+    while (skip < line.size && (line.str[skip] & 0xc0) == 0x80)
+        skip++;
     u32 start = col;
     usize cut = skip;
     while (cut < line.size && col - start < t.colw) {
         u8 ch = line.str[cut];
-        if (ch == '\t') col = (col / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) col += Utf8Cells(line.str + cut, line.size - cut);
+        if (ch == '\t')
+            col = (col / 4 + 1) * 4;
+        else if ((ch & 0xc0) != 0x80)
+            col += Utf8Cells(line.str + cut, line.size - cut);
         cut++;
     }
-    while (cut < line.size && (line.str[cut] & 0xc0) == 0x80) cut++;
+    while (cut < line.size && (line.str[cut] & 0xc0) == 0x80)
+        cut++;
     String8 shown = Str8Substr(line, skip, cut);
     f32 base = ly + t.lh * 0.74f;
     /* the colours a frontend gave for this line, if any (their columns are bytes of the whole line) */
     u32 p0 = 0, p1 = 0;
     if (ft->paint_count) {
         u32 lo = 0, hi = ft->paint_count;
-        while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (ft->paints[mid].line < li + 1) lo = mid + 1; else hi = mid; }
+        while (lo < hi) {
+            u32 mid = lo + (hi - lo) / 2;
+            if (ft->paints[mid].line < li + 1)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
         p0 = p1 = lo;
-        while (p1 < ft->paint_count && ft->paints[p1].line == li + 1) p1++;
+        while (p1 < ft->paint_count && ft->paints[p1].line == li + 1)
+            p1++;
     }
     /* a tab after the indentation would land differently in a piece drawn on its own */
     b32 plain = p0 == p1;
     for (usize k = 0, lead = skip == 0; k < shown.size && !plain; k++) {
-        if (shown.str[k] != '\t' && shown.str[k] != ' ') lead = 0;
-        else if (shown.str[k] == '\t' && !lead) plain = b_true;
+        if (shown.str[k] != '\t' && shown.str[k] != ' ')
+            lead = 0;
+        else if (shown.str[k] == '\t' && !lead)
+            plain = b_true;
     }
     if (plain) {
         Color ink = !ft->paint_count && comment_line(line) ? v->pal.comment : v->pal.code;
         g->text(g->ctx, Font_Mono, size, cx, base, shown, ink, t.cell);
     } else {
         /* piece by piece: plain text up to a span, the span in its colour, and on */
-        usize at = 0; u32 dcol = 0;
+        usize at = 0;
+        u32 dcol = 0;
         for (u32 q = p0; q <= p1 && at < shown.size; q++) {
             usize c0 = q < p1 ? (usize)ft->paints[q].col - 1 : (usize)-1;
             usize s0 = q < p1 ? (c0 > skip ? Min(c0 - skip, shown.size) : 0) : shown.size;
-            usize s1 = q < p1 ? Min((c0 + ft->paints[q].len > skip ? c0 + ft->paints[q].len - skip : 0), shown.size) : shown.size;
-            if (s0 < at) { if (s1 <= at) continue; s0 = at; }      /* inside the one before */
+            usize s1 = q < p1 ? Min((c0 + ft->paints[q].len > skip ? c0 + ft->paints[q].len - skip : 0), shown.size)
+                              : shown.size;
+            if (s0 < at) {
+                if (s1 <= at)
+                    continue;
+                s0 = at;
+            } /* inside the one before */
             for (u32 piece = 0; piece < 2; piece++) {
                 usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
-                if (a1 <= a0) continue;
+                if (a1 <= a0)
+                    continue;
                 String8 part = Str8Substr(shown, a0, a1);
                 Color ink = piece ? v->pal.paint[ft->paints[q].cls] : v->pal.code;
                 /* leading tabs are in the first piece, which starts at column 0 */
                 g->text(g->ctx, Font_Mono, size, cx + dcol * t.cell, base, part, ink, t.cell);
                 for (usize k = a0; k < a1; k++) {
                     u8 ch = shown.str[k];
-                    if (ch == '\t') dcol = (dcol / 4 + 1) * 4; else if ((ch & 0xc0) != 0x80) dcol += Utf8Cells(shown.str + k, shown.size - k);
+                    if (ch == '\t')
+                        dcol = (dcol / 4 + 1) * 4;
+                    else if ((ch & 0xc0) != 0x80)
+                        dcol += Utf8Cells(shown.str + k, shown.size - k);
                 }
             }
             at = s1;
@@ -332,9 +424,15 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
  * arrow above it points down to where it came from; a click goes there.
  * Found while the text is drawn, drawn over the whole map (draw_turns). */
 internal void turn_add(View *v, u32 i, u32 c, b32 up, f32 x, f32 x1, f32 y, u32 line) {
-    if (v->turn_count == ArrayCount(v->turn)) return;
-    v->turn[v->turn_count].node = i; v->turn[v->turn_count].c = c; v->turn[v->turn_count].up = up;
-    v->turn[v->turn_count].x = x; v->turn[v->turn_count].x1 = x1; v->turn[v->turn_count].y = y; v->turn[v->turn_count].line = line;
+    if (v->turn_count == ArrayCount(v->turn))
+        return;
+    v->turn[v->turn_count].node = i;
+    v->turn[v->turn_count].c = c;
+    v->turn[v->turn_count].up = up;
+    v->turn[v->turn_count].x = x;
+    v->turn[v->turn_count].x1 = x1;
+    v->turn[v->turn_count].y = y;
+    v->turn[v->turn_count].line = line;
     v->turn_count++;
 }
 
@@ -342,7 +440,8 @@ internal void turns_find(View *v, u32 i, TextGeo *t) {
     f32 bottom = t->top + t->rows * t->lh;
     for (u32 c = 0; c < t->ncol; c++) {
         f32 cx = t->x + (2 + c * (t->colw + 4)) * t->cell;
-        if (cx > v->W || cx + t->colw * t->cell < 0) continue;
+        if (cx > v->W || cx + t->colw * t->cell < 0)
+            continue;
         u32 line, from;
         /* the end of this column in sight: where the next one starts */
         if (c + 1 < t->ncol && bottom > 0 && bottom < v->H && text_line_of(t, c + 1, 0, &line, &from))
@@ -363,10 +462,12 @@ internal void turn_rect(View *v, u32 k, f32 *lx, f32 *ly, f32 *w, f32 *h, char *
               : snprintf(text, 64, TRF("from line %u"), v->turn[k].line);
     *len = Min(*len, 63);
     f32 fs = U(v, 11.5f);
-    *w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, *len)) + fs * 0.9f + U(v, 12); *h = fs * 1.6f;
-    f32 clear = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : U(v, 4);     /* the panel on the left */
+    *w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, *len)) + fs * 0.9f + U(v, 12);
+    *h = fs * 1.6f;
+    f32 clear = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : U(v, 4); /* the panel on the left */
     f32 x = Max(v->turn[k].x, clear);
-    if (x + *w > v->turn[k].x1) x = Max(v->turn[k].x, v->turn[k].x1 - *w);
+    if (x + *w > v->turn[k].x1)
+        x = Max(v->turn[k].x, v->turn[k].x1 - *w);
     *lx = x;
     *ly = up ? v->turn[k].y + U(v, 5) : v->turn[k].y - *h - U(v, 5);
 }
@@ -376,10 +477,12 @@ internal void draw_turns(View *v) {
     Color col = v->pal.turn;
     for (u32 k = 0; k < v->turn_count; k++) {
         b32 up = v->turn[k].up;
-        char text[64]; int len;
+        char text[64];
+        int len;
         f32 fs = U(v, 11.5f), aw = U(v, 12), lx, ly, w, h;
         turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
-        if (lx + w < 0 || lx > v->W || ly + h < 0 || ly > v->H) continue;
+        if (lx + w < 0 || lx > v->W || ly + h < 0 || ly > v->H)
+            continue;
         b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
         Gfx_Round(g, lx, ly, w, h, h * 0.4f, over ? Fade(col, 0.18f) : v->pal.panel);
         Gfx_Frame(g, lx, ly, w, h, Max(1, U(v, 1)), col);
@@ -397,7 +500,8 @@ internal void draw_turns(View *v) {
 
 /* a click on one: the view slides to the top of the next column, or the end of the one before, at the same zoom */
 internal void turn_take(View *v, u32 k) {
-    if (k >= v->turn_count) return;
+    if (k >= v->turn_count)
+        return;
     u32 i = v->turn[k].node, c = v->turn[k].c;
     Box64 b = v->box[i];
     TextGeo t = text_geo(v, i, b);
@@ -405,18 +509,25 @@ internal void turn_take(View *v, u32 k) {
     /* where that column is, not where the view is now plus a column: the
      * view may be off to one side, or still on its way from the last click */
     f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;
-    f64 inset = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0;      /* the panel on the left */
+    f64 inset = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0; /* the panel on the left */
     f64 left = b.x + 2 + to * (t.colw + 4.0);
     f64 cx = left + t.colw / 2.0 - inset / (2 * s);
     /* wider than the room: its left, where the lines start, just clear of the panel */
-    if (t.colw * s > v->W - inset - 2 * U(v, 40)) cx = left + (v->W / 2 - inset - U(v, 40)) / s;
+    if (t.colw * s > v->W - inset - 2 * U(v, 40))
+        cx = left + (v->W / 2 - inset - U(v, 40)) / s;
     f64 cy = v->turn[k].up ? top + margin : end - margin;
-    if ((end - top) * s < v->H - 2 * U(v, 70)) cy = (top + end) / 2;       /* all of it fits: in the middle */
+    if ((end - top) * s < v->H - 2 * U(v, 70))
+        cy = (top + end) / 2; /* all of it fits: in the middle */
     history_push(v);
     v->zoom_to = 0;
-    v->fly_s0 = s; v->fly_cx0 = (v->W / 2 - v->ox) / s; v->fly_cy0 = (v->H / 2 - v->oy) / s;
-    v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = cy;
-    v->fly_t0 = v->now; v->flying = b_true;
+    v->fly_s0 = s;
+    v->fly_cx0 = (v->W / 2 - v->ox) / s;
+    v->fly_cy0 = (v->H / 2 - v->oy) / s;
+    v->fly_s1 = s;
+    v->fly_cx1 = cx;
+    v->fly_cy1 = cy;
+    v->fly_t0 = v->now;
+    v->flying = b_true;
 }
 
 internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly);
@@ -425,59 +536,77 @@ internal void draw_text(View *v, u32 i, Box64 b) {
     Gfx *g = v->g;
     Node *n = N(v, i);
     FileText *ft = file_text(v, v->file_of[i]);
-    if (!ft || !n->ncol || !n->line1) return;
+    if (!ft || !n->ncol || !n->line1)
+        return;
     TextGeo t = text_geo(v, i, b);
     b32 real = t.lh >= TEXT_PX * v->ui;
     f32 size = t.cell / g->mono_advance(g->ctx);
     i32 r0 = (i32)floorf((v->vy0 - t.top) / t.lh), r1 = (i32)ceilf((v->vy1 - t.top) / t.lh);
-    if (r0 < 0) r0 = 0;
-    if (r1 > (i32)t.rows) r1 = (i32)t.rows;
+    if (r0 < 0)
+        r0 = 0;
+    if (r1 > (i32)t.rows)
+        r1 = (i32)t.rows;
     u32 file = v->file_of[i];
     for (u32 c = 0; c < t.ncol; c++) {
         f32 cx = t.x + (2 + c * (t.colw + 4)) * t.cell;
-        if (cx > v->vx1 || cx + t.colw * t.cell < v->vx0) continue;
+        if (cx > v->vx1 || cx + t.colw * t.cell < v->vx0)
+            continue;
         for (i32 r = r0; r < r1; r++) {
             u32 line, from;
-            if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines) break;
+            if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines)
+                break;
             u32 li = line - 1;
             String8 text = geo_line(&t, ft, li);
             u32 width = line_col(text, text.size);
-            b32 last_row = !t.wrap || from + t.width >= width;       /* of its line */
+            b32 last_row = !t.wrap || from + t.width >= width; /* of its line */
             f32 ly = t.top + r * t.lh;
             /* what differs from the last commit: new or changed lines tinted with a
              * bar beside them; where lines were taken out, a thin mark under the line before */
             for (u32 h = 0; h < ft->hunk_count; h++) {
                 ProjHunk *hk = &ft->hunks[h];
-                if (!hk->line0) continue;
+                if (!hk->line0)
+                    continue;
                 b32 lit = v->hover_diff == h && v->hover_diff_node == i;
                 if (!hk->only_removed && line >= hk->line0 && line <= hk->line1) {
-                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh, Fade(v->pal.added, lit ? 0.26f : 0.15f));
-                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh, Fade(v->pal.added, lit ? 1 : 0.85f));
-                    if (hk->old.size && line == hk->line0 && from == 0)        /* it replaced something: a red tick at its top */
-                        g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f), v->pal.removed);
+                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh,
+                            Fade(v->pal.added, lit ? 0.26f : 0.15f));
+                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh,
+                            Fade(v->pal.added, lit ? 1 : 0.85f));
+                    if (hk->old.size && line == hk->line0 &&
+                        from == 0) /* it replaced something: a red tick at its top */
+                        g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f),
+                                v->pal.removed);
                 } else if (hk->only_removed && line == hk->line0 && last_row) {
-                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.1f), (t.colw + 1.9f) * t.cell, Max(lit ? 2 : 1.5f, t.lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
-                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f, v->pal.removed);
+                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.1f), (t.colw + 1.9f) * t.cell,
+                            Max(lit ? 2 : 1.5f, t.lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
+                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f,
+                            v->pal.removed);
                 }
             }
-            if (real && v->tsel_node != NONE) draw_tsel_row(v, &t, file, line, from, text, cx, ly);
-            if (!text.size) continue;
+            if (real && v->tsel_node != NONE)
+                draw_tsel_row(v, &t, file, line, from, text, cx, ly);
+            if (!text.size)
+                continue;
             if (real) {
                 draw_code_line(v, ft, li, from, cx, ly, &t, size);
                 /* more of it than the piece is wide, not wrapped: a mark at the edge (the rest on a card) */
                 if (!t.wrap && width > t.colw)
-                    g->text(g->ctx, Font_Mono, size, cx + t.colw * t.cell, ly + t.lh * 0.74f, Str8Lit("\xe2\x80\xba"), v->pal.dim, t.cell);
+                    g->text(g->ctx, Font_Mono, size, cx + t.colw * t.cell, ly + t.lh * 0.74f, Str8Lit("\xe2\x80\xba"),
+                            v->pal.dim, t.cell);
             } else {
                 /* too small to read: a bar where the text is, from its indentation */
                 u32 lead = 0;
                 for (usize k = 0; k < text.size && (text.str[k] == ' ' || text.str[k] == '\t'); k++)
                     lead = text.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
                 u32 a0 = from > lead ? 0 : lead - from, a1 = width > from ? Min(width - from, t.colw) : 0;
-                if (a1 > a0) g->rect(g->ctx, cx + a0 * t.cell, ly + t.lh * 0.28f, (a1 - a0) * t.cell, Max(t.lh * 0.44f, 0.7f), v->pal.greek);
+                if (a1 > a0)
+                    g->rect(g->ctx, cx + a0 * t.cell, ly + t.lh * 0.28f, (a1 - a0) * t.cell, Max(t.lh * 0.44f, 0.7f),
+                            v->pal.greek);
             }
         }
     }
-    if (real && t.ncol > 1 && v->grain == 0) turns_find(v, i, &t);       /* at the grain of files only: there a file is read like a page */
+    if (real && t.ncol > 1 && v->grain == 0)
+        turns_find(v, i, &t); /* at the grain of files only: there a file is read like a page */
     /* interfaces: under the head, how much of the body is left out (none: all of it on the prototype's line) */
     u32 left = v->ix->interface && n->sig ? n->line1 - n->line0 + 1 - n->sig : 0;
     if (left && real) {
@@ -485,7 +614,8 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         if (ly > v->vy0 - t.lh && ly < v->vy1) {
             char more[64];
             int len = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more lines"), left);
-            g->text(g->ctx, Font_Mono, size, t.x + 2 * t.cell, ly + t.lh * 0.74f, Str8(more, len), Fade(v->pal.dim, 0.8f), t.cell);
+            g->text(g->ctx, Font_Mono, size, t.x + 2 * t.cell, ly + t.lh * 0.74f, Str8(more, len),
+                    Fade(v->pal.dim, 0.8f), t.cell);
         }
     }
     /* names that lead somewhere, over the text in the link colour */
@@ -497,28 +627,40 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         while (lo < hi) {
             u32 mid = lo + (hi - lo) / 2;
             Ref *r = &ix->refs[v->ref_order[mid]];
-            if (v->file_of[r->src] == file && r->line < n->line0) lo = mid + 1; else hi = mid;
+            if (v->file_of[r->src] == file && r->line < n->line0)
+                lo = mid + 1;
+            else
+                hi = mid;
         }
         /* the thing named under the pointer: all its names in sight are lit */
         u32 lit = v->hover_ref != NONE ? ix->refs[v->hover_ref].dst : NONE;
         for (u32 k = lo; k < ix->ref_count; k++) {
             Ref *r = &ix->refs[v->ref_order[k]];
-            if (v->file_of[r->src] != file || r->line > n->line1) break;
-            b32 own = r->src == r->dst;                 /* the definition's own name */
-            if (own && r->dst != lit) continue;
+            if (v->file_of[r->src] != file || r->line > n->line1)
+                break;
+            b32 own = r->src == r->dst; /* the definition's own name */
+            if (own && r->dst != lit)
+                continue;
             String8 line = geo_line(&t, ft, r->line - 1);
-            if (r->col < 1 || r->col - 1 + r->name.size > line.size) continue;
+            if (r->col < 1 || r->col - 1 + r->name.size > line.size)
+                continue;
             TextAt a = text_at(&t, r->line, line_col(line, r->col - 1));
-            if ((i32)a.row < r0 || (i32)a.row >= r1) continue;
-            if (a.col + r->name.size > t.colw) continue;        /* cut, or over the end of a wrapped row */
+            if ((i32)a.row < r0 || (i32)a.row >= r1)
+                continue;
+            if (a.col + r->name.size > t.colw)
+                continue; /* cut, or over the end of a wrapped row */
             f32 x = t.x + (2 + a.c * (t.colw + 4) + a.col) * t.cell, ly = t.top + a.row * t.lh;
             b32 hot = v->hover_ref == v->ref_order[k];
             if (lit != NONE && r->dst == lit)
-                Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f, t.lh * 0.2f, Fade(v->pal.link, 0.18f));
-            if (own) continue;
+                Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f,
+                          t.lh * 0.2f, Fade(v->pal.link, 0.18f));
+            if (own)
+                continue;
             g->text(g->ctx, Font_Mono, size, x, ly + t.lh * 0.74f, r->name, v->pal.link, t.cell);
-            if (r->guess && !hot) guess_dots(v, x, ly + t.lh * 0.86f, r->name.size * t.cell, t.cell, v->pal.link);
-            if (hot) g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
+            if (r->guess && !hot)
+                guess_dots(v, x, ly + t.lh * 0.86f, r->name.size * t.cell, t.cell, v->pal.link);
+            if (hot)
+                g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
         }
     }
 }

@@ -34,7 +34,7 @@ void OS_DieF(char const *fmt, ...) {
 /* What fd has now, read onto the end of the arena (which then holds it):
  * how many bytes, 0 at its end, below 0 on an error (EINTR: ask again). */
 internal isize read_onto(Arena *arena, i32 fd) {
-    u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
+    u8 *buf = (u8 *)ArenaPushAligned(arena, 65536, 1);
     isize n = sys_read(fd, buf, 65536);
     ArenaPopTo(arena, ArenaPos(arena) - 65536 + (n > 0 ? (usize)n : 0));
     return n;
@@ -42,39 +42,45 @@ internal isize read_onto(Arena *arena, i32 fd) {
 
 /* the arena must not be pushed by anyone else meanwhile: the result grows in place */
 String8 OS_ReadAll(Arena *arena, i32 fd) {
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got  = 0;
+    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    usize got = 0;
     for (;;) {
         isize n = read_onto(arena, fd);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
         got += (usize)n;
     }
-    *(u8*)ArenaPushAligned(arena, 1, 1) = 0;
+    *(u8 *)ArenaPushAligned(arena, 1, 1) = 0;
     return Str8(base, got);
 }
 
 b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer) {
     *answer = Str8(0, 0);
-    if (!proc->pid) return b_false;
+    if (!proc->pid)
+        return b_false;
     usize sent = 0;
     while (sent < input.size) {
         isize n = sys_write(proc->in, input.str + sent, Min(input.size - sent, (usize)1 << 30));
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return b_false;
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return b_false;
         sent += (usize)n;
     }
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
     usize got = 0;
     for (;;) {
         isize n = read_onto(arena, proc->out);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return b_false;
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return b_false;
         got += (usize)n;
         /* the last line is `end` alone */
-        if (got >= end.size + 1 && base[got-1] == '\n'
-            && MemMatch(base + got - 1 - end.size, end.str, end.size)
-            && (got == end.size + 1 || base[got - 2 - end.size] == '\n')) {
+        if (got >= end.size + 1 && base[got - 1] == '\n' && MemMatch(base + got - 1 - end.size, end.str, end.size) &&
+            (got == end.size + 1 || base[got - 2 - end.size] == '\n')) {
             *answer = Str8(base, got - 1 - end.size);
             return b_true;
         }
@@ -83,27 +89,36 @@ b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 
 
 /* ---- where things are kept ---- */
 
-internal u8    g_user_dir[3][1024];
+internal u8 g_user_dir[3][1024];
 internal usize g_user_dir_len[3];
 
 void OS_SetUserDir(OS_DirKind kind, String8 path) {
-    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0])) return;
+    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0]))
+        return;
     /* ~ is the home directory, as it would be in a shell */
     usize n = 0;
     if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/' || OS_IS_SEP(path.str[1]))) {
         String8 home = OS_Env("HOME");
-        if (home.size + path.size < sizeof(g_user_dir[0])) { MemCopy(g_user_dir[kind], home.str, home.size); n = home.size; path = Str8Skip(path, 1); }
+        if (home.size + path.size < sizeof(g_user_dir[0])) {
+            MemCopy(g_user_dir[kind], home.str, home.size);
+            n = home.size;
+            path = Str8Skip(path, 1);
+        }
     }
     MemCopy(g_user_dir[kind] + n, path.str, path.size);
     g_user_dir_len[kind] = n + path.size;
-    for (usize i = 0; i < g_user_dir_len[kind]; i++) if (OS_IS_SEP(g_user_dir[kind][i])) g_user_dir[kind][i] = '/';
+    for (usize i = 0; i < g_user_dir_len[kind]; i++)
+        if (OS_IS_SEP(g_user_dir[kind][i]))
+            g_user_dir[kind][i] = '/';
 }
 
 /* the directory the user chose (a setting), else the one $XDG_..._HOME names; empty if neither */
 internal String8 user_dir_chosen(Arena *arena, OS_DirKind kind) {
     if ((u32)kind <= 2 && g_user_dir_len[kind] && OS_IsAbsolute(Str8(g_user_dir[kind], g_user_dir_len[kind])))
         return Str8Copy(arena, Str8(g_user_dir[kind], g_user_dir_len[kind]));
-    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : kind == OS_Dir_State ? "XDG_STATE_HOME" : "XDG_CONFIG_HOME");
+    String8 set = OS_Env(kind == OS_Dir_Cache   ? "XDG_CACHE_HOME"
+                         : kind == OS_Dir_State ? "XDG_STATE_HOME"
+                                                : "XDG_CONFIG_HOME");
     return OS_IsAbsolute(set) ? Str8Copy(arena, set) : Str8(0, 0);
 }
 
@@ -114,21 +129,30 @@ internal String8 user_dir_chosen(Arena *arena, OS_DirKind kind) {
  * "4913" (vim checks it can write a directory by making it); in .git only
  * index and HEAD are. */
 internal b32 change_counts(b32 in_git, String8 name) {
-    if (in_git) return Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"));
+    if (in_git)
+        return Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"));
     return !(name.size && name.str[0] == '.') && !Str8Match(name, Str8Lit("4913"));
 }
 
 /* the directories asked to be watched, sorted, so a change's directory is found among them quickly */
-internal int cmp_dir(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
-internal void dirs_sort(String8 *dirs, u32 count) { qsort(dirs, count, sizeof(String8), cmp_dir); }
+internal int cmp_dir(void const *a, void const *b) {
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+}
+internal void dirs_sort(String8 *dirs, u32 count) {
+    qsort(dirs, count, sizeof(String8), cmp_dir);
+}
 
 internal b32 dirs_have(String8 const *dirs, u32 count, String8 dir) {
     u32 lo = 0, hi = count;
     while (lo < hi) {
         u32 mid = (lo + hi) / 2;
         int c = Str8Cmp(dirs[mid], dir);
-        if (c == 0) return b_true;
-        if (c < 0) lo = mid + 1; else hi = mid;
+        if (c == 0)
+            return b_true;
+        if (c < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
     return b_false;
 }

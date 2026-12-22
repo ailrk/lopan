@@ -18,17 +18,21 @@
 #include <tree_sitter/api.h>
 
 static jmp_buf g_ts_out;
-static int     g_ts_code;
-static void web_ts_exit(int code) { g_ts_code = code; longjmp(g_ts_out, 1); }
+static int g_ts_code;
+static void web_ts_exit(int code) {
+    g_ts_code = code;
+    longjmp(g_ts_out, 1);
+}
 
-#define main    lopan_ts_main
-#define exit    web_ts_exit
+#define main lopan_ts_main
+#define exit web_ts_exit
 #include "../plugins/ts/lopan_ts.c"
 #undef main
 #undef exit
 
 int Web_RunTs(int argc, char **argv) {
     g_ts_code = 0;
-    if (setjmp(g_ts_out)) return g_ts_code;
+    if (setjmp(g_ts_out))
+        return g_ts_code;
     return lopan_ts_main(argc, argv);
 }

@@ -15,14 +15,22 @@ internal u32 place_find(View *v, String8 place) {
 
 /* ---- what agents write: a little markdown ---- */
 
-enum { Md_Plain, Md_Bold, Md_Code, Md_Em };
+enum {
+    Md_Plain,
+    Md_Bold,
+    Md_Code,
+    Md_Em
+};
 
-internal b32 md_word(u8 c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c >= 0x80; }
+internal b32 md_word(u8 c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c >= 0x80;
+}
 
 /* the marker `m` (1 or 2 bytes) closes again on this line, after some text */
 internal b32 md_closes(String8 s, usize from, String8 m) {
     for (usize k = from + 1; k + m.size <= s.size && s.str[k] != '\n'; k++)
-        if (MemMatch(s.str + k, m.str, m.size) && s.str[k-1] != ' ') return b_true;
+        if (MemMatch(s.str + k, m.str, m.size) && s.str[k - 1] != ' ')
+            return b_true;
     return b_false;
 }
 
@@ -33,65 +41,109 @@ internal b32 md_closes(String8 s, usize from, String8 m) {
 internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
     u32 n = 0;
     b32 bold = b_false, em = b_false, fence = b_false;
-#define PUT(c, st) do { if (n < cap) { out[n] = (c); style[n] = (st); n++; } } while (0)
+#define PUT(c, st)                                                                                                     \
+    do {                                                                                                               \
+        if (n < cap) {                                                                                                 \
+            out[n] = (c);                                                                                              \
+            style[n] = (st);                                                                                           \
+            n++;                                                                                                       \
+        }                                                                                                              \
+    } while (0)
     for (usize i = 0; i < s.size;) {
-        b32 line_start = i == 0 || s.str[i-1] == '\n';
+        b32 line_start = i == 0 || s.str[i - 1] == '\n';
         if (line_start) {
             usize j = i;
-            while (j < s.size && s.str[j] == ' ') j++;
+            while (j < s.size && s.str[j] == ' ')
+                j++;
             String8 rest = Str8Skip(s, j);
-            if (Str8HasPrefix(rest, Str8Lit("```"))) {         /* a fence: the line itself goes */
+            if (Str8HasPrefix(rest, Str8Lit("```"))) { /* a fence: the line itself goes */
                 fence = !fence;
-                while (j < s.size && s.str[j] != '\n') j++;
+                while (j < s.size && s.str[j] != '\n')
+                    j++;
                 i = j < s.size ? j + 1 : j;
                 continue;
             }
             if (fence) {
-                for (; i < s.size && s.str[i] != '\n'; i++) PUT(s.str[i], Md_Code);
-                if (i < s.size) { PUT('\n', Md_Plain); i++; }
+                for (; i < s.size && s.str[i] != '\n'; i++)
+                    PUT(s.str[i], Md_Code);
+                if (i < s.size) {
+                    PUT('\n', Md_Plain);
+                    i++;
+                }
                 continue;
             }
             usize h = j;
-            while (h < s.size && s.str[h] == '#') h++;
-            if (h > j && h - j <= 6 && h < s.size && s.str[h] == ' ') {   /* a heading: the line in bold */
-                for (i = h + 1; i < s.size && s.str[i] != '\n'; i++) PUT(s.str[i], Md_Bold);
+            while (h < s.size && s.str[h] == '#')
+                h++;
+            if (h > j && h - j <= 6 && h < s.size && s.str[h] == ' ') { /* a heading: the line in bold */
+                for (i = h + 1; i < s.size && s.str[i] != '\n'; i++)
+                    PUT(s.str[i], Md_Bold);
                 continue;
             }
-            if (j + 1 < s.size && (s.str[j] == '-' || s.str[j] == '*' || s.str[j] == '+') && s.str[j+1] == ' ') {
-                for (usize k = i; k < j; k++) PUT(' ', Md_Plain);
-                PUT(0xe2, Md_Plain); PUT(0x80, Md_Plain); PUT(0xa2, Md_Plain); PUT(' ', Md_Plain);   /* • */
+            if (j + 1 < s.size && (s.str[j] == '-' || s.str[j] == '*' || s.str[j] == '+') && s.str[j + 1] == ' ') {
+                for (usize k = i; k < j; k++)
+                    PUT(' ', Md_Plain);
+                PUT(0xe2, Md_Plain);
+                PUT(0x80, Md_Plain);
+                PUT(0xa2, Md_Plain);
+                PUT(' ', Md_Plain); /* • */
                 i = j + 2;
                 continue;
             }
-            if (j < s.size && s.str[j] == '>') { i = j + 1; if (i < s.size && s.str[i] == ' ') i++; em = b_true; }
+            if (j < s.size && s.str[j] == '>') {
+                i = j + 1;
+                if (i < s.size && s.str[i] == ' ')
+                    i++;
+                em = b_true;
+            }
         }
         u8 c = s.str[i];
-        if (c == '\n') { PUT('\n', Md_Plain); i++; em = b_false; bold = b_false; continue; }
+        if (c == '\n') {
+            PUT('\n', Md_Plain);
+            i++;
+            em = b_false;
+            bold = b_false;
+            continue;
+        }
         if (c == '`') {
             usize e = i + 1;
-            while (e < s.size && s.str[e] != '`' && s.str[e] != '\n') e++;
+            while (e < s.size && s.str[e] != '`' && s.str[e] != '\n')
+                e++;
             if (e < s.size && s.str[e] == '`' && e > i + 1) {
-                for (usize k = i + 1; k < e; k++) PUT(s.str[k], Md_Code);
+                for (usize k = i + 1; k < e; k++)
+                    PUT(s.str[k], Md_Code);
                 i = e + 1;
                 continue;
             }
         }
-        if ((c == '*' || c == '_') && i + 1 < s.size && s.str[i+1] == c) {
+        if ((c == '*' || c == '_') && i + 1 < s.size && s.str[i + 1] == c) {
             String8 m = Str8(s.str + i, 2);
-            if (bold || md_closes(s, i + 1, m)) { bold = !bold; i += 2; continue; }
+            if (bold || md_closes(s, i + 1, m)) {
+                bold = !bold;
+                i += 2;
+                continue;
+            }
         }
         if (c == '*' || c == '_') {
-            b32 inside_word = c == '_' && i && md_word(s.str[i-1]) && i + 1 < s.size && md_word(s.str[i+1]);
-            if (!inside_word && (em || (i + 1 < s.size && s.str[i+1] != ' ' && md_closes(s, i, Str8(s.str + i, 1))))) { em = !em; i++; continue; }
+            b32 inside_word = c == '_' && i && md_word(s.str[i - 1]) && i + 1 < s.size && md_word(s.str[i + 1]);
+            if (!inside_word &&
+                (em || (i + 1 < s.size && s.str[i + 1] != ' ' && md_closes(s, i, Str8(s.str + i, 1))))) {
+                em = !em;
+                i++;
+                continue;
+            }
         }
         if (c == '[') {
             usize e = i + 1;
-            while (e < s.size && s.str[e] != ']' && s.str[e] != '\n') e++;
-            if (e + 1 < s.size && s.str[e] == ']' && s.str[e+1] == '(') {
+            while (e < s.size && s.str[e] != ']' && s.str[e] != '\n')
+                e++;
+            if (e + 1 < s.size && s.str[e] == ']' && s.str[e + 1] == '(') {
                 usize u = e + 2;
-                while (u < s.size && s.str[u] != ')' && s.str[u] != '\n') u++;
+                while (u < s.size && s.str[u] != ')' && s.str[u] != '\n')
+                    u++;
                 if (u < s.size && s.str[u] == ')') {
-                    for (usize k = i + 1; k < e; k++) PUT(s.str[k], bold ? Md_Bold : em ? Md_Em : Md_Plain);
+                    for (usize k = i + 1; k < e; k++)
+                        PUT(s.str[k], bold ? Md_Bold : em ? Md_Em : Md_Plain);
                     i = u + 1;
                     continue;
                 }
@@ -101,7 +153,8 @@ internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
         i++;
     }
 #undef PUT
-    while (n && (out[n-1] == '\n' || out[n-1] == ' ')) n--;
+    while (n && (out[n - 1] == '\n' || out[n - 1] == ' '))
+        n--;
     return n;
 }
 
@@ -111,16 +164,21 @@ internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line,
     Gfx *g = v->g;
     for (usize a = 0; a < line.size && x < right;) {
         usize b = a;
-        while (b < line.size && style[b] == style[a]) b++;
+        while (b < line.size && style[b] == style[a])
+            b++;
         u8 st = style[a];
         FontId font = st == Md_Bold ? Font_Bold : st == Md_Code ? Font_Mono : Font_Sans;
         f32 size = st == Md_Code ? fs * 0.92f : fs;
         Color c = st == Md_Em ? v->pal.dim : st == Md_Code ? v->pal.code : ink;
-        u8 buf[400]; String8 shown;
+        u8 buf[400];
+        String8 shown;
         f32 tw = text_fit(v, font, size, Str8Substr(line, a, b), right - x, &shown, buf, sizeof(buf));
-        if (st == Md_Code && shown.size) Gfx_Round(g, x - size * 0.15f, base - size * 0.95f, tw + size * 0.3f, size * 1.3f, size * 0.25f, Fade(v->pal.dim, 0.15f));
+        if (st == Md_Code && shown.size)
+            Gfx_Round(g, x - size * 0.15f, base - size * 0.95f, tw + size * 0.3f, size * 1.3f, size * 0.25f,
+                      Fade(v->pal.dim, 0.15f));
         g->text(g->ctx, font, size, x, base, shown, c, 0);
-        if (shown.size < b - a) break;          /* cut: nothing fits after it */
+        if (shown.size < b - a)
+            break; /* cut: nothing fits after it */
         x += tw;
         a = b;
     }
@@ -129,79 +187,107 @@ internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line,
 /* the font a message is wrapped by: the widest of its styles, so no line
  * is wider than the room once its bold and code are drawn */
 internal FontId feed_wrap_font(View *v, u32 q) {
-    for (u32 k = 0; k < v->feed[q].text_len; k++) if (v->feed[q].style[k] != Md_Plain) return Font_Bold;
+    for (u32 k = 0; k < v->feed[q].text_len; k++)
+        if (v->feed[q].style[k] != Md_Plain)
+            return Font_Bold;
     return Font_Sans;
 }
 
 /* the timeline: a message is one entry */
 internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 text, f64 now) {
-    if (v->feed_count == ArrayCount(v->feed)) { for (u32 k = 1; k < v->feed_count; k++) v->feed[k-1] = v->feed[k]; v->feed_count--; }
-    if (v->feed_up) v->feed_up++;
+    if (v->feed_count == ArrayCount(v->feed)) {
+        for (u32 k = 1; k < v->feed_count; k++)
+            v->feed[k - 1] = v->feed[k];
+        v->feed_count--;
+    }
+    if (v->feed_up)
+        v->feed_up++;
     u32 k = v->feed_count++;
     MemZero(&v->feed[k], sizeof(v->feed[k]));
     v->feed[k].kind = kind;
     v->feed[k].at = now;
-    v->feed[k].name_len = (u32)Min(from.size, sizeof(v->feed[k].name));   MemCopy(v->feed[k].name, from.str, v->feed[k].name_len);
-    v->feed[k].id_len = (u32)Min(place.size, sizeof(v->feed[k].id));      MemCopy(v->feed[k].id, place.str, v->feed[k].id_len);
+    v->feed[k].name_len = (u32)Min(from.size, sizeof(v->feed[k].name));
+    MemCopy(v->feed[k].name, from.str, v->feed[k].name_len);
+    v->feed[k].id_len = (u32)Min(place.size, sizeof(v->feed[k].id));
+    MemCopy(v->feed[k].id, place.str, v->feed[k].id_len);
     v->feed[k].text_len = md_plain(text, v->feed[k].text, v->feed[k].style, sizeof(v->feed[k].text));
 }
 
 void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now) {
-    if (!v->ix) return;
+    if (!v->ix)
+        return;
     /* what an agent is doing: one line, the newest few steps of the same agent
      * in a row (reading pack.c · searching Pack_Stats · running just test) */
     if (Str8Match(kind, Str8Lit("act"))) {
         u32 last = v->feed_count ? v->feed_count - 1 : NONE;
-        if (!(last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120
-              && Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from))) {
+        if (!(last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120 &&
+              Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from))) {
             feed_push(v, Feed_Act, from, place, Str8(0, 0), now);
             last = v->feed_count - 1;
         }
         /* one step more: its words and its place, a line each; the oldest go
          * when there is no room (the line shows the newest) */
 #define e (&v->feed[last])
-        text = Str8Prefix(text, 200); place = Str8Prefix(place, 300);
-        for (u32 k = 0; k < text.size; k++) if (text.str[k] == '\n') text.size = k;
-        while (e->text_len && (e->text_len + text.size + 1 > sizeof(e->text) || e->places_len + place.size + 1 > sizeof(e->places))) {
+        text = Str8Prefix(text, 200);
+        place = Str8Prefix(place, 300);
+        for (u32 k = 0; k < text.size; k++)
+            if (text.str[k] == '\n')
+                text.size = k;
+        while (e->text_len &&
+               (e->text_len + text.size + 1 > sizeof(e->text) || e->places_len + place.size + 1 > sizeof(e->places))) {
             usize t1 = 0, p1 = 0;
-            while (t1 < e->text_len && e->text[t1] != '\n') t1++;
-            while (p1 < e->places_len && e->places[p1] != '\n') p1++;
-            t1 = Min(t1 + 1, e->text_len); p1 = Min(p1 + 1, e->places_len);
-            MemMove(e->text, e->text + t1, e->text_len - t1); e->text_len -= (u32)t1;
-            MemMove(e->places, e->places + p1, e->places_len - p1); e->places_len -= (u32)p1;
+            while (t1 < e->text_len && e->text[t1] != '\n')
+                t1++;
+            while (p1 < e->places_len && e->places[p1] != '\n')
+                p1++;
+            t1 = Min(t1 + 1, e->text_len);
+            p1 = Min(p1 + 1, e->places_len);
+            MemMove(e->text, e->text + t1, e->text_len - t1);
+            e->text_len -= (u32)t1;
+            MemMove(e->places, e->places + p1, e->places_len - p1);
+            e->places_len -= (u32)p1;
         }
         b32 had = e->text_len != 0;
-        if (had) e->text[e->text_len++] = '\n';
-        MemCopy(e->text + e->text_len, text.str, text.size); e->text_len += (u32)text.size;
-        if (had) e->places[e->places_len++] = '\n';
-        MemCopy(e->places + e->places_len, place.str, place.size); e->places_len += (u32)place.size;
+        if (had)
+            e->text[e->text_len++] = '\n';
+        MemCopy(e->text + e->text_len, text.str, text.size);
+        e->text_len += (u32)text.size;
+        if (had)
+            e->places[e->places_len++] = '\n';
+        MemCopy(e->places + e->places_len, place.str, place.size);
+        e->places_len += (u32)place.size;
         MemZero(e->style, e->text_len);
-        e->id_len = (u32)Min(place.size, sizeof(e->id)); MemCopy(e->id, place.str, e->id_len);
+        e->id_len = (u32)Min(place.size, sizeof(e->id));
+        MemCopy(e->id, place.str, e->id_len);
         e->at = now;
 #undef e
         return;
     }
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
     feed_push(v, prompt ? Feed_Prompt : Feed_Say, from, place, text, now);
-    text = Str8(v->feed[v->feed_count - 1].text, v->feed[v->feed_count - 1].text_len);     /* without its markdown */
+    text = Str8(v->feed[v->feed_count - 1].text, v->feed[v->feed_count - 1].text_len); /* without its markdown */
     /* not following: the log is not on screen, so it is said once */
     if (!v->follow && text.size) {
         char t[220];
-        int n = snprintf(t, sizeof(t), "%.*s: %.*s", (int)Min(from.size, 30), (char*)from.str, (int)Min(text.size, 160), (char*)text.str);
-        for (int i = 0; i < n; i++) if (t[i] == '\n' || t[i] == '\t') t[i] = ' ';
+        int n = snprintf(t, sizeof(t), "%.*s: %.*s", (int)Min(from.size, 30), (char *)from.str,
+                         (int)Min(text.size, 160), (char *)text.str);
+        for (int i = 0; i < n; i++)
+            if (t[i] == '\n' || t[i] == '\t')
+                t[i] = ' ';
         View_Toast(v, Str8(t, Min(n, (int)sizeof(t) - 1)), now);
     }
 }
 
 b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     u32 at = place_find(v, place);
-    if (at == NONE) return b_false;
+    if (at == NONE)
+        return b_false;
     history_push(v);
     select_node(v, at);
     fly_to_box(v, focus_box(v, at), reading_scale(v));
     char t[160];
     String8 name = display_name(v, at);
-    int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)Min(name.size, 100), (char*)name.str);
+    int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)Min(name.size, 100), (char *)name.str);
     feed_push(v, Feed_Say, from, place, Str8(t, n), now);
     return b_true;
 }
@@ -209,14 +295,15 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
 /* text broken at spaces into lines no wider than `room`, the first no wider
  * than `first` (it starts after something); newlines are kept */
 
-#define FEED_MSG_LINES 6        /* a long message shows its beginning; the rest is a click away (its place) */
+#define FEED_MSG_LINES 6 /* a long message shows its beginning; the rest is a click away (its place) */
 
 /* Under the search box: what changed and what was said, the newest at the
  * bottom. A change, or a message about a place, goes there on a click. */
 internal void draw_feed(View *v) {
     Gfx *g = v->g;
     v->feed_w = 0;
-    if (!v->follow || v->searching) return;
+    if (!v->follow || v->searching)
+        return;
     f32 rh = U(v, 22), lh = U(v, 17), w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
     /* a fixed share of the left side (see left_room), whatever it holds, so
      * nothing moves as entries come; the user sets it by dragging the gap
@@ -229,7 +316,10 @@ internal void draw_feed(View *v) {
     if (v->feed_folded) {
         f32 h = U(v, 30);
         panel(v, x, y, w, h);
-        v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
+        v->feed_x = x;
+        v->feed_y = y;
+        v->feed_w = w;
+        v->feed_h = h;
         g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
         if (v->feed_count) {
             char note[32];
@@ -237,7 +327,8 @@ internal void draw_feed(View *v) {
             f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
             g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->pal.dim, 0);
         }
-        if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        if (mouse_in(v, bx, by, bs, bs))
+            Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
         g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
         hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
         return;
@@ -248,13 +339,16 @@ internal void draw_feed(View *v) {
         f32 hq = rh;
         if (v->feed[q].kind != Feed_Change && v->feed[q].kind != Feed_Act) {
             String8 lines[FEED_MSG_LINES];
-            f32 nw = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len))) + U(v, 8);
-            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len), w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
+            f32 nw = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len))) +
+                     U(v, 8);
+            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len),
+                              w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
             hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
         }
         if (v->feed[q].kind == Feed_Act && v->feed[q].open) {
             u32 steps = 1;
-            for (u32 k = 0; k < v->feed[q].text_len; k++) steps += v->feed[q].text[k] == '\n';
+            for (u32 k = 0; k < v->feed[q].text_len; k++)
+                steps += v->feed[q].text[k] == '\n';
             hq = rh + steps * lh + U(v, 6);
         }
         heights[q] = hq;
@@ -265,42 +359,59 @@ internal void draw_feed(View *v) {
     {
         u32 fit = 0;
         f32 sum = 0;
-        while (fit < v->feed_count && (sum + heights[fit] <= room || !fit)) sum += heights[fit++];
+        while (fit < v->feed_count && (sum + heights[fit] <= room || !fit))
+            sum += heights[fit++];
         feed_back = v->feed_count - fit;
-        if (v->feed_up > feed_back) v->feed_up = feed_back;
+        if (v->feed_up > feed_back)
+            v->feed_up = feed_back;
     }
     /* from the newest shown up, until the room is used */
     u32 end = v->feed_count - v->feed_up, first = end;
     f32 used = 0;
     while (first > 0) {
         f32 hq = heights[first - 1];
-        if (used + hq > room && first != end) break;
-        used += hq; first--;
+        if (used + hq > room && first != end)
+            break;
+        used += hq;
+        first--;
     }
     u32 shown = end - first;
     f32 h = fixed;
     panel(v, x, y, w, h);
-    v->feed_x = x; v->feed_y = y; v->feed_w = w; v->feed_h = h;
+    v->feed_x = x;
+    v->feed_y = y;
+    v->feed_w = w;
+    v->feed_h = h;
     /* the gap under it: dragged, it sets how the two panels share the side */
     {
         f32 gy = y + h, gh = U(v, LEFT_GAP);
         b32 on = v->split_drag || mouse_in(v, x, gy - U(v, 2), w, gh + U(v, 4));
-        if (on) Gfx_Round(g, x + w / 2 - U(v, 22), gy + gh / 2 - U(v, 2), U(v, 44), U(v, 4), U(v, 2), Fade(v->pal.dim, v->split_drag ? 0.9f : 0.6f));
+        if (on)
+            Gfx_Round(g, x + w / 2 - U(v, 22), gy + gh / 2 - U(v, 2), U(v, 44), U(v, 4), U(v, 2),
+                      Fade(v->pal.dim, v->split_drag ? 0.9f : 0.6f));
         hot_add(v, x, gy - U(v, 2), w, gh + U(v, 4), Hot_Split, 0);
     }
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
     /* the button that folds it up to its title */
-    if (mouse_in(v, bx, by, bs, bs)) Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+    if (mouse_in(v, bx, by, bs, bs))
+        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xb4"), v->pal.dim, 0);
     hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
-    if (!v->feed_count) { g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f, TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0); return; }
+    if (!v->feed_count) {
+        g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f,
+                TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0);
+        return;
+    }
     {
         char note[64];
         int n = v->feed_up ? snprintf(note, sizeof(note), TRF("%u newer below  \xe2\x86\x93"), v->feed_up)
-              : v->feed_count > shown ? snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  scroll for older"), v->feed_count) : 0;
+                : v->feed_count > shown
+                    ? snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  scroll for older"), v->feed_count)
+                    : 0;
         if (n) {
             f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
-            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n),
+                    v->feed_up ? v->pal.out : v->pal.dim, 0);
         }
     }
     f32 ry = y + U(v, 26);
@@ -308,41 +419,57 @@ internal void draw_feed(View *v) {
         f32 hq = heights[q];
         f64 age = v->now - v->feed[q].at;
         char when[24];
-        if (age < 5) snprintf(when, sizeof(when), "%s", TRF("now"));
-        else if (age < 90) snprintf(when, sizeof(when), TRF("%ds"), (int)age);
-        else if (age < 5400) snprintf(when, sizeof(when), TRF("%dm"), (int)(age / 60));
-        else snprintf(when, sizeof(when), TRF("%dh"), (int)(age / 3600));
+        if (age < 5)
+            snprintf(when, sizeof(when), "%s", TRF("now"));
+        else if (age < 90)
+            snprintf(when, sizeof(when), TRF("%ds"), (int)age);
+        else if (age < 5400)
+            snprintf(when, sizeof(when), TRF("%dm"), (int)(age / 60));
+        else
+            snprintf(when, sizeof(when), TRF("%dh"), (int)(age / 3600));
         b32 linked = v->feed[q].kind == Feed_Change || place_find(v, Str8(v->feed[q].id, v->feed[q].id_len)) != NONE;
-        if (linked && mouse_in(v, x, ry, w, hq)) g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
-        if (age < GLOW_SECONDS) g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
+        if (linked && mouse_in(v, x, ry, w, hq))
+            g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
+        if (age < GLOW_SECONDS)
+            g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
         g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
         f32 tx = x + U(v, 48);
-        u8 buf[160]; String8 cut;
+        u8 buf[160];
+        String8 cut;
         if (v->feed[q].kind == Feed_Change) {
-            if (v->feed[q].fresh) tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, TR("new "), v->pal.out, 0);
-            f32 wn = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
+            if (v->feed[q].fresh)
+                tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, TR("new "), v->pal.out, 0);
+            f32 wn = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut,
+                              buf, sizeof(buf));
             g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
             f32 left = x + w - tx - wn - U(v, 20);
             if (left > U(v, 30) && v->feed[q].where_len) {
-                text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf, sizeof(buf));
+                text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf,
+                         sizeof(buf));
                 g->text(g->ctx, Font_Sans, fs * 0.94f, tx + wn + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
             }
         } else if (v->feed[q].kind == Feed_Act) {
             /* what an agent is doing: quiet. Folded, one line with the newest step
              * kept in sight; open, each step on its line, a click from its place */
             f32 afs = fs * 0.94f;
-            f32 wn = text_fit(v, Font_Sans, afs, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf, sizeof(buf));
+            f32 wn = text_fit(v, Font_Sans, afs, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf,
+                              sizeof(buf));
             g->text(g->ctx, Font_Sans, afs, tx, ry + rh * 0.68f, cut, v->pal.dim, 0);
             String8 all = Str8(v->feed[q].text, v->feed[q].text_len);
             u32 steps = 1;
-            for (usize k = 0; k < all.size; k++) steps += all.str[k] == '\n';
+            for (usize k = 0; k < all.size; k++)
+                steps += all.str[k] == '\n';
             f32 at = tx + wn + U(v, 8), right = x + w - U(v, 12);
             if (!v->feed[q].open) {
                 /* the steps joined with dots; too long, its beginning goes, not its end */
-                u8 joined[1400]; usize n = 0;
+                u8 joined[1400];
+                usize n = 0;
                 for (usize k = 0; k < all.size && n + 6 < sizeof(joined); k++) {
-                    if (all.str[k] == '\n') { MemCopy(joined + n, "  \xc2\xb7  ", 6); n += 6; }
-                    else joined[n++] = all.str[k];
+                    if (all.str[k] == '\n') {
+                        MemCopy(joined + n, "  \xc2\xb7  ", 6);
+                        n += 6;
+                    } else
+                        joined[n++] = all.str[k];
                 }
                 String8 t = Str8(joined, n);
                 f32 arrow = g->text_width(g->ctx, Font_Sans, afs, Str8Lit("  \xe2\x96\xb8"));
@@ -350,17 +477,22 @@ internal void draw_feed(View *v) {
                 /* whole steps go from the front first; only the newest alone is ever cut */
                 while (g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
                     usize dot = 0;
-                    while (dot + 2 <= t.size && !MemMatch(t.str + dot, "\xc2\xb7", 2)) dot++;
-                    if (dot + 2 > t.size) break;
+                    while (dot + 2 <= t.size && !MemMatch(t.str + dot, "\xc2\xb7", 2))
+                        dot++;
+                    if (dot + 2 > t.size)
+                        break;
                     t = Str8Skip(t, Min(t.size, dot + 4));
                 }
                 while (t.size > 4 && g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
                     t = Str8Skip(t, 1);
-                    while (t.size && (t.str[0] & 0xc0) == 0x80) t = Str8Skip(t, 1);
+                    while (t.size && (t.str[0] & 0xc0) == 0x80)
+                        t = Str8Skip(t, 1);
                 }
-                if (t.size < n) at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+                if (t.size < n)
+                    at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
                 at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, t, v->pal.dim, 0);
-                if (steps > 1) g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("  \xe2\x96\xb8"), v->pal.dim, 0);
+                if (steps > 1)
+                    g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("  \xe2\x96\xb8"), v->pal.dim, 0);
             } else {
                 char cnt[32];
                 int cl = snprintf(cnt, sizeof(cnt), "\xe2\x96\xbe  %u", steps);
@@ -370,12 +502,15 @@ internal void draw_feed(View *v) {
                 u32 k = 0;
                 for (String8 rest = all; rest.size || k == 0; k++) {
                     String8 step = Str8Eat(&rest, '\n');
-                    if (mouse_in(v, x, sy, w, lh)) g->rect(g->ctx, x, sy, w, lh, v->pal.hover);
+                    if (mouse_in(v, x, sy, w, lh))
+                        g->rect(g->ctx, x, sy, w, lh, v->pal.hover);
                     text_fit(v, Font_Sans, afs, step, right - (tx + U(v, 12)), &cut, buf, sizeof(buf));
                     g->text(g->ctx, Font_Sans, afs, tx + U(v, 12), sy + lh * 0.72f, cut, v->pal.dim, 0);
-                    if (k < 256) hot_add(v, x, sy, w, lh, Hot_Step, (q << 8) | k);
+                    if (k < 256)
+                        hot_add(v, x, sy, w, lh, Hot_Step, (q << 8) | k);
                     sy += lh;
-                    if (!rest.size) break;
+                    if (!rest.size)
+                        break;
                 }
             }
         } else {
@@ -386,7 +521,8 @@ internal void draw_feed(View *v) {
             f32 room_w = w - U(v, 60);
             f32 wy = ry + U(v, 6) + lh * 0.78f;
             f32 ww = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
-            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len), room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
+            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len),
+                              room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
             g->text(g->ctx, Font_Bold, fs, tx, wy, cut, who_c, 0);
             /* the first line beside the name if it fits, the rest under */
             for (u32 i = 0; i < n; i++) {
@@ -395,7 +531,8 @@ internal void draw_feed(View *v) {
                 md_line(v, fs, lx, wy + lh * (f32)i, x + w - U(v, 12), lines[i], v->feed[q].style + off, v->pal.ink);
             }
         }
-        if (!(v->feed[q].kind == Feed_Act && v->feed[q].open)) hot_add(v, x, ry, w, hq, Hot_Feed, q);
+        if (!(v->feed[q].kind == Feed_Act && v->feed[q].open))
+            hot_add(v, x, ry, w, hq, Hot_Feed, q);
         ry += hq;
     }
     v->fbar_back = 0;
@@ -403,7 +540,10 @@ internal void draw_feed(View *v) {
         /* how far back it is: at the top, the oldest; held, it is dragged, or its track clicked */
         f32 track = room, bar = Max(U(v, 18), track * shown / v->feed_count), top0 = y + U(v, 26);
         f32 top = top0 + (track - bar) * (1 - (f32)v->feed_up / (f32)feed_back);
-        v->fbar_top = top0; v->fbar_track = track; v->fbar_h = bar; v->fbar_back = feed_back;
+        v->fbar_top = top0;
+        v->fbar_track = track;
+        v->fbar_h = bar;
+        v->fbar_back = feed_back;
         f32 hx = x + w - U(v, 14);
         b32 on = v->fbar_drag || mouse_in(v, hx, top0, U(v, 14), track);
         f32 bw = on ? U(v, 6) : U(v, 3);
@@ -416,7 +556,9 @@ internal void draw_feed(View *v) {
 
 internal u32 pin_find(View *v, u32 node) {
     String8 id = N(v, node)->id;
-    for (u32 k = 0; k < v->pin_count; k++) if (Str8Match(Str8(v->pins[k].id, v->pins[k].id_len), id)) return k;
+    for (u32 k = 0; k < v->pin_count; k++)
+        if (Str8Match(Str8(v->pins[k].id, v->pins[k].id_len), id))
+            return k;
     return NONE;
 }
 
@@ -426,8 +568,10 @@ internal void pins_changed(View *v) {
     Out o = { .arena = scratch.arena };
     u8 *start = scratch.arena->base + scratch.arena->pos;
     for (u32 k = 0; k < v->pin_count; k++) {
-        OutStr(&o, Str8(v->pins[k].id, v->pins[k].id_len)); OutStr(&o, Str8Lit("\t"));
-        OutStr(&o, Str8(v->pins[k].note, v->pins[k].note_len)); OutStr(&o, Str8Lit("\n"));
+        OutStr(&o, Str8(v->pins[k].id, v->pins[k].id_len));
+        OutStr(&o, Str8Lit("\t"));
+        OutStr(&o, Str8(v->pins[k].note, v->pins[k].note_len));
+        OutStr(&o, Str8Lit("\n"));
     }
     String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
     command(v, VCmd_Pins, Str8(0, 0), 0, Str8Prefix(text, Min(text.size, 16000)));
@@ -437,11 +581,16 @@ internal void pins_changed(View *v) {
 internal void pin_set(View *v, u32 node, String8 note, b32 keep_note) {
     u32 k = pin_find(v, node);
     if (k == NONE) {
-        if (v->pin_count == ArrayCount(v->pins)) { View_Toast(v, TR("pin limit reached"), v->now); return; }
+        if (v->pin_count == ArrayCount(v->pins)) {
+            View_Toast(v, TR("pin limit reached"), v->now);
+            return;
+        }
         String8 id = N(v, node)->id;
-        if (id.size > sizeof(v->pins[0].id)) return;
+        if (id.size > sizeof(v->pins[0].id))
+            return;
         k = v->pin_count++;
-        MemCopy(v->pins[k].id, id.str, id.size); v->pins[k].id_len = (u32)id.size;
+        MemCopy(v->pins[k].id, id.str, id.size);
+        v->pins[k].id_len = (u32)id.size;
         v->pins[k].note_len = 0;
     }
     if (!keep_note) {
@@ -452,27 +601,41 @@ internal void pin_set(View *v, u32 node, String8 note, b32 keep_note) {
 }
 
 internal void pin_remove(View *v, u32 k) {
-    if (k >= v->pin_count) return;
-    for (u32 i = k; i + 1 < v->pin_count; i++) v->pins[i] = v->pins[i + 1];
+    if (k >= v->pin_count)
+        return;
+    for (u32 i = k; i + 1 < v->pin_count; i++)
+        v->pins[i] = v->pins[i + 1];
     v->pin_count--;
     pins_changed(v);
 }
 
 /* p: the selection gets a pin, or loses the one it has */
 internal void pin_toggle(View *v, u32 node) {
-    if (node == NONE) { View_Toast(v, TR("select a place to pin"), v->now); return; }
+    if (node == NONE) {
+        View_Toast(v, TR("select a place to pin"), v->now);
+        return;
+    }
     u32 k = pin_find(v, node);
-    if (k != NONE) { pin_remove(v, k); View_Toast(v, TR("unpinned"), v->now); }
-    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, TR("pinned  \xc2\xb7  p lists pins"), v->now); }
+    if (k != NONE) {
+        pin_remove(v, k);
+        View_Toast(v, TR("unpinned"), v->now);
+    } else {
+        pin_set(v, node, Str8(0, 0), b_false);
+        View_Toast(v, TR("pinned  \xc2\xb7  p lists pins"), v->now);
+    }
 }
 
 internal void pin_note(View *v, u32 node) {
-    if (node == NONE) return;
+    if (node == NONE)
+        return;
     u32 k = pin_find(v, node);
     v->prompt_node = node;
-    v->searching = b_true; v->prompt = Prompt_Note; v->hit_count = 0;
+    v->searching = b_true;
+    v->prompt = Prompt_Note;
+    v->hit_count = 0;
     v->query_len = k != NONE ? Min(v->pins[k].note_len, (u32)sizeof(v->query) - 1) : 0;
-    if (v->query_len) MemCopy(v->query, v->pins[k].note, v->query_len);
+    if (v->query_len)
+        MemCopy(v->query, v->pins[k].note, v->query_len);
 }
 
 void View_SetPins(View *v, String8 pins) {
@@ -480,15 +643,19 @@ void View_SetPins(View *v, String8 pins) {
     while (pins.size && v->pin_count < ArrayCount(v->pins)) {
         String8 line = Str8Eat(&pins, '\n');
         String8 id = Str8Eat(&line, '\t');
-        if (!id.size || id.size > sizeof(v->pins[0].id)) continue;
+        if (!id.size || id.size > sizeof(v->pins[0].id))
+            continue;
         u32 k = v->pin_count++;
-        MemCopy(v->pins[k].id, id.str, id.size); v->pins[k].id_len = (u32)id.size;
+        MemCopy(v->pins[k].id, id.str, id.size);
+        v->pins[k].id_len = (u32)id.size;
         v->pins[k].note_len = (u32)Min(line.size, sizeof(v->pins[k].note));
         MemCopy(v->pins[k].note, line.str, v->pins[k].note_len);
     }
 }
 
-u32 View_PinCount(View *v) { return v->pin_count; }
+u32 View_PinCount(View *v) {
+    return v->pin_count;
+}
 
 /* What the window shows that a test can check, `key value` a line, and where
  * to point to work it (the script's `state`). */
@@ -497,13 +664,17 @@ String8 View_State(View *v, Arena *arena) {
     if (v->ix) {
         u32 total = 0, at = 0;
         for (u32 k = 0; k < v->use_count; k++) {
-            if (!use_on(v, k) || !use_in(v, k)) continue;
+            if (!use_on(v, k) || !use_in(v, k))
+                continue;
             total++;
-            if (k == v->use_at) at = total;
+            if (k == v->use_at)
+                at = total;
         }
         OutF(&o, "uses %u\nuse_at %u\n", total, at);
-        if (v->sel != NONE) OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
-        if (v->toast_len) OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
+        if (v->sel != NONE)
+            OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
+        if (v->toast_len)
+            OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
         {
             u32 l0, b0, l1, b1;
             if (tsel_range(v, &l0, &b0, &l1, &b1)) {
@@ -520,17 +691,26 @@ String8 View_State(View *v, Arena *arena) {
         }
         InfoShape f;
         info_shape(v, &f);
-        OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists, f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
-        if (v->info_over > 0) OutF(&o, "info_bar %d %d %d\n", (int)(v->info_x + v->info_w - U(v, 7)), (int)v->bar_top, (int)(v->bar_top + v->bar_track));
-        OutF(&o, "feed %u\nfeed_folded %d\nfeed_up %u\nsplit %.2f\n", v->feed_count, v->feed_folded, v->feed_up, v->split);
+        OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
+             f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
+        if (v->info_over > 0)
+            OutF(&o, "info_bar %d %d %d\n", (int)(v->info_x + v->info_w - U(v, 7)), (int)v->bar_top,
+                 (int)(v->bar_top + v->bar_track));
+        OutF(&o, "feed %u\nfeed_folded %d\nfeed_up %u\nsplit %.2f\n", v->feed_count, v->feed_folded, v->feed_up,
+             v->split);
         if (v->feed_w > 0 && !v->feed_folded) {
-            OutF(&o, "split_at %d %d\n", (int)(v->feed_x + v->feed_w / 2), (int)(v->feed_y + v->feed_h + U(v, LEFT_GAP) / 2));
-            OutF(&o, "feed_row %d %d\nfeed_h %d\n", (int)(v->feed_x + U(v, 120)), (int)(v->feed_y + U(v, 26) + U(v, 11)), (int)v->feed_h);
-            if (v->fbar_back) OutF(&o, "feed_bar %d %d %d\n", (int)(v->feed_x + v->feed_w - U(v, 7)), (int)v->fbar_top, (int)(v->fbar_top + v->fbar_track));
+            OutF(&o, "split_at %d %d\n", (int)(v->feed_x + v->feed_w / 2),
+                 (int)(v->feed_y + v->feed_h + U(v, LEFT_GAP) / 2));
+            OutF(&o, "feed_row %d %d\nfeed_h %d\n", (int)(v->feed_x + U(v, 120)),
+                 (int)(v->feed_y + U(v, 26) + U(v, 11)), (int)v->feed_h);
+            if (v->fbar_back)
+                OutF(&o, "feed_bar %d %d %d\n", (int)(v->feed_x + v->feed_w - U(v, 7)), (int)v->fbar_top,
+                     (int)(v->fbar_top + v->fbar_track));
         }
         if (v->feed_count) {
             u32 q = v->feed_count - 1, steps = 1;
-            for (u32 k = 0; k < v->feed[q].text_len; k++) steps += v->feed[q].text[k] == '\n';
+            for (u32 k = 0; k < v->feed[q].text_len; k++)
+                steps += v->feed[q].text[k] == '\n';
             char const *kinds[] = { "change", "say", "prompt", "act" };
             OutF(&o, "last %s %u %d\n", kinds[v->feed[q].kind & 3], steps, v->feed[q].open);
         }
@@ -541,11 +721,14 @@ String8 View_State(View *v, Arena *arena) {
             Node *n = N(v, v->sel);
             for (u32 h = 0; ft && h < ft->hunk_count; h++) {
                 ProjHunk *hk = &ft->hunks[h];
-                if (!hk->line0 || n->first_child != NONE || !n->ncol || hk->line0 < n->line0 || hk->line0 > n->line1) continue;
+                if (!hk->line0 || n->first_child != NONE || !n->ncol || hk->line0 < n->line0 || hk->line0 > n->line1)
+                    continue;
                 TextGeo t = text_geo(v, v->sel, cur_box(v, v->sel));
-                if (!t.rows) break;
+                if (!t.rows)
+                    break;
                 TextAt a = text_at(&t, hk->line0, 0);
-                OutF(&o, "gutter %d %d\nold %u\n", (int)(t.x + (a.c * (t.colw + 4) + 1) * t.cell), (int)(t.top + a.row * t.lh + t.lh / 2), (u32)hk->old.size);
+                OutF(&o, "gutter %d %d\nold %u\n", (int)(t.x + (a.c * (t.colw + 4) + 1) * t.cell),
+                     (int)(t.top + a.row * t.lh + t.lh / 2), (u32)hk->old.size);
                 break;
             }
         }
@@ -553,19 +736,26 @@ String8 View_State(View *v, Arena *arena) {
         OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut_line, (int)v->lines);
         /* the arrows between columns: which way, to what line, where to click; and where the view is */
         for (u32 k = 0; k < v->turn_count; k++) {
-            char text[64]; int len; f32 lx, ly, w, h;
+            char text[64];
+            int len;
+            f32 lx, ly, w, h;
             turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
-            OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)(lx + w / 2), (int)(ly + h / 2));
+            OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)(lx + w / 2),
+                 (int)(ly + h / 2));
         }
-        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)(v->W - U(v, PANELS_BUTTON * 1.5f + 22)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)), v->pick_count);
+        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)(v->W - U(v, PANELS_BUTTON * 1.5f + 22)),
+             (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)), v->pick_count);
         if (v->pick_count) {
             /* the nearest block, and the middle of its top: a click there picks it */
-            u32 k = v->pick_count - 1; f32 *q = v->pick[k].q;
-            OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k].node)->id), (int)((q[0] + q[2] + q[4] + q[6]) / 4), (int)((q[1] + q[3] + q[5] + q[7]) / 4));
+            u32 k = v->pick_count - 1;
+            f32 *q = v->pick[k].q;
+            OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k].node)->id),
+                 (int)((q[0] + q[2] + q[4] + q[6]) / 4), (int)((q[1] + q[3] + q[5] + q[7]) / 4));
         }
         if (v->link_count) {
-            Link *l = &v->links[0];     /* a point on the first line of the selection, halfway along */
-            OutF(&o, "link_mid %d %d\n", (int)((l->ax + 2 * l->cx + l->bx) / 4), (int)((l->ay + 2 * l->cy + l->by) / 4));
+            Link *l = &v->links[0]; /* a point on the first line of the selection, halfway along */
+            OutF(&o, "link_mid %d %d\n", (int)((l->ax + 2 * l->cx + l->bx) / 4),
+                 (int)((l->ay + 2 * l->cy + l->by) / 4));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
@@ -583,11 +773,13 @@ internal void draw_pins(View *v) {
     Color c = v->pal.kinds[5];
     for (u32 k = 0; k < v->pin_count; k++) {
         u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
-        if (at == NONE) continue;
+        if (at == NONE)
+            continue;
         u32 r = rep(v, at);
         Box64 b = cur_box(v, r);
         f32 x = (f32)((b.x + b.w) * v->s + v->ox), y = (f32)(b.y * v->s + v->oy);
-        if (x < -40 || y < -40 || x > v->W + 40 || y > v->H + 40) continue;
+        if (x < -40 || y < -40 || x > v->W + 40 || y > v->H + 40)
+            continue;
         /* a head and a point, standing on the top right corner */
         f32 rr = U(v, 7), px = x - Min(rr * 1.4f, (f32)(b.w * v->s) / 2), py = y - rr * 0.4f;
         f32 thick = U(v, 2.5f);
@@ -598,10 +790,12 @@ internal void draw_pins(View *v) {
         hot_add(v, px - rr * 1.4f, py - rr * 1.4f, rr * 2.8f, rr * 3.6f, Hot_Pin, k);
         /* the note, or under the pointer the name of what is pinned */
         String8 text = Str8(v->pins[k].note, v->pins[k].note_len);
-        if (!text.size && (over || r != at)) text = display_name(v, at);
+        if (!text.size && (over || r != at))
+            text = display_name(v, at);
         if (text.size && (over || v->pins[k].note_len)) {
             f32 fs = U(v, 11.5f);
-            u8 buf[140]; String8 shown;
+            u8 buf[140];
+            String8 shown;
             f32 tw = text_fit(v, Font_Bold, fs, text, U(v, 220), &shown, buf, sizeof(buf));
             f32 lx = px + rr * 1.5f, ly = py - rr * 0.2f;
             Gfx_Round(g, lx, ly - fs * 0.8f, tw + fs, fs * 1.6f, fs * 0.4f, Fade(v->pal.panel, 0.94f));
@@ -616,9 +810,13 @@ internal i32 fuzzy(String8 q, String8 s);
 
 /* how well what was typed is found in a row's words; below zero: not at all */
 internal i32 list_score(View *v, String8 a, String8 b) {
-    if (!v->list_len) return 0;
+    if (!v->list_len)
+        return 0;
     u8 q[64], text[400];
-    for (u32 i = 0; i < v->list_len; i++) { u8 c = v->list_query[i]; q[i] = c >= 'A' && c <= 'Z' ? c + 32 : c; }
+    for (u32 i = 0; i < v->list_len; i++) {
+        u8 c = v->list_query[i];
+        q[i] = c >= 'A' && c <= 'Z' ? c + 32 : c;
+    }
     usize n = Min(a.size, 250);
     MemCopy(text, a.str, n);
     text[n++] = ' ';
@@ -631,42 +829,56 @@ internal i32 list_score(View *v, String8 a, String8 b) {
  * (something is typed), else in the order they come */
 internal void rank_in(u32 *rows, i32 *scores, u32 *count, u32 cap, u32 at, i32 sc, b32 by_score) {
     u32 pos = *count;
-    while (by_score && pos > 0 && scores[pos-1] < sc) pos--;
-    if (pos >= cap) return;
-    for (u32 j = Min(*count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
-    rows[pos] = at; scores[pos] = sc;
-    if (*count < cap) (*count)++;
+    while (by_score && pos > 0 && scores[pos - 1] < sc)
+        pos--;
+    if (pos >= cap)
+        return;
+    for (u32 j = Min(*count, cap - 1); j > pos; j--) {
+        rows[j] = rows[j - 1];
+        scores[j] = scores[j - 1];
+    }
+    rows[pos] = at;
+    scores[pos] = sc;
+    if (*count < cap)
+        (*count)++;
 }
 
 /* the rows of an open list that what was typed leaves, the best first: indices of pins, or of history places */
 internal u32 list_rows(View *v, u32 *rows, u32 cap) {
     u32 count = 0;
     i32 scores[64];
-    if (cap > 64) cap = 64;
+    if (cap > 64)
+        cap = 64;
     if (v->pins_open) {
         for (u32 k = 0; k < v->pin_count; k++) {
             u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
             String8 name = at != NONE ? display_name(v, at) : Str8(v->pins[k].id, v->pins[k].id_len);
             i32 sc = list_score(v, name, Str8(v->pins[k].note, v->pins[k].note_len));
-            if (sc >= 0) rank_in(rows, scores, &count, cap, k, sc, v->list_len > 0);
+            if (sc >= 0)
+                rank_in(rows, scores, &count, cap, k, sc, v->list_len > 0);
         }
     } else if (v->hist_open) {
-        String8 last = {0};
+        String8 last = { 0 };
         for (u32 i = v->hist_count; i-- > 0;) {
-            if (!v->hist[i].sel.size || Str8Match(last, v->hist[i].sel)) continue;     /* the same place twice in a row is one row */
+            if (!v->hist[i].sel.size || Str8Match(last, v->hist[i].sel))
+                continue; /* the same place twice in a row is one row */
             u32 at = Idx_Find(v->ix, v->hist[i].sel);
-            if (at == NONE) continue;
+            if (at == NONE)
+                continue;
             last = v->hist[i].sel;
             i32 sc = list_score(v, display_name(v, at), where_of(v, at));
-            if (sc >= 0) rank_in(rows, scores, &count, cap, i, sc, v->list_len > 0);
+            if (sc >= 0)
+                rank_in(rows, scores, &count, cap, i, sc, v->list_len > 0);
         }
     }
     return count;
 }
 
 internal void list_open(View *v, b32 pins) {
-    v->pins_open = pins; v->hist_open = !pins;
-    v->list_len = 0; v->list_at = 0;
+    v->pins_open = pins;
+    v->hist_open = !pins;
+    v->list_len = 0;
+    v->list_at = 0;
 }
 
 /* the row Enter takes (or the one clicked): go there */
@@ -675,8 +887,10 @@ internal void list_take(View *v, u32 row) {
     v->pins_open = v->hist_open = b_false;
     if (pins) {
         u32 at = row < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[row].id, v->pins[row].id_len)) : NONE;
-        if (at != NONE) go_to(v, at, b_true);
-    } else history_jump(v, row);
+        if (at != NONE)
+            go_to(v, at, b_true);
+    } else
+        history_jump(v, row);
 }
 
 internal void draw_list(View *v) {
@@ -684,7 +898,8 @@ internal void draw_list(View *v) {
     b32 pins = v->pins_open;
     u32 rows[24];
     u32 count = list_rows(v, rows, ArrayCount(rows));
-    if (v->list_at >= count) v->list_at = count ? count - 1 : 0;
+    if (v->list_at >= count)
+        v->list_at = count ? count - 1 : 0;
     f32 rh = U(v, 24), w = U(v, 460), h = Max(count, 1u) * rh + U(v, 96);
     f32 x = (v->W - w) / 2, y = Max(U(v, 60), (v->H - h) / 2);
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
@@ -694,12 +909,18 @@ internal void draw_list(View *v) {
     f32 qy = y + U(v, 36), qh = U(v, 26);
     Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, 5), v->pal.hover);
     f32 tx = x + U(v, 24);
-    if (v->list_len) tx += g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
-    else g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, TR("type to filter"), v->pal.dim, 0);
-    if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
+    if (v->list_len)
+        tx +=
+            g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
+    else
+        g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, TR("type to filter"), v->pal.dim, 0);
+    if (fmod(v->now, 1.0) < 0.55)
+        g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
     f32 ry = qy + qh + U(v, 6);
     if (!count) {
-        String8 none = v->list_len ? TR("no matches") : pins ? TR("no pins yet  \xc2\xb7  s pins a place") : TR("empty");
+        String8 none = v->list_len ? TR("no matches")
+                       : pins      ? TR("no pins yet  \xc2\xb7  s pins a place")
+                                   : TR("empty");
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 24), ry + rh * 0.68f, none, v->pal.dim, 0);
     }
     /* the rows stand under the box: their words begin where its words do, and they end where it ends */
@@ -711,35 +932,46 @@ internal void draw_list(View *v) {
         if (pins) {
             u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
             String8 note = Str8(v->pins[k].note, v->pins[k].note_len);
-            if (at == NONE) row(v, rx, ry, rw - del, Str8(v->pins[k].id, v->pins[k].id_len), TR("missing"), Hot_Pin, k, on);
-            else row(v, rx, ry, rw - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
+            if (at == NONE)
+                row(v, rx, ry, rw - del, Str8(v->pins[k].id, v->pins[k].id_len), TR("missing"), Hot_Pin, k, on);
+            else
+                row(v, rx, ry, rw - del, display_name(v, at), note.size ? note : where_of(v, at), Hot_Pin, k, on);
             /* take the pin away */
             f32 dx = rx + rw - del;
             b32 over = mouse_in(v, dx, ry, del, U(v, 22));
-            if (on || over) g->rect(g->ctx, dx, ry, del, U(v, 22), v->pal.hover);
+            if (on || over)
+                g->rect(g->ctx, dx, ry, del, U(v, 22), v->pal.hover);
             f32 xw = g->text_width(g->ctx, Font_Sans, U(v, 14), Str8Lit("\xc3\x97"));
-            g->text(g->ctx, Font_Sans, U(v, 14), dx + (del - xw) / 2, ry + U(v, 22) * 0.70f, Str8Lit("\xc3\x97"), over ? v->pal.kinds[5] : v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, U(v, 14), dx + (del - xw) / 2, ry + U(v, 22) * 0.70f, Str8Lit("\xc3\x97"),
+                    over ? v->pal.kinds[5] : v->pal.dim, 0);
             hot_add(v, dx, ry, del, U(v, 22), Hot_PinDel, k);
         } else {
             u32 at = Idx_Find(v->ix, v->hist[k].sel);
             b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel);
-            if (here) g->rect(g->ctx, rx, ry, U(v, 3), U(v, 22), v->pal.in);
+            if (here)
+                g->rect(g->ctx, rx, ry, U(v, 3), U(v, 22), v->pal.in);
             row(v, rx, ry, rw, display_name(v, at), where_of(v, at), Hot_Hist, k, on);
         }
         ry += rh;
     }
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 16), y + h - U(v, 12),
             pins ? TR("Enter or click: go  \xc2\xb7  Delete or \xc3\x97: unpin  \xc2\xb7  Esc: close")
-                 : TR("Enter or click: go  \xc2\xb7  Esc: close"), v->pal.dim, 0);
+                 : TR("Enter or click: go  \xc2\xb7  Esc: close"),
+            v->pal.dim, 0);
 }
 
 /* a click on a row: one of a few values takes its next; one that is typed opens the box with what it is now */
 internal void pick_setting(View *v, u32 k) {
-    if (k >= v->setting_count) return;
+    if (k >= v->setting_count)
+        return;
     String8 key = Str8(v->settings[k].key, v->settings[k].key_len);
-    if (!v->settings[k].text) { command(v, VCmd_Setting, key, 0, Str8(0, 0)); return; }
+    if (!v->settings[k].text) {
+        command(v, VCmd_Setting, key, 0, Str8(0, 0));
+        return;
+    }
     v->setting_at = k;
-    v->searching = b_true; v->prompt = Prompt_Setting;
+    v->searching = b_true;
+    v->prompt = Prompt_Setting;
     v->query_len = Min(v->settings[k].value_len, (u32)sizeof(v->query) - 1);
     MemCopy(v->query, v->settings[k].value, v->query_len);
     v->hit_count = 0;
@@ -754,18 +986,25 @@ internal void draw_settings(View *v) {
     g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 18), y + U(v, 28), TR("Settings"), v->pal.ink, 0);
     for (u32 i = 0; i < v->setting_count; i++) {
         f32 ry = y + U(v, 44) + i * rh;
-        if (mouse_in(v, x, ry, w, rh)) g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+        if (mouse_in(v, x, ry, w, rh))
+            g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         String8 val = Str8(v->settings[i].value, v->settings[i].value_len);
-        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Tr(Str8(v->settings[i].key, v->settings[i].key_len)), v->pal.ink, 0);
-        if (!v->settings[i].text) val = Tr(val);
-        u8 buf[260]; String8 shown;
-        f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf, sizeof(buf));
-        g->text(g->ctx, Font_Mono, U(v, 12.5f), x + U(v, 90), ry + rh * 0.66f, shown, val.size ? v->pal.link : v->pal.dim, 0);
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f,
+                Tr(Str8(v->settings[i].key, v->settings[i].key_len)), v->pal.ink, 0);
+        if (!v->settings[i].text)
+            val = Tr(val);
+        u8 buf[260];
+        String8 shown;
+        f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf,
+                            sizeof(buf));
+        g->text(g->ctx, Font_Mono, U(v, 12.5f), x + U(v, 90), ry + rh * 0.66f, shown,
+                val.size ? v->pal.link : v->pal.dim, 0);
         f32 hx = x + U(v, 90) + Max(used + U(v, 14), U(v, 120));
-        text_fit(v, Font_Sans, U(v, 12.5f), Str8(v->settings[i].hint, v->settings[i].hint_len), x + w - hx - U(v, 14), &shown, buf, sizeof(buf));
+        text_fit(v, Font_Sans, U(v, 12.5f), Str8(v->settings[i].hint, v->settings[i].hint_len), x + w - hx - U(v, 14),
+                 &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, U(v, 12.5f), hx, ry + rh * 0.66f, shown, v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_Setting, i);
     }
-    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14),
-            TR("click to change  \xc2\xb7  Esc to close"), v->pal.dim, 0);
+    g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14), TR("click to change  \xc2\xb7  Esc to close"),
+            v->pal.dim, 0);
 }

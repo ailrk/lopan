@@ -13,16 +13,19 @@ Out OutMake(void) {
 }
 
 void OutFlush(Out *o) {
-    if (!o->to || !o->arena->pos) return;
+    if (!o->to || !o->arena->pos)
+        return;
     OS_WriteAll(o->to, Str8(o->arena->base, o->arena->pos));
     ArenaClear(o->arena);
 }
 
 void OutStr(Out *o, String8 s) {
-    if (!s.size) return;
+    if (!s.size)
+        return;
     MemCopy(ArenaPushAligned(o->arena, s.size, 1), s.str, s.size);
     /* written out as it goes: an index of a big project is gigabytes of text */
-    if (o->to && o->arena->pos >= MB(8)) OutFlush(o);
+    if (o->to && o->arena->pos >= MB(8))
+        OutFlush(o);
 }
 
 void OutF(Out *o, char const *fmt, ...) {
@@ -42,12 +45,15 @@ void OutF2(Out *o, f64 v) {
     if (r > -1e12 && r < 1e12) {
         i64 c = (i64)(r < 0 ? r - 0.5 : r + 0.5);
         f64 off = r - (f64)c;
-        if (off > -0.25 && off < 0.25 && (c != 0 || !signbit(v))) {      /* (-0.00 too is printf's) */
+        if (off > -0.25 && off < 0.25 && (c != 0 || !signbit(v))) { /* (-0.00 too is printf's) */
             u8 buf[24], *p = buf;
             u64 m = c < 0 ? (u64)-c : (u64)c;
-            if (c < 0) *p++ = '-';
+            if (c < 0)
+                *p++ = '-';
             p = PutU64(p, m / 100);
-            *p++ = '.'; *p++ = (u8)('0' + m / 10 % 10); *p++ = (u8)('0' + m % 10);
+            *p++ = '.';
+            *p++ = (u8)('0' + m / 10 % 10);
+            *p++ = (u8)('0' + m % 10);
             OutStr(o, Str8(buf, p - buf));
             return;
         }
@@ -66,7 +72,8 @@ void OutField(Out *o, String8 s) {
     usize from = 0;
     for (usize i = 0; i < s.size; i++) {
         char const *esc = escapes[s.str[i]];
-        if (!esc) continue;
+        if (!esc)
+            continue;
         OutStr(o, Str8Substr(s, from, i));
         OutStr(o, Str8(esc, 2));
         from = i + 1;
@@ -78,8 +85,11 @@ void OutField(Out *o, String8 s) {
 internal u32 utf8_len(u8 const *p, usize left) {
     u8 c = p[0];
     u32 n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
-    if (!n || n > left) return 0;
-    for (u32 i = 1; i < n; i++) if ((p[i] & 0xc0) != 0x80) return 0;
+    if (!n || n > left)
+        return 0;
+    for (u32 i = 1; i < n; i++)
+        if ((p[i] & 0xc0) != 0x80)
+            return 0;
     return n;
 }
 
@@ -89,16 +99,24 @@ void OutJson(Out *o, String8 s) {
     for (usize i = 0; i < s.size;) {
         u8 c = s.str[i];
         char esc[8];
-        int  en = 0;
-        u32  len = 1;
-        if      (c == '"')  en = snprintf(esc, sizeof(esc), "\\\"");
-        else if (c == '\\') en = snprintf(esc, sizeof(esc), "\\\\");
-        else if (c == '\n') en = snprintf(esc, sizeof(esc), "\\n");
-        else if (c == '\t') en = snprintf(esc, sizeof(esc), "\\t");
-        else if (c < 0x20 || c == '<' || c == 0x7f) en = snprintf(esc, sizeof(esc), "\\u%04x", c);
+        int en = 0;
+        u32 len = 1;
+        if (c == '"')
+            en = snprintf(esc, sizeof(esc), "\\\"");
+        else if (c == '\\')
+            en = snprintf(esc, sizeof(esc), "\\\\");
+        else if (c == '\n')
+            en = snprintf(esc, sizeof(esc), "\\n");
+        else if (c == '\t')
+            en = snprintf(esc, sizeof(esc), "\\t");
+        else if (c < 0x20 || c == '<' || c == 0x7f)
+            en = snprintf(esc, sizeof(esc), "\\u%04x", c);
         else if (c >= 0x80) {
             len = utf8_len(s.str + i, s.size - i);
-            if (!len) { len = 1; en = snprintf(esc, sizeof(esc), "?"); }
+            if (!len) {
+                len = 1;
+                en = snprintf(esc, sizeof(esc), "?");
+            }
         }
         if (en) {
             OutStr(o, Str8Substr(s, from, i));
@@ -120,81 +138,86 @@ String8 OutString(Out *o) {
 Index *Idx_Make(void) {
     Arena *arena = ArenaAlloc(GB(8));
     Index *ix = PushStruct(arena, Index);
-    ix->arena       = arena;
-    ix->node_arena  = ArenaAlloc(GB(4));
-    ix->edge_arena  = ArenaAlloc(GB(4));
-    ix->attr_arena  = ArenaAlloc(GB(2));
+    ix->arena = arena;
+    ix->node_arena = ArenaAlloc(GB(4));
+    ix->edge_arena = ArenaAlloc(GB(4));
+    ix->attr_arena = ArenaAlloc(GB(2));
     ix->label_arena = ArenaAlloc(GB(1));
-    ix->box_arena   = ArenaAlloc(GB(2));
-    ix->ref_arena   = ArenaAlloc(GB(4));
-    ix->nodes  = (Node*)ix->node_arena->base;
-    ix->edges  = (Edge*)ix->edge_arena->base;
-    ix->attrs  = (Attr*)ix->attr_arena->base;
-    ix->labels = (Label*)ix->label_arena->base;
-    ix->boxes  = (Box*)ix->box_arena->base;
-    ix->refs   = (Ref*)ix->ref_arena->base;
-    ix->root   = NODE_NONE;
+    ix->box_arena = ArenaAlloc(GB(2));
+    ix->ref_arena = ArenaAlloc(GB(4));
+    ix->nodes = (Node *)ix->node_arena->base;
+    ix->edges = (Edge *)ix->edge_arena->base;
+    ix->attrs = (Attr *)ix->attr_arena->base;
+    ix->labels = (Label *)ix->label_arena->base;
+    ix->boxes = (Box *)ix->box_arena->base;
+    ix->refs = (Ref *)ix->ref_arena->base;
+    ix->root = NODE_NONE;
     return ix;
 }
 
 void Idx_Release(Index *ix) {
-    ArenaRelease(ix->node_arena); ArenaRelease(ix->edge_arena); ArenaRelease(ix->attr_arena);
-    ArenaRelease(ix->label_arena); ArenaRelease(ix->box_arena); ArenaRelease(ix->ref_arena);
+    ArenaRelease(ix->node_arena);
+    ArenaRelease(ix->edge_arena);
+    ArenaRelease(ix->attr_arena);
+    ArenaRelease(ix->label_arena);
+    ArenaRelease(ix->box_arena);
+    ArenaRelease(ix->ref_arena);
     Intern_Release(&ix->strings);
     ArenaRelease(ix->arena);
 }
 
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
     Ref *r = PushStruct(ix->ref_arena, Ref);
-    r->type   = Intern_Keep(&ix->strings, type);
+    r->type = Intern_Keep(&ix->strings, type);
     r->src_id = Intern_Id(&ix->strings, src);
-    r->name   = Intern_Keep(&ix->strings, name);
+    r->name = Intern_Keep(&ix->strings, name);
     r->dst_id = Intern_Id(&ix->strings, dst);
-    r->line = line; r->col = col; r->guess = guess;
+    r->line = line;
+    r->col = col;
+    r->guess = guess;
     ix->ref_count++;
 }
 
-void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name,
-                 String8 hash, u32 line0, u32 line1) {
+void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name, String8 hash, u32 line0,
+                 u32 line1) {
     Node *n = PushStruct(ix->node_arena, Node);
-    n->id        = Intern_Keep(&ix->strings, id);
+    n->id = Intern_Keep(&ix->strings, id);
     n->parent_id = Intern_Keep(&ix->strings, parent);
-    n->kind      = Intern_Keep(&ix->strings, kind);
-    n->name      = Intern_Keep(&ix->strings, name);
-    n->hash      = Str8Copy(ix->arena, hash);
-    n->line0     = line0;
-    n->line1     = line1;
+    n->kind = Intern_Keep(&ix->strings, kind);
+    n->name = Intern_Keep(&ix->strings, name);
+    n->hash = Str8Copy(ix->arena, hash);
+    n->line0 = line0;
+    n->line1 = line1;
     ix->node_count++;
 }
 
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
     Edge *e = PushStruct(ix->edge_arena, Edge);
-    e->type   = Intern_Keep(&ix->strings, type);
+    e->type = Intern_Keep(&ix->strings, type);
     e->src_id = Intern_Id(&ix->strings, src);
     e->dst_id = Intern_Id(&ix->strings, dst);
-    e->how    = Intern_Keep(&ix->strings, how);
-    e->count  = count;
+    e->how = Intern_Keep(&ix->strings, how);
+    e->count = count;
     ix->edge_count++;
 }
 
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
     Attr *a = PushStruct(ix->attr_arena, Attr);
-    a->id    = Intern_Id(&ix->strings, id);
-    a->key   = Intern_Keep(&ix->strings, key);
+    a->id = Intern_Id(&ix->strings, id);
+    a->key = Intern_Keep(&ix->strings, key);
     a->value = Intern_Keep(&ix->strings, value);
     ix->attr_count++;
 }
 
 void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
     Label *l = PushStruct(ix->label_arena, Label);
-    l->id   = Intern_Keep(&ix->strings, id);
+    l->id = Intern_Keep(&ix->strings, id);
     l->hash = Str8Copy(ix->arena, hash);
     l->text = Str8Copy(ix->arena, text);
     ix->label_count++;
 }
 
 /* ---- reading ---- */
-
 
 internal f64 to_f64(String8 s) {
     char buf[64];
@@ -214,8 +237,10 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         ArenaPopTo(tmp.arena, tmp_from);
         String8 line = Str8Eat(&text, '\n');
         line_no++;
-        if (line.size && line.str[line.size-1] == '\r') line.size--;
-        if (!line.size) continue;
+        if (line.size && line.str[line.size - 1] == '\r')
+            line.size--;
+        if (!line.size)
+            continue;
         /* most lines escape nothing: asked once of the line, not of each field */
         b32 escaped = Str8FindByte(line, '\\') != STR8_NOT_FOUND;
         String8 f[10];
@@ -224,37 +249,44 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             usize tab = Str8FindByte(line, '\t');
             String8 field = tab == STR8_NOT_FOUND ? line : Str8Prefix(line, tab);
             f[nf++] = escaped ? Str8Unescape(tmp.arena, field) : field;
-            if (tab == STR8_NOT_FOUND) break;
+            if (tab == STR8_NOT_FOUND)
+                break;
             line = Str8Skip(line, tab + 1);
         }
         String8 r = f[0];
         if (Str8Match(r, Str8Lit("lopan"))) {
             if (nf < 2 || Str8ToU64(f[1], 10) != 1)
-                OS_DieF("%.*s: format version %.*s is not supported", Str8Expand(where), Str8Expand(nf > 1 ? f[1] : Str8Lit("?")));
+                OS_DieF("%.*s: format version %.*s is not supported", Str8Expand(where),
+                        Str8Expand(nf > 1 ? f[1] : Str8Lit("?")));
             header = b_true;
             continue;
         }
-        if (!header) OS_DieF("%.*s: not a lopan file (no `lopan 1` line)", Str8Expand(where));
+        if (!header)
+            OS_DieF("%.*s: not a lopan file (no `lopan 1` line)", Str8Expand(where));
         if (Str8Match(r, Str8Lit("n")) && nf >= 8) {
             Idx_AddNode(ix, f[1], f[2], f[3], f[7], f[4], (u32)Str8ToU64(f[5], 10), (u32)Str8ToU64(f[6], 10));
         } else if (Str8Match(r, Str8Lit("e")) && nf >= 6) {
             Idx_AddEdge(ix, f[1], f[2], f[3], (u32)Str8ToU64(f[4], 10), f[5]);
         } else if (Str8Match(r, Str8Lit("r")) && nf >= 7) {
-            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6], nf > 7 && Str8FindByte(f[7], 'g') != STR8_NOT_FOUND);
+            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6],
+                       nf > 7 && Str8FindByte(f[7], 'g') != STR8_NOT_FOUND);
         } else if (Str8Match(r, Str8Lit("a")) && nf >= 4) {
             Idx_AddAttr(ix, f[1], f[2], f[3]);
         } else if (Str8Match(r, Str8Lit("l")) && nf >= 4) {
             Idx_AddLabel(ix, f[1], f[2], f[3]);
         } else if (Str8Match(r, Str8Lit("b")) && nf >= 9) {
             Box *b = PushStruct(ix->box_arena, Box);
-            b->id   = Intern_Keep(&ix->strings, f[1]);
-            b->x    = to_f64(f[2]); b->y = to_f64(f[3]);
-            b->w    = to_f64(f[4]); b->h = to_f64(f[5]);
+            b->id = Intern_Keep(&ix->strings, f[1]);
+            b->x = to_f64(f[2]);
+            b->y = to_f64(f[3]);
+            b->w = to_f64(f[4]);
+            b->h = to_f64(f[5]);
             b->head = to_f64(f[6]);
             b->ncol = (u32)Str8ToU64(f[7], 10);
             b->colw = (u32)Str8ToU64(f[8], 10);
             ix->box_count++;
-        } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' || r.str[0] == 'b' || r.str[0] == 'r')) {
+        } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' ||
+                                   r.str[0] == 'b' || r.str[0] == 'r')) {
             OS_DieF("%.*s:%u: too few fields in `%.*s` record", Str8Expand(where), line_no, Str8Expand(r));
         }
         /* other record types: written by a newer tool, skipped */
@@ -264,88 +296,115 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
 
 /* ---- linking ---- */
 
-internal int cmp_str8(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
+internal int cmp_str8(void const *a, void const *b) {
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+}
 
 internal int cmp_node(void const *a, void const *b) {
-    return Str8Cmp(((Node const*)a)->id, ((Node const*)b)->id);
+    return Str8Cmp(((Node const *)a)->id, ((Node const *)b)->id);
 }
 
 /* edges and mentions are sorted after their ends are resolved: nodes are
  * in id order, so comparing node numbers is comparing ids, without the
  * string compares */
 internal int cmp_edge(void const *a, void const *b) {
-    Edge const *x = (Edge const*)a, *y = (Edge const*)b;
+    Edge const *x = (Edge const *)a, *y = (Edge const *)b;
     /* the types are few: ranked once in Idx_Link, in the order of their names */
-    if (x->type_rank != y->type_rank) return x->type_rank < y->type_rank ? -1 : 1;
-    if (x->src != y->src) return x->src < y->src ? -1 : 1;
-    if (x->dst != y->dst) return x->dst < y->dst ? -1 : 1;
+    if (x->type_rank != y->type_rank)
+        return x->type_rank < y->type_rank ? -1 : 1;
+    if (x->src != y->src)
+        return x->src < y->src ? -1 : 1;
+    if (x->dst != y->dst)
+        return x->dst < y->dst ? -1 : 1;
     return Str8Cmp(x->how, y->how);
 }
 
 internal int cmp_ref(void const *a, void const *b) {
-    Ref const *x = (Ref const*)a, *y = (Ref const*)b;
-    if (x->src != y->src) return x->src < y->src ? -1 : 1;
-    if (x->line != y->line) return x->line < y->line ? -1 : 1;
-    if (x->col != y->col) return x->col < y->col ? -1 : 1;
+    Ref const *x = (Ref const *)a, *y = (Ref const *)b;
+    if (x->src != y->src)
+        return x->src < y->src ? -1 : 1;
+    if (x->line != y->line)
+        return x->line < y->line ? -1 : 1;
+    if (x->col != y->col)
+        return x->col < y->col ? -1 : 1;
     return Str8Cmp(x->type, y->type);
 }
 
 /* by node (resolved first: node numbers are in id order), key, value */
 internal int cmp_attr(void const *a, void const *b) {
-    Attr const *x = (Attr const*)a, *y = (Attr const*)b;
-    if (x->node != y->node) return x->node < y->node ? -1 : 1;
+    Attr const *x = (Attr const *)a, *y = (Attr const *)b;
+    if (x->node != y->node)
+        return x->node < y->node ? -1 : 1;
     int c = Str8Cmp(x->key, y->key);
-    if (!c) c = Str8Cmp(x->value, y->value);
+    if (!c)
+        c = Str8Cmp(x->value, y->value);
     return c;
 }
 
 internal int cmp_label(void const *a, void const *b) {
-    Label const *x = (Label const*)a, *y = (Label const*)b;
+    Label const *x = (Label const *)a, *y = (Label const *)b;
     int c = Str8Cmp(x->id, y->id);
-    if (!c) c = Str8Cmp(x->hash, y->hash);
-    if (!c) c = Str8Cmp(x->text, y->text);
+    if (!c)
+        c = Str8Cmp(x->hash, y->hash);
+    if (!c)
+        c = Str8Cmp(x->text, y->text);
     return c;
 }
 
-String8 Idx_Id(Index *ix, u32 id) { return Intern_Str(&ix->strings, id); }
+String8 Idx_Id(Index *ix, u32 id) {
+    return Intern_Str(&ix->strings, id);
+}
 
 u32 Idx_Find(Index *ix, String8 id) {
-    if (!ix->table_size) return NODE_NONE;
+    if (!ix->table_size)
+        return NODE_NONE;
     u32 mask = ix->table_size - 1;
     for (u32 at = (u32)Str8Hash(id) & mask;; at = (at + 1) & mask) {
         u32 n = ix->table[at];
-        if (n == NODE_NONE) return NODE_NONE;
-        if (Str8Match(ix->nodes[n].id, id)) return n;
+        if (n == NODE_NONE)
+            return NODE_NONE;
+        if (Str8Match(ix->nodes[n].id, id))
+            return n;
     }
 }
 
 void Idx_LinkLabels(Index *ix) {
     /* labels: one written for this version of the node wins */
     qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
-    for (u32 i = 0; i < ix->node_count; i++) { ix->nodes[i].label = Str8(0, 0); ix->nodes[i].label_stale = b_false; }
+    for (u32 i = 0; i < ix->node_count; i++) {
+        ix->nodes[i].label = Str8(0, 0);
+        ix->nodes[i].label_stale = b_false;
+    }
     u32 orphans = 0;
     for (u32 i = 0; i < ix->label_count; i++) {
         Label *l = &ix->labels[i];
         u32 at = Idx_Find(ix, l->id);
-        if (at == NODE_NONE) { orphans++; continue; }
+        if (at == NODE_NONE) {
+            orphans++;
+            continue;
+        }
         Node *n = &ix->nodes[at];
         b32 fresh = Str8Match(l->hash, n->hash);
-        if (n->label.size && !n->label_stale && !fresh) continue;
+        if (n->label.size && !n->label_stale && !fresh)
+            continue;
         n->label = l->text;
         n->label_stale = !fresh;
     }
     /* A label whose node is gone still fits a node with exactly that
      * content and no label: the file was renamed or moved. */
-    if (orphans) for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
-        if (n->label.size || !n->hash.size || !Str8Match(n->kind, Str8Lit("file"))) continue;
-        for (u32 k = 0; k < ix->label_count; k++) {
-            Label *l = &ix->labels[k];
-            if (!Str8Match(l->hash, n->hash) || Idx_Find(ix, l->id) != NODE_NONE) continue;
-            n->label = l->text;
-            break;
+    if (orphans)
+        for (u32 i = 0; i < ix->node_count; i++) {
+            Node *n = &ix->nodes[i];
+            if (n->label.size || !n->hash.size || !Str8Match(n->kind, Str8Lit("file")))
+                continue;
+            for (u32 k = 0; k < ix->label_count; k++) {
+                Label *l = &ix->labels[k];
+                if (!Str8Match(l->hash, n->hash) || Idx_Find(ix, l->id) != NODE_NONE)
+                    continue;
+                n->label = l->text;
+                break;
+            }
         }
-    }
 }
 
 /* nodes sorted by id, one per id, and the table that finds them */
@@ -353,37 +412,44 @@ internal void index_nodes(Index *ix) {
     qsort(ix->nodes, ix->node_count, sizeof(Node), cmp_node);
     u32 kept = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
-        if (kept && Str8Match(ix->nodes[kept-1].id, ix->nodes[i].id)) {
+        if (kept && Str8Match(ix->nodes[kept - 1].id, ix->nodes[i].id)) {
             OS_EPrintF("warning: node %.*s appears twice; kept the first\n", Str8Expand(ix->nodes[i].id));
             continue;
         }
         ix->nodes[kept++] = ix->nodes[i];
     }
     ix->node_count = kept;
-    ix->node_arena->pos = (usize)ix->node_count * sizeof(Node);      /* what is added after this goes where the array now ends */
+    ix->node_arena->pos =
+        (usize)ix->node_count * sizeof(Node); /* what is added after this goes where the array now ends */
 
     ix->table_size = 16;
-    while (ix->table_size < ix->node_count * 2) ix->table_size *= 2;
+    while (ix->table_size < ix->node_count * 2)
+        ix->table_size *= 2;
     ix->table = PushArrayNoZero(ix->arena, u32, ix->table_size);
-    for (u32 i = 0; i < ix->table_size; i++) ix->table[i] = NODE_NONE;
+    for (u32 i = 0; i < ix->table_size; i++)
+        ix->table[i] = NODE_NONE;
     for (u32 i = 0; i < ix->node_count; i++) {
         u32 mask = ix->table_size - 1, at = (u32)Str8Hash(ix->nodes[i].id) & mask;
-        while (ix->table[at] != NODE_NONE) at = (at + 1) & mask;
+        while (ix->table[at] != NODE_NONE)
+            at = (at + 1) & mask;
         ix->table[at] = i;
     }
     /* and by the number of its id: edges, mentions and attributes give their ends so */
     ix->node_of_id_count = ix->strings.count;
     ix->node_of_id = PushArrayNoZero(ix->arena, u32, ix->node_of_id_count + 1);
-    for (u32 k = 0; k <= ix->node_of_id_count; k++) ix->node_of_id[k] = NODE_NONE;
+    for (u32 k = 0; k <= ix->node_of_id_count; k++)
+        ix->node_of_id[k] = NODE_NONE;
     for (u32 i = 0; i < ix->node_count; i++) {
         u32 id = Intern_Id(&ix->strings, ix->nodes[i].id);
-        if (id < ix->node_of_id_count) ix->node_of_id[id] = i;
+        if (id < ix->node_of_id_count)
+            ix->node_of_id[id] = i;
     }
 }
 
 u32 Idx_FindId(Index *ix, u32 id) {
-    if (id < ix->node_of_id_count) return ix->node_of_id[id];
-    return Idx_Find(ix, Idx_Id(ix, id));        /* a string kept after the table was made */
+    if (id < ix->node_of_id_count)
+        return ix->node_of_id[id];
+    return Idx_Find(ix, Idx_Id(ix, id)); /* a string kept after the table was made */
 }
 
 /* Groups. An attribute `group` on a node says it is shown inside a box of
@@ -393,7 +459,8 @@ u32 Idx_FindId(Index *ix, u32 id) {
  * parent's id and the group's name. */
 internal String8 group_id(Index *ix, Node *parent, String8 name) {
     b32 in_file = !Str8Match(parent->kind, Str8Lit("dir"));
-    if (Str8Match(parent->id, Str8Lit("."))) return Str8Cat2(ix->arena, Str8Lit("@group:"), name);
+    if (Str8Match(parent->id, Str8Lit(".")))
+        return Str8Cat2(ix->arena, Str8Lit("@group:"), name);
     return Str8F(ix->arena, "%.*s%s@group:%.*s", Str8Expand(parent->id), in_file ? "#" : "/", Str8Expand(name));
 }
 
@@ -402,24 +469,32 @@ internal void apply_groups(Index *ix) {
     b32 any = b_false;
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
-        if (!Str8Match(a->key, Str8Lit("group")) || !a->value.size) continue;
+        if (!Str8Match(a->key, Str8Lit("group")) || !a->value.size)
+            continue;
         u32 at = Idx_FindId(ix, a->id);
-        if (at == NODE_NONE || at >= before) continue;
+        if (at == NODE_NONE || at >= before)
+            continue;
         Node *n = &ix->nodes[at];
         u32 up = Idx_Find(ix, n->parent_id);
-        if (up == NODE_NONE || up >= before) continue;
+        if (up == NODE_NONE || up >= before)
+            continue;
         Node *parent = &ix->nodes[up];
-        if (Str8Match(parent->kind, Str8Lit("group"))) continue;       /* done in an earlier link */
-        if (Str8Match(n->kind, Str8Lit("group"))) continue;
+        if (Str8Match(parent->kind, Str8Lit("group")))
+            continue; /* done in an earlier link */
+        if (Str8Match(n->kind, Str8Lit("group")))
+            continue;
         String8 gid = group_id(ix, parent, a->value);
         b32 exists = Idx_Find(ix, gid) != NODE_NONE;
-        for (u32 k = before; k < ix->node_count && !exists; k++) exists = Str8Match(ix->nodes[k].id, gid);
+        for (u32 k = before; k < ix->node_count && !exists; k++)
+            exists = Str8Match(ix->nodes[k].id, gid);
         String8 parent_id = parent->id;
-        if (!exists) Idx_AddNode(ix, gid, parent_id, Str8Lit("group"), a->value, Str8(0, 0), 0, 0);
-        ix->nodes[at].parent_id = gid;      /* (Idx_AddNode does not move the array) */
+        if (!exists)
+            Idx_AddNode(ix, gid, parent_id, Str8Lit("group"), a->value, Str8(0, 0), 0, 0);
+        ix->nodes[at].parent_id = gid; /* (Idx_AddNode does not move the array) */
         any = b_true;
     }
-    if (any) index_nodes(ix);
+    if (any)
+        index_nodes(ix);
 }
 
 /* the attributes alone: sorted, tied to their nodes, one per node and key.
@@ -430,30 +505,39 @@ void Idx_LinkAttrs(Index *ix) {
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr a = ix->attrs[i];
         a.node = Idx_FindId(ix, a.id);
-        if (a.node != NODE_NONE) ix->attrs[known++] = a;
+        if (a.node != NODE_NONE)
+            ix->attrs[known++] = a;
     }
     qsort(ix->attrs, known, sizeof(Attr), cmp_attr);
     u32 out = 0;
     for (u32 i = 0; i < known; i++) {
         Attr a = ix->attrs[i];
-        if (out && ix->attrs[out-1].node == a.node && Str8Match(ix->attrs[out-1].key, a.key)) continue;
+        if (out && ix->attrs[out - 1].node == a.node && Str8Match(ix->attrs[out - 1].key, a.key))
+            continue;
         ix->attrs[out++] = a;
         Node *n = &ix->nodes[a.node];
-        if (Str8Match(a.key, Str8Lit("cols")))  n->cols  = (u32)Str8ToU64(a.value, 10);
-        if (Str8Match(a.key, Str8Lit("wraps"))) n->wraps = (u32)Str8ToU64(a.value, 10);
-        if (Str8Match(a.key, Str8Lit("wraps_full"))) n->wraps_full = (u32)Str8ToU64(a.value, 10);
-        if (Str8Match(a.key, Str8Lit("bytes"))) n->bytes = Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("cols")))
+            n->cols = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("wraps")))
+            n->wraps = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("wraps_full")))
+            n->wraps_full = (u32)Str8ToU64(a.value, 10);
+        if (Str8Match(a.key, Str8Lit("bytes")))
+            n->bytes = Str8ToU64(a.value, 10);
         if (Str8Match(a.key, Str8Lit("sig"))) {
             String8 rest = a.value;
             n->sig = (u32)Str8ToU64(Str8Eat(&rest, ' '), 10);
             n->sig_line = (u32)Str8ToU64(Str8Eat(&rest, ' '), 10);
             n->sig_byte = (u32)Str8ToU64(rest, 10);
         }
-        if (Str8Match(a.key, Str8Lit("scope"))) n->private = Str8Match(a.value, Str8Lit("file"));
-        if (a.node == ix->root && Str8Match(a.key, Str8Lit("view"))) ix->interface = Str8Match(a.value, Str8Lit("interface"));
+        if (Str8Match(a.key, Str8Lit("scope")))
+            n->private = Str8Match(a.value, Str8Lit("file"));
+        if (a.node == ix->root && Str8Match(a.key, Str8Lit("view")))
+            ix->interface = Str8Match(a.value, Str8Lit("interface"));
     }
     ix->attr_count = out;
-    ix->attr_arena->pos = (usize)ix->attr_count * sizeof(Attr);      /* what is added after this goes where the array now ends */
+    ix->attr_arena->pos =
+        (usize)ix->attr_count * sizeof(Attr); /* what is added after this goes where the array now ends */
 }
 
 void Idx_Link(Index *ix) {
@@ -472,29 +556,36 @@ void Idx_Link(Index *ix) {
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
         if (!n->parent_id.size) {
-            if (ix->root != NODE_NONE) OS_DieF("two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
+            if (ix->root != NODE_NONE)
+                OS_DieF("two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
             ix->root = i;
             continue;
         }
         u32 p = Idx_Find(ix, n->parent_id);
-        if (p == NODE_NONE || p == i) OS_DieF("node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
+        if (p == NODE_NONE || p == i)
+            OS_DieF("node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
         n->parent = p;
         Node *pn = &ix->nodes[p];
-        if (pn->last_child == NODE_NONE) pn->first_child = i;
-        else ix->nodes[pn->last_child].next_sibling = i;
+        if (pn->last_child == NODE_NONE)
+            pn->first_child = i;
+        else
+            ix->nodes[pn->last_child].next_sibling = i;
         pn->last_child = i;
         pn->child_count++;
     }
-    if (ix->node_count && ix->root == NODE_NONE) OS_Die(Str8Lit("no root node (a node with an empty parent)"));
+    if (ix->node_count && ix->root == NODE_NONE)
+        OS_Die(Str8Lit("no root node (a node with an empty parent)"));
     {
         ArenaTemp scratch = ScratchGet(&ix->arena, 1);
         u32 *order = Idx_PreOrder(ix, scratch.arena);
         u32 reached = 0;
         for (u32 k = 0; k < ix->node_count && order[k] != NODE_NONE; k++, reached++) {
             Node *n = &ix->nodes[order[k]];
-            if (n->parent != NODE_NONE) n->depth = ix->nodes[n->parent].depth + 1;
+            if (n->parent != NODE_NONE)
+                n->depth = ix->nodes[n->parent].depth + 1;
         }
-        if (reached != ix->node_count) OS_Die(Str8Lit("the nodes do not form one tree (a cycle of parents)"));
+        if (reached != ix->node_count)
+            OS_Die(Str8Lit("the nodes do not form one tree (a cycle of parents)"));
         ScratchRelease(scratch);
     }
 
@@ -502,14 +593,18 @@ void Idx_Link(Index *ix) {
      * label written for it holds until its members change */
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (!Str8Match(n->kind, Str8Lit("group"))) continue;
+        if (!Str8Match(n->kind, Str8Lit("group")))
+            continue;
         HashCtx ctx;
         HashBegin(&ctx);
         for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
             Node *child = &ix->nodes[c];
-            HashUpdate(&ctx, child->kind); HashUpdate(&ctx, Str8Lit(" "));
-            HashUpdate(&ctx, child->hash); HashUpdate(&ctx, Str8Lit(" "));
-            HashUpdate(&ctx, child->name); HashUpdate(&ctx, Str8Lit("\n"));
+            HashUpdate(&ctx, child->kind);
+            HashUpdate(&ctx, Str8Lit(" "));
+            HashUpdate(&ctx, child->hash);
+            HashUpdate(&ctx, Str8Lit(" "));
+            HashUpdate(&ctx, child->name);
+            HashUpdate(&ctx, Str8Lit("\n"));
         }
         n->hash = HashToHex(ix->arena, HashEnd(&ctx));
     }
@@ -521,37 +616,54 @@ void Idx_Link(Index *ix) {
         Edge e = ix->edges[i];
         e.src = Idx_FindId(ix, e.src_id);
         e.dst = Idx_FindId(ix, e.dst_id);
-        if (e.src == NODE_NONE || e.dst == NODE_NONE) { dropped++; continue; }
+        if (e.src == NODE_NONE || e.dst == NODE_NONE) {
+            dropped++;
+            continue;
+        }
         ix->edges[kept++] = e;
     }
-    if (dropped) OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
+    if (dropped)
+        OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
     {
         /* each type's rank among the types there are, by name */
         String8 types[256];
         u32 type_count = 0;
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
-            if (type_count && Str8Match(types[type_count - 1], e->type)) continue;      /* edges come in runs of one type */
+            if (type_count && Str8Match(types[type_count - 1], e->type))
+                continue; /* edges come in runs of one type */
             u32 t = 0;
-            while (t < type_count && !Str8Match(types[t], e->type)) t++;
-            if (t == type_count && type_count < ArrayCount(types)) types[type_count++] = e->type;
+            while (t < type_count && !Str8Match(types[t], e->type))
+                t++;
+            if (t == type_count && type_count < ArrayCount(types))
+                types[type_count++] = e->type;
         }
         qsort(types, type_count, sizeof(String8), cmp_str8);
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
             u32 lo = 0, hi = type_count;
-            while (lo < hi) { u32 mid = (lo + hi) / 2; if (Str8Cmp(types[mid], e->type) < 0) lo = mid + 1; else hi = mid; }
+            while (lo < hi) {
+                u32 mid = (lo + hi) / 2;
+                if (Str8Cmp(types[mid], e->type) < 0)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
             e->type_rank = lo;
         }
     }
     qsort(ix->edges, kept, sizeof(Edge), cmp_edge);
     u32 out = 0;
     for (u32 i = 0; i < kept; i++) {
-        if (out && cmp_edge(&ix->edges[out-1], &ix->edges[i]) == 0) { ix->edges[out-1].count += ix->edges[i].count; continue; }
+        if (out && cmp_edge(&ix->edges[out - 1], &ix->edges[i]) == 0) {
+            ix->edges[out - 1].count += ix->edges[i].count;
+            continue;
+        }
         ix->edges[out++] = ix->edges[i];
     }
     ix->edge_count = out;
-    ix->edge_arena->pos = (usize)ix->edge_count * sizeof(Edge);      /* what is added after this goes where the array now ends */
+    ix->edge_arena->pos =
+        (usize)ix->edge_count * sizeof(Edge); /* what is added after this goes where the array now ends */
 
     /* mentions: by the file position they are written at */
     kept = 0;
@@ -559,11 +671,13 @@ void Idx_Link(Index *ix) {
         Ref r = ix->refs[i];
         r.src = Idx_FindId(ix, r.src_id);
         r.dst = Idx_FindId(ix, r.dst_id);
-        if (r.src == NODE_NONE || r.dst == NODE_NONE) continue;
+        if (r.src == NODE_NONE || r.dst == NODE_NONE)
+            continue;
         ix->refs[kept++] = r;
     }
     ix->ref_count = kept;
-    ix->ref_arena->pos = (usize)ix->ref_count * sizeof(Ref);      /* what is added after this goes where the array now ends */
+    ix->ref_arena->pos =
+        (usize)ix->ref_count * sizeof(Ref); /* what is added after this goes where the array now ends */
     qsort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref);
 
     Idx_LinkAttrs(ix);
@@ -574,11 +688,17 @@ void Idx_Link(Index *ix) {
     for (u32 i = 0; i < ix->box_count; i++) {
         Box *b = &ix->boxes[i];
         u32 at = Idx_Find(ix, b->id);
-        if (at == NODE_NONE) continue;
+        if (at == NODE_NONE)
+            continue;
         Node *n = &ix->nodes[at];
         n->has_box = b_true;
-        n->x = b->x; n->y = b->y; n->w = b->w; n->h = b->h;
-        n->head = b->head; n->ncol = b->ncol; n->colw = b->colw;
+        n->x = b->x;
+        n->y = b->y;
+        n->w = b->w;
+        n->h = b->h;
+        n->head = b->head;
+        n->ncol = b->ncol;
+        n->colw = b->colw;
     }
     /* given to the nodes, the records are done with: linking again must not put back a box the layout has since moved */
     ix->box_count = 0;
@@ -587,26 +707,45 @@ void Idx_Link(Index *ix) {
 
 u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b) {
     u32 pa = NODE_NONE, pb = NODE_NONE;
-    while (ix->nodes[a].depth > ix->nodes[b].depth) { pa = a; a = ix->nodes[a].parent; }
-    while (ix->nodes[b].depth > ix->nodes[a].depth) { pb = b; b = ix->nodes[b].parent; }
-    while (a != b) { pa = a; a = ix->nodes[a].parent; pb = b; b = ix->nodes[b].parent; }
-    *under_a = pa; *under_b = pb;
+    while (ix->nodes[a].depth > ix->nodes[b].depth) {
+        pa = a;
+        a = ix->nodes[a].parent;
+    }
+    while (ix->nodes[b].depth > ix->nodes[a].depth) {
+        pb = b;
+        b = ix->nodes[b].parent;
+    }
+    while (a != b) {
+        pa = a;
+        a = ix->nodes[a].parent;
+        pb = b;
+        b = ix->nodes[b].parent;
+    }
+    *under_a = pa;
+    *under_b = pb;
     return a;
 }
 
 u32 *Idx_PreOrder(Index *ix, Arena *arena) {
     u32 *order = PushArrayNoZero(arena, u32, ix->node_count + 1);
-    for (u32 i = 0; i <= ix->node_count; i++) order[i] = NODE_NONE;
-    if (ix->root == NODE_NONE) return order;
+    for (u32 i = 0; i <= ix->node_count; i++)
+        order[i] = NODE_NONE;
+    if (ix->root == NODE_NONE)
+        return order;
     u32 count = 0, at = ix->root;
     /* walk without a stack: down to the first child, else to the next
      * sibling of the nearest ancestor that has one */
     while (at != NODE_NONE && count < ix->node_count) {
         order[count++] = at;
         Node *n = &ix->nodes[at];
-        if (n->first_child != NODE_NONE) { at = n->first_child; continue; }
-        while (at != NODE_NONE && ix->nodes[at].next_sibling == NODE_NONE) at = ix->nodes[at].parent;
-        if (at != NODE_NONE) at = ix->nodes[at].next_sibling;
+        if (n->first_child != NODE_NONE) {
+            at = n->first_child;
+            continue;
+        }
+        while (at != NODE_NONE && ix->nodes[at].next_sibling == NODE_NONE)
+            at = ix->nodes[at].parent;
+        if (at != NODE_NONE)
+            at = ix->nodes[at].next_sibling;
     }
     return order;
 }
@@ -617,16 +756,22 @@ String8 Idx_Attr(Index *ix, u32 node, String8 key) {
         u32 mid = lo + (hi - lo) / 2;
         Attr *a = &ix->attrs[mid];
         int c = a->node != node ? (a->node < node ? -1 : 1) : Str8Cmp(a->key, key);
-        if (c < 0) lo = mid + 1; else hi = mid;
+        if (c < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
-    if (lo < ix->attr_count && ix->attrs[lo].node == node && Str8Match(ix->attrs[lo].key, key)) return ix->attrs[lo].value;
+    if (lo < ix->attr_count && ix->attrs[lo].node == node && Str8Match(ix->attrs[lo].key, key))
+        return ix->attrs[lo].value;
     return Str8(0, 0);
 }
 
 b32 Idx_IsLayer(Index *ix, String8 name) {
-    if (ix->root == NODE_NONE || name.size > 100) return b_false;
+    if (ix->root == NODE_NONE || name.size > 100)
+        return b_false;
     u8 buf[128];
-    MemCopy(buf, "layer:", 6); MemCopy(buf + 6, name.str, name.size);
+    MemCopy(buf, "layer:", 6);
+    MemCopy(buf + 6, name.str, name.size);
     return Idx_Attr(ix, ix->root, Str8(buf, 6 + name.size)).size != 0;
 }
 
@@ -634,59 +779,89 @@ b32 Idx_IsLayer(Index *ix, String8 name) {
 
 void Idx_Write(Index *ix, Out *o, u32 what) {
     OutStr(o, Str8Lit("lopan\t1\n"));
-    if (what & Idx_Nodes) for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
-        OutStr(o, Str8Lit("n\t")); OutField(o, n->id);
-        OutStr(o, Str8Lit("\t"));  OutField(o, n->parent_id);
-        OutStr(o, Str8Lit("\t"));  OutField(o, n->kind);
-        OutStr(o, Str8Lit("\t"));  OutField(o, n->hash);
-        OutF(o, "\t%u\t%u\t", n->line0, n->line1);
-        OutField(o, n->name);
-        OutStr(o, Str8Lit("\n"));
-    }
-    if (what & Idx_Attrs) for (u32 i = 0; i < ix->attr_count; i++) {
-        Attr *a = &ix->attrs[i];
-        OutStr(o, Str8Lit("a\t")); OutField(o, Idx_Id(ix, a->id));
-        OutStr(o, Str8Lit("\t"));  OutField(o, a->key);
-        OutStr(o, Str8Lit("\t"));  OutField(o, a->value);
-        OutStr(o, Str8Lit("\n"));
-    }
-    if (what & Idx_Edges) for (u32 i = 0; i < ix->edge_count; i++) {
-        Edge *e = &ix->edges[i];
-        OutStr(o, Str8Lit("e\t")); OutField(o, e->type);
-        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, e->src_id));
-        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, e->dst_id));
-        OutF(o, "\t%u\t", e->count);
-        OutField(o, e->how);
-        OutStr(o, Str8Lit("\n"));
-    }
-    if (what & Idx_Refs) for (u32 i = 0; i < ix->ref_count; i++) {
-        Ref *r = &ix->refs[i];
-        OutStr(o, Str8Lit("r\t")); OutField(o, r->type);
-        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, r->src_id));
-        OutF(o, "\t%u\t%u\t", r->line, r->col);
-        OutField(o, r->name);
-        OutStr(o, Str8Lit("\t"));  OutField(o, Idx_Id(ix, r->dst_id));
-        if (r->guess) OutStr(o, Str8Lit("\tg"));
-        OutStr(o, Str8Lit("\n"));
-    }
-    if (what & Idx_Labels) for (u32 i = 0; i < ix->label_count; i++) {
-        Label *l = &ix->labels[i];
-        OutStr(o, Str8Lit("l\t")); OutField(o, l->id);
-        OutStr(o, Str8Lit("\t"));  OutField(o, l->hash);
-        OutStr(o, Str8Lit("\t"));  OutField(o, l->text);
-        OutStr(o, Str8Lit("\n"));
-    }
-    if (what & Idx_Boxes) for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
-        if (!n->has_box) continue;
-        OutStr(o, Str8Lit("b\t")); OutField(o, n->id);
-        f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
-        for (u32 k = 0; k < 5; k++) { OutStr(o, Str8Lit("\t")); OutF2(o, v[k]); }
-        OutStr(o, Str8Lit("\t")); OutU32(o, n->ncol);
-        OutStr(o, Str8Lit("\t")); OutU32(o, n->colw);
-        OutStr(o, Str8Lit("\n"));
-    }
+    if (what & Idx_Nodes)
+        for (u32 i = 0; i < ix->node_count; i++) {
+            Node *n = &ix->nodes[i];
+            OutStr(o, Str8Lit("n\t"));
+            OutField(o, n->id);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, n->parent_id);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, n->kind);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, n->hash);
+            OutF(o, "\t%u\t%u\t", n->line0, n->line1);
+            OutField(o, n->name);
+            OutStr(o, Str8Lit("\n"));
+        }
+    if (what & Idx_Attrs)
+        for (u32 i = 0; i < ix->attr_count; i++) {
+            Attr *a = &ix->attrs[i];
+            OutStr(o, Str8Lit("a\t"));
+            OutField(o, Idx_Id(ix, a->id));
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, a->key);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, a->value);
+            OutStr(o, Str8Lit("\n"));
+        }
+    if (what & Idx_Edges)
+        for (u32 i = 0; i < ix->edge_count; i++) {
+            Edge *e = &ix->edges[i];
+            OutStr(o, Str8Lit("e\t"));
+            OutField(o, e->type);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, Idx_Id(ix, e->src_id));
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, Idx_Id(ix, e->dst_id));
+            OutF(o, "\t%u\t", e->count);
+            OutField(o, e->how);
+            OutStr(o, Str8Lit("\n"));
+        }
+    if (what & Idx_Refs)
+        for (u32 i = 0; i < ix->ref_count; i++) {
+            Ref *r = &ix->refs[i];
+            OutStr(o, Str8Lit("r\t"));
+            OutField(o, r->type);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, Idx_Id(ix, r->src_id));
+            OutF(o, "\t%u\t%u\t", r->line, r->col);
+            OutField(o, r->name);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, Idx_Id(ix, r->dst_id));
+            if (r->guess)
+                OutStr(o, Str8Lit("\tg"));
+            OutStr(o, Str8Lit("\n"));
+        }
+    if (what & Idx_Labels)
+        for (u32 i = 0; i < ix->label_count; i++) {
+            Label *l = &ix->labels[i];
+            OutStr(o, Str8Lit("l\t"));
+            OutField(o, l->id);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, l->hash);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, l->text);
+            OutStr(o, Str8Lit("\n"));
+        }
+    if (what & Idx_Boxes)
+        for (u32 i = 0; i < ix->node_count; i++) {
+            Node *n = &ix->nodes[i];
+            if (!n->has_box)
+                continue;
+            OutStr(o, Str8Lit("b\t"));
+            OutField(o, n->id);
+            f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
+            for (u32 k = 0; k < 5; k++) {
+                OutStr(o, Str8Lit("\t"));
+                OutF2(o, v[k]);
+            }
+            OutStr(o, Str8Lit("\t"));
+            OutU32(o, n->ncol);
+            OutStr(o, Str8Lit("\t"));
+            OutU32(o, n->colw);
+            OutStr(o, Str8Lit("\n"));
+        }
 }
 
 /* A place as people and programs write it: a node id (src/a.c#main),
@@ -694,25 +869,37 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
  * or a path. NODE_NONE if there is no such place. */
 u32 Idx_Place(Index *ix, String8 place) {
     place = Str8Trim(place);
-    if (!place.size) return NODE_NONE;
+    if (!place.size)
+        return NODE_NONE;
     u32 at = Idx_Find(ix, place);
-    if (at != NODE_NONE) return at;
-    if (Str8HasPrefix(place, Str8Lit("./"))) return Idx_Place(ix, Str8Skip(place, 2));
+    if (at != NODE_NONE)
+        return at;
+    if (Str8HasPrefix(place, Str8Lit("./")))
+        return Idx_Place(ix, Str8Skip(place, 2));
     usize colon = Str8FindByteRev(place, ':');
-    if (colon == STR8_NOT_FOUND) return NODE_NONE;
+    if (colon == STR8_NOT_FOUND)
+        return NODE_NONE;
     String8 path = Str8Prefix(place, colon), line_s = Str8Skip(place, colon + 1);
     usize dash = Str8FindByte(line_s, '-');
-    if (dash != STR8_NOT_FOUND) line_s = Str8Prefix(line_s, dash);
-    if (Str8HasPrefix(path, Str8Lit("./"))) path = Str8Skip(path, 2);
+    if (dash != STR8_NOT_FOUND)
+        line_s = Str8Prefix(line_s, dash);
+    if (Str8HasPrefix(path, Str8Lit("./")))
+        path = Str8Skip(path, 2);
     u32 file = Idx_Find(ix, path);
-    if (file == NODE_NONE) return NODE_NONE;
+    if (file == NODE_NONE)
+        return NODE_NONE;
     u32 line = (u32)Str8ToU64(line_s, 10);
-    if (!line) return file;
+    if (!line)
+        return file;
     for (u32 cur = file;;) {
         u32 next = NODE_NONE;
         for (u32 c = ix->nodes[cur].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
-            if (ix->nodes[c].line0 <= line && line <= ix->nodes[c].line1) { next = c; break; }
-        if (next == NODE_NONE) return cur;
+            if (ix->nodes[c].line0 <= line && line <= ix->nodes[c].line1) {
+                next = c;
+                break;
+            }
+        if (next == NODE_NONE)
+            return cur;
         cur = next;
     }
 }

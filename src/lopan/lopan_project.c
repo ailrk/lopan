@@ -23,103 +23,165 @@
  * writes the whole index from memory.
  */
 
-#define PROJ_MAX_TEXT    MB(2)      /* bigger files are boxes without text */
-#define PROJ_MAX_COMMITS "5000"
-#define PROJ_MAX_COMMIT_FILES 40    /* a commit touching more says little about any pair */
-#define NONE 0xffffffffu
+#define PROJ_MAX_TEXT         MB(2) /* bigger files are boxes without text */
+#define PROJ_MAX_COMMITS      "5000"
+#define PROJ_MAX_COMMIT_FILES 40 /* a commit touching more says little about any pair */
+#define NONE                  0xffffffffu
 
-typedef struct { String8 kind, name; u32 line0, line1, name_line, name_col; b32 anon, private, seq, member; } FDef;
-typedef struct { u32 line; String8 name; } FAlias;
-typedef struct { u32 line; String8 target, alias; b32 passed, qualified, text; } FImp;   /* text: its text is part of this file (#include) */
+typedef struct {
+    String8 kind, name;
+    u32 line0, line1, name_line, name_col;
+    b32 anon, private, seq, member;
+} FDef;
+typedef struct {
+    u32 line;
+    String8 name;
+} FAlias;
+typedef struct {
+    u32 line;
+    String8 target, alias;
+    b32 passed, qualified, text;
+} FImp; /* text: its text is part of this file (#include) */
 
 typedef struct {
     String8 id, kind, name, hash;
-    u32     line0, line1, cols, wraps, wraps_full;
-    u32     name_line;          /* where its name is written; 0 not known */
-    u32     sig;                /* a function's head: its doc comment and its signature, in lines (0: none, or all of it) */
-    u32     sig_line, sig_byte; /* the head's line the body opens on, and how much of it is the prototype (0: all) */
-    u32     parent;             /* in the file's nodes; NONE = the file */
-    b32     anon, private, seq, gap, member;
+    u32 line0, line1, cols, wraps, wraps_full;
+    u32 name_line;          /* where its name is written; 0 not known */
+    u32 sig;                /* a function's head: its doc comment and its signature, in lines (0: none, or all of it) */
+    u32 sig_line, sig_byte; /* the head's line the body opens on, and how much of it is the prototype (0: all) */
+    u32 parent;             /* in the file's nodes; NONE = the file */
+    b32 anon, private, seq, gap, member;
 } PNode;
 
-typedef struct { String8 name; u32 node; b32 private, member; } PName;
+typedef struct {
+    String8 name;
+    u32 node;
+    b32 private, member;
+} PName;
 /* a mention: its name and what it is written after (qual) are atoms, as is its type */
-typedef struct { u32 name, qual, line, col, node; u32 type : 31, member : 1; } PRef;
-typedef struct { String8 name; u32 line, col, node; } PSite;     /* where a definition's own name is written */
+typedef struct {
+    u32 name, qual, line, col, node;
+    u32 type : 31, member : 1;
+} PRef;
+typedef struct {
+    String8 name;
+    u32 line, col, node;
+} PSite; /* where a definition's own name is written */
 
 typedef struct {
     String8 path, hash, text, head;
-    u64     size, mtime;
-    u32     lines, cols, wraps, wraps_full;
-    u32     front;              /* NONE: no plugin for it */
-    String8 space;              /* the language its names belong to */
-    u32     reach;              /* where its names can come from: Reach_* */
-    b32     dirty;
+    u64 size, mtime;
+    u32 lines, cols, wraps, wraps_full;
+    u32 front;     /* NONE: no plugin for it */
+    String8 space; /* the language its names belong to */
+    u32 reach;     /* where its names can come from: Reach_* */
+    b32 dirty;
 
     /* what the plugin said */
-    FDef   *defs;    u32 def_count;
-    FAlias *aliases; u32 alias_count;
-    PRef   *refs;    u32 ref_count;
-    FImp   *imps;    u32 imp_count;
-    String8 mods[4]; u32 mod_count;     /* the modules it says it is (package app.util; defmodule App.U), as paths */
+    FDef *defs;
+    u32 def_count;
+    FAlias *aliases;
+    u32 alias_count;
+    PRef *refs;
+    u32 ref_count;
+    FImp *imps;
+    u32 imp_count;
+    String8 mods[4];
+    u32 mod_count; /* the modules it says it is (package app.util; defmodule App.U), as paths */
 
     /* made from it */
-    PNode  *nodes;   u32 node_count;
-    PName  *names;   u32 name_count;
-    PSite  *sites;   u32 site_count;
-    Paint  *paints;  u32 paint_count;    /* how to colour its text, by line and column */
-    String8 paint_raw;                    /* the same, as the frontend wrote it, while its answer is read */
-    String8 paint_packed;                 /* and kept packed after (paints_pack): unpacked when first asked for */
+    PNode *nodes;
+    u32 node_count;
+    PName *names;
+    u32 name_count;
+    PSite *sites;
+    u32 site_count;
+    Paint *paints;
+    u32 paint_count;      /* how to colour its text, by line and column */
+    String8 paint_raw;    /* the same, as the frontend wrote it, while its answer is read */
+    String8 paint_packed; /* and kept packed after (paints_pack): unpacked when first asked for */
 } PFile;
 
-typedef struct { String8 ext, space; u32 cmd; u32 reach; } FrontExt;
-enum { Reach_Imports, Reach_Directory, Reach_Project };
-typedef struct { String8 *argv; u32 argc; String8 line; b32 serves, missing, warned; OS_Proc proc; } FrontCmd;
-typedef struct { String8 a, b; u32 count; } CoPair;
-typedef struct { String8 path; u32 line0, line1; b32 only_removed; String8 old; } Hunk;     /* lines not in the last commit; 0 0 = the whole file; old: what was there */
+typedef struct {
+    String8 ext, space;
+    u32 cmd;
+    u32 reach;
+} FrontExt;
+enum {
+    Reach_Imports,
+    Reach_Directory,
+    Reach_Project
+};
+typedef struct {
+    String8 *argv;
+    u32 argc;
+    String8 line;
+    b32 serves, missing, warned;
+    OS_Proc proc;
+} FrontCmd;
+typedef struct {
+    String8 a, b;
+    u32 count;
+} CoPair;
+typedef struct {
+    String8 path;
+    u32 line0, line1;
+    b32 only_removed;
+    String8 old;
+} Hunk; /* lines not in the last commit; 0 0 = the whole file; old: what was there */
 
-typedef struct Kept { String8 key, raw; b32 used; } Kept;
+typedef struct Kept {
+    String8 key, raw;
+    b32 used;
+} Kept;
 
 internal String8 paints_pack(Arena *arena, String8 raw);
 
 struct Project {
-    Arena   *arena;             /* everything that lives as long as the project */
-    Arena   *file_arena;        /* the PFile array of the current listing */
-    String8  root, name, home, grain;
-    b32      file_grain;        /* grain "file": files are the places; what is inside them is read, not shown */
-    b32      iface_grain;       /* grain "interface": definitions as usual, a function shown as its head alone */
-    PFile   *files;  u32 file_count;
-    FrontExt *exts;  u32 ext_count;
-    FrontCmd *cmds;  u32 cmd_count;
-    CoPair  *pairs;  u32 pair_count, pair_cap;
+    Arena *arena;      /* everything that lives as long as the project */
+    Arena *file_arena; /* the PFile array of the current listing */
+    String8 root, name, home, grain;
+    b32 file_grain;  /* grain "file": files are the places; what is inside them is read, not shown */
+    b32 iface_grain; /* grain "interface": definitions as usual, a function shown as its head alone */
+    PFile *files;
+    u32 file_count;
+    FrontExt *exts;
+    u32 ext_count;
+    FrontCmd *cmds;
+    u32 cmd_count;
+    CoPair *pairs;
+    u32 pair_count, pair_cap;
     /* the git work trees in it: "" when the project is one; else the
      * repositories found inside a folder that is not one itself */
-    String8  repos[256]; u32 repo_count;
-    Hunk    *hunks;  u32 hunk_count;
-    Arena   *hunk_arena;
-    u64      git_stamp;         /* of .git/index, to notice a commit */
-    b32      in_git, quiet, keep_running;
-    b32      colours;           /* keeps what the frontends say of colours (not: Proj_NoColours) */
-    OS_Watch *watch;            /* told when files change; 0: look every time */
-    b32      hinted;            /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
+    String8 repos[256];
+    u32 repo_count;
+    Hunk *hunks;
+    u32 hunk_count;
+    Arena *hunk_arena;
+    u64 git_stamp; /* of .git/index, to notice a commit */
+    b32 in_git, quiet, keep_running;
+    b32 colours;     /* keeps what the frontends say of colours (not: Proj_NoColours) */
+    OS_Watch *watch; /* told when files change; 0: look every time */
+    b32 hinted;      /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
     /* what the frontends said, kept between runs (the file `parsed` among
      * the project's data): by the hash of a file's text and the frontend
      * that read it. Loaded for the first refresh, then let go. */
-    Arena   *kept_arena;
-    struct Kept *kept;  u32 kept_count;
-    b32      keeps;
-    b32      kept_first;        /* the first refresh is still to come */
-    String8  kept_stamp;        /* the frontends as installed: another stamp, and nothing kept counts */
-    Out     *capture;           /* while an answer is read: what it says per file goes here too */
-    String8  capture_cmd;
-    u64      last_ms;           /* what the last refresh cost */
-    u32      last_parsed;
+    Arena *kept_arena;
+    struct Kept *kept;
+    u32 kept_count;
+    b32 keeps;
+    b32 kept_first;     /* the first refresh is still to come */
+    String8 kept_stamp; /* the frontends as installed: another stamp, and nothing kept counts */
+    Out *capture;       /* while an answer is read: what it says per file goes here too */
+    String8 capture_cmd;
+    u64 last_ms; /* what the last refresh cost */
+    u32 last_parsed;
 
     /* Names, each kept once (atom()): what the frontends say names the same
      * few things over and over (a function is mentioned thousands of times),
      * so a mention holds a number, not a string. */
-    Intern   names;
-    Arena   *text_arena;        /* the text of files asked for (Proj_Text) */
+    Intern names;
+    Arena *text_arena; /* the text of files asked for (Proj_Text) */
 };
 
 /* ---- small things ---- */
@@ -127,40 +189,59 @@ struct Project {
 /* LOPAN_MEM=1: how long each step of a refresh took, for chasing big projects */
 internal void time_note(char const *step) {
     static u64 last;
-    static int asked = -1;            /* -1: not looked at yet */
-    if (asked < 0) asked = OS_Env("LOPAN_MEM").size != 0;
-    if (!asked) return;
+    static int asked = -1; /* -1: not looked at yet */
+    if (asked < 0)
+        asked = OS_Env("LOPAN_MEM").size != 0;
+    if (!asked)
+        return;
     u64 now = OS_NowMs();
-    if (last) fprintf(stderr, "time: %-22s %6llu ms\n", step, (unsigned long long)(now - last));
+    if (last)
+        fprintf(stderr, "time: %-22s %6llu ms\n", step, (unsigned long long)(now - last));
     last = now;
 }
 
 internal void sort_(void *v, usize count, usize size, int (*cmp)(void const *, void const *)) {
-    if (count > 1) qsort(v, count, size, cmp);
+    if (count > 1)
+        qsort(v, count, size, cmp);
 }
 
 void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols) {
     u32 l = 0, widest = 0, col = 0;
     for (usize i = 0; i < text.size; i++) {
         u8 c = text.str[i];
-        if (c == '\n') { l++; if (col > widest) widest = col; col = 0; }
-        else if (c == '\t') col = (col / 4 + 1) * 4;
-        else if (c == '\r') {}
-        else if ((c & 0xc0) != 0x80) col += Utf8Cells(text.str + i, text.size - i);    /* characters, not bytes; a wide one is two */
+        if (c == '\n') {
+            l++;
+            if (col > widest)
+                widest = col;
+            col = 0;
+        } else if (c == '\t')
+            col = (col / 4 + 1) * 4;
+        else if (c == '\r') {
+        } else if ((c & 0xc0) != 0x80)
+            col += Utf8Cells(text.str + i, text.size - i); /* characters, not bytes; a wide one is two */
     }
-    if (text.size && text.str[text.size-1] != '\n') { l++; if (col > widest) widest = col; }
+    if (text.size && text.str[text.size - 1] != '\n') {
+        l++;
+        if (col > widest)
+            widest = col;
+    }
     *lines = l;
-    *cols  = widest;
+    *cols = widest;
 }
 
 u32 Scan_TextWraps(String8 text, u32 width) {
     u32 extra = 0, col = 0;
     for (usize i = 0; i <= text.size; i++) {
         u8 c = i < text.size ? text.str[i] : '\n';
-        if (c == '\n') { if (col > width) extra += (col - 1) / width; col = 0; }
-        else if (c == '\t') col = (col / 4 + 1) * 4;
-        else if (c == '\r') {}
-        else if ((c & 0xc0) != 0x80) col += i < text.size ? Utf8Cells(text.str + i, text.size - i) : 1;
+        if (c == '\n') {
+            if (col > width)
+                extra += (col - 1) / width;
+            col = 0;
+        } else if (c == '\t')
+            col = (col / 4 + 1) * 4;
+        else if (c == '\r') {
+        } else if ((c & 0xc0) != 0x80)
+            col += i < text.size ? Utf8Cells(text.str + i, text.size - i) : 1;
     }
     return extra;
 }
@@ -170,22 +251,27 @@ LongLines Lines_Parse(String8 s) {
 }
 
 internal int cmp_str(void const *a, void const *b) {
-    return Str8Cmp(*(String8 const*)a, *(String8 const*)b);
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
 }
 
 internal int cmp_u64(void const *a, void const *b) {
-    u64 x = *(u64 const*)a, y = *(u64 const*)b;
+    u64 x = *(u64 const *)a, y = *(u64 const *)b;
     return (x > y) - (x < y);
 }
 
-typedef struct { String8 *v; u32 count, cap; } StrList;
+typedef struct {
+    String8 *v;
+    u32 count, cap;
+} StrList;
 
 internal void list_push(Arena *arena, StrList *l, String8 s) {
     if (l->count == l->cap) {
         u32 ncap = l->cap ? l->cap * 2 : 1024;
         String8 *grown = PushArrayNoZero(arena, String8, ncap);
-        if (l->count) MemCopy(grown, l->v, sizeof(String8) * l->count);
-        l->v = grown; l->cap = ncap;
+        if (l->count)
+            MemCopy(grown, l->v, sizeof(String8) * l->count);
+        l->v = grown;
+        l->cap = ncap;
     }
     l->v[l->count++] = s;
 }
@@ -193,19 +279,24 @@ internal void list_push(Arena *arena, StrList *l, String8 s) {
 /* the plain names in a .gitignore ("dist/", "result"): enough to keep
  * build output off the map when git is not there to ask */
 internal StrList ignored_names(Arena *arena, String8 root) {
-    StrList names = {0};
+    StrList names = { 0 };
     String8 text = OS_FileRead(arena, Str8PathJoin(arena, root, Str8Lit(".gitignore")));
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
-        if (line.size && line.str[0] == '/') line = Str8Skip(line, 1);
-        if (line.size && line.str[line.size-1] == '/') line = Str8Chop(line, 1);
-        if (!line.size || line.str[0] == '#' || line.str[0] == '!') continue;
+        if (line.size && line.str[0] == '/')
+            line = Str8Skip(line, 1);
+        if (line.size && line.str[line.size - 1] == '/')
+            line = Str8Chop(line, 1);
+        if (!line.size || line.str[0] == '#' || line.str[0] == '!')
+            continue;
         b32 plain = b_true;
         for (usize i = 0; i < line.size; i++) {
             u8 c = line.str[i];
-            if (c == '/' || c == '*' || c == '?' || c == '[') plain = b_false;
+            if (c == '/' || c == '*' || c == '?' || c == '[')
+                plain = b_false;
         }
-        if (plain) list_push(arena, &names, line);
+        if (plain)
+            list_push(arena, &names, line);
     }
     return names;
 }
@@ -214,19 +305,28 @@ internal StrList ignored_names(Arena *arena, String8 root) {
  * listed by git (so its ignored files stay out) and remembered in `repos`;
  * elsewhere dot files are left out, and the plain names in the .gitignore
  * of each directory on the way down. */
-internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, String8 rel, String8 *repos, u32 *repo_count, u32 repo_cap) {
+internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, String8 rel, String8 *repos,
+                   u32 *repo_count, u32 repo_cap) {
     String8 dir = rel.size ? Str8PathJoin(arena, root, rel) : root;
     if (rel.size && OS_StatPath(Str8PathJoin(arena, dir, Str8Lit(".git"))).kind != OS_Kind_None) {
-        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), dir, Str8Lit("ls-files"), Str8Lit("-z"),
-                           Str8Lit("--cached"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
+        String8 argv[] = { Str8Lit("git"),
+                           Str8Lit("-C"),
+                           dir,
+                           Str8Lit("ls-files"),
+                           Str8Lit("-z"),
+                           Str8Lit("--cached"),
+                           Str8Lit("--others"),
+                           Str8Lit("--exclude-standard") };
         i32 code;
         String8 listed = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
         if (code == 0) {
             while (listed.size) {
                 String8 path = Str8Eat(&listed, 0);
-                if (path.size) list_push(arena, out, Str8PathJoin(arena, rel, path));
+                if (path.size)
+                    list_push(arena, out, Str8PathJoin(arena, rel, path));
             }
-            if (*repo_count < repo_cap) repos[(*repo_count)++] = rel;
+            if (*repo_count < repo_cap)
+                repos[(*repo_count)++] = rel;
             return;
         }
     }
@@ -236,58 +336,78 @@ internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, St
         if (own.count) {
             here.v = PushArrayNoZero(arena, String8, ignore->count + own.count);
             here.cap = here.count = ignore->count + own.count;
-            if (ignore->count) MemCopy(here.v, ignore->v, sizeof(String8) * ignore->count);
+            if (ignore->count)
+                MemCopy(here.v, ignore->v, sizeof(String8) * ignore->count);
             MemCopy(here.v + ignore->count, own.v, sizeof(String8) * own.count);
         }
     }
     OS_DirEntries es = OS_DirListKinds(arena, dir);
     for (u32 i = 0; i < es.count; i++) {
         String8 name = es.names[i];
-        if (name.str[0] == '.') continue;
+        if (name.str[0] == '.')
+            continue;
         b32 skip = b_false;
-        for (u32 k = 0; k < here.count && !skip; k++) skip = Str8Match(here.v[k], name);
-        if (skip) continue;
+        for (u32 k = 0; k < here.count && !skip; k++)
+            skip = Str8Match(here.v[k], name);
+        if (skip)
+            continue;
         String8 path = rel.size ? Str8PathJoin(arena, rel, name) : name;
         u8 kind = es.kinds[i];
-        if (kind == OS_Kind_None) kind = (u8)OS_StatPath(Str8PathJoin(arena, root, path)).kind;
-        if (kind == OS_Kind_Dir) walk(arena, out, &here, root, path, repos, repo_count, repo_cap);
-        else if (kind == OS_Kind_File) list_push(arena, out, path);
+        if (kind == OS_Kind_None)
+            kind = (u8)OS_StatPath(Str8PathJoin(arena, root, path)).kind;
+        if (kind == OS_Kind_Dir)
+            walk(arena, out, &here, root, path, repos, repo_count, repo_cap);
+        else if (kind == OS_Kind_File)
+            list_push(arena, out, path);
     }
 }
 
 /* the start of a text, on one line, for whoever labels the file */
 internal String8 head_of(Arena *arena, String8 text) {
     usize n = Min(text.size, 400);
-    while (n < text.size && n > 0 && (text.str[n] & 0xc0) == 0x80) n--;     /* not inside a character */
-    u8 *buf = (u8*)ArenaPushAligned(arena, n + 1, 1);
+    while (n < text.size && n > 0 && (text.str[n] & 0xc0) == 0x80)
+        n--; /* not inside a character */
+    u8 *buf = (u8 *)ArenaPushAligned(arena, n + 1, 1);
     usize len = 0;
     for (usize i = 0; i < n; i++) {
         u8 c = text.str[i];
-        if (c <= ' ' || c == 0x7f) { if (len && buf[len-1] != ' ') buf[len++] = ' '; }
-        else buf[len++] = c;
+        if (c <= ' ' || c == 0x7f) {
+            if (len && buf[len - 1] != ' ')
+                buf[len++] = ' ';
+        } else
+            buf[len++] = c;
     }
-    while (len && buf[len-1] == ' ') len--;
+    while (len && buf[len - 1] == ' ')
+        len--;
     return Str8(buf, len);
 }
 
 /* a field of an answer: where it is, unless it has escapes to undo */
 internal String8 field(Arena *arena, String8 s) {
-    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return s;
+    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND)
+        return s;
     return Str8Unescape(arena, s);
 }
 
 /* ---- names, each kept once (base_intern.h) ---- */
 
-internal u32     atom(Project *p, String8 s)  { return Intern_Id(&p->names, s); }
-internal String8 atom_str(Project *p, u32 a)  { return Intern_Str(&p->names, a); }
+internal u32 atom(Project *p, String8 s) {
+    return Intern_Id(&p->names, s);
+}
+internal String8 atom_str(Project *p, u32 a) {
+    return Intern_Str(&p->names, a);
+}
 
 /* the name, kept once: a string that lives as long as the project */
-internal String8 interned(Project *p, String8 s) { return Intern_Keep(&p->names, s); }
+internal String8 interned(Project *p, String8 s) {
+    return Intern_Keep(&p->names, s);
+}
 
 internal String8 ext_of(String8 path) {
     String8 base = Str8PathBase(path);
     usize dot = Str8FindByteRev(base, '.');
-    if (dot == STR8_NOT_FOUND || dot == 0) return Str8(0, 0);
+    if (dot == STR8_NOT_FOUND || dot == 0)
+        return Str8(0, 0);
     return Str8Skip(base, dot + 1);
 }
 
@@ -308,45 +428,57 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->arena = arena;
     p->file_arena = ArenaAlloc(GB(4));
     String8 real = OS_RealPath(arena, root);
-    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) OS_DieF("%.*s is not a directory", Str8Expand(root));
-    p->root  = real;
-    p->name  = Str8PathBase(real);
+    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)
+        OS_DieF("%.*s is not a directory", Str8Expand(root));
+    p->root = real;
+    p->name = Str8PathBase(real);
     p->grain = Str8Copy(arena, grain);
     p->file_grain = Str8Match(grain, Str8Lit("file"));
     p->iface_grain = Str8Match(grain, Str8Lit("interface"));
     p->quiet = (flags & Proj_Quiet) != 0;
-    p->home  = Lopan_Home(arena);
+    p->home = Lopan_Home(arena);
     load_frontends(p);
     p->keeps = !(flags & Proj_NoCache);
     p->colours = !(flags & Proj_NoColours);
-    if (p->keeps) kept_load(p);
+    if (p->keeps)
+        kept_load(p);
     Proj_Refresh(p);
-    if (p->in_git) cochange(p);
+    if (p->in_git)
+        cochange(p);
     return p;
 }
 
 /* might a refresh find something? Cheap (what the watch was told), so a
  * window can ask before handing the refresh to another thread */
 b32 Proj_Changed(Project *p) {
-    if (!p->watch || p->hinted) return b_true;
+    if (!p->watch || p->hinted)
+        return b_true;
     i32 r = OS_WatchPoll(p->watch);
-    if (r != 0) p->hinted = b_true;
+    if (r != 0)
+        p->hinted = b_true;
     return r != 0;
 }
 
-void Proj_Touch(Project *p) { p->hinted = b_true; }
+void Proj_Touch(Project *p) {
+    p->hinted = b_true;
+}
 
 /* done with it: frontends that stay running are stopped, its memory goes */
 void Proj_Close(Project *p) {
-    if (!p) return;
-    for (u32 c = 0; c < p->cmd_count; c++) OS_ProcStop(&p->cmds[c].proc);
+    if (!p)
+        return;
+    for (u32 c = 0; c < p->cmd_count; c++)
+        OS_ProcStop(&p->cmds[c].proc);
     OS_WatchFree(p->watch);
-    if (p->hunk_arena) ArenaRelease(p->hunk_arena);
-    if (p->kept_arena) ArenaRelease(p->kept_arena);
+    if (p->hunk_arena)
+        ArenaRelease(p->hunk_arena);
+    if (p->kept_arena)
+        ArenaRelease(p->kept_arena);
     Intern_Release(&p->names);
-    if (p->text_arena) ArenaRelease(p->text_arena);
+    if (p->text_arena)
+        ArenaRelease(p->text_arena);
     ArenaRelease(p->file_arena);
-    ArenaRelease(p->arena);     /* p itself is in it */
+    ArenaRelease(p->arena); /* p itself is in it */
 }
 
 /* the languages this project has files in but no frontend installed for,
@@ -357,10 +489,13 @@ String8 Proj_Missing(Project *p, Arena *arena) {
     u32 count = 0;
     for (u32 c = 0; c < p->cmd_count; c++) {
         FrontCmd *fc = &p->cmds[c];
-        if (!fc->missing) continue;
+        if (!fc->missing)
+            continue;
         usize k = fc->line.size;
-        while (k > 0 && fc->line.str[k-1] != ' ' && fc->line.str[k-1] != '\t') k--;
-        if (count++) OutStr(&o, Str8Lit(", "));
+        while (k > 0 && fc->line.str[k - 1] != ' ' && fc->line.str[k - 1] != '\t')
+            k--;
+        if (count++)
+            OutStr(&o, Str8Lit(", "));
         OutStr(&o, Str8Skip(fc->line, k));
     }
     return Str8(start, (usize)(arena->base + arena->pos - start));
@@ -372,20 +507,25 @@ String8 Proj_Missing(Project *p, Arena *arena) {
  * removed file changes its directory), and the .git directories, for a
  * commit or a change of what is staged. */
 internal void watch_dirs(Project *p) {
-    if (!p->watch) return;
+    if (!p->watch)
+        return;
     Arena *arena = ArenaAlloc(GB(1));
     String8 *dirs = PushArrayNoZero(arena, String8, p->file_count + p->repo_count + 34);
     u32 n = 0;
     dirs[n++] = p->root;
-    String8 last = {0};
+    String8 last = { 0 };
     for (u32 i = 0; i < p->file_count; i++) {
         String8 d = Str8PathDir(p->files[i].path);
-        if (!d.size || Str8Match(d, Str8Lit(".")) || Str8Match(d, last)) continue;
+        if (!d.size || Str8Match(d, Str8Lit(".")) || Str8Match(d, last))
+            continue;
         /* every directory on the way down: a file can appear in one that held only directories */
         for (usize k = 0; k <= d.size; k++) {
-            if (k < d.size && d.str[k] != '/') continue;
+            if (k < d.size && d.str[k] != '/')
+                continue;
             String8 up = Str8Prefix(d, k);
-            if (last.size >= up.size && Str8Match(Str8Prefix(last, up.size), up) && (last.size == up.size || last.str[up.size] == '/')) continue;
+            if (last.size >= up.size && Str8Match(Str8Prefix(last, up.size), up) &&
+                (last.size == up.size || last.str[up.size] == '/'))
+                continue;
             dirs[n++] = Str8PathJoin(arena, p->root, up);
         }
         last = d;
@@ -394,8 +534,12 @@ internal void watch_dirs(Project *p) {
         String8 at = p->repos[r].size ? Str8PathJoin(arena, p->root, p->repos[r]) : p->root;
         for (u32 up = 0; up < 32 && at.size > 1; up++) {
             String8 git = Str8PathJoin(arena, at, Str8Lit(".git"));
-            if (OS_StatPath(git).kind == OS_Kind_Dir) { dirs[n++] = git; break; }
-            if (OS_StatPath(git).kind != OS_Kind_None) break;          /* a worktree's .git file: not watched */
+            if (OS_StatPath(git).kind == OS_Kind_Dir) {
+                dirs[n++] = git;
+                break;
+            }
+            if (OS_StatPath(git).kind != OS_Kind_None)
+                break; /* a worktree's .git file: not watched */
             at = Str8PathDir(at);
         }
     }
@@ -406,33 +550,53 @@ internal void watch_dirs(Project *p) {
 void Proj_KeepRunning(Project *p) {
     p->keep_running = b_true;
     /* a program that stays: told what changes, instead of looking every time */
-    if (!p->watch) { p->watch = OS_WatchMake(); watch_dirs(p); }
+    if (!p->watch) {
+        p->watch = OS_WatchMake();
+        watch_dirs(p);
+    }
     OS_SetEnv("LOPAN_HOME", p->home);
     for (u32 c = 0; c < p->cmd_count; c++) {
         FrontCmd *fc = &p->cmds[c];
-        if (!fc->serves || fc->proc.pid || fc->missing) continue;
+        if (!fc->serves || fc->proc.pid || fc->missing)
+            continue;
         b32 used = b_false;
-        for (u32 i = 0; i < p->file_count && !used; i++) used = p->files[i].front == c;
-        if (!used) continue;
+        for (u32 i = 0; i < p->file_count && !used; i++)
+            used = p->files[i].front == c;
+        if (!used)
+            continue;
         front_serve(p, fc);
     }
 }
-String8 Proj_Root(Project *p) { return p->root; }
-u64 Proj_LastMs(Project *p) { return p->last_ms; }
-u32 Proj_LastParsed(Project *p) { return p->last_parsed; }
-u32 Proj_FrontendCount(Project *p) { return p->cmd_count; }
+String8 Proj_Root(Project *p) {
+    return p->root;
+}
+u64 Proj_LastMs(Project *p) {
+    return p->last_ms;
+}
+u32 Proj_LastParsed(Project *p) {
+    return p->last_parsed;
+}
+u32 Proj_FrontendCount(Project *p) {
+    return p->cmd_count;
+}
 
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     *count = 0;
     u32 n = 0;
-    for (u32 i = 0; i < p->hunk_count; i++) if (Str8Match(p->hunks[i].path, path)) n++;
-    if (!n) return 0;
+    for (u32 i = 0; i < p->hunk_count; i++)
+        if (Str8Match(p->hunks[i].path, path))
+            n++;
+    if (!n)
+        return 0;
     ProjHunk *out = PushArray(arena, ProjHunk, n);
     for (u32 i = 0; i < p->hunk_count; i++) {
         Hunk *h = &p->hunks[i];
-        if (!Str8Match(h->path, path)) continue;
+        if (!Str8Match(h->path, path))
+            continue;
         ProjHunk *o = &out[(*count)++];
-        o->line0 = h->line0; o->line1 = h->line1; o->only_removed = h->only_removed;
+        o->line0 = h->line0;
+        o->line1 = h->line1;
+        o->only_removed = h->only_removed;
         o->old = Str8Copy(arena, h->old);
     }
     return out;
@@ -441,36 +605,58 @@ ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
 /* A file's colours are kept packed (paints_pack): a few bytes each, where
  * the frontend's lines are some twenty; most files are never shown, and a
  * big project has millions of colours. Unpacked when the file is. */
-internal void put_varint(u8 **at, u32 x) { while (x >= 0x80) { *(*at)++ = (u8)(x | 0x80); x >>= 7; } *(*at)++ = (u8)x; }
+internal void put_varint(u8 **at, u32 x) {
+    while (x >= 0x80) {
+        *(*at)++ = (u8)(x | 0x80);
+        x >>= 7;
+    }
+    *(*at)++ = (u8)x;
+}
 internal u32 get_varint(u8 const **at, u8 const *end) {
-    u32 x = 0; int shift = 0;
-    while (*at < end && shift < 32) { u8 b = *(*at)++; x |= (u32)(b & 0x7f) << shift; if (!(b & 0x80)) break; shift += 7; }
+    u32 x = 0;
+    int shift = 0;
+    while (*at < end && shift < 32) {
+        u8 b = *(*at)++;
+        x |= (u32)(b & 0x7f) << shift;
+        if (!(b & 0x80))
+            break;
+        shift += 7;
+    }
     return x;
 }
 
 /* the frontend's colour lines (any other record among them passed over), as packed bytes */
 internal String8 paints_pack(Arena *arena, String8 raw) {
-    if (!raw.size) return Str8(0, 0);
+    if (!raw.size)
+        return Str8(0, 0);
     ArenaTemp tmp = ScratchGet(&arena, 1);
     u32 cap = 1, n = 0;
-    for (usize i = 0; i < raw.size; i++) cap += raw.str[i] == '\n';
+    for (usize i = 0; i < raw.size; i++)
+        cap += raw.str[i] == '\n';
     Paint *ps = PushArrayNoZero(tmp.arena, Paint, cap);
     String8 rest = raw;
     while (rest.size && n < cap) {
         String8 line = Str8Eat(&rest, '\n');
-        if (line.size < 3 || line.str[0] != 'p' || line.str[1] != '\t') continue;
+        if (line.size < 3 || line.str[0] != 'p' || line.str[1] != '\t')
+            continue;
         line = Str8Skip(line, 2);
-        String8 cls = Str8Eat(&line, '\t'), ln = Str8Eat(&line, '\t'), col = Str8Eat(&line, '\t'), len = Str8Eat(&line, '\t');
-        if (!len.size) continue;
-        u8 code = Str8Match(cls, Str8Lit("comment")) ? Paint_Comment : Str8Match(cls, Str8Lit("string")) ? Paint_String
-                : Str8Match(cls, Str8Lit("number")) ? Paint_Number : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
-                : Str8Match(cls, Str8Lit("type")) ? Paint_Type : 0;
-        if (!code) continue;
+        String8 cls = Str8Eat(&line, '\t'), ln = Str8Eat(&line, '\t'), col = Str8Eat(&line, '\t'),
+                len = Str8Eat(&line, '\t');
+        if (!len.size)
+            continue;
+        u8 code = Str8Match(cls, Str8Lit("comment"))   ? Paint_Comment
+                  : Str8Match(cls, Str8Lit("string"))  ? Paint_String
+                  : Str8Match(cls, Str8Lit("number"))  ? Paint_Number
+                  : Str8Match(cls, Str8Lit("keyword")) ? Paint_Keyword
+                  : Str8Match(cls, Str8Lit("type"))    ? Paint_Type
+                                                       : 0;
+        if (!code)
+            continue;
         Paint *pt = &ps[n++];
         pt->line = (u32)Str8ToU64(ln, 10);
-        pt->col  = (u16)Min(Str8ToU64(col, 10), 65535);
-        pt->len  = (u16)Min(Str8ToU64(len, 10), 65535);
-        pt->cls  = code;
+        pt->col = (u16)Min(Str8ToU64(col, 10), 65535);
+        pt->len = (u16)Min(Str8ToU64(len, 10), 65535);
+        pt->cls = code;
     }
     sort_(ps, n, sizeof(Paint), cmp_paint);
     /* how many, then each: the line after the one before, column, length, kind */
@@ -478,8 +664,10 @@ internal String8 paints_pack(Arena *arena, String8 raw) {
     put_varint(&at, n);
     u32 prev = 0;
     for (u32 i = 0; i < n; i++) {
-        put_varint(&at, ps[i].line - prev); prev = ps[i].line;
-        put_varint(&at, ps[i].col); put_varint(&at, ps[i].len);
+        put_varint(&at, ps[i].line - prev);
+        prev = ps[i].line;
+        put_varint(&at, ps[i].col);
+        put_varint(&at, ps[i].len);
         *at++ = ps[i].cls;
     }
     String8 packed = Str8Copy(arena, Str8(buf, (usize)(at - buf)));
@@ -489,7 +677,10 @@ internal String8 paints_pack(Arena *arena, String8 raw) {
 
 Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     u32 at = file_find(p, path);
-    if (at == NONE) { *count = 0; return 0; }
+    if (at == NONE) {
+        *count = 0;
+        return 0;
+    }
     PFile *f = &p->files[at];
     if (f->paint_packed.size) {
         /* first asked for: unpacked, and kept so */
@@ -501,7 +692,8 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
             Paint *pt = &f->paints[f->paint_count++];
             line += get_varint(&in, end);
             pt->line = line;
-            u32 col = get_varint(&in, end), len = get_varint(&in, end);      /* (not inside Min: it reads its arguments twice) */
+            u32 col = get_varint(&in, end),
+                len = get_varint(&in, end); /* (not inside Min: it reads its arguments twice) */
             pt->col = (u16)Min(col, 65535);
             pt->len = (u16)Min(len, 65535);
             pt->cls = in < end ? *in++ : 0;
@@ -517,10 +709,12 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
  * gigabytes. What is kept stays where it is while the project is open. */
 String8 Proj_Text(Project *p, String8 path) {
     u32 at = file_find(p, path);
-    if (at == NONE) return Str8(0, 0);
+    if (at == NONE)
+        return Str8(0, 0);
     PFile *f = &p->files[at];
     if (!f->text.size && f->lines) {
-        if (!p->text_arena) p->text_arena = ArenaAlloc(GB(16));
+        if (!p->text_arena)
+            p->text_arena = ArenaAlloc(GB(16));
         ArenaTemp tmp = ScratchGet(0, 0);
         f->text = OS_FileRead(p->text_arena, Str8PathJoin(tmp.arena, p->root, f->path));
         ScratchRelease(tmp);
@@ -532,15 +726,25 @@ b32 Proj_Refresh(Project *p) {
     u64 t0 = OS_NowMs();
     time_note("start");
     /* told that nothing changed: nothing to look at */
-    if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) { p->last_parsed = 0; p->last_ms = 0; return b_false; }
+    if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) {
+        p->last_parsed = 0;
+        p->last_ms = 0;
+        return b_false;
+    }
     p->hinted = b_false;
     Arena *arena = p->arena;
     Arena *list_arena = ArenaAlloc(GB(4));
-    StrList all = {0};
+    StrList all = { 0 };
     p->in_git = b_false;
     {
-        String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), p->root, Str8Lit("ls-files"), Str8Lit("-z"),
-                           Str8Lit("--cached"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
+        String8 argv[] = { Str8Lit("git"),
+                           Str8Lit("-C"),
+                           p->root,
+                           Str8Lit("ls-files"),
+                           Str8Lit("-z"),
+                           Str8Lit("--cached"),
+                           Str8Lit("--others"),
+                           Str8Lit("--exclude-standard") };
         i32 code;
         Arena *git_arena = ArenaAlloc(GB(2));
         String8 listed = OS_RunCapture(git_arena, argv, ArrayCount(argv), &code);
@@ -550,15 +754,18 @@ b32 Proj_Refresh(Project *p) {
             while (listed.size) {
                 String8 path = Str8Eat(&listed, 0);
                 /* lopan's own notes on the project are not the project */
-                if (Str8HasPrefix(path, Str8Lit(".lopan/"))) continue;
-                if (path.size) list_push(list_arena, &all, Str8Copy(list_arena, path));
+                if (Str8HasPrefix(path, Str8Lit(".lopan/")))
+                    continue;
+                if (path.size)
+                    list_push(list_arena, &all, Str8Copy(list_arena, path));
             }
         }
         ArenaRelease(git_arena);
     }
     String8 repos[256];
     u32 repo_count = 0;
-    if (p->in_git) repos[repo_count++] = Str8(0, 0);
+    if (p->in_git)
+        repos[repo_count++] = Str8(0, 0);
     else {
         StrList ignore = ignored_names(list_arena, p->root);
         walk(list_arena, &all, &ignore, p->root, Str8(0, 0), repos, &repo_count, ArrayCount(repos));
@@ -566,9 +773,11 @@ b32 Proj_Refresh(Project *p) {
     /* the repositories, kept by the project (the same strings when nothing changed) */
     {
         b32 same = repo_count == p->repo_count;
-        for (u32 i = 0; i < repo_count && same; i++) same = Str8Match(repos[i], p->repos[i]);
+        for (u32 i = 0; i < repo_count && same; i++)
+            same = Str8Match(repos[i], p->repos[i]);
         if (!same) {
-            for (u32 i = 0; i < repo_count; i++) p->repos[i] = Str8Copy(arena, repos[i]);
+            for (u32 i = 0; i < repo_count; i++)
+                p->repos[i] = Str8Copy(arena, repos[i]);
             p->repo_count = repo_count;
         }
         p->in_git = repo_count > 0;
@@ -577,18 +786,25 @@ b32 Proj_Refresh(Project *p) {
 
     /* the new listing, taking over what is known about unchanged files */
     Arena *next_arena = ArenaAlloc(GB(4));
-    PFile *next = (PFile*)next_arena->base;
+    PFile *next = (PFile *)next_arena->base;
     u32 next_count = 0, old = 0;
     b32 changed = b_false;
     for (u32 i = 0; i < all.count; i++) {
         String8 path = all.v[i];
-        if (i && Str8Match(path, all.v[i-1])) continue;
+        if (i && Str8Match(path, all.v[i - 1]))
+            continue;
         ArenaTemp scratch = ScratchGet(0, 0);
         String8 full = Str8PathJoin(scratch.arena, p->root, path);
         OS_Stat st = OS_StatPath(full);
-        if (st.kind != OS_Kind_File) { ScratchRelease(scratch); continue; }    /* deleted, a symlink, a submodule */
+        if (st.kind != OS_Kind_File) {
+            ScratchRelease(scratch);
+            continue;
+        } /* deleted, a symlink, a submodule */
 
-        while (old < p->file_count && Str8Cmp(p->files[old].path, path) < 0) { old++; changed = b_true; }
+        while (old < p->file_count && Str8Cmp(p->files[old].path, path) < 0) {
+            old++;
+            changed = b_true;
+        }
         PFile *was = old < p->file_count && Str8Match(p->files[old].path, path) ? &p->files[old] : 0;
         PFile *f = PushStruct(next_arena, PFile);
         next_count++;
@@ -600,21 +816,24 @@ b32 Proj_Refresh(Project *p) {
         }
         String8 text = OS_FileRead(scratch.arena, full);
         String8 hash = HashToHex(scratch.arena, HashBytes(text));
-        if (was && Str8Match(was->hash, hash)) {        /* touched, not changed */
+        if (was && Str8Match(was->hash, hash)) { /* touched, not changed */
             *f = *was;
             f->mtime = st.mtime;
             old++;
             ScratchRelease(scratch);
             continue;
         }
-        if (was) old++;
+        if (was)
+            old++;
         changed = b_true;
-        f->path  = was ? was->path : Str8Copy(arena, path);
-        f->size  = st.size;
+        f->path = was ? was->path : Str8Copy(arena, path);
+        f->size = st.size;
         f->mtime = st.mtime;
-        f->hash  = Str8Copy(arena, hash);
+        f->hash = Str8Copy(arena, hash);
         b32 is_text = text.size <= PROJ_MAX_TEXT;
-        for (usize k = 0; is_text && k < Min(text.size, 8000); k++) if (!text.str[k]) is_text = b_false;
+        for (usize k = 0; is_text && k < Min(text.size, 8000); k++)
+            if (!text.str[k])
+                is_text = b_false;
         /* its text is not kept: what is needed is counted here, and the
          * rest read again when asked for (Proj_Text) */
         if (is_text) {
@@ -625,11 +844,13 @@ b32 Proj_Refresh(Project *p) {
         }
         f->text = Str8(0, 0);
         f->front = front_for(p, path, &f->space, &f->reach);
-        if (!f->lines) f->front = NONE;
+        if (!f->lines)
+            f->front = NONE;
         f->dirty = b_true;
         ScratchRelease(scratch);
     }
-    if (old < p->file_count) changed = b_true;
+    if (old < p->file_count)
+        changed = b_true;
 
     ArenaRelease(p->file_arena);
     p->file_arena = next_arena;
@@ -647,7 +868,10 @@ b32 Proj_Refresh(Project *p) {
             /* the repository's index; the project may be a directory some way inside it */
             for (u32 up = 0; up < 32 && at.size > 1; up++) {
                 OS_Stat st = OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index")));
-                if (st.kind != OS_Kind_None) { stamp += st.mtime; break; }
+                if (st.kind != OS_Kind_None) {
+                    stamp += st.mtime;
+                    break;
+                }
                 at = Str8PathDir(at);
             }
         }
@@ -655,7 +879,8 @@ b32 Proj_Refresh(Project *p) {
         if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
             b32 had = p->hunk_count != 0;
             uncommitted(p);
-            if (stamp != p->git_stamp && (had || p->hunk_count)) changed = b_true;
+            if (stamp != p->git_stamp && (had || p->hunk_count))
+                changed = b_true;
             p->git_stamp = stamp;
         }
     }
@@ -663,7 +888,8 @@ b32 Proj_Refresh(Project *p) {
     p->last_parsed = changed ? run_frontends(p) : 0;
     time_note("frontends, assembling");
 
-    if (changed && p->watch) watch_dirs(p);
+    if (changed && p->watch)
+        watch_dirs(p);
     p->last_ms = OS_NowMs() - t0;
     return changed;
 }
