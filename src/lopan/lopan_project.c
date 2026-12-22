@@ -425,8 +425,11 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->arena = arena;
     p->file_arena = ArenaAlloc(GB(4));
     String8 real = OS_RealPath(arena, root);
-    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)
-        OS_DieF("%.*s is not a directory", Str8Expand(root));
+    if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) {
+        ArenaRelease(p->file_arena);
+        ArenaRelease(arena);
+        return 0;
+    }
     p->root = real;
     p->name = Str8PathBase(real);
     p->grain = Str8Copy(arena, grain);

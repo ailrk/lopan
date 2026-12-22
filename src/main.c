@@ -57,6 +57,26 @@ internal void open_app(int argc, char **argv, int from) {
 }
 
 /* the layers asked for (or all), added to an index of the project */
+/* what reading or linking found wrong in the index: the command ends with it */
+internal void stop_if_wrong(Index *ix) {
+    if (Idx_Error(ix).size)
+        OS_Die(Idx_Error(ix));
+}
+
+/* the project at dir, or the command ends */
+internal Project *open_project(String8 dir, String8 grain) {
+    Project *p = Proj_Open(dir, grain, 0);
+    if (!p)
+        OS_DieF("%.*s is not a directory", Str8Expand(dir));
+    return p;
+}
+
+/* the index linked, or the command ends saying what is wrong with it */
+internal void link(Index *ix) {
+    Idx_Link(ix);
+    stop_if_wrong(ix);
+}
+
 internal void add_layers(Project *p, Index *ix, String8 *want, u32 want_count, b32 all) {
     if (!want_count && !all)
         return;
@@ -72,7 +92,7 @@ internal void add_layers(Project *p, Index *ix, String8 *want, u32 want_count, b
                 OS_DieF("%.*s", Str8Expand(OutString(&msg)));
         }
     }
-    Idx_Link(ix);
+    link(ix);
     Layers_Release(l);
 }
 
@@ -87,6 +107,7 @@ internal void read_into(Index *ix, String8 path) {
         text = OS_FileRead(arena, path);
     }
     Idx_Parse(ix, text, path);
+    stop_if_wrong(ix);
     ArenaRelease(arena);
 }
 
@@ -234,7 +255,7 @@ internal int cmd_layer(int argc, char **argv) {
     for (int i = 3; i < argc; i++) {
         read_into(ix, Str8C(argv[i]));
     }
-    Idx_Link(ix);
+    link(ix);
     Out out = OutMake();
     if (!Layer_Builtin(Str8C(argv[2]), ix, &out)) {
         OS_DieF("no layer called %s comes with lopan (%s)", argv[2], names);
@@ -268,8 +289,9 @@ internal int cmd_export(int argc, char **argv) {
         OS_Die(Str8Lit("export: which directory?"));
     }
 
-    Project *p = Proj_Open(dir, grain, 0);
+    Project *p = open_project(dir, grain);
     Proj_Index(p, ix);
+    stop_if_wrong(ix);
     add_layers(p, ix, layers.want, layers.count, layers.all);
     Proj_LoadSaved(p, ix, b_true); /* the layout, labels and groups the window has for it */
 
@@ -312,11 +334,13 @@ internal int cmd_scan(int argc, char **argv) {
     }
 
     if (layers.count || layers.all) {
-        Project *p = Proj_Open(dir, grain, 0);
+        Project *p = open_project(dir, grain);
         Proj_Index(p, ix);
+        stop_if_wrong(ix);
         add_layers(p, ix, layers.want, layers.count, layers.all);
     } else {
         Scan_Run(ix, dir, grain);
+        stop_if_wrong(ix);
     }
 
     Out out = OutMake();
@@ -334,7 +358,7 @@ internal int cmd_edit(int argc, char **argv) {
         OS_Die(Str8Lit("edit: lopan edit DIR move|remove|rename|write|insert|new FIELD...   "
                        "(or `-` for operations on stdin)"));
     }
-    Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0), 0);
+    Project *p = open_project(Str8C(argv[2]), Str8(0, 0));
 
     Out ops = OutMake();
     if (Str8Match(Str8C(argv[3]), Str8Lit("-"))) {
@@ -358,6 +382,7 @@ internal int cmd_edit(int argc, char **argv) {
         }
         Index *now = Idx_Make();
         Proj_Index(p, now);
+        stop_if_wrong(now);
         undo.arena->pos = 0;
         if (!Edit_Apply(p, now, line, &undo, &msg, 0)) {
             /* say what to run to take back what was done before the failure */
@@ -406,7 +431,7 @@ internal int cmd_group(int argc, char **argv) {
         OS_Die(Str8Lit("group: which directory?"));
     }
 
-    Project *p = Proj_Open(dir, grain, 0);
+    Project *p = open_project(dir, grain);
     if (clear) {
         Proj_SaveGroups(p, Str8(0, 0));
         OS_EPrintF("groups cleared\n");
@@ -414,6 +439,7 @@ internal int cmd_group(int argc, char **argv) {
     }
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
+    stop_if_wrong(ix);
     Out out = OutMake();
     OutStr(&out, Str8Lit("lopan\t1\n"));
     u32 made = Group_Auto(ix, min, &out);
@@ -450,9 +476,10 @@ internal int cmd_label(int argc, char **argv) {
         with = Str8Lit("head");
     }
 
-    Project *p = Proj_Open(dir, grain, 0);
+    Project *p = open_project(dir, grain);
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
+    stop_if_wrong(ix);
     Proj_LoadSaved(p, ix, b_true);
     u32 added = Label_Run(ix, with, Proj_Root(p), b_false);
     Proj_Save(p, ix, Idx_Labels);
@@ -484,7 +511,7 @@ internal int cmd_files(String8 cmd, int argc, char **argv) {
     if (!inputs) {
         OS_DieF("%.*s: which files?", Str8Expand(cmd));
     }
-    Idx_Link(ix);
+    link(ix);
 
     Out out = OutMake();
     if (Str8Match(cmd, Str8Lit("layout"))) {

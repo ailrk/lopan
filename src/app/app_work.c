@@ -268,12 +268,18 @@ internal b32 needs_project(ViewCmdKind k) {
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
+    if (!j->proj)
+        return; /* gone since it was chosen: open_done says so */
     Proj_KeepRunning(j->proj);
     j->layers = Layers_Load(j->proj);
     j->ix = build_index(a, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
 }
 
 internal void open_done(App *a, Job *j) {
+    if (!j->proj) {
+        View_Toast(a->view, TR("not a directory"), app_now(a));
+        return;
+    }
     String8 real = Str8Copy(a->arena, j->root);
     Project *old = a->proj;
     Layers *old_layers = a->layers;

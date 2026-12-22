@@ -149,6 +149,7 @@ typedef struct {
     Arena *arena;   /* strings made here (group ids, the table below) */
     Intern strings; /* ids, kinds, names, types: each kept once */
     b32 interface;  /* the grain of interfaces (root's view = interface): functions as their heads alone */
+    String8 error;  /* the first thing wrong in what was read or linked (Idx_Error) */
     u32 *node_of_id;
     u32 node_of_id_count; /* a node by the number of its id in strings (Idx_FindId) */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
@@ -186,7 +187,13 @@ void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, S
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess);
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value);
 void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
+/* Reading and linking say what is wrong instead of ending the program: a
+ * record with too few fields is skipped, a file that is not lopan's is not
+ * read, a node with no parent (or a second root, or a ring of parents) is
+ * put under the root. The first such thing is kept: Idx_Error. */
 void Idx_Parse(Index *ix, String8 text, String8 where);
+String8 Idx_Error(Index *ix); /* empty: nothing went wrong */
+void Idx_ClearError(Index *ix);
 /* sorts everything, resolves ids to nodes and builds the tree; call after
  * adding records and before anything below. May be called again. */
 void Idx_Link(Index *ix);
@@ -228,7 +235,7 @@ enum {
     Proj_NoCache = 2,
     Proj_NoColours = 4
 };
-Project *Proj_Open(String8 root, String8 grain, u32 flags);
+Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a directory */
 void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
 b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */
 void Proj_Touch(Project *p);  /* the next refresh looks, whatever the watch says */

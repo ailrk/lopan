@@ -247,6 +247,30 @@ void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
     ix->label_count++;
 }
 
+/* ---- what went wrong ---- */
+
+/* the first thing wrong is kept; later ones are its consequences, mostly */
+internal void idx_fail(Index *ix, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
+internal void idx_fail(Index *ix, char const *fmt, ...) {
+    if (ix->error.size) {
+        return;
+    }
+    char buf[600];
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    ix->error = Str8Copy(ix->arena, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
+}
+
+String8 Idx_Error(Index *ix) {
+    return ix->error;
+}
+
+void Idx_ClearError(Index *ix) {
+    ix->error = Str8(0, 0);
+}
+
 /* ---- reading ---- */
 
 internal f64 to_f64(String8 s) {
@@ -285,14 +309,18 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         }
         String8 r = f[0];
         if (Str8Match(r, Str8Lit("lopan"))) {
-            if (nf < 2 || Str8ToU64(f[1], 10) != 1)
-                OS_DieF("%.*s: format version %.*s is not supported", Str8Expand(where),
-                        Str8Expand(nf > 1 ? f[1] : Str8Lit("?")));
+            if (nf < 2 || Str8ToU64(f[1], 10) != 1) {
+                idx_fail(ix, "%.*s: format version %.*s is not supported", Str8Expand(where),
+                         Str8Expand(nf > 1 ? f[1] : Str8Lit("?")));
+                break;
+            }
             header = b_true;
             continue;
         }
-        if (!header)
-            OS_DieF("%.*s: not a lopan file (no `lopan 1` line)", Str8Expand(where));
+        if (!header) {
+            idx_fail(ix, "%.*s: not a lopan file (no `lopan 1` line)", Str8Expand(where));
+            break;
+        }
         if (Str8Match(r, Str8Lit("n")) && nf >= 8) {
             Idx_AddNode(ix, f[1], f[2], f[3], f[7], f[4], (u32)Str8ToU64(f[5], 10), (u32)Str8ToU64(f[6], 10));
         } else if (Str8Match(r, Str8Lit("e")) && nf >= 6) {
@@ -317,7 +345,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             ix->box_count++;
         } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' ||
                                    r.str[0] == 'b' || r.str[0] == 'r')) {
-            OS_DieF("%.*s:%u: too few fields in `%.*s` record", Str8Expand(where), line_no, Str8Expand(r));
+            idx_fail(ix, "%.*s:%u: too few fields in `%.*s` record", Str8Expand(where), line_no, Str8Expand(r));
         }
         /* other record types: written by a newer tool, skipped */
     }
@@ -576,13 +604,8 @@ void Idx_LinkAttrs(Index *ix) {
         (usize)ix->attr_count * sizeof(Attr); /* what is added after this goes where the array now ends */
 }
 
-void Idx_Link(Index *ix) {
-    u32 kept = 0;
-    index_nodes(ix);
-    apply_groups(ix);
-
-    /* the tree; children keep id order */
-    ix->root = NODE_NONE;
+/* each node's children, from the parents given (in id order) */
+internal void link_children(Index *ix, u32 const *parent) {
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
         n->parent = n->first_child = n->last_child = n->next_sibling = NODE_NONE;
@@ -590,40 +613,100 @@ void Idx_Link(Index *ix) {
         n->depth = 0;
     }
     for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
-        if (!n->parent_id.size) {
-            if (ix->root != NODE_NONE)
-                OS_DieF("two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
-            ix->root = i;
+        u32 p = parent[i];
+        if (p == NODE_NONE) {
             continue;
         }
-        u32 p = Idx_Find(ix, n->parent_id);
-        if (p == NODE_NONE || p == i)
-            OS_DieF("node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
+        Node *n = &ix->nodes[i], *pn = &ix->nodes[p];
         n->parent = p;
-        Node *pn = &ix->nodes[p];
-        if (pn->last_child == NODE_NONE)
+        if (pn->last_child == NODE_NONE) {
             pn->first_child = i;
-        else
+        } else {
             ix->nodes[pn->last_child].next_sibling = i;
+        }
         pn->last_child = i;
         pn->child_count++;
     }
-    if (ix->node_count && ix->root == NODE_NONE)
-        OS_Die(Str8Lit("no root node (a node with an empty parent)"));
-    {
-        ArenaTemp scratch = ScratchGet(&ix->arena, 1);
-        u32 *order = Idx_PreOrder(ix, scratch.arena);
-        u32 reached = 0;
-        for (u32 k = 0; k < ix->node_count && order[k] != NODE_NONE; k++, reached++) {
-            Node *n = &ix->nodes[order[k]];
-            if (n->parent != NODE_NONE)
-                n->depth = ix->nodes[n->parent].depth + 1;
+}
+
+/* each node's depth, from the root down; how many nodes the root reaches */
+internal u32 link_depths(Index *ix, u8 *reached) {
+    ArenaTemp scratch = ScratchGet(&ix->arena, 1);
+    u32 *order = Idx_PreOrder(ix, scratch.arena);
+    u32 count = 0;
+    for (u32 k = 0; k < ix->node_count && order[k] != NODE_NONE; k++, count++) {
+        Node *n = &ix->nodes[order[k]];
+        reached[order[k]] = 1;
+        if (n->parent != NODE_NONE) {
+            n->depth = ix->nodes[n->parent].depth + 1;
         }
-        if (reached != ix->node_count)
-            OS_Die(Str8Lit("the nodes do not form one tree (a cycle of parents)"));
-        ScratchRelease(scratch);
     }
+    ScratchRelease(scratch);
+    return count;
+}
+
+/* The tree, from each node's parent id; children keep id order. One root
+ * (the first node with no parent); what has no parent that exists goes under
+ * it, and so does a ring of parents, cut there. Each such thing is said
+ * (Idx_Error), as the index is not what it says. */
+internal void link_tree(Index *ix) {
+    ix->root = NODE_NONE;
+    if (!ix->node_count) {
+        return;
+    }
+    ArenaTemp scratch = ScratchGet(&ix->arena, 1);
+    u32 *parent = PushArrayNoZero(scratch.arena, u32, ix->node_count + 1);
+    for (u32 i = 0; i < ix->node_count && ix->root == NODE_NONE; i++) {
+        if (!ix->nodes[i].parent_id.size) {
+            ix->root = i;
+        }
+    }
+    if (ix->root == NODE_NONE) {
+        idx_fail(ix, "no root node (a node with an empty parent)");
+        ix->root = 0;
+    }
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        parent[i] = NODE_NONE;
+        if (i == ix->root) {
+            continue;
+        }
+        if (!n->parent_id.size) {
+            idx_fail(ix, "two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
+            parent[i] = ix->root;
+            continue;
+        }
+        u32 p = Idx_Find(ix, n->parent_id);
+        if (p == NODE_NONE || p == i) {
+            idx_fail(ix, "node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
+            p = ix->root;
+        }
+        parent[i] = p;
+    }
+    link_children(ix, parent);
+
+    /* a ring of parents is not reached from the root: each of its nodes goes under the root */
+    u8 *reached = PushArray(scratch.arena, u8, ix->node_count + 1);
+    if (link_depths(ix, reached) != ix->node_count) {
+        idx_fail(ix, "the nodes do not form one tree (a cycle of parents)");
+        for (u32 i = 0; i < ix->node_count; i++) {
+            if (!reached[i]) {
+                parent[i] = ix->root;
+            }
+        }
+        link_children(ix, parent);
+        MemZero(reached, ix->node_count);
+        link_depths(ix, reached);
+    }
+    ScratchRelease(scratch);
+}
+
+void Idx_Link(Index *ix) {
+    u32 kept = 0;
+    index_nodes(ix);
+    apply_groups(ix);
+
+    link_tree(ix);
 
     /* a group's hash is made from what is in it, like a directory's: a
      * label written for it holds until its members change */

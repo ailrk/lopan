@@ -313,6 +313,10 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     else if (OutString(&a->groups).size) {
         Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups"));
         Idx_Link(ix);
+        if (Idx_Error(ix).size) {
+            OS_EPrintF("warning: %.*s\n", Str8Expand(Idx_Error(ix)));
+            Idx_ClearError(ix);
+        }
     }
     if (!first)
         for (u32 i = 0; i < ix->node_count; i++)

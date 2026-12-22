@@ -1195,6 +1195,12 @@ void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
         if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) {
             Idx_Parse(ix, text, path);
             read = b_true;
+            /* what is kept between runs: a broken line costs that line, not the project */
+            if (Idx_Error(ix).size) {
+                if (!p->quiet)
+                    OS_EPrintF("warning: %.*s (the rest was read)\n", Str8Expand(Idx_Error(ix)));
+                Idx_ClearError(ix);
+            }
         }
     }
     ArenaRelease(arena);
@@ -1236,5 +1242,9 @@ void Proj_SaveGroups(Project *p, String8 groups) {
 
 void Scan_Run(Index *ix, String8 root, String8 grain) {
     Project *p = Proj_Open(root, grain, 0);
+    if (!p) {
+        ix->error = Str8F(ix->arena, "%.*s is not a directory", Str8Expand(root));
+        return;
+    }
     Proj_Index(p, ix);
 }

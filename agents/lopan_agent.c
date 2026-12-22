@@ -1167,6 +1167,10 @@ int main(int argc, char **argv) {
     }
     m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
     m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours); /* it never shows code */
+    if (!m.proj) {
+        fprintf(stderr, "lopan-agent: %s is not a directory\n", (char *)Str8CStr(m.keep, dir));
+        return 1;
+    }
     Proj_KeepRunning(m.proj);
 
     /* a line in, a line out: stdout carries nothing else */

@@ -787,6 +787,11 @@ if [ -x "$app" ]; then
     # what the selection depends on and what uses it: folded until opened
     out=$("$app" "$ui" --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
     check "app: the selection's lists start folded" '[ "$(st "$out" info_folded)" = 1 ]'
+    # a broken line in what was saved costs that line, not the window
+    bl=$t/broken
+    cp -r "$m" "$bl" && rm -rf "$bl/.lopan" && mkdir -p "$bl/.lopan" && printf 'lopan\t1\nb\tbroken\n' > "$bl/.lopan/layout"
+    if out=$("$app" "$bl" --script "fit; state" 2>/dev/null); then opened=1; else opened=0; fi
+    check "app: a broken line in the saved layout does not stop the window" '[ "$opened" = 1 ] && [ -n "$(st "$out" camera)" ]'
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent
     if [ -x "$agent_bin" ]; then
