@@ -37,7 +37,7 @@
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
           buildInputs = [ pkgs.tree-sitter pkgs.sdl3 ];
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
-          nativeCheckInputs = [ pkgs.git ];
+          nativeCheckInputs = [ pkgs.git pkgs.python3 ];
           LOPAN_GRAMMARS = grammars;
           buildPhase = ''
             runHook preBuild
