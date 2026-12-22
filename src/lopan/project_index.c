@@ -300,6 +300,12 @@ void Proj_Index(Project *p, Index *ix) {
     }
     sort_(names, nn, sizeof(GName), cmp_gname);
     sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
+    /* where each atom's run of names starts: name_at[a] .. name_at[a + 1]
+     * (a mention is looked up in it hundreds of thousands of times) */
+    u32 atoms = p->names.count;
+    u32 *name_at = PushArray(arena, u32, atoms + 2);
+    for (u32 q = 0; q < nn; q++) name_at[names[q].atom + 1]++;
+    for (u32 a = 0; a <= atoms; a++) name_at[a + 1] += name_at[a];
 
     time_note("matching: names sorted");
     /* what every file imports, first: a name is looked for along these */
@@ -405,10 +411,8 @@ void Proj_Index(Project *p, Index *ix) {
             if (!f->node_count && !nn) break;
             /* the mention's words, from the names kept once */
             String8 rname = atom_str(p, r->name), rqual = atom_str(p, r->qual), rtype = atom_str(p, r->type);
-            u32 lo = 0, hi = nn;
-            while (lo < hi) { u32 mid = lo + (hi - lo) / 2; if (names[mid].atom < r->name) lo = mid + 1; else hi = mid; }
-            u32 first = lo, end = lo;
-            while (end < nn && names[end].atom == r->name) end++;
+            if (r->name >= atoms) continue;         /* (no name is defined so) */
+            u32 first = name_at[r->name], end = name_at[r->name + 1];
             if (first == end) continue;
             /* a name means something only in its own language: a Haskell
              * `render` is not what a JavaScript `render` mentions */
