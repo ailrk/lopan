@@ -17,7 +17,7 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 
 /* ---- the first page: where to start a map, then what lopan does ---- */
 #home { padding: 0 20px; --column: 760px; }      /* the app's part and the docs under it: one width */
-.hero { width: min(var(--column), 100%); margin: 0 auto; min-height: min(86vh, 720px); display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
+.hero { width: min(var(--column), 100%); margin: 0 auto; box-sizing: border-box; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
 .hero h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 650; display: flex; align-items: center; gap: 12px; }
 .hero h1 img { width: 40px; height: 40px; }
 .lead { font-size: 18px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
