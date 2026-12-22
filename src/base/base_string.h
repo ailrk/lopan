@@ -77,6 +77,11 @@ char    *Str8CStr(Arena *arena, String8 s);  /* NUL-terminated copy */
 /* path helpers (always '/') */
 String8  Str8PathJoin(Arena *arena, String8 a, String8 b);
 String8  Str8PathDir(String8 path);          /* "" if no slash */
+String8  Str8PathBase(String8 path);         /* what follows the last slash; all of it if none */
+/* dir/rel with . and .. worked out; empty if .. climbs above dir's start */
+String8  Str8PathResolve(Arena *arena, String8 dir, String8 rel);
+/* \t \n \r \\ (and \x for any other x) undone, as lopan's files write them; a copy, with a NUL after it */
+String8  Str8Unescape(Arena *arena, String8 s);
 
 /* raw writers for hot loops: write at p, return the new end. No checks;
  * caller sizes the buffer (U64 needs <= 20 bytes). */

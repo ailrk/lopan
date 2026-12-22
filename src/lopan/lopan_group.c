@@ -51,10 +51,7 @@ u32 Group_Auto(Index *ix, u32 min_children, Out *o) {
     u32 edge_count = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        u32 x = e->src, y = e->dst, px = NODE_NONE, py = NODE_NONE;
-        while (ix->nodes[x].depth > ix->nodes[y].depth) { px = x; x = ix->nodes[x].parent; }
-        while (ix->nodes[y].depth > ix->nodes[x].depth) { py = y; y = ix->nodes[y].parent; }
-        while (x != y) { px = x; x = ix->nodes[x].parent; py = y; y = ix->nodes[y].parent; }
+        u32 px, py, x = Idx_PartWays(ix, e->src, e->dst, &px, &py);
         if (px == NODE_NONE || py == NODE_NONE) continue;
         f32 w = Idx_IsLayer(ix, e->type) ? 0 : edge_weight(e->type);
         if (w <= 0) continue;

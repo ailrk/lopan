@@ -214,6 +214,31 @@ String8 Str8PathDir(String8 path) {
     return at == STR8_NOT_FOUND ? Str8(path.str, 0) : Str8Prefix(path, at);
 }
 
+String8 Str8PathBase(String8 path) {
+    usize at = Str8FindByteRev(path, '/');
+    return at == STR8_NOT_FOUND ? path : Str8Skip(path, at + 1);
+}
+
+String8 Str8PathResolve(Arena *arena, String8 dir, String8 rel) {
+    String8 joined = dir.size ? Str8Cat3(arena, dir, Str8Lit("/"), rel) : Str8Copy(arena, rel);
+    u8 *out = (u8*)ArenaPushAligned(arena, joined.size + 1, 1);
+    usize n = 0;
+    while (joined.size) {
+        String8 part = Str8Eat(&joined, '/');
+        if (!part.size || Str8Match(part, Str8Lit("."))) continue;
+        if (Str8Match(part, Str8Lit(".."))) {
+            if (!n) return Str8(0, 0);
+            while (n && out[n-1] != '/') n--;
+            if (n) n--;
+            continue;
+        }
+        if (n) out[n++] = '/';
+        MemCopy(out + n, part.str, part.size);
+        n += part.size;
+    }
+    return Str8(out, n);
+}
+
 u64 Str8ToU64(String8 s, u32 base) {
     u64 result = 0;
     for (usize i = 0; i < s.size; i++) {
@@ -258,4 +283,19 @@ String8 Str8U64(Arena *arena, u64 v) {
 u8 *PutBytes(u8 *p, String8 s) {
     if (s.size) MemCopy(p, s.str, s.size);
     return p + s.size;
+}
+
+String8 Str8Unescape(Arena *arena, String8 s) {
+    u8 *out = PushArrayNoZero(arena, u8, s.size + 1);
+    usize n = 0;
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        if (c == '\\' && i + 1 < s.size) {
+            u8 d = s.str[++i];
+            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
+        }
+        out[n++] = c;
+    }
+    out[n] = 0;
+    return Str8(out, n);
 }

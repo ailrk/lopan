@@ -577,6 +577,15 @@ internal void draw_info(View *v) {
     g->unclip(g->ctx);
 }
 
+/* where a card w by h goes: right of the mouse and below it (by dx and
+ * below), or above it (by above) where there is no room below; inside the window */
+internal void card_by_mouse(View *v, f32 w, f32 h, f32 dx, f32 below, f32 above, f32 *x, f32 *y) {
+    *x = v->mx + dx; *y = v->my + below;
+    if (*x + w > v->W - U(v, 8)) *x = v->W - U(v, 8) - w;
+    if (*y + h > v->H - U(v, 8)) *y = v->my - above - h;
+    if (*x < U(v, 8)) *x = U(v, 8);
+}
+
 /* A name under the pointer that leads somewhere: a card with what it leads
  * to, its comment and the line that declares it, so a glance can do
  * instead of a trip there and back. */
@@ -621,10 +630,8 @@ internal void draw_ref_card(View *v) {
     if (r->guess) w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), why));
     w = Min(w + pad * 2, max_w);
     f32 h = pad * 2 + U(v, 14) + count * lh + (d->label.size ? lh + U(v, 4) : 0) + (count ? U(v, 6) : 0) + (r->guess ? lh : 0);
-    f32 x = v->mx + U(v, 14), y = v->my + U(v, 22);
-    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
-    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 14) - h;
-    if (x < U(v, 8)) x = U(v, 8);
+    f32 x, y;
+    card_by_mouse(v, w, h, U(v, 14), U(v, 22), U(v, 14), &x, &y);
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
     u8 buf[640]; String8 shown;
@@ -703,10 +710,8 @@ internal void draw_diff_card(View *v) {
     w = Min(w + pad * 2, Min(U(v, 640), v->W - U(v, 24)));
     u32 rows = no + nn + (more_old > 0) + (more_new > 0);
     f32 h = pad * 2 + U(v, 12) + U(v, 6) + rows * lh;
-    f32 x = v->mx + U(v, 16), y = v->my + U(v, 18);
-    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
-    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 12) - h;
-    if (x < U(v, 8)) x = U(v, 8);
+    f32 x, y;
+    card_by_mouse(v, w, h, U(v, 16), U(v, 18), U(v, 12), &x, &y);
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
     u8 buf[640]; String8 shown;
@@ -767,10 +772,8 @@ internal void draw_cut_card(View *v) {
     if (count < MAXR) w = Min(w, (count == 1 ? g->text_width(g->ctx, Font_Mono, fs, rows[0]) : per * adv) + pad * 2);
     w = Max(w, g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl)) + pad * 2);
     f32 h = pad * 2 + U(v, 16) + count * lh + (left ? lh : 0);
-    f32 x = v->mx + U(v, 16), y = v->my + U(v, 18);
-    if (x + w > v->W - U(v, 8)) x = v->W - U(v, 8) - w;
-    if (y + h > v->H - U(v, 8)) y = v->my - U(v, 12) - h;
-    if (x < U(v, 8)) x = U(v, 8);
+    f32 x, y;
+    card_by_mouse(v, w, h, U(v, 16), U(v, 18), U(v, 12), &x, &y);
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
     f32 ty = y + pad + U(v, 10);

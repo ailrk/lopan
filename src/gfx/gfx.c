@@ -20,11 +20,8 @@ void Gfx_Frame(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 t, Color c) {
     g->rect(g->ctx, x + w - t, y + t, t, h - 2 * t, c);
 }
 
-/* A stroke along points p[0..n] with unit normals m[0..n], `t` wide.
- * Its edges are a pixel of fade, so a line looks as wide as it is wherever
- * it falls on the pixels (without, a line a pixel or two wide comes out
- * one pixel here and two there, and thin ones break up). Thinner than a
- * pixel: a pixel, as faint as it is thin. dash > 0: in dashes that long. */
+/* one straight piece of a stroke (below): its core, `in` each side of the
+ * middle, then a fade out to `out` */
 internal void stroke_piece(Gfx *g, f32 ax, f32 ay, f32 bx, f32 by, f32 amx, f32 amy, f32 bmx, f32 bmy, f32 in, f32 out, f32 t, Color c) {
     if (in > 0) {
         f32 q[8] = { ax + amx * in, ay + amy * in, bx + bmx * in, by + bmy * in, bx - bmx * in, by - bmy * in, ax - amx * in, ay - amy * in };

@@ -35,21 +35,6 @@ internal u64 tr_hash(String8 s) {
     return h;
 }
 
-internal String8 tr_unescape(Arena *arena, String8 s) {
-    /* with a NUL after it: TrC hands it to printf */
-    u8 *out = PushArrayNoZero(arena, u8, s.size + 1);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) {
-            u8 d = s.str[++i];
-            c = d == 't' ? '\t' : d == 'n' ? '\n' : d;
-        }
-        out[n++] = c;
-    }
-    out[n] = 0;
-    return Str8(out, n);
-}
 
 internal String8 tr_dir(Arena *arena) {
     String8 home = Lopan_Home(arena);
@@ -113,7 +98,7 @@ void Tr_Load(String8 language) {
         if (!line.size || line.str[0] == '#') continue;
         usize tab = Str8FindByte(line, '\t');
         if (tab == STR8_NOT_FOUND) continue;
-        String8 en = tr_unescape(arena, Str8Prefix(line, tab)), tr = tr_unescape(arena, Str8Skip(line, tab + 1));
+        String8 en = Str8Unescape(arena, Str8Prefix(line, tab)), tr = Str8Unescape(arena, Str8Skip(line, tab + 1));
         if (!en.size || !tr.size) continue;
         u32 at = (u32)tr_hash(en) & (tr_cap - 1);
         while (tr_table[at].en.size && !Str8Match(tr_table[at].en, en)) at = (at + 1) & (tr_cap - 1);

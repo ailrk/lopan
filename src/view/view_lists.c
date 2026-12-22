@@ -627,6 +627,17 @@ internal i32 list_score(View *v, String8 a, String8 b) {
     return fuzzy(Str8(q, v->list_len), Str8(text, n + m));
 }
 
+/* row `at` with score `sc` into the first `cap` rows: by score when `by_score`
+ * (something is typed), else in the order they come */
+internal void rank_in(u32 *rows, i32 *scores, u32 *count, u32 cap, u32 at, i32 sc, b32 by_score) {
+    u32 pos = *count;
+    while (by_score && pos > 0 && scores[pos-1] < sc) pos--;
+    if (pos >= cap) return;
+    for (u32 j = Min(*count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
+    rows[pos] = at; scores[pos] = sc;
+    if (*count < cap) (*count)++;
+}
+
 /* the rows of an open list that what was typed leaves, the best first: indices of pins, or of history places */
 internal u32 list_rows(View *v, u32 *rows, u32 cap) {
     u32 count = 0;
@@ -637,13 +648,7 @@ internal u32 list_rows(View *v, u32 *rows, u32 cap) {
             u32 at = Idx_Find(v->ix, Str8(v->pins[k].id, v->pins[k].id_len));
             String8 name = at != NONE ? display_name(v, at) : Str8(v->pins[k].id, v->pins[k].id_len);
             i32 sc = list_score(v, name, Str8(v->pins[k].note, v->pins[k].note_len));
-            if (sc < 0) continue;
-            u32 pos = count;
-            while (v->list_len && pos > 0 && scores[pos-1] < sc) pos--;
-            if (pos >= cap) continue;
-            for (u32 j = Min(count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
-            rows[pos] = k; scores[pos] = sc;
-            if (count < cap) count++;
+            if (sc >= 0) rank_in(rows, scores, &count, cap, k, sc, v->list_len > 0);
         }
     } else if (v->hist_open) {
         String8 last = {0};
@@ -653,13 +658,7 @@ internal u32 list_rows(View *v, u32 *rows, u32 cap) {
             if (at == NONE) continue;
             last = v->hist[i].sel;
             i32 sc = list_score(v, display_name(v, at), where_of(v, at));
-            if (sc < 0) continue;
-            u32 pos = count;
-            while (v->list_len && pos > 0 && scores[pos-1] < sc) pos--;
-            if (pos >= cap) continue;
-            for (u32 j = Min(count, cap - 1); j > pos; j--) { rows[j] = rows[j-1]; scores[j] = scores[j-1]; }
-            rows[pos] = i; scores[pos] = sc;
-            if (count < cap) count++;
+            if (sc >= 0) rank_in(rows, scores, &count, cap, i, sc, v->list_len > 0);
         }
     }
     return count;

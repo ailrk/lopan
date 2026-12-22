@@ -159,6 +159,9 @@ b32     Idx_IsLayer(Index *ix, String8 name);            /* the index names a la
 void    Idx_Write(Index *ix, Out *o, u32 what);
 /* nodes in depth-first order, parents before children */
 u32    *Idx_PreOrder(Index *ix, Arena *arena);
+/* where the ancestries of a and b part ways: the box holding both, and in
+ * *under_a, *under_b the box under it on each side (NODE_NONE when one holds the other) */
+u32     Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b);
 
 /* ---- a project on disk (lopan_project.c) ---- */
 

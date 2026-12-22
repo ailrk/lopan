@@ -195,22 +195,6 @@ void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
 
 /* ---- reading ---- */
 
-/* (a field with nothing escaped is given back as it is: no copy) */
-internal String8 unescape(Arena *arena, String8 s) {
-    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return s;
-    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) {
-            u8 d = s.str[++i];
-            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
-        }
-        buf[n++] = c;
-    }
-    buf[n] = 0;
-    return Str8(buf, n);
-}
 
 internal f64 to_f64(String8 s) {
     char buf[64];
@@ -239,7 +223,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         while (nf < ArrayCount(f)) {
             usize tab = Str8FindByte(line, '\t');
             String8 field = tab == STR8_NOT_FOUND ? line : Str8Prefix(line, tab);
-            f[nf++] = escaped ? unescape(tmp.arena, field) : field;
+            f[nf++] = escaped ? Str8Unescape(tmp.arena, field) : field;
             if (tab == STR8_NOT_FOUND) break;
             line = Str8Skip(line, tab + 1);
         }
@@ -599,6 +583,15 @@ void Idx_Link(Index *ix) {
     /* given to the nodes, the records are done with: linking again must not put back a box the layout has since moved */
     ix->box_count = 0;
     ix->box_arena->pos = 0;
+}
+
+u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b) {
+    u32 pa = NODE_NONE, pb = NODE_NONE;
+    while (ix->nodes[a].depth > ix->nodes[b].depth) { pa = a; a = ix->nodes[a].parent; }
+    while (ix->nodes[b].depth > ix->nodes[a].depth) { pb = b; b = ix->nodes[b].parent; }
+    while (a != b) { pa = a; a = ix->nodes[a].parent; pb = b; b = ix->nodes[b].parent; }
+    *under_a = pa; *under_b = pb;
+    return a;
 }
 
 u32 *Idx_PreOrder(Index *ix, Arena *arena) {

@@ -291,7 +291,7 @@ internal void open_project_as(App *a, String8 dir, String8 label) {
         return;
     }
     if (a->job) job_wait(a);
-    if (!label.size) label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(path_base(real)));
+    if (!label.size) label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(Str8PathBase(real)));
     a->layers_on_count = 0;
     Job *j = job_new(a, open_work, open_done, label);
     j->modal = b_true;

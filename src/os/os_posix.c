@@ -45,6 +45,11 @@
         ScratchRelease(scratch_);                               \
     } while (0)
 
+#define sys_read      read
+#define sys_write     write
+#define OS_IS_SEP(c)  ((c) == '/')
+#include "os_shared.c"
+
 void OS_WriteAll(i32 fd, String8 s) {
     usize written = 0;
     while (written < s.size) {
@@ -53,31 +58,6 @@ void OS_WriteAll(i32 fd, String8 s) {
         if (n <= 0) break;
         written += (usize)n;
     }
-}
-
-void OS_Die(String8 msg) {
-    OS_WriteAll(OS_STDERR, Str8Lit("fatal: "));
-    OS_WriteAll(OS_STDERR, msg);
-    OS_WriteAll(OS_STDERR, Str8Lit("\n"));
-    _exit(128);
-}
-
-void OS_EPrintF(char const *fmt, ...) {
-    char buf[8192];
-    va_list args;
-    va_start(args, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    OS_WriteAll(OS_STDERR, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
-}
-
-void OS_DieF(char const *fmt, ...) {
-    char buf[4096];
-    va_list args;
-    va_start(args, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    OS_Die(Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
 }
 
 OS_Stat OS_StatPath(String8 path) {
@@ -119,22 +99,6 @@ String8 OS_FileRead(Arena *arena, String8 path) {
     }
     close(fd);
     return result;
-}
-
-/* the arena must not be pushed by anyone else meanwhile: the result grows in place */
-String8 OS_ReadAll(Arena *arena, i32 fd) {
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got  = 0;
-    for (;;) {
-        u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
-        isize n = read(fd, buf, 65536);
-        if (n < 0 && errno == EINTR) { ArenaPopTo(arena, ArenaPos(arena) - 65536); continue; }
-        if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); break; }
-        ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
-        got += (usize)n;
-    }
-    *(u8*)ArenaPushAligned(arena, 1, 1) = 0;
-    return Str8(base, got);
 }
 
 b32 OS_FileAppend(String8 path, String8 data) {
@@ -251,34 +215,6 @@ void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_F
 void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_DONTNEED); }
 #endif
 
-String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
-    String8 result = Str8(0, 0);
-    *exit_code = 127;
-    int out[2];
-    if (pipe(out) != 0) return result;
-    ArenaTemp scratch = ScratchGet(&arena, 1);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
-    pid_t pid = fork();
-    if (pid == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        if (nul >= 0) { dup2(nul, 0); dup2(nul, 2); }
-        dup2(out[1], 1);
-        close(out[0]); close(out[1]);
-        execvp(v[0], v);
-        _exit(127);
-    }
-    ScratchRelease(scratch);
-    close(out[1]);
-    if (pid < 0) { close(out[0]); return result; }
-    result = OS_ReadAll(arena, out[0]);
-    close(out[0]);
-    int st = 0;
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    *exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
-    return result;
-}
-
 String8 OS_GetCwd(Arena *arena) {
     char buf[4096];
     if (!getcwd(buf, sizeof(buf))) OS_Die(Str8Lit("getcwd failed"));
@@ -292,68 +228,140 @@ String8 OS_RealPath(Arena *arena, String8 path) {
     return r ? Str8Copy(arena, Str8C(buf)) : Str8(0, 0);
 }
 
-String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
-    String8 result = Str8(0, 0);
-    *exit_code = 127;
-    int out[2], in[2];
-    if (pipe(out) != 0) return result;
-    if (pipe(in) != 0) { close(out[0]); close(out[1]); return result; }
-    ArenaTemp scratch = ScratchGet(&arena, 1);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+/* ---- programs ---- */
+
+/* argv as exec wants it */
+internal char **c_argv(Arena *arena, String8 *argv, u32 argc) {
+    char **v = PushArray(arena, char*, argc + 1);
+    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(arena, argv[i]);
+    return v;
+}
+
+/* A program started with a pipe to its stdin (*in, ours to write) and one
+ * from its stdout (*out, ours to read), its stderr dropped when `quiet`;
+ * it keeps none of our other files open. Its pid, or 0 if it could not be
+ * started (one that cannot be run exits with 127). */
+internal pid_t child_start(String8 *argv, u32 argc, String8 cwd, b32 quiet, i32 *in, i32 *out) {
+    int to[2], from[2];
+    if (pipe(to) != 0) return 0;
+    if (pipe(from) != 0) { close(to[0]); close(to[1]); return 0; }
+    ArenaTemp scratch = ScratchGet(0, 0);
+    char **v = c_argv(scratch.arena, argv, argc);
     char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
     signal(SIGPIPE, SIG_IGN);
     pid_t pid = fork();
     if (pid == 0) {
         if (dir && chdir(dir) != 0) _exit(127);
-        dup2(in[0], 0);
-        dup2(out[1], 1);
+        dup2(to[0], 0);
+        dup2(from[1], 1);
         if (quiet) { int nul = open("/dev/null", O_RDWR); if (nul >= 0) dup2(nul, 2); }
-        close(in[0]); close(in[1]); close(out[0]); close(out[1]);
+        for (int fd = 3; fd < 1024; fd++) close(fd);
         execvp(v[0], v);
         _exit(127);
     }
     ScratchRelease(scratch);
-    close(out[1]); close(in[0]);
-    if (pid < 0) { close(out[0]); close(in[1]); return result; }
+    close(to[0]); close(from[1]);
+    if (pid < 0) { close(to[1]); close(from[0]); return 0; }
+    fcntl(to[1], F_SETFD, FD_CLOEXEC);
+    fcntl(from[0], F_SETFD, FD_CLOEXEC);
+    *in = to[1]; *out = from[0];
+    return pid;
+}
 
-    /* feed its stdin and drain its stdout together, so neither pipe fills */
-    fcntl(in[1], F_SETFL, fcntl(in[1], F_GETFL) | O_NONBLOCK);
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got = 0, sent = 0;
-    int   wfd = in[1];
-    if (!input.size) { close(wfd); wfd = -1; }
-    for (;;) {
-        struct pollfd fds[2] = { { out[0], POLLIN, 0 }, { wfd, POLLOUT, 0 } };
-        if (poll(fds, wfd >= 0 ? 2 : 1, -1) < 0) { if (errno == EINTR) continue; break; }
-        if (wfd >= 0 && (fds[1].revents & (POLLOUT | POLLERR | POLLHUP))) {
-            isize n = write(wfd, input.str + sent, input.size - sent);
-            if (n > 0) sent += (usize)n;
-            if ((n < 0 && errno != EAGAIN && errno != EINTR) || sent == input.size) { close(wfd); wfd = -1; }
-        }
-        if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
-            u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
-            isize n = read(out[0], buf, 65536);
-            if (n < 0 && errno == EINTR) { ArenaPopTo(arena, ArenaPos(arena) - 65536); continue; }
-            if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); break; }
-            ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
-            got += (usize)n;
-        }
-    }
-    if (wfd >= 0) close(wfd);
-    close(out[0]);
-    *(u8*)ArenaPushAligned(arena, 1, 1) = 0;
-    result = Str8(base, got);
+internal i32 child_wait(pid_t pid) {
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    *exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
-    return result;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128;
+}
+
+/* a run under way: what it is fed, and what it said so far (in its arena) */
+typedef struct { pid_t pid; i32 in, out; String8 input; usize sent; Arena *arena; usize got; } Run;
+
+internal void run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet) {
+    r->in = r->out = -1;
+    r->pid = child_start(argv, argc, cwd, quiet, &r->in, &r->out);
+    if (!r->pid) return;
+    fcntl(r->in, F_SETFL, fcntl(r->in, F_GETFL) | O_NONBLOCK);
+    if (!r->input.size) { close(r->in); r->in = -1; }
+}
+
+/* every run fed and drained at once, so that none waits on a full pipe */
+internal void runs_pump(Run *runs, u32 n) {
+    ArenaTemp scratch = ScratchGet(&runs[0].arena, 1);
+    struct pollfd *fds = PushArray(scratch.arena, struct pollfd, n * 2);
+    for (;;) {
+        u32 nf = 0;
+        for (u32 i = 0; i < n; i++) {
+            if (runs[i].out >= 0) fds[nf++] = (struct pollfd){ runs[i].out, POLLIN, 0 };
+            if (runs[i].in >= 0)  fds[nf++] = (struct pollfd){ runs[i].in, POLLOUT, 0 };
+        }
+        if (!nf) break;
+        if (poll(fds, nf, -1) < 0) { if (errno == EINTR) continue; break; }
+        for (u32 k = 0; k < nf; k++) {
+            if (!fds[k].revents) continue;
+            for (u32 i = 0; i < n; i++) {
+                Run *r = &runs[i];
+                if (fds[k].fd == r->in && r->in >= 0) {
+                    isize w = write(r->in, r->input.str + r->sent, r->input.size - r->sent);
+                    if (w > 0) r->sent += (usize)w;
+                    if ((w < 0 && errno != EAGAIN && errno != EINTR) || r->sent == r->input.size) { close(r->in); r->in = -1; }
+                } else if (fds[k].fd == r->out && r->out >= 0) {
+                    isize got = read_onto(r->arena, r->out);
+                    if (got < 0 && errno == EINTR) continue;
+                    if (got <= 0) { close(r->out); r->out = -1; continue; }
+                    r->got += (usize)got;
+                }
+            }
+        }
+    }
+    ScratchRelease(scratch);
+}
+
+String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+    Run r = { .input = input, .arena = arena };
+    u8 *base = (u8*)ArenaPushAligned(arena, 0, 1);
+    run_start(&r, argv, argc, cwd, quiet);
+    if (!r.pid) { *exit_code = 127; return Str8(0, 0); }
+    runs_pump(&r, 1);
+    *exit_code = child_wait(r.pid);
+    *(u8*)ArenaPushAligned(arena, 1, 1) = 0;
+    return Str8(base, r.got);
+}
+
+String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
+    return OS_Run(arena, argv, argc, Str8(0, 0), Str8(0, 0), b_true, exit_code);
+}
+
+u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Run *runs = PushArray(scratch.arena, Run, n);
+    for (u32 i = 0; i < n; i++) {
+        arenas[i] = runs[i].arena = ArenaAlloc(GB(4));
+        runs[i].input = inputs[i];
+        run_start(&runs[i], argv, argc, cwd, quiet);
+    }
+    runs_pump(runs, n);
+    u32 ok = 0;
+    for (u32 i = 0; i < n; i++) {
+        outputs[i] = Str8(arenas[i]->base, runs[i].got);
+        codes[i] = runs[i].pid ? child_wait(runs[i].pid) : 127;
+        if (codes[i] == 0) ok++;
+    }
+    ScratchRelease(scratch);
+    return ok;
+}
+
+OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
+    OS_Proc proc = {0};
+    i32 in, out;
+    pid_t pid = child_start(argv, argc, cwd, quiet, &in, &out);
+    if (pid) { proc.pid = (i32)pid; proc.in = in; proc.out = out; }
+    return proc;
 }
 
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+    char **v = c_argv(scratch.arena, argv, argc);
     char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
     pid_t pid = fork();
     if (pid == 0) {
@@ -366,8 +374,7 @@ b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     }
     ScratchRelease(scratch);
     if (pid < 0) return b_false;
-    int st;
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    child_wait(pid);
     return b_true;
 }
 
@@ -455,25 +462,9 @@ String8 OS_Env(char const *name) {
     return v ? Str8C(v) : Str8(0, 0);
 }
 
-internal u8    g_user_dir[3][1024];
-internal usize g_user_dir_len[3];
-
-void OS_SetUserDir(OS_DirKind kind, String8 path) {
-    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0])) return;
-    /* ~ is the home directory, as it would be in a shell */
-    usize n = 0;
-    if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/')) {
-        String8 home = OS_Env("HOME");
-        if (home.size + path.size < sizeof(g_user_dir[0])) { MemCopy(g_user_dir[kind], home.str, home.size); n = home.size; path = Str8Skip(path, 1); }
-    }
-    MemCopy(g_user_dir[kind] + n, path.str, path.size);
-    g_user_dir_len[kind] = n + path.size;
-}
-
 String8 OS_UserDir(Arena *arena, OS_DirKind kind) {
-    if ((u32)kind <= 2 && g_user_dir_len[kind] && g_user_dir[kind][0] == '/') return Str8Copy(arena, Str8(g_user_dir[kind], g_user_dir_len[kind]));
-    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : kind == OS_Dir_State ? "XDG_STATE_HOME" : "XDG_CONFIG_HOME");
-    if (set.size && set.str[0] == '/') return Str8Copy(arena, set);
+    String8 chosen = user_dir_chosen(arena, kind);
+    if (chosen.size) return chosen;
     String8 home = OS_Env("HOME");
     if (!home.size) return Str8(0, 0);
 #if defined(__APPLE__)
@@ -502,8 +493,7 @@ void OS_SleepMs(u32 ms) {
 
 void OS_Exec(String8 *argv, u32 argc) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
+    char **v = c_argv(scratch.arena, argv, argc);
     execvp(v[0], v);
     ScratchRelease(scratch);
 }
@@ -513,144 +503,10 @@ u32 OS_CpuCount(void) {
     return n < 1 ? 1 : (u32)n;
 }
 
-u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
-    ArenaTemp scratch = ScratchGet(0, 0);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
-    char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
-    pid_t *pids = PushArray(scratch.arena, pid_t, n);
-    int   *rfd  = PushArray(scratch.arena, int, n), *wfd = PushArray(scratch.arena, int, n);
-    usize *sent = PushArray(scratch.arena, usize, n), *got = PushArray(scratch.arena, usize, n);
-    struct pollfd *fds = PushArray(scratch.arena, struct pollfd, n * 2);
-    signal(SIGPIPE, SIG_IGN);
-    for (u32 i = 0; i < n; i++) {
-        arenas[i] = ArenaAlloc(GB(4));
-        outputs[i] = Str8(arenas[i]->base, 0);
-        rfd[i] = wfd[i] = -1;
-        int out[2], in[2];
-        if (pipe(out) != 0) continue;
-        if (pipe(in) != 0) { close(out[0]); close(out[1]); continue; }
-        pids[i] = fork();
-        if (pids[i] == 0) {
-            if (dir && chdir(dir) != 0) _exit(127);
-            dup2(in[0], 0);
-            dup2(out[1], 1);
-            if (quiet) { int nul = open("/dev/null", O_RDWR); if (nul >= 0) dup2(nul, 2); }
-            /* not the pipes of the runs started before this one */
-            for (int fd = 3; fd < 1024; fd++) close(fd);
-            execvp(v[0], v);
-            _exit(127);
-        }
-        close(out[1]); close(in[0]);
-        if (pids[i] < 0) { close(out[0]); close(in[1]); continue; }
-        rfd[i] = out[0]; wfd[i] = in[1];
-        fcntl(wfd[i], F_SETFL, fcntl(wfd[i], F_GETFL) | O_NONBLOCK);
-        if (!inputs[i].size) { close(wfd[i]); wfd[i] = -1; }
-    }
-    for (;;) {
-        u32 nf = 0;
-        for (u32 i = 0; i < n; i++) {
-            if (rfd[i] >= 0) { fds[nf].fd = rfd[i]; fds[nf].events = POLLIN; fds[nf++].revents = 0; }
-            if (wfd[i] >= 0) { fds[nf].fd = wfd[i]; fds[nf].events = POLLOUT; fds[nf++].revents = 0; }
-        }
-        if (!nf) break;
-        if (poll(fds, nf, -1) < 0) { if (errno == EINTR) continue; break; }
-        for (u32 k = 0; k < nf; k++) {
-            if (!fds[k].revents) continue;
-            for (u32 i = 0; i < n; i++) {
-                if (fds[k].fd == wfd[i] && wfd[i] >= 0) {
-                    isize w = write(wfd[i], inputs[i].str + sent[i], inputs[i].size - sent[i]);
-                    if (w > 0) sent[i] += (usize)w;
-                    if ((w < 0 && errno != EAGAIN && errno != EINTR) || sent[i] == inputs[i].size) { close(wfd[i]); wfd[i] = -1; }
-                } else if (fds[k].fd == rfd[i] && rfd[i] >= 0) {
-                    u8 *buf = (u8*)ArenaPushAligned(arenas[i], 65536, 1);
-                    isize r = read(rfd[i], buf, 65536);
-                    if (r < 0 && errno == EINTR) { ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - 65536); continue; }
-                    if (r <= 0) { ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - 65536); close(rfd[i]); rfd[i] = -1; continue; }
-                    ArenaPopTo(arenas[i], ArenaPos(arenas[i]) - (65536 - (usize)r));
-                    got[i] += (usize)r;
-                }
-            }
-        }
-    }
-    u32 ok = 0;
-    for (u32 i = 0; i < n; i++) {
-        if (wfd[i] >= 0) close(wfd[i]);
-        outputs[i] = Str8(arenas[i]->base, got[i]);
-        codes[i] = 127;
-        if (pids[i] <= 0) continue;
-        int st = 0;
-        while (waitpid(pids[i], &st, 0) < 0 && errno == EINTR) {}
-        codes[i] = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
-        if (codes[i] == 0) ok++;
-    }
-    ScratchRelease(scratch);
-    return ok;
-}
-
-OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
-    OS_Proc proc = {0};
-    int out[2], in[2];
-    if (pipe(out) != 0) return proc;
-    if (pipe(in) != 0) { close(out[0]); close(out[1]); return proc; }
-    ArenaTemp scratch = ScratchGet(0, 0);
-    char **v = PushArray(scratch.arena, char*, argc + 1);
-    for (u32 i = 0; i < argc; i++) v[i] = Str8CStr(scratch.arena, argv[i]);
-    char *dir = cwd.size ? Str8CStr(scratch.arena, cwd) : 0;
-    signal(SIGPIPE, SIG_IGN);
-    pid_t pid = fork();
-    if (pid == 0) {
-        if (dir && chdir(dir) != 0) _exit(127);
-        dup2(in[0], 0);
-        dup2(out[1], 1);
-        if (quiet) { int nul = open("/dev/null", O_RDWR); if (nul >= 0) dup2(nul, 2); }
-        for (int fd = 3; fd < 1024; fd++) close(fd);
-        execvp(v[0], v);
-        _exit(127);
-    }
-    ScratchRelease(scratch);
-    close(out[1]); close(in[0]);
-    if (pid < 0) { close(out[0]); close(in[1]); return proc; }
-    fcntl(out[0], F_SETFD, FD_CLOEXEC);
-    fcntl(in[1], F_SETFD, FD_CLOEXEC);
-    proc.pid = (i32)pid; proc.in = in[1]; proc.out = out[0];
-    return proc;
-}
-
-b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer) {
-    *answer = Str8(0, 0);
-    if (!proc->pid) return b_false;
-    usize sent = 0;
-    while (sent < input.size) {
-        isize n = write(proc->in, input.str + sent, input.size - sent);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return b_false;
-        sent += (usize)n;
-    }
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got = 0;
-    for (;;) {
-        u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
-        isize n = read(proc->out, buf, 65536);
-        if (n < 0 && errno == EINTR) { ArenaPopTo(arena, ArenaPos(arena) - 65536); continue; }
-        if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); return b_false; }
-        ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
-        got += (usize)n;
-        /* the last line is `end` alone */
-        if (got >= end.size + 1 && base[got-1] == '\n'
-            && __builtin_memcmp(base + got - 1 - end.size, end.str, end.size) == 0
-            && (got == end.size + 1 || base[got - 2 - end.size] == '\n')) {
-            *answer = Str8(base, got - 1 - end.size);
-            return b_true;
-        }
-    }
-}
-
 void OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid) return;
     close(proc->in); close(proc->out);
-    int st;
-    while (waitpid(proc->pid, &st, 0) < 0 && errno == EINTR) {}
+    child_wait(proc->pid);
     proc->pid = 0;
 }
 
@@ -688,12 +544,10 @@ void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
     for (u32 i = 0; i < count; i++) {
         if (w->count == ArrayCount(w->wds) || dirs[i].size >= sizeof(path)) { w->blind = b_true; break; }
         MemCopy(path, dirs[i].str, dirs[i].size); path[dirs[i].size] = 0;
-        String8 base = dirs[i];
-        for (usize k = base.size; k-- > 0;) if (base.str[k] == '/') { base = Str8Skip(base, k + 1); break; }
         i32 wd = inotify_add_watch(w->fd, path, IN_CREATE | IN_DELETE | IN_CLOSE_WRITE | IN_MODIFY | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_ONLYDIR);
         if (wd < 0) { if (errno == ENOSPC || errno == ENOMEM) w->blind = b_true; continue; }      /* gone: no matter */
         w->wds[w->count] = wd;
-        w->git[w->count++] = Str8Match(base, Str8Lit(".git"));
+        w->git[w->count++] = Str8Match(Str8PathBase(dirs[i]), Str8Lit(".git"));
     }
     /* what came before the new set is not news */
     char buf[4096];
@@ -715,11 +569,7 @@ i32 OS_WatchPoll(OS_Watch *w) {
             b32 git = b_false;
             for (u32 i = 0; i < w->count; i++) if (w->wds[i] == ev->wd) { git = w->git[i]; break; }
             String8 name = ev->len ? Str8C(ev->name) : Str8(0, 0);
-            if (git) { if (Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"))) changed = b_true; continue; }
-            if (name.size && name.str[0] == '.') continue;
-            /* vim checks it can write a directory by making "4913" */
-            if (Str8Match(name, Str8Lit("4913"))) continue;
-            changed = b_true;
+            if (change_counts(git, name)) changed = b_true;
         }
     }
     if (w->blind) return -1;
@@ -740,19 +590,6 @@ struct OS_Watch {
     u32              count;
 };
 
-internal int cmp_dir(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
-
-internal b32 watch_has(OS_Watch *w, String8 dir) {
-    u32 lo = 0, hi = w->count;
-    while (lo < hi) {
-        u32 mid = (lo + hi) / 2;
-        int c = Str8Cmp(w->dirs[mid], dir);
-        if (c == 0) return b_true;
-        if (c < 0) lo = mid + 1; else hi = mid;
-    }
-    return b_false;
-}
-
 internal void watch_event(ConstFSEventStreamRef stream, void *info, size_t n, void *paths, FSEventStreamEventFlags const *flags, FSEventStreamEventId const *ids) {
     (void)stream; (void)ids;
     OS_Watch *w = (OS_Watch*)info;
@@ -761,14 +598,9 @@ internal void watch_event(ConstFSEventStreamRef stream, void *info, size_t n, vo
         if (flags[i] & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)) { w->changed = 1; continue; }
         String8 path = Str8C(list[i]);
         while (path.size > 1 && path.str[path.size - 1] == '/') path.size--;
-        String8 dir = Str8PathDir(path), name = Str8Skip(path, dir.size + (dir.size ? 1 : 0));
-        if (!watch_has(w, dir)) continue;
-        String8 base = Str8Skip(dir, Str8Match(dir, Str8Lit("/")) ? 1 : 0);
-        for (usize k = base.size; k-- > 0;) if (base.str[k] == '/') { base = Str8Skip(base, k + 1); break; }
-        if (Str8Match(base, Str8Lit(".git"))) { if (Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"))) w->changed = 1; continue; }
-        if (name.size && name.str[0] == '.') continue;
-        if (Str8Match(name, Str8Lit("4913"))) continue;
-        w->changed = 1;
+        String8 dir = Str8PathDir(path), name = Str8PathBase(path);
+        if (!dirs_have(w->dirs, w->count, dir)) continue;
+        if (change_counts(Str8Match(Str8PathBase(dir), Str8Lit(".git")), name)) w->changed = 1;
     }
 }
 
@@ -809,7 +641,7 @@ void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
         while (d.size > 1 && d.str[d.size - 1] == '/') d.size--;
         w->dirs[w->count++] = Str8Copy(w->arena, d);
     }
-    qsort(w->dirs, w->count, sizeof(String8), cmp_dir);
+    dirs_sort(w->dirs, w->count);
     /* the outermost: those not inside another (sorted, a parent comes before its children) */
     CFMutableArrayRef roots = CFArrayCreateMutable(0, 0, &kCFTypeArrayCallBacks);
     String8 last = {0};

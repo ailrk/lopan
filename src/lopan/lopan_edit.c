@@ -136,19 +136,6 @@ internal String8 paste_lines(Arena *arena, String8 text, u32 after, String8 piec
 
 /* ---- fields ---- */
 
-internal String8 unescape(Arena *arena, String8 s) {
-    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) {
-            u8 d = s.str[++i];
-            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
-        }
-        buf[n++] = c;
-    }
-    return Str8(buf, n);
-}
 
 internal b32 good_path(String8 p) {
     if (!p.size || p.str[0] == '/' || p.str[p.size-1] == '/') return b_false;
@@ -213,27 +200,6 @@ internal String8 path_no_ext(String8 p) {
     return p;
 }
 
-/* dir/rel with . and .. resolved; empty if it leaves the project */
-internal String8 path_from(Arena *arena, String8 dir, String8 rel) {
-    String8 joined = dir.size ? Str8Cat3(arena, dir, Str8Lit("/"), rel) : Str8Copy(arena, rel);
-    u8 *out = (u8*)ArenaPushAligned(arena, joined.size + 1, 1);
-    usize n = 0;
-    while (joined.size) {
-        String8 part = Str8Eat(&joined, '/');
-        if (!part.size || Str8Match(part, Str8Lit("."))) continue;
-        if (Str8Match(part, Str8Lit(".."))) {
-            if (!n) return Str8(0, 0);
-            while (n && out[n-1] != '/') n--;
-            if (n) n--;
-            continue;
-        }
-        if (n) out[n++] = '/';
-        MemCopy(out + n, part.str, part.size);
-        n += part.size;
-    }
-    return Str8(out, n);
-}
-
 /* how to write `to` from inside the directory `dir` */
 internal String8 path_between(Arena *arena, String8 dir, String8 to) {
     usize same = 0, i = 0;
@@ -253,11 +219,6 @@ internal String8 path_between(Arena *arena, String8 dir, String8 to) {
     if (n && out[n-1] == '/') n--;
     if (!n) return Str8Lit(".");
     return Str8(out, n);
-}
-
-internal String8 path_base(String8 p) {
-    for (usize i = p.size; i-- > 0;) if (p.str[i] == '/') return Str8Skip(p, i + 1);
-    return p;
 }
 
 internal String8 moved_path(Edit *e, String8 path, String8 from, String8 to) {
@@ -393,14 +354,14 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
         }
         if (at == STR8_NOT_FOUND) continue;
 
-        String8 near = module ? Str8(0, 0) : path_from(e->arena, path_dir(im->from), t);
+        String8 near = module ? Str8(0, 0) : Str8PathResolve(e->arena, path_dir(im->from), t);
         b32 done = b_false;
         for (u32 form = 0; form < 3 && !done; form++) {
             String8 stem = stem_of(im->to, form);
             if (!stem.size) continue;
             /* a file renamed away from speaking for its directory is named itself */
             u32 form1 = form;
-            if (form == 2 && !Str8Match(path_no_ext(path_base(im->to)), path_no_ext(path_base(g1)))) form1 = 1;
+            if (form == 2 && !Str8Match(path_no_ext(Str8PathBase(im->to)), path_no_ext(Str8PathBase(g1)))) form1 = 1;
             String8 stem1 = stem_of(g1, form1);
             if (near.size && Str8Match(near, stem)) {
                 fresh = path_between(e->arena, path_dir(f1), stem1);
@@ -766,7 +727,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
     while (line.size && (line.str[line.size-1] == '\n' || line.str[line.size-1] == '\r')) line.size--;
     while (nf < ArrayCount(f)) {
         b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
-        f[nf++] = unescape(e->arena, Str8Eat(&line, '\t'));
+        f[nf++] = Str8Unescape(e->arena, Str8Eat(&line, '\t'));
         if (last) break;
     }
     for (u32 i = nf; i < ArrayCount(f); i++) f[i] = Str8(0, 0);

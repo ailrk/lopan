@@ -101,12 +101,12 @@ internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, St
     PFile *f = &p->files[file];
     b32 relative = Str8HasPrefix(target, Str8Lit("./")) || Str8HasPrefix(target, Str8Lit("../"));
     b32 has_ext = ext_of(target).size != 0;
-    String8 near = path_resolve(arena, Str8PathDir(f->path), target);
+    String8 near = Str8PathResolve(arena, Str8PathDir(f->path), target);
     if (near.size) {
         u32 at = file_find(p, near);
         if (at != NONE) return at;
     }
-    String8 base = base_of(target);
+    String8 base = Str8PathBase(target);
     String8 key = has_ext ? no_ext(base) : base;
     u32 best = NONE;
     usize best_score = 0;
@@ -173,7 +173,7 @@ ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
     GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
     u32 total = 0;
     for (u32 i = 0; i < p->file_count; i++) {
-        by_base[i].key = no_ext(base_of(p->files[i].path));
+        by_base[i].key = no_ext(Str8PathBase(p->files[i].path));
         by_base[i].file = i;
         total += p->files[i].imp_count;
     }
@@ -238,7 +238,7 @@ void Proj_Index(Project *p, Index *ix) {
         PFile *f = &p->files[i];
         String8 path = f->path;
         String8 dir = Str8PathDir(path);
-        Idx_AddNode(ix, path, dir.size ? dir : Str8Lit("."), Str8Lit("file"), base_of(path), f->hash, f->lines ? 1 : 0, f->lines);
+        Idx_AddNode(ix, path, dir.size ? dir : Str8Lit("."), Str8Lit("file"), Str8PathBase(path), f->hash, f->lines ? 1 : 0, f->lines);
         Idx_AddAttr(ix, path, Str8Lit("bytes"), Str8U64(arena, f->size));
         if (f->lines) {
             Idx_AddAttr(ix, path, Str8Lit("cols"), Str8U64(arena, f->cols));
@@ -267,7 +267,7 @@ void Proj_Index(Project *p, Index *ix) {
         String8 d = dirs.v[i];
         if (i && Str8Match(d, dirs.v[i-1])) continue;
         String8 up = Str8PathDir(d);
-        Idx_AddNode(ix, d, up.size ? up : Str8Lit("."), Str8Lit("dir"), base_of(d), Str8(0, 0), 0, 0);
+        Idx_AddNode(ix, d, up.size ? up : Str8Lit("."), Str8Lit("dir"), Str8PathBase(d), Str8(0, 0), 0, 0);
     }
 
     time_note("matching: nodes");
@@ -295,7 +295,7 @@ void Proj_Index(Project *p, Index *ix) {
             }
             nn++;
         }
-        by_base[i].key = no_ext(base_of(f->path));
+        by_base[i].key = no_ext(Str8PathBase(f->path));
         by_base[i].file = i;
     }
     sort_(names, nn, sizeof(GName), cmp_gname);

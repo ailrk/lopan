@@ -11,6 +11,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <io.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -18,6 +19,11 @@
 #include <time.h>
 
 #include "os.h"
+
+#define sys_read(fd, buf, n)   _read((fd), (buf), (unsigned)(n))
+#define sys_write(fd, buf, n)  _write((fd), (buf), (unsigned)(n))
+#define OS_IS_SEP(c)           ((c) == '/' || (c) == '\\')
+#include "os_shared.c"
 
 /* ---- text: UTF-8 here, UTF-16 for the system ---- */
 
@@ -29,6 +35,12 @@ internal wchar_t *wide(Arena *arena, String8 s) {
     return w;
 }
 
+/* \ turned into /, in place */
+internal String8 slashes_forward(String8 s) {
+    for (usize i = 0; i < s.size; i++) if (s.str[i] == '\\') s.str[i] = '/';
+    return s;
+}
+
 /* a path as lopan writes them: / between parts, no \\?\ in front */
 internal String8 from_wide(Arena *arena, wchar_t const *w, int len, b32 path) {
     if (len < 0) len = (int)wcslen(w);
@@ -38,8 +50,7 @@ internal String8 from_wide(Arena *arena, wchar_t const *w, int len, b32 path) {
     u8 *s = PushArrayNoZero(arena, u8, n + 1);
     if (n) WideCharToMultiByte(CP_UTF8, 0, w, len, (char*)s, n, 0, 0);
     s[n] = 0;
-    if (path) for (int i = 0; i < n; i++) if (s[i] == '\\') s[i] = '/';
-    return Str8(s, n);
+    return path ? slashes_forward(Str8(s, n)) : Str8(s, n);
 }
 
 internal b32 same_nocase(String8 a, String8 b) {
@@ -82,31 +93,6 @@ void OS_WriteAll(i32 fd, String8 s) {
         if (n <= 0) break;
         written += (usize)n;
     }
-}
-
-void OS_Die(String8 msg) {
-    OS_WriteAll(OS_STDERR, Str8Lit("fatal: "));
-    OS_WriteAll(OS_STDERR, msg);
-    OS_WriteAll(OS_STDERR, Str8Lit("\n"));
-    _exit(128);
-}
-
-void OS_EPrintF(char const *fmt, ...) {
-    char buf[8192];
-    va_list args;
-    va_start(args, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    OS_WriteAll(OS_STDERR, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
-}
-
-void OS_DieF(char const *fmt, ...) {
-    char buf[4096];
-    va_list args;
-    va_start(args, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    OS_Die(Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
 }
 
 /* ---- files ---- */
@@ -155,21 +141,6 @@ String8 OS_FileRead(Arena *arena, String8 path) {
     }
     CloseHandle(h);
     return result;
-}
-
-/* the arena must not be pushed by anyone else meanwhile: the result grows in place */
-String8 OS_ReadAll(Arena *arena, i32 fd) {
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got  = 0;
-    for (;;) {
-        u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
-        int n = _read(fd, buf, 65536);
-        if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); break; }
-        ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
-        got += (usize)n;
-    }
-    *(u8*)ArenaPushAligned(arena, 1, 1) = 0;
-    return Str8(base, got);
 }
 
 internal b32 write_handle(HANDLE h, String8 data) {
@@ -613,33 +584,6 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
-b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer) {
-    *answer = Str8(0, 0);
-    if (!proc->pid) return b_false;
-    usize sent = 0;
-    while (sent < input.size) {
-        int n = _write(proc->in, input.str + sent, (unsigned)Min(input.size - sent, (usize)1 << 30));
-        if (n <= 0) return b_false;
-        sent += (usize)n;
-    }
-    u8   *base = (u8*)ArenaPushAligned(arena, 0, 1);
-    usize got = 0;
-    for (;;) {
-        u8 *buf = (u8*)ArenaPushAligned(arena, 65536, 1);
-        int n = _read(proc->out, buf, 65536);
-        if (n <= 0) { ArenaPopTo(arena, ArenaPos(arena) - 65536); return b_false; }
-        ArenaPopTo(arena, ArenaPos(arena) - (65536 - (usize)n));
-        got += (usize)n;
-        /* the last line is `end` alone */
-        if (got >= end.size + 1 && base[got-1] == '\n'
-            && MemMatch(base + got - 1 - end.size, end.str, end.size)
-            && (got == end.size + 1 || base[got - 2 - end.size] == '\n')) {
-            *answer = Str8(base, got - 1 - end.size);
-            return b_true;
-        }
-    }
-}
-
 void OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid) return;
     _close(proc->in); _close(proc->out);
@@ -665,8 +609,7 @@ void OS_Exec(String8 *argv, u32 argc) {
 
 b32 OS_MakeDirs(String8 path) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    String8 p = Str8Copy(scratch.arena, path);
-    for (usize i = 0; i < p.size; i++) if (p.str[i] == '\\') p.str[i] = '/';
+    String8 p = slashes_forward(Str8Copy(scratch.arena, path));
     /* the part that is not made: C:/ or //server/share/ */
     usize at = 0;
     if (p.size >= 2 && p.str[1] == ':') at = 3;
@@ -781,8 +724,7 @@ String8 OS_Env(char const *name) {
         v = env_read(name);
         /* HOME, which Windows calls USERPROFILE */
         if (!v.size && strcmp(name, "HOME") == 0) {
-            v = env_read("USERPROFILE");
-            for (usize i = 0; i < v.size; i++) if (v.str[i] == '\\') v.str[i] = '/';
+            v = slashes_forward(env_read("USERPROFILE"));
         }
         if (g_env_count < ArrayCount(g_env)) {
             EnvSlot *s = &g_env[g_env_count++];
@@ -806,30 +748,13 @@ void OS_SetEnv(char const *name, String8 value) {
     ReleaseSRWLockExclusive(&g_env_lock);
 }
 
-internal u8    g_user_dir[3][1024];
-internal usize g_user_dir_len[3];
-
-void OS_SetUserDir(OS_DirKind kind, String8 path) {
-    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0])) return;
-    usize n = 0;
-    if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/' || path.str[1] == '\\')) {
-        String8 home = OS_Env("HOME");
-        if (home.size + path.size < sizeof(g_user_dir[0])) { MemCopy(g_user_dir[kind], home.str, home.size); n = home.size; path = Str8Skip(path, 1); }
-    }
-    MemCopy(g_user_dir[kind] + n, path.str, path.size);
-    g_user_dir_len[kind] = n + path.size;
-    for (usize i = 0; i < g_user_dir_len[kind]; i++) if (g_user_dir[kind][i] == '\\') g_user_dir[kind][i] = '/';
-}
-
 String8 OS_UserDir(Arena *arena, OS_DirKind kind) {
-    if ((u32)kind <= 2 && g_user_dir_len[kind] && OS_IsAbsolute(Str8(g_user_dir[kind], g_user_dir_len[kind])))
-        return Str8Copy(arena, Str8(g_user_dir[kind], g_user_dir_len[kind]));
-    String8 set = OS_Env(kind == OS_Dir_Cache ? "XDG_CACHE_HOME" : kind == OS_Dir_State ? "XDG_STATE_HOME" : "XDG_CONFIG_HOME");
-    if (!OS_IsAbsolute(set)) set = OS_Env(kind == OS_Dir_Config ? "APPDATA" : "LOCALAPPDATA");
-    if (!OS_IsAbsolute(set)) return Str8(0, 0);
-    String8 r = Str8Copy(arena, set);
-    for (usize i = 0; i < r.size; i++) if (r.str[i] == '\\') r.str[i] = '/';
-    return r;
+    String8 dir = user_dir_chosen(arena, kind);
+    if (!dir.size) {
+        String8 set = OS_Env(kind == OS_Dir_Config ? "APPDATA" : "LOCALAPPDATA");
+        if (OS_IsAbsolute(set)) dir = Str8Copy(arena, set);
+    }
+    return slashes_forward(dir);
 }
 
 /* ---- time ---- */
@@ -863,19 +788,6 @@ internal String8 lower_copy(Arena *arena, String8 s) {
         else if (r.str[i] >= 'A' && r.str[i] <= 'Z') r.str[i] += 32;
     }
     return r;
-}
-
-internal int cmp_dir(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
-
-internal b32 watch_has(OS_Watch *w, String8 rel) {
-    u32 lo = 0, hi = w->count;
-    while (lo < hi) {
-        u32 mid = (lo + hi) / 2;
-        int c = Str8Cmp(w->dirs[mid], rel);
-        if (c == 0) return b_true;
-        if (c < 0) lo = mid + 1; else hi = mid;
-    }
-    return b_false;
 }
 
 internal void watch_arm(OS_Watch *w) {
@@ -941,7 +853,7 @@ void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
         if (rel.size && rel.str[0] == '/') rel = Str8Skip(rel, 1);
         w->dirs[w->count++] = rel;
     }
-    qsort(w->dirs, w->count, sizeof(String8), cmp_dir);
+    dirs_sort(w->dirs, w->count);
     ArenaTemp scratch = ScratchGet(&w->arena, 1);
     w->dir = CreateFileW(wide(scratch.arena, root), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, 0);
@@ -966,14 +878,9 @@ i32 OS_WatchPoll(OS_Watch *w) {
         ArenaTemp scratch = ScratchGet(&w->arena, 1);
         for (u8 *at = (u8*)w->buf; n; ) {
             FILE_NOTIFY_INFORMATION *ev = (FILE_NOTIFY_INFORMATION*)at;
-            String8 rel = lower_copy(scratch.arena, from_wide(scratch.arena, ev->FileName, (int)(ev->FileNameLength / sizeof(wchar_t)), b_true));
-            String8 dir = Str8PathDir(rel), name = Str8Skip(rel, dir.size + (dir.size ? 1 : 0));
-            String8 base = dir;
-            for (usize k = base.size; k-- > 0;) if (base.str[k] == '/') { base = Str8Skip(base, k + 1); break; }
-            if (watch_has(w, dir)) {
-                if (Str8Match(base, Str8Lit(".git"))) { if (Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("head"))) changed = b_true; }
-                else if (!(name.size && name.str[0] == '.')) changed = b_true;
-            }
+            String8 rel = from_wide(scratch.arena, ev->FileName, (int)(ev->FileNameLength / sizeof(wchar_t)), b_true);
+            String8 dir = lower_copy(scratch.arena, Str8PathDir(rel));       /* as the list of directories has them */
+            if (dirs_have(w->dirs, w->count, dir) && change_counts(Str8Match(Str8PathBase(dir), Str8Lit(".git")), Str8PathBase(rel))) changed = b_true;
             if (!ev->NextEntryOffset) break;
             at += ev->NextEntryOffset;
         }

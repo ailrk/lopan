@@ -167,11 +167,6 @@ internal u64 repo_stamp(Arena *arena, String8 root) {
     return 0;
 }
 
-internal String8 base_name(String8 path) {
-    for (usize i = path.size; i-- > 0;) if (path.str[i] == '/') return Str8Skip(path, i + 1);
-    return path;
-}
-
 /* what a layer answered, into the index (linked again, so the next can read it) */
 internal b32 layer_take(LayerDef *d, Index *ix, String8 answer, Out *message, Arena *arena) {
     /* only what it says under its own name is taken */
@@ -226,7 +221,7 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
     /* The ones of lopan's own that read nothing but the index are run here,
      * on the index as it is: writing it out for another process to read
      * back costs more than they do. */
-    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) && Str8Match(base_name(d->argv[0]), Str8Lit("lopan"))
+    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) && Str8Match(Str8PathBase(d->argv[0]), Str8Lit("lopan"))
         && (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) || Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
         Out o = OutMake();
         Layer_Builtin(d->argv[2], ix, &o);

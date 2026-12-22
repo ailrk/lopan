@@ -235,7 +235,6 @@ internal b32 saves_for(App *a, Project *p) {
 }
 internal b32 saves(App *a) { return saves_for(a, a->proj); }
 
-internal String8 path_base(String8 p) { usize k = Str8FindByteRev(p, '/'); return k == STR8_NOT_FOUND ? p : Str8Skip(p, k + 1); }
 
 internal void busy_stage(App *a, char const *what) { __atomic_store_n(&a->busy_stage, what, __ATOMIC_RELAXED); }
 
@@ -520,7 +519,7 @@ internal void run_commands(App *a) {
             String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
-            open_project_as(a, root, Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(path_base(root)),
+            open_project_as(a, root, Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Str8PathBase(root)),
                                            Str8Match(next, Str8Lit("file")) ? TRF("files") : Str8Match(next, Str8Lit("interface")) ? TRF("interfaces") : Str8Match(next, Str8Lit("block")) ? TRF("blocks") : TRF("definitions")));
             if (keep.size) View_Goto(a->view, keep);
             char msg[120];
@@ -618,8 +617,7 @@ internal void draw_start(App *a) {
             b32 over = a->mx >= x - 10 * ui && a->mx < x + 520 * ui && a->my >= y && a->my < y + rh;
             if (over) Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 6 * ui, a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
             String8 p = a->recent[i];
-            usize slash = Str8FindByteRev(p, '/');
-            String8 name = slash == STR8_NOT_FOUND ? p : Str8Skip(p, slash + 1);
+            String8 name = Str8PathBase(p);
             f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, y + rh * 0.68f, name, ink, 0);
             g->text(g->ctx, Font_Sans, 12.5f * ui, x + w + 12 * ui, y + rh * 0.68f, p, dim, 0);
             y += rh;

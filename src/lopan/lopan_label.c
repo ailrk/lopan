@@ -127,16 +127,6 @@ internal void label_head(String8 jobs, Out *o) {
 
 /* ---- running a labeller ---- */
 
-internal String8 field_unescape(Arena *arena, String8 s) {
-    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) { u8 d = s.str[++i]; c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d; }
-        buf[n++] = c;
-    }
-    return Str8(buf, n);
-}
 
 u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet) {
     u32 added = 0;
@@ -172,9 +162,9 @@ u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet) {
             if (line.size && line.str[line.size-1] == '\r') line.size--;
             String8 rec = Str8Eat(&line, '\t');
             if (!Str8Match(rec, Str8Lit("l"))) continue;
-            String8 id = field_unescape(ix->arena, Str8Eat(&line, '\t'));
+            String8 id = Str8Unescape(ix->arena, Str8Eat(&line, '\t'));
             String8 hash = Str8Eat(&line, '\t');
-            String8 text = Str8Trim(field_unescape(ix->arena, Str8Eat(&line, '\t')));
+            String8 text = Str8Trim(Str8Unescape(ix->arena, Str8Eat(&line, '\t')));
             u32 at = Idx_Find(ix, id);
             if (at == NODE_NONE || !text.size || !Str8Match(hash, ix->nodes[at].hash)) continue;
             if (ix->nodes[at].label.size && !ix->nodes[at].label_stale) continue;

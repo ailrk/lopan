@@ -573,10 +573,7 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
     /* lift each edge to the container where its two ends part ways */
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        u32 x = e->src, y = e->dst, px = NODE_NONE, py = NODE_NONE;
-        while (ix->nodes[x].depth > ix->nodes[y].depth) { px = x; x = ix->nodes[x].parent; }
-        while (ix->nodes[y].depth > ix->nodes[x].depth) { py = y; y = ix->nodes[y].parent; }
-        while (x != y) { px = x; x = ix->nodes[x].parent; py = y; y = ix->nodes[y].parent; }
+        u32 px, py, x = Idx_PartWays(ix, e->src, e->dst, &px, &py);
         if (px == NODE_NONE || py == NODE_NONE) continue;       /* one contains the other */
         LEdge *le = &L.ledges[L.ledge_count++];
         le->c = x; le->a = px; le->b = py;

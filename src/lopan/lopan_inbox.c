@@ -33,33 +33,6 @@ String8 Inbox_Path(Arena *arena, String8 root) {
     return Str8F(arena, "%.*s/lopan/inbox/%.*s-%.*s", Str8Expand(state), Str8Expand(name), 12, (char*)key.str);
 }
 
-internal void put_escaped(Out *o, String8 s) {
-    usize from = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c != '\t' && c != '\n' && c != '\r' && c != '\\') continue;
-        OutStr(o, Str8Substr(s, from, i));
-        OutStr(o, c == '\t' ? Str8Lit("\\t") : c == '\n' ? Str8Lit("\\n") : c == '\r' ? Str8Lit("\\r") : Str8Lit("\\\\"));
-        from = i + 1;
-    }
-    OutStr(o, Str8Skip(s, from));
-}
-
-internal String8 get_escaped(Arena *arena, String8 s) {
-    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return Str8Copy(arena, s);
-    u8 *out = PushArrayNoZero(arena, u8, s.size);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) {
-            u8 d = s.str[++i];
-            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
-        }
-        out[n++] = c;
-    }
-    return Str8(out, n);
-}
-
 /* Where to write for a directory: the inbox of the nearest directory at or
  * above it that a window has open (it makes the file), else its own. An
  * agent working in src/ still reaches the map of the whole project. */
@@ -90,9 +63,9 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         Out o = OutMake();
         OutStr(&o, m.kind.size ? m.kind : Str8Lit("say"));
         OutF(&o, "\t%llu\t", (unsigned long long)(m.time ? m.time : OS_UnixTime()));
-        put_escaped(&o, m.from); OutStr(&o, Str8Lit("\t"));
-        put_escaped(&o, m.place); OutStr(&o, Str8Lit("\t"));
-        put_escaped(&o, m.text); OutStr(&o, Str8Lit("\n"));
+        OutField(&o, m.from); OutStr(&o, Str8Lit("\t"));
+        OutField(&o, m.place); OutStr(&o, Str8Lit("\t"));
+        OutField(&o, m.text); OutStr(&o, Str8Lit("\n"));
         /* grown big: the newer half is kept (whoever reads goes by size, and starts over when it shrinks) */
         OS_Stat st = OS_StatPath(path);
         if (st.kind == OS_Kind_File && st.size > INBOX_MAX) {
@@ -136,9 +109,9 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         InboxMsg *m = &msgs[n++];
         m->kind = Str8Copy(arena, kind);
         m->time = Str8ToU64(time, 10);
-        m->from = get_escaped(arena, from);
-        m->place = get_escaped(arena, place);
-        m->text = get_escaped(arena, line);
+        m->from = Str8Unescape(arena, from);
+        m->place = Str8Unescape(arena, place);
+        m->text = Str8Unescape(arena, line);
     }
     *out = msgs;
     return n;

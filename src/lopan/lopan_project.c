@@ -271,24 +271,10 @@ internal String8 head_of(Arena *arena, String8 text) {
     return Str8(buf, len);
 }
 
-internal String8 unescape(Arena *arena, String8 s) {
-    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return Str8Copy(arena, s);
-    u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
-    usize n = 0;
-    for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        if (c == '\\' && i + 1 < s.size) {
-            u8 d = s.str[++i];
-            c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
-        }
-        buf[n++] = c;
-    }
-    return Str8(buf, n);
-}
 /* a field of an answer: where it is, unless it has escapes to undo */
 internal String8 field(Arena *arena, String8 s) {
     if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return s;
-    return unescape(arena, s);
+    return Str8Unescape(arena, s);
 }
 
 /* ---- names, each kept once (base_intern.h) ---- */
@@ -301,8 +287,7 @@ internal String8 interned(Project *p, String8 s) { return Intern_Keep(&p->names,
 
 
 internal String8 ext_of(String8 path) {
-    usize slash = Str8FindByteRev(path, '/');
-    String8 base = slash == STR8_NOT_FOUND ? path : Str8Skip(path, slash + 1);
+    String8 base = Str8PathBase(path);
     usize dot = Str8FindByteRev(base, '.');
     if (dot == STR8_NOT_FOUND || dot == 0) return Str8(0, 0);
     return Str8Skip(base, dot + 1);
@@ -311,32 +296,6 @@ internal String8 ext_of(String8 path) {
 internal String8 no_ext(String8 path) {
     String8 e = ext_of(path);
     return e.size ? Str8Chop(path, e.size + 1) : path;
-}
-
-internal String8 base_of(String8 path) {
-    usize slash = Str8FindByteRev(path, '/');
-    return slash == STR8_NOT_FOUND ? path : Str8Skip(path, slash + 1);
-}
-
-/* dir/rel with . and .. resolved; empty if it leaves the project */
-internal String8 path_resolve(Arena *arena, String8 dir, String8 rel) {
-    String8 joined = dir.size ? Str8Cat3(arena, dir, Str8Lit("/"), rel) : Str8Copy(arena, rel);
-    u8 *out = (u8*)ArenaPushAligned(arena, joined.size + 1, 1);
-    usize n = 0;
-    while (joined.size) {
-        String8 part = Str8Eat(&joined, '/');
-        if (!part.size || Str8Match(part, Str8Lit("."))) continue;
-        if (Str8Match(part, Str8Lit(".."))) {
-            if (!n) return Str8(0, 0);
-            while (n && out[n-1] != '/') n--;
-            if (n) n--;
-            continue;
-        }
-        if (n) out[n++] = '/';
-        MemCopy(out + n, part.str, part.size);
-        n += part.size;
-    }
-    return Str8(out, n);
 }
 
 #include "project_frontends.c"
@@ -353,7 +312,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     String8 real = OS_RealPath(arena, root);
     if (!real.size || OS_StatPath(real).kind != OS_Kind_Dir) OS_DieF("%.*s is not a directory", Str8Expand(root));
     p->root  = real;
-    p->name  = base_of(real);
+    p->name  = Str8PathBase(real);
     p->grain = Str8Copy(arena, grain);
     p->file_grain = Str8Match(grain, Str8Lit("file"));
     p->iface_grain = Str8Match(grain, Str8Lit("interface"));

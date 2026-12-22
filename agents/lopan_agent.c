@@ -138,7 +138,6 @@ internal JVal *j_get(JVal *obj, char const *key) {
 }
 internal String8 j_str(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && v->kind == J_Str ? v->str : Str8(0, 0); }
 internal String8 j_raw(JVal *obj, char const *key) { JVal *v = j_get(obj, key); return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0); }
-internal String8 base_name(String8 path) { usize s = Str8FindByteRev(path, '/'); return s == STR8_NOT_FOUND ? path : Str8Skip(path, s + 1); }
 
 internal void j_put_str(Out *o, String8 s) {
     OutStr(o, Str8Lit("\""));
@@ -358,13 +357,13 @@ internal void hook_act(Arena *arena, String8 root, String8 tool, JVal *in, Inbox
     String8 rel = hook_rel(root, file);
     if (Str8Match(t, Str8Lit("Read")) || Str8Match(t, Str8Lit("view"))) {
         if (!rel.size) return;
-        m->text = Str8F(arena, "reading %.*s", Str8Expand(base_name(rel)));
+        m->text = Str8F(arena, "reading %.*s", Str8Expand(Str8PathBase(rel)));
         String8 off = in ? j_raw(in, "offset") : Str8(0, 0);
         m->place = off.size ? Str8F(arena, "%.*s:%.*s", Str8Expand(rel), Str8Expand(off)) : rel;
     } else if (Str8Match(t, Str8Lit("Grep")) || Str8Match(t, Str8Lit("grep"))) {
         String8 pat = j_str(in, "pattern");
         if (!pat.size) return;
-        m->text = rel.size ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s", Str8Expand(Str8Prefix(pat, 60)), Str8Expand(base_name(rel)))
+        m->text = rel.size ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s", Str8Expand(Str8Prefix(pat, 60)), Str8Expand(Str8PathBase(rel)))
                            : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
         m->place = rel;
     } else if (Str8Match(t, Str8Lit("Glob")) || Str8Match(t, Str8Lit("glob"))) {
