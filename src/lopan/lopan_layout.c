@@ -412,304 +412,454 @@ internal b32 any_too_close(Rect *r, u32 *seq, u32 n, f64 gap) {
     return any;
 }
 
-internal void lay_pack(Layout *L, u32 at) {
+/* ---- packing a container's children ----
+ *
+ * Children are boxes of a given size; packing them gives each a place in
+ * their container. What was there before keeps its place; new ones go by
+ * what they are tied to (or in rows, when there are too many to weigh). */
+
+/* one container's children being packed */
+typedef struct {
+    u32 n;
+    u32 *kids; /* the children, in order */
+    Rect *r;   /* where each goes (sizes known, places being found) */
+    Rect *was; /* where each was, relative to the container */
+    u8 *had;   /* it was here before */
+    u32 known; /* how many of them were (0: a fresh packing) */
+    f64 area;  /* of all of them together */
+    f64 gap;   /* the space between two of them */
+
+    f64 *W;    /* how strongly each pair is tied: W[a * n + b] (when few enough to weigh) */
+    f64 *inw;  /* how strongly each is depended on */
+    f64 *conn; /* how strongly each is tied to those already placed */
+    u32 *seq;  /* the order they were placed in */
+    u8 *done;  /* placed */
+    u32 step;  /* how many are placed */
+} Pack;
+
+/* drawn as a list down a page, not packed: what is read top to bottom
+ * (flow seq), and at the interfaces grain a file or class of definitions */
+internal b32 pack_as_list(Layout *L, u32 at) {
     Index *ix = L->ix;
     Node *c = &ix->nodes[at];
-    u32 n = c->child_count;
     if (Str8Match(Idx_Attr(ix, at, Str8Lit("flow")), Str8Lit("seq"))) {
         lay_stack(L, at);
+        return b_true;
+    }
+    if (!ix->interface || Str8Match(c->kind, Str8Lit("dir"))) {
+        return b_false;
+    }
+    for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) {
+        b32 a_part = !ix->nodes[ch].child_count && !is_gap_text(&ix->nodes[ch]);
+        if (a_part) {
+            lay_stack_as(L, at, b_true);
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* The space between boxes, by the area they take. A file of many small
+ * things (eight hundred #defines) is big, and its things are not: the space
+ * between them goes by them, or they float far apart. No more than twice
+ * the height of the middle one. */
+internal f64 pack_gap(Pack *P, Arena *scratch) {
+    u32 n = P->n;
+    f64 gap = Max(2.0, floor(0.03 * sqrt(P->area) * 4 + 0.5) / 4);
+    if (n >= 8) {
+        f64 *heights = PushArrayNoZero(scratch, f64, n);
+        for (u32 k = 0; k < n; k++) {
+            heights[k] = P->r[k].h;
+        }
+        qsort(heights, n, sizeof(f64), cmp_f64);
+        gap = Max(2.0, Min(gap, floor(2 * heights[n / 2] * 4 + 0.5) / 4));
+    }
+    return gap;
+}
+
+internal b32 rect_inside(Rect *o, Rect *outer) {
+    return !(o->x < outer->x - 0.01 || o->y < outer->y - 0.01 || o->x + o->w > outer->x + outer->w + 0.01 ||
+             o->y + o->h > outer->y + outer->h + 0.01);
+}
+
+/* child k had its place at o (absolute), within the container at po */
+internal void pack_had(Pack *P, u32 k, Rect *po, f64 x, f64 y, f64 w, f64 h, f64 *old_area) {
+    P->was[k].x = x - po->x;
+    P->was[k].y = y - po->y;
+    P->was[k].w = w;
+    P->was[k].h = h;
+    P->had[k] = 1;
+    P->known++;
+    *old_area += w * h;
+}
+
+/* A new child of exactly the size of one that vanished from here is taken
+ * to be that one under a new name, and gets its place. */
+internal void pack_recall_renamed(Layout *L, Pack *P, u32 at, Rect *po, f64 *old_area) {
+    Index *ix = L->ix;
+    u32 pc = Idx_Find(L->prev, ix->nodes[at].id);
+    if (pc == NODE_NONE) {
         return;
     }
-    /* interfaces: a file (or a class) of definitions is its interface, read down a page */
-    if (ix->interface && !Str8Match(c->kind, Str8Lit("dir"))) {
-        b32 parts = b_false;
-        for (u32 ch = c->first_child; ch != NODE_NONE && !parts; ch = ix->nodes[ch].next_sibling)
-            if (!ix->nodes[ch].child_count && !is_gap_text(&ix->nodes[ch]))
-                parts = b_true;
-        if (parts) {
-            lay_stack_as(L, at, b_true);
-            return;
+    for (u32 o = L->prev->nodes[pc].first_child; o != NODE_NONE; o = L->prev->nodes[o].next_sibling) {
+        Node *on = &L->prev->nodes[o];
+        b32 vanished = on->has_box && Idx_Find(ix, on->id) == NODE_NONE;
+        if (!vanished) {
+            continue;
         }
-    }
-    ArenaTemp scratch = ScratchGet(0, 0);
-    u32 *kids = PushArrayNoZero(scratch.arena, u32, n);
-    Rect *r = PushArray(scratch.arena, Rect, n);
-    Rect *was = PushArray(scratch.arena, Rect, n); /* where it was, relative to the container */
-    u8 *had = PushArray(scratch.arena, u8, n);     /* 0 new, 1 was there */
-    f64 area = 0;
-    {
-        u32 k = 0;
-        for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling, k++) {
-            kids[k] = ch;
-            L->local[ch] = k;
-            r[k].w = ix->nodes[ch].w;
-            r[k].h = ix->nodes[ch].h;
-            area += r[k].w * r[k].h;
-        }
-    }
-    f64 gap = Max(2.0, floor(0.03 * sqrt(area) * 4 + 0.5) / 4);
-    /* A file of many small things (eight hundred #defines) is big, and its
-     * things are not: the space between them goes by them, or they float
-     * far apart. No more than twice the height of the middle one. */
-    if (n >= 8) {
-        f64 *hs = PushArrayNoZero(scratch.arena, f64, n);
-        for (u32 k = 0; k < n; k++)
-            hs[k] = r[k].h;
-        qsort(hs, n, sizeof(f64), cmp_f64);
-        gap = Max(2.0, Min(gap, floor(2 * hs[n / 2] * 4 + 0.5) / 4));
-    }
-
-    /* the layout before: what was here keeps its place */
-    u32 known = 0;
-    if (L->old_has[at] && L->old_kids[at]) {
-        Rect *po = &L->old[at];
-        f64 old_area = 0;
-        for (u32 k = 0; k < n; k++) {
-            u32 ch = kids[k];
-            if (!L->old_has[ch])
+        for (u32 k = 0; k < P->n; k++) {
+            b32 same_size = fabs(P->r[k].w - on->w) <= 0.01 && fabs(P->r[k].h - on->h) <= 0.01;
+            if (P->had[k] || !same_size || !Str8Match(ix->nodes[P->kids[k]].kind, on->kind)) {
                 continue;
-            Rect *o = &L->old[ch];
-            /* it was inside this container (not moved here from elsewhere) */
-            if (o->x < po->x - 0.01 || o->y < po->y - 0.01 || o->x + o->w > po->x + po->w + 0.01 ||
-                o->y + o->h > po->y + po->h + 0.01)
-                continue;
-            was[k].x = o->x - po->x;
-            was[k].y = o->y - po->y;
-            was[k].w = o->w;
-            was[k].h = o->h;
-            had[k] = 1;
-            known++;
-            old_area += o->w * o->h;
-        }
-        /* A new child of exactly the size of one that vanished from here is
-         * taken to be that one under a new name, and gets its place. */
-        if (L->prev && known < n) {
-            u32 pc = Idx_Find(L->prev, c->id);
-            if (pc != NODE_NONE)
-                for (u32 o = L->prev->nodes[pc].first_child; o != NODE_NONE; o = L->prev->nodes[o].next_sibling) {
-                    Node *on = &L->prev->nodes[o];
-                    if (!on->has_box || Idx_Find(ix, on->id) != NODE_NONE)
-                        continue;
-                    for (u32 k = 0; k < n; k++) {
-                        if (had[k] || fabs(r[k].w - on->w) > 0.01 || fabs(r[k].h - on->h) > 0.01)
-                            continue;
-                        if (!Str8Match(ix->nodes[kids[k]].kind, on->kind))
-                            continue;
-                        was[k].x = on->x - po->x;
-                        was[k].y = on->y - po->y;
-                        was[k].w = on->w;
-                        was[k].h = on->h;
-                        had[k] = 1;
-                        known++;
-                        old_area += on->w * on->h;
-                        break;
-                    }
-                }
-        }
-        /* the same spacing, unless the region is now of another size altogether */
-        if (known && L->old_head[at] >= 4.0 && area < old_area * 2.5 && area > old_area * 0.4)
-            gap = L->old_head[at] / 2;
-        if (known * 2 < n)
-            known = 0; /* mostly new: start over */
-    }
-
-    f64 *W = 0;
-    u32 *seq = PushArrayNoZero(scratch.arena, u32, n);
-    u8 *done = PushArray(scratch.arena, u8, n);
-    f64 *inw = PushArray(scratch.arena, f64, n);
-    f64 *conn = PushArray(scratch.arena, f64, n);
-    if (n <= LAY_DENSE_MAX) {
-        W = PushArray(scratch.arena, f64, (usize)n * n);
-        for (u32 e = L->first[at]; e < L->ledge_count && L->ledges[e].c == at; e++) {
-            u32 a = L->local[L->ledges[e].a], b = L->local[L->ledges[e].b];
-            W[(usize)a * n + b] += L->ledges[e].w;
-            W[(usize)b * n + a] += L->ledges[e].w;
-            if (L->ledges[e].directed)
-                inw[b] += L->ledges[e].w;
+            }
+            pack_had(P, k, po, on->x, on->y, on->w, on->h, old_area);
+            break;
         }
     }
+}
 
-    u32 step = 0;
-    if (known) {
-        for (u32 k = 0; k < n; k++)
-            if (had[k]) {
-                r[k].x = was[k].x;
-                r[k].y = was[k].y;
-                done[k] = 1;
-                seq[step++] = k;
-            }
-        /* something grew: what was below it moves down, what was right of it moves right
-         * (usually nothing did: that is seen first, without trying every pair) */
-        if (step <= 3000 && any_too_close(r, seq, step, gap))
-            for (u32 round = 0; round < 64; round++) {
-                b32 moved = b_false;
-                for (u32 a = 0; a < step; a++)
-                    for (u32 b = 0; b < step; b++) {
-                        u32 i = seq[a], j = seq[b];
-                        if (i == j || !too_close(&r[i], &r[j], gap))
-                            continue;
-                        if (was[j].y >= was[i].y + was[i].h - 1e-6) {
-                            r[j].y = r[i].y + r[i].h + gap;
-                            moved = b_true;
-                        } else if (was[j].x >= was[i].x + was[i].w - 1e-6) {
-                            r[j].x = r[i].x + r[i].w + gap;
-                            moved = b_true;
-                        } else if (was[i].y >= was[j].y + was[j].h - 1e-6 || was[i].x >= was[j].x + was[j].w - 1e-6)
-                            continue;
-                        else {
-                            /* they were already on top of each other (one was put there by hand):
-                     * the one further down or right gives way, by the shorter way */
-                            f64 right = r[i].x + r[i].w + gap - r[j].x, down = r[i].y + r[i].h + gap - r[j].y;
-                            f64 ci = (was[i].x + was[i].w / 2) + (was[i].y + was[i].h / 2),
-                                cj = (was[j].x + was[j].w / 2) + (was[j].y + was[j].h / 2);
-                            if (cj < ci || (cj == ci && j < i))
-                                continue;
-                            if (down <= right)
-                                r[j].y += down;
-                            else
-                                r[j].x += right;
-                            moved = b_true;
-                        }
-                    }
-                if (!moved)
-                    break;
-            }
-        if (W)
-            for (u32 s = 0; s < step; s++)
-                for (u32 k = 0; k < n; k++)
-                    if (!done[k])
-                        conn[k] += W[(usize)seq[s] * n + k];
+/* the layout before: what was in this container keeps its place */
+internal void pack_recall(Layout *L, Pack *P, u32 at) {
+    if (!L->old_has[at] || !L->old_kids[at]) {
+        return;
+    }
+    Rect *po = &L->old[at];
+    f64 old_area = 0;
+    for (u32 k = 0; k < P->n; k++) {
+        u32 ch = P->kids[k];
+        /* it was inside this container (not moved here from elsewhere) */
+        if (!L->old_has[ch] || !rect_inside(&L->old[ch], po)) {
+            continue;
+        }
+        Rect *o = &L->old[ch];
+        pack_had(P, k, po, o->x, o->y, o->w, o->h, &old_area);
+    }
+    if (L->prev && P->known < P->n) {
+        pack_recall_renamed(L, P, at, po, &old_area);
     }
 
-    if (n == 1) {
-        if (!known)
-            r[0].x = r[0].y = 0;
-    } else if (W) {
-        for (; step < n; step++) {
-            u32 i = NODE_NONE;
-            for (u32 k = 0; k < n; k++) {
-                if (done[k])
-                    continue;
-                if (i == NODE_NONE) {
-                    i = k;
-                    continue;
-                }
-                f64 ak = r[k].w * r[k].h, ai = r[i].w * r[i].h;
-                if (conn[k] != conn[i]) {
-                    if (conn[k] > conn[i])
-                        i = k;
-                } else if (inw[k] != inw[i]) {
-                    if (inw[k] > inw[i])
-                        i = k;
-                } else if (ak > ai)
-                    i = k;
-            }
-            if (step == 0) {
-                r[i].x = -r[i].w / 2;
-                r[i].y = -r[i].h / 2;
-            } else
-                lay_place(r, W, n, seq, step, i, gap, 0);
-            done[i] = 1;
-            seq[step] = i;
-            for (u32 k = 0; k < n; k++)
-                if (!done[k])
-                    conn[k] += W[(usize)i * n + k];
+    /* the same spacing, unless the region is now of another size altogether */
+    b32 similar = P->area < old_area * 2.5 && P->area > old_area * 0.4;
+    if (P->known && L->old_head[at] >= 4.0 && similar) {
+        P->gap = L->old_head[at] / 2;
+    }
+    if (P->known * 2 < P->n) {
+        P->known = 0; /* mostly new: start over */
+    }
+}
+
+/* how strongly the children are tied, pair by pair, from the edges lifted to this container */
+internal void pack_weigh(Layout *L, Pack *P, u32 at, Arena *scratch) {
+    u32 n = P->n;
+    if (n > LAY_DENSE_MAX) {
+        return;
+    }
+    P->W = PushArray(scratch, f64, (usize)n * n);
+    for (u32 e = L->first[at]; e < L->ledge_count && L->ledges[e].c == at; e++) {
+        LEdge *le = &L->ledges[e];
+        u32 a = L->local[le->a], b = L->local[le->b];
+        P->W[(usize)a * n + b] += le->w;
+        P->W[(usize)b * n + a] += le->w;
+        if (le->directed) {
+            P->inw[b] += le->w;
         }
+    }
+}
+
+/* j gives way to i, which grew or was put on it, by how they stood before:
+ * what was below moves down, what was right moves right. True if j moved. */
+internal b32 give_way(Pack *P, u32 i, u32 j) {
+    Rect *r = P->r, *was = P->was;
+    f64 gap = P->gap;
+    if (was[j].y >= was[i].y + was[i].h - 1e-6) {
+        r[j].y = r[i].y + r[i].h + gap;
+        return b_true;
+    }
+    if (was[j].x >= was[i].x + was[i].w - 1e-6) {
+        r[j].x = r[i].x + r[i].w + gap;
+        return b_true;
+    }
+    b32 i_below_or_right = was[i].y >= was[j].y + was[j].h - 1e-6 || was[i].x >= was[j].x + was[j].w - 1e-6;
+    if (i_below_or_right) {
+        return b_false; /* i gives way to j, when their turn comes */
+    }
+    /* they were already on top of each other (one was put there by hand):
+     * the one further down or right gives way, by the shorter way */
+    f64 right = r[i].x + r[i].w + gap - r[j].x, down = r[i].y + r[i].h + gap - r[j].y;
+    f64 ci = (was[i].x + was[i].w / 2) + (was[i].y + was[i].h / 2);
+    f64 cj = (was[j].x + was[j].w / 2) + (was[j].y + was[j].h / 2);
+    if (cj < ci || (cj == ci && j < i)) {
+        return b_false;
+    }
+    if (down <= right) {
+        r[j].y += down;
     } else {
-        /* too many to weigh every pair: rows, in id order; new ones in rows under the old */
-        f64 x0 = 0, y = 0;
-        if (known) {
-            f64 bottom = -1e300;
-            x0 = 1e300;
-            for (u32 s = 0; s < step; s++) {
-                bottom = Max(bottom, r[seq[s]].y + r[seq[s]].h);
-                x0 = Min(x0, r[seq[s]].x);
-            }
-            y = bottom + gap;
-        }
-        f64 row_w = sqrt(area * 1.6), x = 0, row_h = 0;
-        for (u32 k = 0; k < n; k++) {
-            if (done[k])
-                continue;
-            if (x > 0 && x + r[k].w > row_w) {
-                x = 0;
-                y += row_h + gap;
-                row_h = 0;
-            }
-            r[k].x = x0 + x;
-            r[k].y = y;
-            x += r[k].w + gap;
-            row_h = Max(row_h, r[k].h);
+        r[j].x += right;
+    }
+    return b_true;
+}
+
+/* What was here goes where it was. Something grew: what was below it moves
+ * down, what was right of it moves right (usually nothing did: that is
+ * seen first, without trying every pair). */
+internal void pack_keep_old(Pack *P) {
+    for (u32 k = 0; k < P->n; k++) {
+        if (P->had[k]) {
+            P->r[k].x = P->was[k].x;
+            P->r[k].y = P->was[k].y;
+            P->done[k] = 1;
+            P->seq[P->step++] = k;
         }
     }
-
-    /* a fresh packing is pulled together: each box slides toward the
-     * middle, across then down, as far as the others let it */
-    if (!known && W && n > 2) {
-        for (u32 round = 0; round < 6; round++) {
-            f64 bx0 = 1e300, by0 = 1e300, bx1 = -1e300, by1 = -1e300;
-            for (u32 k = 0; k < n; k++) {
-                bx0 = Min(bx0, r[k].x);
-                by0 = Min(by0, r[k].y);
-                bx1 = Max(bx1, r[k].x + r[k].w);
-                by1 = Max(by1, r[k].y + r[k].h);
-            }
-            f64 mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
+    if (P->step <= 3000 && any_too_close(P->r, P->seq, P->step, P->gap)) {
+        for (u32 round = 0; round < 64; round++) {
             b32 moved = b_false;
-            for (u32 axis = 0; axis < 2; axis++)
-                for (u32 s2 = 0; s2 < n; s2++) {
-                    u32 i = seq[s2];
-                    f64 pos = axis ? r[i].y : r[i].x, size = axis ? r[i].h : r[i].w;
-                    f64 goal = (axis ? my : mx) - size / 2; /* centred on the middle */
-                    if (fabs(goal - pos) < 0.5)
-                        continue;
-                    f64 dir = goal > pos ? 1 : -1, reach = fabs(goal - pos);
-                    for (u32 k = 0; k < n; k++) {
-                        if (k == i)
-                            continue;
-                        /* only what is in its way on the other axis */
-                        f64 a0 = axis ? r[i].x : r[i].y, a1 = a0 + (axis ? r[i].w : r[i].h);
-                        f64 b0 = axis ? r[k].x : r[k].y, b1 = b0 + (axis ? r[k].w : r[k].h);
-                        if (a0 >= b1 + gap - 1e-6 || b0 >= a1 + gap - 1e-6)
-                            continue;
-                        f64 kp = axis ? r[k].y : r[k].x, ks = axis ? r[k].h : r[k].w;
-                        f64 room = dir > 0 ? kp - gap - (pos + size) : pos - (kp + ks + gap);
-                        if (room < -1e-6)
-                            continue; /* it is on the other side */
-                        if (room < reach)
-                            reach = room;
-                    }
-                    if (reach > 0.5) {
-                        if (axis)
-                            r[i].y += dir * reach;
-                        else
-                            r[i].x += dir * reach;
+            for (u32 a = 0; a < P->step; a++) {
+                for (u32 b = 0; b < P->step; b++) {
+                    u32 i = P->seq[a], j = P->seq[b];
+                    if (i != j && too_close(&P->r[i], &P->r[j], P->gap) && give_way(P, i, j)) {
                         moved = b_true;
                     }
                 }
-            if (!moved)
+            }
+            if (!moved) {
                 break;
+            }
         }
     }
+    if (P->W) {
+        for (u32 s = 0; s < P->step; s++) {
+            for (u32 k = 0; k < P->n; k++) {
+                if (!P->done[k]) {
+                    P->conn[k] += P->W[(usize)P->seq[s] * P->n + k];
+                }
+            }
+        }
+    }
+}
 
-    f64 x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
-    for (u32 k = 0; k < n; k++) {
-        x0 = Min(x0, r[k].x);
-        y0 = Min(y0, r[k].y);
-        x1 = Max(x1, r[k].x + r[k].w);
-        y1 = Max(y1, r[k].y + r[k].h);
+/* the next to place: the most tied to those placed, then the most depended on, then the biggest */
+internal u32 pack_next(Pack *P) {
+    u32 i = NODE_NONE;
+    for (u32 k = 0; k < P->n; k++) {
+        if (P->done[k]) {
+            continue;
+        }
+        if (i == NODE_NONE) {
+            i = k;
+            continue;
+        }
+        f64 ak = P->r[k].w * P->r[k].h, ai = P->r[i].w * P->r[i].h;
+        if (P->conn[k] != P->conn[i]) {
+            if (P->conn[k] > P->conn[i]) {
+                i = k;
+            }
+        } else if (P->inw[k] != P->inw[i]) {
+            if (P->inw[k] > P->inw[i]) {
+                i = k;
+            }
+        } else if (ak > ai) {
+            i = k;
+        }
     }
-    /* in hundredths, which is how boxes are written: a layout read back
-     * from a file is then exactly the layout that was written */
-    c->head = 2 * gap;
-    c->w = lay_round((x1 - x0) + 2 * gap);
-    c->h = lay_round((y1 - y0) + 2 * gap + c->head);
+    return i;
+}
+
+/* the rest placed one by one, each next to what it is tied to; the first in the middle */
+internal void pack_by_ties(Pack *P) {
+    for (; P->step < P->n; P->step++) {
+        u32 i = pack_next(P);
+        if (P->step == 0) {
+            P->r[i].x = -P->r[i].w / 2;
+            P->r[i].y = -P->r[i].h / 2;
+        } else {
+            lay_place(P->r, P->W, P->n, P->seq, P->step, i, P->gap, 0);
+        }
+        P->done[i] = 1;
+        P->seq[P->step] = i;
+        for (u32 k = 0; k < P->n; k++) {
+            if (!P->done[k]) {
+                P->conn[k] += P->W[(usize)i * P->n + k];
+            }
+        }
+    }
+}
+
+/* too many to weigh every pair: rows, in id order; new ones in rows under the old */
+internal void pack_in_rows(Pack *P) {
+    Rect *r = P->r;
+    f64 x0 = 0, y = 0;
+    if (P->known) {
+        f64 bottom = -1e300;
+        x0 = 1e300;
+        for (u32 s = 0; s < P->step; s++) {
+            bottom = Max(bottom, r[P->seq[s]].y + r[P->seq[s]].h);
+            x0 = Min(x0, r[P->seq[s]].x);
+        }
+        y = bottom + P->gap;
+    }
+    f64 row_w = sqrt(P->area * 1.6), x = 0, row_h = 0;
+    for (u32 k = 0; k < P->n; k++) {
+        if (P->done[k]) {
+            continue;
+        }
+        if (x > 0 && x + r[k].w > row_w) {
+            x = 0;
+            y += row_h + P->gap;
+            row_h = 0;
+        }
+        r[k].x = x0 + x;
+        r[k].y = y;
+        x += r[k].w + P->gap;
+        row_h = Max(row_h, r[k].h);
+    }
+}
+
+typedef struct {
+    f64 x0, y0, x1, y1;
+} Bounds;
+
+internal Bounds pack_bounds(Pack *P) {
+    Bounds b = { 1e300, 1e300, -1e300, -1e300 };
+    for (u32 k = 0; k < P->n; k++) {
+        b.x0 = Min(b.x0, P->r[k].x);
+        b.y0 = Min(b.y0, P->r[k].y);
+        b.x1 = Max(b.x1, P->r[k].x + P->r[k].w);
+        b.y1 = Max(b.y1, P->r[k].y + P->r[k].h);
+    }
+    return b;
+}
+
+/* How far box i can slide along an axis (0 across, 1 down) toward `goal`,
+ * before it meets a box in its way on the other axis. */
+internal f64 slide_room(Pack *P, u32 i, u32 axis, f64 goal) {
+    Rect *r = P->r;
+    f64 gap = P->gap;
+    f64 pos = axis ? r[i].y : r[i].x, size = axis ? r[i].h : r[i].w;
+    f64 dir = goal > pos ? 1 : -1, reach = fabs(goal - pos);
+    for (u32 k = 0; k < P->n; k++) {
+        if (k == i) {
+            continue;
+        }
+        /* only what is in its way on the other axis */
+        f64 a0 = axis ? r[i].x : r[i].y, a1 = a0 + (axis ? r[i].w : r[i].h);
+        f64 b0 = axis ? r[k].x : r[k].y, b1 = b0 + (axis ? r[k].w : r[k].h);
+        b32 in_the_way = !(a0 >= b1 + gap - 1e-6 || b0 >= a1 + gap - 1e-6);
+        if (!in_the_way) {
+            continue;
+        }
+        f64 kp = axis ? r[k].y : r[k].x, ks = axis ? r[k].h : r[k].w;
+        f64 room = dir > 0 ? kp - gap - (pos + size) : pos - (kp + ks + gap);
+        if (room < -1e-6) {
+            continue; /* it is on the other side */
+        }
+        if (room < reach) {
+            reach = room;
+        }
+    }
+    return dir * reach;
+}
+
+/* a fresh packing is pulled together: each box slides toward the middle,
+ * across then down, as far as the others let it */
+internal void pack_pull_together(Pack *P) {
+    Rect *r = P->r;
+    for (u32 round = 0; round < 6; round++) {
+        Bounds b = pack_bounds(P);
+        f64 mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+        b32 moved = b_false;
+        for (u32 axis = 0; axis < 2; axis++) {
+            for (u32 s = 0; s < P->n; s++) {
+                u32 i = P->seq[s];
+                f64 pos = axis ? r[i].y : r[i].x, size = axis ? r[i].h : r[i].w;
+                f64 goal = (axis ? my : mx) - size / 2; /* centred on the middle */
+                if (fabs(goal - pos) < 0.5) {
+                    continue;
+                }
+                f64 by = slide_room(P, i, axis, goal);
+                if (fabs(by) > 0.5) {
+                    if (axis) {
+                        r[i].y += by;
+                    } else {
+                        r[i].x += by;
+                    }
+                    moved = b_true;
+                }
+            }
+        }
+        if (!moved) {
+            break;
+        }
+    }
+}
+
+/* the container's size from what is in it, and their places within it (in
+ * hundredths, which is how boxes are written: a layout read back from a
+ * file is then exactly the layout that was written) */
+internal void pack_finish(Layout *L, Pack *P, u32 at) {
+    Index *ix = L->ix;
+    Node *c = &ix->nodes[at];
+    Bounds b = pack_bounds(P);
+    c->head = 2 * P->gap;
+    c->w = lay_round((b.x1 - b.x0) + 2 * P->gap);
+    c->h = lay_round((b.y1 - b.y0) + 2 * P->gap + c->head);
     c->ncol = c->colw = 0;
-    for (u32 k = 0; k < n; k++) {
+    for (u32 k = 0; k < P->n; k++) {
         /* relative to the container for now */
-        ix->nodes[kids[k]].x = lay_round(r[k].x - x0 + gap);
-        ix->nodes[kids[k]].y = lay_round(r[k].y - y0 + gap + c->head);
+        ix->nodes[P->kids[k]].x = lay_round(P->r[k].x - b.x0 + P->gap);
+        ix->nodes[P->kids[k]].y = lay_round(P->r[k].y - b.y0 + P->gap + c->head);
     }
+}
+
+internal void lay_pack(Layout *L, u32 at) {
+    if (pack_as_list(L, at)) {
+        return;
+    }
+    Index *ix = L->ix;
+    Node *c = &ix->nodes[at];
+    u32 n = c->child_count;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Arena *arena = scratch.arena;
+
+    Pack P = { .n = n };
+    P.kids = PushArrayNoZero(arena, u32, n);
+    P.r = PushArray(arena, Rect, n);
+    P.was = PushArray(arena, Rect, n);
+    P.had = PushArray(arena, u8, n);
+    u32 k = 0;
+    for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling, k++) {
+        P.kids[k] = ch;
+        L->local[ch] = k;
+        P.r[k].w = ix->nodes[ch].w;
+        P.r[k].h = ix->nodes[ch].h;
+        P.area += P.r[k].w * P.r[k].h;
+    }
+    P.gap = pack_gap(&P, arena);
+    pack_recall(L, &P, at);
+
+    P.seq = PushArrayNoZero(arena, u32, n);
+    P.done = PushArray(arena, u8, n);
+    P.inw = PushArray(arena, f64, n);
+    P.conn = PushArray(arena, f64, n);
+    pack_weigh(L, &P, at, arena);
+
+    if (P.known) {
+        pack_keep_old(&P);
+    }
+    if (n == 1) {
+        if (!P.known) {
+            P.r[0].x = P.r[0].y = 0;
+        }
+    } else if (P.W) {
+        pack_by_ties(&P);
+    } else {
+        pack_in_rows(&P);
+    }
+    if (!P.known && P.W && n > 2) {
+        pack_pull_together(&P);
+    }
+
+    pack_finish(L, &P, at);
     ScratchRelease(scratch);
 }
 
