@@ -34,13 +34,14 @@ void OutF(Out *o, char const *fmt, ...) {
 }
 
 void OutField(Out *o, String8 s) {
+    /* the four bytes that are written escaped; the rest, nearly all, pass at one look each */
+    static char const *const escapes[256] = { ['\\'] = "\\\\", ['\t'] = "\\t", ['\n'] = "\\n", ['\r'] = "\\r" };
     usize from = 0;
     for (usize i = 0; i < s.size; i++) {
-        u8 c = s.str[i];
-        char const *esc = c == '\\' ? "\\\\" : c == '\t' ? "\\t" : c == '\n' ? "\\n" : c == '\r' ? "\\r" : 0;
+        char const *esc = escapes[s.str[i]];
         if (!esc) continue;
         OutStr(o, Str8Substr(s, from, i));
-        OutStr(o, Str8C(esc));
+        OutStr(o, Str8(esc, 2));
         from = i + 1;
     }
     OutStr(o, Str8Substr(s, from, s.size));
@@ -167,8 +168,9 @@ void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
 
 /* ---- reading ---- */
 
+/* (a field with nothing escaped is given back as it is: no copy) */
 internal String8 unescape(Arena *arena, String8 s) {
-    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return Str8Copy(arena, s);
+    if (Str8FindByte(s, '\\') == STR8_NOT_FOUND) return s;
     u8 *buf = (u8*)ArenaPushAligned(arena, s.size + 1, 1);
     usize n = 0;
     for (usize i = 0; i < s.size; i++) {
@@ -203,12 +205,16 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         line_no++;
         if (line.size && line.str[line.size-1] == '\r') line.size--;
         if (!line.size) continue;
+        /* most lines escape nothing: asked once of the line, not of each field */
+        b32 escaped = Str8FindByte(line, '\\') != STR8_NOT_FOUND;
         String8 f[10];
         u32 nf = 0;
         while (nf < ArrayCount(f)) {
-            b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
-            f[nf++] = unescape(tmp.arena, Str8Eat(&line, '\t'));
-            if (last) break;
+            usize tab = Str8FindByte(line, '\t');
+            String8 field = tab == STR8_NOT_FOUND ? line : Str8Prefix(line, tab);
+            f[nf++] = escaped ? unescape(tmp.arena, field) : field;
+            if (tab == STR8_NOT_FOUND) break;
+            line = Str8Skip(line, tab + 1);
         }
         String8 r = f[0];
         if (Str8Match(r, Str8Lit("lopan"))) {
@@ -290,29 +296,12 @@ internal int cmp_label(void const *a, void const *b) {
     return c;
 }
 
-/* For the table of ids, in memory only: eight bytes at a time, mixed well
- * enough that ids differing in one letter land apart. */
-internal u64 id_hash(String8 s) {
-    u64 h = 0x9e3779b97f4a7c15ull ^ s.size;
-    usize i = 0;
-    for (; i + 8 <= s.size; i += 8) {
-        u64 w;
-        MemCopy(&w, s.str + i, 8);
-        h = (h ^ w) * 0xff51afd7ed558ccdull;
-        h ^= h >> 32;
-    }
-    u64 w = 0;
-    for (usize k = 0; i + k < s.size; k++) w |= (u64)s.str[i + k] << (8 * k);
-    h = (h ^ w) * 0xc4ceb9fe1a85ec53ull;
-    return h ^ (h >> 29);
-}
-
 String8 Idx_Id(Index *ix, u32 id) { return Intern_Str(&ix->strings, id); }
 
 u32 Idx_Find(Index *ix, String8 id) {
     if (!ix->table_size) return NODE_NONE;
     u32 mask = ix->table_size - 1;
-    for (u32 at = (u32)id_hash(id) & mask;; at = (at + 1) & mask) {
+    for (u32 at = (u32)Str8Hash(id) & mask;; at = (at + 1) & mask) {
         u32 n = ix->table[at];
         if (n == NODE_NONE) return NODE_NONE;
         if (Str8Match(ix->nodes[n].id, id)) return n;
@@ -367,7 +356,7 @@ internal void index_nodes(Index *ix) {
     ix->table = PushArrayNoZero(ix->arena, u32, ix->table_size);
     for (u32 i = 0; i < ix->table_size; i++) ix->table[i] = NODE_NONE;
     for (u32 i = 0; i < ix->node_count; i++) {
-        u32 mask = ix->table_size - 1, at = (u32)id_hash(ix->nodes[i].id) & mask;
+        u32 mask = ix->table_size - 1, at = (u32)Str8Hash(ix->nodes[i].id) & mask;
         while (ix->table[at] != NODE_NONE) at = (at + 1) & mask;
         ix->table[at] = i;
     }

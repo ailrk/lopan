@@ -104,6 +104,23 @@ i32 Str8Cmp(String8 a, String8 b) {
     return (a.size > b.size) - (a.size < b.size);
 }
 
+/* Eight bytes at a time, mixed well enough that strings differing in one
+ * letter land apart. */
+u64 Str8Hash(String8 s) {
+    u64 h = 0x9e3779b97f4a7c15ull ^ s.size;
+    usize i = 0;
+    for (; i + 8 <= s.size; i += 8) {
+        u64 w;
+        MemCopy(&w, s.str + i, 8);
+        h = (h ^ w) * 0xff51afd7ed558ccdull;
+        h ^= h >> 32;
+    }
+    u64 w = 0;
+    for (usize k = 0; i + k < s.size; k++) w |= (u64)s.str[i + k] << (8 * k);
+    h = (h ^ w) * 0xc4ceb9fe1a85ec53ull;
+    return h ^ (h >> 29);
+}
+
 String8 Str8Eat(String8 *s, u8 sep) {
     usize at = Str8FindByte(*s, sep);
     String8 head;

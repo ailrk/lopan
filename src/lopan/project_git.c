@@ -89,7 +89,7 @@ internal void uncommitted(Project *p) {
     String8 where = prefix.size ? Str8PathJoin(strings, p->root, prefix) : p->root;
     {
         String8 argv[] = { Str8Lit("git"), Str8Lit("-C"), where, Str8Lit("-c"), Str8Lit("core.quotepath=off"),
-                           Str8Lit("diff"), Str8Lit("-U0"), Str8Lit("--no-color"), Str8Lit("--no-ext-diff"), Str8Lit("--relative"), Str8Lit("HEAD"), Str8Lit("--") };
+                           Str8Lit("diff"), Str8Lit("-U0"), Str8Lit("--no-color"), Str8Lit("--no-ext-diff"), Str8Lit("--relative"), Str8Lit("HEAD"), Str8Lit("--"), Str8Lit(".") };       /* (. : git looks at this directory only, not the whole repository around it) */
         i32 code;
         Arena *out_arena = ArenaAlloc(GB(2));
         String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);

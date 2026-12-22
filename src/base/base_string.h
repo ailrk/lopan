@@ -57,6 +57,7 @@ u32      CodepointCells(u32 cp);
 /* the same for the character whose first byte is at s, n bytes from there to the end */
 u32      Utf8Cells(u8 const *s, usize n);
 i32      Str8Cmp(String8 a, String8 b);      /* bytewise, shorter first on tie */
+u64      Str8Hash(String8 s);                /* for tables in memory only: not the same on every machine */
 
 /* tokenizing: pops up to (not including) `sep` from *s, consuming sep */
 String8  Str8Eat(String8 *s, u8 sep);

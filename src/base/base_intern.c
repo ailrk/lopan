@@ -1,11 +1,5 @@
 #include "base_intern.h"
 
-internal u64 intern_hash(String8 s) {
-    u64 h = 1469598103934665603ull;             /* FNV-1a */
-    for (usize i = 0; i < s.size; i++) { h ^= s.str[i]; h *= 1099511628211ull; }
-    return h;
-}
-
 String8 Intern_Str(Intern *t, u32 id) {
     return id < t->count ? ((String8 *)t->list->base)[id] : Str8(0, 0);
 }
@@ -28,14 +22,14 @@ u32 Intern_Id(Intern *t, String8 s) {
         u32 *slots = PushArray(t->slot_arena, u32, n);
         String8 *list = (String8 *)t->list->base;
         for (u32 a = 1; a < t->count; a++) {
-            u32 at = (u32)intern_hash(list[a]) & (n - 1);
+            u32 at = (u32)Str8Hash(list[a]) & (n - 1);
             while (slots[at]) at = (at + 1) & (n - 1);
             slots[at] = a;
         }
         t->slots = slots; t->slot_count = n;
     }
     String8 *list = (String8 *)t->list->base;
-    u32 at = (u32)intern_hash(s) & (t->slot_count - 1);
+    u32 at = (u32)Str8Hash(s) & (t->slot_count - 1);
     while (t->slots[at]) {
         u32 a = t->slots[at];
         if (Str8Match(list[a], s)) return a;
