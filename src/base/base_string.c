@@ -250,6 +250,11 @@ u8 *PutU64(u8 *p, u64 v) {
     return p;
 }
 
+String8 Str8U64(Arena *arena, u64 v) {
+    u8 buf[20];
+    return Str8Copy(arena, Str8(buf, PutU64(buf, v) - buf));
+}
+
 u8 *PutBytes(u8 *p, String8 s) {
     if (s.size) MemCopy(p, s.str, s.size);
     return p + s.size;

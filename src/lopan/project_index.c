@@ -239,11 +239,11 @@ void Proj_Index(Project *p, Index *ix) {
         String8 path = f->path;
         String8 dir = Str8PathDir(path);
         Idx_AddNode(ix, path, dir.size ? dir : Str8Lit("."), Str8Lit("file"), base_of(path), f->hash, f->lines ? 1 : 0, f->lines);
-        Idx_AddAttr(ix, path, Str8Lit("bytes"), Str8F(arena, "%llu", (unsigned long long)f->size));
+        Idx_AddAttr(ix, path, Str8Lit("bytes"), Str8U64(arena, f->size));
         if (f->lines) {
-            Idx_AddAttr(ix, path, Str8Lit("cols"), Str8F(arena, "%u", f->cols));
-            if (f->wraps) Idx_AddAttr(ix, path, Str8Lit("wraps"), Str8F(arena, "%u", f->wraps));
-            if (f->wraps_full) Idx_AddAttr(ix, path, Str8Lit("wraps_full"), Str8F(arena, "%u", f->wraps_full));
+            Idx_AddAttr(ix, path, Str8Lit("cols"), Str8U64(arena, f->cols));
+            if (f->wraps) Idx_AddAttr(ix, path, Str8Lit("wraps"), Str8U64(arena, f->wraps));
+            if (f->wraps_full) Idx_AddAttr(ix, path, Str8Lit("wraps_full"), Str8U64(arena, f->wraps_full));
             if (f->head.size) Idx_AddAttr(ix, path, Str8Lit("head"), f->head);
         }
         for (usize k = 0; k < path.size; k++) if (path.str[k] == '/') list_push(arena, &dirs, Str8Prefix(path, k));
@@ -251,9 +251,9 @@ void Proj_Index(Project *p, Index *ix) {
             PNode *n = &f->nodes[k];
             String8 up = n->parent == NONE ? path : f->nodes[n->parent].id;
             Idx_AddNode(ix, n->id, up, n->kind, n->name.size ? n->name : (n->gap ? Str8(0, 0) : n->kind), n->hash, n->line0, n->line1);
-            Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8F(arena, "%u", n->cols));
-            if (n->wraps) Idx_AddAttr(ix, n->id, Str8Lit("wraps"), Str8F(arena, "%u", n->wraps));
-            if (n->wraps_full) Idx_AddAttr(ix, n->id, Str8Lit("wraps_full"), Str8F(arena, "%u", n->wraps_full));
+            Idx_AddAttr(ix, n->id, Str8Lit("cols"), Str8U64(arena, n->cols));
+            if (n->wraps) Idx_AddAttr(ix, n->id, Str8Lit("wraps"), Str8U64(arena, n->wraps));
+            if (n->wraps_full) Idx_AddAttr(ix, n->id, Str8Lit("wraps_full"), Str8U64(arena, n->wraps_full));
             /* lines of the head; the line the body opens on, from the node's first; how much of it is the prototype */
             if (n->sig && p->iface_grain) Idx_AddAttr(ix, n->id, Str8Lit("sig"), Str8F(arena, "%u %u %u", n->sig, n->sig_byte ? n->sig_line - n->line0 + 1 : 0, n->sig_byte));
             /* what is inside a definition is read top to bottom */

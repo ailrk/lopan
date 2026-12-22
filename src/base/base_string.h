@@ -82,6 +82,7 @@ String8  Str8PathDir(String8 path);          /* "" if no slash */
  * caller sizes the buffer (U64 needs <= 20 bytes). */
 u8      *PutU64(u8 *p, u64 v);
 u8      *PutBytes(u8 *p, String8 s);
+String8  Str8U64(Arena *arena, u64 v);       /* v in decimal, as "%llu" writes it */
 
 /* numeric conversions */
 u64      Str8ToU64(String8 s, u32 base);
