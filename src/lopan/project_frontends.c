@@ -75,7 +75,7 @@ internal void load_frontends(Project *p) {
             }
             /* a plugin shipped next to lopan is found without PATH */
             if (Str8FindByte(fc->argv[0], '/') == STR8_NOT_FOUND) {
-                String8 near = Str8PathJoin(arena, exe_dir, fc->argv[0]);
+                String8 near = Str8PathJoin(arena, exe_dir, Str8Cat2(arena, fc->argv[0], Str8Lit(OS_EXE)));
                 if (OS_StatPath(near).kind == OS_Kind_File) fc->argv[0] = near;
             }
             /* files only: the frontends still read definitions, for what names mean */

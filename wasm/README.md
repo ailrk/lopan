@@ -6,7 +6,7 @@ replace what a web page doesn't have.
 
 | file | what it replaces |
 |---|---|
-| `os_wasm.c` | `os_linux.c`: no processes, so running `lopan-ts` calls it in-process (stdin and stdout are files for the call); anything else, git included, is "not found" |
+| `os_wasm.c` | `os_posix.c`: no processes, so running `lopan-ts` calls it in-process (stdin and stdout are files for the call); anything else, git included, is "not found" |
 | `arena_wasm.c` | the arenas reserve far more address space than a page has: each is cut to a size a page can afford |
 | `ts_wasm.c` | `lopan-ts` as a function; it opens its grammars with `dlopen` as on a desktop |
 | `app_wasm.c` | the window: yields to the browser after each frame, and has no folder dialog; the page talks to it through the inbox (`Module.lopanTell`) hears of the selection (`lopan-select`) and of every place on the map (`lopan-places`), see its head |

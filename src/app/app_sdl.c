@@ -105,8 +105,39 @@ internal b32 usable_font(String8 path) {
         || Str8Match(Str8Suffix(path, 4), Str8Lit(".ttc"));
 }
 
+/* fonts every copy of the system has, where there is no fontconfig;
+ * %WINDIR% stands for the Windows folder */
+#if defined(_WIN32)
+static char const *system_font[Font_Count][3] = {
+    { "%WINDIR%/Fonts/segoeui.ttf", "%WINDIR%/Fonts/arial.ttf", 0 },
+    { "%WINDIR%/Fonts/segoeuib.ttf", "%WINDIR%/Fonts/arialbd.ttf", 0 },
+    { "%WINDIR%/Fonts/consola.ttf", "%WINDIR%/Fonts/cour.ttf", 0 },
+};
+static char const *system_fallback[] = { "%WINDIR%/Fonts/msyh.ttc", "%WINDIR%/Fonts/YuGothR.ttc", "%WINDIR%/Fonts/malgun.ttf", 0 };
+#elif defined(__APPLE__)
+static char const *system_font[Font_Count][3] = {
+    { "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", 0 },
+    { "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf", 0 },
+    { "/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Monaco.ttf", 0 },
+};
+static char const *system_fallback[] = { "/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", 0 };
+#else
+static char const *system_font[Font_Count][3] = { { 0 }, { 0 }, { 0 } };
+static char const *system_fallback[] = { 0 };
+#endif
+
+internal String8 system_path(Arena *arena, char const *path) {
+    String8 p = Str8C(path);
+    if (Str8HasPrefix(p, Str8Lit("%WINDIR%"))) {
+        String8 win = OS_Env("WINDIR");
+        if (!win.size) win = Str8Lit("C:/Windows");
+        p = Str8Cat2(arena, win, Str8Skip(p, 8));
+    }
+    return p;
+}
+
 /* $LOPAN_FONT_SANS/_BOLD/_MONO, else fonts/ in lopan's directory, else
- * what fontconfig offers */
+ * what fontconfig offers, else the system's own */
 internal void find_fonts(Arena *arena, String8 *paths) {
     char const *env[Font_Count]   = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO" };
     char const *file[Font_Count]  = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf" };
@@ -120,6 +151,7 @@ internal void find_fonts(Arena *arena, String8 *paths) {
         String8 p = OS_Env(env[i]);
         if (!usable_font(p) && home.size) p = Str8PathJoin(arena, home, Str8C(file[i]));
         for (int k = 0; k < 3 && fc[i][k] && !usable_font(p); k++) p = fc_match(arena, fc[i][k]);
+        for (int k = 0; k < 3 && system_font[i][k] && !usable_font(p); k++) p = system_path(arena, system_font[i][k]);
         paths[i] = usable_font(p) ? p : Str8(0, 0);
     }
 }
@@ -134,13 +166,14 @@ internal void find_fallbacks(Gfx *g) {
     ArenaTemp t = ScratchGet(0, 0);
     Arena *arena = t.arena;
     String8 env = OS_Env("LOPAN_FONT_FALLBACK");
-    while (env.size) { String8 p = Str8Eat(&env, ':'); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
+    while (env.size) { String8 p = Str8Eat(&env, OS_LIST_SEP); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
     String8 home = Lopan_Home(arena);
     char const *own[] = { "fonts/fallback.ttf", "fonts/fallback.ttc", "fonts/fallback.otf" };
     for (u32 i = 0; i < ArrayCount(own) && home.size; i++) {
         String8 p = Str8PathJoin(arena, home, Str8C(own[i]));
         if (usable_font(p)) GfxSdl_AddFallback(g, p);
     }
+    for (u32 i = 0; system_fallback[i]; i++) { String8 p = system_path(arena, system_fallback[i]); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
     char const *langs[] = { ":lang=zh-cn", ":lang=ja", ":lang=ko" };
     for (u32 i = 0; i < ArrayCount(langs); i++) { String8 p = fc_match(arena, langs[i]); if (usable_font(p)) GfxSdl_AddFallback(g, p); }
     String8 argv[] = { Str8Lit("fc-list"), Str8Lit(":lang=zh"), Str8Lit("-f"), Str8Lit("%{file}\n") };
@@ -419,7 +452,13 @@ internal void open_editor(App *a, String8 path, u32 line) {
         String8 ed = OS_Env("VISUAL"), term = OS_Env("TERMINAL");
         if (!ed.size) ed = OS_Env("EDITOR");
         if (ed.size && term.size) tmpl = Str8F(arena, "%.*s -e %.*s +{line} {file}", Str8Expand(term), Str8Expand(ed));
+#if defined(_WIN32)
+        else tmpl = Str8Lit("explorer.exe {file}");
+#elif defined(__APPLE__)
+        else tmpl = Str8Lit("open {file}");
+#else
         else tmpl = Str8Lit("xdg-open {file}");
+#endif
     }
     String8 argv[32];
     u32 argc = 0;

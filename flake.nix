@@ -5,7 +5,7 @@
 
   outputs = { self, nixpkgs }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" ];
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       # the languages lopan-ts can read: a grammar here, a query in lang/.
       # (a name with _ is the grammar tree-sitter-<name with ->)
@@ -123,7 +123,8 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ just clang clang-tools gdb pkg-config tree-sitter sdl3 emscripten python3 ];
+          packages = with pkgs; [ just clang clang-tools pkg-config tree-sitter sdl3 emscripten python3 ]
+            ++ (if stdenv.hostPlatform.isLinux then [ gdb ] else [ lldb ]);
           LOPAN_GRAMMARS = grammarsOf pkgs;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
         };

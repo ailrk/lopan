@@ -2,6 +2,18 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## Unreleased
+
+- macOS and Windows: lopan builds and runs there (Windows tested under
+  Wine so far). The OS layer has a Windows part (`os_windows.c`) and
+  watches files with FSEvents on macOS and ReadDirectoryChangesW on
+  Windows. Without nix, `just build` builds the grammars from source
+  (`tools/grammars.sh`, `lang/grammars`). The flake builds on Apple
+  silicon too.
+- `#match?` in queries no longer needs the system's regex library.
+- Memory an arena gave back really goes back to the system: it was asked
+  for at an address the system does not take.
+
 ## 0.4.1
 
 - Web: grammars that write to `stderr` (Swift) load. Before, one failing

@@ -1,0 +1,40 @@
+# Where each grammar comes from, for a build without nix (tools/grammars.sh):
+#
+#   name  repository  version  folder with parser.c
+#
+# The versions are the ones nixpkgs builds (flake.nix), so both ways give
+# the same parsers.
+c                https://github.com/tree-sitter/tree-sitter-c                    v0.24.2  src
+cpp              https://github.com/tree-sitter/tree-sitter-cpp                  v0.23.4  src
+javascript       https://github.com/tree-sitter/tree-sitter-javascript           v0.25.0  src
+typescript       https://github.com/tree-sitter/tree-sitter-typescript           v0.23.2  typescript/src
+tsx              https://github.com/tree-sitter/tree-sitter-typescript           v0.23.2  tsx/src
+haskell          https://github.com/tree-sitter/tree-sitter-haskell              v0.24.1  src
+python           https://github.com/tree-sitter/tree-sitter-python               v0.25.0  src
+go               https://github.com/tree-sitter/tree-sitter-go                   v0.25.0  src
+java             https://github.com/tree-sitter/tree-sitter-java                 v0.23.5  src
+kotlin           https://github.com/fwcd/tree-sitter-kotlin                      0.3.8    src
+c_sharp          https://github.com/tree-sitter/tree-sitter-c-sharp              v0.23.5  src
+rust             https://github.com/tree-sitter/tree-sitter-rust                 v0.24.2  src
+ruby             https://github.com/tree-sitter/tree-sitter-ruby                 v0.23.1  src
+lua              https://github.com/tree-sitter-grammars/tree-sitter-lua         10fe0054734eec83049514ea2e718b2a56acd0c9  src
+zig              https://github.com/tree-sitter-grammars/tree-sitter-zig         6479aa13f32f701c383083d8b28360ebd682fb7d  src
+ocaml            https://github.com/tree-sitter/tree-sitter-ocaml                v0.25.0  grammars/ocaml/src
+ocaml_interface  https://github.com/tree-sitter/tree-sitter-ocaml                v0.25.0  grammars/interface/src
+scheme           https://github.com/6cdh/tree-sitter-scheme                      c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece  src
+commonlisp       https://github.com/tree-sitter-grammars/tree-sitter-commonlisp  v0.4.1   src
+lean             https://github.com/Julian/tree-sitter-lean                      efe6b87145608d12f5996bd7f0cf6095a0e82261  src
+rocq             https://github.com/aruzdh/tree-sitter-rocq                      v0.2.0   src
+nasm             https://github.com/naclsn/tree-sitter-nasm                      d1b3638d017f2a8585e26dcfc66fe1df94185e30  src
+gas              https://github.com/sirius94/tree-sitter-gas                     60f443646b20edee3b7bf18f3a4fb91dc214259a  src
+php              https://github.com/tree-sitter/tree-sitter-php                  v0.24.2  php/src
+scala            https://github.com/tree-sitter/tree-sitter-scala                v0.26.3  src
+swift            https://github.com/alex-pinkus/tree-sitter-swift                0.7.4-with-generated-files  src
+bash             https://github.com/tree-sitter/tree-sitter-bash                 v0.25.1  src
+elixir           https://github.com/elixir-lang/tree-sitter-elixir               v0.3.5   src
+clojure          https://github.com/sogaiu/tree-sitter-clojure                   e43eff80d17cf34852dcd92ca5e6986d23a7040f  src
+agda             https://github.com/tree-sitter/tree-sitter-agda                 v1.3.3   src
+nix              https://github.com/nix-community/tree-sitter-nix                eabf96807ea4ab6d6c7f09b671a88cd483542840  src
+wat              https://github.com/wasm-lsp/tree-sitter-wasm                    2ca28a9f9d709847bf7a3de0942a84e912f59088  wat/src
+wast             https://github.com/wasm-lsp/tree-sitter-wasm                    2ca28a9f9d709847bf7a3de0942a84e912f59088  wast/src
+sml              https://github.com/MatthewFluet/tree-sitter-sml                 v0.23.0  src

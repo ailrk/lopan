@@ -9,15 +9,30 @@
 
 global __thread Arena *g_scratch[SCRATCH_COUNT];
 
+/* committed in steps of at least this, so that it is asked for rarely */
+#define ARENA_COMMIT_STEP MB(1)
+
 Arena *ArenaAlloc(usize cap) {
     usize total  = ARENA_HEADER + cap;
     u8   *mem    = (u8*)OS_MemReserve(total);
+    usize first  = Min(total, (usize)KB(64));
+    OS_MemCommit(mem, first);
     Arena *arena = (Arena*)mem;
     arena->base  = mem + ARENA_HEADER;
     arena->pos   = 0;
     arena->peak  = 0;
     arena->cap   = cap;
+    arena->committed = first;
     return arena;
+}
+
+internal void arena_commit(Arena *arena) {
+    usize total = ARENA_HEADER + arena->cap;
+    usize want  = AlignUpPow2(ARENA_HEADER + arena->pos, (usize)KB(64));
+    if (want < arena->committed + ARENA_COMMIT_STEP) want = arena->committed + ARENA_COMMIT_STEP;
+    if (want > total) want = total;
+    OS_MemCommit((u8*)arena + arena->committed, want - arena->committed);
+    arena->committed = want;
 }
 
 void ArenaRelease(Arena *arena) {
@@ -31,6 +46,7 @@ void *ArenaPushAligned(Arena *arena, usize size, usize align) {
     }
     arena->pos = start + size;
     if (arena->pos > arena->peak) arena->peak = arena->pos;
+    if (Unlikely(ARENA_HEADER + arena->pos > arena->committed)) arena_commit(arena);
     return arena->base + start;
 }
 
@@ -50,11 +66,17 @@ void *ArenaPushZero(Arena *arena, usize size) {
  * a moment). Small amounts stay: they are used again at once. */
 #define ARENA_GIVE_BACK MB(4)
 
+/* offsets from the start of the block (header included), which is page
+ * aligned: the system takes pages back only from a page's first byte */
 internal void arena_give_back(Arena *arena) {
     if (arena->peak < arena->pos + ARENA_GIVE_BACK) return;
-    usize from = AlignUpPow2(arena->pos, KB(64)), to = AlignUpPow2(arena->peak, KB(64));
-    if (to > arena->cap) to = arena->cap;
-    if (to > from) OS_MemDecommit(arena->base + from, to - from);
+    usize total = ARENA_HEADER + arena->cap;
+    usize from = AlignUpPow2(ARENA_HEADER + arena->pos, (usize)KB(64)), to = AlignUpPow2(ARENA_HEADER + arena->peak, (usize)KB(64));
+    if (to > total) to = total;
+    if (to > from) {
+        OS_MemDecommit((u8*)arena + from, to - from);
+        if (arena->committed > from) arena->committed = from;
+    }
     arena->peak = arena->pos;
 }
 

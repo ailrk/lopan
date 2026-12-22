@@ -24,7 +24,11 @@
 #include "../src/lopan/lopan.h"
 #include <stdio.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <io.h>          /* read */
+#else
 #include <unistd.h>
+#endif
 #include <stdlib.h>
 
 /* ---- JSON: just enough to read a request and write an answer ---- */
@@ -619,12 +623,7 @@ internal int setup(int argc, char **argv) {
     /* the command the agents run: lopan-agent when that is what PATH finds, else this very file */
     String8 self = OS_ExePath(st.arena);
     st.agent = Str8Lit("lopan-agent");
-    {
-        i32 code;
-        String8 argv_w[] = { Str8Lit("sh"), Str8Lit("-c"), Str8Lit("command -v lopan-agent") };
-        String8 found = Str8Trim(OS_RunCapture(st.arena, argv_w, 3, &code));
-        if (code != 0 || !found.size) st.agent = self;
-    }
+    if (!OS_FindProgram(st.arena, Str8Lit("lopan-agent")).size) st.agent = self;
     b32 add = Str8Match(verb, Str8Lit("setup"));
     String8 claude_settings = Str8PathJoin(st.arena, home_path(st.arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
     String8 copilot_home = home_path(st.arena, "COPILOT_HOME", ".copilot");
@@ -805,6 +804,7 @@ int main(int argc, char **argv) {
     u8 *buf = (u8*)OS_MemReserve(GB(1));            /* what has come in and is not yet a whole line */
     for (;;) {
         if (have + 65536 > GB(1)) have = 0;            /* a line of a gigabyte is no message */
+        OS_MemCommit(buf + have, 65536);
         isize n = read(0, buf + have, 65536);
         if (n <= 0) break;                             /* the agent closed it: done */
         have += (usize)n;

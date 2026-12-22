@@ -43,6 +43,25 @@ dist/lopan export ~/repo/some-project # write map.html, a standalone snapshot
                                       # you can open in a browser or send around
 ```
 
+### macOS and Windows
+
+lopan builds on Linux, macOS and Windows. On macOS, `nix develop` works
+as above (Apple silicon). Without nix, on either system:
+
+```sh
+# macOS: brew install just sdl3 tree-sitter pkg-config
+# Windows: MSYS2, in its CLANG64 shell:
+#   pacman -S git just mingw-w64-clang-x86_64-{clang,pkgconf,sdl3,tree-sitter}
+just build             # grammars are fetched and built from source (tools/grammars.sh)
+dist/lopan ~/repo/some-project
+```
+
+The window finds the system's fonts (Arial and Menlo on macOS, Segoe UI
+and Consolas on Windows). On Windows, `SDL3.dll` must be next to
+`lopan-app.exe` or in `PATH`; MSYS2's shell has it there. Layers that
+call git need git in `PATH`. These two builds have not had much use yet:
+please report what breaks.
+
 There is also a browser version: the same program compiled to
 WebAssembly, behind a page where you paste a GitHub repository
 ([web/](web/README.md)).
@@ -114,12 +133,14 @@ inside their own project.
 
 The map watches the project. When a file changes, only that file is read
 again; the changed parts glow for a few seconds and nothing else moves.
-When idle it uses no CPU: the OS reports file changes (inotify on Linux)
+When idle it uses no CPU: the OS reports file changes (inotify on Linux,
+FSEvents on macOS, ReadDirectoryChangesW on Windows)
 instead of lopan polling, and nothing is redrawn unless something changed.
 
 `e` runs `$LOPAN_EDITOR`, a command containing `{file}` and `{line}`
 (`code -g {file}:{line}`, `kitty nvim +{line} {file}`). Without it, lopan
-tries `$TERMINAL -e $EDITOR`, then `xdg-open`.
+tries `$TERMINAL -e $EDITOR`, then the system's opener (`xdg-open`,
+`open` on macOS, Explorer on Windows).
 
 Moving, renaming and removing change the files on disk through a small set
 of operations that any program can send ([docs/edit.md](docs/edit.md)).
@@ -300,7 +321,8 @@ dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay > gyt.html
 
 ```
 src/base/    types, arenas, strings, SHA-256 (from gyt)
-src/os/      everything that talks to the operating system
+src/os/      everything that talks to the operating system: os_posix.c
+             (Linux, macOS), os_windows.c
 src/lopan/   the core: index, project, layout, labels, the HTML page. libc only.
              lopan_project.c includes its parts: project_frontends.c,
              project_git.c, project_index.c
@@ -314,7 +336,8 @@ src/app/     the window: lopan-app
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per-language query files, the frontend table, translations
 third_party/ stb_truetype.h (glyph rendering)
-tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time
+tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
+             grammars.sh builds the grammars from source (lang/grammars) without nix
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests
 agents/      lopan-agent: MCP tools and hooks for coding agents (optional; docs/agents.md)
 wasm/        lopan compiled to WebAssembly: the same sources, plus what a browser lacks
@@ -324,7 +347,7 @@ web/         the web app: paste a repository, lopan (from wasm/) draws its map
 Three programs come out of the build. `lopan` needs only libc. `lopan-ts`
 needs tree-sitter and the grammars. `lopan-app` needs SDL3 and two fonts
 (`$LOPAN_FONT_SANS`, `$LOPAN_FONT_MONO`, else `fonts/` next to lopan,
-else whatever fontconfig finds).
+else whatever fontconfig finds, else the system's own).
 
 ## Known limitations
 

@@ -46,7 +46,7 @@ internal void open_app(int argc, char **argv, int from) {
     ArenaTemp scratch = ScratchGet(0, 0);
     String8 *v = PushArray(scratch.arena, String8, argc + 2);
     u32 n = 0;
-    String8 near = Str8PathJoin(scratch.arena, Str8PathDir(OS_ExePath(scratch.arena)), Str8Lit("lopan-app"));
+    String8 near = Str8PathJoin(scratch.arena, Str8PathDir(OS_ExePath(scratch.arena)), Str8Lit("lopan-app" OS_EXE));
     v[n++] = OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-app");
     for (int i = from; i < argc; i++) v[n++] = Str8C(argv[i]);
     OS_Exec(v, n);

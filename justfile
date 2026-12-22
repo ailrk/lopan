@@ -1,31 +1,21 @@
 cc     := env_var_or_default("CC", "clang")
 # the version, in one place: VERSION
 version := `cat VERSION`
-warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DLOPAN_VERSION=\\\"" + version + "\\\""
-srcs   := "src/base/base_arena.c \
-           src/base/base_string.c \
-           src/base/base_hash.c \
-           src/base/base_intern.c \
-           src/os/os_linux.c \
-           src/lopan/lopan_index.c \
-           src/lopan/lopan_project.c \
-           src/lopan/lopan_edit.c \
-           src/lopan/lopan_group.c \
-           src/lopan/lopan_layer.c \
-           src/lopan/lopan_settings.c \
-           src/lopan/lopan_inbox.c \
-           src/lopan/lopan_i18n.c \
-           src/lopan/lopan_layout.c \
-           src/lopan/lopan_label.c \
-           src/lopan/lopan_html.c \
-           src/main.c"
-libs   := "-lm"
-core   := "src/base/base_arena.c \
-           src/base/base_string.c \
-           src/base/base_hash.c \
-           src/base/base_intern.c \
-           src/os/os_linux.c \
-           src/lopan/lopan_index.c \
+warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DLOPAN_VERSION=\\\"" + version + "\\\" " + osdef
+
+# what differs between systems: the OS layer, what a program's file ends
+# in, and what is linked (macOS: FSEvents to watch files; Windows: none of
+# libm or libdl, which are part of its C library)
+os_src := if os() == "windows" { "src/os/os_windows.c" } else { "src/os/os_posix.c" }
+exe    := if os() == "windows" { ".exe" } else { "" }
+oslibs := if os() == "macos" { "-framework CoreServices" } else { "" }
+libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
+dl     := if os() == "linux" { "-ldl" } else { "" }
+# MinGW's printf, which knows %zu and %lld whatever the C library underneath
+osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
+
+base   := "src/base/base_arena.c src/base/base_string.c src/base/base_hash.c src/base/base_intern.c " + os_src
+core   := base + " src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \
            src/lopan/lopan_edit.c \
            src/lopan/lopan_group.c \
@@ -36,8 +26,12 @@ core   := "src/base/base_arena.c \
            src/lopan/lopan_layout.c \
            src/lopan/lopan_label.c \
            src/lopan/lopan_html.c"
+srcs   := core + " src/main.c"
 gui    := "src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c src/app/app_sdl.c"
-ts     := "src/base/base_arena.c src/base/base_string.c src/os/os_linux.c plugins/ts/lopan_ts.c"
+ts     := "src/base/base_arena.c src/base/base_string.c " + os_src + " plugins/ts/lopan_ts.c"
+
+# on Windows the recipes run in sh too (MSYS2, or Git for Windows)
+set windows-shell := ["sh", "-cu"]
 
 # list recipes
 default:
@@ -56,13 +50,15 @@ icon:
     magick web/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/app/icon.bmp
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
-# $LOPAN_GRAMMARS; outside it nix builds them.
+# $LOPAN_GRAMMARS; outside it nix builds them, and without nix they are
+# built from their sources (tools/grammars.sh: git and a C compiler)
 grammars:
     #!/bin/sh
     set -eu
     mkdir -p dist/lang
     g=${LOPAN_GRAMMARS:-}
-    [ -n "$g" ] || g=$(nix build .#grammars --no-link --print-out-paths)
+    if [ -z "$g" ] && command -v nix >/dev/null 2>&1; then g=$(nix build .#grammars --no-link --print-out-paths); fi
+    if [ -z "$g" ]; then CC={{cc}} sh tools/grammars.sh; exit 0; fi
     for so in "$g"/*.so; do ln -sf "$so" dist/lang/; done
 
 # the language directory: queries and the frontends table next to the grammars
@@ -82,11 +78,11 @@ lang: grammars
 
 # the tree-sitter frontend -> dist/lopan-ts
 plugins flags="-O2 -g": lang
-    {{cc}} {{warn}} {{flags}} {{ts}} $(pkg-config --cflags --libs tree-sitter) -ldl -o dist/lopan-ts
+    {{cc}} {{warn}} {{flags}} {{ts}} $(pkg-config --cflags --libs tree-sitter) {{dl}} {{oslibs}} -o dist/lopan-ts{{exe}}
 
 # the window -> dist/lopan-app (SDL3)
 app flags="-O2 -g": viewer
-    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app
+    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app{{exe}}
 
 # everything: the programs, their languages, and the web app (web/, which is
 # also the project's page on GitHub Pages). Needs emcc, as in `nix develop`
@@ -94,24 +90,24 @@ all: build lang web
 
 # optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
 build: viewer plugins app agent
-    {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan
+    {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # lopan-agent: lopan for coding agents, MCP and hooks (agents/, docs/agents.md). Without agents/, nothing
 agent flags="-O2 -g": viewer
-    if [ -d agents ]; then {{cc}} {{warn}} {{flags}} {{core}} agents/lopan_agent.c {{libs}} -o dist/lopan-agent; fi
+    if [ -d agents ]; then {{cc}} {{warn}} {{flags}} {{core}} agents/lopan_agent.c {{libs}} -o dist/lopan-agent{{exe}}; fi
 
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
 debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
-    {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan
+    {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # portable optimized build (what `nix build` uses)
 dist out="dist/lopan": viewer (plugins "-O2") (app "-O2") (agent "-O2")
     mkdir -p "$(dirname {{out}})"
-    {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}
+    {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}{{exe}}
 
 # the unit tests (tests/unit.c), with the sanitizers
 unit: viewer
-    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit
+    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
     ./dist/unit
 
 # unit tests, then end to end on the sanitizer build, then on the optimized one

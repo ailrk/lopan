@@ -5,7 +5,17 @@
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
 
-/* Everything that touches the operating system (a subset of gyt's os.h). */
+/* Everything that touches the operating system (a subset of gyt's os.h).
+ * os_posix.c: Linux, macOS and the like; os_windows.c: Windows. Paths are
+ * UTF-8 with / between parts everywhere (on Windows too: C:/Users/...). */
+
+#if defined(_WIN32)
+#define OS_EXE       ".exe"     /* what a program's file name ends in */
+#define OS_LIST_SEP  ';'        /* between paths in one variable (PATH) */
+#else
+#define OS_EXE       ""
+#define OS_LIST_SEP  ':'
+#endif
 
 #define OS_STDIN  0
 #define OS_STDOUT 1
@@ -43,8 +53,10 @@ OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir);
 /* the disk space a directory and everything under it takes, as du counts it (links not followed) */
 u64     OS_DirUsage(String8 dir);
 
-/* memory */
+/* memory: reserved address space is not yet memory to use; commit makes
+ * it so (Windows asks for that, the others back a page when it is touched) */
 void   *OS_MemReserve(usize size);
+void    OS_MemCommit(void *ptr, usize size);
 void    OS_MemRelease(void *ptr, usize size);
 /* the pages are not needed for now: the system may take them back (they read as zero after) */
 void    OS_MemDecommit(void *ptr, usize size);
@@ -63,7 +75,7 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
 u32     OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes);
 u32     OS_CpuCount(void);
 /* a program kept running, talked to through its stdin and stdout */
-typedef struct { i32 pid, in, out; } OS_Proc;
+typedef struct { i32 pid, in, out; void *sys; } OS_Proc;
 OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet);     /* pid 0: could not */
 /* write `input`, then read until the output ends with a line that is
  * `end` alone; that line is not part of the result. False if it died. */
@@ -79,13 +91,20 @@ b32     OS_MakeDirs(String8 path);                 /* mkdir -p */
 b32     OS_Remove(String8 path);                   /* a file or an empty directory */
 b32     OS_Rename(String8 from, String8 to);
 String8 OS_ExePath(Arena *arena);                  /* this program */
-String8 OS_Env(char const *name);                  /* empty if unset */
+b32     OS_IsAbsolute(String8 path);               /* /x, and on Windows C:/x too */
+/* the program a command name means, as running it would find it in PATH; empty if none */
+String8 OS_FindProgram(Arena *arena, String8 name);
+/* a shared library (a grammar): open it, find a symbol in it; 0 if not */
+void   *OS_LibOpen(String8 path);
+void   *OS_LibSymbol(void *lib, char const *name);
+char const *OS_LibError(void);                     /* why the last open failed */
+String8 OS_Env(char const *name);                  /* empty if unset (HOME on Windows: the user's folder) */
 /* Where this user's programs keep things, by what they are; empty if the
  * system does not say. Cache: what can be made again (deleting it costs
  * time, nothing else). State: what the program remembers between runs.
  *   Linux and the like   $XDG_CACHE_HOME or ~/.cache; $XDG_STATE_HOME or ~/.local/state
  *   macOS                ~/Library/Caches; ~/Library/Application Support
- *   (Windows, when there is an os_windows.c: %LOCALAPPDATA%, both)
+ *   Windows              %LOCALAPPDATA%, both; Config: %APPDATA%
  * The XDG variables win everywhere when set. */
 typedef enum { OS_Dir_Cache, OS_Dir_State, OS_Dir_Config } OS_DirKind;     /* Config: what the user chose (~/.config) */
 String8 OS_UserDir(Arena *arena, OS_DirKind kind);

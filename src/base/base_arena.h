@@ -21,6 +21,7 @@ struct Arena {
     usize  pos;
     usize  cap;
     usize  peak;        /* the most it held since memory was last given back */
+    usize  committed;   /* how much of it is memory to use, header included (OS_MemCommit) */
 };
 
 struct ArenaTemp {

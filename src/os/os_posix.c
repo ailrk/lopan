@@ -1,5 +1,8 @@
+/* The operating system on Linux, macOS and the other Unix-likes. Watching
+ * files: inotify on Linux, FSEvents on macOS, nothing elsewhere (a refresh
+ * then looks at every file). */
 #define _GNU_SOURCE
-#include "os.h"
+#define _DARWIN_C_SOURCE
 
 #include <unistd.h>
 #include <fcntl.h>
@@ -19,6 +22,20 @@
 #include <time.h>
 #include <stdarg.h>
 #include <stdio.h>   /* vsnprintf, rename */
+#include <dlfcn.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>     /* _NSGetExecutablePath */
+#include <CoreServices/CoreServices.h>
+#include <dispatch/dispatch.h>
+#define HAVE_FSEVENTS 1
+#endif
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
+#include <stdatomic.h>
+
+/* after the system's headers: base_types.h has short names of its own (internal, Min) */
+#include "os.h"
 
 /* the OS wants NUL-terminated paths; build them on scratch */
 #define WithCPath(var, path, body) do {                         \
@@ -73,7 +90,11 @@ OS_Stat OS_StatPath(String8 path) {
     else if (S_ISDIR(st.st_mode)) result.kind = OS_Kind_Dir;
     else                          result.kind = OS_Kind_Other;
     result.size = (u64)st.st_size;
+#if defined(__APPLE__)
+    result.mtime = (u64)st.st_mtimespec.tv_sec * 1000000000ull + (u64)st.st_mtimespec.tv_nsec;
+#else
     result.mtime = (u64)st.st_mtim.tv_sec * 1000000000ull + (u64)st.st_mtim.tv_nsec;
+#endif
     return result;
 }
 
@@ -220,9 +241,15 @@ void *OS_MemReserve(usize size) {
     return mem;
 }
 
+void OS_MemCommit(void *ptr, usize size) { (void)ptr; (void)size; }     /* a touched page is backed */
+
 void OS_MemRelease(void *ptr, usize size) { munmap(ptr, size); }
 
+#if defined(__APPLE__)
+void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_FREE); }      /* MADV_DONTNEED keeps the pages there */
+#else
 void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_DONTNEED); }
+#endif
 
 String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
     String8 result = Str8(0, 0);
@@ -375,8 +402,53 @@ b32 OS_Rename(String8 from, String8 to) {
 }
 
 String8 OS_ExePath(Arena *arena) {
+#if defined(__APPLE__)
+    char buf[PATH_MAX];
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) != 0) return Str8(0, 0);
+    return OS_RealPath(arena, Str8C(buf));
+#else
     return OS_RealPath(arena, Str8Lit("/proc/self/exe"));
+#endif
 }
+
+b32 OS_IsAbsolute(String8 path) { return path.size && path.str[0] == '/'; }
+
+String8 OS_FindProgram(Arena *arena, String8 name) {
+    if (!name.size) return Str8(0, 0);
+    if (Str8FindByte(name, '/') != STR8_NOT_FOUND) {
+        ArenaTemp t = ScratchGet(&arena, 1);
+        int ok = access(Str8CStr(t.arena, name), X_OK) == 0;
+        ScratchRelease(t);
+        return ok ? Str8Copy(arena, name) : Str8(0, 0);
+    }
+    String8 path = OS_Env("PATH");
+    while (path.size) {
+        String8 dir = Str8Eat(&path, ':');
+        if (!dir.size) dir = Str8Lit(".");
+        ArenaTemp t = ScratchGet(&arena, 1);
+        String8 full = Str8PathJoin(t.arena, dir, name);
+        struct stat st;
+        char *c = Str8CStr(t.arena, full);
+        if (stat(c, &st) == 0 && S_ISREG(st.st_mode) && access(c, X_OK) == 0) {
+            String8 r = Str8Copy(arena, full);
+            ScratchRelease(t);
+            return r;
+        }
+        ScratchRelease(t);
+    }
+    return Str8(0, 0);
+}
+
+void *OS_LibOpen(String8 path) {
+    void *lib = 0;
+    /* not there: say so without asking the loader (in a browser it would go
+     * looking for the file on the server) */
+    WithCPath(p, path, lib = access(p, F_OK) == 0 ? dlopen(p, RTLD_NOW) : 0);
+    return lib;
+}
+void *OS_LibSymbol(void *lib, char const *name) { return lib ? dlsym(lib, name) : 0; }
+char const *OS_LibError(void) { char const *e = dlerror(); return e ? e : "not found"; }
 
 String8 OS_Env(char const *name) {
     char *v = getenv(name);
@@ -652,6 +724,120 @@ i32 OS_WatchPoll(OS_Watch *w) {
     }
     if (w->blind) return -1;
     return changed ? 1 : 0;
+}
+
+#elif defined(HAVE_FSEVENTS)
+
+/* FSEvents watches a directory and everything below it, so the stream is
+ * given the outermost of the directories, and a change counts when the
+ * directory it happened in is one of them (not dist/, not node_modules/). */
+struct OS_Watch {
+    FSEventStreamRef stream;
+    dispatch_queue_t queue;
+    _Atomic int      changed;
+    Arena           *arena;         /* the directories, sorted */
+    String8         *dirs;
+    u32              count;
+};
+
+internal int cmp_dir(void const *a, void const *b) { return Str8Cmp(*(String8 const*)a, *(String8 const*)b); }
+
+internal b32 watch_has(OS_Watch *w, String8 dir) {
+    u32 lo = 0, hi = w->count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        int c = Str8Cmp(w->dirs[mid], dir);
+        if (c == 0) return b_true;
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    return b_false;
+}
+
+internal void watch_event(ConstFSEventStreamRef stream, void *info, size_t n, void *paths, FSEventStreamEventFlags const *flags, FSEventStreamEventId const *ids) {
+    (void)stream; (void)ids;
+    OS_Watch *w = (OS_Watch*)info;
+    char **list = (char**)paths;
+    for (size_t i = 0; i < n; i++) {
+        if (flags[i] & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)) { w->changed = 1; continue; }
+        String8 path = Str8C(list[i]);
+        while (path.size > 1 && path.str[path.size - 1] == '/') path.size--;
+        String8 dir = Str8PathDir(path), name = Str8Skip(path, dir.size + (dir.size ? 1 : 0));
+        if (!watch_has(w, dir)) continue;
+        String8 base = Str8Skip(dir, Str8Match(dir, Str8Lit("/")) ? 1 : 0);
+        for (usize k = base.size; k-- > 0;) if (base.str[k] == '/') { base = Str8Skip(base, k + 1); break; }
+        if (Str8Match(base, Str8Lit(".git"))) { if (Str8Match(name, Str8Lit("index")) || Str8Match(name, Str8Lit("HEAD"))) w->changed = 1; continue; }
+        if (name.size && name.str[0] == '.') continue;
+        if (Str8Match(name, Str8Lit("4913"))) continue;
+        w->changed = 1;
+    }
+}
+
+internal void watch_drain(void *unused) { (void)unused; }
+
+internal void watch_stop(OS_Watch *w) {
+    if (!w->stream) return;
+    FSEventStreamStop(w->stream);
+    FSEventStreamInvalidate(w->stream);
+    dispatch_sync_f(w->queue, 0, watch_drain);         /* no callback is still running */
+    FSEventStreamRelease(w->stream);
+    w->stream = 0;
+}
+
+OS_Watch *OS_WatchMake(void) {
+    OS_Watch *w = (OS_Watch*)OS_MemReserve(sizeof(OS_Watch));
+    w->queue = dispatch_queue_create("lopan.watch", DISPATCH_QUEUE_SERIAL);
+    return w;
+}
+
+void OS_WatchFree(OS_Watch *w) {
+    if (!w) return;
+    watch_stop(w);
+    dispatch_release(w->queue);
+    if (w->arena) ArenaRelease(w->arena);
+    OS_MemRelease(w, sizeof(OS_Watch));
+}
+
+void OS_WatchDirs(OS_Watch *w, String8 *dirs, u32 count) {
+    if (!w) return;
+    watch_stop(w);
+    if (w->arena) ArenaRelease(w->arena);
+    w->arena = ArenaAlloc(MB(256));
+    w->dirs = PushArray(w->arena, String8, count + 1);
+    w->count = 0;
+    for (u32 i = 0; i < count; i++) {
+        String8 d = dirs[i];
+        while (d.size > 1 && d.str[d.size - 1] == '/') d.size--;
+        w->dirs[w->count++] = Str8Copy(w->arena, d);
+    }
+    qsort(w->dirs, w->count, sizeof(String8), cmp_dir);
+    /* the outermost: those not inside another (sorted, a parent comes before its children) */
+    CFMutableArrayRef roots = CFArrayCreateMutable(0, 0, &kCFTypeArrayCallBacks);
+    String8 last = {0};
+    for (u32 i = 0; i < w->count; i++) {
+        String8 d = w->dirs[i];
+        if (last.size && Str8HasPrefix(d, last) && (d.size == last.size || d.str[last.size] == '/')) continue;
+        last = d;
+        ArenaTemp t = ScratchGet(0, 0);
+        CFStringRef s = CFStringCreateWithCString(0, Str8CStr(t.arena, d), kCFStringEncodingUTF8);
+        ScratchRelease(t);
+        if (s) { CFArrayAppendValue(roots, s); CFRelease(s); }
+    }
+    w->changed = 0;
+    if (CFArrayGetCount(roots)) {
+        FSEventStreamContext ctx = { 0, w, 0, 0, 0 };
+        w->stream = FSEventStreamCreate(0, watch_event, &ctx, roots, kFSEventStreamEventIdSinceNow, 0.05,
+                                        kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer);
+        if (w->stream) {
+            FSEventStreamSetDispatchQueue(w->stream, w->queue);
+            if (!FSEventStreamStart(w->stream)) { FSEventStreamInvalidate(w->stream); FSEventStreamRelease(w->stream); w->stream = 0; }
+        }
+    }
+    CFRelease(roots);
+}
+
+i32 OS_WatchPoll(OS_Watch *w) {
+    if (!w || !w->stream) return -1;
+    return atomic_exchange(&w->changed, 0) ? 1 : 0;
 }
 
 #else   /* no inotify here: nothing can be watched, and refreshing looks every time */

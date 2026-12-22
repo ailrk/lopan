@@ -152,7 +152,11 @@ u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet) {
             label_head(asked, &answer);
             out = OutString(&answer);
         } else {
+#if defined(_WIN32)
+            String8 argv[] = { Str8Lit("cmd.exe"), Str8Lit("/d"), Str8Lit("/s"), Str8Lit("/c"), command };
+#else
             String8 argv[] = { Str8Lit("sh"), Str8Lit("-c"), command };
+#endif
             i32 code;
             out = OS_Run(answer.arena, argv, ArrayCount(argv), cwd, asked, b_false, &code);
             if (code != 0) {

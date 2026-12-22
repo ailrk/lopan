@@ -509,7 +509,7 @@ String8 View_State(View *v, Arena *arena) {
             if (tsel_range(v, &l0, &b0, &l1, &b1)) {
                 ArenaTemp t = ScratchGet(&arena, 1);
                 String8 txt = tsel_text(v, t.arena);
-                OutF(&o, "text_sel %u:%u %u:%u %zu\n", l0, b0, l1, b1, txt.size);
+                OutF(&o, "text_sel %u:%u %u:%u %llu\n", l0, b0, l1, b1, (unsigned long long)txt.size);
                 ScratchRelease(t);
             }
             /* where the selection's code starts on the screen, and a row and a column's size */

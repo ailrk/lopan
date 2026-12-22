@@ -87,7 +87,7 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
         while (rest.size && d->argc < 32) d->argv[d->argc++] = word_eat(&rest);
         /* a command shipped next to lopan is found without PATH */
         if (Str8FindByte(d->argv[0], '/') == STR8_NOT_FOUND) {
-            String8 near = Str8PathJoin(arena, exe_dir, d->argv[0]);
+            String8 near = Str8PathJoin(arena, exe_dir, Str8Cat2(arena, d->argv[0], Str8Lit(OS_EXE)));
             if (OS_StatPath(near).kind == OS_Kind_File) d->argv[0] = near;
         }
     }

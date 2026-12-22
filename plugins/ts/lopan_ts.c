@@ -19,8 +19,6 @@
 #include "../../src/base/base_string.h"
 #include "../../src/os/os.h"
 
-#include <dlfcn.h>
-#include <regex.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,7 +103,7 @@ internal void die(char const *fmt, String8 a, String8 b) {
 }
 
 internal String8 exe_dir(Arena *arena) {
-    String8 exe = OS_RealPath(arena, Str8Lit("/proc/self/exe"));
+    String8 exe = OS_ExePath(arena);
     return Str8PathDir(exe);
 }
 
@@ -131,15 +129,15 @@ internal Lang load_lang(Arena *arena, String8 name) {
     String8 home = find_home(arena, name);
     String8 so  = Str8F(arena, "%.*s/%.*s.so", Str8Expand(home), Str8Expand(name));
     String8 scm = Str8F(arena, "%.*s/%.*s.scm", Str8Expand(home), Str8Expand(name));
-    void *lib = dlopen(Str8CStr(arena, so), RTLD_NOW);
+    void *lib = OS_LibOpen(so);
     if (!lib) {
         /* not installed is not an error: exit 3 tells lopan to show these
          * files as text and not to ask again */
-        if (getenv("LOPAN_DEBUG")) fprintf(stderr, "lopan-ts: no grammar %.*s (%s)\n", Str8Expand(so), dlerror());
+        if (getenv("LOPAN_DEBUG")) fprintf(stderr, "lopan-ts: no grammar %.*s (%s)\n", Str8Expand(so), OS_LibError());
         exit(3);
     }
     char *sym = Str8CStr(arena, Str8F(arena, "tree_sitter_%.*s", Str8Expand(name)));
-    const TSLanguage *(*fn)(void) = (const TSLanguage *(*)(void))dlsym(lib, sym);
+    const TSLanguage *(*fn)(void) = (const TSLanguage *(*)(void))OS_LibSymbol(lib, sym);
     if (!fn) die("%.*s has no %.*s", so, Str8C(sym));
     l.lang = fn();
 
@@ -248,6 +246,122 @@ internal b32 capture_text(String8 text, TSQueryMatch *m, u32 id, String8 *out) {
     return b_false;
 }
 
+/* ---- #match?: a small regular expression matcher ----
+ *
+ * What the queries use of the extended syntax, without the system's regex
+ * (Windows has none): ^ $ . [abc] [a-z] [^...] \x, groups with ( | ),
+ * and * + ? after a character, a class or a group. Like regexec, a match
+ * may start anywhere in the subject. */
+
+typedef struct ReNext ReNext;
+/* what is left to match after a group: [p, e), then up. A group under * or +
+ * also says where its inside is (bp, be) and where this round of it began */
+struct ReNext { u8 const *p, *e; ReNext const *up; u8 const *bp, *be, *at; };
+typedef struct { u8 const *start, *end; u32 steps; } ReCtx;
+
+internal b32 re_seq(ReCtx *c, u8 const *p, u8 const *e, u8 const *s, ReNext const *k);
+
+/* the end of the atom at p: one character, an escape, a class or a group */
+internal u8 const *re_atom_end(u8 const *p, u8 const *e) {
+    if (*p == '\\') return Min(p + 2, e);
+    if (*p == '[') {
+        u8 const *q = p + 1;
+        if (q < e && *q == '^') q++;
+        if (q < e && *q == ']') q++;
+        while (q < e && *q != ']') q += (*q == '\\' && q + 1 < e) ? 2 : 1;
+        return Min(q + 1, e);
+    }
+    if (*p == '(') {
+        u32 depth = 0;
+        for (u8 const *q = p; q < e; q++) {
+            if (*q == '\\') { q++; continue; }
+            if (*q == '(') depth++;
+            else if (*q == ')' && --depth == 0) return q + 1;
+        }
+        return e;
+    }
+    return p + 1;
+}
+
+/* does the one-character atom [p, a) take ch */
+internal b32 re_one(u8 const *p, u8 const *a, u8 ch) {
+    if (*p == '.') return b_true;
+    if (*p == '\\') return p + 1 < a && p[1] == ch;
+    if (*p != '[') return *p == ch;
+    u8 const *q = p + 1, *end = a - 1;          /* end: the closing ] */
+    b32 neg = q < end && *q == '^';
+    if (neg) q++;
+    b32 in = b_false;
+    for (b32 first = b_true; q < end; first = b_false) {
+        u8 lo = *q;
+        if (lo == '\\' && q + 1 < end) lo = *++q;
+        else if (lo == ']' && !first) break;
+        q++;
+        u8 hi = lo;
+        if (q + 1 < end && *q == '-') { hi = q[1]; q += 2; }
+        if (ch >= lo && ch <= hi) in = b_true;
+    }
+    return in != neg;
+}
+
+/* the alternatives of [p, e), each followed by k */
+internal b32 re_alts(ReCtx *c, u8 const *p, u8 const *e, u8 const *s, ReNext const *k) {
+    u8 const *from = p;
+    for (u8 const *q = p; q <= e; ) {
+        if (q == e || *q == '|') {
+            if (re_seq(c, from, q, s, k)) return b_true;
+            if (q == e) break;
+            from = ++q;
+            continue;
+        }
+        q = re_atom_end(q, e);
+    }
+    return b_false;
+}
+
+internal b32 re_seq(ReCtx *c, u8 const *p, u8 const *e, u8 const *s, ReNext const *k) {
+    if (++c->steps > 100000) return b_false;    /* a pattern that backtracks forever matches nothing */
+    if (p == e) {
+        if (!k) return b_true;
+        if (k->bp && s != k->at) {              /* a round of a repeated group ended: another, or the rest */
+            ReNext again = { k->p, k->e, k->up, k->bp, k->be, s };
+            if (re_alts(c, k->bp, k->be, s, &again)) return b_true;
+        }
+        return re_seq(c, k->p, k->e, s, k->up);
+    }
+    if (*p == '^') return s == c->start && re_seq(c, p + 1, e, s, k);
+    if (*p == '$') return s == c->end && re_seq(c, p + 1, e, s, k);
+    u8 const *a = re_atom_end(p, e);
+    u8 q = a < e ? *a : 0;
+    b32 quant = q == '*' || q == '+' || q == '?';
+    u8 const *rest = quant ? a + 1 : a;
+    u32 min = (!quant || q == '+') ? 1 : 0, max = (!quant || q == '?') ? 1 : 0xffffffffu;
+    if (*p == '(') {
+        u8 const *bp = p + 1, *be = a - 1;      /* inside the parentheses */
+        ReNext after = { rest, e, k, 0, 0, 0 };
+        if (max != 1) after.bp = bp, after.be = be, after.at = s;
+        if (re_alts(c, bp, be, s, &after)) return b_true;
+        return min == 0 && re_seq(c, rest, e, s, k);
+    }
+    u32 n = 0;
+    while (n < max && s + n < c->end && re_one(p, a, s[n])) n++;
+    for (;;) {
+        if (n < min) return b_false;
+        if (re_seq(c, rest, e, s + n, k)) return b_true;
+        if (n == 0) return b_false;
+        n--;
+    }
+}
+
+internal b32 re_search(String8 pattern, String8 subject) {
+    ReCtx c = { subject.str, subject.str + subject.size, 0 };
+    u8 const *p = pattern.str, *e = pattern.str + pattern.size;
+    for (u8 const *s = c.start; ; s++) {
+        if (re_alts(&c, p, e, s, 0)) return b_true;
+        if (s == c.end) return b_false;
+    }
+}
+
 internal b32 predicates_hold(Lang *l, String8 text, TSQueryMatch *m) {
     u32 count;
     const TSQueryPredicateStep *s = ts_query_predicates_for_pattern(l->query, m->pattern_index, &count);
@@ -276,13 +390,7 @@ internal b32 predicates_hold(Lang *l, String8 text, TSQueryMatch *m) {
                 if (Str8Match(op, Str8Lit("eq?")) || Str8Match(op, Str8Lit("any-of?"))) {
                     hit = Str8Match(subject, arg);
                 } else if (Str8Match(op, Str8Lit("match?"))) {
-                    ArenaTemp scratch = ScratchGet(0, 0);
-                    regex_t re;
-                    if (regcomp(&re, Str8CStr(scratch.arena, arg), REG_EXTENDED | REG_NOSUB) == 0) {
-                        hit = regexec(&re, Str8CStr(scratch.arena, subject), 0, 0, 0) == 0;
-                        regfree(&re);
-                    }
-                    ScratchRelease(scratch);
+                    hit = re_search(arg, subject);
                 } else {
                     known = b_false;       /* #set! and friends: not a condition */
                 }
