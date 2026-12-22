@@ -37,16 +37,21 @@ internal int cmp_gedge(void const *x, void const *y, void *ctx) {
     return (a->b > b->b) - (a->b < b->b);
 }
 
-internal f32 edge_weight(String8 type) {
-    if (Str8Match(type, Str8Lit("call")) || Str8Match(type, Str8Lit("import")))
+internal f32 edge_weight(EdgeType type) {
+    switch (type) {
+    case Edge_Call:
+    case Edge_Import:
         return 1.0f;
-    if (Str8Match(type, Str8Lit("use")) || Str8Match(type, Str8Lit("declare")))
+    case Edge_Use:
+    case Edge_Declare:
         return 0.6f;
-    /* changed in the same commits ties a .gitignore to a makefile: true,
-     * but not the kind of part this looks for */
-    if (Str8Match(type, Str8Lit("cochange")))
+    case Edge_Cochange:
+        /* changed in the same commits ties a .gitignore to a makefile: true,
+         * but not the kind of part this looks for */
         return 0;
-    return 0.5f;
+    default:
+        return 0.5f;
+    }
 }
 
 /* each edge, at the container where its two ends part ways, between the two children of it they are under */
@@ -59,7 +64,7 @@ internal GEdge *lifted_edges(Index *ix, Arena *arena, u32 *count) {
         if (px == NODE_NONE || py == NODE_NONE) {
             continue; /* one holds the other */
         }
-        f32 w = Idx_IsLayer(ix, e->type) ? 0 : edge_weight(e->type);
+        f32 w = Idx_IsLayer(ix, e->type) ? 0 : edge_weight((EdgeType)e->type_id);
         if (w <= 0) {
             continue;
         }
@@ -99,10 +104,10 @@ internal b32 parts_children(Index *ix, Arena *arena, u32 at, u32 *local, Parts *
     b32 grouped = b_false;
     for (u32 k = c->first_child; k != NODE_NONE; k = ix->nodes[k].next_sibling) {
         local[k] = NODE_NONE;
-        if (Str8Match(ix->nodes[k].kind, Str8Lit("group"))) {
+        if (ix->nodes[k].kind_id == Kind_Group) {
             grouped = b_true;
         }
-        if (Str8Match(ix->nodes[k].kind, Str8Lit("text")) || !ix->nodes[k].name.size) {
+        if (ix->nodes[k].kind_id == Kind_Text || !ix->nodes[k].name.size) {
             continue;
         }
         local[k] = P->n;
@@ -269,7 +274,7 @@ u32 Group_Auto(Index *ix, u32 min_children, Out *o) {
         while (e0 < edge_count && edges[e0].c < at) {
             e0++; /* the edges lifted to this container start here */
         }
-        b32 is_dir = Str8Match(c->kind, Str8Lit("dir")), is_file = Str8Match(c->kind, Str8Lit("file"));
+        b32 is_dir = c->kind_id == Kind_Dir, is_file = c->kind_id == Kind_File;
         b32 worth_it = c->child_count >= min_children && c->child_count <= GROUP_MAX;
         if ((!is_dir && !is_file) || !worth_it) {
             continue;

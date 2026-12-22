@@ -9,7 +9,7 @@
 
 internal String8 dir_hash(Index *ix, u32 at) {
     Node *n = &ix->nodes[at];
-    if (!Str8Match(n->kind, Str8Lit("dir")))
+    if (n->kind_id != Kind_Dir)
         return n->hash;
     HashCtx ctx;
     HashBegin(&ctx);

@@ -82,7 +82,7 @@ internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
     n->head = 0;
     if (iface) {
         /* interfaces: the code between definitions is not one; a function is its head and a line saying how much is left out */
-        if (Str8Match(n->kind, Str8Lit("text")) && !n->name.size) {
+        if (n->kind_id == Kind_Text && !n->name.size) {
             n->w = 2;
             n->h = 1;
             n->ncol = 0;
@@ -150,7 +150,7 @@ internal int cmp_kid_iface(void const *a, void const *b, void *ctx) {
 }
 
 internal b32 is_gap_text(Node *n) {
-    return !n->child_count && !n->name.size && Str8Match(n->kind, Str8Lit("text"));
+    return !n->child_count && !n->name.size && n->kind_id == Kind_Text;
 }
 
 /* Parts read top to bottom, set in columns like a page. `iface`: a file's
@@ -528,7 +528,7 @@ internal b32 pack_as_list(Layout *L, u32 at) {
         lay_stack(L, at);
         return b_true;
     }
-    if (!ix->interface || Str8Match(c->kind, Str8Lit("dir"))) {
+    if (!ix->interface || c->kind_id == Kind_Dir) {
         return b_false;
     }
     for (u32 ch = c->first_child; ch != NODE_NONE; ch = ix->nodes[ch].next_sibling) {
@@ -941,18 +941,19 @@ internal void lay_pack(Layout *L, u32 at) {
     ScratchRelease(scratch);
 }
 
-internal f64 type_weight(String8 type) {
-    if (Str8Match(type, Str8Lit("call")))
+internal f64 type_weight(EdgeType type) {
+    switch (type) {
+    case Edge_Call:
+    case Edge_Import:
         return 1.0;
-    if (Str8Match(type, Str8Lit("import")))
-        return 1.0;
-    if (Str8Match(type, Str8Lit("use")))
+    case Edge_Use:
+    case Edge_Declare: /* a header and what it declares belong together */
         return 0.6;
-    if (Str8Match(type, Str8Lit("declare")))
-        return 0.6; /* a header and what it declares belong together */
-    if (Str8Match(type, Str8Lit("cochange")))
+    case Edge_Cochange:
         return 0.4;
-    return 0.5;
+    default:
+        return 0.5;
+    }
 }
 
 void Lay_Run(Index *ix, Index *prev, LongLines lines) {
@@ -999,8 +1000,9 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
         le->c = x;
         le->a = px;
         le->b = py;
-        le->w = (Idx_IsLayer(ix, e->type) ? 0 : type_weight(e->type)) * (1.0 + log2((f64)Max(e->count, 1u)));
-        le->directed = !Str8Match(e->type, Str8Lit("cochange"));
+        le->w =
+            (Idx_IsLayer(ix, e->type) ? 0 : type_weight((EdgeType)e->type_id)) * (1.0 + log2((f64)Max(e->count, 1u)));
+        le->directed = e->type_id != Edge_Cochange;
     }
     Sort(L.ledges, L.ledge_count, sizeof(LEdge), cmp_ledge, 0);
     for (u32 i = 0; i < ix->node_count; i++)

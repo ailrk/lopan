@@ -44,8 +44,8 @@ internal void one_line(Out *o, String8 s) {
 void Label_Jobs(Index *ix, String8 kind, Out *o) {
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        b32 is_dir = Str8Match(n->kind, Str8Lit("dir")), is_file = Str8Match(n->kind, Str8Lit("file"));
-        b32 is_group = Str8Match(n->kind, Str8Lit("group"));
+        b32 is_dir = n->kind_id == Kind_Dir, is_file = n->kind_id == Kind_File;
+        b32 is_group = n->kind_id == Kind_Group;
         if (!is_dir && !is_file && !is_group)
             continue;
         if (kind.size && !Str8Match(kind, n->kind))

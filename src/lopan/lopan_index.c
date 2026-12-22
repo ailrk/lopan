@@ -178,12 +178,41 @@ void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8
     ix->ref_count++;
 }
 
+internal NodeKind kind_of(String8 kind) {
+    if (Str8Match(kind, Str8Lit("dir")))
+        return Kind_Dir;
+    if (Str8Match(kind, Str8Lit("file")))
+        return Kind_File;
+    if (Str8Match(kind, Str8Lit("group")))
+        return Kind_Group;
+    if (Str8Match(kind, Str8Lit("text")))
+        return Kind_Text;
+    if (Str8Match(kind, Str8Lit("namespace")))
+        return Kind_Namespace;
+    return Kind_Other;
+}
+
+internal EdgeType type_of(String8 type) {
+    if (Str8Match(type, Str8Lit("call")))
+        return Edge_Call;
+    if (Str8Match(type, Str8Lit("use")))
+        return Edge_Use;
+    if (Str8Match(type, Str8Lit("import")))
+        return Edge_Import;
+    if (Str8Match(type, Str8Lit("declare")))
+        return Edge_Declare;
+    if (Str8Match(type, Str8Lit("cochange")))
+        return Edge_Cochange;
+    return Edge_Other;
+}
+
 void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name, String8 hash, u32 line0,
                  u32 line1) {
     Node *n = PushStruct(ix->node_arena, Node);
     n->id = Intern_Keep(&ix->strings, id);
     n->parent_id = Intern_Keep(&ix->strings, parent);
     n->kind = Intern_Keep(&ix->strings, kind);
+    n->kind_id = (u8)kind_of(kind);
     n->name = Intern_Keep(&ix->strings, name);
     n->hash = Str8Copy(ix->arena, hash);
     n->line0 = line0;
@@ -194,6 +223,7 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
     Edge *e = PushStruct(ix->edge_arena, Edge);
     e->type = Intern_Keep(&ix->strings, type);
+    e->type_id = (u8)type_of(type);
     e->src_id = Intern_Id(&ix->strings, src);
     e->dst_id = Intern_Id(&ix->strings, dst);
     e->how = Intern_Keep(&ix->strings, how);
@@ -401,7 +431,7 @@ void Idx_LinkLabels(Index *ix) {
     if (orphans)
         for (u32 i = 0; i < ix->node_count; i++) {
             Node *n = &ix->nodes[i];
-            if (n->label.size || !n->hash.size || !Str8Match(n->kind, Str8Lit("file")))
+            if (n->label.size || !n->hash.size || n->kind_id != Kind_File)
                 continue;
             for (u32 k = 0; k < ix->label_count; k++) {
                 Label *l = &ix->labels[k];
@@ -464,7 +494,7 @@ u32 Idx_FindId(Index *ix, u32 id) {
  * `group`, made here, with the node moved under it. Its id is the
  * parent's id and the group's name. */
 internal String8 group_id(Index *ix, Node *parent, String8 name) {
-    b32 in_file = !Str8Match(parent->kind, Str8Lit("dir"));
+    b32 in_file = parent->kind_id != Kind_Dir;
     if (Str8Match(parent->id, Str8Lit(".")))
         return Str8Cat2(ix->arena, Str8Lit("@group:"), name);
     return Str8F(ix->arena, "%.*s%s@group:%.*s", Str8Expand(parent->id), in_file ? "#" : "/", Str8Expand(name));
@@ -485,9 +515,9 @@ internal void apply_groups(Index *ix) {
         if (up == NODE_NONE || up >= before)
             continue;
         Node *parent = &ix->nodes[up];
-        if (Str8Match(parent->kind, Str8Lit("group")))
+        if (parent->kind_id == Kind_Group)
             continue; /* done in an earlier link */
-        if (Str8Match(n->kind, Str8Lit("group")))
+        if (n->kind_id == Kind_Group)
             continue;
         String8 gid = group_id(ix, parent, a->value);
         b32 exists = Idx_Find(ix, gid) != NODE_NONE;
@@ -599,7 +629,7 @@ void Idx_Link(Index *ix) {
      * label written for it holds until its members change */
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (!Str8Match(n->kind, Str8Lit("group")))
+        if (n->kind_id != Kind_Group)
             continue;
         HashCtx ctx;
         HashBegin(&ctx);

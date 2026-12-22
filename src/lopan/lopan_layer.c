@@ -384,10 +384,6 @@ internal Buckets bucket(Arena *arena, u32 const *key, u32 const *value, u32 coun
     return b;
 }
 
-internal b32 kind_is_(Node *n, char const *k) {
-    return Str8Match(n->kind, Str8C(k));
-}
-
 internal int cmp_u64_(void const *a, void const *b, void *ctx) {
     (void)ctx;
     u64 x = *(u64 const *)a, y = *(u64 const *)b;
@@ -396,9 +392,9 @@ internal int cmp_u64_(void const *a, void const *b, void *ctx) {
 
 internal u32 file_of_(Index *ix, u32 at) {
     for (; at != NONE; at = ix->nodes[at].parent) {
-        if (kind_is_(&ix->nodes[at], "file"))
+        if (ix->nodes[at].kind_id == Kind_File)
             return at;
-        if (kind_is_(&ix->nodes[at], "dir"))
+        if (ix->nodes[at].kind_id == Kind_Dir)
             return NONE;
     }
     return NONE;
@@ -434,7 +430,7 @@ internal History history(Index *ix, Arena *arena) {
     if (!repo_count) {
         for (u32 i = 0; i < ix->node_count && repo_count < ArrayCount(repos); i++) {
             Node *n = &ix->nodes[i];
-            if (!kind_is_(n, "dir") || n->depth < 1 || n->depth > 3)
+            if (n->kind_id != Kind_Dir || n->depth < 1 || n->depth > 3)
                 continue;
             b32 inside = b_false;
             for (u32 k = 0; k < repo_count && !inside; k++)
@@ -670,7 +666,7 @@ internal void layer_coupling(Index *ix, Out *out) {
     u32 tied_count = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")) || Idx_IsLayer(ix, e->type) || e->src == NONE || e->dst == NONE)
+        if (e->type_id == Edge_Cochange || Idx_IsLayer(ix, e->type) || e->src == NONE || e->dst == NONE)
             continue;
         u32 a = file_of_(ix, e->src), b = file_of_(ix, e->dst);
         if (a == NONE || b == NONE || a == b)
@@ -680,11 +676,11 @@ internal void layer_coupling(Index *ix, Out *out) {
     Sort(tied, tied_count, sizeof(u64), cmp_u64_, 0);
     u32 together = 0, found = 0;
     for (u32 i = 0; i < ix->edge_count; i++)
-        if (Str8Match(ix->edges[i].type, Str8Lit("cochange")))
+        if (ix->edges[i].type_id == Edge_Cochange)
             together++;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (!Str8Match(e->type, Str8Lit("cochange")) || e->count < 3 || e->src == NONE || e->dst == NONE)
+        if (e->type_id != Edge_Cochange || e->count < 3 || e->src == NONE || e->dst == NONE)
             continue;
         u64 key = e->src < e->dst ? ((u64)e->src << 32) | e->dst : ((u64)e->dst << 32) | e->src;
         u32 lo = 0, hi = tied_count;
@@ -801,7 +797,7 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
     g.local = PushArray(arena, u32, n + 1);
     for (u32 i = 0; i < n; i++) {
         g.local[i] = NONE;
-        if (kind_is_(&ix->nodes[i], "file")) {
+        if (ix->nodes[i].kind_id == Kind_File) {
             g.local[i] = g.file_count;
             g.files[g.file_count++] = i;
         }
@@ -811,8 +807,7 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
     u32 ec = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        b32 code = Str8Match(e->type, Str8Lit("call")) || Str8Match(e->type, Str8Lit("use")) ||
-                   Str8Match(e->type, Str8Lit("import"));
+        b32 code = e->type_id == Edge_Call || e->type_id == Edge_Use || e->type_id == Edge_Import;
         if (!code || e->src == NONE || e->dst == NONE) {
             continue;
         }

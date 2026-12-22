@@ -277,7 +277,7 @@ internal void mcp_fresh(Mcp *m) {
 internal String8 where_of(Index *ix, u32 n, Arena *arena) {
     Node *nd = &ix->nodes[n];
     u32 f = n;
-    while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file")))
+    while (f != NODE_NONE && ix->nodes[f].kind_id != Kind_File)
         f = ix->nodes[f].parent;
     if (f == NODE_NONE || f == n || !nd->line0)
         return nd->id;
@@ -326,14 +326,14 @@ internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
     u32 best[30], scores[30], count = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (!n->name.size || Str8Match(n->kind, Str8Lit("text")))
+        if (!n->name.size || n->kind_id == Kind_Text)
             continue;
         if (kind.size && !Str8Match(n->kind, kind))
             continue;
         u32 sc = match_score(q, by_path ? n->id : n->name);
         if (!sc)
             continue;
-        if (!Str8Match(n->kind, Str8Lit("dir")) && !Str8Match(n->kind, Str8Lit("file")))
+        if (n->kind_id != Kind_Dir && n->kind_id != Kind_File)
             sc += 5; /* definitions before files of the same name */
         u32 at = count;
         while (at > 0 && scores[at - 1] < sc)
@@ -405,7 +405,7 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
     u32 no = 0, ni = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")))
+        if (e->type_id == Edge_Cochange)
             continue;
         b32 a = inside_of(ix, e->src, at), b = inside_of(ix, e->dst, at);
         if (a == b)
@@ -463,7 +463,7 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     u32 k = 0;
     for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
         Node *ch = &ix->nodes[c];
-        if (Str8Match(ch->kind, Str8Lit("text")) && !ch->name.size)
+        if (ch->kind_id == Kind_Text && !ch->name.size)
             continue; /* the lines between definitions */
         if (++k > 200) {
             OutStr(o, Str8Lit("... (more)\n"));
@@ -488,7 +488,7 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
         if (r->dst != at || Str8Match(r->type, Str8Lit("def")))
             continue; /* its own name where it is defined: not a mention */
         u32 f = r->src;
-        while (f != NODE_NONE && !Str8Match(ix->nodes[f].kind, Str8Lit("file")))
+        while (f != NODE_NONE && ix->nodes[f].kind_id != Kind_File)
             f = ix->nodes[f].parent;
         if (++k > 100)
             continue;

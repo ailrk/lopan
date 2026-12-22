@@ -59,7 +59,7 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
         u32 kind = intern(kinds, &kind_count, n->kind);
 
         file[i] = n->parent != NODE_NONE ? file[n->parent] : -1;
-        if (Str8Match(n->kind, Str8Lit("file"))) {
+        if (n->kind_id == Kind_File) {
             file[i] = -1;
             if (n->line1) {
                 ArenaTemp t = ArenaTempBegin(scratch.arena);

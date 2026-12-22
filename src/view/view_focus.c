@@ -484,9 +484,9 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
     u8 *usable = PushArray(arena, u8, ix->edge_count + 1);
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE)
+        if (e->type_id == Edge_Cochange || e->src == NONE || e->dst == NONE)
             continue;
-        if (!imports && (Str8Match(e->type, Str8Lit("import")) || Str8Match(e->type, Str8Lit("declare"))))
+        if (!imports && (e->type_id == Edge_Import || e->type_id == Edge_Declare))
             continue;
         u32 type = 0;
         while (type < v->type_count && !Str8Match(v->types[type], e->type))

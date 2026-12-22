@@ -65,9 +65,31 @@ String8 OutString(Out *o);
 
 #define NODE_NONE 0xffffffffu
 
+/* The kinds of node and types of edge that lopan itself acts on, as
+ * numbers: set when a node or edge is added (kind_id, type_id), so code
+ * compares numbers and a misspelt kind does not compile. Any other kind or
+ * type is _Other, and still has its name (kind, type). */
+typedef enum {
+    Kind_Other,
+    Kind_Dir,
+    Kind_File,
+    Kind_Group,
+    Kind_Text,
+    Kind_Namespace
+} NodeKind;
+typedef enum {
+    Edge_Other,
+    Edge_Call,
+    Edge_Use,
+    Edge_Import,
+    Edge_Declare,
+    Edge_Cochange
+} EdgeType;
+
 typedef struct {
     /* the `n` record */
     String8 id, parent_id, kind, name, hash;
+    u8 kind_id;       /* NodeKind */
     u32 line0, line1; /* 1-based, inclusive, in the node's file; 0 0 = no text */
 
     /* links (Idx_Link) */
@@ -96,6 +118,7 @@ typedef struct {
 
 typedef struct {
     String8 type, how;
+    u8 type_id;         /* EdgeType */
     u32 src_id, dst_id; /* the ends' ids, as numbers in the index's strings (Idx_Id): until Idx_Link finds the nodes */
     u32 src, dst, count;
     u32 type_rank; /* (Idx_Link: where its type stands among the types, by name) */

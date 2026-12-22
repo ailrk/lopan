@@ -733,7 +733,7 @@ internal void run_commands(App *a) {
             Index *ix = View_Index(a->view);
             b32 has = b_false;
             for (u32 i = 0; i < ix->node_count && !has; i++)
-                has = Str8Match(ix->nodes[i].kind, Str8Lit("group"));
+                has = ix->nodes[i].kind_id == Kind_Group;
             a->groups.arena->pos = 0;
             u32 made = 0;
             if (!has) {

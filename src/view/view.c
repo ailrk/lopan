@@ -897,10 +897,10 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
     u8 *type_of = PushArray(arena, u8, ix->edge_count + 1); /* 1 + type, 0: not walked */
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (Str8Match(e->type, Str8Lit("cochange")) || e->src == NONE || e->dst == NONE)
+        if (e->type_id == Edge_Cochange || e->src == NONE || e->dst == NONE)
             continue;
         /* a header that declares a function does not depend on it: else all who include the header would */
-        if (Str8Match(e->type, Str8Lit("declare")))
+        if (e->type_id == Edge_Declare)
             continue;
         u32 type = 0;
         while (type < v->type_count && !Str8Match(v->types[type], e->type))
@@ -981,7 +981,7 @@ internal void select_node(View *v, u32 node) {
             continue;
         if (only != NONE && type != only)
             continue;
-        b32 undirected = Str8Match(e->type, Str8Lit("cochange")) || type == only;
+        b32 undirected = e->type_id == Edge_Cochange || type == only;
         /* what everything uses says nothing about this place in particular */
         if (a && !b && v->hub[e->dst] && !v->show_hubs)
             continue;
@@ -1323,11 +1323,11 @@ internal void classify_nodes(View *v, Index *ix) {
     for (u32 k = 0; k < ix->node_count; k++) {
         u32 i = order[k];
         Node *nd = &ix->nodes[i];
-        b32 is_dir = Str8Match(nd->kind, Str8Lit("dir"));
-        b32 is_file = Str8Match(nd->kind, Str8Lit("file"));
+        b32 is_dir = nd->kind_id == Kind_Dir;
+        b32 is_file = nd->kind_id == Kind_File;
         v->cls[i] = is_dir ? 0 : is_file ? 1 : 2;
         /* a group among files and directories is drawn and treated as a directory */
-        if (Str8Match(nd->kind, Str8Lit("group"))) {
+        if (nd->kind_id == Kind_Group) {
             v->grp[i] = 1;
             if (nd->parent == NONE || v->cls[nd->parent] == 0) {
                 v->cls[i] = 0;
@@ -1409,8 +1409,8 @@ internal void find_hubs(View *v, Index *ix) {
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
         u32 from_file = v->file_of[e->src], to_file = v->file_of[e->dst];
-        b32 counts = from_file != NONE && to_file != NONE && from_file != to_file &&
-                     !Str8Match(e->type, Str8Lit("cochange")) && v->cls[e->dst] == 2;
+        b32 counts = from_file != NONE && to_file != NONE && from_file != to_file && e->type_id != Edge_Cochange &&
+                     v->cls[e->dst] == 2;
         if (!counts) {
             continue;
         }

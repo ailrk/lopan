@@ -397,7 +397,7 @@ internal void draw_node(View *v, u32 i) {
     if (w < 1.2f && h < 1.2f)
         return;
     /* interfaces: the code between definitions is not shown */
-    if (v->ix->interface && n->first_child == NONE && !n->name.size && Str8Match(n->kind, Str8Lit("text")))
+    if (v->ix->interface && n->first_child == NONE && !n->name.size && n->kind_id == Kind_Text)
         return;
     /* tilted, a box no one opened stands up as a block, drawn after the floor (draw_blocks) */
     if (!v->in_block && is_block(v, i)) {
