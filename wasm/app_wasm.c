@@ -35,40 +35,35 @@
 /* until the browser delivers input, or `ms` pass. Resolved a turn later,
  * so SDL's own listeners have queued the event by the time we look. */
 EM_ASYNC_JS(void, web_wait_input, (int ms), {
-    await new Promise(resolve = > {
+    await new Promise(resolve => {
         let done = false, timer = 0;
-        const kinds = [
-            'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'keydown', 'keyup',
-            'touchstart', 'touchmove', 'touchend', 'resize', 'focus', 'blur', 'contextmenu', 'drop', 'lopan-tell'
-        ];
+        const kinds = ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'keydown', 'keyup',
+                       'touchstart', 'touchmove', 'touchend', 'resize', 'focus', 'blur', 'contextmenu', 'drop', 'lopan-tell'];
         const finish = () => {
-            if (done)
-                return;
+            if (done) return;
             done = true;
             clearTimeout(timer);
-            for (const k of kinds)
-                window.removeEventListener(k, finish, true);
+            for (const k of kinds) window.removeEventListener(k, finish, true);
             document.removeEventListener('visibilitychange', finish, true);
             setTimeout(resolve, 0);
         };
-        for (const k of kinds)
-            window.addEventListener(k, finish, true);
+        for (const k of kinds) window.addEventListener(k, finish, true);
         document.addEventListener('visibilitychange', finish, true);
         timer = setTimeout(finish, ms);
     });
 });
 
 /* the next frame the browser will show (none while the tab is hidden) */
-EM_ASYNC_JS(void, web_next_frame, (void), { await new Promise(resolve = > requestAnimationFrame(() = > resolve())); });
+EM_ASYNC_JS(void, web_next_frame, (void), {
+    await new Promise(resolve => requestAnimationFrame(() => resolve()));
+});
 
 static bool web_wait(SDL_Event *e, Sint32 ms) {
     double end = emscripten_get_now() + ms;
     for (;;) {
-        if (SDL_PollEvent(e))
-            return true;
+        if (SDL_PollEvent(e)) return true;
         double left = end - emscripten_get_now();
-        if (left <= 0)
-            return false;
+        if (left <= 0) return false;
         web_wait_input((int)left + 1);
     }
 }
@@ -79,30 +74,14 @@ static bool web_wait(SDL_Event *e, Sint32 ms) {
 static u64 web_tell_at;
 
 EM_JS(void, web_tell_install, (void), {
-    if (Module['lopanTell'])
-        return;
-    const B = String.fromCharCode(92), TAB = String.fromCharCode(9), NL = String.fromCharCode(10),
-          CR = String.fromCharCode(13);
-    const esc = s = > String(s == null ? '' : s)
-                          .split(B)
-                          .join(B + B)
-                          .split(TAB)
-                          .join(B + 't')
-                          .split(NL)
-                          .join(B + 'n')
-                          .split(CR)
-                          .join(B + 'r');
+    if (Module['lopanTell']) return;
+    const B = String.fromCharCode(92), TAB = String.fromCharCode(9), NL = String.fromCharCode(10), CR = String.fromCharCode(13);
+    const esc = s => String(s == null ? '' : s).split(B).join(B + B).split(TAB).join(B + 't').split(NL).join(B + 'n').split(CR).join(B + 'r');
     Module['lopanTell'] = (kind, place, text, from) => {
         const FS = Module['FS'], path = '/tmp/lopan-tell';
         let old = '';
-        try {
-            old = FS.readFile(path, { encoding : 'utf8' });
-        }
-        catch(e) {
-        }
-        FS.writeFile(
-            path,
-            old + [ kind, Math.floor(Date.now() / 1000), esc(from || 'page'), esc(place), esc(text) ].join(TAB) + NL);
+        try { old = FS.readFile(path, { encoding: 'utf8' }); } catch (e) {}
+        FS.writeFile(path, old + [kind, Math.floor(Date.now() / 1000), esc(from || 'page'), esc(place), esc(text)].join(TAB) + NL);
         window.dispatchEvent(new Event('lopan-tell'));
     };
 });
@@ -117,18 +96,9 @@ static u32 web_inbox_read(Arena *arena, String8 path, u64 *offset, InboxMsg **ou
     u32 n = Inbox_Read(arena, path, offset, &mine);
     u32 m = Inbox_Read(arena, Str8Lit(WEB_TELL), &web_tell_at, &page);
     /* all of it read: emptied, so it never grows */
-    if (web_tell_at && OS_StatPath(Str8Lit(WEB_TELL)).size == web_tell_at) {
-        OS_FileWrite(Str8Lit(WEB_TELL), Str8(0, 0));
-        web_tell_at = 0;
-    }
-    if (!m) {
-        *out = mine;
-        return n;
-    }
-    if (!n) {
-        *out = page;
-        return m;
-    }
+    if (web_tell_at && OS_StatPath(Str8Lit(WEB_TELL)).size == web_tell_at) { OS_FileWrite(Str8Lit(WEB_TELL), Str8(0, 0)); web_tell_at = 0; }
+    if (!m) { *out = mine; return n; }
+    if (!n) { *out = page; return m; }
     InboxMsg *all = PushArray(arena, InboxMsg, n + m);
     memcpy(all, mine, sizeof(InboxMsg) * n);
     memcpy(all + n, page, sizeof(InboxMsg) * m);
@@ -154,46 +124,26 @@ static bool web_present(SDL_Renderer *r, void *app) {
  * fingers on a touch screen need none of this: SDL has them as fingers. */
 EM_JS(void, web_pinch_install, (void), {
     const canvas = Module['canvas'];
-    if (!canvas || canvas.lopanPinch)
-        return;
+    if (!canvas || canvas.lopanPinch) return;
     canvas.lopanPinch = true;
-    const wheel = (target, x, y, deltaY) =
-        >
-        target.dispatchEvent(new WheelEvent(
-            'wheel', { deltaY : deltaY, deltaMode : 0, clientX : x, clientY : y, bubbles : true, cancelable : true }));
-    window.addEventListener('wheel',
-                            e = >
-                                {
-                                    if (!e.ctrlKey || e.target != = canvas)
-                                        return;
-                                    e.preventDefault();
-                                    e.stopImmediatePropagation();
-                                    wheel(canvas, e.clientX, e.clientY,
-                                          (e.deltaMode == = 1 ? e.deltaY * 33 : e.deltaY) * 5);
-                                },
-                            { capture : true, passive : false });
+    const wheel = (target, x, y, deltaY) => target.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: deltaY, deltaMode: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    window.addEventListener('wheel', e => {
+        if (!e.ctrlKey || e.target !== canvas) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        wheel(canvas, e.clientX, e.clientY, (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 5);
+    }, { capture: true, passive: false });
     let last = 1, gx = 0, gy = 0;
-    canvas.addEventListener('gesturestart',
-                            e = >
-                                {
-                                    e.preventDefault();
-                                    last = 1;
-                                    gx = e.clientX;
-                                    gy = e.clientY;
-                                },
-                            { passive : false });
-    canvas.addEventListener('gesturechange',
-                            e = >
-                                {
-                                    e.preventDefault();
-                                    if (!(e.scale > 0))
-                                        return;
-                                    /* a zoom by r is a wheel of -500 ln r here (100 to a step, a step zooms by e^0.2) */
-                                    wheel(canvas, gx, gy, -500 * Math.log(e.scale / last));
-                                    last = e.scale;
-                                },
-                            { passive : false });
-    canvas.addEventListener('gestureend', e = > e.preventDefault(), { passive : false });
+    canvas.addEventListener('gesturestart', e => { e.preventDefault(); last = 1; gx = e.clientX; gy = e.clientY; }, { passive: false });
+    canvas.addEventListener('gesturechange', e => {
+        e.preventDefault();
+        if (!(e.scale > 0)) return;
+        /* a zoom by r is a wheel of -500 ln r here (100 to a step, a step zooms by e^0.2) */
+        wheel(canvas, gx, gy, -500 * Math.log(e.scale / last));
+        last = e.scale;
+    }, { passive: false });
+    canvas.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
 });
 
 /* the window is the page: it fills it, and follows it when it is resized */
@@ -206,15 +156,12 @@ static SDL_Window *web_window(const char *title, int w, int h, SDL_WindowFlags f
 
 /* a page has no folder dialog: the project comes with the page */
 static void web_no_dialog(SDL_DialogFileCallback cb, void *data, SDL_Window *w, const char *where, bool many) {
-    (void)w;
-    (void)where;
-    (void)many;
-    if (cb)
-        cb(data, 0, -1);
+    (void)w; (void)where; (void)many;
+    if (cb) cb(data, 0, -1);
 }
 
 #define SDL_WaitEventTimeout     web_wait
-#define SDL_RenderPresent(r)     web_present((r), a) /* each call has its App as `a` */
+#define SDL_RenderPresent(r)     web_present((r), a)       /* each call has its App as `a` */
 #define SDL_CreateWindow         web_window
 #define SDL_ShowOpenFolderDialog web_no_dialog
 #define Inbox_Read               web_inbox_read
@@ -223,31 +170,20 @@ static void web_no_dialog(SDL_DialogFileCallback cb, void *data, SDL_Window *w, 
 
 EM_JS(void, web_selected, (const char *id, const char *kind, const char *name, int line0, int line1), {
     const i = UTF8ToString(id), at = i.indexOf('#');
-    window.dispatchEvent(new CustomEvent('lopan-select', {
-        detail : {
-            id : i,
-            path : at < 0 ? i : i.slice(0, at),
-            kind : UTF8ToString(kind),
-            name : UTF8ToString(name),
-            line0 : line0,
-            line1 : line1
-        }
-    }));
+    window.dispatchEvent(new CustomEvent('lopan-select', { detail: {
+        id: i, path: at < 0 ? i : i.slice(0, at), kind: UTF8ToString(kind), name: UTF8ToString(name), line0: line0, line1: line1 } }));
 });
 
-EM_JS(void, web_placed, (int count),
-      { window.dispatchEvent(new CustomEvent('lopan-places', { detail : { count : count } })); });
+EM_JS(void, web_placed, (int count), {
+    window.dispatchEvent(new CustomEvent('lopan-places', { detail: { count: count } }));
+});
 
 /* every place of a new index, for the page */
 static void web_places(Index *ix) {
     Out o = OutMake();
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        OutStr(&o, n->id);
-        OutStr(&o, Str8Lit("\t"));
-        OutStr(&o, n->kind);
-        OutStr(&o, Str8Lit("\t"));
-        OutStr(&o, n->name);
+        OutStr(&o, n->id); OutStr(&o, Str8Lit("\t")); OutStr(&o, n->kind); OutStr(&o, Str8Lit("\t")); OutStr(&o, n->name);
         OutF(&o, "\t%u\t%u\n", n->line0, n->line1);
     }
     OS_FileWrite(Str8Lit("/tmp/lopan-places"), OutString(&o));
@@ -260,16 +196,11 @@ static void web_after_frame(void *app) {
     static usize last_size = (usize)-1;
     static Index *placed;
     App *a = app;
-    if (!a->proj || !a->view)
-        return;
+    if (!a->proj || !a->view) return;
     Index *now = View_Index(a->view);
-    if (now && now != placed && now->node_count) {
-        placed = now;
-        web_places(now);
-    }
+    if (now && now != placed && now->node_count) { placed = now; web_places(now); }
     String8 sel = View_Selection(a->view);
-    if (sel.size == last_size && !memcmp(sel.str, last, sel.size))
-        return;
+    if (sel.size == last_size && !memcmp(sel.str, last, sel.size)) return;
     last_size = Min(sel.size, sizeof(last));
     memcpy(last, sel.str, last_size);
     ArenaTemp t = ScratchGet(0, 0);
@@ -277,7 +208,6 @@ static void web_after_frame(void *app) {
     u32 n = ix && sel.size ? Idx_Find(ix, sel) : NODE_NONE;
     Node *node = n != NODE_NONE ? &ix->nodes[n] : 0;
     web_selected(Str8CStr(t.arena, sel), Str8CStr(t.arena, node ? node->kind : Str8(0, 0)),
-                 Str8CStr(t.arena, node ? node->name : Str8(0, 0)), node ? (int)node->line0 : 0,
-                 node ? (int)node->line1 : 0);
+                 Str8CStr(t.arena, node ? node->name : Str8(0, 0)), node ? (int)node->line0 : 0, node ? (int)node->line1 : 0);
     ScratchRelease(t);
 }

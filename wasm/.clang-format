@@ -1,0 +1,2 @@
+# mostly JavaScript inside C (EM_JS): clang-format would break it (=> into = >)
+DisableFormat: true
