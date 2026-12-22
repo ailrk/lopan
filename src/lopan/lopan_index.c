@@ -745,7 +745,8 @@ void Idx_Link(Index *ix) {
         OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
     {
         /* each type's rank among the types there are, by name */
-        String8 types[256];
+        ArenaTemp tt = ScratchGet(&ix->arena, 1);
+        String8 *types = PushArrayNoZero(tt.arena, String8, kept + 1);
         u32 type_count = 0;
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
@@ -754,7 +755,7 @@ void Idx_Link(Index *ix) {
             u32 t = 0;
             while (t < type_count && !Str8Match(types[t], e->type))
                 t++;
-            if (t == type_count && type_count < ArrayCount(types))
+            if (t == type_count)
                 types[type_count++] = e->type;
         }
         Sort(types, type_count, sizeof(String8), cmp_str8, 0);
@@ -770,6 +771,7 @@ void Idx_Link(Index *ix) {
             }
             e->type_rank = lo;
         }
+        ScratchRelease(tt);
     }
     Sort(ix->edges, kept, sizeof(Edge), cmp_edge, 0);
     u32 out = 0;

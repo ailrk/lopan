@@ -772,6 +772,15 @@ if [ -x "$app" ]; then
     cp -r "$ed" "$ae.2"
     "$app" "$ae.2" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; goto hs/Main.hs; key delete; type u; type u" > /dev/null 2>&1 || true
     check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'
+    # a rename reaches every file that uses the name, however many (it once stopped at 256)
+    rn=$t/many
+    mkdir -p "$rn" && printf 'int helper(int x);\n' > "$rn/h.h" && printf '#include "h.h"\nint helper(int x) { return x; }\n' > "$rn/h.c"
+    for i in $(seq 1 300); do printf '#include "h.h"\nint f%d(void) { return helper(%d); }\n' "$i" "$i" > "$rn/f$i.c"; done
+    hh=$("$lopan" scan "$rn" 2>/dev/null | awk -F'\t' '$1=="n" && $2=="h.c#helper" {print $5}')
+    "$lopan" edit "$rn" rename h.c#helper "$hh" assist > "$t/many.undo" 2>/dev/null || true
+    check "edit: a rename reaches 300 files (got $(grep -l 'assist(' "$rn"/f*.c | wc -l))" '[ "$(grep -l "assist(" "$rn"/f*.c | wc -l)" = 300 ]'
+    "$lopan" edit "$rn" - < "$t/many.undo" > /dev/null 2>&1 || true
+    check "edit: and its undo takes all of them back" '[ "$(grep -l "helper(" "$rn"/f*.c | wc -l)" = 300 ]'
 
     # what the window shows, through `state` (key value lines) and its coordinates
     st() { echo "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print; exit }'; }

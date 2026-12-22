@@ -407,7 +407,8 @@ internal u32 *line_starts(Arena *arena, String8 text, u32 lines) {
 internal void place_defs(Assembly *a) {
     PFile *f = a->f;
     PNode *nodes = a->nodes;
-    u32 stack[64], depth = 0;
+    u32 *stack = PushArrayNoZero(a->arena, u32, f->def_count + 1),
+        depth = 0; /* the nodes around the next: no deeper than there are definitions */
     for (u32 i = 0; i < f->def_count; i++) {
         FDef d = f->defs[i];
         if (d.line0 < 1) {
@@ -453,14 +454,12 @@ internal void place_defs(Assembly *a) {
         if (clause) {
             pn->line1 = d.line1;
             site_add(a, &d, prev);
-            if (depth < ArrayCount(stack)) {
-                stack[depth++] = prev;
-            }
+            stack[depth++] = prev;
             continue;
         }
 
         /* a node of its own */
-        if (depth == ArrayCount(stack) || a->node_count == a->cap) {
+        if (a->node_count == a->cap) {
             continue;
         }
         u32 at = a->node_count++;

@@ -1221,15 +1221,13 @@ internal void extend_open_defs(Scan *s) {
 internal void find_parents(Scan *s) {
     Defs *defs = &s->defs;
     s->parent = (u32 *)ArenaPush(s->arena, sizeof(u32) * (s->top_count + 1));
-    u32 stack[256], depth = 0;
+    u32 *stack = PushArrayNoZero(s->arena, u32, s->top_count + 1), depth = 0;
     for (u32 k = 0; k < s->top_count; k++) {
         while (depth && defs->v[stack[depth - 1]].byte1 <= defs->v[k].byte0) {
             depth--;
         }
         s->parent[k] = depth ? stack[depth - 1] : NOWHERE;
-        if (depth < ArrayCount(stack)) {
-            stack[depth++] = k;
-        }
+        stack[depth++] = k;
     }
 }
 

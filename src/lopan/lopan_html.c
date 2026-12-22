@@ -43,7 +43,8 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     for (u32 k = 0; k < ix->node_count; k++)
         num[order[k]] = k;
 
-    String8 kinds[256], types[256];
+    String8 *kinds = PushArrayNoZero(scratch.arena, String8, ix->node_count + 1); /* as many as there are, at most */
+    String8 *types = PushArrayNoZero(scratch.arena, String8, ix->edge_count + 1);
     u32 kind_count = 0, type_count = 0;
 
     Out files = OutMake(), paint = OutMake();
@@ -54,8 +55,6 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     for (u32 k = 0; k < ix->node_count; k++) {
         u32 i = order[k];
         Node *n = &ix->nodes[i];
-        if (kind_count == ArrayCount(kinds))
-            OS_Die(Str8Lit("too many node kinds"));
         u32 kind = intern(kinds, &kind_count, n->kind);
 
         file[i] = n->parent != NODE_NONE ? file[n->parent] : -1;
@@ -100,8 +99,6 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     OutStr(o, Str8Lit("],\n\"edges\":[\n"));
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        if (type_count == ArrayCount(types))
-            OS_Die(Str8Lit("too many edge types"));
         u32 type = intern(types, &type_count, e->type);
         OutF(o, "[%u,%u,%u,%u]%s", num[e->src], num[e->dst], type, e->count, i + 1 < ix->edge_count ? "," : "");
         if (i % 12 == 11)

@@ -30,8 +30,8 @@ typedef struct {
     Project *p;
     Index *ix;
     Arena *arena;
-    Change changes[256];
-    u32 change_count;
+    Change *changes; /* the files the operation writes, grown as needed */
+    u32 change_count, change_cap;
     String8 error;
     String8 now;  /* id of what the operation made or moved, to select */
     u32 rewrites; /* places where an import or a module's name was written again */
@@ -74,8 +74,14 @@ internal b32 change(Edit *e, String8 path, String8 text, b32 remove, b32 is_dir)
             return b_true;
         }
     }
-    if (e->change_count == ArrayCount(e->changes))
-        return fail(e, "too many files in one operation%.*s", Str8Lit(""));
+    if (e->change_count == e->change_cap) {
+        u32 cap = e->change_cap ? e->change_cap * 2 : 64;
+        Change *grown = PushArrayNoZero(e->arena, Change, cap);
+        if (e->change_count)
+            MemCopy(grown, e->changes, sizeof(Change) * e->change_count);
+        e->changes = grown;
+        e->change_cap = cap;
+    }
     Change *c = &e->changes[e->change_count++];
     c->path = Str8Copy(e->arena, path);
     c->text = text;
@@ -425,7 +431,9 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     } Renamed;
     Renamed *renamed = PushArrayNoZero(e->arena, Renamed, count + e->ix->node_count + 1);
     u32 renamed_count = 0;
-    String8 roots[16]; /* where module names start from: hs/ for hs/App/Types.hs called App.Types */
+    String8 *roots = PushArrayNoZero(
+        e->arena, String8,
+        count + 1); /* where module names start from: hs/ for hs/App/Types.hs called App.Types; one a file at most */
     u32 root_count = 0;
     for (u32 i = 0; i < count; i++) {
         ProjImport *im = &imps[i];
@@ -493,7 +501,7 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
                     b32 known = b_false;
                     for (u32 k = 0; k < root_count && !known; k++)
                         known = Str8Match(roots[k], root);
-                    if (!known && root_count < ArrayCount(roots))
+                    if (!known)
                         roots[root_count++] = root;
                 }
                 done = b_true;
@@ -857,7 +865,7 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
     String8 old = n->name;
     if (!old.size)
         return fail(e, "%.*s has no name", id);
-    u32 files[256], file_count = 0;
+    u32 *files = PushArrayNoZero(e->arena, u32, ix->node_count + 1), file_count = 0; /* one a file at most */
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref *r = &ix->refs[i];
         if (r->dst != at || !Str8Match(r->name, old))
@@ -866,7 +874,7 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
         u32 k = 0;
         while (k < file_count && files[k] != f)
             k++;
-        if (k == file_count && file_count < ArrayCount(files) && f != NONE)
+        if (k == file_count && f != NONE)
             files[file_count++] = f;
     }
     if (!file_count)
