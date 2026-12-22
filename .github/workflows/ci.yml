@@ -2,7 +2,7 @@
 #   Linux, macOS  nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh) as the package's check
 #   Windows       MSYS2 (CLANG64): just build, the grammars from their sources,
-#                 then the golden and matching tests
+#                 then the golden, matching and property tests
 name: ci
 
 on:
@@ -57,3 +57,5 @@ jobs:
         run: sh tests/golden.sh dist/lopan
       - name: matching
         run: sh tests/matching.sh dist/lopan
+      - name: properties
+        run: just cc=clang props

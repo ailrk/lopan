@@ -117,6 +117,12 @@ test: unit debug
     just build
     sh tests/run.sh dist/lopan
     sh tests/golden.sh dist/lopan
+    just props
+
+# properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it
+props: viewer plugins
+    {{cc}} {{warn}} -O1 -g {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
+    ./dist/props
 
 # after a change meant to change lopan's output: the golden files written again (read the diff first)
 golden: build
