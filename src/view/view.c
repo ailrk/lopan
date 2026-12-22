@@ -55,7 +55,7 @@ typedef struct {
     u32 hunk_count;
     u32 *row_at, *row_at_full;
 } FileText;
-    /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */ /* hunks: what differs from the last commit */
+/* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */ /* hunks: what differs from the last commit */
 typedef struct {
     u32 node, count, type;
     b32 far;
@@ -132,6 +132,22 @@ typedef struct {
     Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
+
+/* an entry of the timeline of follow mode: a change, or a message from
+ * another program (the inbox). An agent's steps (Feed_Act) are one a line in
+ * text, their places one a line in places; open, they are shown step by step. */
+typedef struct {
+    u8 id[300], name[64], where[64];
+    u32 id_len, name_len, where_len;
+    f64 at;
+    b32 fresh;
+    u8 kind;                  /* Feed_Change, Feed_Say, Feed_Prompt, Feed_Act */
+    u8 text[900], style[900]; /* style: Md_* per byte of text */
+    u32 text_len;
+    u8 places[900];
+    u32 places_len;
+    b32 open;
+} FeedEntry;
 
 struct View {
     Arena *arena;    /* what outlives an index */
@@ -286,19 +302,7 @@ struct View {
     u32 recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
     /* the timeline of follow mode: changes, and messages from other programs (the inbox) */
-    struct {
-        u8 id[300], name[64], where[64];
-        u32 id_len, name_len, where_len;
-        f64 at;
-        b32 fresh;
-        u8 kind;
-        u8 text[900], style[900];
-        u32 text_len;
-        u8 places[900];
-        u32 places_len;
-        b32 open;
-    } feed[240]; /* Act: steps one a line in text, their places one a line in places; open: shown step by step */
-        /* style: Md_* per byte of text */ /* kind: Feed_Change, Feed_Say, Feed_Prompt */
+    FeedEntry feed[240];
     u32 feed_count;
     u32 feed_up;                        /* rows scrolled back from the newest; 0: the newest is in sight */
     f32 feed_x, feed_y, feed_w, feed_h; /* where the log was drawn, for the wheel */

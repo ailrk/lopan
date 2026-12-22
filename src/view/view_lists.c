@@ -299,20 +299,294 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
 
 /* Under the search box: what changed and what was said, the newest at the
  * bottom. A change, or a message about a place, goes there on a click. */
+/* ---- the timeline of follow mode ---- */
+
+internal String8 feed_name(FeedEntry *e) {
+    return Str8(e->name, e->name_len);
+}
+
+internal String8 feed_text(FeedEntry *e) {
+    return Str8(e->text, e->text_len);
+}
+
+/* an agent's steps are one a line */
+internal u32 feed_steps(FeedEntry *e) {
+    u32 steps = 1;
+    for (u32 k = 0; k < e->text_len; k++) {
+        if (e->text[k] == '\n') {
+            steps++;
+        }
+    }
+    return steps;
+}
+
+/* the button in the corner of the panel that folds it up, or opens it again */
+internal void feed_fold_button(View *v, f32 bx, f32 by, f32 bs, b32 folded) {
+    Gfx *g = v->g;
+    if (mouse_in(v, bx, by, bs, bs)) {
+        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+    }
+    String8 arrow = folded ? Str8Lit("\xe2\x96\xbe") : Str8Lit("\xe2\x96\xb4");
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, arrow, v->pal.dim, 0);
+    hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
+}
+
+/* a note at the right of the title, left of the fold button */
+internal void feed_note(View *v, f32 right, f32 y, String8 note, Color c) {
+    Gfx *g = v->g;
+    f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), note);
+    g->text(g->ctx, Font_Sans, U(v, 11.5f), right - nw - U(v, 6), y + U(v, 19), note, c, 0);
+}
+
+/* how tall an entry is: a change one row, a message as many lines as it wraps to, open steps a line each */
+internal f32 feed_entry_height(View *v, u32 q, f32 w) {
+    Gfx *g = v->g;
+    FeedEntry *e = &v->feed[q];
+    f32 rh = U(v, 22), lh = U(v, 17), fs = U(v, 12.5f);
+    if (e->kind == Feed_Act) {
+        return e->open ? rh + feed_steps(e) * lh + U(v, 6) : rh;
+    }
+    if (e->kind == Feed_Change) {
+        return rh;
+    }
+    String8 lines[FEED_MSG_LINES];
+    f32 name_w = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, feed_name(e))) + U(v, 8);
+    f32 room = w - U(v, 60);
+    u32 n = wrap_text(v, feed_wrap_font(v, q), fs, feed_text(e), room - name_w, room, lines, FEED_MSG_LINES);
+    return U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
+}
+
+/* how long ago: now, 12s, 3m, 2h */
+internal void age_text(f64 age, char *buf, usize size) {
+    if (age < 5) {
+        snprintf(buf, size, "%s", TRF("now"));
+    } else if (age < 90) {
+        snprintf(buf, size, TRF("%ds"), (int)age);
+    } else if (age < 5400) {
+        snprintf(buf, size, TRF("%dm"), (int)(age / 60));
+    } else {
+        snprintf(buf, size, TRF("%dh"), (int)(age / 3600));
+    }
+}
+
+/* a change: "new" if the file is, its name, and where it is if there is room */
+internal void feed_draw_change(View *v, FeedEntry *e, f32 x, f32 w, f32 tx, f32 baseline) {
+    Gfx *g = v->g;
+    f32 fs = U(v, 12.5f);
+    u8 buf[160];
+    String8 cut;
+    if (e->fresh) {
+        tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, baseline, TR("new "), v->pal.out, 0);
+    }
+    f32 name_w = text_fit(v, Font_Bold, fs, feed_name(e), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
+    g->text(g->ctx, Font_Bold, fs, tx, baseline, cut, v->pal.ink, 0);
+    f32 left = x + w - tx - name_w - U(v, 20); /* what is left for where it is */
+    if (left > U(v, 30) && e->where_len) {
+        text_fit(v, Font_Sans, fs * 0.94f, Str8(e->where, e->where_len), left, &cut, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs * 0.94f, tx + name_w + U(v, 8), baseline, cut, v->pal.dim, 0);
+    }
+}
+
+/* an agent's steps folded: on one line joined with dots; too long, whole
+ * steps go from the front first, and only the newest alone is ever cut */
+internal void feed_draw_steps_folded(View *v, FeedEntry *e, f32 at, f32 baseline, f32 right) {
+    Gfx *g = v->g;
+    f32 afs = U(v, 12.5f) * 0.94f;
+    String8 all = feed_text(e);
+
+    u8 joined[1400];
+    usize n = 0;
+    for (usize k = 0; k < all.size && n + 6 < sizeof(joined); k++) {
+        if (all.str[k] == '\n') {
+            MemCopy(joined + n, "  \xc2\xb7  ", 6);
+            n += 6;
+        } else {
+            joined[n++] = all.str[k];
+        }
+    }
+    String8 t = Str8(joined, n);
+
+    f32 arrow = g->text_width(g->ctx, Font_Sans, afs, Str8Lit("  \xe2\x96\xb8"));
+    f32 fit = right - at - arrow - U(v, 12);
+    /* whole steps off the front, up to and past the next dot */
+    while (g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
+        usize dot = 0;
+        while (dot + 2 <= t.size && !MemMatch(t.str + dot, "\xc2\xb7", 2)) {
+            dot++;
+        }
+        if (dot + 2 > t.size) {
+            break;
+        }
+        t = Str8Skip(t, Min(t.size, dot + 4));
+    }
+    /* then the newest step, a character at a time from its front */
+    while (t.size > 4 && g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
+        t = Str8Skip(t, 1);
+        while (t.size && (t.str[0] & 0xc0) == 0x80) {
+            t = Str8Skip(t, 1);
+        }
+    }
+
+    if (t.size < n) {
+        at += g->text(g->ctx, Font_Sans, afs, at, baseline, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+    }
+    at += g->text(g->ctx, Font_Sans, afs, at, baseline, t, v->pal.dim, 0);
+    if (feed_steps(e) > 1) {
+        g->text(g->ctx, Font_Sans, afs, at, baseline, Str8Lit("  \xe2\x96\xb8"), v->pal.dim, 0);
+    }
+}
+
+/* an agent's steps open: how many, then each on its line, a click from its place */
+internal void feed_draw_steps_open(View *v, u32 q, f32 x, f32 w, f32 tx, f32 ry, f32 at, f32 right) {
+    Gfx *g = v->g;
+    FeedEntry *e = &v->feed[q];
+    f32 rh = U(v, 22), lh = U(v, 17), afs = U(v, 12.5f) * 0.94f;
+    u8 buf[160];
+    String8 cut;
+
+    char count[32];
+    int cl = snprintf(count, sizeof(count), "\xe2\x96\xbe  %u", feed_steps(e));
+    g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8(count, cl), v->pal.dim, 0);
+    hot_add(v, x, ry, w, rh, Hot_Feed, q);
+
+    f32 sy = ry + rh;
+    f32 step_x = tx + U(v, 12);
+    String8 rest = feed_text(e);
+    for (u32 k = 0; rest.size || k == 0; k++) {
+        String8 step = Str8Eat(&rest, '\n');
+        if (mouse_in(v, x, sy, w, lh)) {
+            g->rect(g->ctx, x, sy, w, lh, v->pal.hover);
+        }
+        text_fit(v, Font_Sans, afs, step, right - step_x, &cut, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, afs, step_x, sy + lh * 0.72f, cut, v->pal.dim, 0);
+        if (k < 256) {
+            hot_add(v, x, sy, w, lh, Hot_Step, (q << 8) | k);
+        }
+        sy += lh;
+        if (!rest.size) {
+            break;
+        }
+    }
+}
+
+/* what an agent is doing: quiet, its name and then its steps */
+internal void feed_draw_act(View *v, u32 q, f32 x, f32 w, f32 tx, f32 ry) {
+    Gfx *g = v->g;
+    FeedEntry *e = &v->feed[q];
+    f32 baseline = ry + U(v, 22) * 0.68f;
+    f32 afs = U(v, 12.5f) * 0.94f;
+    u8 buf[160];
+    String8 cut;
+    f32 name_w = text_fit(v, Font_Sans, afs, feed_name(e), U(v, 100), &cut, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, afs, tx, baseline, cut, v->pal.dim, 0);
+
+    f32 at = tx + name_w + U(v, 8);
+    f32 right = x + w - U(v, 12);
+    if (e->open) {
+        feed_draw_steps_open(v, q, x, w, tx, ry, at, right);
+    } else {
+        feed_draw_steps_folded(v, e, at, baseline, right);
+    }
+}
+
+/* a message: who (an agent in its colour, what someone asked in the other),
+ * then what was said, its first line beside the name if it fits, the rest under */
+internal void feed_draw_message(View *v, u32 q, f32 x, f32 w, f32 tx, f32 ry) {
+    Gfx *g = v->g;
+    FeedEntry *e = &v->feed[q];
+    f32 lh = U(v, 17), fs = U(v, 12.5f);
+    u8 buf[160];
+    String8 cut;
+
+    Color who_color = e->kind == Feed_Prompt ? v->pal.out : v->pal.in;
+    String8 who = feed_name(e);
+    f32 who_w = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
+    f32 first_y = ry + U(v, 6) + lh * 0.78f;
+    g->text(g->ctx, Font_Bold, fs, tx, first_y, cut, who_color, 0);
+
+    String8 lines[FEED_MSG_LINES];
+    f32 room = w - U(v, 60);
+    u32 n = wrap_text(v, feed_wrap_font(v, q), fs, feed_text(e), room - who_w - U(v, 8), room, lines, FEED_MSG_LINES);
+    for (u32 i = 0; i < n; i++) {
+        f32 lx = i == 0 ? tx + who_w + U(v, 8) : tx;
+        usize offset = (usize)(lines[i].str - e->text);
+        md_line(v, fs, lx, first_y + lh * (f32)i, x + w - U(v, 12), lines[i], e->style + offset, v->pal.ink);
+    }
+}
+
+/* one entry, at ry, hq tall */
+internal void feed_draw_entry(View *v, u32 q, f32 x, f32 w, f32 ry, f32 hq) {
+    Gfx *g = v->g;
+    FeedEntry *e = &v->feed[q];
+    f32 rh = U(v, 22);
+
+    /* a place it leads to: lit under the mouse; new: a glow at its edge */
+    f64 age = v->now - e->at;
+    b32 linked = e->kind == Feed_Change || place_find(v, Str8(e->id, e->id_len)) != NONE;
+    if (linked && mouse_in(v, x, ry, w, hq)) {
+        g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
+    }
+    if (age < GLOW_SECONDS) {
+        g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
+    }
+
+    char when[24];
+    age_text(age, when, sizeof(when));
+    g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
+
+    f32 tx = x + U(v, 48);
+    if (e->kind == Feed_Change) {
+        feed_draw_change(v, e, x, w, tx, ry + rh * 0.68f);
+    } else if (e->kind == Feed_Act) {
+        feed_draw_act(v, q, x, w, tx, ry);
+    } else {
+        feed_draw_message(v, q, x, w, tx, ry);
+    }
+
+    /* open steps are clicked one by one; anything else as a whole */
+    if (!(e->kind == Feed_Act && e->open)) {
+        hot_add(v, x, ry, w, hq, Hot_Feed, q);
+    }
+}
+
+/* the gap under the panel: dragged, it sets how the two panels share the side */
+internal void split_gap(View *v, f32 x, f32 gy, f32 w) {
+    Gfx *g = v->g;
+    f32 gh = U(v, LEFT_GAP);
+    b32 on = v->split_drag || mouse_in(v, x, gy - U(v, 2), w, gh + U(v, 4));
+    if (on) {
+        Color c = Fade(v->pal.dim, v->split_drag ? 0.9f : 0.6f);
+        Gfx_Round(g, x + w / 2 - U(v, 22), gy + gh / 2 - U(v, 2), U(v, 44), U(v, 4), U(v, 2), c);
+    }
+    hot_add(v, x, gy - U(v, 2), w, gh + U(v, 4), Hot_Split, 0);
+}
+
+/* how far back it is: at the top, the oldest; held, it is dragged, or its track clicked */
+internal void feed_scroll_bar(View *v, f32 x, f32 w, f32 top0, f32 track, u32 shown, u32 back) {
+    Gfx *g = v->g;
+    f32 bar = Max(U(v, 18), track * shown / v->feed_count);
+    f32 top = top0 + (track - bar) * (1 - (f32)v->feed_up / (f32)back);
+    v->fbar_top = top0;
+    v->fbar_track = track;
+    v->fbar_h = bar;
+    v->fbar_back = back;
+    f32 hx = x + w - U(v, 14);
+    b32 on = v->fbar_drag || mouse_in(v, hx, top0, U(v, 14), track);
+    f32 bw = on ? U(v, 6) : U(v, 3);
+    Gfx_Round(g, x + w - U(v, 4) - bw, top, bw, bar, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.55f));
+    hot_add(v, hx, top0, U(v, 14), track, Hot_FeedBar, 0);
+}
+
 internal void draw_feed(View *v) {
     Gfx *g = v->g;
     v->feed_w = 0;
-    if (!v->follow || v->searching)
+    if (!v->follow || v->searching) {
         return;
-    f32 rh = U(v, 22), lh = U(v, 17), w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
-    /* a fixed share of the left side (see left_room), whatever it holds, so
-     * nothing moves as entries come; the user sets it by dragging the gap
-     * below it. The panel of the selection has the rest. */
-    f32 avail = left_room(v);
-    f32 fixed = Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
-    f32 room = Max(U(v, 40), fixed - U(v, 36));
+    }
+    f32 rh = U(v, 22), w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), fs = U(v, 12.5f);
+    f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 4); /* the fold button */
+
     /* folded up: its title alone */
-    f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 4);
     if (v->feed_folded) {
         f32 h = U(v, 30);
         panel(v, x, y, w, h);
@@ -324,231 +598,84 @@ internal void draw_feed(View *v) {
         if (v->feed_count) {
             char note[32];
             int n = snprintf(note, sizeof(note), "%u", v->feed_count);
-            f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
-            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->pal.dim, 0);
+            feed_note(v, bx, y, Str8(note, n), v->pal.dim);
         }
-        if (mouse_in(v, bx, by, bs, bs))
-            Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
-        hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
+        feed_fold_button(v, bx, by, bs, b_true);
         return;
     }
-    /* how tall each entry is */
+
+    /* a fixed share of the left side (see left_room), whatever it holds, so
+     * nothing moves as entries come; the user sets it by dragging the gap
+     * below it. The panel of the selection has the rest. */
+    f32 avail = left_room(v);
+    f32 h = Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
+    f32 room = Max(U(v, 40), h - U(v, 36)); /* for the entries */
+
     f32 heights[ArrayCount(v->feed)];
     for (u32 q = 0; q < v->feed_count; q++) {
-        f32 hq = rh;
-        if (v->feed[q].kind != Feed_Change && v->feed[q].kind != Feed_Act) {
-            String8 lines[FEED_MSG_LINES];
-            f32 nw = Min(U(v, 120), g->text_width(g->ctx, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len))) +
-                     U(v, 8);
-            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len),
-                              w - U(v, 60) - nw, w - U(v, 60), lines, FEED_MSG_LINES);
-            hq = U(v, 6) + lh * (f32)Max(n, 1u) + U(v, 6);
-        }
-        if (v->feed[q].kind == Feed_Act && v->feed[q].open) {
-            u32 steps = 1;
-            for (u32 k = 0; k < v->feed[q].text_len; k++)
-                steps += v->feed[q].text[k] == '\n';
-            hq = rh + steps * lh + U(v, 6);
-        }
-        heights[q] = hq;
+        heights[q] = feed_entry_height(v, q, w);
     }
+
     /* scrolled back no further than where the oldest is at the top with the
      * room filled: past that, a turn of the wheel would only drop the newest */
-    u32 feed_back;
-    {
-        u32 fit = 0;
-        f32 sum = 0;
-        while (fit < v->feed_count && (sum + heights[fit] <= room || !fit))
-            sum += heights[fit++];
-        feed_back = v->feed_count - fit;
-        if (v->feed_up > feed_back)
-            v->feed_up = feed_back;
+    u32 fit = 0;
+    f32 sum = 0;
+    while (fit < v->feed_count && (sum + heights[fit] <= room || !fit)) {
+        sum += heights[fit++];
     }
-    /* from the newest shown up, until the room is used */
+    u32 back = v->feed_count - fit;
+    if (v->feed_up > back) {
+        v->feed_up = back;
+    }
+
+    /* which are shown: from the newest in sight up, until the room is used */
     u32 end = v->feed_count - v->feed_up, first = end;
     f32 used = 0;
     while (first > 0) {
         f32 hq = heights[first - 1];
-        if (used + hq > room && first != end)
+        if (used + hq > room && first != end) {
             break;
+        }
         used += hq;
         first--;
     }
     u32 shown = end - first;
-    f32 h = fixed;
+
     panel(v, x, y, w, h);
     v->feed_x = x;
     v->feed_y = y;
     v->feed_w = w;
     v->feed_h = h;
-    /* the gap under it: dragged, it sets how the two panels share the side */
-    {
-        f32 gy = y + h, gh = U(v, LEFT_GAP);
-        b32 on = v->split_drag || mouse_in(v, x, gy - U(v, 2), w, gh + U(v, 4));
-        if (on)
-            Gfx_Round(g, x + w / 2 - U(v, 22), gy + gh / 2 - U(v, 2), U(v, 44), U(v, 4), U(v, 2),
-                      Fade(v->pal.dim, v->split_drag ? 0.9f : 0.6f));
-        hot_add(v, x, gy - U(v, 2), w, gh + U(v, 4), Hot_Split, 0);
-    }
+    split_gap(v, x, y + h, w);
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
-    /* the button that folds it up to its title */
-    if (mouse_in(v, bx, by, bs, bs))
-        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
-    g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, Str8Lit("\xe2\x96\xb4"), v->pal.dim, 0);
-    hot_add(v, bx, by, bs, bs, Hot_FeedFold, 0);
+    feed_fold_button(v, bx, by, bs, b_false);
     if (!v->feed_count) {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + U(v, 26) + rh * 0.68f,
                 TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0);
         return;
     }
-    {
-        char note[64];
-        int n = v->feed_up ? snprintf(note, sizeof(note), TRF("%u newer below  \xe2\x86\x93"), v->feed_up)
-                : v->feed_count > shown
-                    ? snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  scroll for older"), v->feed_count)
-                    : 0;
-        if (n) {
-            f32 nw = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(note, n));
-            g->text(g->ctx, Font_Sans, U(v, 11.5f), bx - nw - U(v, 6), y + U(v, 19), Str8(note, n),
-                    v->feed_up ? v->pal.out : v->pal.dim, 0);
-        }
+
+    /* newer ones below, or older ones to scroll back to */
+    char note[64];
+    int n = 0;
+    if (v->feed_up) {
+        n = snprintf(note, sizeof(note), TRF("%u newer below  \xe2\x86\x93"), v->feed_up);
+    } else if (v->feed_count > shown) {
+        n = snprintf(note, sizeof(note), TRF("%u  \xc2\xb7  scroll for older"), v->feed_count);
     }
+    if (n) {
+        feed_note(v, bx, y, Str8(note, n), v->feed_up ? v->pal.out : v->pal.dim);
+    }
+
     f32 ry = y + U(v, 26);
     for (u32 q = first; q < end; q++) {
-        f32 hq = heights[q];
-        f64 age = v->now - v->feed[q].at;
-        char when[24];
-        if (age < 5)
-            snprintf(when, sizeof(when), "%s", TRF("now"));
-        else if (age < 90)
-            snprintf(when, sizeof(when), TRF("%ds"), (int)age);
-        else if (age < 5400)
-            snprintf(when, sizeof(when), TRF("%dm"), (int)(age / 60));
-        else
-            snprintf(when, sizeof(when), TRF("%dh"), (int)(age / 3600));
-        b32 linked = v->feed[q].kind == Feed_Change || place_find(v, Str8(v->feed[q].id, v->feed[q].id_len)) != NONE;
-        if (linked && mouse_in(v, x, ry, w, hq))
-            g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
-        if (age < GLOW_SECONDS)
-            g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
-        g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
-        f32 tx = x + U(v, 48);
-        u8 buf[160];
-        String8 cut;
-        if (v->feed[q].kind == Feed_Change) {
-            if (v->feed[q].fresh)
-                tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, ry + rh * 0.68f, TR("new "), v->pal.out, 0);
-            f32 wn = text_fit(v, Font_Bold, fs, Str8(v->feed[q].name, v->feed[q].name_len), x + w - tx - U(v, 12), &cut,
-                              buf, sizeof(buf));
-            g->text(g->ctx, Font_Bold, fs, tx, ry + rh * 0.68f, cut, v->pal.ink, 0);
-            f32 left = x + w - tx - wn - U(v, 20);
-            if (left > U(v, 30) && v->feed[q].where_len) {
-                text_fit(v, Font_Sans, fs * 0.94f, Str8(v->feed[q].where, v->feed[q].where_len), left, &cut, buf,
-                         sizeof(buf));
-                g->text(g->ctx, Font_Sans, fs * 0.94f, tx + wn + U(v, 8), ry + rh * 0.68f, cut, v->pal.dim, 0);
-            }
-        } else if (v->feed[q].kind == Feed_Act) {
-            /* what an agent is doing: quiet. Folded, one line with the newest step
-             * kept in sight; open, each step on its line, a click from its place */
-            f32 afs = fs * 0.94f;
-            f32 wn = text_fit(v, Font_Sans, afs, Str8(v->feed[q].name, v->feed[q].name_len), U(v, 100), &cut, buf,
-                              sizeof(buf));
-            g->text(g->ctx, Font_Sans, afs, tx, ry + rh * 0.68f, cut, v->pal.dim, 0);
-            String8 all = Str8(v->feed[q].text, v->feed[q].text_len);
-            u32 steps = 1;
-            for (usize k = 0; k < all.size; k++)
-                steps += all.str[k] == '\n';
-            f32 at = tx + wn + U(v, 8), right = x + w - U(v, 12);
-            if (!v->feed[q].open) {
-                /* the steps joined with dots; too long, its beginning goes, not its end */
-                u8 joined[1400];
-                usize n = 0;
-                for (usize k = 0; k < all.size && n + 6 < sizeof(joined); k++) {
-                    if (all.str[k] == '\n') {
-                        MemCopy(joined + n, "  \xc2\xb7  ", 6);
-                        n += 6;
-                    } else
-                        joined[n++] = all.str[k];
-                }
-                String8 t = Str8(joined, n);
-                f32 arrow = g->text_width(g->ctx, Font_Sans, afs, Str8Lit("  \xe2\x96\xb8"));
-                f32 fit = right - at - arrow - U(v, 12);
-                /* whole steps go from the front first; only the newest alone is ever cut */
-                while (g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
-                    usize dot = 0;
-                    while (dot + 2 <= t.size && !MemMatch(t.str + dot, "\xc2\xb7", 2))
-                        dot++;
-                    if (dot + 2 > t.size)
-                        break;
-                    t = Str8Skip(t, Min(t.size, dot + 4));
-                }
-                while (t.size > 4 && g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
-                    t = Str8Skip(t, 1);
-                    while (t.size && (t.str[0] & 0xc0) == 0x80)
-                        t = Str8Skip(t, 1);
-                }
-                if (t.size < n)
-                    at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
-                at += g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, t, v->pal.dim, 0);
-                if (steps > 1)
-                    g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8Lit("  \xe2\x96\xb8"), v->pal.dim, 0);
-            } else {
-                char cnt[32];
-                int cl = snprintf(cnt, sizeof(cnt), "\xe2\x96\xbe  %u", steps);
-                g->text(g->ctx, Font_Sans, afs, at, ry + rh * 0.68f, Str8(cnt, cl), v->pal.dim, 0);
-                hot_add(v, x, ry, w, rh, Hot_Feed, q);
-                f32 sy = ry + rh;
-                u32 k = 0;
-                for (String8 rest = all; rest.size || k == 0; k++) {
-                    String8 step = Str8Eat(&rest, '\n');
-                    if (mouse_in(v, x, sy, w, lh))
-                        g->rect(g->ctx, x, sy, w, lh, v->pal.hover);
-                    text_fit(v, Font_Sans, afs, step, right - (tx + U(v, 12)), &cut, buf, sizeof(buf));
-                    g->text(g->ctx, Font_Sans, afs, tx + U(v, 12), sy + lh * 0.72f, cut, v->pal.dim, 0);
-                    if (k < 256)
-                        hot_add(v, x, sy, w, lh, Hot_Step, (q << 8) | k);
-                    sy += lh;
-                    if (!rest.size)
-                        break;
-                }
-            }
-        } else {
-            /* who, then what was said: an agent in its colour, what someone asked in the other */
-            Color who_c = v->feed[q].kind == Feed_Prompt ? v->pal.out : v->pal.in;
-            String8 who = Str8(v->feed[q].name, v->feed[q].name_len);
-            String8 lines[FEED_MSG_LINES];
-            f32 room_w = w - U(v, 60);
-            f32 wy = ry + U(v, 6) + lh * 0.78f;
-            f32 ww = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
-            u32 n = wrap_text(v, feed_wrap_font(v, q), fs, Str8(v->feed[q].text, v->feed[q].text_len),
-                              room_w - ww - U(v, 8), room_w, lines, FEED_MSG_LINES);
-            g->text(g->ctx, Font_Bold, fs, tx, wy, cut, who_c, 0);
-            /* the first line beside the name if it fits, the rest under */
-            for (u32 i = 0; i < n; i++) {
-                f32 lx = i == 0 ? tx + ww + U(v, 8) : tx;
-                usize off = (usize)(lines[i].str - v->feed[q].text);
-                md_line(v, fs, lx, wy + lh * (f32)i, x + w - U(v, 12), lines[i], v->feed[q].style + off, v->pal.ink);
-            }
-        }
-        if (!(v->feed[q].kind == Feed_Act && v->feed[q].open))
-            hot_add(v, x, ry, w, hq, Hot_Feed, q);
-        ry += hq;
+        feed_draw_entry(v, q, x, w, ry, heights[q]);
+        ry += heights[q];
     }
+
     v->fbar_back = 0;
-    if (feed_back > 0) {
-        /* how far back it is: at the top, the oldest; held, it is dragged, or its track clicked */
-        f32 track = room, bar = Max(U(v, 18), track * shown / v->feed_count), top0 = y + U(v, 26);
-        f32 top = top0 + (track - bar) * (1 - (f32)v->feed_up / (f32)feed_back);
-        v->fbar_top = top0;
-        v->fbar_track = track;
-        v->fbar_h = bar;
-        v->fbar_back = feed_back;
-        f32 hx = x + w - U(v, 14);
-        b32 on = v->fbar_drag || mouse_in(v, hx, top0, U(v, 14), track);
-        f32 bw = on ? U(v, 6) : U(v, 3);
-        Gfx_Round(g, x + w - U(v, 4) - bw, top, bw, bar, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.55f));
-        hot_add(v, hx, top0, U(v, 14), track, Hot_FeedBar, 0);
+    if (back > 0) {
+        feed_scroll_bar(v, x, w, y + U(v, 26), room, shown, back);
     }
 }
 
