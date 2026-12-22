@@ -662,17 +662,21 @@ String8 Proj_CachePath(Project *p, Arena *arena, char const *name) {
     return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(p->name), 12, (char*)key.str, name);
 }
 
-void Proj_LoadSaved(Project *p, Index *ix) {
+/* The index is linked already (as Proj_Index leaves it): linked again
+ * only if something was read into it. Without `layout` the boxes saved
+ * are not read: a refresh, where the layout on screen is newer. */
+void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
     Arena *arena = ArenaAlloc(GB(4));
     char const *names[] = { "layout", "labels", "groups" };
-    for (u32 i = 0; i < ArrayCount(names); i++) {
+    b32 read = b_false;
+    for (u32 i = layout ? 0 : 1; i < ArrayCount(names); i++) {
         String8 path = Proj_DataPath(p, arena, names[i]);
         if (!path.size || OS_StatPath(path).kind != OS_Kind_File) continue;
         String8 text = OS_FileRead(arena, path);
-        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) Idx_Parse(ix, text, path);
+        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) { Idx_Parse(ix, text, path); read = b_true; }
     }
     ArenaRelease(arena);
-    Idx_Link(ix);
+    if (read) Idx_Link(ix);
 }
 
 void Proj_Save(Project *p, Index *ix, u32 what) {

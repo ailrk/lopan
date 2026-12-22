@@ -190,7 +190,7 @@ String8  Proj_Root(Project *p);
  * user's own. `name` is the file: "layout", "labels". */
 String8  Proj_DataPath(Project *p, Arena *arena, char const *name);
 /* add the saved layout and labels to an index just made, and link it */
-void     Proj_LoadSaved(Project *p, Index *ix);
+void     Proj_LoadSaved(Project *p, Index *ix, b32 layout);      /* the saved layout (if `layout`), labels and groups */
 void     Proj_Save(Project *p, Index *ix, u32 what);     /* Idx_Boxes and/or Idx_Labels */
 /* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
 void     Proj_SaveGroups(Project *p, String8 groups);

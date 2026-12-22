@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
         Project *p = Proj_Open(dir, grain, 0);
         Proj_Index(p, ix);
         add_layers(p, ix, want, want_count, all_layers);
-        Proj_LoadSaved(p, ix);          /* the layout, labels and groups the window has for it */
+        Proj_LoadSaved(p, ix, b_true);  /* the layout, labels and groups the window has for it */
         /* the page draws lines cut or whole, not wrapped: wrapped is laid out cut */
         LongLines lines = Lines_Parse(Settings_Get("lines"));
         Lay_Run(ix, 0, lines == Lines_Wrap ? Lines_Cut : lines);
@@ -290,7 +290,7 @@ int main(int argc, char **argv) {
         if (!with.size) with = Str8Lit("head");
         Project *p = Proj_Open(dir, grain, 0);
         Proj_Index(p, ix);
-        Proj_LoadSaved(p, ix);
+        Proj_LoadSaved(p, ix, b_true);
         u32 added = Label_Run(ix, with, Proj_Root(p), b_false);
         Proj_Save(p, ix, Idx_Labels);
         ArenaTemp scratch = ScratchGet(0, 0);

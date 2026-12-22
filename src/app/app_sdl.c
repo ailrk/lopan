@@ -226,7 +226,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         ArenaRelease(one.arena);
         Idx_Link(ix);
     }
-    if (saves_for(a, p)) Proj_LoadSaved(p, ix);      /* the layout of last time (first), labels, groups */
+    if (saves_for(a, p)) Proj_LoadSaved(p, ix, first);      /* the layout of last time (first), labels, groups */
     else if (OutString(&a->groups).size) { Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups")); Idx_Link(ix); }
     if (!first) for (u32 i = 0; i < ix->node_count; i++) ix->nodes[i].has_box = b_false;   /* the view's layout is newer */
     if (wish.size && !first) {
