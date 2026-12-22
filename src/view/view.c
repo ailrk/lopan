@@ -133,6 +133,18 @@ typedef struct {
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
 
+/* a layer (docs/layers.md): what the index says it is, and whether it is shown */
+typedef struct {
+    u8 name[48];
+    u32 name_len;
+    u8 drawing; /* Draw_* */
+    u8 style;   /* of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
+    b32 ran, on;
+    char range[40], lo[20], hi[20];
+    u8 about[160], low[48], high[48];
+    u32 about_len, low_len, high_len;
+} ViewLayer;
+
 /* an entry of the timeline of follow mode: a change, or a message from
  * another program (the inbox). An agent's steps (Feed_Act) are one a line in
  * text, their places one a line in places; open, they are shown step by step. */
@@ -190,15 +202,7 @@ struct View {
     b32 proj_busy;                   /* View_SetBusy */
     u32 multi[64], multi_count;      /* several places picked with Shift, the selection among them */
     /* layers (docs/layers.md): what the index says there are, and which are shown */
-    struct {
-        u8 name[48];
-        u32 name_len;
-        u8 drawing, style;
-        b32 ran, on;
-        char range[40], lo[20], hi[20];
-        u8 about[160], low[48], high[48];
-        u32 about_len, low_len, high_len;
-    } layers[32]; /* style of a tint: 0 pale to strong, 1 strong to pale, 2 blue to red */
+    ViewLayer layers[32];
     u8 heat_style;
     /* pins: places marked to come back to, each with a note if it was given one */
     struct {
