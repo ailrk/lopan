@@ -797,7 +797,9 @@ internal void draw_start(App *a) {
     f32 ui = a->density;
     Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
     f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui;
-    g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
+    f32 title_w = g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
+    /* which lopan this is, small beside its name */
+    g->text(g->ctx, Font_Sans, 14 * ui, x + title_w + 10 * ui, y, Str8Lit(LOPAN_VERSION), dim, 0);
     g->text(g->ctx, Font_Sans, 15 * ui, x, y + 30 * ui, TR("a map of a code base"), dim, 0);
     y += 84 * ui;
     g->text(g->ctx, Font_Bold, 14 * ui, x, y, Str8Lit("Ctrl+O"), ink, 0);
