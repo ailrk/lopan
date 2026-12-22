@@ -1,5 +1,6 @@
 dist/
 result
+result-1
 compile_commands.json
 .direnv/
 .cache/
