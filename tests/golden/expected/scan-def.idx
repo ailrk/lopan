@@ -1,0 +1,1706 @@
+lopan	1
+n	.		dir	19ec2d625c6b85dcb7173ebe6470fb0d	0	0	project
+n	agda	.	dir	d09b6c4684e7a27bf9ed60fa85174226	0	0	agda
+n	agda/A	agda	dir	d87d8e86df917bb43107f55e1d062bba	0	0	A
+n	agda/A/D.agda	agda/A	file	ef0c5ceec1148fdf2329e383ff401215	1	6	D.agda
+n	agda/A/D.agda#@head	agda/A/D.agda	text	d43d0f538ec14e56c10a07b2e2dafa2c	1	3	
+n	agda/A/D.agda#dup	agda/A/D.agda	fn	c614cf2c35336a1f0052c9eb8845280f	5	6	dup
+n	agda/B	agda	dir	5d88cf271a7a207e84f00c46015ac57a	0	0	B
+n	agda/B/D.agda	agda/B	file	a0453405062d656349504921e6a619a8	1	6	D.agda
+n	agda/B/D.agda#@head	agda/B/D.agda	text	6048ef5d58f35ee2944747e8fc827c02	1	3	
+n	agda/B/D.agda#dup	agda/B/D.agda	fn	c614cf2c35336a1f0052c9eb8845280f	5	6	dup
+n	agda/Main.agda	agda	file	85bd5698418d56053466b0dac0bc33c8	1	10	Main.agda
+n	agda/Main.agda#@head	agda/Main.agda	text	bf10edef5ea13bb990d9e40022b77daf	1	4	
+n	agda/Main.agda#area	agda/Main.agda	fn	32a09dda5ac64769ed871aaebd386c18	6	7	area
+n	agda/Main.agda#shadow	agda/Main.agda	fn	22b3593c0b1546ae6d004a6f0a4d4ea5	9	10	shadow
+n	agda/U.agda	agda	file	0b2a3886149fa7f74446a2514ecc761e	1	16	U.agda
+n	agda/U.agda#@after:outer	agda/U.agda	text	fe783cd3004b67652e07b454e25e9142	14	16	
+n	agda/U.agda#@head	agda/U.agda	text	3288e3a82bf24305191465a83ca4110a	1	3	
+n	agda/U.agda#outer	agda/U.agda	fn	714d5b7c9bfbf7f1104005219a514a0f	8	13	outer
+n	agda/U.agda#twice	agda/U.agda	fn	a6292ae93a6e79791dc7bd954aac9b62	5	6	twice
+n	c	.	dir	73e5f9501fb09af349c06fdef7af4350	0	0	c
+n	c/a	c	dir	514a997dcdc21bc0df030456627d1f99	0	0	a
+n	c/a/d.c	c/a	file	c796e6af68089c0a600173561960adc5	1	1	d.c
+n	c/a/d.c#dup	c/a/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	c/b	c	dir	514a997dcdc21bc0df030456627d1f99	0	0	b
+n	c/b/d.c	c/b	file	c796e6af68089c0a600173561960adc5	1	1	d.c
+n	c/b/d.c#dup	c/b/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	c/main.c	c	file	f5de522c9189e3ec594d7dd11b3f72d7	1	3	main.c
+n	c/main.c#@head	c/main.c	text	d53f2635f77626b9946a772bc0f5e505	1	1	
+n	c/main.c#area	c/main.c	fn	3d5e782206038e57dcfa5977a35dfa63	2	2	area
+n	c/main.c#shadow	c/main.c	fn	1a6daaf4d588fad8d948f271b502c812	3	3	shadow
+n	c/u.c	c	file	7db83c62351592aba77933a5aa179df5	1	7	u.c
+n	c/u.c#@head	c/u.c	text	d53f2635f77626b9946a772bc0f5e505	1	1	
+n	c/u.c#outer	c/u.c	fn	6342131225bcbd8cbd08d5e63e8dec18	4	7	outer
+n	c/u.c#secret	c/u.c	fn	747f0f85bb1b389ce347dae59e77dc30	2	2	secret
+n	c/u.c#twice	c/u.c	fn	c900429992cb5e0aec6c5afb07278bc2	3	3	twice
+n	c/u.h	c	file	7d39a8758fe9ad7de5a25b4c648a61f5	1	2	u.h
+n	clj	.	dir	7902a2f21cf27f9b7bbcc7fbb72885b7	0	0	clj
+n	clj/a	clj	dir	990aaa589af92fc7fc9b4eac138ec1d7	0	0	a
+n	clj/a/d.clj	clj/a	file	bb06d9eb155be6ea8e437703c19deff1	1	2	d.clj
+n	clj/a/d.clj#@head	clj/a/d.clj	text	57b875689ebcd0254465b5a78d75a9fc	1	1	
+n	clj/a/d.clj#dup	clj/a/d.clj	fn	909436a3cf59747ef2b1239a26e31e22	2	2	dup
+n	clj/app	clj	dir	422bfb5d78ddfac6296d16871ffef6c2	0	0	app
+n	clj/app/main.clj	clj/app	file	826d0d43604265e08fffd6ea85dbd481	1	4	main.clj
+n	clj/app/main.clj#@head	clj/app/main.clj	text	e13747fb438e076da65c6df527d1f739	1	2	
+n	clj/app/main.clj#area	clj/app/main.clj	fn	5fba4a82c5da089020f31986cf534a7b	3	3	area
+n	clj/app/main.clj#shadow	clj/app/main.clj	fn	5e891ac1096517cdf36cf9d7d327af37	4	4	shadow
+n	clj/app/u.clj	clj/app	file	cdd98783a6f5b74f07b41177006b0f66	1	6	u.clj
+n	clj/app/u.clj#@head	clj/app/u.clj	text	2d1b31bc026c8bd33c3e82fb34a306cd	1	1	
+n	clj/app/u.clj#outer	clj/app/u.clj	fn	defebe9324f200fdccc1dac1d5a2054f	3	5	outer
+n	clj/app/u.clj#secret	clj/app/u.clj	fn	23045c9e4f2486c53a1bb7423f42ef59	6	6	secret
+n	clj/app/u.clj#twice	clj/app/u.clj	fn	c0c0d771dd44bc5b645301c31d23a0ea	2	2	twice
+n	clj/b	clj	dir	d476f8d339c1e61e4bbfee97f7999a65	0	0	b
+n	clj/b/d.clj	clj/b	file	ef067c465166f945cc51a1b948aa7a88	1	2	d.clj
+n	clj/b/d.clj#@head	clj/b/d.clj	text	2260ec6fcbbf24a121e169e447c7f10d	1	1	
+n	clj/b/d.clj#dup	clj/b/d.clj	fn	909436a3cf59747ef2b1239a26e31e22	2	2	dup
+n	cpp	.	dir	906a99aeec10bfc10d61a181fcff7481	0	0	cpp
+n	cpp/a	cpp	dir	f4de3fb8e6e1ee24813725e6cc951f05	0	0	a
+n	cpp/a/d.cpp	cpp/a	file	c796e6af68089c0a600173561960adc5	1	1	d.cpp
+n	cpp/a/d.cpp#dup	cpp/a/d.cpp	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	cpp/b	cpp	dir	f4de3fb8e6e1ee24813725e6cc951f05	0	0	b
+n	cpp/b/d.cpp	cpp/b	file	c796e6af68089c0a600173561960adc5	1	1	d.cpp
+n	cpp/b/d.cpp#dup	cpp/b/d.cpp	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	cpp/main.cpp	cpp	file	c92d0da8aef0defcfc18a99c97b64875	1	3	main.cpp
+n	cpp/main.cpp#@head	cpp/main.cpp	text	327bbb76061562daa8db650265afe8ec	1	1	
+n	cpp/main.cpp#area	cpp/main.cpp	fn	3d5e782206038e57dcfa5977a35dfa63	2	2	area
+n	cpp/main.cpp#shadow	cpp/main.cpp	fn	1a6daaf4d588fad8d948f271b502c812	3	3	shadow
+n	cpp/u.cpp	cpp	file	70f3c63469120e6470966f24fcd205ca	1	7	u.cpp
+n	cpp/u.cpp#@head	cpp/u.cpp	text	327bbb76061562daa8db650265afe8ec	1	1	
+n	cpp/u.cpp#outer	cpp/u.cpp	fn	6342131225bcbd8cbd08d5e63e8dec18	4	7	outer
+n	cpp/u.cpp#secret	cpp/u.cpp	fn	747f0f85bb1b389ce347dae59e77dc30	2	2	secret
+n	cpp/u.cpp#twice	cpp/u.cpp	fn	c900429992cb5e0aec6c5afb07278bc2	3	3	twice
+n	cpp/u.hpp	cpp	file	7d39a8758fe9ad7de5a25b4c648a61f5	1	2	u.hpp
+n	cs	.	dir	7b065d01fe56635c05055b6327d76321	0	0	cs
+n	cs/A	cs	dir	8f9020799b2b487724f8968981f99f78	0	0	A
+n	cs/A/D.cs	cs/A	file	4b3f4c62d2d5724dc6c29d3f84925c78	1	1	D.cs
+n	cs/A/D.cs#D	cs/A/D.cs	class	4b3f4c62d2d5724dc6c29d3f84925c78	1	1	D
+n	cs/B	cs	dir	4486a6e6d21808da4c5e55a2c38e9480	0	0	B
+n	cs/B/D.cs	cs/B	file	f642d412a2cb2ff8410394348a391158	1	1	D.cs
+n	cs/B/D.cs#D	cs/B/D.cs	class	f642d412a2cb2ff8410394348a391158	1	1	D
+n	cs/Main.cs	cs	file	5245a0e7d5dac70b5e22ac3c36a6e2dc	1	7	Main.cs
+n	cs/Main.cs#@after:Main	cs/Main.cs	text	412ca345ccf75bf9c0806bce695be8de	7	7	
+n	cs/Main.cs#@head	cs/Main.cs	text	04fc39bf0cff6a8c0d1b24f07eac7dc2	1	2	
+n	cs/Main.cs#Main	cs/Main.cs	class	f50d9d460c8395eba43eee56b0eef3f4	3	6	Main
+n	cs/Main.cs#Main.@after:Shadow	cs/Main.cs#Main	text	4893f40e3781eb896c82d046a08067a1	6	6	
+n	cs/Main.cs#Main.@head	cs/Main.cs#Main	text	933f4106543d66e320afd2b8401d721b	3	3	
+n	cs/Main.cs#Main.Area	cs/Main.cs#Main	method	b5c8c630ef1ae52151c9566fd540ee51	4	4	Area
+n	cs/Main.cs#Main.Shadow	cs/Main.cs#Main	method	14a9e9ea48f9231bbab984c25bf14923	5	5	Shadow
+n	cs/Util	cs	dir	7c354d20352ebff965d429ce2e870e4d	0	0	Util
+n	cs/Util/U.cs	cs/Util	file	866a6aa377aa5c3675ba5c9443c1f749	1	10	U.cs
+n	cs/Util/U.cs#@after:U	cs/Util/U.cs	text	412ca345ccf75bf9c0806bce695be8de	10	10	
+n	cs/Util/U.cs#@head	cs/Util/U.cs	text	3e9ef476241c05e13f3bb3a0e033afb1	1	1	
+n	cs/Util/U.cs#U	cs/Util/U.cs	class	09563c942aa6f9298582d01b580c0ba5	2	9	U
+n	cs/Util/U.cs#U.@after:Secret	cs/Util/U.cs#U	text	4893f40e3781eb896c82d046a08067a1	9	9	
+n	cs/Util/U.cs#U.@head	cs/Util/U.cs#U	text	bdb29577cb378af4e26f514ac6620ae4	2	2	
+n	cs/Util/U.cs#U.Outer	cs/Util/U.cs#U	method	350ab33b45d2cf9b99020732ca0e04d0	4	7	Outer
+n	cs/Util/U.cs#U.Secret	cs/Util/U.cs#U	method	4337b826d294e08fa9e5ce65cd90df58	8	8	Secret
+n	cs/Util/U.cs#U.Twice	cs/Util/U.cs#U	method	d8dbcd62bae681b69db30d2db6596b39	3	3	Twice
+n	ex	.	dir	d7c99d9cea24bc3a26521138476541a6	0	0	ex
+n	ex/a	ex	dir	8517919510265999adec34cdc1f67d22	0	0	a
+n	ex/a/d.ex	ex/a	file	b11a09f891603988f5d3a2a5ac29da3b	1	3	d.ex
+n	ex/a/d.ex#A.D	ex/a/d.ex	namespace	b11a09f891603988f5d3a2a5ac29da3b	1	3	A.D
+n	ex/a/d.ex#A.D.@after:dup	ex/a/d.ex#A.D	text	48332fe667bc51ac4a51ba0efe734441	3	3	
+n	ex/a/d.ex#A.D.@head	ex/a/d.ex#A.D	text	3a70a0c0a94394293df4fbcc6a683662	1	1	
+n	ex/a/d.ex#A.D.dup	ex/a/d.ex#A.D	fn	1ec22bf84c9377d930738d8a6b73d37b	2	2	dup
+n	ex/b	ex	dir	32f34509429b6ae0a25119dc3288a09e	0	0	b
+n	ex/b/d.ex	ex/b	file	81c11882b0447846703e36559ec442d3	1	3	d.ex
+n	ex/b/d.ex#B.D	ex/b/d.ex	namespace	81c11882b0447846703e36559ec442d3	1	3	B.D
+n	ex/b/d.ex#B.D.@after:dup	ex/b/d.ex#B.D	text	48332fe667bc51ac4a51ba0efe734441	3	3	
+n	ex/b/d.ex#B.D.@head	ex/b/d.ex#B.D	text	57d84a8725c8ae11ddd6aad55369b28e	1	1	
+n	ex/b/d.ex#B.D.dup	ex/b/d.ex#B.D	fn	1ec22bf84c9377d930738d8a6b73d37b	2	2	dup
+n	ex/main.ex	ex	file	77dad5ecb07e3ee449193a6286c882cb	1	7	main.ex
+n	ex/main.ex#App.Main	ex/main.ex	namespace	77dad5ecb07e3ee449193a6286c882cb	1	7	App.Main
+n	ex/main.ex#App.Main.@after:shadow	ex/main.ex#App.Main	text	48332fe667bc51ac4a51ba0efe734441	7	7	
+n	ex/main.ex#App.Main.@head	ex/main.ex#App.Main	text	a9371c8e4264787165ba068a04388d29	1	2	
+n	ex/main.ex#App.Main.area	ex/main.ex#App.Main	fn	da0e0d1223e4455b02e9a836c12b5610	4	4	area
+n	ex/main.ex#App.Main.shadow	ex/main.ex#App.Main	fn	b5c7e6749fca932dde0ff27f7569c927	6	6	shadow
+n	ex/u.ex	ex	file	de78f06c25023e38713028d5dd9ad057	1	10	u.ex
+n	ex/u.ex#App.U	ex/u.ex	namespace	de78f06c25023e38713028d5dd9ad057	1	10	App.U
+n	ex/u.ex#App.U.@after:secret	ex/u.ex#App.U	text	48332fe667bc51ac4a51ba0efe734441	10	10	
+n	ex/u.ex#App.U.@head	ex/u.ex#App.U	text	5fd054778de5c7c1e696ab6b018ce866	1	1	
+n	ex/u.ex#App.U.outer	ex/u.ex#App.U	fn	bd185f62d0d541bfcd3502d755cf53b8	4	7	outer
+n	ex/u.ex#App.U.secret	ex/u.ex#App.U	fn	f8b4c359dc1f21d47beaf2491107104b	9	9	secret
+n	ex/u.ex#App.U.twice	ex/u.ex#App.U	fn	86a521342ab8d05a8e4e32adfff4e1c5	2	2	twice
+n	go	.	dir	3bf65b952045879a48159771b2ad46ce	0	0	go
+n	go/a	go	dir	18c75968e62ba1850de2fd821a228efe	0	0	a
+n	go/a/d.go	go/a	file	9efa5375da48e21afbde171ee44660ae	1	3	d.go
+n	go/a/d.go#@head	go/a/d.go	text	7b39baa38a2ec2b8d111bbbd8e448e80	1	1	
+n	go/a/d.go#Dup	go/a/d.go	fn	3a9930e9032074907918c3694b3e9a89	3	3	Dup
+n	go/b	go	dir	ce8e1fe487eaad9be9bee702ce60bad1	0	0	b
+n	go/b/d.go	go/b	file	e9dfc414125b7380a5b6cc76e53811b3	1	3	d.go
+n	go/b/d.go#@head	go/b/d.go	text	983aab874348ab0e62d9fa51e0719b12	1	1	
+n	go/b/d.go#Dup	go/b/d.go	fn	3a9930e9032074907918c3694b3e9a89	3	3	Dup
+n	go/go.mod	go	file	535ed2ade678415f99d527a5f1eefafe	1	1	go.mod
+n	go/main.go	go	file	0c6349f5f4c513f884e3e91a9ec428b7	1	7	main.go
+n	go/main.go#@head	go/main.go	text	bc1f6de310766f5a773d9cd06acc7d33	1	3	
+n	go/main.go#area	go/main.go	fn	4dbf37c07bfafd752eb8f40a75296784	5	5	area
+n	go/main.go#shadow	go/main.go	fn	7f1955b5786456a6e4f47ef14ef9ab3e	7	7	shadow
+n	go/util	go	dir	409e4a1f10202f5903725b0a30d49b9f	0	0	util
+n	go/util/util.go	go/util	file	44c21fa5b3e05aae7681dc412aafce9a	1	10	util.go
+n	go/util/util.go#@head	go/util/util.go	text	d098f4ba6f0a23b2ed2a30db78088739	1	1	
+n	go/util/util.go#Outer	go/util/util.go	fn	633591a1d12e0985f1b41d124a9072fe	5	8	Outer
+n	go/util/util.go#Twice	go/util/util.go	fn	6dbf3dcee4c2254459f32824e24e51ad	3	3	Twice
+n	go/util/util.go#secret	go/util/util.go	fn	c336334468613a687c834f2d7b94865f	10	10	secret
+n	hs	.	dir	159fd64176278944b61004a13a358db4	0	0	hs
+n	hs/A	hs	dir	48bcdae6c26f90edb066f861cd8f2f87	0	0	A
+n	hs/A/D.hs	hs/A	file	c29c01011d8a15dced0bce04254ec0f8	1	4	D.hs
+n	hs/A/D.hs#@head	hs/A/D.hs	text	5f5d9e189cd72e3b80582f2579b97192	1	1	
+n	hs/A/D.hs#dup	hs/A/D.hs	fn	d61d84fde78b467e6b71422dd1dd3f1f	3	4	dup
+n	hs/B	hs	dir	84aadabaef470461637c2e7adfd25d5a	0	0	B
+n	hs/B/D.hs	hs/B	file	058f5e5fb38eaa762fa38449a1db7933	1	4	D.hs
+n	hs/B/D.hs#@head	hs/B/D.hs	text	25b43418fa078cc713a6aa3b325d2569	1	1	
+n	hs/B/D.hs#dup	hs/B/D.hs	fn	d61d84fde78b467e6b71422dd1dd3f1f	3	4	dup
+n	hs/Main.hs	hs	file	586ed662058a5b250ec05033d129e41c	1	9	Main.hs
+n	hs/Main.hs#@head	hs/Main.hs	text	453eb8db70c7fb653bfb2acc30dbb3b6	1	3	
+n	hs/Main.hs#area	hs/Main.hs	fn	f1ccfc55d78fabae2aa90a51fdf92a6d	5	6	area
+n	hs/Main.hs#shadow	hs/Main.hs	fn	cbba5bc48ecc7218dae219bf6254a4ca	8	9	shadow
+n	hs/U.hs	hs	file	798677ef2ae08a462807c5f3474022ae	1	12	U.hs
+n	hs/U.hs#@head	hs/U.hs	text	ee923450a26814034193f475a0c36438	1	1	
+n	hs/U.hs#outer	hs/U.hs	fn	734b996a90e4d7207c8703871aad2706	6	9	outer
+n	hs/U.hs#secret	hs/U.hs	fn	91b77288b6b7f67cf6d542f47ff3cc28	11	12	secret
+n	hs/U.hs#twice	hs/U.hs	fn	58cc53881537b99085da5644f1772b68	3	4	twice
+n	java	.	dir	cb7ec2e740165076e3f3682c88a137b9	0	0	java
+n	java/a	java	dir	550885082e6a6456eea4f769960aaa8d	0	0	a
+n	java/a/D.java	java/a	file	efeec8d688e4fcbe4ed8daae63e75786	1	2	D.java
+n	java/a/D.java#@head	java/a/D.java	text	f7873db24b19d9e849508565179ad029	1	1	
+n	java/a/D.java#D	java/a/D.java	class	15963cd17f21a8719ac22adc6a8f6805	2	2	D
+n	java/app	java	dir	0ee4d3cb0ba1a5f8f9baafc7e8852e90	0	0	app
+n	java/app/Main.java	java/app	file	955f0f6c02104e7d463d4f4b85a9fc9d	1	6	Main.java
+n	java/app/Main.java#@head	java/app/Main.java	text	77716f0602955cf201bb9b05f8fc97ea	1	2	
+n	java/app/Main.java#Main	java/app/Main.java	class	b58ae0af2de21141d3d58042fb74d33d	3	6	Main
+n	java/app/Main.java#Main.@after:shadow	java/app/Main.java#Main	text	412ca345ccf75bf9c0806bce695be8de	6	6	
+n	java/app/Main.java#Main.@head	java/app/Main.java#Main	text	93b8434a7d27e89ef6399585888625a8	3	3	
+n	java/app/Main.java#Main.area	java/app/Main.java#Main	method	b1f26e8f5cdf4bd9ecfb8b918f9ead47	4	4	area
+n	java/app/Main.java#Main.shadow	java/app/Main.java#Main	method	037851a6414c2a65cf07a129bf1a377d	5	5	shadow
+n	java/app/util	java/app	dir	416cd59b5f73887747636b3dbe0a0666	0	0	util
+n	java/app/util/U.java	java/app/util	file	ebcda5084d7775f79f169f4e1518a443	1	9	U.java
+n	java/app/util/U.java#@head	java/app/util/U.java	text	d33af418fb050c07e9a5f75f9c853d4c	1	1	
+n	java/app/util/U.java#U	java/app/util/U.java	class	e3ca4000f1af1733a86f2d4f83f6dcb1	2	9	U
+n	java/app/util/U.java#U.@after:secret	java/app/util/U.java#U	text	412ca345ccf75bf9c0806bce695be8de	9	9	
+n	java/app/util/U.java#U.@head	java/app/util/U.java#U	text	a4c79e81d0d0bd583ad1a4991a67fcf7	2	2	
+n	java/app/util/U.java#U.outer	java/app/util/U.java#U	method	5bc9b4fd0027745a335f0edae57090e5	4	7	outer
+n	java/app/util/U.java#U.secret	java/app/util/U.java#U	method	0fd7e4cccd7e2bc96975cad03ec85e3f	8	8	secret
+n	java/app/util/U.java#U.twice	java/app/util/U.java#U	method	6209918267f922a27efe91780abf1ab7	3	3	twice
+n	java/b	java	dir	398f3aeac8bcec140ec51bdf6784cf95	0	0	b
+n	java/b/D.java	java/b	file	e1743e0e13b734627e551698539eda9e	1	2	D.java
+n	java/b/D.java#@head	java/b/D.java	text	b9a15495d5449ab6bd3013c1ce7b764e	1	1	
+n	java/b/D.java#D	java/b/D.java	class	15963cd17f21a8719ac22adc6a8f6805	2	2	D
+n	js	.	dir	839b105315bccddc4f03890d5d7dce63	0	0	js
+n	js/a	js	dir	dd8b56b70165921fed1e6d95c72b61fc	0	0	a
+n	js/a/d.js	js/a	file	3699dbf38373886f319ebe061ef5b511	1	1	d.js
+n	js/a/d.js#dup	js/a/d.js	fn	3699dbf38373886f319ebe061ef5b511	1	1	dup
+n	js/b	js	dir	dd8b56b70165921fed1e6d95c72b61fc	0	0	b
+n	js/b/d.js	js/b	file	3699dbf38373886f319ebe061ef5b511	1	1	d.js
+n	js/b/d.js#dup	js/b/d.js	fn	3699dbf38373886f319ebe061ef5b511	1	1	dup
+n	js/main.js	js	file	b845d70af70d577842faf5f9ffb706ed	1	3	main.js
+n	js/main.js#@head	js/main.js	text	cb24a6dedb1b2c5f503c04c2071a73f6	1	1	
+n	js/main.js#area	js/main.js	fn	22c3752eece3d2a8d46e8bc0a1b842ba	2	2	area
+n	js/main.js#shadow	js/main.js	fn	8446d6284d27345b742cb83e95eb679e	3	3	shadow
+n	js/u.js	js	file	d9a1db67aa834052dea53eed53c0a462	1	6	u.js
+n	js/u.js#outer	js/u.js	fn	a9c9266bdc410315b12b5078bc3986a6	2	5	outer
+n	js/u.js#outer.@after:inner	js/u.js#outer	text	ce5f606b5b870eab942d358009a58040	4	5	
+n	js/u.js#outer.@head	js/u.js#outer	text	1f0a5350d83a20efa1080178961190ab	2	2	
+n	js/u.js#outer.inner	js/u.js#outer	fn	59bb0832c9fb006aa880828966a4ccd6	3	3	inner
+n	js/u.js#secret	js/u.js	fn	b59adac01b80b731fe92fca5e8570419	6	6	secret
+n	js/u.js#twice	js/u.js	fn	bbc4a3480d9bae7a719ab7a627cddbc7	1	1	twice
+n	kt	.	dir	fc5a1f74a84c4dfc5c456f8b0b23091c	0	0	kt
+n	kt/Main.kt	kt	file	70702427b61bffc76885b8fbd98ec896	1	7	Main.kt
+n	kt/Main.kt#@head	kt/Main.kt	text	c84e9b32cf215a38cff4355f6bf73a45	1	3	
+n	kt/Main.kt#area	kt/Main.kt	fn	54573f0b6aefb3680ccdc1765d5839a8	5	5	area
+n	kt/Main.kt#shadow	kt/Main.kt	fn	984d130fc9875d70cc6046c11474f234	7	7	shadow
+n	kt/a	kt	dir	37206fea415d3c2a72b59de929f7952f	0	0	a
+n	kt/a/D.kt	kt/a	file	5fdaa3b2e964de7962f55e91bdc45ff0	1	2	D.kt
+n	kt/a/D.kt#@head	kt/a/D.kt	text	7b39baa38a2ec2b8d111bbbd8e448e80	1	1	
+n	kt/a/D.kt#dup	kt/a/D.kt	fn	a3ba497cde65340cf4ba0ea3507bd748	2	2	dup
+n	kt/b	kt	dir	a7f438fac3244ea5e59d4a5f86face0c	0	0	b
+n	kt/b/D.kt	kt/b	file	4b321d035d84f95334e1ce64272cc5ae	1	2	D.kt
+n	kt/b/D.kt#@head	kt/b/D.kt	text	983aab874348ab0e62d9fa51e0719b12	1	1	
+n	kt/b/D.kt#dup	kt/b/D.kt	fn	a3ba497cde65340cf4ba0ea3507bd748	2	2	dup
+n	kt/util	kt	dir	c1c4f456b9884ec7af88b6f278ddba58	0	0	util
+n	kt/util/U.kt	kt/util	file	15e70039b58b6d1a51fa5d099565ac5b	1	10	U.kt
+n	kt/util/U.kt#@head	kt/util/U.kt	text	5b764b9c50ac6a80a501028c00ce660b	1	1	
+n	kt/util/U.kt#outer	kt/util/U.kt	fn	79016217cded8e1f7f7bfc00ffac417d	5	8	outer
+n	kt/util/U.kt#outer.@after:inner	kt/util/U.kt#outer	text	4c81f3c63fdc5c0ca75d8d7aad2b2907	7	8	
+n	kt/util/U.kt#outer.@head	kt/util/U.kt#outer	text	957c1441fff24de2358d114072f5a895	5	5	
+n	kt/util/U.kt#outer.inner	kt/util/U.kt#outer	fn	49616c98f2c8736ee267f3668632318c	6	6	inner
+n	kt/util/U.kt#secret	kt/util/U.kt	fn	39924879205b730c2fb5f21c77aa133e	10	10	secret
+n	kt/util/U.kt#twice	kt/util/U.kt	fn	561ec455f5003fbe85b69d2e67827549	3	3	twice
+n	lean	.	dir	cbcd70c495aba4ff46f62c981845cdfd	0	0	lean
+n	lean/A	lean	dir	1c4e1b63a6dd22b30d40706e97f16fe4	0	0	A
+n	lean/A/D.lean	lean/A	file	b5f0029c80b65c2a57304ef516cd287a	1	1	D.lean
+n	lean/A/D.lean#dup	lean/A/D.lean	fn	b5f0029c80b65c2a57304ef516cd287a	1	1	dup
+n	lean/B	lean	dir	1c4e1b63a6dd22b30d40706e97f16fe4	0	0	B
+n	lean/B/D.lean	lean/B	file	b5f0029c80b65c2a57304ef516cd287a	1	1	D.lean
+n	lean/B/D.lean#dup	lean/B/D.lean	fn	b5f0029c80b65c2a57304ef516cd287a	1	1	dup
+n	lean/Lib	lean	dir	c92dd2cedab2d61a0c0836a1d91c8b64	0	0	Lib
+n	lean/Lib/U.lean	lean/Lib	file	a1f5a44278bdae6973fd8232046fc83f	1	7	U.lean
+n	lean/Lib/U.lean#outer	lean/Lib/U.lean	fn	bdd83e1eda5e15f7b084d6ff2d97da4e	3	5	outer
+n	lean/Lib/U.lean#secret	lean/Lib/U.lean	fn	7034535f3b3640c11d8a1c58b14b6f9d	7	7	secret
+n	lean/Lib/U.lean#twice	lean/Lib/U.lean	fn	685fa6ca885010a2fb8e91418432a4af	1	1	twice
+n	lean/Main.lean	lean	file	7fa94ce699ff962b607b5370e46637e9	1	5	Main.lean
+n	lean/Main.lean#@head	lean/Main.lean	text	ba66561cf3b4b0ac91b9682db45e6a58	1	1	
+n	lean/Main.lean#area	lean/Main.lean	fn	95b340add329ed978c2d0b700ed5f650	3	3	area
+n	lean/Main.lean#shadow	lean/Main.lean	fn	8cc4c7d7343e584a0c5a19a0e99f54a9	5	5	shadow
+n	lisp	.	dir	ab6142e21af31761e18273fe633ec9f3	0	0	lisp
+n	lisp/a	lisp	dir	eff414d5e4b5b0b1faa5cc5f21778a98	0	0	a
+n	lisp/a/d.lisp	lisp/a	file	f30bd81c9eca21cc68b40e6f6d95b833	1	1	d.lisp
+n	lisp/a/d.lisp#dup	lisp/a/d.lisp	fn	f30bd81c9eca21cc68b40e6f6d95b833	1	1	dup
+n	lisp/b	lisp	dir	eff414d5e4b5b0b1faa5cc5f21778a98	0	0	b
+n	lisp/b/d.lisp	lisp/b	file	f30bd81c9eca21cc68b40e6f6d95b833	1	1	d.lisp
+n	lisp/b/d.lisp#dup	lisp/b/d.lisp	fn	f30bd81c9eca21cc68b40e6f6d95b833	1	1	dup
+n	lisp/main.lisp	lisp	file	c458e30d4c1eb095a7cfd8c0de8fbedb	1	3	main.lisp
+n	lisp/main.lisp#@head	lisp/main.lisp	text	5ef31f5f75c335c08292e8c572073c4e	1	1	
+n	lisp/main.lisp#area	lisp/main.lisp	fn	9f0ba86e07a0337374753c1eb29566f4	2	2	area
+n	lisp/main.lisp#shadow	lisp/main.lisp	fn	9fed661635a6ffc395cd64d949b903cc	3	3	shadow
+n	lisp/u.lisp	lisp	file	982bd4a20b6a10afc3a3766e0f904d12	1	4	u.lisp
+n	lisp/u.lisp#outer	lisp/u.lisp	fn	894ae2f56d5d328cf1b15e238a9ca51f	2	4	outer
+n	lisp/u.lisp#twice	lisp/u.lisp	fn	24a18392b706b6638698156452af655b	1	1	twice
+n	lua	.	dir	4e0fcd95564fa50a3acf418b212fdad1	0	0	lua
+n	lua/a	lua	dir	259241d0087a508b2b718c00c8924101	0	0	a
+n	lua/a/d.lua	lua/a	file	588eac3f2f34cd7e5e781bfa8c917c15	1	1	d.lua
+n	lua/a/d.lua#dup	lua/a/d.lua	fn	588eac3f2f34cd7e5e781bfa8c917c15	1	1	dup
+n	lua/b	lua	dir	259241d0087a508b2b718c00c8924101	0	0	b
+n	lua/b/d.lua	lua/b	file	588eac3f2f34cd7e5e781bfa8c917c15	1	1	d.lua
+n	lua/b/d.lua#dup	lua/b/d.lua	fn	588eac3f2f34cd7e5e781bfa8c917c15	1	1	dup
+n	lua/main.lua	lua	file	e110a09e9931a66fd6d2e1a93b14686f	1	9	main.lua
+n	lua/main.lua#area	lua/main.lua	fn	978687cf3a10277969b15403f9c82d22	3	5	area
+n	lua/main.lua#shadow	lua/main.lua	fn	0f137735ed5ea7ae4aec23f5d13deb62	7	9	shadow
+n	lua/main.lua#u	lua/main.lua	var	a7b08fac4bba92783e739b9f1518df41	1	1	u
+n	lua/u.lua	lua	file	23f821213af8f1d70a4cbee7d4896e29	1	12	u.lua
+n	lua/u.lua#@after:secret	lua/u.lua	text	873359c0a71a2bdf53b08b39d830182b	12	12	
+n	lua/u.lua#M	lua/u.lua	var	9119758b7343baa3cc37deb5f4ac9c33	1	1	M
+n	lua/u.lua#outer	lua/u.lua	fn	0fe3d37947c4ee531237996bace1599e	5	8	outer
+n	lua/u.lua#outer.@after:inner	lua/u.lua#outer	text	c1285c131627041e12c523af22bd8a58	7	8	
+n	lua/u.lua#outer.@head	lua/u.lua#outer	text	cbf69488ca99ef24d3465cac657e4e46	5	5	
+n	lua/u.lua#outer.inner	lua/u.lua#outer	fn	aba4577e23b195cebe69d9076e661132	6	6	inner
+n	lua/u.lua#secret	lua/u.lua	fn	c3a4ae46d0c266218c54d9bc06c25237	10	10	secret
+n	lua/u.lua#twice	lua/u.lua	fn	f732826933305f70ccc2eff86d232544	3	3	twice
+n	ml	.	dir	9da2905df25f6dac4a20a4d8458bbedf	0	0	ml
+n	ml/a	ml	dir	4101776cf990ed68311e16c179224224	0	0	a
+n	ml/a/d.ml	ml/a	file	6a1150047fa6f009bfdac1ec12a278e7	1	1	d.ml
+n	ml/a/d.ml#dup	ml/a/d.ml	fn	6a1150047fa6f009bfdac1ec12a278e7	1	1	dup
+n	ml/b	ml	dir	4101776cf990ed68311e16c179224224	0	0	b
+n	ml/b/d.ml	ml/b	file	6a1150047fa6f009bfdac1ec12a278e7	1	1	d.ml
+n	ml/b/d.ml#dup	ml/b/d.ml	fn	6a1150047fa6f009bfdac1ec12a278e7	1	1	dup
+n	ml/main.ml	ml	file	ca9d69bffc5ca01a206dbbb2d886e615	1	3	main.ml
+n	ml/main.ml#area	ml/main.ml	fn	1dbf5cc8500b2d43d2b9307143615718	1	1	area
+n	ml/main.ml#shadow	ml/main.ml	fn	8908b5826d10596393864f59309bd1be	3	3	shadow
+n	ml/u.ml	ml	file	b5cee1d8379b1c8516a861066f680832	1	7	u.ml
+n	ml/u.ml#outer	ml/u.ml	fn	982810d954b19e2cd6e4fe5cafb9788a	3	5	outer
+n	ml/u.ml#secret	ml/u.ml	fn	c60d31b1eb76b46758520cd15d8755f2	7	7	secret
+n	ml/u.ml#twice	ml/u.ml	fn	9b9e2a9f54856d45a821ef7af09a2f13	1	1	twice
+n	ml/u.mli	ml	file	6aa7ecb4c796a635a1c9176f46c48208	1	2	u.mli
+n	ml/u.mli#outer	ml/u.mli	fn	c6f1db5f6583732d02a08b914b590850	2	2	outer
+n	ml/u.mli#twice	ml/u.mli	fn	c84928ba711c3ba0b48f58518c40a495	1	1	twice
+n	nix	.	dir	e8a011809b5d23c3e8b584defd63622d	0	0	nix
+n	nix/a	nix	dir	9232f8d8b9caff0220858e13991f406d	0	0	a
+n	nix/a/d.nix	nix/a	file	81c2674e5190c0b7d31460aa2f6bc130	1	1	d.nix
+n	nix/a/d.nix#dup	nix/a/d.nix	var	81c2674e5190c0b7d31460aa2f6bc130	1	1	dup
+n	nix/b	nix	dir	9232f8d8b9caff0220858e13991f406d	0	0	b
+n	nix/b/d.nix	nix/b	file	81c2674e5190c0b7d31460aa2f6bc130	1	1	d.nix
+n	nix/b/d.nix#dup	nix/b/d.nix	var	81c2674e5190c0b7d31460aa2f6bc130	1	1	dup
+n	nix/main.nix	nix	file	62cc4855898bdc95167bd0f8f8f3746c	1	7	main.nix
+n	nix/main.nix#@after:shadow	nix/main.nix	text	412ca345ccf75bf9c0806bce695be8de	7	7	
+n	nix/main.nix#@after:u	nix/main.nix	text	dfc9a6693e02e919fca04b2ac4dfec38	3	4	
+n	nix/main.nix#@head	nix/main.nix	text	65db3e4b19f75dbd0538113fbe017e0f	1	1	
+n	nix/main.nix#area	nix/main.nix	var	cd0db57a9d9b2fbde4fe647bd6b21aea	5	5	area
+n	nix/main.nix#shadow	nix/main.nix	var	6aa5509374acac4d041a1e6b77de4c2f	6	6	shadow
+n	nix/main.nix#u	nix/main.nix	var	845da2bc130be5b73523a1e4ae48e41a	2	2	u
+n	nix/u.nix	nix	file	116e2e4466ecbf1b600a54c8ad476ca2	1	6	u.nix
+n	nix/u.nix#@after:outer	nix/u.nix	text	412ca345ccf75bf9c0806bce695be8de	6	6	
+n	nix/u.nix#@head	nix/u.nix	text	a6fb08fda1acb957b6116bd37811a1fe	1	1	
+n	nix/u.nix#outer	nix/u.nix	var	61fb50b69d346cde000c0c84d0cf2cbb	3	5	outer
+n	nix/u.nix#outer.@after:inner	nix/u.nix#outer	text	496afc3a84690fa90a096b744c8641ba	5	5	
+n	nix/u.nix#outer.@head	nix/u.nix#outer	text	0218a5acd655a79af7d2217e71e443be	3	3	
+n	nix/u.nix#outer.inner	nix/u.nix#outer	var	c7e454b3500249896f5064c847e28cdc	4	4	inner
+n	nix/u.nix#twice	nix/u.nix	var	78aa518c69602b3d7c96ba9811563b1e	2	2	twice
+n	php	.	dir	367393aa91e169c993433c1cd70ddf23	0	0	php
+n	php/a	php	dir	64ac6bab0d8f0469b6e8b9e89aa08d8c	0	0	a
+n	php/a/d.php	php/a	file	3ee12a36442be9af317b913e8d00ec5e	1	2	d.php
+n	php/a/d.php#@head	php/a/d.php	text	00aba3928cd622ad67c0f81ecd5aa869	1	1	
+n	php/a/d.php#dup	php/a/d.php	fn	f6b6e8ac760bddf6d8c23065ecc1fadc	2	2	dup
+n	php/b	php	dir	64ac6bab0d8f0469b6e8b9e89aa08d8c	0	0	b
+n	php/b/d.php	php/b	file	3ee12a36442be9af317b913e8d00ec5e	1	2	d.php
+n	php/b/d.php#@head	php/b/d.php	text	00aba3928cd622ad67c0f81ecd5aa869	1	1	
+n	php/b/d.php#dup	php/b/d.php	fn	f6b6e8ac760bddf6d8c23065ecc1fadc	2	2	dup
+n	php/main.php	php	file	11ecf896a3784836a49d8617fd09540d	1	4	main.php
+n	php/main.php#@head	php/main.php	text	a0534b37ca1e1f60e1a4102d7a7a1678	1	2	
+n	php/main.php#area	php/main.php	fn	98a1c5265c74e873a1f40a57b74e8337	3	3	area
+n	php/main.php#shadow	php/main.php	fn	5fac16144fa0848bb70a266d63e52bda	4	4	shadow
+n	php/u.php	php	file	231a5d9de30ce4bc1054f1c35caa9c80	1	6	u.php
+n	php/u.php#@head	php/u.php	text	00aba3928cd622ad67c0f81ecd5aa869	1	1	
+n	php/u.php#outer	php/u.php	fn	ac353aaa24bd567c7ba8a141c1270d01	3	6	outer
+n	php/u.php#twice	php/u.php	fn	58b9a4fc4f103fbcd6b6f2a9a3f34fe8	2	2	twice
+n	py	.	dir	b68f401d5203fdf246d85c2316e70f4b	0	0	py
+n	py/a	py	dir	09665be9b66b855e55ec037f2503b4d3	0	0	a
+n	py/a/d.py	py/a	file	ca2960a5f7845f351530fbadf8348e59	1	2	d.py
+n	py/a/d.py#dup	py/a/d.py	fn	ca2960a5f7845f351530fbadf8348e59	1	2	dup
+n	py/b	py	dir	09665be9b66b855e55ec037f2503b4d3	0	0	b
+n	py/b/d.py	py/b	file	ca2960a5f7845f351530fbadf8348e59	1	2	d.py
+n	py/b/d.py#dup	py/b/d.py	fn	ca2960a5f7845f351530fbadf8348e59	1	2	dup
+n	py/main.py	py	file	48dd607db378b760743c711afcc1e2a5	1	9	main.py
+n	py/main.py#@head	py/main.py	text	bf158b5f8f8ab0be88a8797b3097750b	1	1	
+n	py/main.py#area	py/main.py	fn	b718cb0d5e54fdcd80ec8c7801dc8dd0	4	5	area
+n	py/main.py#shadow	py/main.py	fn	106bb7525b43c711a368bac6ed1f1171	8	9	shadow
+n	py/u.py	py	file	95f7155db80233f35aba566ed91ecf42	1	12	u.py
+n	py/u.py#_secret	py/u.py	fn	2133ac39ace233118b9ed3b3099d710c	11	12	_secret
+n	py/u.py#outer	py/u.py	fn	cf15c30ec292da2263eb13c54ef443f2	5	8	outer
+n	py/u.py#twice	py/u.py	fn	31f629930e52ef2d74edea83ab5cc82f	1	2	twice
+n	rb	.	dir	bb933e6fd4e19dbf93e3c6d4bc86b542	0	0	rb
+n	rb/a	rb	dir	a10a498a83b33d289845e054b43e95c3	0	0	a
+n	rb/a/d.rb	rb/a	file	7a39b8205e1daebd9f7cb1a0b6d71310	1	3	d.rb
+n	rb/a/d.rb#dup	rb/a/d.rb	method	7a39b8205e1daebd9f7cb1a0b6d71310	1	3	dup
+n	rb/b	rb	dir	a10a498a83b33d289845e054b43e95c3	0	0	b
+n	rb/b/d.rb	rb/b	file	7a39b8205e1daebd9f7cb1a0b6d71310	1	3	d.rb
+n	rb/b/d.rb#dup	rb/b/d.rb	method	7a39b8205e1daebd9f7cb1a0b6d71310	1	3	dup
+n	rb/main.rb	rb	file	52358ee5b78840585041efaa12f5f06d	1	9	main.rb
+n	rb/main.rb#@head	rb/main.rb	text	8e7042661b8020b1b7d42b8292d53e06	1	1	
+n	rb/main.rb#area	rb/main.rb	method	a05393f2366ac1ab3781a96012d144a1	3	5	area
+n	rb/main.rb#shadow	rb/main.rb	method	96101bb2f15803161f845917de8f3ac8	7	9	shadow
+n	rb/u.rb	rb	file	8857447923048b768511e4f132241861	1	8	u.rb
+n	rb/u.rb#outer	rb/u.rb	method	4b0b99e59470a6d481097b6ede91a809	5	8	outer
+n	rb/u.rb#twice	rb/u.rb	method	011b93e35ca15527a0f44e8490a5f355	1	3	twice
+n	rkt	.	dir	5da063c6b85557e0f14693deb9c596a8	0	0	rkt
+n	rkt/a	rkt	dir	9f98611870c9289ae819a609da4cd770	0	0	a
+n	rkt/a/d.rkt	rkt/a	file	ff8ff8cfef4ac17198f0281da838e528	1	3	d.rkt
+n	rkt/a/d.rkt#@head	rkt/a/d.rkt	text	0ef177f7434fa8cc39e87d9d3e9087e6	1	2	
+n	rkt/a/d.rkt#dup	rkt/a/d.rkt	fn	fb022bb685d33668262a62bb88eb4ad5	3	3	dup
+n	rkt/b	rkt	dir	9f98611870c9289ae819a609da4cd770	0	0	b
+n	rkt/b/d.rkt	rkt/b	file	ff8ff8cfef4ac17198f0281da838e528	1	3	d.rkt
+n	rkt/b/d.rkt#@head	rkt/b/d.rkt	text	0ef177f7434fa8cc39e87d9d3e9087e6	1	2	
+n	rkt/b/d.rkt#dup	rkt/b/d.rkt	fn	fb022bb685d33668262a62bb88eb4ad5	3	3	dup
+n	rkt/main.rkt	rkt	file	eecd43c970aa0d330124addc8e9bbb5c	1	4	main.rkt
+n	rkt/main.rkt#@head	rkt/main.rkt	text	b1e6990f63e583d46407dfdf70ef5812	1	2	
+n	rkt/main.rkt#area	rkt/main.rkt	fn	119cd572dec9385032149c81ff45f32c	3	3	area
+n	rkt/main.rkt#shadow	rkt/main.rkt	fn	16be03b70884fd310d8cba7d3a611b4e	4	4	shadow
+n	rkt/u.rkt	rkt	file	f8978b3cb526b01f203ab838cc2f7933	1	7	u.rkt
+n	rkt/u.rkt#@head	rkt/u.rkt	text	d5a5bc3d53a274714dc6078cdd2ff82e	1	2	
+n	rkt/u.rkt#outer	rkt/u.rkt	fn	ea2ddc43e10fd43d3d6d7a701dfe4116	4	6	outer
+n	rkt/u.rkt#secret	rkt/u.rkt	fn	a3db7b7c866c786d81c0e087edfc977c	7	7	secret
+n	rkt/u.rkt#twice	rkt/u.rkt	fn	72f9c8548feeefa2167f81780183e188	3	3	twice
+n	rocq	.	dir	1c11e3785a3eb3388589f008f4994597	0	0	rocq
+n	rocq/A	rocq	dir	1cc5dceec0d5d79b730a673fc9d26aad	0	0	A
+n	rocq/A/D.v	rocq/A	file	75e11206906ea26e0b8d3c99481638d6	1	1	D.v
+n	rocq/A/D.v#dup	rocq/A/D.v	fn	75e11206906ea26e0b8d3c99481638d6	1	1	dup
+n	rocq/B	rocq	dir	1cc5dceec0d5d79b730a673fc9d26aad	0	0	B
+n	rocq/B/D.v	rocq/B	file	75e11206906ea26e0b8d3c99481638d6	1	1	D.v
+n	rocq/B/D.v#dup	rocq/B/D.v	fn	75e11206906ea26e0b8d3c99481638d6	1	1	dup
+n	rocq/Main.v	rocq	file	b6e27fc30350e712203f5d7aa9315bcf	1	5	Main.v
+n	rocq/Main.v#@head	rocq/Main.v	text	79018b43bf9b2ccd544955f358356abd	1	1	
+n	rocq/Main.v#area	rocq/Main.v	fn	530da3b3eb84061c11a7e876caa6d302	3	3	area
+n	rocq/Main.v#shadow	rocq/Main.v	fn	0e6202820b59a769b3aaa52eb31d401b	5	5	shadow
+n	rocq/U.v	rocq	file	a4a9f85e3bf33735f72ca9741e2b9094	1	6	U.v
+n	rocq/U.v#outer	rocq/U.v	fn	3bf29844f5526825b6024ac7241f65d7	3	4	outer
+n	rocq/U.v#secret	rocq/U.v	fn	3fb12ede39eff8e89e51667413410eb3	6	6	secret
+n	rocq/U.v#twice	rocq/U.v	fn	c715cafa76ba79a8db5aaa293097b5f8	1	1	twice
+n	rs	.	dir	7f1a3273b7f2d2af9ccaedfd2725c7b7	0	0	rs
+n	rs/a.rs	rs	file	abada0ad42b01c8ae47cbaa5e5a3c76e	1	1	a.rs
+n	rs/a.rs#dup	rs/a.rs	fn	abada0ad42b01c8ae47cbaa5e5a3c76e	1	1	dup
+n	rs/b.rs	rs	file	abada0ad42b01c8ae47cbaa5e5a3c76e	1	1	b.rs
+n	rs/b.rs#dup	rs/b.rs	fn	abada0ad42b01c8ae47cbaa5e5a3c76e	1	1	dup
+n	rs/main.rs	rs	file	1c9fe9f963a6610c8167294f61ec2626	1	10	main.rs
+n	rs/main.rs#@head	rs/main.rs	text	53eb6d46bfbc1fafcf74aabacd5db097	1	4	
+n	rs/main.rs#area	rs/main.rs	fn	c8747cca0259e59ab9b11ce6c44f8eb8	6	6	area
+n	rs/main.rs#main	rs/main.rs	fn	1eebcb98a1cb187916221bc416221893	10	10	main
+n	rs/main.rs#shadow	rs/main.rs	fn	4211a251acaa5898bb842fef8e09738e	8	8	shadow
+n	rs/u.rs	rs	file	9127b3a98571d3b02c3ebf16a98e66b0	1	8	u.rs
+n	rs/u.rs#outer	rs/u.rs	fn	0102ff336f803f669dcd8e2fb216ff47	3	6	outer
+n	rs/u.rs#outer.@after:inner	rs/u.rs#outer	text	011d009ffda6356d0a4f0c57a5310c02	5	6	
+n	rs/u.rs#outer.@head	rs/u.rs#outer	text	daf947e1d26c6f1f4344c54129fbeeec	3	3	
+n	rs/u.rs#outer.inner	rs/u.rs#outer	fn	628c17cb577f0ba9d3e89f304a2b9002	4	4	inner
+n	rs/u.rs#secret	rs/u.rs	fn	8a368b9fc608d265ae34b40cbab896fe	8	8	secret
+n	rs/u.rs#twice	rs/u.rs	fn	14e7e86f5e87030a7b00c0847b507a0c	1	1	twice
+n	scala	.	dir	9d5660b69b2aa7de98c3b4f40e02e46f	0	0	scala
+n	scala/Main.scala	scala	file	0cb50ff91f927b01ee561a9a982c3abe	1	8	Main.scala
+n	scala/Main.scala#@head	scala/Main.scala	text	aaf0c96a62ead58dfb1d5dff1c7a3dbc	1	3	
+n	scala/Main.scala#Main	scala/Main.scala	class	0157842978e9f443f624d7f0111a2334	5	8	Main
+n	scala/Main.scala#Main.@after:shadow	scala/Main.scala#Main	text	412ca345ccf75bf9c0806bce695be8de	8	8	
+n	scala/Main.scala#Main.@head	scala/Main.scala#Main	text	a7afc8f19248268e14b316e35ee5dc40	5	5	
+n	scala/Main.scala#Main.area	scala/Main.scala#Main	fn	573baba2bcbaf3c092eef3cc0d7a9043	6	6	area
+n	scala/Main.scala#Main.shadow	scala/Main.scala#Main	fn	bfdd429fa82248b045b358040199bb90	7	7	shadow
+n	scala/a	scala	dir	e1d4e6eee2f3e7450c3d20c101d3b416	0	0	a
+n	scala/a/D.scala	scala/a	file	f304af3b518fb3d305da55c605985b45	1	2	D.scala
+n	scala/a/D.scala#@head	scala/a/D.scala	text	7b39baa38a2ec2b8d111bbbd8e448e80	1	1	
+n	scala/a/D.scala#D	scala/a/D.scala	class	1f80e70e072dbd0fe43f158eb92775f5	2	2	D
+n	scala/b	scala	dir	6e2016c4f70c44103593da11e37af35f	0	0	b
+n	scala/b/D.scala	scala/b	file	9e147fb413ed1d102f8ab01d4e70f0cd	1	2	D.scala
+n	scala/b/D.scala#@head	scala/b/D.scala	text	983aab874348ab0e62d9fa51e0719b12	1	1	
+n	scala/b/D.scala#D	scala/b/D.scala	class	1f80e70e072dbd0fe43f158eb92775f5	2	2	D
+n	scala/util	scala	dir	a88aad9b4616dbc52da21f3af255c835	0	0	util
+n	scala/util/U.scala	scala/util	file	8339f25cb5a185109df14dfce4d6817e	1	10	U.scala
+n	scala/util/U.scala#@head	scala/util/U.scala	text	5b764b9c50ac6a80a501028c00ce660b	1	1	
+n	scala/util/U.scala#U	scala/util/U.scala	class	e2b954dfd2b2936831ecf9234f54d12d	3	10	U
+n	scala/util/U.scala#U.@after:secret	scala/util/U.scala#U	text	412ca345ccf75bf9c0806bce695be8de	10	10	
+n	scala/util/U.scala#U.@head	scala/util/U.scala#U	text	d9d6825b04729b613b557d0e4d2aa583	3	3	
+n	scala/util/U.scala#U.outer	scala/util/U.scala#U	fn	b987bb155f3fb4f35a978cb8550b9caf	5	8	outer
+n	scala/util/U.scala#U.outer.@after:inner	scala/util/U.scala#U.outer	text	cd0c039688f2542d45f9cfb1a2b64763	7	8	
+n	scala/util/U.scala#U.outer.@head	scala/util/U.scala#U.outer	text	01a2f8fd809227e510e8487546535e9a	5	5	
+n	scala/util/U.scala#U.outer.inner	scala/util/U.scala#U.outer	fn	a97f21fc75c9f0b232b5d95db84f7b26	6	6	inner
+n	scala/util/U.scala#U.secret	scala/util/U.scala#U	fn	001af318b2f9f5ab7949cb96e9e8cd95	9	9	secret
+n	scala/util/U.scala#U.twice	scala/util/U.scala#U	fn	b8b420a9eda0b35f1ab5c74e24a3206e	4	4	twice
+n	scm	.	dir	f0257e1410d6834ad4a470c40e9f95f8	0	0	scm
+n	scm/a	scm	dir	9a4f1e45a8af785f73b8b7730ec95a82	0	0	a
+n	scm/a/d.scm	scm/a	file	fb022bb685d33668262a62bb88eb4ad5	1	1	d.scm
+n	scm/a/d.scm#dup	scm/a/d.scm	fn	fb022bb685d33668262a62bb88eb4ad5	1	1	dup
+n	scm/b	scm	dir	9a4f1e45a8af785f73b8b7730ec95a82	0	0	b
+n	scm/b/d.scm	scm/b	file	fb022bb685d33668262a62bb88eb4ad5	1	1	d.scm
+n	scm/b/d.scm#dup	scm/b/d.scm	fn	fb022bb685d33668262a62bb88eb4ad5	1	1	dup
+n	scm/main.scm	scm	file	212688dffc2fd8d03e7e22c7ef226d9b	1	3	main.scm
+n	scm/main.scm#@head	scm/main.scm	text	7b7b1c2382b6532d782b5c8da1a5a5eb	1	1	
+n	scm/main.scm#area	scm/main.scm	fn	90e0924f1133de427fa2d411a1834286	2	2	area
+n	scm/main.scm#shadow	scm/main.scm	fn	16be03b70884fd310d8cba7d3a611b4e	3	3	shadow
+n	scm/u.scm	scm	file	06c39c64abff12c9983b722a3ce4f75f	1	4	u.scm
+n	scm/u.scm#outer	scm/u.scm	fn	ea2ddc43e10fd43d3d6d7a701dfe4116	2	4	outer
+n	scm/u.scm#twice	scm/u.scm	fn	72f9c8548feeefa2167f81780183e188	1	1	twice
+n	sh	.	dir	98b303db954f807c230e069a2eaea191	0	0	sh
+n	sh/a	sh	dir	ff4d066c97e13dcb390f637ae1a123b2	0	0	a
+n	sh/a/d.sh	sh/a	file	945b7ce8fd150ac970be46fb2d8be362	1	1	d.sh
+n	sh/a/d.sh#dup	sh/a/d.sh	fn	945b7ce8fd150ac970be46fb2d8be362	1	1	dup
+n	sh/b	sh	dir	ff4d066c97e13dcb390f637ae1a123b2	0	0	b
+n	sh/b/d.sh	sh/b	file	945b7ce8fd150ac970be46fb2d8be362	1	1	d.sh
+n	sh/b/d.sh#dup	sh/b/d.sh	fn	945b7ce8fd150ac970be46fb2d8be362	1	1	dup
+n	sh/main.sh	sh	file	677245f1b1be0093620f22c7aeb45799	1	3	main.sh
+n	sh/main.sh#@head	sh/main.sh	text	b9750d80d62aa5e86d170759b508733b	1	1	
+n	sh/main.sh#area	sh/main.sh	fn	58c8564645c86053c5ee069c6c4050b8	2	2	area
+n	sh/main.sh#shadow	sh/main.sh	fn	8348813482f13108dcf3bfc9e2b8a23b	3	3	shadow
+n	sh/u.sh	sh	file	07b5f9852fa1aaa999301ca124cbe96f	1	5	u.sh
+n	sh/u.sh#outer	sh/u.sh	fn	9864ed6fa154b2fe5866bd41759d436a	2	5	outer
+n	sh/u.sh#outer.@after:inner	sh/u.sh#outer	text	932535efa10eecdb34cf50d3fcc36f19	4	5	
+n	sh/u.sh#outer.@head	sh/u.sh#outer	text	de96fe4a7b4d88a3478cda314e82ce88	2	2	
+n	sh/u.sh#outer.inner	sh/u.sh#outer	fn	a5e127573b646a568fea7f3cc164be9d	3	3	inner
+n	sh/u.sh#twice	sh/u.sh	fn	5ffbe8079d6021300c7114b17ff59568	1	1	twice
+n	sml	.	dir	77ec169704ff54f4e9117f947738925b	0	0	sml
+n	sml/a	sml	dir	cebcd5368aaf2fe06cbd3efe4220df64	0	0	a
+n	sml/a/d.sml	sml/a	file	b96514adbe9fde887b62147921241415	1	1	d.sml
+n	sml/a/d.sml#dup	sml/a/d.sml	fn	b96514adbe9fde887b62147921241415	1	1	dup
+n	sml/b	sml	dir	cebcd5368aaf2fe06cbd3efe4220df64	0	0	b
+n	sml/b/d.sml	sml/b	file	b96514adbe9fde887b62147921241415	1	1	d.sml
+n	sml/b/d.sml#dup	sml/b/d.sml	fn	b96514adbe9fde887b62147921241415	1	1	dup
+n	sml/main.sml	sml	file	b35d32d64a0889372ecec9496f35a2b2	1	3	main.sml
+n	sml/main.sml#area	sml/main.sml	fn	4fa075dd38a88ea338fa5fd3c875702a	1	1	area
+n	sml/main.sml#shadow	sml/main.sml	fn	50ec88359ef0e10363938fd8cbe634c7	3	3	shadow
+n	sml/u.sml	sml	file	70b4e305d5f68214bbe7109944ca5575	1	9	u.sml
+n	sml/u.sml#U	sml/u.sml	namespace	70b4e305d5f68214bbe7109944ca5575	1	9	U
+n	sml/u.sml#U.@after:secret	sml/u.sml#U	text	48332fe667bc51ac4a51ba0efe734441	9	9	
+n	sml/u.sml#U.@head	sml/u.sml#U	text	bb7f6a6fb5ec52691cce0203ceeaf5fa	1	1	
+n	sml/u.sml#U.outer	sml/u.sml#U	fn	34ee9735db3b9e8047f6ed434ac75926	4	6	outer
+n	sml/u.sml#U.outer.@after:inner	sml/u.sml#U.outer	text	c929a8e93d1456f7d8ddb5a04f33e5b0	6	6	
+n	sml/u.sml#U.outer.@head	sml/u.sml#U.outer	text	d834a3aaa29eabea88570d76d921a43e	4	4	
+n	sml/u.sml#U.outer.inner	sml/u.sml#U.outer	fn	eb43a976771bcd0ca4874545f7644cc3	5	5	inner
+n	sml/u.sml#U.secret	sml/u.sml#U	fn	e6ad7bf51739e9d504fe8c2d034ad350	8	8	secret
+n	sml/u.sml#U.twice	sml/u.sml#U	fn	4669836a39cafcb575552a60144ee2d1	2	2	twice
+n	swift	.	dir	84a1dae8062906837ade2f0b25545975	0	0	swift
+n	swift/U.swift	swift	file	026a03c709a4ca1e6a6b0d9b6be024a4	1	8	U.swift
+n	swift/U.swift#outer	swift/U.swift	fn	4c007eed2b3eebdc7c88417271d9cd8d	3	6	outer
+n	swift/U.swift#outer.@after:inner	swift/U.swift#outer	text	4c81f3c63fdc5c0ca75d8d7aad2b2907	5	6	
+n	swift/U.swift#outer.@head	swift/U.swift#outer	text	cf25f9236c4dcad3e594e4664af2c59b	3	3	
+n	swift/U.swift#outer.inner	swift/U.swift#outer	fn	3cda49e385f0c6b212b2817caf66f13d	4	4	inner
+n	swift/U.swift#secret	swift/U.swift	fn	4edc77402f2c3a514f5df84c7833f13e	8	8	secret
+n	swift/U.swift#twice	swift/U.swift	fn	d6e5ec377955b6bfad9d93e33eed1e78	1	1	twice
+n	swift/a	swift	dir	a254ec6f904dca280c89ab1a40d6c3a9	0	0	a
+n	swift/a/D.swift	swift/a	file	14adc8b5d562752c2a9890ffa9dbe66d	1	1	D.swift
+n	swift/a/D.swift#dup	swift/a/D.swift	fn	14adc8b5d562752c2a9890ffa9dbe66d	1	1	dup
+n	swift/b	swift	dir	a254ec6f904dca280c89ab1a40d6c3a9	0	0	b
+n	swift/b/D.swift	swift/b	file	14adc8b5d562752c2a9890ffa9dbe66d	1	1	D.swift
+n	swift/b/D.swift#dup	swift/b/D.swift	fn	14adc8b5d562752c2a9890ffa9dbe66d	1	1	dup
+n	swift/main.swift	swift	file	283cfac30c05c3384764184254aaceb8	1	3	main.swift
+n	swift/main.swift#area	swift/main.swift	fn	2b8eefc53a9463fc49f4cc0097a3193b	1	1	area
+n	swift/main.swift#shadow	swift/main.swift	fn	7c4bc997e043b2e7641e2c071b118883	3	3	shadow
+n	ts	.	dir	6312f6899b1ea739a948d44afa08c7c2	0	0	ts
+n	ts/a	ts	dir	a0afee25b5a8a709561f555f27e7362c	0	0	a
+n	ts/a/d.ts	ts/a	file	be2df5b921f4bc67125f82065edd714c	1	1	d.ts
+n	ts/a/d.ts#dup	ts/a/d.ts	fn	be2df5b921f4bc67125f82065edd714c	1	1	dup
+n	ts/b	ts	dir	a0afee25b5a8a709561f555f27e7362c	0	0	b
+n	ts/b/d.ts	ts/b	file	be2df5b921f4bc67125f82065edd714c	1	1	d.ts
+n	ts/b/d.ts#dup	ts/b/d.ts	fn	be2df5b921f4bc67125f82065edd714c	1	1	dup
+n	ts/main.ts	ts	file	15d708ac714a282eb8d05fd11bd13b47	1	3	main.ts
+n	ts/main.ts#@head	ts/main.ts	text	0d2000b38554d534bbd1284258751623	1	1	
+n	ts/main.ts#area	ts/main.ts	fn	4dbc82ec9ef201cdb7ed9b4b323a2195	2	2	area
+n	ts/main.ts#shadow	ts/main.ts	fn	eb8e19e0b4fc4d4304683d1b2b9592e0	3	3	shadow
+n	ts/u.ts	ts	file	8115011d4c60a68e9b42630e53d3418e	1	6	u.ts
+n	ts/u.ts#outer	ts/u.ts	fn	384d64857f0bb177960a59b1c3e742cf	2	5	outer
+n	ts/u.ts#outer.@after:inner	ts/u.ts#outer	text	ce5f606b5b870eab942d358009a58040	4	5	
+n	ts/u.ts#outer.@head	ts/u.ts#outer	text	f07dcdb6e715cb6b19e141e9dc62631f	2	2	
+n	ts/u.ts#outer.inner	ts/u.ts#outer	fn	e48b48fa2ac3da611cde78c9c8e9e57b	3	3	inner
+n	ts/u.ts#secret	ts/u.ts	fn	3387f625fdfb343f9aadc3237830dfda	6	6	secret
+n	ts/u.ts#twice	ts/u.ts	fn	cc2f230fde69acb8efda124842a4e5ae	1	1	twice
+n	wat	.	dir	3bd9e6f12511c9aad3b5c54e4d2ace32	0	0	wat
+n	wat/m.wat	wat	file	ec9c13c14ebe27505184dcb693462cfb	1	7	m.wat
+n	wat/m.wat#$area	wat/m.wat	fn	a0183e21525d9bd46bc1630020cd6458	4	5	$area
+n	wat/m.wat#$shadow	wat/m.wat	fn	8aab1df7d2dafe651495623f0155c718	6	7	$shadow
+n	wat/m.wat#$twice	wat/m.wat	fn	c10fb56537931a5c7082ed51b1a6816d	2	3	$twice
+n	wat/m.wat#@head	wat/m.wat	text	c10ff2d67850eb0f043bbdddb4be30e0	1	1	
+n	zig	.	dir	b03e7323de498c242b7cd06a6a868b52	0	0	zig
+n	zig/a	zig	dir	4e26fe86b2254fce9c814e9ccee4fe0a	0	0	a
+n	zig/a/d.zig	zig/a	file	adbf817517b22fe55e48b9f6855377a0	1	3	d.zig
+n	zig/a/d.zig#dup	zig/a/d.zig	fn	adbf817517b22fe55e48b9f6855377a0	1	3	dup
+n	zig/b	zig	dir	4e26fe86b2254fce9c814e9ccee4fe0a	0	0	b
+n	zig/b/d.zig	zig/b	file	adbf817517b22fe55e48b9f6855377a0	1	3	d.zig
+n	zig/b/d.zig#dup	zig/b/d.zig	fn	adbf817517b22fe55e48b9f6855377a0	1	3	dup
+n	zig/main.zig	zig	file	266a3a27c1e60c440fd38350f4f54428	1	9	main.zig
+n	zig/main.zig#area	zig/main.zig	fn	a266c29e8dab59262ae022f5264e73cb	3	5	area
+n	zig/main.zig#shadow	zig/main.zig	fn	a3604ef6437562fe9176bc4753bcafb0	7	9	shadow
+n	zig/main.zig#u	zig/main.zig	var	ddb7aa8e7a3c29dd239d7c585ec8ca88	1	1	u
+n	zig/u.zig	zig	file	a086d2b3a57fac18018b7e0b59c10e38	1	12	u.zig
+n	zig/u.zig#outer	zig/u.zig	fn	2d8a6e1b2a80b4688d381d842409fc38	5	8	outer
+n	zig/u.zig#secret	zig/u.zig	fn	9bc5e218070dd74fa47d20fdc470585d	10	12	secret
+n	zig/u.zig#twice	zig/u.zig	fn	88b7b8f4091cb21d6984fef591e91ddb	1	3	twice
+a	agda/A/D.agda	bytes	75
+a	agda/A/D.agda	cols	28
+a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
+a	agda/A/D.agda#@head	cols	28
+a	agda/A/D.agda#dup	cols	16
+a	agda/B/D.agda	bytes	75
+a	agda/B/D.agda	cols	28
+a	agda/B/D.agda	head	module B.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
+a	agda/B/D.agda#@head	cols	28
+a	agda/B/D.agda#dup	cols	16
+a	agda/Main.agda	bytes	173
+a	agda/Main.agda	cols	45
+a	agda/Main.agda	head	module Main where open import Agda.Builtin.Nat open import U area : Nat -> Nat area n = twice n + inner n + secret n + dup n shadow : Nat -> Nat shadow twice = twice + 1
+a	agda/Main.agda#@head	cols	28
+a	agda/Main.agda#area	cols	45
+a	agda/Main.agda#shadow	cols	24
+a	agda/U.agda	bytes	212
+a	agda/U.agda	cols	28
+a	agda/U.agda	head	module U where open import Agda.Builtin.Nat twice : Nat -> Nat twice x = x + x outer : Nat -> Nat outer x = inner x where inner : Nat -> Nat inner y = y private secret : Nat -> Nat secret x = x
+a	agda/U.agda#@after:outer	cols	21
+a	agda/U.agda#@head	cols	28
+a	agda/U.agda#outer	cols	22
+a	agda/U.agda#twice	cols	18
+a	c/a/d.c	bytes	29
+a	c/a/d.c	cols	28
+a	c/a/d.c	head	int dup(int x) { return x; }
+a	c/a/d.c#dup	cols	28
+a	c/b/d.c	bytes	29
+a	c/b/d.c	cols	28
+a	c/b/d.c	head	int dup(int x) { return x; }
+a	c/b/d.c#dup	cols	28
+a	c/main.c	bytes	125
+a	c/main.c	cols	65
+a	c/main.c	head	#include "u.h" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
+a	c/main.c#@head	cols	14
+a	c/main.c#area	cols	65
+a	c/main.c#shadow	cols	43
+a	c/u.c	bytes	156
+a	c/u.c	cols	38
+a	c/u.c	head	#include "u.h" static int secret(int x) { return x; } int twice(int x) { return x * 2; } int outer(int x) { enum { inner = 3 }; return x + inner; }
+a	c/u.c#@head	cols	14
+a	c/u.c#outer	cols	23
+a	c/u.c#secret	cols	38
+a	c/u.c#secret	scope	file
+a	c/u.c#twice	cols	34
+a	c/u.h	bytes	36
+a	c/u.h	cols	17
+a	c/u.h	head	int twice(int x); int outer(int x);
+a	clj/a/d.clj	bytes	26
+a	clj/a/d.clj	cols	16
+a	clj/a/d.clj	head	(ns a.d) (defn dup [x] x)
+a	clj/a/d.clj#@head	cols	8
+a	clj/a/d.clj#dup	cols	16
+a	clj/app/main.clj	bytes	143
+a	clj/app/main.clj	cols	58
+a	clj/app/main.clj	head	(ns app.main (:require [app.u :refer [twice]])) (defn area [n] (+ (twice n) (inner n) (secret n) (dup n))) (defn shadow [twice] (+ twice 1))
+a	clj/app/main.clj#@head	cols	36
+a	clj/app/main.clj#area	cols	58
+a	clj/app/main.clj#shadow	cols	33
+a	clj/app/u.clj	bytes	114
+a	clj/app/u.clj	cols	24
+a	clj/app/u.clj	head	(ns app.u) (defn twice [x] (* x 2)) (defn outer [x] (letfn [(inner [y] y)] (inner x))) (defn- secret [x] x)
+a	clj/app/u.clj#@head	cols	10
+a	clj/app/u.clj#outer	cols	24
+a	clj/app/u.clj#secret	cols	20
+a	clj/app/u.clj#secret	scope	file
+a	clj/app/u.clj#twice	cols	24
+a	clj/b/d.clj	bytes	26
+a	clj/b/d.clj	cols	16
+a	clj/b/d.clj	head	(ns b.d) (defn dup [x] x)
+a	clj/b/d.clj#@head	cols	8
+a	clj/b/d.clj#dup	cols	16
+a	cpp/a/d.cpp	bytes	29
+a	cpp/a/d.cpp	cols	28
+a	cpp/a/d.cpp	head	int dup(int x) { return x; }
+a	cpp/a/d.cpp#dup	cols	28
+a	cpp/b/d.cpp	bytes	29
+a	cpp/b/d.cpp	cols	28
+a	cpp/b/d.cpp	head	int dup(int x) { return x; }
+a	cpp/b/d.cpp#dup	cols	28
+a	cpp/main.cpp	bytes	127
+a	cpp/main.cpp	cols	65
+a	cpp/main.cpp	head	#include "u.hpp" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
+a	cpp/main.cpp#@head	cols	16
+a	cpp/main.cpp#area	cols	65
+a	cpp/main.cpp#shadow	cols	43
+a	cpp/u.cpp	bytes	158
+a	cpp/u.cpp	cols	38
+a	cpp/u.cpp	head	#include "u.hpp" static int secret(int x) { return x; } int twice(int x) { return x * 2; } int outer(int x) { enum { inner = 3 }; return x + inner; }
+a	cpp/u.cpp#@head	cols	16
+a	cpp/u.cpp#outer	cols	23
+a	cpp/u.cpp#secret	cols	38
+a	cpp/u.cpp#secret	scope	file
+a	cpp/u.cpp#twice	cols	34
+a	cpp/u.hpp	bytes	36
+a	cpp/u.hpp	cols	17
+a	cpp/u.hpp	head	int twice(int x); int outer(int x);
+a	cs/A/D.cs	bytes	85
+a	cs/A/D.cs	cols	84
+a	cs/A/D.cs	head	namespace A { public static class D { public static int Dup(int x) { return x; } } }
+a	cs/A/D.cs#D	cols	84
+a	cs/B/D.cs	bytes	85
+a	cs/B/D.cs	cols	84
+a	cs/B/D.cs	head	namespace B { public static class D { public static int Dup(int x) { return x; } } }
+a	cs/B/D.cs#D	cols	84
+a	cs/Main.cs	bytes	232
+a	cs/Main.cs	cols	94
+a	cs/Main.cs	head	using App.Util; namespace App { public static class Main { public static int Area(int n) { return U.Twice(n) + Inner(n) + U.Secret(n) + Dup(n); } public static int Shadow(int Twice) { return Twice + 1; } } }
+a	cs/Main.cs#@after:Main	cols	1
+a	cs/Main.cs#@head	cols	15
+a	cs/Main.cs#Main	cols	94
+a	cs/Main.cs#Main	flow	seq
+a	cs/Main.cs#Main.@after:Shadow	cols	5
+a	cs/Main.cs#Main.@head	cols	30
+a	cs/Main.cs#Main.Area	cols	94
+a	cs/Main.cs#Main.Shadow	cols	65
+a	cs/Util/U.cs	bytes	292
+a	cs/Util/U.cs	cols	56
+a	cs/Util/U.cs	head	namespace App.Util { public static class U { public static int Twice(int x) { return x * 2; } public static int Outer(int x) { int Inner(int y) { return y; } return Inner(x); } private static int Secret(int x) { return x; } } }
+a	cs/Util/U.cs#@after:U	cols	1
+a	cs/Util/U.cs#@head	cols	20
+a	cs/Util/U.cs#U	cols	56
+a	cs/Util/U.cs#U	flow	seq
+a	cs/Util/U.cs#U.@after:Secret	cols	5
+a	cs/Util/U.cs#U.@head	cols	27
+a	cs/Util/U.cs#U.Outer	cols	42
+a	cs/Util/U.cs#U.Secret	cols	54
+a	cs/Util/U.cs#U.Secret	scope	file
+a	cs/Util/U.cs#U.Twice	cols	56
+a	ex/a/d.ex	bytes	41
+a	ex/a/d.ex	cols	19
+a	ex/a/d.ex	head	defmodule A.D do def dup(x), do: x end
+a	ex/a/d.ex#A.D	cols	19
+a	ex/a/d.ex#A.D	flow	seq
+a	ex/a/d.ex#A.D.@after:dup	cols	3
+a	ex/a/d.ex#A.D.@head	cols	16
+a	ex/a/d.ex#A.D.dup	cols	19
+a	ex/b/d.ex	bytes	41
+a	ex/b/d.ex	cols	19
+a	ex/b/d.ex	head	defmodule B.D do def dup(x), do: x end
+a	ex/b/d.ex#B.D	cols	19
+a	ex/b/d.ex#B.D	flow	seq
+a	ex/b/d.ex#B.D.@after:dup	cols	3
+a	ex/b/d.ex#B.D.@head	cols	16
+a	ex/b/d.ex#B.D.dup	cols	19
+a	ex/main.ex	bytes	138
+a	ex/main.ex	cols	59
+a	ex/main.ex	head	defmodule App.Main do import App.U def area(n), do: twice(n) + inner(n) + secret(n) + dup(n) def shadow(twice), do: twice + 1 end
+a	ex/main.ex#App.Main	cols	59
+a	ex/main.ex#App.Main	flow	seq
+a	ex/main.ex#App.Main.@after:shadow	cols	3
+a	ex/main.ex#App.Main.@head	cols	21
+a	ex/main.ex#App.Main.area	cols	59
+a	ex/main.ex#App.Main.shadow	cols	34
+a	ex/u.ex	bytes	139
+a	ex/u.ex	cols	25
+a	ex/u.ex	head	defmodule App.U do def twice(x), do: x * 2 def outer(x) do inner = fn y -> y end inner.(x) end defp secret(x), do: x end
+a	ex/u.ex#App.U	cols	25
+a	ex/u.ex#App.U	flow	seq
+a	ex/u.ex#App.U.@after:secret	cols	3
+a	ex/u.ex#App.U.@head	cols	18
+a	ex/u.ex#App.U.outer	cols	25
+a	ex/u.ex#App.U.secret	cols	23
+a	ex/u.ex#App.U.secret	scope	file
+a	ex/u.ex#App.U.twice	cols	25
+a	go/a/d.go	bytes	44
+a	go/a/d.go	cols	32
+a	go/a/d.go	head	package a func Dup(x int) int { return x }
+a	go/a/d.go#@head	cols	9
+a	go/a/d.go#Dup	cols	32
+a	go/b/d.go	bytes	44
+a	go/b/d.go	cols	32
+a	go/b/d.go	head	package b func Dup(x int) int { return x }
+a	go/b/d.go#@head	cols	9
+a	go/b/d.go#Dup	cols	32
+a	go/go.mod	bytes	21
+a	go/go.mod	cols	20
+a	go/go.mod	head	module example.com/m
+a	go/main.go	bytes	167
+a	go/main.go	cols	74
+a	go/main.go	head	package main import "example.com/m/util" func area(n int) int { return util.Twice(n) + inner + secret(n) + Dup(n) } func shadow(Twice int) int { return Twice + 1 }
+a	go/main.go#@head	cols	27
+a	go/main.go#area	cols	74
+a	go/main.go#area	scope	file
+a	go/main.go#shadow	cols	47
+a	go/main.go#shadow	scope	file
+a	go/util/util.go	bytes	152
+a	go/util/util.go	cols	38
+a	go/util/util.go	head	package util func Twice(x int) int { return x * 2 } func Outer(x int) int { const inner = 3 return x + inner } func secret(x int) int { return x }
+a	go/util/util.go#@head	cols	12
+a	go/util/util.go#Outer	cols	23
+a	go/util/util.go#Twice	cols	38
+a	go/util/util.go#secret	cols	35
+a	go/util/util.go#secret	scope	file
+a	hs/A/D.hs	bytes	46
+a	hs/A/D.hs	cols	17
+a	hs/A/D.hs	head	module A.D where dup :: Int -> Int dup x = x
+a	hs/A/D.hs#@head	cols	16
+a	hs/A/D.hs#dup	cols	17
+a	hs/B/D.hs	bytes	46
+a	hs/B/D.hs	cols	17
+a	hs/B/D.hs	head	module B.D where dup :: Int -> Int dup x = x
+a	hs/B/D.hs#@head	cols	16
+a	hs/B/D.hs#dup	cols	17
+a	hs/Main.hs	bytes	141
+a	hs/Main.hs	cols	45
+a	hs/Main.hs	head	module Main where import U area :: Int -> Int area n = twice n + inner n + secret n + dup n shadow :: Int -> Int shadow twice = twice + 1
+a	hs/Main.hs#@head	cols	17
+a	hs/Main.hs#area	cols	45
+a	hs/Main.hs#shadow	cols	24
+a	hs/U.hs	bytes	165
+a	hs/U.hs	cols	29
+a	hs/U.hs	head	module U (twice, outer) where twice :: Int -> Int twice x = x * 2 outer :: Int -> Int outer x = inner x where inner y = y secret :: Int -> Int secret x = x
+a	hs/U.hs#@head	cols	29
+a	hs/U.hs#outer	cols	19
+a	hs/U.hs#secret	cols	20
+a	hs/U.hs#secret	scope	file
+a	hs/U.hs#twice	cols	19
+a	java/a/D.java	bytes	73
+a	java/a/D.java	cols	61
+a	java/a/D.java	head	package a; public class D { public static int dup(int x) { return x; } }
+a	java/a/D.java#@head	cols	10
+a	java/a/D.java#D	cols	61
+a	java/app/Main.java	bytes	190
+a	java/app/Main.java	cols	80
+a	java/app/Main.java	head	package app; import app.util.U; public class Main { static int area(int n) { return U.twice(n) + inner + U.secret(n) + dup(n); } static int shadow(int twice) { return twice + 1; } }
+a	java/app/Main.java#@head	cols	18
+a	java/app/Main.java#Main	cols	80
+a	java/app/Main.java#Main	flow	seq
+a	java/app/Main.java#Main.@after:shadow	cols	1
+a	java/app/Main.java#Main.@head	cols	19
+a	java/app/Main.java#Main.area	cols	80
+a	java/app/Main.java#Main.shadow	cols	54
+a	java/app/util/U.java	bytes	233
+a	java/app/util/U.java	cols	52
+a	java/app/util/U.java	head	package app.util; public class U { public static int twice(int x) { return x * 2; } public static int outer(int x) { int inner = 3; return x + inner; } private static int secret(int x) { return x; } }
+a	java/app/util/U.java#@head	cols	17
+a	java/app/util/U.java#U	cols	52
+a	java/app/util/U.java#U	flow	seq
+a	java/app/util/U.java#U.@after:secret	cols	1
+a	java/app/util/U.java#U.@head	cols	16
+a	java/app/util/U.java#U.outer	cols	36
+a	java/app/util/U.java#U.secret	cols	50
+a	java/app/util/U.java#U.secret	scope	file
+a	java/app/util/U.java#U.twice	cols	52
+a	java/b/D.java	bytes	73
+a	java/b/D.java	cols	61
+a	java/b/D.java	head	package b; public class D { public static int dup(int x) { return x; } }
+a	java/b/D.java#@head	cols	10
+a	java/b/D.java#D	cols	61
+a	js/a/d.js	bytes	37
+a	js/a/d.js	cols	36
+a	js/a/d.js	head	export function dup(x) { return x; }
+a	js/a/d.js#dup	cols	36
+a	js/b/d.js	bytes	37
+a	js/b/d.js	cols	36
+a	js/b/d.js	head	export function dup(x) { return x; }
+a	js/b/d.js#dup	cols	36
+a	js/main.js	bytes	161
+a	js/main.js	cols	76
+a	js/main.js	head	import { twice } from './u.js'; export function area(n) { return twice(n) + inner(n) + secret(n) + dup(n); } export function shadow(twice) { return twice + 1; }
+a	js/main.js#@head	cols	31
+a	js/main.js#area	cols	76
+a	js/main.js#shadow	cols	51
+a	js/u.js	bytes	158
+a	js/u.js	cols	42
+a	js/u.js	head	export function twice(x) { return x * 2; } export function outer(x) { function inner(y) { return y; } return inner(x); } function secret(x) { return x; }
+a	js/u.js#outer	cols	33
+a	js/u.js#outer	flow	seq
+a	js/u.js#outer.@after:inner	cols	18
+a	js/u.js#outer.@head	cols	26
+a	js/u.js#outer.inner	cols	33
+a	js/u.js#secret	cols	32
+a	js/u.js#secret	scope	file
+a	js/u.js#twice	cols	42
+a	kt/Main.kt	bytes	142
+a	kt/Main.kt	cols	64
+a	kt/Main.kt	head	package app import app.util.twice fun area(n: Int): Int = twice(n) + inner(n) + secret(n) + dup(n) fun shadow(twice: Int): Int = twice + 1
+a	kt/Main.kt#@head	cols	21
+a	kt/Main.kt#area	cols	64
+a	kt/Main.kt#shadow	cols	39
+a	kt/a/D.kt	bytes	35
+a	kt/a/D.kt	cols	24
+a	kt/a/D.kt	head	package a fun dup(x: Int): Int = x
+a	kt/a/D.kt#@head	cols	9
+a	kt/a/D.kt#dup	cols	24
+a	kt/b/D.kt	bytes	35
+a	kt/b/D.kt	cols	24
+a	kt/b/D.kt	head	package b fun dup(x: Int): Int = x
+a	kt/b/D.kt#@head	cols	9
+a	kt/b/D.kt#dup	cols	24
+a	kt/util/U.kt	bytes	165
+a	kt/util/U.kt	cols	35
+a	kt/util/U.kt	head	package app.util fun twice(x: Int): Int = x * 2 fun outer(x: Int): Int { fun inner(y: Int): Int = y return inner(x) } private fun secret(x: Int): Int = x
+a	kt/util/U.kt#@head	cols	16
+a	kt/util/U.kt#outer	cols	30
+a	kt/util/U.kt#outer	flow	seq
+a	kt/util/U.kt#outer.@after:inner	cols	19
+a	kt/util/U.kt#outer.@head	cols	24
+a	kt/util/U.kt#outer.inner	cols	30
+a	kt/util/U.kt#secret	cols	35
+a	kt/util/U.kt#secret	scope	file
+a	kt/util/U.kt#twice	cols	30
+a	lean/A/D.lean	bytes	29
+a	lean/A/D.lean	cols	28
+a	lean/A/D.lean	head	def dup (x : Nat) : Nat := x
+a	lean/A/D.lean#dup	cols	28
+a	lean/B/D.lean	bytes	29
+a	lean/B/D.lean	cols	28
+a	lean/B/D.lean	head	def dup (x : Nat) : Nat := x
+a	lean/B/D.lean#dup	cols	28
+a	lean/Lib/U.lean	bytes	135
+a	lean/Lib/U.lean	cols	39
+a	lean/Lib/U.lean	head	def twice (x : Nat) : Nat := x * 2 def outer (x : Nat) : Nat := let inner := 3 x + inner private def secret (x : Nat) : Nat := x
+a	lean/Lib/U.lean#outer	cols	28
+a	lean/Lib/U.lean#secret	cols	39
+a	lean/Lib/U.lean#secret	scope	file
+a	lean/Lib/U.lean#twice	cols	34
+a	lean/Main.lean	bytes	122
+a	lean/Main.lean	cols	62
+a	lean/Main.lean	head	import Lib.U def area (n : Nat) : Nat := twice n + inner + secret n + dup n def shadow (twice : Nat) : Nat := twice + 1
+a	lean/Main.lean#@head	cols	12
+a	lean/Main.lean#area	cols	62
+a	lean/Main.lean#shadow	cols	43
+a	lisp/a/d.lisp	bytes	18
+a	lisp/a/d.lisp	cols	17
+a	lisp/a/d.lisp	head	(defun dup (x) x)
+a	lisp/a/d.lisp#dup	cols	17
+a	lisp/b/d.lisp	bytes	18
+a	lisp/b/d.lisp	cols	17
+a	lisp/b/d.lisp	head	(defun dup (x) x)
+a	lisp/b/d.lisp#dup	cols	17
+a	lisp/main.lisp	bytes	100
+a	lisp/main.lisp	cols	48
+a	lisp/main.lisp	head	(load "u.lisp") (defun area (n) (+ (twice n) (inner n) (dup n))) (defun shadow (twice) (+ twice 1))
+a	lisp/main.lisp#@head	cols	15
+a	lisp/main.lisp#area	cols	48
+a	lisp/main.lisp#shadow	cols	34
+a	lisp/u.lisp	bytes	83
+a	lisp/u.lisp	cols	25
+a	lisp/u.lisp	head	(defun twice (x) (* x 2)) (defun outer (x) (flet ((inner (y) y)) (inner x)))
+a	lisp/u.lisp#outer	cols	23
+a	lisp/u.lisp#twice	cols	25
+a	lua/a/d.lua	bytes	29
+a	lua/a/d.lua	cols	28
+a	lua/a/d.lua	head	function dup(x) return x end
+a	lua/a/d.lua#dup	cols	28
+a	lua/b/d.lua	bytes	29
+a	lua/b/d.lua	cols	28
+a	lua/b/d.lua	head	function dup(x) return x end
+a	lua/b/d.lua#dup	cols	28
+a	lua/main.lua	bytes	156
+a	lua/main.lua	cols	51
+a	lua/main.lua	head	local u = require("u") local function area(n) return u.twice(n) + inner(n) + secret(n) + dup(n) end local function shadow(twice) return twice + 1 end
+a	lua/main.lua#area	cols	51
+a	lua/main.lua#area	scope	file
+a	lua/main.lua#shadow	cols	28
+a	lua/main.lua#shadow	scope	file
+a	lua/main.lua#u	cols	22
+a	lua/u.lua	bytes	182
+a	lua/u.lua	cols	38
+a	lua/u.lua	head	local M = {} function M.twice(x) return x * 2 end function M.outer(x) local function inner(y) return y end return inner(x) end local function secret(x) return x end return M
+a	lua/u.lua#@after:secret	cols	8
+a	lua/u.lua#M	cols	12
+a	lua/u.lua#outer	cols	38
+a	lua/u.lua#outer	flow	seq
+a	lua/u.lua#outer.@after:inner	cols	17
+a	lua/u.lua#outer.@head	cols	19
+a	lua/u.lua#outer.inner	cols	38
+a	lua/u.lua#outer.inner	scope	file
+a	lua/u.lua#secret	cols	37
+a	lua/u.lua#secret	scope	file
+a	lua/u.lua#twice	cols	36
+a	ml/a/d.ml	bytes	14
+a	ml/a/d.ml	cols	13
+a	ml/a/d.ml	head	let dup x = x
+a	ml/a/d.ml#dup	cols	13
+a	ml/b/d.ml	bytes	14
+a	ml/b/d.ml	cols	13
+a	ml/b/d.ml	head	let dup x = x
+a	ml/b/d.ml#dup	cols	13
+a	ml/main.ml	bytes	84
+a	ml/main.ml	cols	53
+a	ml/main.ml	head	let area n = U.twice n + inner n + U.secret n + dup n let shadow twice = twice + 1
+a	ml/main.ml#area	cols	53
+a	ml/main.ml#shadow	cols	28
+a	ml/u.ml	bytes	84
+a	ml/u.ml	cols	20
+a	ml/u.ml	head	let twice x = x * 2 let outer x = let inner y = y in inner x let secret x = x
+a	ml/u.ml#outer	cols	20
+a	ml/u.ml#secret	cols	16
+a	ml/u.ml#twice	cols	19
+a	ml/u.mli	bytes	46
+a	ml/u.mli	cols	22
+a	ml/u.mli	head	val twice : int -> int val outer : int -> int
+a	ml/u.mli#outer	cols	22
+a	ml/u.mli#twice	cols	22
+a	nix/a/d.nix	bytes	16
+a	nix/a/d.nix	cols	15
+a	nix/a/d.nix	head	{ dup = x: x; }
+a	nix/a/d.nix#dup	cols	15
+a	nix/b/d.nix	bytes	16
+a	nix/b/d.nix	cols	15
+a	nix/b/d.nix	head	{ dup = x: x; }
+a	nix/b/d.nix#dup	cols	15
+a	nix/main.nix	bytes	101
+a	nix/main.nix	cols	38
+a	nix/main.nix	head	let u = import ./u.nix; in { area = n: u.twice n + inner + dup n; shadow = twice: twice + 1; }
+a	nix/main.nix#@after:shadow	cols	1
+a	nix/main.nix#@after:u	cols	2
+a	nix/main.nix#@head	cols	3
+a	nix/main.nix#area	cols	38
+a	nix/main.nix#shadow	cols	28
+a	nix/main.nix#u	cols	21
+a	nix/u.nix	bytes	74
+a	nix/u.nix	cols	19
+a	nix/u.nix	head	{ twice = x: x * 2; outer = x: let inner = 3; in x + inner; }
+a	nix/u.nix#@after:outer	cols	1
+a	nix/u.nix#@head	cols	1
+a	nix/u.nix#outer	cols	18
+a	nix/u.nix#outer	flow	seq
+a	nix/u.nix#outer.@after:inner	cols	17
+a	nix/u.nix#outer.@head	cols	12
+a	nix/u.nix#outer.inner	cols	18
+a	nix/u.nix#twice	cols	19
+a	php/a/d.php	bytes	38
+a	php/a/d.php	cols	31
+a	php/a/d.php	head	<?php function dup($x) { return $x; }
+a	php/a/d.php#@head	cols	5
+a	php/a/d.php#dup	cols	31
+a	php/b/d.php	bytes	38
+a	php/b/d.php	cols	31
+a	php/b/d.php	head	<?php function dup($x) { return $x; }
+a	php/b/d.php#@head	cols	5
+a	php/b/d.php#dup	cols	31
+a	php/main.php	bytes	137
+a	php/main.php	cols	61
+a	php/main.php	head	<?php require_once "u.php"; function area($n) { return twice($n) + inner($n) + dup($n); } function shadow($twice) { return $twice + 1; }
+a	php/main.php#@head	cols	21
+a	php/main.php#area	cols	61
+a	php/main.php#shadow	cols	46
+a	php/u.php	bytes	133
+a	php/u.php	cols	42
+a	php/u.php	head	<?php function twice($x) { return $x * 2; } function outer($x) { $inner = function ($y) { return $y; }; return $inner($x); }
+a	php/u.php#@head	cols	5
+a	php/u.php#outer	cols	42
+a	php/u.php#twice	cols	37
+a	py/a/d.py	bytes	25
+a	py/a/d.py	cols	12
+a	py/a/d.py	head	def dup(x): return x
+a	py/a/d.py#dup	cols	12
+a	py/b/d.py	bytes	25
+a	py/b/d.py	cols	12
+a	py/b/d.py	head	def dup(x): return x
+a	py/b/d.py#dup	cols	12
+a	py/main.py	bytes	130
+a	py/main.py	cols	52
+a	py/main.py	head	from u import twice def area(n): return twice(n) + inner(n) + _secret(n) + dup(n) def shadow(twice): return twice + 1
+a	py/main.py#@head	cols	19
+a	py/main.py#area	cols	52
+a	py/main.py#shadow	cols	20
+a	py/u.py	bytes	133
+a	py/u.py	cols	19
+a	py/u.py	head	def twice(x): return x * 2 def outer(x): def inner(y): return y return inner(x) def _secret(x): return x
+a	py/u.py#_secret	cols	15
+a	py/u.py#_secret	scope	file
+a	py/u.py#outer	cols	19
+a	py/u.py#twice	cols	16
+a	rb/a/d.rb	bytes	19
+a	rb/a/d.rb	cols	10
+a	rb/a/d.rb	head	def dup(x) x end
+a	rb/a/d.rb#dup	cols	10
+a	rb/b/d.rb	bytes	19
+a	rb/b/d.rb	cols	10
+a	rb/b/d.rb	head	def dup(x) x end
+a	rb/b/d.rb#dup	cols	10
+a	rb/main.rb	bytes	104
+a	rb/main.rb	cols	30
+a	rb/main.rb	head	require_relative 'u' def area(n) twice(n) + inner(n) + dup(n) end def shadow(twice) twice + 1 end
+a	rb/main.rb#@head	cols	20
+a	rb/main.rb#area	cols	30
+a	rb/main.rb#shadow	cols	17
+a	rb/u.rb	bytes	81
+a	rb/u.rb	cols	21
+a	rb/u.rb	head	def twice(x) x * 2 end def outer(x) inner = ->(y) { y } inner.call(x) end
+a	rb/u.rb#outer	cols	21
+a	rb/u.rb#twice	cols	12
+a	rkt/a/d.rkt	bytes	46
+a	rkt/a/d.rkt	cols	18
+a	rkt/a/d.rkt	head	#lang racket (provide dup) (define (dup x) x)
+a	rkt/a/d.rkt#@head	cols	13
+a	rkt/a/d.rkt#dup	cols	18
+a	rkt/b/d.rkt	bytes	46
+a	rkt/b/d.rkt	cols	18
+a	rkt/b/d.rkt	head	#lang racket (provide dup) (define (dup x) x)
+a	rkt/b/d.rkt#@head	cols	13
+a	rkt/b/d.rkt#dup	cols	18
+a	rkt/main.rkt	bytes	128
+a	rkt/main.rkt	cols	60
+a	rkt/main.rkt	head	#lang racket (require "u.rkt") (define (area n) (+ (twice n) (inner n) (secret n) (dup n))) (define (shadow twice) (+ twice 1))
+a	rkt/main.rkt#@head	cols	17
+a	rkt/main.rkt#area	cols	60
+a	rkt/main.rkt#shadow	cols	35
+a	rkt/u.rkt	bytes	138
+a	rkt/u.rkt	cols	26
+a	rkt/u.rkt	head	#lang racket (provide twice outer) (define (twice x) (* x 2)) (define (outer x) (define (inner y) y) (inner x)) (define (secret x) x)
+a	rkt/u.rkt#@head	cols	21
+a	rkt/u.rkt#outer	cols	22
+a	rkt/u.rkt#secret	cols	21
+a	rkt/u.rkt#secret	scope	file
+a	rkt/u.rkt#twice	cols	26
+a	rocq/A/D.v	bytes	37
+a	rocq/A/D.v	cols	36
+a	rocq/A/D.v	head	Definition dup (x : nat) : nat := x.
+a	rocq/A/D.v#dup	cols	36
+a	rocq/B/D.v	bytes	37
+a	rocq/B/D.v	cols	36
+a	rocq/B/D.v	head	Definition dup (x : nat) : nat := x.
+a	rocq/B/D.v#dup	cols	36
+a	rocq/Main.v	bytes	143
+a	rocq/Main.v	cols	70
+a	rocq/Main.v	head	Require Import U. Definition area (n : nat) : nat := twice n + inner + secret n + dup n. Definition shadow (twice : nat) : nat := twice + 1.
+a	rocq/Main.v#@head	cols	17
+a	rocq/Main.v#area	cols	70
+a	rocq/Main.v#shadow	cols	51
+a	rocq/U.v	bytes	158
+a	rocq/U.v	cols	45
+a	rocq/U.v	head	Definition twice (x : nat) : nat := x * 2. Definition outer (x : nat) : nat := let inner := 3 in x + inner. Local Definition secret (x : nat) : nat := x.
+a	rocq/U.v#outer	cols	35
+a	rocq/U.v#secret	cols	45
+a	rocq/U.v#secret	scope	file
+a	rocq/U.v#twice	cols	42
+a	rs/a.rs	bytes	32
+a	rs/a.rs	cols	31
+a	rs/a.rs	head	pub fn dup(x: i32) -> i32 { x }
+a	rs/a.rs#dup	cols	31
+a	rs/b.rs	bytes	32
+a	rs/b.rs	cols	31
+a	rs/b.rs	head	pub fn dup(x: i32) -> i32 { x }
+a	rs/b.rs#dup	cols	31
+a	rs/main.rs	bytes	183
+a	rs/main.rs	cols	67
+a	rs/main.rs	head	mod u; mod a; mod b; use u::twice; fn area(n: i32) -> i32 { twice(n) + inner(n) + secret(n) + dup(n) } fn shadow(twice: i32) -> i32 { twice + 1 } fn main() { area(1); shadow(1); }
+a	rs/main.rs#@head	cols	13
+a	rs/main.rs#area	cols	67
+a	rs/main.rs#main	cols	33
+a	rs/main.rs#shadow	cols	42
+a	rs/u.rs	bytes	150
+a	rs/u.rs	cols	37
+a	rs/u.rs	head	pub fn twice(x: i32) -> i32 { x * 2 } pub fn outer(x: i32) -> i32 { fn inner(y: i32) -> i32 { y } inner(x) } fn secret(x: i32) -> i32 { x }
+a	rs/u.rs#outer	cols	33
+a	rs/u.rs#outer	flow	seq
+a	rs/u.rs#outer.@after:inner	cols	12
+a	rs/u.rs#outer.@head	cols	29
+a	rs/u.rs#outer.inner	cols	33
+a	rs/u.rs#secret	cols	30
+a	rs/u.rs#secret	scope	file
+a	rs/u.rs#twice	cols	37
+a	scala/Main.scala	bytes	161
+a	scala/Main.scala	cols	70
+a	scala/Main.scala	head	package app import app.util.U object Main { def area(n: Int): Int = U.twice(n) + inner(n) + U.secret(n) + dup(n) def shadow(twice: Int): Int = twice + 1 }
+a	scala/Main.scala#@head	cols	17
+a	scala/Main.scala#Main	cols	70
+a	scala/Main.scala#Main	flow	seq
+a	scala/Main.scala#Main.@after:shadow	cols	1
+a	scala/Main.scala#Main.@head	cols	13
+a	scala/Main.scala#Main.area	cols	70
+a	scala/Main.scala#Main.shadow	cols	41
+a	scala/a/D.scala	bytes	48
+a	scala/a/D.scala	cols	37
+a	scala/a/D.scala	head	package a object D { def dup(x: Int): Int = x }
+a	scala/a/D.scala#@head	cols	9
+a	scala/a/D.scala#D	cols	37
+a	scala/b/D.scala	bytes	48
+a	scala/b/D.scala	cols	37
+a	scala/b/D.scala	head	package b object D { def dup(x: Int): Int = x }
+a	scala/b/D.scala#@head	cols	9
+a	scala/b/D.scala#D	cols	37
+a	scala/util/U.scala	bytes	179
+a	scala/util/U.scala	cols	37
+a	scala/util/U.scala	head	package app.util object U { def twice(x: Int): Int = x * 2 def outer(x: Int): Int = { def inner(y: Int): Int = y inner(x) } private def secret(x: Int): Int = x }
+a	scala/util/U.scala#@head	cols	16
+a	scala/util/U.scala#U	cols	37
+a	scala/util/U.scala#U	flow	seq
+a	scala/util/U.scala#U.@after:secret	cols	1
+a	scala/util/U.scala#U.@head	cols	10
+a	scala/util/U.scala#U.outer	cols	30
+a	scala/util/U.scala#U.outer	flow	seq
+a	scala/util/U.scala#U.outer.@after:inner	cols	12
+a	scala/util/U.scala#U.outer.@head	cols	28
+a	scala/util/U.scala#U.outer.inner	cols	30
+a	scala/util/U.scala#U.secret	cols	37
+a	scala/util/U.scala#U.secret	scope	file
+a	scala/util/U.scala#U.twice	cols	32
+a	scm/a/d.scm	bytes	19
+a	scm/a/d.scm	cols	18
+a	scm/a/d.scm	head	(define (dup x) x)
+a	scm/a/d.scm#dup	cols	18
+a	scm/b/d.scm	bytes	19
+a	scm/b/d.scm	cols	18
+a	scm/b/d.scm	head	(define (dup x) x)
+a	scm/b/d.scm#dup	cols	18
+a	scm/main.scm	bytes	101
+a	scm/main.scm	cols	49
+a	scm/main.scm	head	(load "u.scm") (define (area n) (+ (twice n) (inner n) (dup n))) (define (shadow twice) (+ twice 1))
+a	scm/main.scm#@head	cols	14
+a	scm/main.scm#area	cols	49
+a	scm/main.scm#shadow	cols	35
+a	scm/u.scm	bytes	81
+a	scm/u.scm	cols	26
+a	scm/u.scm	head	(define (twice x) (* x 2)) (define (outer x) (define (inner y) y) (inner x))
+a	scm/u.scm#outer	cols	22
+a	scm/u.scm#twice	cols	26
+a	sh/a/d.sh	bytes	21
+a	sh/a/d.sh	cols	20
+a	sh/a/d.sh	head	dup() { echo "$1"; }
+a	sh/a/d.sh#dup	cols	20
+a	sh/b/d.sh	bytes	21
+a	sh/b/d.sh	cols	20
+a	sh/b/d.sh	head	dup() { echo "$1"; }
+a	sh/b/d.sh#dup	cols	20
+a	sh/main.sh	bytes	88
+a	sh/main.sh	cols	42
+a	sh/main.sh	head	. ./u.sh area() { twice 1; inner 1; dup 1; } shadow() { local twice=1; echo "$twice"; }
+a	sh/main.sh#@head	cols	8
+a	sh/main.sh#area	cols	35
+a	sh/main.sh#shadow	cols	42
+a	sh/u.sh	bytes	82
+a	sh/u.sh	cols	31
+a	sh/u.sh	head	twice() { echo $(( $1 * 2 )); } outer() { inner() { echo "$1"; } inner "$1" }
+a	sh/u.sh#outer	cols	24
+a	sh/u.sh#outer	flow	seq
+a	sh/u.sh#outer.@after:inner	cols	12
+a	sh/u.sh#outer.@head	cols	9
+a	sh/u.sh#outer.inner	cols	24
+a	sh/u.sh#twice	cols	31
+a	sml/a/d.sml	bytes	14
+a	sml/a/d.sml	cols	13
+a	sml/a/d.sml	head	fun dup x = x
+a	sml/a/d.sml#dup	cols	13
+a	sml/b/d.sml	bytes	14
+a	sml/b/d.sml	cols	13
+a	sml/b/d.sml	head	fun dup x = x
+a	sml/b/d.sml#dup	cols	13
+a	sml/main.sml	bytes	71
+a	sml/main.sml	cols	40
+a	sml/main.sml	head	fun area n = U.twice n + inner n + dup n fun shadow twice = twice + 1
+a	sml/main.sml#area	cols	40
+a	sml/main.sml#shadow	cols	28
+a	sml/u.sml	bytes	127
+a	sml/u.sml	cols	23
+a	sml/u.sml	head	structure U = struct fun twice x = x * 2 fun outer x = let fun inner y = y in inner x end fun secret x = x end
+a	sml/u.sml#U	cols	23
+a	sml/u.sml#U	flow	seq
+a	sml/u.sml#U.@after:secret	cols	3
+a	sml/u.sml#U.@head	cols	20
+a	sml/u.sml#U.outer	cols	23
+a	sml/u.sml#U.outer	flow	seq
+a	sml/u.sml#U.outer.@after:inner	cols	18
+a	sml/u.sml#U.outer.@head	cols	15
+a	sml/u.sml#U.outer.inner	cols	23
+a	sml/u.sml#U.secret	cols	18
+a	sml/u.sml#U.twice	cols	21
+a	swift/U.swift	bytes	194
+a	swift/U.swift	cols	49
+a	swift/U.swift	head	func twice(_ x: Int) -> Int { return x * 2 } func outer(_ x: Int) -> Int { func inner(_ y: Int) -> Int { return y } return inner(x) } private func secret(_ x: Int) -> Int { return x }
+a	swift/U.swift#outer	cols	44
+a	swift/U.swift#outer	flow	seq
+a	swift/U.swift#outer.@after:inner	cols	19
+a	swift/U.swift#outer.@head	cols	29
+a	swift/U.swift#outer.inner	cols	44
+a	swift/U.swift#secret	cols	49
+a	swift/U.swift#secret	scope	file
+a	swift/U.swift#twice	cols	44
+a	swift/a/D.swift	bytes	39
+a	swift/a/D.swift	cols	38
+a	swift/a/D.swift	head	func dup(_ x: Int) -> Int { return x }
+a	swift/a/D.swift#dup	cols	38
+a	swift/b/D.swift	bytes	39
+a	swift/b/D.swift	cols	38
+a	swift/b/D.swift	head	func dup(_ x: Int) -> Int { return x }
+a	swift/b/D.swift#dup	cols	38
+a	swift/main.swift	bytes	134
+a	swift/main.swift	cols	78
+a	swift/main.swift	head	func area(_ n: Int) -> Int { return twice(n) + inner(n) + secret(n) + dup(n) } func shadow(_ twice: Int) -> Int { return twice + 1 }
+a	swift/main.swift#area	cols	78
+a	swift/main.swift#shadow	cols	53
+a	ts/a/d.ts	bytes	53
+a	ts/a/d.ts	cols	52
+a	ts/a/d.ts	head	export function dup(x: number): number { return x; }
+a	ts/a/d.ts#dup	cols	52
+a	ts/b/d.ts	bytes	53
+a	ts/b/d.ts	cols	52
+a	ts/b/d.ts	head	export function dup(x: number): number { return x; }
+a	ts/b/d.ts#dup	cols	52
+a	ts/main.ts	bytes	190
+a	ts/main.ts	cols	92
+a	ts/main.ts	head	import { twice } from './u'; export function area(n: number): number { return twice(n) + inner(n) + secret(n) + dup(n); } export function shadow(twice: number): number { return twice + 1; }
+a	ts/main.ts#@head	cols	28
+a	ts/main.ts#area	cols	92
+a	ts/main.ts#shadow	cols	67
+a	ts/u.ts	bytes	222
+a	ts/u.ts	cols	58
+a	ts/u.ts	head	export function twice(x: number): number { return x * 2; } export function outer(x: number): number { function inner(y: number): number { return y; } return inner(x); } function secret(x: number): number { return x; }
+a	ts/u.ts#outer	cols	49
+a	ts/u.ts#outer	flow	seq
+a	ts/u.ts#outer.@after:inner	cols	18
+a	ts/u.ts#outer.@head	cols	42
+a	ts/u.ts#outer.inner	cols	49
+a	ts/u.ts#secret	cols	48
+a	ts/u.ts#secret	scope	file
+a	ts/u.ts#twice	cols	58
+a	wat/m.wat	bytes	261
+a	wat/m.wat	cols	59
+a	wat/m.wat	head	(module (func $twice (export "twice") (param $x i32) (result i32) (i32.mul (local.get $x) (i32.const 2))) (func $area (param $n i32) (result i32) (call $twice (local.get $n))) (func $shadow (param $twice i32) (result i32) (local.get $twice)))
+a	wat/m.wat#$area	cols	41
+a	wat/m.wat#$area	scope	file
+a	wat/m.wat#$shadow	cols	47
+a	wat/m.wat#$shadow	scope	file
+a	wat/m.wat#$twice	cols	59
+a	wat/m.wat#@head	cols	7
+a	zig/a/d.zig	bytes	41
+a	zig/a/d.zig	cols	24
+a	zig/a/d.zig	head	pub fn dup(x: i32) i32 { return x; }
+a	zig/a/d.zig#dup	cols	24
+a	zig/b/d.zig	bytes	41
+a	zig/b/d.zig	cols	24
+a	zig/b/d.zig	head	pub fn dup(x: i32) i32 { return x; }
+a	zig/b/d.zig#dup	cols	24
+a	zig/main.zig	bytes	160
+a	zig/main.zig	cols	53
+a	zig/main.zig	head	const u = @import("u.zig"); fn area(n: i32) i32 { return u.twice(n) + inner + u.secret(n) + dup(n); } fn shadow(twice: i32) i32 { return twice + 1; }
+a	zig/main.zig#area	cols	53
+a	zig/main.zig#shadow	cols	27
+a	zig/main.zig#u	cols	27
+a	zig/u.zig	bytes	161
+a	zig/u.zig	cols	26
+a	zig/u.zig	head	pub fn twice(x: i32) i32 { return x * 2; } pub fn outer(x: i32) i32 { const inner = 3; return x + inner; } fn secret(x: i32) i32 { return x; }
+a	zig/u.zig#outer	cols	26
+a	zig/u.zig#secret	cols	23
+a	zig/u.zig#secret	scope	file
+a	zig/u.zig#twice	cols	26
+e	call	c/main.c#area	c/u.c#twice	1	name
+e	call	clj/app/main.clj#area	clj/app/u.clj#twice	1	name
+e	call	cpp/main.cpp#area	cpp/u.cpp#twice	1	name
+e	call	cs/Main.cs#Main.Area	cs/Util/U.cs#U.Twice	1	name
+e	call	ex/main.ex#App.Main.area	ex/u.ex#App.U.twice	1	name
+e	call	go/main.go#area	go/util/util.go#Twice	1	name
+e	call	hs/Main.hs#area	hs/U.hs#twice	1	name
+e	call	java/app/Main.java#Main.area	java/app/util/U.java#U.twice	1	name
+e	call	js/main.js#area	js/u.js#twice	1	name
+e	call	js/u.js#outer.@after:inner	js/u.js#outer.inner	1	name
+e	call	kt/Main.kt#area	kt/util/U.kt#twice	1	name
+e	call	kt/util/U.kt#outer.@after:inner	kt/util/U.kt#outer.inner	1	name
+e	call	lean/Main.lean#area	lean/Lib/U.lean#twice	1	name
+e	call	lisp/main.lisp#area	lisp/u.lisp#twice	1	name
+e	call	lua/main.lua#area	lua/u.lua#twice	1	name
+e	call	lua/u.lua#outer.@after:inner	lua/u.lua#outer.inner	1	name
+e	call	ml/main.ml#area	ml/u.ml#twice	1	name
+e	call	php/main.php#area	php/u.php#twice	1	name
+e	call	py/main.py#area	py/u.py#twice	1	name
+e	call	rb/main.rb#area	rb/u.rb#twice	1	name
+e	call	rkt/main.rkt#area	rkt/u.rkt#twice	1	name
+e	call	rocq/Main.v#area	rocq/U.v#twice	1	name
+e	call	rs/main.rs#area	rs/u.rs#twice	1	name
+e	call	rs/main.rs#main	rs/main.rs#area	1	name
+e	call	rs/main.rs#main	rs/main.rs#shadow	1	name
+e	call	rs/u.rs#outer.@after:inner	rs/u.rs#outer.inner	1	name
+e	call	scala/Main.scala#Main.area	scala/util/U.scala#U.twice	1	name
+e	call	scala/util/U.scala#U.outer.@after:inner	scala/util/U.scala#U.outer.inner	1	name
+e	call	scm/main.scm#area	scm/u.scm#twice	1	name
+e	call	sh/main.sh#area	sh/u.sh#twice	1	name
+e	call	sh/u.sh#outer.@after:inner	sh/u.sh#outer.inner	1	name
+e	call	sml/main.sml#area	sml/u.sml#U.twice	1	name
+e	call	sml/u.sml#U.outer.@after:inner	sml/u.sml#U.outer.inner	1	name
+e	call	swift/U.swift#outer.@after:inner	swift/U.swift#outer.inner	1	name
+e	call	swift/main.swift#area	swift/U.swift#twice	1	name
+e	call	ts/main.ts#area	ts/u.ts#twice	1	name
+e	call	ts/u.ts#outer.@after:inner	ts/u.ts#outer.inner	1	name
+e	call	wat/m.wat#$area	wat/m.wat#$twice	1	name
+e	call	zig/main.zig#area	zig/u.zig#twice	1	name
+e	declare	c/u.h	c/u.c#outer	1	name
+e	declare	c/u.h	c/u.c#twice	1	name
+e	declare	cpp/u.hpp	cpp/u.cpp#outer	1	name
+e	declare	cpp/u.hpp	cpp/u.cpp#twice	1	name
+e	import	agda/Main.agda#@head	agda/U.agda	1	path
+e	import	c/main.c#@head	c/u.h	1	path
+e	import	c/u.c#@head	c/u.h	1	path
+e	import	cpp/main.cpp#@head	cpp/u.hpp	1	path
+e	import	cpp/u.cpp#@head	cpp/u.hpp	1	path
+e	import	ex/main.ex#App.Main.@head	ex/u.ex	1	path
+e	import	hs/Main.hs#@head	hs/U.hs	1	path
+e	import	java/app/Main.java#@head	java/app/util/U.java	1	path
+e	import	js/main.js#@head	js/u.js	1	path
+e	import	kt/Main.kt#@head	kt/util/U.kt	1	path
+e	import	lean/Main.lean#@head	lean/Lib/U.lean	1	path
+e	import	lisp/main.lisp#@head	lisp/u.lisp	1	path
+e	import	lua/main.lua#u	lua/u.lua	1	path
+e	import	ml/main.ml#area	ml/u.ml	1	path
+e	import	nix/main.nix#u	nix/u.nix	1	path
+e	import	py/main.py#@head	py/u.py	1	path
+e	import	rb/main.rb#@head	rb/u.rb	1	path
+e	import	rkt/main.rkt#@head	rkt/u.rkt	1	path
+e	import	rocq/Main.v#@head	rocq/U.v	1	path
+e	import	rs/main.rs#@head	rs/a.rs	1	path
+e	import	rs/main.rs#@head	rs/b.rs	1	path
+e	import	rs/main.rs#@head	rs/u.rs	1	path
+e	import	scm/main.scm#@head	scm/u.scm	1	path
+e	import	sh/main.sh#@head	sh/u.sh	1	path
+e	import	ts/main.ts#@head	ts/u.ts	1	path
+e	import	zig/main.zig#u	zig/u.zig	1	path
+e	use	agda/Main.agda#area	agda/U.agda#twice	1	name
+e	use	clj/app/main.clj#@head	clj/app/u.clj#twice	1	name
+e	use	cs/Main.cs#Main.Area	cs/Util/U.cs#U	2	name
+e	use	ex/main.ex#App.Main.@head	ex/u.ex#App.U	1	name
+e	use	hs/U.hs#@head	hs/U.hs#outer	1	name
+e	use	hs/U.hs#@head	hs/U.hs#twice	1	name
+e	use	java/app/Main.java#@head	java/app/util/U.java#U	1	name
+e	use	java/app/Main.java#Main.area	java/app/util/U.java#U	2	name
+e	use	js/main.js#@head	js/u.js#twice	1	name
+e	use	kt/Main.kt#@head	kt/util/U.kt#twice	1	name
+e	use	lua/main.lua#area	lua/main.lua#u	1	name
+e	use	lua/u.lua#@after:secret	lua/u.lua#M	1	name
+e	use	lua/u.lua#outer.@head	lua/u.lua#M	1	name
+e	use	lua/u.lua#twice	lua/u.lua#M	1	name
+e	use	nix/main.nix#area	nix/main.nix#u	1	name
+e	use	nix/main.nix#area	nix/u.nix#twice	1	name
+e	use	nix/u.nix#outer.@after:inner	nix/u.nix#outer.inner	1	name
+e	use	py/main.py#@head	py/u.py#twice	1	name
+e	use	rkt/a/d.rkt#@head	rkt/a/d.rkt#dup	1	name
+e	use	rkt/b/d.rkt#@head	rkt/b/d.rkt#dup	1	name
+e	use	rkt/u.rkt#@head	rkt/u.rkt#outer	1	name
+e	use	rkt/u.rkt#@head	rkt/u.rkt#twice	1	name
+e	use	rs/main.rs#@head	rs/u.rs#twice	1	name
+e	use	scala/Main.scala#@head	scala/util/U.scala#U	1	name
+e	use	scala/Main.scala#Main.area	scala/util/U.scala#U	2	name
+e	use	ts/main.ts#@head	ts/u.ts#twice	1	name
+e	use	zig/main.zig#area	zig/main.zig#u	2	name
+r	def	agda/A/D.agda#dup	5	1	dup	agda/A/D.agda#dup
+r	def	agda/A/D.agda#dup	6	1	dup	agda/A/D.agda#dup
+r	def	agda/B/D.agda#dup	5	1	dup	agda/B/D.agda#dup
+r	def	agda/B/D.agda#dup	6	1	dup	agda/B/D.agda#dup
+r	def	agda/Main.agda#area	6	1	area	agda/Main.agda#area
+r	def	agda/Main.agda#area	7	1	area	agda/Main.agda#area
+r	use	agda/Main.agda#area	7	10	twice	agda/U.agda#twice
+r	def	agda/Main.agda#shadow	9	1	shadow	agda/Main.agda#shadow
+r	def	agda/Main.agda#shadow	10	1	shadow	agda/Main.agda#shadow
+r	def	agda/U.agda#outer	8	1	outer	agda/U.agda#outer
+r	def	agda/U.agda#outer	9	1	outer	agda/U.agda#outer
+r	def	agda/U.agda#twice	5	1	twice	agda/U.agda#twice
+r	def	agda/U.agda#twice	6	1	twice	agda/U.agda#twice
+r	def	c/a/d.c#dup	1	5	dup	c/a/d.c#dup
+r	def	c/b/d.c#dup	1	5	dup	c/b/d.c#dup
+r	def	c/main.c#area	2	5	area	c/main.c#area
+r	call	c/main.c#area	2	26	twice	c/u.c#twice	g
+r	def	c/main.c#shadow	3	5	shadow	c/main.c#shadow
+r	def	c/u.c#outer	4	5	outer	c/u.c#outer
+r	def	c/u.c#secret	2	12	secret	c/u.c#secret
+r	def	c/u.c#twice	3	5	twice	c/u.c#twice
+r	declare	c/u.h	1	5	twice	c/u.c#twice	g
+r	declare	c/u.h	2	5	outer	c/u.c#outer	g
+r	def	clj/a/d.clj#dup	2	7	dup	clj/a/d.clj#dup
+r	use	clj/app/main.clj#@head	2	28	twice	clj/app/u.clj#twice
+r	def	clj/app/main.clj#area	3	7	area	clj/app/main.clj#area
+r	call	clj/app/main.clj#area	3	20	twice	clj/app/u.clj#twice
+r	def	clj/app/main.clj#shadow	4	7	shadow	clj/app/main.clj#shadow
+r	def	clj/app/u.clj#outer	3	7	outer	clj/app/u.clj#outer
+r	def	clj/app/u.clj#secret	6	8	secret	clj/app/u.clj#secret
+r	def	clj/app/u.clj#twice	2	7	twice	clj/app/u.clj#twice
+r	def	clj/b/d.clj#dup	2	7	dup	clj/b/d.clj#dup
+r	def	cpp/a/d.cpp#dup	1	5	dup	cpp/a/d.cpp#dup
+r	def	cpp/b/d.cpp#dup	1	5	dup	cpp/b/d.cpp#dup
+r	def	cpp/main.cpp#area	2	5	area	cpp/main.cpp#area
+r	call	cpp/main.cpp#area	2	26	twice	cpp/u.cpp#twice	g
+r	def	cpp/main.cpp#shadow	3	5	shadow	cpp/main.cpp#shadow
+r	def	cpp/u.cpp#outer	4	5	outer	cpp/u.cpp#outer
+r	def	cpp/u.cpp#secret	2	12	secret	cpp/u.cpp#secret
+r	def	cpp/u.cpp#twice	3	5	twice	cpp/u.cpp#twice
+r	declare	cpp/u.hpp	1	5	twice	cpp/u.cpp#twice	g
+r	declare	cpp/u.hpp	2	5	outer	cpp/u.cpp#outer	g
+r	def	cs/A/D.cs#D	1	35	D	cs/A/D.cs#D
+r	def	cs/A/D.cs#D	1	57	Dup	cs/A/D.cs#D
+r	def	cs/B/D.cs#D	1	35	D	cs/B/D.cs#D
+r	def	cs/B/D.cs#D	1	57	Dup	cs/B/D.cs#D
+r	def	cs/Main.cs#Main	3	25	Main	cs/Main.cs#Main
+r	def	cs/Main.cs#Main.Area	4	27	Area	cs/Main.cs#Main.Area
+r	use	cs/Main.cs#Main.Area	4	48	U	cs/Util/U.cs#U
+r	call	cs/Main.cs#Main.Area	4	50	Twice	cs/Util/U.cs#U.Twice
+r	use	cs/Main.cs#Main.Area	4	72	U	cs/Util/U.cs#U
+r	def	cs/Main.cs#Main.Shadow	5	27	Shadow	cs/Main.cs#Main.Shadow
+r	def	cs/Util/U.cs#U	2	25	U	cs/Util/U.cs#U
+r	def	cs/Util/U.cs#U.Outer	4	27	Outer	cs/Util/U.cs#U.Outer
+r	def	cs/Util/U.cs#U.Secret	8	28	Secret	cs/Util/U.cs#U.Secret
+r	def	cs/Util/U.cs#U.Twice	3	27	Twice	cs/Util/U.cs#U.Twice
+r	def	ex/a/d.ex#A.D	1	11	A.D	ex/a/d.ex#A.D
+r	def	ex/a/d.ex#A.D.dup	2	7	dup	ex/a/d.ex#A.D.dup
+r	def	ex/b/d.ex#B.D	1	11	B.D	ex/b/d.ex#B.D
+r	def	ex/b/d.ex#B.D.dup	2	7	dup	ex/b/d.ex#B.D.dup
+r	def	ex/main.ex#App.Main	1	11	App.Main	ex/main.ex#App.Main
+r	use	ex/main.ex#App.Main.@head	2	10	App.U	ex/u.ex#App.U
+r	def	ex/main.ex#App.Main.area	4	7	area	ex/main.ex#App.Main.area
+r	call	ex/main.ex#App.Main.area	4	20	twice	ex/u.ex#App.U.twice
+r	def	ex/main.ex#App.Main.shadow	6	7	shadow	ex/main.ex#App.Main.shadow
+r	def	ex/u.ex#App.U	1	11	App.U	ex/u.ex#App.U
+r	def	ex/u.ex#App.U.outer	4	7	outer	ex/u.ex#App.U.outer
+r	def	ex/u.ex#App.U.secret	9	8	secret	ex/u.ex#App.U.secret
+r	def	ex/u.ex#App.U.twice	2	7	twice	ex/u.ex#App.U.twice
+r	def	go/a/d.go#Dup	3	6	Dup	go/a/d.go#Dup
+r	def	go/b/d.go#Dup	3	6	Dup	go/b/d.go#Dup
+r	def	go/main.go#area	5	6	area	go/main.go#area
+r	call	go/main.go#area	5	36	Twice	go/util/util.go#Twice
+r	def	go/main.go#shadow	7	6	shadow	go/main.go#shadow
+r	def	go/util/util.go#Outer	5	6	Outer	go/util/util.go#Outer
+r	def	go/util/util.go#Twice	3	6	Twice	go/util/util.go#Twice
+r	def	go/util/util.go#secret	10	6	secret	go/util/util.go#secret
+r	def	hs/A/D.hs#dup	3	1	dup	hs/A/D.hs#dup
+r	def	hs/A/D.hs#dup	4	1	dup	hs/A/D.hs#dup
+r	def	hs/B/D.hs#dup	3	1	dup	hs/B/D.hs#dup
+r	def	hs/B/D.hs#dup	4	1	dup	hs/B/D.hs#dup
+r	def	hs/Main.hs#area	5	1	area	hs/Main.hs#area
+r	def	hs/Main.hs#area	6	1	area	hs/Main.hs#area
+r	call	hs/Main.hs#area	6	10	twice	hs/U.hs#twice
+r	def	hs/Main.hs#shadow	8	1	shadow	hs/Main.hs#shadow
+r	def	hs/Main.hs#shadow	9	1	shadow	hs/Main.hs#shadow
+r	use	hs/U.hs#@head	1	11	twice	hs/U.hs#twice
+r	use	hs/U.hs#@head	1	18	outer	hs/U.hs#outer
+r	def	hs/U.hs#outer	6	1	outer	hs/U.hs#outer
+r	def	hs/U.hs#outer	7	1	outer	hs/U.hs#outer
+r	def	hs/U.hs#secret	11	1	secret	hs/U.hs#secret
+r	def	hs/U.hs#secret	12	1	secret	hs/U.hs#secret
+r	def	hs/U.hs#twice	3	1	twice	hs/U.hs#twice
+r	def	hs/U.hs#twice	4	1	twice	hs/U.hs#twice
+r	def	java/a/D.java#D	2	14	D	java/a/D.java#D
+r	def	java/a/D.java#D	2	36	dup	java/a/D.java#D
+r	use	java/app/Main.java#@head	2	17	U	java/app/util/U.java#U
+r	def	java/app/Main.java#Main	3	14	Main	java/app/Main.java#Main
+r	def	java/app/Main.java#Main.area	4	16	area	java/app/Main.java#Main.area
+r	use	java/app/Main.java#Main.area	4	37	U	java/app/util/U.java#U
+r	call	java/app/Main.java#Main.area	4	39	twice	java/app/util/U.java#U.twice
+r	use	java/app/Main.java#Main.area	4	58	U	java/app/util/U.java#U
+r	def	java/app/Main.java#Main.shadow	5	16	shadow	java/app/Main.java#Main.shadow
+r	def	java/app/util/U.java#U	2	14	U	java/app/util/U.java#U
+r	def	java/app/util/U.java#U.outer	4	23	outer	java/app/util/U.java#U.outer
+r	def	java/app/util/U.java#U.secret	8	24	secret	java/app/util/U.java#U.secret
+r	def	java/app/util/U.java#U.twice	3	23	twice	java/app/util/U.java#U.twice
+r	def	java/b/D.java#D	2	14	D	java/b/D.java#D
+r	def	java/b/D.java#D	2	36	dup	java/b/D.java#D
+r	def	js/a/d.js#dup	1	17	dup	js/a/d.js#dup
+r	def	js/b/d.js#dup	1	17	dup	js/b/d.js#dup
+r	use	js/main.js#@head	1	10	twice	js/u.js#twice
+r	def	js/main.js#area	2	17	area	js/main.js#area
+r	call	js/main.js#area	2	34	twice	js/u.js#twice
+r	def	js/main.js#shadow	3	17	shadow	js/main.js#shadow
+r	def	js/u.js#outer	2	17	outer	js/u.js#outer
+r	call	js/u.js#outer.@after:inner	4	10	inner	js/u.js#outer.inner
+r	def	js/u.js#outer.inner	3	12	inner	js/u.js#outer.inner
+r	def	js/u.js#secret	6	10	secret	js/u.js#secret
+r	def	js/u.js#twice	1	17	twice	js/u.js#twice
+r	use	kt/Main.kt#@head	3	17	twice	kt/util/U.kt#twice
+r	def	kt/Main.kt#area	5	5	area	kt/Main.kt#area
+r	call	kt/Main.kt#area	5	25	twice	kt/util/U.kt#twice
+r	def	kt/Main.kt#shadow	7	5	shadow	kt/Main.kt#shadow
+r	def	kt/a/D.kt#dup	2	5	dup	kt/a/D.kt#dup
+r	def	kt/b/D.kt#dup	2	5	dup	kt/b/D.kt#dup
+r	def	kt/util/U.kt#outer	5	5	outer	kt/util/U.kt#outer
+r	call	kt/util/U.kt#outer.@after:inner	7	12	inner	kt/util/U.kt#outer.inner
+r	def	kt/util/U.kt#outer.inner	6	9	inner	kt/util/U.kt#outer.inner
+r	def	kt/util/U.kt#secret	10	13	secret	kt/util/U.kt#secret
+r	def	kt/util/U.kt#twice	3	5	twice	kt/util/U.kt#twice
+r	def	lean/A/D.lean#dup	1	5	dup	lean/A/D.lean#dup
+r	def	lean/B/D.lean#dup	1	5	dup	lean/B/D.lean#dup
+r	def	lean/Lib/U.lean#outer	3	5	outer	lean/Lib/U.lean#outer
+r	def	lean/Lib/U.lean#secret	7	13	secret	lean/Lib/U.lean#secret
+r	def	lean/Lib/U.lean#twice	1	5	twice	lean/Lib/U.lean#twice
+r	def	lean/Main.lean#area	3	5	area	lean/Main.lean#area
+r	call	lean/Main.lean#area	3	29	twice	lean/Lib/U.lean#twice
+r	def	lean/Main.lean#shadow	5	5	shadow	lean/Main.lean#shadow
+r	def	lisp/a/d.lisp#dup	1	8	dup	lisp/a/d.lisp#dup
+r	def	lisp/b/d.lisp#dup	1	8	dup	lisp/b/d.lisp#dup
+r	def	lisp/main.lisp#area	2	8	area	lisp/main.lisp#area
+r	call	lisp/main.lisp#area	2	21	twice	lisp/u.lisp#twice
+r	def	lisp/main.lisp#shadow	3	8	shadow	lisp/main.lisp#shadow
+r	def	lisp/u.lisp#outer	2	8	outer	lisp/u.lisp#outer
+r	def	lisp/u.lisp#twice	1	8	twice	lisp/u.lisp#twice
+r	def	lua/a/d.lua#dup	1	10	dup	lua/a/d.lua#dup
+r	def	lua/b/d.lua#dup	1	10	dup	lua/b/d.lua#dup
+r	def	lua/main.lua#area	3	16	area	lua/main.lua#area
+r	use	lua/main.lua#area	4	10	u	lua/main.lua#u
+r	call	lua/main.lua#area	4	12	twice	lua/u.lua#twice
+r	def	lua/main.lua#shadow	7	16	shadow	lua/main.lua#shadow
+r	def	lua/main.lua#u	1	7	u	lua/main.lua#u
+r	use	lua/u.lua#@after:secret	12	8	M	lua/u.lua#M
+r	def	lua/u.lua#M	1	7	M	lua/u.lua#M
+r	def	lua/u.lua#outer	5	12	outer	lua/u.lua#outer
+r	call	lua/u.lua#outer.@after:inner	7	10	inner	lua/u.lua#outer.inner
+r	use	lua/u.lua#outer.@head	5	10	M	lua/u.lua#M
+r	def	lua/u.lua#outer.inner	6	18	inner	lua/u.lua#outer.inner
+r	def	lua/u.lua#secret	10	16	secret	lua/u.lua#secret
+r	use	lua/u.lua#twice	3	10	M	lua/u.lua#M
+r	def	lua/u.lua#twice	3	12	twice	lua/u.lua#twice
+r	def	ml/a/d.ml#dup	1	5	dup	ml/a/d.ml#dup
+r	def	ml/b/d.ml#dup	1	5	dup	ml/b/d.ml#dup
+r	def	ml/main.ml#area	1	5	area	ml/main.ml#area
+r	call	ml/main.ml#area	1	16	twice	ml/u.ml#twice
+r	def	ml/main.ml#shadow	3	5	shadow	ml/main.ml#shadow
+r	def	ml/u.ml#outer	3	5	outer	ml/u.ml#outer
+r	def	ml/u.ml#secret	7	5	secret	ml/u.ml#secret
+r	def	ml/u.ml#twice	1	5	twice	ml/u.ml#twice
+r	def	ml/u.mli#outer	2	5	outer	ml/u.mli#outer
+r	def	ml/u.mli#twice	1	5	twice	ml/u.mli#twice
+r	def	nix/a/d.nix#dup	1	3	dup	nix/a/d.nix#dup
+r	def	nix/b/d.nix#dup	1	3	dup	nix/b/d.nix#dup
+r	def	nix/main.nix#area	5	3	area	nix/main.nix#area
+r	use	nix/main.nix#area	5	13	u	nix/main.nix#u
+r	use	nix/main.nix#area	5	15	twice	nix/u.nix#twice
+r	def	nix/main.nix#shadow	6	3	shadow	nix/main.nix#shadow
+r	def	nix/main.nix#u	2	3	u	nix/main.nix#u
+r	def	nix/u.nix#outer	3	3	outer	nix/u.nix#outer
+r	use	nix/u.nix#outer.@after:inner	5	12	inner	nix/u.nix#outer.inner
+r	def	nix/u.nix#outer.inner	4	9	inner	nix/u.nix#outer.inner
+r	def	nix/u.nix#twice	2	3	twice	nix/u.nix#twice
+r	def	php/a/d.php#dup	2	10	dup	php/a/d.php#dup
+r	def	php/b/d.php#dup	2	10	dup	php/b/d.php#dup
+r	def	php/main.php#area	3	10	area	php/main.php#area
+r	call	php/main.php#area	3	28	twice	php/u.php#twice
+r	def	php/main.php#shadow	4	10	shadow	php/main.php#shadow
+r	def	php/u.php#outer	3	10	outer	php/u.php#outer
+r	def	php/u.php#twice	2	10	twice	php/u.php#twice
+r	def	py/a/d.py#dup	1	5	dup	py/a/d.py#dup
+r	def	py/b/d.py#dup	1	5	dup	py/b/d.py#dup
+r	use	py/main.py#@head	1	15	twice	py/u.py#twice
+r	def	py/main.py#area	4	5	area	py/main.py#area
+r	call	py/main.py#area	5	12	twice	py/u.py#twice
+r	def	py/main.py#shadow	8	5	shadow	py/main.py#shadow
+r	def	py/u.py#_secret	11	5	_secret	py/u.py#_secret
+r	def	py/u.py#outer	5	5	outer	py/u.py#outer
+r	def	py/u.py#twice	1	5	twice	py/u.py#twice
+r	def	rb/a/d.rb#dup	1	5	dup	rb/a/d.rb#dup
+r	def	rb/b/d.rb#dup	1	5	dup	rb/b/d.rb#dup
+r	def	rb/main.rb#area	3	5	area	rb/main.rb#area
+r	call	rb/main.rb#area	4	3	twice	rb/u.rb#twice
+r	def	rb/main.rb#shadow	7	5	shadow	rb/main.rb#shadow
+r	def	rb/u.rb#outer	5	5	outer	rb/u.rb#outer
+r	def	rb/u.rb#twice	1	5	twice	rb/u.rb#twice
+r	use	rkt/a/d.rkt#@head	2	10	dup	rkt/a/d.rkt#dup
+r	def	rkt/a/d.rkt#dup	3	10	dup	rkt/a/d.rkt#dup
+r	use	rkt/b/d.rkt#@head	2	10	dup	rkt/b/d.rkt#dup
+r	def	rkt/b/d.rkt#dup	3	10	dup	rkt/b/d.rkt#dup
+r	def	rkt/main.rkt#area	3	10	area	rkt/main.rkt#area
+r	call	rkt/main.rkt#area	3	22	twice	rkt/u.rkt#twice
+r	def	rkt/main.rkt#shadow	4	10	shadow	rkt/main.rkt#shadow
+r	use	rkt/u.rkt#@head	2	10	twice	rkt/u.rkt#twice
+r	use	rkt/u.rkt#@head	2	16	outer	rkt/u.rkt#outer
+r	def	rkt/u.rkt#outer	4	10	outer	rkt/u.rkt#outer
+r	def	rkt/u.rkt#secret	7	10	secret	rkt/u.rkt#secret
+r	def	rkt/u.rkt#twice	3	10	twice	rkt/u.rkt#twice
+r	def	rocq/A/D.v#dup	1	12	dup	rocq/A/D.v#dup
+r	def	rocq/B/D.v#dup	1	12	dup	rocq/B/D.v#dup
+r	def	rocq/Main.v#area	3	12	area	rocq/Main.v#area
+r	call	rocq/Main.v#area	3	36	twice	rocq/U.v#twice
+r	def	rocq/Main.v#shadow	5	12	shadow	rocq/Main.v#shadow
+r	def	rocq/U.v#outer	3	12	outer	rocq/U.v#outer
+r	def	rocq/U.v#secret	6	18	secret	rocq/U.v#secret
+r	def	rocq/U.v#twice	1	12	twice	rocq/U.v#twice
+r	def	rs/a.rs#dup	1	8	dup	rs/a.rs#dup
+r	def	rs/b.rs#dup	1	8	dup	rs/b.rs#dup
+r	use	rs/main.rs#@head	4	8	twice	rs/u.rs#twice
+r	def	rs/main.rs#area	6	4	area	rs/main.rs#area
+r	call	rs/main.rs#area	6	26	twice	rs/u.rs#twice
+r	def	rs/main.rs#main	10	4	main	rs/main.rs#main
+r	call	rs/main.rs#main	10	13	area	rs/main.rs#area
+r	call	rs/main.rs#main	10	22	shadow	rs/main.rs#shadow
+r	def	rs/main.rs#shadow	8	4	shadow	rs/main.rs#shadow
+r	def	rs/u.rs#outer	3	8	outer	rs/u.rs#outer
+r	call	rs/u.rs#outer.@after:inner	5	5	inner	rs/u.rs#outer.inner
+r	def	rs/u.rs#outer.inner	4	8	inner	rs/u.rs#outer.inner
+r	def	rs/u.rs#secret	8	4	secret	rs/u.rs#secret
+r	def	rs/u.rs#twice	1	8	twice	rs/u.rs#twice
+r	use	scala/Main.scala#@head	3	17	U	scala/util/U.scala#U
+r	def	scala/Main.scala#Main	5	8	Main	scala/Main.scala#Main
+r	def	scala/Main.scala#Main.area	6	7	area	scala/Main.scala#Main.area
+r	use	scala/Main.scala#Main.area	6	27	U	scala/util/U.scala#U
+r	call	scala/Main.scala#Main.area	6	29	twice	scala/util/U.scala#U.twice
+r	use	scala/Main.scala#Main.area	6	51	U	scala/util/U.scala#U
+r	def	scala/Main.scala#Main.shadow	7	7	shadow	scala/Main.scala#Main.shadow
+r	def	scala/a/D.scala#D	2	8	D	scala/a/D.scala#D
+r	def	scala/a/D.scala#D	2	16	dup	scala/a/D.scala#D
+r	def	scala/b/D.scala#D	2	8	D	scala/b/D.scala#D
+r	def	scala/b/D.scala#D	2	16	dup	scala/b/D.scala#D
+r	def	scala/util/U.scala#U	3	8	U	scala/util/U.scala#U
+r	def	scala/util/U.scala#U.outer	5	7	outer	scala/util/U.scala#U.outer
+r	call	scala/util/U.scala#U.outer.@after:inner	7	5	inner	scala/util/U.scala#U.outer.inner
+r	def	scala/util/U.scala#U.outer.inner	6	9	inner	scala/util/U.scala#U.outer.inner
+r	def	scala/util/U.scala#U.secret	9	15	secret	scala/util/U.scala#U.secret
+r	def	scala/util/U.scala#U.twice	4	7	twice	scala/util/U.scala#U.twice
+r	def	scm/a/d.scm#dup	1	10	dup	scm/a/d.scm#dup
+r	def	scm/b/d.scm#dup	1	10	dup	scm/b/d.scm#dup
+r	def	scm/main.scm#area	2	10	area	scm/main.scm#area
+r	call	scm/main.scm#area	2	22	twice	scm/u.scm#twice
+r	def	scm/main.scm#shadow	3	10	shadow	scm/main.scm#shadow
+r	def	scm/u.scm#outer	2	10	outer	scm/u.scm#outer
+r	def	scm/u.scm#twice	1	10	twice	scm/u.scm#twice
+r	def	sh/a/d.sh#dup	1	1	dup	sh/a/d.sh#dup
+r	def	sh/b/d.sh#dup	1	1	dup	sh/b/d.sh#dup
+r	def	sh/main.sh#area	2	1	area	sh/main.sh#area
+r	call	sh/main.sh#area	2	10	twice	sh/u.sh#twice
+r	def	sh/main.sh#shadow	3	1	shadow	sh/main.sh#shadow
+r	def	sh/u.sh#outer	2	1	outer	sh/u.sh#outer
+r	call	sh/u.sh#outer.@after:inner	4	3	inner	sh/u.sh#outer.inner
+r	def	sh/u.sh#outer.inner	3	3	inner	sh/u.sh#outer.inner
+r	def	sh/u.sh#twice	1	1	twice	sh/u.sh#twice
+r	def	sml/a/d.sml#dup	1	5	dup	sml/a/d.sml#dup
+r	def	sml/b/d.sml#dup	1	5	dup	sml/b/d.sml#dup
+r	def	sml/main.sml#area	1	5	area	sml/main.sml#area
+r	call	sml/main.sml#area	1	16	twice	sml/u.sml#U.twice
+r	def	sml/main.sml#shadow	3	5	shadow	sml/main.sml#shadow
+r	def	sml/u.sml#U	1	11	U	sml/u.sml#U
+r	def	sml/u.sml#U.outer	4	7	outer	sml/u.sml#U.outer
+r	call	sml/u.sml#U.outer.@after:inner	6	8	inner	sml/u.sml#U.outer.inner
+r	def	sml/u.sml#U.outer.inner	5	13	inner	sml/u.sml#U.outer.inner
+r	def	sml/u.sml#U.secret	8	7	secret	sml/u.sml#U.secret
+r	def	sml/u.sml#U.twice	2	7	twice	sml/u.sml#U.twice
+r	def	swift/U.swift#outer	3	6	outer	swift/U.swift#outer
+r	call	swift/U.swift#outer.@after:inner	5	12	inner	swift/U.swift#outer.inner
+r	def	swift/U.swift#outer.inner	4	10	inner	swift/U.swift#outer.inner
+r	def	swift/U.swift#secret	8	14	secret	swift/U.swift#secret
+r	def	swift/U.swift#twice	1	6	twice	swift/U.swift#twice
+r	def	swift/a/D.swift#dup	1	6	dup	swift/a/D.swift#dup
+r	def	swift/b/D.swift#dup	1	6	dup	swift/b/D.swift#dup
+r	def	swift/main.swift#area	1	6	area	swift/main.swift#area
+r	call	swift/main.swift#area	1	37	twice	swift/U.swift#twice
+r	def	swift/main.swift#shadow	3	6	shadow	swift/main.swift#shadow
+r	def	ts/a/d.ts#dup	1	17	dup	ts/a/d.ts#dup
+r	def	ts/b/d.ts#dup	1	17	dup	ts/b/d.ts#dup
+r	use	ts/main.ts#@head	1	10	twice	ts/u.ts#twice
+r	def	ts/main.ts#area	2	17	area	ts/main.ts#area
+r	call	ts/main.ts#area	2	50	twice	ts/u.ts#twice
+r	def	ts/main.ts#shadow	3	17	shadow	ts/main.ts#shadow
+r	def	ts/u.ts#outer	2	17	outer	ts/u.ts#outer
+r	call	ts/u.ts#outer.@after:inner	4	10	inner	ts/u.ts#outer.inner
+r	def	ts/u.ts#outer.inner	3	12	inner	ts/u.ts#outer.inner
+r	def	ts/u.ts#secret	6	10	secret	ts/u.ts#secret
+r	def	ts/u.ts#twice	1	17	twice	ts/u.ts#twice
+r	def	wat/m.wat#$area	4	9	$area	wat/m.wat#$area
+r	call	wat/m.wat#$area	5	11	$twice	wat/m.wat#$twice
+r	def	wat/m.wat#$shadow	6	9	$shadow	wat/m.wat#$shadow
+r	def	wat/m.wat#$twice	2	9	$twice	wat/m.wat#$twice
+r	def	zig/a/d.zig#dup	1	8	dup	zig/a/d.zig#dup
+r	def	zig/b/d.zig#dup	1	8	dup	zig/b/d.zig#dup
+r	def	zig/main.zig#area	3	4	area	zig/main.zig#area
+r	use	zig/main.zig#area	4	12	u	zig/main.zig#u
+r	call	zig/main.zig#area	4	14	twice	zig/u.zig#twice
+r	use	zig/main.zig#area	4	33	u	zig/main.zig#u
+r	def	zig/main.zig#shadow	7	4	shadow	zig/main.zig#shadow
+r	def	zig/main.zig#u	1	7	u	zig/main.zig#u
+r	def	zig/u.zig#outer	5	8	outer	zig/u.zig#outer
+r	def	zig/u.zig#secret	10	4	secret	zig/u.zig#secret
+r	def	zig/u.zig#twice	1	8	twice	zig/u.zig#twice

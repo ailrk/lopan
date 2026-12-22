@@ -1,0 +1,3 @@
+547 nodes: 95 dir 121 file 104 text 183 fn 12 class 16 method 5 namespace 11 var
+96 edges: 39 call 4 declare 26 import 27 use
+0 labels

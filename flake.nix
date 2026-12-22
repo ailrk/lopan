@@ -102,7 +102,7 @@
             runHook postBuild
           '';
           doCheck = true;
-          checkPhase = "sh tests/run.sh dist/lopan";
+          checkPhase = "sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan";
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-ts $out/bin/lopan-ts

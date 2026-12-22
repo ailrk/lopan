@@ -110,11 +110,17 @@ unit: viewer
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
     ./dist/unit
 
-# unit tests, then end to end on the sanitizer build, then on the optimized one
+# unit tests, then end to end on the sanitizer build, then on the optimized
+# one, then lopan's whole output against what it was (tests/golden.sh)
 test: unit debug
     sh tests/run.sh dist/lopan
     just build
     sh tests/run.sh dist/lopan
+    sh tests/golden.sh dist/lopan
+
+# after a change meant to change lopan's output: the golden files written again (read the diff first)
+golden: build
+    sh tests/golden.sh dist/lopan update
 
 # open the map of a project in a window
 run dir=".": build
