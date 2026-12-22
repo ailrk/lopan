@@ -813,7 +813,8 @@ typedef struct {
     u32 line, col;
 } Site;
 
-internal int cmp_site(void const *a, void const *b) {
+internal int cmp_site(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Site const *x = a, *y = b;
     if (x->line != y->line)
         return x->line > y->line ? -1 : 1; /* last first: columns stay valid */
@@ -883,7 +884,7 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
             if (Str8Match(r->type, Str8Lit("def")))
                 at_definition = b_true;
         }
-        qsort(sites, site_count, sizeof(Site), cmp_site);
+        Sort(sites, site_count, sizeof(Site), cmp_site, 0);
         String8 path = ix->nodes[files[k]].id, text = text_of(e, path);
         for (u32 s = 0; s < site_count; s++) {
             if (s && sites[s].line == sites[s - 1].line && sites[s].col == sites[s - 1].col)

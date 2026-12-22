@@ -133,7 +133,8 @@ internal u32 front_for(Project *p, String8 path, String8 *space, u32 *reach) {
 
 /* ---- from a plugin's answer to nodes ---- */
 
-internal int cmp_fdef(void const *a, void const *b) {
+internal int cmp_fdef(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     FDef const *x = a, *y = b;
     if (x->line0 != y->line0)
         return x->line0 < y->line0 ? -1 : 1;
@@ -142,7 +143,8 @@ internal int cmp_fdef(void const *a, void const *b) {
     return 0;
 }
 
-internal int cmp_paint(void const *a, void const *b) {
+internal int cmp_paint(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Paint const *x = a, *y = b;
     if (x->line != y->line)
         return x->line < y->line ? -1 : 1;
@@ -151,7 +153,8 @@ internal int cmp_paint(void const *a, void const *b) {
     return (x->len < y->len) - (x->len > y->len); /* the longer first: a comment over what is in it */
 }
 
-internal int cmp_pref(void const *a, void const *b) {
+internal int cmp_pref(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     PRef const *x = a, *y = b;
     if (x->line != y->line)
         return x->line < y->line ? -1 : 1;
@@ -317,14 +320,19 @@ internal void node_finish(Arena *arena, PNode *n, String8 text, u32 *line_at) {
     n->sig = callable_kind(n->kind) ? head_lines(n, text, line_at, &n->sig_line, &n->sig_byte) : 0;
 }
 
-internal PNode *g_sort_nodes;
-internal String8 *g_sort_own;
-internal int cmp_sibling_name(void const *a, void const *b) {
+/* nodes by parent, then by the name their id is made of (own) */
+typedef struct {
+    PNode *nodes;
+    String8 *own;
+} SiblingNames;
+
+internal int cmp_sibling_name(void const *a, void const *b, void *ctx) {
+    SiblingNames *sn = (SiblingNames *)ctx;
     u32 x = *(u32 const *)a, y = *(u32 const *)b;
-    u32 px = g_sort_nodes[x].parent, py = g_sort_nodes[y].parent;
+    u32 px = sn->nodes[x].parent, py = sn->nodes[y].parent;
     if (px != py)
         return px < py ? -1 : 1;
-    int c = Str8Cmp(g_sort_own[x], g_sort_own[y]);
+    int c = Str8Cmp(sn->own[x], sn->own[y]);
     if (c)
         return c;
     return (x > y) - (x < y); /* in source order */
@@ -505,9 +513,8 @@ internal void make_ids(Assembly *a, u32 def_nodes) {
     }
 
     /* sorted by parent and name: a run of one name under one parent counts up */
-    g_sort_nodes = nodes;
-    g_sort_own = own;
-    sort_(by_name, def_nodes, sizeof(u32), cmp_sibling_name);
+    SiblingNames sn = { nodes, own };
+    Sort(by_name, def_nodes, sizeof(u32), cmp_sibling_name, &sn);
     for (u32 k = 0; k < def_nodes; k++) {
         u32 i = by_name[k];
         u32 before = k ? by_name[k - 1] : NONE;
@@ -618,7 +625,7 @@ internal void assemble(Project *p, PFile *f) {
 
     Assembly a = { .f = f, .arena = p->arena, .text = text };
     a.line_at = line_starts(tmp.arena, text, f->lines);
-    sort_(f->defs, f->def_count, sizeof(FDef), cmp_fdef);
+    Sort(f->defs, f->def_count, sizeof(FDef), cmp_fdef, 0);
     a.cap = f->def_count * 2 + 2;
     a.nodes = PushArray(p->arena, PNode, a.cap);
     a.last_child = PushArrayNoZero(tmp.arena, u32, a.cap + 1);
@@ -713,7 +720,7 @@ internal void file_read(Project *p, PFile *f) {
         return;
     f->paint_packed = paints_pack(p->arena, f->paint_raw);
     f->paint_raw = Str8(0, 0);
-    sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
+    Sort(f->refs, f->ref_count, sizeof(PRef), cmp_pref, 0);
     assemble(p, f);
     f->dirty = b_false;
     f->defs = 0;
@@ -887,7 +894,8 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
 
 /* ---- what the frontends said, kept between runs ---- */
 
-internal int cmp_kept(void const *a, void const *b) {
+internal int cmp_kept(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     return Str8Cmp(((Kept const *)a)->key, ((Kept const *)b)->key);
 }
 
@@ -943,7 +951,7 @@ internal void kept_load(Project *p) {
         k->used = b_false;
         all = Str8Skip(all, n);
     }
-    sort_(p->kept, p->kept_count, sizeof(Kept), cmp_kept);
+    Sort(p->kept, p->kept_count, sizeof(Kept), cmp_kept, 0);
 }
 
 internal Kept *kept_find(Project *p, String8 hash, String8 cmd) {
@@ -1011,10 +1019,10 @@ internal void kept_store(Project *p, Out *fresh) {
     ArenaRelease(arena);
 }
 
-internal PFile *g_sort_files;
-internal int cmp_file_size(void const *a, void const *b) {
+internal int cmp_file_size(void const *a, void const *b, void *ctx) {
     u32 x = *(u32 const *)a, y = *(u32 const *)b;
-    u64 sx = g_sort_files[x].size, sy = g_sort_files[y].size;
+    PFile *files = (PFile *)ctx;
+    u64 sx = files[x].size, sy = files[y].size;
     if (sx != sy)
         return sx > sy ? -1 : 1;
     return (x > y) - (x < y);
@@ -1100,8 +1108,7 @@ internal void front_run_all(Project *p, u32 c, u32 *mine, u32 n, Out *fresh) {
     FrontCmd *fc = &p->cmds[c];
     u32 runs = Min(OS_CpuCount(), (n + 15) / 16);
     runs = Clamp(1, runs, 32);
-    g_sort_files = p->files;
-    sort_(mine, n, sizeof(u32), cmp_file_size);
+    Sort(mine, n, sizeof(u32), cmp_file_size, p->files);
 
     Out lists[32];
     u64 load[32] = { 0 };
@@ -1190,7 +1197,7 @@ internal u32 run_frontends(Project *p) {
         if (!f->dirty) {
             continue;
         }
-        sort_(f->refs, f->ref_count, sizeof(PRef), cmp_pref);
+        Sort(f->refs, f->ref_count, sizeof(PRef), cmp_pref, 0);
         assemble(p, f);
         f->dirty = b_false;
     }

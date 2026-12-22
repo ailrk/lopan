@@ -376,7 +376,7 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         v->acc_near[v->touched[i]] = 0;
     }
     if (v->touched_count > 1)
-        qsort(reps, v->touched_count, sizeof(Rel), cmp_rel);
+        Sort(reps, v->touched_count, sizeof(Rel), cmp_rel, 0);
     u32 tags = 0;
     for (u32 i = 0; i < v->touched_count; i++) {
         u32 r = reps[i].node;

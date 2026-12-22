@@ -27,7 +27,8 @@ typedef struct {
     f32 w;
 } GEdge;
 
-internal int cmp_gedge(void const *x, void const *y) {
+internal int cmp_gedge(void const *x, void const *y, void *ctx) {
+    (void)ctx;
     GEdge const *a = x, *b = y;
     if (a->c != b->c)
         return a->c < b->c ? -1 : 1;
@@ -69,7 +70,7 @@ internal GEdge *lifted_edges(Index *ix, Arena *arena, u32 *count) {
         g->w = w * (1.0f + log2f((f32)Max(e->count, 1u)));
     }
     if (n > 1) {
-        qsort(edges, n, sizeof(GEdge), cmp_gedge);
+        Sort(edges, n, sizeof(GEdge), cmp_gedge, 0);
     }
     *count = n;
     return edges;

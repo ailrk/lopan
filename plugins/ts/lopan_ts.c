@@ -89,11 +89,6 @@ typedef struct {
     ((vec)->count == (vec)->cap ? vec_grow((arena), (void **)&(vec)->v, &(vec)->cap, sizeof(T)) : (void)0,             \
      &(vec)->v[(vec)->count++])
 
-internal void sort_(void *v, usize count, usize size, int (*cmp)(void const *, void const *)) {
-    if (count > 1)
-        qsort(v, count, size, cmp);
-}
-
 internal void vec_grow(Arena *arena, void **v, u32 *cap, usize size) {
     u32 ncap = *cap ? *cap * 2 : 64;
     void *grown = ArenaPush(arena, size * ncap);
@@ -549,7 +544,8 @@ internal u32 last_line(TSNode n) {
     return e.column == 0 && e.row > s.row ? e.row : e.row + 1;
 }
 
-internal int cmp_def(void const *a, void const *b) {
+internal int cmp_def(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Def const *x = a, *y = b;
     if (x->byte0 != y->byte0)
         return x->byte0 < y->byte0 ? -1 : 1;
@@ -558,24 +554,28 @@ internal int cmp_def(void const *a, void const *b) {
     return (x->pattern > y->pattern) - (x->pattern < y->pattern);
 }
 
-internal int cmp_ref(void const *a, void const *b) {
+internal int cmp_ref(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Ref const *x = a, *y = b;
     if (x->byte != y->byte)
         return x->byte < y->byte ? -1 : 1;
     return (x->pattern > y->pattern) - (x->pattern < y->pattern);
 }
 
-internal int cmp_u32(void const *a, void const *b) {
+internal int cmp_u32(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     u32 x = *(u32 const *)a, y = *(u32 const *)b;
     return (x > y) - (x < y);
 }
 
-internal int cmp_local(void const *a, void const *b) {
+internal int cmp_local(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Local const *x = a, *y = b;
     return Str8Cmp(x->name, y->name);
 }
 
-internal int cmp_lines(void const *a, void const *b) {
+internal int cmp_lines(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Lines const *x = a, *y = b;
     return (x->line1 > y->line1) - (x->line1 < y->line1);
 }
@@ -1036,7 +1036,7 @@ internal b32 marks(Ranges *ranges, Def *d) {
 /* one definition per syntax node, in order, without the skipped, marked as their captures say */
 internal void settle_defs(Scan *s) {
     Defs *defs = &s->defs;
-    sort_(defs->v, defs->count, sizeof(Def), cmp_def);
+    Sort(defs->v, defs->count, sizeof(Def), cmp_def, 0);
     u32 kept = 0;
     for (u32 i = 0; i < defs->count; i++) {
         Def *d = &defs->v[i];
@@ -1126,7 +1126,7 @@ internal u32 comment_above(LineRanges *docs, u32 line) {
 internal void take_doc_comments(Scan *s) {
     Defs *defs = &s->defs;
     LineRanges *docs = &s->docs;
-    sort_(docs->v, docs->count, sizeof(Lines), cmp_lines);
+    Sort(docs->v, docs->count, sizeof(Lines), cmp_lines, 0);
     for (u32 i = 0; i < defs->count; i++) {
         Def *d = &defs->v[i];
         for (;;) {
@@ -1299,7 +1299,7 @@ internal void own_names(Scan *s) {
     for (u32 k = 0; k < s->aliases.count; k++) {
         s->own[s->own_count++] = s->aliases.v[k].byte;
     }
-    sort_(s->own, s->own_count, sizeof(u32), cmp_u32);
+    Sort(s->own, s->own_count, sizeof(u32), cmp_u32, 0);
 }
 
 internal b32 is_own_name(Scan *s, u32 byte) {
@@ -1523,8 +1523,8 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     find_parents(&s);
     place_locals(&s);
     own_names(&s);
-    sort_(s.locals.v, s.locals.count, sizeof(Local), cmp_local);
-    sort_(s.refs.v, s.refs.count, sizeof(Ref), cmp_ref);
+    Sort(s.locals.v, s.locals.count, sizeof(Local), cmp_local, 0);
+    Sort(s.refs.v, s.refs.count, sizeof(Ref), cmp_ref, 0);
 
     write_defs(&s, path);
     write_refs(&s);

@@ -157,7 +157,8 @@ internal Color shade(Color c, f32 k) {
 
 /* blocks are drawn far to near, so the nearer stand in front */
 internal View *g_tilt_view;
-internal int cmp_block(void const *a, void const *b) {
+internal int cmp_block(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     View *v = g_tilt_view;
     Box64 x = cur_box(v, *(u32 const *)a), y = cur_box(v, *(u32 const *)b);
     f64 ex = x.y + x.h, ey = y.y + y.h;
@@ -230,7 +231,7 @@ internal void draw_blocks(View *v) {
     if (!v->block_count)
         return;
     g_tilt_view = v;
-    qsort(v->blocks, v->block_count, sizeof(u32), cmp_block);
+    Sort(v->blocks, v->block_count, sizeof(u32), cmp_block, 0);
     for (u32 k = 0; k < v->block_count; k++)
         draw_block(v, v->blocks[k]);
 }

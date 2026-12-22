@@ -833,7 +833,8 @@ internal void history_push(View *v) {
 
 /* ---- selection ---- */
 
-internal int cmp_rel(void const *a, void const *b) {
+internal int cmp_rel(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Rel const *x = a, *y = b;
     if (x->count != y->count)
         return x->count > y->count ? -1 : 1;
@@ -862,7 +863,7 @@ internal u32 top_rels(View *v, Rel *list, u32 count, Rel *top, u32 *distinct) {
         v->acc_near[v->touched[i]] = 0;
     }
     if (v->touched_count > 1)
-        qsort(all, v->touched_count, sizeof(Rel), cmp_rel);
+        Sort(all, v->touched_count, sizeof(Rel), cmp_rel, 0);
     u32 n = v->touched_count;
     for (u32 i = 0; i < n; i++)
         top[i] = all[i];
@@ -1093,15 +1094,15 @@ internal void history_go(View *v, int dir) {
 
 /* ---- a new index ---- */
 
-internal View *g_sort_view;
-internal int cmp_u64v(void const *a, void const *b) {
+internal int cmp_u64v(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     u64 x = *(u64 const *)a, y = *(u64 const *)b;
     return (x > y) - (x < y);
 }
 
 /* within one file: by position, and of two at one place the one first in the index */
-internal int cmp_ref_idx(void const *a, void const *b) {
-    View *v = g_sort_view;
+internal int cmp_ref_idx(void const *a, void const *b, void *ctx) {
+    View *v = (View *)ctx;
     u32 i = *(u32 const *)a, j = *(u32 const *)b;
     Ref *x = &v->ix->refs[i], *y = &v->ix->refs[j];
     if (x->line != y->line)
@@ -1420,7 +1421,7 @@ internal void find_hubs(View *v, Index *ix) {
         }
     }
     if (pair_count > 1) {
-        qsort(pairs, pair_count, sizeof(u64), cmp_u64v);
+        Sort(pairs, pair_count, sizeof(u64), cmp_u64v, 0);
     }
 
     u32 need = Max(6, src_files / 4);
@@ -1470,11 +1471,10 @@ internal void order_mentions(View *v, Index *ix) {
         u32 f = v->file_of[ix->refs[i].src];
         v->ref_order[fill[f == NONE ? n : f]++] = i;
     }
-    g_sort_view = v;
     for (u32 f = 0; f <= n; f++) {
         u32 count = at[f + 1] - at[f];
         if (count > 1) {
-            qsort(v->ref_order + at[f], count, sizeof(u32), cmp_ref_idx);
+            Sort(v->ref_order + at[f], count, sizeof(u32), cmp_ref_idx, v);
         }
     }
     ScratchRelease(t);

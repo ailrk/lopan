@@ -64,7 +64,8 @@ typedef struct {
     Index *prev; /* the index laid out before, when there is one: to see what vanished */
 } Layout;
 
-internal int cmp_ledge(void const *x, void const *y) {
+internal int cmp_ledge(void const *x, void const *y, void *ctx) {
+    (void)ctx;
     LEdge const *a = (LEdge const *)x, *b = (LEdge const *)y;
     if (a->c != b->c)
         return (a->c > b->c) - (a->c < b->c);
@@ -131,20 +132,21 @@ internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
 }
 
 /* children that are steps of their parent: one under the other, in source order */
-internal Index *g_sort_ix;
-internal int cmp_kid_line(void const *a, void const *b) {
-    Node *x = &g_sort_ix->nodes[*(u32 const *)a], *y = &g_sort_ix->nodes[*(u32 const *)b];
+internal int cmp_kid_line(void const *a, void const *b, void *ctx) {
+    Index *ix = (Index *)ctx;
+    Node *x = &ix->nodes[*(u32 const *)a], *y = &ix->nodes[*(u32 const *)b];
     if (x->line0 != y->line0)
         return x->line0 < y->line0 ? -1 : 1;
     return Str8Cmp(x->id, y->id);
 }
 
 /* interfaces: what others can use first, then what is the file's own; each in source order */
-internal int cmp_kid_iface(void const *a, void const *b) {
-    Node *x = &g_sort_ix->nodes[*(u32 const *)a], *y = &g_sort_ix->nodes[*(u32 const *)b];
+internal int cmp_kid_iface(void const *a, void const *b, void *ctx) {
+    Index *ix = (Index *)ctx;
+    Node *x = &ix->nodes[*(u32 const *)a], *y = &ix->nodes[*(u32 const *)b];
     if (x->private != y->private)
         return x->private ? 1 : -1;
-    return cmp_kid_line(a, b);
+    return cmp_kid_line(a, b, ctx);
 }
 
 internal b32 is_gap_text(Node *n) {
@@ -168,9 +170,8 @@ internal void lay_stack_as(Layout *L, u32 at, b32 iface) {
         } /* not drawn */
         kids[n++] = ch;
     }
-    g_sort_ix = ix;
     if (n > 1)
-        qsort(kids, n, sizeof(u32), iface ? cmp_kid_iface : cmp_kid_line);
+        Sort(kids, n, sizeof(u32), iface ? cmp_kid_iface : cmp_kid_line, ix);
     f64 pad = 1.0, between = iface ? 1.0 : 0.5, col_gap = 3.0, total = 0, w = 0, tallest_kid = 0;
     f64 group_gap = 3.0, head = iface ? 4.0 : 0;
     for (u32 k = 0; k < n; k++) {
@@ -460,25 +461,25 @@ internal b32 too_close(Rect *a, Rect *b, f64 gap) {
     return a->x < b->x + b->w + eps && b->x < a->x + a->w + eps && a->y < b->y + b->h + eps && b->y < a->y + a->h + eps;
 }
 
-internal int cmp_f64(void const *a, void const *b) {
+internal int cmp_f64(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     f64 x = *(f64 const *)a, y = *(f64 const *)b;
     return (x > y) - (x < y);
 }
 
 /* whether any two of the boxes r[seq[0..n)] are too close: by their left
  * edges, each looked at only beside those that start before it ends */
-internal Rect *g_sweep_r;
-internal int cmp_left(void const *a, void const *b) {
-    f64 x = g_sweep_r[*(u32 const *)a].x, y = g_sweep_r[*(u32 const *)b].x;
+internal int cmp_left(void const *a, void const *b, void *ctx) {
+    Rect *r = (Rect *)ctx;
+    f64 x = r[*(u32 const *)a].x, y = r[*(u32 const *)b].x;
     return (x > y) - (x < y);
 }
 internal b32 any_too_close(Rect *r, u32 *seq, u32 n, f64 gap) {
     ArenaTemp scratch = ScratchGet(0, 0);
     u32 *by_x = PushArrayNoZero(scratch.arena, u32, n + 1);
     MemCopy(by_x, seq, sizeof(u32) * n);
-    g_sweep_r = r;
     if (n > 1)
-        qsort(by_x, n, sizeof(u32), cmp_left);
+        Sort(by_x, n, sizeof(u32), cmp_left, r);
     b32 any = b_false;
     f64 eps = gap - 1e-6;
     for (u32 a = 0; a < n && !any; a++) {
@@ -552,7 +553,7 @@ internal f64 pack_gap(Pack *P, Arena *scratch) {
         for (u32 k = 0; k < n; k++) {
             heights[k] = P->r[k].h;
         }
-        qsort(heights, n, sizeof(f64), cmp_f64);
+        Sort(heights, n, sizeof(f64), cmp_f64, 0);
         gap = Max(2.0, Min(gap, floor(2 * heights[n / 2] * 4 + 0.5) / 4));
     }
     return gap;
@@ -1001,7 +1002,7 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
         le->w = (Idx_IsLayer(ix, e->type) ? 0 : type_weight(e->type)) * (1.0 + log2((f64)Max(e->count, 1u)));
         le->directed = !Str8Match(e->type, Str8Lit("cochange"));
     }
-    qsort(L.ledges, L.ledge_count, sizeof(LEdge), cmp_ledge);
+    Sort(L.ledges, L.ledge_count, sizeof(LEdge), cmp_ledge, 0);
     for (u32 i = 0; i < ix->node_count; i++)
         L.first[i] = L.ledge_count;
     for (u32 i = L.ledge_count; i-- > 0;)

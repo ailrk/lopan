@@ -18,7 +18,8 @@ internal String8 layer_name(View *v, u32 k) {
     return Str8(v->layers[k].name, v->layers[k].name_len);
 }
 
-internal int cmp_f64_(void const *a, void const *b) {
+internal int cmp_f64_(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     f64 x = *(f64 const *)a, y = *(f64 const *)b;
     return (x > y) - (x < y);
 }
@@ -106,7 +107,7 @@ internal u32 layer_values(Index *ix, Arena *arena, String8 name, f64 **out) {
             vals[count++] = strtod((char *)Str8CStr(arena, ix->attrs[i].value), 0);
         }
     }
-    qsort(vals, count, sizeof(f64), cmp_f64_);
+    Sort(vals, count, sizeof(f64), cmp_f64_, 0);
     u32 distinct = 0;
     for (u32 i = 0; i < count; i++) {
         if (!i || vals[i] != vals[i - 1]) {

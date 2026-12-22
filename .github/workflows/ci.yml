@@ -1,0 +1,59 @@
+# lopan built and tested on Linux, macOS and Windows, on every push and pull request.
+#   Linux, macOS  nix build: the programs, then every test (tests/run.sh,
+#                 tests/golden.sh) as the package's check
+#   Windows       MSYS2 (CLANG64): just build, the grammars from their sources,
+#                 then the golden and matching tests
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: build and test
+        run: nix build .#lopan -L
+      - name: the Windows build, cross-compiled
+        run: nix build .#windows -L
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: build and test
+        run: nix build .#lopan -L
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            git
+            diffutils
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-just
+            mingw-w64-clang-x86_64-sdl3
+            mingw-w64-clang-x86_64-tree-sitter
+            mingw-w64-clang-x86_64-python
+      - name: build
+        run: just cc=clang build
+      - name: version
+        run: dist/lopan --version
+      - name: golden
+        run: sh tests/golden.sh dist/lopan
+      - name: matching
+        run: sh tests/matching.sh dist/lopan

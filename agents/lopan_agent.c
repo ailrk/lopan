@@ -365,7 +365,8 @@ internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
 typedef struct {
     u32 node, count;
 } Tie;
-internal int cmp_tie(void const *a, void const *b) {
+internal int cmp_tie(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Tie const *x = a, *y = b;
     return (x->count < y->count) - (x->count > y->count);
 }
@@ -422,8 +423,8 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         }
         list[k].count += e->count;
     }
-    qsort(out, no, sizeof(Tie), cmp_tie);
-    qsort(in, ni, sizeof(Tie), cmp_tie);
+    Sort(out, no, sizeof(Tie), cmp_tie, 0);
+    Sort(in, ni, sizeof(Tie), cmp_tie, 0);
     for (u32 side = 0; side < 2; side++) {
         Tie *list = side ? in : out;
         u32 cnt = side ? ni : no;

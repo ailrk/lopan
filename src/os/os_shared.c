@@ -135,11 +135,12 @@ internal b32 change_counts(b32 in_git, String8 name) {
 }
 
 /* the directories asked to be watched, sorted, so a change's directory is found among them quickly */
-internal int cmp_dir(void const *a, void const *b) {
+internal int cmp_dir(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
 }
 internal void dirs_sort(String8 *dirs, u32 count) {
-    qsort(dirs, count, sizeof(String8), cmp_dir);
+    Sort(dirs, count, sizeof(String8), cmp_dir, 0);
 }
 
 internal b32 dirs_have(String8 const *dirs, u32 count, String8 dir) {

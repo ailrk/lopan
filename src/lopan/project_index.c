@@ -38,7 +38,8 @@ typedef struct {
     u32 file;
 } GPath;
 
-internal int cmp_gname(void const *a, void const *b) {
+internal int cmp_gname(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     GName const *x = a, *y = b;
     if (x->atom != y->atom)
         return x->atom < y->atom ? -1 : 1; /* by number, not by letter: no order is needed but sameness */
@@ -47,7 +48,8 @@ internal int cmp_gname(void const *a, void const *b) {
     return (x->node > y->node) - (x->node < y->node);
 }
 
-internal int cmp_gpath(void const *a, void const *b) {
+internal int cmp_gpath(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     GPath const *x = a, *y = b;
     int c = Str8Cmp(x->key, y->key);
     if (c)
@@ -93,7 +95,7 @@ internal void mods_build(Project *p, Arena *arena) {
             g_mods[n].key = p->files[i].mods[k];
             g_mods[n++].file = i;
         }
-    sort_(g_mods, n, sizeof(GPath), cmp_gpath);
+    Sort(g_mods, n, sizeof(GPath), cmp_gpath, 0);
 }
 
 /* the one file of the importer's language that says it is this module; NONE
@@ -229,7 +231,7 @@ ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
         by_base[i].file = i;
         total += p->files[i].imp_count;
     }
-    sort_(by_base, p->file_count, sizeof(GPath), cmp_gpath);
+    Sort(by_base, p->file_count, sizeof(GPath), cmp_gpath, 0);
     ProjImport *out = PushArrayNoZero(arena, ProjImport, total + 1);
     u32 n = 0;
     for (u32 i = 0; i < p->file_count; i++) {
@@ -353,7 +355,7 @@ internal void add_files_and_dirs(Project *p, Index *ix, Arena *arena) {
         }
     }
 
-    sort_(dirs.v, dirs.count, sizeof(String8), cmp_str);
+    Sort(dirs.v, dirs.count, sizeof(String8), cmp_str, 0);
     for (u32 i = 0; i < dirs.count; i++) {
         String8 d = dirs.v[i];
         if (i && Str8Match(d, dirs.v[i - 1])) {
@@ -476,8 +478,8 @@ internal void gather_names(Matcher *m) {
         m->by_base[i].file = i;
     }
     m->name_count = nn;
-    sort_(m->names, nn, sizeof(GName), cmp_gname);
-    sort_(m->by_base, p->file_count, sizeof(GPath), cmp_gpath);
+    Sort(m->names, nn, sizeof(GName), cmp_gname, 0);
+    Sort(m->by_base, p->file_count, sizeof(GPath), cmp_gpath, 0);
 
     /* where each name's run starts (a mention is looked up in it hundreds of thousands of times) */
     m->atoms = p->names.count;

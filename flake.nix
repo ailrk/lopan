@@ -56,7 +56,7 @@
           ts=$TREE_SITTER_SRC/lib
           $CC $W $core src/main.c -static -o out/lopan.exe
           $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
-          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base/base_arena.c src/base/base_string.c src/os/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
+          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base/base_arena.c src/base/base_string.c src/base/base_sort.c src/os/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
           $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -o out/lopan-app.exe
           cp $SDL3_DLL $MCF_DLL out/
           # each grammar from its sources, as lang/grammars says where in them

@@ -388,7 +388,8 @@ internal b32 kind_is_(Node *n, char const *k) {
     return Str8Match(n->kind, Str8C(k));
 }
 
-internal int cmp_u64_(void const *a, void const *b) {
+internal int cmp_u64_(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     u64 x = *(u64 const *)a, y = *(u64 const *)b;
     return (x > y) - (x < y);
 }
@@ -676,7 +677,7 @@ internal void layer_coupling(Index *ix, Out *out) {
             continue;
         tied[tied_count++] = a < b ? ((u64)a << 32) | b : ((u64)b << 32) | a;
     }
-    qsort(tied, tied_count, sizeof(u64), cmp_u64_);
+    Sort(tied, tied_count, sizeof(u64), cmp_u64_, 0);
     u32 together = 0, found = 0;
     for (u32 i = 0; i < ix->edge_count; i++)
         if (Str8Match(ix->edges[i].type, Str8Lit("cochange")))

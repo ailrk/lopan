@@ -296,18 +296,21 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
 
 /* ---- linking ---- */
 
-internal int cmp_str8(void const *a, void const *b) {
+internal int cmp_str8(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
 }
 
-internal int cmp_node(void const *a, void const *b) {
+internal int cmp_node(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     return Str8Cmp(((Node const *)a)->id, ((Node const *)b)->id);
 }
 
 /* edges and mentions are sorted after their ends are resolved: nodes are
  * in id order, so comparing node numbers is comparing ids, without the
  * string compares */
-internal int cmp_edge(void const *a, void const *b) {
+internal int cmp_edge(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Edge const *x = (Edge const *)a, *y = (Edge const *)b;
     /* the types are few: ranked once in Idx_Link, in the order of their names */
     if (x->type_rank != y->type_rank)
@@ -319,7 +322,8 @@ internal int cmp_edge(void const *a, void const *b) {
     return Str8Cmp(x->how, y->how);
 }
 
-internal int cmp_ref(void const *a, void const *b) {
+internal int cmp_ref(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Ref const *x = (Ref const *)a, *y = (Ref const *)b;
     if (x->src != y->src)
         return x->src < y->src ? -1 : 1;
@@ -331,7 +335,8 @@ internal int cmp_ref(void const *a, void const *b) {
 }
 
 /* by node (resolved first: node numbers are in id order), key, value */
-internal int cmp_attr(void const *a, void const *b) {
+internal int cmp_attr(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Attr const *x = (Attr const *)a, *y = (Attr const *)b;
     if (x->node != y->node)
         return x->node < y->node ? -1 : 1;
@@ -341,7 +346,8 @@ internal int cmp_attr(void const *a, void const *b) {
     return c;
 }
 
-internal int cmp_label(void const *a, void const *b) {
+internal int cmp_label(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     Label const *x = (Label const *)a, *y = (Label const *)b;
     int c = Str8Cmp(x->id, y->id);
     if (!c)
@@ -370,7 +376,7 @@ u32 Idx_Find(Index *ix, String8 id) {
 
 void Idx_LinkLabels(Index *ix) {
     /* labels: one written for this version of the node wins */
-    qsort(ix->labels, ix->label_count, sizeof(Label), cmp_label);
+    Sort(ix->labels, ix->label_count, sizeof(Label), cmp_label, 0);
     for (u32 i = 0; i < ix->node_count; i++) {
         ix->nodes[i].label = Str8(0, 0);
         ix->nodes[i].label_stale = b_false;
@@ -409,7 +415,7 @@ void Idx_LinkLabels(Index *ix) {
 
 /* nodes sorted by id, one per id, and the table that finds them */
 internal void index_nodes(Index *ix) {
-    qsort(ix->nodes, ix->node_count, sizeof(Node), cmp_node);
+    Sort(ix->nodes, ix->node_count, sizeof(Node), cmp_node, 0);
     u32 kept = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         if (kept && Str8Match(ix->nodes[kept - 1].id, ix->nodes[i].id)) {
@@ -508,7 +514,7 @@ void Idx_LinkAttrs(Index *ix) {
         if (a.node != NODE_NONE)
             ix->attrs[known++] = a;
     }
-    qsort(ix->attrs, known, sizeof(Attr), cmp_attr);
+    Sort(ix->attrs, known, sizeof(Attr), cmp_attr, 0);
     u32 out = 0;
     for (u32 i = 0; i < known; i++) {
         Attr a = ix->attrs[i];
@@ -638,7 +644,7 @@ void Idx_Link(Index *ix) {
             if (t == type_count && type_count < ArrayCount(types))
                 types[type_count++] = e->type;
         }
-        qsort(types, type_count, sizeof(String8), cmp_str8);
+        Sort(types, type_count, sizeof(String8), cmp_str8, 0);
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
             u32 lo = 0, hi = type_count;
@@ -652,10 +658,10 @@ void Idx_Link(Index *ix) {
             e->type_rank = lo;
         }
     }
-    qsort(ix->edges, kept, sizeof(Edge), cmp_edge);
+    Sort(ix->edges, kept, sizeof(Edge), cmp_edge, 0);
     u32 out = 0;
     for (u32 i = 0; i < kept; i++) {
-        if (out && cmp_edge(&ix->edges[out - 1], &ix->edges[i]) == 0) {
+        if (out && cmp_edge(&ix->edges[out - 1], &ix->edges[i], 0) == 0) {
             ix->edges[out - 1].count += ix->edges[i].count;
             continue;
         }
@@ -678,7 +684,7 @@ void Idx_Link(Index *ix) {
     ix->ref_count = kept;
     ix->ref_arena->pos =
         (usize)ix->ref_count * sizeof(Ref); /* what is added after this goes where the array now ends */
-    qsort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref);
+    Sort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref, 0);
 
     Idx_LinkAttrs(ix);
 

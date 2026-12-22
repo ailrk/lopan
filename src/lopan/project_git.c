@@ -70,7 +70,7 @@ internal void cochange_in(Project *p, String8 prefix) {
         else
             files[n++] = at;
     }
-    sort_(pairs, pair_count, sizeof(u64), cmp_u64);
+    Sort(pairs, pair_count, sizeof(u64), cmp_u64, 0);
     for (u64 i = 0; i < pair_count;) {
         u64 j = i;
         while (j < pair_count && pairs[j] == pairs[i])

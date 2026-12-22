@@ -200,11 +200,6 @@ internal void time_note(char const *step) {
     last = now;
 }
 
-internal void sort_(void *v, usize count, usize size, int (*cmp)(void const *, void const *)) {
-    if (count > 1)
-        qsort(v, count, size, cmp);
-}
-
 void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols) {
     u32 l = 0, widest = 0, col = 0;
     for (usize i = 0; i < text.size; i++) {
@@ -250,11 +245,13 @@ LongLines Lines_Parse(String8 s) {
     return Str8Match(s, Str8Lit("wrap")) ? Lines_Wrap : Str8Match(s, Str8Lit("cut")) ? Lines_Cut : Lines_Full;
 }
 
-internal int cmp_str(void const *a, void const *b) {
+internal int cmp_str(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
 }
 
-internal int cmp_u64(void const *a, void const *b) {
+internal int cmp_u64(void const *a, void const *b, void *ctx) {
+    (void)ctx;
     u64 x = *(u64 const *)a, y = *(u64 const *)b;
     return (x > y) - (x < y);
 }
@@ -658,7 +655,7 @@ internal String8 paints_pack(Arena *arena, String8 raw) {
         pt->len = (u16)Min(Str8ToU64(len, 10), 65535);
         pt->cls = code;
     }
-    sort_(ps, n, sizeof(Paint), cmp_paint);
+    Sort(ps, n, sizeof(Paint), cmp_paint, 0);
     /* how many, then each: the line after the one before, column, length, kind */
     u8 *buf = PushArrayNoZero(tmp.arena, u8, (usize)n * 16 + 8), *at = buf;
     put_varint(&at, n);
@@ -782,7 +779,7 @@ b32 Proj_Refresh(Project *p) {
         }
         p->in_git = repo_count > 0;
     }
-    sort_(all.v, all.count, sizeof(String8), cmp_str);
+    Sort(all.v, all.count, sizeof(String8), cmp_str, 0);
 
     /* the new listing, taking over what is known about unchanged files */
     Arena *next_arena = ArenaAlloc(GB(4));

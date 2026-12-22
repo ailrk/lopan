@@ -4,6 +4,7 @@
 #include "../base/base_types.h"
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
+#include "../base/base_sort.h"
 
 /* Everything that touches the operating system (a subset of gyt's os.h).
  * os_posix.c: Linux, macOS and the like; os_windows.c: Windows. Paths are

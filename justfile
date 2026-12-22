@@ -14,7 +14,7 @@ dl     := if os() == "linux" { "-ldl" } else { "" }
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
-base   := "src/base/base_arena.c src/base/base_string.c src/base/base_hash.c src/base/base_intern.c " + os_src
+base   := "src/base/base_arena.c src/base/base_string.c src/base/base_hash.c src/base/base_intern.c src/base/base_sort.c " + os_src
 core   := base + " src/lopan/lopan_index.c \
            src/lopan/lopan_project.c \
            src/lopan/lopan_edit.c \
@@ -28,7 +28,7 @@ core   := base + " src/lopan/lopan_index.c \
            src/lopan/lopan_html.c"
 srcs   := core + " src/main.c"
 gui    := "src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c src/app/app_sdl.c"
-ts     := "src/base/base_arena.c src/base/base_string.c " + os_src + " plugins/ts/lopan_ts.c"
+ts     := "src/base/base_arena.c src/base/base_string.c src/base/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
 
 # on Windows the recipes run in sh too (MSYS2, or Git for Windows)
 set windows-shell := ["sh", "-cu"]
