@@ -532,135 +532,197 @@ internal void turn_take(View *v, u32 k) {
 
 internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly);
 
+/* What differs from the last commit, on one row: new or changed lines
+ * tinted with a bar beside them (a red tick on top when they replaced
+ * something); where lines were taken out, a thin mark under the line before. */
+internal void draw_change_marks(View *v, TextGeo *t, FileText *ft, u32 node, u32 line, u32 from, b32 last_row, f32 cx,
+                                f32 ly) {
+    Gfx *g = v->g;
+    f32 bar_w = Max(2, 0.4f * t->cell);
+    for (u32 h = 0; h < ft->hunk_count; h++) {
+        ProjHunk *hk = &ft->hunks[h];
+        if (!hk->line0) {
+            continue;
+        }
+        b32 lit = v->hover_diff == h && v->hover_diff_node == node;
+        b32 in_it = line >= hk->line0 && line <= hk->line1;
+        if (!hk->only_removed && in_it) {
+            g->rect(g->ctx, cx - 0.5f * t->cell, ly, (t->colw + 1) * t->cell, t->lh,
+                    Fade(v->pal.added, lit ? 0.26f : 0.15f));
+            g->rect(g->ctx, cx - 1.1f * t->cell, ly, bar_w, t->lh, Fade(v->pal.added, lit ? 1 : 0.85f));
+            b32 replaced = hk->old.size && line == hk->line0 && from == 0;
+            if (replaced) {
+                g->rect(g->ctx, cx - 1.1f * t->cell, ly, bar_w, Max(1, t->lh * 0.25f), v->pal.removed);
+            }
+        } else if (hk->only_removed && line == hk->line0 && last_row) {
+            f32 thick = Max(1, t->lh * 0.1f);
+            g->rect(g->ctx, cx - 1.4f * t->cell, ly + t->lh - thick, (t->colw + 1.9f) * t->cell,
+                    Max(lit ? 2 : 1.5f, t->lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
+            g->rect(g->ctx, cx - 1.4f * t->cell, ly + t->lh * 0.6f, bar_w, t->lh * 0.8f, v->pal.removed);
+        }
+    }
+}
+
+/* text too small to read: a bar where it is, from its indentation to its end */
+internal void draw_greek_row(View *v, TextGeo *t, String8 text, u32 width, u32 from, f32 cx, f32 ly) {
+    u32 lead = 0;
+    for (usize k = 0; k < text.size && (text.str[k] == ' ' || text.str[k] == '\t'); k++) {
+        lead = text.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
+    }
+    u32 a0 = from > lead ? 0 : lead - from;
+    u32 a1 = width > from ? Min(width - from, t->colw) : 0;
+    if (a1 > a0) {
+        v->g->rect(v->g->ctx, cx + a0 * t->cell, ly + t->lh * 0.28f, (a1 - a0) * t->cell, Max(t->lh * 0.44f, 0.7f),
+                   v->pal.greek);
+    }
+}
+
+/* interfaces: under the head, how much of the body is left out (none: all of it on the prototype's line) */
+internal void draw_left_out(View *v, Node *n, TextGeo *t, f32 size) {
+    u32 left = v->ix->interface && n->sig ? n->line1 - n->line0 + 1 - n->sig : 0;
+    if (!left) {
+        return;
+    }
+    f32 ly = t->top + t->rows * t->lh;
+    if (ly <= v->vy0 - t->lh || ly >= v->vy1) {
+        return;
+    }
+    char more[64];
+    int len = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more lines"), left);
+    v->g->text(v->g->ctx, Font_Mono, size, t->x + 2 * t->cell, ly + t->lh * 0.74f, Str8(more, len),
+               Fade(v->pal.dim, 0.8f), t->cell);
+}
+
+/* the first mention, in the order of mentions, of `file` at or after `line` */
+internal u32 first_mention_from(View *v, u32 file, u32 line) {
+    Index *ix = v->ix;
+    u32 lo = v->ref_start[file], hi = ix->ref_count;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2;
+        Ref *r = &ix->refs[v->ref_order[mid]];
+        if (v->file_of[r->src] == file && r->line < line) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+/* Names that lead somewhere, over the text in the link colour: underlined
+ * under the pointer, dotted when a guess. The thing named under the
+ * pointer has all its names in sight lit (its own definition's name too). */
+internal void draw_names(View *v, Node *n, u32 file, FileText *ft, TextGeo *t, i32 r0, i32 r1, f32 size) {
+    Gfx *g = v->g;
+    Index *ix = v->ix;
+    u32 lit = v->hover_ref != NONE ? ix->refs[v->hover_ref].dst : NONE;
+    for (u32 k = first_mention_from(v, file, n->line0); k < ix->ref_count; k++) {
+        Ref *r = &ix->refs[v->ref_order[k]];
+        if (v->file_of[r->src] != file || r->line > n->line1) {
+            break;
+        }
+        b32 own = r->src == r->dst; /* the definition's own name */
+        if (own && r->dst != lit) {
+            continue;
+        }
+
+        /* where it is in the box: on a row in sight, and whole (not cut, nor over the end of a wrapped row) */
+        String8 line = geo_line(t, ft, r->line - 1);
+        if (r->col < 1 || r->col - 1 + r->name.size > line.size) {
+            continue;
+        }
+        TextAt a = text_at(t, r->line, line_col(line, r->col - 1));
+        if ((i32)a.row < r0 || (i32)a.row >= r1 || a.col + r->name.size > t->colw) {
+            continue;
+        }
+        f32 x = t->x + (2 + a.c * (t->colw + 4) + a.col) * t->cell;
+        f32 ly = t->top + a.row * t->lh;
+        f32 name_w = r->name.size * t->cell;
+
+        if (lit != NONE && r->dst == lit) {
+            Gfx_Round(g, x - 0.2f * t->cell, ly + t->lh * 0.08f, (r->name.size + 0.4f) * t->cell, t->lh * 0.84f,
+                      t->lh * 0.2f, Fade(v->pal.link, 0.18f));
+        }
+        if (own) {
+            continue;
+        }
+        b32 hot = v->hover_ref == v->ref_order[k];
+        g->text(g->ctx, Font_Mono, size, x, ly + t->lh * 0.74f, r->name, v->pal.link, t->cell);
+        if (r->guess && !hot) {
+            guess_dots(v, x, ly + t->lh * 0.86f, name_w, t->cell, v->pal.link);
+        }
+        if (hot) {
+            g->rect(g->ctx, x, ly + t->lh * 0.86f, name_w, Max(1, t->lh * 0.06f), v->pal.link);
+        }
+    }
+}
+
+/* the code of node i in its box b, the rows in sight: readable, or as bars when too small */
 internal void draw_text(View *v, u32 i, Box64 b) {
     Gfx *g = v->g;
     Node *n = N(v, i);
     FileText *ft = file_text(v, v->file_of[i]);
-    if (!ft || !n->ncol || !n->line1)
+    if (!ft || !n->ncol || !n->line1) {
         return;
+    }
     TextGeo t = text_geo(v, i, b);
-    b32 real = t.lh >= TEXT_PX * v->ui;
+    b32 real = t.lh >= TEXT_PX * v->ui; /* big enough to read */
     f32 size = t.cell / g->mono_advance(g->ctx);
-    i32 r0 = (i32)floorf((v->vy0 - t.top) / t.lh), r1 = (i32)ceilf((v->vy1 - t.top) / t.lh);
-    if (r0 < 0)
-        r0 = 0;
-    if (r1 > (i32)t.rows)
-        r1 = (i32)t.rows;
     u32 file = v->file_of[i];
+
+    /* the rows in sight */
+    i32 r0 = (i32)floorf((v->vy0 - t.top) / t.lh), r1 = (i32)ceilf((v->vy1 - t.top) / t.lh);
+    if (r0 < 0) {
+        r0 = 0;
+    }
+    if (r1 > (i32)t.rows) {
+        r1 = (i32)t.rows;
+    }
+
     for (u32 c = 0; c < t.ncol; c++) {
         f32 cx = t.x + (2 + c * (t.colw + 4)) * t.cell;
-        if (cx > v->vx1 || cx + t.colw * t.cell < v->vx0)
-            continue;
+        if (cx > v->vx1 || cx + t.colw * t.cell < v->vx0) {
+            continue; /* the column is out of sight */
+        }
         for (i32 r = r0; r < r1; r++) {
             u32 line, from;
-            if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines)
+            if (!text_line_of(&t, c, (u32)r, &line, &from) || line - 1 >= ft->lines) {
                 break;
+            }
             u32 li = line - 1;
             String8 text = geo_line(&t, ft, li);
             u32 width = line_col(text, text.size);
             b32 last_row = !t.wrap || from + t.width >= width; /* of its line */
             f32 ly = t.top + r * t.lh;
-            /* what differs from the last commit: new or changed lines tinted with a
-             * bar beside them; where lines were taken out, a thin mark under the line before */
-            for (u32 h = 0; h < ft->hunk_count; h++) {
-                ProjHunk *hk = &ft->hunks[h];
-                if (!hk->line0)
-                    continue;
-                b32 lit = v->hover_diff == h && v->hover_diff_node == i;
-                if (!hk->only_removed && line >= hk->line0 && line <= hk->line1) {
-                    g->rect(g->ctx, cx - 0.5f * t.cell, ly, (t.colw + 1) * t.cell, t.lh,
-                            Fade(v->pal.added, lit ? 0.26f : 0.15f));
-                    g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), t.lh,
-                            Fade(v->pal.added, lit ? 1 : 0.85f));
-                    if (hk->old.size && line == hk->line0 &&
-                        from == 0) /* it replaced something: a red tick at its top */
-                        g->rect(g->ctx, cx - 1.1f * t.cell, ly, Max(2, 0.4f * t.cell), Max(1, t.lh * 0.25f),
-                                v->pal.removed);
-                } else if (hk->only_removed && line == hk->line0 && last_row) {
-                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh - Max(1, t.lh * 0.1f), (t.colw + 1.9f) * t.cell,
-                            Max(lit ? 2 : 1.5f, t.lh * 0.1f), Fade(v->pal.removed, lit ? 1 : 0.8f));
-                    g->rect(g->ctx, cx - 1.4f * t.cell, ly + t.lh * 0.6f, Max(2, 0.4f * t.cell), t.lh * 0.8f,
-                            v->pal.removed);
-                }
-            }
-            if (real && v->tsel_node != NONE)
+
+            draw_change_marks(v, &t, ft, i, line, from, last_row, cx, ly);
+            if (real && v->tsel_node != NONE) {
                 draw_tsel_row(v, &t, file, line, from, text, cx, ly);
-            if (!text.size)
+            }
+            if (!text.size) {
                 continue;
-            if (real) {
-                draw_code_line(v, ft, li, from, cx, ly, &t, size);
-                /* more of it than the piece is wide, not wrapped: a mark at the edge (the rest on a card) */
-                if (!t.wrap && width > t.colw)
-                    g->text(g->ctx, Font_Mono, size, cx + t.colw * t.cell, ly + t.lh * 0.74f, Str8Lit("\xe2\x80\xba"),
-                            v->pal.dim, t.cell);
-            } else {
-                /* too small to read: a bar where the text is, from its indentation */
-                u32 lead = 0;
-                for (usize k = 0; k < text.size && (text.str[k] == ' ' || text.str[k] == '\t'); k++)
-                    lead = text.str[k] == '\t' ? (lead / 4 + 1) * 4 : lead + 1;
-                u32 a0 = from > lead ? 0 : lead - from, a1 = width > from ? Min(width - from, t.colw) : 0;
-                if (a1 > a0)
-                    g->rect(g->ctx, cx + a0 * t.cell, ly + t.lh * 0.28f, (a1 - a0) * t.cell, Max(t.lh * 0.44f, 0.7f),
-                            v->pal.greek);
+            }
+            if (!real) {
+                draw_greek_row(v, &t, text, width, from, cx, ly);
+                continue;
+            }
+            draw_code_line(v, ft, li, from, cx, ly, &t, size);
+            /* more of it than the piece is wide, not wrapped: a mark at the edge (the rest on a card) */
+            if (!t.wrap && width > t.colw) {
+                g->text(g->ctx, Font_Mono, size, cx + t.colw * t.cell, ly + t.lh * 0.74f, Str8Lit("\xe2\x80\xba"),
+                        v->pal.dim, t.cell);
             }
         }
     }
-    if (real && t.ncol > 1 && v->grain == 0)
-        turns_find(v, i, &t); /* at the grain of files only: there a file is read like a page */
-    /* interfaces: under the head, how much of the body is left out (none: all of it on the prototype's line) */
-    u32 left = v->ix->interface && n->sig ? n->line1 - n->line0 + 1 - n->sig : 0;
-    if (left && real) {
-        f32 ly = t.top + t.rows * t.lh;
-        if (ly > v->vy0 - t.lh && ly < v->vy1) {
-            char more[64];
-            int len = snprintf(more, sizeof(more), TRF("\xe2\x80\xa6 %u more lines"), left);
-            g->text(g->ctx, Font_Mono, size, t.x + 2 * t.cell, ly + t.lh * 0.74f, Str8(more, len),
-                    Fade(v->pal.dim, 0.8f), t.cell);
-        }
+
+    if (!real) {
+        return;
     }
-    /* names that lead somewhere, over the text in the link colour */
-    if (real && file != NONE && v->ref_start[file] != NONE) {
-        Index *ix = v->ix;
-        u32 at = v->ref_start[file];
-        /* first mention at or after the node's first line */
-        u32 lo = at, hi = ix->ref_count;
-        while (lo < hi) {
-            u32 mid = lo + (hi - lo) / 2;
-            Ref *r = &ix->refs[v->ref_order[mid]];
-            if (v->file_of[r->src] == file && r->line < n->line0)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        /* the thing named under the pointer: all its names in sight are lit */
-        u32 lit = v->hover_ref != NONE ? ix->refs[v->hover_ref].dst : NONE;
-        for (u32 k = lo; k < ix->ref_count; k++) {
-            Ref *r = &ix->refs[v->ref_order[k]];
-            if (v->file_of[r->src] != file || r->line > n->line1)
-                break;
-            b32 own = r->src == r->dst; /* the definition's own name */
-            if (own && r->dst != lit)
-                continue;
-            String8 line = geo_line(&t, ft, r->line - 1);
-            if (r->col < 1 || r->col - 1 + r->name.size > line.size)
-                continue;
-            TextAt a = text_at(&t, r->line, line_col(line, r->col - 1));
-            if ((i32)a.row < r0 || (i32)a.row >= r1)
-                continue;
-            if (a.col + r->name.size > t.colw)
-                continue; /* cut, or over the end of a wrapped row */
-            f32 x = t.x + (2 + a.c * (t.colw + 4) + a.col) * t.cell, ly = t.top + a.row * t.lh;
-            b32 hot = v->hover_ref == v->ref_order[k];
-            if (lit != NONE && r->dst == lit)
-                Gfx_Round(g, x - 0.2f * t.cell, ly + t.lh * 0.08f, (r->name.size + 0.4f) * t.cell, t.lh * 0.84f,
-                          t.lh * 0.2f, Fade(v->pal.link, 0.18f));
-            if (own)
-                continue;
-            g->text(g->ctx, Font_Mono, size, x, ly + t.lh * 0.74f, r->name, v->pal.link, t.cell);
-            if (r->guess && !hot)
-                guess_dots(v, x, ly + t.lh * 0.86f, r->name.size * t.cell, t.cell, v->pal.link);
-            if (hot)
-                g->rect(g->ctx, x, ly + t.lh * 0.86f, r->name.size * t.cell, Max(1, t.lh * 0.06f), v->pal.link);
-        }
+    if (t.ncol > 1 && v->grain == 0) {
+        turns_find(v, i, &t); /* at the grain of files only: there a file is read like a page */
+    }
+    draw_left_out(v, n, &t, size);
+    if (file != NONE && v->ref_start[file] != NONE) {
+        draw_names(v, n, file, ft, &t, r0, r1, size);
     }
 }
