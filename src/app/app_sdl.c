@@ -355,7 +355,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetScale(a->view, base_scale(a) * (f32)k);
     if (follow.size) View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
     View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
-    View_SetInfoFolded(a->view, Str8Match(Settings_Get("info"), Str8Lit("folded")));
+    View_SetInfoFolded(a->view, !Str8Match(Settings_Get("info"), Str8Lit("open")));      /* folded unless the lists were opened */
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));

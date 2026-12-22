@@ -777,16 +777,16 @@ if [ -x "$app" ]; then
     st() { echo "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print; exit }'; }
     ui=$t/ui
     cp -r "$m" "$ui"
-    # the uses of a selection, and j to the first of them
+    # the uses of a selection, and j to the first of them (the lists open, as the settings say)
+    mkdir -p "$t/config/lopan" && printf 'info open\n' > "$t/config/lopan/settings"
     out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; state; type j; state" 2>/dev/null) || true
+    rm -f "$t/config/lopan/settings"
     check "app: the uses of the selection are counted (got: $(st "$out" uses))" '[ "$(st "$out" uses)" -ge 1 ]'
     check "app: j goes to the first use" '[ "$(echo "$out" | awk "\$1==\"use_at\"" | tail -1 | cut -d" " -f2)" = 1 ]'
     check "app: the panel lists lines of code under its rows" '[ "$(st "$out" info_code_rows)" -ge 1 ]'
-    # a folded panel stays folded: the setting is read
-    mkdir -p "$t/config/lopan" && printf 'info folded\n' > "$t/config/lopan/settings"
+    # what the selection depends on and what uses it: folded until opened
     out=$("$app" "$ui" --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
-    check "app: the selection's panel folded, as the settings say" '[ "$(st "$out" info_folded)" = 1 ]'
-    rm -f "$t/config/lopan/settings"
+    check "app: the selection's lists start folded" '[ "$(st "$out" info_folded)" = 1 ]'
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent
     if [ -x "$agent_bin" ]; then

@@ -1433,7 +1433,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
             break;
         case Hot_InfoFold:
             v->info_folded = !v->info_folded;
-            command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8Lit("folded") : Str8(0, 0));
+            command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
             break;
         case Hot_Fold:
             v->panel_folded = !v->panel_folded;
