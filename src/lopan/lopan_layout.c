@@ -299,6 +299,30 @@ internal b32 too_close(Rect *a, Rect *b, f64 gap) {
 
 internal int cmp_f64(void const *a, void const *b) { f64 x = *(f64 const*)a, y = *(f64 const*)b; return (x > y) - (x < y); }
 
+/* whether any two of the boxes r[seq[0..n)] are too close: by their left
+ * edges, each looked at only beside those that start before it ends */
+internal Rect *g_sweep_r;
+internal int cmp_left(void const *a, void const *b) {
+    f64 x = g_sweep_r[*(u32 const*)a].x, y = g_sweep_r[*(u32 const*)b].x;
+    return (x > y) - (x < y);
+}
+internal b32 any_too_close(Rect *r, u32 *seq, u32 n, f64 gap) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    u32 *by_x = PushArrayNoZero(scratch.arena, u32, n + 1);
+    MemCopy(by_x, seq, sizeof(u32) * n);
+    g_sweep_r = r;
+    if (n > 1) qsort(by_x, n, sizeof(u32), cmp_left);
+    b32 any = b_false;
+    f64 eps = gap - 1e-6;
+    for (u32 a = 0; a < n && !any; a++) {
+        Rect *p = &r[by_x[a]];
+        for (u32 b = a + 1; b < n && r[by_x[b]].x < p->x + p->w + eps; b++)
+            if (too_close(p, &r[by_x[b]], gap)) { any = b_true; break; }
+    }
+    ScratchRelease(scratch);
+    return any;
+}
+
 internal void lay_pack(Layout *L, u32 at) {
     Index *ix = L->ix;
     Node  *c  = &ix->nodes[at];
@@ -394,8 +418,9 @@ internal void lay_pack(Layout *L, u32 at) {
     u32 step = 0;
     if (known) {
         for (u32 k = 0; k < n; k++) if (had[k]) { r[k].x = was[k].x; r[k].y = was[k].y; done[k] = 1; seq[step++] = k; }
-        /* something grew: what was below it moves down, what was right of it moves right */
-        if (step <= 3000) for (u32 round = 0; round < 64; round++) {
+        /* something grew: what was below it moves down, what was right of it moves right
+         * (usually nothing did: that is seen first, without trying every pair) */
+        if (step <= 3000 && any_too_close(r, seq, step, gap)) for (u32 round = 0; round < 64; round++) {
             b32 moved = b_false;
             for (u32 a = 0; a < step; a++) for (u32 b = 0; b < step; b++) {
                 u32 i = seq[a], j = seq[b];
