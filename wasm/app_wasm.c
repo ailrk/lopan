@@ -21,6 +21,10 @@
  *               window 'lopan-select' event, detail { id, path, kind,
  *                 name, line0, line1 }
  *                 the selection, whenever it changes (id '': none)
+ *               window 'lopan-places' event, detail { count }
+ *                 the map is drawn (again): every place on it is in
+ *                 /tmp/lopan-places, a line each: id, kind, name, line0,
+ *                 line1, tab-separated (so a page knows what it can show)
  */
 #include <emscripten.h>
 #include <SDL3/SDL.h>
@@ -170,11 +174,31 @@ EM_JS(void, web_selected, (const char *id, const char *kind, const char *name, i
         id: i, path: at < 0 ? i : i.slice(0, at), kind: UTF8ToString(kind), name: UTF8ToString(name), line0: line0, line1: line1 } }));
 });
 
+EM_JS(void, web_placed, (int count), {
+    window.dispatchEvent(new CustomEvent('lopan-places', { detail: { count: count } }));
+});
+
+/* every place of a new index, for the page */
+static void web_places(Index *ix) {
+    Out o = OutMake();
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        OutStr(&o, n->id); OutStr(&o, Str8Lit("\t")); OutStr(&o, n->kind); OutStr(&o, Str8Lit("\t")); OutStr(&o, n->name);
+        OutF(&o, "\t%u\t%u\n", n->line0, n->line1);
+    }
+    OS_FileWrite(Str8Lit("/tmp/lopan-places"), OutString(&o));
+    ArenaRelease(o.arena);
+    web_placed((int)ix->node_count);
+}
+
 static void web_after_frame(void *app) {
     static char last[4096];
     static usize last_size = (usize)-1;
+    static Index *placed;
     App *a = app;
     if (!a->proj || !a->view) return;
+    Index *now = View_Index(a->view);
+    if (now && now != placed && now->node_count) { placed = now; web_places(now); }
     String8 sel = View_Selection(a->view);
     if (sel.size == last_size && !memcmp(sel.str, last, sel.size)) return;
     last_size = Min(sel.size, sizeof(last));
