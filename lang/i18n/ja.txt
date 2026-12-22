@@ -6,19 +6,19 @@ select a file, or something in a file	ファイルかその中のものを選ん
 select something to rename first	まず名前を変えるものを選んでください
 this can't be renamed	これには変えられる名前がありません
 select something to remove first	まず削除するものを選んでください
-showing everything the selection reaches, and everything that reaches it	どこまでも：選択が届くすべてと、選択に届くすべて
-showing direct links only	一歩：選択が直接触れるもの
-following: the map jumps to each change as it's saved	追跡中：変更が書かれるたびに地図がそこへ移ります
-stopped following changes	変更の追跡をやめました
-no changes since the map opened, and nothing uncommitted	変更なし：地図を開いてから編集も未コミットもありません
+all links, indirect too	すべてのつながり（間接も）
+direct links only	直接のつながりのみ
+following changes	変更を追従中
+stopped following	追従を停止
+no changes	変更なし
 can't drop it here	ここには置けません
 place it here (the code doesn't change)	ここに置く（コードはそのまま）
 reorder inside %.*s	%.*s の中で並べ替え
 move into %.*s	%.*s へ移動
 it can't go there	そこには置けません
-select two places (click one, Shift+click the other), then press w for the path between them	2 か所を選び（1 つをクリック、もう 1 つを Shift+クリック）、w で間の道筋を表示
+Shift+click a second place, then w	Shift+クリックで2つ目の場所、それから w
 one is inside the other	一方がもう一方の中にあります
-no path between them through the lines that are on	表示中の線をたどっても、間に道筋がありません
+no path between them	間に経路なし
 %u step:  	%u 歩：
 %u steps:  	%u 歩：
 showing %.*s	%.*s を表示
@@ -34,18 +34,18 @@ new 	新
 pin limit reached	ピンはこれ以上ありません
 select a place to pin	ピン留めする場所を選んでください
 unpinned	ピンを外しました
-pinned  ·  P shows all pins	ピン留めしました  ·  P で一覧
+pinned  ·  p lists pins	ピン留め  ·  p で一覧
 Pins	ピン
 History	訪れた場所
 type to filter	入力して絞り込む
 no matches	該当なし
-none yet: select a place and press p	まだありません：場所を選んで p
-empty: select a place, then go to another	まだどこにも：場所を選び、別の場所へ
+no pins yet  ·  s pins a place	ピンなし  ·  s で場所をピン留め
+empty	空
 missing	消えました
 Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter かクリック：移動  ·  Delete か ×：ピンを外す  ·  Esc
 Enter or click: go  ·  Esc: close	Enter かクリック：移動  ·  Esc
 Settings	設定
-click to change  ·  empty means the default  ·  Esc to close	クリックで変更  ·  空の値：lopan に任せる  ·  Esc で閉じる
+click to change  ·  Esc to close	クリックで変更  ·  Esc で閉じる
 Go to %.*s	%.*s へ移動
 Path from the selection to it	選択からそこへの道筋
 Copy location  (file:line)	場所をコピー  （ファイル:行）
@@ -81,9 +81,9 @@ copied location	場所をコピーしました
 copied id	id をコピーしました
 copied name	名前をコピーしました
 text not available	テキストが手元にありません
-copied the first part (it's long)	冒頭をコピーしました（長いため）
+copied the first part	先頭部分をコピー
 copied text	テキストをコピーしました
-moving: drag it somewhere else  ·  m to stop	移動中：別の場所へドラッグ  ·  m で終了
+moving: drag a place  ·  m to stop	移動：場所をドラッグ  ·  m で終了
 Detail level	地図をどこまで細かく分けるか
 ?  for shortcuts	?  でキー操作
 %u%s not committed  ·  c to visit	未コミット %u%s 件  ·  c で巡回
@@ -98,12 +98,12 @@ pin note  	ピンのメモ
 new file  %.*s%s	新しいファイル  %.*s%s
 recent	以前に行った場所
 Search   /	検索   /
-MOVING   drag a place to move it  ·  m to stop	移動中   場所をドラッグして移動  ·  m で終了
-FOLLOWING   the map goes to each change  ·  f to stop	追跡中   地図が変更ごとに移動  ·  f で終了
+m  moving mode	m  移動モード
+f  following mode	f  追従モード
 A function calls another.	関数が別の関数を呼び出します。
 A name is mentioned: a type, a constant, a variable.	名前が使われています：型、定数、変数。
 A file includes or imports another.	ファイルが別のファイルを取り込みます。
-A header says something exists that is defined elsewhere.	ヘッダーが、別の場所で定義されたものの存在を示します。
+A header declares what is defined elsewhere.	ヘッダーが別の場所の定義を宣言する。
 Files that were changed in the same commits.	同じコミットで変更されたファイル。
 nothing to show here	ここに表示するものはありません
 marked: %s	印：%s
@@ -111,7 +111,7 @@ Select a file to see lines	ファイルを選ぶと、つながった
 to the files linked to it.	ファイルへ線が引かれます。
 Code lines are hidden.	コード内の線は隠れます。
 Lines and layers	線とレイヤー
-Names used almost everywhere; hidden to keep the lines readable.	ほぼどこでも使われる名前。線を読みやすくするため隠しています。
+Names used almost everywhere, hidden.	ほぼどこでも使われる名前（非表示）。
 common names  %u	よく使う名前  %u
   ·  %u lines	  ·  %u 行
   ·  %u inside	  ·  中に %u 個
@@ -121,21 +121,20 @@ used by	使われている先
 depends on	依存先
 … %u more	… ほか %u 件
 wants to show %.*s	%.*s を見せたがっています
-interface language (one file each in lang/i18n)	このウィンドウの言葉：lopan にファイルがある言語（lang/i18n）
+interface language	表示言語
 system	システム
-light, dark, or follow the system	ライト、ダーク、またはシステムに従う
+light, dark or system	ライト、ダーク、システム
 detail level a project opens at	プロジェクトを開くときの分割の細かさ
 off	オフ
-jump to each change as it's saved	変更が書かれるたびにそこへ移動
-can an agent move the map: move, follow (only while following), show (never)	エージェントが地図を動かせるか：move（可）、follow（追跡中のみ）、show（不可）
+agents: move, follow or show	エージェント：move、follow、show
 minimap: small, big, off	小さな地図：小、大、オフ
 interface scale (0.5 to 4)	画面の大きさ（0.5〜4）
-command for e, with {file} and {line} filled in	e で実行するコマンド：{file} と {line} が入ります
+editor command for e ({file}, {line})	e のエディタコマンド（{file}、{line}）
 data that can be rebuilt	作り直せるものはここに置かれます
 saved layouts, labels and groups	配置、ラベル、グループ
 couldn't save the settings	設定を書き込めませんでした
-applies to the next project you open  ·  g changes this one	次のプロジェクトはこの細かさで開きます  ·  g で今のものを変更
-used from now on; the old folder is left alone	今後はこちらを使います。古い場所の中身はそのまま
+applies to new projects  ·  g for this one	新しく開くプロジェクトに適用  ·  g でこのプロジェクト
+used from now on	今後使用
 indexing %.*s by %s	%.*s を分割中：%s
 lines	行
 blocks	ブロック
@@ -150,7 +149,7 @@ a map of a code base	コードベースの地図
 open a project directory	プロジェクトのフォルダーを開く
 working	処理中
   ·  %.0f s	  ·  %.0f 秒
-no language frontends found: files are shown without their contents	言語フロントエンドが見つかりません：ファイルの中身は表示されません
+no language frontends found	言語フロントエンドが見つかりません
 no grammar installed for: %.*s  (shown as text)	文法がインストールされていません：%.*s  （テキストとして表示）
 not a directory	フォルダーではありません
 opening %.*s	%.*s を開いています
@@ -180,28 +179,27 @@ move, zoom	移動、ズーム
 select	選択
 go to its other end	反対の端へ移動
 go there	そこへ移動
-menu: copy, open, rename…	メニュー：コピー、開く、名前変更…
+menu	メニュー
 select a second place	2 つ目の場所を選ぶ
 search	検索
 back, forward	戻る、進む
 history	訪れた場所
-pin the selection (again to unpin), list the pins	選択をピン留め（もう一度で外す）、ピンの一覧
+pin, list pins	ピン留め、一覧
 whole map	地図全体
 open in editor	エディタで開く
-path between two selected places	選んだ 2 か所の間の道筋
-follow lines to the end	線をどこまでもたどる
+path between two places	2つの場所の間の経路
 next changed place	次の変更箇所
-follow changes	変更を追跡
+following mode	追従モード
 detail level	分割の細かさ
 group big files and folders	大きなファイルとフォルダーをグループ化
-move mode (drag into another place)	移動モード（別の場所へドラッグ）
+moving mode	移動モード
 rename, new file, remove	名前変更、新規ファイル、削除
 undo	元に戻す
 label files	ラベル
 export as HTML	ページとして書き出す
 settings	設定
 light / dark	ライト / ダーク
-close the project, back to the start	プロジェクトを閉じて最初の画面へ
+close the project	プロジェクトを閉じる
 clear, quit	解除、終了
 functions and types: the usual map	関数、型：いつもの地図
 plus the blocks inside them: ifs, loops, where clauses	さらにその中のブロック：if、ループ、where
@@ -250,28 +248,28 @@ depends on nothing	何にも依存しない
 top	最上位
 Files that depend on each other in a cycle. One colour per cycle.	輪になって互いに依存するファイル。輪ごとに色分け。
 Files that change together with no code link.	コード上のつながりがないのに一緒に変わるファイル。
-select something, then j and k go through the places that use it	何かを選んでから、j と k でそれを使う場所を順に見られます
+select something first	まず何かを選択
 nothing uses the selection	選択したものを使う場所はありません
 use %u of %u	使用箇所 %u / %u
-next, previous place that uses the selection	選択を使う次の場所、前の場所
+next, previous use	次・前の使用箇所
 show fewer	折りたたむ
 a guess: other definitions have this name too	推測：同じ名前の定義がほかにもあります
 changed since the last commit	前回のコミットから変更
 taken out since the last commit	前回のコミットから削除
 new since the last commit	前回のコミットから追加
-hide or show the panels (the button in the corner)	パネルを隠す・表示する（隅のボタン）
+hide panels	パネルを隠す
 line %u, %u columns	%u 行目、%u 桁
-long lines: full (the box as wide as the line), cut (hover for the rest), wrap	長い行：全部表示（枠を行の幅に）、切る（残りはホバーで）、折り返す
+long lines: full, cut or wrap	長い行：全体、切り詰め、折り返し
 files	ファイル
 each file whole, and the links between files	ファイルを丸ごと、ファイル間のつながりも
 line %u at the top	%u 行目、上へ
 from line %u	%u 行目から
-3D shows when zoomed out; up close the map lies flat to read	3D は縮小したときに表示。近づくと読めるよう平らに戻ります
-left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)	左ドラッグ：select（コード上では文字を選択、Ctrl+C でコピー。それ以外は移動）、または pan（常に移動）
+zoom out to see 3D	縮小すると 3D 表示
+left drag: select or pan	左ドラッグ：選択またはパン
 copied %u lines	%u 行をコピーしました
 copied	コピーしました
 move, from anywhere	どこからでも移動
-pick text; Ctrl+C copies it	文字を選択、Ctrl+C でコピー
+select text, Ctrl+C to copy	テキスト選択、Ctrl+C でコピー
 middle button	中ボタン
 drag on code	コード上でドラッグ
 interfaces	インターフェース

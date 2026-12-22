@@ -388,16 +388,16 @@ internal void settings_apply(App *a, b32 theme_too) {
     String8 state_hint = Str8F(arena, "%.*s \xc2\xb7 %.*s", Str8Expand(TR("saved layouts, labels and groups")),
                                Str8Expand(size_text(arena, OS_DirUsage(Str8PathJoin(arena, state_dir, Str8Lit("lopan"))))));
     ViewSetting rows[] = {
-        { Str8Lit("language"), language, TR("interface language (one file each in lang/i18n)"), b_false },
-        { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark, or follow the system"), b_false },
+        { Str8Lit("language"), language, TR("interface language"), b_false },
+        { Str8Lit("theme"),  theme.size ? theme : TR("system"), TR("light, dark or system"), b_false },
         { Str8Lit("grain"),  Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"), TR("detail level a project opens at"), b_false },
-        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("jump to each change as it's saved"), b_false },
-        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("can an agent move the map: move, follow (only while following), show (never)"), b_false },
-        { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"), TR("long lines: full (the box as wide as the line), cut (hover for the rest), wrap"), b_false },
-        { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("pan")) ? Str8Lit("pan") : Str8Lit("select"), TR("left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)"), b_false },
+        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("following mode"), b_false },
+        { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"), TR("agents: move, follow or show"), b_false },
+        { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"), TR("long lines: full, cut or wrap"), b_false },
+        { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("pan")) ? Str8Lit("pan") : Str8Lit("select"), TR("left drag: select or pan"), b_false },
         { Str8Lit("minimap"), Str8Match(Settings_Get("minimap"), Str8Lit("big")) ? Str8Lit("big") : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("small"), TR("minimap: small, big, off"), b_false },
         { Str8Lit("scale"),  scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
-        { Str8Lit("editor"), Settings_Get("editor"), TR("command for e, with {file} and {line} filled in"), b_true },
+        { Str8Lit("editor"), Settings_Get("editor"), TR("editor command for e ({file}, {line})"), b_true },
         { Str8Lit("cache"),  cache_dir, cache_hint, b_true },
         { Str8Lit("state"),  state_dir, state_hint, b_true },
     };
@@ -435,10 +435,10 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     if (Str8Match(key, Str8Lit("language"))) Tr_Load(Settings_Get("language"));
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
-        View_Toast(a->view, TR("applies to the next project you open  \xc2\xb7  g changes this one"), app_now(a));
+        View_Toast(a->view, TR("applies to new projects  \xc2\xb7  g for this one"), app_now(a));
     if (Str8Match(key, Str8Lit("lines")) && a->proj) arrange(a, b_false);     /* the boxes take the new width or height */
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
-        View_Toast(a->view, TR("used from now on; the old folder is left alone"), app_now(a));
+        View_Toast(a->view, TR("used from now on"), app_now(a));
 }
 
 /* ---- what the view asks for ---- */

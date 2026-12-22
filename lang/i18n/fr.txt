@@ -6,19 +6,19 @@ select a file, or something in a file	choisissez un fichier ou quelque chose ded
 select something to rename first	choisissez d'abord quoi renommer
 this can't be renamed	ceci n'a pas de nom à changer
 select something to remove first	choisissez d'abord quoi supprimer
-showing everything the selection reaches, and everything that reaches it	jusqu'au bout : tout ce que la sélection atteint, et tout ce qui l'atteint
-showing direct links only	un pas : ce que la sélection touche directement
-following: the map jumps to each change as it's saved	suivi : la carte ira à chaque changement dès qu'il est écrit
-stopped following changes	les changements ne sont plus suivis
-no changes since the map opened, and nothing uncommitted	rien n'a changé : aucune modification depuis l'ouverture, rien de non validé
+all links, indirect too	tous les liens, indirects compris
+direct links only	liens directs seulement
+following changes	suivi des changements
+stopped following	suivi arrêté
+no changes	aucun changement
 can't drop it here	ne peut pas aller ici
 place it here (the code doesn't change)	placer ici (le code reste tel quel)
 reorder inside %.*s	réordonner dans %.*s
 move into %.*s	déplacer dans %.*s
 it can't go there	il ne peut pas aller là
-select two places (click one, Shift+click the other), then press w for the path between them	choisissez deux endroits (clic sur l'un, Maj+clic sur l'autre), puis w montre le chemin entre eux
+Shift+click a second place, then w	Maj+clic sur un second endroit, puis w
 one is inside the other	l'un est dans l'autre
-no path between them through the lines that are on	aucun chemin entre eux par les lignes activées
+no path between them	aucun chemin entre eux
 %u step:  	%u pas :  
 %u steps:  	%u pas :  
 showing %.*s	montré %.*s
@@ -34,18 +34,18 @@ new 	nouveau
 pin limit reached	il n'y a plus d'épingles
 select a place to pin	choisissez un endroit à épingler
 unpinned	désépinglé
-pinned  ·  P shows all pins	épinglé  ·  P liste les épingles
+pinned  ·  p lists pins	épinglé  ·  p liste les épingles
 Pins	Épingles
 History	Où vous êtes allé
 type to filter	tapez pour filtrer
 no matches	rien de tel
-none yet: select a place and press p	aucune pour l'instant : choisissez un endroit et appuyez sur p
-empty: select a place, then go to another	nulle part encore : choisissez un endroit, allez à un autre
+no pins yet  ·  s pins a place	pas encore d'épingles  ·  s épingle un endroit
+empty	vide
 missing	disparu
 Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Entrée ou clic : y aller  ·  Suppr ou × : retirer l'épingle  ·  Échap
 Enter or click: go  ·  Esc: close	Entrée ou clic : y aller  ·  Échap
 Settings	Réglages
-click to change  ·  empty means the default  ·  Esc to close	cliquez pour changer  ·  une valeur vide : ce que lopan fait de lui-même  ·  Échap pour fermer
+click to change  ·  Esc to close	cliquez pour changer  ·  Échap pour fermer
 Go to %.*s	Aller à %.*s
 Path from the selection to it	Le chemin de la sélection jusqu'ici
 Copy location  (file:line)	Copier l'emplacement  (fichier:ligne)
@@ -81,9 +81,9 @@ copied location	emplacement copié
 copied id	id copié
 copied name	nom copié
 text not available	son texte n'est pas disponible
-copied the first part (it's long)	début copié (il est long)
+copied the first part	première partie copiée
 copied text	texte copié
-moving: drag it somewhere else  ·  m to stop	déplacement : faites-le glisser ailleurs  ·  m pour arrêter
+moving: drag a place  ·  m to stop	déplacer : glissez un endroit  ·  m pour arrêter
 Detail level	Finesse du découpage de la carte
 ?  for shortcuts	?  pour les touches
 %u%s not committed  ·  c to visit	%u%s non validés  ·  c pour visiter
@@ -98,12 +98,12 @@ pin note  	note de l'épingle
 new file  %.*s%s	nouveau fichier  %.*s%s
 recent	où vous êtes allé avant
 Search   /	Rechercher   /
-MOVING   drag a place to move it  ·  m to stop	DÉPLACEMENT   faites glisser un endroit pour le déplacer  ·  m pour arrêter
-FOLLOWING   the map goes to each change  ·  f to stop	SUIVI   la carte va à chaque changement  ·  f pour arrêter
+m  moving mode	m  mode déplacement
+f  following mode	f  mode suivi
 A function calls another.	Une fonction en appelle une autre.
 A name is mentioned: a type, a constant, a variable.	Un nom est mentionné : un type, une constante, une variable.
 A file includes or imports another.	Un fichier en inclut ou en importe un autre.
-A header says something exists that is defined elsewhere.	Un en-tête annonce quelque chose défini ailleurs.
+A header declares what is defined elsewhere.	Un en-tête déclare ce qui est défini ailleurs.
 Files that were changed in the same commits.	Fichiers modifiés dans les mêmes commits.
 nothing to show here	rien à montrer ici
 marked: %s	marqué : %s
@@ -111,7 +111,7 @@ Select a file to see lines	Choisissez un fichier : des lignes
 to the files linked to it.	mènent à ceux qui y sont liés.
 Code lines are hidden.	Les lignes du code sont cachées.
 Lines and layers	Lignes et calques
-Names used almost everywhere; hidden to keep the lines readable.	Noms utilisés presque partout ; cachés pour garder les lignes lisibles.
+Names used almost everywhere, hidden.	Noms utilisés presque partout, masqués.
 common names  %u	noms courants  %u
   ·  %u lines	  ·  %u lignes
   ·  %u inside	  ·  %u à l'intérieur
@@ -121,21 +121,20 @@ used by	utilisé par
 depends on	dépend de
 … %u more	… %u de plus
 wants to show %.*s	veut montrer %.*s
-interface language (one file each in lang/i18n)	les mots de cette fenêtre : une langue pour laquelle lopan a un fichier (lang/i18n)
+interface language	langue de l'interface
 system	système
-light, dark, or follow the system	clair, sombre ou comme le système
+light, dark or system	clair, sombre ou système
 detail level a project opens at	finesse du découpage à l'ouverture d'un projet
 off	non
-jump to each change as it's saved	aller à chaque changement dès qu'il est écrit
-can an agent move the map: move, follow (only while following), show (never)	un agent peut-il déplacer la carte : move (oui), follow (seulement alors), show (jamais)
+agents: move, follow or show	agents : move, follow ou show
 minimap: small, big, off	la mini-carte : petite, grande, non
 interface scale (0.5 to 4)	taille de l'interface (0,5 à 4)
-command for e, with {file} and {line} filled in	commande pour e : {file} et {line} sont remplis
+editor command for e ({file}, {line})	commande d'éditeur pour e ({file}, {line})
 data that can be rebuilt	ce qui peut être refait est gardé ici
 saved layouts, labels and groups	dispositions, étiquettes et groupes
 couldn't save the settings	les réglages n'ont pas pu être écrits
-applies to the next project you open  ·  g changes this one	le prochain projet s'ouvrira ainsi découpé  ·  g change celui-ci
-used from now on; the old folder is left alone	utilisé désormais ; ce qui est à l'ancien endroit y reste
+applies to new projects  ·  g for this one	s'applique aux nouveaux projets  ·  g pour celui-ci
+used from now on	utilisé désormais
 indexing %.*s by %s	découpage de %.*s en %s
 lines	lignes
 blocks	blocs
@@ -150,7 +149,7 @@ a map of a code base	une carte d'une base de code
 open a project directory	ouvrir le dossier d'un projet
 working	en cours
   ·  %.0f s	  ·  %.0f s
-no language frontends found: files are shown without their contents	aucun frontend de langage trouvé : les fichiers sont montrés sans leur contenu
+no language frontends found	aucun frontend de langage trouvé
 no grammar installed for: %.*s  (shown as text)	aucune grammaire installée pour : %.*s  (montré comme texte)
 not a directory	ce n'est pas un dossier
 opening %.*s	ouverture de %.*s
@@ -180,28 +179,27 @@ move, zoom	déplacer, zoomer
 select	choisir
 go to its other end	aller à son autre bout
 go there	y aller
-menu: copy, open, rename…	menu : copier, ouvrir, renommer…
+menu	menu
 select a second place	choisir un second endroit
 search	rechercher
 back, forward	retour, avance
 history	où vous êtes allé
-pin the selection (again to unpin), list the pins	épingler la sélection (encore pour retirer), lister les épingles
+pin, list pins	épingler, lister les épingles
 whole map	toute la carte
 open in editor	ouvrir dans l'éditeur
-path between two selected places	chemin entre deux endroits choisis
-follow lines to the end	suivre les lignes jusqu'au bout
+path between two places	chemin entre deux endroits
 next changed place	prochain endroit modifié
-follow changes	suivre les changements
+following mode	mode suivi
 detail level	finesse du découpage
 group big files and folders	regrouper les gros fichiers et dossiers
-move mode (drag into another place)	mode déplacement (glisser ailleurs)
+moving mode	mode déplacement
 rename, new file, remove	renommer, nouveau fichier, supprimer
 undo	annuler
 label files	étiqueter
 export as HTML	exporter en page
 settings	réglages
 light / dark	clair / sombre
-close the project, back to the start	fermer le projet, revenir au début
+close the project	fermer le projet
 clear, quit	effacer, quitter
 functions and types: the usual map	fonctions, types : la carte habituelle
 plus the blocks inside them: ifs, loops, where clauses	et les blocs dedans : un if, une boucle, un where
@@ -250,28 +248,28 @@ depends on nothing	ne dépend de rien
 top	sommet
 Files that depend on each other in a cycle. One colour per cycle.	Fichiers qui dépendent les uns des autres en anneau. Une couleur par anneau.
 Files that change together with no code link.	Fichiers qui changent ensemble sans lien dans le code.
-select something, then j and k go through the places that use it	sélectionnez quelque chose, puis j et k parcourent les endroits qui l'utilisent
+select something first	sélectionnez d'abord quelque chose
 nothing uses the selection	rien n'utilise la sélection
 use %u of %u	utilisation %u sur %u
-next, previous place that uses the selection	endroit suivant, précédent qui utilise la sélection
+next, previous use	utilisation suivante, précédente
 show fewer	en afficher moins
 a guess: other definitions have this name too	une supposition : d'autres définitions portent aussi ce nom
 changed since the last commit	modifié depuis le dernier commit
 taken out since the last commit	retiré depuis le dernier commit
 new since the last commit	nouveau depuis le dernier commit
-hide or show the panels (the button in the corner)	masquer ou afficher les panneaux (le bouton dans le coin)
+hide panels	masquer les panneaux
 line %u, %u columns	ligne %u, %u colonnes
-long lines: full (the box as wide as the line), cut (hover for the rest), wrap	lignes longues : entières (la boîte aussi large que la ligne), couper (survoler pour le reste), renvoyer
+long lines: full, cut or wrap	lignes longues : entières, coupées ou renvoyées
 files	fichiers
 each file whole, and the links between files	chaque fichier en entier, et les liens entre fichiers
 line %u at the top	ligne %u, en haut
 from line %u	depuis la ligne %u
-3D shows when zoomed out; up close the map lies flat to read	La 3D se voit en dézoomant ; de près, la carte se met à plat pour lire
-left drag: select (on code it picks text, Ctrl+C copies; elsewhere it pans), or pan (always)	glisser à gauche : select (sur le code, choisit du texte, Ctrl+C copie ; ailleurs, déplace) ou pan (déplace toujours)
+zoom out to see 3D	dézoomez pour voir la 3D
+left drag: select or pan	glisser à gauche : sélectionner ou déplacer
 copied %u lines	%u lignes copiées
 copied	copié
 move, from anywhere	déplacer, de n'importe où
-pick text; Ctrl+C copies it	choisir du texte ; Ctrl+C le copie
+select text, Ctrl+C to copy	sélectionner du texte, Ctrl+C copie
 middle button	bouton du milieu
 drag on code	glisser sur le code
 interfaces	interfaces

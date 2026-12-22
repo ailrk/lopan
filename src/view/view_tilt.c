@@ -252,6 +252,6 @@ internal void draw_tilt_button(View *v) {
 
 internal void tilt_toggle(View *v) {
     v->tilt_on = !v->tilt_on;
-    if (v->tilt_on && tilt_reading(v)) View_Toast(v, TR("3D shows when zoomed out; up close the map lies flat to read"), v->now);
+    if (v->tilt_on && tilt_reading(v)) View_Toast(v, TR("zoom out to see 3D"), v->now);
     command(v, VCmd_Setting, Str8Lit("view"), 1, v->tilt_on ? Str8Lit("3d") : Str8(0, 0));
 }

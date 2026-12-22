@@ -270,7 +270,7 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     if (!Proj_FrontendCount(a->proj))
-        View_Toast(a->view, TR("no language frontends found: files are shown without their contents"), app_now(a));
+        View_Toast(a->view, TR("no language frontends found"), app_now(a));
     else {
         /* languages the project has and this installation cannot read: said once, on the map */
         String8 missing = Proj_Missing(a->proj, a->arena);

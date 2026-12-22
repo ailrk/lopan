@@ -128,8 +128,8 @@ internal void draw_search(View *v) {
     f32 chip_x = x + w + U(v, 10);
     for (u32 k = 0; k < 2; k++) {
         if (k == 0 ? !v->edit_mode : !v->follow) continue;
-        String8 t = k == 0 ? TR("MOVING   drag a place to move it  \xc2\xb7  m to stop")
-                           : TR("FOLLOWING   the map goes to each change  \xc2\xb7  f to stop");
+        String8 t = k == 0 ? TR("m  moving mode")
+                           : TR("f  following mode");
         f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
         Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), k == 0 ? v->pal.out : v->pal.in);
         g->text(g->ctx, Font_Bold, ts, chip_x + pad, y + U(v, 23), t, v->pal.panel, 0);
@@ -147,7 +147,7 @@ internal String8 type_about(String8 t) {
     if (Str8Match(t, Str8Lit("call")))     return TR("A function calls another.");
     if (Str8Match(t, Str8Lit("use")))      return TR("A name is mentioned: a type, a constant, a variable.");
     if (Str8Match(t, Str8Lit("import")))   return TR("A file includes or imports another.");
-    if (Str8Match(t, Str8Lit("declare")))  return TR("A header says something exists that is defined elsewhere.");
+    if (Str8Match(t, Str8Lit("declare")))  return TR("A header declares what is defined elsewhere.");
     if (Str8Match(t, Str8Lit("cochange"))) return TR("Files that were changed in the same commits.");
     return Str8(0, 0);
 }
@@ -290,7 +290,7 @@ internal void draw_layers(View *v) {
         f32 ry = y + U(v, 6) + row++ * rh, bs = U(v, 12);
         if (mouse_in(v, x, ry, w, rh)) {
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
-            tip = hubs ? TR("Names used almost everywhere; hidden to keep the lines readable.") : type_about(v->types[i]);
+            tip = hubs ? TR("Names used almost everywhere, hidden.") : type_about(v->types[i]);
             tip_y = ry + rh / 2;
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
@@ -888,34 +888,34 @@ internal void draw_mini(View *v) {
 internal char const *help_lines[] = {
     "drag  \xc2\xb7  wheel", "move, zoom",
     "middle button", "move, from anywhere",
-    "drag on code", "pick text; Ctrl+C copies it",
+    "drag on code", "select text, Ctrl+C to copy",
     "click", "select",
     "click a line", "go to its other end",
     "double-click", "go there",
-    "right click", "menu: copy, open, rename\xe2\x80\xa6",
+    "right click", "menu",
     "Shift+click", "select a second place",
     "/", "search",
     "[   ]", "back, forward",
     "h", "history",
-    "s   p", "pin the selection (again to unpin), list the pins",
+    "s   p", "pin, list pins",
     "0", "whole map",
     "e", "open in editor",
-    "w", "path between two selected places",
-    "j   k", "next, previous place that uses the selection",
-    "a", "follow lines to the end",
+    "w", "path between two places",
+    "j   k", "next, previous use",
+    "a", "all links, indirect too",
     "c", "next changed place",
-    "f", "follow changes",
+    "f", "following mode",
     "g", "detail level",
     "G", "group big files and folders",
-    "m", "move mode (drag into another place)",
+    "m", "moving mode",
     "r   n   Delete", "rename, new file, remove",
     "u", "undo",
     "l", "label files",
     "x", "export as HTML",
     ",", "settings",
     "t", "light / dark",
-    "Ctrl+W", "close the project, back to the start",
-    "\\", "hide or show the panels (the button in the corner)",
+    "Ctrl+W", "close the project",
+    "\\", "hide panels",
     "Esc   q", "clear, quit",
 };
 

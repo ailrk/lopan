@@ -463,7 +463,7 @@ internal void pin_toggle(View *v, u32 node) {
     if (node == NONE) { View_Toast(v, TR("select a place to pin"), v->now); return; }
     u32 k = pin_find(v, node);
     if (k != NONE) { pin_remove(v, k); View_Toast(v, TR("unpinned"), v->now); }
-    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, TR("pinned  \xc2\xb7  P shows all pins"), v->now); }
+    else { pin_set(v, node, Str8(0, 0), b_false); View_Toast(v, TR("pinned  \xc2\xb7  p lists pins"), v->now); }
 }
 
 internal void pin_note(View *v, u32 node) {
@@ -700,7 +700,7 @@ internal void draw_list(View *v) {
     if (fmod(v->now, 1.0) < 0.55) g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
     f32 ry = qy + qh + U(v, 6);
     if (!count) {
-        String8 none = v->list_len ? TR("no matches") : pins ? TR("none yet: select a place and press p") : TR("empty: select a place, then go to another");
+        String8 none = v->list_len ? TR("no matches") : pins ? TR("no pins yet  \xc2\xb7  s pins a place") : TR("empty");
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 24), ry + rh * 0.68f, none, v->pal.dim, 0);
     }
     /* the rows stand under the box: their words begin where its words do, and they end where it ends */
@@ -768,5 +768,5 @@ internal void draw_settings(View *v) {
         hot_add(v, x, ry, w, rh, Hot_Setting, i);
     }
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + h - U(v, 14),
-            TR("click to change  \xc2\xb7  empty means the default  \xc2\xb7  Esc to close"), v->pal.dim, 0);
+            TR("click to change  \xc2\xb7  Esc to close"), v->pal.dim, 0);
 }

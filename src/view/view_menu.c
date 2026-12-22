@@ -121,7 +121,7 @@ internal void menu_do(View *v, u32 k) {
         String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
         b32 cut = text.size > 16000;
         command(v, VCmd_Copy, Str8(0, 0), 0, cut ? Str8Prefix(text, 16000) : text);
-        View_Toast(v, cut ? TR("copied the first part (it's long)") : TR("copied text"), v->now);
+        View_Toast(v, cut ? TR("copied the first part") : TR("copied text"), v->now);
         ScratchRelease(scratch);
     } break;
     case Act_Edit:     if (at != NONE) { u32 f = v->file_of[at]; if (f != NONE) command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0)); } break;
@@ -139,7 +139,7 @@ internal void menu_do(View *v, u32 k) {
     case Act_Rename:   if (at != NONE) { select_node(v, at); start_rename(v); } break;
     case Act_NewFile:  if (at != NONE) { v->prompt_node = at; v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0; } break;
     case Act_Remove:   if (at != NONE && N(v, at)->parent != NONE) op_send(v, "remove", at, Str8(0, 0), Str8(0, 0), b_false, 0, 0); break;
-    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, TR("moving: drag it somewhere else  \xc2\xb7  m to stop"), v->now); } break;
+    case Act_Move:     if (at != NONE) { select_node(v, at); v->edit_mode = b_true; View_Toast(v, TR("moving: drag a place  \xc2\xb7  m to stop"), v->now); } break;
     case Act_Whole:    history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case Act_Search:   v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
     case Act_Settings: v->settings_open = b_true; break;

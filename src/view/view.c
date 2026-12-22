@@ -1763,7 +1763,7 @@ void View_Text(View *v, String8 s) {
     case 'a':
         v->reach = !v->reach;
         select_node(v, v->sel);
-        View_Toast(v, v->reach ? TR("showing everything the selection reaches, and everything that reaches it") : TR("showing direct links only"), v->now);
+        View_Toast(v, v->reach ? TR("all links, indirect too") : TR("direct links only"), v->now);
         break;
     case 'e': edit_selection(v); break;
     case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
@@ -1771,14 +1771,14 @@ void View_Text(View *v, String8 s) {
     case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'f':
         v->follow = !v->follow;
-        View_Toast(v, v->follow ? TR("following: the map jumps to each change as it's saved") : TR("stopped following changes"), v->now);
+        View_Toast(v, v->follow ? TR("following changes") : TR("stopped following"), v->now);
         break;
     case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
     case 'c':
         /* what changed while the map was open first; else what is not committed */
         if (v->recent_count) { go_to(v, v->recent[v->recent_at % v->recent_count], b_true); v->recent_at++; }
         else if (v->pending_count) { go_to(v, v->pending[v->pending_at % v->pending_count], b_true); v->pending_at++; }
-        else View_Toast(v, TR("no changes since the map opened, and nothing uncommitted"), v->now);
+        else View_Toast(v, TR("no changes"), v->now);
         break;
     default: break;
     }
