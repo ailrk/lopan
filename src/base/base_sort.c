@@ -91,3 +91,21 @@ void Sort(void *items, usize count, usize size, SortCmp cmp, void *ctx) {
     }
     ScratchRelease(scratch);
 }
+
+Buckets Bucket(Arena *arena, u32 const *key, u32 const *value, u32 count, u32 keys) {
+    Buckets b;
+    b.first = PushArray(arena, u32, keys + 2);
+    b.list = PushArray(arena, u32, count + 1);
+    for (u32 i = 0; i < count; i++) {
+        b.first[key[i] + 1]++;
+    }
+    for (u32 k = 0; k < keys; k++) {
+        b.first[k + 1] += b.first[k];
+    }
+    u32 *fill = PushArray(arena, u32, keys + 1);
+    MemCopy(fill, b.first, sizeof(u32) * keys);
+    for (u32 i = 0; i < count; i++) {
+        b.list[fill[key[i]]++] = value ? value[i] : i;
+    }
+    return b;
+}

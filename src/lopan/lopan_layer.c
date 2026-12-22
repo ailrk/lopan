@@ -360,30 +360,6 @@ void Layers_Release(Layers *l) {
 
 /* ---- the layers that come with lopan ---- */
 
-/* Values grouped by key (0 .. keys - 1), in the order they came: key k's
- * are list[first[k] .. first[k + 1]]. value 0: each one's own index. */
-typedef struct {
-    u32 *first, *list;
-} Buckets;
-
-internal Buckets bucket(Arena *arena, u32 const *key, u32 const *value, u32 count, u32 keys) {
-    Buckets b;
-    b.first = PushArray(arena, u32, keys + 2);
-    b.list = PushArray(arena, u32, count + 1);
-    for (u32 i = 0; i < count; i++) {
-        b.first[key[i] + 1]++;
-    }
-    for (u32 k = 0; k < keys; k++) {
-        b.first[k + 1] += b.first[k];
-    }
-    u32 *fill = PushArray(arena, u32, keys + 1);
-    MemCopy(fill, b.first, sizeof(u32) * keys);
-    for (u32 i = 0; i < count; i++) {
-        b.list[fill[key[i]]++] = value ? value[i] : i;
-    }
-    return b;
-}
-
 internal int cmp_u64_(void const *a, void const *b, void *ctx) {
     (void)ctx;
     u64 x = *(u64 const *)a, y = *(u64 const *)b;
@@ -609,7 +585,7 @@ internal void layer_owner(Index *ix, Out *out) {
         touch_node[i] = h.touches[i].node;
         touch_author[i] = author[h.touches[i].commit];
     }
-    Buckets touches = bucket(arena, touch_node, touch_author, h.touch_count, n);
+    Buckets touches = Bucket(arena, touch_node, touch_author, h.touch_count, n);
     u32 *first = touches.first, *by = touches.list;
     u32 *owner = PushArray(arena, u32, n + 1), *files = PushArray(arena, u32, name_count + 1);
     u32 *tally = PushArray(arena, u32, name_count + 1);
@@ -818,8 +794,8 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
         src[ec] = g.local[a];
         dst[ec++] = g.local[b];
     }
-    Buckets out = bucket(arena, src, dst, ec, g.file_count);
-    Buckets in = bucket(arena, dst, src, ec, g.file_count);
+    Buckets out = Bucket(arena, src, dst, ec, g.file_count);
+    Buckets in = Bucket(arena, dst, src, ec, g.file_count);
     g.first = out.first;
     g.to = out.list;
     g.rfirst = in.first;
@@ -844,7 +820,7 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
     Arena *arena = ArenaAlloc(GB(2));
     FileGraph g = file_graph(ix, arena);
     u32 *below = PushArray(arena, u32, g.comp_count + 1), *above = PushArray(arena, u32, g.comp_count + 1);
-    Buckets members = bucket(arena, g.comp, 0, g.file_count, g.comp_count);
+    Buckets members = Bucket(arena, g.comp, 0, g.file_count, g.comp_count);
 
     /* edges go from lower component numbers to higher: the highest are settled first for what is below */
     for (u32 c = g.comp_count; c-- > 0;) {

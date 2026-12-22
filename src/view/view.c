@@ -1457,20 +1457,14 @@ internal void order_mentions(View *v, Index *ix) {
     v->use_count = 0;
 
     ArenaTemp t = ScratchGet(&next, 1);
-    u32 *at = PushArray(t.arena, u32, n + 2); /* file f's run: at[f] .. at[f + 1]; no file is n */
+    u32 *file = PushArrayNoZero(t.arena, u32, ix->ref_count + 1); /* the file each is in; no file is n */
     for (u32 i = 0; i < ix->ref_count; i++) {
         u32 f = v->file_of[ix->refs[i].src];
-        at[(f == NONE ? n : f) + 1]++;
+        file[i] = f == NONE ? n : f;
     }
-    for (u32 f = 0; f <= n; f++) {
-        at[f + 1] += at[f];
-    }
-    u32 *fill = PushArrayNoZero(t.arena, u32, n + 1);
-    MemCopy(fill, at, sizeof(u32) * (n + 1));
-    for (u32 i = 0; i < ix->ref_count; i++) {
-        u32 f = v->file_of[ix->refs[i].src];
-        v->ref_order[fill[f == NONE ? n : f]++] = i;
-    }
+    Buckets by_file = Bucket(t.arena, file, 0, ix->ref_count, n + 1);
+    u32 *at = by_file.first; /* file f's run: at[f] .. at[f + 1] */
+    MemCopy(v->ref_order, by_file.list, sizeof(u32) * ix->ref_count);
     for (u32 f = 0; f <= n; f++) {
         u32 count = at[f + 1] - at[f];
         if (count > 1) {

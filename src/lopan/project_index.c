@@ -533,33 +533,20 @@ internal b32 takes_in(Matcher *m, u32 i, u32 k) {
 /* for each file, the files that take its text in */
 internal void find_includers(Matcher *m) {
     Project *p = m->p;
-    Arena *arena = m->arena;
-    u32 files = p->file_count;
-
-    /* how many take each one in, then where each one's list starts */
-    m->tby_first = PushArray(arena, u32, files + 2);
+    u32 files = p->file_count, n = 0;
+    u32 *included = PushArrayNoZero(m->arena, u32, m->imp_first[files] + 1);
+    u32 *by = PushArrayNoZero(m->arena, u32, m->imp_first[files] + 1);
     for (u32 i = 0; i < files; i++) {
         for (u32 k = 0; k < p->files[i].imp_count; k++) {
             if (takes_in(m, i, k)) {
-                m->tby_first[import_of(m, i, k) + 1]++;
+                included[n] = import_of(m, i, k);
+                by[n++] = i;
             }
         }
     }
-    for (u32 i = 0; i < files; i++) {
-        m->tby_first[i + 1] += m->tby_first[i];
-    }
-
-    /* then the lists */
-    m->tby_list = PushArrayNoZero(arena, u32, m->tby_first[files] + 1);
-    u32 *fill = PushArrayNoZero(arena, u32, files + 1);
-    MemCopy(fill, m->tby_first, sizeof(u32) * files);
-    for (u32 i = 0; i < files; i++) {
-        for (u32 k = 0; k < p->files[i].imp_count; k++) {
-            if (takes_in(m, i, k)) {
-                m->tby_list[fill[import_of(m, i, k)]++] = i;
-            }
-        }
-    }
+    Buckets b = Bucket(m->arena, included, by, n, files);
+    m->tby_first = b.first;
+    m->tby_list = b.list;
 }
 
 /* ---- one file's view of the project ---- */
