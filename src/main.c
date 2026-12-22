@@ -94,353 +94,423 @@ internal void print(Out *o) {
     OS_WriteAll(OS_STDOUT, OutString(o));
 }
 
-internal void stats(Index *ix) {
-    String8 kinds[64];
-    u32 kind_n[64];
-    u32 kind_count = 0;
-    for (u32 i = 0; i < ix->node_count; i++) {
-        u32 k = 0;
-        while (k < kind_count && !Str8Match(kinds[k], ix->nodes[i].kind))
-            k++;
-        if (k == kind_count) {
-            if (kind_count == 64)
-                continue;
-            kinds[kind_count] = ix->nodes[i].kind;
-            kind_n[kind_count++] = 0;
+/* key counted once more in a table of at most 64 keys */
+typedef struct {
+    String8 keys[64];
+    u32 counts[64];
+    u32 count;
+} Tally;
+
+internal void tally(Tally *t, String8 key) {
+    u32 k = 0;
+    while (k < t->count && !Str8Match(t->keys[k], key)) {
+        k++;
+    }
+    if (k == t->count) {
+        if (t->count == ArrayCount(t->keys)) {
+            return;
         }
-        kind_n[k]++;
+        t->keys[t->count] = key;
+        t->counts[t->count++] = 0;
+    }
+    t->counts[k]++;
+}
+
+internal void tally_print(Tally *t) {
+    for (u32 k = 0; k < t->count; k++) {
+        OS_EPrintF(" %u %.*s", t->counts[k], Str8Expand(t->keys[k]));
+    }
+}
+
+/* how many places of each kind, lines of each type, and labels */
+internal void stats(Index *ix) {
+    Tally kinds = { 0 }, types = { 0 };
+    u32 labelled = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        tally(&kinds, ix->nodes[i].kind);
+        if (ix->nodes[i].label.size) {
+            labelled++;
+        }
+    }
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        tally(&types, ix->edges[i].type);
     }
     OS_EPrintF("%u nodes:", ix->node_count);
-    for (u32 k = 0; k < kind_count; k++)
-        OS_EPrintF(" %u %.*s", kind_n[k], Str8Expand(kinds[k]));
-    String8 types[64];
-    u32 type_n[64];
-    u32 type_count = 0;
-    for (u32 i = 0; i < ix->edge_count; i++) {
-        u32 k = 0;
-        while (k < type_count && !Str8Match(types[k], ix->edges[i].type))
-            k++;
-        if (k == type_count) {
-            if (type_count == 64)
-                continue;
-            types[type_count] = ix->edges[i].type;
-            type_n[type_count++] = 0;
-        }
-        type_n[k]++;
-    }
+    tally_print(&kinds);
     OS_EPrintF("\n%u edges:", ix->edge_count);
-    for (u32 k = 0; k < type_count; k++)
-        OS_EPrintF(" %u %.*s", type_n[k], Str8Expand(types[k]));
-    u32 labelled = 0;
-    for (u32 i = 0; i < ix->node_count; i++)
-        if (ix->nodes[i].label.size)
-            labelled++;
+    tally_print(&types);
     OS_EPrintF("\n%u labels\n", labelled);
 }
 
-int main(int argc, char **argv) {
-    Settings_Load(); /* where the cache and the state are, if the user said */
-    if (argc < 2)
-        open_app(argc, argv, 1);
-    String8 cmd = Str8C(argv[1]);
-    if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V")) || Str8Match(cmd, Str8Lit("version"))) {
-        OS_WriteAll(OS_STDOUT, Str8Lit("lopan " LOPAN_VERSION "\n"));
-        return 0;
-    }
-    if (Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) || Str8Match(cmd, Str8Lit("help"))) {
-        OS_WriteAll(OS_STDOUT, Str8C(usage));
-        return 0;
-    }
-    if (Str8Match(cmd, Str8Lit("open")))
-        open_app(argc, argv, 2);
-    if (OS_StatPath(cmd).kind == OS_Kind_Dir || (cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-'))
-        open_app(argc, argv, 1);
-    Index *ix = Idx_Make();
-    Out out = OutMake();
+/* --layer NAME (again for more) and --layers (all of them) */
+typedef struct {
+    String8 want[32];
+    u32 count;
+    b32 all;
+} LayerArgs;
 
-    if (Str8Match(cmd, Str8Lit("tell"))) {
-        InboxMsg m = { 0 };
-        String8 dir = { 0 }, text = { 0 };
-        m.kind = Str8Lit("say");
-        m.from = OS_Env("LOPAN_FROM");
-        for (int i = 2; i < argc; i++) {
-            String8 a = Str8C(argv[i]);
-            if (Str8Match(a, Str8Lit("--from")) && i + 1 < argc)
-                m.from = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--at")) && i + 1 < argc)
-                m.place = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--focus")))
-                m.kind = Str8Lit("focus");
-            else if (Str8Match(a, Str8Lit("--prompt")))
-                m.kind = Str8Lit("prompt");
-            else if (!dir.size)
-                dir = a;
-            else if (Str8Match(a, Str8Lit("-")))
-                text = OS_ReadAll(ix->arena, OS_STDIN);
-            else
-                text = text.size ? Str8Cat3(ix->arena, text, Str8Lit(" "), a) : a;
+/* argument i, when it is one of those: taken (with its value), and true */
+internal b32 layer_arg(int argc, char **argv, int *i, LayerArgs *l) {
+    String8 a = Str8C(argv[*i]);
+    if (Str8Match(a, Str8Lit("--layer")) && *i + 1 < argc && l->count < ArrayCount(l->want)) {
+        l->want[l->count++] = Str8C(argv[++*i]);
+        return b_true;
+    }
+    if (Str8Match(a, Str8Lit("--layers"))) {
+        l->all = b_true;
+        return b_true;
+    }
+    return b_false;
+}
+
+/* is argument i `name`, with a value after it */
+internal b32 option(int argc, char **argv, int i, char const *name) {
+    return Str8Match(Str8C(argv[i]), Str8C(name)) && i + 1 < argc;
+}
+
+/* lopan tell DIR [--from WHO] [--at PLACE] [--focus|--prompt] TEXT... */
+internal int cmd_tell(int argc, char **argv) {
+    Arena *arena = ArenaAlloc(GB(1));
+    InboxMsg m = { 0 };
+    String8 dir = { 0 }, text = { 0 };
+    m.kind = Str8Lit("say");
+    m.from = OS_Env("LOPAN_FROM");
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (option(argc, argv, i, "--from")) {
+            m.from = Str8C(argv[++i]);
+        } else if (option(argc, argv, i, "--at")) {
+            m.place = Str8C(argv[++i]);
+        } else if (Str8Match(a, Str8Lit("--focus"))) {
+            m.kind = Str8Lit("focus");
+        } else if (Str8Match(a, Str8Lit("--prompt"))) {
+            m.kind = Str8Lit("prompt");
+        } else if (!dir.size) {
+            dir = a;
+        } else if (Str8Match(a, Str8Lit("-"))) {
+            text = OS_ReadAll(arena, OS_STDIN);
+        } else {
+            text = text.size ? Str8Cat3(arena, text, Str8Lit(" "), a) : a;
         }
-        if (!dir.size)
-            OS_Die(Str8Lit("tell: which project? (a directory)"));
-        String8 root = OS_RealPath(ix->arena, dir);
-        if (!root.size)
-            OS_DieF("%.*s does not exist", Str8Expand(dir));
-        while (text.size && (text.str[text.size - 1] == '\n' || text.str[text.size - 1] == ' '))
-            text.size--;
-        if (Str8Match(m.kind, Str8Lit("focus")) && !m.place.size) {
-            m.place = text;
-            text = Str8(0, 0);
+    }
+    if (!dir.size) {
+        OS_Die(Str8Lit("tell: which project? (a directory)"));
+    }
+    String8 root = OS_RealPath(arena, dir);
+    if (!root.size) {
+        OS_DieF("%.*s does not exist", Str8Expand(dir));
+    }
+    while (text.size && (text.str[text.size - 1] == '\n' || text.str[text.size - 1] == ' ')) {
+        text.size--;
+    }
+    /* focus with no --at: the text is the place */
+    if (Str8Match(m.kind, Str8Lit("focus")) && !m.place.size) {
+        m.place = text;
+        text = Str8(0, 0);
+    }
+    if (!text.size && !m.place.size) {
+        OS_Die(Str8Lit("tell: nothing to say"));
+    }
+    if (!m.from.size) {
+        m.from = Str8Lit("someone");
+    }
+    m.text = text;
+    if (!Inbox_Append(root, m)) {
+        OS_Die(Str8Lit("tell: the inbox could not be written"));
+    }
+    return 0;
+}
+
+/* lopan layer NAME [FILE...]: a built-in layer on an index */
+internal int cmd_layer(int argc, char **argv) {
+    char const *names = "churn, age, owner, level, steps, cycle, coupling";
+    if (argc < 3) {
+        OS_DieF("layer: which one? (%s)", names);
+    }
+    Index *ix = Idx_Make();
+    if (argc == 3) {
+        read_into(ix, Str8Lit("-"));
+    }
+    for (int i = 3; i < argc; i++) {
+        read_into(ix, Str8C(argv[i]));
+    }
+    Idx_Link(ix);
+    Out out = OutMake();
+    if (!Layer_Builtin(Str8C(argv[2]), ix, &out)) {
+        OS_DieF("no layer called %s comes with lopan (%s)", argv[2], names);
+    }
+    print(&out);
+    return 0;
+}
+
+/* lopan export DIR [-o FILE] [-l FILE] [--grain G] [--layer NAME] [--layers] */
+internal int cmd_export(int argc, char **argv) {
+    Index *ix = Idx_Make();
+    String8 dir = { 0 }, dest = Str8Lit("map.html"), grain = { 0 };
+    LayerArgs layers = { 0 };
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (option(argc, argv, i, "-o")) {
+            dest = Str8C(argv[++i]);
+        } else if (option(argc, argv, i, "-l")) {
+            read_into(ix, Str8C(argv[++i]));
+        } else if (option(argc, argv, i, "--grain")) {
+            grain = Str8C(argv[++i]);
+        } else if (layer_arg(argc, argv, &i, &layers)) {
+            continue;
+        } else if (!dir.size) {
+            dir = a;
+        } else {
+            OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
-        if (!text.size && !m.place.size)
-            OS_Die(Str8Lit("tell: nothing to say"));
-        if (!m.from.size)
-            m.from = Str8Lit("someone");
-        m.text = text;
-        if (!Inbox_Append(root, m))
-            OS_Die(Str8Lit("tell: the inbox could not be written"));
+    }
+    if (!dir.size) {
+        OS_Die(Str8Lit("export: which directory?"));
+    }
+
+    Project *p = Proj_Open(dir, grain, 0);
+    Proj_Index(p, ix);
+    add_layers(p, ix, layers.want, layers.count, layers.all);
+    Proj_LoadSaved(p, ix, b_true); /* the layout, labels and groups the window has for it */
+
+    /* the page draws lines cut or whole, not wrapped: wrapped is laid out cut */
+    LongLines lines = Lines_Parse(Settings_Get("lines"));
+    Lay_Run(ix, 0, lines == Lines_Wrap ? Lines_Cut : lines);
+
+    Out out = OutMake();
+    Html_Write(ix, Proj_Root(p), p, &out);
+    if (!OS_FileWrite(dest, OutString(&out))) {
+        OS_DieF("cannot write %.*s", Str8Expand(dest));
+    }
+    stats(ix);
+    OS_EPrintF("wrote %.*s\n", Str8Expand(dest));
+    return 0;
+}
+
+/* lopan scan DIR [--grain G] [--refs] [--layer NAME] [--layers]: the index, on stdout */
+internal int cmd_scan(int argc, char **argv) {
+    Index *ix = Idx_Make();
+    String8 dir = { 0 }, grain = { 0 };
+    u32 what = Idx_Nodes | Idx_Attrs | Idx_Edges;
+    LayerArgs layers = { 0 };
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (option(argc, argv, i, "--grain")) {
+            grain = Str8C(argv[++i]);
+        } else if (Str8Match(a, Str8Lit("--refs"))) {
+            what |= Idx_Refs;
+        } else if (layer_arg(argc, argv, &i, &layers)) {
+            continue;
+        } else if (!dir.size) {
+            dir = a;
+        } else {
+            OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+    }
+    if (!dir.size) {
+        OS_Die(Str8Lit("scan: which directory?"));
+    }
+
+    if (layers.count || layers.all) {
+        Project *p = Proj_Open(dir, grain, 0);
+        Proj_Index(p, ix);
+        add_layers(p, ix, layers.want, layers.count, layers.all);
+    } else {
+        Scan_Run(ix, dir, grain);
+    }
+
+    Out out = OutMake();
+    out.to = OS_STDOUT; /* streamed: not the whole index in memory at once */
+    Idx_Write(ix, &out, what);
+    OutFlush(&out);
+    return 0;
+}
+
+/* lopan edit DIR VERB FIELD...   one operation, its fields as arguments
+ * lopan edit DIR -               operations on stdin, one per line
+ * Prints what undoes them all. */
+internal int cmd_edit(int argc, char **argv) {
+    if (argc < 4) {
+        OS_Die(Str8Lit("edit: lopan edit DIR move|remove|rename|write|insert|new FIELD...   "
+                       "(or `-` for operations on stdin)"));
+    }
+    Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0), 0);
+
+    Out ops = OutMake();
+    if (Str8Match(Str8C(argv[3]), Str8Lit("-"))) {
+        OutStr(&ops, OS_ReadAll(ArenaAlloc(GB(4)), OS_STDIN));
+    } else {
+        for (int i = 3; i < argc; i++) {
+            if (i > 3) {
+                OutStr(&ops, Str8Lit("\t"));
+            }
+            OutField(&ops, Str8C(argv[i]));
+        }
+        OutStr(&ops, Str8Lit("\n"));
+    }
+
+    Out undo = OutMake(), msg = OutMake(), all_undo = OutMake();
+    String8 rest = OutString(&ops);
+    while (rest.size) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!line.size) {
+            continue;
+        }
+        Index *now = Idx_Make();
+        Proj_Index(p, now);
+        undo.arena->pos = 0;
+        if (!Edit_Apply(p, now, line, &undo, &msg, 0)) {
+            /* say what to run to take back what was done before the failure */
+            print(&all_undo);
+            OS_DieF("%.*s", Str8Expand(OutString(&msg)));
+        }
+        if (OutString(&msg).size) {
+            OS_EPrintF("%.*s\n", Str8Expand(OutString(&msg)));
+            msg.arena->pos = 0;
+        }
+        /* undo runs backwards: the last operation's first */
+        Out joined = OutMake();
+        OutStr(&joined, OutString(&undo));
+        OutStr(&joined, OutString(&all_undo));
+        ArenaRelease(all_undo.arena);
+        all_undo = joined;
+        Idx_Release(now);
+        Proj_Refresh(p);
+    }
+    print(&all_undo);
+    return 0;
+}
+
+/* lopan group DIR [--min N] [--grain G] [--clear] [--print] */
+internal int cmd_group(int argc, char **argv) {
+    String8 dir = { 0 }, grain = { 0 };
+    u32 min = 16;
+    b32 clear = b_false, show = b_false;
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (option(argc, argv, i, "--min")) {
+            min = (u32)Str8ToU64(Str8C(argv[++i]), 10);
+        } else if (option(argc, argv, i, "--grain")) {
+            grain = Str8C(argv[++i]);
+        } else if (Str8Match(a, Str8Lit("--clear"))) {
+            clear = b_true;
+        } else if (Str8Match(a, Str8Lit("--print"))) {
+            show = b_true;
+        } else if (!dir.size) {
+            dir = a;
+        } else {
+            OS_DieF("unexpected argument %.*s", Str8Expand(a));
+        }
+    }
+    if (!dir.size) {
+        OS_Die(Str8Lit("group: which directory?"));
+    }
+
+    Project *p = Proj_Open(dir, grain, 0);
+    if (clear) {
+        Proj_SaveGroups(p, Str8(0, 0));
+        OS_EPrintF("groups cleared\n");
         return 0;
     }
-    if (Str8Match(cmd, Str8Lit("layer"))) {
-        if (argc < 3)
-            OS_Die(Str8Lit("layer: which one? (churn, age, owner, level, steps, cycle, coupling)"));
-        if (argc == 3)
-            read_into(ix, Str8Lit("-"));
-        for (int i = 3; i < argc; i++)
-            read_into(ix, Str8C(argv[i]));
-        Idx_Link(ix);
-        if (!Layer_Builtin(Str8C(argv[2]), ix, &out))
-            OS_DieF("no layer called %s comes with lopan (churn, age, owner, level, steps, cycle, coupling)", argv[2]);
+    Index *ix = Idx_Make();
+    Proj_Index(p, ix);
+    Out out = OutMake();
+    OutStr(&out, Str8Lit("lopan\t1\n"));
+    u32 made = Group_Auto(ix, min, &out);
+    if (show) {
         print(&out);
         return 0;
     }
-    if (Str8Match(cmd, Str8Lit("export")) || Str8Match(cmd, Str8Lit("map"))) {
-        String8 dir = { 0 }, dest = Str8Lit("map.html"), grain = { 0 };
-        String8 want[32];
-        u32 want_count = 0;
-        b32 all_layers = b_false;
-        for (int i = 2; i < argc; i++) {
-            String8 a = Str8C(argv[i]);
-            if (Str8Match(a, Str8Lit("-o")) && i + 1 < argc)
-                dest = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("-l")) && i + 1 < argc)
-                read_into(ix, Str8C(argv[++i]));
-            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc)
-                grain = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--layer")) && i + 1 < argc && want_count < 32)
-                want[want_count++] = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--layers")))
-                all_layers = b_true;
-            else if (!dir.size)
-                dir = a;
-            else
-                OS_DieF("unexpected argument %.*s", Str8Expand(a));
-        }
-        if (!dir.size)
-            OS_Die(Str8Lit("export: which directory?"));
-        Project *p = Proj_Open(dir, grain, 0);
-        Proj_Index(p, ix);
-        add_layers(p, ix, want, want_count, all_layers);
-        Proj_LoadSaved(p, ix, b_true); /* the layout, labels and groups the window has for it */
-        /* the page draws lines cut or whole, not wrapped: wrapped is laid out cut */
-        LongLines lines = Lines_Parse(Settings_Get("lines"));
-        Lay_Run(ix, 0, lines == Lines_Wrap ? Lines_Cut : lines);
-        Html_Write(ix, Proj_Root(p), p, &out);
-        if (!OS_FileWrite(dest, OutString(&out)))
-            OS_DieF("cannot write %.*s", Str8Expand(dest));
-        stats(ix);
-        OS_EPrintF("wrote %.*s\n", Str8Expand(dest));
-        return 0;
-    }
-    if (Str8Match(cmd, Str8Lit("scan"))) {
-        String8 dir = { 0 }, grain = { 0 };
-        u32 what = Idx_Nodes | Idx_Attrs | Idx_Edges;
-        String8 want[32];
-        u32 want_count = 0;
-        b32 all_layers = b_false;
-        for (int i = 2; i < argc; i++) {
-            String8 a = Str8C(argv[i]);
-            if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc)
-                grain = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--refs")))
-                what |= Idx_Refs;
-            else if (Str8Match(a, Str8Lit("--layer")) && i + 1 < argc && want_count < 32)
-                want[want_count++] = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--layers")))
-                all_layers = b_true;
-            else if (!dir.size)
-                dir = a;
-            else
-                OS_DieF("unexpected argument %.*s", Str8Expand(a));
-        }
-        if (!dir.size)
-            OS_Die(Str8Lit("scan: which directory?"));
-        if (want_count || all_layers) {
-            Project *p = Proj_Open(dir, grain, 0);
-            Proj_Index(p, ix);
-            add_layers(p, ix, want, want_count, all_layers);
-        } else
-            Scan_Run(ix, dir, grain);
-        out.to = OS_STDOUT; /* streamed: not the whole index in memory at once */
-        Idx_Write(ix, &out, what);
-        OutFlush(&out);
-        return 0;
-    }
+    Proj_SaveGroups(p, made ? OutString(&out) : Str8(0, 0));
+    ArenaTemp scratch = ScratchGet(0, 0);
+    OS_EPrintF("%u groups, kept in %.*s\n", made, Str8Expand(Proj_DataPath(p, scratch.arena, "groups")));
+    ScratchRelease(scratch);
+    return 0;
+}
 
-    if (Str8Match(cmd, Str8Lit("edit"))) {
-        /* lopan edit DIR VERB FIELD...   one operation, its fields as arguments
-         * lopan edit DIR -               operations on stdin, one per line */
-        if (argc < 4)
-            OS_Die(Str8Lit("edit: lopan edit DIR move|remove|rename|write|insert|new FIELD...   (or `-` for operations "
-                           "on stdin)"));
-        Project *p = Proj_Open(Str8C(argv[2]), Str8(0, 0), 0);
-        Out ops = OutMake(), undo = OutMake(), msg = OutMake(), all_undo = OutMake();
-        if (Str8Match(Str8C(argv[3]), Str8Lit("-"))) {
-            OutStr(&ops, OS_ReadAll(ArenaAlloc(GB(4)), OS_STDIN));
+/* lopan label DIR [--with COMMAND] [--grain G] */
+internal int cmd_label(int argc, char **argv) {
+    String8 dir = { 0 }, with = OS_Env("LOPAN_LABELLER"), grain = { 0 };
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]);
+        if (option(argc, argv, i, "--with")) {
+            with = Str8C(argv[++i]);
+        } else if (option(argc, argv, i, "--grain")) {
+            grain = Str8C(argv[++i]);
+        } else if (!dir.size) {
+            dir = a;
         } else {
-            for (int i = 3; i < argc; i++) {
-                if (i > 3)
-                    OutStr(&ops, Str8Lit("\t"));
-                OutField(&ops, Str8C(argv[i]));
-            }
-            OutStr(&ops, Str8Lit("\n"));
+            OS_DieF("unexpected argument %.*s", Str8Expand(a));
         }
-        String8 rest = OutString(&ops);
-        while (rest.size) {
-            String8 line = Str8Eat(&rest, '\n');
-            if (!line.size)
-                continue;
-            Index *now_ix = Idx_Make();
-            Proj_Index(p, now_ix);
-            undo.arena->pos = 0;
-            if (!Edit_Apply(p, now_ix, line, &undo, &msg, 0)) {
-                /* say what to run to take back what was done before the failure */
-                print(&all_undo);
-                OS_DieF("%.*s", Str8Expand(OutString(&msg)));
-            }
-            if (OutString(&msg).size) {
-                OS_EPrintF("%.*s\n", Str8Expand(OutString(&msg)));
-                msg.arena->pos = 0;
-            }
-            /* undo runs backwards: the last operation's first */
-            Out joined = OutMake();
-            OutStr(&joined, OutString(&undo));
-            OutStr(&joined, OutString(&all_undo));
-            ArenaRelease(all_undo.arena);
-            all_undo = joined;
-            Idx_Release(now_ix);
-            Proj_Refresh(p);
-        }
-        print(&all_undo);
-        return 0;
+    }
+    if (!dir.size) {
+        OS_Die(Str8Lit("label: which directory?"));
+    }
+    if (!with.size) {
+        with = Str8Lit("head");
     }
 
-    if (Str8Match(cmd, Str8Lit("group"))) {
-        String8 dir = { 0 }, grain = { 0 };
-        u32 min = 16;
-        b32 clear = b_false, show = b_false;
-        for (int i = 2; i < argc; i++) {
-            String8 a = Str8C(argv[i]);
-            if (Str8Match(a, Str8Lit("--min")) && i + 1 < argc)
-                min = (u32)Str8ToU64(Str8C(argv[++i]), 10);
-            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc)
-                grain = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--clear")))
-                clear = b_true;
-            else if (Str8Match(a, Str8Lit("--print")))
-                show = b_true;
-            else if (!dir.size)
-                dir = a;
-            else
-                OS_DieF("unexpected argument %.*s", Str8Expand(a));
-        }
-        if (!dir.size)
-            OS_Die(Str8Lit("group: which directory?"));
-        Project *p = Proj_Open(dir, grain, 0);
-        if (clear) {
-            Proj_SaveGroups(p, Str8(0, 0));
-            OS_EPrintF("groups cleared\n");
-            return 0;
-        }
-        Proj_Index(p, ix);
-        OutStr(&out, Str8Lit("lopan\t1\n"));
-        u32 made = Group_Auto(ix, min, &out);
-        if (show) {
-            print(&out);
-            return 0;
-        }
-        Proj_SaveGroups(p, made ? OutString(&out) : Str8(0, 0));
-        ArenaTemp scratch = ScratchGet(0, 0);
-        OS_EPrintF("%u groups, kept in %.*s\n", made, Str8Expand(Proj_DataPath(p, scratch.arena, "groups")));
-        ScratchRelease(scratch);
-        return 0;
-    }
-    if (Str8Match(cmd, Str8Lit("label"))) {
-        String8 dir = { 0 }, with = OS_Env("LOPAN_LABELLER"), grain = { 0 };
-        for (int i = 2; i < argc; i++) {
-            String8 a = Str8C(argv[i]);
-            if (Str8Match(a, Str8Lit("--with")) && i + 1 < argc)
-                with = Str8C(argv[++i]);
-            else if (Str8Match(a, Str8Lit("--grain")) && i + 1 < argc)
-                grain = Str8C(argv[++i]);
-            else if (!dir.size)
-                dir = a;
-            else
-                OS_DieF("unexpected argument %.*s", Str8Expand(a));
-        }
-        if (!dir.size)
-            OS_Die(Str8Lit("label: which directory?"));
-        if (!with.size)
-            with = Str8Lit("head");
-        Project *p = Proj_Open(dir, grain, 0);
-        Proj_Index(p, ix);
-        Proj_LoadSaved(p, ix, b_true);
-        u32 added = Label_Run(ix, with, Proj_Root(p), b_false);
-        Proj_Save(p, ix, Idx_Labels);
-        ArenaTemp scratch = ScratchGet(0, 0);
-        OS_EPrintF("%u new, kept in %.*s\n", added, Str8Expand(Proj_DataPath(p, scratch.arena, "labels")));
-        ScratchRelease(scratch);
-        return 0;
-    }
+    Project *p = Proj_Open(dir, grain, 0);
+    Index *ix = Idx_Make();
+    Proj_Index(p, ix);
+    Proj_LoadSaved(p, ix, b_true);
+    u32 added = Label_Run(ix, with, Proj_Root(p), b_false);
+    Proj_Save(p, ix, Idx_Labels);
+    ArenaTemp scratch = ScratchGet(0, 0);
+    OS_EPrintF("%u new, kept in %.*s\n", added, Str8Expand(Proj_DataPath(p, scratch.arena, "labels")));
+    ScratchRelease(scratch);
+    return 0;
+}
 
-    /* the rest read lopan files */
+/* the commands that read lopan files: layout, jobs, html, cat, stats */
+internal int cmd_files(String8 cmd, int argc, char **argv) {
+    Index *ix = Idx_Make();
     String8 root = { 0 }, kind = { 0 };
     u32 inputs = 0;
     b32 fresh = b_false;
     for (int i = 2; i < argc; i++) {
         String8 a = Str8C(argv[i]);
-        if (Str8Match(a, Str8Lit("--root")) && i + 1 < argc)
+        if (option(argc, argv, i, "--root")) {
             root = Str8C(argv[++i]);
-        else if (Str8Match(a, Str8Lit("--kind")) && i + 1 < argc)
+        } else if (option(argc, argv, i, "--kind")) {
             kind = Str8C(argv[++i]);
-        else if (Str8Match(a, Str8Lit("--fresh")))
+        } else if (Str8Match(a, Str8Lit("--fresh"))) {
             fresh = b_true;
-        else {
+        } else {
             read_into(ix, a);
             inputs++;
         }
     }
-    if (!inputs)
+    if (!inputs) {
         OS_DieF("%.*s: which files?", Str8Expand(cmd));
+    }
     Idx_Link(ix);
 
+    Out out = OutMake();
     if (Str8Match(cmd, Str8Lit("layout"))) {
-        if (fresh)
-            for (u32 i = 0; i < ix->node_count; i++)
+        if (fresh) {
+            for (u32 i = 0; i < ix->node_count; i++) {
                 ix->nodes[i].has_box = b_false;
+            }
+        }
         Lay_Run(ix, 0, Lines_Parse(Settings_Get("lines")));
         Idx_Write(ix, &out, Idx_Boxes);
     } else if (Str8Match(cmd, Str8Lit("jobs"))) {
         Label_Jobs(ix, kind, &out);
     } else if (Str8Match(cmd, Str8Lit("html"))) {
-        if (!root.size)
+        if (!root.size) {
             OS_Die(Str8Lit("html: --root DIR (where the files are) is needed"));
+        }
         String8 real = OS_RealPath(ix->arena, root);
-        if (!real.size)
+        if (!real.size) {
             OS_DieF("%.*s does not exist", Str8Expand(root));
-        for (u32 i = 0; i < ix->node_count; i++)
-            if (!ix->nodes[i].has_box)
+        }
+        for (u32 i = 0; i < ix->node_count; i++) {
+            if (!ix->nodes[i].has_box) {
                 OS_DieF("node %.*s has no box; run `lopan layout` and pass its output too",
                         Str8Expand(ix->nodes[i].id));
+            }
+        }
         Html_Write(ix, real, 0, &out);
     } else if (Str8Match(cmd, Str8Lit("cat"))) {
         Idx_Write(ix, &out, Idx_All);
@@ -452,4 +522,57 @@ int main(int argc, char **argv) {
     }
     print(&out);
     return 0;
+}
+
+internal b32 is(String8 cmd, char const *a, char const *b, char const *c) {
+    return Str8Match(cmd, Str8C(a)) || (b && Str8Match(cmd, Str8C(b))) || (c && Str8Match(cmd, Str8C(c)));
+}
+
+int main(int argc, char **argv) {
+    Settings_Load(); /* where the cache and the state are, if the user said */
+    if (argc < 2) {
+        open_app(argc, argv, 1);
+    }
+    String8 cmd = Str8C(argv[1]);
+
+    if (is(cmd, "--version", "-V", "version")) {
+        OS_WriteAll(OS_STDOUT, Str8Lit("lopan " LOPAN_VERSION "\n"));
+        return 0;
+    }
+    if (is(cmd, "-h", "--help", "help")) {
+        OS_WriteAll(OS_STDOUT, Str8C(usage));
+        return 0;
+    }
+
+    /* the window: `lopan open ...`, `lopan DIR`, `lopan --option ...` */
+    if (is(cmd, "open", 0, 0)) {
+        open_app(argc, argv, 2);
+    }
+    b32 an_option = cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-';
+    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option) {
+        open_app(argc, argv, 1);
+    }
+
+    if (is(cmd, "tell", 0, 0)) {
+        return cmd_tell(argc, argv);
+    }
+    if (is(cmd, "layer", 0, 0)) {
+        return cmd_layer(argc, argv);
+    }
+    if (is(cmd, "export", "map", 0)) {
+        return cmd_export(argc, argv);
+    }
+    if (is(cmd, "scan", 0, 0)) {
+        return cmd_scan(argc, argv);
+    }
+    if (is(cmd, "edit", 0, 0)) {
+        return cmd_edit(argc, argv);
+    }
+    if (is(cmd, "group", 0, 0)) {
+        return cmd_group(argc, argv);
+    }
+    if (is(cmd, "label", 0, 0)) {
+        return cmd_label(argc, argv);
+    }
+    return cmd_files(cmd, argc, argv);
 }
