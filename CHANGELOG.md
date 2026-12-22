@@ -2,6 +2,74 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.4.0
+
+Changed:
+
+- The detail level of single lines is gone; a level of files takes its
+  place (`g`, then `f`; `--grain file`).
+- A left drag on code picks text instead of panning, and Ctrl+C (Cmd+C)
+  copies it. Off the code it still
+  pans; the setting `left pan` brings back a left drag that always pans.
+  The middle mouse button pans from anywhere.
+
+Seeing the code:
+
+- A detail level of interfaces (`g`, then `i`; `--grain interface`):
+  each function shown as its doc comment and prototype (cut where its
+  body opens), with how much of its body is left out. In each file, what
+  other files can use comes first, with a bar; what is private to it
+  follows, pale.
+- A detail level of files: each file one box with its whole text, the
+  lines running between files. A long file set in several columns has an
+  arrow at the end of each column ("line 413 at the top") and at the top
+  of the next ("from line 412"), pointing the way; a click goes there at
+  the same zoom.
+- A 3D view (the cube button by the corner one): the map tilts, places
+  stand up as blocks as tall as the tint layer that is on says (level,
+  steps, churn, age...), and the selection's lines arch over the map from
+  block to block. Zoomed in far enough to read, it lies flat again.
+- Long lines: shown whole by default, up to 300 columns, and wrapped past
+  that; or cut at 100 with the rest on a card, or wrapped at 100 (the
+  `lines` setting). Before, anything past 100 columns was not shown at all.
+- Chinese, Japanese and Korean in code take two columns each, as in a
+  terminal, instead of running into each other.
+- `s` pins a place, `p` lists the pins.
+
+The map:
+
+- With `a` (everything reached), what is reached only through something
+  else has a dashed, lighter line, and comes dimmed after the direct ones
+  in the panel.
+- Lines are drawn with soft edges, so a thin line looks the same width
+  wherever it falls.
+- The minimap shows the layers that are on; what changed stays orange.
+- A button in the corner hides every panel; on a touch screen, flick to
+  pan, hold for the menu, tap with two fingers to zoom out.
+- The settings show how much the cache and the saved state take.
+
+Languages:
+
+- Standard ML (`.sml`, `.sig`, `.fun`) and WebAssembly text (`.wat`,
+  `.wast`); in the matching tests like the rest.
+- The web app reads every language the desktop does. Each grammar is a
+  module of its own, fetched only when a project has that language: the
+  page itself went from 15 MB of WebAssembly to 2.4 MB (600 KB compressed).
+
+Big projects:
+
+- The whole Linux tree (97,000 files, 4.7 million places) opens in the
+  window in about 90 seconds, in about 8.3 GB (the agent: 6.9 GB); a
+  subsystem such as `net/` in seconds. Names are kept once, a mention is
+  24 bytes, a file's text is read when it is shown, and `lopan scan`
+  streams its index.
+- `LOPAN_MEM=1` says where a scan's time and memory go.
+
+Elsewhere:
+
+- lopan's page on GitHub Pages is the web app, with the docs under it;
+  `site/` is gone.
+
 ## 0.3.0
 
 Finding your way:
@@ -43,58 +111,11 @@ Changes and agents:
   between them to set the split. Both fold away, and both scroll by the
   wheel or by dragging their bar.
 
-Big projects:
-
-- The whole Linux tree (97,000 files, 4.7 million places) opens in the
-  window in about 90 seconds, in about 8.3 GB (the agent: 6.9 GB); a
-  subsystem such as `net/` in seconds. Names are kept once, a mention is 24 bytes, a file's text is
-  read when it is shown, and `lopan scan` streams its index.
-- `LOPAN_MEM=1` says where a scan's time and memory go.
-
 Elsewhere:
 
 - The window in five more languages: 简体中文, Español, Français, 日本語,
   Deutsch.
-- lopan's page on GitHub Pages: the web app, with the docs under it;
-  `just all` builds everything.
-- Standard ML (`.sml`, `.sig`, `.fun`) and WebAssembly text (`.wat`,
-  `.wast`); in the matching tests like the rest.
-- The web app reads every language the desktop does. Each grammar is a
-  module of its own, fetched only when a project has that language: the
-  page itself went from 15 MB of WebAssembly to 2.4 MB (600 KB compressed).
+- A home page (`site/`), published to GitHub Pages with the web app under
+  `app/`; `just all` builds everything.
 - A logo, also the window's and the desktop's icon.
 - `--version` on every program, from one `VERSION` file.
-- Long lines: shown whole by default, up to 300 columns, and wrapped past
-  that; or cut at 100 with the rest on a card, or wrapped at 100 (the
-  `lines` setting). Before, anything past 100 columns was not shown at all.
-- A button in the corner hides every panel; on a touch screen, flick to
-  pan, hold for the menu, tap with two fingers to zoom out.
-- A detail level of interfaces (`g`, then `i`; `--grain interface`):
-  each function shown as its doc comment and prototype (cut where its
-  body opens), with how much of its body is left out. In each file, what
-  other files can use comes first, with a bar; what is private to it
-  follows, pale.
-- A detail level of files (`g`, then `f`; `--grain file`): each file one
-  box with its whole text, the lines running between files. The level of
-  single lines is gone.
-- At the level of files, a long file set in several columns has an arrow
-  at the end of each column ("line 413 at the top") and at the top of the
-  next ("from line 412"), pointing the way; a click goes there at the same
-  zoom.
-- The middle mouse button pans, from anywhere, over panels too.
-- A left drag on code picks text out of it; Ctrl+C (Cmd+C) copies it.
-  Off the code a left drag still pans. The setting `left pan` brings back
-  a left drag that always pans.
-- A 3D view (the cube button by the corner one): the map tilts, places
-  stand up as blocks as tall as the tint layer that is on says (level,
-  steps, churn, age...), and the selection's lines arch over the map from
-  block to block. Zoomed in far enough to read, it lies flat again.
-- With `a` (everything reached), what is reached only through something
-  else has a dashed, lighter line, and comes dimmed after the direct ones
-  in the panel.
-- Lines are drawn with soft edges, so a thin line looks the same width
-  wherever it falls.
-- The minimap shows the layers that are on; what changed stays orange.
-- The settings show how much the cache and the saved state take.
-- Chinese, Japanese and Korean in code take two columns each, as in a
-  terminal, instead of running into each other.
