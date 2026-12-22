@@ -233,140 +233,221 @@ internal void lay_stack(Layout *L, u32 at) {
     lay_stack_as(L, at, b_false);
 }
 
-/* the best free spot for child i next to the `step` children in seq */
+/* a box's bounds: least and most x and y */
+typedef struct {
+    f64 x0, y0, x1, y1;
+} Bounds;
+
+/* A grid over the boxes placed so far, each box listed in every cell it
+ * reaches (with the gap around it): whether a spot is free is asked
+ * thousands of times, and only the boxes near the spot can say no. */
+typedef struct {
+    u32 G;             /* cells a side */
+    f64 x0, y0;        /* the grid's corner */
+    f64 icw, ich;      /* 1 / a cell's width, height */
+    f64 eps;           /* the gap, as close as two boxes may come */
+    u32 *first, *list; /* the boxes in cell c: list[first[c] .. first[c + 1]] */
+} Grid;
+
+/* the column a coordinate falls in, kept inside the grid */
+internal u32 grid_col(Grid *g, f64 v) {
+    if (v <= g->x0) {
+        return 0;
+    }
+    f64 at = (v - g->x0) * g->icw;
+    return at >= (f64)(g->G - 1) ? g->G - 1 : (u32)at;
+}
+
+internal u32 grid_row(Grid *g, f64 v) {
+    if (v <= g->y0) {
+        return 0;
+    }
+    f64 at = (v - g->y0) * g->ich;
+    return at >= (f64)(g->G - 1) ? g->G - 1 : (u32)at;
+}
+
+/* The grid for the placed boxes r[seq[0 .. step]], whose bounds are b. Two
+ * passes: how many boxes each cell has, then which. */
+internal Grid grid_make(Arena *arena, Rect *r, u32 *seq, u32 step, Bounds b, f64 gap) {
+    Grid g = { 0 };
+    g.eps = gap - 1e-6;
+    g.G = 1;
+    while (g.G * g.G < step && g.G < 64) {
+        g.G++;
+    }
+    u32 G = g.G;
+    g.x0 = b.x0 - gap;
+    g.y0 = b.y0 - gap;
+    f64 cw = step ? (b.x1 - b.x0 + 2 * gap) / G : 1;
+    f64 ch = step ? (b.y1 - b.y0 + 2 * gap) / G : 1;
+    if (cw <= 0) {
+        cw = 1;
+    }
+    if (ch <= 0) {
+        ch = 1;
+    }
+    g.icw = 1 / cw;
+    g.ich = 1 / ch;
+
+    g.first = PushArray(arena, u32, G * G + 2);
+    for (u32 z = 0; z < step; z++) {
+        Rect *o = &r[seq[z]];
+        u32 a0 = grid_col(&g, o->x - g.eps), a1 = grid_col(&g, o->x + o->w + g.eps);
+        u32 b0 = grid_row(&g, o->y - g.eps), b1 = grid_row(&g, o->y + o->h + g.eps);
+        for (u32 row = b0; row <= b1; row++) {
+            for (u32 col = a0; col <= a1; col++) {
+                g.first[row * G + col + 1]++;
+            }
+        }
+    }
+    for (u32 k = 0; k < G * G; k++) {
+        g.first[k + 1] += g.first[k];
+    }
+
+    u32 *fill = PushArrayNoZero(arena, u32, G * G + 1);
+    MemCopy(fill, g.first, sizeof(u32) * G * G);
+    g.list = PushArrayNoZero(arena, u32, g.first[G * G] + 1);
+    for (u32 z = 0; z < step; z++) {
+        Rect *o = &r[seq[z]];
+        u32 a0 = grid_col(&g, o->x - g.eps), a1 = grid_col(&g, o->x + o->w + g.eps);
+        u32 b0 = grid_row(&g, o->y - g.eps), b1 = grid_row(&g, o->y + o->h + g.eps);
+        for (u32 row = b0; row <= b1; row++) {
+            for (u32 col = a0; col <= a1; col++) {
+                g.list[fill[row * G + col]++] = seq[z];
+            }
+        }
+    }
+    return g;
+}
+
+/* is a w by h box at x, y clear of every placed box (by the gap) */
+internal b32 grid_free(Grid *g, Rect *r, f64 x, f64 y, f64 w, f64 h) {
+    u32 a0 = grid_col(g, x), a1 = grid_col(g, x + w);
+    u32 b0 = grid_row(g, y), b1 = grid_row(g, y + h);
+    for (u32 row = b0; row <= b1; row++) {
+        for (u32 col = a0; col <= a1; col++) {
+            u32 cell = row * g->G + col;
+            for (u32 z = g->first[cell]; z < g->first[cell + 1]; z++) {
+                Rect *o = &r[g->list[z]];
+                b32 overlaps = x < o->x + o->w + g->eps && o->x < x + w + g->eps && y < o->y + o->h + g->eps &&
+                               o->y < y + h + g->eps;
+                if (overlaps) {
+                    return b_false;
+                }
+            }
+        }
+    }
+    return b_true;
+}
+
+/* The twelve spots for a w by h box beside the placed box p: to its right,
+ * left, below and above, each lined up with p's start, end and middle. */
+internal void spots_beside(Rect *p, f64 w, f64 h, f64 gap, f64 *xs, f64 *ys) {
+    f64 right = p->x + p->w + gap, left = p->x - gap - w;
+    f64 below = p->y + p->h + gap, above = p->y - gap - h;
+    f64 ay[3] = { p->y, p->y + p->h - h, p->y + (p->h - h) / 2 };
+    f64 ax[3] = { p->x, p->x + p->w - w, p->x + (p->w - w) / 2 };
+    for (u32 q = 0; q < 3; q++) {
+        xs[q] = right;
+        ys[q] = ay[q];
+        xs[3 + q] = left;
+        ys[3 + q] = ay[q];
+        xs[6 + q] = ax[q];
+        ys[6 + q] = below;
+        xs[9 + q] = ax[q];
+        ys[9 + q] = above;
+    }
+}
+
+/* how far box i at x, y is from what it is tied to, weighed by how strongly:
+ * between the boxes' edges, and a little between their centres */
+internal f64 tie_cost(Rect *r, f64 *W, u32 n, u32 i, u32 *tied, u32 tied_count, f64 x, f64 y) {
+    f64 cx = x + r[i].w / 2, cy = y + r[i].h / 2;
+    f64 cost = 0;
+    for (u32 z = 0; z < tied_count; z++) {
+        f64 w = W[(usize)i * n + tied[z]];
+        Rect *o = &r[tied[z]];
+        f64 gx = Max(0.0, Max(o->x - (x + r[i].w), x - (o->x + o->w)));
+        f64 gy = Max(0.0, Max(o->y - (y + r[i].h), y - (o->y + o->h)));
+        f64 dx = cx - (o->x + o->w / 2), dy = cy - (o->y + o->h / 2);
+        cost += w * (sqrt(gx * gx + gy * gy) + 0.2 * sqrt(dx * dx + dy * dy));
+    }
+    return cost;
+}
+
+/* Box i placed beside one of the placed ones r[seq[0 .. step]], at the spot
+ * that costs least: growing the whole costs, being far from the middle a
+ * little, being far from what it is tied to (W) more, and when it had a
+ * place before (want), being far from that. The spot must be free. */
 internal void lay_place(Rect *r, f64 *W, u32 n, u32 *seq, u32 step, u32 i, f64 gap, Rect const *want) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    f64 bw = r[i].w, bh = r[i].h;
+
     /* the placed ones it is tied to: usually a few of many */
     f64 sumw = 0;
-    ArenaTemp scratch = ScratchGet(0, 0);
     u32 *tied = PushArrayNoZero(scratch.arena, u32, step + 1);
     u32 tied_count = 0;
-    if (W)
+    if (W) {
         for (u32 s = 0; s < step; s++) {
             f64 w = W[(usize)i * n + seq[s]];
-            if (w == 0)
+            if (w == 0) {
                 continue;
+            }
             sumw += w;
             tied[tied_count++] = seq[s];
         }
-    f64 best = 1e300, bx = 0, by = 0;
+    }
+
     /* the box around what is placed: growing it costs */
-    f64 ox0 = 1e300, oy0 = 1e300, ox1 = -1e300, oy1 = -1e300;
+    Bounds b = { 1e300, 1e300, -1e300, -1e300 };
     for (u32 z = 0; z < step; z++) {
         Rect *o = &r[seq[z]];
-        ox0 = Min(ox0, o->x);
-        oy0 = Min(oy0, o->y);
-        ox1 = Max(ox1, o->x + o->w);
-        oy1 = Max(oy1, o->y + o->h);
+        b.x0 = Min(b.x0, o->x);
+        b.y0 = Min(b.y0, o->y);
+        b.x1 = Max(b.x1, o->x + o->w);
+        b.y1 = Max(b.y1, o->y + o->h);
     }
-    f64 mx = (ox0 + ox1) / 2, my = (oy0 + oy1) / 2;
-    f64 extent = Max(ox1 - ox0, LAY_ASPECT * (oy1 - oy0));
-    /* A grid over what is placed, each box in every cell it reaches (with
-     * the gap around it): whether a spot is free is asked thousands of
-     * times, and only the boxes near the spot can say no. */
-    f64 eps = gap - 1e-6;
-    u32 G = 1;
-    while (G * G < step && G < 64)
-        G++;
-    f64 gx0 = ox0 - gap, gy0 = oy0 - gap;
-    f64 cw = step ? (ox1 - ox0 + 2 * gap) / G : 1, chh = step ? (oy1 - oy0 + 2 * gap) / G : 1;
-    if (cw <= 0)
-        cw = 1;
-    if (chh <= 0)
-        chh = 1;
-    f64 icw = 1 / cw, ich = 1 / chh, gmax = (f64)(G - 1);
-#define CELL_X(v) ((v) <= gx0 ? 0 : ((v) - gx0) * icw >= gmax ? G - 1 : (u32)(((v) - gx0) * icw))
-#define CELL_Y(v) ((v) <= gy0 ? 0 : ((v) - gy0) * ich >= gmax ? G - 1 : (u32)(((v) - gy0) * ich))
-    u32 *cell_first = PushArray(scratch.arena, u32, G * G + 2);
-    for (u32 z = 0; z < step; z++) {
-        Rect *o = &r[seq[z]];
-        u32 a0 = CELL_X(o->x - eps), a1 = CELL_X(o->x + o->w + eps), b0 = CELL_Y(o->y - eps),
-            b1 = CELL_Y(o->y + o->h + eps);
-        for (u32 b = b0; b <= b1; b++)
-            for (u32 a = a0; a <= a1; a++)
-                cell_first[b * G + a + 1]++;
-    }
-    for (u32 k = 0; k < G * G; k++)
-        cell_first[k + 1] += cell_first[k];
-    u32 *cell_fill = PushArrayNoZero(scratch.arena, u32, G * G + 1);
-    MemCopy(cell_fill, cell_first, sizeof(u32) * G * G);
-    u32 *cell_list = PushArrayNoZero(scratch.arena, u32, cell_first[G * G] + 1);
-    for (u32 z = 0; z < step; z++) {
-        Rect *o = &r[seq[z]];
-        u32 a0 = CELL_X(o->x - eps), a1 = CELL_X(o->x + o->w + eps), b0 = CELL_Y(o->y - eps),
-            b1 = CELL_Y(o->y + o->h + eps);
-        for (u32 b = b0; b <= b1; b++)
-            for (u32 a = a0; a <= a1; a++)
-                cell_list[cell_fill[b * G + a]++] = seq[z];
-    }
+    f64 mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    f64 extent = Max(b.x1 - b.x0, LAY_ASPECT * (b.y1 - b.y0));
+    Grid grid = grid_make(scratch.arena, r, seq, step, b, gap);
+
+    f64 best = 1e300, best_x = 0, best_y = 0;
     for (u32 s = 0; s < step; s++) {
-        Rect *p = &r[seq[s]];
         f64 xs[12], ys[12];
-        f64 right = p->x + p->w + gap, left = p->x - gap - r[i].w;
-        f64 below = p->y + p->h + gap, above = p->y - gap - r[i].h;
-        f64 ay[3] = { p->y, p->y + p->h - r[i].h, p->y + (p->h - r[i].h) / 2 };
-        f64 ax[3] = { p->x, p->x + p->w - r[i].w, p->x + (p->w - r[i].w) / 2 };
-        for (u32 q = 0; q < 3; q++) {
-            xs[q] = right;
-            ys[q] = ay[q];
-            xs[3 + q] = left;
-            ys[3 + q] = ay[q];
-            xs[6 + q] = ax[q];
-            ys[6 + q] = below;
-            xs[9 + q] = ax[q];
-            ys[9 + q] = above;
-        }
+        spots_beside(&r[seq[s]], bw, bh, gap, xs, ys);
         for (u32 q = 0; q < 12; q++) {
             f64 x = xs[q], y = ys[q];
-            f64 cx = x + r[i].w / 2, cy = y + r[i].h / 2;
-            f64 nx0 = Min(ox0, x), ny0 = Min(oy0, y), nx1 = Max(ox1, x + r[i].w), ny1 = Max(oy1, y + r[i].h);
+            f64 cx = x + bw / 2, cy = y + bh / 2;
+
+            /* how much the whole grows, and how far from its middle */
+            f64 nx0 = Min(b.x0, x), ny0 = Min(b.y0, y), nx1 = Max(b.x1, x + bw), ny1 = Max(b.y1, y + bh);
             f64 grow = Max(nx1 - nx0, LAY_ASPECT * (ny1 - ny0)) - extent;
-            f64 cost = grow + 0.2 * sqrt((cx - mx) * (cx - mx) + LAY_ASPECT * LAY_ASPECT * (cy - my) * (cy - my));
+            f64 off_middle = sqrt((cx - mx) * (cx - mx) + LAY_ASPECT * LAY_ASPECT * (cy - my) * (cy - my));
+            f64 cost = grow + 0.2 * off_middle;
             if (want) {
                 /* it had a place: stay near it */
                 f64 dx = x - want->x, dy = y - want->y;
                 cost += 2.0 * sqrt(dx * dx + dy * dy);
             }
-            if (cost >= best)
+            if (cost >= best) {
                 continue;
-            if (sumw > 0) {
-                /* distance to what it is connected to: between the boxes' edges, and a little between centres */
-                f64 att = 0;
-                for (u32 z = 0; z < tied_count; z++) {
-                    f64 w = W[(usize)i * n + tied[z]];
-                    Rect *o = &r[tied[z]];
-                    f64 gx = Max(0.0, Max(o->x - (x + r[i].w), x - (o->x + o->w)));
-                    f64 gy = Max(0.0, Max(o->y - (y + r[i].h), y - (o->y + o->h)));
-                    f64 dx = cx - (o->x + o->w / 2), dy = cy - (o->y + o->h / 2);
-                    att += w * (sqrt(gx * gx + gy * gy) + 0.2 * sqrt(dx * dx + dy * dy));
-                }
-                cost += att / sumw;
-                if (cost >= best)
-                    continue;
             }
-            b32 free_spot = b_true;
-            u32 a0 = CELL_X(x), a1 = CELL_X(x + r[i].w), b0 = CELL_Y(y), b1 = CELL_Y(y + r[i].h);
-            for (u32 b = b0; b <= b1 && free_spot; b++)
-                for (u32 a = a0; a <= a1 && free_spot; a++) {
-                    for (u32 z = cell_first[b * G + a]; z < cell_first[b * G + a + 1]; z++) {
-                        Rect *o = &r[cell_list[z]];
-                        if (x < o->x + o->w + eps && o->x < x + r[i].w + eps && y < o->y + o->h + eps &&
-                            o->y < y + r[i].h + eps) {
-                            free_spot = b_false;
-                            break;
-                        }
-                    }
+            if (sumw > 0) {
+                cost += tie_cost(r, W, n, i, tied, tied_count, x, y) / sumw;
+                if (cost >= best) {
+                    continue;
                 }
-            if (!free_spot)
+            }
+            if (!grid_free(&grid, r, x, y, bw, bh)) {
                 continue;
+            }
             best = cost;
-            bx = x;
-            by = y;
+            best_x = x;
+            best_y = y;
         }
     }
-    r[i].x = bx;
-    r[i].y = by;
-#undef CELL_X
-#undef CELL_Y
+    r[i].x = best_x;
+    r[i].y = best_y;
     ScratchRelease(scratch);
 }
 
@@ -714,10 +795,6 @@ internal void pack_in_rows(Pack *P) {
         row_h = Max(row_h, r[k].h);
     }
 }
-
-typedef struct {
-    f64 x0, y0, x1, y1;
-} Bounds;
 
 internal Bounds pack_bounds(Pack *P) {
     Bounds b = { 1e300, 1e300, -1e300, -1e300 };
