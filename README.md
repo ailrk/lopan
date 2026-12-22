@@ -186,8 +186,9 @@ map lies flat again; zoom out and it tilts back. The choice is remembered.
 
 lopan reads these through tree-sitter: C, C++, JavaScript, TypeScript,
 Haskell, Python, Go, Java, Kotlin, Scala, C#, Swift, Rust, Zig, Ruby, PHP,
-Lua, Elixir, shell, Nix, OCaml, Scheme and Racket, Common Lisp, Clojure,
-Lean, Rocq (Coq), Agda, and assembly (NASM and GNU syntax). Files in other
+Lua, Elixir, shell, Nix, OCaml, Standard ML, Scheme and Racket, Common Lisp,
+Clojure, Lean, Rocq (Coq), Agda, WebAssembly text (`.wat`, `.wast`), and
+assembly (NASM and GNU syntax). Files in other
 languages still appear on the map, as plain text.
 
 Supporting a language takes a grammar and one query file of 40 to 100

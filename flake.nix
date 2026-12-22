@@ -13,13 +13,13 @@
         "c" "cpp" "javascript" "typescript" "tsx" "haskell"
         "python" "go" "java" "kotlin" "c_sharp" "rust" "ruby" "lua" "zig"
         "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
-        "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix"
+        "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix" "wat" "wast" "sml"
       ];
       # the web site reads them all: each grammar is a module of its own,
       # fetched only by a page whose project has that language
       wasmLanguages = languages;
       # the package a grammar's sources are in (some share one)
-      grammarPkg = l: if l == "tsx" then "typescript" else if l == "ocaml_interface" then "ocaml" else l;
+      grammarPkg = l: if l == "tsx" then "typescript" else if l == "ocaml_interface" then "ocaml" else if l == "wast" then "wat" else l;
       # the version, in one place: VERSION
       version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {

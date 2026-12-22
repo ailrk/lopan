@@ -57,6 +57,8 @@ Elsewhere:
   Deutsch.
 - lopan's page on GitHub Pages: the web app, with the docs under it;
   `just all` builds everything.
+- Standard ML (`.sml`, `.sig`, `.fun`) and WebAssembly text (`.wat`,
+  `.wast`); in the matching tests like the rest.
 - The web app reads every language the desktop does. Each grammar is a
   module of its own, fetched only when a project has that language: the
   page itself went from 15 MB of WebAssembly to 2.4 MB (600 KB compressed).

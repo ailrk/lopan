@@ -22,7 +22,7 @@ case "${1:-}" in --bare) bare=1 ;; "") ;; *) demo=$1 ;; esac
 out=dist/wasm
 stage=$out/stage
 obj=$out/obj
-grammars=${WASM_GRAMMARS:-"c cpp javascript typescript tsx haskell python go java kotlin c_sharp rust ruby lua zig ocaml ocaml_interface scheme commonlisp lean rocq nasm gas php scala swift bash elixir clojure agda nix"}
+grammars=${WASM_GRAMMARS:-"c cpp javascript typescript tsx haskell python go java kotlin c_sharp rust ruby lua zig ocaml ocaml_interface scheme commonlisp lean rocq nasm gas php scala swift bash elixir clojure agda nix wat wast sml"}
 fonts=${LOPAN_FONTS:-/usr/share/fonts/TTF}
 src_of() { nix build "nixpkgs#$1" --no-link --print-out-paths; }
 grammar_src() {     # a grammar's sources: $GRAMMAR_SRC_<name>, else nix
@@ -43,6 +43,8 @@ for g in $grammars; do
         ocaml)           pkg=ocaml sub=grammars/ocaml/src ;;
         ocaml_interface) pkg=ocaml sub=grammars/interface/src ;;
         php)             pkg=php sub=php/src ;;
+        wat)             pkg=wat sub=wat/src ;;
+        wast)            pkg=wat sub=wast/src ;;
         *)               pkg=$(echo "$g" | tr _ -) sub=src ;;
     esac
     dir="$(grammar_src "$pkg")/$sub"

@@ -74,3 +74,8 @@ cljs  serve reach=project names=clojure lopan-ts clojure
 cljc  serve reach=project names=clojure lopan-ts clojure
 agda  serve lopan-ts agda
 nix   serve lopan-ts nix
+wat   serve lopan-ts wat
+wast  serve names=wat lopan-ts wast
+sml   serve reach=project lopan-ts sml
+sig   serve reach=project names=sml lopan-ts sml
+fun   serve reach=project names=sml lopan-ts sml

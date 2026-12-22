@@ -822,6 +822,42 @@ f nix/b/d.nix <<'X'
 { dup = x: x; }
 X
 
+# ---- Standard ML (no privacy between files: local hides only inside a structure) ----
+f sml/u.sml <<'X'
+structure U = struct
+  fun twice x = x * 2
+
+  fun outer x =
+    let fun inner y = y
+    in inner x end
+
+  fun secret x = x
+end
+X
+f sml/main.sml <<'X'
+fun area n = U.twice n + inner n + dup n
+
+fun shadow twice = twice + 1
+X
+f sml/a/d.sml <<'X'
+fun dup x = x
+X
+f sml/b/d.sml <<'X'
+fun dup x = x
+X
+
+# ---- WebAssembly text: modules link through the host, by export names, so
+# there is no import between files to follow; a call inside a module is ----
+f wat/m.wat <<'X'
+(module
+  (func $twice (export "twice") (param $x i32) (result i32)
+    (i32.mul (local.get $x) (i32.const 2)))
+  (func $area (param $n i32) (result i32)
+    (call $twice (local.get $n)))
+  (func $shadow (param $twice i32) (result i32)
+    (local.get $twice)))
+X
+
 "$lopan" scan "$m" --refs > "$t/m.idx"
 i=$t/m.idx
 
@@ -869,6 +905,10 @@ lang lean   lean/Main.lean    lean/Lib/U.lean    1  twice outer area shadow secr
 lang rocq   rocq/Main.v       rocq/U.v           1  twice outer area shadow secret dup
 lang agda   agda/Main.agda    agda/U.agda        1  twice outer area shadow secret dup
 lang nix    nix/main.nix      nix/u.nix          0  twice outer area shadow secret dup
+lang sml    sml/main.sml      sml/u.sml          0  twice outer area shadow secret dup
+check "wat: a call inside a module is found" 'has "$i" "^e\tcall\twat/m.wat#\\\$area\twat/m.wat#\\\$twice\t"'
+check "wat: a parameter hides a function of the same name" '! has "$i" "^e\t[^\t]*\twat/m.wat#\\\$shadow\t"'
+check "wat: what the module exports is public, the rest private" 'has "$i" "^a\twat/m.wat#\\\$area\tscope\tfile$" && ! has "$i" "^a\twat/m.wat#\\\$twice\tscope\t"'
 
 # interfaces: in every language, a function's prototype ends before its body
 "$lopan" scan --grain interface "$m" > "$t/mi.idx" 2>/dev/null
