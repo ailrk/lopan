@@ -766,13 +766,14 @@ internal int cmp_u64v(void const *a, void const *b) {
     return (x > y) - (x < y);
 }
 
+/* within one file: by position, and of two at one place the one first in the index */
 internal int cmp_ref_idx(void const *a, void const *b) {
     View *v = g_sort_view;
-    Ref *x = &v->ix->refs[*(u32 const*)a], *y = &v->ix->refs[*(u32 const*)b];
-    u32 fx = v->file_of[x->src], fy = v->file_of[y->src];
-    if (fx != fy) return fx < fy ? -1 : 1;
+    u32 i = *(u32 const*)a, j = *(u32 const*)b;
+    Ref *x = &v->ix->refs[i], *y = &v->ix->refs[j];
     if (x->line != y->line) return x->line < y->line ? -1 : 1;
-    return (x->col > y->col) - (x->col < y->col);
+    if (x->col != y->col) return x->col < y->col ? -1 : 1;
+    return (i > j) - (i < j);
 }
 
 View *View_Make(void) {
@@ -851,6 +852,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     u32 n = ix->node_count;
     Box64 *box = PushArrayNoZero(next, Box64, n + 1), *from = PushArrayNoZero(next, Box64, n + 1);
     f64 *changed = PushArray(next, f64, n + 1);
+    /* each node's number in the old index, looked up once (NONE: it is new) */
+    u32 *was_at = PushArrayNoZero(next, u32, n + 1);
     u32 recent[64], recent_count = 0;
     u8  recent_new[64];
     b32 any_moved = b_false;
@@ -862,7 +865,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
          * (View_Relaid fills them when there is one) */
         if (!same_project) continue;
         from[i] = box[i];
-        u32 was = Idx_Find(old, nd->id);
+        u32 was = was_at[i] = Idx_Find(old, nd->id);
         if (was == NONE) { changed[i] = now; continue; }
         from[i] = v->box[was];
         changed[i] = v->changed[was];
@@ -872,9 +875,9 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     /* a node that is new starts from where its parent was */
     if (same_project) for (u32 i = 0; i < n; i++) {
         Node *nd = &ix->nodes[i];
-        if (Idx_Find(old, nd->id) != NONE) continue;
+        if (was_at[i] != NONE) continue;
         u32 up = nd->parent;
-        while (up != NONE && Idx_Find(old, ix->nodes[up].id) == NONE) up = ix->nodes[up].parent;
+        while (up != NONE && was_at[up] == NONE) up = ix->nodes[up].parent;
         if (up != NONE) {
             Box64 pb = from[up];
             from[i].x = pb.x + pb.w / 2; from[i].y = pb.y + pb.h / 2; from[i].w = 0; from[i].h = 0;
@@ -886,7 +889,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         if (changed[i] != now) continue;
         b32 finer = b_false;
         for (u32 c = ix->nodes[i].first_child; c != NONE && !finer; c = ix->nodes[c].next_sibling) finer = changed[c] == now;
-        if (!finer) { recent_new[recent_count] = Idx_Find(old, ix->nodes[i].id) == NONE; recent[recent_count++] = i; }
+        if (!finer) { recent_new[recent_count] = was_at[i] == NONE; recent[recent_count++] = i; }
     }
 
     u8 keep_sel[1024];
@@ -984,9 +987,20 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->uses      = PushArrayNoZero(next, u32, ix->ref_count + 1);
     v->use_type  = PushArrayNoZero(next, u8, ix->ref_count + 1);
     v->use_count = 0;
-    for (u32 i = 0; i < ix->ref_count; i++) v->ref_order[i] = i;
-    g_sort_view = v;
-    if (ix->ref_count > 1) qsort(v->ref_order, ix->ref_count, sizeof(u32), cmp_ref_idx);
+    {
+        /* dealt out by file first (in file order, those of no file last),
+         * then each file's sorted by position: many short sorts, not one long */
+        ArenaTemp t = ScratchGet(&next, 1);
+        u32 *at = PushArray(t.arena, u32, n + 2);
+        for (u32 i = 0; i < ix->ref_count; i++) { u32 f = v->file_of[ix->refs[i].src]; at[(f == NONE ? n : f) + 1]++; }
+        for (u32 f = 0; f <= n; f++) at[f + 1] += at[f];
+        u32 *fill = PushArrayNoZero(t.arena, u32, n + 1);
+        MemCopy(fill, at, sizeof(u32) * (n + 1));
+        for (u32 i = 0; i < ix->ref_count; i++) { u32 f = v->file_of[ix->refs[i].src]; v->ref_order[fill[f == NONE ? n : f]++] = i; }
+        g_sort_view = v;
+        for (u32 f = 0; f <= n; f++) if (at[f + 1] - at[f] > 1) qsort(v->ref_order + at[f], at[f + 1] - at[f], sizeof(u32), cmp_ref_idx);
+        ScratchRelease(t);
+    }
     for (u32 i = 0; i <= n; i++) v->ref_start[i] = NONE;
     for (u32 i = ix->ref_count; i-- > 0;) {
         u32 f = v->file_of[ix->refs[v->ref_order[i]].src];
