@@ -339,100 +339,124 @@ internal b32 callable_kind(String8 kind) {
     return b_false;
 }
 
-internal void assemble(Project *p, PFile *f) {
-    Arena *arena = p->arena;
-    f->node_count = f->name_count = f->site_count = 0;
-    f->nodes = 0;
-    f->names = 0;
-    f->sites = 0;
-    if (!f->lines || !f->def_count) {
-        for (u32 i = 0; i < f->ref_count; i++)
-            f->refs[i].node = NONE;
+/* a file's places being made from what its frontend said */
+typedef struct {
+    PFile *f;
+    Arena *arena; /* what the file keeps */
+    String8 text;
+    u32 *line_at; /* the byte where line k + 1 starts */
+    PNode *nodes;
+    u32 node_count, cap;
+    u32 *last_child; /* of each node, by node + 1; [0] is the file's */
+    PName *names;    /* the names others can mean the nodes by */
+    u32 name_count;
+    PSite *sites; /* where each definition's own name is written */
+    u32 site_count;
+    u32 *owner; /* the innermost node on each line */
+} Assembly;
+
+internal void name_add(Assembly *a, String8 name, u32 node, b32 member, b32 private) {
+    PName *n = &a->names[a->name_count++];
+    n->name = name;
+    n->node = node;
+    n->member = member;
+    n->private = private;
+}
+
+/* where a definition's name is written, if the frontend said */
+internal void site_add(Assembly *a, FDef *d, u32 node) {
+    if (!d->name_line) {
         return;
     }
-    /* The text, read again for this: the project does not keep it (see
-     * Proj_Text). It may have changed since the file was listed; the
-     * next refresh sees to that, and here the lines are counted again. */
-    ArenaTemp tmp = ScratchGet(0, 0);
-    String8 text = f->text.size ? f->text : OS_FileRead(tmp.arena, Str8PathJoin(tmp.arena, p->root, f->path));
-    Scan_TextMetrics(text, &f->lines, &f->cols);
+    PSite *s = &a->sites[a->site_count++];
+    s->name = d->name;
+    s->line = d->name_line;
+    s->col = d->name_col;
+    s->node = node;
+}
 
-    u32 *line_at = PushArrayNoZero(tmp.arena, u32, f->lines + 2); /* byte where line k+1 starts */
-    {
-        u32 l = 0;
-        line_at[l++] = 0;
-        for (usize i = 0; i < text.size && l <= f->lines; i++)
-            if (text.str[i] == '\n')
-                line_at[l++] = (u32)i + 1;
-        while (l <= f->lines + 1)
-            line_at[l++] = (u32)text.size;
+/* where each line starts, and past the last, the end of the text */
+internal u32 *line_starts(Arena *arena, String8 text, u32 lines) {
+    u32 *line_at = PushArrayNoZero(arena, u32, lines + 2);
+    u32 l = 0;
+    line_at[l++] = 0;
+    for (usize i = 0; i < text.size && l <= lines; i++) {
+        if (text.str[i] == '\n') {
+            line_at[l++] = (u32)i + 1;
+        }
     }
+    while (l <= lines + 1) {
+        line_at[l++] = (u32)text.size;
+    }
+    return line_at;
+}
 
-    sort_(f->defs, f->def_count, sizeof(FDef), cmp_fdef);
-
-    u32 cap = f->def_count * 2 + 2;
-    PNode *nodes = PushArray(arena, PNode, cap);
-    u32 *last_child = PushArrayNoZero(tmp.arena, u32, cap + 1); /* [0] is the file's */
-    PName *names = PushArray(arena, PName, f->def_count + f->alias_count + 1);
-    PSite *sites = PushArray(arena, PSite, f->def_count + 1);
-    u32 nn = 0, name_n = 0, site_n = 0;
-    for (u32 i = 0; i <= cap; i++)
-        last_child[i] = NONE;
+/* Each definition a node, inside the one around it (they come sorted, a
+ * parent before its children). One with the same lines as the node around
+ * it, or sharing a line with the node before it, is not a place of its own,
+ * only another name; a signature and its clauses (one name, one kind,
+ * nothing between) are one node. */
+internal void place_defs(Assembly *a) {
+    PFile *f = a->f;
+    PNode *nodes = a->nodes;
     u32 stack[64], depth = 0;
-
     for (u32 i = 0; i < f->def_count; i++) {
         FDef d = f->defs[i];
-        if (d.line0 < 1)
+        if (d.line0 < 1) {
             d.line0 = 1;
-        if (d.line1 > f->lines)
+        }
+        if (d.line1 > f->lines) {
             d.line1 = f->lines;
-        if (d.line1 < d.line0)
+        }
+        if (d.line1 < d.line0) {
             continue;
-        while (depth && nodes[stack[depth - 1]].line1 < d.line0)
+        }
+
+        /* the node around it, and its last child so far */
+        while (depth && nodes[stack[depth - 1]].line1 < d.line0) {
             depth--;
+        }
         u32 up = depth ? stack[depth - 1] : NONE;
-        if (up != NONE && d.line1 > nodes[up].line1)
+        if (up != NONE && d.line1 > nodes[up].line1) {
             d.line1 = nodes[up].line1;
-        /* the same lines as the node around it, or sharing a line with the
-         * node before it: not a place of its own, only another name */
-        u32 prev = last_child[up == NONE ? 0 : up + 1];
+        }
+        u32 *last = &a->last_child[up == NONE ? 0 : up + 1];
+        u32 prev = *last;
+
+        /* only another name of a node there is */
         u32 merge = NONE;
-        if (up != NONE && d.line0 == nodes[up].line0 && d.line1 == nodes[up].line1)
+        if (up != NONE && d.line0 == nodes[up].line0 && d.line1 == nodes[up].line1) {
             merge = up;
-        else if (prev != NONE && d.line0 <= nodes[prev].line1)
+        } else if (prev != NONE && d.line0 <= nodes[prev].line1) {
             merge = prev;
+        }
         if (merge != NONE) {
-            if (d.name_line) {
-                sites[site_n].name = d.name;
-                sites[site_n].line = d.name_line;
-                sites[site_n].col = d.name_col;
-                sites[site_n++].node = merge;
-            }
+            site_add(a, &d, merge);
             if (!d.anon && d.name.size && !Str8Match(d.name, nodes[merge].name)) {
-                names[name_n].name = d.name;
-                names[name_n].node = merge;
-                names[name_n].member = d.member;
-                names[name_n++].private = d.private;
+                name_add(a, d.name, merge, d.member, d.private);
             }
             continue;
         }
-        /* a signature and its clauses: one name, one kind, nothing between */
-        if (prev != NONE && !d.anon && !nodes[prev].anon && Str8Match(nodes[prev].name, d.name) &&
-            Str8Match(nodes[prev].kind, d.kind) && blank_lines(text, line_at, nodes[prev].line1 + 1, d.line0 - 1)) {
-            nodes[prev].line1 = d.line1;
-            if (d.name_line) {
-                sites[site_n].name = d.name;
-                sites[site_n].line = d.name_line;
-                sites[site_n].col = d.name_col;
-                sites[site_n++].node = prev;
-            }
-            if (depth < ArrayCount(stack))
+
+        /* another clause of the node before */
+        PNode *pn = prev != NONE ? &nodes[prev] : 0;
+        b32 clause = pn && !d.anon && !pn->anon && Str8Match(pn->name, d.name) && Str8Match(pn->kind, d.kind) &&
+                     blank_lines(a->text, a->line_at, pn->line1 + 1, d.line0 - 1);
+        if (clause) {
+            pn->line1 = d.line1;
+            site_add(a, &d, prev);
+            if (depth < ArrayCount(stack)) {
                 stack[depth++] = prev;
+            }
             continue;
         }
-        if (depth == ArrayCount(stack) || nn == cap)
+
+        /* a node of its own */
+        if (depth == ArrayCount(stack) || a->node_count == a->cap) {
             continue;
-        PNode *n = &nodes[nn];
+        }
+        u32 at = a->node_count++;
+        PNode *n = &nodes[at];
         n->kind = d.kind;
         n->name = d.name;
         n->line0 = d.line0;
@@ -444,127 +468,200 @@ internal void assemble(Project *p, PFile *f) {
         n->member = d.member;
         n->name_line = d.name_line;
         if (!d.anon && d.name.size) {
-            names[name_n].name = d.name;
-            names[name_n].node = nn;
-            names[name_n].member = d.member;
-            names[name_n++].private = d.private;
+            name_add(a, d.name, at, d.member, d.private);
         }
-        if (d.name_line) {
-            sites[site_n].name = d.name;
-            sites[site_n].line = d.name_line;
-            sites[site_n].col = d.name_col;
-            sites[site_n++].node = nn;
-        }
-        last_child[up == NONE ? 0 : up + 1] = nn;
-        stack[depth++] = nn;
-        nn++;
+        site_add(a, &d, at);
+        *last = at;
+        stack[depth++] = at;
     }
-    u32 def_nodes = nn;
+}
+
+/* Other names a definition goes by, given to the node that owns their line.
+ * An enumerator, a constructor, a constant in the body of a function is that
+ * function's own: no name anyone else could mean (any language). */
+internal void alias_names(Assembly *a) {
+    PFile *f = a->f;
+    for (u32 i = 0; i < f->alias_count; i++) {
+        FAlias *al = &f->aliases[i];
+        u32 at = al->line >= 1 && al->line <= f->lines ? a->owner[al->line] : NONE;
+        if (at == NONE || Str8Match(a->nodes[at].name, al->name) || callable_kind(a->nodes[at].kind)) {
+            continue;
+        }
+        name_add(a, al->name, at, a->nodes[at].member, a->nodes[at].private);
+    }
+}
+
+/* Ids: the file's path, #, then the names down to the node. A second of
+ * the same name beside the first is ~2, and so on. */
+internal void make_ids(Assembly *a, u32 def_nodes) {
+    Arena *arena = a->arena;
+    PNode *nodes = a->nodes;
+    String8 *own = PushArrayNoZero(arena, String8, def_nodes + 1);
+    u32 *by_name = PushArrayNoZero(arena, u32, def_nodes + 1);
+    u32 *nth = PushArray(arena, u32, def_nodes + 1);
+    for (u32 i = 0; i < def_nodes; i++) {
+        own[i] = nodes[i].name.size ? nodes[i].name : Str8Cat2(arena, Str8Lit("@"), nodes[i].kind);
+        by_name[i] = i;
+    }
+
+    /* sorted by parent and name: a run of one name under one parent counts up */
+    g_sort_nodes = nodes;
+    g_sort_own = own;
+    sort_(by_name, def_nodes, sizeof(u32), cmp_sibling_name);
+    for (u32 k = 0; k < def_nodes; k++) {
+        u32 i = by_name[k];
+        u32 before = k ? by_name[k - 1] : NONE;
+        b32 same = before != NONE && nodes[before].parent == nodes[i].parent && Str8Match(own[before], own[i]);
+        nth[i] = same ? nth[before] + 1 : 1;
+    }
+
+    for (u32 i = 0; i < def_nodes; i++) { /* parents come before their children */
+        PNode *n = &nodes[i];
+        String8 up;
+        if (n->parent == NONE) {
+            up = Str8Cat2(arena, a->f->path, Str8Lit("#"));
+        } else {
+            up = Str8Cat2(arena, nodes[n->parent].id, Str8Lit("."));
+        }
+        if (nth[i] > 1) {
+            n->id = Str8F(arena, "%.*s%.*s~%u", Str8Expand(up), Str8Expand(own[i]), nth[i]);
+        } else {
+            n->id = Str8Cat2(arena, up, own[i]);
+        }
+    }
+}
+
+internal b32 blank_line(Assembly *a, u32 line) {
+    return blank_lines(a->text, a->line_at, line, line);
+}
+
+/* Text nodes for the lines of a container (NONE: the file) that no child
+ * covers, without the blank lines at their ends: @head before the first
+ * child, @after:CHILD after each. */
+internal void text_gaps(Assembly *a, u32 container, u32 def_nodes) {
+    Arena *arena = a->arena;
+    PNode *nodes = a->nodes;
+    if (a->last_child[container == NONE ? 0 : container + 1] == NONE) {
+        return; /* no children: its text is its own */
+    }
+    u32 from = container == NONE ? 1 : nodes[container].line0;
+    u32 to = container == NONE ? a->f->lines : nodes[container].line1;
+    String8 up;
+    if (container == NONE) {
+        up = Str8Cat2(arena, a->f->path, Str8Lit("#"));
+    } else {
+        up = Str8Cat2(arena, nodes[container].id, Str8Lit("."));
+    }
+
+    String8 after = { 0 };
+    u32 line = from;
+    b32 first = b_true;
+    for (u32 k = 0; k <= def_nodes; k++) {
+        b32 end = k == def_nodes;
+        if (!end && nodes[k].parent != container) {
+            continue;
+        }
+        /* the gap before child k (or before the end) */
+        u32 g0 = line, g1 = end ? to : nodes[k].line0 - 1;
+        while (g0 <= g1 && blank_line(a, g0)) {
+            g0++;
+        }
+        while (g1 >= g0 && blank_line(a, g1)) {
+            g1--;
+        }
+        if (g0 <= g1 && a->node_count < a->cap) {
+            PNode *n = &nodes[a->node_count++];
+            n->kind = Str8Lit("text");
+            n->line0 = g0;
+            n->line1 = g1;
+            n->parent = container;
+            n->gap = b_true;
+            n->anon = b_true;
+            if (first) {
+                n->id = Str8Cat2(arena, up, Str8Lit("@head"));
+            } else {
+                n->id = Str8F(arena, "%.*s@after:%.*s", Str8Expand(up), Str8Expand(after));
+            }
+            for (u32 l = g0; l <= g1; l++) {
+                a->owner[l] = a->node_count - 1;
+            }
+        }
+        if (end) {
+            break;
+        }
+        first = b_false;
+        after = Str8Skip(nodes[k].id, up.size);
+        line = nodes[k].line1 + 1;
+    }
+}
+
+/* What a file's frontend said (its definitions, aliases and mentions), made
+ * into its places: nodes with ids, the names they go by, where those are
+ * written, and the node each mention is in. */
+internal void assemble(Project *p, PFile *f) {
+    f->node_count = f->name_count = f->site_count = 0;
+    f->nodes = 0;
+    f->names = 0;
+    f->sites = 0;
+    if (!f->lines || !f->def_count) {
+        for (u32 i = 0; i < f->ref_count; i++) {
+            f->refs[i].node = NONE;
+        }
+        return;
+    }
+    /* The text, read again for this: the project does not keep it (see
+     * Proj_Text). It may have changed since the file was listed; the next
+     * refresh sees to that, and here the lines are counted again. */
+    ArenaTemp tmp = ScratchGet(0, 0);
+    String8 text = f->text.size ? f->text : OS_FileRead(tmp.arena, Str8PathJoin(tmp.arena, p->root, f->path));
+    Scan_TextMetrics(text, &f->lines, &f->cols);
+
+    Assembly a = { .f = f, .arena = p->arena, .text = text };
+    a.line_at = line_starts(tmp.arena, text, f->lines);
+    sort_(f->defs, f->def_count, sizeof(FDef), cmp_fdef);
+    a.cap = f->def_count * 2 + 2;
+    a.nodes = PushArray(p->arena, PNode, a.cap);
+    a.last_child = PushArrayNoZero(tmp.arena, u32, a.cap + 1);
+    a.names = PushArray(p->arena, PName, f->def_count + f->alias_count + 1);
+    a.sites = PushArray(p->arena, PSite, f->def_count + 1);
+    for (u32 i = 0; i <= a.cap; i++) {
+        a.last_child[i] = NONE;
+    }
+
+    place_defs(&a);
+    u32 def_nodes = a.node_count;
 
     /* the innermost definition on each line */
-    u32 *owner = PushArrayNoZero(tmp.arena, u32, f->lines + 2);
-    for (u32 l = 0; l <= f->lines + 1; l++)
-        owner[l] = NONE;
-    for (u32 i = 0; i < def_nodes; i++)
-        for (u32 l = nodes[i].line0; l <= nodes[i].line1; l++)
-            owner[l] = i;
-
-    for (u32 i = 0; i < f->alias_count; i++) {
-        FAlias *a = &f->aliases[i];
-        u32 at = a->line >= 1 && a->line <= f->lines ? owner[a->line] : NONE;
-        if (at == NONE || Str8Match(nodes[at].name, a->name))
-            continue;
-        /* an enumerator, a constructor, a constant in the body of a function is
-         * that function's own: no name anyone else could mean (any language) */
-        if (callable_kind(nodes[at].kind))
-            continue;
-        names[name_n].name = a->name;
-        names[name_n].node = at;
-        names[name_n].member = nodes[at].member;
-        names[name_n++].private = nodes[at].private;
+    a.owner = PushArrayNoZero(tmp.arena, u32, f->lines + 2);
+    for (u32 l = 0; l <= f->lines + 1; l++) {
+        a.owner[l] = NONE;
     }
-
-    /* ids: the file's path, #, then the names down to the node. A second
-     * of the same name beside the first is ~2, and so on. */
-    {
-        String8 *own = PushArrayNoZero(arena, String8, def_nodes + 1);
-        u32 *by_name = PushArrayNoZero(arena, u32, def_nodes + 1);
-        u32 *nth = PushArray(arena, u32, def_nodes + 1);
-        for (u32 i = 0; i < def_nodes; i++) {
-            own[i] = nodes[i].name.size ? nodes[i].name : Str8Cat2(arena, Str8Lit("@"), nodes[i].kind);
-            by_name[i] = i;
-        }
-        g_sort_nodes = nodes;
-        g_sort_own = own;
-        sort_(by_name, def_nodes, sizeof(u32), cmp_sibling_name);
-        for (u32 k = 0; k < def_nodes; k++) {
-            u32 i = by_name[k];
-            b32 same = k && nodes[by_name[k - 1]].parent == nodes[i].parent && Str8Match(own[by_name[k - 1]], own[i]);
-            nth[i] = same ? nth[by_name[k - 1]] + 1 : 1;
-        }
-        for (u32 i = 0; i < def_nodes; i++) { /* parents come before their children */
-            PNode *n = &nodes[i];
-            String8 up = n->parent == NONE ? Str8Cat2(arena, f->path, Str8Lit("#"))
-                                           : Str8Cat2(arena, nodes[n->parent].id, Str8Lit("."));
-            n->id = nth[i] > 1 ? Str8F(arena, "%.*s%.*s~%u", Str8Expand(up), Str8Expand(own[i]), nth[i])
-                               : Str8Cat2(arena, up, own[i]);
+    for (u32 i = 0; i < def_nodes; i++) {
+        for (u32 l = a.nodes[i].line0; l <= a.nodes[i].line1; l++) {
+            a.owner[l] = i;
         }
     }
 
-    /* text nodes for the lines of a container that no child covers */
+    alias_names(&a);
+    make_ids(&a, def_nodes);
     for (u32 c = 0; c <= def_nodes; c++) {
-        u32 container = c == def_nodes ? NONE : c;
-        if (last_child[container == NONE ? 0 : container + 1] == NONE)
-            continue;
-        u32 from = container == NONE ? 1 : nodes[container].line0;
-        u32 to = container == NONE ? f->lines : nodes[container].line1;
-        String8 up = container == NONE ? Str8Cat2(arena, f->path, Str8Lit("#"))
-                                       : Str8Cat2(arena, nodes[container].id, Str8Lit("."));
-        String8 after = { 0 };
-        u32 line = from;
-        b32 first = b_true;
-        for (u32 k = 0; k <= def_nodes; k++) {
-            b32 end = k == def_nodes;
-            if (!end && nodes[k].parent != container)
-                continue;
-            u32 g0 = line, g1 = end ? to : nodes[k].line0 - 1;
-            while (g0 <= g1 && blank_lines(text, line_at, g0, g0))
-                g0++;
-            while (g1 >= g0 && blank_lines(text, line_at, g1, g1))
-                g1--;
-            if (g0 <= g1 && nn < cap) {
-                PNode *n = &nodes[nn++];
-                n->kind = Str8Lit("text");
-                n->line0 = g0;
-                n->line1 = g1;
-                n->parent = container;
-                n->gap = b_true;
-                n->anon = b_true;
-                n->id = first ? Str8Cat2(arena, up, Str8Lit("@head"))
-                              : Str8F(arena, "%.*s@after:%.*s", Str8Expand(up), Str8Expand(after));
-                for (u32 l = g0; l <= g1; l++)
-                    owner[l] = nn - 1;
-            }
-            if (end)
-                break;
-            first = b_false;
-            after = Str8Skip(nodes[k].id, up.size);
-            line = nodes[k].line1 + 1;
-        }
+        text_gaps(&a, c == def_nodes ? NONE : c, def_nodes);
     }
-    for (u32 i = 0; i < nn; i++)
-        node_finish(arena, &nodes[i], text, line_at);
+    for (u32 i = 0; i < a.node_count; i++) {
+        node_finish(p->arena, &a.nodes[i], text, a.line_at);
+    }
 
+    /* each mention: the node its line is in */
     for (u32 i = 0; i < f->ref_count; i++) {
         PRef *r = &f->refs[i];
-        r->node = r->line >= 1 && r->line <= f->lines ? owner[r->line] : NONE;
+        r->node = r->line >= 1 && r->line <= f->lines ? a.owner[r->line] : NONE;
     }
-    f->nodes = nodes;
-    f->node_count = nn;
-    f->names = names;
-    f->name_count = name_n;
-    f->sites = sites;
-    f->site_count = site_n;
+    f->nodes = a.nodes;
+    f->node_count = a.node_count;
+    f->names = a.names;
+    f->name_count = a.name_count;
+    f->sites = a.sites;
+    f->site_count = a.site_count;
     ScratchRelease(tmp);
 }
 
