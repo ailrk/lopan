@@ -48,7 +48,7 @@ async function getJson(url, token) {
   const headers = { Accept: 'application/vnd.github+json' };
   if (token && url.startsWith('https://api.github.com/')) headers.Authorization = 'Bearer ' + token;
   let res;
-  try { res = await fetch(url, { headers }); } catch { throw new SourceError('The network request failed. Are you online?'); }
+  try { res = await fetch(url, { headers }); } catch { throw new SourceError('Network error. Are you online?'); }
   if (res.status === 404) throw new SourceError('not-found');
   if (res.status === 403 || res.status === 429) throw new SourceError('rate-limit');
   if (!res.ok) throw new SourceError(`GitHub answered ${res.status}.`);
@@ -86,15 +86,15 @@ async function listFresh({ owner, repo, ref }, token, say) {
              entries: tree.tree.filter(e => e.type === 'blob').map(e => ({ path: e.path, size: e.size || 0 })) };
   } catch (err) {
     if (!(err instanceof SourceError) || err.message !== 'rate-limit') {
-      if (err instanceof SourceError && err.message === 'not-found') throw new SourceError(`There is no public repository ${owner}/${repo}${ref ? ' with a branch ' + ref : ''}.`);
+      if (err instanceof SourceError && err.message === 'not-found') throw new SourceError(`No public repository ${owner}/${repo}${ref ? ' (branch ' + ref + ')' : ''}.`);
       throw err;
     }
   }
-  say('GitHub is rate-limiting; asking jsDelivr');
+  say('GitHub rate limit, trying jsDelivr');
   const spec = `${owner}/${repo}${ref ? '@' + ref : ''}`;
   let data;
   try { data = await getJson(`https://data.jsdelivr.com/v1/packages/gh/${spec}?structure=flat`); }
-  catch { throw new SourceError('GitHub allows 60 anonymous requests an hour from one address, and they are used up. Try again later, or add a token below.'); }
+  catch { throw new SourceError('GitHub rate limit reached. Try later, or add a token under Limits.'); }
   return { ref: ref || data.version || 'default', sha: '', truncated: false, raw: p => `https://cdn.jsdelivr.net/gh/${spec}/${p}`,
            entries: (data.files || []).map(f => ({ path: f.name.replace(/^\//, ''), size: f.size || 0 })) };
 }
@@ -108,7 +108,7 @@ export async function fromGitHub(spec, { token = '', say = () => {} } = {}) {
     if (!entries.length) throw new SourceError(`${spec.owner}/${spec.repo} has no directory ${spec.sub}.`);
   }
   const notes = [];
-  if (listing.truncated) notes.push('GitHub cut the file list short: this repository is too big to list in one request.');
+  if (listing.truncated) notes.push('Repository too big to list in full: some files are missing.');
   if (entries.length > MAX_FILES) { notes.push(`${entries.length} files; the map shows the first ${MAX_FILES}.`); entries = entries.slice(0, MAX_FILES); }
   let budget = MAX_BYTES;
   const files = entries.map(e => {

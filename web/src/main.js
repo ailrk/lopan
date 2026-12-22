@@ -114,7 +114,7 @@ async function load(getSource, route) {
   try {
     progress('Looking for the files', 0);
     const source = await getSource(stage => progress(stage, 0));
-    if (!source.files.length) throw new SourceError('There are no files to map there.');
+    if (!source.files.length) throw new SourceError('No files found.');
     remember(route);
     $('title').textContent = source.title;
     document.title = source.title + ' · lopan';
@@ -156,7 +156,7 @@ function route() {
 $('open').addEventListener('submit', e => {
   e.preventDefault();
   const spec = parseRepo($('repo').value);
-  if (!spec) { showHome('Write it as owner/repo, or paste its GitHub link.'); return; }
+  if (!spec) { showHome('Use owner/repo or a GitHub link.'); return; }
   location.hash = `${spec.owner}/${spec.repo}${spec.ref ? '@' + spec.ref : ''}${spec.sub ? '/' + spec.sub : ''}`;
 });
 $('token').value = localStorage.getItem('lopan-web-token') || '';
@@ -175,7 +175,7 @@ addEventListener('dragover', e => { if (!opened) e.preventDefault(); });
 addEventListener('drop', async e => {
   if (opened) return;
   e.preventDefault();
-  try { openFolder(await filesFromDrop(e.dataTransfer)); } catch (err) { showHome('That could not be read: ' + err.message); }
+  try { openFolder(await filesFromDrop(e.dataTransfer)); } catch (err) { showHome('Could not read that: ' + err.message); }
 });
 
 addEventListener('hashchange', route);
