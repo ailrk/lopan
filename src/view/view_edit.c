@@ -379,7 +379,7 @@ internal void drop_moving(View *v, f32 px, f32 py) {
             if (!inside(v, i, m)) continue;
             ix->nodes[i].x += dx; ix->nodes[i].y += dy;
         }
-        command(v, VCmd_Arrange, Str8(0, 0), 0, Str8(0, 0));
+        ask(v, VCmd_Arrange);
         return;
     }
     /* into a stack: after the part the pointer is below */

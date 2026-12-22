@@ -742,6 +742,19 @@ internal u32 key_named(String8 s) {
     return VKey_None;
 }
 
+/* a script's click (`clicks` of them at once) and drag, as a hand would make them */
+internal void press(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
+    View_MouseMove(v, x, y);
+    View_MouseDown(v, button, x, y, clicks, mods);
+    View_MouseUp(v, button, x, y);
+}
+internal void drag(View *v, u32 button, f32 x0, f32 y0, f32 x1, f32 y1) {
+    View_MouseMove(v, x0, y0);
+    View_MouseDown(v, button, x0, y0, 1, 0);
+    View_MouseMove(v, x1, y1);
+    View_MouseUp(v, button, x1, y1);
+}
+
 /*
  *   goto ID        select a node and fit it        fit            the whole map
  *   zoom F         scale by F around the centre    search TEXT    open the search with TEXT
@@ -790,11 +803,12 @@ internal int script_run(App *a, String8 script) {
         }
         else if (Str8Match(word, Str8Lit("type")))   { for (usize i = 0; i < rest.size; i++) View_Text(a->view, Str8(rest.str + i, 1)); }
         else if (Str8Match(word, Str8Lit("move")))   View_MouseMove(a->view, n[0], n[1]);
-        else if (Str8Match(word, Str8Lit("click")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
-        else if (Str8Match(word, Str8Lit("sclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, VMod_Shift); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
-        else if (Str8Match(word, Str8Lit("dclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 2, 0); View_MouseUp(a->view, VButton_Left, n[0], n[1]); }
-        else if (Str8Match(word, Str8Lit("mdrag")))  { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Middle, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Middle, n[2], n[3]); }
-        else if (Str8Match(word, Str8Lit("drag")))   { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Left, n[0], n[1], 1, 0); View_MouseMove(a->view, n[2], n[3]); View_MouseUp(a->view, VButton_Left, n[2], n[3]); }
+        else if (Str8Match(word, Str8Lit("click")))  press(a->view, VButton_Left, n[0], n[1], 1, 0);
+        else if (Str8Match(word, Str8Lit("sclick"))) press(a->view, VButton_Left, n[0], n[1], 1, VMod_Shift);
+        else if (Str8Match(word, Str8Lit("dclick"))) press(a->view, VButton_Left, n[0], n[1], 2, 0);
+        else if (Str8Match(word, Str8Lit("rclick"))) press(a->view, VButton_Right, n[0], n[1], 1, 0);
+        else if (Str8Match(word, Str8Lit("drag")))   drag(a->view, VButton_Left, n[0], n[1], n[2], n[3]);
+        else if (Str8Match(word, Str8Lit("mdrag")))  drag(a->view, VButton_Middle, n[0], n[1], n[2], n[3]);
         else if (Str8Match(word, Str8Lit("wheel")))  View_Wheel(a->view, n[0], n[1], n[2], 0);
         else if (Str8Match(word, Str8Lit("wait")))   a->clock += n[0];
         else if (Str8Match(word, Str8Lit("refresh"))) { refresh(a); read_inbox(a); }
@@ -807,7 +821,6 @@ internal int script_run(App *a, String8 script) {
             fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
         }
         else if (Str8Match(word, Str8Lit("related"))) printf("%u %u\n", View_Related(a->view, b_false), View_Related(a->view, b_true));
-        else if (Str8Match(word, Str8Lit("rclick"))) { View_MouseMove(a->view, n[0], n[1]); View_MouseDown(a->view, VButton_Right, n[0], n[1], 1, 0); View_MouseUp(a->view, VButton_Right, n[0], n[1]); }
         else if (Str8Match(word, Str8Lit("menu")))   { if (!View_MenuPick(a->view, rest)) { fprintf(stderr, "script: no such row in the menu: %.*s\n", Str8Expand(rest)); fails++; } }
         else if (Str8Match(word, Str8Lit("pins")))   printf("%u\n", View_PinCount(a->view));
         else if (Str8Match(word, Str8Lit("state")))  { String8 s = View_State(a->view, a->arena); printf("%.*s", Str8Expand(s)); }

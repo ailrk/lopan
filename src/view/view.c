@@ -400,6 +400,9 @@ internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, Str
     return c;
 }
 
+/* a command that says nothing more than what it is */
+internal void ask(View *v, ViewCmdKind kind) { command(v, kind, Str8(0, 0), 0, Str8(0, 0)); }
+
 ViewCmdKind View_PeekCommand(View *v) { return v->cmd_count ? v->cmds[0].kind : VCmd_None; }
 void View_SetBusy(View *v, b32 busy) { v->proj_busy = busy; }
 
@@ -521,14 +524,19 @@ internal void camera_set(View *v, f64 s, f64 cx, f64 cy) {
 
 internal f64 reading_scale(View *v) { return 7.5 * v->ui; }
 
-internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
-    v->zoom_to = 0;
-    f64 s, cx, cy;
-    fit_box(v, b, max_scale, &s, &cx, &cy);
+/* the camera flies from where it is to scale s, centred on cx, cy */
+internal void fly_to(View *v, f64 s, f64 cx, f64 cy) {
     v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
     v->fly_s1 = s; v->fly_cx1 = cx; v->fly_cy1 = cy;
     v->fly_t0 = v->now;
     v->flying = b_true;
+}
+
+internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
+    v->zoom_to = 0;
+    f64 s, cx, cy;
+    fit_box(v, b, max_scale, &s, &cx, &cy);
+    fly_to(v, s, cx, cy);
 }
 
 internal void history_push(View *v) {
@@ -724,16 +732,19 @@ internal void go_to(View *v, u32 node, b32 animate) {
     }
 }
 
+/* the place of the history we are at: selected again, and flown to */
+internal void history_show(View *v) {
+    Place *p = &v->hist[v->hist_at];
+    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
+    fly_to(v, p->s, p->cx, p->cy);
+}
+
 /* to a place of the history, by where it is in the list */
 internal void history_jump(View *v, u32 at) {
     if (at >= v->hist_count) return;
     if (v->hist_at == v->hist_count) { history_push(v); if (at >= v->hist_count) return; }   /* where we are, to come back to */
     v->hist_at = at;
-    Place *p = &v->hist[at];
-    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
-    v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
-    v->fly_s1 = p->s; v->fly_cx1 = p->cx; v->fly_cy1 = p->cy;
-    v->fly_t0 = v->now; v->flying = b_true;
+    history_show(v);
 }
 
 internal void history_go(View *v, int dir) {
@@ -748,18 +759,11 @@ internal void history_go(View *v, int dir) {
         if (v->hist_at + 1 >= v->hist_count) return;
         v->hist_at++;
     }
-    Place *p = &v->hist[v->hist_at];
-    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
-    v->fly_s0 = v->s; v->fly_cx0 = (v->W / 2 - v->ox) / v->s; v->fly_cy0 = (v->H / 2 - v->oy) / v->s;
-    v->fly_s1 = p->s; v->fly_cx1 = p->cx; v->fly_cy1 = p->cy;
-    v->fly_t0 = v->now; v->flying = b_true;
+    history_show(v);
 }
 
 /* ---- a new index ---- */
 
-internal int cmp_ref_order(void const *a, void const *b, void *ctx);
-
-typedef struct { View *v; } RefSort;
 internal View *g_sort_view;
 internal int cmp_u64v(void const *a, void const *b) {
     u64 x = *(u64 const*)a, y = *(u64 const*)b;
@@ -1615,11 +1619,17 @@ internal void start_rename(View *v) {
     v->hit_count = 0;
 }
 
+/* Backspace in a line being typed: its last character (all of a UTF-8 one), or all of it */
+internal void text_back(u8 const *text, u32 *len, b32 all) {
+    if (all) *len = 0;
+    while (*len && (text[*len - 1] & 0xc0) == 0x80) (*len)--;
+    if (*len) (*len)--;
+}
+
 void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix) return;
     if (v->grain_menu) {
         if (key == VKey_Escape) v->grain_menu = b_false;
-        else if (key == VKey_Up || key == VKey_Down) v->grain = v->grain;      /* the letters choose */
         return;
     }
     if (v->help) { v->help = b_false; if (key == VKey_Escape) return; }
@@ -1634,9 +1644,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         case VKey_Up:     if (count) v->list_at = (v->list_at + count - 1) % count; break;
         case VKey_Delete: if (v->pins_open && v->list_at < count) pin_remove(v, rows[v->list_at]); break;
         case VKey_Backspace:
-            if (mods & VMod_Ctrl) v->list_len = 0;
-            while (v->list_len && (v->list_query[v->list_len-1] & 0xc0) == 0x80) v->list_len--;
-            if (v->list_len) v->list_len--;
+            text_back(v->list_query, &v->list_len, mods & VMod_Ctrl);
             v->list_at = 0;
             break;
         default: break;
@@ -1670,9 +1678,7 @@ void View_Key(View *v, u32 key, u32 mods) {
             }
             break;
         case VKey_Backspace:
-            if (mods & VMod_Ctrl) v->query_len = 0;
-            while (v->query_len && (v->query[v->query_len-1] & 0xc0) == 0x80) v->query_len--;
-            if (v->query_len) v->query_len--;
+            text_back(v->query, &v->query_len, mods & VMod_Ctrl);
             if (v->prompt == Prompt_Search) run_search(v);
             break;
         case VKey_Down: case VKey_Tab: if (v->hit_count) v->hit_at = (v->hit_at + 1) % v->hit_count; break;
@@ -1697,8 +1703,8 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_F2:        start_rename(v); break;
     case VKey_Tab:       v->edit_mode = !v->edit_mode; break;
     case 'c':            if (mods & VMod_Ctrl) text_copy(v); break;
-    case 'z':            if (mods & VMod_Ctrl) command(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'y':            if (mods & VMod_Ctrl) command(v, VCmd_Redo, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'z':            if (mods & VMod_Ctrl) ask(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo); break;
+    case 'y':            if (mods & VMod_Ctrl) ask(v, VCmd_Redo); break;
     case VKey_Backspace: history_go(v, (mods & VMod_Shift) ? 1 : -1); break;
     case VKey_Left:      if (mods & VMod_Alt) history_go(v, -1); else v->ox += step; break;
     case VKey_Right:     if (mods & VMod_Alt) history_go(v, 1);  else v->ox -= step; break;
@@ -1706,11 +1712,11 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_Down:      v->oy -= step; break;
     case VKey_Home:      history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case VKey_Enter:     if (v->sel != NONE) { history_push(v); fly_to_box(v, focus_box(v, v->sel), reading_scale(v)); } break;
-    case VKey_F5:        command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
+    case VKey_F5:        ask(v, VCmd_Rescan); break;
     case 'p': case 'f':  if (mods & VMod_Ctrl) { v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); } break;
-    case 'o':            if (mods & VMod_Ctrl) command(v, VCmd_OpenProject, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'w':            if (mods & VMod_Ctrl) command(v, VCmd_CloseProject, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'q':            if (mods & VMod_Ctrl) command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'o':            if (mods & VMod_Ctrl) ask(v, VCmd_OpenProject); break;
+    case 'w':            if (mods & VMod_Ctrl) ask(v, VCmd_CloseProject); break;
+    case 'q':            if (mods & VMod_Ctrl) ask(v, VCmd_Quit); break;
     default: break;
     }
 }
@@ -1742,10 +1748,10 @@ void View_Text(View *v, String8 s) {
         v->prompt_node = v->sel != NONE ? v->sel : v->ix->root;
         v->searching = b_true; v->prompt = Prompt_NewFile; v->query_len = 0; v->hit_count = 0;
         break;
-    case 'u': command(v, VCmd_Undo, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'u': ask(v, VCmd_Undo); break;
     case 'g': v->grain_menu = b_true; break;
-    case 'G': command(v, VCmd_Group, Str8(0, 0), 0, Str8(0, 0)); break;
-    case 'l': command(v, VCmd_Label, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'G': ask(v, VCmd_Group); break;
+    case 'l': ask(v, VCmd_Label); break;
     case '0': history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case '+': case '=': View_Zoom(v, 1.3); break;
     case '-': View_Zoom(v, 1 / 1.3); break;
@@ -1766,14 +1772,14 @@ void View_Text(View *v, String8 s) {
         View_Toast(v, v->reach ? TR("all links, indirect too") : TR("direct links only"), v->now);
         break;
     case 'e': edit_selection(v); break;
-    case 'x': command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'x': ask(v, VCmd_Export); break;
     case 't': View_SetDark(v, !v->dark); break;
-    case 'q': command(v, VCmd_Quit, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'q': ask(v, VCmd_Quit); break;
     case 'f':
         v->follow = !v->follow;
         View_Toast(v, v->follow ? TR("following changes") : TR("stopped following"), v->now);
         break;
-    case 'F': command(v, VCmd_Fullscreen, Str8(0, 0), 0, Str8(0, 0)); break;
+    case 'F': ask(v, VCmd_Fullscreen); break;
     case 'c':
         /* what changed while the map was open first; else what is not committed */
         if (v->recent_count) { go_to(v, v->recent[v->recent_at % v->recent_count], b_true); v->recent_at++; }

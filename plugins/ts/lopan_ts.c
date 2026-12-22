@@ -461,16 +461,6 @@ internal String8 strip_quotes(String8 s) {
     return s;
 }
 
-/* first and last byte of the code on the line holding `at` */
-internal void line_extent(String8 text, u32 at, u32 *first, u32 *last) {
-    u32 a = at, b = at;
-    while (a > 0 && text.str[a-1] != '\n') a--;
-    while (b < text.size && text.str[b] != '\n') b++;
-    while (a < b && (text.str[a] == ' ' || text.str[a] == '\t')) a++;
-    while (b > a && (text.str[b-1] == ' ' || text.str[b-1] == '\t' || text.str[b-1] == '\r')) b--;
-    *first = a; *last = b;
-}
-
 /* finer grains: the syntax nodes inside a definition that own whole lines */
 /* per line of the file being read: where its code starts and ends (bytes) */
 internal u32 *g_line_first, *g_line_last, g_line_count;
@@ -902,6 +892,13 @@ internal void scan_file(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *
     ts_tree_delete(tree);
 }
 
+/* a path from the list: scanned if it is a file */
+internal void scan_path(Arena *arena, Lang *l, TSParser *parser, TSQueryCursor *cursor, String8 path) {
+    ArenaClear(arena);
+    if (OS_StatPath(path).kind != OS_Kind_File) return;
+    scan_file(arena, l, parser, cursor, path, OS_FileRead(arena, path));
+}
+
 int main(int argc, char **argv) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 lang_name = {0};
@@ -960,20 +957,14 @@ int main(int argc, char **argv) {
             String8 path = Str8C(line);
             while (path.size && (path.str[path.size-1] == '\n' || path.str[path.size-1] == '\r')) path.size--;
             if (!path.size) { printf(".\n"); fflush(stdout); continue; }
-            ArenaClear(file_arena);
-            if (OS_StatPath(path).kind != OS_Kind_File) continue;
-            String8 text = OS_FileRead(file_arena, path);
-            scan_file(file_arena, &l, parser, cursor, path, text);
+            scan_path(file_arena, &l, parser, cursor, path);
         }
     } else {
         String8 paths = OS_ReadAll(arena, OS_STDIN);
         while (paths.size) {
             String8 path = Str8Eat(&paths, '\n');
             if (!path.size) continue;
-            ArenaClear(file_arena);
-            if (OS_StatPath(path).kind != OS_Kind_File) continue;
-            String8 text = OS_FileRead(file_arena, path);
-            scan_file(file_arena, &l, parser, cursor, path, text);
+            scan_path(file_arena, &l, parser, cursor, path);
         }
     }
     fflush(stdout);

@@ -234,11 +234,18 @@ internal int cmp_tie(void const *a, void const *b) { Tie const *x = a, *y = b; r
 
 internal b32 inside_of(Index *ix, u32 n, u32 anc) { for (; n != NODE_NONE; n = ix->nodes[n].parent) if (n == anc) return b_true; return b_false; }
 
-internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
-    Index *ix = m->ix;
+/* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
+internal u32 place_arg(Index *ix, JVal *args, Out *o) {
     String8 place = j_str(args, "place");
     u32 at = Idx_Place(ix, place);
-    if (at == NODE_NONE) { OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place)); return; }
+    if (at == NODE_NONE) OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
+    return at;
+}
+
+internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
+    Index *ix = m->ix;
+    u32 at = place_arg(ix, args, o);
+    if (at == NODE_NONE) return;
     Node *n = &ix->nodes[at];
     OutF(o, "%.*s %.*s\n", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id));
     OutF(o, "at %.*s\n", Str8Expand(where_of(ix, at, arena)));
@@ -300,9 +307,8 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
 
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
-    String8 place = j_str(args, "place");
-    u32 at = Idx_Place(ix, place);
-    if (at == NODE_NONE) { OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place)); return; }
+    u32 at = place_arg(ix, args, o);
+    if (at == NODE_NONE) return;
     u32 k = 0;
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref *r = &ix->refs[i];
@@ -314,7 +320,7 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
              Str8Expand(r->type), Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
-    if (!k) OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(place));
+    if (!k) OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(j_str(args, "place")));
     else if (k > 100) OutF(o, "... %u in all\n", k);
     Unused(arena);
 }

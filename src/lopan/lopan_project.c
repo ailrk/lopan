@@ -139,7 +139,6 @@ internal void sort_(void *v, usize count, usize size, int (*cmp)(void const *, v
     if (count > 1) qsort(v, count, size, cmp);
 }
 
-
 void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols) {
     u32 l = 0, widest = 0, col = 0;
     for (usize i = 0; i < text.size; i++) {
@@ -285,7 +284,6 @@ internal String8 atom_str(Project *p, u32 a)  { return Intern_Str(&p->names, a);
 /* the name, kept once: a string that lives as long as the project */
 internal String8 interned(Project *p, String8 s) { return Intern_Keep(&p->names, s); }
 
-
 internal String8 ext_of(String8 path) {
     String8 base = Str8PathBase(path);
     usize dot = Str8FindByteRev(base, '.');
@@ -326,8 +324,6 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     if (p->in_git) cochange(p);
     return p;
 }
-
-void Proj_SetQuiet(Project *p, b32 quiet) { p->quiet = quiet; }
 
 /* might a refresh find something? Cheap (what the watch was told), so a
  * window can ask before handing the refresh to another thread */
@@ -418,10 +414,7 @@ void Proj_KeepRunning(Project *p) {
         b32 used = b_false;
         for (u32 i = 0; i < p->file_count && !used; i++) used = p->files[i].front == c;
         if (!used) continue;
-        String8 argv[40];
-        for (u32 k = 0; k < fc->argc; k++) argv[k] = fc->argv[k];
-        argv[fc->argc] = Str8Lit("--serve");
-        fc->proc = OS_ProcStart(argv, fc->argc + 1, p->root, p->quiet);
+        front_serve(p, fc);
     }
 }
 String8 Proj_Root(Project *p) { return p->root; }

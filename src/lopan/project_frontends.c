@@ -17,6 +17,14 @@ String8 Lopan_Home(Arena *arena) {
     return b;
 }
 
+/* a frontend that stays, started: it answers for a few files at a time (--serve) */
+internal void front_serve(Project *p, FrontCmd *fc) {
+    String8 argv[40];
+    for (u32 k = 0; k < fc->argc; k++) argv[k] = fc->argv[k];
+    argv[fc->argc] = Str8Lit("--serve");
+    fc->proc = OS_ProcStart(argv, fc->argc + 1, p->root, p->quiet);
+}
+
 internal void load_frontends(Project *p) {
     Arena *arena = p->arena;
     String8 text = OS_FileRead(arena, Str8PathJoin(arena, p->home, Str8Lit("frontends")));
@@ -746,12 +754,7 @@ internal u32 run_frontends(Project *p) {
         p->capture_cmd = cmd_key;
         if (n && n <= 8 && fc->serves && p->keep_running) {
             /* a few files, and a frontend that stays: no start-up to pay */
-            if (!fc->proc.pid) {
-                String8 argv[40];
-                for (u32 k = 0; k < fc->argc; k++) argv[k] = fc->argv[k];
-                argv[fc->argc] = Str8Lit("--serve");
-                fc->proc = OS_ProcStart(argv, fc->argc + 1, p->root, p->quiet);
-            }
+            if (!fc->proc.pid) front_serve(p, fc);
             Out list = OutMake();
             for (u32 k = 0; k < n; k++) { OutStr(&list, p->files[mine[k]].path); OutStr(&list, Str8Lit("\n")); }
             OutStr(&list, Str8Lit("\n"));

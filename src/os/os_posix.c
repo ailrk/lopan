@@ -215,12 +215,6 @@ void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_F
 void OS_MemDecommit(void *ptr, usize size) { if (size) madvise(ptr, size, MADV_DONTNEED); }
 #endif
 
-String8 OS_GetCwd(Arena *arena) {
-    char buf[4096];
-    if (!getcwd(buf, sizeof(buf))) OS_Die(Str8Lit("getcwd failed"));
-    return Str8Copy(arena, Str8C(buf));
-}
-
 String8 OS_RealPath(Arena *arena, String8 path) {
     char buf[PATH_MAX];
     char *r;
@@ -484,11 +478,6 @@ u64 OS_NowMs(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (u64)ts.tv_sec * 1000 + (u64)ts.tv_nsec / 1000000;
-}
-
-void OS_SleepMs(u32 ms) {
-    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000 };
-    nanosleep(&ts, 0);
 }
 
 void OS_Exec(String8 *argv, u32 argc) {

@@ -143,11 +143,11 @@ internal void menu_do(View *v, u32 k) {
     case Act_Whole:    history_push(v); fly_to_box(v, v->box[v->ix->root], 0); break;
     case Act_Search:   v->searching = b_true; v->prompt = Prompt_Search; v->query_len = 0; run_search(v); break;
     case Act_Settings: v->settings_open = b_true; break;
-    case Act_Export:   command(v, VCmd_Export, Str8(0, 0), 0, Str8(0, 0)); break;
+    case Act_Export:   ask(v, VCmd_Export); break;
     case Act_Afresh:   command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0)); break;
-    case Act_Rescan:   command(v, VCmd_Rescan, Str8(0, 0), 0, Str8(0, 0)); break;
+    case Act_Rescan:   ask(v, VCmd_Rescan); break;
     case Act_Help:     v->help = b_true; break;
-    case Act_Close:    command(v, VCmd_CloseProject, Str8(0, 0), 0, Str8(0, 0)); break;
+    case Act_Close:    ask(v, VCmd_CloseProject); break;
     case Act_History:  list_open(v, b_false); break;
     case Act_Pin:      if (at != NONE) pin_toggle(v, at); break;
     case Act_PinNote:  if (at != NONE) pin_note(v, at); break;

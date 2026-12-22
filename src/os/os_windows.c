@@ -656,13 +656,6 @@ b32 OS_IsAbsolute(String8 p) {
     return p.size >= 3 && p.str[1] == ':' && (p.str[2] == '/' || p.str[2] == '\\');
 }
 
-String8 OS_GetCwd(Arena *arena) {
-    wchar_t buf[32768];
-    DWORD n = GetCurrentDirectoryW(ArrayCount(buf), buf);
-    if (!n || n >= ArrayCount(buf)) OS_Die(Str8Lit("GetCurrentDirectory failed"));
-    return from_wide(arena, buf, (int)n, b_true);
-}
-
 /* the path with links followed and its case as the disk has it; empty if it does not exist */
 String8 OS_RealPath(Arena *arena, String8 path) {
     HANDLE h;
@@ -761,7 +754,6 @@ String8 OS_UserDir(Arena *arena, OS_DirKind kind) {
 
 u64  OS_UnixTime(void) { return (u64)time(0); }
 u64  OS_NowMs(void)    { return (u64)GetTickCount64(); }
-void OS_SleepMs(u32 ms) { Sleep(ms); }
 
 /* ---- watching: ReadDirectoryChangesW ----
  *

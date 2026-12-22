@@ -124,9 +124,7 @@ void    OS_SetUserDir(OS_DirKind kind, String8 path);
 void    OS_SetEnv(char const *name, String8 value);
 u64     OS_NowMs(void);                            /* a clock that only goes forward */
 u64     OS_UnixTime(void);                         /* seconds since 1970: the calendar's, not a stopwatch's */
-void    OS_SleepMs(u32 ms);
 
-String8 OS_GetCwd(Arena *arena);
 String8 OS_RealPath(Arena *arena, String8 path);   /* empty if it does not exist */
 
 #endif /* OS_H */
