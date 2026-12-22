@@ -525,30 +525,248 @@ internal f32 left_room(View *v) {
     return v->H - U(v, LEFT_TOP) - U(v, 12);
 }
 
+/* a side's title, with how many places it has: "depends on 16", "used by 3";
+ * "reaches", "reached from" with everything reached; a lines layer's type when one is on (lt) */
+internal int side_title(View *v, u32 side, u32 distinct, u32 lt, char *buf, usize size) {
+    if (lt != NONE) {
+        String8 type = Tr(v->types[lt]);
+        return snprintf(buf, size, "%.*s  %u", (int)Min(type.size, 40), (char *)type.str, distinct);
+    }
+    char const *what;
+    if (v->reach) {
+        what = side ? TRF("reached from") : TRF("reaches");
+    } else {
+        what = side ? TRF("used by") : TRF("depends on");
+    }
+    return snprintf(buf, size, "%s  %u", what, distinct);
+}
+
+internal Color side_color(View *v, u32 side) {
+    return side ? v->pal.in : v->pal.out;
+}
+
+/* the button in the panel's corner that folds the lists away, and brings them back */
+internal void info_fold_button(View *v, f32 x, f32 y, f32 w, b32 folded) {
+    Gfx *g = v->g;
+    f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 6);
+    if (mouse_in(v, bx, by, bs, bs)) {
+        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+    }
+    String8 arrow = folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe");
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, arrow, v->pal.dim, 0);
+    hot_add(v, bx, by, bs, bs, Hot_InfoFold, 0);
+}
+
+/* the line over the name: its kind, how many lines, how much inside, what the layers that are on say of it */
+internal int info_meta(View *v, u32 i, char *meta, usize size) {
+    Node *n = N(v, i);
+    u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
+    int ml = snprintf(meta, size, "%.*s", (int)Min(n->kind.size, 40), (char *)n->kind.str);
+    if (lines) {
+        ml += snprintf(meta + ml, size - ml, TRF("  ·  %u lines"), lines);
+    }
+    if (n->child_count) {
+        ml += snprintf(meta + ml, size - ml, TRF("  ·  %u inside"), n->child_count);
+    }
+    for (u32 k = 0; k < v->layer_count && ml < (int)size - 70; k++) {
+        ViewLayer *l = &v->layers[k];
+        if (!l->on) {
+            continue;
+        }
+        String8 val = Idx_Attr(v->ix, i, layer_name(v, k));
+        if (val.size) {
+            ml += snprintf(meta + ml, size - ml, "  ·  %.*s %.*s", (int)l->name_len, (char *)l->name,
+                           (int)Min(val.size, 20), (char *)val.str);
+        }
+    }
+    return ml;
+}
+
+/* the id, cut from the left: its end says more */
+internal void info_id(View *v, String8 full, f32 x, f32 ty, f32 room) {
+    Gfx *g = v->g;
+    f32 fs = U(v, 11.5f);
+    String8 id = full;
+    while (id.size > 4 && g->text_width(g->ctx, Font_Mono, fs, id) > room - fs) {
+        id = Str8Skip(id, 1);
+        while (id.size && (id.str[0] & 0xc0) == 0x80) {
+            id = Str8Skip(id, 1);
+        }
+    }
+    if (id.size < full.size) {
+        x += g->text(g->ctx, Font_Mono, fs, x, ty, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+    }
+    g->text(g->ctx, Font_Mono, fs, x, ty, id, v->pal.dim, 0);
+}
+
+/* the label, on at most two lines, broken between words; ty moves down by what it takes */
+internal f32 info_label(View *v, String8 label, f32 x, f32 ty, f32 room) {
+    Gfx *g = v->g;
+    u8 buf[512];
+    String8 shown;
+    String8 rest = label;
+    for (u32 line = 0; line < 2 && rest.size; line++) {
+        /* as many words as fit */
+        usize cut = 0, best = 0;
+        while (cut < rest.size) {
+            usize next = cut;
+            while (next < rest.size && rest.str[next] != ' ') {
+                next++;
+            }
+            if (g->text_width(g->ctx, Font_Sans, U(v, 13), Str8Prefix(rest, next)) > room && best) {
+                break;
+            }
+            best = next;
+            cut = next + 1;
+        }
+        ty += U(v, 18);
+        text_fit(v, Font_Sans, U(v, 13), Str8Prefix(rest, best ? best : rest.size), room, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, 13), x, ty, shown, v->pal.ink, 0);
+        rest = Str8Skip(rest, Min(rest.size, best + 1));
+    }
+    return ty + U(v, 4);
+}
+
+/* folded: the two sides on one line, "depends on 16  ·  used by 1" */
+internal void info_counts(View *v, f32 x, f32 ty) {
+    Gfx *g = v->g;
+    f32 rh = U(v, 22);
+    for (u32 side = 0; side < 2; side++) {
+        u32 distinct = side ? v->in_distinct : v->out_distinct;
+        if (!(side ? v->in_top_count : v->out_top_count)) {
+            continue;
+        }
+        char title[64];
+        int tl = side_title(v, side, distinct, NONE, title, sizeof(title));
+        x += g->text(g->ctx, Font_Bold, U(v, 12), x, ty + rh * 0.68f, Str8(title, tl), side_color(v, side), 0) +
+             U(v, 18);
+    }
+}
+
+/* what the lists can be drawn in: the panel below list_top */
+typedef struct {
+    f32 x, w;
+    f32 top, bottom;
+} ListRoom;
+
+internal b32 in_room(ListRoom *r, f32 ty, f32 h) {
+    return ty + h > r->top && ty < r->bottom;
+}
+
+/* One side of the selection: its title, its places (each with where it is,
+ * and how many times when more than once), under each the lines of code that
+ * tie them, then a row that unfolds the rest or folds them again. Rows out
+ * of sight are passed over, not drawn. ty moves down by what it takes. */
+internal f32 info_side(View *v, InfoShape *f, u32 side, ListRoom *room, f32 ty) {
+    Gfx *g = v->g;
+    f32 x = room->x, w = room->w, pad = U(v, 12), rh = U(v, 22);
+    Rel *top = side ? v->in_top : v->out_top;
+    u32 count = f->rows[side];
+    u32 all = side ? v->in_top_count : v->out_top_count;
+    u32 distinct = side ? v->in_distinct : v->out_distinct;
+    Color lc = side_color(v, side);
+
+    char title[64];
+    u32 lt = layer_lines_type(v);
+    int tl = side_title(v, side, distinct, lt, title, sizeof(title));
+    g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl), lt != NONE ? v->pal.mark : lc, 0);
+    ty += rh;
+
+    for (u32 k = 0; k < count; k++) {
+        Rel *rel = &top[k];
+        char note[200];
+        String8 wh = where_of(v, rel->node);
+        int nl;
+        if (rel->count > 1 && !v->reach) {
+            nl = snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char *)wh.str, rel->count);
+        } else {
+            nl = snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char *)wh.str);
+        }
+        if (in_room(room, ty, rh)) {
+            /* reached only through others: dimmer, with a dashed tick as its line is dashed */
+            if (rel->far) {
+                for (int d = 0; d < 3; d++) {
+                    g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
+                }
+            }
+            ty = row_ink(v, x, ty, w, display_name(v, rel->node), Str8(note, nl), Hot_Node, rel->node, b_false,
+                         rel->far ? v->pal.dim : v->pal.ink);
+        } else {
+            ty += rh;
+        }
+        for (u32 q = 0; q < f->shown_n[side][k]; q++) {
+            if (in_room(room, ty, U(v, 19))) {
+                ty = use_row(v, x, ty, w, f->shown_uses[side][k][q], lc);
+            } else {
+                ty += U(v, 19);
+            }
+        }
+    }
+
+    if (all > MAX_REL) {
+        /* the rest, unfolded by a click; or folded again */
+        char more[64];
+        int l;
+        if (count < all) {
+            l = snprintf(more, sizeof(more), TRF("… %u more"), distinct - count);
+        } else {
+            l = snprintf(more, sizeof(more), "%s", TRF("show fewer"));
+        }
+        if (in_room(room, ty, rh)) {
+            if (mouse_in(v, x, ty, w, rh)) {
+                g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
+            }
+            hot_add(v, x, ty, w, rh, Hot_More, side);
+        }
+        g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l), lc, 0);
+        ty += rh;
+    }
+    return ty;
+}
+
+/* how far down the lists are, while there is more than shows: it can be taken and dragged, or its track clicked */
+internal void info_scroll_bar(View *v, ListRoom *room) {
+    Gfx *g = v->g;
+    f32 x = room->x, w = room->w, list_top = room->top;
+    f32 track = room->bottom - list_top - U(v, 8), frac = track / (track + v->info_over);
+    f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
+    v->bar_top = list_top;
+    v->bar_track = track;
+    v->bar_h = bh;
+    f32 hx = x + w - U(v, 14);
+    b32 on = v->bar_drag || mouse_in(v, hx, list_top, U(v, 14), track);
+    f32 bw = on ? U(v, 6) : U(v, 3);
+    Gfx_Round(g, x + w - U(v, 4) - bw, by, bw, bh, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.5f));
+    hot_add(v, hx, list_top, U(v, 14), track, Hot_InfoBar, 0);
+}
+
+/* The panel of the selection (or of what is under the pointer), at the
+ * bottom left: what it is, its name and id, its label, then what it depends
+ * on and what uses it, folded to one line or as lists that scroll. */
 internal void draw_info(View *v) {
     Gfx *g = v->g;
     InfoShape f;
     info_shape(v, &f);
-    if (!f.h)
+    if (!f.h) {
         return;
+    }
     u32 i = f.node;
     Node *n = N(v, i);
-    b32 sel = f.sel, foldable = f.foldable, folded = f.folded;
-    f32 w = left_w(v), pad = U(v, 12), rh = U(v, 22);
+    f32 w = left_w(v), pad = U(v, 12);
     f32 h = f.h;
-    /* what the log above leaves */
+
+    /* where it goes: up from the bottom, in what the log above leaves */
     f32 left = left_room(v) - (v->feed_w > 0 ? v->feed_h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
-    /* too tall for its room: the lists scroll under the name, by the wheel */
     v->info_over = 0;
     if (h > left) {
+        /* too tall for its room: the lists scroll under the name, by the wheel */
         v->info_over = h - left;
         h = left;
         y = v->H - h - U(v, 12);
-    }
-    /* beside the log, a selection's panel has all the rest, whatever it holds:
-     * neither moves when the other changes */
-    else if (sel && v->feed_w > 0) {
+    } else if (f.sel && v->feed_w > 0) {
+        /* beside the log, a selection's panel has all the rest, whatever it
+         * holds: neither moves when the other changes */
         h = left;
         y = v->H - h - U(v, 12);
     }
@@ -559,31 +777,13 @@ internal void draw_info(View *v) {
     v->info_h = h;
     panel(v, x, y, w, h);
     g->clip(g->ctx, x, y, w, h);
-    if (foldable) {
-        /* the button that folds the lists away, and brings them back */
-        f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 6);
-        if (mouse_in(v, bx, by, bs, bs))
-            Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f,
-                folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
-        hot_add(v, bx, by, bs, bs, Hot_InfoFold, 0);
+    if (f.foldable) {
+        info_fold_button(v, x, y, w, f.folded);
     }
+
+    /* what it is, its name, its id, its label */
     char meta[160];
-    u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
-    int ml = snprintf(meta, sizeof(meta), "%.*s", (int)Min(n->kind.size, 40), (char *)n->kind.str);
-    if (lines)
-        ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u lines"), lines);
-    if (n->child_count)
-        ml += snprintf(meta + ml, sizeof(meta) - ml, TRF("  ·  %u inside"), n->child_count);
-    /* what the layers that are on say of it */
-    for (u32 k = 0; k < v->layer_count && ml < (int)sizeof(meta) - 70; k++) {
-        if (!v->layers[k].on)
-            continue;
-        String8 val = Idx_Attr(v->ix, i, layer_name(v, k));
-        if (val.size)
-            ml += snprintf(meta + ml, sizeof(meta) - ml, "  ·  %.*s %.*s", (int)v->layers[k].name_len,
-                           (char *)v->layers[k].name, (int)Min(val.size, 20), (char *)val.str);
-    }
+    int ml = info_meta(v, i, meta, sizeof(meta));
     f32 ty = y + U(v, 20);
     g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty, Str8(meta, ml), v->pal.dim, 0);
     u8 buf[512];
@@ -592,138 +792,28 @@ internal void draw_info(View *v) {
     text_fit(v, Font_Bold, U(v, 15.5f), display_name(v, i), w - pad * 2, &shown, buf, sizeof(buf));
     g->text(g->ctx, Font_Bold, U(v, 15.5f), x + pad, ty, shown, v->pal.ink, 0);
     ty += U(v, 18);
-    /* the id, cut from the left: its end says more */
-    {
-        String8 id = n->id;
-        f32 fs = U(v, 11.5f), room = w - pad * 2;
-        while (id.size > 4 && g->text_width(g->ctx, Font_Mono, fs, id) > room - fs) {
-            id = Str8Skip(id, 1);
-            while (id.size && (id.str[0] & 0xc0) == 0x80)
-                id = Str8Skip(id, 1);
-        }
-        f32 at = x + pad;
-        if (id.size < n->id.size)
-            at += g->text(g->ctx, Font_Mono, fs, at, ty, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
-        g->text(g->ctx, Font_Mono, fs, at, ty, id, v->pal.dim, 0);
-    }
+    info_id(v, n->id, x + pad, ty, w - pad * 2);
     ty += U(v, 10);
     if (n->label.size) {
-        String8 rest = n->label;
-        for (u32 line = 0; line < 2 && rest.size; line++) {
-            usize cut = 0, best = 0;
-            while (cut < rest.size) {
-                usize next = cut;
-                while (next < rest.size && rest.str[next] != ' ')
-                    next++;
-                if (g->text_width(g->ctx, Font_Sans, U(v, 13), Str8Prefix(rest, next)) > w - pad * 2 && best)
-                    break;
-                best = next;
-                cut = next + 1;
-            }
-            ty += U(v, 18);
-            text_fit(v, Font_Sans, U(v, 13), Str8Prefix(rest, best ? best : rest.size), w - pad * 2, &shown, buf,
-                     sizeof(buf));
-            g->text(g->ctx, Font_Sans, U(v, 13), x + pad, ty, shown, v->pal.ink, 0);
-            rest = Str8Skip(rest, Min(rest.size, best + 1));
-        }
-        ty += U(v, 4);
+        ty = info_label(v, n->label, x + pad, ty, w - pad * 2);
     }
-    if (folded) {
-        /* depends on 16  ·  used by 1 */
-        ty += U(v, 6);
-        f32 at = x + pad;
-        for (u32 side = 0; side < 2; side++) {
-            u32 distinct = side ? v->in_distinct : v->out_distinct;
-            if (!(side ? v->in_top_count : v->out_top_count))
-                continue;
-            char title[64];
-            int tl = snprintf(title, sizeof(title), "%s  %u",
-                              v->reach ? (side ? TRF("reached from") : TRF("reaches"))
-                                       : (side ? TRF("used by") : TRF("depends on")),
-                              distinct);
-            at += g->text(g->ctx, Font_Bold, U(v, 12), at, ty + rh * 0.68f, Str8(title, tl),
-                          side ? v->pal.in : v->pal.out, 0) +
-                  U(v, 18);
-        }
-    } else if (sel) {
-        ty += U(v, 6);
+
+    if (f.folded) {
+        info_counts(v, x + pad, ty + U(v, 6));
+    } else if (f.sel) {
         /* the lists, under what names the place: they are what scrolls */
-        f32 list_top = ty;
+        ty += U(v, 6);
+        ListRoom room = { x, w, ty, y + h };
         g->unclip(g->ctx);
-        g->clip(g->ctx, x, list_top, w, y + h - list_top);
+        g->clip(g->ctx, x, room.top, w, room.bottom - room.top);
         ty -= v->info_scroll;
         for (u32 side = 0; side < 2; side++) {
-            Rel *top = side ? v->in_top : v->out_top;
-            u32 count = f.rows[side], all = side ? v->in_top_count : v->out_top_count,
-                distinct = side ? v->in_distinct : v->out_distinct;
-            if (!count)
-                continue;
-            char title[64];
-            u32 lt = layer_lines_type(v);
-            int tl = lt != NONE ? snprintf(title, sizeof(title), "%.*s  %u", (int)Min(Tr(v->types[lt]).size, 40),
-                                           (char *)Tr(v->types[lt]).str, distinct)
-                                : snprintf(title, sizeof(title), "%s  %u",
-                                           v->reach ? (side ? TRF("reached from") : TRF("reaches"))
-                                                    : (side ? TRF("used by") : TRF("depends on")),
-                                           distinct);
-            g->text(g->ctx, Font_Bold, U(v, 12), x + pad, ty + rh * 0.68f, Str8(title, tl),
-                    lt != NONE ? v->pal.mark
-                    : side     ? v->pal.in
-                               : v->pal.out,
-                    0);
-            ty += rh;
-            for (u32 k = 0; k < count; k++) {
-                char note[200];
-                String8 wh = where_of(v, top[k].node);
-                int nl = top[k].count > 1 && !v->reach
-                             ? snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char *)wh.str,
-                                        top[k].count)
-                             : snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char *)wh.str);
-                if (ty + rh > list_top && ty < y + h) {
-                    /* reached only through others: dimmer, with a dashed tick as its line is dashed */
-                    Color lc = side ? v->pal.in : v->pal.out;
-                    if (top[k].far)
-                        for (int d = 0; d < 3; d++)
-                            g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
-                    ty = row_ink(v, x, ty, w, display_name(v, top[k].node), Str8(note, nl), Hot_Node, top[k].node,
-                                 b_false, top[k].far ? v->pal.dim : v->pal.ink);
-                } else
-                    ty += rh;
-                for (u32 q = 0; q < f.shown_n[side][k]; q++) {
-                    if (ty + U(v, 19) > list_top && ty < y + h)
-                        ty = use_row(v, x, ty, w, f.shown_uses[side][k][q], side ? v->pal.in : v->pal.out);
-                    else
-                        ty += U(v, 19);
-                }
-            }
-            if (all > MAX_REL) {
-                /* the rest, unfolded by a click; or folded again */
-                char more[64];
-                int l = count < all ? snprintf(more, sizeof(more), TRF("… %u more"), distinct - count)
-                                    : snprintf(more, sizeof(more), "%s", TRF("show fewer"));
-                if (ty + rh > list_top && ty < y + h) {
-                    if (mouse_in(v, x, ty, w, rh))
-                        g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
-                    hot_add(v, x, ty, w, rh, Hot_More, side);
-                }
-                g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + rh * 0.68f, Str8(more, l),
-                        side ? v->pal.in : v->pal.out, 0);
-                ty += rh;
+            if (f.rows[side]) {
+                ty = info_side(v, &f, side, &room, ty);
             }
         }
-        /* how far down it is, while there is more than shows */
         if (v->info_over > 0) {
-            f32 track = y + h - list_top - U(v, 8), frac = track / (track + v->info_over);
-            f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
-            v->bar_top = list_top;
-            v->bar_track = track;
-            v->bar_h = bh;
-            /* it can be taken and dragged, or its track clicked to go there */
-            f32 hx = x + w - U(v, 14);
-            b32 on = v->bar_drag || mouse_in(v, hx, list_top, U(v, 14), track);
-            f32 bw = on ? U(v, 6) : U(v, 3);
-            Gfx_Round(g, x + w - U(v, 4) - bw, by, bw, bh, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.5f));
-            hot_add(v, hx, list_top, U(v, 14), track, Hot_InfoBar, 0);
+            info_scroll_bar(v, &room);
         }
     }
     g->unclip(g->ctx);
