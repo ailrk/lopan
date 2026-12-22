@@ -456,8 +456,11 @@ internal f64 lay_round(f64 v) {
     return floor(v * 100 + 0.5) / 100;
 }
 
+/* closer than the gap between them should be: for places kept from
+ * before, which are in hundredths, so two of them can have come a
+ * hundredth closer by rounding (not too close for that) */
 internal b32 too_close(Rect *a, Rect *b, f64 gap) {
-    f64 eps = gap - 1e-6;
+    f64 eps = gap - 0.011;
     return a->x < b->x + b->w + eps && b->x < a->x + a->w + eps && a->y < b->y + b->h + eps && b->y < a->y + a->h + eps;
 }
 
@@ -566,8 +569,10 @@ internal b32 rect_inside(Rect *o, Rect *outer) {
 
 /* child k had its place at o (absolute), within the container at po */
 internal void pack_had(Pack *P, u32 k, Rect *po, f64 x, f64 y, f64 w, f64 h, f64 *old_area) {
-    P->was[k].x = x - po->x;
-    P->was[k].y = y - po->y;
+    /* in hundredths, as it was placed: the difference of two absolute
+     * places is off by a hair, which would tip a later rounding */
+    P->was[k].x = lay_round(x - po->x);
+    P->was[k].y = lay_round(y - po->y);
     P->was[k].w = w;
     P->was[k].h = h;
     P->had[k] = 1;
@@ -879,14 +884,20 @@ internal void pack_finish(Layout *L, Pack *P, u32 at) {
     Node *c = &ix->nodes[at];
     Bounds b = pack_bounds(P);
     c->head = 2 * P->gap;
-    c->w = lay_round((b.x1 - b.x0) + 2 * P->gap);
-    c->h = lay_round((b.y1 - b.y0) + 2 * P->gap + c->head);
     c->ncol = c->colw = 0;
+    /* each child's place first, rounded; the container as big as those
+     * rounded places make it, so that laying out again from them (a
+     * layout read back) comes to the same size */
+    f64 right = 0, bottom = 0;
     for (u32 k = 0; k < P->n; k++) {
-        /* relative to the container for now */
-        ix->nodes[P->kids[k]].x = lay_round(P->r[k].x - b.x0 + P->gap);
-        ix->nodes[P->kids[k]].y = lay_round(P->r[k].y - b.y0 + P->gap + c->head);
+        Node *kid = &ix->nodes[P->kids[k]];
+        kid->x = lay_round(P->r[k].x - b.x0 + P->gap); /* relative to the container for now */
+        kid->y = lay_round(P->r[k].y - b.y0 + P->gap + c->head);
+        right = Max(right, kid->x + P->r[k].w);
+        bottom = Max(bottom, kid->y + P->r[k].h);
     }
+    c->w = lay_round(right + P->gap);
+    c->h = lay_round(bottom + P->gap);
 }
 
 internal void lay_pack(Layout *L, u32 at) {
