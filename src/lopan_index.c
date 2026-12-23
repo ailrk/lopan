@@ -743,12 +743,17 @@ void Idx_Link(Index *ix) {
         e.src = Idx_FindId(ix, e.src_id);
         e.dst = Idx_FindId(ix, e.dst_id);
         if (e.src == NODE_NONE || e.dst == NODE_NONE) {
+            /* LOPAN_DEBUG: the first few by name, for tracing where they came from */
+            if (dropped < 3 && OS_Env("LOPAN_DEBUG").size)
+                OS_EPrintF("dropped edge %.*s -> %.*s (%s missing)\n", Str8Expand(Intern_Str(&ix->strings, e.src_id)),
+                           Str8Expand(Intern_Str(&ix->strings, e.dst_id)),
+                           e.src == NODE_NONE ? "its source" : "its target");
             dropped++;
             continue;
         }
         ix->edges[kept++] = e;
     }
-    if (dropped && !ix->open_edges)
+    if (dropped && (!ix->open_edges || OS_Env("LOPAN_DEBUG").size))
         OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
     {
         /* each type's rank among the types there are, by name */
