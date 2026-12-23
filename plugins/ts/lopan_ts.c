@@ -144,6 +144,57 @@ internal String8 find_home(Arena *arena, String8 lang) {
     return Str8(0, 0);
 }
 
+/* one top-level form of a query file: from `start` up to where its
+ * brackets close, with the captures and quantifiers after them; `any`
+ * if it has a pattern at all (not only comments) */
+typedef struct {
+    usize start, end;
+    b32 any, dropped;
+} QueryForm;
+
+internal QueryForm next_form(String8 src, usize at) {
+    QueryForm f = { .start = at };
+    i32 depth = 0;
+    while (at < src.size) {
+        u8 c = src.str[at];
+        if (c == ';') {
+            while (at < src.size && src.str[at] != '\n')
+                at++;
+            continue;
+        }
+        if (c == '"') {
+            at++;
+            while (at < src.size && src.str[at] != '"')
+                at += src.str[at] == '\\' ? 2 : 1;
+            at++;
+            /* a string at the top is a form of its own: "if" @paint.keyword */
+            if (depth == 0) {
+                f.any = b_true;
+                while (at < src.size && src.str[at] != '\n' && src.str[at] != ';')
+                    at++;
+                break;
+            }
+            continue;
+        }
+        if (c == '(' || c == '[') {
+            depth++;
+            f.any = b_true;
+        }
+        if (c == ')' || c == ']')
+            depth--;
+        at++;
+        if (f.any && depth <= 0) {
+            /* captures and quantifiers after the closing bracket belong to it */
+            while (at < src.size && src.str[at] != '\n' && src.str[at] != '(' && src.str[at] != '[' &&
+                   src.str[at] != ';')
+                at++;
+            break;
+        }
+    }
+    f.end = Min(at, src.size);
+    return f;
+}
+
 internal Lang load_lang(Arena *arena, String8 name) {
     Lang l = { 0 };
     String8 home = find_home(arena, name);
@@ -170,66 +221,55 @@ internal Lang load_lang(Arena *arena, String8 name) {
     if (!l.query && (err == TSQueryErrorNodeType || err == TSQueryErrorField || err == TSQueryErrorStructure)) {
         /* Grammars change between versions: a node is renamed, a field
          * added. A pattern this grammar does not know is left out, so one
-         * query file can serve several versions (write both spellings). */
-        u8 *kept = (u8 *)ArenaPushAligned(arena, src.size * 2 + 16, 1);
-        usize kept_n = 0, at = 0;
-        while (at < src.size) {
-            /* one top-level form: up to where the brackets close */
-            usize start = at;
-            i32 depth = 0;
-            b32 any = b_false;
-            while (at < src.size) {
-                u8 c = src.str[at];
-                if (c == ';') {
-                    while (at < src.size && src.str[at] != '\n')
-                        at++;
-                    continue;
-                }
-                if (c == '"') {
-                    at++;
-                    while (at < src.size && src.str[at] != '"')
-                        at += src.str[at] == '\\' ? 2 : 1;
-                    at++;
-                    /* a string at the top is a form of its own: "if" @paint.keyword */
-                    if (depth == 0) {
-                        any = b_true;
-                        while (at < src.size && src.str[at] != '\n' && src.str[at] != ';')
-                            at++;
-                        break;
-                    }
-                    continue;
-                }
-                if (c == '(' || c == '[') {
-                    depth++;
-                    any = b_true;
-                }
-                if (c == ')' || c == ']')
-                    depth--;
-                at++;
-                if (any && depth <= 0) {
-                    /* captures and quantifiers after the closing bracket belong to it */
-                    while (at < src.size && src.str[at] != '\n' && src.str[at] != '(' && src.str[at] != '[' &&
-                           src.str[at] != ';')
-                        at++;
-                    break;
-                }
+         * query file can serve several versions (write both spellings).
+         * The error says where: the form there goes, and the rest is
+         * compiled again, once for each such form (compiling each form
+         * alone took seconds for a big grammar) */
+        u32 count = 0, cap = 64;
+        QueryForm *forms = PushArray(arena, QueryForm, cap);
+        for (usize at = 0; at < src.size;) {
+            if (count == cap) {
+                QueryForm *more = PushArray(arena, QueryForm, cap * 2);
+                MemCopy(more, forms, sizeof(*forms) * count);
+                forms = more;
+                cap *= 2;
             }
-            String8 form = Str8Substr(src, start, at);
-            u32 e_at;
-            TSQueryError e = TSQueryErrorNone;
-            TSQuery *one = any ? ts_query_new(l.lang, (char *)form.str, (u32)form.size, &e_at, &e) : 0;
-            if (one || !any) {
-                MemCopy(kept + kept_n, form.str, form.size);
-                kept_n += form.size;
-            } else if (getenv("LOPAN_DEBUG"))
-                fprintf(stderr, "lopan-ts: %.*s: a pattern this grammar does not know is left out:%.*s\n",
-                        Str8Expand(scm), Str8Expand(form));
-            if (one)
-                ts_query_delete(one);
-            kept[kept_n++] = '\n';
+            forms[count] = next_form(src, at);
+            at = forms[count].end;
+            count++;
         }
-        src = Str8(kept, kept_n);
-        l.query = ts_query_new(l.lang, (char *)src.str, (u32)src.size, &err_at, &err);
+        u8 *kept = (u8 *)ArenaPushAligned(arena, src.size + count + 16, 1);
+        usize *where = PushArray(arena, usize, count + 1); /* each form's place in what is compiled */
+        for (u32 tries = 0; tries <= count && !l.query; tries++) {
+            usize kept_n = 0;
+            for (u32 k = 0; k < count; k++) {
+                where[k] = kept_n;
+                if (forms[k].dropped)
+                    continue;
+                MemCopy(kept + kept_n, src.str + forms[k].start, forms[k].end - forms[k].start);
+                kept_n += forms[k].end - forms[k].start;
+                kept[kept_n++] = '\n';
+            }
+            l.query = ts_query_new(l.lang, (char *)kept, (u32)kept_n, &err_at, &err);
+            if (l.query)
+                src = Str8(kept, kept_n);
+            if (l.query || !(err == TSQueryErrorNodeType || err == TSQueryErrorField || err == TSQueryErrorStructure))
+                break;
+            /* the form the error is in */
+            u32 bad = count;
+            for (u32 k = 0; k < count && bad == count; k++)
+                if (!forms[k].dropped && forms[k].any && err_at >= where[k] &&
+                    err_at < where[k] + (forms[k].end - forms[k].start) + 1)
+                    bad = k;
+            if (bad == count)
+                break;
+            forms[bad].dropped = b_true;
+            if (getenv("LOPAN_DEBUG"))
+                fprintf(stderr, "lopan-ts: %.*s: a pattern this grammar does not know is left out:%.*s\n",
+                        Str8Expand(scm), (int)(forms[bad].end - forms[bad].start), (char *)src.str + forms[bad].start);
+        }
+        if (!l.query)
+            src = Str8(kept, 0); /* for the line in the message below: none */
     }
     if (!l.query) {
         u32 line = 1;
