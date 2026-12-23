@@ -106,6 +106,11 @@ its answer to `open`, as words separated by spaces:
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
 | `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
 
+The ROOT a source gives in its answer to `open` is what the window asks
+to open again: at another grain (`g`), it sends ROOT back as DIR. A
+source should answer with something it can open again, such as the path
+it was given.
+
 A source that sends no flags (lopan's own `lopan serve`) gets everything
 as described above. `tests/fake-source.sh` is a small source of this
 kind, used by the tests.
