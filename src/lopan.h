@@ -254,11 +254,18 @@ b32 Proj_IsRemote(Project *p);
  * none saved */
 b32 Proj_LayoutGiven(Project *p);
 /* a flag the source gave in its answer to open (docs/remote.md): layout-given,
- * no-frontends, boxes-relative, wants-view */
+ * no-frontends, boxes-relative, wants-view, says */
 b32 Proj_SourceSays(Project *p, char const *flag);
-/* what the window shows (map units, the scale, the selection), for a source
- * that wants it (wants-view); only a change is told */
-void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection);
+/* what the window shows (map units, the scale, the selection) and the size
+ * at which a container shows its children (pixels), for a source that wants
+ * it (wants-view); only a change is told */
+void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection, f64 open_px);
+/* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
+String8 Proj_Grains(Project *p);
+/* the same project cut another way, on the connection there is; false: open it again */
+b32 Proj_SetGrain(Project *p, String8 grain);
+/* says: what the source has to say now, a line each: KIND PLACE TEXT */
+String8 Proj_News(Project *p, Arena *arena);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 void Proj_Serve(void);                              /* `lopan serve`: the other end, on stdin and stdout */
 void Proj_Close(Project *p);                        /* stops what it keeps running, frees it */

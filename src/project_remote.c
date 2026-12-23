@@ -319,6 +319,18 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         Proj_Index(p, ix);
         Idx_Write(ix, o, Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs);
         Idx_Release(ix);
+    } else if (Str8Match(word, Str8Lit("grain"))) {
+        /* grain NAME: the same project, cut another way, on this connection */
+        wire_fields(arena, body, f, 1);
+        Project *q = Proj_Open(p->root, f[0], Proj_Quiet);
+        if (!q) {
+            OutStr(o, Str8Lit("the project could not be opened again"));
+            return Str8Lit("no");
+        }
+        Proj_KeepRunning(q);
+        Proj_Close(p);
+        *pp = q;
+        st->version = 0; /* another index: the next is whole */
     } else if (Str8Match(word, Str8Lit("index-delta"))) {
         serve_index_delta(st, body, o);
     } else if (Str8Match(word, Str8Lit("text"))) {
@@ -414,7 +426,8 @@ typedef struct Remote {
     u32 file_cap;
     u64 asked_ms; /* when it was last asked whether anything changed */
     b32 changed, dead;
-    String8 flags; /* what it says of itself in its answer to open: words (Proj_SourceSays) */
+    String8 flags;  /* what it says of itself in its answer to open: words (Proj_SourceSays) */
+    String8 grains; /* the grains it offers, words; empty: lopan's own */
 } Remote;
 
 /* ask, and wait for the answer. False if it says no (`answer` says why)
@@ -663,9 +676,9 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     out_fields(&o, ask, 2);
     b32 opened = remote_ask(r, arena, "open", OutString(&o), &answer);
     ArenaRelease(o.arena);
-    String8 f[6]; /* ROOT NAME PROTOCOL FRONTENDS MISSING [FLAGS] */
+    String8 f[7]; /* ROOT NAME PROTOCOL FRONTENDS MISSING [FLAGS [GRAINS]] */
     if (opened)
-        wire_fields(arena, answer, f, 6);
+        wire_fields(arena, answer, f, 7);
     if (opened && Str8ToU64(f[2], 10) != REMOTE_PROTOCOL) {
         answer = Str8F(arena, "lopan there speaks protocol %.*s, this one %u: the same version is needed",
                        Str8Expand(f[2]), REMOTE_PROTOCOL);
@@ -701,6 +714,7 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     r->frontends = (u32)Str8ToU64(f[3], 10);
     r->missing = Str8Copy(parena, f[4]);
     r->flags = Str8Copy(parena, f[5]);
+    r->grains = Str8Copy(parena, f[6]);
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
@@ -879,10 +893,51 @@ internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *cou
     return hunks;
 }
 
+/* the grains the source offers, as words ("" for lopan's own) */
+String8 Proj_Grains(Project *p) {
+    return Proj_IsRemote(p) ? p->remote->grains : Str8(0, 0);
+}
+
+/* Cut the same project another way on the connection there is (grain): a
+ * source with state (an attached process, what it learned) keeps it. False
+ * if it does not do that: the window opens it again instead. */
+b32 Proj_SetGrain(Project *p, String8 grain) {
+    if (!Proj_IsRemote(p))
+        return b_false;
+    Remote *r = p->remote;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 answer;
+    Out o = { .arena = t.arena };
+    u8 *start = t.arena->base + t.arena->pos;
+    OutField(&o, grain);
+    String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
+    b32 done = remote_ask(r, t.arena, "grain", body, &answer);
+    ScratchRelease(t);
+    if (!done)
+        return b_false;
+    p->grain = Str8Copy(p->arena, grain);
+    p->file_grain = Str8Match(grain, Str8Lit("file"));
+    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
+    r->index_stale = b_true;
+    remote_forget(r); /* every text is another one now */
+    return b_true;
+}
+
+/* says: what the source has to say, asked at each look for changes: a line
+ * each, KIND PLACE TEXT (fields as in the index); empty if nothing */
+String8 Proj_News(Project *p, Arena *arena) {
+    if (!Proj_SourceSays(p, "says"))
+        return Str8(0, 0);
+    String8 answer;
+    if (!remote_ask(p->remote, arena, "news", Str8(0, 0), &answer))
+        return Str8(0, 0);
+    return answer;
+}
+
 /* wants-view: what the window shows, told when it changes. The source
  * answers 1 when it has something else to show for it now: the window
  * then refreshes at once */
-void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection) {
+void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection, f64 open_px) {
     if (!Proj_SourceSays(p, "wants-view"))
         return;
     Remote *r = p->remote;
@@ -891,6 +946,7 @@ void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 se
     u8 *start = t.arena->base + t.arena->pos;
     OutF(&o, "%.2f\t%.2f\t%.2f\t%.2f\t%.4f\t", x0, y0, x1, y1, scale);
     OutField(&o, selection);
+    OutF(&o, "\t%.1f", open_px); /* a container this big on screen (sqrt(w*h)*SCALE) shows its children */
     String8 view = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     if (!Str8Match(view, r->view_sent)) {
         String8 answer;

@@ -347,7 +347,11 @@ struct View {
     f64 toast_t0;
     b32 help;
     b32 grain_menu; /* the picker g opens */
-    b32 mid_pan;    /* the middle button is held: the map follows the mouse, wherever it is */
+    /* a source's own grains (View_SetGrains), else lopan's four */
+    String8 grains[8];
+    u32 grain_count;
+    u8 grains_buf[256];
+    b32 mid_pan; /* the middle button is held: the map follows the mouse, wherever it is */
     /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
     b32 left_pans; /* a left drag always pans (the default); off with the setting `left select` */
     u32 tsel_node; /* the piece it was picked in, NONE: none */
@@ -1191,7 +1195,28 @@ void View_SetMiniSize(View *v, u32 size) {
     v->mini_size = Min(size, 2u);
 }
 
+void View_SetGrains(View *v, String8 words) {
+    v->grain_count = 0;
+    usize used = 0;
+    while (words.size && v->grain_count < ArrayCount(v->grains)) {
+        String8 w = Str8Eat(&words, ' ');
+        if (!w.size || used + w.size > sizeof(v->grains_buf))
+            continue;
+        MemCopy(v->grains_buf + used, w.str, w.size);
+        v->grains[v->grain_count++] = Str8(v->grains_buf + used, w.size);
+        used += w.size;
+    }
+}
+
 void View_SetGrain(View *v, String8 grain) {
+    if (v->grain_count) {
+        /* one of the source's: its place in the list (the first if not there) */
+        v->grain = 0;
+        for (u32 i = 0; i < v->grain_count; i++)
+            if (Str8Match(v->grains[i], grain))
+                v->grain = i;
+        return;
+    }
     v->grain = Str8Match(grain, Str8Lit("file"))        ? 0
                : Str8Match(grain, Str8Lit("interface")) ? 1
                : Str8Match(grain, Str8Lit("block"))     ? 3
@@ -1212,7 +1237,7 @@ String8 View_Selection(View *v) {
     return v->sel_id;
 }
 
-void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale) {
+void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 *open_px) {
     /* the bounds of the last frame drawn; before any, the window */
     b32 drawn = v->vx1 > v->vx0 && v->vy1 > v->vy0;
     f64 fx0 = drawn ? v->vx0 : 0, fy0 = drawn ? v->vy0 : 0;
@@ -1223,6 +1248,7 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale) {
     *x1 = (fx1 - v->ox) / s;
     *y1 = (fy1 - v->oy) / s;
     *scale = s;
+    *open_px = OPEN_PX * v->ui; /* is_open: sqrt(w * h) * s at least this */
 }
 
 void View_Clear(View *v) {
@@ -2770,6 +2796,16 @@ void View_Text(View *v, String8 s) {
         return;
     if (v->help) {
         v->help = b_false;
+        return;
+    }
+    if (v->grain_menu && v->grain_count) {
+        /* a source's grains: by number, or by first letter */
+        u8 c = s.str[0];
+        u32 which = c >= '1' && c <= '9' ? (u32)(c - '1') : ~0u;
+        for (u32 i = 0; i < v->grain_count && which == ~0u; i++)
+            if (v->grains[i].str[0] == c)
+                which = i;
+        pick_grain(v, which);
         return;
     }
     if (v->grain_menu) {

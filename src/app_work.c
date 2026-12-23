@@ -321,6 +321,18 @@ internal void open_done(App *a, Job *j) {
         SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
         ScratchRelease(scratch);
     }
+    /* a source's own grains, if it has them; the one shown is one of them */
+    String8 grains = Proj_Grains(a->proj);
+    View_SetGrains(a->view, grains);
+    if (grains.size) {
+        b32 known = b_false;
+        for (String8 rest = grains; rest.size && !known;)
+            known = Str8Match(Str8Eat(&rest, ' '), a->grain);
+        if (!known) {
+            String8 rest = grains;
+            a->grain = Str8Copy(a->arena, Str8Eat(&rest, ' '));
+        }
+    }
     View_SetGrain(a->view, a->grain);
     /* (a source that reads no code says so: no-frontends) */
     if (!Proj_FrontendCount(a->proj) && !Proj_SourceSays(a->proj, "no-frontends"))
@@ -336,6 +348,32 @@ internal void open_done(App *a, Job *j) {
         }
     }
     a->next_refresh = OS_NowMs() + REFRESH_MS;
+}
+
+/* ---- another grain on the connection there is (a source keeps its state) ---- */
+
+internal void grain_work(App *a, Job *j) {
+    busy_stage(a, "building the map");
+    j->ix = build_index(a, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
+}
+
+internal void grain_done(App *a, Job *j) {
+    View_SetIndex(a->view, a->proj, j->ix, app_now(a)); /* the same project: nothing to close */
+    View_SetGrain(a->view, a->grain);
+    a->undo_count = a->redo_count = 0;
+    a->next_refresh = OS_NowMs() + REFRESH_MS;
+}
+
+/* True if the source cut itself another way on its connection (grain); the
+ * map is then made again from it. False: the caller opens it again. */
+internal b32 grain_in_place(App *a, String8 grain, String8 label) {
+    if (!Proj_SetGrain(a->proj, grain))
+        return b_false;
+    a->grain = grain;
+    Job *j = job_new(a, grain_work, grain_done, label);
+    j->modal = b_true;
+    job_start(a, j);
+    return b_true;
 }
 
 /* the old project stays on screen, under the card, until the new one is ready */
@@ -397,9 +435,27 @@ internal void refresh(App *a) {
     /* a source that wants to know what is in sight (wants-view) is told here:
      * the project is this thread's while no job runs */
     if (Proj_SourceSays(a->proj, "wants-view")) {
-        f64 x0, y0, x1, y1, scale;
-        View_Viewport(a->view, &x0, &y0, &x1, &y1, &scale);
-        Proj_View(a->proj, x0, y0, x1, y1, scale, View_Selection(a->view));
+        f64 x0, y0, x1, y1, scale, open_px;
+        View_Viewport(a->view, &x0, &y0, &x1, &y1, &scale, &open_px);
+        Proj_View(a->proj, x0, y0, x1, y1, scale, View_Selection(a->view), open_px);
+    }
+    /* what a source has to say (says): in the log, from it */
+    if (Proj_SourceSays(a->proj, "says")) {
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 place = Proj_RemotePlace(a->proj, t.arena);
+        String8 from = Str8Eat(&place, '\t');
+        for (String8 news = Proj_News(a->proj, t.arena); news.size;) {
+            String8 line = Str8Eat(&news, '\n');
+            if (!line.size)
+                continue;
+            String8 kind = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
+            String8 where = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
+            String8 text = Str8Unescape(t.arena, line);
+            View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, where, text,
+                         app_now(a));
+            a->dirty = b_true;
+        }
+        ScratchRelease(t);
     }
     if (!Proj_Changed(a->proj))
         return;

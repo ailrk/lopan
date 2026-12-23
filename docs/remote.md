@@ -82,7 +82,9 @@ Fields are tab-separated and escaped as in the index format.
 
 | asked | answered |
 | --- | --- |
-| `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages, and (optional) flags |
+| `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages, and (optional) flags and grains |
+| `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
+| `news` | to a source that says `says`: what it has to say, a line each (`KIND PLACE TEXT`) |
 | `changed` | `1` if a refresh might find something (asked at most every half second) |
 | `refresh` | whether anything changed, what it cost |
 | `index` | the whole index (nodes, edges, attributes, mentions), as lopan writes it |
@@ -91,7 +93,7 @@ Fields are tab-separated and escaped as in the index format.
 | `paint PATH` | its colours |
 | `hunks PATH` | what git says changed in it |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
-| `view X0 Y0 X1 Y1 SCALE SEL` | to a source that wants it: `1` if it now has something else to show, else `0` |
+| `view X0 Y0 X1 Y1 SCALE SEL OPEN` | to a source that wants it: `1` if it now has something else to show, else `0` |
 | `quit` | |
 
 The window keeps what it was told (the index, texts, colours) until a
@@ -132,6 +134,7 @@ its answer to `open`, as words separated by spaces:
 | `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `wants-view` | the source is told what the window shows (`view`, below), so it can build only that part |
+| `says` | the source has things to say: the window asks `news` each time it looks for changes, and shows what comes in its log, from the source |
 
 The ROOT a source gives in its answer to `open` is what the window asks
 to open again: at another grain (`g`), it sends ROOT back as DIR. A
@@ -148,14 +151,35 @@ view  X0  Y0  X1  Y1  SCALE  SEL
 
 The part of the map in sight, from X0 Y0 to X1 Y1 in map units (tilted,
 what the tilt brings into sight as well); SCALE, how many pixels a map
-unit is on screen; SEL, the id of the selection, or empty. The source
+unit is on screen; SEL, the id of the selection, or empty; OPEN, the size
+in pixels at which a container shows its children: one whose
+`sqrt(w * h) * SCALE` is at least OPEN is open, so a source can build what
+is inside exactly when the window would show it. The source
 answers `1` when it now has something different to show for that view
 (the chunks of a region the window opened, say), and the window refreshes
 at once; `0` otherwise. What it then shows comes the usual way, in the
 index (as a delta, if it can).
 
-A source that sends no flags (lopan's own `lopan serve`) gets everything
-as described above. `tests/fake-source.sh` is a small source of this
+**A source describes itself; the connection is a session.** The window
+makes no guess about what is on the other end:
+
+- *Grains.* The seventh field of the answer to `open`, GRAINS, lists the
+  ways the source can cut its map, as words (`address site owner`). The
+  window's detail picker (`g`) then offers those names, by number, instead
+  of lopan's own; empty, it offers lopan's (file, interface, def, block).
+- *Changing grain.* The window asks `grain NAME` on the connection it has,
+  and the source keeps whatever it holds (an attached process, what it
+  learned). The next `index-delta` is whole. Only if the source answers
+  anything but `ok` does the window open it again with the new grain, as
+  it does for a project on this disk. `lopan serve` changes grain in place.
+- *Saying things.* A source that says `says` is asked `news` each time
+  the window looks for changes. Each line of the answer is `KIND PLACE
+  TEXT`, fields as in the index: KIND is `say` (others are shown as say),
+  PLACE a node id or empty. The window shows them in its log, from the
+  remote's name.
+
+A source that sends no flags and no grains (lopan's own `lopan serve`)
+gets everything as described above. `tests/fake-source.sh` is a small source of this
 kind, used by the tests.
 
 lopan here and there must speak the same protocol (`open` says which). An

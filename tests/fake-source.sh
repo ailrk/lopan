@@ -10,15 +10,25 @@
 # FAKE_RELATIVE=1: its boxes are relative to their parent (boxes-relative),
 # the same places as without it. FAKE_VIEW=1: it wants to be told what the
 # window shows (wants-view); once it is, it has a node more, d/v.txt, and
-# says so (it answers the view with 1).
+# says so (it answers the view with 1). FAKE_GRAINS=1: it has grains of
+# its own, alpha and beta, and changes grain on its connection (a node
+# d/at-GRAIN.txt says which). FAKE_SAY=1: it has a thing to say, once.
+# FAKE_LOG=FILE: each open is a line there (how many connections there were).
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
 moved=0
+tmpbody=$(mktemp)
+trap 'rm -f "$tmpbody"' EXIT
 viewed=0
+grain=alpha
+said=0
 flags="layout-given no-frontends"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_VIEW:-}" = 1 ] && flags="$flags wants-view"
+[ "${FAKE_SAY:-}" = 1 ] && flags="$flags says"
+grains=""
+[ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
 answer() {
     n=$(printf '%s' "$2" | wc -c)
@@ -39,6 +49,10 @@ index() {
     printf 'b\td\t4.00\t10.00\t90.00\t46.00\t6.00\t0\t0\n'
     printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t1\t20\n' $((8 - dx)) $((20 - dy))
     printf 'b\td/b.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((x - dx)) $((20 - dy))
+    if [ -n "$grains" ]; then
+        printf 'n\td/at-%s.txt\td\tfile\th5\t1\t1\tat-%s.txt\n' "$grain" "$grain"
+        printf 'b\td/at-%s.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$grain" $((40 - dx)) $((40 - dy))
+    fi
     if [ "$viewed" = 1 ]; then
         printf 'n\td/v.txt\td\tfile\th4\t1\t1\tv.txt\n'
         printf 'b\td/v.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((8 - dx)) $((40 - dy))
@@ -48,9 +62,21 @@ index() {
 while IFS= read -r head; do
     word=${head%%"$tab"*}
     size=${head#*"$tab"}
-    [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null >/dev/null
+    : > "$tmpbody"
+    [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null > "$tmpbody"
     case "$word" in
-        open) answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}$flags" ;;
+        open)
+            [ -n "${FAKE_LOG:-}" ] && echo open >> "$FAKE_LOG"
+            answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}$flags${tab}$grains" ;;
+        grain)
+            if [ -n "$grains" ]; then
+                grain=$(cat "$tmpbody"); answer ok ""
+            else
+                answer no "no grains here"
+            fi ;;
+        news)
+            if [ "$said" = 0 ]; then said=1; answer ok "say${tab}d/a.txt${tab}hello from the fake
+"; else answer ok ""; fi ;;
         view) if [ "$viewed" = 0 ]; then viewed=1; answer ok "1"; else answer ok "0"; fi ;;
         index) answer ok "$(index)
 " ;;

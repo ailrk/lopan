@@ -34,6 +34,8 @@ if [ "$mode" = delta ]; then
         ask refresh ""
         ask index-delta "1"                          # what the rename changed, version 2
         ask index-delta "9"                          # a version never sent: whole again
+        ask grain "file"                             # another grain, on this connection
+        ask index-delta "3"                          # another index: whole, version 1 of it
         ask quit ""
     } > "$t/asked"
 else

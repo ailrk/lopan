@@ -822,6 +822,15 @@ if [ -x "$app" ]; then
     check "remote: boxes relative to their parent end where absolute ones do (got: $boxes)" '[ "$boxes" = "40.00 20.00 24.00 4.00|8.00 20.00 24.00 6.00|" ]'
     out=$("$app" vw:/x --size 1200x800 --script "fit; goto d/v.txt; print; refresh; goto d/v.txt; print" 2>/dev/null) || true
     check "remote: a source told what is in sight shows what it has for it (got: $(echo $out))" '[ -z "$(echo "$out" | sed -n 1p)" ] && [ "$(echo "$out" | sed -n 2p)" = "d/v.txt" ]'
+    # a source that describes itself: its own grains, switched on its connection (one open);
+    # and what it has to say, in the log (one entry more than a source that says nothing)
+    printf 'remote.gr env FAKE_GRAINS=1 FAKE_LOG=%s/fake-opens\nremote.gr.lopan sh %s/fake-source.sh\nremote.sy env FAKE_SAY=1\nremote.sy.lopan sh %s/fake-source.sh\nremote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-opens"
+    out=$("$app" gr:/x --size 1200x800 --script "goto d/at-alpha.txt; print; type g; type 2; goto d/at-beta.txt; print" 2>/dev/null) || true
+    check "remote: a source's own grain is picked, on its connection (got: $(echo $out), opened $(wc -l < "$t/fake-opens") times)" '[ "$(echo "$out" | sed -n 2p)" = "d/at-beta.txt" ] && [ "$(wc -l < "$t/fake-opens")" -eq 1 ]'
+    said=$("$app" sy:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
+    quiet=$("$app" fake:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
+    check "remote: what a source says is in the log (got: $said against $quiet)" '[ -n "$said" ] && [ -n "$quiet" ] && [ "$said" -eq $((quiet + 1)) ]'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

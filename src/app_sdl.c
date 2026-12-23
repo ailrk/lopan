@@ -720,13 +720,19 @@ internal void run_commands(App *a) {
                 root = Str8F(a->arena, "%.*s:%.*s", Str8Expand(remote), Str8Expand(place));
             }
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
-            a->grain = next;
-            open_project_as(a, root,
-                            Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Str8PathBase(root)),
-                                  Str8Match(next, Str8Lit("file"))        ? TRF("files")
-                                  : Str8Match(next, Str8Lit("interface")) ? TRF("interfaces")
-                                  : Str8Match(next, Str8Lit("block"))     ? TRF("blocks")
-                                                                          : TRF("definitions")));
+            /* a source's own grain is said by its name */
+            char const *by = Proj_Grains(a->proj).size               ? (char const *)Str8CStr(a->arena, next)
+                             : Str8Match(next, Str8Lit("file"))      ? TRF("files")
+                             : Str8Match(next, Str8Lit("interface")) ? TRF("interfaces")
+                             : Str8Match(next, Str8Lit("block"))     ? TRF("blocks")
+                                                                     : TRF("definitions");
+            String8 label = Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Str8PathBase(root)), by);
+            /* a source that keeps its state cuts itself another way on its connection;
+             * else (lopan on disk, a source that does not know grain) it is opened again */
+            if (!grain_in_place(a, next, label)) {
+                a->grain = next;
+                open_project_as(a, root, label);
+            }
             if (keep.size)
                 View_Goto(a->view, keep);
             char msg[120];

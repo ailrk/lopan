@@ -353,9 +353,10 @@ internal char const *grain_names[] = { "file", "interface", "def", "block" };
 
 internal void pick_grain(View *v, u32 which) {
     v->grain_menu = b_false;
-    if (which > 3 || which == v->grain)
+    u32 count = v->grain_count ? v->grain_count : 4;
+    if (which >= count || which == v->grain)
         return;
-    command(v, VCmd_Grain, Str8(0, 0), 0, Str8C(grain_names[which]));
+    command(v, VCmd_Grain, Str8(0, 0), 0, v->grain_count ? v->grains[which] : Str8C(grain_names[which]));
 }
 
 /* how fine the map is cut: chosen directly, since the finest is slow to make */
@@ -367,10 +368,28 @@ internal void draw_grain_menu(View *v) {
         "d", "definitions", "functions and types: the usual map",
         "b", "blocks",      "plus the blocks inside them: ifs, loops, where clauses",
     };
-    f32 rh = U(v, 30), w = U(v, 640), h = 4 * rh + U(v, 52);
+    u32 count = v->grain_count ? v->grain_count : 4;
+    f32 rh = U(v, 30), w = U(v, 640), h = count * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("Detail level"), v->pal.dim, 0);
+    if (v->grain_count) {
+        /* the source's own: its names, by number */
+        for (u32 i = 0; i < count; i++) {
+            f32 ry = y + U(v, 38) + i * rh;
+            b32 current = i == v->grain;
+            if (current || mouse_in(v, x, ry, w, rh))
+                g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+            if (current)
+                g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
+            char key[4];
+            int kn = snprintf(key, sizeof(key), "%u", i + 1);
+            g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8(key, kn), v->pal.ink, 0);
+            g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, v->grains[i], v->pal.ink, 0);
+            hot_add(v, x, ry, w, rh, Hot_Grain, i);
+        }
+        return;
+    }
     for (u32 i = 0; i < 4; i++) {
         f32 ry = y + U(v, 38) + i * rh;
         b32 current = i == v->grain;

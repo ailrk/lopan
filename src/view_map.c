@@ -718,7 +718,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
     if (!real) {
         return;
     }
-    if (t.ncol > 1 && v->grain == 0) {
+    if (t.ncol > 1 && v->grain == 0 && !v->grain_count) {
         turns_find(v, i, &t); /* at the grain of files only: there a file is read like a page */
     }
     draw_left_out(v, n, &t, size);
