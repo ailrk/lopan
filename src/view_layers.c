@@ -356,22 +356,35 @@ String8 View_LayerValue(View *v, String8 name) {
     return Idx_Attr(v->ix, v->sel, name);
 }
 
-/* what the layers that are on paint over a node's own colour */
-internal void draw_layer_paint(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 open) {
+/* one colour of a layer on a box: filled, or (code being read) a border,
+ * so the code stays on its own background; `reading` goes from 0 to 1 */
+internal void layer_wash(View *v, f32 x, f32 y, f32 w, f32 h, Color c, f32 alpha, f32 reading) {
     Gfx *g = v->g;
+    if (reading < 1)
+        g->rect(g->ctx, x, y, w, h, Fade(c, alpha * (1 - reading)));
+    if (reading > 0 && w > 6 && h > 6) {
+        f32 t = Clamp(1.5f, Min(w, h) * 0.02f, U(v, 3));
+        Gfx_Frame(g, x, y, w, h, t, Fade(c, Min(1, 0.25f + alpha * 1.4f) * reading));
+    }
+}
+
+/* what the layers that are on paint over a node's own colour. `reading`:
+ * how far a piece of code is zoomed in to read, 0 to 1 (its colour moves
+ * from the whole box to its border) */
+internal void draw_layer_paint(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 open, f32 reading) {
     if (v->heat && v->heat[i] >= 0 && (v->heat_own[i] || !open)) {
         f32 t = v->heat[i];
         if (v->heat_style == 2) {
             /* two colours, so both ends are seen: blue low, red high, pale between */
             Color lo = v->pal.kinds[0], hi = v->pal.kinds[5];
             Color c = t < 0.5f ? lo : hi;
-            g->rect(g->ctx, x, y, w, h, Fade(c, 0.08f + 0.55f * fabsf(t - 0.5f) * 2));
+            layer_wash(v, x, y, w, h, c, 0.08f + 0.55f * fabsf(t - 0.5f) * 2, reading);
         } else {
-            g->rect(g->ctx, x, y, w, h, Fade(v->pal.heat, 0.05f + 0.62f * t * t));
+            layer_wash(v, x, y, w, h, v->pal.heat, 0.05f + 0.62f * t * t, reading);
         }
     }
     if (v->kind_of && v->kind_of[i] && (v->kind_own[i] || !open))
-        g->rect(g->ctx, x, y, w, h, Fade(v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f));
+        layer_wash(v, x, y, w, h, v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f, reading);
 }
 
 internal void draw_layer_mark(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 open) {
@@ -409,8 +422,13 @@ internal void draw_node(View *v, u32 i) {
     Color fill = cls == 0 || v->grp[i] ? v->pal.dir[n->depth % 3] : container ? v->pal.file : leaf_color(v, n->kind);
     g->rect(g->ctx, x, y, w, h, fill);
     b32 open = container && is_open(v, i);
-    if (v->heat || v->kind_of)
-        draw_layer_paint(v, i, x, y, w, h, open);
+    if (v->heat || v->kind_of) {
+        /* code, once its lines show, keeps its own background: the colour goes to its border */
+        f32 reading = 0;
+        if (!container && n->ncol)
+            reading = (f32)clamp01(((f32)(2 * s) - 2.5f * v->ui) / (3.5f * v->ui)); /* lines 2.5 to 6 px high */
+        draw_layer_paint(v, i, x, y, w, h, open, reading);
+    }
     if (w > 5 && h > 5) {
         Color line = cls == 0 ? v->pal.dir_line : container ? v->pal.file_line : v->pal.leaf_line;
         Gfx_Frame(g, x, y, w, h, 1, line);

@@ -1224,7 +1224,7 @@ internal void draw_mini_places(View *v, MiniMap *m) {
         g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.ink, is_dir ? 0.07f : 0.13f));
 
         b32 open = is_dir && n->depth < 3;
-        draw_layer_paint(v, i, bx, by, bw, bh, open);
+        draw_layer_paint(v, i, bx, by, bw, bh, open, 0);
         draw_layer_mark(v, i, bx, by, bw, bh, open);
 
         f64 since_change = v->now - v->changed[i];
