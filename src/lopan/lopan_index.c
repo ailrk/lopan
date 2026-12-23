@@ -709,9 +709,15 @@ void Idx_Link(Index *ix) {
     link_tree(ix);
 
     /* a group's hash is made from what is in it, like a directory's: a
-     * label written for it holds until its members change */
-    for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
+     * label written for it holds until its members change. Children
+     * first, so a group in a group is made from its inner group's hash as
+     * it now is (not as it was read) */
+    ArenaTemp order_scratch = ScratchGet(&ix->arena, 1);
+    u32 *order = Idx_PreOrder(ix, order_scratch.arena);
+    for (u32 k = ix->node_count; k-- > 0;) {
+        if (order[k] == NODE_NONE)
+            continue;
+        Node *n = &ix->nodes[order[k]];
         if (n->kind_id != Kind_Group)
             continue;
         HashCtx ctx;
@@ -727,6 +733,7 @@ void Idx_Link(Index *ix) {
         }
         n->hash = HashToHex(ix->arena, HashEnd(&ctx));
     }
+    ScratchRelease(order_scratch);
 
     /* edges: resolved, sorted, equal ones merged */
     kept = 0;
