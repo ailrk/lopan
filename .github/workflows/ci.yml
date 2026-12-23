@@ -1,28 +1,73 @@
 # lopan built and tested on Linux, macOS and Windows, on every push and pull request.
-#   Linux, macOS  nix build: the programs, then every test (tests/run.sh,
-#                 tests/golden.sh) as the package's check
-#   Windows       MSYS2 (CLANG64): just build, the grammars from their sources,
-#                 then the golden, matching and property tests
+#   format        the C code is as `just fmt` leaves it
+#   linux         nix build: the programs, then every test (tests/run.sh,
+#                 tests/golden.sh, the properties) as the package's check;
+#                 the Windows build (cross-compiled, kept as a download) and
+#                 the web app
+#   sanitizers    just test: unit tests, end to end and the properties with
+#                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
+#   macos         nix build, as on Linux
+#   windows       MSYS2 (CLANG64): just build, then the golden, matching and
+#                 property tests
+#   deep          weekly (and by hand): the properties searched twenty
+#                 times as long
 name: ci
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays, for the deep search
+
+# a newer push to the same branch stops the run before it
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  linux:
+  format:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: the code as just fmt leaves it
+        run: nix develop -c just fmt-check
+
+  linux:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
       - name: build and test
         run: nix build .#lopan -L
       - name: the Windows build, cross-compiled
-        run: nix build .#windows -L
+        run: nix build .#windows -L -o lopan-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lopan-windows
+          path: lopan-windows/
+      - name: the web app
+        run: nix build .#web -L
+
+  sanitizers:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: just test (AddressSanitizer and UBSan)
+        run: nix develop -c just test
 
   macos:
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -30,7 +75,9 @@ jobs:
         run: nix build .#lopan -L
 
   windows:
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: msys2 {0}
@@ -59,3 +106,14 @@ jobs:
         run: sh tests/matching.sh dist/lopan
       - name: properties
         run: just cc=clang props
+
+  # A failure prints the line that replays it (PROP_SEED=... PROP_SIZE=...).
+  deep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: the properties, twenty times as long
+        run: PROP_SCALE=20 nix develop -c just props

@@ -97,7 +97,7 @@ void View_LayersChanged(View *v, String8 on);
 String8 View_LayerValue(View *v, String8 name);
 void View_ToggleLayer(View *v, String8 name);
 b32 View_MenuPick(View *v, String8 label);
-    /* as a click on the row of the open menu that starts so */ /* as a click on its row */
+/* as a click on the row of the open menu that starts so */ /* as a click on its row */
 /* What can be set, for the panel the , key opens: a name, what it is now,
  * a word on what it does. `text`: its value is typed (else a click takes
  * the next of a few). The view copies them. */
@@ -116,9 +116,9 @@ void View_SetTouch(View *v, b32 touch);         /* the input is a finger: taps m
 void View_SetLines(View *v, LongLines lines);   /* long lines cut, wrapped or whole: as the layout was made with */
 void View_Fling(View *v, f32 vx, f32 vy);       /* the map was flicked: it glides on (pixels a second) */
 void View_SetSplit(View *v, f32 split); /* the follow log's share of the left side (0.15 to 0.85; else the default) */
-    /* the log of follow mode: folded up to its title */ /* the panel of the selection: its lists folded away */
+/* the log of follow mode: folded up to its title */ /* the panel of the selection: its lists folded away */
 void View_SetMiniSize(View *v, u32 size);
-    /* the small map: 0 small, 1 big, 2 put away */ /* the panel of lines and layers, under its title */
+/* the small map: 0 small, 1 big, 2 put away */ /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
 void View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */

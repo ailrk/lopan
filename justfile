@@ -129,6 +129,14 @@ props-run flags: viewer
     {{cc}} {{warn}} {{flags}} {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
     ./dist/props
 
+# the C code formatted as .clang-format says (directories with DisableFormat are left alone)
+fmt:
+    git ls-files '*.c' '*.h' | xargs clang-format -i
+
+# what CI checks: nothing that fmt would change
+fmt-check:
+    git ls-files '*.c' '*.h' | xargs clang-format --dry-run -Werror
+
 # after a change meant to change lopan's output: the golden files written again (read the diff first)
 golden: build
     sh tests/golden.sh dist/lopan update

@@ -236,9 +236,9 @@ enum {
     Proj_NoColours = 4
 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a directory */
-void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
-b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */
-void Proj_Touch(Project *p);  /* the next refresh looks, whatever the watch says */
+void Proj_Close(Project *p);                                /* stops what it keeps running, frees it */
+b32 Proj_Changed(Project *p);                               /* cheap: might Proj_Refresh find something? */
+void Proj_Touch(Project *p);                                /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32 Proj_Refresh(Project *p);
