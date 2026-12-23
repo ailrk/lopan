@@ -938,6 +938,8 @@ internal void remote_index(Project *p, Index *ix) {
         ix->shown = r->shown;
         ix->kinds = r->kinds;
     }
+    /* in sight only: an edge's other end may be out of sight, and is no mistake */
+    ix->open_edges = (r->flags & Source_InSight) != 0;
     if (r->index.size) {
         Idx_Parse(ix, r->index, Str8Lit("the remote project"));
         Idx_Link(ix);

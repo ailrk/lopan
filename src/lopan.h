@@ -171,6 +171,9 @@ typedef struct {
     /* ids, a line each, of nodes that only came into sight in this index (a
      * remote's delta: shown): no change, so no glow; empty for most */
     String8 shown;
+    /* edges may name nodes not in it, and are dropped without a word: a
+     * source that builds what is in sight leaves out what is not */
+    b32 open_edges;
     /* `ID\tKIND` a line: what kind of change a remote's delta said a node
      * had (new, removed, written, busy, grew, shrank); empty for most */
     String8 kinds;

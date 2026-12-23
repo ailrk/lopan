@@ -748,7 +748,7 @@ void Idx_Link(Index *ix) {
         }
         ix->edges[kept++] = e;
     }
-    if (dropped)
+    if (dropped && !ix->open_edges)
         OS_EPrintF("warning: %u edges name nodes that do not exist; dropped\n", dropped);
     {
         /* each type's rank among the types there are, by name */

@@ -60,6 +60,8 @@ index() {
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
     printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
+    # an edge to a node not sent: out of sight, for a source that builds what is in sight
+    [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
     printf 'b\td\t4.00\t10.00\t90.00\t46.00\t6.00\t0\t0\n'
     printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t1\t20\n' $((8 - dx)) $((20 - dy))
