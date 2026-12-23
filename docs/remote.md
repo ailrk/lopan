@@ -91,6 +91,7 @@ Fields are tab-separated and escaped as in the index format.
 | `paint PATH` | its colours |
 | `hunks PATH` | what git says changed in it |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
+| `view X0 Y0 X1 Y1 SCALE SEL` | to a source that wants it: `1` if it now has something else to show, else `0` |
 | `quit` | |
 
 The window keeps what it was told (the index, texts, colours) until a
@@ -129,11 +130,29 @@ its answer to `open`, as words separated by spaces:
 | --- | --- |
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
 | `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
+| `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
+| `wants-view` | the source is told what the window shows (`view`, below), so it can build only that part |
 
 The ROOT a source gives in its answer to `open` is what the window asks
 to open again: at another grain (`g`), it sends ROOT back as DIR. A
 source should answer with something it can open again, such as the path
 it was given.
+
+**What is in sight.** A source that says `wants-view` is told what the
+window shows when that changes, at most as often as the window asks
+whether anything changed (under a second):
+
+```
+view  X0  Y0  X1  Y1  SCALE  SEL
+```
+
+The part of the map in sight, from X0 Y0 to X1 Y1 in map units (tilted,
+what the tilt brings into sight as well); SCALE, how many pixels a map
+unit is on screen; SEL, the id of the selection, or empty. The source
+answers `1` when it now has something different to show for that view
+(the chunks of a region the window opened, say), and the window refreshes
+at once; `0` otherwise. What it then shows comes the usual way, in the
+index (as a delta, if it can).
 
 A source that sends no flags (lopan's own `lopan serve`) gets everything
 as described above. `tests/fake-source.sh` is a small source of this

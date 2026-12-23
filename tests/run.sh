@@ -814,6 +814,14 @@ if [ -x "$app" ]; then
     check "remote: another grain opens the same remote, not the folder its map is kept in (got: $out)" '[ "$out" = "d/b.txt" ]'
     out=$("$app" fake:/x --size 1200x800 --script "state" 2>/dev/null) || true
     check "remote: a source that reads no code (no-frontends) is not told it has no frontends" '! echo "$out" | grep -q "frontends"'
+    # boxes-relative: corners from the parent's corner, the same places once added up;
+    # wants-view: told what is in sight, the source has more to show, and the window refreshes for it
+    printf 'remote.rel env FAKE_RELATIVE=1\nremote.rel.lopan sh %s/fake-source.sh\nremote.vw env FAKE_VIEW=1\nremote.vw.lopan sh %s/fake-source.sh\n' "$here" "$here" > "$t/config/lopan/settings"
+    out=$("$app" rel:/x --size 1200x800 --script "goto d/b.txt; state; goto d/a.txt; state" 2>/dev/null) || true
+    boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|')
+    check "remote: boxes relative to their parent end where absolute ones do (got: $boxes)" '[ "$boxes" = "40.00 20.00 24.00 4.00|8.00 20.00 24.00 6.00|" ]'
+    out=$("$app" vw:/x --size 1200x800 --script "fit; goto d/v.txt; print; refresh; goto d/v.txt; print" 2>/dev/null) || true
+    check "remote: a source told what is in sight shows what it has for it (got: $(echo $out))" '[ -z "$(echo "$out" | sed -n 1p)" ] && [ "$(echo "$out" | sed -n 2p)" = "d/v.txt" ]'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

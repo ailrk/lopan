@@ -1212,6 +1212,19 @@ String8 View_Selection(View *v) {
     return v->sel_id;
 }
 
+void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale) {
+    /* the bounds of the last frame drawn; before any, the window */
+    b32 drawn = v->vx1 > v->vx0 && v->vy1 > v->vy0;
+    f64 fx0 = drawn ? v->vx0 : 0, fy0 = drawn ? v->vy0 : 0;
+    f64 fx1 = drawn ? v->vx1 : v->W, fy1 = drawn ? v->vy1 : v->H;
+    f64 s = v->s > 0 ? v->s : 1;
+    *x0 = (fx0 - v->ox) / s;
+    *y0 = (fy0 - v->oy) / s;
+    *x1 = (fx1 - v->ox) / s;
+    *y1 = (fy1 - v->oy) / s;
+    *scale = s;
+}
+
 void View_Clear(View *v) {
     if (v->ix)
         Idx_Release(v->ix);

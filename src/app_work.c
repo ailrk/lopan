@@ -392,7 +392,16 @@ internal void refresh_done(App *a, Job *j) {
 
 /* when the watch says something may have changed (cheap to ask) */
 internal void refresh(App *a) {
-    if (!a->proj || a->job || !Proj_Changed(a->proj))
+    if (!a->proj || a->job)
+        return;
+    /* a source that wants to know what is in sight (wants-view) is told here:
+     * the project is this thread's while no job runs */
+    if (Proj_SourceSays(a->proj, "wants-view")) {
+        f64 x0, y0, x1, y1, scale;
+        View_Viewport(a->view, &x0, &y0, &x1, &y1, &scale);
+        Proj_View(a->proj, x0, y0, x1, y1, scale, View_Selection(a->view));
+    }
+    if (!Proj_Changed(a->proj))
         return;
     job_start(a, job_new(a, refresh_work, refresh_done, TR("updating")));
 }

@@ -402,6 +402,8 @@ typedef struct Remote {
     String8 index;
     u64 version;
     b32 index_stale, no_delta; /* no_delta: the source does not know index-delta: whole each time */
+    String8 view_sent;         /* the last view told (wants-view), to tell only a change */
+    Arena *view_arena;
     u32 file_count;
     struct RemoteFile {
         String8 path, text, hunks; /* hunks: as the source said them */
@@ -726,6 +728,8 @@ internal void remote_close(Remote *r) {
     ArenaRelease(r->kept);
     if (r->index_arena)
         ArenaRelease(r->index_arena);
+    if (r->view_arena)
+        ArenaRelease(r->view_arena);
     free(r);
 }
 
@@ -763,6 +767,34 @@ internal b32 remote_refresh(Project *p) {
     return changed;
 }
 
+/* boxes-relative: a box's corner is from its parent's corner; made
+ * absolute, parents first, on the nodes and on the boxes read (which a
+ * later Idx_Link puts on the nodes again) */
+internal void boxes_absolute(Index *ix) {
+    ArenaTemp t = ScratchGet(0, 0);
+    u32 *order = Idx_PreOrder(ix, t.arena);
+    for (u32 k = 0; k < ix->node_count; k++) {
+        if (order[k] == NODE_NONE)
+            continue;
+        Node *n = &ix->nodes[order[k]];
+        if (n->parent == NODE_NONE || !n->has_box)
+            continue;
+        Node *up = &ix->nodes[n->parent];
+        if (!up->has_box)
+            continue;
+        n->x += up->x;
+        n->y += up->y;
+    }
+    for (u32 b = 0; b < ix->box_count; b++) {
+        u32 at = Idx_Find(ix, ix->boxes[b].id);
+        if (at == NODE_NONE)
+            continue;
+        ix->boxes[b].x = ix->nodes[at].x;
+        ix->boxes[b].y = ix->nodes[at].y;
+    }
+    ScratchRelease(t);
+}
+
 internal void remote_index(Project *p, Index *ix) {
     Remote *r = p->remote;
     if (r->index_stale || !r->index.size)
@@ -770,6 +802,8 @@ internal void remote_index(Project *p, Index *ix) {
     if (r->index.size) {
         Idx_Parse(ix, r->index, Str8Lit("the remote project"));
         Idx_Link(ix);
+        if (Proj_SourceSays(p, "boxes-relative"))
+            boxes_absolute(ix);
     } else {
         /* gone: the root alone, so there is still a map to show */
         Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
@@ -843,6 +877,31 @@ internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *cou
         h->old = Str8Unescape(arena, line);
     }
     return hunks;
+}
+
+/* wants-view: what the window shows, told when it changes. The source
+ * answers 1 when it has something else to show for it now: the window
+ * then refreshes at once */
+void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection) {
+    if (!Proj_SourceSays(p, "wants-view"))
+        return;
+    Remote *r = p->remote;
+    ArenaTemp t = ScratchGet(0, 0);
+    Out o = { .arena = t.arena };
+    u8 *start = t.arena->base + t.arena->pos;
+    OutF(&o, "%.2f\t%.2f\t%.2f\t%.2f\t%.4f\t", x0, y0, x1, y1, scale);
+    OutField(&o, selection);
+    String8 view = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
+    if (!Str8Match(view, r->view_sent)) {
+        String8 answer;
+        if (remote_ask(r, t.arena, "view", view, &answer) && Str8Match(answer, Str8Lit("1")))
+            r->changed = b_true;
+        if (!r->view_arena)
+            r->view_arena = ArenaAlloc(MB(1));
+        ArenaClear(r->view_arena);
+        r->view_sent = Str8Copy(r->view_arena, view);
+    }
+    ScratchRelease(t);
 }
 
 /* Edit_Apply for a remote project: the edit is made there */
