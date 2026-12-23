@@ -864,10 +864,9 @@ internal String8 file_line(FileText *ft, u32 li) { /* 0-based; without its line 
 
 internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy) {
     f64 W = v->W > 1 ? v->W : 1280, H = v->H > 1 ? v->H : 800;
-    f64 sc = Min(W * 0.84 / b.w, H * 0.84 / b.h);
     /* a place being looked at goes to the right of the panel that describes it */
     f64 inset = max_scale > 0 && W > 900 * v->ui && !v->panels_hidden ? (LEFT_W + 24) * v->ui : 0;
-    sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
+    f64 sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
     if (max_scale > 0 && sc > max_scale)
         sc = max_scale;
     *s = sc;

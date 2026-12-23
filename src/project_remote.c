@@ -17,6 +17,10 @@
  * why); one question at a time. */
 
 #define REMOTE_PROTOCOL 2
+/* the most a message may say it brings: more is not one of ours, and the
+ * connection ends rather than the program (a whole index of a big project is
+ * a few hundred MB at most) */
+#define WIRE_MAX_MESSAGE GB(1)
 
 /* one end of the conversation: reading is buffered, writing is not */
 typedef struct {
@@ -54,6 +58,8 @@ internal b32 wire_read(Wire *w, Arena *arena, String8 *word, String8 *body) {
     String8 line = Str8(head, n);
     String8 got_word = Str8Eat(&line, '\t');
     u64 size = Str8ToU64(line, 10);
+    if (size > WIRE_MAX_MESSAGE)
+        return b_false;
 
     /* what goes with it: what is buffered first, then straight from the pipe */
     u8 *bytes = PushArrayNoZero(arena, u8, size + 1);
@@ -442,6 +448,10 @@ typedef struct Remote {
         b32 held; /* text, colours and changes: they come together */
     } *files;
     u32 file_cap;
+    /* each file's number + 1, by its path's hash (open addressing; 0: empty):
+     * a delta can bring thousands, and the map asks for some every frame */
+    u32 *file_slots;
+    u32 slot_cap;
     b32 dead;
     u32 flags;      /* what it says of itself in its answer to open (Source_...) */
     String8 grains; /* the grains it offers, words; empty: lopan's own */
@@ -472,12 +482,20 @@ internal String8 one_field(Arena *arena, String8 s) {
     return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 
+/* the slot where `path` is, or the empty one where it would go */
+internal u32 remote_file_slot(Remote *r, String8 path) {
+    u32 mask = r->slot_cap - 1, at = (u32)fnv_line(FNV_START, path) & mask;
+    while (r->file_slots[at] && !Str8Match(r->files[r->file_slots[at] - 1].path, path))
+        at = (at + 1) & mask;
+    return at;
+}
+
 /* what was asked of a file before; 0 if nothing */
 internal struct RemoteFile *remote_file_find(Remote *r, String8 path) {
-    for (u32 i = 0; i < r->file_count; i++)
-        if (Str8Match(r->files[i].path, path))
-            return &r->files[i];
-    return 0;
+    if (!r->slot_cap)
+        return 0;
+    u32 got = r->file_slots[remote_file_slot(r, path)];
+    return got ? &r->files[got - 1] : 0;
 }
 
 /* what was asked of a file before (made if not) */
@@ -492,10 +510,16 @@ internal struct RemoteFile *remote_file(Remote *r, String8 path) {
             MemCopy(files, r->files, sizeof(*files) * r->file_count);
         r->files = files;
         r->file_cap = cap;
+        /* the slots, twice as many as files can be: put again */
+        r->slot_cap = cap * 2;
+        r->file_slots = PushArray(r->kept, u32, r->slot_cap);
+        for (u32 i = 0; i < r->file_count; i++)
+            r->file_slots[remote_file_slot(r, r->files[i].path)] = i + 1;
     }
     struct RemoteFile *f = &r->files[r->file_count++];
     MemZero(f, sizeof(*f));
     f->path = Str8Copy(r->kept, path);
+    r->file_slots[remote_file_slot(r, f->path)] = r->file_count;
     return f;
 }
 
@@ -504,15 +528,16 @@ internal void remote_forget(Remote *r) {
     ArenaClear(r->kept);
     r->files = 0;
     r->file_count = r->file_cap = 0;
+    r->file_slots = 0;
+    r->slot_cap = 0;
 }
 
 /* one file's text and colours are out of date (its node's records changed) */
 internal void remote_forget_file(Remote *r, String8 path) {
-    for (u32 i = 0; i < r->file_count; i++) {
-        if (Str8Match(r->files[i].path, path)) {
-            r->files[i].held = b_false;
-            r->files[i].paint_count = 0;
-        }
+    struct RemoteFile *f = remote_file_find(r, path);
+    if (f) {
+        f->held = b_false;
+        f->paint_count = 0;
     }
 }
 
