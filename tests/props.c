@@ -1139,6 +1139,13 @@ int main(void) {
         languages += j == i;
     }
     printf("      (lopan-ts given broken pieces of %u files, in %u languages)\n", g_source_count, languages);
+    /* a sanitizer build of lopan-ts: leaks not counted (tree-sitter leaves
+     * a little behind when a query pattern does not compile, which
+     * lopan-ts asks of it on purpose); every other error still ends it.
+     * Read by the programs started from here on, not by this one. */
+    if (!getenv("ASAN_OPTIONS")) {
+        OS_SetEnv("ASAN_OPTIONS", Str8Lit("detect_leaks=0"));
+    }
     prop_run("lopan-ts: broken source never makes it fail, nor name lines the file lacks", 60, 30, ts_holds);
 
     if (!getenv("PROP_KEEP")) {

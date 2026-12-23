@@ -110,18 +110,23 @@ unit: viewer
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
     ./dist/unit
 
-# unit tests, then end to end on the sanitizer build, then on the optimized
-# one, then lopan's whole output against what it was (tests/golden.sh)
+# unit tests, then end to end and the properties on the sanitizer build
+# (lopan-ts fuzzed with AddressSanitizer on), then end to end on the
+# optimized one, then lopan's whole output against what it was (tests/golden.sh)
 test: unit debug
     sh tests/run.sh dist/lopan
+    just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/run.sh dist/lopan
     sh tests/golden.sh dist/lopan
-    just props
 
-# properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it
-props: viewer plugins
-    {{cc}} {{warn}} -O1 -g {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
+# properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it.
+# PROP_SCALE=20 just props: a deeper search, as CI does weekly
+props: viewer plugins (props-run "-O1 -g")
+
+# the properties built with these flags, against the lopan-ts already in dist/
+props-run flags: viewer
+    {{cc}} {{warn}} {{flags}} {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
     ./dist/props
 
 # after a change meant to change lopan's output: the golden files written again (read the diff first)
