@@ -101,7 +101,8 @@ jobs:
           "$x/$d/lopan" --version
           "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
           grep -q "c/main.c#area" scan.idx   # the grammars were found and used
-          SDL_VIDEODRIVER=offscreen "$x/$d/lopan-app" "$GITHUB_WORKSPACE/tests/golden/project" --script "fit; state" > state.txt
+          # a script runs on SDL's dummy video driver by itself: no screen, no OpenGL
+          "$x/$d/lopan-app" "$GITHUB_WORKSPACE/tests/golden/project" --script "fit; state" > state.txt
           grep -q "^camera" state.txt
       - uses: actions/upload-artifact@v4
         with:
