@@ -164,6 +164,9 @@ String8 View_Selection(View *v); /* id; empty if none */
 /* the part of the map in sight (map units; tilted, what the tilt brings in
  * too) and the scale (pixels per map unit) */
 void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 *open_px);
+/* a source's stats panel, from its stat lines (docs/remote.md), under
+ * `title`; they replace the rows there were. A bare `stat` puts it away */
+void View_SetStats(View *v, String8 title, String8 lines);
 /* the files the map would have drawn but whose text is not here yet (a
  * project elsewhere): their ids, in `arena`; the list starts again empty */
 u32 View_TakeWanted(View *v, Arena *arena, String8 **ids);

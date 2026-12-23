@@ -549,6 +549,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     if (!v->panels_hidden) {
         draw_mini(v);
         draw_layers(v);
+        draw_stats(v);
         draw_feed(v); /* before the panel of the selection: it takes what the log leaves */
         draw_info(v);
         draw_search(v);

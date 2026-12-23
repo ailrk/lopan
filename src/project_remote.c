@@ -426,9 +426,11 @@ typedef struct Remote {
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown) */
     String8 shown;
-    /* what the source said after a refresh answer, until the window takes it */
-    Arena *news_arena;
-    String8 news;
+    /* what the source said after a refresh answer, until the window takes
+     * it: say lines (news), and its stats panel (stat lines; the last answer
+     * that had any) */
+    Arena *news_arena, *stats_arena;
+    String8 news, stats;
     u8 view_sent[256]; /* the last view told, to tell only a change */
     usize view_sent_size;
     u32 file_count;
@@ -807,6 +809,8 @@ internal void remote_close(Remote *r) {
         ArenaRelease(r->index_arena);
     if (r->news_arena)
         ArenaRelease(r->news_arena);
+    if (r->stats_arena)
+        ArenaRelease(r->stats_arena);
     free(r);
 }
 
@@ -817,16 +821,34 @@ internal b32 remote_changed(Project *p) {
     return b_true;
 }
 
-/* what a source said after a refresh answer (one-look), kept until
- * Proj_Look hands it to the window */
+/* what a source said after a refresh answer, kept until Proj_Look hands
+ * it to the window: say lines added to those not taken yet; stat lines,
+ * when there are any, in place of the panel there was */
 internal void remote_keep_news(Remote *r, String8 more) {
-    if (!more.size)
-        return;
-    if (!r->news_arena)
-        r->news_arena = ArenaAlloc(GB(1));
-    if (!r->news.size)
-        ArenaClear(r->news_arena);
-    r->news = Str8F(r->news_arena, "%.*s%.*s\n", Str8Expand(r->news), Str8Expand(more));
+    Out says = OutMake(), stats = OutMake();
+    for (String8 rest = more; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        b32 stat = Str8Match(line, Str8Lit("stat")) || Str8HasPrefix(line, Str8Lit("stat\t"));
+        if (!line.size)
+            continue;
+        OutStr(stat ? &stats : &says, line);
+        OutStr(stat ? &stats : &says, Str8Lit("\n"));
+    }
+    if (OutString(&says).size) {
+        if (!r->news_arena)
+            r->news_arena = ArenaAlloc(GB(1));
+        if (!r->news.size)
+            ArenaClear(r->news_arena);
+        r->news = Str8F(r->news_arena, "%.*s%.*s", Str8Expand(r->news), Str8Expand(OutString(&says)));
+    }
+    if (OutString(&stats).size) {
+        if (!r->stats_arena)
+            r->stats_arena = ArenaAlloc(GB(1));
+        ArenaClear(r->stats_arena);
+        r->stats = Str8Copy(r->stats_arena, OutString(&stats));
+    }
+    ArenaRelease(says.arena);
+    ArenaRelease(stats.arena);
 }
 
 /* refresh [VIEW]: CHANGED MS PARSED, then what the source has to say, a
@@ -1077,15 +1099,16 @@ internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v) 
 /* A look for changes: at a source elsewhere one question, refresh, with
  * what is in sight when it changed; what the source has to say comes in its
  * answer. It waits on the network: the window asks on another thread. */
-b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news) {
-    *news = Str8(0, 0);
+b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news, String8 *stats) {
+    *news = *stats = Str8(0, 0);
     if (!Proj_IsRemote(p))
         return Proj_Changed(p) && Proj_Refresh(p);
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(&arena, 1);
     b32 changed = remote_refresh_view(p, remote_view_change(r, t.arena, v));
     *news = Str8Copy(arena, r->news);
-    r->news = Str8(0, 0);
+    *stats = Str8Copy(arena, r->stats);
+    r->news = r->stats = Str8(0, 0);
     ScratchRelease(t);
     return changed;
 }

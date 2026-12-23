@@ -266,9 +266,10 @@ typedef struct ProjView {
     String8 selection;
 } ProjView;
 /* a look for changes, refreshed if there are any (true then). A source
- * elsewhere is told the view, and what it has to say comes in *news (a line
- * each, KIND PLACE TEXT). It waits on the network */
-b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news);
+ * elsewhere is told the view; what it has to say comes in *news (say lines)
+ * and its stats panel in *stats (stat lines; empty: as it was). It waits on
+ * the network */
+b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news, String8 *stats);
 /* is the file's text here? Always, on this disk; elsewhere, once fetched.
  * Asking for a text not held waits on the network: Proj_Fetch them first */
 b32 Proj_Held(Project *p, String8 path);

@@ -84,7 +84,7 @@ protocol 2; there is one way to do each thing.
 | asked | answered |
 | --- | --- |
 | `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages, and (optional) flags and grains |
-| `refresh [VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say, a line each |
+| `refresh [VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files PATH...` | a path a line; for each, its text, colours and changes as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
@@ -111,8 +111,8 @@ show it, and answer CHANGED 1. lopan has no use for the view: it builds
 the whole map.
 
 After the first line of the answer, a source can say things: each line
-is `KIND PLACE TEXT`, fields as in the index. KIND is `say` (others are
-shown as say), PLACE a node id or empty. The window shows them in its
+is `KIND PLACE TEXT`, fields as in the index. KIND is `say` (a word other
+than `say` or `stat` is shown as say), PLACE a node id or empty. The window shows them in its
 log, from the remote's name.
 
 ```
@@ -120,6 +120,40 @@ refresh  X0 Y0 X1 Y1 SCALE SEL OPEN       (or nothing)
 1  3  0                                   CHANGED MS PARSED
 say  heap/arena-2  arena 2 grew by 4 MB   what it has to say, if anything
 ```
+
+**A stats panel.** A source can also show a few numbers about itself,
+on a card left of the lines and layers, titled with the remote's name.
+Its rows come in the refresh answer too, one `stat` line each:
+
+```
+stat  GROUP  NAME  VALUE  [FILL]  [PLACE]  [TIP]
+stat  memory   heap   412 MB   0.40   heap/arena-2
+stat  threads  main   38%      0.38            the main thread\nwaiting on a lock
+```
+
+Fields are as in the index; the optional ones can be left out from the
+end, or left empty. The card's width is fixed, and so is how much of
+each field it shows: GROUP up to 28 characters, NAME up to 12, VALUE up
+to 10. Anything longer is cut with an ellipsis, and shown whole in the
+row's tooltip.
+
+- GROUP: a small heading. Rows of the same group are listed together, in
+  the order they come.
+- NAME and VALUE: text, as the source writes it ("412 MB", "38%"): the
+  window doesn't read units.
+- FILL: a number from 0 to 1. The window keeps a row's last 60 (one per
+  answer with stats: under a minute at the window's pace) and draws them
+  as a small line chart between the name and the value, 0 at the bottom
+  and 1 at the top. A row without FILL has no chart.
+- PLACE: a node id. Clicking the row goes there on the map.
+- TIP: text of any length, shown when the pointer is on the row, as wide
+  as it needs; `\n` breaks a line.
+
+An answer with any `stat` lines replaces the whole panel; one with none
+leaves it as it was, and a bare `stat` line takes it away. A row's chart
+goes on from one answer to the next while its GROUP and NAME stay the
+same. Stats alone are not a change: the source answers CHANGED 0, and
+the map isn't built again. lopan's own `lopan serve` sends none.
 
 **Only what changed.** After a refresh that says something changed, the
 window asks `index-delta` with the version of the index it holds (empty

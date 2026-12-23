@@ -888,6 +888,16 @@ String8 View_State(View *v, Arena *arena) {
                  (int)((l->ay + 2 * l->cy + l->by) / 4));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
+        if (v->stat_count) {
+            /* a source's stats panel: its rows, the first's chart, and where that row is */
+            OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);
+            for (u32 k = 0; k < v->hot_count; k++)
+                if (v->hot[k].kind == Hot_Stat) {
+                    OutF(&o, "stat_row %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
+                         (int)(v->hot[k].y + v->hot[k].h / 2));
+                    break;
+                }
+        }
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
              (int)(v->W - U(v, PANELS_BUTTON / 2 + 14)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));
     }

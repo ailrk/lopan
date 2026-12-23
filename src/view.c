@@ -107,7 +107,9 @@ enum {
     Hot_FeedBar,
     Hot_Panels,
     Hot_Turn,
-    Hot_Tilt
+    Hot_Tilt,
+    Hot_StatFold,
+    Hot_Stat
 };
 typedef struct {
     f32 x, y, w, h;
@@ -160,6 +162,16 @@ typedef struct {
     u32 places_len;
     b32 open;
 } FeedEntry;
+
+/* A row of a source's stats panel (docs/remote.md: stat lines), and what it
+ * was the last few times it came: a small line chart of FILL */
+#define STAT_HISTORY 60
+typedef struct {
+    String8 group, name, value, place, tip;
+    f32 fill; /* 0 to 1; below 0: none, no chart */
+    f32 history[STAT_HISTORY];
+    u32 history_count; /* the newest last */
+} StatRow;
 
 struct View {
     Arena *arena;    /* what outlives an index */
@@ -351,6 +363,12 @@ struct View {
      * fetched together on the worker (View_TakeWanted); nodes of this index */
     u32 wanted[128];
     u32 wanted_count;
+    /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
+    Arena *stats_arena;
+    StatRow *stats;
+    u32 stat_count;
+    String8 stats_title;
+    b32 stats_folded;
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
     u32 grain_count;
@@ -1614,6 +1632,8 @@ internal u32 biggest_of(Index *ix, u32 *nodes, u32 count) {
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
     v->wanted_count = 0; /* nodes of the index before */
+    if (v->proj != p)
+        View_SetStats(v, Str8(0, 0), Str8(0, 0)); /* another project: none of the last one's stats */
     b32 same_project = old && v->proj == p;
     Arena *next = ArenaAlloc(GB(16));
     u32 n = ix->node_count;
@@ -1996,6 +2016,8 @@ void View_Search(View *v, String8 query) {
 
 #include "view_panels.c"
 
+#include "view_stats.c"
+
 #include "view_lists.c"
 
 #include "view_menu.c"
@@ -2253,6 +2275,14 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         v->info_folded = !v->info_folded;
         command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
         break;
+    case Hot_StatFold:
+        v->stats_folded = !v->stats_folded;
+        break;
+    case Hot_Stat: {
+        u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
+        if (at != NONE)
+            go_to(v, at, b_true);
+    } break;
     case Hot_Fold:
         v->panel_folded = !v->panel_folded;
         command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));

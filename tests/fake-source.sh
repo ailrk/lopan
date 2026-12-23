@@ -18,6 +18,9 @@
 # FAKE_DELTA=1: index-delta answers what changed; what the view brings into
 # sight comes as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only
 # seen). Without it, the index is whole each time (full).
+# FAKE_STAT=1: each refresh answer brings its stats panel: memory (heap, a
+# FILL that grows, its row leading to d/a.txt; a name too long to fit,
+# with a tip) and a thread.
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -85,6 +88,12 @@ while IFS= read -r head; do
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
+            if [ "${FAKE_STAT:-}" = 1 ]; then
+                news="$news
+stat${tab}memory${tab}heap${tab}$((moved * 10)) MB${tab}0.$((moved % 10))${tab}d/a.txt
+stat${tab}memory${tab}a name far too long for the panel${tab}1 GB${tab}${tab}${tab}all of it\\nand more
+stat${tab}threads${tab}main${tab}38%${tab}0.38"
+            fi
             answer ok "1${tab}0${tab}0$news" ;;
         files) # a t record a path: the same text for every file, no colours, no changes
             out=""

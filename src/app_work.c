@@ -435,7 +435,7 @@ internal void refresh_done(App *a, Job *j) {
 /* A source elsewhere is looked at on the worker, every time: each question
  * waits on the network, which the window should not (Proj_Look) */
 internal void look_work(App *a, Job *j) {
-    j->changed = Proj_Look(j->proj, &j->view, j->arena, &j->answer);
+    j->changed = Proj_Look(j->proj, &j->view, j->arena, &j->answer, &j->text);
     u64 t = OS_NowMs();
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
@@ -456,6 +456,8 @@ internal void look_done(App *a, Job *j) {
         String8 text = Str8Unescape(t.arena, line);
         View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, where, text, app_now(a));
     }
+    if (j->text.size)
+        View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     ScratchRelease(t);
     refresh_done(a, j);
 }

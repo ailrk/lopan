@@ -853,6 +853,14 @@ if [ -x "$app" ]; then
     asked=$(cut -d' ' -f1 "$t/fake-one" | sort -u | tr '\n' ' ')
     check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files index-delta open refresh " ]'
     check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
+    # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
+    printf 'remote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$("$app" st:/x --size 1400x800 --script "refresh; refresh; refresh; state" 2>/dev/null) || true
+    rows=$(echo "$out" | sed -n 's/^stats //p'); kept=$(echo "$out" | sed -n 's/^stat_history //p')
+    at=$(echo "$out" | sed -n 's/^stat_row //p')
+    check "remote: a source's stats panel has its rows, and each answer adds to a row's chart (rows: $rows, chart: $kept)" '[ "$rows" = 3 ] && [ "$kept" = 3 ]'
+    went=$("$app" st:/x --size 1400x800 --script "refresh; click $at; print" 2>/dev/null) || true
+    check "remote: a stats row with a place leads there (got: $(echo $went), at $at)" '[ -n "$at" ] && echo "$went" | grep -qx "d/a.txt"'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent
