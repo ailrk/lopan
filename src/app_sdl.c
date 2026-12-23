@@ -387,11 +387,13 @@ internal void close_project(App *a) {
 
 /* What others said since last time: messages to the timeline, and places
  * to show when the settings allow an agent to move the map. */
-internal void read_inbox(App *a) {
+/* `look`: read it whatever the watch says (a script: the watch may be told
+ * later, as FSEvents on macOS is) */
+internal void read_inbox(App *a, b32 look) {
     if (!a->proj || !a->inbox_path.size)
         return;
     /* told nothing changed: nothing to read (a page, or no inotify: look) */
-    if (a->inbox_watch && OS_WatchPoll(a->inbox_watch) == 0)
+    if (!look && a->inbox_watch && OS_WatchPoll(a->inbox_watch) == 0)
         return;
     ArenaTemp t = ScratchGet(0, 0);
     InboxMsg *msgs;
@@ -1129,8 +1131,12 @@ internal int script_run(App *a, String8 script) {
         else if (Str8Match(word, Str8Lit("wait")))
             a->clock += n[0];
         else if (Str8Match(word, Str8Lit("refresh"))) {
+            /* a script's refresh looks now: a watch may be told what changed only
+             * a moment later (FSEvents on macOS), and the script would not wait */
+            if (a->proj)
+                Proj_Touch(a->proj);
             refresh(a);
-            read_inbox(a);
+            read_inbox(a, b_true);
         } else if (Str8Match(word, Str8Lit("sh"))) {
             ArenaTemp t = ScratchGet(0, 0);
             if (system(Str8CStr(t.arena, rest)) != 0)
@@ -1596,7 +1602,7 @@ int main(int argc, char **argv) {
         if (a->proj)
             run_commands(a);
         if (a->proj)
-            read_inbox(a);
+            read_inbox(a, b_false);
         if (a->proj && !a->job && OS_NowMs() >= a->next_refresh) {
             a->next_refresh = OS_NowMs() + REFRESH_MS;
             refresh(a); /* on the worker, if the watch says anything changed */
