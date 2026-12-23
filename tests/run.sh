@@ -866,6 +866,14 @@ if [ -x "$app" ]; then
     printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "app: paused, the map stays as it is; after, what changed comes (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
+    printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-paused" "$t/fake-whole"
+    out=$("$app" ins:/x --size 1200x800 --script "key space; fit; refresh; goto d/v.txt; print; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null) || true
+    boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
+    check "app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on (got: $(echo "$out" | grep -x 'd/v.txt'); b.txt at: $boxes)" 'echo "$out" | grep -qx "d/v.txt" && [ "$boxes" = "40.00 41.00 " ] && grep -q "^pause" "$t/fake-paused" && grep -q "^resume" "$t/fake-paused"'
+    "$app" fake:/x --size 1200x800 --script "key space; refresh; key space; refresh" > /dev/null 2>&1 || true
+    check "app: a source that sends the whole map is not told of a pause" '! grep -qE "^(pause|resume)" "$t/fake-whole"'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

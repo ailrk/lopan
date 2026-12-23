@@ -2982,6 +2982,7 @@ void View_Text(View *v, String8 s) {
         break;
     case ' ':
         v->paused = !v->paused; /* the note at the top says so while it lasts */
+        command(v, VCmd_Pause, Str8(0, 0), v->paused, Str8(0, 0));
         break;
     case 'f':
         v->follow = !v->follow;

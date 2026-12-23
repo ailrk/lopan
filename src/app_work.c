@@ -258,6 +258,7 @@ internal b32 needs_project(ViewCmdKind k) {
     case VCmd_Layer:
     case VCmd_Group:
     case VCmd_Label:
+    case VCmd_Pause:
     case VCmd_Arrange:
     case VCmd_CloseProject:
         return b_true;
@@ -462,6 +463,34 @@ internal void look_done(App *a, Job *j) {
     refresh_done(a, j);
 }
 
+/* ---- paused (space) ---- */
+
+internal void pause_work(App *a, Job *j) {
+    (void)a;
+    Proj_Pause(j->proj, j->flag);
+}
+
+internal void pause_done(App *a, Job *j) {
+    if (!j->flag)
+        a->next_refresh = 0; /* going on: what came meanwhile, now */
+}
+
+/* paused or going on: the kinds of project differ only in what they are told */
+internal void pause_project(App *a, b32 on) {
+    switch (Proj_Kind(a->proj)) {
+    case Proj_Local:
+    case Proj_Whole:
+        if (!on)
+            a->next_refresh = 0; /* nothing was looked at meanwhile: look now */
+        break;
+    case Proj_InSight: {
+        Job *j = job_new(a, pause_work, pause_done, Str8(0, 0)); /* quiet: one round trip */
+        j->flag = on;
+        job_start(a, j);
+    } break;
+    }
+}
+
 /* ---- the files the map lacks (a project elsewhere): fetched together ---- */
 
 internal void fetch_work(App *a, Job *j) {
@@ -491,8 +520,12 @@ internal b32 fetch_wanted(App *a) {
 
 /* when the watch says something may have changed (cheap to ask) */
 internal void refresh(App *a) {
-    if (!a->proj || a->job || View_Paused(a->view))
-        return; /* paused (space): the map stays as it is */
+    if (!a->proj || a->job)
+        return;
+    /* paused (space): the map stays as it is. A source that builds what is
+     * in sight is still looked at, paused too: what the view opens comes */
+    if (View_Paused(a->view) && Proj_Kind(a->proj) != Proj_InSight)
+        return;
     if (Proj_IsRemote(a->proj)) {
         /* quiet: no note for a look that finds nothing */
         Job *j = job_new(a, look_work, look_done, Str8(0, 0));

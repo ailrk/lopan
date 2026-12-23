@@ -52,7 +52,6 @@ typedef struct {
     b32 scripted, quit, dark, fullscreen;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
-    b32 was_paused; /* the map was paused (space) the time round before */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
@@ -691,6 +690,9 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Rescan:
             rescan(a);
+            break;
+        case VCmd_Pause:
+            pause_project(a, c.line != 0);
             break;
         case VCmd_OpenProject:
             if (!a->scripted)
@@ -1616,12 +1618,6 @@ int main(int argc, char **argv) {
         }
         if (a->proj)
             run_commands(a);
-        /* paused (space): nothing comes meanwhile (refresh, read_inbox); when it
-         * ends, what came is looked at at once */
-        b32 paused = a->proj && View_Paused(a->view);
-        if (a->was_paused && !paused)
-            a->next_refresh = 0;
-        a->was_paused = paused;
         if (a->proj)
             read_inbox(a, b_false);
         if (a->proj && !a->job && OS_NowMs() >= a->next_refresh) {

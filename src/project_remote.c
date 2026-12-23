@@ -651,7 +651,8 @@ internal u32 source_flags(String8 words) {
         u32 flag;
     } const known[] = { { "layout-given", Source_LayoutGiven },
                         { "no-frontends", Source_NoFrontends },
-                        { "boxes-relative", Source_BoxesRelative } };
+                        { "boxes-relative", Source_BoxesRelative },
+                        { "in-sight", Source_InSight } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');
@@ -664,6 +665,22 @@ internal u32 source_flags(String8 words) {
 
 u32 Proj_Source(Project *p) {
     return p && p->remote ? p->remote->flags : 0;
+}
+
+ProjKind Proj_Kind(Project *p) {
+    if (!Proj_IsRemote(p))
+        return Proj_Local;
+    return (p->remote->flags & Source_InSight) ? Proj_InSight : Proj_Whole;
+}
+
+/* pause, resume: answered ok, nothing more */
+void Proj_Pause(Project *p, b32 on) {
+    if (Proj_Kind(p) != Proj_InSight)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 answer;
+    remote_ask(p->remote, t.arena, on ? "pause" : "resume", Str8(0, 0), &answer);
+    ScratchRelease(t);
 }
 
 /* Is this place on another machine? `name:path`, where name is a remote

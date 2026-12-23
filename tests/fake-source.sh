@@ -21,6 +21,8 @@
 # FAKE_STAT=1: each refresh answer brings its stats panel: memory (heap, a
 # FILL that grows, its row leading to d/a.txt; a name too long to fit,
 # with a tip) and a thread.
+# FAKE_INSIGHT=1: it says so (in-sight), and can be paused: from `pause`
+# to `resume` nothing moves, but what the view opens (FAKE_VIEW) still comes.
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -35,6 +37,8 @@ version=0
 sent_view=0
 flags="layout-given no-frontends"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
+[ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
+paused=0
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
@@ -82,8 +86,10 @@ while IFS= read -r head; do
             else
                 answer no "no grains here"
             fi ;;
+        pause) paused=1; answer ok "" ;;
+        resume) paused=0; answer ok "" ;;
         refresh) # the view with it, when it changed; what it has to say after the answer
-            moved=$((moved + 1))
+            [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -s "$tmpbody" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="

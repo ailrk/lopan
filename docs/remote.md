@@ -90,6 +90,7 @@ protocol 2; there is one way to do each thing.
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
 | `touch` | nothing: the next refresh looks at every file |
+| `pause`, `resume` | to a source that says `in-sight`: `ok` (below) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
@@ -209,11 +210,29 @@ separated by spaces (a word the window doesn't know is ignored):
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
 | `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
+| `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 
 The seventh field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then
 offers those names, by number, instead of lopan's own; empty, it offers
 lopan's (file, interface, def, block).
+
+**Paused.** Space pauses the window, so the map stays still to be read:
+nothing changes on it, nothing comes into the log, follow mode doesn't
+move it. For a project on this disk, and for a source that sends the
+whole map (`lopan serve`), the window simply doesn't look while it is
+paused: it already has everything. A source that says `in-sight` builds
+the map from what is in sight, so it must still be told the view, or
+zooming in would find nothing. The window asks it `pause`, keeps asking
+`refresh` with the view, then asks `resume` when Space is pressed again.
+In between, the source answers from its state as it was at the pause:
+what the view opens comes as `shown` and `hidden`, and its files as
+usual, but no changes (`node`, `drop`), nothing said, and its stats as
+they were. After `resume`, the next refresh says CHANGED 1, and the delta
+from the version frozen to the live one brings what changed meanwhile.
+The source should keep its own state going while paused and answer from a
+copy taken at the pause, rather than hold events back to replay: what that
+costs is then the size of its state, however long the pause.
 
 **The connection is a session.** At another grain the window asks `grain
 NAME` on the connection it has, and the source keeps whatever it holds

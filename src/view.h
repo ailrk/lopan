@@ -68,6 +68,7 @@ typedef enum {
     VCmd_Pins,     /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
     VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group, /* find parts in big directories and long files; or, if there are groups, drop them */
+    VCmd_Pause, /* paused (space): it began (line 1) or ended (line 0) */
 } ViewCmdKind;
 
 typedef struct {

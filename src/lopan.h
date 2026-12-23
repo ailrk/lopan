@@ -257,8 +257,20 @@ enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
     Source_NoFrontends = 1 << 1,   /* it reads no code: having no language frontends is no problem */
     Source_BoxesRelative = 1 << 2, /* a box's corner is from its parent's */
+    Source_InSight = 1 << 3,       /* it builds only what is in sight (the view): Proj_InSight */
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
+/* what kind of project it is, for what the window may leave out: paused,
+ * the first two need no looks at all, the third must still be told the view */
+typedef enum {
+    Proj_Local,   /* on this disk: the whole map is here */
+    Proj_Whole,   /* elsewhere, sending the whole map (lopan serve) */
+    Proj_InSight, /* elsewhere, building only what is in sight (flag in-sight) */
+} ProjKind;
+ProjKind Proj_Kind(Project *p);
+/* an in-sight source paused (on) or going on: it answers from its state as
+ * it was, so what the view opens still comes. It waits on the network */
+void Proj_Pause(Project *p, b32 on);
 /* what the window shows: map units, the scale, the selection, and the size
  * at which a container shows its children (pixels) */
 typedef struct ProjView {
