@@ -843,8 +843,13 @@ if [ -x "$app" ]; then
     "$app" pu:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
     "$app" np:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
     check "remote: a file sent with the delta is not asked for (asked: $(grep -c "d/v.txt" "$t/fake-pushed"), without it: $(grep -c "d/v.txt" "$t/fake-asked"))" '! grep -qE "^(file|text|paint|hunks) d/v.txt" "$t/fake-pushed" && grep -qE "^(file|text) d/v.txt" "$t/fake-asked"'
-    rm -f "$t/config/lopan/settings"
-    rm -f "$t/config/lopan/settings"
+    # one-look: a look is one question, refresh carrying the view and bringing what it says;
+    # what the window then shows is as when it asks view, news and changed one by one
+    printf 'remote.one env FAKE_VIEW=1 FAKE_SAY=1 FAKE_ONE=1 FAKE_LOG=%s/fake-one\nremote.one.lopan sh %s/fake-source.sh\nremote.many env FAKE_VIEW=1 FAKE_SAY=1 FAKE_LOG=%s/fake-many\nremote.many.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-one" "$t/fake-many"
+    one=$("$app" one:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null | grep -E '^(d/|feed )') || true
+    many=$("$app" many:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null | grep -E '^(d/|feed )') || true
+    check "remote: one-look asks refresh alone, and the window shows what it shows asking one by one (got: $(echo $one), one by one: $(echo $many))" 'echo "$one" | grep -qx "d/v.txt" && [ "$one" = "$many" ] && ! grep -qE "^(view|news|changed) " "$t/fake-one" && grep -q "^view " "$t/fake-many" && grep -q "^news " "$t/fake-many"'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

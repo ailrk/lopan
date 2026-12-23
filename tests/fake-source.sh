@@ -16,6 +16,8 @@
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
+# FAKE_ONE=1: a look is one question (one-look): the view comes with refresh,
+# and what it has to say after the refresh answer.
 # FAKE_DELTA=1: it answers index-delta; what the view brings into sight comes
 # in a delta, as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only seen).
 LC_ALL=C
@@ -33,6 +35,7 @@ flags="layout-given no-frontends"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_VIEW:-}" = 1 ] && flags="$flags wants-view"
 [ "${FAKE_SAY:-}" = 1 ] && flags="$flags says"
+[ "${FAKE_ONE:-}" = 1 ] && flags="$flags one-look"
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
@@ -83,10 +86,16 @@ while IFS= read -r head; do
         news)
             if [ "$said" = 0 ]; then said=1; answer ok "say${tab}d/a.txt${tab}hello from the fake
 "; else answer ok ""; fi ;;
+        refresh) # one-look: the view with it, what it has to say after the answer
+            moved=$((moved + 1))
+            [ -s "$tmpbody" ] && viewed=1
+            news=""
+            if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
+say${tab}d/a.txt${tab}hello from the fake"; fi
+            if [ "${FAKE_ONE:-}" = 1 ]; then answer ok "1${tab}0${tab}0$news"; else answer ok "1${tab}0${tab}0"; fi ;;
         view) if [ "$viewed" = 0 ]; then viewed=1; answer ok "1"; else answer ok "0"; fi ;;
         index) answer ok "$(index)
 " ;;
-        refresh) moved=$((moved + 1)); answer ok "1${tab}0${tab}0" ;;
         changed) answer ok "1" ;;
         text) answer ok "one line
 another line

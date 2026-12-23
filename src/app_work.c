@@ -36,7 +36,8 @@ struct Job {
     String8 root, grain, text, name, answer;
     f64 wx, wy;
     b32 ok, changed, flag;
-    u64 t0;
+    u64 t0, cost;  /* cost: what the work took here and at the source, not on the network */
+    ProjView view; /* what the window showed when it started (a look at a source elsewhere) */
     Out undo, msg, now;
 };
 
@@ -407,12 +408,13 @@ internal void refresh_work(App *a, Job *j) {
     j->changed = Proj_Refresh(j->proj);
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
+    j->cost = OS_NowMs() - j->t0;
 }
 
 internal void refresh_done(App *a, Job *j) {
     u64 took = OS_NowMs() - j->t0;
-    /* a slow look at the disk is not repeated at once */
-    a->next_refresh = OS_NowMs() + Max(REFRESH_MS, took * 10);
+    /* a slow look is not repeated at once */
+    a->next_refresh = OS_NowMs() + Max(REFRESH_MS, j->cost * 10);
     if (!j->changed)
         return;
     View_SetShown(a->view, Proj_Shown(a->proj)); /* what only came into sight is no change */
@@ -429,34 +431,46 @@ internal void refresh_done(App *a, Job *j) {
     View_Toast(a->view, Str8(text, n), app_now(a));
 }
 
+/* A source elsewhere is looked at on the worker, every time: each question
+ * waits on the network, which the window should not (Proj_Look) */
+internal void look_work(App *a, Job *j) {
+    j->changed = Proj_Look(j->proj, &j->view, j->arena, &j->answer);
+    u64 t = OS_NowMs();
+    if (j->changed)
+        j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
+    j->cost = Proj_LastMs(j->proj) + (OS_NowMs() - t);
+}
+
+internal void look_done(App *a, Job *j) {
+    /* what the source has to say (says): in the log, from it */
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 place = Proj_RemotePlace(a->proj, t.arena);
+    String8 from = Str8Eat(&place, '\t');
+    for (String8 news = j->answer; news.size;) {
+        String8 line = Str8Eat(&news, '\n');
+        if (!line.size)
+            continue;
+        String8 kind = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
+        String8 where = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
+        String8 text = Str8Unescape(t.arena, line);
+        View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, where, text, app_now(a));
+    }
+    ScratchRelease(t);
+    refresh_done(a, j);
+}
+
 /* when the watch says something may have changed (cheap to ask) */
 internal void refresh(App *a) {
     if (!a->proj || a->job)
         return;
-    /* a source that wants to know what is in sight (wants-view) is told here:
-     * the project is this thread's while no job runs */
-    if (Proj_SourceSays(a->proj, "wants-view")) {
-        f64 x0, y0, x1, y1, scale, open_px;
-        View_Viewport(a->view, &x0, &y0, &x1, &y1, &scale, &open_px);
-        Proj_View(a->proj, x0, y0, x1, y1, scale, View_Selection(a->view), open_px);
-    }
-    /* what a source has to say (says): in the log, from it */
-    if (Proj_SourceSays(a->proj, "says")) {
-        ArenaTemp t = ScratchGet(0, 0);
-        String8 place = Proj_RemotePlace(a->proj, t.arena);
-        String8 from = Str8Eat(&place, '\t');
-        for (String8 news = Proj_News(a->proj, t.arena); news.size;) {
-            String8 line = Str8Eat(&news, '\n');
-            if (!line.size)
-                continue;
-            String8 kind = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
-            String8 where = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
-            String8 text = Str8Unescape(t.arena, line);
-            View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, where, text,
-                         app_now(a));
-            a->dirty = b_true;
-        }
-        ScratchRelease(t);
+    if (Proj_IsRemote(a->proj)) {
+        /* quiet: no note for a look that finds nothing */
+        Job *j = job_new(a, look_work, look_done, Str8(0, 0));
+        ProjView *v = &j->view;
+        View_Viewport(a->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
+        v->selection = Str8Copy(j->arena, View_Selection(a->view));
+        job_start(a, j);
+        return;
     }
     if (!Proj_Changed(a->proj))
         return;

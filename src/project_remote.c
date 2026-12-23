@@ -439,6 +439,9 @@ typedef struct Remote {
     b32 no_file;               /* the source does not know `file`: text, paint and hunks asked apart */
     String8 view_sent;         /* the last view told (wants-view), to tell only a change */
     Arena *view_arena;
+    /* one-look: what the source said after a refresh answer, until the window takes it */
+    Arena *news_arena;
+    String8 news;
     /* the nodes the last delta brought into sight (shown): not changes, the
      * window is told (Proj_Shown); their ids, a line each */
     Arena *shown_arena;
@@ -794,6 +797,8 @@ internal void remote_close(Remote *r) {
         ArenaRelease(r->view_arena);
     if (r->shown_arena)
         ArenaRelease(r->shown_arena);
+    if (r->news_arena)
+        ArenaRelease(r->news_arena);
     free(r);
 }
 
@@ -813,22 +818,44 @@ internal b32 remote_changed(Project *p) {
     return r->changed;
 }
 
-internal b32 remote_refresh(Project *p) {
+/* what a source said after a refresh answer (one-look), kept until
+ * Proj_Look hands it to the window */
+internal void remote_keep_news(Remote *r, String8 more) {
+    if (!more.size)
+        return;
+    if (!r->news_arena)
+        r->news_arena = ArenaAlloc(GB(1));
+    if (!r->news.size)
+        ArenaClear(r->news_arena);
+    r->news = Str8F(r->news_arena, "%.*s%.*s\n", Str8Expand(r->news), Str8Expand(more));
+}
+
+/* refresh: CHANGED MS PARSED. To a source that says one-look the view goes
+ * with the question (or nothing, if it is the one told last), and what the
+ * source has to say comes after the answer's first line */
+internal b32 remote_refresh_view(Project *p, String8 view) {
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
     String8 answer, f[3];
     b32 changed = b_false;
-    if (remote_ask(r, t.arena, "refresh", Str8(0, 0), &answer)) {
-        wire_fields(t.arena, answer, f, 3);
+    if (remote_ask(r, t.arena, "refresh", view, &answer)) {
+        String8 first = Str8Eat(&answer, '\n');
+        wire_fields(t.arena, first, f, 3);
         changed = Str8Match(f[0], Str8Lit("1"));
         p->last_ms = Str8ToU64(f[1], 10);
         p->last_parsed = (u32)Str8ToU64(f[2], 10);
+        if (Proj_SourceSays(p, "one-look"))
+            remote_keep_news(r, answer);
     }
     ScratchRelease(t);
     r->changed = p->hinted = b_false;
     if (changed)
         r->index_stale = b_true; /* asked for at the next Proj_Index: what changed only */
     return changed;
+}
+
+internal b32 remote_refresh(Project *p) {
+    return remote_refresh_view(p, Str8(0, 0));
 }
 
 /* boxes-relative: a box's corner is from its parent's corner; made
@@ -1054,7 +1081,7 @@ b32 Proj_SetGrain(Project *p, String8 grain) {
 
 /* says: what the source has to say, asked at each look for changes: a line
  * each, KIND PLACE TEXT (fields as in the index); empty if nothing */
-String8 Proj_News(Project *p, Arena *arena) {
+internal String8 remote_news(Project *p, Arena *arena) {
     if (!Proj_SourceSays(p, "says"))
         return Str8(0, 0);
     String8 answer;
@@ -1063,30 +1090,50 @@ String8 Proj_News(Project *p, Arena *arena) {
     return answer;
 }
 
-/* wants-view: what the window shows, told when it changes. The source
- * answers 1 when it has something else to show for it now: the window
- * then refreshes at once */
-void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection, f64 open_px) {
-    if (!Proj_SourceSays(p, "wants-view"))
-        return;
+/* wants-view: what the window shows, as told (X0 Y0 X1 Y1 SCALE SEL OPEN);
+ * empty when it is what was told last, as only a change is told */
+internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v) {
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    OutF(&o, "%.2f\t%.2f\t%.2f\t%.2f\t%.4f\t", v->x0, v->y0, v->x1, v->y1, v->scale);
+    OutField(&o, v->selection);
+    OutF(&o, "\t%.1f", v->open_px); /* a container this big on screen (sqrt(w*h)*SCALE) shows its children */
+    String8 view = Str8(start, (usize)(arena->base + arena->pos - start));
+    if (Str8Match(view, r->view_sent))
+        return Str8(0, 0);
+    if (!r->view_arena)
+        r->view_arena = ArenaAlloc(MB(1));
+    ArenaClear(r->view_arena);
+    r->view_sent = Str8Copy(r->view_arena, view);
+    return view;
+}
+
+/* A look for changes at a source elsewhere: what is in sight told
+ * (wants-view), what it has to say (says), and a refresh if anything may
+ * have changed. A source that says one-look is asked once, `refresh` with
+ * the view; others are asked view, news, changed and refresh, as they
+ * come. It all waits on the network: the window asks on another thread. */
+b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news) {
+    *news = Str8(0, 0);
+    if (!Proj_IsRemote(p))
+        return Proj_Changed(p) && Proj_Refresh(p);
     Remote *r = p->remote;
-    ArenaTemp t = ScratchGet(0, 0);
-    Out o = { .arena = t.arena };
-    u8 *start = t.arena->base + t.arena->pos;
-    OutF(&o, "%.2f\t%.2f\t%.2f\t%.2f\t%.4f\t", x0, y0, x1, y1, scale);
-    OutField(&o, selection);
-    OutF(&o, "\t%.1f", open_px); /* a container this big on screen (sqrt(w*h)*SCALE) shows its children */
-    String8 view = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
-    if (!Str8Match(view, r->view_sent)) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 view = Proj_SourceSays(p, "wants-view") ? remote_view_change(r, t.arena, v) : Str8(0, 0);
+    b32 changed;
+    if (Proj_SourceSays(p, "one-look")) {
+        changed = remote_refresh_view(p, view);
+    } else {
         String8 answer;
-        if (remote_ask(r, t.arena, "view", view, &answer) && Str8Match(answer, Str8Lit("1")))
-            r->changed = b_true;
-        if (!r->view_arena)
-            r->view_arena = ArenaAlloc(MB(1));
-        ArenaClear(r->view_arena);
-        r->view_sent = Str8Copy(r->view_arena, view);
+        if (view.size && remote_ask(r, t.arena, "view", view, &answer) && Str8Match(answer, Str8Lit("1")))
+            r->changed = b_true; /* it has something else to show: refreshed now */
+        remote_keep_news(r, remote_news(p, t.arena));
+        changed = Proj_Changed(p) && Proj_Refresh(p);
     }
+    *news = Str8Copy(arena, r->news);
+    r->news = Str8(0, 0);
     ScratchRelease(t);
+    return changed;
 }
 
 /* Edit_Apply for a remote project: the edit is made there */

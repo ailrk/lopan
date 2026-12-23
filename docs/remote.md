@@ -154,6 +154,7 @@ its answer to `open`, as words separated by spaces:
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `wants-view` | the source is told what the window shows (`view`, below), so it can build only that part |
 | `says` | the source has things to say: the window asks `news` each time it looks for changes, and shows what comes in its log, from the source |
+| `one-look` | a look for changes is one question: `refresh` carries the view, and its answer what the source has to say (below). The window then never asks `view`, `news` or `changed` |
 
 The ROOT a source gives in its answer to `open` is what the window asks
 to open again: at another grain (`g`), it sends ROOT back as DIR. A
@@ -196,6 +197,21 @@ makes no guess about what is on the other end:
   TEXT`, fields as in the index: KIND is `say` (others are shown as say),
   PLACE a node id or empty. The window shows them in its log, from the
   remote's name.
+- *One question a look.* The window looks for changes about every 800 ms,
+  on a thread of its own, so the network never holds up the window. A
+  source asked one by one gets `view` (when it changed), `news` and
+  `changed`, then `refresh` if something may have changed: up to four
+  round trips. A source that says `one-look` gets only `refresh`, every
+  time, with the view as its body when it changed (empty otherwise), and
+  answers on the first line as usual; what it has to say follows, a line
+  each as in `news`. CHANGED is 1 when it has something else to show, the
+  view's doing included.
+
+  ```
+  refresh  X0 Y0 X1 Y1 SCALE SEL OPEN       (or nothing)
+  1  3  0                                   CHANGED MS PARSED
+  say  heap/arena-2  arena 2 grew by 4 MB   what it has to say, if anything
+  ```
 
 A source that sends no flags and no grains (lopan's own `lopan serve`)
 gets everything as described above. `tests/fake-source.sh` is a small source of this
