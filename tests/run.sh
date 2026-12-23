@@ -866,6 +866,13 @@ if [ -x "$app" ]; then
     printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "app: paused, the map stays as it is; after, what changed comes (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
+    printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true
+    kinds=$(echo "$out" | sed -n 's/^sel_change //p' | tr '\n' ' ')
+    feeds=$(echo "$out" | sed -n 's/^feed //p' | tr '\n' ' ')
+    check "remote: a change's kind lights the node as that kind, and busy fades fast (got: $kinds)" '[ "$kinds" = "grew busy " ]'
+    check "remote: busy is no change for the log; grew is (log: $feeds)" '[ "$feeds" = "1 2 2 " ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"

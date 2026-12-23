@@ -40,6 +40,37 @@
 #define MAX_FAINT     400 /* and faintly */
 #define FLY_SECONDS   0.42
 #define GLOW_SECONDS  14.0
+
+/* The kinds of change a source elsewhere can say a node had (docs/remote.md:
+ * node ID KIND), each in a colour of its own and lit for a time of its own.
+ * A change lopan sees for itself (a file saved) is plain. */
+typedef enum {
+    Change_Plain,
+    Change_New,     /* something came here */
+    Change_Removed, /* something went away from here */
+    Change_Written, /* changed in place: as plain */
+    Change_Busy,    /* busy, with nothing new to see: no change for follow or c */
+    Change_Grew,
+    Change_Shrank,
+    Change_Count
+} ChangeKind;
+
+static char const *const change_words[Change_Count] = {
+    "plain", "new", "removed", "written", "busy", "grew", "shrank"
+};
+
+internal ChangeKind change_kind(String8 word) {
+    for (u32 k = 1; k < Change_Count; k++)
+        if (Str8Match(word, Str8C(change_words[k])))
+            return (ChangeKind)k;
+    return Change_Plain; /* a word it doesn't know: a change */
+}
+
+/* how long a change of this kind stays lit: busy while it is said again and
+ * again, then only a moment; a size, long enough to see which way it goes */
+internal f64 change_seconds(u8 kind) {
+    return kind == Change_Busy ? 2.0 : (kind == Change_Grew || kind == Change_Shrank) ? 30.0 : GLOW_SECONDS;
+}
 #define FLASH_SECONDS 1.6 /* a use gone to is lit this long */
 
 typedef struct {
@@ -131,6 +162,7 @@ typedef struct {
         added;                  /* lines taken out, and new, since the last commit */
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
     Color heat, mark, kinds[8]; /* what layers paint with */
+    Color change[Change_Count]; /* a change's glow, by its kind */
     Color paint[6];             /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
@@ -155,6 +187,7 @@ typedef struct {
     u32 id_len, name_len, where_len;
     f64 at;
     b32 fresh;
+    u8 change;                /* a change's kind (ChangeKind) */
     u8 kind;                  /* Feed_Change, Feed_Say, Feed_Prompt, Feed_Act */
     u8 text[900], style[900]; /* style: Md_* per byte of text */
     u32 text_len;
@@ -190,6 +223,8 @@ struct View {
     u8 *cls;            /* 0 directory, 1 file, 2 inside a file */
     u8 *grp;            /* a group: a box on the map only */
     f64 *changed;       /* when its content last changed; 0 = not seen to */
+    u8 *change;         /* what kind of change that was (ChangeKind) */
+    f64 glow_until;     /* the last change lit goes dark then: drawn frame by frame till */
     FileText **text;    /* file nodes, made on first use */
     u32 *acc, *touched; /* scratch for adding up edges per region */
     u8 *acc_near;       /* and whether any of them is direct */
@@ -516,7 +551,26 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Keyword] = Rgb(0xc89bf0);
         p.paint[Paint_Type] = Rgb(0x7fc8d0);
     }
+    p.change[Change_Plain] = p.change[Change_Written] = p.glow;
+    p.change[Change_New] = p.added;
+    p.change[Change_Removed] = p.removed;
+    p.change[Change_Busy] = dark ? Rgb(0x7d8794) : Rgb(0x8f97a3);
+    p.change[Change_Grew] = p.in;
+    p.change[Change_Shrank] = p.mark;
     return p;
+}
+
+/* a change still lit on node i: how strongly (1 at first, 0 when gone) and
+ * in what colour; false if none */
+internal b32 change_lit(View *v, u32 i, f32 *alpha, Color *color) {
+    if (v->changed[i] <= 0)
+        return b_false;
+    f64 age = v->now - v->changed[i], seconds = change_seconds(v->change[i]);
+    if (age >= seconds)
+        return b_false;
+    *alpha = (f32)(1 - age / seconds);
+    *color = v->pal.change[v->change[i] < Change_Count ? v->change[i] : Change_Plain];
+    return b_true;
 }
 
 internal b32 kind_is(String8 kind, char const *list) {
@@ -1310,11 +1364,13 @@ typedef struct {
     Box64 *box;   /* each node's box now */
     Box64 *from;  /* where it glides from: its old box, or the middle of its parent's */
     f64 *changed; /* when it last changed */
+    u8 *change;   /* and what kind of change it was */
     u32 *was_at;  /* its number in the old index (NONE: it is new) */
     b32 any_moved;
     u32 recent[64]; /* the smallest changed places, to visit with `c` */
     u8 recent_new[64];
     u32 recent_count;
+    f64 glow_until; /* when what changed now goes dark */
 } Arrival;
 
 internal f64 box_distance(Box64 a, Box64 b) {
@@ -1343,13 +1399,37 @@ internal void arrival_compare(View *v, Index *old, Index *ix, b32 same_project, 
         }
         a->from[i] = v->box[was];
         a->changed[i] = v->changed[was];
+        a->change[i] = v->change[was];
         if (!Str8Match(old->nodes[was].hash, nd->hash)) {
             a->changed[i] = now;
+            a->change[i] = Change_Plain;
         }
         if (box_distance(a->from[i], a->box[i]) > 0.01) {
             a->any_moved = b_true;
         }
     }
+}
+
+/* what kind of change a source said a node had: lit now in that kind's
+ * colour, its records changed or not (busy: the same, again and again) */
+internal void arrival_kinds(Index *ix, f64 now, Arrival *a) {
+    for (String8 rest = ix->kinds; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        String8 id = Str8Eat(&line, '\t');
+        u32 at = id.size ? Idx_Find(ix, id) : NONE;
+        if (at == NONE)
+            continue;
+        a->changed[at] = now;
+        a->change[at] = (u8)change_kind(line);
+    }
+}
+
+/* when what changed now goes dark, the latest of their kinds */
+internal void arrival_glow(Index *ix, f64 now, Arrival *a) {
+    a->glow_until = 0;
+    for (u32 i = 0; i < ix->node_count; i++)
+        if (a->changed[i] == now)
+            a->glow_until = Max(a->glow_until, now + change_seconds(a->change[i]));
 }
 
 /* nodes that only came into sight (a source that builds what is in view): no
@@ -1395,15 +1475,16 @@ internal void arrival_new_from_parents(Index *ix, Arrival *a) {
     }
 }
 
-/* the smallest places that changed now: none of their children did */
+/* the smallest places that changed now: none of their children did. Busy
+ * is no change here: nothing to go to, nothing for the log */
 internal void arrival_recent(Index *ix, f64 now, Arrival *a) {
     for (u32 i = 0; i < ix->node_count && a->recent_count < ArrayCount(a->recent); i++) {
-        if (a->changed[i] != now) {
+        if (a->changed[i] != now || a->change[i] == Change_Busy) {
             continue;
         }
         b32 finer = b_false;
         for (u32 c = ix->nodes[i].first_child; c != NONE && !finer; c = ix->nodes[c].next_sibling) {
-            finer = a->changed[c] == now;
+            finer = a->changed[c] == now && a->change[c] != Change_Busy;
         }
         if (!finer) {
             a->recent_new[a->recent_count] = a->was_at[i] == NONE;
@@ -1581,7 +1662,7 @@ internal void order_mentions(View *v, Index *ix) {
 }
 
 /* a change goes on the log of what happened, the oldest dropped when it is full */
-internal void feed_add_change(View *v, u32 at, b32 fresh, f64 now) {
+internal void feed_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now) {
     Node *nd = N(v, at);
     if (!nd->id.size || nd->id.size > sizeof(v->feed[0].id)) {
         return;
@@ -1617,6 +1698,7 @@ internal void feed_add_change(View *v, u32 at, b32 fresh, f64 now) {
     MemCopy(e->where, where.str, e->where_len);
     e->at = now;
     e->fresh = fresh;
+    e->change = change;
     e->kind = Feed_Change;
     e->text_len = 0;
 }
@@ -1647,9 +1729,12 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     a.box = PushArrayNoZero(next, Box64, n + 1);
     a.from = PushArrayNoZero(next, Box64, n + 1);
     a.changed = PushArray(next, f64, n + 1);
+    a.change = PushArray(next, u8, n + 1);
     a.was_at = PushArrayNoZero(next, u32, n + 1);
     arrival_compare(v, old, ix, same_project, now, &a);
+    arrival_kinds(ix, now, &a);
     arrival_shown(ix, &a);
+    arrival_glow(ix, now, &a);
     if (same_project) {
         arrival_new_from_parents(ix, &a);
         arrival_recent(ix, now, &a);
@@ -1673,6 +1758,9 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->box = a.box;
     v->from = a.from;
     v->changed = a.changed;
+    v->change = a.change;
+    if (same_project)
+        v->glow_until = Max(v->glow_until, a.glow_until);
     v->file_of = PushArrayNoZero(next, u32, n + 1);
     v->cls = PushArray(next, u8, n + 1);
     v->grp = PushArray(next, u8, n + 1);
@@ -1720,7 +1808,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->morphing = a.any_moved;
     v->morph_t0 = now;
     for (u32 q = 0; q < a.recent_count; q++) {
-        feed_add_change(v, a.recent[q], a.recent_new[q], now);
+        feed_add_change(v, a.recent[q], a.recent_new[q], a.change[a.recent[q]], now);
     }
     if (a.recent_count) {
         MemCopy(v->recent, a.recent, sizeof(u32) * a.recent_count);
@@ -1849,9 +1937,8 @@ b32 View_Animating(View *v) {
     /* a toast stands still until it fades: only the fading is drawn frame by frame */
     if (v->toast_len && v->now - v->toast_t0 >= 3.4 && v->now - v->toast_t0 < 4.0)
         return b_true;
-    for (u32 i = 0; i < v->recent_count; i++)
-        if (v->now - v->changed[v->recent[i]] < GLOW_SECONDS)
-            return b_true;
+    if (v->now < v->glow_until)
+        return b_true; /* a change still lit: it fades */
     return b_false;
 }
 

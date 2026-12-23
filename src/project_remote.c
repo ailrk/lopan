@@ -424,8 +424,9 @@ typedef struct Remote {
     u64 version;
     b32 index_stale;
     /* the nodes the last delta brought into sight (shown): not changes. Their
-     * ids, a line each, given to the next index made (Index.shown) */
-    String8 shown;
+     * ids, a line each, given to the next index made (Index.shown); and the
+     * kinds of change it said (Index.kinds) */
+    String8 shown, kinds;
     /* what the source said after a refresh answer, until the window takes
      * it: say lines (news), and its stats panel (stat lines; the last answer
      * that had any) */
@@ -562,13 +563,14 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Owners gone = { 0 };
     owners_make(&gone, t.arena, count_lines(delta));
-    Out shown = { .arena = arena };
-    u8 *shown_start = arena->base + arena->pos;
+    Out shown = OutMake(), kinds = OutMake();
     for (String8 rest = delta; rest.size;) {
-        String8 id, line = Str8Eat(&rest, '\n');
-        DeltaMark mark = delta_mark(line, &id);
+        String8 after, line = Str8Eat(&rest, '\n');
+        DeltaMark mark = delta_mark(line, &after);
         /* node and shown bring a node's records anew, drop and hidden take them
-         * away; shown and hidden only into or out of sight, which is no change */
+         * away; shown and hidden only into or out of sight, which is no change.
+         * A node mark may say what kind of change it was: node ID KIND */
+        String8 id = Str8Eat(&after, '\t'), kind = after;
         if (mark == Mark_None || mark == Mark_File || !id.size)
             continue;
         owners_at(&gone, t.arena, id, 0);
@@ -578,8 +580,13 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
             OutStr(&shown, raw);
             OutStr(&shown, Str8Lit("\n"));
         }
+        if (mark == Mark_Node && kind.size)
+            OutF(&kinds, "%.*s\t%.*s\n", Str8Expand(raw), Str8Expand(kind));
     }
-    r->shown = Str8(shown_start, (usize)(arena->base + arena->pos - shown_start));
+    r->shown = Str8Copy(arena, OutString(&shown));
+    r->kinds = Str8Copy(arena, OutString(&kinds));
+    ArenaRelease(shown.arena);
+    ArenaRelease(kinds.arena);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
     for (String8 rest = r->index; rest.size;) {
@@ -609,7 +616,7 @@ internal void remote_index_fetch(Remote *r, Arena *arena) {
     ArenaTemp t = ScratchGet(&arena, 1);
     if (r->kept->pos > MB(512))
         remote_forget(r); /* texts asked again and again: start over */
-    r->shown = Str8(0, 0);
+    r->shown = r->kinds = Str8(0, 0);
     for (u32 tries = 0; tries < 2 && !r->dead; tries++) {
         String8 have = r->index.size ? Str8F(t.arena, "%llu", (unsigned long long)r->version) : Str8(0, 0);
         String8 answer;
@@ -927,8 +934,10 @@ internal void remote_index(Project *p, Index *ix) {
     b32 fresh = r->index_stale || !r->index.size;
     if (fresh)
         remote_index_fetch(r, ix->arena); /* what only came into sight, for this index alone */
-    if (fresh)
+    if (fresh) {
         ix->shown = r->shown;
+        ix->kinds = r->kinds;
+    }
     if (r->index.size) {
         Idx_Parse(ix, r->index, Str8Lit("the remote project"));
         Idx_Link(ix);

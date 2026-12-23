@@ -469,13 +469,11 @@ internal void draw_node(View *v, u32 i) {
         f32 t = Clamp(2, w * 0.03f, U(v, 4));
         g->rect(g->ctx, x, y, t, h, v->pal.glow);
     }
-    if (!open && v->changed[i] > 0) {
-        f64 age = v->now - v->changed[i];
-        if (age < GLOW_SECONDS) {
-            f32 a = (f32)(1 - age / GLOW_SECONDS);
-            f32 t = Max(2, U(v, 2.5f));
-            Gfx_Frame(g, x - t, y - t, w + 2 * t, h + 2 * t, t, Fade(v->pal.glow, a));
-            g->rect(g->ctx, x, y, w, h, Fade(v->pal.glow, a * 0.10f));
-        }
+    f32 a;
+    Color lit;
+    if (!open && change_lit(v, i, &a, &lit)) {
+        f32 t = Max(2, U(v, 2.5f));
+        Gfx_Frame(g, x - t, y - t, w + 2 * t, h + 2 * t, t, Fade(lit, a));
+        g->rect(g->ctx, x, y, w, h, Fade(lit, a * 0.10f));
     }
 }

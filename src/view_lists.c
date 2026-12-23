@@ -375,8 +375,15 @@ internal void feed_draw_change(View *v, FeedEntry *e, f32 x, f32 w, f32 tx, f32 
     f32 fs = U(v, 12.5f);
     u8 buf[160];
     String8 cut;
-    if (e->fresh) {
-        tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, baseline, TR("new "), v->pal.out, 0);
+    /* what kind of change, in its colour: new, a size that went up or down, something gone */
+    String8 word = e->change == Change_Grew              ? TR("grew ")
+                   : e->change == Change_Shrank          ? TR("shrank ")
+                   : e->change == Change_Removed         ? TR("removed ")
+                   : e->fresh || e->change == Change_New ? TR("new ")
+                                                         : Str8(0, 0);
+    if (word.size) {
+        Color c = e->change != Change_Plain && e->change < Change_Count ? v->pal.change[e->change] : v->pal.out;
+        tx += g->text(g->ctx, Font_Bold, U(v, 11), tx, baseline, word, c, 0);
     }
     f32 name_w = text_fit(v, Font_Bold, fs, feed_name(e), x + w - tx - U(v, 12), &cut, buf, sizeof(buf));
     g->text(g->ctx, Font_Bold, fs, tx, baseline, cut, v->pal.ink, 0);
@@ -526,8 +533,10 @@ internal void feed_draw_entry(View *v, u32 q, f32 x, f32 w, f32 ry, f32 hq) {
     if (linked && mouse_in(v, x, ry, w, hq)) {
         g->rect(g->ctx, x, ry, w, hq, v->pal.hover);
     }
-    if (age < GLOW_SECONDS) {
-        g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(v->pal.glow, (f32)(1 - age / GLOW_SECONDS)));
+    f64 lit = e->kind == Feed_Change ? change_seconds(e->change) : GLOW_SECONDS;
+    if (age < lit) {
+        Color c = e->kind == Feed_Change && e->change < Change_Count ? v->pal.change[e->change] : v->pal.glow;
+        g->rect(g->ctx, x, ry, U(v, 3), hq, Fade(c, (f32)(1 - age / lit)));
     }
 
     char when[24];
@@ -888,6 +897,12 @@ String8 View_State(View *v, Arena *arena) {
                  (int)((l->ay + 2 * l->cy + l->by) / 4));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
+        if (v->sel != NONE) {
+            f32 lit_a;
+            Color lit_c;
+            if (change_lit(v, v->sel, &lit_a, &lit_c))
+                OutF(&o, "sel_change %s\n", change_words[v->change[v->sel] < Change_Count ? v->change[v->sel] : 0]);
+        }
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);

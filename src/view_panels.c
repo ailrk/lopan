@@ -1227,12 +1227,13 @@ internal void draw_mini_places(View *v, MiniMap *m) {
         draw_layer_paint(v, i, bx, by, bw, bh, open, 0);
         draw_layer_mark(v, i, bx, by, bw, bh, open);
 
-        f64 since_change = v->now - v->changed[i];
         if ((v->mod[i] & 3) && is_file) {
             g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, 0.9f));
         }
-        if (v->changed[i] > 0 && since_change < GLOW_SECONDS && is_file) {
-            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(v->pal.glow, (f32)(1 - since_change / GLOW_SECONDS)));
+        f32 a;
+        Color lit;
+        if (is_file && change_lit(v, i, &a, &lit)) {
+            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(lit, a));
         }
     }
 }

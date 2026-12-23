@@ -173,6 +173,26 @@ changed nodes. The window drops every record of the nodes named and adds
 the new ones. A source answers `full` whenever it can't say what changed
 since HAVE (a version it never sent, or none).
 
+A node mark can say what kind of change it was, as a third field: `node
+ID KIND`. The window lights the node in that kind's colour, for that
+kind's time; the log names the kind:
+
+| KIND | means | colour | lit |
+| --- | --- | --- | --- |
+| `new` | something came here | green | 14 s |
+| `removed` | something went away from here | red | 14 s |
+| `written` | changed in place, as a plain change | orange | 14 s |
+| `busy` | busy, with nothing new to see | grey | 2 s after the last delta that says so |
+| `grew` | its size went up | blue | 30 s |
+| `shrank` | its size went down | violet | 30 s |
+
+Without a KIND (or with one the window doesn't know) a mark is a plain
+change, in orange, as a saved file is. A KIND lights the node even when
+its records didn't change: a source says `node ID busy`, with the same
+records, on each delta while it lasts. Busy is no change for follow mode
+or `c`, and goes in no log. What kind a container had is the source's to
+say; the window works nothing out from its children.
+
 A source that builds only what is in sight can say that a node did not
 change but only came into sight, or went out of it: `shown ID` in place
 of `node ID`, `hidden ID` in place of `drop ID`. The window adds or drops

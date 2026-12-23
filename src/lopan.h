@@ -171,6 +171,9 @@ typedef struct {
     /* ids, a line each, of nodes that only came into sight in this index (a
      * remote's delta: shown): no change, so no glow; empty for most */
     String8 shown;
+    /* `ID\tKIND` a line: what kind of change a remote's delta said a node
+     * had (new, removed, written, busy, grew, shrank); empty for most */
+    String8 kinds;
 } Index;
 
 enum {

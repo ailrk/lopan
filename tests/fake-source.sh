@@ -23,6 +23,8 @@
 # with a tip) and a thread.
 # FAKE_INSIGHT=1: it says so (in-sight), and can be paused: from `pause`
 # to `resume` nothing moves, but what the view opens (FAKE_VIEW) still comes.
+# FAKE_KINDS=1 (with FAKE_DELTA): each delta says what kind of change it
+# was: d/a.txt grew, and d is busy (its records the same).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -130,6 +132,16 @@ $mark${tab}d/v.txt
 n${tab}d/v.txt${tab}d${tab}file${tab}h4${tab}1${tab}1${tab}v.txt
 b${tab}d/v.txt${tab}8.00${tab}40.00${tab}24.00${tab}4.00${tab}0.00${tab}1${tab}20
 $pushed"
+            elif [ "${FAKE_KINDS:-}" = 1 ]; then
+                from=$version; version=$((version + 1))
+                answer ok "delta $from $version
+node${tab}d/a.txt${tab}grew
+n${tab}d/a.txt${tab}d${tab}file${tab}h2${tab}1${tab}2${tab}a.txt
+b${tab}d/a.txt${tab}8.00${tab}20.00${tab}24.00${tab}6.00${tab}0.00${tab}1${tab}20
+node${tab}d${tab}busy
+n${tab}d${tab}.${tab}dir${tab}h1${tab}0${tab}0${tab}d
+b${tab}d${tab}4.00${tab}10.00${tab}90.00${tab}46.00${tab}6.00${tab}0${tab}0
+"
             else
                 answer ok "delta $version $version
 "

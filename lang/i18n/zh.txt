@@ -278,3 +278,6 @@ each function as its doc comment and signature; what others can use is marked	�
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	文件在另一台机器上：请设置 remote.%.*s.editor (docs/remote.md)
 paused  ·  space to go on	已暂停  ·  按空格继续
 pause changes and following	暂停更新和跟随
+grew 	增长 
+shrank 	缩小 
+removed 	移除 
