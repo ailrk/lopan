@@ -26,8 +26,22 @@ all() {
     # the kinds of lines
     printf '%s\n' calls uses declares imports "changed together"
 }
-# C escapes made the text they stand for (\xc2\xb7 is ·), duplicates once
-all | while IFS= read -r s; do printf '%b\n' "$s"; done | awk '{ t = $0; gsub(/%(\.\*s|llu|\.0f|[sudg])/, "", t) } t ~ /[[:alpha:]]/ && !seen[$0]++' > "${TMPDIR:-/tmp}/lopan-i18n.$$"
+# C escapes made the text they stand for (\xc2\xb7 is ·), duplicates once.
+# printf %b is only sure to know octal (\0302), so \xHH is made that first:
+# the sh of some systems (dash) leaves \x as it is.
+octal() {
+    awk '{
+        out = ""; s = $0
+        while (match(s, /\\x[0-9a-fA-F][0-9a-fA-F]/)) {
+            h = tolower(substr(s, RSTART + 2, 2))
+            n = (index("0123456789abcdef", substr(h, 1, 1)) - 1) * 16 + index("0123456789abcdef", substr(h, 2, 1)) - 1
+            out = out substr(s, 1, RSTART - 1) sprintf("\\0%03o", n)
+            s = substr(s, RSTART + RLENGTH)
+        }
+        print out s
+    }'
+}
+all | octal | while IFS= read -r s; do printf '%b\n' "$s"; done | awk '{ t = $0; gsub(/%(\.\*s|llu|\.0f|[sudg])/, "", t) } t ~ /[[:alpha:]]/ && !seen[$0]++' > "${TMPDIR:-/tmp}/lopan-i18n.$$"
 if [ $# -ge 1 ]; then
     cut -f1 "$1" | grep -v '^#' | sort -u > "${TMPDIR:-/tmp}/lopan-i18n-have.$$"
     grep -vxF -f "${TMPDIR:-/tmp}/lopan-i18n-have.$$" "${TMPDIR:-/tmp}/lopan-i18n.$$" || true

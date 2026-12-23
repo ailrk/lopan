@@ -15,7 +15,9 @@ case "$(uname -s)" in
 esac
 want=" $* "
 built=0 failed=""
+cr=$(printf '\r')
 while read -r name url rev dir; do
+    dir=${dir%"$cr"} # a checkout with Windows line endings
     case "$name" in ''|\#*) continue ;; esac
     [ "$want" = "  " ] || case "$want" in *" $name "*) ;; *) continue ;; esac
     repo="$cache/$(basename "$url")-$rev"

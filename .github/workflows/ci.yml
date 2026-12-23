@@ -94,7 +94,7 @@ jobs:
             mingw-w64-clang-x86_64-pkgconf
             mingw-w64-clang-x86_64-just
             mingw-w64-clang-x86_64-sdl3
-            mingw-w64-clang-x86_64-tree-sitter
+            mingw-w64-clang-x86_64-libtree-sitter
             mingw-w64-clang-x86_64-python
       - name: build
         run: just cc=clang build

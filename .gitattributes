@@ -1,0 +1,4 @@
+# Text files are checked out with LF line endings everywhere: the shell
+# scripts, the justfile and lopan's own tables (lang/) break on Windows'
+# CRLF. (tests/golden/ has its own: its bytes are kept as they are.)
+* text=auto eol=lf
