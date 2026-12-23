@@ -230,7 +230,7 @@ their own heights among the ones beside them.
 It is for looking over a project. Zoom in far enough to read code and the
 map lies flat again; zoom out and it tilts back. The choice is remembered.
 
-![the 3D view: blocks as tall as their level, and view.c's lines arching to what it uses](docs/img/3d.webp)
+![the 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses](docs/img/3d.webp)
 
 ### Programming languages
 
