@@ -260,6 +260,8 @@ b32 Proj_SourceSays(Project *p, char const *flag);
  * at which a container shows its children (pixels), for a source that wants
  * it (wants-view); only a change is told */
 void Proj_View(Project *p, f64 x0, f64 y0, f64 x1, f64 y1, f64 scale, String8 selection, f64 open_px);
+/* the nodes the last delta brought into sight (shown): not changes; an id a line */
+String8 Proj_Shown(Project *p);
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
 String8 Proj_Grains(Project *p);
 /* the same project cut another way, on the connection there is; false: open it again */

@@ -347,6 +347,8 @@ struct View {
     f64 toast_t0;
     b32 help;
     b32 grain_menu; /* the picker g opens */
+    String8 shown;  /* View_SetShown: for the next View_SetIndex only */
+    Arena *shown_arena;
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
     u32 grain_count;
@@ -1317,6 +1319,25 @@ internal void arrival_compare(View *v, Index *old, Index *ix, b32 same_project, 
     }
 }
 
+/* nodes that only came into sight (a source that builds what is in view): no
+ * change, so no glow and nothing for follow or c */
+internal void arrival_shown(View *v, Index *ix, Arrival *a) {
+    for (String8 rest = v->shown; rest.size;) {
+        String8 id = Str8Eat(&rest, '\n');
+        u32 at = id.size ? Idx_Find(ix, id) : NONE;
+        if (at != NONE)
+            a->changed[at] = 0;
+    }
+    v->shown = Str8(0, 0);
+}
+
+void View_SetShown(View *v, String8 ids) {
+    if (!v->shown_arena)
+        v->shown_arena = ArenaAlloc(GB(1));
+    ArenaClear(v->shown_arena);
+    v->shown = Str8Copy(v->shown_arena, ids);
+}
+
 /* a node that is new starts from the middle of where its nearest old parent was */
 internal void arrival_new_from_parents(Index *ix, Arrival *a) {
     for (u32 i = 0; i < ix->node_count; i++) {
@@ -1590,6 +1611,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     a.changed = PushArray(next, f64, n + 1);
     a.was_at = PushArrayNoZero(next, u32, n + 1);
     arrival_compare(v, old, ix, same_project, now, &a);
+    arrival_shown(v, ix, &a);
     if (same_project) {
         arrival_new_from_parents(ix, &a);
         arrival_recent(ix, now, &a);

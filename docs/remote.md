@@ -113,7 +113,13 @@ node they name, `e` and `r` to their source. A delta first names the
 nodes whose records changed or are new (`node ID`) and those gone (`drop
 ID`), IDs written as in the index; then come all the records of the
 changed nodes. The window drops every record of the nodes named and adds
-the new ones. A source answers `full` whenever it can't say what changed
+the new ones.
+
+A source that builds only what is in sight (`wants-view`) can say that a
+node did not change but only came into sight, or went out of it: `shown
+ID` in place of `node ID`, `hidden ID` in place of `drop ID`. The window
+adds or drops it the same way, but as no change: no glow, nothing in the
+follow log, nothing for `c`. A source answers `full` whenever it can't say what changed
 since HAVE (a version it never sent, or none).
 
 The window keeps a file's text, colours and changes until a delta names

@@ -14,6 +14,8 @@
 # its own, alpha and beta, and changes grain on its connection (a node
 # d/at-GRAIN.txt says which). FAKE_SAY=1: it has a thing to say, once.
 # FAKE_LOG=FILE: each open is a line there (how many connections there were).
+# FAKE_DELTA=1: it answers index-delta; what the view brings into sight comes
+# in a delta, as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only seen).
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -23,6 +25,8 @@ trap 'rm -f "$tmpbody"' EXIT
 viewed=0
 grain=alpha
 said=0
+version=0
+sent_view=0
 flags="layout-given no-frontends"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_VIEW:-}" = 1 ] && flags="$flags wants-view"
@@ -85,6 +89,26 @@ while IFS= read -r head; do
         text) answer ok "one line
 another line
 " ;;
+        index-delta)
+            if [ "${FAKE_DELTA:-}" != 1 ]; then
+                answer ok ""
+            elif [ "$version" = 0 ] || [ "$(cat "$tmpbody")" != "$version" ]; then
+                version=$((version + 1)); sent_view=$viewed
+                answer ok "full $version
+$(index)
+"
+            elif [ "$viewed" = 1 ] && [ "$sent_view" = 0 ]; then
+                mark=node; [ "${FAKE_SHOWN:-}" = 1 ] && mark=shown
+                from=$version; version=$((version + 1)); sent_view=1
+                answer ok "delta $from $version
+$mark${tab}d/v.txt
+n${tab}d/v.txt${tab}d${tab}file${tab}h4${tab}1${tab}1${tab}v.txt
+b${tab}d/v.txt${tab}8.00${tab}40.00${tab}24.00${tab}4.00${tab}0.00${tab}1${tab}20
+"
+            else
+                answer ok "delta $version $version
+"
+            fi ;;
         quit) exit 0 ;;
         *) answer ok "" ;;
     esac

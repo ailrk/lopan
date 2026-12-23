@@ -415,6 +415,7 @@ internal void refresh_done(App *a, Job *j) {
     a->next_refresh = OS_NowMs() + Max(REFRESH_MS, took * 10);
     if (!j->changed)
         return;
+    View_SetShown(a->view, Proj_Shown(a->proj)); /* what only came into sight is no change */
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
     if (OS_Env("LOPAN_DEBUG").size)
         OS_EPrintF("refresh %llu ms (read %u files), in all %llu ms\n", (unsigned long long)Proj_LastMs(a->proj),

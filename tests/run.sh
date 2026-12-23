@@ -831,6 +831,13 @@ if [ -x "$app" ]; then
     said=$("$app" sy:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     quiet=$("$app" fake:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     check "remote: what a source says is in the log (got: $said against $quiet)" '[ -n "$said" ] && [ -n "$quiet" ] && [ "$said" -eq $((quiet + 1)) ]'
+    # a delta's `shown`: a node that only came into sight is no change (nothing in the log for it), as `node` is
+    printf 'remote.dn env FAKE_VIEW=1 FAKE_DELTA=1\nremote.dn.lopan sh %s/fake-source.sh\nremote.ds env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1\nremote.ds.lopan sh %s/fake-source.sh\n' "$here" "$here" > "$t/config/lopan/settings"
+    as_node=$("$app" dn:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
+    as_shown=$("$app" ds:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
+    n_node=$(echo "$as_node" | grep '^feed ' | cut -d' ' -f2); n_shown=$(echo "$as_shown" | grep '^feed ' | cut -d' ' -f2)
+    check "remote: what a delta only shows is there, and is no change (log: $n_shown, as a change $n_node)" 'echo "$as_shown" | grep -qx "d/v.txt" && [ -n "$n_node" ] && [ "$n_shown" -lt "$n_node" ]'
+    rm -f "$t/config/lopan/settings"
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

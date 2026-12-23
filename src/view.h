@@ -164,6 +164,9 @@ String8 View_Selection(View *v); /* id; empty if none */
 /* the part of the map in sight (map units; tilted, what the tilt brings in
  * too) and the scale (pixels per map unit) */
 void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 *open_px);
+/* the next index's nodes that only came into sight (an id a line): not
+ * changes (no glow, nothing for follow or c); told before View_SetIndex */
+void View_SetShown(View *v, String8 ids);
 /* a source's own grains, as words, for the picker; empty: lopan's */
 void View_SetGrains(View *v, String8 words);
 b32 View_Pick(View *v, String8 id);     /* as Shift+click on it: one more picked */

@@ -416,6 +416,10 @@ typedef struct Remote {
     b32 index_stale, no_delta; /* no_delta: the source does not know index-delta: whole each time */
     String8 view_sent;         /* the last view told (wants-view), to tell only a change */
     Arena *view_arena;
+    /* the nodes the last delta brought into sight (shown): not changes, the
+     * window is told (Proj_Shown); their ids, a line each */
+    Arena *shown_arena;
+    String8 shown;
     u32 file_count;
     struct RemoteFile {
         String8 path, text, hunks; /* hunks: as the source said them */
@@ -506,15 +510,29 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaTemp t = ScratchGet(0, 0);
     Owners gone = { 0 };
     owners_make(&gone, t.arena, count_lines(delta));
+    Out shown = OutMake();
     for (String8 rest = delta; rest.size;) {
         String8 line = Str8Eat(&rest, '\n');
-        b32 node = Str8HasPrefix(line, Str8Lit("node\t")), drop = Str8HasPrefix(line, Str8Lit("drop\t"));
-        if (!node && !drop)
+        String8 mark = Str8Eat(&line, '\t');
+        /* node and shown bring a node's records anew, drop and hidden take them
+         * away; shown and hidden only into or out of sight, which is no change */
+        b32 known = Str8Match(mark, Str8Lit("node")) || Str8Match(mark, Str8Lit("drop")) ||
+                    Str8Match(mark, Str8Lit("shown")) || Str8Match(mark, Str8Lit("hidden"));
+        if (!known || !line.size)
             continue;
-        String8 id = Str8Skip(line, 5);
-        owners_at(&gone, t.arena, id, 0);
-        remote_forget_file(r, Str8Unescape(t.arena, id)); /* its text is asked again */
+        owners_at(&gone, t.arena, line, 0);
+        String8 id = Str8Unescape(t.arena, line);
+        remote_forget_file(r, id); /* its text is asked again */
+        if (Str8Match(mark, Str8Lit("shown"))) {
+            OutStr(&shown, id);
+            OutStr(&shown, Str8Lit("\n"));
+        }
     }
+    if (!r->shown_arena)
+        r->shown_arena = ArenaAlloc(GB(1));
+    ArenaClear(r->shown_arena);
+    r->shown = Str8Copy(r->shown_arena, OutString(&shown));
+    ArenaRelease(shown.arena);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
     for (String8 rest = r->index; rest.size;) {
@@ -526,7 +544,9 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     }
     for (String8 rest = delta; rest.size;) {
         String8 line = Str8Eat(&rest, '\n');
-        if (!line.size || Str8HasPrefix(line, Str8Lit("node\t")) || Str8HasPrefix(line, Str8Lit("drop\t")))
+        b32 mark = Str8HasPrefix(line, Str8Lit("node\t")) || Str8HasPrefix(line, Str8Lit("drop\t")) ||
+                   Str8HasPrefix(line, Str8Lit("shown\t")) || Str8HasPrefix(line, Str8Lit("hidden\t"));
+        if (!line.size || mark)
             continue;
         OutStr(&o, line);
         OutStr(&o, Str8Lit("\n"));
@@ -549,6 +569,7 @@ internal void remote_index_fetch(Remote *r) {
         String8 rest = answer, head = Str8Eat(&rest, '\n');
         String8 kind = Str8Eat(&head, ' ');
         if (ok && Str8Match(kind, Str8Lit("full"))) {
+            r->shown = Str8(0, 0);
             r->version = Str8ToU64(head, 10);
             remote_index_set(r, rest);
             remote_forget(r);
@@ -744,6 +765,8 @@ internal void remote_close(Remote *r) {
         ArenaRelease(r->index_arena);
     if (r->view_arena)
         ArenaRelease(r->view_arena);
+    if (r->shown_arena)
+        ArenaRelease(r->shown_arena);
     free(r);
 }
 
@@ -891,6 +914,11 @@ internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *cou
         h->old = Str8Unescape(arena, line);
     }
     return hunks;
+}
+
+/* the nodes the last delta brought into sight (shown, not changed), an id a line */
+String8 Proj_Shown(Project *p) {
+    return Proj_IsRemote(p) ? p->remote->shown : Str8(0, 0);
 }
 
 /* the grains the source offers, as words ("" for lopan's own) */
