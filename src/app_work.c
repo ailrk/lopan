@@ -455,6 +455,10 @@ internal void look_done(App *a, Job *j) {
         String8 kind = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
         String8 where = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
         String8 text = Str8Unescape(t.arena, line);
+        if (Str8Match(kind, Str8Lit("kind"))) {
+            View_SetKindMeaning(a->view, where, text); /* kind KIND TEXT: what that kind of change means here */
+            continue;
+        }
         View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, where, text, app_now(a));
     }
     if (j->text.size)

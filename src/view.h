@@ -171,6 +171,9 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 /* a source's stats panel, from its stat lines (docs/remote.md), under
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
+/* what a kind of change (new, removed, written, busy, grew, shrank) means
+ * here, as the source says: the tooltip of its row in the legend */
+void View_SetKindMeaning(View *v, String8 kind, String8 text);
 /* the files the map would have drawn but whose text is not here yet (a
  * project elsewhere): their ids, in `arena`; the list starts again empty */
 u32 View_TakeWanted(View *v, Arena *arena, String8 **ids);

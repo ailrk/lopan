@@ -113,7 +113,7 @@ the whole map.
 
 After the first line of the answer, a source can say things: each line
 is `KIND PLACE TEXT`, fields as in the index. KIND is `say` (a word other
-than `say` or `stat` is shown as say), PLACE a node id or empty. The window shows them in its
+than `say`, `stat` or `kind` is shown as say), PLACE a node id or empty. The window shows them in its
 log, from the remote's name.
 
 ```
@@ -192,6 +192,23 @@ its records didn't change: a source says `node ID busy`, with the same
 records, on each delta while it lasts. Busy is no change for follow mode
 or `c`, and goes in no log. What kind a container had is the source's to
 say; the window works nothing out from its children.
+
+A legend says what the colours mean: a card left of the stats (or of the
+lines and layers, when there are no stats), with a row for each kind that
+lit something in the last minute. The plain change gets a row only beside
+another kind. Clicking a row goes to the nodes lit with that kind, the
+biggest first, one more each click. A row's tooltip says what the kind
+means; a source can say what it means here, in a line of the refresh
+answer, next to the say and stat lines:
+
+```
+kind  KIND  TEXT
+kind  busy  filled and emptied, nothing new (GHC's nursery)
+```
+
+The window keeps the last TEXT for each kind; without one, the tooltip has
+the meaning in the table above. Once after `open` is enough, and again if
+it changes. A KIND the window doesn't know is left out.
 
 A source that builds only what is in sight can say that a node did not
 change but only came into sight, or went out of it: `shown ID` in place

@@ -903,6 +903,20 @@ String8 View_State(View *v, Arena *arena) {
             if (change_lit(v, v->sel, &lit_a, &lit_c))
                 OutF(&o, "sel_change %s\n", change_words[v->change[v->sel] < Change_Count ? v->change[v->sel] : 0]);
         }
+        {
+            /* the legend of change kinds: its rows, and where the first is */
+            u32 rows = 0;
+            for (u32 k = 0; k < Change_Count; k++)
+                rows += kind_shown(v, k);
+            if (rows)
+                OutF(&o, "legend %u\n", rows);
+            for (u32 k = 0; k < v->hot_count && rows; k++)
+                if (v->hot[k].kind == Hot_Kind) {
+                    OutF(&o, "legend_row %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
+                         (int)(v->hot[k].y + v->hot[k].h / 2));
+                    break;
+                }
+        }
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);

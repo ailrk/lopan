@@ -281,3 +281,17 @@ pause changes and following	pausar los cambios y el seguimiento
 grew 	creció 
 shrank 	encogió 
 removed 	quitado 
+new	nuevo
+removed	quitado
+written	escrito
+busy	ocupado
+grew	creció
+shrank	encogió
+changed	cambiado
+Changes	Cambios
+something came here	algo llegó aquí
+something went away from here	algo se fue de aquí
+changed in place	cambiado en su sitio
+busy, with nothing new to see	ocupado, sin nada nuevo que ver
+its size went up	su tamaño subió
+its size went down	su tamaño bajó

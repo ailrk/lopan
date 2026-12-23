@@ -566,6 +566,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_mini(v);
         draw_layers(v);
         draw_stats(v);
+        draw_change_legend(v);
         draw_feed(v); /* before the panel of the selection: it takes what the log leaves */
         draw_info(v);
         draw_search(v);

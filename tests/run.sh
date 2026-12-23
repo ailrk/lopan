@@ -873,6 +873,10 @@ if [ -x "$app" ]; then
     feeds=$(echo "$out" | sed -n 's/^feed //p' | tr '\n' ' ')
     check "remote: a change's kind lights the node as that kind, and busy fades fast (got: $kinds)" '[ "$kinds" = "grew busy " ]'
     check "remote: busy is no change for the log; grew is (log: $feeds)" '[ "$feeds" = "1 2 2 " ]'
+    out=$("$app" kd:/x --size 1400x800 --script "fit; refresh; state" 2>/dev/null) || true
+    rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
+    went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
+    check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"

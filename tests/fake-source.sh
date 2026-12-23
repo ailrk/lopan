@@ -24,7 +24,8 @@
 # FAKE_INSIGHT=1: it says so (in-sight), and can be paused: from `pause`
 # to `resume` nothing moves, but what the view opens (FAKE_VIEW) still comes.
 # FAKE_KINDS=1 (with FAKE_DELTA): each delta says what kind of change it
-# was: d/a.txt grew, and d is busy (its records the same).
+# was: d/a.txt grew, and d is busy (its records the same); and the first
+# refresh answer says what grew means here (a kind line).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -96,6 +97,10 @@ while IFS= read -r head; do
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
+            if [ "${FAKE_KINDS:-}" = 1 ] && [ "$moved" = 1 ]; then
+                news="$news
+kind${tab}grew${tab}more lines than before"
+            fi
             if [ "${FAKE_STAT:-}" = 1 ]; then
                 news="$news
 stat${tab}memory${tab}heap${tab}$((moved * 10)) MB${tab}0.$((moved % 10))${tab}d/a.txt

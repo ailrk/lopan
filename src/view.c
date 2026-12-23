@@ -140,7 +140,8 @@ enum {
     Hot_Turn,
     Hot_Tilt,
     Hot_StatFold,
-    Hot_Stat
+    Hot_Stat,
+    Hot_Kind
 };
 typedef struct {
     f32 x, y, w, h;
@@ -220,11 +221,17 @@ struct View {
     /* per node */
     Box64 *box, *from;
     u32 *file_of;
-    u8 *cls;            /* 0 directory, 1 file, 2 inside a file */
-    u8 *grp;            /* a group: a box on the map only */
-    f64 *changed;       /* when its content last changed; 0 = not seen to */
-    u8 *change;         /* what kind of change that was (ChangeKind) */
-    f64 glow_until;     /* the last change lit goes dark then: drawn frame by frame till */
+    u8 *cls;        /* 0 directory, 1 file, 2 inside a file */
+    u8 *grp;        /* a group: a box on the map only */
+    f64 *changed;   /* when its content last changed; 0 = not seen to */
+    u8 *change;     /* what kind of change that was (ChangeKind) */
+    f64 glow_until; /* the last change lit goes dark then: drawn frame by frame till */
+    /* the legend of change kinds (view_stats.c): when each kind last lit
+     * something, what the source says it means here, and which of its nodes
+     * a click on its row went to last */
+    f64 kind_seen[Change_Count];
+    u8 kind_meaning[Change_Count][240];
+    u32 kind_meaning_len[Change_Count], kind_step[Change_Count];
     FileText **text;    /* file nodes, made on first use */
     u32 *acc, *touched; /* scratch for adding up edges per region */
     u8 *acc_near;       /* and whether any of them is direct */
@@ -1759,8 +1766,15 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->from = a.from;
     v->changed = a.changed;
     v->change = a.change;
-    if (same_project)
+    if (same_project) {
         v->glow_until = Max(v->glow_until, a.glow_until);
+        for (u32 i = 0; i < n; i++)
+            if (a.changed[i] == now && a.change[i] < Change_Count)
+                v->kind_seen[a.change[i]] = now; /* for the legend */
+    } else {
+        MemZero(v->kind_seen, sizeof(v->kind_seen));
+        MemZero(v->kind_meaning_len, sizeof(v->kind_meaning_len));
+    }
     v->file_of = PushArrayNoZero(next, u32, n + 1);
     v->cls = PushArray(next, u8, n + 1);
     v->grp = PushArray(next, u8, n + 1);
@@ -2368,6 +2382,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         break;
     case Hot_StatFold:
         v->stats_folded = !v->stats_folded;
+        break;
+    case Hot_Kind:
+        kind_step(v, h->arg);
         break;
     case Hot_Stat: {
         u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;

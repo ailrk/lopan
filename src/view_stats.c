@@ -125,14 +125,24 @@ internal void draw_stat_chart(View *v, StatRow *r, f32 x, f32 y, f32 w, f32 h) {
     Gfx_Disc(g, xy[(n - 1) * 2], xy[(n - 1) * 2 + 1], U(v, 2), v->pal.in);
 }
 
+/* The cards of the top row, right to left: the lines and layers, then the
+ * stats (when a source sends any), then the legend of change kinds. The
+ * left edge of the next card's room; *y, the top they share */
+internal f32 top_row_left(View *v, b32 with_stats, f32 *y) {
+    *y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
+    f32 x = v->W - U(v, LAYERS_W) - U(v, 12);
+    if (with_stats && v->stat_count && x - U(v, 10) - U(v, STATS_W) >= search_w(v) + U(v, 24))
+        x -= U(v, 10) + U(v, STATS_W);
+    return x;
+}
+
 internal void draw_stats(View *v) {
     if (!v->stat_count)
         return;
     Gfx *g = v->g;
     f32 w = U(v, STATS_W), head = U(v, 26), rh = U(v, 21), gh = U(v, 20);
     /* left of the lines and layers, at their top; not over the search */
-    f32 x = v->W - U(v, LAYERS_W) - U(v, 12) - U(v, 10) - w;
-    f32 y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
+    f32 y, x = top_row_left(v, b_false, &y) - U(v, 10) - w;
     if (x < search_w(v) + U(v, 24))
         return;
     u32 groups = 0;
@@ -187,6 +197,131 @@ internal void draw_stats(View *v) {
         f32 vw = text_fit(v, Font_Sans, U(v, 13), value, U(v, STAT_VALUE_W), &fit, fb, sizeof(fb));
         g->text(g->ctx, Font_Sans, U(v, 13), vx - vw, ty + rh * 0.7f, fit, v->pal.ink, 0);
         hot_add(v, x, ty, w, rh, Hot_Stat, i);
+        ty += rh;
+    }
+    draw_stat_tip(v, x, tip_y, tip);
+}
+
+/* ---- the legend of change kinds: what the colours a change lights mean ---- */
+
+#define LEGEND_W       150
+#define LEGEND_SECONDS 60.0 /* a kind is in the legend while it lit something this recently */
+
+internal String8 change_word(u32 k) {
+    switch (k) {
+    case Change_New:
+        return TR("new");
+    case Change_Removed:
+        return TR("removed");
+    case Change_Written:
+        return TR("written");
+    case Change_Busy:
+        return TR("busy");
+    case Change_Grew:
+        return TR("grew");
+    case Change_Shrank:
+        return TR("shrank");
+    default:
+        return TR("changed");
+    }
+}
+
+/* what a kind means, when the source doesn't say (docs/remote.md) */
+internal String8 kind_about(u32 k) {
+    switch (k) {
+    case Change_New:
+        return TR("something came here");
+    case Change_Removed:
+        return TR("something went away from here");
+    case Change_Written:
+        return TR("changed in place");
+    case Change_Busy:
+        return TR("busy, with nothing new to see");
+    case Change_Grew:
+        return TR("its size went up");
+    case Change_Shrank:
+        return TR("its size went down");
+    default:
+        return TR("changed");
+    }
+}
+
+void View_SetKindMeaning(View *v, String8 kind, String8 text) {
+    u32 k = change_kind(kind);
+    if (k == Change_Plain)
+        return; /* a kind it doesn't know */
+    usize n = Min(text.size, sizeof(v->kind_meaning[k]));
+    MemCopy(v->kind_meaning[k], text.str, n);
+    v->kind_meaning_len[k] = (u32)n;
+}
+
+/* is the kind in the legend: lit something lately. A plain change only
+ * beside another kind: alone, it needs no legend (a file saved) */
+internal b32 kind_shown(View *v, u32 k) {
+    b32 lately = v->kind_seen[k] > 0 && v->now - v->kind_seen[k] < LEGEND_SECONDS;
+    if (k != Change_Plain)
+        return lately;
+    for (u32 o = 1; o < Change_Count; o++)
+        if (o != Change_Written && v->kind_seen[o] > 0 && v->now - v->kind_seen[o] < LEGEND_SECONDS)
+            return lately;
+    return b_false;
+}
+
+/* a click on a kind's row: the next node lit with that kind, the biggest first */
+internal void kind_step(View *v, u32 k) {
+    if (!v->ix || k >= Change_Count)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    u32 *lit = PushArrayNoZero(t.arena, u32, v->ix->node_count + 1), count = 0;
+    for (u32 i = 0; i < v->ix->node_count; i++) {
+        f32 a;
+        Color c;
+        if (v->change[i] == k && change_lit(v, i, &a, &c))
+            lit[count++] = i;
+    }
+    /* the biggest first: what a change is most about */
+    for (u32 i = 1; i < count; i++)
+        for (u32 j = i; j > 0 && N(v, lit[j])->w * N(v, lit[j])->h > N(v, lit[j - 1])->w * N(v, lit[j - 1])->h; j--) {
+            u32 x = lit[j];
+            lit[j] = lit[j - 1];
+            lit[j - 1] = x;
+        }
+    if (count)
+        go_to(v, lit[v->kind_step[k]++ % count], b_true);
+    ScratchRelease(t);
+}
+
+internal void draw_change_legend(View *v) {
+    u32 rows = 0;
+    for (u32 k = 0; k < Change_Count; k++)
+        rows += kind_shown(v, k);
+    if (!rows)
+        return;
+    Gfx *g = v->g;
+    f32 w = U(v, LEGEND_W), head = U(v, 26), rh = U(v, 21);
+    f32 y, x = top_row_left(v, b_true, &y) - U(v, 10) - w;
+    if (x < search_w(v) + U(v, 24))
+        return;
+    f32 h = head + rows * rh + U(v, 6);
+    panel(v, x, y, w, h);
+    g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Changes"), v->pal.dim, 0);
+    f32 ty = y + head - U(v, 2);
+    String8 tip = { 0 };
+    f32 tip_y = 0;
+    /* the plain change last: the others say more */
+    for (u32 n = 0; n < Change_Count; n++) {
+        u32 k = (n + 1) % Change_Count;
+        if (!kind_shown(v, k))
+            continue;
+        if (mouse_in(v, x, ty, w, rh)) {
+            g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
+            tip = v->kind_meaning_len[k] ? Str8(v->kind_meaning[k], v->kind_meaning_len[k]) : kind_about(k);
+            tip_y = ty + rh / 2;
+        }
+        f32 bs = U(v, 11), bx = x + U(v, 12), by = ty + (rh - bs) / 2;
+        Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->pal.change[k]);
+        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ty + rh * 0.7f, change_word(k), v->pal.ink, 0);
+        hot_add(v, x, ty, w, rh, Hot_Kind, k);
         ty += rh;
     }
     draw_stat_tip(v, x, tip_y, tip);

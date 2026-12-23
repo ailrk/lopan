@@ -281,3 +281,17 @@ pause changes and following	暂停更新和跟随
 grew 	增长 
 shrank 	缩小 
 removed 	移除 
+new	新
+removed	移除
+written	改写
+busy	忙碌
+grew	增长
+shrank	缩小
+changed	已更改
+Changes	变化
+something came here	这里来了新东西
+something went away from here	这里有东西离开了
+changed in place	原地改动
+busy, with nothing new to see	忙碌，但没有新东西可看
+its size went up	大小增加了
+its size went down	大小减少了

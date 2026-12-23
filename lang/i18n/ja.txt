@@ -281,3 +281,17 @@ pause changes and following	変更と追従を一時停止
 grew 	増加 
 shrank 	減少 
 removed 	削除 
+new	新規
+removed	削除
+written	書き換え
+busy	活動中
+grew	増加
+shrank	減少
+changed	変更
+Changes	変更の種類
+something came here	ここに何かが来た
+something went away from here	ここから何かが去った
+changed in place	その場で変更
+busy, with nothing new to see	活動中だが新しく見えるものはない
+its size went up	サイズが増えた
+its size went down	サイズが減った

@@ -281,3 +281,17 @@ pause changes and following	Änderungen und Folgen anhalten
 grew 	gewachsen 
 shrank 	geschrumpft 
 removed 	entfernt 
+new	neu
+removed	entfernt
+written	überschrieben
+busy	beschäftigt
+grew	gewachsen
+shrank	geschrumpft
+changed	geändert
+Changes	Änderungen
+something came here	hier kam etwas hinzu
+something went away from here	hier ging etwas weg
+changed in place	an Ort und Stelle geändert
+busy, with nothing new to see	beschäftigt, ohne Neues zu zeigen
+its size went up	größer geworden
+its size went down	kleiner geworden

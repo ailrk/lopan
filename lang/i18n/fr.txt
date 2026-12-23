@@ -281,3 +281,17 @@ pause changes and following	mettre en pause les changements et le suivi
 grew 	a grandi 
 shrank 	a rétréci 
 removed 	retiré 
+new	nouveau
+removed	retiré
+written	réécrit
+busy	occupé
+grew	a grandi
+shrank	a rétréci
+changed	modifié
+Changes	Changements
+something came here	quelque chose est arrivé ici
+something went away from here	quelque chose est parti d'ici
+changed in place	modifié sur place
+busy, with nothing new to see	occupé, sans rien de nouveau à voir
+its size went up	sa taille a augmenté
+its size went down	sa taille a diminué
