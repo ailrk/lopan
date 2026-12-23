@@ -240,10 +240,10 @@ Days since each file last changed.	每个文件距上次改动的天数。
 just changed	刚改过
 long untouched	很久没动
 Who changed each file most.	每个文件改动最多的人。
-Where a file stands in its own part of the project, 0 to 100.	文件在它所属那部分项目中的位置，0 到 100。
+Where a file, or a definition among those beside it, stands, 0 to 100.	文件（或定义在其相邻定义之间）所处的位置，0 到 100。
 foundations	基础
 entry points	入口
-Steps up from files that depend on nothing, across the whole project.	在整个项目中，比“什么都不依赖的文件”高出的级数。
+Steps up from what depends on nothing: files across the project, definitions within their file.	比“什么都不依赖的”高出的级数：文件在整个项目中，定义在其文件内。
 depends on nothing	什么都不依赖
 top	顶层
 Files that depend on each other in a cycle. One colour per cycle.	相互依赖成环的文件。每个环一种颜色。

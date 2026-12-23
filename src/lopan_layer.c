@@ -683,22 +683,23 @@ internal void layer_coupling(Index *ix, Out *out) {
     ArenaRelease(arena);
 }
 
-/* The files as a graph: an edge from a file to each file it calls, uses
- * or imports something of. Strongly connected components by two passes
- * (Kosaraju), without recursion: comp[] numbers them so that every edge
- * between components goes from a lower number to a higher one. */
+/* Some nodes as a graph (the files, or the children of one container):
+ * an edge from one to each it calls, uses or imports something of.
+ * Strongly connected components by two passes (Kosaraju), without
+ * recursion: comp[] numbers them so that every edge between components
+ * goes from a lower number to a higher one. */
 typedef struct {
-    u32 *files, file_count; /* node indices */
-    u32 *local;             /* node -> index among files, or NONE */
-    u32 *first, *to;        /* edges out, by file */
-    u32 *rfirst, *rto;      /* edges in */
+    u32 *nodes, count; /* node indices */
+    u32 *local;        /* node -> index among them, or NONE */
+    u32 *first, *to;   /* edges out, by file */
+    u32 *rfirst, *rto; /* edges in */
     u32 *comp, comp_count;
     u32 *comp_size;
-} FileGraph;
+} Graph;
 
 /* the files, in the order a search along the edges finishes with them */
-internal u32 *finish_order(FileGraph *g, Arena *arena) {
-    u32 fc = g->file_count;
+internal u32 *finish_order(Graph *g, Arena *arena) {
+    u32 fc = g->count;
     u32 *order = PushArray(arena, u32, fc + 1), done = 0;
     u8 *seen = PushArray(arena, u8, fc + 1);
     u32 *stack = PushArray(arena, u32, fc + 1), *next_edge = PushArray(arena, u32, fc + 1);
@@ -734,8 +735,8 @@ internal u32 *finish_order(FileGraph *g, Arena *arena) {
 
 /* Files that reach each other (a cycle) are one component: searched
  * against the edges, last finished first, each search is one. */
-internal void find_components(FileGraph *g, Arena *arena, u32 *order) {
-    u32 fc = g->file_count;
+internal void find_components(Graph *g, Arena *arena, u32 *order) {
+    u32 fc = g->count;
     u32 *stack = PushArray(arena, u32, fc + 1);
     g->comp = PushArray(arena, u32, fc + 1);
     g->comp_size = PushArray(arena, u32, fc + 1);
@@ -766,16 +767,28 @@ internal void find_components(FileGraph *g, Arena *arena, u32 *order) {
 
 /* The files and the code's lines between them (calls, uses, imports; not
  * within a file), both ways, and the components they make. */
-internal FileGraph file_graph(Index *ix, Arena *arena) {
-    FileGraph g = { 0 };
+/* the graph's edges, given as pairs of its own indices: both ways, and its rings */
+internal void graph_finish(Graph *g, Arena *arena, u32 *src, u32 *dst, u32 edge_count) {
+    Buckets out = Bucket(arena, src, dst, edge_count, g->count);
+    Buckets in = Bucket(arena, dst, src, edge_count, g->count);
+    g->first = out.first;
+    g->to = out.list;
+    g->rfirst = in.first;
+    g->rto = in.list;
+    find_components(g, arena, finish_order(g, arena));
+}
+
+/* the files, an edge from a file to each file it calls, uses or imports something of */
+internal Graph file_graph(Index *ix, Arena *arena) {
+    Graph g = { 0 };
     u32 n = ix->node_count;
-    g.files = PushArray(arena, u32, n + 1);
+    g.nodes = PushArray(arena, u32, n + 1);
     g.local = PushArray(arena, u32, n + 1);
     for (u32 i = 0; i < n; i++) {
         g.local[i] = NONE;
         if (ix->nodes[i].kind_id == Kind_File) {
-            g.local[i] = g.file_count;
-            g.files[g.file_count++] = i;
+            g.local[i] = g.count;
+            g.nodes[g.count++] = i;
         }
     }
 
@@ -794,19 +807,12 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
         src[ec] = g.local[a];
         dst[ec++] = g.local[b];
     }
-    Buckets out = Bucket(arena, src, dst, ec, g.file_count);
-    Buckets in = Bucket(arena, dst, src, ec, g.file_count);
-    g.first = out.first;
-    g.to = out.list;
-    g.rfirst = in.first;
-    g.rto = in.list;
-
-    find_components(&g, arena, finish_order(&g, arena));
+    graph_finish(&g, arena, src, dst, ec);
     return g;
 }
 
 /* Where a file stands between what depends on nothing and what nothing
- * depends on.
+ * depends on (and, the same way, a definition among those beside it).
  *   steps   how far above the bottom: 0 uses no other file of the project,
  *           a file is one above the highest it uses. Absolute: a test that
  *           drives a whole library stands higher than the library's own
@@ -816,11 +822,10 @@ internal FileGraph file_graph(Index *ix, Arena *arena) {
  *           foundation 0, whichever part of the project it belongs to and
  *           however deep that part is.
  * Files that use each other in a ring share a place. */
-internal void layer_height(Index *ix, Out *out, b32 relative) {
-    Arena *arena = ArenaAlloc(GB(2));
-    FileGraph g = file_graph(ix, arena);
+internal void heights_write(Index *ix, Graph *gp, Arena *arena, Out *out, b32 relative) {
+    Graph g = *gp;
     u32 *below = PushArray(arena, u32, g.comp_count + 1), *above = PushArray(arena, u32, g.comp_count + 1);
-    Buckets members = Bucket(arena, g.comp, 0, g.file_count, g.comp_count);
+    Buckets members = Bucket(arena, g.comp, 0, g.count, g.comp_count);
 
     /* edges go from lower component numbers to higher: the highest are settled first for what is below */
     for (u32 c = g.comp_count; c-- > 0;) {
@@ -849,15 +854,15 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
         }
     }
 
-    for (u32 i = 0; i < g.file_count; i++) {
-        /* a file tied to nothing has no place */
+    for (u32 i = 0; i < g.count; i++) {
+        /* one tied to nothing has no place */
         b32 no_ties = g.first[i] == g.first[i + 1] && g.rfirst[i] == g.rfirst[i + 1];
         if (no_ties) {
             continue;
         }
         u32 c = g.comp[i];
         OutStr(out, Str8Lit("a\t"));
-        OutField(out, ix->nodes[g.files[i]].id);
+        OutField(out, ix->nodes[g.nodes[i]].id);
         if (relative) {
             u32 span = below[c] + above[c];
             u32 level = span ? (below[c] * 100 + span / 2) / span : 50;
@@ -866,6 +871,90 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
             OutF(out, "\tsteps\t%u\n", below[c]);
         }
     }
+}
+
+/* inside a file, not a file or directory itself */
+internal b32 inside_file(Index *ix, u32 at) {
+    u32 kind = ix->nodes[at].kind_id;
+    return kind != Kind_File && kind != Kind_Dir && file_of_(ix, at) != NONE;
+}
+
+/* Inside files, the children of each container as a graph of their own.
+ * A call or use counts once, between the two children of the container
+ * where its ends part ways: a method calling the one beside it, in its
+ * class; calling a function beside the class, in the file, from the class. */
+internal void inner_heights(Index *ix, Arena *arena, Out *out, b32 relative) {
+    u32 n = ix->node_count;
+    u32 *container = PushArrayNoZero(arena, u32, ix->edge_count + 1);
+    u32 *from = PushArrayNoZero(arena, u32, ix->edge_count + 1), *to = PushArrayNoZero(arena, u32, ix->edge_count + 1);
+    u32 pairs = 0;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        b32 code = e->type_id == Edge_Call || e->type_id == Edge_Use || e->type_id == Edge_Import;
+        if (!code || e->src == NONE || e->dst == NONE) {
+            continue;
+        }
+        u32 under_a, under_b;
+        u32 at = Idx_PartWays(ix, e->src, e->dst, &under_a, &under_b);
+        if (at == NONE || under_a == NONE || under_b == NONE) {
+            continue; /* the same place, or one holds the other */
+        }
+        if (!inside_file(ix, under_a) || !inside_file(ix, under_b)) {
+            continue; /* between files: the files' own graph */
+        }
+        container[pairs] = at;
+        from[pairs] = under_a;
+        to[pairs] = under_b;
+        pairs++;
+    }
+
+    Buckets by_container = Bucket(arena, container, 0, pairs, n);
+    u32 *local = PushArrayNoZero(arena, u32, n + 1);
+    for (u32 i = 0; i < n; i++) {
+        local[i] = NONE;
+    }
+    for (u32 c = 0; c < n; c++) {
+        u32 first = by_container.first[c], last = by_container.first[c + 1];
+        if (first == last) {
+            continue;
+        }
+        ArenaTemp t = ScratchGet(&arena, 1);
+        Graph g = { 0 };
+        g.local = local;
+        g.nodes = PushArrayNoZero(t.arena, u32, 2 * (last - first) + 1);
+        u32 *src = PushArrayNoZero(t.arena, u32, last - first + 1),
+            *dst = PushArrayNoZero(t.arena, u32, last - first + 1);
+        u32 edge_count = 0;
+        for (u32 k = first; k < last; k++) {
+            u32 p = by_container.list[k];
+            u32 ends[2] = { from[p], to[p] };
+            for (u32 e = 0; e < 2; e++) {
+                if (local[ends[e]] == NONE) {
+                    local[ends[e]] = g.count;
+                    g.nodes[g.count++] = ends[e];
+                }
+            }
+            src[edge_count] = local[from[p]];
+            dst[edge_count] = local[to[p]];
+            edge_count++;
+        }
+        graph_finish(&g, t.arena, src, dst, edge_count);
+        heights_write(ix, &g, t.arena, out, relative);
+        for (u32 k = 0; k < g.count; k++) {
+            local[g.nodes[k]] = NONE;
+        }
+        ScratchRelease(t);
+    }
+}
+
+/* level and steps: of the files among the files, and of what is inside a
+ * file among what is beside it (the blocks of an opened file stand at
+ * their own heights) */
+internal void layer_height(Index *ix, Out *out, b32 relative) {
+    Arena *arena = ArenaAlloc(GB(2));
+    Graph files = file_graph(ix, arena);
+    heights_write(ix, &files, arena, out, relative);
+    inner_heights(ix, arena, out, relative);
     ArenaRelease(arena);
 }
 
@@ -875,12 +964,12 @@ internal void layer_height(Index *ix, Out *out, b32 relative) {
  * first, so they get the colours. Past seven: "smaller rings". */
 internal void layer_cycle(Index *ix, Out *out) {
     Arena *arena = ArenaAlloc(GB(2));
-    FileGraph g = file_graph(ix, arena);
+    Graph g = file_graph(ix, arena);
     /* per ring: the file with the most edges in from its own ring */
     u32 *best = PushArray(arena, u32, g.comp_count + 1), *best_in = PushArray(arena, u32, g.comp_count + 1);
     for (u32 c = 0; c < g.comp_count; c++)
         best[c] = NONE;
-    for (u32 i = 0; i < g.file_count; i++) {
+    for (u32 i = 0; i < g.count; i++) {
         u32 c = g.comp[i];
         if (g.comp_size[c] < 2)
             continue;
@@ -906,15 +995,15 @@ internal void layer_cycle(Index *ix, Out *out) {
         if (c == NONE)
             break;
         done[c] = 1;
-        for (u32 i = 0; i < g.file_count; i++) {
+        for (u32 i = 0; i < g.count; i++) {
             if (g.comp[i] != c)
                 continue;
             OutStr(out, Str8Lit("a\t"));
-            OutField(out, ix->nodes[g.files[i]].id);
+            OutField(out, ix->nodes[g.nodes[i]].id);
             OutStr(out, Str8Lit("\tcycle\t"));
             if (pick < 7) {
                 OutF(out, "%u files: ", g.comp_size[c]);
-                OutField(out, ix->nodes[g.files[best[c]]].name);
+                OutField(out, ix->nodes[g.nodes[best[c]]].name);
             } else
                 OutStr(out, Str8Lit("smaller rings"));
             OutStr(out, Str8Lit("\n"));

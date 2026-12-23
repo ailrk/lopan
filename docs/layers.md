@@ -92,8 +92,8 @@ They are ordinary commands, `lopan layer NAME`, that read an index:
 | `churn` | tint | how many of the last 5000 commits touched each file (per repository, when the project contains several) |
 | `age` | fade | days since each file last changed, counted from the newest commit: strongest means just changed |
 | `owner` | kind | who made the most commits to each file: the seven people with the most files, plus "others" |
-| `level` | scale | where a file sits within its part of the project, 0 to 100: the steps below it divided by the steps below and above it. Every entry point is 100 and every foundation 0, however deep its part of the project goes |
-| `steps` | scale | height above files that depend on nothing, across the whole project: 0 uses no other file, and a file is one above the highest file it uses |
+| `level` | scale | where a file sits within its part of the project, 0 to 100: the steps below it divided by the steps below and above it. Every entry point is 100 and every foundation 0, however deep its part of the project goes. A definition gets one too, among those beside it (see below) |
+| `steps` | scale | height above files that depend on nothing, across the whole project: 0 uses no other file, and a file is one above the highest file it uses. A definition, the same among those beside it |
 | `cycle` | kind | files that depend on each other in a loop, directly or through others. Each cycle gets a word, and so a colour: its size and the file most of the others use |
 | `coupling` | lines | files changed in the same commit three or more times with nothing in the code connecting them: links you wouldn't find by reading |
 
@@ -106,6 +106,13 @@ process.
 files. A header that declares what a `.c` file defines doesn't count as
 using it (that's a `declare` edge), but a header whose macro calls into
 the `.c` file does.
+
+Inside a file, `level` and `steps` also place each definition among the
+ones beside it: the children of the same file, class or group. A call or
+use counts once, where its two ends part ways. A method calling the one
+next to it counts inside its class; a method calling a function next to
+the class counts in the file, as the class calling the function. In the
+3D view, an opened file's definitions stand at these heights.
 
 ## Writing one
 

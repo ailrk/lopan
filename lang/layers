@@ -28,7 +28,7 @@
 churn    tint  "Commits that touched each file."  low="rarely changed" high="changed often"  lopan layer churn
 age      fade  "Days since each file last changed."  low="just changed" high="long untouched"  lopan layer age
 owner    kind  "Who changed each file most."  lopan layer owner
-level    scale "Where a file stands in its own part of the project, 0 to 100."  low="foundations" high="entry points"  lopan layer level
-steps    scale "Steps up from files that depend on nothing, across the whole project."  low="depends on nothing" high="top"  lopan layer steps
+level    scale "Where a file, or a definition among those beside it, stands, 0 to 100."  low="foundations" high="entry points"  lopan layer level
+steps    scale "Steps up from what depends on nothing: files across the project, definitions within their file."  low="depends on nothing" high="top"  lopan layer steps
 cycle    kind  "Files that depend on each other in a cycle. One colour per cycle."  lopan layer cycle
 coupling lines "Files that change together with no code link."  lopan layer coupling

@@ -240,10 +240,10 @@ Days since each file last changed.	各ファイルが最後に変更されてか
 just changed	変更したばかり
 long untouched	長く手つかず
 Who changed each file most.	各ファイルを最も多く変更した人。
-Where a file stands in its own part of the project, 0 to 100.	ファイルがプロジェクト内の自分の部分でどこに立つか（0〜100）。
+Where a file, or a definition among those beside it, stands, 0 to 100.	ファイル、または隣り合う定義の中で定義がどこに立つか（0〜100）。
 foundations	土台
 entry points	入口
-Steps up from files that depend on nothing, across the whole project.	プロジェクト全体で、何にも依存しないものから何段上か。
+Steps up from what depends on nothing: files across the project, definitions within their file.	何にも依存しないものから何段上か：ファイルはプロジェクト全体で、定義はそのファイルの中で。
 depends on nothing	何にも依存しない
 top	最上位
 Files that depend on each other in a cycle. One colour per cycle.	輪になって互いに依存するファイル。輪ごとに色分け。

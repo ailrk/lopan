@@ -240,10 +240,10 @@ Days since each file last changed.	Días desde el último cambio de cada archivo
 just changed	recién cambiado
 long untouched	sin tocar hace mucho
 Who changed each file most.	Quién cambió más cada archivo.
-Where a file stands in its own part of the project, 0 to 100.	Dónde está un archivo en su parte del proyecto, de 0 a 100.
+Where a file, or a definition among those beside it, stands, 0 to 100.	Dónde está un archivo, o una definición entre las que tiene al lado, de 0 a 100.
 foundations	cimientos
 entry points	puntos de entrada
-Steps up from files that depend on nothing, across the whole project.	Pasos por encima de lo que no depende de nada, en todo el proyecto.
+Steps up from what depends on nothing: files across the project, definitions within their file.	Pasos por encima de lo que no depende de nada: los archivos en todo el proyecto, las definiciones dentro de su archivo.
 depends on nothing	no depende de nada
 top	arriba
 Files that depend on each other in a cycle. One colour per cycle.	Archivos que dependen unos de otros en anillo. Un color por anillo.
