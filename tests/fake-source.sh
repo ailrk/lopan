@@ -26,6 +26,8 @@
 # FAKE_KINDS=1 (with FAKE_DELTA): each delta says what kind of change it
 # was: d/a.txt grew, and d is busy (its records the same); and the first
 # refresh answer says what grew means here (a kind line).
+# FAKE_HANG=1: a refresh is never answered, as when the network goes quiet
+# (the sleep's output is not the connection: ending this script ends it).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -94,6 +96,11 @@ while IFS= read -r head; do
         pause) paused=1; answer ok "" ;;
         resume) paused=0; answer ok "" ;;
         refresh) # the view with it, when it changed; what it has to say after the answer
+            if [ "${FAKE_HANG:-}" = 1 ]; then # until it is ended, and then its sleep with it
+                sleep 1000 > /dev/null 2>&1 < /dev/null &
+                trap 'kill $! 2>/dev/null; exit 0' TERM
+                wait
+            fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -s "$tmpbody" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             news=""

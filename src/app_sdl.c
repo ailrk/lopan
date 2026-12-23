@@ -1636,6 +1636,8 @@ int main(int argc, char **argv) {
         SDL_RenderPresent(a->renderer);
         fetch_wanted(a); /* what that frame lacked: drawn again when it comes */
     }
+    if (a->job)
+        Proj_Interrupt(a->job->proj); /* quitting: a question to a source that went quiet is not waited for */
     worker_stop(a);
     if (a->proj)
         Proj_Close(a->proj); /* a remote's connection ends with quit */

@@ -190,10 +190,11 @@ internal void job_wait(App *a) {
         SDL_Event e;
         if (SDL_WaitEventTimeout(&e, show ? 1 : 10))
             do {
-                if (e.type == SDL_EVENT_QUIT)
-                    a->quit = b_true; /* once it is done */
-                else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
-                         e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+                if (e.type == SDL_EVENT_QUIT) {
+                    a->quit = b_true;             /* once it is done */
+                    Proj_Interrupt(a->job->proj); /* a source elsewhere that went quiet: not waited for */
+                } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                           e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
                     a->density = SDL_GetWindowPixelDensity(a->window);
                     settings_apply(a, b_false);
                 }

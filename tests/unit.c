@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <signal.h>
 
 static int g_checks, g_failed;
 
@@ -444,6 +445,35 @@ static void test_i18n(Arena *arena) {
         fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* ---- a source elsewhere that goes quiet: ending its connection ends the wait ---- */
+
+static Project *g_quiet;
+
+static void on_alarm(int sig) {
+    (void)sig;
+    Proj_Interrupt(g_quiet); /* only kill(): fine in a signal handler */
+}
+
+static void test_remote_interrupt(Arena *arena) {
+    Settings_Set("remote.quiet", Str8Lit("env FAKE_HANG=1"));
+    Settings_Set("remote.quiet.lopan", Str8Lit("sh tests/fake-source.sh"));
+    String8 error;
+    g_quiet = Proj_OpenRemote(Str8Lit("quiet"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    CHECK(g_quiet != 0);
+    if (!g_quiet)
+        return;
+    signal(SIGALRM, on_alarm);
+    alarm(1);
+    u64 t0 = OS_NowMs();
+    b32 changed = Proj_Refresh(g_quiet); /* never answered: until the alarm ends it */
+    u64 waited = OS_NowMs() - t0;
+    CHECK(!changed);
+    CHECK(waited < 10000);
+    Proj_Close(g_quiet);
+    Settings_Set("remote.quiet", Str8(0, 0));
+    Settings_Set("remote.quiet.lopan", Str8(0, 0));
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -466,6 +496,7 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_i18n(arena);
+    test_remote_interrupt(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

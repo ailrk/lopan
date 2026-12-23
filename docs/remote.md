@@ -57,6 +57,12 @@ run through ssh doesn't read your login profile, so a `PATH` set up there
 When the shell there can't find lopan, the window says which setting to
 add.
 
+`remote.NAME` starts with the command itself (`ssh host`, `docker exec -i
+box`, `env VAR=1 ssh host`): lopan runs it with `exec`, so that closing the
+window, or quitting while the network has gone quiet, ends the connection
+at once instead of waiting on it. `VAR=1 ssh host`, with nothing before the
+variable, doesn't work that way; `env VAR=1 ssh host` does.
+
 Don't put `-t` in `remote.NAME`: lopan's own connection must not get a
 terminal. An editor that needs one (vim over ssh) has `-t` in
 `remote.NAME.editor`.

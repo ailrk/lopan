@@ -723,6 +723,11 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+void OS_ProcKill(OS_Proc *proc) {
+    if (proc->pid && proc->sys)
+        TerminateProcess((HANDLE)proc->sys, 1);
+}
+
 i32 OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid)
         return -1;

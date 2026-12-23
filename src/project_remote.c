@@ -775,7 +775,9 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
         lopan = Str8Lit("lopan");
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
-    String8 command = Str8F(arena, "%.*s %.*s serve", Str8Expand(via), Str8Expand(lopan));
+    /* exec: the shell becomes the transport, so ending it ends the connection
+     * (Proj_Interrupt), not only a shell with ssh still running under it */
+    String8 command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(lopan));
     String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     /* its stderr is the terminal's: ssh may ask for a password there */
     r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
@@ -840,6 +842,13 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     p->home = Lopan_Home(parena);
     r->index_stale = b_true;
     return p;
+}
+
+/* the connection ended now, from any thread: a question waiting on it
+ * returns (the window quits while the network has gone quiet) */
+void Proj_Interrupt(Project *p) {
+    if (Proj_IsRemote(p))
+        OS_ProcKill(&p->remote->proc);
 }
 
 /* the remote's name and the directory there: "name\tdir"; empty for a local one */

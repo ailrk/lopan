@@ -297,10 +297,13 @@ String8 Proj_Grains(Project *p);
 /* the same project cut another way, on the connection there is; false: open it again */
 b32 Proj_SetGrain(Project *p, String8 grain);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
-void Proj_Serve(void);                              /* `lopan serve`: the other end, on stdin and stdout */
-void Proj_Close(Project *p);                        /* stops what it keeps running, frees it */
-b32 Proj_Changed(Project *p);                       /* cheap: might Proj_Refresh find something? */
-void Proj_Touch(Project *p);                        /* the next refresh looks, whatever the watch says */
+/* a project elsewhere: its connection ended now, from any thread, so a
+ * question waiting on it returns; nothing for one on this disk */
+void Proj_Interrupt(Project *p);
+void Proj_Serve(void);        /* `lopan serve`: the other end, on stdin and stdout */
+void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
+b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */
+void Proj_Touch(Project *p);  /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
 b32 Proj_Refresh(Project *p);

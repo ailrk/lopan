@@ -615,6 +615,11 @@ u32 OS_CpuCount(void) {
     return n < 1 ? 1 : (u32)n;
 }
 
+void OS_ProcKill(OS_Proc *proc) {
+    if (proc->pid)
+        kill(proc->pid, SIGTERM);
+}
+
 i32 OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid)
         return -1;
