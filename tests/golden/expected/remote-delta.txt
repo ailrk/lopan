@@ -1,4 +1,4 @@
-11 questions, 10 answers
+12 questions, 11 answers
 >> open .	
 << ok
 ROOT	remote-delta-project	1	34	
@@ -3454,6 +3454,22 @@ r	def	zig/main.zig#u	1	7	u	zig/main.zig#u
 r	def	zig/u.zig#outer	5	8	outer	zig/u.zig#outer
 r	def	zig/u.zig#secret	10	4	secret	zig/u.zig#secret
 r	def	zig/u.zig#twice	1	8	twice	zig/u.zig#twice
+
+>> file c/main.c
+<< ok
+128 78 0
+#include "u.h"
+int surface(int n) { return twice(n) + inner + secret(n) + dup(n); }
+int shadow(int twice) { return twice + 1; }
+1	1	8	4
+1	10	5	2
+2	1	3	5
+2	13	3	5
+2	22	6	4
+3	1	3	5
+3	12	3	5
+3	25	6	4
+3	40	1	3
 
 >> grain file
 << ok

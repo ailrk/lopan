@@ -278,6 +278,25 @@ internal void serve_index_delta(Serving *st, String8 have, Out *o) {
     ArenaRelease(full.arena);
 }
 
+/* a file's colours, a line each: LINE COL LEN CLASS */
+internal void serve_paints(Project *p, String8 path, Out *o) {
+    u32 count = 0;
+    Paint *paints = Proj_Paint(p, path, &count);
+    for (u32 i = 0; i < count; i++)
+        OutF(o, "%u\t%u\t%u\t%u\n", paints[i].line, paints[i].col, paints[i].len, paints[i].cls);
+}
+
+/* a file's changes, a line each: LINE0 LINE1 ONLY_REMOVED OLD */
+internal void serve_hunks(Project *p, Arena *arena, String8 path, Out *o) {
+    u32 count = 0;
+    ProjHunk *hunks = Proj_Hunks(p, arena, path, &count);
+    for (u32 i = 0; i < count; i++) {
+        OutF(o, "%u\t%u\t%u\t", hunks[i].line0, hunks[i].line1, hunks[i].only_removed ? 1 : 0);
+        OutField(o, hunks[i].old);
+        OutStr(o, Str8Lit("\n"));
+    }
+}
+
 /* one question answered: into `o`, and the word to answer with */
 internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body, Out *o) {
     Project **pp = &st->p;
@@ -337,22 +356,25 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         wire_fields(arena, body, f, 1);
         OutStr(o, Proj_Text(p, f[0]));
     } else if (Str8Match(word, Str8Lit("paint"))) {
-        /* a line each: LINE COL LEN CLASS */
         wire_fields(arena, body, f, 1);
-        u32 count = 0;
-        Paint *paints = Proj_Paint(p, f[0], &count);
-        for (u32 i = 0; i < count; i++)
-            OutF(o, "%u\t%u\t%u\t%u\n", paints[i].line, paints[i].col, paints[i].len, paints[i].cls);
+        serve_paints(p, f[0], o);
     } else if (Str8Match(word, Str8Lit("hunks"))) {
-        /* a line each: LINE0 LINE1 ONLY_REMOVED OLD */
         wire_fields(arena, body, f, 1);
-        u32 count = 0;
-        ProjHunk *hunks = Proj_Hunks(p, arena, f[0], &count);
-        for (u32 i = 0; i < count; i++) {
-            OutF(o, "%u\t%u\t%u\t", hunks[i].line0, hunks[i].line1, hunks[i].only_removed ? 1 : 0);
-            OutField(o, hunks[i].old);
-            OutStr(o, Str8Lit("\n"));
-        }
+        serve_hunks(p, arena, f[0], o);
+    } else if (Str8Match(word, Str8Lit("file"))) {
+        /* file ID: text, colours and changes in one: their sizes on a line, then each */
+        wire_fields(arena, body, f, 1);
+        String8 text = Proj_Text(p, f[0]);
+        Out paints = OutMake(), hunks = OutMake();
+        serve_paints(p, f[0], &paints);
+        serve_hunks(p, arena, f[0], &hunks);
+        OutF(o, "%llu %llu %llu\n", (unsigned long long)text.size, (unsigned long long)OutString(&paints).size,
+             (unsigned long long)OutString(&hunks).size);
+        OutStr(o, text);
+        OutStr(o, OutString(&paints));
+        OutStr(o, OutString(&hunks));
+        ArenaRelease(paints.arena);
+        ArenaRelease(hunks.arena);
     } else if (Str8Match(word, Str8Lit("edit"))) {
         /* edit OP: DONE UNDO MESSAGE NOW */
         Index *ix = Idx_Make();
@@ -414,6 +436,7 @@ typedef struct Remote {
     String8 index;
     u64 version;
     b32 index_stale, no_delta; /* no_delta: the source does not know index-delta: whole each time */
+    b32 no_file;               /* the source does not know `file`: text, paint and hunks asked apart */
     String8 view_sent;         /* the last view told (wants-view), to tell only a change */
     Arena *view_arena;
     /* the nodes the last delta brought into sight (shown): not changes, the
@@ -545,7 +568,8 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     for (String8 rest = delta; rest.size;) {
         String8 line = Str8Eat(&rest, '\n');
         b32 mark = Str8HasPrefix(line, Str8Lit("node\t")) || Str8HasPrefix(line, Str8Lit("drop\t")) ||
-                   Str8HasPrefix(line, Str8Lit("shown\t")) || Str8HasPrefix(line, Str8Lit("hidden\t"));
+                   Str8HasPrefix(line, Str8Lit("shown\t")) || Str8HasPrefix(line, Str8Lit("hidden\t")) ||
+                   Str8HasPrefix(line, Str8Lit("t\t")); /* a file's text, not the index's */
         if (!line.size || mark)
             continue;
         OutStr(&o, line);
@@ -555,6 +579,8 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaRelease(o.arena);
     ScratchRelease(t);
 }
+
+internal String8 remote_take_files(Remote *r, Arena *arena, String8 text);
 
 /* the index as it is now: what changed since the version held (index-delta),
  * or whole from a source that does not know that */
@@ -571,8 +597,8 @@ internal void remote_index_fetch(Remote *r) {
         if (ok && Str8Match(kind, Str8Lit("full"))) {
             r->shown = Str8(0, 0);
             r->version = Str8ToU64(head, 10);
-            remote_index_set(r, rest);
             remote_forget(r);
+            remote_index_set(r, remote_take_files(r, t.arena, rest));
             break;
         }
         if (ok && Str8Match(kind, Str8Lit("delta"))) {
@@ -581,7 +607,8 @@ internal void remote_index_fetch(Remote *r) {
                 r->index = Str8(0, 0); /* not the version held: ask for it whole */
                 continue;
             }
-            remote_index_apply(r, rest);
+            remote_index_apply(r, rest); /* forgets the texts of the nodes it names */
+            remote_take_files(r, t.arena, rest);
             r->version = Str8ToU64(head, 10);
             break;
         }
@@ -848,9 +875,79 @@ internal void remote_index(Project *p, Index *ix) {
     }
 }
 
+/* a file's text, colours (lines LINE COL LEN CLASS) and changes, kept */
+internal void remote_file_set(Remote *r, struct RemoteFile *f, String8 text, String8 paint, String8 hunks) {
+    f->text = Str8Copy(r->kept, text);
+    u32 lines = 0;
+    for (usize i = 0; i < paint.size; i++)
+        lines += paint.str[i] == '\n';
+    f->paints = PushArray(r->kept, Paint, lines + 1);
+    f->paint_count = 0;
+    while (paint.size) {
+        String8 line = Str8Eat(&paint, '\n');
+        Paint *one = &f->paints[f->paint_count++];
+        one->line = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        one->col = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        one->len = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        one->cls = (u8)Str8ToU64(line, 10);
+    }
+    f->hunks = Str8Copy(r->kept, hunks);
+    f->has_text = f->has_paints = f->has_hunks = b_true;
+}
+
+/* file ID: all three in one round trip; false if the source does not know
+ * it (asked apart from then on) */
+internal b32 remote_file_fetch(Remote *r, struct RemoteFile *f) {
+    if (r->no_file || r->dead)
+        return b_false;
+    ArenaTemp t = ScratchGet(&r->kept, 1);
+    String8 answer;
+    b32 ok = remote_ask(r, t.arena, "file", one_field(t.arena, f->path), &answer);
+    String8 rest = answer, head = Str8Eat(&rest, '\n');
+    u64 sizes[3] = { 0 };
+    for (u32 k = 0; k < 3; k++)
+        sizes[k] = Str8ToU64(Str8Eat(&head, ' '), 10);
+    /* an answer that is not three sizes and what they say: not understood */
+    b32 fits = ok && answer.size > rest.size && sizes[0] + sizes[1] + sizes[2] == rest.size;
+    if (fits) {
+        remote_file_set(r, f, Str8Prefix(rest, sizes[0]), Str8Substr(rest, sizes[0], sizes[0] + sizes[1]),
+                        Str8Skip(rest, sizes[0] + sizes[1]));
+    } else if (!r->dead) {
+        r->no_file = b_true;
+    }
+    ScratchRelease(t);
+    return fits;
+}
+
+/* t records (a source sends what it just showed): kept as if asked; the
+ * text without them, the rest of the index */
+internal String8 remote_take_files(Remote *r, Arena *arena, String8 text) {
+    if (Str8FindSubstr(text, Str8Lit("\nt\t")) == STR8_NOT_FOUND && !Str8HasPrefix(text, Str8Lit("t\t")))
+        return text;
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    ArenaTemp t = ScratchGet(&arena, 1);
+    for (String8 rest = text; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!Str8HasPrefix(line, Str8Lit("t\t"))) {
+            OutStr(&o, line);
+            OutStr(&o, Str8Lit("\n"));
+            continue;
+        }
+        String8 fields = Str8Skip(line, 2), part[4];
+        for (u32 k = 0; k < 4; k++)
+            part[k] = Str8Unescape(t.arena, Str8Eat(&fields, '\t'));
+        remote_file_set(r, remote_file(r, part[0]), part[1], part[2], part[3]);
+    }
+    ScratchRelease(t);
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
 internal String8 remote_text(Project *p, String8 path) {
     Remote *r = p->remote;
     struct RemoteFile *f = remote_file(r, path);
+    if (!f->has_text)
+        remote_file_fetch(r, f);
     if (!f->has_text) {
         String8 answer;
         ArenaTemp t = ScratchGet(&r->kept, 1);
@@ -865,6 +962,8 @@ internal String8 remote_text(Project *p, String8 path) {
 internal Paint *remote_paint(Project *p, String8 path, u32 *count) {
     Remote *r = p->remote;
     struct RemoteFile *f = remote_file(r, path);
+    if (!f->has_paints)
+        remote_file_fetch(r, f);
     if (!f->has_paints) {
         ArenaTemp t = ScratchGet(&r->kept, 1);
         String8 answer;
@@ -893,6 +992,8 @@ internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *cou
     Remote *r = p->remote;
     *count = 0;
     struct RemoteFile *f = remote_file(r, path);
+    if (!f->has_hunks)
+        remote_file_fetch(r, f);
     if (!f->has_hunks) {
         ArenaTemp t = ScratchGet(&r->kept, 1);
         String8 answer;

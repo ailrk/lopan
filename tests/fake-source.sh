@@ -13,7 +13,9 @@
 # says so (it answers the view with 1). FAKE_GRAINS=1: it has grains of
 # its own, alpha and beta, and changes grain on its connection (a node
 # d/at-GRAIN.txt says which). FAKE_SAY=1: it has a thing to say, once.
-# FAKE_LOG=FILE: each open is a line there (how many connections there were).
+# FAKE_LOG=FILE: each question is a line there, its word and what came with
+# it (how many connections there were: the lines `open`).
+# FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 # FAKE_DELTA=1: it answers index-delta; what the view brings into sight comes
 # in a delta, as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only seen).
 LC_ALL=C
@@ -68,9 +70,9 @@ while IFS= read -r head; do
     size=${head#*"$tab"}
     : > "$tmpbody"
     [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null > "$tmpbody"
+    [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
     case "$word" in
         open)
-            [ -n "${FAKE_LOG:-}" ] && echo open >> "$FAKE_LOG"
             answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then
@@ -100,11 +102,14 @@ $(index)
             elif [ "$viewed" = 1 ] && [ "$sent_view" = 0 ]; then
                 mark=node; [ "${FAKE_SHOWN:-}" = 1 ] && mark=shown
                 from=$version; version=$((version + 1)); sent_view=1
+                pushed=""
+                [ "${FAKE_PUSH:-}" = 1 ] && pushed="t${tab}d/v.txt${tab}pushed text\\n${tab}1\\t1\\t6\\t4\\n${tab}
+"
                 answer ok "delta $from $version
 $mark${tab}d/v.txt
 n${tab}d/v.txt${tab}d${tab}file${tab}h4${tab}1${tab}1${tab}v.txt
 b${tab}d/v.txt${tab}8.00${tab}40.00${tab}24.00${tab}4.00${tab}0.00${tab}1${tab}20
-"
+$pushed"
             else
                 answer ok "delta $version $version
 "

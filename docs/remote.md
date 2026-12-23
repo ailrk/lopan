@@ -92,6 +92,7 @@ Fields are tab-separated and escaped as in the index format.
 | `text PATH` | the file's bytes |
 | `paint PATH` | its colours |
 | `hunks PATH` | what git says changed in it |
+| `file PATH` | the three at once: a line with their sizes (`TEXT PAINT HUNKS`, in bytes), then each |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
 | `view X0 Y0 X1 Y1 SCALE SEL OPEN` | to a source that wants it: `1` if it now has something else to show, else `0` |
 | `quit` | |
@@ -114,6 +115,18 @@ nodes whose records changed or are new (`node ID`) and those gone (`drop
 ID`), IDs written as in the index; then come all the records of the
 changed nodes. The window drops every record of the nodes named and adds
 the new ones.
+
+**A file's text in one go.** The window asks `file PATH` for a file it is
+about to draw: one round trip for the text, its colours and its changes,
+instead of three. A source that doesn't know `file` (an answer that is not
+three sizes and what they say) is asked `text`, `paint` and `hunks` from
+then on. Better still, a source can send a file before it is asked: a
+line `t ID TEXT PAINT HUNKS` in a delta or a whole index, the three parts
+escaped as index fields (PAINT and HUNKS in the lines their own answers
+have). The window keeps them as if it had asked, and nothing is asked for
+that file until a delta names its node again. A source that builds what
+is in sight sends the files of what it just showed this way: on a slow
+link, opening a region then costs no round trip per file.
 
 A source that builds only what is in sight (`wants-view`) can say that a
 node did not change but only came into sight, or went out of it: `shown

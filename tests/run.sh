@@ -827,7 +827,7 @@ if [ -x "$app" ]; then
     printf 'remote.gr env FAKE_GRAINS=1 FAKE_LOG=%s/fake-opens\nremote.gr.lopan sh %s/fake-source.sh\nremote.sy env FAKE_SAY=1\nremote.sy.lopan sh %s/fake-source.sh\nremote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-opens"
     out=$("$app" gr:/x --size 1200x800 --script "goto d/at-alpha.txt; print; type g; type 2; goto d/at-beta.txt; print" 2>/dev/null) || true
-    check "remote: a source's own grain is picked, on its connection (got: $(echo $out), opened $(wc -l < "$t/fake-opens") times)" '[ "$(echo "$out" | sed -n 2p)" = "d/at-beta.txt" ] && [ "$(wc -l < "$t/fake-opens")" -eq 1 ]'
+    check "remote: a source's own grain is picked, on its connection (got: $(echo $out), opened $(grep -c "^open" "$t/fake-opens") times)" '[ "$(echo "$out" | sed -n 2p)" = "d/at-beta.txt" ] && [ "$(grep -c "^open" "$t/fake-opens")" -eq 1 ]'
     said=$("$app" sy:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     quiet=$("$app" fake:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     check "remote: what a source says is in the log (got: $said against $quiet)" '[ -n "$said" ] && [ -n "$quiet" ] && [ "$said" -eq $((quiet + 1)) ]'
@@ -837,6 +837,13 @@ if [ -x "$app" ]; then
     as_shown=$("$app" ds:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
     n_node=$(echo "$as_node" | grep '^feed ' | cut -d' ' -f2); n_shown=$(echo "$as_shown" | grep '^feed ' | cut -d' ' -f2)
     check "remote: what a delta only shows is there, and is no change (log: $n_shown, as a change $n_node)" 'echo "$as_shown" | grep -qx "d/v.txt" && [ -n "$n_node" ] && [ "$n_shown" -lt "$n_node" ]'
+    # a delta's t record: the file it brings in comes with its text, which is then not asked for
+    printf 'remote.pu env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_PUSH=1 FAKE_LOG=%s/fake-pushed\nremote.pu.lopan sh %s/fake-source.sh\nremote.np env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_LOG=%s/fake-asked\nremote.np.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-pushed" "$t/fake-asked"
+    "$app" pu:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
+    "$app" np:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
+    check "remote: a file sent with the delta is not asked for (asked: $(grep -c "d/v.txt" "$t/fake-pushed"), without it: $(grep -c "d/v.txt" "$t/fake-asked"))" '! grep -qE "^(file|text|paint|hunks) d/v.txt" "$t/fake-pushed" && grep -qE "^(file|text) d/v.txt" "$t/fake-asked"'
+    rm -f "$t/config/lopan/settings"
     rm -f "$t/config/lopan/settings"
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
