@@ -2,6 +2,36 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.6.0
+
+- Projects on another machine: `lopan NAME:path` opens one through ssh,
+  tssh, `docker exec -i` or anything else that joins a stdin and a stdout
+  to it. lopan runs there (`lopan serve`) and does the work next to the
+  files; the window asks for the index, the files you open, their
+  colours and changes, and sends edits. Each remote is a name in the
+  settings (`remote.NAME`, `remote.NAME.lopan`, `remote.NAME.editor`); a
+  name with no settings is a host for ssh. See `docs/remote.md`.
+- A left drag pans by default, on code too. The setting `left select`
+  makes a left drag on code pick text instead.
+- 3D: `level` and `steps` place definitions too, among the ones beside
+  them, so an opened file's blocks stand at their own heights.
+- Fixed: laying out again from a saved layout moved boxes by a hundredth.
+- Fixed: a group inside a group was hashed from its inner group's old
+  hash, so its label stopped matching once read back.
+- Fixed: a rename stopped at 256 files; deep nesting and many kinds of
+  nodes were cut off quietly. None of these has a limit now.
+- Fixed: a broken line in a saved layout no longer stops the window. The
+  core says what is wrong and carries on instead of ending the program.
+- Sorting is stable everywhere, so lopan gives the same output on every
+  system (Windows had differed on one-line definitions).
+- The start screen shows the version.
+- Tests: golden files of lopan's whole output (and of the remote
+  protocol), property tests (layout, refresh, file order, edit and undo,
+  damaged and round-tripped indexes, lopan-ts on broken source, remote
+  projects), and CI on Linux, macOS and Windows, with the sanitizers and a
+  weekly deep search.
+- The source is in one folder, `src/`; file names say the part.
+
 ## 0.5.0
 
 - macOS and Windows: lopan builds and runs there (Windows tested under
