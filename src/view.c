@@ -323,6 +323,7 @@ struct View {
     u32 feed_up;                        /* rows scrolled back from the newest; 0: the newest is in sight */
     f32 feed_x, feed_y, feed_w, feed_h; /* where the log was drawn, for the wheel */
     b32 follow;                         /* go to each change as it arrives */
+    b32 paused;                         /* space: the map stays as it is, nothing new comes (View_Paused) */
     b32 feed_folded;                    /* the log is folded up to its title */
     b32 panels_hidden;                  /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;                          /* the last input was a finger: a tap may wander further before it is a drag */
@@ -1183,6 +1184,9 @@ void View_SetFollow(View *v, b32 follow) {
 }
 b32 View_Following(View *v) {
     return v->follow;
+}
+b32 View_Paused(View *v) {
+    return v->paused;
 }
 void View_SetFolded(View *v, b32 folded) {
     v->panel_folded = folded;
@@ -2975,6 +2979,9 @@ void View_Text(View *v, String8 s) {
         break;
     case 'q':
         ask(v, VCmd_Quit);
+        break;
+    case ' ':
+        v->paused = !v->paused; /* the note at the top says so while it lasts */
         break;
     case 'f':
         v->follow = !v->follow;

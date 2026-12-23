@@ -851,7 +851,7 @@ if [ -x "$app" ]; then
     one_feed=$(echo "$one" | grep '^feed ' | cut -d' ' -f2)
     quiet=$("$app" mute:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     asked=$(cut -d' ' -f1 "$t/fake-one" | sort -u | tr '\n' ' ')
-    check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files index-delta open refresh " ]'
+    check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files index-delta open quit refresh " ]'
     check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
     # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
     printf 'remote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
@@ -861,6 +861,11 @@ if [ -x "$app" ]; then
     check "remote: a source's stats panel has its rows, and each answer adds to a row's chart (rows: $rows, chart: $kept)" '[ "$rows" = 3 ] && [ "$kept" = 3 ]'
     went=$("$app" st:/x --size 1400x800 --script "refresh; click $at; print" 2>/dev/null) || true
     check "remote: a stats row with a place leads there (got: $(echo $went), at $at)" '[ -n "$at" ] && echo "$went" | grep -qx "d/a.txt"'
+    rm -f "$t/config/lopan/settings"
+    # paused (space): what the source changes doesn't come until space again
+    printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
+    check "app: paused, the map stays as it is; after, what changed comes (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

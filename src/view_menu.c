@@ -447,6 +447,22 @@ internal void draw_footer(View *v) {
     }
 }
 
+/* paused (space): a note at the top middle while it lasts, the panels away too */
+internal void draw_paused(View *v) {
+    if (!v->paused)
+        return;
+    Gfx *g = v->g;
+    String8 t = TR("paused  \xc2\xb7  space to go on");
+    f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14), h = U(v, 30);
+    f32 dot = U(v, 7), gap = U(v, 8); /* a dot in the colour of what changed, before the words */
+    f32 w = pad + dot + gap + tw + pad, x = (v->W - w) / 2, y = U(v, 14);
+    Gfx_Round(g, x + 1, y + 2, w, h, h / 2, Rgba(0x000000, v->dark ? 0.3f : 0.1f));
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, h / 2 + 1, v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, h / 2, v->pal.panel);
+    Gfx_Round(g, x + pad, y + (h - dot) / 2, dot, dot, dot / 2, v->pal.glow);
+    g->text(g->ctx, Font_Sans, ts, x + pad + dot + gap, y + h * 0.66f, t, v->pal.ink, 0);
+}
+
 /* what was just done or found, a moment over the bottom middle; shown with the panels away too */
 internal void draw_toast(View *v) {
     Gfx *g = v->g;
@@ -565,6 +581,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_panels_button(v);
     draw_tilt_button(v);
     draw_toast(v);
+    draw_paused(v);
     draw_ref_card(v);
     draw_diff_card(v);
     draw_cut_card(v);

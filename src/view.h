@@ -108,6 +108,9 @@ typedef struct {
 void View_Settings(View *v, ViewSetting *rows, u32 count);
 void View_SetFollow(View *v, b32 follow);
 b32 View_Following(View *v);
+/* paused (space): the map is to stay as it is, so it can be read: no
+ * changes, no messages, no following, until space again */
+b32 View_Paused(View *v);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
 void View_SetFeedFolded(View *v, b32 folded);

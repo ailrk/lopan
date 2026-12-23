@@ -491,8 +491,8 @@ internal b32 fetch_wanted(App *a) {
 
 /* when the watch says something may have changed (cheap to ask) */
 internal void refresh(App *a) {
-    if (!a->proj || a->job)
-        return;
+    if (!a->proj || a->job || View_Paused(a->view))
+        return; /* paused (space): the map stays as it is */
     if (Proj_IsRemote(a->proj)) {
         /* quiet: no note for a look that finds nothing */
         Job *j = job_new(a, look_work, look_done, Str8(0, 0));

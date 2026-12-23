@@ -52,6 +52,7 @@ typedef struct {
     b32 scripted, quit, dark, fullscreen;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
+    b32 was_paused; /* the map was paused (space) the time round before */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
@@ -390,8 +391,8 @@ internal void close_project(App *a) {
 /* `look`: read it whatever the watch says (a script: the watch may be told
  * later, as FSEvents on macOS is) */
 internal void read_inbox(App *a, b32 look) {
-    if (!a->proj || !a->inbox_path.size)
-        return;
+    if (!a->proj || !a->inbox_path.size || View_Paused(a->view))
+        return; /* paused: read when it ends, all at once */
     /* told nothing changed: nothing to read (a page, or no inotify: look) */
     if (!look && a->inbox_watch && OS_WatchPoll(a->inbox_watch) == 0)
         return;
@@ -1117,6 +1118,8 @@ internal int script_run(App *a, String8 script) {
             /* ctrl+x: the letter with Ctrl held */
             if (rest.size == 6 && Str8HasPrefix(rest, Str8Lit("ctrl+")))
                 View_Key(a->view, rest.str[5], VMod_Ctrl);
+            else if (Str8Match(rest, Str8Lit("space")))
+                View_Text(a->view, Str8Lit(" ")); /* a key that types, as space does */
             else
                 View_Key(a->view, key_named(rest), 0);
         } else if (Str8Match(word, Str8Lit("type"))) {
@@ -1563,6 +1566,8 @@ int main(int argc, char **argv) {
             return 2;
         }
         int fails = script_run(a, script);
+        if (a->proj)
+            Proj_Close(a->proj); /* a remote's connection ends with quit */
         SDL_Quit();
         return fails ? 1 : 0;
     }
@@ -1611,6 +1616,12 @@ int main(int argc, char **argv) {
         }
         if (a->proj)
             run_commands(a);
+        /* paused (space): nothing comes meanwhile (refresh, read_inbox); when it
+         * ends, what came is looked at at once */
+        b32 paused = a->proj && View_Paused(a->view);
+        if (a->was_paused && !paused)
+            a->next_refresh = 0;
+        a->was_paused = paused;
         if (a->proj)
             read_inbox(a, b_false);
         if (a->proj && !a->job && OS_NowMs() >= a->next_refresh) {
@@ -1630,6 +1641,8 @@ int main(int argc, char **argv) {
         fetch_wanted(a); /* what that frame lacked: drawn again when it comes */
     }
     worker_stop(a);
+    if (a->proj)
+        Proj_Close(a->proj); /* a remote's connection ends with quit */
     SDL_Quit();
     return 0;
 }

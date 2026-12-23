@@ -116,6 +116,7 @@ put its own map in the window. See [docs/remote.md](docs/remote.md).
 | `0` | zoom out to the whole map |
 | `c` | next changed place: since the map opened, or else since the last commit |
 | `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |
+| `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
 | `e` | open the selection in your editor |
 | `m`, then drag | move something: a function into another file, a file into another directory. Drop it where it already was and only the map changes |
 | Shift+click | select several places; they move and get removed together |
