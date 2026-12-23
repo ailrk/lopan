@@ -56,7 +56,6 @@ else
 } > "$t/asked"
 fi
 
-root=$(cd "$dir" && pwd -P)
 (cd "$dir" && "$lopan" serve < "$t/asked" > "$t/answered")
 
 # each message of a stream into its own file: N.word and N.body
@@ -95,6 +94,18 @@ questions=$(split_messages "$t/asked" "$t/q")
 answers=$(split_messages "$t/answered" "$t/a")
 echo "$questions questions, $answers answers"
 
+# the project's path as lopan gives it (its answer to open, the first field):
+# not the shell's, which differs where paths do (MSYS2: /tmp/x is D:/.../tmp/x)
+root=""
+i=1
+while [ "$i" -le "$questions" ]; do
+    if [ "$(cat "$t/q/$i.word")" = open ] && [ "$(cat "$t/a/$i.word" 2>/dev/null)" = ok ]; then
+        root=$(cut -f1 "$t/a/$i.body" | head -1)
+        break
+    fi
+    i=$((i + 1))
+done
+
 i=1
 while [ "$i" -le "$questions" ]; do
     printf '>> %s' "$(cat "$t/q/$i.word")"
@@ -104,9 +115,11 @@ while [ "$i" -le "$questions" ]; do
         printf '<< %s\n' "$(cat "$t/a/$i.word")"
         # the project's path; and what a refresh took (CHANGED MS PARSED)
         if [ "$(cat "$t/q/$i.word")" = refresh ]; then
-            sed -e "s|$root|ROOT|g" -e 's/^\([01]\)'"$tab"'[0-9][0-9]*'"$tab"'/\1'"$tab"'MS'"$tab"'/' "$t/a/$i.body"
-        else
+            sed -e 's/^\([01]\)'"$tab"'[0-9][0-9]*'"$tab"'/\1'"$tab"'MS'"$tab"'/' "$t/a/$i.body"
+        elif [ -n "$root" ]; then
             sed -e "s|$root|ROOT|g" "$t/a/$i.body"
+        else
+            cat "$t/a/$i.body"
         fi
         printf '\n'
     else
