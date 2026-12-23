@@ -6,8 +6,8 @@
 # answer. tests/golden.sh keeps the result (remote.txt) and compares it.
 #
 # What differs from one run to the next is put a fixed way: the project's
-# path is ROOT, what a refresh took is MS. `changed` is asked only after
-# `touch` (whether a system can watch files would otherwise show).
+# path is ROOT, what a refresh took is MS. The first refresh comes only
+# after `touch` (whether a system can watch files would otherwise show).
 set -eu
 LC_ALL=C # sizes are in bytes
 export LC_ALL
@@ -34,26 +34,24 @@ if [ "$mode" = delta ]; then
         ask refresh ""
         ask index-delta "1"                          # what the rename changed, version 2
         ask index-delta "9"                          # a version never sent: whole again
-        ask file "c/main.c"                          # text, colours and changes at once
+        ask files "c/main.c"                         # text, colours and changes at once
         ask grain "file"                             # another grain, on this connection
         ask index-delta "3"                          # another index: whole, version 1 of it
         ask quit ""
     } > "$t/asked"
 else
 {
-    ask changed ""                               # before open: refused
+    ask refresh ""                               # before open: refused
     ask open ".${tab}"                           # the project here, grain as usual
-    ask index ""
-    ask text "c/main.c"
-    ask paint "c/main.c"
-    ask hunks "c/main.c"                         # not in git: none
-    ask text "no/such/file.c"                    # empty
+    ask index-delta ""
+    ask files "c/main.c
+no/such/file.c
+"                                                # a t record each; one not there, empty
     ask frobnicate ""                            # not a word it knows
     ask edit "rename${tab}c/main.c#area${tab}${tab}surface"
     ask touch ""
-    ask changed ""
-    ask refresh ""
-    ask text "c/main.c"                          # as the edit left it
+    ask refresh "0.00${tab}0.00${tab}100.00${tab}60.00${tab}8.0000${tab}${tab}150.0"   # with a view: lopan has no use for it
+    ask files "c/main.c"                         # as the edit left it
     ask edit "remove${tab}no/such#thing"         # refused, and says why
     ask quit ""
 } > "$t/asked"

@@ -38,6 +38,8 @@ struct Job {
     b32 ok, changed, flag;
     u64 t0, cost;  /* cost: what the work took here and at the source, not on the network */
     ProjView view; /* what the window showed when it started (a look at a source elsewhere) */
+    String8 *ids;  /* the files to fetch (fetch_wanted) */
+    u32 id_count;
     Out undo, msg, now;
 };
 
@@ -336,7 +338,7 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     /* (a source that reads no code says so: no-frontends) */
-    if (!Proj_FrontendCount(a->proj) && !Proj_SourceSays(a->proj, "no-frontends"))
+    if (!Proj_FrontendCount(a->proj) && !(Proj_Source(a->proj) & Source_NoFrontends))
         View_Toast(a->view, TR("no language frontends found"), app_now(a));
     else {
         /* languages the project has and this installation cannot read: said once, on the map */
@@ -417,7 +419,6 @@ internal void refresh_done(App *a, Job *j) {
     a->next_refresh = OS_NowMs() + Max(REFRESH_MS, j->cost * 10);
     if (!j->changed)
         return;
-    View_SetShown(a->view, Proj_Shown(a->proj)); /* what only came into sight is no change */
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
     if (OS_Env("LOPAN_DEBUG").size)
         OS_EPrintF("refresh %llu ms (read %u files), in all %llu ms\n", (unsigned long long)Proj_LastMs(a->proj),
@@ -457,6 +458,33 @@ internal void look_done(App *a, Job *j) {
     }
     ScratchRelease(t);
     refresh_done(a, j);
+}
+
+/* ---- the files the map lacks (a project elsewhere): fetched together ---- */
+
+internal void fetch_work(App *a, Job *j) {
+    (void)a;
+    Proj_Fetch(j->proj, j->ids, j->id_count);
+}
+
+internal void fetch_done(App *a, Job *j) {
+    (void)a;
+    (void)j; /* the map is drawn again (job_finish), with the texts now here */
+}
+
+/* after a frame: what it would have drawn but had no text for, asked in
+ * one question on the worker. True if it was asked (a script then draws again) */
+internal b32 fetch_wanted(App *a) {
+    if (!a->proj || a->job || !Proj_IsRemote(a->proj))
+        return b_false;
+    Job *j = job_new(a, fetch_work, fetch_done, Str8(0, 0)); /* quiet: one round trip */
+    j->id_count = View_TakeWanted(a->view, j->arena, &j->ids);
+    if (!j->id_count) {
+        job_free(j);
+        return b_false;
+    }
+    job_start(a, j);
+    return b_true;
 }
 
 /* when the watch says something may have changed (cheap to ask) */
@@ -623,7 +651,7 @@ internal void do_undo(App *a, b32 redo) {
 /* flag: nothing kept, every box placed anew. On the index the view shows:
  * the view draws its own copy of the boxes, and takes the new ones after */
 internal void arrange_work(App *a, Job *j) {
-    if (Proj_LayoutGiven(j->proj))
+    if (Proj_Source(j->proj) & Source_LayoutGiven)
         return; /* the source's boxes are the layout */
     Index *ix = j->old;
     if (j->flag)

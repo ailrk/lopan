@@ -1,247 +1,90 @@
 == plain (FAKE_NONE=1): fit; refresh; goto d/b.txt; zoom 8; wait 1
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-refresh 
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+index-delta 1
+files d/a.txt d/b.txt 
 
 == relative (FAKE_RELATIVE=1): fit; refresh
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-refresh 
-index 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+index-delta 1
 
 == view (FAKE_VIEW=1): fit; refresh; goto d/v.txt; refresh
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-refresh 
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
-view -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
-refresh 
-index 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+index-delta 1
+files d/a.txt d/b.txt 
+files d/v.txt 
+refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
+index-delta 2
 
 == says (FAKE_SAY=1): refresh; refresh
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-news 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+index-delta 1
+files d/a.txt d/b.txt 
 refresh 
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-news 
-refresh 
-index 
+index-delta 2
 
 == view-says (FAKE_VIEW=1 FAKE_SAY=1): fit; refresh; goto d/v.txt; refresh
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-news 
-refresh 
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
-view -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
-news 
-refresh 
-index 
-
-== one-look (FAKE_VIEW=1 FAKE_SAY=1 FAKE_ONE=1): fit; refresh; goto d/v.txt; refresh
-open /x 
-index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
+files d/a.txt d/b.txt 
 refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
+index-delta 1
+files d/a.txt d/b.txt 
+files d/v.txt 
 refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
-index 
+index-delta 2
 
 == delta (FAKE_VIEW=1 FAKE_DELTA=1): fit; refresh; goto d/v.txt; refresh
 open /x 
 index-delta 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-refresh 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
-view -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
-refresh 
+files d/v.txt 
+refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 
 == shown (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; refresh
 open /x 
 index-delta 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-refresh 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
-view -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
-refresh 
+files d/v.txt 
+refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 
 == push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_PUSH=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
 open /x 
 index-delta 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-refresh 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 
 == no-push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
 open /x 
 index-delta 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
-view -9.52 -9.68 109.52 69.68 10.0800  150.0
-refresh 
+files d/a.txt d/b.txt 
+refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
-text d/v.txt
-paint d/v.txt
-hunks d/v.txt
-
-== file (FAKE_FILE=1): fit; refresh; goto d/b.txt; zoom 8; wait 1
-open /x 
-index-delta 
-index 
-file d/a.txt
-file d/b.txt
-refresh 
-index 
-file d/a.txt
-file d/b.txt
+files d/v.txt 
 
 == grains (FAKE_GRAINS=1): goto d/at-alpha.txt; type g; type 2; goto d/at-beta.txt
 open /x 
 index-delta 
-index 
-file d/a.txt
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/at-alpha.txt
-paint d/at-alpha.txt
-hunks d/at-alpha.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
+files d/a.txt d/at-alpha.txt d/b.txt 
 grain beta
-index 
-text d/a.txt
-paint d/a.txt
-hunks d/a.txt
-text d/at-beta.txt
-paint d/at-beta.txt
-hunks d/at-beta.txt
-text d/b.txt
-paint d/b.txt
-hunks d/b.txt
+index-delta 1
+files d/a.txt d/at-beta.txt d/b.txt 
 

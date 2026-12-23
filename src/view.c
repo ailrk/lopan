@@ -347,8 +347,10 @@ struct View {
     f64 toast_t0;
     b32 help;
     b32 grain_menu; /* the picker g opens */
-    String8 shown;  /* View_SetShown: for the next View_SetIndex only */
-    Arena *shown_arena;
+    /* files the map would draw but whose text is not here yet (a remote):
+     * fetched together on the worker (View_TakeWanted); nodes of this index */
+    u32 wanted[128];
+    u32 wanted_count;
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
     u32 grain_count;
@@ -739,6 +741,15 @@ internal FileText *file_text(View *v, u32 file) {
         return v->text[file];
     if (v->proj_busy)
         return 0; /* another thread is at the project: the next frame after it */
+    if (v->proj && !Proj_Held(v->proj, N(v, file)->id)) {
+        /* elsewhere and not here yet: asked for with the others this frame wants */
+        b32 listed = b_false;
+        for (u32 k = 0; k < v->wanted_count && !listed; k++)
+            listed = v->wanted[k] == file;
+        if (!listed && v->wanted_count < ArrayCount(v->wanted))
+            v->wanted[v->wanted_count++] = file;
+        return 0;
+    }
     FileText *ft = PushStruct(v->ix_arena, FileText);
     ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
     ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
@@ -1321,21 +1332,23 @@ internal void arrival_compare(View *v, Index *old, Index *ix, b32 same_project, 
 
 /* nodes that only came into sight (a source that builds what is in view): no
  * change, so no glow and nothing for follow or c */
-internal void arrival_shown(View *v, Index *ix, Arrival *a) {
-    for (String8 rest = v->shown; rest.size;) {
+internal void arrival_shown(Index *ix, Arrival *a) {
+    for (String8 rest = ix->shown; rest.size;) {
         String8 id = Str8Eat(&rest, '\n');
         u32 at = id.size ? Idx_Find(ix, id) : NONE;
         if (at != NONE)
             a->changed[at] = 0;
     }
-    v->shown = Str8(0, 0);
 }
 
-void View_SetShown(View *v, String8 ids) {
-    if (!v->shown_arena)
-        v->shown_arena = ArenaAlloc(GB(1));
-    ArenaClear(v->shown_arena);
-    v->shown = Str8Copy(v->shown_arena, ids);
+u32 View_TakeWanted(View *v, Arena *arena, String8 **ids) {
+    u32 count = 0;
+    *ids = PushArray(arena, String8, v->wanted_count + 1);
+    for (u32 k = 0; k < v->wanted_count; k++)
+        if (v->ix && v->wanted[k] < v->ix->node_count)
+            (*ids)[count++] = Str8Copy(arena, N(v, v->wanted[k])->id);
+    v->wanted_count = 0;
+    return count;
 }
 
 /* a node that is new starts from the middle of where its nearest old parent was */
@@ -1600,6 +1613,7 @@ internal u32 biggest_of(Index *ix, u32 *nodes, u32 count) {
 
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
+    v->wanted_count = 0; /* nodes of the index before */
     b32 same_project = old && v->proj == p;
     Arena *next = ArenaAlloc(GB(16));
     u32 n = ix->node_count;
@@ -1611,7 +1625,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     a.changed = PushArray(next, f64, n + 1);
     a.was_at = PushArrayNoZero(next, u32, n + 1);
     arrival_compare(v, old, ix, same_project, now, &a);
-    arrival_shown(v, ix, &a);
+    arrival_shown(ix, &a);
     if (same_project) {
         arrival_new_from_parents(ix, &a);
         arrival_recent(ix, now, &a);

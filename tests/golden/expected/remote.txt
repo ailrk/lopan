@@ -1,12 +1,13 @@
-15 questions, 14 answers
->> changed
+11 questions, 10 answers
+>> refresh
 << no
 no project open (ask `open` first)
 >> open .	
 << ok
-ROOT	remote-project	1	34	
->> index
+ROOT	remote-project	2	34	
+>> index-delta
 << ok
+full 1
 lopan	1
 n	.		dir	19ec2d625c6b85dcb7173ebe6470fb0d	0	0	remote-project
 n	agda	.	dir	d09b6c4684e7a27bf9ed60fa85174226	0	0	agda
@@ -1714,50 +1715,27 @@ r	def	zig/u.zig#outer	5	8	outer	zig/u.zig#outer
 r	def	zig/u.zig#secret	10	4	secret	zig/u.zig#secret
 r	def	zig/u.zig#twice	1	8	twice	zig/u.zig#twice
 
->> text c/main.c
+>> files c/main.c
+no/such/file.c
 << ok
-#include "u.h"
-int area(int n) { return twice(n) + inner + secret(n) + dup(n); }
-int shadow(int twice) { return twice + 1; }
-
->> paint c/main.c
-<< ok
-1	1	8	4
-1	10	5	2
-2	1	3	5
-2	10	3	5
-2	19	6	4
-3	1	3	5
-3	12	3	5
-3	25	6	4
-3	40	1	3
-
->> hunks c/main.c
-<< ok
-
->> text no/such/file.c
-<< ok
+t	c/main.c	#include "u.h"\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\nint shadow(int twice) { return twice + 1; }\n	1\t1\t8\t4\n1\t10\t5\t2\n2\t1\t3\t5\n2\t10\t3\t5\n2\t19\t6\t4\n3\t1\t3\t5\n3\t12\t3\t5\n3\t25\t6\t4\n3\t40\t1\t3\n	
+t	no/such/file.c			
 
 >> frobnicate
 << no
-lopan here does not know `frobnicate` (protocol 1)
+lopan here does not know `frobnicate` (protocol 2)
 >> edit rename	c/main.c#area		surface
 << ok
 1	put\tc/main.c\t#include "u.h"\\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\\nint shadow(int twice) { return twice + 1; }\\n\n		c/main.c#surface
 >> touch
 << ok
 
->> changed
-<< ok
-1
->> refresh
+>> refresh 0.00	0.00	100.00	60.00	8.0000		150.0
 << ok
 1	MS	1
->> text c/main.c
+>> files c/main.c
 << ok
-#include "u.h"
-int surface(int n) { return twice(n) + inner + secret(n) + dup(n); }
-int shadow(int twice) { return twice + 1; }
+t	c/main.c	#include "u.h"\nint surface(int n) { return twice(n) + inner + secret(n) + dup(n); }\nint shadow(int twice) { return twice + 1; }\n	1\t1\t8\t4\n1\t10\t5\t2\n2\t1\t3\t5\n2\t13\t3\t5\n2\t22\t6\t4\n3\t1\t3\t5\n3\t12\t3\t5\n3\t25\t6\t4\n3\t40\t1\t3\n	
 
 >> edit remove	no/such#thing
 << ok

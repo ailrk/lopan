@@ -8,19 +8,17 @@
 # source, not keep a layout of its own.
 #
 # FAKE_RELATIVE=1: its boxes are relative to their parent (boxes-relative),
-# the same places as without it. FAKE_VIEW=1: it wants to be told what the
-# window shows (wants-view); once it is, it has a node more, d/v.txt, and
-# says so (it answers the view with 1). FAKE_GRAINS=1: it has grains of
-# its own, alpha and beta, and changes grain on its connection (a node
-# d/at-GRAIN.txt says which). FAKE_SAY=1: it has a thing to say, once.
+# the same places as without it. FAKE_VIEW=1: it builds what is in sight:
+# once told a view (it comes with refresh), it has a node more, d/v.txt.
+# FAKE_GRAINS=1: it has grains of its own, alpha and beta, and changes grain
+# on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
+# a thing to say, once, after a refresh answer.
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
+# FAKE_DELTA=1: index-delta answers what changed; what the view brings into
+# sight comes as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only
+# seen). Without it, the index is whole each time (full).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
-# FAKE_FILE=1: it answers file (text, colours and changes at once).
-# FAKE_ONE=1: a look is one question (one-look): the view comes with refresh,
-# and what it has to say after the refresh answer.
-# FAKE_DELTA=1: it answers index-delta; what the view brings into sight comes
-# in a delta, as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only seen).
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -34,9 +32,6 @@ version=0
 sent_view=0
 flags="layout-given no-frontends"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
-[ "${FAKE_VIEW:-}" = 1 ] && flags="$flags wants-view"
-[ "${FAKE_SAY:-}" = 1 ] && flags="$flags says"
-[ "${FAKE_ONE:-}" = 1 ] && flags="$flags one-look"
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
@@ -77,38 +72,33 @@ while IFS= read -r head; do
     [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
     case "$word" in
         open)
-            answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}$flags${tab}$grains" ;;
+            answer ok "/fake${tab}fake${tab}2${tab}0${tab}${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then
                 grain=$(cat "$tmpbody"); answer ok ""
             else
                 answer no "no grains here"
             fi ;;
-        news)
-            if [ "$said" = 0 ]; then said=1; answer ok "say${tab}d/a.txt${tab}hello from the fake
-"; else answer ok ""; fi ;;
-        refresh) # one-look: the view with it, what it has to say after the answer
+        refresh) # the view with it, when it changed; what it has to say after the answer
             moved=$((moved + 1))
-            [ -s "$tmpbody" ] && viewed=1
+            [ -s "$tmpbody" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
-            if [ "${FAKE_ONE:-}" = 1 ]; then answer ok "1${tab}0${tab}0$news"; else answer ok "1${tab}0${tab}0"; fi ;;
-        view) if [ "$viewed" = 0 ]; then viewed=1; answer ok "1"; else answer ok "0"; fi ;;
-        index) answer ok "$(index)
-" ;;
-        changed) answer ok "1" ;;
-        text) answer ok "one line
-another line
-" ;;
-        file) # FAKE_FILE=1: the text, its colours and its changes in one answer (none of either)
-            if [ "${FAKE_FILE:-}" = 1 ]; then answer ok "22 0 0
-one line
-another line
-"; else answer ok ""; fi ;;
+            answer ok "1${tab}0${tab}0$news" ;;
+        files) # a t record a path: the same text for every file, no colours, no changes
+            out=""
+            while IFS= read -r path; do
+                [ -n "$path" ] && out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
+"
+            done < "$tmpbody"
+            answer ok "$out" ;;
         index-delta)
             if [ "${FAKE_DELTA:-}" != 1 ]; then
-                answer ok ""
+                version=$((version + 1))
+                answer ok "full $version
+$(index)
+"
             elif [ "$version" = 0 ] || [ "$(cat "$tmpbody")" != "$version" ]; then
                 version=$((version + 1)); sent_view=$viewed
                 answer ok "full $version

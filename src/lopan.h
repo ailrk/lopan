@@ -168,6 +168,9 @@ typedef struct {
     u32 *table;
     u32 table_size; /* id -> node */
     u32 root;
+    /* ids, a line each, of nodes that only came into sight in this index (a
+     * remote's delta: shown): no change, so no glow; empty for most */
+    String8 shown;
 } Index;
 
 enum {
@@ -249,25 +252,27 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
 b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 b32 Proj_IsRemote(Project *p);
-/* the source places every box itself (a remote's flag layout-given): its
- * boxes are the layout, as they come, with no layout of lopan's own and
- * none saved */
-b32 Proj_LayoutGiven(Project *p);
-/* a flag the source gave in its answer to open (docs/remote.md): layout-given,
- * no-frontends, boxes-relative, wants-view, says, one-look */
-b32 Proj_SourceSays(Project *p, char const *flag);
+/* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
+enum {
+    Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
+    Source_NoFrontends = 1 << 1,   /* it reads no code: having no language frontends is no problem */
+    Source_BoxesRelative = 1 << 2, /* a box's corner is from its parent's */
+};
+u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
 /* what the window shows: map units, the scale, the selection, and the size
  * at which a container shows its children (pixels) */
 typedef struct ProjView {
     f64 x0, y0, x1, y1, scale, open_px;
     String8 selection;
 } ProjView;
-/* a look for changes, refreshed if there are any (true then). At a source
- * elsewhere, it is told the view (wants-view) and what it has to say comes
- * in *news (says: a line each, KIND PLACE TEXT). It waits on the network */
+/* a look for changes, refreshed if there are any (true then). A source
+ * elsewhere is told the view, and what it has to say comes in *news (a line
+ * each, KIND PLACE TEXT). It waits on the network */
 b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news);
-/* the nodes the last delta brought into sight (shown): not changes; an id a line */
-String8 Proj_Shown(Project *p);
+/* is the file's text here? Always, on this disk; elsewhere, once fetched.
+ * Asking for a text not held waits on the network: Proj_Fetch them first */
+b32 Proj_Held(Project *p, String8 path);
+void Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in one question */
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
 String8 Proj_Grains(Project *p);
 /* the same project cut another way, on the connection there is; false: open it again */

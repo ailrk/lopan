@@ -296,7 +296,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
     /* a source that places every box itself: its boxes, as they come */
-    b32 given = Proj_LayoutGiven(p);
+    b32 given = (Proj_Source(p) & Source_LayoutGiven) != 0;
     /* what the layers that are on say (the layout does not look at it: a layer moves nothing) */
     if (layers) {
         Layers_List(layers, ix);
@@ -1007,6 +1007,8 @@ internal b32 save_png(SDL_Surface *shot, String8 path) {
 
 internal b32 screenshot(App *a, String8 path) {
     draw(a);
+    if (fetch_wanted(a))
+        draw(a); /* with the texts it lacked */
     SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, 0);
     if (!shot)
         return b_false;
@@ -1085,7 +1087,9 @@ internal int script_run(App *a, String8 script) {
                 n[i] = (f32)atof(buf);
             }
         }
-        draw(a);                        /* so that sizes and hot spots are those of this state */
+        draw(a); /* so that sizes and hot spots are those of this state */
+        if (fetch_wanted(a))
+            draw(a);                    /* with the texts it lacked (a project elsewhere) */
         SDL_RenderPresent(a->renderer); /* as a window would: else the renderer keeps every frame's work queued */
         if (!a->proj && !Str8Match(word, Str8Lit("open")) && !Str8Match(word, Str8Lit("shot")) &&
             !Str8Match(word, Str8Lit("wait"))) {
@@ -1623,6 +1627,7 @@ int main(int argc, char **argv) {
         a->dirty = b_false;
         draw(a);
         SDL_RenderPresent(a->renderer);
+        fetch_wanted(a); /* what that frame lacked: drawn again when it comes */
     }
     worker_stop(a);
     SDL_Quit();
