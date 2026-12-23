@@ -322,7 +322,8 @@ internal void open_done(App *a, Job *j) {
         ScratchRelease(scratch);
     }
     View_SetGrain(a->view, a->grain);
-    if (!Proj_FrontendCount(a->proj))
+    /* (a source that reads no code says so: no-frontends) */
+    if (!Proj_FrontendCount(a->proj) && !Proj_SourceSays(a->proj, "no-frontends"))
         View_Toast(a->view, TR("no language frontends found"), app_now(a));
     else {
         /* languages the project has and this installation cannot read: said once, on the map */

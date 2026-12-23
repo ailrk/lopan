@@ -253,6 +253,8 @@ b32 Proj_IsRemote(Project *p);
  * boxes are the layout, as they come, with no layout of lopan's own and
  * none saved */
 b32 Proj_LayoutGiven(Project *p);
+/* a flag the source gave in its answer to open (docs/remote.md): layout-given, no-frontends */
+b32 Proj_SourceSays(Project *p, char const *flag);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 void Proj_Serve(void);                              /* `lopan serve`: the other end, on stdin and stdout */
 void Proj_Close(Project *p);                        /* stops what it keeps running, frees it */

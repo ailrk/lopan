@@ -104,6 +104,7 @@ its answer to `open`, as words separated by spaces:
 | flag | what it means |
 | --- | --- |
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
+| `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
 
 A source that sends no flags (lopan's own `lopan serve`) gets everything
 as described above. `tests/fake-source.sh` is a small source of this

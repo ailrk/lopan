@@ -810,6 +810,10 @@ if [ -x "$app" ]; then
     boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|')
     check "remote: a source's own boxes are the layout (got: $boxes)" '[ "$(echo "$boxes" | cut -d"|" -f1)" = "40.00 20.00 24.00 4.00" ]'
     check "remote: and after a refresh, where the source has moved them" '[ "$(echo "$boxes" | cut -d"|" -f2)" = "41.00 20.00 24.00 4.00" ]'
+    out=$("$app" fake:/x --size 1200x800 --script "type g; type b; goto d/b.txt; print" 2>/dev/null) || true
+    check "remote: another grain opens the same remote, not the folder its map is kept in (got: $out)" '[ "$out" = "d/b.txt" ]'
+    out=$("$app" fake:/x --size 1200x800 --script "state" 2>/dev/null) || true
+    check "remote: a source that reads no code (no-frontends) is not told it has no frontends" '! echo "$out" | grep -q "frontends"'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

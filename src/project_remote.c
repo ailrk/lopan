@@ -230,7 +230,7 @@ typedef struct Remote {
     u32 file_cap;
     u64 asked_ms; /* when it was last asked whether anything changed */
     b32 changed, dead;
-    b32 layout_given; /* it places every box itself (the flag layout-given) */
+    String8 flags; /* what it says of itself in its answer to open: words (Proj_SourceSays) */
 } Remote;
 
 /* ask, and wait for the answer. False if it says no (`answer` says why)
@@ -289,8 +289,20 @@ b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }
 
+/* does the source say this of itself (a word of the flags in its answer to open) */
+b32 Proj_SourceSays(Project *p, char const *flag) {
+    if (!p || !p->remote)
+        return b_false;
+    for (String8 said = p->remote->flags; said.size;) {
+        String8 word = Str8Eat(&said, ' ');
+        if (Str8Match(word, Str8C(flag)))
+            return b_true;
+    }
+    return b_false;
+}
+
 b32 Proj_LayoutGiven(Project *p) {
-    return p && p->remote && p->remote->layout_given;
+    return Proj_SourceSays(p, "layout-given");
 }
 
 /* Is this place on another machine? `name:path`, where name is a remote
@@ -407,13 +419,7 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     r->dir = Str8Copy(parena, f[0]);
     r->frontends = (u32)Str8ToU64(f[3], 10);
     r->missing = Str8Copy(parena, f[4]);
-    /* what the source says of itself, as words: layout-given (its boxes
-     * are the layout: nothing packed, nothing saved) */
-    for (String8 said = f[5]; said.size;) {
-        String8 word = Str8Eat(&said, ' ');
-        if (Str8Match(word, Str8Lit("layout-given")))
-            r->layout_given = b_true;
-    }
+    r->flags = Str8Copy(parena, f[5]);
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);

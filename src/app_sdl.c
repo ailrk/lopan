@@ -709,7 +709,14 @@ internal void run_commands(App *a) {
         case VCmd_Grain: {
             /* the same project, cut at another grain */
             String8 next = Str8Copy(a->arena, c.text);
+            /* what it was opened as: a directory, or NAME:dir for one on another
+             * machine (whose root here is only where its map is kept) */
             String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
+            if (Proj_IsRemote(a->proj)) {
+                String8 place = Proj_RemotePlace(a->proj, a->arena);
+                String8 remote = Str8Eat(&place, '\t');
+                root = Str8F(a->arena, "%.*s:%.*s", Str8Expand(remote), Str8Expand(place));
+            }
             String8 keep = Str8Copy(a->arena, View_Selection(a->view));
             a->grain = next;
             open_project_as(a, root,

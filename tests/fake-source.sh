@@ -34,7 +34,7 @@ while IFS= read -r head; do
     size=${head#*"$tab"}
     [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null >/dev/null
     case "$word" in
-        open) answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}layout-given" ;;
+        open) answer ok "/fake${tab}fake${tab}1${tab}0${tab}${tab}layout-given no-frontends" ;;
         index) answer ok "$(index)
 " ;;
         refresh) moved=$((moved + 1)); answer ok "1${tab}0${tab}0" ;;
