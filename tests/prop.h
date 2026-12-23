@@ -11,7 +11,8 @@
  *   PROP_SEED=1234 PROP_SIZE=3 dist/props
  *
  * PROP_ONLY=layout runs only the properties with "layout" in their name;
- * PROP_RUNS=5000 runs each that many times (a longer search).
+ * PROP_RUNS=5000 runs each that many times, PROP_SCALE=20 each twenty
+ * times as often as it is set to (a deeper search, as CI does weekly).
  *
  * Everything is decided by the seed, so a failure on one machine is the
  * same failure on another.
@@ -77,8 +78,11 @@ static b32 prop_run(char const *name, u32 runs, u32 max_size, Property check) {
     }
     char const *only = getenv("PROP_SEED");
     char const *only_size = getenv("PROP_SIZE");
+    if (getenv("PROP_SCALE")) {
+        runs *= (u32)atoi(getenv("PROP_SCALE")); /* each that many times more: a deeper search */
+    }
     if (getenv("PROP_RUNS")) {
-        runs = (u32)atoi(getenv("PROP_RUNS")); /* more, for a longer search */
+        runs = (u32)atoi(getenv("PROP_RUNS")); /* exactly so many */
     }
     u64 base = 1;
     if (only) {

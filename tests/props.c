@@ -4,13 +4,24 @@
  *
  *   just props        (just test runs it too)
  *
- * Projects are made under dist/props-tmp/ and read with the lopan-ts and
- * grammars beside this program, as lopan itself would.
+ * Projects are made in a directory of their own in the system's temp dir
+ * (PROP_TMP says where else), outside any git work tree, and read with the
+ * lopan-ts and grammars beside this program, as lopan itself would.
  */
 #include "../src/lopan/lopan.h"
 #include "prop.h"
 #include <math.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#define dup  _dup
+#define dup2 _dup2
+#else
+#include <unistd.h>
+#endif
+#include <fcntl.h>
+
+static String8 g_tmp; /* where the projects are made: a directory of our own in the system's temp dir */
 
 /* ---- a random index: directories, files and the functions in them ---- */
 
@@ -129,7 +140,7 @@ static b32 layout_holds(Rng *r, u32 size, Why *why) {
     b32 ok = same_boxes(ix, same, why);
     if (!ok) {
         char text[600];
-        snprintf(text, sizeof(text), "laid out twice, differently: %s", why->text);
+        snprintf(text, sizeof(text), "laid out twice, differently: %.500s", why->text);
         WHY(why, "%s", text);
     }
 
@@ -156,7 +167,7 @@ static b32 layout_holds(Rng *r, u32 size, Why *why) {
         }
         if (!ok) {
             char text[600];
-            snprintf(text, sizeof(text), "read back and laid out again, moved: %s", why->text);
+            snprintf(text, sizeof(text), "read back and laid out again, moved: %.500s", why->text);
             WHY(why, "%s", text);
         }
         Idx_Release(back);
@@ -168,8 +179,6 @@ static b32 layout_holds(Rng *r, u32 size, Why *why) {
 }
 
 /* ---- a random project on disk ---- */
-
-static String8 g_tmp; /* dist/props-tmp, as an absolute path */
 
 static void remove_tree(String8 path) {
     ArenaTemp t = ScratchGet(0, 0);
@@ -275,6 +284,16 @@ static String8 index_text(Arena *arena, Project *p) {
     return text;
 }
 
+/* the project was read: its first file is in the index (a project read
+ * as empty would make every comparison hold, and test nothing) */
+static b32 was_read(String8 index, Why *why) {
+    if (Str8FindSubstr(index, Str8Lit("\nn\tc0.c\t")) == STR8_NOT_FOUND) {
+        WHY(why, "the project was read as empty");
+        return b_false;
+    }
+    return b_true;
+}
+
 /* where two texts first differ, as a line of each */
 static void first_difference(String8 a, String8 b, Why *why, char const *what) {
     u32 line = 1;
@@ -364,8 +383,8 @@ static b32 refresh_holds(Rng *r, u32 size, Why *why) {
 
     Project *fresh = Proj_Open(dir, Str8(0, 0), Proj_Quiet);
     String8 anew = index_text(arena, fresh);
-    b32 ok = Str8Match(refreshed, anew);
-    if (!ok) {
+    b32 ok = was_read(anew, why) && Str8Match(refreshed, anew);
+    if (!ok && !why->text[0]) {
         first_difference(refreshed, anew, why,
                          keep ? "refreshed (frontends kept running) and read afresh differ"
                               : "refreshed and read afresh differ");
@@ -391,8 +410,8 @@ static b32 order_holds(Rng *r, u32 size, Why *why) {
     Project *a = Proj_Open(one, Str8(0, 0), Proj_Quiet);
     Project *b = Proj_Open(two, Str8(0, 0), Proj_Quiet);
     String8 ta = index_text(arena, a), tb = index_text(arena, b);
-    b32 ok = Str8Match(ta, tb);
-    if (!ok) {
+    b32 ok = was_read(ta, why) && Str8Match(ta, tb);
+    if (!ok && !why->text[0]) {
         first_difference(ta, tb, why, "written in one order and in the other");
     }
     Proj_Close(a);
@@ -401,9 +420,693 @@ static b32 order_holds(Rng *r, u32 size, Why *why) {
     return ok;
 }
 
+static b32 ends_with(String8 s, String8 end) {
+    return s.size >= end.size && Str8Match(Str8Suffix(s, end.size), end);
+}
+
+/* the next word, spaces and tabs before it skipped */
+static String8 eat_word(String8 *s) {
+    while (s->size && (s->str[0] == ' ' || s->str[0] == '\t')) {
+        *s = Str8Skip(*s, 1);
+    }
+    usize n = 0;
+    while (n < s->size && s->str[n] != ' ' && s->str[n] != '\t') {
+        n++;
+    }
+    String8 word = Str8Prefix(*s, n);
+    *s = Str8Skip(*s, n);
+    return word;
+}
+
+/* ---- an index written and read ---- */
+
+/* a name with what the index format must escape in it (tabs, newlines,
+ * backslashes) and more than ASCII; never a / or # (they shape ids) */
+static String8 odd_name(Arena *arena, Rng *r, char const *plain) {
+    static char const *const bits[] = { "a", "b", "z",  "_", " ", "\t", "\n", "\r", "\\", "\\t",
+                                        "é", "λ", "😀", "-", ".", "0",  "9",  "\"", "'",  ";" };
+    if (rng_chance(r, 30)) {
+        return Str8C(plain);
+    }
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    OutStr(&o, Str8C(plain)); /* kept apart from its siblings by the plain part */
+    u32 n = rng_between(r, 1, 6);
+    for (u32 i = 0; i < n; i++) {
+        OutStr(&o, Str8C(bits[rng_below(r, ArrayCount(bits))]));
+    }
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
+/* a random index with every kind of record, and odd names in it */
+static Index *odd_index(Rng *r, u32 size, Arena *arena) {
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("proj"), Str8Lit("h0"), 0, 0);
+    String8 ids[256];
+    u32 count = 0;
+    ids[count++] = Str8Lit(".");
+    u32 want = Min(1 + rng_below(r, size * 3 + 1), (u32)ArrayCount(ids) - 1);
+    for (u32 i = 0; i < want; i++) {
+        String8 up = ids[rng_below(r, count)];
+        String8 name = odd_name(arena, r, (char const *)Str8F(arena, "n%u", i).str);
+        b32 top = Str8Match(up, Str8Lit("."));
+        b32 in_file = Str8FindByte(up, '#') != STR8_NOT_FOUND || (!top && rng_chance(r, 40));
+        String8 id;
+        if (top) {
+            id = name;
+        } else {
+            id = Str8F(arena, "%.*s%c%.*s", Str8Expand(up), in_file ? '#' : '/', Str8Expand(name));
+        }
+        static char const *const kinds[] = { "dir", "file", "fn", "type", "group", "text" };
+        String8 kind = Str8C(kinds[rng_below(r, ArrayCount(kinds))]);
+        u32 l0 = rng_below(r, 200), l1 = l0 + rng_below(r, 50);
+        Idx_AddNode(ix, id, up, kind, name, Str8F(arena, "h%u", rng_below(r, 1000)), l0, l1);
+        ids[count++] = id;
+    }
+    static char const *const types[] = { "call", "use", "import", "declare", "cochange", "layer:odd" };
+    u32 edges = rng_below(r, count * 2);
+    for (u32 i = 0; i < edges; i++) {
+        Idx_AddEdge(ix, Str8C(types[rng_below(r, ArrayCount(types))]), ids[rng_below(r, count)],
+                    ids[rng_below(r, count)], 1 + rng_below(r, 9), odd_name(arena, r, "how"));
+    }
+    u32 attrs = rng_below(r, count * 2);
+    for (u32 i = 0; i < attrs; i++) {
+        Idx_AddAttr(ix, ids[rng_below(r, count)], odd_name(arena, r, "key"), odd_name(arena, r, "value"));
+    }
+    u32 refs = rng_below(r, count * 2);
+    for (u32 i = 0; i < refs; i++) {
+        b32 matched = rng_chance(r, 60);
+        Idx_AddRef(ix, Str8C(types[rng_below(r, 2)]), ids[rng_below(r, count)], 1 + rng_below(r, 300),
+                   1 + rng_below(r, 80), odd_name(arena, r, "name"), matched ? ids[rng_below(r, count)] : Str8(0, 0),
+                   matched && rng_chance(r, 30));
+    }
+    u32 labels = rng_below(r, count);
+    for (u32 i = 0; i < labels; i++) {
+        Idx_AddLabel(ix, ids[rng_below(r, count)], Str8F(arena, "h%u", rng_below(r, 1000)),
+                     odd_name(arena, r, "label"));
+    }
+    Idx_Link(ix);
+    return ix;
+}
+
+static String8 written(Arena *arena, Index *ix, u32 what) {
+    Out o = OutMake();
+    Idx_Write(ix, &o, what);
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return text;
+}
+
+/* An index written, read back and written again comes out the same, with
+ * nothing found wrong in it: escaping and numbers survive the trip. */
+static b32 round_trip_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(GB(1));
+    Index *ix = odd_index(r, size, arena);
+    Lay_Run(ix, 0, rng_below(r, 3));
+    String8 first = written(arena, ix, Idx_All);
+
+    Index *back = Idx_Make();
+    Idx_Parse(back, first, Str8Lit("written"));
+    Idx_Link(back);
+    String8 second = written(arena, back, Idx_All);
+    b32 ok = Str8Match(first, second);
+    if (!ok) {
+        first_difference(first, second, why, "written, read back and written again");
+    } else if (Idx_Error(back).size) {
+        ok = b_false;
+        WHY(why, "read back, it was found wrong: %.*s", Str8Expand(Idx_Error(back)));
+    }
+    Idx_Release(back);
+    Idx_Release(ix);
+    ArenaRelease(arena);
+    return ok;
+}
+
+/* ---- a damaged index read ---- */
+
+/* what lopan says on stderr of what it reads (rightly: it is damaged),
+ * into a file instead, unless PROP_LOUD is set */
+static int quiet_begin(void) {
+    if (getenv("PROP_LOUD")) {
+        return -1;
+    }
+    fflush(stderr);
+    int was = dup(2);
+    ArenaTemp t = ScratchGet(0, 0);
+    int sink =
+        open(Str8CStr(t.arena, Str8PathJoin(t.arena, g_tmp, Str8Lit("said.txt"))), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    ScratchRelease(t);
+    if (sink >= 0) {
+        dup2(sink, 2);
+        close(sink);
+    }
+    return was;
+}
+
+static void quiet_end(int was) {
+    if (was >= 0) {
+        fflush(stderr);
+        dup2(was, 2);
+        close(was);
+    }
+}
+
+/* the text with lines dropped, doubled, cut short, swapped, fields
+ * replaced by ids that are not there, and junk */
+static String8 damage(Arena *arena, Rng *r, String8 text, String8 *ids, u32 id_count) {
+    static char const *const junk[] = { "",      "nope",      "nope/x#y", "-5", "99999999999999999999",
+                                        "nan",   "1e400",     "\\",       "\t", ".",
+                                        "lopan", "4294967295" };
+    String8 lines[4096];
+    u32 n = 0;
+    while (text.size && n < ArrayCount(lines)) {
+        lines[n++] = Str8Eat(&text, '\n');
+    }
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    for (u32 i = 0; i < n; i++) {
+        String8 line = lines[i];
+        if (i == 0 && rng_chance(r, 95)) {
+            OutF(&o, "%.*s\n", Str8Expand(line)); /* the header, mostly kept: else nothing is read */
+            continue;
+        }
+        u32 roll = rng_below(r, 100);
+        if (roll < 60) {
+            OutF(&o, "%.*s\n", Str8Expand(line));
+        } else if (roll < 68) {
+            /* dropped */
+        } else if (roll < 73) {
+            OutF(&o, "%.*s\n%.*s\n", Str8Expand(line), Str8Expand(line));
+        } else if (roll < 78) {
+            OutF(&o, "%.*s\n", (int)rng_below(r, (u32)line.size + 1), (char *)line.str);
+        } else if (roll < 83) {
+            OutF(&o, "%.*s\n", Str8Expand(lines[rng_below(r, n)]));
+        } else if (roll < 95) {
+            /* one field replaced: by another id (a parent that makes a ring), or junk */
+            u32 fields = 1;
+            for (u32 k = 0; k < line.size; k++) {
+                fields += line.str[k] == '\t';
+            }
+            u32 which = 1 + rng_below(r, fields > 1 ? fields - 1 : 1);
+            String8 rest = line;
+            for (u32 f = 0; rest.size || f <= which; f++) {
+                String8 field = Str8Eat(&rest, '\t');
+                if (f) {
+                    OutStr(&o, Str8Lit("\t"));
+                }
+                if (f == which) {
+                    OutStr(&o, rng_chance(r, 60) && id_count ? ids[rng_below(r, id_count)]
+                                                             : Str8C(junk[rng_below(r, ArrayCount(junk))]));
+                } else {
+                    OutStr(&o, field);
+                }
+                if (!rest.size && f >= which) {
+                    break;
+                }
+            }
+            OutStr(&o, Str8Lit("\n"));
+        } else {
+            u32 bytes = rng_between(r, 1, 12);
+            for (u32 k = 0; k < bytes; k++) {
+                u8 c = (u8)rng_below(r, 256);
+                OutStr(&o, Str8(&c, 1));
+            }
+            OutStr(&o, Str8Lit("\n"));
+        }
+    }
+    String8 out = Str8(start, (usize)(arena->base + arena->pos - start));
+    if (rng_chance(r, 20)) {
+        out.size = rng_below(r, (u32)out.size + 1); /* cut off anywhere */
+    }
+    return out;
+}
+
+/* the index is one tree: one root, every other node under a parent that
+ * is there, reached from the root once, at the depth below its parent's */
+static b32 is_sound(Index *ix, Why *why) {
+    u32 n = ix->node_count;
+    if (!n) {
+        return b_true;
+    }
+    if (ix->root >= n || ix->nodes[ix->root].parent != NODE_NONE) {
+        WHY(why, "no proper root (%u of %u nodes)", ix->root, n);
+        return b_false;
+    }
+    for (u32 i = 0; i < n; i++) {
+        Node *x = &ix->nodes[i];
+        if (i != ix->root && x->parent >= n) {
+            WHY(why, "%.*s has a parent that is not there (%u)", Str8Expand(x->id), x->parent);
+            return b_false;
+        }
+    }
+    ArenaTemp t = ScratchGet(0, 0);
+    u8 *seen = PushArray(t.arena, u8, n);
+    u32 *stack = PushArrayNoZero(t.arena, u32, n + 1);
+    u32 top = 0, reached = 0;
+    b32 ok = b_true;
+    stack[top++] = ix->root;
+    seen[ix->root] = 1;
+    while (top && ok) {
+        u32 at = stack[--top];
+        reached++;
+        u32 kids = 0;
+        for (u32 c = ix->nodes[at].first_child; c != NODE_NONE && ok; c = ix->nodes[c].next_sibling) {
+            Node *kid = c < n ? &ix->nodes[c] : 0;
+            if (!kid || seen[c] || kid->parent != at || kid->depth != ix->nodes[at].depth + 1) {
+                WHY(why, "the children of %.*s are not right (child %u)", Str8Expand(ix->nodes[at].id), c);
+                ok = b_false;
+                break;
+            }
+            seen[c] = 1;
+            stack[top++] = c;
+            kids++;
+        }
+        if (ok && kids != ix->nodes[at].child_count) {
+            WHY(why, "%.*s says %u children and has %u", Str8Expand(ix->nodes[at].id), ix->nodes[at].child_count, kids);
+            ok = b_false;
+        }
+    }
+    if (ok && reached != n) {
+        WHY(why, "%u of %u nodes are reached from the root", reached, n);
+        ok = b_false;
+    }
+    for (u32 i = 0; i < ix->edge_count && ok; i++) {
+        Edge *e = &ix->edges[i];
+        if ((e->src != NODE_NONE && e->src >= n) || (e->dst != NODE_NONE && e->dst >= n)) {
+            WHY(why, "an edge goes to a node that is not there");
+            ok = b_false;
+        }
+    }
+    for (u32 i = 0; i < ix->ref_count && ok; i++) {
+        Ref *f = &ix->refs[i];
+        if ((f->src != NODE_NONE && f->src >= n) || (f->dst != NODE_NONE && f->dst >= n)) {
+            WHY(why, "a mention is in or of a node that is not there");
+            ok = b_false;
+        }
+    }
+    ScratchRelease(t);
+    return ok;
+}
+
+/* A damaged index is read without a crash and comes out one sound tree,
+ * linked once or twice; and laying it out still works. */
+static b32 damaged_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(GB(1));
+    Index *ix = odd_index(r, size, arena);
+    Lay_Run(ix, 0, Lines_Cut);
+    String8 text = written(arena, ix, Idx_All);
+    String8 *ids = PushArray(arena, String8, ix->node_count + 1);
+    for (u32 i = 0; i < ix->node_count; i++) {
+        ids[i] = Str8Copy(arena, ix->nodes[i].id);
+    }
+    String8 bad = damage(arena, r, text, ids, ix->node_count);
+
+    int was = quiet_begin();
+    Index *back = Idx_Make();
+    Idx_Parse(back, bad, Str8Lit("damaged"));
+    Idx_Link(back);
+    b32 ok = is_sound(back, why);
+    if (ok) {
+        Idx_Link(back);
+        ok = is_sound(back, why);
+    }
+    if (ok && back->node_count) {
+        Lay_Run(back, 0, Lines_Cut);
+    }
+    quiet_end(was);
+    if (!ok && getenv("PROP_DUMP")) {
+        OS_FileWrite(Str8F(arena, "%s/damaged.idx", getenv("PROP_DUMP")), bad);
+    }
+    Idx_Release(back);
+    Idx_Release(ix);
+    ArenaRelease(arena);
+    return ok;
+}
+
+/* ---- editing, and undoing it ---- */
+
+static int cmp_names(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+}
+
+/* every directory and file under dir, with its bytes, in name order */
+static void snapshot_into(Out *o, String8 dir, String8 rel) {
+    ArenaTemp t = ScratchGet(&o->arena, 1);
+    OS_DirEntries es = OS_DirListKinds(t.arena, dir);
+    String8 *names = PushArray(t.arena, String8, es.count + 1);
+    for (u32 i = 0; i < es.count; i++) {
+        names[i] = es.names[i];
+    }
+    Sort(names, es.count, sizeof(String8), cmp_names, 0);
+    for (u32 i = 0; i < es.count; i++) {
+        String8 path = Str8PathJoin(t.arena, dir, names[i]);
+        String8 name = rel.size ? Str8F(t.arena, "%.*s/%.*s", Str8Expand(rel), Str8Expand(names[i])) : names[i];
+        if (OS_StatPath(path).kind == OS_Kind_Dir) {
+            OutF(o, "dir %.*s\n", Str8Expand(name));
+            snapshot_into(o, path, name);
+        } else {
+            String8 bytes = OS_FileRead(t.arena, path);
+            OutF(o, "file %.*s %llu\n%.*s\n", Str8Expand(name), (unsigned long long)bytes.size, Str8Expand(bytes));
+        }
+    }
+    ScratchRelease(t);
+}
+
+static String8 snapshot(Arena *arena, String8 dir) {
+    Out o = OutMake();
+    snapshot_into(&o, dir, Str8(0, 0));
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return text;
+}
+
+/* the nodes of one kind: files, directories, or what is in files */
+static u32 nodes_of(Index *ix, u32 *out, int which) {
+    u32 count = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *x = &ix->nodes[i];
+        b32 in_file = x->parent != NODE_NONE && ix->nodes[x->parent].kind_id == Kind_File;
+        b32 take = which == 0 ? x->kind_id == Kind_File : which == 1 ? x->kind_id == Kind_Dir : in_file;
+        if (take) {
+            out[count++] = i;
+        }
+    }
+    return count;
+}
+
+/* a random operation on the project as the index has it (docs/edit.md) */
+static String8 random_edit(Arena *arena, Rng *r, Index *ix, u32 step) {
+    u32 *files = PushArray(arena, u32, ix->node_count + 1), *dirs = PushArray(arena, u32, ix->node_count + 1);
+    u32 *defs = PushArray(arena, u32, ix->node_count + 1);
+    u32 nf = nodes_of(ix, files, 0), nd = nodes_of(ix, dirs, 1), nn = nodes_of(ix, defs, 2);
+    String8 file = nf ? ix->nodes[files[rng_below(r, nf)]].id : Str8Lit("c0.c");
+    String8 dir = ix->nodes[dirs[rng_below(r, nd)]].id;
+    String8 def = nn ? ix->nodes[defs[rng_below(r, nn)]].id : file;
+    b32 py = ends_with(file, Str8Lit(".py"));
+    String8 code = py ? Str8F(arena, "def w%u(x):\n    return x\n", step)
+                      : Str8F(arena, "int w%u(int x) {\n    return fn_0_0(x);\n}\n", step);
+
+    String8 f[4];
+    u32 n = 0;
+    switch (rng_below(r, 10)) {
+    case 0: /* a definition renamed, at every mention */
+        f[n++] = Str8Lit("rename"), f[n++] = def, f[n++] = Str8Lit(""), f[n++] = Str8F(arena, "r%u", step);
+        break;
+    case 1: { /* a file renamed: its importers follow */
+        String8 base = Str8PathBase(file);
+        f[n++] = Str8Lit("rename"), f[n++] = file, f[n++] = Str8Lit(""),
+        f[n++] = Str8F(arena, "z%u%.*s", step, Str8Expand(base));
+    } break;
+    case 2: /* a definition into another file */
+        f[n++] = Str8Lit("move"), f[n++] = def, f[n++] = Str8Lit(""), f[n++] = file;
+        break;
+    case 3: /* a file into a directory */
+        f[n++] = Str8Lit("move"), f[n++] = file, f[n++] = Str8Lit(""), f[n++] = dir;
+        break;
+    case 4:
+        f[n++] = Str8Lit("remove"), f[n++] = rng_chance(r, 70) ? def : file;
+        break;
+    case 5:
+        f[n++] = Str8Lit("write"), f[n++] = def, f[n++] = Str8Lit(""), f[n++] = code;
+        break;
+    case 6:
+        f[n++] = Str8Lit("insert"), f[n++] = file, f[n++] = Str8Lit(""), f[n++] = code;
+        break;
+    case 7:
+        f[n++] = Str8Lit("new"), f[n++] = Str8Lit("file"),
+        f[n++] = Str8F(arena, "d%u/n%u.%s", rng_below(r, 3), step, rng_chance(r, 50) ? "py" : "c"), f[n++] = code;
+        break;
+    case 8:
+        f[n++] = Str8Lit("remove"), f[n++] = dir; /* the root is refused */
+        break;
+    default:
+        f[n++] = Str8Lit("rename"), f[n++] = dir, f[n++] = Str8Lit(""), f[n++] = Str8F(arena, "dir%u", step);
+        break;
+    }
+    /* (begun after the names above, which are in the same arena) */
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    for (u32 i = 0; i < n; i++) {
+        if (i) {
+            OutStr(&o, Str8Lit("\t"));
+        }
+        OutField(&o, f[i]);
+    }
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
+static u32 g_edits_done, g_edits_refused; /* to see that the property does something */
+
+/* one operation done; on success what undoes it put before `undo` */
+static b32 apply(Project *p, String8 op, Out *undo, Out *message) {
+    Index *now = Idx_Make();
+    Proj_Index(p, now);
+    Out one = OutMake();
+    message->arena->pos = 0;
+    b32 ok = Edit_Apply(p, now, op, &one, message, 0);
+    if (ok && undo) {
+        Out joined = OutMake();
+        OutStr(&joined, OutString(&one));
+        OutStr(&joined, OutString(undo));
+        ArenaRelease(undo->arena);
+        *undo = joined;
+    }
+    ArenaRelease(one.arena);
+    Idx_Release(now);
+    Proj_Refresh(p);
+    return ok;
+}
+
+/* Random edits, then their undo: every byte of every file is as it was. An
+ * edit that is refused changes nothing. */
+static b32 undo_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(GB(1));
+    remove_tree(Str8PathJoin(arena, g_tmp, Str8Lit("edit")));
+    String8 dir = Str8PathJoin(arena, g_tmp, Str8Lit("edit/proj"));
+    Shape s;
+    random_shape(r, size, &s);
+    write_shape(dir, &s, b_false);
+    OS_MakeDirs(Str8PathJoin(arena, dir, Str8Lit("lib")));
+    OS_FileWrite(Str8PathJoin(arena, dir, Str8Lit("lib/l0.c")),
+                 Str8Lit("/* calls into the top */\nint lib_0(int x) {\n    return fn_0_0(x);\n}\n"));
+    String8 before = snapshot(arena, dir);
+
+    Project *p = Proj_Open(dir, Str8(0, 0), Proj_Quiet);
+    Out undo = OutMake(), message = OutMake();
+    b32 ok = b_true;
+    u32 edits = 1 + rng_below(r, size + 1);
+    for (u32 i = 0; i < edits && ok; i++) {
+        Index *ix = Idx_Make();
+        Proj_Index(p, ix);
+        String8 op = random_edit(arena, r, ix, i);
+        Idx_Release(ix);
+        String8 was = snapshot(arena, dir);
+        if (apply(p, op, &undo, &message)) {
+            g_edits_done++;
+        } else {
+            g_edits_refused++;
+            if (getenv("PROP_SAY"))
+                printf("refused: %.*s  (%.*s)\n", Str8Expand(op), Str8Expand(OutString(&message)));
+            String8 now = snapshot(arena, dir);
+            if (!Str8Match(was, now)) {
+                WHY(why, "refused (%.*s), yet files changed: %.*s", Str8Expand(OutString(&message)), Str8Expand(op));
+                ok = b_false;
+            }
+        }
+    }
+    String8 rest = Str8Copy(arena, OutString(&undo));
+    while (ok && rest.size) {
+        String8 op = Str8Eat(&rest, '\n');
+        if (op.size && !apply(p, op, 0, &message)) {
+            WHY(why, "an undo was refused (%.*s): %.*s", Str8Expand(OutString(&message)), (int)Min(op.size, 200),
+                (char *)op.str);
+            ok = b_false;
+        }
+    }
+    if (ok) {
+        String8 after = snapshot(arena, dir);
+        if (!Str8Match(before, after)) {
+            first_difference(before, after, why, "after the undo, the files are not as they were");
+            ok = b_false;
+        }
+    }
+    Proj_Close(p);
+    ArenaRelease(undo.arena);
+    ArenaRelease(message.arena);
+    ArenaRelease(arena);
+    return ok;
+}
+
+/* ---- the tree-sitter plugin, given broken source ---- */
+
+typedef struct {
+    String8 path, ext, language;
+} Source;
+
+static Source g_sources[256];
+static u32 g_source_count;
+static String8 g_ts; /* the plugin, beside this program */
+
+/* the golden project's files that lopan-ts reads, by the frontends table */
+static void find_sources(Arena *arena, String8 dir, String8 table) {
+    /* in name order: a directory lists its files in any order, and a seed
+     * must pick the same file on every machine */
+    OS_DirEntries es = OS_DirListKinds(arena, dir);
+    Sort(es.names, es.count, sizeof(String8), cmp_names, 0);
+    for (u32 i = 0; i < es.count && g_source_count < ArrayCount(g_sources); i++) {
+        String8 path = Str8PathJoin(arena, dir, es.names[i]);
+        if (OS_StatPath(path).kind == OS_Kind_Dir) {
+            find_sources(arena, path, table);
+            continue;
+        }
+        usize dot = Str8FindByteRev(es.names[i], '.');
+        if (dot == STR8_NOT_FOUND) {
+            continue;
+        }
+        String8 ext = Str8Skip(es.names[i], dot + 1);
+        String8 rest = table;
+        while (rest.size) {
+            String8 line = Str8Eat(&rest, '\n');
+            String8 word = eat_word(&line);
+            if (!Str8Match(word, ext)) {
+                continue;
+            }
+            while (line.size) {
+                word = eat_word(&line);
+                if (ends_with(word, Str8Lit("lopan-ts"))) {
+                    Source *src = &g_sources[g_source_count++];
+                    src->path = path;
+                    src->ext = ext;
+                    src->language = eat_word(&line);
+                    break;
+                }
+            }
+            break;
+        }
+    }
+}
+
+static u32 count_lines(String8 text) {
+    u32 lines = 0;
+    for (u64 i = 0; i < text.size; i++) {
+        lines += text.str[i] == '\n';
+    }
+    if (text.size && text.str[text.size - 1] != '\n') {
+        lines++;
+    }
+    return lines;
+}
+
+/* what the plugin said is in the file: every line it names is one of the file's */
+static b32 answer_fits(String8 answer, u32 lines, Why *why) {
+    u32 last = Max(lines, 1u);
+    if (!Str8HasPrefix(answer, Str8Lit("lopan-front"))) {
+        WHY(why, "the answer does not start as the protocol says: \"%.*s\"", (int)Min(answer.size, 60),
+            (char *)answer.str);
+        return b_false;
+    }
+    while (answer.size) {
+        String8 line = Str8Eat(&answer, '\n'), whole = line;
+        String8 tag = Str8Eat(&line, '\t');
+        u32 from = 0, to = 0;
+        if (Str8Match(tag, Str8Lit("d"))) {
+            Str8Eat(&line, '\t');
+            from = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+            to = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        } else if (Str8Match(tag, Str8Lit("r")) || Str8Match(tag, Str8Lit("p"))) {
+            Str8Eat(&line, '\t');
+            from = to = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        } else if (Str8Match(tag, Str8Lit("i"))) {
+            from = to = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        } else {
+            continue;
+        }
+        if (from < 1 || from > to || to > last) {
+            WHY(why, "a record past the file's %u lines: \"%.*s\"", lines, (int)Min(whole.size, 120),
+                (char *)whole.str);
+            return b_false;
+        }
+    }
+    return b_true;
+}
+
+/* pieces of the language's files run together, with bytes put in and
+ * taken out: source as it is while someone types, or worse */
+static String8 broken_source(Arena *arena, Rng *r, u32 size, Source *base) {
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    u32 pieces = 1 + rng_below(r, size / 4 + 1);
+    for (u32 k = 0; k < pieces; k++) {
+        Source *src = base;
+        for (u32 tries = 0; tries < 8 && k; tries++) {
+            Source *other = &g_sources[rng_below(r, g_source_count)];
+            if (Str8Match(other->language, base->language)) {
+                src = other;
+                break;
+            }
+        }
+        ArenaTemp t = ScratchGet(&arena, 1);
+        String8 text = OS_FileRead(t.arena, src->path);
+        u32 a = rng_below(r, (u32)text.size + 1), b = rng_below(r, (u32)text.size + 1);
+        if (rng_chance(r, 30)) {
+            a = 0, b = (u32)text.size;
+        }
+        OutStr(&o, Str8(text.str + Min(a, b), Max(a, b) - Min(a, b)));
+        ScratchRelease(t);
+    }
+    String8 out = Str8(start, (usize)(arena->base + arena->pos - start));
+    u32 hits = rng_below(r, size + 1);
+    for (u32 k = 0; k < hits && out.size; k++) {
+        u32 at = rng_below(r, (u32)out.size);
+        static u8 const odd[] = { 0, '\n', '\r', '"', '\'', '{', '}', '(', ')', '/', '*', '\\', 0xff, 0xc3, '\t' };
+        out.str[at] = rng_chance(r, 50) ? odd[rng_below(r, sizeof(odd))] : (u8)rng_below(r, 256);
+    }
+    return out;
+}
+
+/* lopan-ts, given broken source of any language it reads, ends well and
+ * names only lines the file has */
+static b32 ts_holds(Rng *r, u32 size, Why *why) {
+    if (!g_source_count) {
+        WHY(why, "no source files found to break");
+        return b_false;
+    }
+    Arena *arena = ArenaAlloc(GB(1));
+    Source *base = &g_sources[rng_below(r, g_source_count)];
+    String8 text = broken_source(arena, r, size, base);
+    String8 dir = Str8PathJoin(arena, g_tmp, Str8Lit("ts"));
+    OS_MakeDirs(dir);
+    String8 name = Str8F(arena, "x.%.*s", Str8Expand(base->ext));
+    OS_FileWrite(Str8PathJoin(arena, dir, name), text);
+
+    String8 argv[4] = { g_ts, base->language, Str8Lit("--grain"),
+                        rng_chance(r, 30) ? Str8Lit("block") : Str8Lit("def") };
+    i32 code = 0;
+    String8 answer = OS_Run(arena, argv, 4, dir, Str8F(arena, "%.*s\n", Str8Expand(name)), b_true, &code);
+    b32 ok = code == 0;
+    if (!ok) {
+        WHY(why,
+            "lopan-ts %.*s ended with %d on broken %.*s (PROP_KEEP=1 keeps it, in the temp dir's lopan-props-*/ts)",
+            Str8Expand(base->language), code, Str8Expand(base->path));
+    } else {
+        ok = answer_fits(answer, count_lines(text), why);
+    }
+    ArenaRelease(arena);
+    return ok;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(MB(64));
-    String8 tmp = Str8PathJoin(arena, OS_RealPath(arena, Str8Lit(".")), Str8Lit("dist/props-tmp"));
+    /* the projects are made outside any git work tree: in one, lopan
+     * leaves out the files git ignores (as dist/ is in lopan's) */
+    char const *base = getenv("PROP_TMP");
+    char const *const temps[] = { "TMPDIR", "TEMP", "TMP" };
+    for (u32 i = 0; i < ArrayCount(temps) && !base; i++) {
+        base = getenv(temps[i]);
+    }
+    String8 tmp = Str8F(arena, "%s/lopan-props-%llu-%llu", base ? base : "/tmp", (unsigned long long)OS_UnixTime(),
+                        (unsigned long long)OS_NowMs());
     OS_MakeDirs(tmp);
     g_tmp = OS_RealPath(arena, tmp);
     /* the cache and the saved state of these projects: here, not the user's */
@@ -413,8 +1116,34 @@ int main(void) {
     prop_run("layout: boxes sized, inside their parent, never overlapping, the same every time", 300, 40, layout_holds);
     prop_run("refresh: after changes, the same index as a fresh reading", 40, 12, refresh_holds);
     prop_run("order: files written in another order, the same index", 20, 12, order_holds);
+    prop_run("round trip: an index written and read back is the same", 300, 30, round_trip_holds);
+    prop_run("damaged: a broken index is read as one sound tree", 500, 30, damaged_holds);
+    prop_run("undo: edits and then their undo leave every byte as it was", 25, 10, undo_holds);
+    if (g_edits_done) {
+        printf("      (%u edits done and undone, %u refused)\n", g_edits_done, g_edits_refused);
+    }
 
-    remove_tree(g_tmp);
+    String8 table = OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("frontends")));
+    find_sources(arena, OS_RealPath(arena, Str8Lit("tests/golden/project")), table);
+    String8 here = Str8PathDir(OS_ExePath(arena));
+    g_ts = Str8PathJoin(arena, here, Str8Lit("lopan-ts"));
+    if (OS_StatPath(g_ts).kind != OS_Kind_File) {
+        g_ts = Str8PathJoin(arena, here, Str8Lit("lopan-ts.exe"));
+    }
+    u32 languages = 0;
+    for (u32 i = 0; i < g_source_count; i++) {
+        u32 j = 0;
+        while (j < i && !Str8Match(g_sources[j].language, g_sources[i].language)) {
+            j++;
+        }
+        languages += j == i;
+    }
+    printf("      (lopan-ts given broken pieces of %u files, in %u languages)\n", g_source_count, languages);
+    prop_run("lopan-ts: broken source never makes it fail, nor name lines the file lacks", 60, 30, ts_holds);
+
+    if (!getenv("PROP_KEEP")) {
+        remove_tree(g_tmp);
+    }
     if (g_props_failed) {
         printf("props: %d failed\n", g_props_failed);
         return 1;
