@@ -16,6 +16,7 @@
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
+# FAKE_FILE=1: it answers file (text, colours and changes at once).
 # FAKE_ONE=1: a look is one question (one-look): the view comes with refresh,
 # and what it has to say after the refresh answer.
 # FAKE_DELTA=1: it answers index-delta; what the view brings into sight comes
@@ -100,6 +101,11 @@ say${tab}d/a.txt${tab}hello from the fake"; fi
         text) answer ok "one line
 another line
 " ;;
+        file) # FAKE_FILE=1: the text, its colours and its changes in one answer (none of either)
+            if [ "${FAKE_FILE:-}" = 1 ]; then answer ok "22 0 0
+one line
+another line
+"; else answer ok ""; fi ;;
         index-delta)
             if [ "${FAKE_DELTA:-}" != 1 ]; then
                 answer ok ""

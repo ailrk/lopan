@@ -2,7 +2,8 @@
 # golden.sh LOPAN [update]: lopan's whole output on a fixed project, byte for
 # byte, against what it was (tests/golden/expected/): the index at every
 # grain, the layout, the stats, and the remote protocol (remote.txt, and
-# remote-delta.txt for what changed since a version of the index). The other tests check
+# remote-delta.txt for what changed since a version of the index; and
+# remote-window.txt for the window's side, what it asks of a source). The other tests check
 # that things are right; this one that nothing changed that was not meant to:
 # a line found or lost, a box moved by a hundredth.
 #
@@ -34,6 +35,17 @@ cp -r "$here/golden/project" "$t/remote-project"
 sh "$here/remote-golden.sh" "$lopan" "$t/remote-project" > out/remote.txt
 cp -r "$here/golden/project" "$t/remote-delta-project"
 sh "$here/remote-golden.sh" "$lopan" "$t/remote-delta-project" delta > out/remote-delta.txt
+# the window's side, where there is a window to run (lopan-app beside lopan);
+# not on Windows, where the fake source's settings (env, sh) don't run as here
+app=$(dirname "$lopan")/lopan-app
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) app="" ;;
+esac
+if [ -n "$app" ] && [ -x "$app" ]; then
+    sh "$here/remote-window.sh" "$app" > out/remote-window.txt
+else
+    echo "golden: remote-window.txt not checked (no window to run here)"
+fi
 
 if [ "$mode" = update ]; then
     rm -rf "$expected" && mkdir -p "$expected" && cp out/* "$expected/"
