@@ -263,29 +263,29 @@ internal u32 tilt_pick(View *v, f32 x, f32 y) {
 internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, f32 by, f32 zb, f32 thick, f32 dash,
                        Color c, f32 *seen) {
     enum {
-        N = 32
+        ARC_STEPS = 32 /* (N would hide the node accessor N()) */
     };
-    f32 pts[(N + 1) * 2];
+    f32 pts[(ARC_STEPS + 1) * 2];
     f32 len = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     f32 rise = Clamp(U(v, 24), len * 0.35f, U(v, 260));
-    for (int k = 0; k <= N; k++) {
-        f32 u = (f32)k / N, w = 1 - u;
+    for (int k = 0; k <= ARC_STEPS; k++) {
+        f32 u = (f32)k / ARC_STEPS, w = 1 - u;
         f32 px = w * w * ax + 2 * w * u * cx + u * u * bx, py = w * w * ay + 2 * w * u * cy + u * u * by;
         f32 z = za + (zb - za) * u + rise * 4 * u * w;
         tilt_project(v, px, py, z, &pts[k * 2], &pts[k * 2 + 1]);
     }
     void (*was)(void *, f32 *, f32 *) = v->g->project;
     v->g->project = 0;
-    Gfx_Polyline(v->g, pts, N, thick, dash, c);
+    Gfx_Polyline(v->g, pts, ARC_STEPS, thick, dash, c);
     v->g->project = was;
     /* where it is seen, as a curve through its ends and its middle: for a click on it */
     if (seen) {
         seen[0] = pts[0];
         seen[1] = pts[1];
-        seen[2] = 2 * pts[N] - (pts[0] + pts[N * 2]) / 2;
-        seen[3] = 2 * pts[N + 1] - (pts[1] + pts[N * 2 + 1]) / 2;
-        seen[4] = pts[N * 2];
-        seen[5] = pts[N * 2 + 1];
+        seen[2] = 2 * pts[ARC_STEPS] - (pts[0] + pts[ARC_STEPS * 2]) / 2;
+        seen[3] = 2 * pts[ARC_STEPS + 1] - (pts[1] + pts[ARC_STEPS * 2 + 1]) / 2;
+        seen[4] = pts[ARC_STEPS * 2];
+        seen[5] = pts[ARC_STEPS * 2 + 1];
     }
 }
 
