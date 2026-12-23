@@ -86,6 +86,7 @@ Fields are tab-separated and escaped as in the index format.
 | `changed` | `1` if a refresh might find something (asked at most every half second) |
 | `refresh` | whether anything changed, what it cost |
 | `index` | the whole index (nodes, edges, attributes, mentions), as lopan writes it |
+| `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`); see below |
 | `text PATH` | the file's bytes |
 | `paint PATH` | its colours |
 | `hunks PATH` | what git says changed in it |
@@ -94,6 +95,29 @@ Fields are tab-separated and escaped as in the index format.
 
 The window keeps what it was told (the index, texts, colours) until a
 refresh says something changed.
+
+**Only what changed.** After a refresh the window asks `index-delta`
+with the version of the index it holds (empty when it holds none). The
+answer's first line says which it is:
+
+```
+full 7                 the whole index follows; it is version 7
+delta 6 7              what changed from version 6 to 7 follows
+```
+
+Every record of an index belongs to a node: `n`, `a`, `b` and `l` to the
+node they name, `e` and `r` to their source. A delta first names the
+nodes whose records changed or are new (`node ID`) and those gone (`drop
+ID`), IDs written as in the index; then come all the records of the
+changed nodes. The window drops every record of the nodes named and adds
+the new ones. A source answers `full` whenever it can't say what changed
+since HAVE (a version it never sent, or none).
+
+The window keeps a file's text, colours and changes until a delta names
+its node, so a node whose records stay the same (its hash, above all) is
+not asked for again. A source that doesn't know `index-delta` (any answer
+that is neither `full` nor `delta`) gets `index` from then on, whole each
+time.
 
 The other end doesn't have to be lopan. Anything that answers these
 questions is a project to the window: a plugin that maps something other

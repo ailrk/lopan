@@ -105,10 +105,182 @@ internal void out_fields(Out *o, String8 *fields, u32 count) {
     }
 }
 
+/* ---- what changed, node by node (index-delta) ----
+ *
+ * Every record of an index belongs to one node: n, a, b and l to the node
+ * they name, e and r to their source. A delta names the nodes whose
+ * records changed (`node ID`) or are gone (`drop ID`), then the records
+ * of the changed ones; the window drops those nodes' old records, adds the
+ * new ones, and has the index as it is now. */
+
+/* the node a record belongs to, as written (escaped); empty for the header */
+internal String8 record_owner(String8 line) {
+    String8 rest = line;
+    String8 tag = Str8Eat(&rest, '\t');
+    if (tag.size != 1)
+        return Str8(0, 0);
+    switch (tag.str[0]) {
+    case 'n':
+    case 'a':
+    case 'b':
+    case 'l':
+        return Str8Eat(&rest, '\t');
+    case 'e':
+    case 'r':
+        Str8Eat(&rest, '\t');
+        return Str8Eat(&rest, '\t');
+    }
+    return Str8(0, 0);
+}
+
+/* nodes by their id as written, each with a number (a hash of its records) */
+typedef struct {
+    String8 *keys;
+    u64 *vals;
+    u8 *used;
+    u32 cap;
+} Owners;
+
+internal void owners_make(Owners *t, Arena *arena, u32 expect) {
+    t->cap = 64;
+    while (t->cap < expect * 2 + 16)
+        t->cap *= 2;
+    t->keys = PushArray(arena, String8, t->cap);
+    t->vals = PushArray(arena, u64, t->cap);
+    t->used = PushArray(arena, u8, t->cap);
+}
+
+/* its number; made (with `fresh`, the key copied into `arena`) when `arena` is given; 0 if absent */
+internal u64 *owners_at(Owners *t, Arena *arena, String8 key, u64 fresh) {
+    if (!t->cap)
+        return 0;
+    u32 at = (u32)(Str8Hash(key) & (t->cap - 1));
+    while (t->used[at]) {
+        if (Str8Match(t->keys[at], key))
+            return &t->vals[at];
+        at = (at + 1) & (t->cap - 1);
+    }
+    if (!arena)
+        return 0;
+    t->used[at] = 1;
+    t->keys[at] = Str8Copy(arena, key);
+    t->vals[at] = fresh;
+    return &t->vals[at];
+}
+
+internal u32 count_lines(String8 text) {
+    u32 n = 0;
+    for (usize i = 0; i < text.size; i++)
+        n += text.str[i] == '\n';
+    return n + 1;
+}
+
+#define FNV_START 1469598103934665603ull
+
+internal u64 fnv_line(u64 h, String8 line) {
+    for (usize i = 0; i < line.size; i++)
+        h = (h ^ line.str[i]) * 1099511628211ull;
+    return (h ^ '\n') * 1099511628211ull;
+}
+
 /* ---- there: lopan serve ---- */
 
+/* what lopan serve remembers between questions */
+typedef struct {
+    Project *p;
+    Arena *owners_arena; /* the owners of the index as last sent */
+    Owners owners;
+    u64 version; /* of the index as last sent; 0: none sent */
+} Serving;
+
+internal int cmp_mark(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+}
+
+/* index-delta HAVE: the index, whole (`full V`) or, when the window has
+ * version HAVE of it, what changed since (`delta HAVE V`) */
+internal void serve_index_delta(Serving *st, String8 have, Out *o) {
+    Index *ix = Idx_Make();
+    Proj_Index(st->p, ix);
+    Out full = OutMake();
+    Idx_Write(ix, &full, Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs);
+    Idx_Release(ix);
+    String8 text = OutString(&full);
+
+    /* each node's records, as one number */
+    Arena *next = ArenaAlloc(GB(1));
+    Owners now = { 0 };
+    owners_make(&now, next, count_lines(text));
+    for (String8 rest = text; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (Str8HasPrefix(line, Str8Lit("lopan\t")))
+            continue;
+        u64 *h = owners_at(&now, next, record_owner(line), FNV_START);
+        *h = fnv_line(*h, line);
+    }
+
+    b32 can_delta = st->version && Str8ToU64(have, 10) == st->version && have.size;
+    if (!can_delta) {
+        st->version++;
+        OutF(o, "full %llu\n", (unsigned long long)st->version);
+        OutStr(o, text);
+    } else {
+        /* the nodes that changed or are new, and those gone: in name order,
+         * the same on every machine (a table's order is not) */
+        ArenaTemp mt = ScratchGet(&next, 1);
+        String8 *mark = PushArrayNoZero(mt.arena, String8, now.cap + st->owners.cap + 1);
+        u32 mark_count = 0;
+        for (u32 i = 0; i < now.cap; i++) {
+            if (!now.used[i])
+                continue;
+            u64 *was = owners_at(&st->owners, 0, now.keys[i], 0);
+            if (!was || *was != now.vals[i])
+                mark[mark_count++] = Str8F(mt.arena, "node\t%.*s", Str8Expand(now.keys[i]));
+        }
+        for (u32 i = 0; i < st->owners.cap; i++) {
+            if (st->owners.used[i] && !owners_at(&now, 0, st->owners.keys[i], 0))
+                mark[mark_count++] = Str8F(mt.arena, "drop\t%.*s", Str8Expand(st->owners.keys[i]));
+        }
+        Sort(mark, mark_count, sizeof(String8), cmp_mark, 0);
+        Out marks = OutMake(), records = OutMake();
+        b32 any = mark_count > 0;
+        for (u32 i = 0; i < mark_count; i++) {
+            OutStr(&marks, mark[i]);
+            OutStr(&marks, Str8Lit("\n"));
+        }
+        ScratchRelease(mt);
+        /* the records of the changed ones */
+        for (String8 rest = text; rest.size && any;) {
+            String8 line = Str8Eat(&rest, '\n');
+            if (Str8HasPrefix(line, Str8Lit("lopan\t")))
+                continue;
+            String8 owner = record_owner(line);
+            u64 *was = owners_at(&st->owners, 0, owner, 0);
+            if (!was || *was != *owners_at(&now, 0, owner, 0)) {
+                OutStr(&records, line);
+                OutStr(&records, Str8Lit("\n"));
+            }
+        }
+        u64 from = st->version;
+        if (any)
+            st->version++;
+        OutF(o, "delta %llu %llu\n", (unsigned long long)from, (unsigned long long)st->version);
+        OutStr(o, OutString(&marks));
+        OutStr(o, OutString(&records));
+        ArenaRelease(marks.arena);
+        ArenaRelease(records.arena);
+    }
+    if (st->owners_arena)
+        ArenaRelease(st->owners_arena);
+    st->owners_arena = next;
+    st->owners = now;
+    ArenaRelease(full.arena);
+}
+
 /* one question answered: into `o`, and the word to answer with */
-internal String8 serve_one(Project **pp, Arena *arena, String8 word, String8 body, Out *o) {
+internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body, Out *o) {
+    Project **pp = &st->p;
     Project *p = *pp;
     String8 f[4];
 
@@ -118,6 +290,7 @@ internal String8 serve_one(Project **pp, Arena *arena, String8 word, String8 bod
         if (p)
             Proj_Close(p);
         *pp = p = Proj_Open(f[0], f[1], Proj_Quiet);
+        st->version = 0; /* another project: the next index is whole */
         if (!p) {
             OutF(o, "%.*s is not a directory there", Str8Expand(f[0]));
             return Str8Lit("no");
@@ -146,6 +319,8 @@ internal String8 serve_one(Project **pp, Arena *arena, String8 word, String8 bod
         Proj_Index(p, ix);
         Idx_Write(ix, o, Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs);
         Idx_Release(ix);
+    } else if (Str8Match(word, Str8Lit("index-delta"))) {
+        serve_index_delta(st, body, o);
     } else if (Str8Match(word, Str8Lit("text"))) {
         wire_fields(arena, body, f, 1);
         OutStr(o, Proj_Text(p, f[0]));
@@ -191,7 +366,7 @@ internal String8 serve_one(Project **pp, Arena *arena, String8 word, String8 bod
 void Proj_Serve(void) {
     Wire *in = (Wire *)calloc(1, sizeof(Wire));
     in->fd = OS_STDIN;
-    Project *p = 0;
+    Serving st = { 0 };
     for (;;) {
         ArenaTemp t = ScratchGet(0, 0);
         String8 word, body;
@@ -200,12 +375,14 @@ void Proj_Serve(void) {
             break;
         }
         Out o = OutMake();
-        String8 answer = serve_one(&p, t.arena, word, body, &o);
+        String8 answer = serve_one(&st, t.arena, word, body, &o);
         wire_write(OS_STDOUT, answer, OutString(&o));
         ArenaRelease(o.arena);
         ScratchRelease(t);
     }
-    Proj_Close(p);
+    Proj_Close(st.p);
+    if (st.owners_arena)
+        ArenaRelease(st.owners_arena);
     free(in);
 }
 
@@ -217,15 +394,20 @@ typedef struct Remote {
     String8 name, via, dir; /* its name (remote.NAME), how it is reached, and the directory there */
     u32 frontends;
     String8 missing;
-    /* what was asked already, until the next refresh that changes something */
+    /* the texts and colours asked already: kept while their node's records stay the same */
     Arena *kept;
-    String8 index; /* empty: ask again */
+    /* the index as it was last sent, whole (in an arena of its own), its
+     * version (index-delta), and whether it is out of date */
+    Arena *index_arena;
+    String8 index;
+    u64 version;
+    b32 index_stale, no_delta; /* no_delta: the source does not know index-delta: whole each time */
     u32 file_count;
     struct RemoteFile {
-        String8 path, text;
+        String8 path, text, hunks; /* hunks: as the source said them */
         Paint *paints;
         u32 paint_count;
-        b32 has_text, has_paints;
+        b32 has_text, has_paints, has_hunks;
     } *files;
     u32 file_cap;
     u64 asked_ms; /* when it was last asked whether anything changed */
@@ -277,12 +459,109 @@ internal struct RemoteFile *remote_file(Remote *r, String8 path) {
     return f;
 }
 
-/* what was asked before is out of date */
+/* the texts and colours asked before are all out of date */
 internal void remote_forget(Remote *r) {
     ArenaClear(r->kept);
-    r->index = Str8(0, 0);
     r->files = 0;
     r->file_count = r->file_cap = 0;
+}
+
+/* one file's text and colours are out of date (its node's records changed) */
+internal void remote_forget_file(Remote *r, String8 path) {
+    for (u32 i = 0; i < r->file_count; i++) {
+        if (Str8Match(r->files[i].path, path)) {
+            r->files[i].has_text = r->files[i].has_paints = r->files[i].has_hunks = b_false;
+            r->files[i].paint_count = 0;
+        }
+    }
+}
+
+/* the index, whole, as it is now: in a fresh arena */
+internal void remote_index_set(Remote *r, String8 text) {
+    Arena *next = ArenaAlloc(GB(16));
+    String8 copy = Str8Copy(next, text);
+    if (r->index_arena)
+        ArenaRelease(r->index_arena);
+    r->index_arena = next;
+    r->index = copy;
+}
+
+/* a delta on the index: the old records of the nodes it names go, its own come */
+internal void remote_index_apply(Remote *r, String8 delta) {
+    ArenaTemp t = ScratchGet(0, 0);
+    Owners gone = { 0 };
+    owners_make(&gone, t.arena, count_lines(delta));
+    for (String8 rest = delta; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        b32 node = Str8HasPrefix(line, Str8Lit("node\t")), drop = Str8HasPrefix(line, Str8Lit("drop\t"));
+        if (!node && !drop)
+            continue;
+        String8 id = Str8Skip(line, 5);
+        owners_at(&gone, t.arena, id, 0);
+        remote_forget_file(r, Str8Unescape(t.arena, id)); /* its text is asked again */
+    }
+    Out o = OutMake();
+    OutStr(&o, Str8Lit("lopan\t1\n"));
+    for (String8 rest = r->index; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!line.size || Str8HasPrefix(line, Str8Lit("lopan\t")) || owners_at(&gone, 0, record_owner(line), 0))
+            continue;
+        OutStr(&o, line);
+        OutStr(&o, Str8Lit("\n"));
+    }
+    for (String8 rest = delta; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!line.size || Str8HasPrefix(line, Str8Lit("node\t")) || Str8HasPrefix(line, Str8Lit("drop\t")))
+            continue;
+        OutStr(&o, line);
+        OutStr(&o, Str8Lit("\n"));
+    }
+    remote_index_set(r, OutString(&o));
+    ArenaRelease(o.arena);
+    ScratchRelease(t);
+}
+
+/* the index as it is now: what changed since the version held (index-delta),
+ * or whole from a source that does not know that */
+internal void remote_index_fetch(Remote *r) {
+    ArenaTemp t = ScratchGet(0, 0);
+    if (r->kept->pos > MB(512))
+        remote_forget(r); /* texts asked again and again: start over */
+    for (u32 tries = 0; tries < 2 && !r->no_delta; tries++) {
+        String8 have = r->index.size ? Str8F(t.arena, "%llu", (unsigned long long)r->version) : Str8(0, 0);
+        String8 answer;
+        b32 ok = remote_ask(r, t.arena, "index-delta", have, &answer);
+        String8 rest = answer, head = Str8Eat(&rest, '\n');
+        String8 kind = Str8Eat(&head, ' ');
+        if (ok && Str8Match(kind, Str8Lit("full"))) {
+            r->version = Str8ToU64(head, 10);
+            remote_index_set(r, rest);
+            remote_forget(r);
+            break;
+        }
+        if (ok && Str8Match(kind, Str8Lit("delta"))) {
+            u64 from = Str8ToU64(Str8Eat(&head, ' '), 10);
+            if (from != r->version || !r->index.size) {
+                r->index = Str8(0, 0); /* not the version held: ask for it whole */
+                continue;
+            }
+            remote_index_apply(r, rest);
+            r->version = Str8ToU64(head, 10);
+            break;
+        }
+        if (r->dead)
+            break;
+        r->no_delta = b_true; /* an answer that is neither: a source that does not know index-delta */
+    }
+    if (r->no_delta && !r->dead) {
+        String8 answer;
+        if (remote_ask(r, t.arena, "index", Str8(0, 0), &answer)) {
+            remote_index_set(r, answer);
+            remote_forget(r);
+        }
+    }
+    r->index_stale = b_false;
+    ScratchRelease(t);
 }
 
 b32 Proj_IsRemote(Project *p) {
@@ -428,6 +707,7 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     p->quiet = (flags & Proj_Quiet) != 0;
     p->home = Lopan_Home(parena);
     r->changed = b_false;
+    r->index_stale = b_true;
     r->asked_ms = OS_NowMs();
     return p;
 }
@@ -444,6 +724,8 @@ internal void remote_close(Remote *r) {
         wire_write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
     OS_ProcStop(&r->proc);
     ArenaRelease(r->kept);
+    if (r->index_arena)
+        ArenaRelease(r->index_arena);
     free(r);
 }
 
@@ -477,17 +759,14 @@ internal b32 remote_refresh(Project *p) {
     ScratchRelease(t);
     r->changed = p->hinted = b_false;
     if (changed)
-        remote_forget(r);
+        r->index_stale = b_true; /* asked for at the next Proj_Index: what changed only */
     return changed;
 }
 
 internal void remote_index(Project *p, Index *ix) {
     Remote *r = p->remote;
-    if (!r->index.size) {
-        String8 answer;
-        if (remote_ask(r, r->kept, "index", Str8(0, 0), &answer))
-            r->index = answer;
-    }
+    if (r->index_stale || !r->index.size)
+        remote_index_fetch(r);
     if (r->index.size) {
         Idx_Parse(ix, r->index, Str8Lit("the remote project"));
         Idx_Link(ix);
@@ -542,25 +821,27 @@ internal Paint *remote_paint(Project *p, String8 path, u32 *count) {
 internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     Remote *r = p->remote;
     *count = 0;
-    ArenaTemp t = ScratchGet(&arena, 1);
-    String8 answer;
-    ProjHunk *hunks = 0;
-    if (remote_ask(r, t.arena, "hunks", one_field(t.arena, path), &answer)) {
-        u32 lines = 0;
-        for (usize i = 0; i < answer.size; i++)
-            lines += answer.str[i] == '\n';
-        hunks = PushArray(arena, ProjHunk, lines + 1);
-        while (answer.size) {
-            String8 line = Str8Eat(&answer, '\n');
-            ProjHunk *h = &hunks[(*count)++];
-            h->line0 = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
-            h->line1 = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
-            h->only_removed = Str8Match(Str8Eat(&line, '\t'), Str8Lit("1"));
-            String8 old = Str8Unescape(arena, line);
-            h->old = old;
-        }
+    struct RemoteFile *f = remote_file(r, path);
+    if (!f->has_hunks) {
+        ArenaTemp t = ScratchGet(&r->kept, 1);
+        String8 answer;
+        f->hunks = remote_ask(r, r->kept, "hunks", one_field(t.arena, path), &answer) ? answer : Str8(0, 0);
+        f->has_hunks = b_true;
+        ScratchRelease(t);
     }
-    ScratchRelease(t);
+    String8 answer = f->hunks;
+    u32 lines = 0;
+    for (usize i = 0; i < answer.size; i++)
+        lines += answer.str[i] == '\n';
+    ProjHunk *hunks = PushArray(arena, ProjHunk, lines + 1);
+    while (answer.size) {
+        String8 line = Str8Eat(&answer, '\n');
+        ProjHunk *h = &hunks[(*count)++];
+        h->line0 = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        h->line1 = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        h->only_removed = Str8Match(Str8Eat(&line, '\t'), Str8Lit("1"));
+        h->old = Str8Unescape(arena, line);
+    }
     return hunks;
 }
 

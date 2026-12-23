@@ -1,7 +1,8 @@
 #!/bin/sh
 # golden.sh LOPAN [update]: lopan's whole output on a fixed project, byte for
 # byte, against what it was (tests/golden/expected/): the index at every
-# grain, the layout, the stats, and the remote protocol (remote.txt). The other tests check
+# grain, the layout, the stats, and the remote protocol (remote.txt, and
+# remote-delta.txt for what changed since a version of the index). The other tests check
 # that things are right; this one that nothing changed that was not meant to:
 # a line found or lost, a box moved by a hundredth.
 #
@@ -31,6 +32,8 @@ done
 # copy of its own: it edits a file
 cp -r "$here/golden/project" "$t/remote-project"
 sh "$here/remote-golden.sh" "$lopan" "$t/remote-project" > out/remote.txt
+cp -r "$here/golden/project" "$t/remote-delta-project"
+sh "$here/remote-golden.sh" "$lopan" "$t/remote-delta-project" delta > out/remote-delta.txt
 
 if [ "$mode" = update ]; then
     rm -rf "$expected" && mkdir -p "$expected" && cp out/* "$expected/"

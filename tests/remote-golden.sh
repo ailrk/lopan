@@ -1,6 +1,7 @@
 #!/bin/sh
-# remote-golden.sh LOPAN DIR: the remote protocol (docs/remote.md), as lopan
-# serve speaks it about the project in DIR. A fixed list of questions is
+# remote-golden.sh LOPAN DIR [delta]: the remote protocol (docs/remote.md),
+# as lopan serve speaks it about the project in DIR; with `delta`, the
+# questions of index-delta (what changed since a version of the index). A fixed list of questions is
 # sent; what comes back is decoded and printed, each question above its
 # answer. tests/golden.sh keeps the result (remote.txt) and compares it.
 #
@@ -12,6 +13,7 @@ LC_ALL=C # sizes are in bytes
 export LC_ALL
 lopan=$1
 dir=$2
+mode=${3:-}
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 tab=$(printf '\t')
@@ -22,6 +24,19 @@ ask() {
     printf '%s\t%d\n%s' "$1" $((n)) "$2"
 }
 
+if [ "$mode" = delta ]; then
+    {
+        ask open ".${tab}"
+        ask index-delta ""                           # nothing held: whole, version 1
+        ask index-delta "1"                          # held, nothing changed: an empty delta
+        ask edit "rename${tab}c/main.c#area${tab}${tab}surface"
+        ask touch ""
+        ask refresh ""
+        ask index-delta "1"                          # what the rename changed, version 2
+        ask index-delta "9"                          # a version never sent: whole again
+        ask quit ""
+    } > "$t/asked"
+else
 {
     ask changed ""                               # before open: refused
     ask open ".${tab}"                           # the project here, grain as usual
@@ -39,6 +54,7 @@ ask() {
     ask edit "remove${tab}no/such#thing"         # refused, and says why
     ask quit ""
 } > "$t/asked"
+fi
 
 root=$(cd "$dir" && pwd -P)
 (cd "$dir" && "$lopan" serve < "$t/asked" > "$t/answered")
