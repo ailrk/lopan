@@ -269,7 +269,7 @@ left drag: select or pan	左键拖动：选择或平移
 copied %u lines	已复制 %u 行
 copied	已复制
 move, from anywhere	平移，从任何地方
-select text, Ctrl+C to copy	选择文字，Ctrl+C 复制
+pans; to select text (Ctrl+C copies it), set left to select (,)	平移；要选择文本（Ctrl+C 复制），请把 left 设为 select (,)
 middle button	中键
 drag on code	在代码上拖动
 interfaces	接口

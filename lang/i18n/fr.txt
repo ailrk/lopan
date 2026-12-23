@@ -269,7 +269,7 @@ left drag: select or pan	glisser à gauche : sélectionner ou déplacer
 copied %u lines	%u lignes copiées
 copied	copié
 move, from anywhere	déplacer, de n'importe où
-select text, Ctrl+C to copy	sélectionner du texte, Ctrl+C copie
+pans; to select text (Ctrl+C copies it), set left to select (,)	déplace ; pour sélectionner du texte (Ctrl+C le copie), réglez left sur select (,)
 middle button	bouton du milieu
 drag on code	glisser sur le code
 interfaces	interfaces

@@ -269,7 +269,7 @@ left drag: select or pan	左ドラッグ：選択またはパン
 copied %u lines	%u 行をコピーしました
 copied	コピーしました
 move, from anywhere	どこからでも移動
-select text, Ctrl+C to copy	テキスト選択、Ctrl+C でコピー
+pans; to select text (Ctrl+C copies it), set left to select (,)	移動します。テキストを選択するには（Ctrl+C でコピー）、left を select に設定 (,)
 middle button	中ボタン
 drag on code	コード上でドラッグ
 interfaces	インターフェース

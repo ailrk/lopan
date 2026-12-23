@@ -269,7 +269,7 @@ left drag: select or pan	arrastre izquierdo: seleccionar o desplazar
 copied %u lines	%u líneas copiadas
 copied	copiado
 move, from anywhere	desplazar, desde cualquier sitio
-select text, Ctrl+C to copy	seleccionar texto, Ctrl+C copia
+pans; to select text (Ctrl+C copies it), set left to select (,)	desplaza; para seleccionar texto (Ctrl+C lo copia), pon left en select (,)
 middle button	botón central
 drag on code	arrastrar sobre el código
 interfaces	interfaces

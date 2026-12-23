@@ -269,7 +269,7 @@ left drag: select or pan	Linksziehen: auswählen oder verschieben
 copied %u lines	%u Zeilen kopiert
 copied	kopiert
 move, from anywhere	verschieben, von überall
-select text, Ctrl+C to copy	Text auswählen, Strg+C kopiert
+pans; to select text (Ctrl+C copies it), set left to select (,)	verschiebt; um Text auszuwählen (Strg+C kopiert ihn), left auf select setzen (,)
 middle button	mittlere Taste
 drag on code	auf Code ziehen
 interfaces	Schnittstellen

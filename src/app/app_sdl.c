@@ -449,7 +449,8 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
-    View_SetLeftPans(a->view, Str8Match(Settings_Get("left"), Str8Lit("pan")));
+    /* a left drag pans; on code it picks text when the settings say `left select` */
+    View_SetLeftPans(a->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
     /* how long lines are drawn: as the boxes are laid out. Before a project is
      * open; after, a change lays the map out again and the view follows then */
     if (!a->proj)
@@ -493,7 +494,7 @@ internal void settings_apply(App *a, b32 theme_too) {
           TR("agents: move, follow or show"), b_false },
         { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"),
           TR("long lines: full, cut or wrap"), b_false },
-        { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("pan")) ? Str8Lit("pan") : Str8Lit("select"),
+        { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("select")) ? Str8Lit("select") : Str8Lit("pan"),
           TR("left drag: select or pan"), b_false },
         { Str8Lit("minimap"),
           Str8Match(Settings_Get("minimap"), Str8Lit("big"))   ? Str8Lit("big")
@@ -526,7 +527,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         if (Str8Match(key, Str8Lit("agents")))
             next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("left")))
-            next = Str8Match(now, Str8Lit("pan")) ? "" : "pan";
+            next = Str8Match(now, Str8Lit("select")) ? "" : "select";
         if (Str8Match(key, Str8Lit("lines")))
             next = Str8Match(now, Str8Lit("cut")) ? "wrap" : Str8Match(now, Str8Lit("wrap")) ? "" : "cut";
         if (Str8Match(key, Str8Lit("minimap")))

@@ -1323,7 +1323,7 @@ internal void draw_mini(View *v) {
 internal char const *help_lines[] = {
     "drag  \xc2\xb7  wheel", "move, zoom",
     "middle button", "move, from anywhere",
-    "drag on code", "select text, Ctrl+C to copy",
+    "drag on code", "pans; to select text (Ctrl+C copies it), set left to select (,)",
     "click", "select",
     "click a line", "go to its other end",
     "double-click", "go there",

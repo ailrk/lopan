@@ -349,7 +349,7 @@ struct View {
     b32 grain_menu; /* the picker g opens */
     b32 mid_pan;    /* the middle button is held: the map follows the mouse, wherever it is */
     /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
-    b32 left_pans; /* the setting `left pan`: a left drag always pans, as it used to */
+    b32 left_pans; /* a left drag always pans (the default); off with the setting `left select` */
     u32 tsel_node; /* the piece it was picked in, NONE: none */
     u32 tsel_a_line, tsel_a_byte, tsel_b_line, tsel_b_byte; /* where the drag began, and where it is */
     b32 tsel_drag;                                          /* being dragged out now */
@@ -1119,6 +1119,7 @@ View *View_Make(void) {
     v->ix_arena = ArenaAlloc(GB(16));
     v->ui = 1;
     v->split = 0.45f;
+    v->left_pans = b_true; /* a left drag pans; picking text is the setting `left select` */
     v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = v->hover_cut = NONE;
     v->moving = v->drop = v->down_node = v->tsel_node = NONE;
     v->pal = palette(b_false);
