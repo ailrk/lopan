@@ -1,12 +1,16 @@
 :root {
   color-scheme: light dark;
-  --bg: #e8e4da; --panel: #fbfaf6; --ink: #23211c; --dim: #6f6a5f; --line: #cfc8b8;
-  --out: #c2410c; --accent: #1d6fd1;
+  /* the page a shade lighter than the map, so its pictures stand out; grey, links and
+   * orange dark enough to read (4.5:1 at least) */
+  --bg: #f6f3ec; --panel: #fdfcf8; --ink: #23211c; --dim: #5f5a50; --line: #d6cfbf;
+  --out: #b23a0a; --accent: #1a5fb4;
+  --cta: #b23a0a; --cta-ink: #ffffff; --error: #b3261e;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45; --out: #ff9a57; --accent: #6cb2ff; }
+  :root { --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45; --out: #ff9a57; --accent: #6cb2ff;
+    --cta: #ff9a57; --cta-ink: #121416; --error: #ff8a80; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
@@ -17,7 +21,11 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 
 /* ---- the first page: where to start a map, then what lopan does ---- */
 #home { padding: 0 20px; --column: 760px; }      /* the app's part and the docs under it: one width */
-.hero { width: min(var(--column), 100%); margin: 0 auto; box-sizing: border-box; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
+.hero { width: min(var(--column), 100%); margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; padding: 12vh 0 56px; }
+/* the first picture, under where a map starts: what one looks like, on the first screen */
+.hero .first { margin: 44px 0 0; }
+.hero .first img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
 .hero h1 { font-size: 52px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 16px; }
 .hero h1 img { width: 64px; height: 64px; image-rendering: pixelated; }   /* the logo is drawn in pixels: kept sharp */
 .lead { font-size: 20px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
@@ -30,12 +38,15 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 #repo::placeholder { color: var(--dim); opacity: .8; }
 #token:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 button { font: 600 15px var(--sans); padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
-button:hover { background: color-mix(in srgb, var(--ink) 85%, var(--accent)); }
+button:hover { opacity: .88; }
+/* the one thing to press: in the orange of the trigrams */
+#open button { background: var(--cta); color: var(--cta-ink); }
+#open button:hover { opacity: 1; background: color-mix(in srgb, var(--cta) 88%, var(--ink)); }
 button:active { transform: translateY(1px); }
 button.quiet { background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; font-size: 14px;
   box-shadow: 1px 2px 0 rgb(0 0 0 / .06); }
 button.quiet:hover { background: var(--panel); border-color: var(--dim); }
-#error { color: var(--out); margin: 12px 2px 0; }
+#error { color: var(--error); margin: 12px 2px 0; }
 .try { color: var(--dim); margin: 16px 2px 0; }
 .local { margin: 28px 2px 0; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 details { margin: 34px 2px 0; color: var(--dim); }
@@ -62,7 +73,7 @@ details p { margin: 10px 0 0; }
  * each under a trigram from the compass plate of the logo ---- */
 .docs { width: min(var(--column), 100%); margin: 0 auto; padding: 0 0 72px; font-size: 16px; line-height: 1.65; }
 .docs .next { color: var(--dim); border-top: 1px solid var(--line); padding-top: 32px; font-size: 17px; }
-.docs section { margin: 88px 0 0; }
+.docs section { margin: 72px 0 0; }
 .docs h2 { font-size: 30px; line-height: 1.15; margin: 0 0 18px; letter-spacing: -.015em; font-weight: 650;
   display: flex; align-items: center; gap: 14px; }
 .gua { flex: none; width: 26px; height: 26px; fill: var(--out); }
@@ -77,8 +88,6 @@ details p { margin: 10px 0 0; }
 .docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
 .docs figcaption { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
-.docs .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.docs .pair figure { margin: 20px 0 30px; }
 
 .docs ul { padding: 0; margin: 0; list-style: none; }
 .docs li { margin: 0 0 10px; padding-left: 22px; position: relative; }
@@ -101,5 +110,4 @@ dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: aut
   .hero h1 img { width: 48px; height: 48px; }
   .docs h2 { font-size: 25px; }
   .docs section { margin-top: 64px; }
-  .docs .pair { grid-template-columns: 1fr; gap: 0; }
 }

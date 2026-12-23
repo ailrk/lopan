@@ -39,6 +39,9 @@
       <p>GitHub allows 60 requests an hour without a token. A token also opens private repositories.</p>
       <p><input id="token" type="password" placeholder="GitHub token (optional)" autocomplete="off"></p>
     </details>
+    <figure class="first">
+      <img src="img/focus.webp" width="1400" height="860" alt="A selected function with its dependencies and the lines that use it">
+    </figure>
   </div>
 
   <article class="docs">
@@ -54,23 +57,18 @@
       </figure>
       <p>Zoom in and a file opens into its functions and types, then into its source. Click a
         name to go to its definition.</p>
-      <div class="pair">
       <figure>
         <img src="img/file.webp" width="1400" height="860" loading="lazy" alt="A file opened into its functions">
       </figure>
       <figure>
         <img src="img/code.webp" width="1400" height="860" loading="lazy" alt="A function's source code">
       </figure>
-      </div>
     </section>
 
     <section>
       <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>What depends on what</h2>
       <p>Click anything. Orange lines go to what it uses, blue lines come from what uses it;
         <kbd>a</kbd> follows them all the way.</p>
-      <figure>
-        <img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and the lines that use it">
-      </figure>
       <p><kbd>j</kbd> and <kbd>k</kbd> step through every line that uses it. Hover a name for its
         definition.</p>
       <figure>
@@ -121,7 +119,7 @@
     </section>
 
     <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>And</h2>
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Also</h2>
       <ul>
         <li>Drag a function to another file, rename across the project, move directories. All undoable.</li>
         <li><code>lopan host:path</code> opens a project on another machine, over ssh.</li>
@@ -176,7 +174,7 @@ lopan-0.7.0-linux-x86_64/lopan ~/code/project</code></pre>
 <script>
 (() => {
   const whole = document.querySelector('dialog.whole'), shown = whole.querySelector('img');
-  for (const img of document.querySelectorAll('.docs figure img')) {
+  for (const img of document.querySelectorAll('figure img')) {
     img.addEventListener('click', () => { shown.src = img.currentSrc || img.src; shown.alt = img.alt; whole.showModal(); });
   }
   whole.addEventListener('click', () => whole.close());
