@@ -615,13 +615,14 @@ u32 OS_CpuCount(void) {
     return n < 1 ? 1 : (u32)n;
 }
 
-void OS_ProcStop(OS_Proc *proc) {
+i32 OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid)
-        return;
+        return -1;
     close(proc->in);
     close(proc->out);
-    child_wait(proc->pid);
+    i32 code = child_wait(proc->pid);
     proc->pid = 0;
+    return code;
 }
 
 /* ---- watching: inotify ---- */

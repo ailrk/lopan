@@ -267,10 +267,10 @@ internal b32 needs_project(ViewCmdKind k) {
 
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
-    String8 via, dir;
-    if (Proj_PlaceIsRemote(j->arena, j->root, &via, &dir)) {
+    String8 remote, dir;
+    if (Proj_PlaceIsRemote(j->root, &remote, &dir)) {
         /* on another machine (docs/remote.md); why not, in j->answer */
-        j->proj = Proj_OpenRemote(via, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
+        j->proj = Proj_OpenRemote(remote, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
         j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
     }
@@ -340,7 +340,7 @@ internal void open_done(App *a, Job *j) {
 /* the old project stays on screen, under the card, until the new one is ready */
 internal void open_project_as(App *a, String8 dir, String8 label) {
     /* on another machine: as written (host:path); it is looked at there */
-    b32 remote = Proj_PlaceIsRemote(a->arena, dir, 0, 0);
+    b32 remote = Proj_PlaceIsRemote(dir, 0, 0);
     String8 real = remote ? Str8Copy(a->arena, dir) : OS_RealPath(a->arena, dir);
     if (!remote && (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)) {
         View_Toast(a->view, TR("not a directory"), app_now(a));

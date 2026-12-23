@@ -723,17 +723,20 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
-void OS_ProcStop(OS_Proc *proc) {
+i32 OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid)
-        return;
+        return -1;
     _close(proc->in);
     _close(proc->out);
+    DWORD code = (DWORD)-1;
     if (proc->sys) {
         WaitForSingleObject((HANDLE)proc->sys, INFINITE);
+        GetExitCodeProcess((HANDLE)proc->sys, &code);
         CloseHandle((HANDLE)proc->sys);
     }
     proc->pid = 0;
     proc->sys = 0;
+    return (i32)code;
 }
 
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {

@@ -579,7 +579,7 @@ int main(int argc, char **argv) {
         open_app(argc, argv, 2);
     }
     b32 an_option = cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-';
-    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(0, cmd, 0, 0)) {
+    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(cmd, 0, 0)) {
         open_app(argc, argv, 1);
     }
     /* the other end of a remote project: questions on stdin (docs/remote.md) */

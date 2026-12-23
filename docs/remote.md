@@ -1,7 +1,7 @@
 # Projects on another machine
 
-> Draft, on the `remote-projects` branch. What works, what doesn't yet, and
-> the choices still open are at the end.
+> Early: what works, what doesn't yet, and the choices still open are at
+> the end.
 
 lopan can show a project that lives on another machine, one you reach over
 ssh, tssh, a container or WSL. The window runs here. A second lopan runs
@@ -15,53 +15,59 @@ lopan me@build-box:/home/me/src/app      # through ssh
 
 ## How lopan reaches the other machine
 
-A place written `host:path` (or `user@host:path`) is on another machine.
-lopan runs:
+A place written `NAME:path` is on another machine. lopan runs
 
 ```
-<remote-shell> <host> <remote-lopan> serve
+<how NAME is reached> <lopan there> serve
 ```
 
 and talks to that program over its stdin and stdout. Nothing else is
 needed: no port, no daemon, no file system mounted. If ssh works, lopan
 works.
 
-Settings (in lopan's settings file, `key value` lines):
+Each remote is a name in lopan's settings file (`key value` lines), with
+everything about it under that name:
 
 | setting | default | what it is |
 | --- | --- | --- |
-| `remote-shell` | `ssh` | the command that reaches `host`. `tssh` works the same way |
-| `remote-lopan` | `lopan` | lopan's command there, when it isn't on that machine's `PATH`. It may start with `env VAR=value` |
-| `remote.NAME` | | how to reach `NAME:` places, as a whole command. Use it for anything that isn't `ssh host` |
-| `remote-editor` | | how to open a file there. Takes `{file}` (the path there), `{line}` and `{via}` (the command that reaches the machine) |
-
-Examples of `remote.NAME`:
+| `remote.NAME` | `ssh NAME` | the command that reaches it: ssh, tssh, `docker exec -i box`, anything that runs a command with its stdin and stdout |
+| `remote.NAME.lopan` | `lopan` | lopan's command there |
+| `remote.NAME.editor` | | how to open a file there. Takes `{file}` (the path there) and `{line}` |
 
 ```
-remote.work     tssh -J gateway work-box
-remote.dev      docker exec -i devbox
-remote.pod      kubectl exec -i deploy/api --
-remote.wsl      wsl
+remote.burrita         ssh fatmonad@burrita
+remote.burrita.lopan   /home/fatmonad/.nix-profile/bin/lopan
+remote.burrita.editor  kitty -e ssh -t fatmonad@burrita vim +{line} {file}
+
+remote.dev             docker exec -i devbox
+remote.pod             kubectl exec -i deploy/api --
+remote.wsl             wsl
 ```
 
-Then `lopan dev:/src` opens `/src` inside the container.
+Then `lopan burrita:/home/fatmonad/repo/noodleos` opens that directory on
+burrita, and `lopan dev:/src` opens `/src` inside the container.
 
-Examples of `remote-editor`:
+A name with no settings is a host for ssh, as with scp: `lopan
+me@build-box:/src` runs `ssh me@build-box lopan serve`. That's enough when
+lopan is on that machine's `PATH` for ssh commands.
 
-```
-remote-editor   code --remote ssh-remote+work-box {file}:{line}
-remote-editor   kitty -e ssh -t work-box vim +{line} {file}
-remote-editor   kitty -e {via} vim +{line} {file}
-```
+**Give lopan's full path** (`remote.NAME.lopan`) when it isn't. A command
+run through ssh doesn't read your login profile, so a `PATH` set up there
+(nix, home-manager, `~/.local/bin` in `.bash_profile`) doesn't reach it.
+When the shell there can't find lopan, the window says which setting to
+add.
 
-The last one reaches the file the way lopan does, whatever the machine,
-but a terminal editor over ssh needs `-t`, which `{via}` doesn't have. For
-those, write the command out in full, as in the second one. (Don't put
-`-t` in `remote-shell`: lopan's own connection must not get a terminal.)
+Don't put `-t` in `remote.NAME`: lopan's own connection must not get a
+terminal. An editor that needs one (vim over ssh) has `-t` in
+`remote.NAME.editor`.
 
 The first connection may ask for a password. ssh asks on the terminal
 lopan was started from; if there isn't one (lopan started from a desktop
 menu), use a key or an agent.
+
+The test of the protocol is `tests/remote-golden.sh`: a fixed list of
+questions to `lopan serve` and what comes back, kept in
+`tests/golden/expected/remote.txt`.
 
 ## What crosses the network
 
@@ -95,8 +101,8 @@ older lopan there is refused with a message, never misread.
 ## What stays here
 
 The layout, labels, pins, searches and groups are kept on this machine,
-in a directory of its own for each remote project (keyed by how it's
-reached and the root there):
+in a directory of its own for each remote project (keyed by the remote's
+name and the root there, so reaching it another way keeps the map):
 
 ```
 ~/.local/state/lopan/remote/<name>-<hash>/
@@ -105,20 +111,20 @@ reached and the root there):
 That directory is what `Proj_Root` gives for a remote project. An HTML
 export is written there, and the inbox for agents is there too.
 
-## What works in this draft
+## What works
 
-- Opening `host:path` and `NAME:path` from the command line, the recent
-  list keeping them, and errors said plainly ("no lopan answered through
-  …", "… is not a directory there").
+- Opening `NAME:path` from the command line, the recent list keeping it,
+  and errors said plainly ("… was not found on burrita: set
+  remote.burrita.lopan …", "… is not a directory there").
 - The map, code with its colours, git changes, refresh when files change
   there, and every edit (move, rename, remove, new file) with its undo.
 - The saved layout, labels and pins, kept here.
 
-Checked with a stand-in transport (`env` in place of ssh, and a script
-that behaves like ssh: a host, then one command line for a shell): the
-index through it is byte for byte what a local reading gives, and an edit
-and its undo leave the files as they were. **Not yet tried over a real
-ssh or tssh.**
+Tested two ways. `tests/remote-golden.sh` keeps the protocol itself as it
+is spoken. A property (`tests/props.c`) opens random projects through a
+stand-in transport (`env` in place of ssh) and checks that the index,
+texts and colours are what a local reading gives, and that edits made
+through it and their undo leave every byte as it was.
 
 ## Not done yet
 

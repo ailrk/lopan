@@ -214,7 +214,7 @@ void Proj_Serve(void) {
 typedef struct Remote {
     OS_Proc proc;
     Wire wire;
-    String8 via, dir; /* how it is reached, and the directory there */
+    String8 name, via, dir; /* its name (remote.NAME), how it is reached, and the directory there */
     u32 frontends;
     String8 missing;
     /* what was asked already, until the next refresh that changes something */
@@ -288,11 +288,12 @@ b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }
 
-/* Is this place on another machine? `host:path` or `user@host:path` (not
- * a Windows drive, C:\x); `name:path` where the setting `remote.name`
- * says how name is reached. *via: the command that reaches it, *dir: the
- * directory there. */
-b32 Proj_PlaceIsRemote(Arena *arena, String8 place, String8 *via, String8 *dir) {
+/* Is this place on another machine? `name:path`, where name is a remote
+ * the settings describe (remote.NAME), or a host ssh reaches as it is
+ * (`host:path`, `user@host:path`). Not a Windows drive (C:\x), nor a
+ * local path with a colon further on. *name and *dir: the two parts
+ * (either may be 0), slices of `place`. */
+b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir) {
     usize colon = Str8FindByte(place, ':');
     if (colon == STR8_NOT_FOUND || colon == 0)
         return b_false;
@@ -300,16 +301,9 @@ b32 Proj_PlaceIsRemote(Arena *arena, String8 place, String8 *via, String8 *dir) 
     if (host.size == 1)
         return b_false; /* C:\ or C:/ */
     if (Str8FindByte(host, '/') != STR8_NOT_FOUND || Str8FindByte(host, '\\') != STR8_NOT_FOUND)
-        return b_false; /* a local path with a colon further on */
-    if (via) {
-        String8 named = Settings_Get((char const *)Str8F(arena, "remote.%.*s", Str8Expand(host)).str);
-        if (named.size) {
-            *via = Str8Copy(arena, named);
-        } else {
-            String8 shell = Settings_Get("remote-shell"); /* ssh unless said: tssh, mosh is not one (no stdin) */
-            *via = Str8F(arena, "%.*s %.*s", Str8Expand(shell.size ? shell : Str8Lit("ssh")), Str8Expand(host));
-        }
-    }
+        return b_false;
+    if (name)
+        *name = host;
     if (dir) {
         *dir = Str8Skip(place, colon + 1);
         if (!dir->size)
@@ -318,29 +312,43 @@ b32 Proj_PlaceIsRemote(Arena *arena, String8 place, String8 *via, String8 *dir) 
     return b_true;
 }
 
+/* one of a remote's settings: remote.NAME, or remote.NAME.WHAT; empty if not set */
+String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what) {
+    String8 key =
+        what ? Str8F(arena, "remote.%.*s.%s", Str8Expand(name), what) : Str8F(arena, "remote.%.*s", Str8Expand(name));
+    return Settings_Get((char const *)key.str);
+}
+
 /* where this machine keeps what it has of a remote project: the root the
  * rest of lopan sees (its saved layout, labels, an export, the inbox) */
-internal String8 remote_home(Arena *arena, String8 via, String8 root, String8 name) {
+internal String8 remote_home(Arena *arena, String8 remote, String8 root, String8 name) {
     String8 state = OS_UserDir(arena, OS_Dir_State);
     if (!state.size)
         state = Str8Lit(".");
-    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, via, Str8Lit("\n"), root)));
+    /* by the remote's name, not its command: reached another way (tssh for
+     * ssh), it is the same project with the same map */
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, remote, Str8Lit("\n"), root)));
     String8 home =
         Str8F(arena, "%.*s/lopan/remote/%.*s-%.*s", Str8Expand(state), Str8Expand(name), 12, (char *)key.str);
     OS_MakeDirs(home);
     return home;
 }
 
-/* Open the project in `dir` there, reached by running `via` (a command
- * the shell reads: `ssh host`, `docker exec -i box`) with lopan's own
- * command after it. 0 if not; *error says why. */
-Project *Proj_OpenRemote(String8 via, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+/* Open the project in `dir` on the remote `name`. It is reached by the
+ * command in remote.NAME (a command the shell reads: `ssh host`, `docker
+ * exec -i box`), else `ssh NAME`; lopan there is remote.NAME.lopan, else
+ * `lopan` on its PATH. 0 if not; *error says why. */
+Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
     *error = Str8(0, 0);
+    String8 via = Proj_RemoteSetting(arena, name, 0);
+    if (!via.size)
+        via = Str8F(arena, "ssh %.*s", Str8Expand(name));
+    String8 lopan = Proj_RemoteSetting(arena, name, "lopan");
+    if (!lopan.size)
+        lopan = Str8Lit("lopan");
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
-    String8 lopan = Settings_Get("remote-lopan"); /* lopan's path there, when it is not on the PATH */
-    String8 command =
-        Str8F(arena, "%.*s %.*s serve", Str8Expand(via), Str8Expand(lopan.size ? lopan : Str8Lit("lopan")));
+    String8 command = Str8F(arena, "%.*s %.*s serve", Str8Expand(via), Str8Expand(lopan));
     String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     /* its stderr is the terminal's: ssh may ask for a password there */
     r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
@@ -366,10 +374,19 @@ Project *Proj_OpenRemote(String8 via, String8 dir, String8 grain, u32 flags, Are
         opened = b_false;
     }
     if (!opened) {
-        *error = r->dead
-                     ? Str8F(arena, "no lopan answered through `%.*s` (is lopan installed there?)", Str8Expand(command))
-                     : Str8Copy(arena, answer);
-        OS_ProcStop(&r->proc);
+        i32 code = OS_ProcStop(&r->proc);
+        if (!r->dead) {
+            *error = Str8Copy(arena, answer);
+        } else if (code == 127) {
+            /* the shell there (or here) found no such command: an ssh
+             * command does not get the login PATH, so a full path is surest */
+            *error = Str8F(arena,
+                           "`%.*s` was not found on %.*s: set remote.%.*s.lopan to its full path there "
+                           "(docs/remote.md)",
+                           Str8Expand(lopan), Str8Expand(name), Str8Expand(name));
+        } else {
+            *error = Str8F(arena, "no lopan answered through `%.*s` (exit %d)", Str8Expand(command), code);
+        }
         ArenaRelease(r->kept);
         free(r);
         return 0;
@@ -380,12 +397,13 @@ Project *Proj_OpenRemote(String8 via, String8 dir, String8 grain, u32 flags, Are
     p->arena = parena;
     p->file_arena = ArenaAlloc(MB(1));
     p->remote = r;
+    r->name = Str8Copy(parena, name);
     r->via = Str8Copy(parena, via);
     r->dir = Str8Copy(parena, f[0]);
     r->frontends = (u32)Str8ToU64(f[3], 10);
     r->missing = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);
-    p->root = remote_home(parena, via, f[0], f[1]);
+    p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
     p->file_grain = Str8Match(grain, Str8Lit("file"));
     p->iface_grain = Str8Match(grain, Str8Lit("interface"));
@@ -396,11 +414,11 @@ Project *Proj_OpenRemote(String8 via, String8 dir, String8 grain, u32 flags, Are
     return p;
 }
 
-/* `via` and the directory there, as written to open it again: "via\tdir" */
+/* the remote's name and the directory there: "name\tdir"; empty for a local one */
 String8 Proj_RemotePlace(Project *p, Arena *arena) {
     if (!Proj_IsRemote(p))
         return Str8(0, 0);
-    return Str8F(arena, "%.*s\t%.*s", Str8Expand(p->remote->via), Str8Expand(p->remote->dir));
+    return Str8F(arena, "%.*s\t%.*s", Str8Expand(p->remote->name), Str8Expand(p->remote->dir));
 }
 
 internal void remote_close(Remote *r) {

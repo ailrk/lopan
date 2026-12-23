@@ -275,4 +275,4 @@ drag on code	auf Code ziehen
 interfaces	Schnittstellen
 each function as its doc comment and signature; what others can use is marked	jede Funktion als Doku-Kommentar und Signatur; was andere nutzen können, ist markiert
 … %u more lines	… %u Zeilen mehr
-the file is on another machine: set remote-editor (docs/remote.md)	die Datei ist auf einem anderen Rechner: remote-editor setzen (docs/remote.md)
+the file is on another machine: set remote.%.*s.editor (docs/remote.md)	die Datei ist auf einem anderen Rechner: remote.%.*s.editor setzen (docs/remote.md)

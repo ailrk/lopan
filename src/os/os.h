@@ -90,7 +90,7 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet); /* pid 0:
 /* write `input`, then read until the output ends with a line that is
  * `end` alone; that line is not part of the result. False if it died. */
 b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer);
-void OS_ProcStop(OS_Proc *proc);
+i32 OS_ProcStop(OS_Proc *proc); /* its exit code (-1: it was not running) */
 /* start it and do not wait (an editor, a browser) */
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 

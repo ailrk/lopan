@@ -1096,6 +1096,119 @@ static b32 ts_holds(Rng *r, u32 size, Why *why) {
     return ok;
 }
 
+/* ---- a project on another machine (docs/remote.md) ---- */
+
+/* the paints of a file, as text: to compare two readings */
+static String8 paints_text(Arena *arena, Project *p, String8 path) {
+    u32 count = 0;
+    Paint *paints = Proj_Paint(p, path, &count);
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    OutF(&o, "%u:", count);
+    for (u32 i = 0; i < count; i++) {
+        OutF(&o, " %u.%u.%u.%u", paints[i].line, paints[i].col, paints[i].len, paints[i].cls);
+    }
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
+/* The window's side of a remote project, talking to lopan serve through a
+ * stand-in transport (remote.here: `env`), says what a local reading says:
+ * the same index, texts and colours. Random edits made through it, then
+ * their undo, leave every byte as it was; after them it still agrees with
+ * a fresh local reading. */
+static b32 remote_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(GB(1));
+    remove_tree(Str8PathJoin(arena, g_tmp, Str8Lit("remote")));
+    String8 dir = Str8PathJoin(arena, g_tmp, Str8Lit("remote/proj"));
+    Shape s;
+    random_shape(r, size, &s);
+    write_shape(dir, &s, b_false);
+    String8 before = snapshot(arena, dir);
+
+    String8 error;
+    Project *rem = Proj_OpenRemote(Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    if (!rem) {
+        WHY(why, "could not open it: %.*s", Str8Expand(error));
+        ArenaRelease(arena);
+        return b_false;
+    }
+    Project *loc = Proj_Open(dir, Str8(0, 0), Proj_Quiet);
+    String8 there = index_text(arena, rem), here = index_text(arena, loc);
+    b32 ok = was_read(here, why);
+    if (ok && !Str8Match(there, here)) {
+        first_difference(there, here, why, "the index through the remote and read here differ");
+        ok = b_false;
+    }
+    u32 total = s.c_files + s.py_files;
+    for (u32 i = 0; i < total && ok; i++) {
+        String8 path = i < s.c_files ? Str8F(arena, "c%u.c", i) : Str8F(arena, "p%u.py", i - s.c_files);
+        if (!Str8Match(Proj_Text(rem, path), Proj_Text(loc, path))) {
+            WHY(why, "the text of %.*s differs through the remote", Str8Expand(path));
+            ok = b_false;
+        } else if (!Str8Match(paints_text(arena, rem, path), paints_text(arena, loc, path))) {
+            WHY(why, "the colours of %.*s differ through the remote", Str8Expand(path));
+            ok = b_false;
+        }
+    }
+    Proj_Close(loc);
+
+    /* edits made there, then their undo */
+    Out undo = OutMake(), message = OutMake();
+    u32 edits = ok ? 1 + rng_below(r, size / 2 + 1) : 0;
+    for (u32 i = 0; i < edits; i++) {
+        Index *ix = Idx_Make();
+        Proj_Index(rem, ix);
+        String8 op = random_edit(arena, r, ix, i);
+        Idx_Release(ix);
+        apply(rem, op, &undo, &message);
+    }
+    if (ok && edits) {
+        Project *fresh = Proj_Open(dir, Str8(0, 0), Proj_Quiet);
+        String8 a = index_text(arena, rem), b = index_text(arena, fresh);
+        if (!Str8Match(a, b)) {
+            first_difference(a, b, why, "after edits, the remote and a fresh reading differ");
+            ok = b_false;
+        }
+        Proj_Close(fresh);
+    }
+    String8 rest = Str8Copy(arena, OutString(&undo));
+    while (ok && rest.size) {
+        String8 op = Str8Eat(&rest, '\n');
+        if (op.size && !apply(rem, op, 0, &message)) {
+            WHY(why, "an undo was refused through the remote (%.*s)", Str8Expand(OutString(&message)));
+            ok = b_false;
+        }
+    }
+    if (ok) {
+        String8 after = snapshot(arena, dir);
+        if (!Str8Match(before, after)) {
+            first_difference(before, after, why, "after the undo through the remote, the files are not as they were");
+            ok = b_false;
+        }
+    }
+    Proj_Close(rem);
+    ArenaRelease(undo.arena);
+    ArenaRelease(message.arena);
+    ArenaRelease(arena);
+    return ok;
+}
+
+/* A remote whose lopan is not there says which setting to give, and the
+ * window is not left waiting. */
+static b32 remote_missing_holds(Rng *r, u32 size, Why *why) {
+    (void)r, (void)size;
+    Arena *arena = ArenaAlloc(MB(64));
+    String8 error;
+    Project *p = Proj_OpenRemote(Str8Lit("gone"), g_tmp, Str8(0, 0), Proj_Quiet, arena, &error);
+    b32 ok = !p && Str8FindSubstr(error, Str8Lit("remote.gone.lopan")) != STR8_NOT_FOUND;
+    if (!ok) {
+        WHY(why, "opened (%d), or the error does not name remote.gone.lopan: %.*s", p != 0, Str8Expand(error));
+    }
+    Proj_Close(p);
+    ArenaRelease(arena);
+    return ok;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(MB(64));
     /* the projects are made outside any git work tree: in one, lopan
@@ -1112,6 +1225,21 @@ int main(void) {
     /* the cache and the saved state of these projects: here, not the user's */
     OS_SetEnv("XDG_CACHE_HOME", Str8PathJoin(arena, g_tmp, Str8Lit("cache")));
     OS_SetEnv("XDG_STATE_HOME", Str8PathJoin(arena, g_tmp, Str8Lit("state")));
+    /* the settings of the remote properties: lopan serve beside this
+     * program, reached by `env` (a stand-in for ssh); and one whose lopan
+     * is not there */
+    {
+        String8 config = Str8PathJoin(arena, g_tmp, Str8Lit("config"));
+        String8 here = Str8PathDir(OS_ExePath(arena));
+        OS_MakeDirs(Str8PathJoin(arena, config, Str8Lit("lopan")));
+        OS_FileWrite(Str8PathJoin(arena, config, Str8Lit("lopan/settings")),
+                     Str8F(arena,
+                           "remote.here env\nremote.here.lopan '%.*s/lopan'\n"
+                           "remote.gone env\nremote.gone.lopan /no/such/lopan\n",
+                           Str8Expand(here)));
+        OS_SetEnv("XDG_CONFIG_HOME", config);
+        Settings_Load();
+    }
 
     prop_run("layout: boxes sized, inside their parent, never overlapping, the same every time", 300, 40, layout_holds);
     prop_run("refresh: after changes, the same index as a fresh reading", 40, 12, refresh_holds);
@@ -1119,6 +1247,8 @@ int main(void) {
     prop_run("round trip: an index written and read back is the same", 300, 30, round_trip_holds);
     prop_run("damaged: a broken index is read as one sound tree", 500, 30, damaged_holds);
     prop_run("undo: edits and then their undo leave every byte as it was", 25, 10, undo_holds);
+    prop_run("remote: through lopan serve, what a local reading says; edits and undo too", 20, 8, remote_holds);
+    prop_run("remote: a lopan that is not there is named in the error", 1, 1, remote_missing_holds);
     if (g_edits_done) {
         printf("      (%u edits done and undone, %u refused)\n", g_edits_done, g_edits_refused);
     }

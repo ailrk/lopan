@@ -237,16 +237,19 @@ enum {
 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a directory */
 /* A project on another machine (docs/remote.md): lopan runs there
- * (`lopan serve`), reached by `via`, a command the shell reads (`ssh
- * host`, `tssh host`, `docker exec -i box`). Everything below works on it
- * as on a local one; Proj_Root is a directory of this machine's own for
- * it (its saved layout and labels). 0 if it could not be opened: *error. */
-Project *Proj_OpenRemote(String8 via, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
-/* `host:path`, `user@host:path`, or `name:path` with the setting `remote.name COMMAND`:
- * true, with how it is reached and the directory there (either may be 0) */
-b32 Proj_PlaceIsRemote(Arena *arena, String8 place, String8 *via, String8 *dir);
+ * (`lopan serve`), on the remote `name`. The settings say how it is
+ * reached (remote.NAME: `ssh host`, `tssh host`, `docker exec -i box`;
+ * else `ssh NAME`) and where lopan is there (remote.NAME.lopan; else on
+ * its PATH). Everything below works on it as on a local one; Proj_Root is
+ * a directory of this machine's own for it (its saved layout and labels).
+ * 0 if it could not be opened: *error. */
+Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
+/* `name:path` (`host:path`, `user@host:path`): true, with the name and the
+ * directory there (either may be 0) */
+b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir);
+String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 b32 Proj_IsRemote(Project *p);
-String8 Proj_RemotePlace(Project *p, Arena *arena); /* "via\tdir there"; empty for a local one */
+String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 void Proj_Serve(void);                              /* `lopan serve`: the other end, on stdin and stdout */
 void Proj_Close(Project *p);                        /* stops what it keeps running, frees it */
 b32 Proj_Changed(Project *p);                       /* cheap: might Proj_Refresh find something? */

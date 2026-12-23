@@ -1,0 +1,100 @@
+#!/bin/sh
+# remote-golden.sh LOPAN DIR: the remote protocol (docs/remote.md), as lopan
+# serve speaks it about the project in DIR. A fixed list of questions is
+# sent; what comes back is decoded and printed, each question above its
+# answer. tests/golden.sh keeps the result (remote.txt) and compares it.
+#
+# What differs from one run to the next is put a fixed way: the project's
+# path is ROOT, what a refresh took is MS. `changed` is asked only after
+# `touch` (whether a system can watch files would otherwise show).
+set -eu
+LC_ALL=C # sizes are in bytes
+export LC_ALL
+lopan=$1
+dir=$2
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+tab=$(printf '\t')
+
+# one question: WORD \t SIZE \n BODY
+ask() {
+    n=$(printf '%s' "$2" | wc -c)
+    printf '%s\t%d\n%s' "$1" $((n)) "$2"
+}
+
+{
+    ask changed ""                               # before open: refused
+    ask open ".${tab}"                           # the project here, grain as usual
+    ask index ""
+    ask text "c/main.c"
+    ask paint "c/main.c"
+    ask hunks "c/main.c"                         # not in git: none
+    ask text "no/such/file.c"                    # empty
+    ask frobnicate ""                            # not a word it knows
+    ask edit "rename${tab}c/main.c#area${tab}${tab}surface"
+    ask touch ""
+    ask changed ""
+    ask refresh ""
+    ask text "c/main.c"                          # as the edit left it
+    ask edit "remove${tab}no/such#thing"         # refused, and says why
+    ask quit ""
+} > "$t/asked"
+
+root=$(cd "$dir" && pwd -P)
+(cd "$dir" && "$lopan" serve < "$t/asked" > "$t/answered")
+
+# each message of a stream into its own file: N.word and N.body
+split_messages() {
+    awk -v out="$2" '
+    BEGIN { need = -1; n = 0 }
+    {
+        buf = buf $0 "\n"
+        for (;;) {
+            if (need < 0) {
+                i = index(buf, "\n")
+                if (!i) break
+                if (i == 1) { buf = substr(buf, 2); continue } # the newline awk adds at the end: no header is empty
+                split(substr(buf, 1, i - 1), h, "\t")
+                buf = substr(buf, i + 1)
+                word = h[1]; need = h[2] + 0
+                continue
+            }
+            if (length(buf) < need) break
+            n++
+            printf "%s", word > (out "/" n ".word")
+            printf "%s", substr(buf, 1, need) > (out "/" n ".body")
+            close(out "/" n ".word"); close(out "/" n ".body")
+            buf = substr(buf, need + 1)
+            need = -1
+        }
+    }
+    END {
+        # the stream ends where a message does (awk added a newline after the last line)
+        if (need >= 0 || (buf != "" && buf != "\n")) { print "remote-golden: a message is cut short" > "/dev/stderr"; exit 1 }
+        print n
+    }' "$1"
+}
+mkdir "$t/q" "$t/a"
+questions=$(split_messages "$t/asked" "$t/q")
+answers=$(split_messages "$t/answered" "$t/a")
+echo "$questions questions, $answers answers"
+
+i=1
+while [ "$i" -le "$questions" ]; do
+    printf '>> %s' "$(cat "$t/q/$i.word")"
+    [ -s "$t/q/$i.body" ] && printf ' %s' "$(cat "$t/q/$i.body")"
+    printf '\n'
+    if [ -f "$t/a/$i.word" ]; then
+        printf '<< %s\n' "$(cat "$t/a/$i.word")"
+        # the project's path; and what a refresh took (CHANGED MS PARSED)
+        if [ "$(cat "$t/q/$i.word")" = refresh ]; then
+            sed -e "s|$root|ROOT|g" -e 's/^\([01]\)'"$tab"'[0-9][0-9]*'"$tab"'/\1'"$tab"'MS'"$tab"'/' "$t/a/$i.body"
+        else
+            sed -e "s|$root|ROOT|g" "$t/a/$i.body"
+        fi
+        printf '\n'
+    else
+        printf '<< (no answer)\n'
+    fi
+    i=$((i + 1))
+done

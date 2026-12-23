@@ -140,7 +140,7 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
 /* nothing stays running, nothing is started */
 OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) { (void)argv; (void)argc; (void)cwd; (void)quiet; OS_Proc p = {0}; return p; }
 b32  OS_ProcAsk(OS_Proc *p, Arena *arena, String8 input, String8 end, String8 *out) { (void)p; (void)arena; (void)input; (void)end; (void)out; return b_false; }
-void OS_ProcStop(OS_Proc *p) { (void)p; }
+i32 OS_ProcStop(OS_Proc *p) { (void)p; return -1; }
 b32  OS_Spawn(String8 *argv, u32 argc, String8 cwd) { (void)argv; (void)argc; (void)cwd; return b_false; }
 void OS_Exec(String8 *argv, u32 argc) { (void)argv; (void)argc; }
 
