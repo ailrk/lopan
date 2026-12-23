@@ -275,3 +275,4 @@ drag on code	glisser sur le code
 interfaces	interfaces
 each function as its doc comment and signature; what others can use is marked	chaque fonction réduite à son commentaire et sa signature ; ce que d'autres peuvent utiliser est marqué
 … %u more lines	… %u lignes de plus
+the file is on another machine: set remote-editor (docs/remote.md)	le fichier est sur une autre machine : réglez remote-editor (docs/remote.md)

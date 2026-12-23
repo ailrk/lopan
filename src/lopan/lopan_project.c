@@ -176,6 +176,7 @@ struct Project {
     String8 capture_cmd;
     u64 last_ms; /* what the last refresh cost */
     u32 last_parsed;
+    struct Remote *remote; /* on another machine: everything is asked of lopan there (project_remote.c) */
 
     /* Names, each kept once (atom()): what the frontends say names the same
      * few things over and over (a function is mentioned thousands of times),
@@ -417,6 +418,8 @@ internal String8 no_ext(String8 path) {
 
 #include "project_git.c"
 
+#include "project_remote.c"
+
 /* ---- open, refresh ---- */
 
 Project *Proj_Open(String8 root, String8 grain, u32 flags) {
@@ -451,6 +454,8 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
 /* might a refresh find something? Cheap (what the watch was told), so a
  * window can ask before handing the refresh to another thread */
 b32 Proj_Changed(Project *p) {
+    if (p->remote)
+        return remote_changed(p);
     if (!p->watch || p->hinted)
         return b_true;
     i32 r = OS_WatchPoll(p->watch);
@@ -467,6 +472,8 @@ void Proj_Touch(Project *p) {
 void Proj_Close(Project *p) {
     if (!p)
         return;
+    if (p->remote)
+        remote_close(p->remote);
     for (u32 c = 0; c < p->cmd_count; c++)
         OS_ProcStop(&p->cmds[c].proc);
     OS_WatchFree(p->watch);
@@ -484,6 +491,8 @@ void Proj_Close(Project *p) {
 /* the languages this project has files in but no frontend installed for,
  * as "go, rust"; empty when there are none */
 String8 Proj_Missing(Project *p, Arena *arena) {
+    if (p->remote)
+        return Str8Copy(arena, p->remote->missing);
     Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     u32 count = 0;
@@ -548,6 +557,8 @@ internal void watch_dirs(Project *p) {
 }
 
 void Proj_KeepRunning(Project *p) {
+    if (p->remote)
+        return; /* lopan there keeps its own running */
     p->keep_running = b_true;
     /* a program that stays: told what changes, instead of looking every time */
     if (!p->watch) {
@@ -577,10 +588,14 @@ u32 Proj_LastParsed(Project *p) {
     return p->last_parsed;
 }
 u32 Proj_FrontendCount(Project *p) {
+    if (p->remote)
+        return p->remote->frontends;
     return p->cmd_count;
 }
 
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
+    if (p->remote)
+        return remote_hunks(p, arena, path, count);
     *count = 0;
     u32 n = 0;
     for (u32 i = 0; i < p->hunk_count; i++)
@@ -676,6 +691,8 @@ internal String8 paints_pack(Arena *arena, String8 raw) {
 }
 
 Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
+    if (p->remote)
+        return remote_paint(p, path, count);
     u32 at = file_find(p, path);
     if (at == NONE) {
         *count = 0;
@@ -708,6 +725,8 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
  * from then on: most files are never shown, and a big project's text is
  * gigabytes. What is kept stays where it is while the project is open. */
 String8 Proj_Text(Project *p, String8 path) {
+    if (p->remote)
+        return remote_text(p, path);
     u32 at = file_find(p, path);
     if (at == NONE)
         return Str8(0, 0);
@@ -723,6 +742,8 @@ String8 Proj_Text(Project *p, String8 path) {
 }
 
 b32 Proj_Refresh(Project *p) {
+    if (p->remote)
+        return remote_refresh(p);
     u64 t0 = OS_NowMs();
     time_note("start");
     /* told that nothing changed: nothing to look at */

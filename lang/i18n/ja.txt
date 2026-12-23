@@ -275,3 +275,4 @@ drag on code	コード上でドラッグ
 interfaces	インターフェース
 each function as its doc comment and signature; what others can use is marked	各関数をドキュメントコメントとシグネチャだけで表示。外から使えるものに印
 … %u more lines	… あと %u 行
+the file is on another machine: set remote-editor (docs/remote.md)	ファイルは別のマシンにあります：remote-editor を設定してください (docs/remote.md)

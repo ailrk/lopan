@@ -954,6 +954,8 @@ internal void remove_empty_dirs(Edit *e, String8 path) {
 }
 
 b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
+    if (Proj_IsRemote(p))
+        return Proj_RemoteEdit(p, op, undo, message, now); /* made where the files are */
     Edit ed = { 0 };
     Edit *e = &ed;
     e->p = p;

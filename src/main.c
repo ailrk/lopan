@@ -24,6 +24,9 @@ internal char const *usage =
     "                                     It shows in follow mode; --focus asks the map to jump to PLACE\n"
     "                                     (a node id, path:line or path). TEXT -: read from stdin\n"
     "\n"
+    "  lopan HOST:DIR                     open a project on another machine, through ssh (docs/remote.md)\n"
+    "  lopan serve                        the other end of that: what the window asks, on stdin\n"
+    "\n"
     "  lopan group DIR [--min N] [--clear] [--print]\n"
     "                                     split big flat directories and long files into groups of\n"
     "                                     related children (N: how many children count as big; default 16)\n"
@@ -576,8 +579,13 @@ int main(int argc, char **argv) {
         open_app(argc, argv, 2);
     }
     b32 an_option = cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-';
-    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option) {
+    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(0, cmd, 0, 0)) {
         open_app(argc, argv, 1);
+    }
+    /* the other end of a remote project: questions on stdin (docs/remote.md) */
+    if (is(cmd, "serve", 0, 0)) {
+        Proj_Serve();
+        return 0;
     }
 
     if (is(cmd, "tell", 0, 0)) {

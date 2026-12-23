@@ -223,6 +223,10 @@ internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, St
 }
 
 ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
+    if (p->remote) {
+        *count = 0; /* not asked of a remote project yet (docs/remote.md) */
+        return 0;
+    }
     mods_build(p, arena);
     GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
     u32 total = 0;
@@ -1102,6 +1106,10 @@ internal void report_memory(Project *p, Index *ix, Arena *matching) {
 }
 
 void Proj_Index(Project *p, Index *ix) {
+    if (p->remote) {
+        remote_index(p, ix);
+        return;
+    }
     Arena *arena = ArenaAlloc(GB(8));
     mods_build(p, arena);
 

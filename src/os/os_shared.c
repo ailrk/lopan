@@ -56,6 +56,15 @@ String8 OS_ReadAll(Arena *arena, i32 fd) {
     return Str8(base, got);
 }
 
+isize OS_ReadSome(i32 fd, void *buf, usize cap) {
+    for (;;) {
+        isize n = sys_read(fd, buf, Min(cap, (usize)1 << 30));
+        if (n < 0 && errno == EINTR)
+            continue;
+        return n;
+    }
+}
+
 b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer) {
     *answer = Str8(0, 0);
     if (!proc->pid)

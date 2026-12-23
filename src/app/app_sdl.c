@@ -235,7 +235,9 @@ internal void recent_load(App *a) {
     a->recent_count = 0;
     while (text.size && a->recent_count < ArrayCount(a->recent)) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
-        if (line.size && OS_StatPath(line).kind == OS_Kind_Dir)
+        /* a remote one (host:path) is kept: whether it is there is known only there */
+        b32 there = OS_StatPath(line).kind == OS_Kind_Dir || Proj_PlaceIsRemote(a->arena, line, 0, 0);
+        if (line.size && there)
             a->recent[a->recent_count++] = line;
     }
 }
@@ -564,9 +566,27 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
 
 /* ---- what the view asks for ---- */
 
+internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line, String8 via);
+
 internal void open_editor(App *a, String8 path, u32 line) {
     Arena *arena = a->arena;
     Settings_Load(); /* as the file says now: it may have been edited by hand */
+    String8 full = Str8PathJoin(arena, Proj_Root(a->proj), path);
+    String8 via = { 0 };
+    if (Proj_IsRemote(a->proj)) {
+        /* the file is on another machine: an editor that can reach it, as
+         * the setting remote-editor says ({via}: how lopan reaches it) */
+        String8 place = Proj_RemotePlace(a->proj, arena);
+        via = Str8Eat(&place, '\t');
+        full = Str8PathJoin(arena, place, path);
+        String8 tmpl = Settings_Get("remote-editor");
+        if (!tmpl.size) {
+            View_Toast(a->view, TR("the file is on another machine: set remote-editor (docs/remote.md)"), app_now(a));
+            return;
+        }
+        spawn_editor(a, tmpl, full, line, via);
+        return;
+    }
     String8 tmpl = Settings_Get("editor");
     if (!tmpl.size)
         tmpl = OS_Env("LOPAN_EDITOR");
@@ -587,15 +607,30 @@ internal void open_editor(App *a, String8 path, u32 line) {
             tmpl = Str8Lit("xdg-open {file}");
 #endif
     }
+    spawn_editor(a, tmpl, full, line, via);
+}
+
+/* the editor command, its {file}, {line} and {via} filled in, started */
+internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line, String8 via) {
+    Arena *arena = a->arena;
     String8 argv[32];
     u32 argc = 0;
-    String8 full = Str8PathJoin(arena, Proj_Root(a->proj), path);
     String8 line_s = Str8F(arena, "%u", line);
     while (tmpl.size && argc < ArrayCount(argv)) {
         String8 word = Str8Eat(&tmpl, ' ');
         if (!word.size)
             continue;
-        /* {file} and {line} anywhere in a word */
+        if (Str8Match(word, Str8Lit("{via}"))) {
+            /* a word alone: as many words as it has (ssh -t host) */
+            String8 rest = via;
+            while (rest.size && argc < ArrayCount(argv)) {
+                String8 part = Str8Eat(&rest, ' ');
+                if (part.size)
+                    argv[argc++] = part;
+            }
+            continue;
+        }
+        /* {file}, {line} and {via} anywhere in a word */
         Out o = OutMake();
         for (usize i = 0; i < word.size;) {
             if (Str8HasPrefix(Str8Skip(word, i), Str8Lit("{file}"))) {
@@ -604,6 +639,9 @@ internal void open_editor(App *a, String8 path, u32 line) {
             } else if (Str8HasPrefix(Str8Skip(word, i), Str8Lit("{line}"))) {
                 OutStr(&o, line_s);
                 i += 6;
+            } else if (Str8HasPrefix(Str8Skip(word, i), Str8Lit("{via}"))) {
+                OutStr(&o, via);
+                i += 5;
             } else {
                 OutStr(&o, Str8(word.str + i, 1));
                 i++;
