@@ -48,7 +48,7 @@
     <section>
       <h2>The map</h2>
       <p>Directories and files are boxes, sized by how much code they hold.
-        Scroll to zoom, middle-drag to pan, <kbd>0</kbd> to see everything.</p>
+        Scroll to zoom, drag to pan, <kbd>0</kbd> to see everything.</p>
       <img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="A whole project: directories and files as boxes">
     </section>
 
@@ -107,7 +107,8 @@
 
     <section>
       <h2>3D view</h2>
-      <p>The cube button, bottom right. Block height comes from the active layer.</p>
+      <p>The cube button, bottom right. Block height comes from the active layer:
+        files, and the definitions inside a file you open.</p>
       <img src="img/3d.webp" width="1400" height="860" loading="lazy" alt="The 3D view: blocks as tall as their level, with view.c's lines arching to what it uses">
     </section>
 
@@ -116,7 +117,8 @@
       <ul>
         <li>Drag a function to another file, rename across the project, move directories. Undoable.</li>
         <li><code>lopan export</code>: the map as one HTML file.</li>
-        <li>Select code and copy it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+        <li>Select code and copy it with <kbd>Ctrl</kbd>+<kbd>C</kbd>: set <code>left</code> to <code>select</code> in the settings.</li>
+        <li>Desktop: open a project on another machine over ssh, <code>lopan host:path</code>.</li>
         <li>Touch: drag, pinch, hold for the menu.</li>
         <li>Settings: <kbd>,</kbd>. Shortcuts: <kbd>?</kbd>.</li>
       </ul>

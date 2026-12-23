@@ -39,6 +39,7 @@ just all               # everything: the programs and the web app
 
 dist/lopan ~/repo/some-project        # open the map in a window
 dist/lopan                            # no directory: pick one, or a recent one
+dist/lopan me@box:/home/me/app        # a project on another machine, through ssh
 dist/lopan export ~/repo/some-project # write map.html, a standalone snapshot
                                       # you can open in a browser or send around
 ```
@@ -78,6 +79,25 @@ just web && just serve                # http://localhost:8000
 nix build .#web                       # the site, ready to deploy, in result/
 nix run .#serve                       # build and serve it
 ```
+
+### Projects on another machine
+
+`lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,
+in a container, in WSL. lopan runs there too (`lopan serve`) and does the
+work next to the files; the window here asks for the map and the files
+you open, and sends your edits. Nothing else is needed there: no port,
+no daemon, no mounted file system. Each remote is a name in the settings
+file:
+
+```
+remote.box         ssh me@box
+remote.box.lopan   /home/me/.nix-profile/bin/lopan   # where lopan is there
+remote.dev         docker exec -i devbox
+```
+
+A name with no settings is an ssh host, as with scp. The other end
+doesn't have to be lopan: any program that speaks the same protocol can
+put its own map in the window. See [docs/remote.md](docs/remote.md).
 
 ### In the window
 
@@ -190,7 +210,8 @@ the same map. Seven ship with lopan:
 
 A layer is a command that reads the index and prints a value per node, or
 lines between nodes. One is shown at a time, with a legend explaining its
-colours. A project can add its own (coverage, code owners, a profiler
+colours. Zoomed in on code, the colour moves to the code's border, so the
+code keeps its own background. A project can add its own (coverage, code owners, a profiler
 run) with one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
 
 ![level: foundations in blue, entry points in red](docs/img/layers.png)
@@ -203,7 +224,8 @@ isn't opened stands up as a block, as tall as the active layer says: with
 files that change most. The selection's lines arch over the map from the
 top of one block to the top of another, and can be hovered and clicked as
 usual. Click a block to select it; drag, the middle button and the wheel
-work as on the flat map.
+work as on the flat map. Open a file and its definitions stand up too, at
+their own heights among the ones beside them.
 
 It is for looking over a project. Zoom in far enough to read code and the
 map lies flat again; zoom out and it tilts back. The choice is remembered.
