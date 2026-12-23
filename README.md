@@ -27,7 +27,38 @@ Select two places and press `w` to see how one reaches the other. Here,
 
 ![the chain of calls between two functions](docs/img/way.png)
 
-## Try it
+## Install
+
+Download the archive for your system from the
+[releases](https://github.com/ailrk/lopan/releases), unpack it, and run
+`lopan` from the folder. Everything it needs is in that folder: the
+programs, and `lang/` with the grammars and translations. Keep them
+together; to run `lopan` from anywhere, link it into your `PATH`.
+
+| system | archive | notes |
+| --- | --- | --- |
+| Linux x86_64 | `lopan-VERSION-linux-x86_64.tar.gz` | glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and since); X11 or Wayland |
+| macOS, Apple silicon | `lopan-VERSION-macos-arm64.tar.gz` | not signed: see below |
+| Windows x86_64 | `lopan-VERSION-windows-x86_64.zip` | run `lopan.exe` or `lopan-app.exe` |
+
+```sh
+tar xzf lopan-0.7.0-linux-x86_64.tar.gz
+ln -s "$PWD/lopan-0.7.0-linux-x86_64/lopan" ~/.local/bin/lopan
+lopan ~/repo/some-project
+```
+
+macOS stops programs that aren't signed. Clear the mark on the folder
+once, then it runs as usual:
+
+```sh
+xattr -dr com.apple.quarantine lopan-0.7.0-macos-arm64
+```
+
+`SHA256SUMS` on the release page lists each archive's checksum. For
+projects on another machine, that machine needs the same version of
+lopan: the two refuse to talk across versions.
+
+## Build from source
 
 ```sh
 nix develop            # or: direnv allow

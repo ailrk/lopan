@@ -2,6 +2,40 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.7.0
+
+- Remote protocol 2: one way to do each thing, and fewer round trips. A
+  look for changes is one question (`refresh`, carrying what is in
+  sight); files come with their colours and changes, any number in one
+  question, only what changed in the index comes after a change (`index-delta`).
+  Over a slow link, zooming through a large map went from 26 s to under
+  5 s. Protocol 2 doesn't talk to 0.6.0: both machines need 0.7.0.
+- The window never waits on the network: looking for changes, and the
+  files a frame lacks, are asked on another thread (drawn as grey lines
+  until they come).
+- The other end doesn't have to be lopan. A source describes itself in
+  its answer to `open`: it can place every box itself, build only what is
+  in sight, offer its own grains, keep its connection as a session,
+  and say things into the log. See `docs/remote.md`; heappopotamus, a map of a
+  program's memory, is the first such source.
+- A source's stats panel: a card of rows (a name, a value, a small line
+  chart of the last minute), left of the lines and layers.
+- Kinds of change: a source can say what kind of change a box had (new,
+  removed, written, busy, grew, shrank), each lit in its own colour for its
+  own time, with a legend of the kinds in use. Busy lights a box without
+  counting as a change.
+- Space pauses the map, to read it while things move: no changes,
+  messages or following until Space again, then all at once. A source that
+  builds what is in sight is still told the view, so zooming in works.
+- A layer's colour on code moves to its border once the code's lines
+  show, so the code keeps its own background.
+- Fixed: on macOS a script's refresh missed a change the file watch told
+  of a moment late.
+- Fixed: the window left its project open when it quit (a remote's
+  connection was never told to end).
+- Tests: a golden file of what the window asks of a source, each way a
+  source can be.
+
 ## 0.6.0
 
 - Projects on another machine: `lopan NAME:path` opens one through ssh,
