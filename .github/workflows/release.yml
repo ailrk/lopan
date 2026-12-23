@@ -1,0 +1,171 @@
+# A release, when a version tag is pushed (v0.7.0): the programs for each
+# system, each as an archive that runs where it is unpacked (the programs,
+# and lang/ beside them: grammars, queries, translations), checked from an
+# empty directory, then put on the repository's releases with their part of
+# CHANGELOG.md as the notes.
+#
+#   linux     Ubuntu 22.04, without nix: an older C library, so the
+#             programs run on most distributions since then. SDL3 and
+#             tree-sitter built from source and linked in
+#   macos     Apple silicon, the same way
+#   windows   the nix cross-build (as `nix build .#windows`), zipped, and
+#             checked on Windows
+#
+# The versions of SDL3 and tree-sitter are the ones nix builds with (flake.lock).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  SDL_VERSION: "3.4.20"
+  TS_VERSION: "0.27.1"
+
+jobs:
+  # the tag is the version in VERSION, or nothing is released
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: the tag and VERSION agree
+        run: |
+          v=$(cat VERSION)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME, but VERSION says $v"; exit 1
+          fi
+          grep -q "^## $v\$" CHANGELOG.md || { echo "CHANGELOG.md has no section ## $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  unix:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux-x86_64
+          - os: macos-15
+            name: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      DEPS: ${{ github.workspace }}/deps
+      PKG_CONFIG_PATH: ${{ github.workspace }}/deps/lib/pkgconfig
+      LOPAN_PKG_CONFIG: pkg-config --static
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # SDL's video and sound are opened when the program runs; these are their headers
+          sudo apt-get install -y clang cmake ninja-build pkg-config git \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libdecor-0-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+          curl -sSfL https://just.systems/install.sh | bash -s -- --to /usr/local/bin
+      - name: tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install just cmake ninja pkg-config
+      - name: SDL3, static
+        run: |
+          git clone --depth 1 --branch "release-$SDL_VERSION" https://github.com/libsdl-org/SDL.git sdl
+          cmake -S sdl -B sdl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$DEPS" \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build sdl/build
+          cmake --install sdl/build
+      - name: tree-sitter, static
+        run: |
+          git clone --depth 1 --branch "v$TS_VERSION" https://github.com/tree-sitter/tree-sitter.git ts
+          make -C ts PREFIX="$DEPS" install
+          # only the static library left: the programs carry it in them
+          rm -f "$DEPS"/lib/libtree-sitter*.so* "$DEPS"/lib/libtree-sitter*.dylib
+      - name: build
+        run: just cc=clang build
+      - name: archive
+        run: |
+          d="lopan-${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          mkdir "$d"
+          cp dist/lopan dist/lopan-app dist/lopan-ts dist/lopan-agent "$d/"
+          cp -RL dist/lang "$d/lang"
+          cp LICENSE README.md CHANGELOG.md "$d/"
+          tar czf "$d.tar.gz" "$d"
+      - name: it runs where it is unpacked
+        run: |
+          d="lopan-${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          x="$RUNNER_TEMP/x" && mkdir -p "$x" && tar xzf "$d.tar.gz" -C "$x"
+          cd "$RUNNER_TEMP"
+          "$x/$d/lopan" --version
+          "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
+          grep -q "c/main.c#area" scan.idx   # the grammars were found and used
+          SDL_VIDEODRIVER=offscreen "$x/$d/lopan-app" "$GITHUB_WORKSPACE/tests/golden/project" --script "fit; state" > state.txt
+          grep -q "^camera" state.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: lopan-*.tar.gz
+
+  windows:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: build (cross)
+        run: nix build .#windows -L -o result
+      - name: archive
+        run: |
+          d="lopan-${{ needs.version.outputs.version }}-windows-x86_64"
+          cp -RL result "$d" && chmod -R u+w "$d"
+          cp LICENSE README.md CHANGELOG.md "$d/"
+          zip -qr "$d.zip" "$d"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: lopan-*.zip
+
+  # the Windows archive on Windows: unpacked, run
+  windows-check:
+    needs: [version, windows]
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x86_64
+      - name: it runs where it is unpacked
+        run: |
+          d="lopan-${{ needs.version.outputs.version }}-windows-x86_64"
+          unzip -q "$d.zip" -d "$RUNNER_TEMP/x"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/x/$d/lopan.exe" --version
+          "$RUNNER_TEMP/x/$d/lopan.exe" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
+          grep -q "c/main.c#area" scan.idx
+
+  publish:
+    needs: [version, unix, windows-check]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: checksums and notes
+        run: |
+          cd out && sha256sum lopan-* > SHA256SUMS && cd ..
+          # this version's section of CHANGELOG.md
+          awk -v v="## ${{ needs.version.outputs.version }}" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+      - name: the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "lopan ${{ needs.version.outputs.version }}" --notes-file notes.md

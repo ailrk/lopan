@@ -11,6 +11,9 @@ exe    := if os() == "windows" { ".exe" } else { "" }
 oslibs := if os() == "macos" { "-framework CoreServices" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
 dl     := if os() == "linux" { "-ldl" } else { "" }
+# how SDL3 and tree-sitter are found: a release build links them in, with
+# LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/release.yml)
+pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
@@ -78,11 +81,11 @@ lang: grammars
 
 # the tree-sitter frontend -> dist/lopan-ts
 plugins flags="-O2 -g": lang
-    {{cc}} {{warn}} {{flags}} {{ts}} $(pkg-config --cflags --libs tree-sitter) {{dl}} {{oslibs}} -o dist/lopan-ts{{exe}}
+    {{cc}} {{warn}} {{flags}} {{ts}} $({{pkgconf}} --cflags --libs tree-sitter) {{dl}} {{oslibs}} -o dist/lopan-ts{{exe}}
 
 # the window -> dist/lopan-app (SDL3)
 app flags="-O2 -g": viewer
-    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $(pkg-config --cflags --libs sdl3) {{libs}} -o dist/lopan-app{{exe}}
+    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/lopan-app{{exe}}
 
 # everything: the programs, their languages, and the web app (web/, which is
 # also the project's page on GitHub Pages). Needs emcc, as in `nix develop`
