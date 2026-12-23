@@ -249,6 +249,10 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
 b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 b32 Proj_IsRemote(Project *p);
+/* the source places every box itself (a remote's flag layout-given): its
+ * boxes are the layout, as they come, with no layout of lopan's own and
+ * none saved */
+b32 Proj_LayoutGiven(Project *p);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 void Proj_Serve(void);                              /* `lopan serve`: the other end, on stdin and stdout */
 void Proj_Close(Project *p);                        /* stops what it keeps running, frees it */

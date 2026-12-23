@@ -801,6 +801,16 @@ if [ -x "$app" ]; then
     cp -r "$m" "$bl" && rm -rf "$bl/.lopan" && mkdir -p "$bl/.lopan" && printf 'lopan\t1\nb\tbroken\n' > "$bl/.lopan/layout"
     if out=$("$app" "$bl" --script "fit; state" 2>/dev/null); then opened=1; else opened=0; fi
     check "app: a broken line in the saved layout does not stop the window" '[ "$opened" = 1 ] && [ -n "$(st "$out" camera)" ]'
+    # a source on the other end of the remote protocol that places every box itself
+    # (layout-given, tests/fake-source.sh): its boxes as they come, and after a refresh, where it moved them
+    # (a remote is asked whether anything changed at most every half second: the sleep)
+    mkdir -p "$t/config/lopan"
+    printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$("$app" fake:/x --size 1200x800 --script "goto d/b.txt; state; sh sleep 0.6; refresh; goto d/b.txt; state" 2>/dev/null) || true
+    boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|')
+    check "remote: a source's own boxes are the layout (got: $boxes)" '[ "$(echo "$boxes" | cut -d"|" -f1)" = "40.00 20.00 24.00 4.00" ]'
+    check "remote: and after a refresh, where the source has moved them" '[ "$(echo "$boxes" | cut -d"|" -f2)" = "41.00 20.00 24.00 4.00" ]'
+    rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent
     if [ -x "$agent_bin" ]; then

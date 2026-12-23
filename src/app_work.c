@@ -542,6 +542,8 @@ internal void do_undo(App *a, b32 redo) {
 /* flag: nothing kept, every box placed anew. On the index the view shows:
  * the view draws its own copy of the boxes, and takes the new ones after */
 internal void arrange_work(App *a, Job *j) {
+    if (Proj_LayoutGiven(j->proj))
+        return; /* the source's boxes are the layout */
     Index *ix = j->old;
     if (j->flag)
         for (u32 i = 0; i < ix->node_count; i++)

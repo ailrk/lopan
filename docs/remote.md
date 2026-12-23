@@ -82,7 +82,7 @@ Fields are tab-separated and escaped as in the index format.
 
 | asked | answered |
 | --- | --- |
-| `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages |
+| `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages, and (optional) flags |
 | `changed` | `1` if a refresh might find something (asked at most every half second) |
 | `refresh` | whether anything changed, what it cost |
 | `index` | the whole index (nodes, edges, attributes, mentions), as lopan writes it |
@@ -94,6 +94,20 @@ Fields are tab-separated and escaped as in the index format.
 
 The window keeps what it was told (the index, texts, colours) until a
 refresh says something changed.
+
+The other end doesn't have to be lopan. Anything that answers these
+questions is a project to the window: a plugin that maps something other
+than source files, such as heappopotamus for a process's memory. A source
+says what it does differently in the flags, the optional sixth field of
+its answer to `open`, as words separated by spaces:
+
+| flag | what it means |
+| --- | --- |
+| `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
+
+A source that sends no flags (lopan's own `lopan serve`) gets everything
+as described above. `tests/fake-source.sh` is a small source of this
+kind, used by the tests.
 
 lopan here and there must speak the same protocol (`open` says which). An
 older lopan there is refused with a message, never misread.

@@ -295,6 +295,8 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     busy_stage(a, "building the map");
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
+    /* a source that places every box itself: its boxes, as they come */
+    b32 given = Proj_LayoutGiven(p);
     /* what the layers that are on say (the layout does not look at it: a layer moves nothing) */
     if (layers) {
         Layers_List(layers, ix);
@@ -311,7 +313,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         Idx_Link(ix);
     }
     if (saves_for(a, p))
-        Proj_LoadSaved(p, ix, first); /* the layout of last time (first), labels, groups */
+        Proj_LoadSaved(p, ix, first && !given); /* the layout of last time (first), labels, groups */
     else if (OutString(&a->groups).size) {
         Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups"));
         Idx_Link(ix);
@@ -320,7 +322,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
             Idx_ClearError(ix);
         }
     }
-    if (!first)
+    if (!first && !given)
         for (u32 i = 0; i < ix->node_count; i++)
             ix->nodes[i].has_box = b_false; /* the view's layout is newer */
     if (wish.size && !first) {
@@ -337,9 +339,15 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     }
     u64 t1 = OS_NowMs();
     busy_stage(a, "laying it out");
-    Lay_Run(ix, first ? 0 : old, Lines_Parse(Settings_Get("lines")));
+    /* laid out by lopan, unless the source gave every box (one missing,
+     * and lopan lays it all out: a map with a hole in it is worse) */
+    b32 all_boxes = given;
+    for (u32 i = 0; i < ix->node_count && all_boxes; i++)
+        all_boxes = ix->nodes[i].has_box;
+    if (!all_boxes)
+        Lay_Run(ix, first ? 0 : old, Lines_Parse(Settings_Get("lines")));
     u64 t2 = OS_NowMs();
-    if (saves_for(a, p))
+    if (saves_for(a, p) && !given)
         Proj_Save(p, ix, Idx_Boxes);
     if (ms) {
         ms[0] = t1 - t0;

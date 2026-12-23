@@ -230,6 +230,7 @@ typedef struct Remote {
     u32 file_cap;
     u64 asked_ms; /* when it was last asked whether anything changed */
     b32 changed, dead;
+    b32 layout_given; /* it places every box itself (the flag layout-given) */
 } Remote;
 
 /* ask, and wait for the answer. False if it says no (`answer` says why)
@@ -286,6 +287,10 @@ internal void remote_forget(Remote *r) {
 
 b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
+}
+
+b32 Proj_LayoutGiven(Project *p) {
+    return p && p->remote && p->remote->layout_given;
 }
 
 /* Is this place on another machine? `name:path`, where name is a remote
@@ -365,9 +370,9 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     out_fields(&o, ask, 2);
     b32 opened = remote_ask(r, arena, "open", OutString(&o), &answer);
     ArenaRelease(o.arena);
-    String8 f[5];
+    String8 f[6]; /* ROOT NAME PROTOCOL FRONTENDS MISSING [FLAGS] */
     if (opened)
-        wire_fields(arena, answer, f, 5);
+        wire_fields(arena, answer, f, 6);
     if (opened && Str8ToU64(f[2], 10) != REMOTE_PROTOCOL) {
         answer = Str8F(arena, "lopan there speaks protocol %.*s, this one %u: the same version is needed",
                        Str8Expand(f[2]), REMOTE_PROTOCOL);
@@ -402,6 +407,13 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     r->dir = Str8Copy(parena, f[0]);
     r->frontends = (u32)Str8ToU64(f[3], 10);
     r->missing = Str8Copy(parena, f[4]);
+    /* what the source says of itself, as words: layout-given (its boxes
+     * are the layout: nothing packed, nothing saved) */
+    for (String8 said = f[5]; said.size;) {
+        String8 word = Str8Eat(&said, ' ');
+        if (Str8Match(word, Str8Lit("layout-given")))
+            r->layout_given = b_true;
+    }
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
