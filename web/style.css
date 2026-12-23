@@ -21,13 +21,20 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 .hero h1 { font-size: 52px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 16px; }
 .hero h1 img { width: 64px; height: 64px; image-rendering: pixelated; }   /* the logo is drawn in pixels: kept sharp */
 .lead { font-size: 20px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
-#open { display: flex; gap: 8px; }
-#repo { flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px; color: var(--ink); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 10px; outline: 0; }
-#repo:focus, #token:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-button { font: 600 15px var(--sans); padding: 12px 18px; border-radius: 10px; border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
-button:hover { opacity: .88; }
-button.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 8px 12px; font-weight: 500; font-size: 14px; }
+/* the address and its button: one panel, as the app draws its search box */
+#open { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 0; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 1px 3px 0 rgb(0 0 0 / .07); }
+#open:focus-within { border-color: var(--accent); box-shadow: 1px 3px 0 rgb(0 0 0 / .07), 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+#repo { flex: 1; min-width: 0; font: 16px var(--mono); letter-spacing: -.01em; padding: 10px 14px; color: var(--ink);
+  background: transparent; border: 0; outline: 0; }
+#repo::placeholder { color: var(--dim); opacity: .8; }
+#token:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+button { font: 600 15px var(--sans); padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
+button:hover { background: color-mix(in srgb, var(--ink) 85%, var(--accent)); }
+button:active { transform: translateY(1px); }
+button.quiet { background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; font-size: 14px;
+  box-shadow: 1px 2px 0 rgb(0 0 0 / .06); }
+button.quiet:hover { background: var(--panel); border-color: var(--dim); }
 #error { color: var(--out); margin: 12px 2px 0; }
 .try { color: var(--dim); margin: 16px 2px 0; }
 .local { margin: 28px 2px 0; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -59,22 +66,21 @@ details p { margin: 10px 0 0; }
 .docs h2 { font-size: 30px; line-height: 1.15; margin: 0 0 18px; letter-spacing: -.015em; font-weight: 650;
   display: flex; align-items: center; gap: 14px; }
 .gua { flex: none; width: 26px; height: 26px; fill: var(--out); }
-.docs p { margin: 0 0 12px; max-width: 36em; }
+.docs p { margin: 0 0 12px; }
 .docs h2 .tag { font: 500 12px var(--sans); letter-spacing: .02em; color: var(--dim); border: 1px solid var(--line);
   border-radius: 999px; padding: 2px 9px; margin-left: 2px; }
-.docs p.langs { max-width: none; }
 .docs a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
 .docs a:hover { text-decoration-color: var(--accent); }
 
-/* a picture as the app draws its panels: the paper's edge, a shadow under it; a little wider than the words */
-.docs figure { margin: 20px -40px 30px; }
+/* a picture as the app draws its panels: the paper's edge, a shadow under it; as wide as the words */
+.docs figure { margin: 20px 0 30px; }
 .docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
-.docs figcaption { margin: 10px 40px 0; color: var(--dim); font-size: 14px; }
-.docs .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 -40px; }
+.docs figcaption { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
+.docs .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .docs .pair figure { margin: 20px 0 30px; }
 
-.docs ul { padding: 0; margin: 0; list-style: none; max-width: 36em; }
+.docs ul { padding: 0; margin: 0; list-style: none; }
 .docs li { margin: 0 0 10px; padding-left: 22px; position: relative; }
 .docs li::before { content: ""; position: absolute; left: 4px; top: .7em; width: 8px; height: 2px; background: var(--out); }
 .docs code { font: 13.5px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
@@ -90,11 +96,6 @@ dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: aut
   display: flex; align-items: center; gap: 12px; }
 .docs footer img { image-rendering: pixelated; }
 
-/* narrow: the pictures within the page, one under another */
-@media (max-width: 860px) {
-  .docs figure, .docs .pair { margin-left: 0; margin-right: 0; }
-  .docs figcaption { margin-left: 0; margin-right: 0; }
-}
 @media (max-width: 600px) {
   .hero h1 { font-size: 40px; }
   .hero h1 img { width: 48px; height: 48px; }
