@@ -18,9 +18,9 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 /* ---- the first page: where to start a map, then what lopan does ---- */
 #home { padding: 0 20px; --column: 760px; }      /* the app's part and the docs under it: one width */
 .hero { width: min(var(--column), 100%); margin: 0 auto; box-sizing: border-box; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 6vh 0; }
-.hero h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 650; display: flex; align-items: center; gap: 12px; }
-.hero h1 img { width: 40px; height: 40px; }
-.lead { font-size: 18px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
+.hero h1 { font-size: 52px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 16px; }
+.hero h1 img { width: 64px; height: 64px; image-rendering: pixelated; }   /* the logo is drawn in pixels: kept sharp */
+.lead { font-size: 20px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
 #open { display: flex; gap: 8px; }
 #repo { flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px; color: var(--ink); background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; outline: 0; }
@@ -51,21 +51,54 @@ details p { margin: 10px 0 0; }
   background: var(--panel); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; z-index: 3; }
 #back:hover { color: var(--ink); text-decoration: none; }
 
-/* ---- the docs under it: one column, read top to bottom ---- */
-.docs { width: min(var(--column), 100%); margin: 0 auto; padding: 0 0 60px; font-size: 15px; line-height: 1.6; }
-.docs .next { color: var(--dim); border-top: 1px solid var(--line); padding-top: 28px; }
-.docs section { margin: 44px 0 0; }
-.docs h2 { font-size: 21px; margin: 0 0 8px; letter-spacing: -.01em; }
-.docs p { margin: 0 0 10px; }
-.docs img { display: block; width: 100%; height: auto; margin: 14px 0 0; border: 1px solid var(--line); border-radius: 8px; }
-.docs ul { padding-left: 20px; margin: 0; }
-.docs li { margin: 0 0 6px; }
-.docs code { font: 13px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
-.docs pre { background: #1f1d19; color: #ece8de; border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 8px 0 12px; }
-.docs pre code { background: none; border: 0; padding: 0; color: inherit; }
+/* ---- the docs under it: one column, read top to bottom, in eight chapters,
+ * each under a trigram from the compass plate of the logo ---- */
+.docs { width: min(var(--column), 100%); margin: 0 auto; padding: 0 0 72px; font-size: 16px; line-height: 1.65; }
+.docs .next { color: var(--dim); border-top: 1px solid var(--line); padding-top: 32px; font-size: 17px; }
+.docs section { margin: 88px 0 0; }
+.docs h2 { font-size: 30px; line-height: 1.15; margin: 0 0 18px; letter-spacing: -.015em; font-weight: 650;
+  display: flex; align-items: center; gap: 14px; }
+.gua { flex: none; width: 26px; height: 26px; fill: var(--out); }
+.docs p { margin: 0 0 12px; max-width: 36em; }
+.docs h2 .tag { font: 500 12px var(--sans); letter-spacing: .02em; color: var(--dim); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 9px; margin-left: 2px; }
+.docs p.langs { max-width: none; }
+.docs a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
+.docs a:hover { text-decoration-color: var(--accent); }
+
+/* a picture as the app draws its panels: the paper's edge, a shadow under it; a little wider than the words */
+.docs figure { margin: 20px -40px 30px; }
+.docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
+.docs figcaption { margin: 10px 40px 0; color: var(--dim); font-size: 14px; }
+.docs .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 -40px; }
+.docs .pair figure { margin: 20px 0 30px; }
+
+.docs ul { padding: 0; margin: 0; list-style: none; max-width: 36em; }
+.docs li { margin: 0 0 10px; padding-left: 22px; position: relative; }
+.docs li::before { content: ""; position: absolute; left: 4px; top: .7em; width: 8px; height: 2px; background: var(--out); }
+.docs code { font: 13.5px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.docs pre { background: #1f1d19; color: #ece8de; border-radius: 8px; padding: 16px 18px; overflow-x: auto; margin: 10px 0 16px;
+  box-shadow: 1px 3px 0 rgb(0 0 0 / .12); }
+.docs pre code { background: none; border: 0; padding: 0; color: inherit; font-size: 14px; }
+
 /* a picture clicked is shown whole, in the middle of the page; a click anywhere, or Escape, puts it back */
-.docs img { cursor: zoom-in; }
 dialog.whole { max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; overflow: visible; cursor: zoom-out; }
 dialog.whole::backdrop { background: rgb(10 9 7 / .82); backdrop-filter: blur(3px); }
 dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; border-radius: 8px; box-shadow: 0 24px 80px rgb(0 0 0 / .55); }
-.docs footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.docs footer { margin-top: 96px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px;
+  display: flex; align-items: center; gap: 12px; }
+.docs footer img { image-rendering: pixelated; }
+
+/* narrow: the pictures within the page, one under another */
+@media (max-width: 860px) {
+  .docs figure, .docs .pair { margin-left: 0; margin-right: 0; }
+  .docs figcaption { margin-left: 0; margin-right: 0; }
+}
+@media (max-width: 600px) {
+  .hero h1 { font-size: 40px; }
+  .hero h1 img { width: 48px; height: 48px; }
+  .docs h2 { font-size: 25px; }
+  .docs section { margin-top: 64px; }
+  .docs .pair { grid-template-columns: 1fr; gap: 0; }
+}

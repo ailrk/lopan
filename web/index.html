@@ -12,7 +12,7 @@
 
 <main id="home">
   <div class="hero">
-    <h1><img src="logo.png" alt="" width="40" height="40">lopan</h1>
+    <h1><img src="logo.png" alt="" width="64" height="64">lopan</h1>
     <p class="lead">An interactive map of a code base.</p>
     <form id="open">
       <input id="repo" type="text" placeholder="owner/repo  or a GitHub link" autocomplete="off" spellcheck="false" autofocus>
@@ -42,107 +42,119 @@
   </div>
 
   <article class="docs">
-    <p class="next">The desktop version also follows file changes and reads git history.
-      <a href="#install">Install</a>.</p>
+    <p class="next">The desktop version also follows file changes, reads git history and opens
+      projects on other machines. <a href="#install">Install it</a>.</p>
 
     <section>
-      <h2>The map</h2>
-      <p>Directories and files are boxes, sized by how much code they hold.
-        Scroll to zoom, drag to pan, <kbd>0</kbd> to see everything.</p>
-      <img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="A whole project: directories and files as boxes">
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>The map</h2>
+      <p>Directories and files are boxes, as big as the code they hold. Scroll to zoom, drag to
+        pan, <kbd>0</kbd> for the whole thing.</p>
+      <figure>
+        <img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="A whole project: directories and files as boxes">
+      </figure>
+      <p>Zoom in and a file opens into its functions and types, then into its source. Click a
+        name to go to its definition.</p>
+      <div class="pair">
+      <figure>
+        <img src="img/file.webp" width="1400" height="860" loading="lazy" alt="A file opened into its functions">
+      </figure>
+      <figure>
+        <img src="img/code.webp" width="1400" height="860" loading="lazy" alt="A function's source code">
+      </figure>
+      </div>
     </section>
 
     <section>
-      <h2>Zoom in to read the code</h2>
-      <p>Files open into functions and types, then into source. Click a name to go to its definition.</p>
-      <img src="img/file.webp" width="1400" height="860" loading="lazy" alt="A file opened into its functions">
-      <img src="img/code.webp" width="1400" height="860" loading="lazy" alt="A function's source code">
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>What depends on what</h2>
+      <p>Click anything. Orange lines go to what it uses, blue lines come from what uses it;
+        <kbd>a</kbd> follows them all the way.</p>
+      <figure>
+        <img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and the lines that use it">
+      </figure>
+      <p><kbd>j</kbd> and <kbd>k</kbd> step through every line that uses it. Hover a name for its
+        definition.</p>
+      <figure>
+        <img src="img/uses.webp" width="1400" height="860" loading="lazy" alt="Use 2 of 161, with the definition shown on a card">
+      </figure>
+      <p>Click one place, Shift+click another, press <kbd>w</kbd>: the way from one to the other.</p>
+      <figure>
+        <img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls from main to Pack_Stats">
+      </figure>
     </section>
 
     <section>
-      <h2>Dependencies</h2>
-      <p>Click anything. Orange lines go to what it uses, blue lines come from what uses it.
-        <kbd>a</kbd> shows everything it reaches, indirectly too.</p>
-      <img src="img/focus.webp" width="1400" height="860" loading="lazy" alt="A selected function with its dependencies and the lines that use it">
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Changes, as they happen <span class="tag">desktop</span></h2>
+      <p>What you haven't committed shows in the code: new lines green, removed ones marked red.
+        Hover the margin for the old version.</p>
+      <figure>
+        <img src="img/diff.webp" width="1400" height="860" loading="lazy" alt="Uncommitted changes in green, with the old lines on a card">
+      </figure>
+      <p><kbd>f</kbd> follows: the map goes to each file as it's saved. Coding agents and scripts
+        write to the same log with <code>lopan tell</code>. <kbd>Space</kbd> holds the map still
+        while you read.</p>
+      <figure>
+        <img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="The follow log with a question, an agent's steps and a test result">
+      </figure>
     </section>
 
     <section>
-      <h2>Every use</h2>
-      <p><kbd>j</kbd> and <kbd>k</kbd> step through each line that uses the selection.
-        Hover a name to see its definition.</p>
-      <img src="img/uses.webp" width="1400" height="860" loading="lazy" alt="Use 2 of 161, with the definition shown on a card">
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Layers</h2>
+      <p>Colour the files by churn, age, owner, cycles, or how far they are from the entry
+        points. Any command that prints a value per file can be a layer.</p>
+      <figure>
+        <img src="img/level.webp" width="1400" height="860" loading="lazy" alt="The level layer: foundations blue, entry points red">
+      </figure>
+      <p>The cube button, bottom right, stands the map up: each block as tall as the layer says,
+        the definitions of an opened file too.</p>
+      <figure>
+        <img src="img/3d.webp" width="1400" height="860" loading="lazy" alt="The 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses">
+      </figure>
     </section>
 
     <section>
-      <h2>Path between two places</h2>
-      <p>Click one, Shift+click another, press <kbd>w</kbd>.</p>
-      <img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls from main to Pack_Stats">
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Interfaces</h2>
+      <p><kbd>g</kbd> then <kbd>i</kbd>: only doc comments and signatures, public first, private
+        faded. A quick way into a code base you don't know.</p>
+      <figure>
+        <img src="img/interface.webp" width="1400" height="860" loading="lazy" alt="gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature">
+      </figure>
     </section>
 
     <section>
-      <h2>Uncommitted changes (desktop)</h2>
-      <p>New lines are green, removed ones marked red. Hover the margin for the old version.</p>
-      <img src="img/diff.webp" width="1400" height="860" loading="lazy" alt="Uncommitted changes in green, with the old lines on a card">
-    </section>
-
-    <section>
-      <h2>Follow mode (desktop)</h2>
-      <p><kbd>f</kbd> jumps to each file as it's saved. Coding agents (Claude Code, Copilot) and
-        scripts can post to the log with <code>lopan tell</code>.</p>
-      <img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="The follow log with a question, an agent's steps and a test result">
-    </section>
-
-    <section>
-      <h2>Layers</h2>
-      <p>Colour files by churn, age, owner, cycles, or depth from entry points.
-        Any command that prints a value per file can be a layer.</p>
-      <img src="img/level.webp" width="1400" height="860" loading="lazy" alt="The level layer: foundations blue, entry points red">
-    </section>
-
-    <section>
-      <h2>Interfaces</h2>
-      <p><kbd>g</kbd> then <kbd>i</kbd>: only doc comments and signatures. Public first, private faded.</p>
-      <img src="img/interface.webp" width="1400" height="860" loading="lazy" alt="gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature">
-    </section>
-
-    <section>
-      <h2>3D view</h2>
-      <p>The cube button, bottom right. Block height comes from the active layer:
-        files, and the definitions inside a file you open.</p>
-      <img src="img/3d.webp" width="1400" height="860" loading="lazy" alt="The 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses">
-    </section>
-
-    <section>
-      <h2>More</h2>
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>And</h2>
       <ul>
-        <li>Drag a function to another file, rename across the project, move directories. Undoable.</li>
-        <li><code>lopan export</code>: the map as one HTML file.</li>
-        <li>Select code and copy it with <kbd>Ctrl</kbd>+<kbd>C</kbd>: set <code>left</code> to <code>select</code> in the settings.</li>
-        <li>Desktop: open a project on another machine over ssh, <code>lopan host:path</code>.</li>
-        <li>Touch: drag, pinch, hold for the menu.</li>
-        <li>Settings: <kbd>,</kbd>. Shortcuts: <kbd>?</kbd>.</li>
+        <li>Drag a function to another file, rename across the project, move directories. All undoable.</li>
+        <li><code>lopan host:path</code> opens a project on another machine, over ssh.</li>
+        <li><code>lopan export</code> writes the map as one HTML file.</li>
+        <li>Other programs can draw on the map too: <a href="https://github.com/ailrk/heappopotamus">heappopotamus</a>
+          shows a running program's heap.</li>
+        <li>Touch works: drag, pinch, hold for the menu.</li>
+        <li>Settings <kbd>,</kbd> &nbsp;Shortcuts <kbd>?</kbd></li>
       </ul>
     </section>
 
     <section id="install">
-      <h2>Install</h2>
-      <p>Linux, with Nix:</p>
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Install</h2>
+      <p>Download the archive for your system from the
+        <a href="https://github.com/ailrk/lopan/releases">releases</a>, unpack it, run <code>lopan</code>.
+        Linux x86_64, macOS on Apple silicon, Windows.</p>
+      <pre><code>tar xzf lopan-0.7.0-linux-x86_64.tar.gz
+lopan-0.7.0-linux-x86_64/lopan ~/code/project</code></pre>
+      <p>With Nix:</p>
       <pre><code>nix run github:ailrk/lopan -- ~/code/project</code></pre>
-      <p>From source (C compiler, SDL3, tree-sitter):</p>
-      <pre><code>git clone https://github.com/ailrk/lopan
-cd lopan && just build
-dist/lopan ~/code/project</code></pre>
-      <p>More in the <a href="https://github.com/ailrk/lopan#readme">README</a>.</p>
+      <p>Or from source, with a C compiler, SDL3 and tree-sitter: see the
+        <a href="https://github.com/ailrk/lopan#readme">README</a>.</p>
     </section>
 
     <section>
-      <h2>Languages</h2>
-      <p>C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala, C#, Swift, Zig,
+      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Languages</h2>
+      <p class="langs">C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala, C#, Swift, Zig,
         Haskell, OCaml, Standard ML, Ruby, PHP, Lua, Elixir, shell, Nix, Scheme, Racket, Common Lisp,
-        Clojure, Lean, Rocq, Agda, WebAssembly text, assembly. Other files show as plain text.</p>
+        Clojure, Lean, Rocq, Agda, WebAssembly text, assembly. Anything else shows as plain text.</p>
     </section>
 
-    <footer>lopan is free software (AGPL-3.0). <a href="https://github.com/ailrk/lopan">Source on GitHub</a>.</footer>
+    <footer><img src="logo.png" alt="" width="32" height="32"><span>lopan is free software (AGPL-3.0).
+      <a href="https://github.com/ailrk/lopan">Source on GitHub</a>.</span></footer>
   </article>
 </main>
 
@@ -164,7 +176,7 @@ dist/lopan ~/code/project</code></pre>
 <script>
 (() => {
   const whole = document.querySelector('dialog.whole'), shown = whole.querySelector('img');
-  for (const img of document.querySelectorAll('.docs img')) {
+  for (const img of document.querySelectorAll('.docs figure img')) {
     img.addEventListener('click', () => { shown.src = img.currentSrc || img.src; shown.alt = img.alt; whole.showModal(); });
   }
   whole.addEventListener('click', () => whole.close());
