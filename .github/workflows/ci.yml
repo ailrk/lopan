@@ -14,7 +14,10 @@
 name: ci
 
 on:
+  # branches only: a version tag is the release's (release.yml), on a commit
+  # this has checked already
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -66,7 +69,9 @@ jobs:
 
   macos:
     if: github.event_name != 'schedule'
-    runs-on: macos-latest
+    # an image by name: macos-latest moves between images, and while it does
+    # its jobs can wait for a runner that never comes
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
