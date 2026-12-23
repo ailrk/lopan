@@ -85,6 +85,7 @@ details p { margin: 10px 0 0; }
 
 /* a picture as the app draws its panels: the paper's edge, a shadow under it; as wide as the words */
 .docs figure { margin: 20px 0 30px; }
+figure picture { display: block; } /* light or dark, as the page is */
 .docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
 .docs figcaption { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
