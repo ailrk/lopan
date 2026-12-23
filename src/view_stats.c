@@ -267,6 +267,14 @@ internal b32 kind_shown(View *v, u32 k) {
     return b_false;
 }
 
+/* nodes by their area, biggest first */
+internal int cmp_bigger(void const *a, void const *b, void *ctx) {
+    View *v = ctx;
+    f64 x = N(v, *(u32 const *)a)->w * N(v, *(u32 const *)a)->h,
+        y = N(v, *(u32 const *)b)->w * N(v, *(u32 const *)b)->h;
+    return x > y ? -1 : x < y ? 1 : 0;
+}
+
 /* a click on a kind's row: the next node lit with that kind, the biggest first */
 internal void kind_step(View *v, u32 k) {
     if (!v->ix || k >= Change_Count)
@@ -279,13 +287,8 @@ internal void kind_step(View *v, u32 k) {
         if (v->change[i] == k && change_lit(v, i, &a, &c))
             lit[count++] = i;
     }
-    /* the biggest first: what a change is most about */
-    for (u32 i = 1; i < count; i++)
-        for (u32 j = i; j > 0 && N(v, lit[j])->w * N(v, lit[j])->h > N(v, lit[j - 1])->w * N(v, lit[j - 1])->h; j--) {
-            u32 x = lit[j];
-            lit[j] = lit[j - 1];
-            lit[j - 1] = x;
-        }
+    /* the biggest first: what a change is most about (busy can light thousands) */
+    Sort(lit, count, sizeof(u32), cmp_bigger, v);
     if (count)
         go_to(v, lit[v->kind_step[k]++ % count], b_true);
     ScratchRelease(t);
