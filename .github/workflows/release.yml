@@ -143,7 +143,7 @@ jobs:
       - name: it runs where it is unpacked
         run: |
           d="lopan-${{ needs.version.outputs.version }}-windows-x86_64"
-          unzip -q "$d.zip" -d "$RUNNER_TEMP/x"
+          7z x -bd -o"$RUNNER_TEMP/x" "$d.zip" > /dev/null   # Git Bash there has no unzip; 7-Zip comes with the runner
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/x/$d/lopan.exe" --version
           "$RUNNER_TEMP/x/$d/lopan.exe" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
