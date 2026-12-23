@@ -1,6 +1,6 @@
 # lopan
 
-<img src="web/logo.png" align="left" width="72" height="72" hspace="5" alt="lopan's logo: a bagua plate with a sinan, the spoon-shaped first compass">lopan draws your code base as a map you can pan and zoom. Zoomed out you
+<img src="docs/img/initial.png" align="left" width="125" height="94" alt="lopan's logo: a bagua plate with a sinan, the spoon-shaped first compass">lopan draws your code base as a map you can pan and zoom. Zoomed out you
 see the whole project; as you zoom in, directories open into files, files
 into functions, and functions into their code. Click something and lines
 show what it depends on and what depends on it. When a file changes on
