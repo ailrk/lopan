@@ -231,33 +231,50 @@ u64 OS_DirUsage(String8 dir) {
     return dir_usage(path, dir.size, sizeof(path), 0);
 }
 
+/* Reserved without access, and given access as it is committed: a system
+ * that counts every writable mapping against its memory (overcommit off,
+ * vm.overcommit_memory=2) then counts only what is used, not the gigabytes
+ * an arena keeps room for */
 void *OS_MemReserve(usize size) {
-    void *mem = mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void *mem = mmap(0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (mem == MAP_FAILED)
         OS_Die(Str8Lit("mmap reserve failed"));
     return mem;
 }
 
+internal usize page_size(void) {
+    static usize size;
+    if (!size)
+        size = (usize)sysconf(_SC_PAGESIZE);
+    return size;
+}
+
+/* whole pages: from the one `ptr` is in, through the one its end is in */
 void OS_MemCommit(void *ptr, usize size) {
-    (void)ptr;
-    (void)size;
-} /* a touched page is backed */
+    if (!size)
+        return;
+    usize page = page_size(), from = (usize)ptr & ~(page - 1), to = ((usize)ptr + size + page - 1) & ~(page - 1);
+    if (mprotect((void *)from, to - from, PROT_READ | PROT_WRITE) != 0)
+        OS_Die(Str8Lit("out of memory"));
+}
 
 void OS_MemRelease(void *ptr, usize size) {
     munmap(ptr, size);
 }
 
+/* the whole pages inside it only (a page part of it shares with what
+ * is still used stays): given back, and their access with them */
+void OS_MemDecommit(void *ptr, usize size) {
+    usize page = page_size(), from = ((usize)ptr + page - 1) & ~(page - 1), to = ((usize)ptr + size) & ~(page - 1);
+    if (to <= from)
+        return;
 #if defined(__APPLE__)
-void OS_MemDecommit(void *ptr, usize size) {
-    if (size)
-        madvise(ptr, size, MADV_FREE);
-} /* MADV_DONTNEED keeps the pages there */
+    madvise((void *)from, to - from, MADV_FREE); /* MADV_DONTNEED keeps the pages there */
 #else
-void OS_MemDecommit(void *ptr, usize size) {
-    if (size)
-        madvise(ptr, size, MADV_DONTNEED);
-}
+    madvise((void *)from, to - from, MADV_DONTNEED);
 #endif
+    mprotect((void *)from, to - from, PROT_NONE);
+}
 
 String8 OS_RealPath(Arena *arena, String8 path) {
     char buf[PATH_MAX];
@@ -647,6 +664,7 @@ OS_Watch *OS_WatchMake(void) {
     if (fd < 0)
         return 0;
     OS_Watch *w = (OS_Watch *)OS_MemReserve(sizeof(OS_Watch)); /* zeroed; lives as long as the program, as arenas do */
+    OS_MemCommit(w, sizeof(OS_Watch));
     w->fd = fd;
     return w;
 }
@@ -776,6 +794,7 @@ internal void watch_stop(OS_Watch *w) {
 
 OS_Watch *OS_WatchMake(void) {
     OS_Watch *w = (OS_Watch *)OS_MemReserve(sizeof(OS_Watch));
+    OS_MemCommit(w, sizeof(OS_Watch));
     w->queue = dispatch_queue_create("lopan.watch", DISPATCH_QUEUE_SERIAL);
     return w;
 }
