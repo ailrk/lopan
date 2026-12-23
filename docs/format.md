@@ -47,13 +47,13 @@ Ids as lopan writes them:
 ```
 .                           the root
 src/base                    a directory: its path
-src/base/base_arena.c       a file: its path
-src/base/base_arena.c#ScratchGet        a definition
-src/base/base_arena.c#ScratchGet~2      a second one of that name beside it
+src/base_arena.c       a file: its path
+src/base_arena.c#ScratchGet        a definition
+src/base_arena.c#ScratchGet~2      a second one of that name beside it
 src/ui/box.js#Box.area                  a definition inside another
 src/ui/box.js#Box.@if_statement         one without a name: @ and its kind
-src/base/base_arena.c#@head             text before the first definition
-src/base/base_arena.c#@after:ScratchGet text after a definition
+src/base_arena.c#@head             text before the first definition
+src/base_arena.c#@after:ScratchGet text after a definition
 ```
 
 A node's file is its nearest ancestor of kind `file` (or itself).
@@ -121,8 +121,8 @@ the last git commit: `lines`, or `new` for a file git does not know).
 An attribute `group` puts a node in a box of that name inside its parent:
 
 ```
-a  src/base/base_lz.c#Lz_Decompress  group  decoding
-a  src/base/base_lz.c#hdec_sym       group  decoding
+a  src/base_lz.c#Lz_Decompress  group  decoding
+a  src/base_lz.c#hdec_sym       group  decoding
 ```
 
 It is a way to give a flat directory or a long file some parts without

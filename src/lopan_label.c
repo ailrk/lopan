@@ -17,7 +17,7 @@
  * current hash. It is printed as a few plain lines the tool can paste into a
  * prompt:
  *
- *     @job src/base/base_arena.c
+ *     @job src/base_arena.c
  *     hash 5f2c...
  *     kind file
  *     name base_arena.c

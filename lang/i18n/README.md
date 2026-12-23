@@ -35,7 +35,7 @@ Search   /<TAB>搜索   /
 `order` sets the order the setting cycles through.
 
 In the code, a window string is written `TR("...")` and a printf format
-`TRF("...")` (src/lopan/lopan_i18n.c). Plurals are two complete formats
+`TRF("...")` (src/lopan_i18n.c). Plurals are two complete formats
 (`n == 1 ? TRF("%u file") : TRF("%u files")`), never an added "s". After
 adding a string, `tools/i18n-strings.sh lang/i18n/zh.txt` (and so on)
 shows what needs translating; `just test` fails until every file has it.

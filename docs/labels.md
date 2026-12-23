@@ -39,7 +39,7 @@ The command runs under `sh` in the project directory and reads jobs on
 stdin:
 
 ```
-@job src/base/base_arena.c
+@job src/base_arena.c
 hash 5f2c9a0e...
 kind file
 name base_arena.c
@@ -62,7 +62,7 @@ It answers on stdout with one `l` record per label, tab-separated, with
 the id and hash exactly as given:
 
 ```
-l	src/base/base_arena.c	5f2c9a0e...	Linear allocator over one big reservation
+l	src/base_arena.c	5f2c9a0e...	Linear allocator over one big reservation
 ```
 
 It can answer only some of the jobs. Anything else it prints is ignored.

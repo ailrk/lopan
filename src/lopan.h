@@ -32,12 +32,12 @@
  *   lopan_html    the viewer page
  */
 
-#include "../base/base_types.h"
-#include "../base/base_arena.h"
-#include "../base/base_string.h"
-#include "../base/base_hash.h"
-#include "../base/base_intern.h"
-#include "../os/os.h"
+#include "base_types.h"
+#include "base_arena.h"
+#include "base_string.h"
+#include "base_hash.h"
+#include "base_intern.h"
+#include "os.h"
 
 /* the version, from the file VERSION (the build passes it) */
 #ifndef LOPAN_VERSION

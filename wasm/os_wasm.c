@@ -39,7 +39,7 @@
 #define OS_WatchDirs   OS_WatchDirs_native
 #define OS_WatchPoll   OS_WatchPoll_native
 #define OS_WatchFree   OS_WatchFree_native
-#include "../src/os/os_posix.c"
+#include "../src/os_posix.c"
 #undef OS_MemReserve
 #undef OS_MemRelease
 #undef OS_MemDecommit

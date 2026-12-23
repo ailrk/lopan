@@ -8,7 +8,7 @@
  * (PROP_TMP says where else), outside any git work tree, and read with the
  * lopan-ts and grammars beside this program, as lopan itself would.
  */
-#include "../src/lopan/lopan.h"
+#include "../src/lopan.h"
 #include "prop.h"
 #include <math.h>
 #include <string.h>

@@ -9,8 +9,8 @@
  * a command for the application to carry out.
  */
 
-#include "../lopan/lopan.h"
-#include "../gfx/gfx.h"
+#include "lopan.h"
+#include "gfx.h"
 
 typedef struct View View;
 

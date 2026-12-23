@@ -89,10 +89,10 @@ font DejaVuSans-Bold.ttf "$stage/lang/fonts/bold.ttf"
 font DejaVuSansMono.ttf "$stage/lang/fonts/mono.ttf"
 
 # dist/viewer_html.h, which the export page is made from
-mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
-core="src/base/base_string.c src/base/base_hash.c src/base/base_intern.c src/base/base_sort.c src/lopan/lopan_index.c src/lopan/lopan_project.c src/lopan/lopan_edit.c
-      src/lopan/lopan_group.c src/lopan/lopan_layer.c src/lopan/lopan_settings.c src/lopan/lopan_inbox.c src/lopan/lopan_i18n.c src/lopan/lopan_layout.c src/lopan/lopan_label.c
-      src/lopan/lopan_html.c src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c"
+mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
+core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lopan_index.c src/lopan_project.c src/lopan_edit.c
+      src/lopan_group.c src/lopan_layer.c src/lopan_settings.c src/lopan_inbox.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c
+      src/lopan_html.c src/gfx.c src/gfx_sdl.c src/view.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
 common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(cat VERSION)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB

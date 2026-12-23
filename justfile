@@ -6,7 +6,7 @@ warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DL
 # what differs between systems: the OS layer, what a program's file ends
 # in, and what is linked (macOS: FSEvents to watch files; Windows: none of
 # libm or libdl, which are part of its C library)
-os_src := if os() == "windows" { "src/os/os_windows.c" } else { "src/os/os_posix.c" }
+os_src := if os() == "windows" { "src/os_windows.c" } else { "src/os_posix.c" }
 exe    := if os() == "windows" { ".exe" } else { "" }
 oslibs := if os() == "macos" { "-framework CoreServices" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
@@ -14,21 +14,21 @@ dl     := if os() == "linux" { "-ldl" } else { "" }
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
-base   := "src/base/base_arena.c src/base/base_string.c src/base/base_hash.c src/base/base_intern.c src/base/base_sort.c " + os_src
-core   := base + " src/lopan/lopan_index.c \
-           src/lopan/lopan_project.c \
-           src/lopan/lopan_edit.c \
-           src/lopan/lopan_group.c \
-           src/lopan/lopan_layer.c \
-           src/lopan/lopan_settings.c \
-           src/lopan/lopan_inbox.c \
-           src/lopan/lopan_i18n.c \
-           src/lopan/lopan_layout.c \
-           src/lopan/lopan_label.c \
-           src/lopan/lopan_html.c"
+base   := "src/base_arena.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
+core   := base + " src/lopan_index.c \
+           src/lopan_project.c \
+           src/lopan_edit.c \
+           src/lopan_group.c \
+           src/lopan_layer.c \
+           src/lopan_settings.c \
+           src/lopan_inbox.c \
+           src/lopan_i18n.c \
+           src/lopan_layout.c \
+           src/lopan_label.c \
+           src/lopan_html.c"
 srcs   := core + " src/main.c"
-gui    := "src/gfx/gfx.c src/gfx/gfx_sdl.c src/view/view.c src/app/app_sdl.c"
-ts     := "src/base/base_arena.c src/base/base_string.c src/base/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
+gui    := "src/gfx.c src/gfx_sdl.c src/view.c src/app_sdl.c"
+ts     := "src/base_arena.c src/base_string.c src/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
 
 # on Windows the recipes run in sh too (MSYS2, or Git for Windows)
 set windows-shell := ["sh", "-cu"]
@@ -41,13 +41,13 @@ default:
 viewer:
     mkdir -p dist
     {{cc}} -O1 tools/embed.c -o dist/embed
-    ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
-    ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
+    ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
+    ./dist/embed src/icon.bmp icon_bmp > dist/icon_bmp.h
 
-# the window's icon (src/app/icon.bmp) made again from the logo (web/logo.png, 256x256): after the logo changes.
+# the window's icon (src/icon.bmp) made again from the logo (web/logo.png, 256x256): after the logo changes.
 # Needs magick, which the build doesn't: the bitmap is kept in the repository.
 icon:
-    magick web/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/app/icon.bmp
+    magick web/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/icon.bmp
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
 # $LOPAN_GRAMMARS; outside it nix builds them, and without nix they are

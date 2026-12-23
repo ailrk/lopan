@@ -21,7 +21,7 @@
  *
  * This directory can be removed: nothing in lopan refers to it.
  */
-#include "../src/lopan/lopan.h"
+#include "../src/lopan.h"
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)

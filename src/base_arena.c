@@ -1,5 +1,5 @@
 #include "base_arena.h"
-#include "../os/os.h"
+#include "os.h"
 
 #define ARENA_HEADER  64
 #define SCRATCH_COUNT 2

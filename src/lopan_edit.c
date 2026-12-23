@@ -417,7 +417,7 @@ internal String8 replace_words(Arena *arena, String8 text, String8 old, String8 
 /* `from` (a file, or a directory with all in it) is about to be at `to`.
  * An import that names a file of the project is rewritten to say where
  * the file now is, in the two ways imports are written:
- *   a path in quotes    "../base/x.h", './lib/util', <base/x.h>: beside
+ *   a path in quotes    "x.h", './lib/util', <base/x.h>: beside
  *                       the importer, or from some root the file's path
  *                       ends with (src/ + base/x.h);
  *   a module name       App.Types, pkg.util: always from a root. The file

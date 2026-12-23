@@ -13,15 +13,15 @@
  * separated by `;` (see script_run), time standing still between them.
  */
 
-#include "../lopan/lopan.h"
-#include "../view/view.h"
-#include "../gfx/gfx_sdl.h"
+#include "lopan.h"
+#include "view.h"
+#include "gfx_sdl.h"
 
 #pragma push_macro("internal")
 #undef internal
 #include <SDL3/SDL_main.h>
 #ifndef __EMSCRIPTEN__
-#include "icon_bmp.h" /* generated from src/app/icon.bmp (see the justfile) */
+#include "icon_bmp.h" /* generated from src/icon.bmp (see the justfile) */
 #endif
 #pragma pop_macro("internal")
 #include <stdio.h>

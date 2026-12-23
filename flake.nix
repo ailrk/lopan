@@ -48,15 +48,15 @@
           mkdir -p dist out/lang/i18n out/lang/fonts
           # the viewer page as a C array, by a program that runs here
           ${pkgs.stdenv.cc}/bin/cc -O1 tools/embed.c -o dist/embed
-          ./dist/embed src/lopan/viewer.html viewer_html > dist/viewer_html.h
-          ./dist/embed src/app/icon.bmp icon_bmp > dist/icon_bmp.h
+          ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
+          ./dist/embed src/icon.bmp icon_bmp > dist/icon_bmp.h
           W="-std=c11 -O2 -w -Isrc -Idist -DLOPAN_VERSION=\"${version}\" -D__USE_MINGW_ANSI_STDIO=1"
-          core=$(just --set os_src src/os/os_windows.c --evaluate core)
+          core=$(just --set os_src src/os_windows.c --evaluate core)
           gui=$(just --evaluate gui)
           ts=$TREE_SITTER_SRC/lib
           $CC $W $core src/main.c -static -o out/lopan.exe
           $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
-          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base/base_arena.c src/base/base_string.c src/base/base_sort.c src/os/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
+          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base_arena.c src/base_string.c src/base_sort.c src/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
           $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -o out/lopan-app.exe
           cp $SDL3_DLL $MCF_DLL out/
           # each grammar from its sources, as lang/grammars says where in them
@@ -111,7 +111,7 @@
             mkdir -p $out/share/lopan
             cp -rL dist/lang/* $out/share/lopan/
             # the app among a desktop's applications, with the logo for its icon
-            install -Dm644 src/app/lopan.desktop $out/share/applications/lopan.desktop
+            install -Dm644 src/lopan.desktop $out/share/applications/lopan.desktop
             install -Dm644 web/logo.png $out/share/icons/hicolor/256x256/apps/lopan.png
           '';
           meta.mainProgram = "lopan";

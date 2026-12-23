@@ -8,7 +8,7 @@
  * and the program ends with how many failed.
  */
 #define _POSIX_C_SOURCE 200809L
-#include "../src/lopan/lopan.h"
+#include "../src/lopan.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

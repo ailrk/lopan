@@ -1,4 +1,4 @@
-#include "lopan/lopan.h"
+#include "lopan.h"
 
 internal char const *usage =
     "lopan " LOPAN_VERSION ": a map of a code base\n"

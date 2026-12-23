@@ -327,19 +327,20 @@ dist/lopan html --root ~/repo/gyt gyt.idx gyt.lay > gyt.html
 ## Code
 
 ```
-src/base/    types, arenas, strings, SHA-256 (from gyt)
-src/os/      everything that talks to the operating system: os_posix.c
-             (Linux, macOS), os_windows.c
-src/lopan/   the core: index, project, layout, labels, the HTML page. libc only.
-             lopan_project.c includes its parts: project_frontends.c,
-             project_git.c, project_index.c
-             lopan.h gives an overview
-src/main.c   the `lopan` command
-src/gfx/     what the view needs from a screen (gfx.h), with SDL3 behind it
-src/view/    the map on screen: camera, drawing, selection, search. No SDL.
-             view.c is the module; view_*.c are its parts (map, layers, panels,
-             lists, menu, editing), included by it
-src/app/     the window: lopan-app
+src/         all of lopan's C, one folder; the prefix says the part:
+  base_*       types, arenas, strings, SHA-256 (from gyt), sorting
+  os_*         everything that talks to the operating system: os_posix.c
+               (Linux, macOS), os_windows.c, and os_shared.c for both
+  lopan_*      the core: index, project, layout, labels, the HTML page.
+               libc only. lopan.h gives an overview
+  project_*    the parts lopan_project.c includes: frontends, git, the
+               index, a project on another machine (remote)
+  gfx*         what the view needs from a screen (gfx.h), with SDL3 behind it
+  view*        the map on screen: camera, drawing, selection, search. No SDL.
+               view.c is the module; view_*.c are its parts (map, layers,
+               panels, lists, menu, editing), included by it
+  app_*        the window: lopan-app
+  main.c       the `lopan` command
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per-language query files, the frontend table, translations
 third_party/ stb_truetype.h (glyph rendering)

@@ -14,10 +14,10 @@
  * program, else ../share/lopan from it.
  */
 
-#include "../../src/base/base_types.h"
-#include "../../src/base/base_arena.h"
-#include "../../src/base/base_string.h"
-#include "../../src/os/os.h"
+#include "../../src/base_types.h"
+#include "../../src/base_arena.h"
+#include "../../src/base_string.h"
+#include "../../src/os.h"
 
 #include <stdio.h>
 #include <stdlib.h>

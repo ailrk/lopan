@@ -29,8 +29,8 @@
 #include <emscripten.h>
 #include <SDL3/SDL.h>
 #include <string.h>
-#include "../src/lopan/lopan.h"
-#include "../src/view/view.h"
+#include "../src/lopan.h"
+#include "../src/view.h"
 
 /* until the browser delivers input, or `ms` pass. Resolved a turn later,
  * so SDL's own listeners have queued the event by the time we look. */
@@ -166,7 +166,7 @@ static void web_no_dialog(SDL_DialogFileCallback cb, void *data, SDL_Window *w, 
 #define SDL_ShowOpenFolderDialog web_no_dialog
 #define Inbox_Read               web_inbox_read
 #define OS_WatchPoll(w)          (web_told() ? 1 : OS_WatchPoll(w))
-#include "../src/app/app_sdl.c"
+#include "../src/app_sdl.c"
 
 EM_JS(void, web_selected, (const char *id, const char *kind, const char *name, int line0, int line1), {
     const i = UTF8ToString(id), at = i.indexOf('#');

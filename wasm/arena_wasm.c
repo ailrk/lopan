@@ -13,9 +13,9 @@
  * they can be given back when it returns: natively they go with the
  * process.
  */
-#include "../src/base/base_types.h"
-#include "../src/base/base_arena.h"
-#include "../src/os/os.h"
+#include "../src/base_types.h"
+#include "../src/base_arena.h"
+#include "../src/os.h"
 
 usize Web_ArenaCap(usize cap) {
     if (cap <= MB(64)) return cap;
@@ -30,7 +30,7 @@ usize Web_ArenaCap(usize cap) {
 #define SCRATCH_RESERVE MB(256)
 #define ArenaAlloc   ArenaAlloc_asked
 #define ArenaRelease ArenaRelease_asked
-#include "../src/base/base_arena.c"
+#include "../src/base_arena.c"
 #undef ArenaAlloc
 #undef ArenaRelease
 

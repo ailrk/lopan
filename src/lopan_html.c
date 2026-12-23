@@ -1,9 +1,9 @@
 #include "lopan.h"
 
-#include "viewer_html.h" /* generated from src/lopan/viewer.html (see the justfile) */
+#include "viewer_html.h" /* generated from src/viewer.html (see the justfile) */
 
 /*
- * The viewer page: src/lopan/viewer.html with the map's data in place of
+ * The viewer page: src/viewer.html with the map's data in place of
  * its __LOPAN_DATA__ marker, as JSON:
  *
  *   name    of the project

@@ -9,8 +9,8 @@
  * Coordinates are pixels, y down. Colors are not premultiplied.
  */
 
-#include "../base/base_types.h"
-#include "../base/base_string.h"
+#include "base_types.h"
+#include "base_string.h"
 
 typedef struct {
     u8 r, g, b, a;

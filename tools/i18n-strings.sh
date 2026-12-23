@@ -8,18 +8,18 @@
 set -eu
 cd "$(dirname "$0")/.."
 all() {
-    src="src/view/*.c src/app/*.c"
+    src="src/view*.c src/app*.c"
     # C strings, in the calls that say they are words of the window
     grep -ohE '(TRF?|menu_add\(v, Act_[A-Za-z]+,( [^"]*\?)?) *\(? *"([^"\\]|\\.)*"( *: *"([^"\\]|\\.)*")?' $src \
         | grep -oE '"([^"\\]|\\.)*"' | sed 's/^"//; s/"$//'
     # the help: every second string of help_lines; the grains: every 2nd and 3rd of rows[]
-    sed -n '/help_lines\[\] = {/,/^};/p' src/view/view_panels.c | grep -oE '"([^"\\]|\\.)*", "([^"\\]|\\.)*"' | sed -E 's/^"([^"\\]|\\.)*", "//; s/"$//'
-    sed -n '/char const \*rows\[\] = {/,/};/p' src/view/view_menu.c | grep -oE '"([^"\\]|\\.)*"' | sed 's/"//g' | awk 'NR % 3 != 1'
+    sed -n '/help_lines\[\] = {/,/^};/p' src/view_panels.c | grep -oE '"([^"\\]|\\.)*", "([^"\\]|\\.)*"' | sed -E 's/^"([^"\\]|\\.)*", "//; s/"$//'
+    sed -n '/char const \*rows\[\] = {/,/};/p' src/view_menu.c | grep -oE '"([^"\\]|\\.)*"' | sed 's/"//g' | awk 'NR % 3 != 1'
     # settings: their names and the words they take; the stages of slow work
     printf '%s\n' 'drag  ·  wheel' click 'click a line' double-click 'right click' 'Shift+click'
     printf '%s\n' language theme grain follow agents minimap scale editor cache state \
         system light dark def block line on off move show big small
-    grep -ohE 'busy_stage\(a, "[^"]*"\)' src/app/*.c | sed -E 's/.*"(.*)".*/\1/'
+    grep -ohE 'busy_stage\(a, "[^"]*"\)' src/*.c | sed -E 's/.*"(.*)".*/\1/'
     # the layers: names, what each is, the words at its two ends
     grep -vE '^(#|$)' lang/layers | awk '{print $1}'
     grep -vE '^(#|$)' lang/layers | grep -oE '"[^"]*"' | sed 's/"//g'

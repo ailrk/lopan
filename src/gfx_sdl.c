@@ -1,6 +1,6 @@
 #include "gfx_sdl.h"
-#include "../base/base_arena.h"
-#include "../os/os.h"
+#include "base_arena.h"
+#include "os.h"
 
 #include <math.h>
 
@@ -10,7 +10,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #pragma GCC diagnostic ignored "-Wshadow"
 #pragma GCC diagnostic ignored "-Wsign-compare"
-#include "../../third_party/stb_truetype.h"
+#include "../third_party/stb_truetype.h"
 #pragma GCC diagnostic pop
 
 #define ATLAS       2048
