@@ -578,6 +578,8 @@ internal void draw_box_unfold(View *v) {
     Gfx *g = v->g;
     Box64 b = cur_box(v, v->sel);
     f32 bx = (f32)(b.x * v->s + v->ox), by = (f32)(b.y * v->s + v->oy), bw = (f32)(b.w * v->s);
+    if (bx + bw < 0 || bx > v->W || by > v->H || by + (f32)(b.h * v->s) < 0)
+        return; /* its box is out of the window */
     char buf[48];
     int n = snprintf(buf, sizeof(buf), pages == 1 ? TRF("Unfold %u page") : TRF("Unfold %u pages"), pages);
     f32 fs = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, fs, Str8(buf, n)), pad = U(v, 9), h = U(v, 22);
