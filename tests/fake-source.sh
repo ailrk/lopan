@@ -29,7 +29,7 @@
 # FAKE_HANG=1: a refresh is never answered, as when the network goes quiet
 # (the sleep's output is not the connection: ending this script ends it).
 # FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
-# and `page d/a.txt K` gives page K, its first word coloured, and a link:
+# d/b.txt 2; `page ID K` gives page K, its first word coloured, and a link:
 # "second", on its second line, leads to d/b.txt.
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
@@ -65,7 +65,7 @@ index() {
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
     printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
-    [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\n'
+    [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
@@ -98,8 +98,8 @@ while IFS= read -r head; do
                 answer no "no grains here"
             fi ;;
         page) # page ID K: a t record, as files gives one
-            k=$(cut -f2 "$tmpbody")
-            answer ok "t${tab}d/a.txt${tab}page $k of 3\\nthe second line of page $k\\n${tab}1\\t1\\t4\\t4\\n${tab}
+            id=$(cut -f1 "$tmpbody"); k=$(cut -f2 "$tmpbody")
+            answer ok "t${tab}$id${tab}page $k of $id\\nthe second line of page $k\\n${tab}1\\t1\\t4\\t4\\n${tab}
 r${tab}use${tab}d/a.txt${tab}2${tab}5${tab}second${tab}d/b.txt${tab}g
 " ;;
         pause) paused=1; answer ok "" ;;

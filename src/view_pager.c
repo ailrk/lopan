@@ -54,15 +54,45 @@ internal void pager_close(View *v) {
     v->pager.link_count = 0;
 }
 
-/* a link on the page clicked: to the node it leads to, on the map */
+/* The pager as a magnifier, pointed at another node, where it is: its
+ * pages from the first, or, with none, its own text when that is here.
+ * Neither: what it showed stays. */
+internal void pager_aim(View *v, u32 at) {
+    String8 id = N(v, at)->id;
+    if (id.size > sizeof(v->pager.id))
+        return;
+    u32 pages = node_pages(v, at);
+    FileText *ft = 0;
+    if (!pages && v->file_of[at] == at)
+        ft = file_text(v, at);
+    if (!pages && !(ft && ft->text.size))
+        return;
+    MemCopy(v->pager.id, id.str, id.size);
+    v->pager.id_len = (u32)id.size;
+    v->pager.pages = pages;
+    if (pages) {
+        v->pager.page = 0;
+        pager_go(v, 1);
+        return;
+    }
+    /* its own text, as it is in its box: the one page there is */
+    v->pager.page = 0;
+    v->pager.scroll = v->pager.across = 0;
+    v->pager.waiting = b_false;
+    View_SetPage(v, id, 0, ft->text, ft->paints, ft->paint_count, 0, 0);
+}
+
+/* a link on the page clicked: to the node it leads to, on the map, and the pager with it */
 internal void pager_follow(View *v, u32 k) {
     if (k >= v->pager.link_count)
         return;
     u32 at = Idx_Find(v->ix, v->pager.links[k].dst);
-    if (at != NONE)
-        go_to(v, at, b_true);
-    else
+    if (at == NONE) {
         View_Toast(v, TR("not on the map now"), v->now);
+        return;
+    }
+    go_to(v, at, b_true);
+    pager_aim(v, at);
 }
 
 internal void pager_open(View *v, u32 i) {
@@ -223,7 +253,8 @@ internal void draw_pager(View *v) {
     g->text(g->ctx, Font_Sans, U(v, 15), cx + U(v, 8), y + head * 0.7f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
     hot_add(v, cx, y, bw, head, Hot_PagerClose, 0);
     char pos[64];
-    int pn = snprintf(pos, sizeof(pos), TRF("page %u of %u"), v->pager.page, v->pager.pages);
+    int pn = v->pager.pages ? snprintf(pos, sizeof(pos), TRF("page %u of %u"), v->pager.page, v->pager.pages)
+                            : snprintf(pos, sizeof(pos), "%s", TRF("its text"));
     f32 pw = g->text_width(g->ctx, Font_Sans, U(v, 12), Str8(pos, pn));
     f32 nx = cx - U(v, 6) - bw, tx = nx - U(v, 6) - pw, px = tx - U(v, 6) - bw;
     b32 can_prev = v->pager.page > 1, can_next = v->pager.page < v->pager.pages;
