@@ -1,0 +1,1020 @@
+/*
+ * Input: the mouse (press, move, release, the wheel), keys and typed text,
+ * turned into what the view does. The panels' and the pager's own parts are
+ * theirs (click_hot hands them on).
+ *
+ * Part of view.c: included there, last, and not
+ * compiled by itself (it uses what comes before it in that file).
+ */
+
+internal void toggle_layer(View *v, u32 k) {
+    if (k >= v->layer_count)
+        return;
+    String8 name = layer_name(v, k);
+    if (!v->layers[k].ran) {
+        /* not asked yet: the application runs it, and says when it has */
+        command(v, VCmd_Layer, Str8(0, 0), 1, name);
+        return;
+    }
+    b32 on = !v->layers[k].on;
+    /* one layer at a time: two say less than one */
+    if (on)
+        for (u32 o = 0; o < v->layer_count; o++) {
+            if (o == k)
+                continue;
+            if (v->layers[o].on)
+                command(v, VCmd_Layer, Str8(0, 0), 0, layer_name(v, o));
+            v->layers[o].on = b_false;
+        }
+    v->layers[k].on = on;
+    command(v, VCmd_Layer, Str8(0, 0), on ? 2 : 0, name); /* 2: on again, nothing to run */
+    layers_rebuild(v);
+    select_node(v, v->sel);
+}
+
+/* the scroll bar of the panel, held, follows the pointer */
+internal void bar_move(View *v, f32 y) {
+    f32 room = v->bar_track - v->bar_h;
+    if (room <= 0 || v->info_over <= 0)
+        return;
+    v->info_scroll = Clamp(0, (y - v->bar_grab - v->bar_top) / room * v->info_over, v->info_over);
+}
+
+/* the log's scroll bar, held: at the top the oldest, at the bottom the newest */
+internal void fbar_move(View *v, f32 y) {
+    f32 room = v->fbar_track - v->fbar_h;
+    if (room <= 0 || !v->fbar_back)
+        return;
+    f32 pos = Clamp(0, (y - v->fbar_grab - v->fbar_top) / room, 1);
+    v->feed_up = (u32)((1 - pos) * v->fbar_back + 0.5f);
+}
+
+internal void mini_move(View *v, f32 x, f32 y) {
+    f32 mx, my, mw, mh;
+    f64 k;
+    mini_geo(v, &mx, &my, &mw, &mh, &k);
+    Box64 rb = v->box[v->ix->root];
+    camera_set(v, v->s, rb.x + (x - mx) / k, rb.y + (y - my) / k);
+    v->flying = b_false;
+}
+
+void View_MouseMove(View *v, f32 x, f32 y) {
+    f32 dx = x - v->mx, dy = y - v->my;
+    v->mx = x;
+    v->my = y;
+    if (!v->ix)
+        return;
+    if (v->tilt > 0) {
+        /* tilted: the map point under the pointer follows it */
+        f32 ax, ay, bx, by;
+        tilt_unproject(v, x - dx, y - dy, &ax, &ay);
+        tilt_unproject(v, x, y, &bx, &by);
+        dx = bx - ax;
+        dy = by - ay;
+    }
+    if (v->mid_pan) {
+        v->ox += dx;
+        v->oy += dy;
+        v->flying = b_false;
+        return;
+    }
+    if (v->down) {
+        if (v->mini_drag) {
+            mini_move(v, x, y);
+            return;
+        }
+        if (v->bar_drag) {
+            bar_move(v, y);
+            return;
+        }
+        if (v->fbar_drag) {
+            fbar_move(v, y);
+            return;
+        }
+        if (pager_move(v, x, y))
+            return; /* dragged by its title, or a selection on it */
+        if (v->split_drag) {
+            f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
+            if (avail > 1)
+                v->split = Clamp(0.15f, (y - U(v, LEFT_TOP)) / avail, 0.85f);
+            return;
+        }
+        /* a finger is not as steady as a mouse: a tap may wander further */
+        if (fabsf(x - v->down_x) + fabsf(y - v->down_y) > U(v, v->touch ? 12 : 4))
+            v->dragged = b_true;
+        if (v->tsel_drag) {
+            /* picking out text: its end follows the pointer, held to the piece it began in */
+            u32 l, b;
+            if (v->dragged && text_point(v, v->tsel_node, x, y, b_true, &l, &b)) {
+                v->tsel_b_line = l;
+                v->tsel_b_byte = b;
+            }
+            return;
+        }
+        b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
+        if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
+            v->moving = v->down_node;
+            Box64 b = v->box[v->moving];
+            f64 gx, gy;
+            map_point(v, v->down_x, v->down_y, &gx, &gy);
+            v->grab_x = gx - b.x;
+            v->grab_y = gy - b.y;
+        }
+        if (v->moving != NONE) {
+            u32 under;
+            v->drop = drop_target(v, x, y, &under);
+            return;
+        }
+        if (v->dragged && !armed) {
+            v->ox += dx;
+            v->oy += dy;
+            v->flying = b_false;
+        }
+        return;
+    }
+    if (hot_at(v, x, y)) {
+        v->hover = v->hover_ref = v->hover_diff = NONE;
+        return;
+    }
+    v->hover = node_at(v, x, y);
+    v->hover_ref = ref_at(v, v->hover, x, y);
+    v->hover_diff = diff_at(v, v->hover, x, y);
+    v->hover_diff_node = v->hover;
+    v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, x, y) : 0;
+    v->hover_cut = v->hover;
+}
+
+/* a click on the timeline: an agent's steps open or fold; anything else goes to its place */
+internal void click_feed(View *v, u32 q) {
+    if (q >= v->feed_count) {
+        return;
+    }
+    FeedEntry *e = &v->feed[q];
+    if (e->kind == Feed_Act) {
+        e->open = !e->open;
+        return;
+    }
+    u32 at = place_find(v, Str8(e->id, e->id_len));
+    if (at != NONE) {
+        go_to(v, at, b_true);
+    }
+}
+
+/* one step of an opened line of what an agent did (q << 8 | k): to its place */
+internal void click_step(View *v, u32 arg) {
+    u32 q = arg >> 8, k = arg & 0xff;
+    if (q >= v->feed_count) {
+        return;
+    }
+    String8 rest = Str8(v->feed[q].places, v->feed[q].places_len), place = { 0 };
+    for (u32 j = 0; j <= k && rest.size; j++) {
+        place = Str8Eat(&rest, '\n');
+    }
+    u32 at = place.size ? place_find(v, place) : NONE;
+    if (at != NONE) {
+        go_to(v, at, b_true);
+    }
+}
+
+/* a scroll bar taken at y: where it is held, or on its track, by its middle */
+internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h) {
+    return y >= bar_y && y < bar_y + bar_h ? y - bar_y : bar_h / 2;
+}
+
+internal void grab_feed_bar(View *v, f32 y) {
+    f32 at_back = v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1;
+    f32 by = v->fbar_top + (v->fbar_track - v->fbar_h) * at_back;
+    v->fbar_grab = bar_grab_at(y, by, v->fbar_h);
+    v->down = b_true;
+    v->fbar_drag = b_true;
+    fbar_move(v, y);
+}
+
+internal void grab_info_bar(View *v, f32 y) {
+    f32 by = v->bar_top + (v->bar_track - v->bar_h) * (v->info_over > 0 ? v->info_scroll / v->info_over : 0);
+    v->bar_grab = bar_grab_at(y, by, v->bar_h);
+    v->down = b_true;
+    v->bar_drag = b_true;
+    bar_move(v, y);
+}
+
+/* a left click on something drawn to be clicked: a row, a button, a bar */
+internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
+    switch (h->kind) {
+    case Hot_Node:
+        go_to(v, h->arg, b_true);
+        break;
+    case Hot_Layer:
+        if (h->arg == v->type_count) {
+            v->show_hubs = !v->show_hubs;
+            select_node(v, v->sel);
+            break;
+        }
+        v->type_on[h->arg] = !v->type_on[h->arg];
+        v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
+        v->in_top_count = top_rels(v, v->in, v->in_count, v->in_top, &v->in_distinct);
+        break;
+    case Hot_VLayer:
+        toggle_layer(v, h->arg);
+        break;
+    case Hot_Setting:
+        pick_setting(v, h->arg);
+        break;
+    case Hot_Hist:
+        list_take(v, h->arg);
+        break;
+    case Hot_Use:
+        go_to_use(v, h->arg);
+        break;
+    case Hot_Arrow:
+        arrow_take(v, h->arg);
+        break;
+    case Hot_Turn:
+        turn_take(v, h->arg);
+        break;
+    case Hot_Tilt:
+        tilt_toggle(v);
+        break;
+    case Hot_Feed:
+        click_feed(v, h->arg);
+        break;
+    case Hot_Step:
+        click_step(v, h->arg);
+        break;
+    case Hot_Pin: {
+        v->pins_open = b_false;
+        u32 at = h->arg < v->pin_count ? Idx_Find(v->ix, Str8(v->pins[h->arg].id, v->pins[h->arg].id_len)) : NONE;
+        if (at != NONE)
+            go_to(v, at, b_true);
+    } break;
+    case Hot_More:
+        v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
+        break;
+    case Hot_FeedFold:
+        v->feed_folded = !v->feed_folded;
+        command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
+        break;
+    case Hot_InfoFold:
+        v->info_folded = !v->info_folded;
+        command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
+        break;
+    case Hot_StatFold:
+        v->stats_folded = !v->stats_folded;
+        break;
+    case Hot_Kind:
+        kind_step(v, h->arg);
+        break;
+    case Hot_Unfold:
+    case Hot_PagerPos:
+    case Hot_PagerTitle:
+    case Hot_PagerPrev:
+    case Hot_PagerNext:
+    case Hot_PagerClose:
+    case Hot_PagerBody:
+    case Hot_PagerLink:
+        pager_press_hot(v, h, x, y, v->down_clicks);
+        break;
+    case Hot_Stat: {
+        u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
+        if (at != NONE)
+            go_to(v, at, b_true);
+    } break;
+    case Hot_Fold:
+        v->panel_folded = !v->panel_folded;
+        command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
+        break;
+    case Hot_Grain:
+        pick_grain(v, h->arg);
+        break;
+    case Hot_Hit:
+        searched_add(v, v->hits[h->arg]);
+        go_to(v, v->hits[h->arg], b_true);
+        v->searching = b_false;
+        break;
+    case Hot_Search:
+        v->searching = b_true;
+        v->prompt = Prompt_Search;
+        run_search(v);
+        break;
+    case Hot_Mini:
+        v->down = b_true;
+        v->mini_drag = b_true;
+        mini_move(v, x, y);
+        break;
+    case Hot_Split:
+        v->down = b_true;
+        v->split_drag = b_true;
+        break;
+    case Hot_Panels:
+        panels_toggle(v);
+        break;
+    case Hot_FeedBar:
+        grab_feed_bar(v, y);
+        break;
+    case Hot_InfoBar:
+        grab_info_bar(v, y);
+        break;
+    case Hot_MiniSize: {
+        v->mini_size = (v->mini_size + 1) % 3;
+        char const *names[] = { "", "big", "off" };
+        command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
+    } break;
+    default:
+        break;
+    }
+}
+
+/* a left press on the map itself: what a drag would move, or text it would pick out; two clicks go there */
+internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
+    if (v->searching)
+        v->searching = b_false;
+    v->down = b_true;
+    v->dragged = b_false;
+    v->mini_drag = b_false;
+    v->down_x = x;
+    v->down_y = y;
+    v->down_mods = mods;
+    /* what a drag would move: the selection if the pointer is on it, else what is under it */
+    v->down_node = node_at(v, x, y);
+    /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
+    v->tsel_drag = b_false;
+    if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
+        u32 l, b;
+        if (v->down_node != NONE && text_point(v, v->down_node, x, y, b_false, &l, &b)) {
+            v->tsel_drag = b_true;
+            v->tsel_node = v->down_node;
+            v->tsel_a_line = v->tsel_b_line = l;
+            v->tsel_a_byte = v->tsel_b_byte = b;
+        } else
+            v->tsel_node = NONE;
+    }
+    if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel))
+        v->down_node = v->sel;
+    if (clicks >= 2) {
+        u32 at = node_at(v, x, y);
+        if (at != NONE) {
+            go_to(v, at, b_true);
+            v->down = b_false;
+        }
+    }
+}
+
+void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
+    v->mx = x;
+    v->my = y;
+    v->fling_vx = v->fling_vy = 0; /* a touch stops a gliding map */
+    if (!v->ix)
+        return;
+    if (button == VButton_Back) {
+        history_go(v, -1);
+        return;
+    }
+    if (button == VButton_Forward) {
+        history_go(v, 1);
+        return;
+    }
+    /* the middle button pans, over anything: nothing is picked or moved */
+    if (button == VButton_Middle) {
+        v->mid_pan = b_true;
+        v->flying = b_false;
+        v->zoom_to = 0;
+        return;
+    }
+    if (button == VButton_Right) {
+        /* over a panel there is nothing to ask about */
+        Hot *over = v->menu_open ? 0 : hot_at(v, x, y);
+        if (!over && !v->help && !v->grain_menu && !v->settings_open)
+            menu_open_at(v, x, y);
+        else
+            v->menu_open = b_false;
+        return;
+    }
+    if (button != VButton_Left)
+        return;
+    v->down_clicks = clicks;
+    pager_click_focus(v, hot_at(v, x, y)); /* the pager keeps the keys while it is what is clicked */
+    if (v->help) {
+        v->help = b_false;
+        return;
+    }
+    if (v->pins_open || v->hist_open) {
+        Hot *m = hot_at(v, x, y);
+        if (m && m->kind == Hot_PinDel) {
+            pin_remove(v, m->arg);
+        } else if (m && (m->kind == Hot_Pin || m->kind == Hot_Hist))
+            list_take(v, m->arg);
+        else if (!m || m->kind != Hot_Panel)
+            v->pins_open = v->hist_open = b_false;
+        return;
+    }
+    if (v->menu_open) {
+        Hot *m = hot_at(v, x, y);
+        if (m && m->kind == Hot_Menu)
+            menu_do(v, m->arg);
+        else
+            v->menu_open = b_false;
+        return;
+    }
+    Hot *h = hot_at(v, x, y);
+    if (h) {
+        click_hot(v, h, x, y);
+        return;
+    }
+    if (v->grain_menu) {
+        v->grain_menu = b_false;
+        return;
+    }
+    press_map(v, x, y, clicks, mods);
+}
+
+void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
+    if (button == VButton_Middle) {
+        v->mid_pan = b_false;
+        return;
+    }
+    if (button != VButton_Left || !v->down)
+        return;
+    v->down = b_false;
+    if (v->tsel_drag) {
+        v->tsel_drag = b_false;
+        /* text was picked out: that was all. Only a click: nothing picked, and the click is a click */
+        if (v->tsel_a_line != v->tsel_b_line || v->tsel_a_byte != v->tsel_b_byte)
+            return;
+        v->tsel_node = NONE;
+    }
+    if (v->mini_drag) {
+        v->mini_drag = b_false;
+        return;
+    }
+    if (pager_release(v))
+        return;
+    if (v->bar_drag) {
+        v->bar_drag = b_false;
+        return;
+    }
+    if (v->fbar_drag) {
+        v->fbar_drag = b_false;
+        return;
+    }
+    if (v->split_drag) {
+        v->split_drag = b_false;
+        char t[16];
+        int n = snprintf(t, sizeof(t), "%.2f", v->split);
+        command(v, VCmd_Setting, Str8Lit("split"), 1, Str8(t, n));
+        return;
+    }
+    if (v->moving != NONE) {
+        drop_moving(v, x, y);
+        return;
+    }
+    if (v->dragged || !v->ix)
+        return;
+    /* a click. A line of the selection: go to its far end */
+    if (v->sel != NONE) {
+        Link *l = link_at(v, x, y);
+        if (l) {
+            f32 da = (l->ax - x) * (l->ax - x) + (l->ay - y) * (l->ay - y);
+            f32 db = (l->bx - x) * (l->bx - x) + (l->by - y) * (l->by - y);
+            u32 keep = v->sel;
+            /* to where it uses the selection, if it does: that line, not the whole of it */
+            if (db >= da || off_screen(v, l->node)) {
+                u32 k = first_use_in(v, l->node);
+                if (k != NONE) {
+                    go_to_use(v, k);
+                    return;
+                }
+            }
+            history_push(v);
+            if (db >= da || off_screen(v, l->node))
+                fly_to_box(v, focus_box(v, l->node), reading_scale(v));
+            else
+                fly_to_box(v, focus_box(v, keep), reading_scale(v));
+            return;
+        }
+    }
+    u32 at = node_at(v, x, y);
+    u32 ref = ref_at(v, at, x, y);
+    if (ref != NONE) {
+        go_to(v, v->ix->refs[ref].dst, b_true);
+        return;
+    }
+    if ((v->down_mods & VMod_Shift) && at != NONE) {
+        /* Shift: pick one more (or one less) */
+        if (!v->multi_count && v->sel != NONE && v->sel != at)
+            v->multi[v->multi_count++] = v->sel;
+        u32 k = 0;
+        while (k < v->multi_count && v->multi[k] != at)
+            k++;
+        if (k < v->multi_count) {
+            v->multi[k] = v->multi[--v->multi_count];
+            select_node(v, v->multi_count ? v->multi[v->multi_count - 1] : NONE);
+        } else if (v->multi_count < ArrayCount(v->multi)) {
+            v->multi[v->multi_count++] = at;
+            select_node(v, at);
+        }
+        char msg[96];
+        int n = v->multi_count == 2
+                    ? snprintf(msg, sizeof(msg), "%s", TRF("2 selected  \xc2\xb7  w shows the path between them"))
+                    : snprintf(msg, sizeof(msg), TRF("%u selected"), v->multi_count);
+        if (v->multi_count > 1)
+            View_Toast(v, Str8(msg, n), v->now);
+        return;
+    }
+    v->multi_count = 0;
+    /* where the eye was is remembered: [ goes back to it */
+    if (at != NONE && at != v->sel && v->sel != NONE)
+        history_push(v);
+    select_node(v, at == v->sel ? NONE : at);
+}
+
+void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
+    Unused(mods);
+    if (!v->ix || v->s <= 0)
+        return;
+    /* over a source's stats, too tall for their room: they scroll */
+    if (v->stat_count && v->stats_over > 0 && x >= v->stats_x && x < v->stats_x + v->stats_w && y >= v->stats_y &&
+        y < v->stats_y + v->stats_h) {
+        v->stats_scroll = Clamp(0, v->stats_scroll - dy * U(v, 21) * 2, v->stats_over);
+        return;
+    }
+    /* over the pager the wheel reads down its page */
+    if (pager_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
+        return;
+    /* over the log of changes the wheel reads back through it */
+    if (v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y &&
+        y < v->feed_y + v->feed_h) {
+        i32 step = dy > 0 ? 2 : -2;
+        i32 up = (i32)v->feed_up + step;
+        v->feed_up = up < 0 ? 0 : (u32)up; /* the top is held to in drawing */
+        return;
+    }
+    /* over the panel of the selection, too tall for the window: its lists scroll */
+    if (v->info_over > 0 && x >= v->info_x && x < v->info_x + v->info_w && y >= v->info_y &&
+        y < v->info_y + v->info_h) {
+        v->info_scroll = Clamp(0, v->info_scroll - dy * U(v, 44), v->info_over);
+        return;
+    }
+    Hot *h = hot_at(v, x, y);
+    if (h && h->kind != Hot_Mini)
+        return;
+    Box64 rb = v->box[v->ix->root];
+    f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
+    /* notches add up while the glide is still on its way */
+    f64 from = v->zoom_to > 0 ? v->zoom_to : v->s;
+    v->zoom_to = Clamp(min_s, from * exp(dy * 0.2), max_s);
+    tilt_unproject(v, x, y, &x, &y); /* about the map point under the pointer */
+    v->zoom_x = x;
+    v->zoom_y = y;
+    v->flying = b_false;
+}
+
+void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
+    if (!v->ix || v->s <= 0 || factor <= 0)
+        return;
+    Box64 rb = v->box[v->ix->root];
+    f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
+    f64 s = Clamp(min_s, v->s * factor, max_s), k = s / v->s;
+    v->ox = x - (x - v->ox) * k;
+    v->oy = y - (y - v->oy) * k;
+    v->s = s;
+    v->zoom_to = 0;
+    v->flying = b_false;
+}
+
+void View_PanBy(View *v, f32 dx, f32 dy) {
+    v->ox += dx;
+    v->oy += dy;
+    v->flying = b_false;
+}
+
+void View_MouseCancel(View *v) {
+    v->down = b_false;
+    v->dragged = b_false;
+    v->mini_drag = b_false;
+    v->bar_drag = b_false;
+    v->split_drag = b_false;
+    v->fbar_drag = b_false;
+    v->moving = NONE;
+}
+
+internal void edit_selection(View *v) {
+    u32 i = v->sel != NONE ? v->sel : v->hover;
+    if (i == NONE)
+        return;
+    u32 f = v->file_of[i];
+    if (f == NONE) {
+        View_Toast(v, TR("select a file, or something in a file"), v->now);
+        return;
+    }
+    command(v, VCmd_Edit, N(v, f)->id, N(v, i)->line0 ? N(v, i)->line0 : 1, Str8(0, 0));
+}
+
+internal void start_rename(View *v) {
+    u32 i = v->sel;
+    if (i == NONE) {
+        View_Toast(v, TR("select something to rename first"), v->now);
+        return;
+    }
+    Node *n = N(v, i);
+    if (!n->name.size || n->parent == NONE) {
+        View_Toast(v, TR("this can't be renamed"), v->now);
+        return;
+    }
+    v->searching = b_true;
+    v->prompt = Prompt_Rename;
+    v->prompt_node = i;
+    v->query_len = (u32)Min(n->name.size, sizeof(v->query));
+    MemCopy(v->query, n->name.str, v->query_len);
+    v->hit_count = 0;
+}
+
+/* Backspace in a line being typed: its last character (all of a UTF-8 one), or all of it */
+internal void text_back(u8 const *text, u32 *len, b32 all) {
+    if (all)
+        *len = 0;
+    while (*len && (text[*len - 1] & 0xc0) == 0x80)
+        (*len)--;
+    if (*len)
+        (*len)--;
+}
+
+void View_Key(View *v, u32 key, u32 mods) {
+    if (!v->ix)
+        return;
+    /* the pager has the keys while it has focus, and nothing else that takes them is open */
+    b32 other =
+        v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
+    if (!other && pager_key(v, key, mods))
+        return;
+    if (v->grain_menu) {
+        if (key == VKey_Escape)
+            v->grain_menu = b_false;
+        return;
+    }
+    if (v->help) {
+        v->help = b_false;
+        if (key == VKey_Escape)
+            return;
+    }
+    if (v->menu_open) {
+        v->menu_open = b_false;
+        if (key == VKey_Escape)
+            return;
+    }
+    if (v->hist_open || v->pins_open) {
+        u32 rows[24];
+        u32 count = list_rows(v, rows, ArrayCount(rows));
+        switch (key) {
+        case VKey_Escape:
+            v->hist_open = v->pins_open = b_false;
+            break;
+        case VKey_Enter:
+            if (v->list_at < count)
+                list_take(v, rows[v->list_at]);
+            break;
+        case VKey_Down:
+        case VKey_Tab:
+            if (count)
+                v->list_at = (v->list_at + 1) % count;
+            break;
+        case VKey_Up:
+            if (count)
+                v->list_at = (v->list_at + count - 1) % count;
+            break;
+        case VKey_Delete:
+            if (v->pins_open && v->list_at < count)
+                pin_remove(v, rows[v->list_at]);
+            break;
+        case VKey_Backspace:
+            text_back(v->list_query, &v->list_len, mods & VMod_Ctrl);
+            v->list_at = 0;
+            break;
+        default:
+            break;
+        }
+        return;
+    }
+    if (v->settings_open && !v->searching && key == VKey_Escape) {
+        v->settings_open = b_false;
+        return;
+    }
+    if (v->searching) {
+        switch (key) {
+        case VKey_Escape:
+            v->searching = b_false;
+            break;
+        case VKey_Enter:
+            v->searching = b_false;
+            if (v->prompt == Prompt_Search) {
+                if (v->hit_count) {
+                    searched_add(v, v->hits[v->hit_at]);
+                    go_to(v, v->hits[v->hit_at], b_true);
+                }
+                break;
+            }
+            if (v->prompt == Prompt_Note) {
+                if (v->prompt_node != NONE && v->prompt_node < v->ix->node_count)
+                    pin_set(v, v->prompt_node, Str8(v->query, v->query_len), b_false);
+                break;
+            }
+            if (v->prompt == Prompt_Setting) {
+                command(v, VCmd_Setting, Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len), 1,
+                        Str8(v->query, v->query_len));
+                break;
+            }
+            if (!v->query_len || v->prompt_node == NONE || v->prompt_node >= v->ix->node_count)
+                break;
+            if (v->prompt == Prompt_Rename) {
+                op_send(v, "rename", v->prompt_node, Str8(v->query, v->query_len), Str8(0, 0), b_false, 0, 0);
+            } else {
+                u8 buf[900];
+                String8 d = prompt_dir(v);
+                int len = snprintf((char *)buf, sizeof(buf), "new\tfile\t%.*s%s%.*s", (int)Min(d.size, 500),
+                                   (char *)d.str, d.size ? "/" : "", (int)v->query_len, (char *)v->query);
+                command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+            }
+            break;
+        case VKey_Backspace:
+            text_back(v->query, &v->query_len, mods & VMod_Ctrl);
+            if (v->prompt == Prompt_Search)
+                run_search(v);
+            break;
+        case VKey_Down:
+        case VKey_Tab:
+            if (v->hit_count)
+                v->hit_at = (v->hit_at + 1) % v->hit_count;
+            break;
+        case VKey_Up:
+            if (v->hit_count)
+                v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count;
+            break;
+        default:
+            break;
+        }
+        return;
+    }
+    f32 step = U(v, 120);
+    switch (key) {
+    case VKey_Escape:
+        if (v->tsel_node != NONE)
+            v->tsel_node = NONE; /* the text picked out first */
+        else if (v->moving != NONE) {
+            v->moving = v->drop = NONE;
+            v->down = b_false;
+        } else if (v->edit_mode)
+            v->edit_mode = b_false;
+        else {
+            v->multi_count = 0;
+            select_node(v, NONE);
+        }
+        break;
+    case VKey_Delete:
+        if (v->sel == NONE)
+            View_Toast(v, TR("select something to remove first"), v->now);
+        else if (v->multi_count > 1)
+            op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+        else if (N(v, v->sel)->parent != NONE)
+            op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+        break;
+    case VKey_F2:
+        start_rename(v);
+        break;
+    case VKey_Tab:
+        v->edit_mode = !v->edit_mode;
+        break;
+    case 'c':
+        if (mods & VMod_Ctrl)
+            text_copy(v);
+        break;
+    case 'z':
+        if (mods & VMod_Ctrl)
+            ask(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo);
+        break;
+    case 'y':
+        if (mods & VMod_Ctrl)
+            ask(v, VCmd_Redo);
+        break;
+    case VKey_Backspace:
+        history_go(v, (mods & VMod_Shift) ? 1 : -1);
+        break;
+    case VKey_Left:
+        if (mods & VMod_Alt)
+            history_go(v, -1);
+        else
+            v->ox += step;
+        break;
+    case VKey_Right:
+        if (mods & VMod_Alt)
+            history_go(v, 1);
+        else
+            v->ox -= step;
+        break;
+    case VKey_Up:
+        v->oy += step;
+        break;
+    case VKey_Down:
+        v->oy -= step;
+        break;
+    case VKey_Home:
+        history_push(v);
+        fly_to_box(v, v->box[v->ix->root], 0);
+        break;
+    case VKey_Enter:
+        if (v->sel != NONE) {
+            history_push(v);
+            fly_to_box(v, focus_box(v, v->sel), reading_scale(v));
+        }
+        break;
+    case VKey_F5:
+        ask(v, VCmd_Rescan);
+        break;
+    case 'p':
+    case 'f':
+        if (mods & VMod_Ctrl) {
+            v->searching = b_true;
+            v->prompt = Prompt_Search;
+            v->query_len = 0;
+            run_search(v);
+        }
+        break;
+    case 'o':
+        if (mods & VMod_Ctrl)
+            ask(v, VCmd_OpenProject);
+        break;
+    case 'w':
+        if (mods & VMod_Ctrl)
+            ask(v, VCmd_CloseProject);
+        break;
+    case 'q':
+        if (mods & VMod_Ctrl)
+            ask(v, VCmd_Quit);
+        break;
+    default:
+        break;
+    }
+}
+
+void View_Text(View *v, String8 s) {
+    if (!v->ix)
+        return;
+    if (v->searching) {
+        for (usize i = 0; i < s.size && v->query_len < sizeof(v->query); i++)
+            if (s.str[i] >= 0x20)
+                v->query[v->query_len++] = s.str[i];
+        if (v->prompt == Prompt_Search)
+            run_search(v);
+        return;
+    }
+    if (v->pins_open || v->hist_open) {
+        for (usize i = 0; i < s.size && v->list_len < sizeof(v->list_query); i++)
+            if (s.str[i] >= 0x20)
+                v->list_query[v->list_len++] = s.str[i];
+        v->list_at = 0;
+        return;
+    }
+    if (s.size != 1)
+        return;
+    if (pager_char(v, s.str[0]))
+        return; /* the pager has the keys */
+    if (v->help) {
+        v->help = b_false;
+        return;
+    }
+    if (v->grain_menu && v->grain_count) {
+        /* a source's grains: by number, or by first letter */
+        u8 c = s.str[0];
+        u32 which = c >= '1' && c <= '9' ? (u32)(c - '1') : ~0u;
+        for (u32 i = 0; i < v->grain_count && which == ~0u; i++)
+            if (v->grains[i].str[0] == c)
+                which = i;
+        pick_grain(v, which);
+        return;
+    }
+    if (v->grain_menu) {
+        u8 c = s.str[0];
+        pick_grain(v, c == 'f' || c == '1'   ? 0
+                      : c == 'i' || c == '2' ? 1
+                      : c == 'd' || c == '3' ? 2
+                      : c == 'b' || c == '4' ? 3
+                                             : 4);
+        return;
+    }
+    switch (s.str[0]) {
+    case '/':
+        v->searching = b_true;
+        v->prompt = Prompt_Search;
+        v->query_len = 0;
+        run_search(v);
+        break;
+    case 'm':
+        v->edit_mode = !v->edit_mode;
+        break;
+    case 'r':
+        start_rename(v);
+        break;
+    case 'n':
+        v->prompt_node = v->sel != NONE ? v->sel : v->ix->root;
+        v->searching = b_true;
+        v->prompt = Prompt_NewFile;
+        v->query_len = 0;
+        v->hit_count = 0;
+        break;
+    case 'u':
+        ask(v, VCmd_Undo);
+        break;
+    case 'g':
+        v->grain_menu = b_true;
+        break;
+    case 'G':
+        ask(v, VCmd_Group);
+        break;
+    case 'l':
+        ask(v, VCmd_Label);
+        break;
+    case '0':
+        history_push(v);
+        fly_to_box(v, v->box[v->ix->root], 0);
+        break;
+    case '+':
+    case '=':
+        View_Zoom(v, 1.3);
+        break;
+    case '-':
+        View_Zoom(v, 1 / 1.3);
+        break;
+    case '?':
+        v->help = b_true;
+        break;
+    case '\\':
+        panels_toggle(v);
+        break;
+    case ',':
+        v->settings_open = !v->settings_open;
+        break;
+    case 'h':
+        list_open(v, b_false);
+        break;
+    case 's':
+        pin_toggle(v, v->sel);
+        break; /* s: near the hand; again on a pinned place takes the pin away */
+    case 'p':
+        list_open(v, b_true);
+        break;
+    case '[':
+        history_go(v, -1);
+        break;
+    case ']':
+        history_go(v, 1);
+        break;
+    case 'w':
+        show_way(v);
+        break;
+    case 'j':
+        step_use(v, 1);
+        break;
+    case 'k':
+        step_use(v, -1);
+        break;
+    case 'a':
+        v->reach = !v->reach;
+        select_node(v, v->sel);
+        View_Toast(v, v->reach ? TR("all links, indirect too") : TR("direct links only"), v->now);
+        break;
+    case 'e':
+        edit_selection(v);
+        break;
+    case 'x':
+        ask(v, VCmd_Export);
+        break;
+    case 't':
+        View_SetDark(v, !v->dark);
+        break;
+    case 'q':
+        ask(v, VCmd_Quit);
+        break;
+    case ' ':
+        v->paused = !v->paused; /* the note at the top says so while it lasts */
+        command(v, VCmd_Pause, Str8(0, 0), v->paused, Str8(0, 0));
+        break;
+    case 'f':
+        v->follow = !v->follow;
+        View_Toast(v, v->follow ? TR("following changes") : TR("stopped following"), v->now);
+        break;
+    case 'F':
+        ask(v, VCmd_Fullscreen);
+        break;
+    case 'c':
+        /* what changed while the map was open first; else what is not committed */
+        if (v->recent_count) {
+            go_to(v, v->recent[v->recent_at % v->recent_count], b_true);
+            v->recent_at++;
+        } else if (v->pending_count) {
+            go_to(v, v->pending[v->pending_at % v->pending_count], b_true);
+            v->pending_at++;
+        } else
+            View_Toast(v, TR("no changes"), v->now);
+        break;
+    default:
+        break;
+    }
+}
