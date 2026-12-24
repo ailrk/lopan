@@ -214,8 +214,7 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     v->pager.cur_from_end = b_false;
 }
 
-/* The page shown asked for again, as it is now: its node changed (a source
- * marks it when its pages' bytes did). Nothing moves for the reader */
+/* The page shown asked for again, as it is now. Nothing moves for the reader */
 internal void pager_again(View *v) {
     if (!v->pager.open || !v->pager.shown || v->pager.waiting || !v->pager.k)
         return;
@@ -304,15 +303,12 @@ internal void pager_edit_key(View *v, u32 key) {
     }
 }
 
-/* a new index: if the node whose page is shown changed in it (busy is no
- * change), the page may have too. Not while paused: nothing moves then */
-internal void pager_index_came(View *v, f64 now) {
-    if (!v->pager.open || v->paused)
-        return;
-    u32 node = Idx_Find(v->ix, pager_id(v));
-    if (node == NONE || v->changed[node] != now || v->change[node] == Change_Busy)
-        return;
-    pager_again(v);
+/* A new index: something changed, and the page shown may have too (a
+ * source of live memory can't say which pages did), so it is asked for
+ * again. Not while paused: nothing moves then */
+internal void pager_index_came(View *v) {
+    if (v->pager.open && !v->paused)
+        pager_again(v);
 }
 
 /* ---- keys ---- */

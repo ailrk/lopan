@@ -299,11 +299,13 @@ would. Each page is asked for as it is shown, a line `ID K` of `files` (K
 from 1 to N), and answered with a `t` record that ends in K; the window
 keeps only the page it shows, and the node's own text is left as it was.
 
-A page of something live changes, and the window can't tell: when a
-delta marks the node whose page is shown (with any kind but `busy` and
-`shown`, or with new records), the window asks for that page again, and
-the reader stays where they were. Not while paused; and a page asked for
-during a pause is read as things are then, unless the source kept it.
+A page of something live changes, and a source can't always tell which
+pages did. So while the pager is open, every refresh that says something
+changed is followed by the page shown being asked for again, and the
+reader stays where they were. That is a page's size on the wire each
+time, for as long as the pager is open. Not while paused; and a page
+asked for during a pause is read as things are then, unless the source
+kept it.
 
 **Changing a cell.** A cell whose span has an EDIT id can be given a new
 value from the pager: `e` on it, the value typed at the foot of the

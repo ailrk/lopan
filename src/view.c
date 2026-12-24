@@ -517,7 +517,7 @@ internal b32 pager_release(View *v);
 internal b32 pager_key(View *v, u32 key, u32 mods);
 internal b32 pager_char(View *v, u8 c);
 internal void pager_state(View *v, Out *o);
-internal void pager_index_came(View *v, f64 now);
+internal void pager_index_came(View *v);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -1950,7 +1950,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->recent_count = 0; /* node numbers are those of the old index */
     }
     v->now = now;
-    pager_index_came(v, now);
+    pager_index_came(v);
 }
 
 void View_Relaid(View *v, f64 now) {

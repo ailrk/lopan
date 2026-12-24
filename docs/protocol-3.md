@@ -175,9 +175,10 @@ A page asked for during a pause is read as the program is then, unless
 the source happened to keep it: "as it was" holds for the map, not for
 pages.
 
-**Pages going stale.** A page of live memory changes and nothing else
-says so. When a delta marks the node whose page is shown, the window asks
-for that page again (unless paused). The source decides when to mark it.
+**Pages going stale.** A page of live memory changes, and a source can't
+always tell which pages did. While the pager is open, the window asks for
+the page shown again after every refresh that says something changed
+(unless paused).
 
 What a paused source answers is unchanged from protocol 2 (what the view
 opens, as `shown` and `hidden`; no changes; stats as they were; after the

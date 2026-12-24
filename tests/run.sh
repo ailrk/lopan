@@ -924,11 +924,11 @@ if [ -x "$app" ]; then
     refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
     fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
     check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
-    # a page is asked again when its node changes, and the reader stays where they were
+    # the page shown is asked again whenever something changed, and the reader stays where they were
     printf 'remote.pk env FAKE_PAGES=1 FAKE_DELTA=1 FAKE_KINDS=1 FAKE_LOG=%s/fake-again\nremote.pk.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-again"
     again=$("$app" pk:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; key right; refresh; state" 2>/dev/null | sed -n 's/^pager //p; s/^pager_cursor //p' | tr '\n' '|')
-    check "remote: the page shown is asked again when its node changes, cursor kept (got: $again; asked: $(grep -c '^files d/a.txt 2' "$t/fake-again"))" '[ "$again" = "3 2|2 1|" ] && [ "$(grep -c "^files d/a.txt 2" "$t/fake-again")" -ge 2 ]'
+    check "remote: the page shown is asked again when something changed, cursor kept (got: $again; asked: $(grep -c '^files d/a.txt 2' "$t/fake-again"))" '[ "$again" = "3 2|2 1|" ] && [ "$(grep -c "^files d/a.txt 2" "$t/fake-again")" -ge 2 ]'
     # a source's warning is said on the map, in the window's words
     printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')
