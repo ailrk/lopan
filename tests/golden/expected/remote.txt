@@ -1,10 +1,10 @@
-11 questions, 10 answers
+10 questions, 9 answers
 >> refresh
 << no
 no project open (ask `open` first)
 >> open .	
 << ok
-ROOT	remote-project	2	34	
+ROOT	remote-project	3
 >> index-delta
 << ok
 full 1
@@ -1723,14 +1723,12 @@ t	no/such/file.c
 
 >> frobnicate
 << no
-lopan here does not know `frobnicate` (protocol 2)
+lopan here does not know `frobnicate` (protocol 3)
 >> edit rename	c/main.c#area		surface
 << ok
 1	put\tc/main.c\t#include "u.h"\\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\\nint shadow(int twice) { return twice + 1; }\\n\n		c/main.c#surface
->> touch
-<< ok
-
->> refresh 0.00	0.00	100.00	60.00	8.0000		150.0
+>> refresh all
+0.00	0.00	100.00	60.00	8.0000		150.0
 << ok
 1	MS	1
 >> files c/main.c

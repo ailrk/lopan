@@ -16,13 +16,13 @@
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
 # FAKE_DELTA=1: index-delta answers what changed; what the view brings into
-# sight comes as `node`, or with FAKE_SHOWN=1 as `shown` (no change, only
-# seen). Without it, the index is whole each time (full).
+# sight comes as `node`, or with FAKE_SHOWN=1 as `node ID shown` (no change,
+# only seen). Without it, the index is whole each time (full).
 # FAKE_STAT=1: each refresh answer brings its stats panel: memory (heap, a
 # FILL that grows, its row leading to d/a.txt; a name too long to fit,
 # with a tip) and a thread.
-# FAKE_INSIGHT=1: it says so (in-sight), and can be paused: from `pause`
-# to `resume` nothing moves, but what the view opens (FAKE_VIEW) still comes.
+# FAKE_INSIGHT=1: it says so (in-sight), and can be paused: while a refresh
+# says `paused` nothing moves, but what the view opens (FAKE_VIEW) still comes.
 # FAKE_KINDS=1 (with FAKE_DELTA): each delta says what kind of change it
 # was: d/a.txt grew, and d is busy (its records the same); and the first
 # refresh answer says what grew means here (a kind line).
@@ -47,7 +47,7 @@ grain=alpha
 said=0
 version=0
 sent_view=0
-flags="layout-given no-frontends"
+flags="layout-given"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
 paused=0
@@ -98,7 +98,7 @@ while IFS= read -r head; do
     [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
     case "$word" in
         open)
-            answer ok "/fake${tab}fake${tab}2${tab}0${tab}${tab}$flags${tab}$grains" ;;
+            answer ok "/fake${tab}fake${tab}3${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then
                 grain=$(cat "$tmpbody"); answer ok ""
@@ -113,16 +113,16 @@ c${tab}1${tab}1${tab}4${tab}w1${tab}the word page
 c${tab}2${tab}5${tab}6${tab}w2${tab}a link
 c${tab}2${tab}1${tab}3${tab}w1${tab}
 " ;;
-        pause) paused=1; answer ok "" ;;
-        resume) paused=0; answer ok "" ;;
-        refresh) # the view with it, when it changed; what it has to say after the answer
+        refresh) # its flags, a line; the view, a line, when it changed; what it has to say after the answer
+            paused=0
+            case " $(sed -n 1p "$tmpbody") " in *" paused "*) paused=1 ;; esac
             if [ "${FAKE_HANG:-}" = 1 ]; then # until it is ended, and then its sleep with it
                 sleep 1000 > /dev/null 2>&1 < /dev/null &
                 trap 'kill $! 2>/dev/null; exit 0' TERM
                 wait
             fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
-            [ -s "$tmpbody" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
+            [ -n "$(sed -n 2p "$tmpbody")" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
@@ -161,13 +161,13 @@ $(index)
 $(index)
 "
             elif [ "$viewed" = 1 ] && [ "$sent_view" = 0 ]; then
-                mark=node; [ "${FAKE_SHOWN:-}" = 1 ] && mark=shown
+                kind=""; [ "${FAKE_SHOWN:-}" = 1 ] && kind="${tab}shown"
                 from=$version; version=$((version + 1)); sent_view=1
                 pushed=""
                 [ "${FAKE_PUSH:-}" = 1 ] && pushed="t${tab}d/v.txt${tab}pushed text\\n${tab}1\\t1\\t6\\t4\\n${tab}
 "
                 answer ok "delta $from $version
-$mark${tab}d/v.txt
+node${tab}d/v.txt$kind
 n${tab}d/v.txt${tab}d${tab}file${tab}h4${tab}1${tab}1${tab}v.txt
 b${tab}d/v.txt${tab}8.00${tab}40.00${tab}24.00${tab}4.00${tab}0.00${tab}1${tab}20
 $pushed"

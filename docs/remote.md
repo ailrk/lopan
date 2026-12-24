@@ -85,29 +85,34 @@ WORD \t SIZE \n   SIZE bytes
 ```
 
 Fields are tab-separated and escaped as in the index format. This is
-protocol 2; there is one way to do each thing.
+protocol 3; there is one way to do each thing.
 
 | asked | answered |
 | --- | --- |
-| `open DIR GRAIN` | the real root, its name, the protocol number, how many frontends, missing languages, and (optional) flags and grains |
-| `refresh [VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
+| `open DIR GRAIN` | the real root, its name, the protocol number, and (optional) flags and grains |
+| `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files PATH...` | a path a line; for each, its text, colours and changes as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
-| `touch` | nothing: the next refresh looks at every file |
-| `pause`, `resume` | to a source that says `in-sight`: `ok` (below) |
 | `page ID K` | page K of a node that has pages: a `t` record (below) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
-on a thread of its own, so the network never holds up the window. When
-the part of the map in sight changed since it last said, the question
-carries it:
+on a thread of its own, so the network never holds up the window. The
+question may carry two lines: flags, and the view.
 
 ```
+FLAGS
 X0  Y0  X1  Y1  SCALE  SEL  OPEN
 ```
+
+FLAGS is a line of words, often empty: `paused` while the window is
+paused (below), `all` when every file is to be looked at, whatever a
+watch says (F5, a script's `refresh`). The view is there when the part of
+the map in sight changed since the window last said; else that line is
+empty. With no flags and no change of view the question carries nothing,
+which means the same: no flags, the view as last said.
 
 The part of the map in sight, from X0 Y0 to X1 Y1 in map units (tilted,
 what the tilt brings into sight as well); SCALE, how many pixels a map
@@ -118,13 +123,17 @@ what is in sight can build what is inside exactly when the window would
 show it, and answer CHANGED 1. lopan has no use for the view: it builds
 the whole map.
 
+lopan's own server says one thing of itself this way, in its first
+answer: that it found no language frontends, or which languages of the
+project it has no grammar for.
+
 After the first line of the answer, a source can say things: each line
 is `KIND PLACE TEXT`, fields as in the index. KIND is `say` (a word other
 than `say`, `stat` or `kind` is shown as say), PLACE a node id or empty. The window shows them in its
 log, from the remote's name.
 
 ```
-refresh  X0 Y0 X1 Y1 SCALE SEL OPEN       (or nothing)
+refresh  FLAGS, X0 Y0 X1 Y1 SCALE SEL OPEN  (or nothing)
 1  3  0                                   CHANGED MS PARSED
 say  heap/arena-2  arena 2 grew by 4 MB   what it has to say, if anything
 ```
@@ -218,10 +227,10 @@ the meaning in the table above. Once after `open` is enough, and again if
 it changes. A KIND the window doesn't know is left out.
 
 A source that builds only what is in sight can say that a node did not
-change but only came into sight, or went out of it: `shown ID` in place
-of `node ID`, `hidden ID` in place of `drop ID`. The window adds or drops
-it the same way, but as no change: no glow, nothing in the follow log,
-nothing for `c`.
+change but only came into sight, or went out of it, as a kind of its
+mark: `node ID shown`, `drop ID hidden`. The window adds or drops it the
+same way, but as no change: no glow, nothing in the follow log, nothing
+for `c`.
 
 **Files.** A file's text comes with its colours and its changes, in a
 `t` record:
@@ -278,17 +287,16 @@ selected.
 Anything that answers these questions is a project to the window: a
 plugin that maps something other than source files, such as heappopotamus
 for a process's memory. A source says what it does differently in the
-flags, the optional sixth field of its answer to `open`, as words
+flags, the optional fourth field of its answer to `open`, as words
 separated by spaces (a word the window doesn't know is ignored):
 
 | flag | what it means |
 | --- | --- |
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
-| `no-frontends` | the source doesn't read code with lopan's language frontends, so having none (FRONTENDS 0) is not a problem to point out |
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 
-The seventh field, GRAINS, lists the ways the source can cut its map, as
+The fifth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then
 offers those names, by number, instead of lopan's own; empty, it offers
 lopan's (file, interface, def, block).
@@ -299,13 +307,15 @@ move it. For a project on this disk, and for a source that sends the
 whole map (`lopan serve`), the window simply doesn't look while it is
 paused: it already has everything. A source that says `in-sight` builds
 the map from what is in sight, so it must still be told the view, or
-zooming in would find nothing. The window asks it `pause`, keeps asking
-`refresh` with the view, then asks `resume` when Space is pressed again.
-In between, the source answers from its state as it was at the pause:
-what the view opens comes as `shown` and `hidden`, and its files as
-usual, but no changes (`node`, `drop`), nothing said, and its stats as
-they were. After `resume`, the next refresh says CHANGED 1, and the delta
-from the version frozen to the live one brings what changed meanwhile.
+zooming in would find nothing. The window keeps asking it `refresh` with
+the view, each with the word `paused` in its flags, until Space is
+pressed again. From the first refresh that says `paused` to the first
+that doesn't, the source answers from its state as it was at the pause:
+what the view opens comes as `node ID shown` and `drop ID hidden`, and
+its files as usual, but no other changes, nothing said, and its stats as
+they were. The first refresh without `paused` says CHANGED 1, and the
+delta from the version frozen to the live one brings what changed
+meanwhile.
 The source should keep its own state going while paused and answer from a
 copy taken at the pause, rather than hold events back to replay: what that
 costs is then the size of its state, however long the pause.

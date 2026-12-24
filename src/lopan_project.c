@@ -492,7 +492,7 @@ void Proj_Close(Project *p) {
  * as "go, rust"; empty when there are none */
 String8 Proj_Missing(Project *p, Arena *arena) {
     if (p->remote)
-        return Str8Copy(arena, p->remote->missing);
+        return Str8(0, 0); /* a source says so itself, in what it says after a refresh */
     Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     u32 count = 0;
@@ -588,9 +588,7 @@ u32 Proj_LastParsed(Project *p) {
     return p->last_parsed;
 }
 u32 Proj_FrontendCount(Project *p) {
-    if (p->remote)
-        return p->remote->frontends;
-    return p->cmd_count;
+    return p->cmd_count; /* of a project here; a source elsewhere reads its own way */
 }
 
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {

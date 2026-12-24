@@ -6,8 +6,8 @@
 # answer. tests/golden.sh keeps the result (remote.txt) and compares it.
 #
 # What differs from one run to the next is put a fixed way: the project's
-# path is ROOT, what a refresh took is MS. The first refresh comes only
-# after `touch` (whether a system can watch files would otherwise show).
+# path is ROOT, what a refresh took is MS. Each refresh says `all` in its
+# flags (whether a system can watch files would otherwise show).
 set -eu
 LC_ALL=C # sizes are in bytes
 export LC_ALL
@@ -30,8 +30,8 @@ if [ "$mode" = delta ]; then
         ask index-delta ""                           # nothing held: whole, version 1
         ask index-delta "1"                          # held, nothing changed: an empty delta
         ask edit "rename${tab}c/main.c#area${tab}${tab}surface"
-        ask touch ""
-        ask refresh ""
+        ask refresh "all
+"                                                # every file looked at, the view as last said
         ask index-delta "1"                          # what the rename changed, version 2
         ask index-delta "9"                          # a version never sent: whole again
         ask files "c/main.c"                         # text, colours and changes at once
@@ -49,8 +49,8 @@ no/such/file.c
 "                                                # a t record each; one not there, empty
     ask frobnicate ""                            # not a word it knows
     ask edit "rename${tab}c/main.c#area${tab}${tab}surface"
-    ask touch ""
-    ask refresh "0.00${tab}0.00${tab}100.00${tab}60.00${tab}8.0000${tab}${tab}150.0"   # with a view: lopan has no use for it
+    ask refresh "all
+0.00${tab}0.00${tab}100.00${tab}60.00${tab}8.0000${tab}${tab}150.0"   # flags, then a view: lopan has no use for the view
     ask files "c/main.c"                         # as the edit left it
     ask edit "remove${tab}no/such#thing"         # refused, and says why
     ask quit ""

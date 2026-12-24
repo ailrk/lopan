@@ -262,7 +262,6 @@ b32 Proj_IsRemote(Project *p);
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
-    Source_NoFrontends = 1 << 1,   /* it reads no code: having no language frontends is no problem */
     Source_BoxesRelative = 1 << 2, /* a box's corner is from its parent's */
     Source_InSight = 1 << 3,       /* it builds only what is in sight (the view): Proj_InSight */
 };

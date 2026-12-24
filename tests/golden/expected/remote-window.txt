@@ -2,7 +2,7 @@
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/a.txt d/b.txt 
 quit 
@@ -11,7 +11,7 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 quit 
 
@@ -19,11 +19,11 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/a.txt d/b.txt 
 files d/v.txt 
-refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
@@ -31,10 +31,10 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/a.txt d/b.txt 
-refresh 
+refresh all 
 index-delta 2
 quit 
 
@@ -42,11 +42,11 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/a.txt d/b.txt 
 files d/v.txt 
-refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
@@ -54,10 +54,10 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/v.txt 
-refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
@@ -65,10 +65,10 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/v.txt 
-refresh -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
@@ -76,7 +76,7 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 quit 
 
@@ -84,7 +84,7 @@ quit
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
-refresh -9.52 -9.68 109.52 69.68 10.0800  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/v.txt 
 quit 

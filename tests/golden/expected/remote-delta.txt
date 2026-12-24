@@ -1,7 +1,7 @@
-12 questions, 11 answers
+11 questions, 10 answers
 >> open .	
 << ok
-ROOT	remote-delta-project	2	34	
+ROOT	remote-delta-project	3
 >> index-delta
 << ok
 full 1
@@ -1719,10 +1719,7 @@ delta 1 1
 >> edit rename	c/main.c#area		surface
 << ok
 1	put\tc/main.c\t#include "u.h"\\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\\nint shadow(int twice) { return twice + 1; }\\n\n		c/main.c#surface
->> touch
-<< ok
-
->> refresh
+>> refresh all
 << ok
 1	MS	1
 >> index-delta 1

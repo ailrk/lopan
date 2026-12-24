@@ -16,7 +16,7 @@
  * index format. The window asks, lopan there answers `ok` or `no` (and
  * why); one question at a time. */
 
-#define REMOTE_PROTOCOL 2
+#define REMOTE_PROTOCOL 3
 /* the most a message may say it brings: more is not one of ours, and the
  * connection ends rather than the program (a whole index of a big project is
  * a few hundred MB at most) */
@@ -197,6 +197,7 @@ typedef struct {
     Arena *owners_arena; /* the owners of the index as last sent */
     Owners owners;
     u64 version; /* of the index as last sent; 0: none sent */
+    b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
 } Serving;
 
 internal int cmp_mark(void const *a, void const *b, void *ctx) {
@@ -303,6 +304,28 @@ internal void serve_hunks(Project *p, Arena *arena, String8 path, Out *o) {
     }
 }
 
+/* is `word` among the words of a refresh's flags? */
+internal b32 refresh_flag(String8 flags, char const *word) {
+    while (flags.size)
+        if (Str8Match(Str8Eat(&flags, ' '), Str8C(word)))
+            return b_true;
+    return b_false;
+}
+
+/* what lopan here has to say of itself, as say lines after a refresh's
+ * first: that it has no frontends, or the languages it cannot read */
+internal void serve_greeting(Project *p, Arena *arena, Out *o) {
+    if (!Proj_FrontendCount(p)) {
+        OutStr(o, Str8Lit("\nsay\t\tno language frontends found"));
+        return;
+    }
+    String8 missing = Proj_Missing(p, arena);
+    if (missing.size) {
+        OutStr(o, Str8Lit("\nsay\t\t"));
+        OutField(o, Str8F(arena, "no grammar installed for: %.*s  (shown as text)", Str8Expand(missing)));
+    }
+}
+
 /* one question answered: into `o`, and the word to answer with */
 internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body, Out *o) {
     Project **pp = &st->p;
@@ -310,20 +333,20 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     String8 f[4];
 
     if (Str8Match(word, Str8Lit("open"))) {
-        /* open DIR GRAIN: ok ROOT NAME PROTOCOL FRONTENDS MISSING */
+        /* open DIR GRAIN: ok ROOT NAME PROTOCOL (no flags, lopan's own grains) */
         wire_fields(arena, body, f, 2);
         if (p)
             Proj_Close(p);
         *pp = p = Proj_Open(f[0], f[1], Proj_Quiet);
         st->version = 0; /* another project: the next index is whole */
+        st->greeted = b_false;
         if (!p) {
             OutF(o, "%.*s is not a directory there", Str8Expand(f[0]));
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        String8 answer[5] = { p->root, p->name, Str8F(arena, "%u", REMOTE_PROTOCOL),
-                              Str8F(arena, "%u", Proj_FrontendCount(p)), Proj_Missing(p, arena) };
-        out_fields(o, answer, 5);
+        String8 answer[3] = { p->root, p->name, Str8F(arena, "%u", REMOTE_PROTOCOL) };
+        out_fields(o, answer, 3);
         return Str8Lit("ok");
     }
     if (!p) {
@@ -331,13 +354,18 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         return Str8Lit("no");
     }
 
-    if (Str8Match(word, Str8Lit("touch"))) {
-        Proj_Touch(p);
-    } else if (Str8Match(word, Str8Lit("refresh"))) {
-        /* refresh [VIEW]: CHANGED MS PARSED. lopan builds the whole map, so
-         * the view changes nothing here, and it has nothing to say after */
+    if (Str8Match(word, Str8Lit("refresh"))) {
+        /* refresh, FLAGS, VIEW: CHANGED MS PARSED. lopan builds the whole
+         * map, so the view changes nothing here, nor does `paused` (the
+         * window doesn't ask while it is). `all`: every file is looked at */
+        String8 rest = body;
+        if (refresh_flag(Str8Eat(&rest, '\n'), "all"))
+            Proj_Touch(p);
         b32 changed = Proj_Refresh(p);
         OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), Proj_LastParsed(p));
+        if (!st->greeted)
+            serve_greeting(p, arena, o);
+        st->greeted = b_true;
     } else if (Str8Match(word, Str8Lit("grain"))) {
         /* grain NAME: the same project, cut another way, on this connection */
         wire_fields(arena, body, f, 1);
@@ -419,8 +447,6 @@ typedef struct Remote {
     OS_Proc proc;
     Wire wire;
     String8 name, via, dir; /* its name (remote.NAME), how it is reached, and the directory there */
-    u32 frontends;
-    String8 missing;
     /* the files asked or sent already: kept while their node's records stay the same */
     Arena *kept;
     /* the index as it was last sent, whole (in an arena of its own), its
@@ -438,6 +464,7 @@ typedef struct Remote {
      * that had any) */
     Arena *news_arena, *stats_arena;
     String8 news, stats;
+    b32 paused;        /* the window is paused: said in each refresh's flags */
     u8 view_sent[256]; /* the last view told, to tell only a change */
     usize view_sent_size;
     u32 file_count;
@@ -555,8 +582,6 @@ typedef enum {
     Mark_None,
     Mark_Node,
     Mark_Drop,
-    Mark_Shown,
-    Mark_Hidden,
     Mark_File
 } DeltaMark;
 
@@ -564,11 +589,7 @@ internal DeltaMark delta_mark(String8 line, String8 *id) {
     static struct {
         char const *word;
         DeltaMark mark;
-    } const marks[] = { { "node", Mark_Node },
-                        { "drop", Mark_Drop },
-                        { "shown", Mark_Shown },
-                        { "hidden", Mark_Hidden },
-                        { "t", Mark_File } };
+    } const marks[] = { { "node", Mark_Node }, { "drop", Mark_Drop }, { "t", Mark_File } };
     String8 rest = line, word = Str8Eat(&rest, '\t');
     if (rest.size == 0 && line.size == word.size)
         return Mark_None; /* no tab: not a mark */
@@ -590,20 +611,22 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     for (String8 rest = delta; rest.size;) {
         String8 after, line = Str8Eat(&rest, '\n');
         DeltaMark mark = delta_mark(line, &after);
-        /* node and shown bring a node's records anew, drop and hidden take them
-         * away; shown and hidden only into or out of sight, which is no change.
-         * A node mark may say what kind of change it was: node ID KIND */
-        String8 id = Str8Eat(&after, '\t'), kind = after;
+        /* node brings a node's records anew, drop takes them away. A mark may
+         * say what kind of change it was (node ID KIND); the kinds shown and
+         * hidden are only into or out of sight, which is no change */
+        String8 id = Str8Eat(&after, '\t');
+        String8 kind = after;
         if (mark == Mark_None || mark == Mark_File || !id.size)
             continue;
         owners_at(&gone, t.arena, id, 0);
         String8 raw = Str8Unescape(t.arena, id);
         remote_forget_file(r, raw); /* its text is asked again */
-        if (mark == Mark_Shown) {
+        if (mark != Mark_Node || !kind.size)
+            continue;
+        if (Str8Match(kind, Str8Lit("shown"))) {
             OutStr(&shown, raw);
             OutStr(&shown, Str8Lit("\n"));
-        }
-        if (mark == Mark_Node && kind.size)
+        } else
             OutF(&kinds, "%.*s\t%.*s\n", Str8Expand(raw), Str8Expand(kind));
     }
     r->shown = Str8Copy(arena, OutString(&shown));
@@ -680,7 +703,6 @@ internal u32 source_flags(String8 words) {
         char const *word;
         u32 flag;
     } const known[] = { { "layout-given", Source_LayoutGiven },
-                        { "no-frontends", Source_NoFrontends },
                         { "boxes-relative", Source_BoxesRelative },
                         { "in-sight", Source_InSight } };
     u32 flags = 0;
@@ -703,14 +725,12 @@ ProjKind Proj_Kind(Project *p) {
     return (p->remote->flags & Source_InSight) ? Proj_InSight : Proj_Whole;
 }
 
-/* pause, resume: answered ok, nothing more */
+/* paused or not: said with each refresh from now (the word `paused` in its
+ * flags), to a source that builds what is in sight; the others are simply
+ * not asked meanwhile */
 void Proj_Pause(Project *p, b32 on) {
-    if (Proj_Kind(p) != Proj_InSight)
-        return;
-    ArenaTemp t = ScratchGet(0, 0);
-    String8 answer;
-    remote_ask(p->remote, t.arena, on ? "pause" : "resume", Str8(0, 0), &answer);
-    ScratchRelease(t);
+    if (Proj_Kind(p) == Proj_InSight)
+        p->remote->paused = on;
 }
 
 /* Is this place on another machine? `name:path`, where name is a remote
@@ -792,9 +812,9 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     out_fields(&o, ask, 2);
     b32 opened = remote_ask(r, arena, "open", OutString(&o), &answer);
     ArenaRelease(o.arena);
-    String8 f[7]; /* ROOT NAME PROTOCOL FRONTENDS MISSING [FLAGS [GRAINS]] */
+    String8 f[5]; /* ROOT NAME PROTOCOL [FLAGS [GRAINS]] */
     if (opened)
-        wire_fields(arena, answer, f, 7);
+        wire_fields(arena, answer, f, 5);
     if (opened && Str8ToU64(f[2], 10) != REMOTE_PROTOCOL) {
         answer = Str8F(arena, "lopan there speaks protocol %.*s, this one %u: the same version is needed",
                        Str8Expand(f[2]), REMOTE_PROTOCOL);
@@ -827,10 +847,8 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     r->name = Str8Copy(parena, name);
     r->via = Str8Copy(parena, via);
     r->dir = Str8Copy(parena, f[0]);
-    r->frontends = (u32)Str8ToU64(f[3], 10);
-    r->missing = Str8Copy(parena, f[4]);
-    r->flags = source_flags(f[5]);
-    r->grains = Str8Copy(parena, f[6]);
+    r->flags = source_flags(f[3]);
+    r->grains = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
@@ -976,14 +994,27 @@ internal void remote_keep_news(Remote *r, String8 more) {
     ArenaRelease(stats.arena);
 }
 
-/* refresh [VIEW]: CHANGED MS PARSED, then what the source has to say, a
- * line each. The view goes with it when it changed (else nothing) */
+/* refresh, FLAGS, VIEW: CHANGED MS PARSED, then what the source has to
+ * say, a line each. FLAGS are words: `paused` while the window is, `all`
+ * when every file is to be looked at (Proj_Touch). The view goes with it
+ * when it changed (else an empty line: as last said). With neither flags
+ * nor view, the body is empty */
 internal b32 remote_refresh_view(Project *p, String8 view) {
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
     String8 answer, f[3];
     b32 changed = b_false;
-    if (remote_ask(r, t.arena, "refresh", view, &answer)) {
+    String8 flags = Str8(0, 0);
+    if (r->paused && p->hinted)
+        flags = Str8Lit("paused all");
+    else if (r->paused)
+        flags = Str8Lit("paused");
+    else if (p->hinted)
+        flags = Str8Lit("all");
+    String8 body = Str8(0, 0);
+    if (flags.size || view.size)
+        body = Str8F(t.arena, "%.*s\n%.*s", Str8Expand(flags), Str8Expand(view));
+    if (remote_ask(r, t.arena, "refresh", body, &answer)) {
         String8 first = Str8Eat(&answer, '\n');
         wire_fields(t.arena, first, f, 3);
         changed = Str8Match(f[0], Str8Lit("1"));

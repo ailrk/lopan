@@ -920,11 +920,11 @@ if [ -x "$app" ]; then
     rm -f "$t/fake-paused" "$t/fake-whole"
     out=$("$app" ins:/x --size 1200x800 --script "key space; fit; refresh; goto d/v.txt; print; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null) || true
     boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-    check "app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on (got: $(echo "$out" | grep -x 'd/v.txt'); b.txt at: $boxes)" 'echo "$out" | grep -qx "d/v.txt" && [ "$boxes" = "40.00 41.00 " ] && grep -q "^pause" "$t/fake-paused" && grep -q "^resume" "$t/fake-paused"'
+    check "app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on (got: $(echo "$out" | grep -x 'd/v.txt'); b.txt at: $boxes)" 'echo "$out" | grep -qx "d/v.txt" && [ "$boxes" = "40.00 41.00 " ] && grep -q "^refresh paused" "$t/fake-paused" && ! grep "^refresh" "$t/fake-paused" | tail -1 | grep -q paused'
     err=$("$app" ins:/x --size 1200x800 --script "fit; refresh" 2>&1 > /dev/null) || true
     check "remote: an in-sight source's edge to what is out of sight is no warning (got: $err)" '! echo "$err" | grep -q "edges name nodes"'
     "$app" fake:/x --size 1200x800 --script "key space; refresh; key space; refresh" > /dev/null 2>&1 || true
-    check "app: a source that sends the whole map is not told of a pause" '! grep -qE "^(pause|resume)" "$t/fake-whole"'
+    check "app: a source that sends the whole map is not told of a pause" '! grep -q "^refresh.*paused" "$t/fake-whole"'
     rm -f "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent

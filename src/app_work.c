@@ -272,6 +272,21 @@ internal b32 needs_project(ViewCmdKind k) {
 
 /* ---- opening ---- */
 
+/* a project here that can't be read as code, or not all of it: said once, on the map */
+internal void frontends_notice(App *a) {
+    if (!Proj_FrontendCount(a->proj)) {
+        View_Toast(a->view, TR("no language frontends found"), app_now(a));
+        return;
+    }
+    String8 missing = Proj_Missing(a->proj, a->arena);
+    if (!missing.size)
+        return;
+    char msg[240];
+    int n = snprintf(msg, sizeof(msg), TRF("no grammar installed for: %.*s  (shown as text)"),
+                     (int)Min(missing.size, 160), (char *)missing.str);
+    View_Toast(a->view, Str8(msg, n), app_now(a));
+}
+
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     String8 remote, dir;
@@ -341,19 +356,8 @@ internal void open_done(App *a, Job *j) {
         }
     }
     View_SetGrain(a->view, a->grain);
-    /* (a source that reads no code says so: no-frontends) */
-    if (!Proj_FrontendCount(a->proj) && !(Proj_Source(a->proj) & Source_NoFrontends))
-        View_Toast(a->view, TR("no language frontends found"), app_now(a));
-    else {
-        /* languages the project has and this installation cannot read: said once, on the map */
-        String8 missing = Proj_Missing(a->proj, a->arena);
-        if (missing.size) {
-            char msg[240];
-            int n = snprintf(msg, sizeof(msg), TRF("no grammar installed for: %.*s  (shown as text)"),
-                             (int)Min(missing.size, 160), (char *)missing.str);
-            View_Toast(a->view, Str8(msg, n), app_now(a));
-        }
-    }
+    if (!Proj_IsRemote(a->proj))
+        frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
 }
 
@@ -510,7 +514,8 @@ internal void pause_project(App *a, b32 on) {
             a->next_refresh = 0; /* nothing was looked at meanwhile: look now */
         break;
     case Proj_InSight: {
-        Job *j = job_new(a, pause_work, pause_done, Str8(0, 0)); /* quiet: one round trip */
+        /* said with its refreshes from now; set on the worker, which asks them */
+        Job *j = job_new(a, pause_work, pause_done, Str8(0, 0));
         j->flag = on;
         job_start(a, j);
     } break;
