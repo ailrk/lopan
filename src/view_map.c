@@ -129,7 +129,9 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
 
 /* the name of an open container, in its title strip. While the strip is
  * too low for it the name is drawn anyway, small, on a backing: a region
- * you can see into should never be nameless. */
+ * you can see into should never be nameless; but only while that fits
+ * above the children under it, as it would cover their names (theirs name
+ * the region meanwhile, and it comes back as the strip grows) */
 internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
     Gfx *g = v->g;
     if (chain_link(v, i))
@@ -147,6 +149,15 @@ internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
         return;
     f32 base = y + hh * 0.56f + fs * 0.35f;
     if (cramped) {
+        f32 under = 1e30f; /* the top of the highest child under the name */
+        for (u32 c = N(v, i)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+            Box64 cb = cur_box(v, c);
+            f32 cx = (f32)(cb.x * v->s + v->ox), cy = (f32)(cb.y * v->s + v->oy), cw = (f32)(cb.w * v->s);
+            if (cx < tx + used + fs && cx + cw > tx - fs)
+                under = Min(under, cy);
+        }
+        if (y + fs * 1.5f > under)
+            return;
         base = y + fs * 1.15f;
         Color back = v->cls[i] == 0 ? v->pal.dir[N(v, i)->depth % 3] : v->pal.file;
         g->rect(g->ctx, tx - fs * 0.3f, y + 1, used + fs * 0.6f, fs * 1.5f, Fade(back, 0.86f));
