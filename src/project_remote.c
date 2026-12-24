@@ -846,15 +846,11 @@ internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
 
 /* page ID K: one t record, as files gives (TEXT PAINT HUNKS), read here
  * and nowhere else: a page is not the node's text, which stays as it is.
- * After it, r records (r KIND ID LINE COL TEXT DST ...): its links, lines
- * and columns counted on the page */
-b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint **paints, u32 *paint_count,
-              PageLink **links, u32 *link_count) {
-    *text = Str8(0, 0);
-    *paints = 0;
-    *paint_count = 0;
-    *links = 0;
-    *link_count = 0;
+ * After it, r records (r KIND ID LINE COL TEXT DST ...): its links; and c
+ * records (c LINE COL LEN KEY [NOTE]): its cells. Lines and columns are the
+ * page's own, from 1 */
+b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
+    MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
         return b_false;
     ArenaTemp t = ScratchGet(&arena, 1);
@@ -865,7 +861,9 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint 
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start)), answer;
     b32 got = b_false;
     if (remote_ask(p->remote, t.arena, "page", body, &answer)) {
-        *links = PushArray(arena, PageLink, count_lines(answer) + 1);
+        u32 most = count_lines(answer) + 1;
+        page->links = PushArray(arena, PageLink, most);
+        page->cells = PushArray(arena, PageCell, most);
         for (String8 rest = answer; rest.size;) {
             String8 fields, line = Str8Eat(&rest, '\n');
             if (Str8HasPrefix(line, Str8Lit("r\t"))) {
@@ -873,21 +871,36 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint 
                 String8 f = Str8Skip(line, 2), part[6];
                 for (u32 n = 0; n < 6; n++)
                     part[n] = Str8Unescape(t.arena, Str8Eat(&f, '\t'));
-                PageLink *l = &(*links)[*link_count];
+                PageLink *l = &page->links[page->link_count];
                 l->line = (u32)Str8ToU64(part[2], 10);
                 l->col = (u32)Str8ToU64(part[3], 10);
                 l->len = (u32)part[4].size;
                 l->dst = Str8Copy(arena, part[5]);
                 if (l->line && l->col && l->len && l->dst.size)
-                    (*link_count)++;
+                    page->link_count++;
+                continue;
+            }
+            if (Str8HasPrefix(line, Str8Lit("c\t"))) {
+                /* c LINE COL LEN KEY [NOTE] */
+                String8 f = Str8Skip(line, 2), part[5];
+                for (u32 n = 0; n < 5; n++)
+                    part[n] = Str8Unescape(t.arena, Str8Eat(&f, '\t'));
+                PageCell *c = &page->cells[page->cell_count];
+                c->line = (u32)Str8ToU64(part[0], 10);
+                c->col = (u32)Str8ToU64(part[1], 10);
+                c->len = (u32)Str8ToU64(part[2], 10);
+                c->key = Str8Copy(arena, part[3]);
+                c->note = Str8Copy(arena, part[4]);
+                if (c->line && c->col && c->len)
+                    page->cell_count++;
                 continue;
             }
             if (got || delta_mark(line, &fields) != Mark_File)
                 continue;
             Str8Eat(&fields, '\t'); /* its id: the one asked */
-            *text = Str8Unescape(arena, Str8Eat(&fields, '\t'));
+            page->text = Str8Unescape(arena, Str8Eat(&fields, '\t'));
             String8 paint = Str8Unescape(t.arena, Str8Eat(&fields, '\t'));
-            *paints = paints_parse(arena, paint, paint_count);
+            page->paints = paints_parse(arena, paint, &page->paint_count);
             got = b_true;
         }
     }

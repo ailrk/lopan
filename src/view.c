@@ -149,7 +149,8 @@ enum {
     Hot_PagerNext,
     Hot_PagerClose,
     Hot_PagerBody,
-    Hot_PagerLink
+    Hot_PagerLink,
+    Hot_PagerPos
 };
 typedef struct {
     f32 x, y, w, h;
@@ -418,17 +419,30 @@ struct View {
      * read a node's pages one at a time; only the page shown is kept */
     struct {
         b32 open, waiting, dragging;
+        b32 focused;   /* keys go to it, not to the map: from opening it or a click on it, till Esc or a click off it */
+        b32 selecting; /* the mouse is held on the page: the selection follows it */
+        b32 typing;    /* a page number is being typed */
         u8 id[300];
         u32 id_len, page, pages;
         f32 x, y, grab_x, grab_y, scroll, across; /* scroll: lines down; across: columns right */
         u32 widest;                               /* the page's longest line, in characters */
-        Arena *arena;                             /* the page: its text and colours */
+        Arena *arena;                             /* the page: its text, colours, links and cells */
         String8 text;
         Paint *paints;
         u32 paint_count, lines;
         PageLink *links; /* its links: the text at a line and column leads to a node */
         u32 link_count;
+        PageCell *cells; /* its cells: bits of text that are one thing, lit together */
+        u32 cell_count;
+        u32 cur_line, cur_col;     /* the cursor, from 1 */
+        u32 sel_line, sel_col;     /* where a selection starts (it ends at the cursor); 0: none */
+        u32 press_line, press_col; /* the letter the mouse was pressed on: a drag selects from it */
+        u8 typed[12];
+        u32 typed_len;
+        f32 g_left, g_top, g_lh, g_adv; /* where the text was drawn: the mouse is found in it */
+        u32 g_first;
     } pager;
+    u32 down_clicks; /* how many clicks the last press was (2: a double-click) */
     /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
     Arena *stats_arena;
     StatRow *stats;
@@ -469,7 +483,11 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
-internal void draw_unfold(View *v, u32 i, f32 right, f32 baseline); /* view_pager.c */
+/* view_pager.c */
+internal void pager_press(View *v, f32 x, f32 y, u32 clicks);
+internal void pager_drag(View *v, f32 x, f32 y);
+internal b32 pager_key(View *v, u32 key, u32 mods);
+internal b32 pager_char(View *v, u8 c);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -2262,6 +2280,10 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             v->pager.y = y - v->pager.grab_y;
             return;
         }
+        if (v->pager.selecting) {
+            pager_drag(v, x, y);
+            return;
+        }
         if (v->split_drag) {
             f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
             if (avail > 1)
@@ -2436,6 +2458,10 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Unfold:
         pager_open(v, h->arg);
         break;
+    case Hot_PagerPos:
+        v->pager.focused = v->pager.typing = b_true; /* the page number: type another */
+        v->pager.typed_len = 0;
+        break;
     case Hot_PagerTitle:
         v->down = b_true;
         v->pager.dragging = b_true;
@@ -2452,7 +2478,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         pager_close(v);
         break;
     case Hot_PagerBody:
-        break; /* reading: a click on the page does nothing to the map under it */
+        pager_press(v, x, y, v->down_clicks); /* the cursor there; held, a selection; twice, a word */
+        break;
     case Hot_PagerLink:
         pager_follow(v, h->arg);
         break;
@@ -2573,6 +2600,14 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     }
     if (button != VButton_Left)
         return;
+    v->down_clicks = clicks;
+    /* the pager keeps the keys while it is clicked on, and leaves them to the map when anything else is */
+    if (v->pager.open) {
+        Hot *on = hot_at(v, x, y);
+        v->pager.focused = on && on->kind >= Hot_Unfold && on->kind <= Hot_PagerPos;
+        if (!v->pager.focused)
+            v->pager.typing = b_false;
+    }
     if (v->help) {
         v->help = b_false;
         return;
@@ -2628,6 +2663,10 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     }
     if (v->pager.dragging) {
         v->pager.dragging = b_false;
+        return;
+    }
+    if (v->pager.selecting) {
+        v->pager.selecting = b_false;
         return;
     }
     if (v->bar_drag) {
@@ -2822,6 +2861,11 @@ internal void text_back(u8 const *text, u32 *len, b32 all) {
 
 void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix)
+        return;
+    /* the pager has the keys while it has focus, and nothing else that takes them is open */
+    b32 other =
+        v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
+    if (v->pager.open && v->pager.focused && !other && pager_key(v, key, mods))
         return;
     if (v->grain_menu) {
         if (key == VKey_Escape)
@@ -3051,6 +3095,8 @@ void View_Text(View *v, String8 s) {
     }
     if (s.size != 1)
         return;
+    if (v->pager.open && v->pager.focused && pager_char(v, s.str[0]))
+        return; /* the pager has the keys */
     if (v->help) {
         v->help = b_false;
         return;

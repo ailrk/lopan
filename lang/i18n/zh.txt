@@ -298,6 +298,7 @@ its size went down	大小减少了
 Unfold %u page	展开 %u 页
 Unfold %u pages	展开 %u 页
 page %u of %u	第 %u 页，共 %u 页
+page %.*s_ of %u	第 %.*s_ 页，共 %u 页
 reading…	读取中…
 not on the map now	现在不在地图上
 its text	它的文本

@@ -36,9 +36,10 @@ struct Job {
     String8 root, grain, text, name, answer;
     f64 wx, wy;
     b32 ok, changed, flag;
-    u64 t0, cost;  /* cost: what the work took here and at the source, not on the network */
-    ProjView view; /* what the window showed when it started (a look at a source elsewhere) */
-    String8 *ids;  /* the files to fetch (fetch_wanted) */
+    u64 t0, cost;    /* cost: what the work took here and at the source, not on the network */
+    ProjView view;   /* what the window showed when it started (a look at a source elsewhere) */
+    String8 *ids;    /* the files to fetch (fetch_wanted) */
+    PageAnswer page; /* a page for the pager (page_ask) */
     u32 id_count;
     Out undo, msg, now;
 };
@@ -473,20 +474,12 @@ internal void look_done(App *a, Job *j) {
 
 internal void page_work(App *a, Job *j) {
     (void)a;
-    Paint *paints = 0;
-    PageLink *links = 0;
-    u32 count = 0, link_count = 0;
-    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->text, &paints, &count, &links, &link_count);
-    /* kept in the job's arena till done: the colours, and the links */
-    j->ids = (String8 *)paints;
-    j->id_count = count;
-    j->answer = Str8((u8 *)links, link_count);
+    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->page); /* in the job's arena till done */
 }
 
 internal void page_done(App *a, Job *j) {
     if (j->ok)
-        View_SetPage(a->view, j->name, (u32)j->wx, j->text, (Paint *)j->ids, j->id_count, (PageLink *)j->answer.str,
-                     (u32)j->answer.size);
+        View_SetPage(a->view, j->name, (u32)j->wx, &j->page);
 }
 
 internal void page_ask(App *a, String8 id, u32 k) {

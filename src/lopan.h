@@ -351,8 +351,23 @@ typedef struct {
     u32 line, col, len;
     String8 dst;
 } PageLink;
-b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint **paints, u32 *paint_count,
-              PageLink **links, u32 *link_count);
+/* a cell on a page: the text at LINE COL, LEN long; cells with the same key
+ * are one thing (a byte and its character), lit together; NOTE says what it is */
+typedef struct {
+    u32 line, col, len;
+    String8 key, note;
+} PageCell;
+/* a page: its text, colours, links and cells */
+typedef struct {
+    String8 text;
+    Paint *paints;
+    u32 paint_count;
+    PageLink *links;
+    u32 link_count;
+    PageCell *cells;
+    u32 cell_count;
+} PageAnswer;
+b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page);
 /* a file not held, but held before: what it was (text and colours), to show
  * till it comes again. False if there is none */
 b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count);

@@ -245,13 +245,30 @@ trip at all. The window keeps a file until a delta names its node.
 **Pages.** A node can have more than its box should hold (a long log, a
 big chunk of memory): an attribute says how many pages there are beyond
 its text, `a ID pages N`, and may change with any delta. Selected, the
-node's panel offers to unfold them; the pages are read in a window over
-the map, at the size of the screen whatever the zoom, dragged by its
-title. Each page is asked for as it is shown, `page ID K` (K from 1 to
+node shows a button by its box to unfold them; the pages are read in a
+window over the map, at the size of the screen whatever the zoom, dragged
+by its title. While it is open it follows the selection, as a magnifier
+would. Each page is asked for as it is shown, `page ID K` (K from 1 to
 N), and answered with one `t` record as `files` gives (`t ID TEXT PAINT
 HUNKS`); the window keeps only the page it shows, and the node's own text
-is left as it was. Records after it (`r`, links on the page) are not used
-yet.
+is left as it was. Two kinds of record may follow it, by the page's own
+lines and columns, from 1:
+
+- `r KIND ID LINE COL TEXT DST`: a link. TEXT at LINE COL leads to the
+  node DST; clicked, the map goes there and the window with it.
+- `c LINE COL LEN KEY NOTE`: a cell, LEN bytes of the text at LINE COL
+  that are one thing. The window's cursor goes from cell to cell (lines
+  without cells are passed over), cells with the same KEY light up
+  together (a byte's hex digits and its character), and NOTE, which may
+  be empty, is shown at the foot of the window while the cursor is on it.
+  A page without cells gets a plain cursor, letter by letter.
+
+Clicked, the window has the keys until Esc or a click elsewhere: arrows
+or h j k l move the cursor, Page Up and Page Down or `[` and `]` turn
+the page, digits and Enter go to a page (or click the page number). Text
+is selected by dragging or with Shift and the arrows, a word by a double
+click; Ctrl+C copies it, or the cell under the cursor when nothing is
+selected.
 
 **A source describes itself.** The other end doesn't have to be lopan.
 Anything that answers these questions is a project to the window: a

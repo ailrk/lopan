@@ -896,6 +896,23 @@ if [ -x "$app" ]; then
     aimed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; click $link; state" 2>/dev/null | sed -n 's/^pager //p')
     check "remote: the pager follows the link, to its node's first page (got: $aimed)" '[ "$aimed" = "2 1" ]'
     check "remote: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
+    # the pager follows the selection; the button by the box opens it; keys move its cursor cell by cell and turn its pages
+    followed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 3; goto d/b.txt; state" 2>/dev/null | sed -n 's/^pager //p')
+    check "remote: the pager follows what is selected, from its first page (got: $followed)" '[ "$followed" = "2 1" ]'
+    button=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; state" 2>/dev/null | sed -n 's/^unfold_at //p')
+    opened=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; click $button; state" 2>/dev/null | sed -n 's/^pager //p')
+    check "remote: the button by a box with pages opens the pager (at $button, got: $opened)" '[ -n "$button" ] && [ "$opened" = "3 1" ]'
+    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; state; type k; type j; type l; state; type ]; type ]; state; type 2; key enter; state; key escape; key escape; state" 2>/dev/null) || true
+    cur=$(echo "$out" | sed -n 's/^pager_cursor //p' | head -2 | tr '\n' '|')
+    note=$(echo "$out" | sed -n 's/^pager_note //p' | sed -n 2p)
+    turned=$(echo "$out" | sed -n 's/^pager //p' | sed -n '3,4p' | tr '\n' '|')
+    focus=$(echo "$out" | sed -n 's/^pager_focused //p' | tr '\n' ' ')
+    check "remote: the pager's cursor goes cell to cell (got: $cur), saying what each is (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "a link" ]'
+    check "remote: ] turns the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
+    first=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state" 2>/dev/null | sed -n 's/^pager_text //p')
+    fx=${first% *}; fy=${first#* }
+    copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
+    check "remote: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|d/a.txt|" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"

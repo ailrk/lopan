@@ -298,6 +298,7 @@ its size went down	su tamaño bajó
 Unfold %u page	Desplegar %u página
 Unfold %u pages	Desplegar %u páginas
 page %u of %u	página %u de %u
+page %.*s_ of %u	página %.*s_ de %u
 reading…	leyendo…
 not on the map now	ahora no está en el mapa
 its text	su texto

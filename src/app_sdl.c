@@ -1034,10 +1034,20 @@ internal u32 key_named(String8 s) {
         char const *name;
         u32 key;
     } keys[] = {
-        { "escape", VKey_Escape }, { "enter", VKey_Enter }, { "backspace", VKey_Backspace },
-        { "delete", VKey_Delete }, { "tab", VKey_Tab },     { "up", VKey_Up },
-        { "down", VKey_Down },     { "left", VKey_Left },   { "right", VKey_Right },
-        { "home", VKey_Home },     { "f2", VKey_F2 },       { "f5", VKey_F5 },
+        { "escape", VKey_Escape },
+        { "enter", VKey_Enter },
+        { "backspace", VKey_Backspace },
+        { "delete", VKey_Delete },
+        { "tab", VKey_Tab },
+        { "up", VKey_Up },
+        { "down", VKey_Down },
+        { "left", VKey_Left },
+        { "right", VKey_Right },
+        { "home", VKey_Home },
+        { "f2", VKey_F2 },
+        { "f5", VKey_F5 },
+        { "pageup", VKey_PageUp },
+        { "pagedown", VKey_PageDown },
         { "tab", VKey_Tab },
     };
     for (u32 i = 0; i < ArrayCount(keys); i++)
@@ -1446,6 +1456,12 @@ internal void handle(App *a, SDL_Event *e) {
             break;
         case SDLK_HOME:
             key = VKey_Home;
+            break;
+        case SDLK_PAGEUP:
+            key = VKey_PageUp;
+            break;
+        case SDLK_PAGEDOWN:
+            key = VKey_PageDown;
             break;
         case SDLK_END:
             key = VKey_End;

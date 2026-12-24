@@ -786,7 +786,6 @@ internal void draw_info(View *v) {
     int ml = info_meta(v, i, meta, sizeof(meta));
     f32 ty = y + U(v, 20);
     g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty, Str8(meta, ml), v->pal.dim, 0);
-    draw_unfold(v, i, x + w - pad - (f.foldable ? U(v, 22) : 0), ty); /* more than its box shows: read page by page */
     u8 buf[512];
     String8 shown;
     ty += U(v, 21);
