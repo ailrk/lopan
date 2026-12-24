@@ -195,6 +195,16 @@ internal void pager_cursor_to(View *v, PagePos at) {
     pager_show_cursor(v);
 }
 
+/* a page wider than the one before makes the window wider: moved left
+ * if it would otherwise reach past the edge (its close button is there) */
+internal void pager_keep_inside(View *v) {
+    f32 w, h;
+    pager_size(v, &w, &h);
+    f32 edge = v->W - U(v, 12);
+    if (v->pager.x + w > edge)
+        v->pager.x = Max(U(v, 12), edge - w);
+}
+
 void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     if (!v->pager.open || k != v->pager.k || !Str8Match(id, pager_id(v)))
         return; /* closed, or another page asked for since */
@@ -203,6 +213,7 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     Page_Make(&v->pager.page, v->pager.arena, answer);
     v->pager.shown = b_true;
     v->pager.waiting = b_false;
+    pager_keep_inside(v);
     if (v->pager.again) {
         /* the same page, as it is now: the reader stays where they were */
         v->pager.again = b_false;
