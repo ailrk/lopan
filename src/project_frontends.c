@@ -728,39 +728,174 @@ internal void file_read(Project *p, PFile *f) {
     f->alias_count = 0;
 }
 
+/* the file of an answer being read: its records go into arrays whose room is known */
+typedef struct {
+    Project *p;
+    Arena *tmp; /* fields with escapes, undone, until interned; and what assemble() uses up */
+    PFile *f;   /* 0: a file not wanted (not dirty, not known): its records are passed over */
+    u32 def_cap, alias_cap, ref_cap, imp_cap;
+    u8 *seg;        /* where the file's lines began */
+    u8 *paint_from; /* where its colours begin */
+} AnswerFile;
+
+/* How many of each record the file that starts at `ahead` has, so each
+ * array is made once at its size: grown by doubling in an arena, every
+ * smaller copy would stay behind */
+internal void answer_make_room(AnswerFile *a, String8 ahead) {
+    PFile *f = a->f;
+    u32 nd = 0, na = 0, nr = 0, ni = 0;
+    while (ahead.size) {
+        String8 l = Str8Eat(&ahead, '\n');
+        if (l.size < 2 || l.str[1] != '\t')
+            continue;
+        u8 c = l.str[0];
+        if (c == 'f')
+            break;
+        nd += c == 'd';
+        na += c == 'a';
+        nr += c == 'r';
+        ni += c == 'i';
+    }
+    if (nd) {
+        f->defs = PushArrayNoZero(a->tmp, FDef, nd);
+        a->def_cap = nd;
+    }
+    if (na) {
+        f->aliases = PushArrayNoZero(a->tmp, FAlias, na);
+        a->alias_cap = na;
+    }
+    if (nr) {
+        f->refs = PushArrayNoZero(a->p->arena, PRef, nr);
+        a->ref_cap = nr;
+    }
+    if (ni) {
+        f->imps = PushArrayNoZero(a->p->arena, FImp, ni);
+        a->imp_cap = ni;
+    }
+}
+
+/* f PATH: the file before it is done, and this one begins (`rest` is what follows the line) */
+internal void answer_file(AnswerFile *a, String8 path, u8 *line_start, String8 rest, u8 *end) {
+    Project *p = a->p;
+    capture_file(p, a->f, a->seg, line_start);
+    file_read(p, a->f);
+    a->seg = rest.size ? rest.str : end;
+    u32 at = file_find(p, field(a->tmp, path));
+    PFile *f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
+    a->f = f;
+    a->def_cap = a->alias_cap = a->ref_cap = a->imp_cap = 0;
+    a->paint_from = 0;
+    if (!f)
+        return;
+    f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = f->mod_count = 0;
+    f->paint_raw = Str8(0, 0);
+    answer_make_room(a, rest);
+}
+
+/* d KIND LINE0 LINE1 NAME [FLAGS [NAME_LINE NAME_COL]] */
+internal void answer_def(AnswerFile *a, String8 *fld, u32 nf) {
+    PFile *f = a->f;
+    PUSH_GROW(a->tmp, f->defs, f->def_count, a->def_cap, FDef);
+    FDef *d = &f->defs[f->def_count++];
+    MemZero(d, sizeof(*d));
+    d->kind = interned(a->p, field(a->tmp, fld[1]));
+    d->line0 = (u32)Str8ToU64(fld[2], 10);
+    d->line1 = (u32)Str8ToU64(fld[3], 10);
+    d->name = interned(a->p, field(a->tmp, fld[4]));
+    String8 flags = nf > 5 ? fld[5] : Str8(0, 0);
+    for (usize k = 0; k < flags.size; k++) {
+        if (flags.str[k] == 'a')
+            d->anon = b_true;
+        if (flags.str[k] == 'p')
+            d->private = b_true;
+        if (flags.str[k] == 's')
+            d->seq = b_true;
+        if (flags.str[k] == 'm')
+            d->member = b_true;
+    }
+    if (!d->name.size)
+        d->anon = b_true;
+    if (nf >= 8) {
+        d->name_line = (u32)Str8ToU64(fld[6], 10);
+        d->name_col = (u32)Str8ToU64(fld[7], 10);
+    }
+}
+
+/* a LINE NAME */
+internal void answer_alias(AnswerFile *a, String8 *fld) {
+    PFile *f = a->f;
+    PUSH_GROW(a->tmp, f->aliases, f->alias_count, a->alias_cap, FAlias);
+    FAlias *al = &f->aliases[f->alias_count++];
+    al->line = (u32)Str8ToU64(fld[1], 10);
+    al->name = interned(a->p, field(a->tmp, fld[2]));
+}
+
+/* r TYPE LINE COL NAME [FLAGS [QUALIFIER]] */
+internal void answer_ref(AnswerFile *a, String8 *fld, u32 nf) {
+    PFile *f = a->f;
+    PUSH_GROW(a->p->arena, f->refs, f->ref_count, a->ref_cap, PRef);
+    PRef *x = &f->refs[f->ref_count++];
+    x->type = atom(a->p, field(a->tmp, fld[1]));
+    x->line = (u32)Str8ToU64(fld[2], 10);
+    x->col = (u32)Str8ToU64(fld[3], 10);
+    x->name = atom(a->p, field(a->tmp, fld[4]));
+    x->node = NONE;
+    x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
+    x->qual = nf > 6 ? atom(a->p, field(a->tmp, fld[6])) : 0;
+}
+
+/* i LINE TARGET [FLAGS [ALIAS]] */
+internal void answer_import(AnswerFile *a, String8 *fld, u32 nf) {
+    PFile *f = a->f;
+    PUSH_GROW(a->p->arena, f->imps, f->imp_count, a->imp_cap, FImp);
+    FImp *im = &f->imps[f->imp_count++];
+    String8 flags = nf > 3 ? fld[3] : Str8(0, 0);
+    im->line = (u32)Str8ToU64(fld[1], 10);
+    im->target = interned(a->p, field(a->tmp, fld[2]));
+    im->passed = Str8FindByte(flags, 'x') != STR8_NOT_FOUND;
+    im->qualified = Str8FindByte(flags, 'q') != STR8_NOT_FOUND;
+    im->text = Str8FindByte(flags, 't') != STR8_NOT_FOUND;
+    im->alias = nf > 4 ? interned(a->p, field(a->tmp, fld[4])) : Str8(0, 0);
+}
+
+/* a line's fields, as they are (escapes not undone); how many */
+internal u32 answer_fields(String8 line, String8 *fld, u32 max) {
+    u32 nf = 0;
+    while (nf < max) {
+        b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
+        fld[nf++] = Str8Eat(&line, '\t');
+        if (last)
+            break;
+    }
+    return nf;
+}
+
 /* An answer, read where it is. What is kept is taken out of it: names
  * (interned, see atom()), numbers, and the lines of colour; nothing points
  * into it afterwards, so whoever holds it may let it go. */
 internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen) {
-    Arena *arena = p->arena;
-    ArenaTemp tmp = ScratchGet(0, 0); /* fields with escapes, undone, until interned */
-    PFile *f = 0;
-    u8 *seg = 0, *end = out.str + out.size; /* where the lines of the file being read began */
-    u32 def_cap = 0, alias_cap = 0, ref_cap = 0, imp_cap = 0;
+    ArenaTemp tmp = ScratchGet(0, 0);
+    AnswerFile a = { .p = p, .tmp = tmp.arena };
+    u8 *end = out.str + out.size;
     b32 header = header_seen;
-    u8 *paint_from = 0; /* where the colours of the file being read begin */
     while (out.size) {
         String8 line = Str8Eat(&out, '\n');
-        u8 *line_end = line.str + line.size;
         if (!line.size)
             continue;
-        /* a colour (most lines are): noted where it is, read later (Proj_Paint) */
-        if (f && header && line.size > 2 && line.str[0] == 'p' && line.str[1] == '\t') {
+        /* A colour (most lines are). Colours are half of what a frontend
+         * says, and only a file whose text is shown needs them: their lines
+         * are noted where they are (copied out at the end of the file,
+         * capture_file), and read when asked for (Proj_Paint) */
+        if (a.f && header && line.size > 2 && line.str[0] == 'p' && line.str[1] == '\t') {
             if (!p->colours)
                 continue;
-            if (!paint_from)
-                paint_from = line.str;
-            f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
+            if (!a.paint_from)
+                a.paint_from = line.str;
+            a.f->paint_raw = Str8(a.paint_from, (usize)(line.str + line.size - a.paint_from));
             continue;
         }
         String8 fld[8];
-        u32 nf = 0;
-        while (nf < ArrayCount(fld)) {
-            b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
-            fld[nf++] = Str8Eat(&line, '\t');
-            if (last)
-                break;
-        }
+        u32 nf = answer_fields(line, fld, ArrayCount(fld));
         String8 r = fld[0];
         if (Str8Match(r, Str8Lit("lopan-front"))) {
             header = nf >= 2 && Str8ToU64(fld[1], 10) == 1;
@@ -768,126 +903,43 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
                 continue;
         }
         if (!header) {
-            if (b_true) {
-                OS_EPrintF("warning: `%.*s` does not speak the frontend protocol; ignored\n", Str8Expand(who));
-                ScratchRelease(tmp);
-                return;
-            }
-            header = b_true;
-            continue;
+            OS_EPrintF("warning: `%.*s` does not speak the frontend protocol; ignored\n", Str8Expand(who));
+            ScratchRelease(tmp);
+            return;
         }
         if (Str8Match(r, Str8Lit("f")) && nf >= 2) {
-            capture_file(p, f, seg, fld[0].str);
-            file_read(p, f);
-            seg = out.size ? out.str : end;
-            u32 at = file_find(p, field(tmp.arena, fld[1]));
-            f = at != NONE && p->files[at].dirty ? &p->files[at] : 0;
-            def_cap = alias_cap = ref_cap = imp_cap = 0;
-            paint_from = 0;
-            if (f) {
-                f->def_count = f->alias_count = f->ref_count = f->imp_count = f->paint_count = f->mod_count = 0;
-                f->paint_raw = Str8(0, 0);
-                /* how many of each this file has, so each array is made once at its size:
-                 * grown by doubling in an arena, every smaller copy would stay behind */
-                u32 nd = 0, na = 0, nr = 0, ni = 0;
-                for (String8 ahead = out; ahead.size;) {
-                    String8 l = Str8Eat(&ahead, '\n');
-                    if (l.size < 2 || l.str[1] != '\t')
-                        continue;
-                    u8 c = l.str[0];
-                    if (c == 'f')
-                        break;
-                    nd += c == 'd';
-                    na += c == 'a';
-                    nr += c == 'r';
-                    ni += c == 'i';
-                }
-                if (nd) {
-                    f->defs = PushArrayNoZero(tmp.arena, FDef, nd);
-                    def_cap = nd;
-                }
-                if (na) {
-                    f->aliases = PushArrayNoZero(tmp.arena, FAlias, na);
-                    alias_cap = na;
-                }
-                if (nr) {
-                    f->refs = PushArrayNoZero(arena, PRef, nr);
-                    ref_cap = nr;
-                }
-                if (ni) {
-                    f->imps = PushArrayNoZero(arena, FImp, ni);
-                    imp_cap = ni;
-                }
-            }
+            answer_file(&a, fld[1], fld[0].str, out, end);
             continue;
         }
-        if (!f)
+        if (!a.f || r.size != 1)
             continue;
-        if (Str8Match(r, Str8Lit("d")) && nf >= 5) {
-            PUSH_GROW(tmp.arena, f->defs, f->def_count, def_cap, FDef);
-            FDef *d = &f->defs[f->def_count++];
-            MemZero(d, sizeof(*d));
-            d->kind = interned(p, field(tmp.arena, fld[1]));
-            d->line0 = (u32)Str8ToU64(fld[2], 10);
-            d->line1 = (u32)Str8ToU64(fld[3], 10);
-            d->name = interned(p, field(tmp.arena, fld[4]));
-            String8 flags = nf > 5 ? fld[5] : Str8(0, 0);
-            for (usize k = 0; k < flags.size; k++) {
-                if (flags.str[k] == 'a')
-                    d->anon = b_true;
-                if (flags.str[k] == 'p')
-                    d->private = b_true;
-                if (flags.str[k] == 's')
-                    d->seq = b_true;
-                if (flags.str[k] == 'm')
-                    d->member = b_true;
-            }
-            if (!d->name.size)
-                d->anon = b_true;
-            if (nf >= 8) {
-                d->name_line = (u32)Str8ToU64(fld[6], 10);
-                d->name_col = (u32)Str8ToU64(fld[7], 10);
-            }
-        } else if (Str8Match(r, Str8Lit("a")) && nf >= 3) {
-            PUSH_GROW(tmp.arena, f->aliases, f->alias_count, alias_cap, FAlias);
-            FAlias *a = &f->aliases[f->alias_count++];
-            a->line = (u32)Str8ToU64(fld[1], 10);
-            a->name = interned(p, field(tmp.arena, fld[2]));
-        } else if (Str8Match(r, Str8Lit("r")) && nf >= 5) {
-            PUSH_GROW(arena, f->refs, f->ref_count, ref_cap, PRef);
-            PRef *x = &f->refs[f->ref_count++];
-            x->type = atom(p, field(tmp.arena, fld[1]));
-            x->line = (u32)Str8ToU64(fld[2], 10);
-            x->col = (u32)Str8ToU64(fld[3], 10);
-            x->name = atom(p, field(tmp.arena, fld[4]));
-            x->node = NONE;
-            x->member = nf > 5 && Str8FindByte(fld[5], 'm') != STR8_NOT_FOUND;
-            x->qual = nf > 6 ? atom(p, field(tmp.arena, fld[6])) : 0;
-        } else if (Str8Match(r, Str8Lit("p")) && nf >= 5) {
-            /* Colours are half of what a frontend says, and only a file whose
-             * text is shown needs them: their lines are kept as they are
-             * (copied out at the end of the file), and read when asked for. */
-            if (!p->colours)
-                continue;
-            if (!paint_from)
-                paint_from = fld[0].str;
-            f->paint_raw = Str8(paint_from, (usize)(line_end - paint_from));
-        } else if (Str8Match(r, Str8Lit("m")) && nf >= 2) {
-            if (f->mod_count < ArrayCount(f->mods))
-                f->mods[f->mod_count++] = interned(p, field(tmp.arena, fld[1]));
-        } else if (Str8Match(r, Str8Lit("i")) && nf >= 3) {
-            PUSH_GROW(arena, f->imps, f->imp_count, imp_cap, FImp);
-            FImp *im = &f->imps[f->imp_count++];
-            im->line = (u32)Str8ToU64(fld[1], 10);
-            im->target = interned(p, field(tmp.arena, fld[2]));
-            im->passed = nf > 3 && Str8FindByte(fld[3], 'x') != STR8_NOT_FOUND;
-            im->qualified = nf > 3 && Str8FindByte(fld[3], 'q') != STR8_NOT_FOUND;
-            im->text = nf > 3 && Str8FindByte(fld[3], 't') != STR8_NOT_FOUND;
-            im->alias = nf > 4 ? interned(p, field(tmp.arena, fld[4])) : Str8(0, 0);
+        switch (r.str[0]) {
+        case 'd':
+            if (nf >= 5)
+                answer_def(&a, fld, nf);
+            break;
+        case 'a':
+            if (nf >= 3)
+                answer_alias(&a, fld);
+            break;
+        case 'r':
+            if (nf >= 5)
+                answer_ref(&a, fld, nf);
+            break;
+        case 'i':
+            if (nf >= 3)
+                answer_import(&a, fld, nf);
+            break;
+        case 'm': /* m NAME */
+            if (nf >= 2 && a.f->mod_count < ArrayCount(a.f->mods))
+                a.f->mods[a.f->mod_count++] = interned(p, field(tmp.arena, fld[1]));
+            break;
+        default:
+            break;
         }
     }
-    capture_file(p, f, seg, end);
-    file_read(p, f);
+    capture_file(p, a.f, a.seg, end);
+    file_read(p, a.f);
     ScratchRelease(tmp);
 }
 
