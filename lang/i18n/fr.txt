@@ -301,6 +301,12 @@ page %.*s_ of %u	page %.*s_ sur %u
 reading…	lecture…
 not on the map now	pas sur la carte en ce moment
 its text	son texte
+zoom in to read the selection	zoomer pour lire la sélection
+zoom	zoom
+pager: more of the selection, page by page	pager : lire la suite de la sélection, page par page
+pager: turn the page, or type its number	dans le pager : tourner la page (ou taper son numéro)
+pager: change a value, close it	dans le pager : changer une valeur, le fermer
+nothing more to read here: select a box that says it has pages	rien de plus à lire ici : sélectionnez une boîte qui a des pages
 this can't be changed here	ceci ne peut pas être modifié ici
 new value: %.*s_	nouvelle valeur : %.*s_
 Enter writes it  ·  Esc	Entrée l'écrit  ·  Échap

@@ -1289,7 +1289,8 @@ internal int args_read(int argc, char **argv, Args *args) {
         else if (Str8Match(s, Str8Lit("--light")))
             args->theme = 0;
         else if (Str8Match(s, Str8Lit("-h")) || Str8Match(s, Str8Lit("--help"))) {
-            printf("lopan-app [PLACE] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n"
+            printf("lopan-app [PLACE] [--grain file|interface|def|block] [--dark|--light] [--size WxH] [--script "
+                   "COMMANDS]\n"
                    "          [--with PROGRAM] [-- ARG...]\n"
                    "  PLACE           a directory, or HOST:path for one on another machine\n"
                    "  --with PROGRAM  the source that serves it in lopan's place (a program on the PATH, or a path)\n"

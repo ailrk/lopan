@@ -518,6 +518,7 @@ internal b32 pager_key(View *v, u32 key, u32 mods);
 internal b32 pager_char(View *v, u8 c);
 internal void pager_state(View *v, Out *o);
 internal void pager_index_came(View *v);
+internal void pager_toggle(View *v);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);

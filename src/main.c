@@ -25,6 +25,9 @@ internal char const *usage =
     "                                     (a node id, path:line or path). TEXT -: read from stdin\n"
     "\n"
     "  lopan HOST:DIR                     open a project on another machine, through ssh (docs/remote.md)\n"
+    "  lopan PLACE --with PROGRAM [-- ARG...]\n"
+    "                                     open what PROGRAM shows of PLACE: a source that is not lopan,\n"
+    "                                     named by its program (on the PATH, or a path)\n"
     "  lopan serve                        the other end of that: what the window asks, on stdin\n"
     "\n"
     "  lopan group DIR [--min N] [--clear] [--print]\n"
@@ -614,5 +617,13 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++)
         if (Str8Match(Str8C(argv[i]), Str8Lit("--with")))
             open_app(argc, argv, 1);
-    return cmd_files(cmd, argc, argv);
+    if (is(cmd, "layout", "jobs", 0) || is(cmd, "html", "cat", 0) || is(cmd, "stats", 0, 0))
+        return cmd_files(cmd, argc, argv);
+    /* none of the above: said so, with what it might have been */
+    OS_Kind kind = OS_StatPath(cmd).kind;
+    if (kind == OS_Kind_File)
+        OS_DieF("%.*s is a file, not a directory. To see what another program shows of it: lopan %.*s --with PROGRAM",
+                Str8Expand(cmd), Str8Expand(cmd));
+    OS_DieF("%.*s is not a directory here, nor a command of lopan's (lopan --help lists them)", Str8Expand(cmd));
+    return 2;
 }

@@ -301,6 +301,12 @@ page %.*s_ of %u	第 %.*s_ 页，共 %u 页
 reading…	读取中…
 not on the map now	现在不在地图上
 its text	它的文本
+zoom in to read the selection	放大到可阅读所选内容
+zoom	缩放
+pager: more of the selection, page by page	分页器：逐页阅读所选内容的更多部分
+pager: turn the page, or type its number	在分页器中：翻页（或输入页码）
+pager: change a value, close it	在分页器中：更改值、关闭
+nothing more to read here: select a box that says it has pages	这里没有更多可读内容：请选择带有分页的方块
 this can't be changed here	此处无法更改
 new value: %.*s_	新值：%.*s_
 Enter writes it  ·  Esc	按 Enter 写入  ·  Esc

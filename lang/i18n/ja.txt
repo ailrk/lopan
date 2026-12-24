@@ -301,6 +301,12 @@ page %.*s_ of %u	%.*s_ / %u ページ
 reading…	読み込み中…
 not on the map now	今は地図にありません
 its text	そのテキスト
+zoom in to read the selection	選択を読める大きさに拡大
+zoom	ズーム
+pager: more of the selection, page by page	ページャ: 選択の続きをページごとに読む
+pager: turn the page, or type its number	ページャ内: ページをめくる（番号入力も可）
+pager: change a value, close it	ページャ内: 値を変更、閉じる
+nothing more to read here: select a box that says it has pages	ここにはこれ以上読むものがありません: ページのあるボックスを選んでください
 this can't be changed here	ここでは変更できません
 new value: %.*s_	新しい値: %.*s_
 Enter writes it  ·  Esc	Enter で書き込み  ·  Esc

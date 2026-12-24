@@ -239,6 +239,19 @@ void View_Unfold(View *v) {
         pager_open(v, v->sel);
 }
 
+/* o on the map: the pager opened on the selection, or closed if it is open */
+internal void pager_toggle(View *v) {
+    if (v->pager.open) {
+        pager_close(v);
+        return;
+    }
+    if (v->sel == NONE || !node_pages(v, v->sel)) {
+        View_Toast(v, TR("nothing more to read here: select a box that says it has pages"), v->now);
+        return;
+    }
+    pager_open(v, v->sel);
+}
+
 void View_PageGo(View *v, String8 how) {
     if (Str8Match(how, Str8Lit("close")))
         pager_close(v);
@@ -451,6 +464,10 @@ internal b32 pager_char(View *v, u8 c) {
     }
     if (c == 'e') {
         pager_edit_begin(v);
+        return b_true;
+    }
+    if (c == 'q' || c == 'o') {
+        pager_close(v); /* q here closes what is being read, not the program */
         return b_true;
     }
     if (c >= '0' && c <= '9') {

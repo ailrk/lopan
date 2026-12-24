@@ -1342,6 +1342,8 @@ internal char const *help_lines[] = {
     "click", "select",
     "click a line", "go to its other end",
     "double-click", "go there",
+    "Enter", "zoom in to read the selection",
+    "+   -", "zoom",
     "right click", "menu",
     "Shift+click", "select a second place",
     "/", "search",
@@ -1367,25 +1369,51 @@ internal char const *help_lines[] = {
     "t", "light / dark",
     "Ctrl+W", "close the project",
     "\\", "hide panels",
+    "o", "pager: more of the selection, page by page",
+    "PgUp   PgDn", "pager: turn the page, or type its number",
+    "e   q", "pager: change a value, close it",
     "Esc   q", "clear, quit",
 };
 /* clang-format on */
 
+/* the shortcuts, in as many columns as it takes for all of them to be in
+ * the window, each column as wide as its own longest line */
 internal void draw_help(View *v) {
     Gfx *g = v->g;
     u32 n = ArrayCount(help_lines) / 2;
-    f32 rh = U(v, 24), w = U(v, 200), h = n * rh + U(v, 28);
-    /* as wide as its longest line */
-    for (u32 i = 0; i < n; i++)
-        w = Max(w, U(v, 190) + g->text_width(g->ctx, Font_Sans, U(v, 13), Str8C(TrC(help_lines[i * 2 + 1]))));
-    f32 x = (v->W - w) / 2, y = (v->H - h) / 2;
+    f32 rh = U(v, 24);
+    f32 fs = U(v, 13);
+    u32 fit = (u32)Max(1.0f, (v->H - U(v, 60)) / rh); /* rows the window has room for */
+    u32 cols = Min((n + fit - 1) / fit, 4u);
+    u32 rows = (n + cols - 1) / cols; /* the columns even */
+
+    /* in each column: the keys, as wide as its widest, then what they do */
+    f32 keys_w[4] = { 0 };
+    f32 col_w[4] = { 0 };
+    f32 w = 0;
+    for (u32 c = 0; c < cols; c++) {
+        f32 text_w = 0;
+        for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
+            keys_w[c] = Max(keys_w[c], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(help_lines[i * 2]))));
+            text_w = Max(text_w, g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(help_lines[i * 2 + 1]))));
+        }
+        keys_w[c] += U(v, 24);
+        col_w[c] = U(v, 20) + keys_w[c] + text_w + U(v, 20);
+        w += col_w[c];
+    }
+    f32 h = rows * rh + U(v, 28);
+    f32 x = Max(U(v, 8), (v->W - w) / 2);
+    f32 y = Max(U(v, 8), (v->H - h) / 2);
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
-    for (u32 i = 0; i < n; i++) {
-        f32 ry = y + U(v, 14) + i * rh;
-        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 20), ry + rh * 0.68f, Str8C(TrC(help_lines[i * 2])), v->pal.ink,
-                0);
-        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 170), ry + rh * 0.68f, Str8C(TrC(help_lines[i * 2 + 1])),
-                v->pal.dim, 0);
+    f32 cx = x;
+    for (u32 c = 0; c < cols; c++) {
+        for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
+            f32 base = y + U(v, 14) + (i - c * rows) * rh + rh * 0.68f;
+            f32 left = cx + U(v, 20);
+            g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(help_lines[i * 2])), v->pal.ink, 0);
+            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, Str8C(TrC(help_lines[i * 2 + 1])), v->pal.dim, 0);
+        }
+        cx += col_w[c];
     }
 }

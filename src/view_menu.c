@@ -437,7 +437,8 @@ internal void draw_footer(View *v) {
     f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, 2 * PANELS_BUTTON + 20); /* left of the corner buttons */
     /* level with the middle of the corner button */
     f32 base = v->H - U(v, 6 + PANELS_BUTTON / 2) + fs * 0.35f;
-    g->text(g->ctx, Font_Sans, fs, v->W - w - U(v, 16), base, hint, v->pal.dim, 0);
+    f32 left = v->W - w - U(v, 16);
+    g->text(g->ctx, Font_Sans, fs, left, base, hint, v->pal.dim, 0);
     if (v->pending_count) {
         char buf[96];
         int n = snprintf(buf, sizeof(buf), TRF("%u%s not committed  \xc2\xb7  c to visit"), v->pending_count,
@@ -446,7 +447,10 @@ internal void draw_footer(View *v) {
         f32 px = v->W - w - U(v, 16) - pw - U(v, 26), py = base;
         g->rect(g->ctx, px - U(v, 9), py - fs * 0.8f, U(v, 3), fs, v->pal.glow);
         g->text(g->ctx, Font_Sans, fs, px, py, Str8(buf, n), v->pal.dim, 0);
+        left = px - U(v, 12);
     }
+    /* a place of its own: the arrows' names at the edge keep off it */
+    hot_add(v, left, base - fs, v->W - left, fs * 1.5f, Hot_Panel, 0);
 }
 
 /* paused (space): a note at the top middle while it lasts, the panels away too */

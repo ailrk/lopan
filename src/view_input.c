@@ -945,6 +945,9 @@ internal void map_char(View *v, u8 c) {
     case 'u':
         ask(v, VCmd_Undo);
         break;
+    case 'o':
+        pager_toggle(v);
+        break;
     case 'g':
         v->grain_menu = b_true;
         break;

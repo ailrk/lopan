@@ -28,6 +28,14 @@ The version is in `VERSION`; `lopan --version` prints it.
   not only in the window.
 - Fixed: a long path in the list of recent projects ran out of the start
   screen; it is cut at its start now.
+- `o` opens the pager on the selection and closes it; in the pager `q`
+  closes it (it used to quit lopan).
+- A first word that is neither a directory nor a command says so, in
+  place of "which files?"; `--with` is in `lopan --help`.
+- The shortcuts (`?`) list the pager's keys, Enter and zoom, and are set
+  in columns when the window is too short for one.
+- Fixed: names of places off screen were drawn over the notes at the
+  bottom of the window.
 - A cell a source says can be changed is given a new value from the
   pager: `e`, the value, Enter. It is an edit like any other: `u` undoes
   it.

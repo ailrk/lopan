@@ -924,6 +924,11 @@ if [ -x "$app" ]; then
     refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
     fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
     check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
+    # o opens the pager on the selection and closes it; q in the pager closes the pager, not the program
+    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; type o; state; type q; state; print; type o; type o; state; goto d; type o; state" 2>/dev/null) || true
+    opened=$(echo "$out" | grep -c '^pager 3 1')
+    check "remote: o opens the pager and closes it, q in it closes it and the window stays (pager seen $opened times; then: $(echo "$out" | grep -x 'd/a.txt'))" '[ "$opened" = 1 ] && echo "$out" | grep -qx "d/a.txt" && echo "$out" | grep -q "^toast nothing more to read here"'
     # the page shown is asked again whenever something changed, and the reader stays where they were
     printf 'remote.pk env FAKE_PAGES=1 FAKE_DELTA=1 FAKE_KINDS=1 FAKE_LOG=%s/fake-again\nremote.pk.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-again"
