@@ -149,6 +149,22 @@ internal void draw_stats(View *v) {
     for (u32 i = 0; i < v->stat_count; i++)
         groups += i == 0 || !Str8Match(v->stats[i].group, v->stats[i - 1].group);
     f32 h = v->stats_folded ? head + U(v, 2) : head + groups * gh + v->stat_count * rh + U(v, 8);
+    /* no lower than the small map, where it is under the card: the rows scroll in what is left */
+    f32 bottom = v->H - U(v, 12);
+    if (v->mini_size != 2 && v->W >= U(v, 760) && v->H >= U(v, 420)) {
+        f32 mx, my, mw, mh;
+        f64 mk;
+        mini_geo(v, &mx, &my, &mw, &mh, &mk);
+        if (mx - U(v, 6) < x + w)
+            bottom = my - U(v, 6) - U(v, 10);
+    }
+    v->stats_over = Max(0.0f, h - (bottom - y));
+    v->stats_scroll = Clamp(0, v->stats_scroll, v->stats_over);
+    h -= v->stats_over;
+    v->stats_x = x;
+    v->stats_y = y;
+    v->stats_w = w;
+    v->stats_h = h;
     panel(v, x, y, w, h);
     if (mouse_in(v, x, y, w, head))
         g->rect(g->ctx, x, y, w, head, v->pal.hover);
@@ -162,7 +178,9 @@ internal void draw_stats(View *v) {
     if (v->stats_folded)
         return;
 
-    f32 ty = y + head - U(v, 2);
+    f32 ty = y + head - U(v, 2) - v->stats_scroll;
+    f32 rows_top = y + head - U(v, 2), rows_bottom = y + h - U(v, 4);
+    g->clip(g->ctx, x, rows_top, w, rows_bottom - rows_top);
     String8 tip = { 0 };
     f32 tip_y = 0;
     u8 tip_buf[2048];
@@ -174,6 +192,10 @@ internal void draw_stats(View *v) {
             String8 group = stat_cut(r->group, STAT_GROUP_CHARS, gb, sizeof(gb), &cut);
             g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), ty + gh * 0.72f, group, v->pal.dim, 0);
             ty += gh;
+        }
+        if (ty + rh <= rows_top || ty >= rows_bottom) { /* scrolled out of sight: nothing drawn, nothing to click */
+            ty += rh;
+            continue;
         }
         b32 cut = b_false;
         u8 nb[STAT_NAME_CHARS * 4 + 4], vb[STAT_VALUE_CHARS * 4 + 4], fb[96];
@@ -198,6 +220,13 @@ internal void draw_stats(View *v) {
         g->text(g->ctx, Font_Sans, U(v, 13), vx - vw, ty + rh * 0.7f, fit, v->pal.ink, 0);
         hot_add(v, x, ty, w, rh, Hot_Stat, i);
         ty += rh;
+    }
+    g->unclip(g->ctx);
+    if (v->stats_over > 0) {
+        /* how far down: a thin bar on its right */
+        f32 track = rows_bottom - rows_top, bar = Max(U(v, 16), track * track / (track + v->stats_over));
+        f32 by = rows_top + (track - bar) * (v->stats_scroll / v->stats_over);
+        Gfx_Round(g, x + w - U(v, 5), by, U(v, 3), bar, U(v, 1.5f), v->pal.panel_line);
     }
     draw_stat_tip(v, x, tip_y, tip);
 }

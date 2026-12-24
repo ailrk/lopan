@@ -31,6 +31,8 @@
 # FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
 # d/b.txt 2; `page ID K` gives page K, its first word coloured, and a link:
 # "second", on its second line, leads to d/b.txt.
+# FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
+# FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -65,6 +67,10 @@ index() {
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
     printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
+    if [ "${FAKE_TEXTLESS:-}" = 1 ]; then
+        printf 'n\td/lib.so\td\tfile\th9\t0\t0\tlib.so\n'
+        printf 'b\td/lib.so\t%d.00\t%d.00\t30.00\t14.00\t0.00\t0\t0\n' $((60 - dx)) $((30 - dy))
+    fi
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
@@ -124,6 +130,11 @@ kind${tab}grew${tab}more lines than before"
 stat${tab}memory${tab}heap${tab}$((moved * 10)) MB${tab}0.$((moved % 10))${tab}d/a.txt
 stat${tab}memory${tab}a name far too long for the panel${tab}1 GB${tab}${tab}${tab}all of it\\nand more
 stat${tab}threads${tab}main${tab}38%${tab}0.38"
+                if [ "${FAKE_MANYSTATS:-}" = 1 ]; then
+                    for n in $(seq 1 30); do news="$news
+stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
+                fi
+                news="$news"
             fi
             answer ok "1${tab}0${tab}0$news" ;;
         files) # a t record a path: the same text for every file, no colours, no changes

@@ -927,7 +927,8 @@ String8 View_State(View *v, Arena *arena) {
             }
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
-            OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);
+            OutF(&o, "stats %u\nstat_history %u\nstats_over %d\n", v->stat_count, v->stats[0].history_count,
+                 (int)v->stats_over);
             for (u32 k = 0; k < v->hot_count; k++)
                 if (v->hot[k].kind == Hot_Stat) {
                     OutF(&o, "stat_row %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),

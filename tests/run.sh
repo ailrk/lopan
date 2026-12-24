@@ -860,6 +860,9 @@ if [ -x "$app" ]; then
     at=$(echo "$out" | sed -n 's/^stat_row //p')
     check "remote: a source's stats panel has its rows, and each answer adds to a row's chart (rows: $rows, chart: $kept)" '[ "$rows" = 3 ] && [ "$kept" = 3 ]'
     went=$("$app" st:/x --size 1400x800 --script "refresh; click $at; print" 2>/dev/null) || true
+    printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
+    check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
     check "remote: a stats row with a place leads there (got: $(echo $went), at $at)" '[ -n "$at" ] && echo "$went" | grep -qx "d/a.txt"'
     rm -f "$t/config/lopan/settings"
     # paused (space): what the source changes doesn't come until space again

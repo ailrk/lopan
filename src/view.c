@@ -434,6 +434,8 @@ struct View {
     u32 stat_count;
     String8 stats_title;
     b32 stats_folded;
+    f32 stats_scroll, stats_over;           /* taller than its room: how far its rows are scrolled, and could be */
+    f32 stats_x, stats_y, stats_w, stats_h; /* where it was drawn: the wheel over it scrolls it */
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
     u32 grain_count;
@@ -2695,6 +2697,12 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     Unused(mods);
     if (!v->ix || v->s <= 0)
         return;
+    /* over a source's stats, too tall for their room: they scroll */
+    if (v->stat_count && v->stats_over > 0 && x >= v->stats_x && x < v->stats_x + v->stats_w && y >= v->stats_y &&
+        y < v->stats_y + v->stats_h) {
+        v->stats_scroll = Clamp(0, v->stats_scroll - dy * U(v, 21) * 2, v->stats_over);
+        return;
+    }
     /* over the pager the wheel reads down its page */
     if (pager_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
         return;
