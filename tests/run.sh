@@ -877,6 +877,17 @@ if [ -x "$app" ]; then
     rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
     went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
     check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
+    # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page
+    printf 'remote.pg env FAKE_PAGES=1 FAKE_LOG=%s/fake-pages\nremote.pg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-pages"
+    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state; page next; page next; page next; state; page prev; state" 2>/dev/null) || true
+    pages=$(echo "$out" | sed -n 's/^pager //p' | tr '\n' '|')
+    check "remote: a node's pages, unfolded and turned (got: $pages; asked: $(grep -c '^page' "$t/fake-pages"))" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$(grep -c "^page" "$t/fake-pages")" = 4 ]'
+    at=$(echo "$out" | sed -n 's/^pager_at //p' | head -1)
+    px=${at% *}; py=${at#* }
+    moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" 2>/dev/null | sed -n 's/^pager_at //p')
+    want="$((px + 100)) $((py + 100))"
+    check "remote: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"

@@ -295,3 +295,7 @@ changed in place	その場で変更
 busy, with nothing new to see	活動中だが新しく見えるものはない
 its size went up	サイズが増えた
 its size went down	サイズが減った
+Unfold %u page	%u ページを開く
+Unfold %u pages	%u ページを開く
+page %u of %u	%u / %u ページ
+reading…	読み込み中…

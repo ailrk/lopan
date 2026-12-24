@@ -69,6 +69,7 @@ typedef enum {
     VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group, /* find parts in big directories and long files; or, if there are groups, drop them */
     VCmd_Pause, /* paused (space): it began (line 1) or ended (line 0) */
+    VCmd_Page,  /* page `line` (from 1) of the node `path` is to be shown (View_SetPage) */
 } ViewCmdKind;
 
 typedef struct {
@@ -171,6 +172,12 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 /* a source's stats panel, from its stat lines (docs/remote.md), under
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
+/* a page of the node the pager shows (VCmd_Page asked for it), its text and colours */
+void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 paint_count);
+/* for scripts: the pager opened for the selection (unfold), or moved: a
+ * page number, next, prev, or close */
+void View_Unfold(View *v);
+void View_PageGo(View *v, String8 how);
 /* what a kind of change (new, removed, written, busy, grew, shrank) means
  * here, as the source says: the tooltip of its row in the legend */
 void View_SetKindMeaning(View *v, String8 kind, String8 text);

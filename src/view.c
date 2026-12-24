@@ -141,7 +141,13 @@ enum {
     Hot_Tilt,
     Hot_StatFold,
     Hot_Stat,
-    Hot_Kind
+    Hot_Kind,
+    Hot_Unfold,
+    Hot_PagerTitle,
+    Hot_PagerPrev,
+    Hot_PagerNext,
+    Hot_PagerClose,
+    Hot_PagerBody
 };
 typedef struct {
     f32 x, y, w, h;
@@ -406,6 +412,19 @@ struct View {
      * fetched together on the worker (View_TakeWanted); nodes of this index */
     u32 wanted[128];
     u32 wanted_count;
+    /* the pager (view_pager.c): a window over the map, at screen size, to
+     * read a node's pages one at a time; only the page shown is kept */
+    struct {
+        b32 open, waiting, dragging;
+        u8 id[300];
+        u32 id_len, page, pages;
+        f32 x, y, grab_x, grab_y, scroll, across; /* scroll: lines down; across: columns right */
+        u32 widest;                               /* the page's longest line, in characters */
+        Arena *arena;                             /* the page: its text and colours */
+        String8 text;
+        Paint *paints;
+        u32 paint_count, lines;
+    } pager;
     /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
     Arena *stats_arena;
     StatRow *stats;
@@ -444,6 +463,7 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
+internal void draw_unfold(View *v, u32 i, f32 right, f32 baseline); /* view_pager.c */
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -2122,6 +2142,8 @@ void View_Search(View *v, String8 query) {
 
 #include "view_stats.c"
 
+#include "view_pager.c"
+
 #include "view_lists.c"
 
 #include "view_menu.c"
@@ -2212,6 +2234,11 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         }
         if (v->fbar_drag) {
             fbar_move(v, y);
+            return;
+        }
+        if (v->pager.dragging) {
+            v->pager.x = x - v->pager.grab_x;
+            v->pager.y = y - v->pager.grab_y;
             return;
         }
         if (v->split_drag) {
@@ -2385,6 +2412,26 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Kind:
         kind_step(v, h->arg);
         break;
+    case Hot_Unfold:
+        pager_open(v, h->arg);
+        break;
+    case Hot_PagerTitle:
+        v->down = b_true;
+        v->pager.dragging = b_true;
+        v->pager.grab_x = x - v->pager.x;
+        v->pager.grab_y = y - v->pager.y;
+        break;
+    case Hot_PagerPrev:
+        pager_go(v, v->pager.page - 1);
+        break;
+    case Hot_PagerNext:
+        pager_go(v, v->pager.page + 1);
+        break;
+    case Hot_PagerClose:
+        pager_close(v);
+        break;
+    case Hot_PagerBody:
+        break; /* reading: a click on the page does nothing to the map under it */
     case Hot_Stat: {
         u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
         if (at != NONE)
@@ -2555,6 +2602,10 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         v->mini_drag = b_false;
         return;
     }
+    if (v->pager.dragging) {
+        v->pager.dragging = b_false;
+        return;
+    }
     if (v->bar_drag) {
         v->bar_drag = b_false;
         return;
@@ -2637,6 +2688,9 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     Unused(mods);
     if (!v->ix || v->s <= 0)
+        return;
+    /* over the pager the wheel reads down its page */
+    if (pager_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
         return;
     /* over the log of changes the wheel reads back through it */
     if (v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y &&

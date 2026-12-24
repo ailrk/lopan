@@ -28,6 +28,8 @@
 # refresh answer says what grew means here (a kind line).
 # FAKE_HANG=1: a refresh is never answered, as when the network goes quiet
 # (the sleep's output is not the connection: ending this script ends it).
+# FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
+# and `page d/a.txt K` gives page K, its first word coloured.
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -62,6 +64,7 @@ index() {
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
     printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
+    [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\n'
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
@@ -93,6 +96,10 @@ while IFS= read -r head; do
             else
                 answer no "no grains here"
             fi ;;
+        page) # page ID K: a t record, as files gives one
+            k=$(cut -f2 "$tmpbody")
+            answer ok "t${tab}d/a.txt${tab}page $k of 3\\nthe second line of page $k\\n${tab}1\\t1\\t4\\t4\\n${tab}
+" ;;
         pause) paused=1; answer ok "" ;;
         resume) paused=0; answer ok "" ;;
         refresh) # the view with it, when it changed; what it has to say after the answer

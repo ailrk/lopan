@@ -295,3 +295,7 @@ changed in place	an Ort und Stelle geändert
 busy, with nothing new to see	beschäftigt, ohne Neues zu zeigen
 its size went up	größer geworden
 its size went down	kleiner geworden
+Unfold %u page	Seite %u ausklappen
+Unfold %u pages	%u Seiten ausklappen
+page %u of %u	Seite %u von %u
+reading…	lese…

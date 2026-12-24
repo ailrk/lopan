@@ -295,3 +295,7 @@ changed in place	原地改动
 busy, with nothing new to see	忙碌，但没有新东西可看
 its size went up	大小增加了
 its size went down	大小减少了
+Unfold %u page	展开 %u 页
+Unfold %u pages	展开 %u 页
+page %u of %u	第 %u 页，共 %u 页
+reading…	读取中…

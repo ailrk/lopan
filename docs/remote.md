@@ -97,6 +97,7 @@ protocol 2; there is one way to do each thing.
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
 | `touch` | nothing: the next refresh looks at every file |
 | `pause`, `resume` | to a source that says `in-sight`: `ok` (below) |
+| `page ID K` | page K of a node that has pages: a `t` record (below) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
@@ -240,6 +241,17 @@ A source can also send files before they are asked for: `t` records in a
 delta or a whole index. A source that builds what is in sight sends the
 files of what it just showed this way, so opening a region costs no round
 trip at all. The window keeps a file until a delta names its node.
+
+**Pages.** A node can have more than its box should hold (a long log, a
+big chunk of memory): an attribute says how many pages there are beyond
+its text, `a ID pages N`, and may change with any delta. Selected, the
+node's panel offers to unfold them; the pages are read in a window over
+the map, at the size of the screen whatever the zoom, dragged by its
+title. Each page is asked for as it is shown, `page ID K` (K from 1 to
+N), and answered with one `t` record as `files` gives (`t ID TEXT PAINT
+HUNKS`); the window keeps only the page it shows, and the node's own text
+is left as it was. Records after it (`r`, links on the page) are not used
+yet.
 
 **A source describes itself.** The other end doesn't have to be lopan.
 Anything that answers these questions is a project to the window: a

@@ -694,6 +694,9 @@ internal void run_commands(App *a) {
         case VCmd_Pause:
             pause_project(a, c.line != 0);
             break;
+        case VCmd_Page:
+            page_ask(a, c.path, c.line);
+            break;
         case VCmd_OpenProject:
             if (!a->scripted)
                 SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
@@ -1124,6 +1127,10 @@ internal int script_run(App *a, String8 script) {
                 View_Text(a->view, Str8Lit(" ")); /* a key that types, as space does */
             else
                 View_Key(a->view, key_named(rest), 0);
+        } else if (Str8Match(word, Str8Lit("unfold"))) {
+            View_Unfold(a->view);
+        } else if (Str8Match(word, Str8Lit("page"))) {
+            View_PageGo(a->view, rest);
         } else if (Str8Match(word, Str8Lit("type"))) {
             for (usize i = 0; i < rest.size; i++)
                 View_Text(a->view, Str8(rest.str + i, 1));

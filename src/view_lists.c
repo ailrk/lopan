@@ -917,6 +917,8 @@ String8 View_State(View *v, Arena *arena) {
                     break;
                 }
         }
+        if (v->pager.open)
+            OutF(&o, "pager %u %u\npager_at %d %d\n", v->pager.pages, v->pager.page, (int)v->pager.x, (int)v->pager.y);
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);

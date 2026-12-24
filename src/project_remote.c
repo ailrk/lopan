@@ -844,6 +844,40 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     return p;
 }
 
+internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
+
+/* page ID K: one t record, as files gives (TEXT PAINT HUNKS), read here
+ * and nowhere else: a page is not the node's text, which stays as it is.
+ * What may follow it (r records: links on the page) is not used yet */
+b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint **paints, u32 *paint_count) {
+    *text = Str8(0, 0);
+    *paints = 0;
+    *paint_count = 0;
+    if (!Proj_IsRemote(p))
+        return b_false;
+    ArenaTemp t = ScratchGet(&arena, 1);
+    Out o = { .arena = t.arena };
+    u8 *start = t.arena->base + t.arena->pos;
+    OutField(&o, id);
+    OutF(&o, "\t%u", k);
+    String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start)), answer;
+    b32 got = b_false;
+    if (remote_ask(p->remote, t.arena, "page", body, &answer)) {
+        for (String8 rest = answer; rest.size && !got;) {
+            String8 fields, line = Str8Eat(&rest, '\n');
+            if (delta_mark(line, &fields) != Mark_File)
+                continue;
+            Str8Eat(&fields, '\t'); /* its id: the one asked */
+            *text = Str8Unescape(arena, Str8Eat(&fields, '\t'));
+            String8 paint = Str8Unescape(t.arena, Str8Eat(&fields, '\t'));
+            *paints = paints_parse(arena, paint, paint_count);
+            got = b_true;
+        }
+    }
+    ScratchRelease(t);
+    return got;
+}
+
 /* the connection ended now, from any thread: a question waiting on it
  * returns (the window quits while the network has gone quiet) */
 void Proj_Interrupt(Project *p) {

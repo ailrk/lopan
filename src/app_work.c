@@ -260,6 +260,7 @@ internal b32 needs_project(ViewCmdKind k) {
     case VCmd_Group:
     case VCmd_Label:
     case VCmd_Pause:
+    case VCmd_Page:
     case VCmd_Arrange:
     case VCmd_CloseProject:
         return b_true;
@@ -466,6 +467,29 @@ internal void look_done(App *a, Job *j) {
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     ScratchRelease(t);
     refresh_done(a, j);
+}
+
+/* ---- a page for the pager ---- */
+
+internal void page_work(App *a, Job *j) {
+    (void)a;
+    Paint *paints = 0;
+    u32 count = 0;
+    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->text, &paints, &count);
+    j->ids = (String8 *)paints; /* the colours, kept in the job's arena till done */
+    j->id_count = count;
+}
+
+internal void page_done(App *a, Job *j) {
+    if (j->ok)
+        View_SetPage(a->view, j->name, (u32)j->wx, j->text, (Paint *)j->ids, j->id_count);
+}
+
+internal void page_ask(App *a, String8 id, u32 k) {
+    Job *j = job_new(a, page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
+    j->name = Str8Copy(j->arena, id);
+    j->wx = k;
+    job_start(a, j);
 }
 
 /* ---- paused (space) ---- */
