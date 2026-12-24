@@ -741,6 +741,163 @@ String8 Proj_Text(Project *p, String8 path) {
     return f->text;
 }
 
+/* what git says is in the work tree (tracked, and untracked but not
+ * ignored), onto `all`. False if the directory is in no work tree */
+internal b32 list_git_files(Project *p, Arena *list_arena, StrList *all) {
+    String8 argv[] = { Str8Lit("git"),
+                       Str8Lit("-C"),
+                       p->root,
+                       Str8Lit("ls-files"),
+                       Str8Lit("-z"),
+                       Str8Lit("--cached"),
+                       Str8Lit("--others"),
+                       Str8Lit("--exclude-standard") };
+    i32 code;
+    Arena *git_arena = ArenaAlloc(GB(2));
+    String8 listed = OS_RunCapture(git_arena, argv, ArrayCount(argv), &code);
+    while (code == 0 && listed.size) {
+        String8 path = Str8Eat(&listed, 0);
+        /* lopan's own notes on the project are not the project */
+        if (Str8HasPrefix(path, Str8Lit(".lopan/")))
+            continue;
+        if (path.size)
+            list_push(list_arena, all, Str8Copy(list_arena, path));
+    }
+    ArenaRelease(git_arena);
+    return code == 0;
+}
+
+/* The project's files, sorted, onto `all`: git's listing where the
+ * directory is in a work tree; else a walk, which also finds the
+ * repositories under it. Those are kept by the project (the same strings
+ * when nothing changed) */
+internal void list_files(Project *p, Arena *list_arena, StrList *all) {
+    String8 repos[256];
+    u32 repo_count = 0;
+    if (list_git_files(p, list_arena, all))
+        repos[repo_count++] = Str8(0, 0); /* the directory itself */
+    else {
+        StrList ignore = ignored_names(list_arena, p->root);
+        walk(list_arena, all, &ignore, p->root, Str8(0, 0), repos, &repo_count, ArrayCount(repos));
+    }
+    b32 same = repo_count == p->repo_count;
+    for (u32 i = 0; i < repo_count && same; i++)
+        same = Str8Match(repos[i], p->repos[i]);
+    if (!same) {
+        for (u32 i = 0; i < repo_count; i++)
+            p->repos[i] = Str8Copy(p->arena, repos[i]);
+        p->repo_count = repo_count;
+    }
+    p->in_git = repo_count > 0;
+    Sort(all->v, all->count, sizeof(String8), cmp_str, 0);
+}
+
+/* text, as far as lopan reads it: not too big, no zero byte near its start */
+internal b32 looks_like_text(String8 text) {
+    if (text.size > PROJ_MAX_TEXT)
+        return b_false;
+    for (usize k = 0; k < Min(text.size, 8000); k++)
+        if (!text.str[k])
+            return b_false;
+    return b_true;
+}
+
+/* A file new or changed, measured from its text: `was` is what was known
+ * of it (0: new). Its text is not kept: what is needed is counted here,
+ * and the rest read again when asked for (Proj_Text) */
+internal void file_measure(Project *p, PFile *f, PFile *was, String8 path, OS_Stat st, String8 text, String8 hash) {
+    f->path = was ? was->path : Str8Copy(p->arena, path);
+    f->size = st.size;
+    f->mtime = st.mtime;
+    f->hash = Str8Copy(p->arena, hash);
+    if (looks_like_text(text)) {
+        Scan_TextMetrics(text, &f->lines, &f->cols);
+        f->wraps = f->cols > LOPAN_WRAP ? Scan_TextWraps(text, LOPAN_WRAP) : 0;
+        f->wraps_full = f->cols > LOPAN_FULL ? Scan_TextWraps(text, LOPAN_FULL) : 0;
+        f->head = head_of(p->arena, text);
+    }
+    f->text = Str8(0, 0);
+    f->front = front_for(p, path, &f->space, &f->reach);
+    if (!f->lines)
+        f->front = NONE;
+    f->dirty = b_true;
+}
+
+/* The project's files made anew from the sorted listing, taking over what
+ * is known of those that did not change (same size and time, or the same
+ * hash). True if any file came, went or changed */
+internal b32 files_update(Project *p, StrList *all) {
+    Arena *next_arena = ArenaAlloc(GB(4));
+    PFile *next = (PFile *)next_arena->base;
+    u32 next_count = 0;
+    u32 old = 0; /* walks the files known, which are sorted too */
+    b32 changed = b_false;
+    for (u32 i = 0; i < all->count; i++) {
+        String8 path = all->v[i];
+        if (i && Str8Match(path, all->v[i - 1]))
+            continue;
+        ArenaTemp scratch = ScratchGet(0, 0);
+        String8 full = Str8PathJoin(scratch.arena, p->root, path);
+        OS_Stat st = OS_StatPath(full);
+        if (st.kind != OS_Kind_File) { /* deleted, a symlink, a submodule */
+            ScratchRelease(scratch);
+            continue;
+        }
+        while (old < p->file_count && Str8Cmp(p->files[old].path, path) < 0) {
+            old++; /* known, and gone */
+            changed = b_true;
+        }
+        PFile *was = old < p->file_count && Str8Match(p->files[old].path, path) ? &p->files[old] : 0;
+        if (was)
+            old++;
+        PFile *f = PushStruct(next_arena, PFile);
+        next_count++;
+        if (was && was->size == st.size && was->mtime == st.mtime) {
+            *f = *was;
+            ScratchRelease(scratch);
+            continue;
+        }
+        String8 text = OS_FileRead(scratch.arena, full);
+        String8 hash = HashToHex(scratch.arena, HashBytes(text));
+        if (was && Str8Match(was->hash, hash)) { /* touched, not changed */
+            *f = *was;
+            f->mtime = st.mtime;
+        } else {
+            file_measure(p, f, was, path, st, text, hash);
+            changed = b_true;
+        }
+        ScratchRelease(scratch);
+    }
+    if (old < p->file_count)
+        changed = b_true;
+    ArenaRelease(p->file_arena);
+    p->file_arena = next_arena;
+    p->files = next;
+    p->file_count = next_count;
+    return changed;
+}
+
+/* when the repositories' indexes last changed, added up: a commit changes
+ * nothing on disk but what counts as uncommitted */
+internal u64 git_index_stamp(Project *p) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    u64 stamp = 0;
+    for (u32 i = 0; i < p->repo_count; i++) {
+        String8 at = p->repos[i].size ? Str8PathJoin(scratch.arena, p->root, p->repos[i]) : p->root;
+        /* the repository's index; the project may be a directory some way inside it */
+        for (u32 up = 0; up < 32 && at.size > 1; up++) {
+            OS_Stat st = OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index")));
+            if (st.kind != OS_Kind_None) {
+                stamp += st.mtime;
+                break;
+            }
+            at = Str8PathDir(at);
+        }
+    }
+    ScratchRelease(scratch);
+    return stamp;
+}
+
 b32 Proj_Refresh(Project *p) {
     if (p->remote)
         return remote_refresh(p);
@@ -753,162 +910,26 @@ b32 Proj_Refresh(Project *p) {
         return b_false;
     }
     p->hinted = b_false;
-    Arena *arena = p->arena;
+
     Arena *list_arena = ArenaAlloc(GB(4));
     StrList all = { 0 };
-    p->in_git = b_false;
-    {
-        String8 argv[] = { Str8Lit("git"),
-                           Str8Lit("-C"),
-                           p->root,
-                           Str8Lit("ls-files"),
-                           Str8Lit("-z"),
-                           Str8Lit("--cached"),
-                           Str8Lit("--others"),
-                           Str8Lit("--exclude-standard") };
-        i32 code;
-        Arena *git_arena = ArenaAlloc(GB(2));
-        String8 listed = OS_RunCapture(git_arena, argv, ArrayCount(argv), &code);
-        if (code == 0) {
-            /* a work tree; but only if the directory is its top or inside it */
-            p->in_git = b_true;
-            while (listed.size) {
-                String8 path = Str8Eat(&listed, 0);
-                /* lopan's own notes on the project are not the project */
-                if (Str8HasPrefix(path, Str8Lit(".lopan/")))
-                    continue;
-                if (path.size)
-                    list_push(list_arena, &all, Str8Copy(list_arena, path));
-            }
-        }
-        ArenaRelease(git_arena);
-    }
-    String8 repos[256];
-    u32 repo_count = 0;
-    if (p->in_git)
-        repos[repo_count++] = Str8(0, 0);
-    else {
-        StrList ignore = ignored_names(list_arena, p->root);
-        walk(list_arena, &all, &ignore, p->root, Str8(0, 0), repos, &repo_count, ArrayCount(repos));
-    }
-    /* the repositories, kept by the project (the same strings when nothing changed) */
-    {
-        b32 same = repo_count == p->repo_count;
-        for (u32 i = 0; i < repo_count && same; i++)
-            same = Str8Match(repos[i], p->repos[i]);
-        if (!same) {
-            for (u32 i = 0; i < repo_count; i++)
-                p->repos[i] = Str8Copy(arena, repos[i]);
-            p->repo_count = repo_count;
-        }
-        p->in_git = repo_count > 0;
-    }
-    Sort(all.v, all.count, sizeof(String8), cmp_str, 0);
-
-    /* the new listing, taking over what is known about unchanged files */
-    Arena *next_arena = ArenaAlloc(GB(4));
-    PFile *next = (PFile *)next_arena->base;
-    u32 next_count = 0, old = 0;
-    b32 changed = b_false;
-    for (u32 i = 0; i < all.count; i++) {
-        String8 path = all.v[i];
-        if (i && Str8Match(path, all.v[i - 1]))
-            continue;
-        ArenaTemp scratch = ScratchGet(0, 0);
-        String8 full = Str8PathJoin(scratch.arena, p->root, path);
-        OS_Stat st = OS_StatPath(full);
-        if (st.kind != OS_Kind_File) {
-            ScratchRelease(scratch);
-            continue;
-        } /* deleted, a symlink, a submodule */
-
-        while (old < p->file_count && Str8Cmp(p->files[old].path, path) < 0) {
-            old++;
-            changed = b_true;
-        }
-        PFile *was = old < p->file_count && Str8Match(p->files[old].path, path) ? &p->files[old] : 0;
-        PFile *f = PushStruct(next_arena, PFile);
-        next_count++;
-        if (was && was->size == st.size && was->mtime == st.mtime) {
-            *f = *was;
-            old++;
-            ScratchRelease(scratch);
-            continue;
-        }
-        String8 text = OS_FileRead(scratch.arena, full);
-        String8 hash = HashToHex(scratch.arena, HashBytes(text));
-        if (was && Str8Match(was->hash, hash)) { /* touched, not changed */
-            *f = *was;
-            f->mtime = st.mtime;
-            old++;
-            ScratchRelease(scratch);
-            continue;
-        }
-        if (was)
-            old++;
-        changed = b_true;
-        f->path = was ? was->path : Str8Copy(arena, path);
-        f->size = st.size;
-        f->mtime = st.mtime;
-        f->hash = Str8Copy(arena, hash);
-        b32 is_text = text.size <= PROJ_MAX_TEXT;
-        for (usize k = 0; is_text && k < Min(text.size, 8000); k++)
-            if (!text.str[k])
-                is_text = b_false;
-        /* its text is not kept: what is needed is counted here, and the
-         * rest read again when asked for (Proj_Text) */
-        if (is_text) {
-            Scan_TextMetrics(text, &f->lines, &f->cols);
-            f->wraps = f->cols > LOPAN_WRAP ? Scan_TextWraps(text, LOPAN_WRAP) : 0;
-            f->wraps_full = f->cols > LOPAN_FULL ? Scan_TextWraps(text, LOPAN_FULL) : 0;
-            f->head = head_of(arena, text);
-        }
-        f->text = Str8(0, 0);
-        f->front = front_for(p, path, &f->space, &f->reach);
-        if (!f->lines)
-            f->front = NONE;
-        f->dirty = b_true;
-        ScratchRelease(scratch);
-    }
-    if (old < p->file_count)
-        changed = b_true;
-
-    ArenaRelease(p->file_arena);
-    p->file_arena = next_arena;
-    p->files = next;
-    p->file_count = next_count;
+    list_files(p, list_arena, &all);
+    b32 changed = files_update(p, &all);
     ArenaRelease(list_arena);
-
     time_note("listing the files");
-    /* a commit changes nothing on disk but what counts as uncommitted */
-    {
-        ArenaTemp scratch = ScratchGet(0, 0);
-        u64 stamp = 0;
-        for (u32 i = 0; i < p->repo_count; i++) {
-            String8 at = p->repos[i].size ? Str8PathJoin(scratch.arena, p->root, p->repos[i]) : p->root;
-            /* the repository's index; the project may be a directory some way inside it */
-            for (u32 up = 0; up < 32 && at.size > 1; up++) {
-                OS_Stat st = OS_StatPath(Str8PathJoin(scratch.arena, at, Str8Lit(".git/index")));
-                if (st.kind != OS_Kind_None) {
-                    stamp += st.mtime;
-                    break;
-                }
-                at = Str8PathDir(at);
-            }
-        }
-        ScratchRelease(scratch);
-        if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
-            b32 had = p->hunk_count != 0;
-            uncommitted(p);
-            if (stamp != p->git_stamp && (had || p->hunk_count))
-                changed = b_true;
-            p->git_stamp = stamp;
-        }
+
+    u64 stamp = git_index_stamp(p);
+    if (p->in_git && (changed || stamp != p->git_stamp || !p->hunk_arena)) {
+        b32 had = p->hunk_count != 0;
+        uncommitted(p);
+        if (stamp != p->git_stamp && (had || p->hunk_count))
+            changed = b_true;
+        p->git_stamp = stamp;
     }
     time_note("git");
+
     p->last_parsed = changed ? run_frontends(p) : 0;
     time_note("frontends, assembling");
-
     if (changed && p->watch)
         watch_dirs(p);
     p->last_ms = OS_NowMs() - t0;
