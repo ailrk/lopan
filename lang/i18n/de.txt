@@ -299,3 +299,4 @@ Unfold %u page	Seite %u ausklappen
 Unfold %u pages	%u Seiten ausklappen
 page %u of %u	Seite %u von %u
 reading…	lese…
+not on the map now	gerade nicht auf der Karte

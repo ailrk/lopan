@@ -147,7 +147,8 @@ enum {
     Hot_PagerPrev,
     Hot_PagerNext,
     Hot_PagerClose,
-    Hot_PagerBody
+    Hot_PagerBody,
+    Hot_PagerLink
 };
 typedef struct {
     f32 x, y, w, h;
@@ -424,6 +425,8 @@ struct View {
         String8 text;
         Paint *paints;
         u32 paint_count, lines;
+        PageLink *links; /* its links: the text at a line and column leads to a node */
+        u32 link_count;
     } pager;
     /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
     Arena *stats_arena;
@@ -2432,6 +2435,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         break;
     case Hot_PagerBody:
         break; /* reading: a click on the page does nothing to the map under it */
+    case Hot_PagerLink:
+        pager_follow(v, h->arg);
+        break;
     case Hot_Stat: {
         u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
         if (at != NONE)

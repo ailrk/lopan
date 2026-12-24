@@ -346,7 +346,13 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count);
 /* page K (from 1) of a node that has more than its text shows (attribute
  * `pages`, docs/remote.md): its text and colours, in `arena`. False if
  * there is none (a project on this disk has no pages). It waits on the network */
-b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint **paints, u32 *paint_count);
+/* a link on a page: the text at LINE COL (from 1) leads to the node DST */
+typedef struct {
+    u32 line, col, len;
+    String8 dst;
+} PageLink;
+b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, String8 *text, Paint **paints, u32 *paint_count,
+              PageLink **links, u32 *link_count);
 /* What of a file differs from the last commit (git diff), copied into `arena`:
  * lines line0..line1 are new or changed and `old` is what was there before
  * (its lines, each ended by a newline); only_removed: nothing new, the old

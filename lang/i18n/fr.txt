@@ -299,3 +299,4 @@ Unfold %u page	Déplier %u page
 Unfold %u pages	Déplier %u pages
 page %u of %u	page %u sur %u
 reading…	lecture…
+not on the map now	pas sur la carte en ce moment

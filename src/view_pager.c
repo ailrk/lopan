@@ -9,8 +9,8 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
-#define PAGER_W 640
-#define PAGER_H 460
+#define PAGER_W    640
+#define PAGER_H    460
 #define PAGER_HEAD 32
 #define PAGER_CODE 12.5f /* the page's text, in UI units */
 
@@ -50,6 +50,19 @@ internal void pager_close(View *v) {
     v->pager.text = Str8(0, 0);
     v->pager.paints = 0;
     v->pager.paint_count = v->pager.lines = 0;
+    v->pager.links = 0;
+    v->pager.link_count = 0;
+}
+
+/* a link on the page clicked: to the node it leads to, on the map */
+internal void pager_follow(View *v, u32 k) {
+    if (k >= v->pager.link_count)
+        return;
+    u32 at = Idx_Find(v->ix, v->pager.links[k].dst);
+    if (at != NONE)
+        go_to(v, at, b_true);
+    else
+        View_Toast(v, TR("not on the map now"), v->now);
 }
 
 internal void pager_open(View *v, u32 i) {
@@ -70,7 +83,8 @@ internal void pager_open(View *v, u32 i) {
     pager_go(v, 1);
 }
 
-void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 paint_count) {
+void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 paint_count, PageLink *links,
+                  u32 link_count) {
     if (!v->pager.open || k != v->pager.page || !Str8Match(id, pager_id(v)))
         return; /* closed, or another page asked for since */
     Arena *next = ArenaAlloc(GB(1));
@@ -79,6 +93,12 @@ void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 p
     if (paint_count)
         MemCopy(v->pager.paints, paints, sizeof(Paint) * paint_count);
     v->pager.paint_count = paint_count;
+    v->pager.links = PushArray(next, PageLink, link_count + 1);
+    for (u32 k2 = 0; k2 < link_count; k2++) {
+        v->pager.links[k2] = links[k2];
+        v->pager.links[k2].dst = Str8Copy(next, links[k2].dst);
+    }
+    v->pager.link_count = link_count;
     if (v->pager.arena)
         ArenaRelease(v->pager.arena);
     v->pager.arena = next;
@@ -156,7 +176,22 @@ internal void pager_line(View *v, String8 line, u32 li, f32 x, f32 base, f32 fs,
         f32 px = x + c0 * adv;
         /* over the plain text: the piece again, in its colour, on the page's background */
         g->rect(g->ctx, px, base - fs, piece.size * adv, fs * 1.3f, v->pal.panel);
-        g->text(g->ctx, Font_Mono, fs, px, base, piece, v->pal.paint[p->cls < ArrayCount(v->pal.paint) ? p->cls : 0], adv);
+        g->text(g->ctx, Font_Mono, fs, px, base, piece, v->pal.paint[p->cls < ArrayCount(v->pal.paint) ? p->cls : 0],
+                adv);
+    }
+    /* its links: in the link colour, underlined, a click away */
+    for (u32 k = 0; k < v->pager.link_count; k++) {
+        PageLink *l = &v->pager.links[k];
+        if (l->line != li || l->col == 0 || l->col - 1 >= line.size)
+            continue;
+        usize c0 = l->col - 1;
+        String8 piece = Str8Substr(line, c0, Min(c0 + l->len, line.size));
+        f32 px = x + c0 * adv, pw = piece.size * adv;
+        b32 over = mouse_in(v, px, base - fs, pw, fs * 1.3f);
+        g->rect(g->ctx, px, base - fs, pw, fs * 1.3f, over ? v->pal.hover : v->pal.panel);
+        g->text(g->ctx, Font_Mono, fs, px, base, piece, v->pal.link, adv);
+        g->rect(g->ctx, px, base + fs * 0.15f, pw, 1, v->pal.link);
+        hot_add(v, px, base - fs, pw, fs * 1.3f, Hot_PagerLink, k);
     }
 }
 
@@ -197,8 +232,8 @@ internal void draw_pager(View *v) {
         b32 can = k ? can_next : can_prev;
         if (can && mouse_in(v, bx, y + U(v, 3), bw, head - U(v, 6)))
             Gfx_Round(g, bx, y + U(v, 3), bw, head - U(v, 6), U(v, 6), v->pal.hover);
-        g->text(g->ctx, Font_Bold, U(v, 15), bx + U(v, 8), y + head * 0.7f, k ? Str8Lit("\xe2\x80\xba") : Str8Lit("\xe2\x80\xb9"),
-                can ? v->pal.ink : v->pal.panel_line, 0);
+        g->text(g->ctx, Font_Bold, U(v, 15), bx + U(v, 8), y + head * 0.7f,
+                k ? Str8Lit("\xe2\x80\xba") : Str8Lit("\xe2\x80\xb9"), can ? v->pal.ink : v->pal.panel_line, 0);
         if (can)
             hot_add(v, bx, y, bw, head, k ? Hot_PagerNext : Hot_PagerPrev, 0);
     }
@@ -241,5 +276,6 @@ internal void draw_pager(View *v) {
     }
     g->unclip(g->ctx);
     if (v->pager.waiting) /* the next page is coming: the one shown stays meanwhile */
-        g->text(g->ctx, Font_Sans, U(v, 11), x + w - U(v, 80), y + h - U(v, 10), TR("reading\xe2\x80\xa6"), v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 11), x + w - U(v, 80), y + h - U(v, 10), TR("reading\xe2\x80\xa6"), v->pal.dim,
+                0);
 }

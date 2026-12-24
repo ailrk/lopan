@@ -173,7 +173,8 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
 /* a page of the node the pager shows (VCmd_Page asked for it), its text and colours */
-void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 paint_count);
+void View_SetPage(View *v, String8 id, u32 k, String8 text, Paint *paints, u32 paint_count, PageLink *links,
+                  u32 link_count);
 /* for scripts: the pager opened for the selection (unfold), or moved: a
  * page number, next, prev, or close */
 void View_Unfold(View *v);

@@ -887,6 +887,9 @@ if [ -x "$app" ]; then
     px=${at% *}; py=${at#* }
     moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" 2>/dev/null | sed -n 's/^pager_at //p')
     want="$((px + 100)) $((py + 100))"
+    link=$(echo "$out" | sed -n 's/^pager_link //p' | head -1)
+    went=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; click $link; print" 2>/dev/null | tail -1)
+    check "remote: a link on a page leads to its node (got: $went, at $link)" '[ -n "$link" ] && [ "$went" = "d/b.txt" ]'
     check "remote: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"

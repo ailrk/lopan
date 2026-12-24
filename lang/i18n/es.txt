@@ -299,3 +299,4 @@ Unfold %u page	Desplegar %u página
 Unfold %u pages	Desplegar %u páginas
 page %u of %u	página %u de %u
 reading…	leyendo…
+not on the map now	ahora no está en el mapa

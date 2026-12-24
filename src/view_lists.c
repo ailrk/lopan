@@ -919,6 +919,12 @@ String8 View_State(View *v, Arena *arena) {
         }
         if (v->pager.open)
             OutF(&o, "pager %u %u\npager_at %d %d\n", v->pager.pages, v->pager.page, (int)v->pager.x, (int)v->pager.y);
+        for (u32 k = 0; v->pager.open && k < v->hot_count; k++)
+            if (v->hot[k].kind == Hot_PagerLink) {
+                OutF(&o, "pager_link %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
+                     (int)(v->hot[k].y + v->hot[k].h / 2));
+                break;
+            }
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\n", v->stat_count, v->stats[0].history_count);

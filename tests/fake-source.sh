@@ -29,7 +29,8 @@
 # FAKE_HANG=1: a refresh is never answered, as when the network goes quiet
 # (the sleep's output is not the connection: ending this script ends it).
 # FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
-# and `page d/a.txt K` gives page K, its first word coloured.
+# and `page d/a.txt K` gives page K, its first word coloured, and a link:
+# "second", on its second line, leads to d/b.txt.
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 LC_ALL=C
 export LC_ALL
@@ -99,6 +100,7 @@ while IFS= read -r head; do
         page) # page ID K: a t record, as files gives one
             k=$(cut -f2 "$tmpbody")
             answer ok "t${tab}d/a.txt${tab}page $k of 3\\nthe second line of page $k\\n${tab}1\\t1\\t4\\t4\\n${tab}
+r${tab}use${tab}d/a.txt${tab}2${tab}5${tab}second${tab}d/b.txt${tab}g
 " ;;
         pause) paused=1; answer ok "" ;;
         resume) paused=0; answer ok "" ;;

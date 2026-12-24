@@ -474,15 +474,19 @@ internal void look_done(App *a, Job *j) {
 internal void page_work(App *a, Job *j) {
     (void)a;
     Paint *paints = 0;
-    u32 count = 0;
-    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->text, &paints, &count);
-    j->ids = (String8 *)paints; /* the colours, kept in the job's arena till done */
+    PageLink *links = 0;
+    u32 count = 0, link_count = 0;
+    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->text, &paints, &count, &links, &link_count);
+    /* kept in the job's arena till done: the colours, and the links */
+    j->ids = (String8 *)paints;
     j->id_count = count;
+    j->answer = Str8((u8 *)links, link_count);
 }
 
 internal void page_done(App *a, Job *j) {
     if (j->ok)
-        View_SetPage(a->view, j->name, (u32)j->wx, j->text, (Paint *)j->ids, j->id_count);
+        View_SetPage(a->view, j->name, (u32)j->wx, j->text, (Paint *)j->ids, j->id_count, (PageLink *)j->answer.str,
+                     (u32)j->answer.size);
 }
 
 internal void page_ask(App *a, String8 id, u32 k) {
