@@ -448,7 +448,11 @@ internal void draw_node(View *v, u32 i) {
         if (n->ncol && lh >= 1.3f)
             draw_text(v, i, b);
         if (n->name.size || cls == 1) {
-            f32 a = (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
+            /* the name gives way to the text as its lines become readable;
+             * a box with no text (lines 0 0: a library on a map of memory)
+             * keeps its name, however close it is seen */
+            b32 textless = !n->ncol || n->line1 == 0;
+            f32 a = textless ? 1.0f : (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
             if (a > 0.03f)
                 draw_name(v, i, x, y, w, h, a, b_false);
         }
