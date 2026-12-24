@@ -535,10 +535,8 @@ internal void remote_forget(Remote *r) {
 /* one file's text and colours are out of date (its node's records changed) */
 internal void remote_forget_file(Remote *r, String8 path) {
     struct RemoteFile *f = remote_file_find(r, path);
-    if (f) {
-        f->held = b_false;
-        f->paint_count = 0;
-    }
+    if (f)
+        f->held = b_false; /* asked again; what it was stays till then (Proj_Stale) */
 }
 
 /* the index, whole, as it is now: in a fresh arena */
@@ -1158,6 +1156,18 @@ b32 Proj_Held(Project *p, String8 path) {
         return b_true;
     struct RemoteFile *f = remote_file_find(p->remote, path);
     return f && f->held;
+}
+
+b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count) {
+    if (!Proj_IsRemote(p))
+        return b_false;
+    struct RemoteFile *f = remote_file_find(p->remote, path);
+    if (!f || f->held || !f->text.size)
+        return b_false;
+    *text = f->text;
+    *paints = f->paints;
+    *paint_count = f->paint_count;
+    return b_true;
 }
 
 void Proj_Fetch(Project *p, String8 *paths, u32 count) {

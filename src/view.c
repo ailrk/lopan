@@ -85,6 +85,7 @@ typedef struct {
     ProjHunk *hunks;
     u32 hunk_count;
     u32 *row_at, *row_at_full;
+    b32 stale; /* what the file was: shown till it comes again (a project elsewhere) */
 } FileText;
 /* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */ /* hunks: what differs from the last commit */
 typedef struct {
@@ -842,10 +843,12 @@ internal u32 wrap_text(View *v, FontId font, f32 fs, String8 text, f32 first, f3
 internal FileText *file_text(View *v, u32 file) {
     if (file == NONE)
         return 0;
-    if (v->text[file])
+    /* what it was, shown till it came again: kept till then */
+    if (v->text[file] && !(v->text[file]->stale && !v->proj_busy && Proj_Held(v->proj, N(v, file)->id)))
         return v->text[file];
     if (v->proj_busy)
         return 0; /* another thread is at the project: the next frame after it */
+    FileText *ft = PushStruct(v->ix_arena, FileText);
     if (v->proj && !Proj_Held(v->proj, N(v, file)->id)) {
         /* elsewhere and not here yet: asked for with the others this frame wants */
         b32 listed = b_false;
@@ -853,13 +856,26 @@ internal FileText *file_text(View *v, u32 file) {
             listed = v->wanted[k] == file;
         if (!listed && v->wanted_count < ArrayCount(v->wanted))
             v->wanted[v->wanted_count++] = file;
-        return 0;
+        /* held before (a change came for it): what it was, meanwhile, so
+         * nothing that shows it goes blank and back. Copied: the project's
+         * own may be cleared while this is drawn */
+        String8 was;
+        Paint *was_paints;
+        u32 was_count;
+        if (!Proj_Stale(v->proj, N(v, file)->id, &was, &was_paints, &was_count))
+            return 0;
+        ft->stale = b_true;
+        ft->text = Str8Copy(v->ix_arena, was);
+        ft->paints = PushArray(v->ix_arena, Paint, was_count + 1);
+        if (was_count)
+            MemCopy(ft->paints, was_paints, sizeof(Paint) * was_count);
+        ft->paint_count = was_count;
+    } else {
+        ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
+        ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
+        /* copied: the project clears its own when it next looks at git */
+        ft->hunks = v->proj ? Proj_Hunks(v->proj, v->ix_arena, N(v, file)->id, &ft->hunk_count) : 0;
     }
-    FileText *ft = PushStruct(v->ix_arena, FileText);
-    ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
-    ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
-    /* copied: the project clears its own when it next looks at git */
-    ft->hunks = v->proj ? Proj_Hunks(v->proj, v->ix_arena, N(v, file)->id, &ft->hunk_count) : 0;
     u32 count = 1;
     for (usize i = 0; i < ft->text.size; i++)
         if (ft->text.str[i] == '\n')
