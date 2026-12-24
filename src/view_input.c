@@ -638,20 +638,6 @@ internal void text_back(u8 const *text, u32 *len, b32 all) {
         (*len)--;
 }
 
-/* the search box opened, empty */
-internal void search_open(View *v) {
-    v->searching = b_true;
-    v->prompt = Prompt_Search;
-    v->query_len = 0;
-    run_search(v);
-}
-
-/* the whole map in sight, from wherever */
-internal void show_all(View *v) {
-    history_push(v);
-    fly_to_box(v, v->box[v->ix->root], 0);
-}
-
 /* a key while the list of pins or of places looked at is open */
 internal void list_key(View *v, u32 key, u32 mods) {
     u32 rows[24];
@@ -954,11 +940,7 @@ internal void map_char(View *v, u8 c) {
         start_rename(v);
         break;
     case 'n':
-        v->prompt_node = v->sel != NONE ? v->sel : v->ix->root;
-        v->searching = b_true;
-        v->prompt = Prompt_NewFile;
-        v->query_len = 0;
-        v->hit_count = 0;
+        new_file_prompt(v, v->sel != NONE ? v->sel : v->ix->root);
         break;
     case 'u':
         ask(v, VCmd_Undo);

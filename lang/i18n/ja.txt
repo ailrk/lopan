@@ -81,7 +81,6 @@ copied location	場所をコピーしました
 copied id	id をコピーしました
 copied name	名前をコピーしました
 text not available	テキストが手元にありません
-copied the first part	先頭部分をコピー
 copied text	テキストをコピーしました
 moving: drag a place  ·  m to stop	移動：場所をドラッグ  ·  m で終了
 Detail level	地図をどこまで細かく分けるか

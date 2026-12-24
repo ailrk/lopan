@@ -81,7 +81,6 @@ copied location	Ort kopiert
 copied id	ID kopiert
 copied name	Name kopiert
 text not available	sein Text ist nicht zur Hand
-copied the first part	erster Teil kopiert
 copied text	Text kopiert
 moving: drag a place  ·  m to stop	verschieben: Ort ziehen  ·  m beendet
 Detail level	Wie fein die Karte zerlegt wird

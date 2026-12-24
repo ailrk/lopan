@@ -146,126 +146,125 @@ internal void start_rename(View *v);
 internal void edit_selection(View *v);
 internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y);
 
-internal void menu_do(View *v, u32 k) {
-    v->menu_open = b_false;
-    if (k >= v->menu_count)
+/* the node's text, copied */
+internal void copy_code(View *v, u32 at) {
+    FileText *ft = file_text(v, v->file_of[at]);
+    if (!ft) {
+        View_Toast(v, TR("text not available"), v->now);
         return;
-    u32 at = v->menu_node;
+    }
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Out o = { .arena = scratch.arena };
+    u8 *start = scratch.arena->base + scratch.arena->pos;
+    for (u32 li = N(v, at)->line0; li <= N(v, at)->line1; li++) {
+        OutStr(&o, file_line(ft, li - 1));
+        OutStr(&o, Str8Lit("\n"));
+    }
+    String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
+    command(v, VCmd_Copy, Str8(0, 0), 0, text);
+    View_Toast(v, TR("copied text"), v->now);
+    ScratchRelease(scratch);
+}
+
+internal void copy_said(View *v, String8 text, String8 said) {
+    command(v, VCmd_Copy, Str8(0, 0), 0, text);
+    View_Toast(v, said, v->now);
+}
+
+/* every link of the node shown, the indirect ones too */
+internal void show_reach(View *v, u32 at) {
+    if (at != v->sel) {
+        history_push(v);
+        select_node(v, at);
+    }
+    if (!v->reach) {
+        v->reach = b_true;
+        select_node(v, at);
+    }
+}
+
+/* the way from the selection to the node */
+internal void way_to(View *v, u32 at) {
+    if (v->sel == NONE || at == v->sel)
+        return;
+    u32 from = v->sel;
+    v->multi_count = 0;
+    v->multi[v->multi_count++] = from;
+    v->multi[v->multi_count++] = at;
+    select_node(v, at);
+    show_way(v);
+}
+
+/* a row that acts on the node the menu was opened on; false if the row is not one of those */
+internal b32 menu_do_node(View *v, u32 act, u32 at) {
     u8 buf[1200];
-    switch (v->menu[k].act) {
+    switch (act) {
     case Act_CopyPos:
-        if (at != NONE) {
-            command(v, VCmd_Copy, Str8(0, 0), 0, node_position(v, at, buf, sizeof(buf)));
-            View_Toast(v, TR("copied location"), v->now);
-        }
+        copy_said(v, node_position(v, at, buf, sizeof(buf)), TR("copied location"));
         break;
     case Act_CopyId:
-        if (at != NONE) {
-            command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->id);
-            View_Toast(v, TR("copied id"), v->now);
-        }
+        copy_said(v, N(v, at)->id, TR("copied id"));
         break;
     case Act_CopyName:
-        if (at != NONE) {
-            command(v, VCmd_Copy, Str8(0, 0), 0, N(v, at)->name);
-            View_Toast(v, TR("copied name"), v->now);
-        }
+        copy_said(v, N(v, at)->name, TR("copied name"));
         break;
-    case Act_CopyCode: {
-        if (at == NONE)
-            break;
-        FileText *ft = file_text(v, v->file_of[at]);
-        if (!ft) {
-            View_Toast(v, TR("text not available"), v->now);
-            break;
-        }
-        ArenaTemp scratch = ScratchGet(0, 0);
-        Out o = { .arena = scratch.arena };
-        u8 *start = scratch.arena->base + scratch.arena->pos;
-        for (u32 li = N(v, at)->line0; li <= N(v, at)->line1; li++) {
-            OutStr(&o, file_line(ft, li - 1));
-            OutStr(&o, Str8Lit("\n"));
-        }
-        String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
-        b32 cut = text.size > 16000;
-        command(v, VCmd_Copy, Str8(0, 0), 0, cut ? Str8Prefix(text, 16000) : text);
-        View_Toast(v, cut ? TR("copied the first part") : TR("copied text"), v->now);
-        ScratchRelease(scratch);
+    case Act_CopyCode:
+        copy_code(v, at);
+        break;
+    case Act_Edit: {
+        u32 f = v->file_of[at];
+        if (f != NONE)
+            command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0));
     } break;
-    case Act_Edit:
-        if (at != NONE) {
-            u32 f = v->file_of[at];
-            if (f != NONE)
-                command(v, VCmd_Edit, N(v, f)->id, N(v, at)->line0 ? N(v, at)->line0 : 1, Str8(0, 0));
-        }
-        break;
     case Act_GoTo:
-        if (at != NONE)
-            go_to(v, at, b_true);
+        go_to(v, at, b_true);
         break;
     case Act_LinkEnd:
-        if (at != NONE) {
-            history_push(v);
-            fly_to_box(v, focus_box(v, at), reading_scale(v));
-        }
+        history_push(v);
+        fly_to_box(v, focus_box(v, at), reading_scale(v));
         break;
     case Act_Reach:
-        if (at != NONE) {
-            if (at != v->sel) {
-                history_push(v);
-                select_node(v, at);
-            }
-            if (!v->reach) {
-                v->reach = b_true;
-                select_node(v, at);
-            }
-        }
+        show_reach(v, at);
         break;
     case Act_Way:
-        if (at != NONE && v->sel != NONE && at != v->sel) {
-            u32 from = v->sel;
-            v->multi_count = 0;
-            v->multi[v->multi_count++] = from;
-            v->multi[v->multi_count++] = at;
-            select_node(v, at);
-            show_way(v);
-        }
+        way_to(v, at);
         break;
     case Act_Rename:
-        if (at != NONE) {
-            select_node(v, at);
-            start_rename(v);
-        }
+        select_node(v, at);
+        start_rename(v);
         break;
     case Act_NewFile:
-        if (at != NONE) {
-            v->prompt_node = at;
-            v->searching = b_true;
-            v->prompt = Prompt_NewFile;
-            v->query_len = 0;
-            v->hit_count = 0;
-        }
+        new_file_prompt(v, at);
         break;
     case Act_Remove:
-        if (at != NONE && N(v, at)->parent != NONE)
+        if (N(v, at)->parent != NONE)
             op_send(v, "remove", at, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
         break;
     case Act_Move:
-        if (at != NONE) {
-            select_node(v, at);
-            v->edit_mode = b_true;
-            View_Toast(v, TR("moving: drag a place  \xc2\xb7  m to stop"), v->now);
-        }
+        select_node(v, at);
+        v->edit_mode = b_true;
+        View_Toast(v, TR("moving: drag a place  \xc2\xb7  m to stop"), v->now);
         break;
+    case Act_Pin:
+        pin_toggle(v, at);
+        break;
+    case Act_PinNote:
+        pin_note(v, at);
+        break;
+    default:
+        return b_false;
+    }
+    return b_true;
+}
+
+/* a row about the map as a whole */
+internal void menu_do_map(View *v, u32 act) {
+    switch (act) {
     case Act_Whole:
-        history_push(v);
-        fly_to_box(v, v->box[v->ix->root], 0);
+        show_all(v);
         break;
     case Act_Search:
-        v->searching = b_true;
-        v->prompt = Prompt_Search;
-        v->query_len = 0;
-        run_search(v);
+        search_open(v);
         break;
     case Act_Settings:
         v->settings_open = b_true;
@@ -288,14 +287,6 @@ internal void menu_do(View *v, u32 k) {
     case Act_History:
         list_open(v, b_false);
         break;
-    case Act_Pin:
-        if (at != NONE)
-            pin_toggle(v, at);
-        break;
-    case Act_PinNote:
-        if (at != NONE)
-            pin_note(v, at);
-        break;
     case Act_Pins:
         list_open(v, b_true);
         break;
@@ -305,6 +296,17 @@ internal void menu_do(View *v, u32 k) {
     default:
         break;
     }
+}
+
+/* row k of the menu, taken */
+internal void menu_do(View *v, u32 k) {
+    v->menu_open = b_false;
+    if (k >= v->menu_count)
+        return;
+    u32 act = v->menu[k].act;
+    if (v->menu_node != NONE && menu_do_node(v, act, v->menu_node))
+        return;
+    menu_do_map(v, act);
 }
 
 internal void draw_menu(View *v) {

@@ -81,7 +81,6 @@ copied location	copiado dónde está
 copied id	id copiado
 copied name	nombre copiado
 text not available	su texto no está a mano
-copied the first part	copiada la primera parte
 copied text	texto copiado
 moving: drag a place  ·  m to stop	mover: arrastra un lugar  ·  m para parar
 Detail level	Qué tan fino cortar el mapa

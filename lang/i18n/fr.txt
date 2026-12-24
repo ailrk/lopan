@@ -81,7 +81,6 @@ copied location	emplacement copié
 copied id	id copié
 copied name	nom copié
 text not available	son texte n'est pas disponible
-copied the first part	première partie copiée
 copied text	texte copié
 moving: drag a place  ·  m to stop	déplacer : glissez un endroit  ·  m pour arrêter
 Detail level	Finesse du découpage de la carte

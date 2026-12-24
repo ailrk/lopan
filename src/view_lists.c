@@ -710,7 +710,7 @@ internal void pins_changed(View *v) {
         OutStr(&o, Str8Lit("\n"));
     }
     String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
-    command(v, VCmd_Pins, Str8(0, 0), 0, Str8Prefix(text, Min(text.size, 16000)));
+    command(v, VCmd_Pins, Str8(0, 0), 0, text);
     ScratchRelease(scratch);
 }
 

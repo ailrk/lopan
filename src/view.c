@@ -1709,6 +1709,26 @@ void View_Search(View *v, String8 query) {
     run_search(v);
 }
 
+/* the search box opened, empty */
+internal void search_open(View *v) {
+    View_Search(v, Str8(0, 0));
+}
+
+/* the box at the top asks for a new file's name, to be made by `node` */
+internal void new_file_prompt(View *v, u32 node) {
+    v->prompt_node = node;
+    v->searching = b_true;
+    v->prompt = Prompt_NewFile;
+    v->query_len = 0;
+    v->hit_count = 0;
+}
+
+/* the whole map in sight, from wherever */
+internal void show_all(View *v) {
+    history_push(v);
+    fly_to_box(v, v->box[v->ix->root], 0);
+}
+
 #include "view_tilt.c"
 
 #include "view_map.c"

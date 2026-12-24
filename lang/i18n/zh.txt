@@ -81,7 +81,6 @@ copied location	已复制位置
 copied id	已复制 id
 copied name	已复制名字
 text not available	它的文本不可用
-copied the first part	已复制前一部分
 copied text	已复制文本
 moving: drag a place  ·  m to stop	移动：拖动位置  ·  m 停止
 Detail level	地图切分的粒度
