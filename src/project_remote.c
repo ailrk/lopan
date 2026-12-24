@@ -844,11 +844,33 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
 
 internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
 
+/* r KIND ID LINE COL TEXT DST: TEXT at LINE COL leads to DST. False if it is not whole */
+internal b32 page_link_parse(Arena *arena, String8 fields, PageLink *l) {
+    String8 part[6];
+    wire_fields(arena, fields, part, 6);
+    l->line = (u32)Str8ToU64(part[2], 10);
+    l->col = (u32)Str8ToU64(part[3], 10);
+    l->len = (u32)part[4].size;
+    l->dst = part[5];
+    return l->line && l->col && l->len && l->dst.size;
+}
+
+/* c LINE COL LEN KEY [NOTE]. False if it is not whole */
+internal b32 page_cell_parse(Arena *arena, String8 fields, PageCell *c) {
+    String8 part[5];
+    wire_fields(arena, fields, part, 5);
+    c->line = (u32)Str8ToU64(part[0], 10);
+    c->col = (u32)Str8ToU64(part[1], 10);
+    c->len = (u32)Str8ToU64(part[2], 10);
+    c->key = part[3];
+    c->note = part[4];
+    return c->line && c->col && c->len;
+}
+
 /* page ID K: one t record, as files gives (TEXT PAINT HUNKS), read here
  * and nowhere else: a page is not the node's text, which stays as it is.
- * After it, r records (r KIND ID LINE COL TEXT DST ...): its links; and c
- * records (c LINE COL LEN KEY [NOTE]): its cells. Lines and columns are the
- * page's own, from 1 */
+ * After it, r records (links) and c records (cells), by the page's own
+ * lines and columns (docs/remote.md, Pages) */
 b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
@@ -858,49 +880,30 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     u8 *start = t.arena->base + t.arena->pos;
     OutField(&o, id);
     OutF(&o, "\t%u", k);
-    String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start)), answer;
+    String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
+    String8 answer;
     b32 got = b_false;
     if (remote_ask(p->remote, t.arena, "page", body, &answer)) {
         u32 most = count_lines(answer) + 1;
         page->links = PushArray(arena, PageLink, most);
         page->cells = PushArray(arena, PageCell, most);
         for (String8 rest = answer; rest.size;) {
-            String8 fields, line = Str8Eat(&rest, '\n');
+            String8 line = Str8Eat(&rest, '\n');
+            String8 fields;
             if (Str8HasPrefix(line, Str8Lit("r\t"))) {
-                /* r KIND ID LINE COL TEXT DST: TEXT at LINE COL leads to DST */
-                String8 f = Str8Skip(line, 2), part[6];
-                for (u32 n = 0; n < 6; n++)
-                    part[n] = Str8Unescape(t.arena, Str8Eat(&f, '\t'));
-                PageLink *l = &page->links[page->link_count];
-                l->line = (u32)Str8ToU64(part[2], 10);
-                l->col = (u32)Str8ToU64(part[3], 10);
-                l->len = (u32)part[4].size;
-                l->dst = Str8Copy(arena, part[5]);
-                if (l->line && l->col && l->len && l->dst.size)
-                    page->link_count++;
+                page->link_count += page_link_parse(arena, Str8Skip(line, 2), &page->links[page->link_count]);
                 continue;
             }
             if (Str8HasPrefix(line, Str8Lit("c\t"))) {
-                /* c LINE COL LEN KEY [NOTE] */
-                String8 f = Str8Skip(line, 2), part[5];
-                for (u32 n = 0; n < 5; n++)
-                    part[n] = Str8Unescape(t.arena, Str8Eat(&f, '\t'));
-                PageCell *c = &page->cells[page->cell_count];
-                c->line = (u32)Str8ToU64(part[0], 10);
-                c->col = (u32)Str8ToU64(part[1], 10);
-                c->len = (u32)Str8ToU64(part[2], 10);
-                c->key = Str8Copy(arena, part[3]);
-                c->note = Str8Copy(arena, part[4]);
-                if (c->line && c->col && c->len)
-                    page->cell_count++;
+                page->cell_count += page_cell_parse(arena, Str8Skip(line, 2), &page->cells[page->cell_count]);
                 continue;
             }
             if (got || delta_mark(line, &fields) != Mark_File)
                 continue;
-            Str8Eat(&fields, '\t'); /* its id: the one asked */
-            page->text = Str8Unescape(arena, Str8Eat(&fields, '\t'));
-            String8 paint = Str8Unescape(t.arena, Str8Eat(&fields, '\t'));
-            page->paints = paints_parse(arena, paint, &page->paint_count);
+            String8 part[3]; /* ID (the one asked) TEXT PAINT */
+            wire_fields(t.arena, fields, part, 3);
+            page->text = Str8Copy(arena, part[1]);
+            page->paints = paints_parse(arena, part[2], &page->paint_count);
             got = b_true;
         }
     }
@@ -1118,9 +1121,8 @@ internal String8 remote_take_files(Remote *r, Arena *arena, String8 text) {
             OutStr(&o, Str8Lit("\n"));
             continue;
         }
-        String8 part[4];
-        for (u32 k = 0; k < 4; k++)
-            part[k] = Str8Unescape(t.arena, Str8Eat(&fields, '\t'));
+        String8 part[4]; /* ID TEXT PAINT HUNKS */
+        wire_fields(t.arena, fields, part, 4);
         remote_file_set(r, remote_file(r, part[0]), part[1], part[2], part[3]);
     }
     ScratchRelease(t);
