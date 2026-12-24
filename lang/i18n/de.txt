@@ -301,3 +301,7 @@ page %.*s_ of %u	Seite %.*s_ von %u
 reading…	lese…
 not on the map now	gerade nicht auf der Karte
 its text	sein Text
+this can't be changed here	dies lässt sich hier nicht ändern
+new value: %.*s_	neuer Wert: %.*s_
+Enter writes it  ·  Esc	Enter schreibt ihn  ·  Esc
+e to change	e zum Ändern

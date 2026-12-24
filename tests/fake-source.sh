@@ -35,6 +35,9 @@
 # a link: "second", on its second line, leads to d/b.txt. Its cells: "page"
 # and "the" are one thing (key w1), "second" another (w2); "the" has no
 # note of its own, and so says what "page" does.
+# With FAKE_PAGES, the first word of a page can be changed (its cell has an
+# edit id, e:w1): `edit` with `write e:w1 HASH TEXT` takes four letters,
+# refuses anything else, and answers with the undo.
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
@@ -53,6 +56,7 @@ flags="layout-given"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
 paused=0
+word1=page # a page's first word: its cell can be changed (edit: write e:w1)
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
@@ -140,6 +144,16 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 news="$news"
             fi
             answer ok "1${tab}0${tab}0$news" ;;
+        edit) # write e:w1 HASH TEXT: a page's first word, to four letters; the undo writes the old one back
+            op=$(cut -f1 "$tmpbody"); what=$(cut -f2 "$tmpbody"); to=$(cut -f4 "$tmpbody")
+            if [ "$op" != write ] || [ "$what" != e:w1 ]; then
+                answer ok "0${tab}${tab}the fake changes only a page's first word${tab}"
+            elif [ ${#to} != 4 ]; then
+                answer ok "0${tab}${tab}four letters, no more and no less${tab}"
+            else
+                was=$word1; word1=$to
+                answer ok "1${tab}write\\te:w1\\t\\t$was${tab}${tab}"
+            fi ;;
         files) # a t record a line: the same text for every file, no colours, no changes;
                # for ID K, page K: its spans a colour, two cells of one key, and a link that is a cell too
             out=""
@@ -148,8 +162,8 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 case "$path" in
                     *"$tab"*)
                         id=${path%%"$tab"*}; k=${path#*"$tab"}
-                        spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\n2\\t5\\t6\\t\\tw2\\ta link\\td/b.txt\\n2\\t1\\t3\\t\\tw1\\n"
-                        out="${out}t${tab}$id${tab}page $k of $id\\nthe second line of page $k\\n${tab}$spans${tab}${tab}$k
+                        spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n2\\t5\\t6\\t\\tw2\\ta link\\td/b.txt\\n2\\t1\\t3\\t\\tw1\\n"
+                        out="${out}t${tab}$id${tab}$word1 $k of $id\\nthe second line of page $k\\n${tab}$spans${tab}${tab}$k
 " ;;
                     *) out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
 " ;;

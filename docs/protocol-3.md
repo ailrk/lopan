@@ -124,14 +124,16 @@ the operation `docs/edit.md` already has:
 
 ```
 edit
-write  EDIT  HASH  TEXT
+write  EDIT    TEXT          (the HASH field empty)
 ```
 
 EDIT is the id as the source gave it; the window doesn't make it up or
 take it apart. Several spans may carry the same EDIT id: a field of four
-bytes is four hex cells, changed as one. HASH is the hash of the texts of
-all the spans with that id, in order, as the window shows them, so a
-source refuses a change to something that has moved on since.
+bytes is four hex cells, changed as one. The window sends no HASH: a
+source that should refuse a change to something that has moved on since
+it was shown puts what it needs for that in the id itself (a checksum of
+the bytes as they were). The window then has nothing to compute, and
+which spans make up a field is not its business.
 The answer is as for any edit: done or not, a message, and the operation
 that undoes it, which `u` sends back.
 
@@ -139,7 +141,8 @@ What TEXT means is the source's to say. For a byte shown as `3e`, `ff`.
 For a field shown as an int, a number. A source that can't make sense of
 it answers no, with a message.
 
-The window would only send this in an edit mode the reader turned on.
+The window sends this only when the reader asked to: `e` on the cell, a
+value typed, Enter.
 
 After an edit that was done, the window asks again for the page it shows:
 a node's hash doesn't cover its pages, so nothing else would tell it.

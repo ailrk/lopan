@@ -177,6 +177,8 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *page);
 /* for scripts: the pager opened for the selection (unfold), or moved: a
  * page number, next, prev, or close */
 void View_Unfold(View *v);
+/* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */
+void View_PageAgain(View *v);
 void View_PageGo(View *v, String8 how);
 /* what a kind of change (new, removed, written, busy, grew, shrank) means
  * here, as the source says: the tooltip of its row in the legend */

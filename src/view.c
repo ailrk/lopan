@@ -191,6 +191,10 @@ typedef struct {
     PagePos press;    /* where the mouse was pressed: a drag selects from there */
     b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
+    /* a new value being typed for the cell under the cursor (e, on a cell the source says can be changed) */
+    b32 editing;
+    u8 value[120];
+    u32 value_len;
     u8 typed[12];
     u32 typed_len;
     /* where the page's text was drawn last, for the mouse */

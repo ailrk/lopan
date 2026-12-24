@@ -676,6 +676,7 @@ internal void op_done(App *a, Job *j) {
     stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
     a->redo_count = 0;
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    View_PageAgain(a->view); /* a page shown may be of what was changed */
     String8 id = OutString(&j->now);
     if (id.size)
         View_Select(a->view, id);
@@ -716,6 +717,7 @@ internal void undo_done(App *a, Job *j) {
     else
         stack_push(a, a->redo, &a->redo_count, OutString(&j->undo));
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
+    View_PageAgain(a->view);
     View_Toast(a->view, j->flag ? TR("redone") : TR("undone"), app_now(a));
 }
 

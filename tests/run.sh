@@ -915,6 +915,15 @@ if [ -x "$app" ]; then
     fx=${first% *}; fy=${first#* }
     copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
     check "remote: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|d/a.txt|" ]'
+    # a cell the source says can be changed: e, a value, Enter; the page comes again; u undoes; a refusal is said
+    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type WXYZ; state; key enter; key ctrl+c; copied; type u; key ctrl+c; copied" 2>/dev/null) || true
+    typing=$(echo "$out" | sed -n 's/^pager_editing //p')
+    wrote=$(echo "$out" | tail -2 | tr '\n' '|')
+    check "remote: a cell is changed from the pager (typing: $typing), and u puts it back (got: $wrote)" '[ "$typing" = "1 WXYZ" ] && [ "$wrote" = "WXYZ|page|" ]'
+    refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
+    fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
+    check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
     # a page is asked again when its node changes, and the reader stays where they were
     printf 'remote.pk env FAKE_PAGES=1 FAKE_DELTA=1 FAKE_KINDS=1 FAKE_LOG=%s/fake-again\nremote.pk.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-again"

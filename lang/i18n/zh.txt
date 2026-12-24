@@ -301,3 +301,7 @@ page %.*s_ of %u	第 %.*s_ 页，共 %u 页
 reading…	读取中…
 not on the map now	现在不在地图上
 its text	它的文本
+this can't be changed here	此处无法更改
+new value: %.*s_	新值：%.*s_
+Enter writes it  ·  Esc	按 Enter 写入  ·  Esc
+e to change	按 e 更改

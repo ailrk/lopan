@@ -301,3 +301,7 @@ page %.*s_ of %u	%.*s_ / %u ページ
 reading…	読み込み中…
 not on the map now	今は地図にありません
 its text	そのテキスト
+this can't be changed here	ここでは変更できません
+new value: %.*s_	新しい値: %.*s_
+Enter writes it  ·  Esc	Enter で書き込み  ·  Esc
+e to change	e で変更

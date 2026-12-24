@@ -301,3 +301,7 @@ page %.*s_ of %u	página %.*s_ de %u
 reading…	leyendo…
 not on the map now	ahora no está en el mapa
 its text	su texto
+this can't be changed here	esto no se puede cambiar aquí
+new value: %.*s_	nuevo valor: %.*s_
+Enter writes it  ·  Esc	Intro lo escribe  ·  Esc
+e to change	e para cambiar

@@ -93,7 +93,7 @@ internal void pager_drop_page(View *v) {
 internal void pager_close(View *v) {
     pager_drop_page(v);
     v->pager.open = v->pager.waiting = v->pager.focused = b_false;
-    v->pager.dragging = v->pager.selecting = v->pager.typing = b_false;
+    v->pager.dragging = v->pager.selecting = v->pager.typing = v->pager.editing = b_false;
 }
 
 internal void pager_set_id(View *v, String8 id) {
@@ -240,6 +240,70 @@ void View_PageGo(View *v, String8 how) {
         pager_go(v, (u32)Str8ToU64(how, 10));
 }
 
+void View_PageAgain(View *v) {
+    pager_again(v);
+}
+
+/* ---- changing a cell ---- */
+
+/* the cell under the cursor, if the source says it can be changed; NONE if not */
+internal u32 pager_editable(View *v) {
+    u32 cell = pager_cur_cell(v);
+    if (cell == NONE || !v->pager.page.cells[cell].edit.size)
+        return NONE;
+    return cell;
+}
+
+/* e: a new value for the cell under the cursor is typed, at the foot */
+internal void pager_edit_begin(View *v) {
+    if (pager_editable(v) == NONE) {
+        View_Toast(v, TR("this can't be changed here"), v->now);
+        return;
+    }
+    v->pager.editing = b_true;
+    v->pager.typing = b_false;
+    v->pager.value_len = 0;
+}
+
+/* Enter: the value typed is sent, as the operation any edit is (docs/edit.md):
+ * write EDIT HASH TEXT, the id as the source gave it, no hash (what a source
+ * needs to refuse a stale write is in its id). The answer comes as any
+ * edit's: a note, the undo for u, and the page asked for again */
+internal void pager_edit_send(View *v) {
+    u32 cell = pager_editable(v);
+    v->pager.editing = b_false;
+    if (cell == NONE || !v->pager.value_len)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    Out o = { .arena = t.arena };
+    u8 *start = t.arena->base + t.arena->pos;
+    OutStr(&o, Str8Lit("write\t"));
+    OutField(&o, v->pager.page.cells[cell].edit);
+    OutStr(&o, Str8Lit("\t\t"));
+    OutField(&o, Str8(v->pager.value, v->pager.value_len));
+    String8 op = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
+    command(v, VCmd_Op, Str8(0, 0), 0, op);
+    ScratchRelease(t);
+}
+
+/* a key while a value is typed: all of them are its */
+internal void pager_edit_key(View *v, u32 key) {
+    switch (key) {
+    case VKey_Enter:
+        pager_edit_send(v);
+        break;
+    case VKey_Escape:
+        v->pager.editing = b_false;
+        break;
+    case VKey_Backspace:
+        if (v->pager.value_len)
+            v->pager.value_len--;
+        break;
+    default:
+        break;
+    }
+}
+
 /* a new index: if the node whose page is shown changed in it (busy is no
  * change), the page may have too. Not while paused: nothing moves then */
 internal void pager_index_came(View *v, f64 now) {
@@ -300,6 +364,10 @@ internal void pager_step(View *v, i32 across, i32 down) {
 internal b32 pager_key(View *v, u32 key, u32 mods) {
     if (!v->pager.open || !v->pager.focused)
         return b_false;
+    if (v->pager.editing) {
+        pager_edit_key(v, key);
+        return b_true;
+    }
     if (v->pager.typing && pager_typing_key(v, key))
         return b_true;
     b32 ctrl = (mods & VMod_Ctrl) != 0;
@@ -369,6 +437,15 @@ internal b32 pager_key(View *v, u32 key, u32 mods) {
 internal b32 pager_char(View *v, u8 c) {
     if (!v->pager.open || !v->pager.focused)
         return b_false;
+    if (v->pager.editing) {
+        if (c >= 0x20 && v->pager.value_len < sizeof(v->pager.value))
+            v->pager.value[v->pager.value_len++] = c;
+        return b_true;
+    }
+    if (c == 'e') {
+        pager_edit_begin(v);
+        return b_true;
+    }
     if (c >= '0' && c <= '9') {
         if (!v->pager.typing) {
             v->pager.typing = b_true;
@@ -489,6 +566,7 @@ internal void pager_click_focus(View *v, Hot *on) {
             break;
         }
     v->pager.focused = mine;
+    v->pager.editing = b_false; /* a click anywhere: the value being typed is let go */
     if (!mine)
         v->pager.typing = b_false;
 }
@@ -769,10 +847,28 @@ internal void draw_pager_foot(View *v, f32 x, f32 w, f32 top) {
     g->rect(g->ctx, x + U(v, 1), top + U(v, 4), w - U(v, 2), 1, v->pal.panel_line);
     u32 cell = pager_cur_cell(v);
     String8 note = cell != NONE ? v->pager.page.cells[cell].note : Str8(0, 0);
+    f32 base = top + U(v, 8) + pager_line_h(v) * 0.8f;
+    f32 left = x + U(v, 14);
+    if (v->pager.editing) {
+        /* the value being typed, in place of the note: Enter writes it */
+        char buf[200];
+        int n = snprintf(buf, sizeof(buf), TRF("new value: %.*s_"), (int)v->pager.value_len, (char *)v->pager.value);
+        g->text(g->ctx, Font_Mono, U(v, 12), left, base, Str8(buf, n), v->pal.removed, 0);
+        String8 how = TR("Enter writes it  \xc2\xb7  Esc");
+        f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
+        g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);
+        return;
+    }
     u8 fb[512];
     String8 shown;
     text_fit(v, Font_Mono, U(v, 12), note, w - U(v, 120), &shown, fb, sizeof(fb));
-    g->text(g->ctx, Font_Mono, U(v, 12), x + U(v, 14), top + U(v, 8) + pager_line_h(v) * 0.8f, shown, v->pal.ink, 0);
+    g->text(g->ctx, Font_Mono, U(v, 12), left, base, shown, v->pal.ink, 0);
+    /* what can be changed says so */
+    if (v->pager.focused && pager_editable(v) != NONE) {
+        String8 how = TR("e to change");
+        f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
+        g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);
+    }
 }
 
 internal void draw_pager(View *v) {
@@ -796,7 +892,13 @@ internal void draw_pager(View *v) {
     f32 x = v->pager.x;
     f32 y = v->pager.y;
     Gfx_Round(g, x + 2, y + 4, w, h, U(v, 9), Rgba(0x000000, v->dark ? 0.35f : 0.14f));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 10), v->pager.focused ? v->pal.in : v->pal.panel_line);
+    /* its border says who has the keys: blue it does, red a value is being typed to write */
+    Color border = v->pal.panel_line;
+    if (v->pager.editing)
+        border = v->pal.removed;
+    else if (v->pager.focused)
+        border = v->pal.in;
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 10), border);
     Gfx_Round(g, x, y, w, h, U(v, 9), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_PagerBody, 0);
     draw_pager_title(v, x, y, w, at_node);
@@ -834,6 +936,7 @@ internal void pager_state(View *v, Out *o) {
     OutF(o, "pager %u %u\npager_at %d %d\n", v->pager.pages, v->pager.k, (int)v->pager.x, (int)v->pager.y);
     OutF(o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\n", v->pager.cur.line, v->pager.cur.col,
          (int)note.size, (char *)note.str, v->pager.focused);
+    OutF(o, "pager_editing %d %.*s\n", v->pager.editing, (int)v->pager.value_len, (char *)v->pager.value);
     OutF(o, "pager_text %d %d\n", (int)(v->pager.text_left + v->pager.advance / 2),
          (int)(v->pager.text_top + v->pager.line_h / 2));
     for (u32 k = 0; k < v->hot_count; k++)

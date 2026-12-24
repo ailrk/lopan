@@ -270,7 +270,7 @@ all but CLASS may be left out from the end, and any may be empty.
 | KEY | spans with the same key are one thing, a cell: in the pager the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character) |
 | NOTE | what it is, shown at the foot of the pager while the cursor is on it |
 | DST | a node's id: clicked, the map goes there and the pager with it |
-| EDIT | an id the source would take in `edit` (not used yet) |
+| EDIT | an id the source takes in `edit`: the cell can be changed from the pager (below) |
 | PAGE | with DST: the page of that node to land on |
 
 A line with only a CLASS is a colour and nothing else: most spans are.
@@ -304,6 +304,30 @@ delta marks the node whose page is shown (with any kind but `busy` and
 `shown`, or with new records), the window asks for that page again, and
 the reader stays where they were. Not while paused; and a page asked for
 during a pause is read as things are then, unless the source kept it.
+
+**Changing a cell.** A cell whose span has an EDIT id can be given a new
+value from the pager: `e` on it, the value typed at the foot of the
+window (its border red meanwhile), Enter. The window sends the operation
+any edit is (docs/edit.md):
+
+```
+edit
+write  EDIT    TEXT
+```
+
+EDIT is the id as the source gave it: the window doesn't make it up or
+take it apart, and sends no hash. A source that should refuse a write to
+something that has changed since it was shown puts what it needs for
+that in the id (a checksum of the bytes as they were). What TEXT means is
+the source's to say: `ff` for a byte shown as `3e`, a number for a field
+shown as one. The answer is an edit's: done or not, a message (shown when
+it is refused), and the operation that undoes it, which `u` sends back.
+After an edit or an undo the window asks for the page it shows again.
+
+Two things a source of live memory can't promise: `paused` freezes what
+it shows, not the program, so a write lands in a running process; and
+what was shown may have moved or gone by the time it is written, which
+is what the check in the id is for.
 
 Clicked, the window has the keys until Esc or a click elsewhere: arrows
 or h j k l move the cursor (from cell to cell where the page has cells,
