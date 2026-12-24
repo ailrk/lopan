@@ -2,6 +2,36 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.8.0
+
+- Remote protocol 3: fewer questions, and one way to say things about
+  text. Protocol 3 doesn't talk to protocol 2: both ends need 0.8.0.
+  - What is said about a piece of text is a span, in the text's own
+    record: its colour, the cell it belongs to, a note, where it leads,
+    whether it can be changed. Pages are asked through `files`; `page`,
+    and the `r` and `c` records after a page, are gone.
+  - Came into sight and went out of it are kinds of the two marks a
+    delta has (`node ID shown`, `drop ID hidden`).
+  - A refresh carries flags: `paused` (was the questions `pause` and
+    `resume`) and `all` (was `touch`, which the window never sent to a
+    source elsewhere: F5 now reaches it).
+  - `open` answers five fields; a source warns of what it lacks itself
+    (`warn`), shown as a note on the map.
+- A cell a source says can be changed is given a new value from the
+  pager: `e`, the value, Enter. It is an edit like any other: `u` undoes
+  it.
+- The page shown in the pager is read again whenever something changed,
+  and a link on a page can lead to a page of a big node.
+- How big a text leaf's box is, is part of the format (docs/format.md),
+  and docs/remote.md says what a source can rely on: a source that
+  places its own boxes needs nothing but the two documents.
+- Fixed: copying a node's text stopped at 16 000 bytes, and so did the
+  pins saved with a project.
+- Fixed: the pager reached past the window's edge when a page made it
+  wider.
+- Inside: the pager's page is a module of its own with unit tests;
+  scripts, input and the app's loop are in named parts.
+
 ## 0.7.1
 
 - Pages: a source can say a node has more than its box holds
