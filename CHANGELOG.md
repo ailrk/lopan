@@ -2,6 +2,35 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.7.1
+
+- Pages: a source can say a node has more than its box holds
+  (`a ID pages N`). A button by the selected box unfolds it into a window
+  over the map, read page by page and dragged by its title. While open,
+  it follows the selection. Clicked, it has the keys: arrows or h j k l
+  move a cursor, `[` `]` or Page Up and Page Down turn the page, digits
+  and Enter go to one. Text is selected with a drag or a double click and
+  copied with Ctrl+C.
+- A page can carry links (`r` records), which lead to their node, and
+  cells (`c` records): bits of text that are one thing, such as a byte's
+  hex digits and its character, lit together under the cursor, with a
+  note at the foot of the window. See `docs/remote.md`.
+- Fixed: rows and boxes that show a remote file no longer go blank while
+  a change to it is fetched (a live heap flickered).
+- Fixed: the lines that use the selection were marked over the lines to
+  them.
+- Fixed: a source's stats card went under the small map; it stops above
+  it now and its rows scroll.
+- Fixed: a box with no text lost its name when seen close up.
+- Fixed: a container's name too long for its strip was drawn over its
+  first child's.
+- Fixed: on the web, the map was blank in Chromium on a HiDPI screen.
+- Memory on Linux and macOS is reserved without access until used, so
+  lopan starts on systems that don't overcommit.
+- lopan-ts starts faster with large query files: Lean in 0.3 s (was
+  2.4), a cold scan of the test project in 1.5 s (6.1).
+- Fixed: quitting while a remote source had gone quiet waited forever.
+
 ## 0.7.0
 
 - Remote protocol 2: one way to do each thing, and fewer round trips. A
