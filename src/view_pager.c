@@ -439,6 +439,13 @@ internal b32 pager_key(View *v, u32 key, u32 mods) {
     case VKey_End:
         pager_cursor_home(v, b_true);
         return b_true;
+    case 'p':
+    case 'n':
+        /* Ctrl+P and Ctrl+N turn the page, as Page Up and Page Down do */
+        if (!(mods & VMod_Ctrl))
+            return b_false;
+        pager_turn(v, key == 'p' ? -1 : 1, b_false);
+        return b_true;
     case 'c':
         if (mods & VMod_Ctrl) {
             ArenaTemp t = ScratchGet(0, 0);
@@ -468,7 +475,8 @@ internal b32 pager_key(View *v, u32 key, u32 mods) {
     return b_true;
 }
 
-/* a character while the pager has focus: h j k l move, [ ] turn, digits a page number */
+/* a character while the pager has focus: h j k l move, digits a page number. [ and ] are
+ * the map's still: back and forward through what was looked at, and the pager follows */
 internal b32 pager_char(View *v, u8 c) {
     if (c >= '0' && c <= '9') {
         if (!v->pager.typing) {
@@ -484,10 +492,6 @@ internal b32 pager_char(View *v, u8 c) {
     for (u32 n = 0; n < 4; n++)
         if (c == (u8)hjkl[n])
             return pager_key(v, keys[n], 0);
-    if (c == '[' || c == ']') {
-        pager_turn(v, c == '[' ? -1 : 1, b_false);
-        return b_true;
-    }
     return b_false;
 }
 

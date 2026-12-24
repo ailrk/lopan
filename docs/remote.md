@@ -266,8 +266,10 @@ lines and columns, from 1:
   A page without cells gets a plain cursor, letter by letter.
 
 Clicked, the window has the keys until Esc or a click elsewhere: arrows
-or h j k l move the cursor, Page Up and Page Down or `[` and `]` turn
-the page, digits and Enter go to a page (or click the page number). Text
+or h j k l move the cursor, Page Up and Page Down or Ctrl+P and Ctrl+N
+turn the page, digits and Enter go to a page (or click the page number).
+`[` and `]` still go back and forward through what was looked at, and
+the window follows. Text
 is selected by dragging or with Shift and the arrows, a word by a double
 click; Ctrl+C copies it, or the cell under the cursor when nothing is
 selected.

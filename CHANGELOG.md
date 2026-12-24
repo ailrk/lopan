@@ -8,8 +8,9 @@ The version is in `VERSION`; `lopan --version` prints it.
   (`a ID pages N`). A button by the selected box unfolds it into a window
   over the map, read page by page and dragged by its title. While open,
   it follows the selection. Clicked, it has the keys: arrows or h j k l
-  move a cursor, `[` `]` or Page Up and Page Down turn the page, digits
-  and Enter go to one. Text is selected with a drag or a double click and
+  move a cursor, Page Up and Page Down or Ctrl+P and Ctrl+N turn the
+  page, digits and Enter go to one; `[` `]` still go back and forth
+  through what was looked at. Text is selected with a drag or a double click and
   copied with Ctrl+C.
 - A page can carry links (`r` records), which lead to their node, and
   cells (`c` records): bits of text that are one thing, such as a byte's

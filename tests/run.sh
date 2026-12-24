@@ -902,13 +902,15 @@ if [ -x "$app" ]; then
     button=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; state" 2>/dev/null | sed -n 's/^unfold_at //p')
     opened=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; click $button; state" 2>/dev/null | sed -n 's/^pager //p')
     check "remote: the button by a box with pages opens the pager (at $button, got: $opened)" '[ -n "$button" ] && [ "$opened" = "3 1" ]'
-    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; state; type k; type j; type l; state; type ]; type ]; state; type 2; key enter; state; key escape; key escape; state" 2>/dev/null) || true
+    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; state; type k; type j; type l; state; key ctrl+n; key pagedown; state; type 2; key enter; state; key escape; key escape; state" 2>/dev/null) || true
     cur=$(echo "$out" | sed -n 's/^pager_cursor //p' | head -2 | tr '\n' '|')
     note=$(echo "$out" | sed -n 's/^pager_note //p' | head -2 | tr '\n' '|')
     turned=$(echo "$out" | sed -n 's/^pager //p' | sed -n '3,4p' | tr '\n' '|')
     focus=$(echo "$out" | sed -n 's/^pager_focused //p' | tr '\n' ' ')
     check "remote: the pager's cursor goes cell to cell (got: $cur), saying what each is, a cell without a note what its key says (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "the word page|a link|" ]'
-    check "remote: ] turns the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
+    check "remote: Ctrl+N and Page Down turn the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
+    back=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; goto d/b.txt; type [; state; print" 2>/dev/null | sed -n 's/^pager //p; $p' | tr '\n' '|')
+    check "remote: [ goes back through what was looked at while the pager has the keys, and the pager follows (got: $back)" '[ "$back" = "3 1|d/a.txt|" ]'
     first=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state" 2>/dev/null | sed -n 's/^pager_text //p')
     fx=${first% *}; fy=${first#* }
     copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
