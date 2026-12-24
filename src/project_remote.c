@@ -382,11 +382,22 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     } else if (Str8Match(word, Str8Lit("index-delta"))) {
         serve_index_delta(st, body, o);
     } else if (Str8Match(word, Str8Lit("files"))) {
-        /* files PATH...: a t record each (t ID TEXT PAINT HUNKS), as a delta has them */
+        /* files, a line each ID or ID K: a t record each (t ID TEXT SPANS HUNKS
+         * [K]), as a delta has them. lopan's files have no pages: asked for
+         * one, the record is empty, with its K */
         for (String8 rest = body; rest.size;) {
-            String8 path = Str8Eat(&rest, '\n');
-            if (!path.size)
+            String8 asked = Str8Eat(&rest, '\n');
+            if (!asked.size)
                 continue;
+            String8 page_k = asked;
+            String8 path = Str8Unescape(arena, Str8Eat(&page_k, '\t'));
+            if (page_k.size) {
+                String8 none[5] = { path, Str8(0, 0), Str8(0, 0), Str8(0, 0), page_k };
+                OutStr(o, Str8Lit("t\t"));
+                out_fields(o, none, 5);
+                OutStr(o, Str8Lit("\n"));
+                continue;
+            }
             Out paints = OutMake(), hunks = OutMake();
             serve_paints(p, path, &paints);
             serve_hunks(p, arena, path, &hunks);
@@ -863,33 +874,11 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
 
 internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
 
-/* r KIND ID LINE COL TEXT DST: TEXT at LINE COL leads to DST. False if it is not whole */
-internal b32 page_link_parse(Arena *arena, String8 fields, PageLink *l) {
-    String8 part[6];
-    wire_fields(arena, fields, part, 6);
-    l->line = (u32)Str8ToU64(part[2], 10);
-    l->col = (u32)Str8ToU64(part[3], 10);
-    l->len = (u32)part[4].size;
-    l->dst = part[5];
-    return l->line && l->col && l->len && l->dst.size;
-}
+internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
 
-/* c LINE COL LEN KEY [NOTE]. False if it is not whole */
-internal b32 page_cell_parse(Arena *arena, String8 fields, PageCell *c) {
-    String8 part[5];
-    wire_fields(arena, fields, part, 5);
-    c->line = (u32)Str8ToU64(part[0], 10);
-    c->col = (u32)Str8ToU64(part[1], 10);
-    c->len = (u32)Str8ToU64(part[2], 10);
-    c->key = part[3];
-    c->note = part[4];
-    return c->line && c->col && c->len;
-}
-
-/* page ID K: one t record, as files gives (TEXT PAINT HUNKS), read here
- * and nowhere else: a page is not the node's text, which stays as it is.
- * After it, r records (links) and c records (cells), by the page's own
- * lines and columns (docs/remote.md, Pages) */
+/* A node's page K, asked as a file is (files: ID K) and answered with one
+ * t record, ID TEXT SPANS HUNKS K, read here and nowhere else: a page is
+ * not the node's text, which stays as it is (docs/remote.md, Pages) */
 b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
@@ -898,31 +887,22 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
     OutField(&o, id);
-    OutF(&o, "\t%u", k);
+    OutF(&o, "\t%u\n", k);
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     String8 answer;
     b32 got = b_false;
-    if (remote_ask(p->remote, t.arena, "page", body, &answer)) {
-        u32 most = count_lines(answer) + 1;
-        page->links = PushArray(arena, PageLink, most);
-        page->cells = PushArray(arena, PageCell, most);
-        for (String8 rest = answer; rest.size;) {
+    if (remote_ask(p->remote, t.arena, "files", body, &answer)) {
+        for (String8 rest = answer; rest.size && !got;) {
             String8 line = Str8Eat(&rest, '\n');
             String8 fields;
-            if (Str8HasPrefix(line, Str8Lit("r\t"))) {
-                page->link_count += page_link_parse(arena, Str8Skip(line, 2), &page->links[page->link_count]);
+            if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            }
-            if (Str8HasPrefix(line, Str8Lit("c\t"))) {
-                page->cell_count += page_cell_parse(arena, Str8Skip(line, 2), &page->cells[page->cell_count]);
-                continue;
-            }
-            if (got || delta_mark(line, &fields) != Mark_File)
-                continue;
-            String8 part[3]; /* ID (the one asked) TEXT PAINT */
-            wire_fields(t.arena, fields, part, 3);
+            String8 part[5]; /* ID (the one asked) TEXT SPANS HUNKS K */
+            wire_fields(t.arena, fields, part, 5);
+            if (Str8ToU64(part[4], 10) != k)
+                continue; /* not the page asked */
             page->text = Str8Copy(arena, part[1]);
-            page->paints = paints_parse(arena, part[2], &page->paint_count);
+            page->spans = spans_parse(arena, part[2], &page->span_count);
             got = b_true;
         }
     }
@@ -1085,21 +1065,53 @@ internal void remote_index(Project *p, Index *ix) {
     }
 }
 
-/* colours, a line each: LINE COL LEN CLASS */
-internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count) {
-    Paint *paints = PushArray(arena, Paint, count_lines(paint) + 1);
+/* The colours among a text's spans (LINE COL LEN CLASS ...): what a node's
+ * own text shows of them. What else a span says is for pages (spans_parse) */
+internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
+    Paint *paints = PushArray(arena, Paint, count_lines(spans) + 1);
     *count = 0;
-    while (paint.size) {
-        String8 line = Str8Eat(&paint, '\n');
+    while (spans.size) {
+        String8 line = Str8Eat(&spans, '\n');
         if (!line.size)
             continue;
-        Paint *one = &paints[(*count)++];
-        one->line = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
-        one->col = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
-        one->len = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
-        one->cls = (u8)Str8ToU64(line, 10);
+        Paint one = { 0 };
+        one.line = (u32)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        one.col = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        one.len = (u16)Str8ToU64(Str8Eat(&line, '\t'), 10);
+        String8 cls = Str8Eat(&line, '\t');
+        if (!cls.size)
+            continue; /* a span that says something else, and no colour */
+        one.cls = (u8)Str8ToU64(cls, 10);
+        paints[(*count)++] = one;
     }
     return paints;
+}
+
+/* The spans of a text, a line each: LINE COL LEN CLASS [KEY [NOTE [DST
+ * [EDIT [PAGE]]]]], each field escaped as an index field (`spans` is the
+ * t record's field, already unescaped once). In `arena` */
+internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
+    TextSpan *out = PushArray(arena, TextSpan, count_lines(spans) + 1);
+    *count = 0;
+    while (spans.size) {
+        String8 line = Str8Eat(&spans, '\n');
+        if (!line.size)
+            continue;
+        String8 f[9];
+        wire_fields(arena, line, f, 9);
+        TextSpan *sp = &out[(*count)++];
+        sp->line = (u32)Str8ToU64(f[0], 10);
+        sp->col = (u32)Str8ToU64(f[1], 10);
+        sp->len = (u32)Str8ToU64(f[2], 10);
+        sp->has_class = f[3].size != 0;
+        sp->cls = (u8)Str8ToU64(f[3], 10);
+        sp->key = f[4];
+        sp->note = f[5];
+        sp->dst = f[6];
+        sp->edit = f[7];
+        sp->page = (u32)Str8ToU64(f[8], 10);
+    }
+    return out;
 }
 
 /* a file's text, colours and changes, kept */
@@ -1110,7 +1122,7 @@ internal void remote_file_set(Remote *r, struct RemoteFile *f, String8 text, Str
     f->held = b_true;
 }
 
-/* files PATH...: those not held, in one question; each comes as a t record.
+/* files, an id a line: those not held, in one question; each comes as a t record.
  * One the source sends nothing for is held empty, so it is not asked again */
 internal void remote_files_fetch(Remote *r, String8 *paths, u32 count) {
     ArenaTemp t = ScratchGet(&r->kept, 1);
@@ -1120,7 +1132,7 @@ internal void remote_files_fetch(Remote *r, String8 *paths, u32 count) {
     for (u32 i = 0; i < count; i++) {
         struct RemoteFile *f = remote_file_find(r, paths[i]);
         if (paths[i].size && !(f && f->held)) {
-            OutStr(&o, paths[i]);
+            OutField(&o, paths[i]); /* escaped: a tab after it would be a page's number */
             OutStr(&o, Str8Lit("\n"));
             asked++;
         }
@@ -1153,8 +1165,10 @@ internal String8 remote_take_files(Remote *r, Arena *arena, String8 text) {
             OutStr(&o, Str8Lit("\n"));
             continue;
         }
-        String8 part[4]; /* ID TEXT PAINT HUNKS */
-        wire_fields(t.arena, fields, part, 4);
+        String8 part[5]; /* ID TEXT SPANS HUNKS [K] */
+        wire_fields(t.arena, fields, part, 5);
+        if (part[4].size)
+            continue; /* a page: not the node's text */
         remote_file_set(r, remote_file(r, part[0]), part[1], part[2], part[3]);
     }
     ScratchRelease(t);

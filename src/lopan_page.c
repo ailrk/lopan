@@ -30,6 +30,8 @@ internal int cmp_paint_place(void const *a, void const *b, void *ctx) {
         return x->line < y->line ? -1 : 1;
     if (x->col != y->col)
         return x->col < y->col ? -1 : 1;
+    if (x->len != y->len)
+        return x->len > y->len ? -1 : 1; /* the wider first */
     return 0;
 }
 
@@ -95,36 +97,86 @@ internal void index_cells(Page *page, Arena *arena) {
     }
 }
 
+/* does span a cover span b (and more)? */
+internal b32 span_covers(TextSpan const *a, TextSpan const *b) {
+    return a->line == b->line && a->col <= b->col && a->col + a->len >= b->col + b->len && a->len > b->len;
+}
+
+/* a cell still without a note takes that of the narrowest wider span over it that has one */
+internal void notes_from_wider(Page *page, TextSpan const *spans, u32 count) {
+    ArenaTemp t = ScratchGet(0, 0);
+    /* the spans with a note, by line: noted_from[l] is the first on line l or after */
+    u32 *noted = PushArrayNoZero(t.arena, u32, count + 1);
+    u32 noted_count = 0;
+    for (u32 n = 0; n < count; n++)
+        if (spans[n].note.size && spans[n].line >= 1 && spans[n].line <= page->lines)
+            noted[noted_count++] = n;
+    u32 *first_on = PushArray(t.arena, u32, page->lines + 2);
+    for (u32 k = noted_count; k-- > 0;)
+        first_on[spans[noted[k]].line] = k + 1; /* + 1: 0 is none */
+    for (u32 c = 0; c < page->cell_count; c++) {
+        PageCell *cell = &page->cells[c];
+        if (cell->note.size || !first_on[cell->line])
+            continue;
+        TextSpan as_span = { .line = cell->line, .col = cell->col, .len = cell->len };
+        u32 best_len = ~0u;
+        for (u32 k = first_on[cell->line] - 1; k < noted_count && spans[noted[k]].line == cell->line; k++) {
+            TextSpan const *wide = &spans[noted[k]];
+            if (span_covers(wide, &as_span) && wide->len < best_len) {
+                best_len = wide->len;
+                cell->note = wide->note; /* the answer's: copied below */
+            }
+        }
+    }
+    ScratchRelease(t);
+}
+
 void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     MemZero(page, sizeof(*page));
     page->text = Str8Copy(arena, answer->text);
     find_lines(page, arena);
 
-    page->paint_count = answer->paint_count;
-    page->paints = PushArray(arena, Paint, answer->paint_count + 1);
-    if (answer->paint_count)
-        MemCopy(page->paints, answer->paints, sizeof(Paint) * answer->paint_count);
-    Sort(page->paints, page->paint_count, sizeof(Paint), cmp_paint_place, 0); /* drawn line by line */
-
-    page->link_count = answer->link_count;
-    page->links = PushArray(arena, PageLink, answer->link_count + 1);
-    for (u32 n = 0; n < answer->link_count; n++) {
-        page->links[n] = answer->links[n];
-        page->links[n].dst = Str8Copy(arena, answer->links[n].dst);
-    }
-
-    /* cells past the page's lines, or empty, are left out */
-    page->cells = PushArray(arena, PageCell, answer->cell_count + 1);
-    for (u32 n = 0; n < answer->cell_count; n++) {
-        PageCell const *in = &answer->cells[n];
-        if (in->line < 1 || in->line > page->lines || in->col < 1 || in->len < 1)
+    u32 count = answer->span_count;
+    page->paints = PushArray(arena, Paint, count + 1);
+    page->links = PushArray(arena, PageLink, count + 1);
+    page->cells = PushArray(arena, PageCell, count + 1);
+    for (u32 n = 0; n < count; n++) {
+        TextSpan const *sp = &answer->spans[n];
+        /* off the page's lines, or empty: left out */
+        if (sp->line < 1 || sp->line > page->lines || sp->col < 1 || sp->len < 1)
             continue;
-        PageCell *c = &page->cells[page->cell_count++];
-        *c = *in;
-        c->key = Str8Copy(arena, in->key);
-        c->note = Str8Copy(arena, in->note);
+        if (sp->has_class) {
+            Paint *paint = &page->paints[page->paint_count++];
+            paint->line = sp->line;
+            paint->col = (u16)Min(sp->col, 0xffffu);
+            paint->len = (u16)Min(sp->len, 0xffffu);
+            paint->cls = sp->cls;
+        }
+        if (sp->dst.size) {
+            PageLink *link = &page->links[page->link_count++];
+            link->line = sp->line;
+            link->col = sp->col;
+            link->len = sp->len;
+            link->dst = Str8Copy(arena, sp->dst);
+            link->page = sp->page;
+        }
+        if (sp->key.size) {
+            PageCell *cell = &page->cells[page->cell_count++];
+            cell->line = sp->line;
+            cell->col = sp->col;
+            cell->len = sp->len;
+            cell->key = Str8Copy(arena, sp->key);
+            cell->note = sp->note; /* the answer's, until every note is settled */
+            cell->edit = Str8Copy(arena, sp->edit);
+        }
     }
+    /* drawn line by line, a wider colour before the narrower ones on it, which then show */
+    Sort(page->paints, page->paint_count, sizeof(Paint), cmp_paint_place, 0);
+
     share_notes(page->cells, page->cell_count);
+    notes_from_wider(page, answer->spans, count);
+    for (u32 c = 0; c < page->cell_count; c++)
+        page->cells[c].note = Str8Copy(arena, page->cells[c].note);
     Sort(page->cells, page->cell_count, sizeof(PageCell), cmp_cell_place, 0);
     index_cells(page, arena);
 }
@@ -142,12 +194,15 @@ String8 Page_Line(Page const *page, u32 line) {
 u32 Page_CellAt(Page const *page, PagePos at) {
     if (at.line < 1 || at.line > page->lines)
         return NONE;
+    /* cells may overlap (a field, and the bytes in it): the narrowest there */
+    u32 best = NONE;
     for (u32 c = page->cells_from[at.line]; c < page->cells_from[at.line + 1]; c++) {
         PageCell const *k = &page->cells[c];
-        if (at.col >= k->col && at.col < k->col + k->len)
-            return c;
+        b32 covers = at.col >= k->col && at.col < k->col + k->len;
+        if (covers && (best == NONE || k->len < page->cells[best].len))
+            best = c;
     }
-    return NONE;
+    return best;
 }
 
 u32 Page_CellNear(Page const *page, u32 line, u32 col) {

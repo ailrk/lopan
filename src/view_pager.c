@@ -68,6 +68,7 @@ internal void pager_go(View *v, u32 k) {
         return;
     v->pager.k = k;
     v->pager.waiting = b_true;
+    v->pager.again = b_false;
     v->pager.scroll = v->pager.across = 0;
     command(v, VCmd_Page, pager_id(v), k, Str8(0, 0));
 }
@@ -124,8 +125,19 @@ internal void pager_aim(View *v, u32 at) {
     v->pager.k = 0;
     v->pager.waiting = b_false;
     v->pager.scroll = v->pager.across = 0;
-    PageAnswer own = { .text = ft->text, .paints = ft->paints, .paint_count = ft->paint_count };
+    ArenaTemp t = ScratchGet(0, 0);
+    PageAnswer own = { .text = ft->text };
+    own.spans = PushArray(t.arena, TextSpan, ft->paint_count + 1);
+    for (u32 n = 0; n < ft->paint_count; n++) { /* its colours, as spans */
+        TextSpan *sp = &own.spans[own.span_count++];
+        sp->line = ft->paints[n].line;
+        sp->col = ft->paints[n].col;
+        sp->len = ft->paints[n].len;
+        sp->has_class = b_true;
+        sp->cls = ft->paints[n].cls;
+    }
     View_SetPage(v, id, 0, &own);
+    ScratchRelease(t);
 }
 
 /* a link on the page clicked: to the node it leads to, on the map, and the pager with it */
@@ -137,8 +149,11 @@ internal void pager_follow(View *v, u32 link) {
         View_Toast(v, TR("not on the map now"), v->now);
         return;
     }
+    u32 page = v->pager.page.links[link].page; /* read before the page it is on goes */
     go_to(v, at, b_true);
     pager_aim(v, at);
+    if (page > 1 && pager_reads(v, at))
+        pager_go(v, page); /* the link says where in it */
 }
 
 internal void pager_open(View *v, u32 i) {
@@ -188,9 +203,25 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     Page_Make(&v->pager.page, v->pager.arena, answer);
     v->pager.shown = b_true;
     v->pager.waiting = b_false;
+    if (v->pager.again) {
+        /* the same page, as it is now: the reader stays where they were */
+        v->pager.again = b_false;
+        v->pager.cur = Page_Clamp(&v->pager.page, v->pager.cur);
+        return;
+    }
     v->pager.sel.line = 0;
     pager_cursor_to(v, Page_Home(&v->pager.page, v->pager.cur_from_end));
     v->pager.cur_from_end = b_false;
+}
+
+/* The page shown asked for again, as it is now: its node changed (a source
+ * marks it when its pages' bytes did). Nothing moves for the reader */
+internal void pager_again(View *v) {
+    if (!v->pager.open || !v->pager.shown || v->pager.waiting || !v->pager.k)
+        return;
+    v->pager.again = b_true;
+    v->pager.waiting = b_true;
+    command(v, VCmd_Page, pager_id(v), v->pager.k, Str8(0, 0));
 }
 
 void View_Unfold(View *v) {
@@ -207,6 +238,17 @@ void View_PageGo(View *v, String8 how) {
         pager_turn(v, -1, b_false);
     else
         pager_go(v, (u32)Str8ToU64(how, 10));
+}
+
+/* a new index: if the node whose page is shown changed in it (busy is no
+ * change), the page may have too. Not while paused: nothing moves then */
+internal void pager_index_came(View *v, f64 now) {
+    if (!v->pager.open || v->paused)
+        return;
+    u32 node = Idx_Find(v->ix, pager_id(v));
+    if (node == NONE || v->changed[node] != now || v->change[node] == Change_Busy)
+        return;
+    pager_again(v);
 }
 
 /* ---- keys ---- */

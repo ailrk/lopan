@@ -92,10 +92,9 @@ protocol 3; there is one way to do each thing.
 | `open DIR GRAIN` | the real root, its name, the protocol number, and (optional) flags and grains |
 | `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
-| `files PATH...` | a path a line; for each, its text, colours and changes as a `t` record |
+| `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
-| `page ID K` | page K of a node that has pages: a `t` record (below) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
@@ -235,24 +234,60 @@ mark: `node ID shown`, `drop ID hidden`. The window adds or drops it the
 same way, but as no change: no glow, nothing in the follow log, nothing
 for `c`.
 
-**Files.** A file's text comes with its colours and its changes, in a
-`t` record:
+**Files.** A file's text comes with what is said about pieces of it and
+its changes, in a `t` record:
 
 ```
-t  ID  TEXT  PAINT  HUNKS
+t  ID  TEXT  SPANS  HUNKS  [K]
 ```
 
-each part escaped as an index field: TEXT the file's bytes, PAINT a line
-per coloured span (`LINE COL LEN CLASS`), HUNKS a line per change (`LINE0
-LINE1 ONLY_REMOVED OLD`). The map never waits for one: what it would draw
-but doesn't have yet, it draws as grey lines, and the window asks for all
-of those at once, `files` with a path a line, on its other thread. Every
-path asked gets a `t` record, with empty parts when there is nothing.
+each part escaped as an index field: TEXT the file's bytes, SPANS a line
+per span (below), HUNKS a line per change (`LINE0 LINE1 ONLY_REMOVED
+OLD`). K is there when the text is page K of the node (below), not the
+node's own. The map never waits for a text: what it would draw but
+doesn't have yet, it draws as grey lines, and the window asks for all of
+those at once, `files` with an id a line (escaped as a field), on its
+other thread. Every line asked gets a `t` record, in the order asked,
+with empty parts when there is nothing.
 
 A source can also send files before they are asked for: `t` records in a
 delta or a whole index. A source that builds what is in sight sends the
 files of what it just showed this way, so opening a region costs no round
 trip at all. The window keeps a file until a delta names its node.
+
+**Spans.** A line of SPANS says something about a piece of the text:
+
+```
+LINE  COL  LEN  CLASS  [KEY  [NOTE  [DST  [EDIT  [PAGE]]]]]
+```
+
+LEN bytes at LINE COL, both from 1. The fields after are what is said;
+all but CLASS may be left out from the end, and any may be empty.
+
+| field | means |
+| --- | --- |
+| CLASS | its colour, a number (the classes of the index format); empty: none |
+| KEY | spans with the same key are one thing, a cell: in the pager the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character) |
+| NOTE | what it is, shown at the foot of the pager while the cursor is on it |
+| DST | a node's id: clicked, the map goes there and the pager with it |
+| EDIT | an id the source would take in `edit` (not used yet) |
+| PAGE | with DST: the page of that node to land on |
+
+A line with only a CLASS is a colour and nothing else: most spans are.
+
+Spans may overlap, and for each field the narrowest span that covers a
+piece and has the field says it. So a link is one span over a pointer's
+eight bytes, and the cells of the bytes under it need not repeat it. A
+cell without a note says what the first span of its key with one says (so
+a field's note is sent once, not with each of its bytes); if its key has
+none, what the narrowest wider span over it says.
+
+Each field of a span line is escaped as an index field, the lines are
+joined, and the whole of SPANS is escaped once more as a field of the `t`
+record.
+
+A node's own text on the map shows the colours; keys, notes and links are
+for pages.
 
 **Pages.** A node can have more than its box should hold (a long log, a
 big chunk of memory): an attribute says how many pages there are beyond
@@ -260,29 +295,23 @@ its text, `a ID pages N`, and may change with any delta. Selected, the
 node shows a button by its box to unfold them; the pages are read in a
 window over the map, at the size of the screen whatever the zoom, dragged
 by its title. While it is open it follows the selection, as a magnifier
-would. Each page is asked for as it is shown, `page ID K` (K from 1 to
-N), and answered with one `t` record as `files` gives (`t ID TEXT PAINT
-HUNKS`); the window keeps only the page it shows, and the node's own text
-is left as it was. Two kinds of record may follow it, by the page's own
-lines and columns, from 1:
+would. Each page is asked for as it is shown, a line `ID K` of `files` (K
+from 1 to N), and answered with a `t` record that ends in K; the window
+keeps only the page it shows, and the node's own text is left as it was.
 
-- `r KIND ID LINE COL TEXT DST`: a link. TEXT at LINE COL leads to the
-  node DST; clicked, the map goes there and the window with it.
-- `c LINE COL LEN KEY NOTE`: a cell, LEN bytes of the text at LINE COL
-  that are one thing. The window's cursor goes from cell to cell (lines
-  without cells are passed over), cells with the same KEY light up
-  together (a byte's hex digits and its character), and NOTE is shown at
-  the foot of the window while the cursor is on it. NOTE may be empty: a
-  cell then says what the first cell of its key with a note says, so a
-  field's note is sent once, not with each of its bytes.
-  A page without cells gets a plain cursor, letter by letter.
+A page of something live changes, and the window can't tell: when a
+delta marks the node whose page is shown (with any kind but `busy` and
+`shown`, or with new records), the window asks for that page again, and
+the reader stays where they were. Not while paused; and a page asked for
+during a pause is read as things are then, unless the source kept it.
 
 Clicked, the window has the keys until Esc or a click elsewhere: arrows
-or h j k l move the cursor, Page Up and Page Down or Ctrl+P and Ctrl+N
-turn the page, digits and Enter go to a page (or click the page number).
-`[` and `]` still go back and forward through what was looked at, and
-the window follows. Text
-is selected by dragging or with Shift and the arrows, a word by a double
+or h j k l move the cursor (from cell to cell where the page has cells,
+passing over lines without any; letter by letter where it has none),
+Page Up and Page Down or Ctrl+P and Ctrl+N turn the page, digits and
+Enter go to a page (or click the page number). `[` and `]` still go back
+and forward through what was looked at, and the window follows. Text is
+selected by dragging or with Shift and the arrows, a word by a double
 click; Ctrl+C copies it, or the cell under the cursor when nothing is
 selected.
 

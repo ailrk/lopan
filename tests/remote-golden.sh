@@ -52,6 +52,7 @@ no/such/file.c
     ask refresh "all
 0.00${tab}0.00${tab}100.00${tab}60.00${tab}8.0000${tab}${tab}150.0"   # flags, then a view: lopan has no use for the view
     ask files "c/main.c"                         # as the edit left it
+    ask files "c/main.c${tab}2"                  # a page of it: lopan has none, an empty record with its K
     ask edit "remove${tab}no/such#thing"         # refused, and says why
     ask quit ""
 } > "$t/asked"

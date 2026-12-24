@@ -31,10 +31,10 @@
 # FAKE_HANG=1: a refresh is never answered, as when the network goes quiet
 # (the sleep's output is not the connection: ending this script ends it).
 # FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
-# d/b.txt 2; `page ID K` gives page K, its first word coloured, and a link:
-# "second", on its second line, leads to d/b.txt. Its cells: "page" and
-# "the" are one thing (key w1), "second" another (w2); "the" has no note
-# of its own, and so says what "page" does.
+# d/b.txt 2; `files` asked `ID K` gives page K, its first word coloured, and
+# a link: "second", on its second line, leads to d/b.txt. Its cells: "page"
+# and "the" are one thing (key w1), "second" another (w2); "the" has no
+# note of its own, and so says what "page" does.
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
@@ -107,14 +107,6 @@ while IFS= read -r head; do
             else
                 answer no "no grains here"
             fi ;;
-        page) # page ID K: a t record, as files gives one
-            id=$(cut -f1 "$tmpbody"); k=$(cut -f2 "$tmpbody")
-            answer ok "t${tab}$id${tab}page $k of $id\\nthe second line of page $k\\n${tab}1\\t1\\t4\\t4\\n${tab}
-r${tab}use${tab}d/a.txt${tab}2${tab}5${tab}second${tab}d/b.txt${tab}g
-c${tab}1${tab}1${tab}4${tab}w1${tab}the word page
-c${tab}2${tab}5${tab}6${tab}w2${tab}a link
-c${tab}2${tab}1${tab}3${tab}w1${tab}
-" ;;
         refresh) # its flags, a line; the view, a line, when it changed; what it has to say after the answer
             paused=0
             case " $(sed -n 1p "$tmpbody") " in *" paused "*) paused=1 ;; esac
@@ -148,11 +140,20 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 news="$news"
             fi
             answer ok "1${tab}0${tab}0$news" ;;
-        files) # a t record a path: the same text for every file, no colours, no changes
+        files) # a t record a line: the same text for every file, no colours, no changes;
+               # for ID K, page K: its spans a colour, two cells of one key, and a link that is a cell too
             out=""
             while IFS= read -r path; do
-                [ -n "$path" ] && out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
-"
+                [ -n "$path" ] || continue
+                case "$path" in
+                    *"$tab"*)
+                        id=${path%%"$tab"*}; k=${path#*"$tab"}
+                        spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\n2\\t5\\t6\\t\\tw2\\ta link\\td/b.txt\\n2\\t1\\t3\\t\\tw1\\n"
+                        out="${out}t${tab}$id${tab}page $k of $id\\nthe second line of page $k\\n${tab}$spans${tab}${tab}$k
+" ;;
+                    *) out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
+" ;;
+                esac
             done < "$tmpbody"
             answer ok "$out" ;;
         index-delta)

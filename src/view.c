@@ -190,6 +190,7 @@ typedef struct {
     PagePos sel;      /* where a selection starts; it ends at the cursor. line 0: none */
     PagePos press;    /* where the mouse was pressed: a drag selects from there */
     b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
+    b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
     u8 typed[12];
     u32 typed_len;
     /* where the page's text was drawn last, for the mouse */
@@ -512,6 +513,7 @@ internal b32 pager_release(View *v);
 internal b32 pager_key(View *v, u32 key, u32 mods);
 internal b32 pager_char(View *v, u8 c);
 internal void pager_state(View *v, Out *o);
+internal void pager_index_came(View *v, f64 now);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -1944,6 +1946,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->recent_count = 0; /* node numbers are those of the old index */
     }
     v->now = now;
+    pager_index_came(v, now);
 }
 
 void View_Relaid(View *v, f64 now) {

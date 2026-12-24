@@ -1,4 +1,4 @@
-10 questions, 9 answers
+11 questions, 10 answers
 >> refresh
 << no
 no project open (ask `open` first)
@@ -1734,6 +1734,10 @@ lopan here does not know `frobnicate` (protocol 3)
 >> files c/main.c
 << ok
 t	c/main.c	#include "u.h"\nint surface(int n) { return twice(n) + inner + secret(n) + dup(n); }\nint shadow(int twice) { return twice + 1; }\n	1\t1\t8\t4\n1\t10\t5\t2\n2\t1\t3\t5\n2\t13\t3\t5\n2\t22\t6\t4\n3\t1\t3\t5\n3\t12\t3\t5\n3\t25\t6\t4\n3\t40\t1\t3\n	
+
+>> files c/main.c	2
+<< ok
+t	c/main.c				2
 
 >> edit remove	no/such#thing
 << ok

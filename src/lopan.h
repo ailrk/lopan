@@ -347,29 +347,41 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count);
  * A node with more than its box holds (attribute `pages`, docs/remote.md)
  * is read a page at a time. Lines and columns on a page count from 1. */
 
-/* a link on a page: the text at LINE COL leads to the node DST */
+/* A span: something said about LEN bytes of a text at LINE COL, as a
+ * source says it (a line of a t record's SPANS). What it says is in the
+ * fields it has; the others are empty. Spans may overlap: for each field,
+ * the narrowest span that covers a piece and has the field says it */
+typedef struct {
+    u32 line, col, len;
+    b32 has_class;
+    u8 cls;       /* its colour (Paint_*) */
+    String8 key;  /* spans with the same key are one thing: a cell */
+    String8 note; /* what it is */
+    String8 dst;  /* a node it leads to */
+    u32 page;     /* with dst: the page of that node to land on; 0: none said */
+    String8 edit; /* an id the source takes in `edit`: it can be changed */
+} TextSpan;
+
+/* a link on a page: the text at LINE COL leads to the node DST, to its page PAGE if not 0 */
 typedef struct {
     u32 line, col, len;
     String8 dst;
+    u32 page;
 } PageLink;
 
 /* a cell: LEN bytes of the text at LINE COL that are one thing. Cells with
  * the same key light together (a byte's hex digits and its character); a
- * cell's note says what it is. An empty note: its key's first note */
+ * cell's note says what it is */
 typedef struct {
     u32 line, col, len;
-    String8 key, note;
+    String8 key, note, edit;
 } PageCell;
 
-/* a page as a source answers it: parts of the answer, not yet indexed */
+/* a page as a source answers it: its text, and what is said about pieces of it */
 typedef struct {
     String8 text;
-    Paint *paints;
-    u32 paint_count;
-    PageLink *links;
-    u32 link_count;
-    PageCell *cells;
-    u32 cell_count;
+    TextSpan *spans;
+    u32 span_count;
 } PageAnswer;
 
 /* page K (from 1) of a node, in `arena`. False if there is none (a project
@@ -381,9 +393,10 @@ typedef struct {
     u32 line, col;
 } PagePos;
 
-/* a page made to be read: its answer copied, its lines found, its cells in
- * line and column order with their notes shared, and where each line's
- * cells start */
+/* A page made to be read: its text copied, its lines found, and its spans
+ * taken apart into colours, links and cells. The cells are in line and
+ * column order, each with its note (its own; else its key's first; else
+ * that of the narrowest wider span over it), and indexed by line */
 typedef struct {
     String8 text;
     u32 *line_at; /* where each line starts in text; lines + 1 of them */

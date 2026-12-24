@@ -487,22 +487,22 @@ static PagePos pos(u32 line, u32 col) {
 /* a hex page, as heappopotamus sends one: a header with no cells, two rows
  * of two bytes each (hex, then the character), a folded line between */
 static void make_hex_page(Arena *arena, Page *page) {
-    static PageCell cells[] = {
+    /* a span that is a cell: its place, key and note */
+#define CELL(l, c, n, k, text)                                                                                         \
+    {                                                                                                                  \
+        .line = l, .col = c, .len = n, .key = S8(k), .note = S8(text)                                                  \
+    }
+    static TextSpan spans[] = {
         /* sent out of order, as a source may; a byte's note only on its hex cell */
-        { 4, 4, 2, S8("+2"), S8("byte 2") },
-        { 2, 1, 2, S8("+0"), S8("byte 0") },
-        { 2, 7, 1, S8("+0"), S8("") },
-        { 2, 4, 2, S8("f1"), S8("a field") },
-        { 2, 8, 1, S8("f1"), S8("") },
-        { 4, 1, 2, S8("+1"), S8("byte 1") },
-        { 4, 7, 1, S8("+1"), S8("") },
-        { 4, 8, 1, S8("+2"), S8("") },
-        { 9, 1, 2, S8("past"), S8("off the page") },
+        CELL(4, 4, 2, "+2", "byte 2"),  CELL(2, 1, 2, "+0", "byte 0"), CELL(2, 7, 1, "+0", ""),
+        CELL(2, 4, 2, "f1", "a field"), CELL(2, 8, 1, "f1", ""),       CELL(4, 1, 2, "+1", "byte 1"),
+        CELL(4, 7, 1, "+1", ""),        CELL(4, 8, 1, "+2", ""),       CELL(9, 1, 2, "past", "off the page"),
     };
+#undef CELL
     PageAnswer a = { 0 };
     a.text = Str8Lit("head\n41 42 AB\n* folded\n43 44 CD\n");
-    a.cells = cells;
-    a.cell_count = ArrayCount(cells);
+    a.spans = spans;
+    a.span_count = ArrayCount(spans);
     Page_Make(page, arena, &a);
 }
 
@@ -565,6 +565,32 @@ static void test_page(Arena *arena) {
     CHECK_POS(to, 3, 8);
     CHECK(!Page_Word(&page, pos(3, 2), &from, &to)); /* a space */
     CHECK_POS(Page_Clamp(&page, pos(9, 40)), 4, 8);
+
+    /* spans that overlap: a pointer over two bytes is one span that leads
+     * somewhere and says what it is; the bytes under it are cells with no
+     * note of their own key, and take the pointer's. The narrowest cell at
+     * a place is the one the cursor is on; a colour's span is only a colour */
+    static TextSpan over[] = {
+        { .line = 1, .col = 1, .len = 5, .note = S8("a pointer"), .dst = S8("there"), .page = 3 },
+        { .line = 1, .col = 1, .len = 5, .key = S8("field"), .edit = S8("f:0") },
+        { .line = 1, .col = 1, .len = 2, .key = S8("+0"), .has_class = 1, .cls = 4 },
+        { .line = 1, .col = 4, .len = 2, .key = S8("+1"), .note = S8("its own") },
+        { .line = 1, .col = 7, .len = 2, .has_class = 1, .cls = 2 },
+    };
+    PageAnswer overlapping = { .text = Str8Lit("41 42 AB"), .spans = over, .span_count = ArrayCount(over) };
+    Page_Make(&page, arena, &overlapping);
+    CHECK(page.cell_count == 3 && page.link_count == 1 && page.paint_count == 2);
+    CHECK(page.links[0].len == 5 && page.links[0].page == 3);
+    CHECK_STR(page.links[0].dst, "there");
+    u32 byte0 = Page_CellAt(&page, pos(1, 1));
+    CHECK_STR(page.cells[byte0].key, "+0"); /* the byte, not the field over it */
+    CHECK_STR(page.cells[byte0].note, "a pointer");
+    CHECK_STR(page.cells[Page_CellAt(&page, pos(1, 4))].note, "its own");
+    u32 between = Page_CellAt(&page, pos(1, 3)); /* in the field, on no byte */
+    CHECK_STR(page.cells[between].key, "field");
+    CHECK_STR(page.cells[between].edit, "f:0");
+    CHECK_STR(page.cells[between].note, ""); /* the pointer's span is no wider than the field */
+    CHECK(Page_CellAt(&page, pos(1, 7)) == NODE_NONE);
 
     /* a page without cells: a letter across, a line down */
     PageAnswer plain = { .text = Str8Lit("ab\n\nxyz") };

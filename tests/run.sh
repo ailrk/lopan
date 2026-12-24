@@ -885,7 +885,7 @@ if [ -x "$app" ]; then
     rm -f "$t/fake-pages"
     out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state; page next; page next; page next; state; page prev; state" 2>/dev/null) || true
     pages=$(echo "$out" | sed -n 's/^pager //p' | tr '\n' '|')
-    check "remote: a node's pages, unfolded and turned (got: $pages; asked: $(grep -c '^page' "$t/fake-pages"))" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$(grep -c "^page" "$t/fake-pages")" = 4 ]'
+    check "remote: a node's pages, unfolded and turned (got: $pages; asked: $(grep -c '^files d/a.txt [0-9]' "$t/fake-pages"))" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$(grep -c "^files d/a.txt [0-9]" "$t/fake-pages")" = 4 ]'
     at=$(echo "$out" | sed -n 's/^pager_at //p' | head -1)
     px=${at% *}; py=${at#* }
     moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" 2>/dev/null | sed -n 's/^pager_at //p')
@@ -915,6 +915,11 @@ if [ -x "$app" ]; then
     fx=${first% *}; fy=${first#* }
     copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
     check "remote: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|d/a.txt|" ]'
+    # a page is asked again when its node changes, and the reader stays where they were
+    printf 'remote.pk env FAKE_PAGES=1 FAKE_DELTA=1 FAKE_KINDS=1 FAKE_LOG=%s/fake-again\nremote.pk.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-again"
+    again=$("$app" pk:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; key right; refresh; state" 2>/dev/null | sed -n 's/^pager //p; s/^pager_cursor //p' | tr '\n' '|')
+    check "remote: the page shown is asked again when its node changes, cursor kept (got: $again; asked: $(grep -c '^files d/a.txt 2' "$t/fake-again"))" '[ "$again" = "3 2|2 1|" ] && [ "$(grep -c "^files d/a.txt 2" "$t/fake-again")" -ge 2 ]'
     # a source's warning is said on the map, in the window's words
     printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')
