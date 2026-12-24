@@ -31,7 +31,8 @@
 # FAKE_PAGES=1: d/a.txt has 3 pages beyond its text (a d/a.txt pages 3),
 # d/b.txt 2; `page ID K` gives page K, its first word coloured, and a link:
 # "second", on its second line, leads to d/b.txt. Its cells: "page" and
-# "the" are one thing (key w1), "second" another (w2), each with a note.
+# "the" are one thing (key w1), "second" another (w2); "the" has no note
+# of its own, and so says what "page" does.
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
@@ -110,7 +111,7 @@ while IFS= read -r head; do
 r${tab}use${tab}d/a.txt${tab}2${tab}5${tab}second${tab}d/b.txt${tab}g
 c${tab}1${tab}1${tab}4${tab}w1${tab}the word page
 c${tab}2${tab}5${tab}6${tab}w2${tab}a link
-c${tab}2${tab}1${tab}3${tab}w1${tab}the word the
+c${tab}2${tab}1${tab}3${tab}w1${tab}
 " ;;
         pause) paused=1; answer ok "" ;;
         resume) paused=0; answer ok "" ;;

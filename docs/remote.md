@@ -259,8 +259,10 @@ lines and columns, from 1:
 - `c LINE COL LEN KEY NOTE`: a cell, LEN bytes of the text at LINE COL
   that are one thing. The window's cursor goes from cell to cell (lines
   without cells are passed over), cells with the same KEY light up
-  together (a byte's hex digits and its character), and NOTE, which may
-  be empty, is shown at the foot of the window while the cursor is on it.
+  together (a byte's hex digits and its character), and NOTE is shown at
+  the foot of the window while the cursor is on it. NOTE may be empty: a
+  cell then says what the first cell of its key with a note says, so a
+  field's note is sent once, not with each of its bytes.
   A page without cells gets a plain cursor, letter by letter.
 
 Clicked, the window has the keys until Esc or a click elsewhere: arrows

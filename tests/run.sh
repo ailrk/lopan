@@ -904,10 +904,10 @@ if [ -x "$app" ]; then
     check "remote: the button by a box with pages opens the pager (at $button, got: $opened)" '[ -n "$button" ] && [ "$opened" = "3 1" ]'
     out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; state; type k; type j; type l; state; type ]; type ]; state; type 2; key enter; state; key escape; key escape; state" 2>/dev/null) || true
     cur=$(echo "$out" | sed -n 's/^pager_cursor //p' | head -2 | tr '\n' '|')
-    note=$(echo "$out" | sed -n 's/^pager_note //p' | sed -n 2p)
+    note=$(echo "$out" | sed -n 's/^pager_note //p' | head -2 | tr '\n' '|')
     turned=$(echo "$out" | sed -n 's/^pager //p' | sed -n '3,4p' | tr '\n' '|')
     focus=$(echo "$out" | sed -n 's/^pager_focused //p' | tr '\n' ' ')
-    check "remote: the pager's cursor goes cell to cell (got: $cur), saying what each is (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "a link" ]'
+    check "remote: the pager's cursor goes cell to cell (got: $cur), saying what each is, a cell without a note what its key says (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "the word page|a link|" ]'
     check "remote: ] turns the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
     first=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state" 2>/dev/null | sed -n 's/^pager_text //p')
     fx=${first% *}; fy=${first#* }

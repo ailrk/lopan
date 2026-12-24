@@ -127,6 +127,36 @@ internal String8 pager_line_text(View *v, u32 k) {
     return Str8Eat(&rest, '\n');
 }
 
+/* cells by key; one key's in the order they came (Sort keeps it) */
+internal int cmp_cell_key(void const *a, void const *b, void *ctx) {
+    PageCell const *cells = ctx;
+    return Str8Cmp(cells[*(u32 const *)a].key, cells[*(u32 const *)b].key);
+}
+
+/* a cell without a note says what the first of its key with one says: a
+ * source sends a field's note once, not with each of its bytes */
+internal void cells_share_notes(PageCell *cells, u32 count) {
+    ArenaTemp t = ScratchGet(0, 0);
+    u32 *order = PushArrayNoZero(t.arena, u32, count + 1);
+    for (u32 n = 0; n < count; n++)
+        order[n] = n;
+    Sort(order, count, sizeof(u32), cmp_cell_key, cells);
+    for (u32 a = 0; a < count;) {
+        u32 b = a;
+        String8 note = Str8(0, 0);
+        while (b < count && Str8Match(cells[order[b]].key, cells[order[a]].key)) {
+            if (!note.size)
+                note = cells[order[b]].note;
+            b++;
+        }
+        for (u32 n = a; n < b; n++)
+            if (!cells[order[n]].note.size)
+                cells[order[n]].note = note;
+        a = b;
+    }
+    ScratchRelease(t);
+}
+
 internal int cmp_cell(void const *a, void const *b, void *ctx) {
     (void)ctx;
     PageCell const *x = a, *y = b;
@@ -214,6 +244,7 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *page) {
         v->pager.cells[n].note = Str8Copy(next, page->cells[n].note);
     }
     v->pager.cell_count = page->cell_count;
+    cells_share_notes(v->pager.cells, v->pager.cell_count);
     Sort(v->pager.cells, v->pager.cell_count, sizeof(PageCell), cmp_cell, 0);
     if (v->pager.arena)
         ArenaRelease(v->pager.arena);
