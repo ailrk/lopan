@@ -263,7 +263,11 @@ void OS_MemRelease(void *ptr, usize size) {
 }
 
 /* the whole pages inside it only (a page part of it shares with what
- * is still used stays): given back, and their access with them */
+ * is still used stays): given back, but still to be read. Their access is
+ * not taken: something may still hold a pointer into what was cleared (the
+ * window draws a file's text while another thread refreshes the project),
+ * and a page read after it was given back reads as zeros, where a page
+ * with no access would end the program */
 void OS_MemDecommit(void *ptr, usize size) {
     usize page = page_size(), from = ((usize)ptr + page - 1) & ~(page - 1), to = ((usize)ptr + size) & ~(page - 1);
     if (to <= from)
@@ -273,7 +277,6 @@ void OS_MemDecommit(void *ptr, usize size) {
 #else
     madvise((void *)from, to - from, MADV_DONTNEED);
 #endif
-    mprotect((void *)from, to - from, PROT_NONE);
 }
 
 String8 OS_RealPath(Arena *arena, String8 path) {
