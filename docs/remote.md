@@ -123,14 +123,17 @@ what is in sight can build what is inside exactly when the window would
 show it, and answer CHANGED 1. lopan has no use for the view: it builds
 the whole map.
 
-lopan's own server says one thing of itself this way, in its first
-answer: that it found no language frontends, or which languages of the
-project it has no grammar for.
-
 After the first line of the answer, a source can say things: each line
 is `KIND PLACE TEXT`, fields as in the index. KIND is `say` (a word other
-than `say`, `stat` or `kind` is shown as say), PLACE a node id or empty. The window shows them in its
-log, from the remote's name.
+than `say`, `warn`, `stat` or `kind` is shown as say), PLACE a node id or
+empty. The window shows them in its log, from the remote's name.
+
+A warning is for what the reader should see once, whatever they are
+looking at: `warn PLACE TEXT [ARG]`. The window shows it as a note on the
+map, as it does its own. TEXT is given in the window's language when it
+is a phrase the window knows, and `%.*s` in it stands for ARG. lopan's
+own server warns this way, in its first answer, that it found no language
+frontends, or which languages of the project it has no grammar for.
 
 ```
 refresh  FLAGS, X0 Y0 X1 Y1 SCALE SEL OPEN  (or nothing)

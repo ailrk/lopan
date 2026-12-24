@@ -188,17 +188,16 @@ ROOT  NAME  PROTOCOL  FLAGS  GRAINS
 ```
 
 FRONTENDS and MISSING are gone, and with them the flag `no-frontends`. A
-source with something to say about itself (lopan's server: "no grammar
-for Swift") says it as a `say` line in its first refresh, where the
-window already shows what sources say.
+source with something to warn of (lopan's server: "no grammar for
+Swift") says it in its first refresh.
 
 **Arguments.** What follows DIR and GRAIN in the question are arguments
 for the source, a field each, so one may hold a space (a program to map
 and what it is run with). lopan's server takes none.
 
-To check before building: the window shows missing languages in its own
-way today (a note at the start). If a `say` line in the log is less
-visible than that, a kind for it (`warn`) may be wanted.
+Such things are said as a warning, `warn PLACE TEXT [ARG]`, which the
+window shows as a note on the map, as it showed these before; a `say`
+line would only be in the log.
 
 ## Looked at and left alone
 

@@ -312,17 +312,18 @@ internal b32 refresh_flag(String8 flags, char const *word) {
     return b_false;
 }
 
-/* what lopan here has to say of itself, as say lines after a refresh's
- * first: that it has no frontends, or the languages it cannot read */
+/* what lopan here has to warn of, as a line after a refresh's first
+ * (warn PLACE TEXT ARG): that it has no frontends, or the languages it
+ * cannot read. The phrases are the window's own, so it can translate them */
 internal void serve_greeting(Project *p, Arena *arena, Out *o) {
     if (!Proj_FrontendCount(p)) {
-        OutStr(o, Str8Lit("\nsay\t\tno language frontends found"));
+        OutStr(o, Str8Lit("\nwarn\t\tno language frontends found"));
         return;
     }
     String8 missing = Proj_Missing(p, arena);
     if (missing.size) {
-        OutStr(o, Str8Lit("\nsay\t\t"));
-        OutField(o, Str8F(arena, "no grammar installed for: %.*s  (shown as text)", Str8Expand(missing)));
+        OutStr(o, Str8Lit("\nwarn\t\tno grammar installed for: %.*s  (shown as text)\t"));
+        OutField(o, missing);
     }
 }
 

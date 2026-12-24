@@ -450,18 +450,36 @@ internal void look_work(App *a, Job *j) {
     j->cost = Proj_LastMs(j->proj) + (OS_NowMs() - t);
 }
 
+/* warn PLACE TEXT [ARG]: said once on the map, as lopan's own notices are.
+ * TEXT is given in the window's language when it is a phrase it knows;
+ * `%.*s` in it stands for ARG (put there as text: nothing is formatted) */
+internal void source_warning(App *a, Arena *arena, String8 text, String8 arg) {
+    String8 said = Tr(text);
+    usize at = Str8FindSubstr(said, Str8Lit("%.*s"));
+    if (at != STR8_NOT_FOUND)
+        said = Str8Cat3(arena, Str8Prefix(said, at), arg, Str8Skip(said, at + 4));
+    View_Toast(a->view, said, app_now(a));
+}
+
 internal void look_done(App *a, Job *j) {
     /* what the source has to say (says): in the log, from it */
     ArenaTemp t = ScratchGet(0, 0);
     String8 place = Proj_RemotePlace(a->proj, t.arena);
     String8 from = Str8Eat(&place, '\t');
+    String8 warning = { 0 }, warning_arg = { 0 };
     for (String8 news = j->answer; news.size;) {
         String8 line = Str8Eat(&news, '\n');
         if (!line.size)
             continue;
         String8 kind = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
         String8 where = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
-        String8 text = Str8Unescape(t.arena, line);
+        String8 text = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
+        String8 arg = Str8Unescape(t.arena, line);
+        if (Str8Match(kind, Str8Lit("warn"))) {
+            warning = text; /* said after the note of the refresh itself, which would take its place */
+            warning_arg = arg;
+            continue;
+        }
         if (Str8Match(kind, Str8Lit("kind"))) {
             View_SetKindMeaning(a->view, where, text); /* kind KIND TEXT: what that kind of change means here */
             continue;
@@ -470,8 +488,10 @@ internal void look_done(App *a, Job *j) {
     }
     if (j->text.size)
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
-    ScratchRelease(t);
     refresh_done(a, j);
+    if (warning.size)
+        source_warning(a, t.arena, warning, warning_arg);
+    ScratchRelease(t);
 }
 
 /* ---- a page for the pager ---- */

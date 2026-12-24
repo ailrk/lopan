@@ -915,6 +915,10 @@ if [ -x "$app" ]; then
     fx=${first% *}; fy=${first#* }
     copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
     check "remote: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|d/a.txt|" ]'
+    # a source's warning is said on the map, in the window's words
+    printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')
+    check "remote: a source's warning is a note on the map, what it names put in (got: $warned)" '[ "$warned" = "no grammar installed for: fakelang  (shown as text)" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"

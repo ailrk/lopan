@@ -13,6 +13,8 @@
 # FAKE_GRAINS=1: it has grains of its own, alpha and beta, and changes grain
 # on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
 # a thing to say, once, after a refresh answer.
+# FAKE_WARN=1: a warning, once, after its first refresh answer (a phrase of
+# the window's, and what goes in it).
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
 # FAKE_DELTA=1: index-delta answers what changed; what the view brings into
@@ -126,6 +128,10 @@ c${tab}2${tab}1${tab}3${tab}w1${tab}
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
+            if [ "${FAKE_WARN:-}" = 1 ] && [ "$moved" = 1 ]; then
+                news="$news
+warn${tab}${tab}no grammar installed for: %.*s  (shown as text)${tab}fakelang"
+            fi
             if [ "${FAKE_KINDS:-}" = 1 ] && [ "$moved" = 1 ]; then
                 news="$news
 kind${tab}grew${tab}more lines than before"
