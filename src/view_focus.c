@@ -659,9 +659,10 @@ internal void draw_focus(View *v) {
     /* a layer's lines have the layer's colour, and no direction */
     b32 layered = layer_lines_type(v) != NONE;
     collect_spots(v);
+    /* the lines that use it, marked in their code, under the lines to them: those stay whole */
+    draw_uses(v);
     draw_links(v, v->in, v->in_count, v->pal.in, 0.12f, b_true);
     draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f, b_false);
-    draw_uses(v);
     /* the line under the pointer says it can be clicked: it leads to its other end */
     if (!v->down && !hot_at(v, v->mx, v->my)) {
         Link *l = link_at(v, v->mx, v->my);
