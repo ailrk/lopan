@@ -146,9 +146,13 @@ EM_JS(void, web_pinch_install, (void), {
     canvas.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
 });
 
-/* the window is the page: it fills it, and follows it when it is resized */
+/* The window is the page: it fills it, and follows it when it is resized.
+ * Made for OpenGL from the start: SDL's renderer (WebGL) would otherwise
+ * make it again for OpenGL, and a window made again on a screen whose
+ * pixel ratio isn't 1 came back 0 by 0 (SDL 3.4: the canvas left at one CSS
+ * pixel, the new window no longer filling the page): no map, nothing said */
 static SDL_Window *web_window(const char *title, int w, int h, SDL_WindowFlags flags) {
-    SDL_Window *win = SDL_CreateWindow(title, w, h, flags | SDL_WINDOW_FILL_DOCUMENT);
+    SDL_Window *win = SDL_CreateWindow(title, w, h, flags | SDL_WINDOW_FILL_DOCUMENT | SDL_WINDOW_OPENGL);
     web_pinch_install();
     web_tell_install();
     return win;
