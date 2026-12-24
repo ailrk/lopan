@@ -76,18 +76,18 @@ internal f64 change_seconds(u8 kind) {
 typedef struct {
     f64 x, y, w, h;
 } Box64;
+/* a file's text as the view draws it (file_text) */
 typedef struct {
     String8 text;
-    u32 *line_at;
+    u32 *line_at; /* where each line starts */
     u32 lines;
     Paint *paints;
     u32 paint_count;
-    ProjHunk *hunks;
+    ProjHunk *hunks; /* what differs from the last commit */
     u32 hunk_count;
-    u32 *row_at, *row_at_full;
-    b32 stale; /* what the file was: shown till it comes again (a project elsewhere) */
+    u32 *row_at, *row_at_full; /* rows before each line, wrapped (file_rows) */
+    b32 stale;                 /* what the file was: shown till it comes again (a project elsewhere) */
 } FileText;
-/* hunks: what differs from the last commit; row_at: rows before each line, wrapped (file_rows) */ /* hunks: what differs from the last commit */
 typedef struct {
     u32 node, count, type;
     b32 far;
@@ -152,6 +152,35 @@ enum {
     Hot_PagerLink,
     Hot_PagerPos
 };
+/* The pager (view_pager.c): a window over the map, at screen size, to read
+ * a node's pages one at a time. Only the page shown is kept, as a Page
+ * (lopan_page.c); the rest is where the window is and what the reader does. */
+typedef struct {
+    b32 open;
+    b32 waiting;   /* a page asked for and not here yet; the one shown stays meanwhile */
+    b32 shown;     /* a page is held (page below) */
+    b32 focused;   /* it has the keys: from opening it or a click on it, till Esc or a click off it */
+    b32 dragging;  /* held by its title */
+    b32 selecting; /* the mouse is held on the page */
+    b32 typing;    /* a page number is being typed */
+    u8 id[300];    /* the node it reads */
+    u32 id_len;
+    u32 k, pages; /* the page shown, from 1 (0: the node's own text), of how many */
+    f32 x, y, grab_x, grab_y;
+    f32 scroll, across; /* lines down, columns right */
+    Arena *arena;       /* the page's */
+    Page page;
+    PagePos cur;      /* the cursor */
+    PagePos sel;      /* where a selection starts; it ends at the cursor. line 0: none */
+    PagePos press;    /* where the mouse was pressed: a drag selects from there */
+    b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
+    u8 typed[12];
+    u32 typed_len;
+    /* where the page's text was drawn last, for the mouse */
+    f32 text_left, text_top, line_h, advance;
+    u32 first_line;
+} Pager;
+
 typedef struct {
     f32 x, y, w, h;
     u32 kind, arg;
@@ -415,33 +444,7 @@ struct View {
      * fetched together on the worker (View_TakeWanted); nodes of this index */
     u32 wanted[128];
     u32 wanted_count;
-    /* the pager (view_pager.c): a window over the map, at screen size, to
-     * read a node's pages one at a time; only the page shown is kept */
-    struct {
-        b32 open, waiting, dragging;
-        b32 focused;   /* keys go to it, not to the map: from opening it or a click on it, till Esc or a click off it */
-        b32 selecting; /* the mouse is held on the page: the selection follows it */
-        b32 typing;    /* a page number is being typed */
-        u8 id[300];
-        u32 id_len, page, pages;
-        f32 x, y, grab_x, grab_y, scroll, across; /* scroll: lines down; across: columns right */
-        u32 widest;                               /* the page's longest line, in characters */
-        Arena *arena;                             /* the page: its text, colours, links and cells */
-        String8 text;
-        Paint *paints;
-        u32 paint_count, lines;
-        PageLink *links; /* its links: the text at a line and column leads to a node */
-        u32 link_count;
-        PageCell *cells; /* its cells: bits of text that are one thing, lit together */
-        u32 cell_count;
-        u32 cur_line, cur_col;     /* the cursor, from 1 */
-        u32 sel_line, sel_col;     /* where a selection starts (it ends at the cursor); 0: none */
-        u32 press_line, press_col; /* the letter the mouse was pressed on: a drag selects from it */
-        u8 typed[12];
-        u32 typed_len;
-        f32 g_left, g_top, g_lh, g_adv; /* where the text was drawn: the mouse is found in it */
-        u32 g_first;
-    } pager;
+    Pager pager;     /* view_pager.c */
     u32 down_clicks; /* how many clicks the last press was (2: a double-click) */
     /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
     Arena *stats_arena;
@@ -475,19 +478,24 @@ struct View {
     } pick[2048]; /* the tops of the blocks drawn, where they are seen, for a click */
     u32 pick_count;
     u32 grain; /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
-    ViewCmd cmds[8];
-    u32 cmd_count;
-    u8 cmd_buf[8][1024 + 16384];
+    /* what the view asks of the app (View_NextCommand), first in first out.
+     * Their strings are in cmd_arena, cleared when the app has taken them all */
+    ViewCmd cmds[64];
+    u32 cmd_head, cmd_count;
+    Arena *cmd_arena;
 };
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
-/* view_pager.c */
-internal void pager_press(View *v, f32 x, f32 y, u32 clicks);
-internal void pager_drag(View *v, f32 x, f32 y);
+/* view_pager.c: what the rest of the view asks of the pager */
+internal void pager_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks);
+internal void pager_click_focus(View *v, Hot *on);
+internal b32 pager_move(View *v, f32 x, f32 y);
+internal b32 pager_release(View *v);
 internal b32 pager_key(View *v, u32 key, u32 mods);
 internal b32 pager_char(View *v, u8 c);
+internal void pager_state(View *v, Out *o);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -739,22 +747,18 @@ internal String8 display_name(View *v, u32 i) {
     return Str8(b, len);
 }
 
+/* a command queued for the app, its strings copied; when the queue is full
+ * (the app hasn't run for 64 of them), it goes nowhere */
 internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
     static ViewCmd dropped;
     if (v->cmd_count == ArrayCount(v->cmds))
         return &dropped;
-    u8 *buf = v->cmd_buf[v->cmd_count];
-    ViewCmd *c = &v->cmds[v->cmd_count++];
-    usize a = Min(path.size, 1000), b = Min(text.size, 16384);
-    if (a)
-        MemCopy(buf, path.str, a);
-    if (b)
-        MemCopy(buf + 1024, text.str, b);
+    ViewCmd *c = &v->cmds[(v->cmd_head + v->cmd_count++) % ArrayCount(v->cmds)];
     MemZero(c, sizeof(*c));
     c->kind = kind;
     c->line = line;
-    c->path = Str8(buf, a);
-    c->text = Str8(buf + 1024, b);
+    c->path = Str8Copy(v->cmd_arena, path);
+    c->text = Str8Copy(v->cmd_arena, text);
     return c;
 }
 
@@ -764,29 +768,24 @@ internal void ask(View *v, ViewCmdKind kind) {
 }
 
 ViewCmdKind View_PeekCommand(View *v) {
-    return v->cmd_count ? v->cmds[0].kind : VCmd_None;
+    return v->cmd_count ? v->cmds[v->cmd_head].kind : VCmd_None;
 }
 void View_SetBusy(View *v, b32 busy) {
     v->proj_busy = busy;
 }
 
+/* the next command; its strings hold till the queue is empty again (the
+ * call that finds it so clears them) */
 ViewCmd View_NextCommand(View *v) {
     ViewCmd none = { 0 };
-    if (!v->cmd_count)
+    if (!v->cmd_count) {
+        ArenaClear(v->cmd_arena);
+        v->cmd_head = 0;
         return none;
-    /* the strings are copied out of the slot that is about to be reused */
-    static u8 out[1024 + 16384];
-    ViewCmd c = v->cmds[0];
-    MemCopy(out, v->cmd_buf[0], sizeof(out));
-    c.path.str = out;
-    c.text.str = out + 1024;
-    v->cmd_count--;
-    for (u32 i = 0; i < v->cmd_count; i++) {
-        v->cmds[i] = v->cmds[i + 1];
-        MemCopy(v->cmd_buf[i], v->cmd_buf[i + 1], sizeof(v->cmd_buf[0]));
-        v->cmds[i].path.str = v->cmd_buf[i];
-        v->cmds[i].text.str = v->cmd_buf[i] + 1024;
     }
+    ViewCmd c = v->cmds[v->cmd_head];
+    v->cmd_head = (v->cmd_head + 1) % ArrayCount(v->cmds);
+    v->cmd_count--;
     return c;
 }
 
@@ -858,46 +857,50 @@ internal u32 wrap_text(View *v, FontId font, f32 fs, String8 text, f32 first, f3
 
 /* ---- file text ---- */
 
-internal FileText *file_text(View *v, u32 file) {
-    if (file == NONE)
-        return 0;
-    /* what it was, shown till it came again: kept till then */
-    if (v->text[file] && !(v->text[file]->stale && !v->proj_busy && Proj_Held(v->proj, N(v, file)->id)))
-        return v->text[file];
-    if (v->proj_busy)
-        return 0; /* another thread is at the project: the next frame after it */
-    FileText *ft = PushStruct(v->ix_arena, FileText);
-    if (v->proj && !Proj_Held(v->proj, N(v, file)->id)) {
-        /* elsewhere and not here yet: asked for with the others this frame wants */
-        b32 listed = b_false;
-        for (u32 k = 0; k < v->wanted_count && !listed; k++)
-            listed = v->wanted[k] == file;
-        if (!listed && v->wanted_count < ArrayCount(v->wanted))
-            v->wanted[v->wanted_count++] = file;
-        /* held before (a change came for it): what it was, meanwhile, so
-         * nothing that shows it goes blank and back. Copied: the project's
-         * own may be cleared while this is drawn */
-        String8 was;
-        Paint *was_paints;
-        u32 was_count;
-        if (!Proj_Stale(v->proj, N(v, file)->id, &was, &was_paints, &was_count))
-            return 0;
-        ft->stale = b_true;
-        ft->text = Str8Copy(v->ix_arena, was);
-        ft->paints = PushArray(v->ix_arena, Paint, was_count + 1);
-        if (was_count)
-            MemCopy(ft->paints, was_paints, sizeof(Paint) * was_count);
-        ft->paint_count = was_count;
-    } else {
-        ft->text = v->proj ? Proj_Text(v->proj, N(v, file)->id) : Str8(0, 0);
-        ft->paints = v->proj ? Proj_Paint(v->proj, N(v, file)->id, &ft->paint_count) : 0;
-        /* copied: the project clears its own when it next looks at git */
-        ft->hunks = v->proj ? Proj_Hunks(v->proj, v->ix_arena, N(v, file)->id, &ft->hunk_count) : 0;
-    }
+/* a file elsewhere, not here yet: asked for with the others this frame wants (View_TakeWanted) */
+internal void want_file(View *v, u32 file) {
+    for (u32 k = 0; k < v->wanted_count; k++)
+        if (v->wanted[k] == file)
+            return;
+    if (v->wanted_count < ArrayCount(v->wanted))
+        v->wanted[v->wanted_count++] = file;
+}
+
+/* A file elsewhere that was here before a change came for it: what it was,
+ * shown till the new one comes, so nothing that shows it goes blank and
+ * back. Copied: the project's own may be cleared while this is drawn. False
+ * if it was never here */
+internal b32 file_text_stale(View *v, u32 file, FileText *ft) {
+    String8 was;
+    Paint *paints;
+    u32 count;
+    if (!Proj_Stale(v->proj, N(v, file)->id, &was, &paints, &count))
+        return b_false;
+    ft->stale = b_true;
+    ft->text = Str8Copy(v->ix_arena, was);
+    ft->paints = PushArray(v->ix_arena, Paint, count + 1);
+    if (count)
+        MemCopy(ft->paints, paints, sizeof(Paint) * count);
+    ft->paint_count = count;
+    return b_true;
+}
+
+/* the file as the project has it now: text, colours, and what differs from the last commit */
+internal void file_text_held(View *v, u32 file, FileText *ft) {
+    if (!v->proj)
+        return;
+    String8 id = N(v, file)->id;
+    ft->text = Proj_Text(v->proj, id);
+    ft->paints = Proj_Paint(v->proj, id, &ft->paint_count);
+    /* copied: the project clears its own when it next looks at git */
+    ft->hunks = Proj_Hunks(v->proj, v->ix_arena, id, &ft->hunk_count);
+}
+
+/* where each of its lines starts */
+internal void file_text_lines(View *v, FileText *ft) {
     u32 count = 1;
     for (usize i = 0; i < ft->text.size; i++)
-        if (ft->text.str[i] == '\n')
-            count++;
+        count += ft->text.str[i] == '\n';
     ft->line_at = PushArrayNoZero(v->ix_arena, u32, count + 1);
     u32 l = 0;
     ft->line_at[l++] = 0;
@@ -906,6 +909,31 @@ internal FileText *file_text(View *v, u32 file) {
             ft->line_at[l++] = (u32)i + 1;
     ft->line_at[l] = (u32)ft->text.size;
     ft->lines = l;
+}
+
+/* A file's text for drawing, kept till the index changes. 0 when it is not
+ * to be had this frame: another thread is at the project, or it is
+ * elsewhere and has not come yet (it is asked for). */
+internal FileText *file_text(View *v, u32 file) {
+    if (file == NONE)
+        return 0;
+    FileText *kept = v->text[file];
+    if (kept && !kept->stale)
+        return kept;
+    if (v->proj_busy)
+        return kept; /* another thread is at the project: what there is, till the next frame after it */
+    b32 here = !v->proj || Proj_Held(v->proj, N(v, file)->id);
+    if (kept && !here)
+        return kept; /* what it was, still: the new one hasn't come */
+    FileText *ft = PushStruct(v->ix_arena, FileText);
+    if (here)
+        file_text_held(v, file, ft);
+    else {
+        want_file(v, file);
+        if (!file_text_stale(v, file, ft))
+            return 0;
+    }
+    file_text_lines(v, ft);
     v->text[file] = ft;
     return ft;
 }
@@ -1272,6 +1300,7 @@ View *View_Make(void) {
     View *v = PushStruct(arena, View);
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
+    v->cmd_arena = ArenaAlloc(GB(1));
     v->ui = 1;
     v->split = 0.45f;
     v->left_pans = b_true; /* a left drag pans; picking text is the setting `left select` */
@@ -2275,15 +2304,8 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             fbar_move(v, y);
             return;
         }
-        if (v->pager.dragging) {
-            v->pager.x = x - v->pager.grab_x;
-            v->pager.y = y - v->pager.grab_y;
-            return;
-        }
-        if (v->pager.selecting) {
-            pager_drag(v, x, y);
-            return;
-        }
+        if (pager_move(v, x, y))
+            return; /* dragged by its title, or a selection on it */
         if (v->split_drag) {
             f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
             if (avail > 1)
@@ -2456,32 +2478,14 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         kind_step(v, h->arg);
         break;
     case Hot_Unfold:
-        pager_open(v, h->arg);
-        break;
     case Hot_PagerPos:
-        v->pager.focused = v->pager.typing = b_true; /* the page number: type another */
-        v->pager.typed_len = 0;
-        break;
     case Hot_PagerTitle:
-        v->down = b_true;
-        v->pager.dragging = b_true;
-        v->pager.grab_x = x - v->pager.x;
-        v->pager.grab_y = y - v->pager.y;
-        break;
     case Hot_PagerPrev:
-        pager_go(v, v->pager.page - 1);
-        break;
     case Hot_PagerNext:
-        pager_go(v, v->pager.page + 1);
-        break;
     case Hot_PagerClose:
-        pager_close(v);
-        break;
     case Hot_PagerBody:
-        pager_press(v, x, y, v->down_clicks); /* the cursor there; held, a selection; twice, a word */
-        break;
     case Hot_PagerLink:
-        pager_follow(v, h->arg);
+        pager_press_hot(v, h, x, y, v->down_clicks);
         break;
     case Hot_Stat: {
         u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
@@ -2601,13 +2605,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     if (button != VButton_Left)
         return;
     v->down_clicks = clicks;
-    /* the pager keeps the keys while it is clicked on, and leaves them to the map when anything else is */
-    if (v->pager.open) {
-        Hot *on = hot_at(v, x, y);
-        v->pager.focused = on && on->kind >= Hot_Unfold && on->kind <= Hot_PagerPos;
-        if (!v->pager.focused)
-            v->pager.typing = b_false;
-    }
+    pager_click_focus(v, hot_at(v, x, y)); /* the pager keeps the keys while it is what is clicked */
     if (v->help) {
         v->help = b_false;
         return;
@@ -2661,14 +2659,8 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         v->mini_drag = b_false;
         return;
     }
-    if (v->pager.dragging) {
-        v->pager.dragging = b_false;
+    if (pager_release(v))
         return;
-    }
-    if (v->pager.selecting) {
-        v->pager.selecting = b_false;
-        return;
-    }
     if (v->bar_drag) {
         v->bar_drag = b_false;
         return;
@@ -2865,7 +2857,7 @@ void View_Key(View *v, u32 key, u32 mods) {
     /* the pager has the keys while it has focus, and nothing else that takes them is open */
     b32 other =
         v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
-    if (v->pager.open && v->pager.focused && !other && pager_key(v, key, mods))
+    if (!other && pager_key(v, key, mods))
         return;
     if (v->grain_menu) {
         if (key == VKey_Escape)
@@ -3095,7 +3087,7 @@ void View_Text(View *v, String8 s) {
     }
     if (s.size != 1)
         return;
-    if (v->pager.open && v->pager.focused && pager_char(v, s.str[0]))
+    if (pager_char(v, s.str[0]))
         return; /* the pager has the keys */
     if (v->help) {
         v->help = b_false;

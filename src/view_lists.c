@@ -917,27 +917,7 @@ String8 View_State(View *v, Arena *arena) {
                     break;
                 }
         }
-        if (v->pager.open) {
-            OutF(&o, "pager %u %u\npager_at %d %d\n", v->pager.pages, v->pager.page, (int)v->pager.x, (int)v->pager.y);
-            /* the cursor, what it is on, whether the pager has the keys, and the middle of the page's first letter */
-            u32 cell = pager_cur_cell(v);
-            String8 note = cell != NONE ? v->pager.cells[cell].note : Str8(0, 0);
-            OutF(&o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\npager_text %d %d\n", v->pager.cur_line,
-                 v->pager.cur_col, (int)note.size, (char *)note.str, v->pager.focused,
-                 (int)(v->pager.g_left + v->pager.g_adv / 2), (int)(v->pager.g_top + v->pager.g_lh / 2));
-        }
-        for (u32 k = 0; k < v->hot_count; k++)
-            if (v->hot[k].kind == Hot_Unfold) {
-                OutF(&o, "unfold_at %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
-                     (int)(v->hot[k].y + v->hot[k].h / 2));
-                break;
-            }
-        for (u32 k = 0; v->pager.open && k < v->hot_count; k++)
-            if (v->hot[k].kind == Hot_PagerLink) {
-                OutF(&o, "pager_link %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
-                     (int)(v->hot[k].y + v->hot[k].h / 2));
-                break;
-            }
+        pager_state(v, &o);
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\nstats_over %d\n", v->stat_count, v->stats[0].history_count,

@@ -29,6 +29,7 @@
  *   lopan_layout  boxes: leaves sized by their text, containers packed
  *                 by the edges between their children
  *   lopan_label   label jobs
+ *   lopan_page    a page of a node read in the pager: lines, cells, the cursor, selections
  *   lopan_html    the viewer page
  */
 
@@ -343,21 +344,25 @@ typedef struct {
     u8 cls;
 } Paint;
 Paint *Proj_Paint(Project *p, String8 path, u32 *count);
-/* page K (from 1) of a node that has more than its text shows (attribute
- * `pages`, docs/remote.md): its text and colours, in `arena`. False if
- * there is none (a project on this disk has no pages). It waits on the network */
-/* a link on a page: the text at LINE COL (from 1) leads to the node DST */
+/* ---- pages (lopan_page) ----
+ * A node with more than its box holds (attribute `pages`, docs/remote.md)
+ * is read a page at a time. Lines and columns on a page count from 1. */
+
+/* a link on a page: the text at LINE COL leads to the node DST */
 typedef struct {
     u32 line, col, len;
     String8 dst;
 } PageLink;
-/* a cell on a page: the text at LINE COL, LEN long; cells with the same key
- * are one thing (a byte and its character), lit together; NOTE says what it is */
+
+/* a cell: LEN bytes of the text at LINE COL that are one thing. Cells with
+ * the same key light together (a byte's hex digits and its character); a
+ * cell's note says what it is. An empty note: its key's first note */
 typedef struct {
     u32 line, col, len;
     String8 key, note;
 } PageCell;
-/* a page: its text, colours, links and cells */
+
+/* a page as a source answers it: parts of the answer, not yet indexed */
 typedef struct {
     String8 text;
     Paint *paints;
@@ -367,7 +372,53 @@ typedef struct {
     PageCell *cells;
     u32 cell_count;
 } PageAnswer;
+
+/* page K (from 1) of a node, in `arena`. False if there is none (a project
+ * on this disk has no pages). It waits on the network */
 b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page);
+
+/* a place on a page */
+typedef struct {
+    u32 line, col;
+} PagePos;
+
+/* a page made to be read: its answer copied, its lines found, its cells in
+ * line and column order with their notes shared, and where each line's
+ * cells start */
+typedef struct {
+    String8 text;
+    u32 *line_at; /* where each line starts in text; lines + 1 of them */
+    u32 lines, widest;
+    Paint *paints; /* in line order */
+    u32 paint_count;
+    PageLink *links;
+    u32 link_count;
+    PageCell *cells;
+    u32 cell_count;
+    u32 *cells_from; /* line l's cells: cells_from[l] up to cells_from[l + 1] */
+} Page;
+
+void Page_Make(Page *page, Arena *arena, PageAnswer const *answer);
+String8 Page_Line(Page const *page, u32 line); /* without its end; empty past the last */
+/* the cell at a place, or the nearest on that line; NONE if none */
+u32 Page_CellAt(Page const *page, PagePos at);
+u32 Page_CellNear(Page const *page, u32 line, u32 col);
+/* the first place to be: the first cell, or the last (end); the page's start or end without cells */
+PagePos Page_Home(Page const *page, b32 end);
+/* A step of the cursor: across (by -1 or 1) to the cell before or after,
+ * or down (by -1 or 1) to the nearest cell on the next line that has one.
+ * Without cells, a letter or a line. Returns 0, or -1 / 1 when the step
+ * goes off the page's start or end (the cursor then stays) */
+i32 Page_Step(Page const *page, PagePos *cur, i32 across, i32 down);
+/* the text from a to b, both in it (in either order), lines joined by
+ * newlines; a cell at the later end is taken whole */
+String8 Page_Slice(Page const *page, Arena *arena, PagePos a, PagePos b);
+/* the word at a place (what is not a space either side): its ends; false if there is none */
+b32 Page_Word(Page const *page, PagePos at, PagePos *from, PagePos *to);
+/* a place kept inside its line's text (column 1 on an empty line) */
+PagePos Page_Clamp(Page const *page, PagePos at);
+/* a before b, or b before a: in order */
+void Page_Order(PagePos *a, PagePos *b);
 /* a file not held, but held before: what it was (text and colours), to show
  * till it comes again. False if there is none */
 b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count);

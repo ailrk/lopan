@@ -474,6 +474,119 @@ static void test_remote_interrupt(Arena *arena) {
     Settings_Set("remote.quiet.lopan", Str8(0, 0));
 }
 
+/* ---- a page (lopan_page) ---- */
+
+static PagePos pos(u32 line, u32 col) {
+    PagePos p = { line, col };
+    return p;
+}
+
+#define S8(s)              { (u8 *)(s), sizeof(s) - 1 } /* a String8 in a static initializer */
+#define CHECK_POS(p, l, c) CHECK((p).line == (l) && (p).col == (c))
+
+/* a hex page, as heappopotamus sends one: a header with no cells, two rows
+ * of two bytes each (hex, then the character), a folded line between */
+static void make_hex_page(Arena *arena, Page *page) {
+    static PageCell cells[] = {
+        /* sent out of order, as a source may; a byte's note only on its hex cell */
+        { 4, 4, 2, S8("+2"), S8("byte 2") },
+        { 2, 1, 2, S8("+0"), S8("byte 0") },
+        { 2, 7, 1, S8("+0"), S8("") },
+        { 2, 4, 2, S8("f1"), S8("a field") },
+        { 2, 8, 1, S8("f1"), S8("") },
+        { 4, 1, 2, S8("+1"), S8("byte 1") },
+        { 4, 7, 1, S8("+1"), S8("") },
+        { 4, 8, 1, S8("+2"), S8("") },
+        { 9, 1, 2, S8("past"), S8("off the page") },
+    };
+    PageAnswer a = { 0 };
+    a.text = Str8Lit("head\n41 42 AB\n* folded\n43 44 CD\n");
+    a.cells = cells;
+    a.cell_count = ArrayCount(cells);
+    Page_Make(page, arena, &a);
+}
+
+static void test_page(Arena *arena) {
+    Page page;
+    make_hex_page(arena, &page);
+
+    /* lines: a last newline ends the last line */
+    CHECK(page.lines == 4);
+    CHECK(page.widest == 8);
+    CHECK_STR(Page_Line(&page, 1), "head");
+    CHECK_STR(Page_Line(&page, 4), "43 44 CD");
+    CHECK(Page_Line(&page, 5).size == 0);
+    CHECK(Page_Line(&page, 0).size == 0);
+
+    /* cells: in order, the one off the page left out, notes shared by key */
+    CHECK(page.cell_count == 8);
+    CHECK_POS(pos(page.cells[0].line, page.cells[0].col), 2, 1);
+    CHECK_POS(pos(page.cells[7].line, page.cells[7].col), 4, 8);
+    CHECK(page.cells_from[1] == 0 && page.cells_from[2] == 0 && page.cells_from[3] == 4 && page.cells_from[4] == 4);
+    u32 a_char = Page_CellAt(&page, pos(2, 7));
+    CHECK(a_char != NODE_NONE);
+    CHECK_STR(page.cells[a_char].note, "byte 0");
+    CHECK_STR(page.cells[Page_CellAt(&page, pos(2, 8))].note, "a field");
+    CHECK(Page_CellAt(&page, pos(2, 3)) == NODE_NONE);                     /* the space between */
+    CHECK(Page_CellAt(&page, pos(1, 1)) == NODE_NONE);                     /* the header */
+    CHECK(Page_CellAt(&page, pos(2, 2)) == Page_CellAt(&page, pos(2, 1))); /* inside a cell */
+    u32 near = Page_CellNear(&page, 2, 12);
+    CHECK(near != NODE_NONE && page.cells[near].col == 8);
+    near = Page_CellNear(&page, 2, 6); /* as near 4-5 as 7: the first */
+    CHECK(near != NODE_NONE && page.cells[near].col == 4);
+    CHECK(Page_CellNear(&page, 3, 1) == NODE_NONE);
+
+    /* the cursor: home, across, down over the folded line, off the ends */
+    PagePos cur = Page_Home(&page, b_false);
+    CHECK_POS(cur, 2, 1);
+    CHECK_POS(Page_Home(&page, b_true), 4, 8);
+    CHECK(Page_Step(&page, &cur, 1, 0) == 0);
+    CHECK_POS(cur, 2, 4);
+    CHECK(Page_Step(&page, &cur, 0, 1) == 0);
+    CHECK_POS(cur, 4, 4);                     /* line 3 has no cells: passed over */
+    CHECK(Page_Step(&page, &cur, 0, 1) == 1); /* past the last line: the next page */
+    CHECK_POS(cur, 4, 4);
+    cur = pos(2, 1);
+    CHECK(Page_Step(&page, &cur, -1, 0) == -1);
+    CHECK(Page_Step(&page, &cur, 0, -1) == -1); /* the header has none either */
+    cur = pos(2, 8);
+    CHECK(Page_Step(&page, &cur, 1, 0) == 0);
+    CHECK_POS(cur, 4, 1); /* across, on to the next line with cells */
+
+    /* selections: in either order, a cell at the end whole, lines joined */
+    CHECK_STR(Page_Slice(&page, arena, pos(2, 1), pos(2, 4)), "41 42");
+    CHECK_STR(Page_Slice(&page, arena, pos(2, 4), pos(2, 1)), "41 42");
+    CHECK_STR(Page_Slice(&page, arena, pos(2, 1), pos(2, 3)), "41 "); /* the end on no cell: as it is */
+    CHECK_STR(Page_Slice(&page, arena, pos(2, 7), pos(4, 2)), "AB\n* folded\n43");
+    CHECK_STR(Page_Slice(&page, arena, pos(1, 3), pos(1, 99)), "ad");
+    PagePos from, to;
+    CHECK(Page_Word(&page, pos(3, 5), &from, &to));
+    CHECK_POS(from, 3, 3);
+    CHECK_POS(to, 3, 8);
+    CHECK(!Page_Word(&page, pos(3, 2), &from, &to)); /* a space */
+    CHECK_POS(Page_Clamp(&page, pos(9, 40)), 4, 8);
+
+    /* a page without cells: a letter across, a line down */
+    PageAnswer plain = { .text = Str8Lit("ab\n\nxyz") };
+    Page_Make(&page, arena, &plain);
+    CHECK(page.lines == 3 && page.cell_count == 0);
+    cur = Page_Home(&page, b_false);
+    CHECK_POS(cur, 1, 1);
+    Page_Step(&page, &cur, 1, 0);
+    Page_Step(&page, &cur, 1, 0);
+    CHECK_POS(cur, 1, 2); /* no further than its last letter */
+    Page_Step(&page, &cur, 0, 1);
+    CHECK_POS(cur, 2, 1); /* an empty line: column 1 */
+    Page_Step(&page, &cur, 0, 1);
+    CHECK(Page_Step(&page, &cur, 0, 1) == 1);
+    CHECK_POS(Page_Home(&page, b_true), 3, 1);
+
+    /* an empty page: one empty line */
+    PageAnswer empty = { 0 };
+    Page_Make(&page, arena, &empty);
+    CHECK(page.lines == 1 && Page_Line(&page, 1).size == 0);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -497,6 +610,7 @@ int main(void) {
     test_inbox(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
+    test_page(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

@@ -28,6 +28,7 @@ core   := base + " src/lopan_index.c \
            src/lopan_i18n.c \
            src/lopan_layout.c \
            src/lopan_label.c \
+           src/lopan_page.c \
            src/lopan_html.c"
 srcs   := core + " src/main.c"
 gui    := "src/gfx.c src/gfx_sdl.c src/view.c src/app_sdl.c"
