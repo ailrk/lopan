@@ -337,6 +337,20 @@ internal b32 text_line_of(TextGeo *t, u32 c, u32 row, u32 *line, u32 *from) {
 
 /* one row of code: a line from its column `from`, cut to the width of the
  * piece, in the colours its frontend gave */
+/* Where paint q falls in the part of the line shown (from column `skip`,
+ * `size` long): [*from, *to). The one past the last (q == end) runs to the
+ * end, so the plain text after the last paint is drawn too */
+internal void paint_span(FileText *ft, u32 q, u32 end, usize skip, usize size, usize *from, usize *to) {
+    if (q >= end) {
+        *from = *to = size;
+        return;
+    }
+    usize c0 = (usize)ft->paints[q].col - 1;
+    usize c1 = c0 + ft->paints[q].len;
+    *from = c0 > skip ? Min(c0 - skip, size) : 0;
+    *to = c1 > skip ? Min(c1 - skip, size) : 0;
+}
+
 internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f32 ly, TextGeo *tg, f32 size) {
     Gfx *g = v->g;
     TextGeo t = *tg;
@@ -399,15 +413,13 @@ internal void draw_code_line(View *v, FileText *ft, u32 li, u32 from, f32 cx, f3
         usize at = 0;
         u32 dcol = 0;
         for (u32 q = p0; q <= p1 && at < shown.size; q++) {
-            usize c0 = q < p1 ? (usize)ft->paints[q].col - 1 : (usize)-1;
-            usize s0 = q < p1 ? (c0 > skip ? Min(c0 - skip, shown.size) : 0) : shown.size;
-            usize s1 = q < p1 ? Min((c0 + ft->paints[q].len > skip ? c0 + ft->paints[q].len - skip : 0), shown.size)
-                              : shown.size;
-            if (s0 < at) {
+            usize s0, s1;
+            paint_span(ft, q, p1, skip, shown.size, &s0, &s1);
+            if (s0 < at) { /* it starts inside the one before */
                 if (s1 <= at)
                     continue;
                 s0 = at;
-            } /* inside the one before */
+            }
             for (u32 piece = 0; piece < 2; piece++) {
                 usize a0 = piece ? s0 : at, a1 = piece ? s1 : s0;
                 if (a1 <= a0)

@@ -216,6 +216,20 @@ internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
 
 /* What the colours of the layer that is on mean, under the panel: made
  * from what its line in the table says, the same for every layer. */
+/* how many rows a layer's legend has, as it is drawn */
+internal u32 legend_rows(View *v, u8 drawing) {
+    switch (drawing) {
+    case Draw_Kind:
+        return Max(v->kind_count, 1u);
+    case Draw_Tint:
+        return 2;
+    case Draw_Lines:
+        return 4;
+    default:
+        return 1;
+    }
+}
+
 internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     u32 k = 0;
@@ -229,7 +243,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     u32 count = wrap_text(v, Font_Sans, fs, Tr(Str8(v->layers[k].about, v->layers[k].about_len)), w - pad * 2,
                           w - pad * 2, lines, ArrayCount(lines));
     u8 d = v->layers[k].drawing;
-    u32 rows = d == Draw_Kind ? Max(v->kind_count, 1u) : d == Draw_Tint ? 2 : d == Draw_Lines ? 4 : 1;
+    u32 rows = legend_rows(v, d);
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     f32 ty = y + U(v, 21);
