@@ -905,10 +905,15 @@ internal void draw_start(App *a) {
             if (over)
                 Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 6 * ui,
                           a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
-            String8 p = a->recent[i];
-            String8 name = Str8PathBase(p);
-            f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, y + rh * 0.68f, name, ink, 0);
-            g->text(g->ctx, Font_Sans, 12.5f * ui, x + w + 12 * ui, y + rh * 0.68f, p, dim, 0);
+            /* a place may have a source's arguments after it, a tab before each: shown with spaces */
+            String8 args = a->recent[i];
+            String8 place = Str8Eat(&args, '\t');
+            u8 shown[400];
+            usize len = Min(a->recent[i].size, sizeof(shown));
+            for (usize k = 0; k < len; k++)
+                shown[k] = a->recent[i].str[k] == '\t' ? ' ' : a->recent[i].str[k];
+            f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, y + rh * 0.68f, Str8PathBase(place), ink, 0);
+            g->text(g->ctx, Font_Sans, 12.5f * ui, x + w + 12 * ui, y + rh * 0.68f, Str8(shown, len), dim, 0);
             y += rh;
         }
     }
@@ -1244,8 +1249,22 @@ internal int args_read(int argc, char **argv, Args *args) {
         else if (Str8Match(s, Str8Lit("--light")))
             args->theme = 0;
         else if (Str8Match(s, Str8Lit("-h")) || Str8Match(s, Str8Lit("--help"))) {
-            printf("lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n");
+            printf("lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n"
+                   "          [-- ARG...]   arguments for a source elsewhere (NAME:path)\n");
             return -1;
+        } else if (Str8Match(s, Str8Lit("--"))) {
+            /* the rest are the source's: kept after the place, a tab before each, escaped as fields */
+            if (!Proj_PlaceIsRemote(args->dir, 0, 0)) {
+                fprintf(stderr, "lopan-app: arguments after -- are for a source elsewhere (NAME:path)\n");
+                return 2;
+            }
+            Out o = OutMake();
+            OutStr(&o, args->dir);
+            for (i++; i < argc; i++) {
+                OutStr(&o, Str8Lit("\t"));
+                OutField(&o, Str8C(argv[i]));
+            }
+            args->dir = OutString(&o); /* kept for the run */
         } else if (!args->dir.size)
             args->dir = s;
         else {

@@ -929,6 +929,12 @@ if [ -x "$app" ]; then
     rm -f "$t/fake-again"
     again=$("$app" pk:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; key right; refresh; state" 2>/dev/null | sed -n 's/^pager //p; s/^pager_cursor //p' | tr '\n' '|')
     check "remote: the page shown is asked again when something changed, cursor kept (got: $again; asked: $(grep -c '^files d/a.txt 2' "$t/fake-again"))" '[ "$again" = "3 2|2 1|" ] && [ "$(grep -c "^files d/a.txt 2" "$t/fake-again")" -ge 2 ]'
+    # arguments for a source, after --: a field each of open, one with a space in it whole; and again at another grain
+    printf 'remote.ar env FAKE_LOG=%s/fake-args\nremote.ar.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/fake-args"
+    "$app" ar:/x --size 800x600 --script "fit; type g; type 2; fit" -- one "two words" --three > /dev/null 2>&1 || true
+    given=$(grep '^arguments' "$t/fake-args" | sort -u | tr '\n' ' ')
+    check "remote: a source's arguments are fields of open, each whole, the same when it is opened again (got: $given; opens: $(grep -c '^open' "$t/fake-args"))" '[ "$given" = "arguments: one|two words|--three " ] && [ "$(grep -c "^open" "$t/fake-args")" -ge 2 ] && [ "$(grep -c "^arguments" "$t/fake-args")" = "$(grep -c "^open" "$t/fake-args")" ]'
     # a source's warning is said on the map, in the window's words
     printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')

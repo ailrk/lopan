@@ -197,7 +197,8 @@ Swift") says it in its first refresh.
 
 **Arguments.** What follows DIR and GRAIN in the question are arguments
 for the source, a field each, so one may hold a space (a program to map
-and what it is run with). lopan's server takes none.
+and what it is run with). lopan's server takes none. On the command
+line they come after `--`.
 
 Such things are said as a warning, `warn PLACE TEXT [ARG]`, which the
 window shows as a note on the map, as it showed these before; a `say`

@@ -89,7 +89,7 @@ protocol 3; there is one way to do each thing.
 
 | asked | answered |
 | --- | --- |
-| `open DIR GRAIN` | the real root, its name, the protocol number, and (optional) flags and grains |
+| `open DIR GRAIN [ARG...]` | the real root, its name, the protocol number, and (optional) flags and grains |
 | `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
@@ -340,6 +340,18 @@ and forward through what was looked at, and the window follows. Text is
 selected by dragging or with Shift and the arrows, a word by a double
 click; Ctrl+C copies it, or the cell under the cursor when nothing is
 selected.
+
+**Arguments for a source.** What comes after `--` on the command line is
+the source's, not lopan's:
+
+```sh
+lopan NAME:path -- one "two words" --three
+```
+
+Each argument is a field of `open` after DIR and GRAIN, whole, so one may
+hold a space. The window keeps them with the place: they go again when it
+opens the project again (from the list of recent ones, or at another
+grain). lopan's own server takes none, and ignores any.
 
 **A source describes itself.** The other end doesn't have to be lopan.
 Anything that answers these questions is a project to the window: a

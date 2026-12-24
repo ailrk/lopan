@@ -103,7 +103,9 @@ while IFS= read -r head; do
     [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null > "$tmpbody"
     [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
     case "$word" in
-        open)
+        open) # DIR GRAIN, then the arguments it was given, a field each
+            given=$(cut -s -f3- "$tmpbody" | tr '\t' '|')
+            [ -n "${FAKE_LOG:-}" ] && [ -n "$given" ] && printf 'arguments: %s\n' "$given" >> "$FAKE_LOG"
             answer ok "/fake${tab}fake${tab}3${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then

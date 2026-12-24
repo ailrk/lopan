@@ -476,6 +476,7 @@ typedef struct Remote {
      * that had any) */
     Arena *news_arena, *stats_arena;
     String8 news, stats;
+    String8 args;      /* the source's arguments, as fields (open): kept to open it again */
     b32 paused;        /* the window is paused: said in each refresh's flags */
     u8 view_sent[256]; /* the last view told, to tell only a change */
     usize view_sent_size;
@@ -819,9 +820,17 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
         return 0;
     }
 
+    /* open DIR GRAIN [ARG...]: what follows the directory in the place (a tab,
+     * then arguments for the source, a field each, as the command line gave them) */
+    String8 args = dir;
+    dir = Str8Eat(&args, '\t');
     String8 ask[2] = { dir, grain }, answer;
     Out o = OutMake();
     out_fields(&o, ask, 2);
+    if (args.size) {
+        OutStr(&o, Str8Lit("\t"));
+        OutStr(&o, args); /* fields already */
+    }
     b32 opened = remote_ask(r, arena, "open", OutString(&o), &answer);
     ArenaRelease(o.arena);
     String8 f[5]; /* ROOT NAME PROTOCOL [FLAGS [GRAINS]] */
@@ -859,6 +868,7 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     r->name = Str8Copy(parena, name);
     r->via = Str8Copy(parena, via);
     r->dir = Str8Copy(parena, f[0]);
+    r->args = Str8Copy(parena, args);
     r->flags = source_flags(f[3]);
     r->grains = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);
@@ -921,7 +931,10 @@ void Proj_Interrupt(Project *p) {
 String8 Proj_RemotePlace(Project *p, Arena *arena) {
     if (!Proj_IsRemote(p))
         return Str8(0, 0);
-    return Str8F(arena, "%.*s\t%.*s", Str8Expand(p->remote->name), Str8Expand(p->remote->dir));
+    Remote *r = p->remote;
+    if (r->args.size) /* its arguments go with the place, as they came */
+        return Str8F(arena, "%.*s\t%.*s\t%.*s", Str8Expand(r->name), Str8Expand(r->dir), Str8Expand(r->args));
+    return Str8F(arena, "%.*s\t%.*s", Str8Expand(r->name), Str8Expand(r->dir));
 }
 
 internal void remote_close(Remote *r) {

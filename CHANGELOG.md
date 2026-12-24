@@ -17,6 +17,9 @@ The version is in `VERSION`; `lopan --version` prints it.
     source elsewhere: F5 now reaches it).
   - `open` answers five fields; a source warns of what it lacks itself
     (`warn`), shown as a note on the map.
+  - Arguments for a source come after `--` on the command line
+    (`lopan NAME:path -- one "two words"`) and are fields of `open`, each
+    whole.
 - A cell a source says can be changed is given a new value from the
   pager: `e`, the value, Enter. It is an edit like any other: `u` undoes
   it.
