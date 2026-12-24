@@ -638,143 +638,187 @@ internal void text_back(u8 const *text, u32 *len, b32 all) {
         (*len)--;
 }
 
-void View_Key(View *v, u32 key, u32 mods) {
-    if (!v->ix)
-        return;
-    /* the pager has the keys while it has focus, and nothing else that takes them is open */
-    b32 other =
-        v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
-    if (!other && pager_key(v, key, mods))
-        return;
-    if (v->grain_menu) {
-        if (key == VKey_Escape)
-            v->grain_menu = b_false;
-        return;
-    }
-    if (v->help) {
-        v->help = b_false;
-        if (key == VKey_Escape)
-            return;
-    }
-    if (v->menu_open) {
-        v->menu_open = b_false;
-        if (key == VKey_Escape)
-            return;
-    }
-    if (v->hist_open || v->pins_open) {
-        u32 rows[24];
-        u32 count = list_rows(v, rows, ArrayCount(rows));
-        switch (key) {
-        case VKey_Escape:
-            v->hist_open = v->pins_open = b_false;
-            break;
-        case VKey_Enter:
-            if (v->list_at < count)
-                list_take(v, rows[v->list_at]);
-            break;
-        case VKey_Down:
-        case VKey_Tab:
-            if (count)
-                v->list_at = (v->list_at + 1) % count;
-            break;
-        case VKey_Up:
-            if (count)
-                v->list_at = (v->list_at + count - 1) % count;
-            break;
-        case VKey_Delete:
-            if (v->pins_open && v->list_at < count)
-                pin_remove(v, rows[v->list_at]);
-            break;
-        case VKey_Backspace:
-            text_back(v->list_query, &v->list_len, mods & VMod_Ctrl);
-            v->list_at = 0;
-            break;
-        default:
-            break;
-        }
-        return;
-    }
-    if (v->settings_open && !v->searching && key == VKey_Escape) {
-        v->settings_open = b_false;
-        return;
-    }
-    if (v->searching) {
-        switch (key) {
-        case VKey_Escape:
-            v->searching = b_false;
-            break;
-        case VKey_Enter:
-            v->searching = b_false;
-            if (v->prompt == Prompt_Search) {
-                if (v->hit_count) {
-                    searched_add(v, v->hits[v->hit_at]);
-                    go_to(v, v->hits[v->hit_at], b_true);
-                }
-                break;
-            }
-            if (v->prompt == Prompt_Note) {
-                if (v->prompt_node != NONE && v->prompt_node < v->ix->node_count)
-                    pin_set(v, v->prompt_node, Str8(v->query, v->query_len), b_false);
-                break;
-            }
-            if (v->prompt == Prompt_Setting) {
-                command(v, VCmd_Setting, Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len), 1,
-                        Str8(v->query, v->query_len));
-                break;
-            }
-            if (!v->query_len || v->prompt_node == NONE || v->prompt_node >= v->ix->node_count)
-                break;
-            if (v->prompt == Prompt_Rename) {
-                op_send(v, "rename", v->prompt_node, Str8(v->query, v->query_len), Str8(0, 0), b_false, 0, 0);
-            } else {
-                u8 buf[900];
-                String8 d = prompt_dir(v);
-                int len = snprintf((char *)buf, sizeof(buf), "new\tfile\t%.*s%s%.*s", (int)Min(d.size, 500),
-                                   (char *)d.str, d.size ? "/" : "", (int)v->query_len, (char *)v->query);
-                command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
-            }
-            break;
-        case VKey_Backspace:
-            text_back(v->query, &v->query_len, mods & VMod_Ctrl);
-            if (v->prompt == Prompt_Search)
-                run_search(v);
-            break;
-        case VKey_Down:
-        case VKey_Tab:
-            if (v->hit_count)
-                v->hit_at = (v->hit_at + 1) % v->hit_count;
-            break;
-        case VKey_Up:
-            if (v->hit_count)
-                v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count;
-            break;
-        default:
-            break;
-        }
-        return;
-    }
-    f32 step = U(v, 120);
+/* the search box opened, empty */
+internal void search_open(View *v) {
+    v->searching = b_true;
+    v->prompt = Prompt_Search;
+    v->query_len = 0;
+    run_search(v);
+}
+
+/* the whole map in sight, from wherever */
+internal void show_all(View *v) {
+    history_push(v);
+    fly_to_box(v, v->box[v->ix->root], 0);
+}
+
+/* a key while the list of pins or of places looked at is open */
+internal void list_key(View *v, u32 key, u32 mods) {
+    u32 rows[24];
+    u32 count = list_rows(v, rows, ArrayCount(rows));
     switch (key) {
     case VKey_Escape:
-        if (v->tsel_node != NONE)
-            v->tsel_node = NONE; /* the text picked out first */
-        else if (v->moving != NONE) {
-            v->moving = v->drop = NONE;
-            v->down = b_false;
-        } else if (v->edit_mode)
-            v->edit_mode = b_false;
-        else {
-            v->multi_count = 0;
-            select_node(v, NONE);
-        }
+        v->hist_open = v->pins_open = b_false;
+        break;
+    case VKey_Enter:
+        if (v->list_at < count)
+            list_take(v, rows[v->list_at]);
+        break;
+    case VKey_Down:
+    case VKey_Tab:
+        if (count)
+            v->list_at = (v->list_at + 1) % count;
+        break;
+    case VKey_Up:
+        if (count)
+            v->list_at = (v->list_at + count - 1) % count;
         break;
     case VKey_Delete:
-        if (v->sel == NONE)
-            View_Toast(v, TR("select something to remove first"), v->now);
-        else if (v->multi_count > 1)
-            op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
-        else if (N(v, v->sel)->parent != NONE)
-            op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+        if (v->pins_open && v->list_at < count)
+            pin_remove(v, rows[v->list_at]);
+        break;
+    case VKey_Backspace:
+        text_back(v->list_query, &v->list_len, mods & VMod_Ctrl);
+        v->list_at = 0;
+        break;
+    default:
+        break;
+    }
+}
+
+/* Enter in the box at the top: what was typed is taken, as the prompt says */
+internal void prompt_enter(View *v) {
+    String8 typed = Str8(v->query, v->query_len);
+    b32 has_node = v->prompt_node != NONE && v->prompt_node < v->ix->node_count;
+    v->searching = b_false;
+    switch (v->prompt) {
+    case Prompt_Search:
+        if (v->hit_count) {
+            searched_add(v, v->hits[v->hit_at]);
+            go_to(v, v->hits[v->hit_at], b_true);
+        }
+        break;
+    case Prompt_Note:
+        if (has_node)
+            pin_set(v, v->prompt_node, typed, b_false);
+        break;
+    case Prompt_Setting: {
+        String8 key = Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len);
+        command(v, VCmd_Setting, key, 1, typed);
+    } break;
+    case Prompt_Rename:
+        if (typed.size && has_node)
+            op_send(v, "rename", v->prompt_node, typed, Str8(0, 0), b_false, 0, 0);
+        break;
+    default: { /* a new file, in the directory the prompt was opened on */
+        if (!typed.size || !has_node)
+            break;
+        u8 buf[900];
+        String8 d = prompt_dir(v);
+        int len = snprintf((char *)buf, sizeof(buf), "new\tfile\t%.*s%s%.*s", (int)Min(d.size, 500), (char *)d.str,
+                           d.size ? "/" : "", (int)typed.size, (char *)typed.str);
+        command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    } break;
+    }
+}
+
+/* a key while the box at the top is typed into (a search, a name, a note, a setting) */
+internal void prompt_key(View *v, u32 key, u32 mods) {
+    switch (key) {
+    case VKey_Escape:
+        v->searching = b_false;
+        break;
+    case VKey_Enter:
+        prompt_enter(v);
+        break;
+    case VKey_Backspace:
+        text_back(v->query, &v->query_len, mods & VMod_Ctrl);
+        if (v->prompt == Prompt_Search)
+            run_search(v);
+        break;
+    case VKey_Down:
+    case VKey_Tab:
+        if (v->hit_count)
+            v->hit_at = (v->hit_at + 1) % v->hit_count;
+        break;
+    case VKey_Up:
+        if (v->hit_count)
+            v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count;
+        break;
+    default:
+        break;
+    }
+}
+
+/* Esc on the map: what is most in the way goes first */
+internal void map_escape(View *v) {
+    if (v->tsel_node != NONE)
+        v->tsel_node = NONE; /* the text picked out */
+    else if (v->moving != NONE) {
+        v->moving = v->drop = NONE;
+        v->down = b_false;
+    } else if (v->edit_mode)
+        v->edit_mode = b_false;
+    else {
+        v->multi_count = 0;
+        select_node(v, NONE);
+    }
+}
+
+internal void remove_selection(View *v) {
+    if (v->sel == NONE)
+        View_Toast(v, TR("select something to remove first"), v->now);
+    else if (v->multi_count > 1)
+        op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+    else if (N(v, v->sel)->parent != NONE)
+        op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+}
+
+/* a letter with Ctrl held, on the map */
+internal void map_ctrl_key(View *v, u32 key, u32 mods) {
+    switch (key) {
+    case 'c':
+        text_copy(v);
+        break;
+    case 'z':
+        ask(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo);
+        break;
+    case 'y':
+        ask(v, VCmd_Redo);
+        break;
+    case 'p':
+    case 'f':
+        search_open(v);
+        break;
+    case 'o':
+        ask(v, VCmd_OpenProject);
+        break;
+    case 'w':
+        ask(v, VCmd_CloseProject);
+        break;
+    case 'q':
+        ask(v, VCmd_Quit);
+        break;
+    default:
+        break;
+    }
+}
+
+/* a key on the map itself, nothing else open */
+internal void map_key(View *v, u32 key, u32 mods) {
+    f32 step = U(v, 120);
+    b32 alt = (mods & VMod_Alt) != 0;
+    if (key >= 'a' && key <= 'z') {
+        if (mods & VMod_Ctrl)
+            map_ctrl_key(v, key, mods);
+        return;
+    }
+    switch (key) {
+    case VKey_Escape:
+        map_escape(v);
+        break;
+    case VKey_Delete:
+        remove_selection(v);
         break;
     case VKey_F2:
         start_rename(v);
@@ -782,29 +826,17 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_Tab:
         v->edit_mode = !v->edit_mode;
         break;
-    case 'c':
-        if (mods & VMod_Ctrl)
-            text_copy(v);
-        break;
-    case 'z':
-        if (mods & VMod_Ctrl)
-            ask(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo);
-        break;
-    case 'y':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_Redo);
-        break;
     case VKey_Backspace:
         history_go(v, (mods & VMod_Shift) ? 1 : -1);
         break;
     case VKey_Left:
-        if (mods & VMod_Alt)
+        if (alt)
             history_go(v, -1);
         else
             v->ox += step;
         break;
     case VKey_Right:
-        if (mods & VMod_Alt)
+        if (alt)
             history_go(v, 1);
         else
             v->ox -= step;
@@ -816,8 +848,7 @@ void View_Key(View *v, u32 key, u32 mods) {
         v->oy -= step;
         break;
     case VKey_Home:
-        history_push(v);
-        fly_to_box(v, v->box[v->ix->root], 0);
+        show_all(v);
         break;
     case VKey_Enter:
         if (v->sel != NONE) {
@@ -828,83 +859,93 @@ void View_Key(View *v, u32 key, u32 mods) {
     case VKey_F5:
         ask(v, VCmd_Rescan);
         break;
-    case 'p':
-    case 'f':
-        if (mods & VMod_Ctrl) {
-            v->searching = b_true;
-            v->prompt = Prompt_Search;
-            v->query_len = 0;
-            run_search(v);
-        }
-        break;
-    case 'o':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_OpenProject);
-        break;
-    case 'w':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_CloseProject);
-        break;
-    case 'q':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_Quit);
-        break;
     default:
         break;
     }
 }
 
-void View_Text(View *v, String8 s) {
+/* A key goes to whoever has the keys: the pager when it has focus and
+ * nothing else is open, then what is open over the map, then the map */
+void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix)
         return;
-    if (v->searching) {
-        for (usize i = 0; i < s.size && v->query_len < sizeof(v->query); i++)
-            if (s.str[i] >= 0x20)
-                v->query[v->query_len++] = s.str[i];
-        if (v->prompt == Prompt_Search)
-            run_search(v);
+    b32 other =
+        v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
+    if (!other && pager_key(v, key, mods))
+        return;
+    if (v->grain_menu) {
+        if (key == VKey_Escape)
+            v->grain_menu = b_false;
         return;
     }
-    if (v->pins_open || v->hist_open) {
-        for (usize i = 0; i < s.size && v->list_len < sizeof(v->list_query); i++)
-            if (s.str[i] >= 0x20)
-                v->list_query[v->list_len++] = s.str[i];
-        v->list_at = 0;
-        return;
-    }
-    if (s.size != 1)
-        return;
-    if (pager_char(v, s.str[0]))
-        return; /* the pager has the keys */
+    /* help and the menu close on any key, and Esc does no more than that */
     if (v->help) {
         v->help = b_false;
+        if (key == VKey_Escape)
+            return;
+    }
+    if (v->menu_open) {
+        v->menu_open = b_false;
+        if (key == VKey_Escape)
+            return;
+    }
+    if (v->hist_open || v->pins_open) {
+        list_key(v, key, mods);
         return;
     }
-    if (v->grain_menu && v->grain_count) {
-        /* a source's grains: by number, or by first letter */
-        u8 c = s.str[0];
-        u32 which = c >= '1' && c <= '9' ? (u32)(c - '1') : ~0u;
+    if (v->settings_open && !v->searching && key == VKey_Escape) {
+        v->settings_open = b_false;
+        return;
+    }
+    if (v->searching) {
+        prompt_key(v, key, mods);
+        return;
+    }
+    map_key(v, key, mods);
+}
+
+/* typed text added to a box, what is not a letter left out */
+internal void type_into(u8 *box, u32 *len, u32 cap, String8 s) {
+    for (usize i = 0; i < s.size && *len < cap; i++)
+        if (s.str[i] >= 0x20)
+            box[(*len)++] = s.str[i];
+}
+
+/* a letter while the menu of grains is open: a source's grains by number
+ * or first letter; lopan's by f i d b or 1 to 4, anything else the last */
+internal void grain_menu_char(View *v, u8 c) {
+    u32 which = c >= '1' && c <= '9' ? (u32)(c - '1') : ~0u;
+    if (v->grain_count) {
         for (u32 i = 0; i < v->grain_count && which == ~0u; i++)
             if (v->grains[i].str[0] == c)
                 which = i;
         pick_grain(v, which);
         return;
     }
-    if (v->grain_menu) {
-        u8 c = s.str[0];
-        pick_grain(v, c == 'f' || c == '1'   ? 0
-                      : c == 'i' || c == '2' ? 1
-                      : c == 'd' || c == '3' ? 2
-                      : c == 'b' || c == '4' ? 3
-                                             : 4);
-        return;
-    }
-    switch (s.str[0]) {
+    static char const letters[] = "fidb";
+    for (u32 i = 0; i < 4; i++)
+        if (c == (u8)letters[i])
+            which = i;
+    pick_grain(v, which < 4 ? which : 4);
+}
+
+/* c: to what changed while the map was open, one after another; else to what is not committed */
+internal void visit_change(View *v) {
+    if (v->recent_count) {
+        go_to(v, v->recent[v->recent_at % v->recent_count], b_true);
+        v->recent_at++;
+    } else if (v->pending_count) {
+        go_to(v, v->pending[v->pending_at % v->pending_count], b_true);
+        v->pending_at++;
+    } else
+        View_Toast(v, TR("no changes"), v->now);
+}
+
+/* a letter on the map itself: its shortcuts (? lists them) */
+internal void map_char(View *v, u8 c) {
+    switch (c) {
     case '/':
-        v->searching = b_true;
-        v->prompt = Prompt_Search;
-        v->query_len = 0;
-        run_search(v);
+        search_open(v);
         break;
     case 'm':
         v->edit_mode = !v->edit_mode;
@@ -932,8 +973,7 @@ void View_Text(View *v, String8 s) {
         ask(v, VCmd_Label);
         break;
     case '0':
-        history_push(v);
-        fly_to_box(v, v->box[v->ix->root], 0);
+        show_all(v);
         break;
     case '+':
     case '=':
@@ -954,9 +994,9 @@ void View_Text(View *v, String8 s) {
     case 'h':
         list_open(v, b_false);
         break;
-    case 's':
+    case 's': /* near the hand; again on a pinned place takes the pin away */
         pin_toggle(v, v->sel);
-        break; /* s: near the hand; again on a pinned place takes the pin away */
+        break;
     case 'p':
         list_open(v, b_true);
         break;
@@ -1004,17 +1044,41 @@ void View_Text(View *v, String8 s) {
         ask(v, VCmd_Fullscreen);
         break;
     case 'c':
-        /* what changed while the map was open first; else what is not committed */
-        if (v->recent_count) {
-            go_to(v, v->recent[v->recent_at % v->recent_count], b_true);
-            v->recent_at++;
-        } else if (v->pending_count) {
-            go_to(v, v->pending[v->pending_at % v->pending_count], b_true);
-            v->pending_at++;
-        } else
-            View_Toast(v, TR("no changes"), v->now);
+        visit_change(v);
         break;
     default:
         break;
     }
+}
+
+/* Typed text goes to the box being typed into, if one is; else, a letter
+ * at a time, to whoever has the keys (as View_Key) */
+void View_Text(View *v, String8 s) {
+    if (!v->ix)
+        return;
+    if (v->searching) {
+        type_into(v->query, &v->query_len, sizeof(v->query), s);
+        if (v->prompt == Prompt_Search)
+            run_search(v);
+        return;
+    }
+    if (v->pins_open || v->hist_open) {
+        type_into(v->list_query, &v->list_len, sizeof(v->list_query), s);
+        v->list_at = 0;
+        return;
+    }
+    if (s.size != 1)
+        return;
+    u8 c = s.str[0];
+    if (pager_char(v, c))
+        return;
+    if (v->help) {
+        v->help = b_false;
+        return;
+    }
+    if (v->grain_menu) {
+        grain_menu_char(v, c);
+        return;
+    }
+    map_char(v, c);
 }
