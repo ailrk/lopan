@@ -851,7 +851,7 @@ if [ -x "$app" ]; then
     one_feed=$(echo "$one" | grep '^feed ' | cut -d' ' -f2)
     quiet=$("$app" mute:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
     asked=$(cut -d' ' -f1 "$t/fake-one" | sort -u | tr '\n' ' ')
-    check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files index-delta open quit refresh " ]'
+    check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files hello index-delta open quit refresh " ]'
     check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
     # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
     printf 'remote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
@@ -935,6 +935,23 @@ if [ -x "$app" ]; then
     "$app" ar:/x --size 800x600 --script "fit; type g; type 2; fit" -- one "two words" --three > /dev/null 2>&1 || true
     given=$(grep '^arguments' "$t/fake-args" | sort -u | tr '\n' ' ')
     check "remote: a source's arguments are fields of open, each whole, the same when it is opened again (got: $given; opens: $(grep -c '^open' "$t/fake-args"))" '[ "$given" = "arguments: one|two words|--three " ] && [ "$(grep -c "^open" "$t/fake-args")" -ge 2 ] && [ "$(grep -c "^arguments" "$t/fake-args")" = "$(grep -c "^open" "$t/fake-args")" ]'
+    # --with PROGRAM: a source named by its own program, here; its place opens again from the list
+    printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/a-source"
+    chmod +x "$t/a-source"
+    printf '\n' > "$t/config/lopan/settings"
+    sel=$("$app" /x --with "$t/a-source" --size 800x600 --script "goto d/a.txt; print" 2>/dev/null | tail -1)
+    check "source: --with PROGRAM serves the place in lopan's stead (got: $sel)" '[ "$sel" = "d/a.txt" ]'
+    mkdir -p "$t/with space"
+    cp "$t/a-source" "$t/with space/a source"
+    sel=$(FAKE_LOG="$t/fake-with" "$app" /x --with "$t/with space/a source" --size 800x600 --script "type g; type 2; goto d/a.txt; print" -- one "two words" 2>/dev/null | tail -1)
+    check "source: a program at a path with spaces, its arguments whole, opened again at another grain (got: $sel; $(grep '^arguments' "$t/fake-with" | sort | uniq -c | tr -s ' '))" '[ "$sel" = "d/a.txt" ] && [ "$(grep -c "^arguments: one|two words$" "$t/fake-with")" -ge 2 ]'
+    # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
+    said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
+    check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    said=$("$app" /x --with "$t/no-such-source" --size 800x600 --script "print" 2>&1 | grep -i "not found" | head -1)
+    check "source: a program that is not there is said so (said: $said)" 'echo "$said" | grep -q "no-such-source. was not found"'
+    said=$("$app" /x --with cat --size 800x600 --script "print" 2>&1 | grep -i "not a source" | head -1)
+    check "source: a program that is no source is said so (said: $said)" '[ -n "$said" ]'
     # a source's warning is said on the map, in the window's words
     printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')

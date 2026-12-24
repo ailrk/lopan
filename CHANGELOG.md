@@ -15,11 +15,19 @@ The version is in `VERSION`; `lopan --version` prints it.
   - A refresh carries flags: `paused` (was the questions `pause` and
     `resume`) and `all` (was `touch`, which the window never sent to a
     source elsewhere: F5 now reaches it).
-  - `open` answers five fields; a source warns of what it lacks itself
+  - The two ends say which protocol they speak before anything is
+    opened (`hello`); one that speaks another is refused in plain words.
+    `open` answers four fields; a source warns of what it lacks itself
     (`warn`), shown as a note on the map.
-  - Arguments for a source come after `--` on the command line
-    (`lopan NAME:path -- one "two words"`) and are fields of `open`, each
-    whole.
+  - Arguments for a source come after `--` on the command line and are
+    fields of `open`, each whole.
+- `lopan PLACE --with PROGRAM`: a source is named by its own program, on
+  the PATH or by path. `HOST:path` is always a machine. No settings are
+  needed for a source on this machine.
+- A place that could not be opened says why where the command was typed,
+  not only in the window.
+- Fixed: a long path in the list of recent projects ran out of the start
+  screen; it is cut at its start now.
 - A cell a source says can be changed is given a new value from the
   pager: `e`, the value, Enter. It is an edit like any other: `u` undoes
   it.

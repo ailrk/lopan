@@ -333,8 +333,14 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     Project *p = *pp;
     String8 f[4];
 
+    if (Str8Match(word, Str8Lit("hello"))) {
+        /* hello N: the protocol spoken here, and who says so. Whether N is it is the asker's to judge */
+        String8 answer[2] = { Str8F(arena, "%u", REMOTE_PROTOCOL), Str8Lit("lopan " LOPAN_VERSION) };
+        out_fields(o, answer, 2);
+        return Str8Lit("ok");
+    }
     if (Str8Match(word, Str8Lit("open"))) {
-        /* open DIR GRAIN: ok ROOT NAME PROTOCOL (no flags, lopan's own grains) */
+        /* open DIR GRAIN: ok ROOT NAME (no flags, lopan's own grains) */
         wire_fields(arena, body, f, 2);
         if (p)
             Proj_Close(p);
@@ -346,8 +352,8 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        String8 answer[3] = { p->root, p->name, Str8F(arena, "%u", REMOTE_PROTOCOL) };
-        out_fields(o, answer, 3);
+        String8 answer[2] = { p->root, p->name };
+        out_fields(o, answer, 2);
         return Str8Lit("ok");
     }
     if (!p) {
@@ -458,7 +464,8 @@ void Proj_Serve(void) {
 typedef struct Remote {
     OS_Proc proc;
     Wire wire;
-    String8 name, via, dir; /* its name (remote.NAME), how it is reached, and the directory there */
+    String8 name, via, dir; /* what it is called here, how it is reached, and the directory there */
+    String8 with, host;     /* the program that serves it (empty: lopan), the machine (empty: this one) */
     /* the files asked or sent already: kept while their node's records stay the same */
     Arena *kept;
     /* the index as it was last sent, whole (in an arena of its own), its
@@ -746,26 +753,47 @@ void Proj_Pause(Project *p, b32 on) {
         p->remote->paused = on;
 }
 
-/* Is this place on another machine? `name:path`, where name is a remote
- * the settings describe (remote.NAME), or a host ssh reaches as it is
- * (`host:path`, `user@host:path`). Not a Windows drive (C:\x), nor a
- * local path with a colon further on. *name and *dir: the two parts
- * (either may be 0), slices of `place`. */
-b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir) {
-    usize colon = Str8FindByte(place, ':');
-    if (colon == STR8_NOT_FOUND || colon == 0)
+/* A place is where a project is, as the window keeps it (one line, its
+ * parts separated by tabs):
+ *
+ *   [--with=PROGRAM]  LOCATION  [ARG...]
+ *
+ * LOCATION is a path here, or HOST:path on another machine (as scp writes
+ * it; HOST is a remote the settings describe, remote.HOST, or a host ssh
+ * reaches as it is). PROGRAM, when given, is the source that serves it in
+ * lopan's place (`lopan --with PROGRAM`); the ARGs are that source's, each
+ * escaped as a field.
+ *
+ * Is it served by a source (lopan elsewhere, or another program), not read
+ * here as a directory? *with, *host and *dir (any may be 0): the program
+ * (empty: lopan), the machine (empty: this one), and the path with its
+ * arguments after it. Slices of `place`. */
+b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir) {
+    String8 program = Str8(0, 0);
+    if (Str8HasPrefix(place, Str8Lit("--with="))) {
+        program = Str8Skip(Str8Eat(&place, '\t'), 7);
+    }
+    String8 location = place;
+    location = Str8Eat(&location, '\t');
+    /* HOST:path. Not a Windows drive (C:\x), nor a path with a colon further on */
+    String8 machine = Str8(0, 0);
+    usize colon = Str8FindByte(location, ':');
+    if (colon != STR8_NOT_FOUND && colon > 1) {
+        String8 before = Str8Prefix(location, colon);
+        b32 a_path = Str8FindByte(before, '/') != STR8_NOT_FOUND || Str8FindByte(before, '\\') != STR8_NOT_FOUND;
+        if (!a_path)
+            machine = before;
+    }
+    if (!program.size && !machine.size)
         return b_false;
-    String8 host = Str8Prefix(place, colon);
-    if (host.size == 1)
-        return b_false; /* C:\ or C:/ */
-    if (Str8FindByte(host, '/') != STR8_NOT_FOUND || Str8FindByte(host, '\\') != STR8_NOT_FOUND)
-        return b_false;
-    if (name)
-        *name = host;
+    if (with)
+        *with = program;
+    if (host)
+        *host = machine;
     if (dir) {
-        *dir = Str8Skip(place, colon + 1);
-        if (!dir->size)
-            *dir = Str8Lit("."); /* host: alone is the home directory there */
+        *dir = machine.size ? Str8Skip(place, colon + 1) : place;
+        if (!dir->size || dir->str[0] == '\t')
+            *dir = Str8Lit("."); /* HOST: alone is the home directory there */
     }
     return b_true;
 }
@@ -792,23 +820,85 @@ internal String8 remote_home(Arena *arena, String8 remote, String8 root, String8
     return home;
 }
 
-/* Open the project in `dir` on the remote `name`. It is reached by the
- * command in remote.NAME (a command the shell reads: `ssh host`, `docker
- * exec -i box`), else `ssh NAME`; lopan there is remote.NAME.lopan, else
- * `lopan` on its PATH. 0 if not; *error says why. */
-Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+/* `text` as one word for the shell, whatever is in it */
+internal String8 sh_quoted(Arena *arena, String8 text) {
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    OutStr(&o, Str8Lit("'"));
+    for (usize k = 0; k < text.size; k++) {
+        if (text.str[k] == '\'')
+            OutStr(&o, Str8Lit("'\\''"));
+        else
+            OutStr(&o, Str8(text.str + k, 1));
+    }
+    OutStr(&o, Str8Lit("'"));
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
+/* hello N: the two ends say which protocol they speak, before anything is
+ * opened. True if the source speaks this one; else *error says what it
+ * said, in words for whoever typed the command */
+internal b32 remote_hello(Remote *r, Arena *arena, String8 program, String8 *error) {
+    String8 answer;
+    String8 mine = Str8F(arena, "%u", REMOTE_PROTOCOL);
+    if (!remote_ask(r, arena, "hello", mine, &answer)) {
+        if (!r->dead)
+            *error = Str8F(arena,
+                           "`%.*s` does not say which protocol it speaks (it answered: %.*s). It may be older "
+                           "than protocol %u, or not a source for lopan",
+                           Str8Expand(program), (int)Min(answer.size, 120), (char *)answer.str, REMOTE_PROTOCOL);
+        return b_false;
+    }
+    String8 f[2]; /* PROTOCOL [WHO] */
+    wire_fields(arena, answer, f, 2);
+    if (Str8ToU64(f[0], 10) == REMOTE_PROTOCOL)
+        return b_true;
+    String8 who = f[1].size ? f[1] : program;
+    *error = Str8F(arena, "%.*s speaks protocol %.*s, this lopan (%s) speaks %u: they need the same one",
+                   Str8Expand(who), Str8Expand(f[0]), LOPAN_VERSION, REMOTE_PROTOCOL);
+    return b_false;
+}
+
+/* Open the project at `dir` (its arguments after it, a tab before each)
+ * with the source `with` on the machine `host`; either may be empty, not
+ * both.
+ *
+ *   host   reached by the command in remote.HOST (one the shell reads:
+ *          `ssh host`, `docker exec -i box`), else `ssh HOST`. Empty: the
+ *          source is run here
+ *   with   the program that serves the project, run as `PROGRAM serve`: a
+ *          name the settings give another for (source.NAME), or a program
+ *          on the PATH, or a path. Empty: lopan there (remote.HOST.lopan,
+ *          else `lopan` on its PATH)
+ *
+ * 0 if not; *error says why. */
+Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
+                         String8 *error) {
     *error = Str8(0, 0);
-    String8 via = Proj_RemoteSetting(arena, name, 0);
-    if (!via.size)
-        via = Str8F(arena, "ssh %.*s", Str8Expand(name));
-    String8 lopan = Proj_RemoteSetting(arena, name, "lopan");
-    if (!lopan.size)
-        lopan = Str8Lit("lopan");
+    String8 program = with;
+    if (with.size) {
+        String8 named = Settings_Get((char const *)Str8F(arena, "source.%.*s", Str8Expand(with)).str);
+        if (named.size)
+            program = named;
+    } else {
+        program = Proj_RemoteSetting(arena, host, "lopan");
+        if (!program.size)
+            program = Str8Lit("lopan");
+    }
+    /* exec: the shell becomes the source (or the way to it), so ending it ends the
+     * connection (Proj_Interrupt), not only a shell with ssh still running under it */
+    String8 via = Str8(0, 0);
+    String8 command;
+    if (host.size) {
+        via = Proj_RemoteSetting(arena, host, 0);
+        if (!via.size)
+            via = Str8F(arena, "ssh %.*s", Str8Expand(host));
+        command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(program));
+    } else {
+        command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
+    }
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
-    /* exec: the shell becomes the transport, so ending it ends the connection
-     * (Proj_Interrupt), not only a shell with ssh still running under it */
-    String8 command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(lopan));
     String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     /* its stderr is the terminal's: ssh may ask for a password there */
     r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
@@ -820,45 +910,55 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
         return 0;
     }
 
+    /* which protocol, first: nothing is opened (a source may start a program) by one that speaks another */
+    String8 answer = Str8(0, 0);
+    b32 opened = remote_hello(r, arena, program, &answer);
+
     /* open DIR GRAIN [ARG...]: what follows the directory in the place (a tab,
      * then arguments for the source, a field each, as the command line gave them) */
     String8 args = dir;
     dir = Str8Eat(&args, '\t');
-    String8 ask[2] = { dir, grain }, answer;
-    Out o = OutMake();
-    out_fields(&o, ask, 2);
-    if (args.size) {
-        OutStr(&o, Str8Lit("\t"));
-        OutStr(&o, args); /* fields already */
-    }
-    b32 opened = remote_ask(r, arena, "open", OutString(&o), &answer);
-    ArenaRelease(o.arena);
-    String8 f[5]; /* ROOT NAME PROTOCOL [FLAGS [GRAINS]] */
-    if (opened)
-        wire_fields(arena, answer, f, 5);
-    if (opened && Str8ToU64(f[2], 10) != REMOTE_PROTOCOL) {
-        answer = Str8F(arena, "lopan there speaks protocol %.*s, this one %u: the same version is needed",
-                       Str8Expand(f[2]), REMOTE_PROTOCOL);
-        opened = b_false;
+    String8 f[4]; /* ROOT NAME [FLAGS [GRAINS]] */
+    if (opened) {
+        String8 ask[2] = { dir, grain };
+        Out o = OutMake();
+        out_fields(&o, ask, 2);
+        if (args.size) {
+            OutStr(&o, Str8Lit("\t"));
+            OutStr(&o, args); /* fields already */
+        }
+        opened = remote_ask(r, arena, "open", OutString(&o), &answer);
+        ArenaRelease(o.arena);
+        if (opened)
+            wire_fields(arena, answer, f, 4);
     }
     if (!opened) {
         i32 code = OS_ProcStop(&r->proc);
         if (!r->dead) {
             *error = Str8Copy(arena, answer);
+        } else if (code == 127 && !host.size) {
+            *error = Str8F(arena, "`%.*s` was not found: is it installed, and on the PATH? (--with takes a path too)",
+                           Str8Expand(program));
         } else if (code == 127) {
-            /* the shell there (or here) found no such command: an ssh
-             * command does not get the login PATH, so a full path is surest */
+            /* the shell there found no such command: an ssh command does not
+             * get the login PATH, so a full path is surest */
             *error = Str8F(arena,
                            "`%.*s` was not found on %.*s: set remote.%.*s.lopan to its full path there "
                            "(docs/remote.md)",
-                           Str8Expand(lopan), Str8Expand(name), Str8Expand(name));
+                           Str8Expand(program), Str8Expand(host), Str8Expand(host));
+        } else if (!host.size) {
+            *error = Str8F(arena,
+                           "`%.*s` is not a source for lopan: run as `%.*s serve` it ended without answering (exit %d)",
+                           Str8Expand(program), Str8Expand(program), code);
         } else {
-            *error = Str8F(arena, "no lopan answered through `%.*s` (exit %d)", Str8Expand(command), code);
+            *error = Str8F(arena, "nothing answered through `%.*s` (exit %d)", Str8Expand(command), code);
         }
         ArenaRelease(r->kept);
         free(r);
         return 0;
     }
+    /* what it is called here: the machine, or the program that serves it */
+    String8 name = host.size ? host : Str8PathBase(with);
 
     Arena *parena = ArenaAlloc(GB(64));
     Project *p = PushStruct(parena, Project);
@@ -866,11 +966,13 @@ Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Ar
     p->file_arena = ArenaAlloc(MB(1));
     p->remote = r;
     r->name = Str8Copy(parena, name);
+    r->with = Str8Copy(parena, with);
+    r->host = Str8Copy(parena, host);
     r->via = Str8Copy(parena, via);
     r->dir = Str8Copy(parena, f[0]);
     r->args = Str8Copy(parena, args);
-    r->flags = source_flags(f[3]);
-    r->grains = Str8Copy(parena, f[4]);
+    r->flags = source_flags(f[2]);
+    r->grains = Str8Copy(parena, f[3]);
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
@@ -931,10 +1033,25 @@ void Proj_Interrupt(Project *p) {
 String8 Proj_RemotePlace(Project *p, Arena *arena) {
     if (!Proj_IsRemote(p))
         return Str8(0, 0);
+    return Str8F(arena, "%.*s\t%.*s", Str8Expand(p->remote->name), Str8Expand(p->remote->dir));
+}
+
+/* the place that opens this project again (Proj_PlaceIsRemote): its source,
+ * its machine and the root it answered, its arguments; empty for a local one */
+String8 Proj_PlaceAgain(Project *p, Arena *arena) {
+    if (!Proj_IsRemote(p))
+        return Str8(0, 0);
     Remote *r = p->remote;
-    if (r->args.size) /* its arguments go with the place, as they came */
-        return Str8F(arena, "%.*s\t%.*s\t%.*s", Str8Expand(r->name), Str8Expand(r->dir), Str8Expand(r->args));
-    return Str8F(arena, "%.*s\t%.*s", Str8Expand(r->name), Str8Expand(r->dir));
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    if (r->with.size)
+        OutF(&o, "--with=%.*s\t", Str8Expand(r->with));
+    if (r->host.size)
+        OutF(&o, "%.*s:", Str8Expand(r->host));
+    OutStr(&o, r->dir);
+    if (r->args.size)
+        OutF(&o, "\t%.*s", Str8Expand(r->args));
+    return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 
 internal void remote_close(Remote *r) {

@@ -289,10 +289,10 @@ internal void frontends_notice(App *a) {
 
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
-    String8 remote, dir;
-    if (Proj_PlaceIsRemote(j->root, &remote, &dir)) {
-        /* on another machine (docs/remote.md); why not, in j->answer */
-        j->proj = Proj_OpenRemote(remote, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
+    String8 with, host, dir;
+    if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
+        /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
+        j->proj = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
         j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
     }
@@ -305,7 +305,10 @@ internal void open_work(App *a, Job *j) {
 
 internal void open_done(App *a, Job *j) {
     if (!j->proj) {
-        View_Toast(a->view, j->answer.size ? j->answer : TR("not a directory"), app_now(a));
+        String8 why = j->answer.size ? j->answer : TR("not a directory");
+        View_Toast(a->view, why, app_now(a));
+        /* and where the command was typed: the window may show nothing of it (a script, the start screen) */
+        fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
         return;
     }
     String8 real = Str8Copy(a->arena, j->root);
@@ -390,7 +393,7 @@ internal b32 grain_in_place(App *a, String8 grain, String8 label) {
 /* the old project stays on screen, under the card, until the new one is ready */
 internal void open_project_as(App *a, String8 dir, String8 label) {
     /* on another machine: as written (host:path); it is looked at there */
-    b32 remote = Proj_PlaceIsRemote(dir, 0, 0);
+    b32 remote = Proj_PlaceIsRemote(dir, 0, 0, 0);
     String8 real = remote ? Str8Copy(a->arena, dir) : OS_RealPath(a->arena, dir);
     if (!remote && (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)) {
         View_Toast(a->view, TR("not a directory"), app_now(a));

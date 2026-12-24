@@ -1,10 +1,13 @@
-11 questions, 10 answers
+12 questions, 11 answers
 >> refresh
 << no
 no project open (ask `open` first)
+>> hello 3
+<< ok
+3	lopan VERSION
 >> open .	
 << ok
-ROOT	remote-project	3
+ROOT	remote-project
 >> index-delta
 << ok
 full 1

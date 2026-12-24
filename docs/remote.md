@@ -89,7 +89,8 @@ protocol 3; there is one way to do each thing.
 
 | asked | answered |
 | --- | --- |
-| `open DIR GRAIN [ARG...]` | the real root, its name, the protocol number, and (optional) flags and grains |
+| `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
+| `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags and grains |
 | `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
@@ -341,11 +342,38 @@ selected by dragging or with Shift and the arrows, a word by a double
 click; Ctrl+C copies it, or the cell under the cursor when nothing is
 selected.
 
+**Which source.** By default the other end is lopan (`lopan serve`). Any
+other program that answers these questions can serve a place in lopan's
+stead; it is named on the command line by its own name:
+
+```sh
+lopan PLACE                     # lopan reads the directory PLACE
+lopan HOST:path                 # lopan on HOST reads it there
+lopan PLACE --with PROGRAM      # PROGRAM here shows PLACE
+lopan HOST:path --with PROGRAM  # PROGRAM on HOST shows it there
+```
+
+`HOST:path` is always a machine, as scp writes it: a remote the settings
+describe (`remote.HOST`), or a host ssh reaches as it is. PROGRAM is a
+program on the PATH, or a path; lopan runs it as `PROGRAM serve` and
+talks to it on its stdin and stdout. What PLACE means is the source's to
+say: a directory, a program to run, a process. A short name of your own
+for a program is a line in the settings, `source.NAME PROGRAM`, and
+`--with NAME` then means it; lopan itself knows no source by name.
+
+**The same protocol, first.** Before it asks anything else the window
+asks `hello` with the number of the protocol it speaks; the source
+answers with the number it speaks and, if it likes, a name for itself
+(`3`, `lopan 0.8.0`). If the numbers differ the window stops there and
+says so in plain words, and nothing has been opened: a source that starts
+a program on `open` has started none. A source that doesn't know `hello`
+is told to be older than this protocol.
+
 **Arguments for a source.** What comes after `--` on the command line is
 the source's, not lopan's:
 
 ```sh
-lopan NAME:path -- one "two words" --three
+lopan PLACE --with PROGRAM -- one "two words" --three
 ```
 
 Each argument is a field of `open` after DIR and GRAIN, whole, so one may
@@ -357,7 +385,7 @@ grain). lopan's own server takes none, and ignores any.
 Anything that answers these questions is a project to the window: a
 plugin that maps something other than source files (a process's memory,
 say). A source says what it does differently in the
-flags, the optional fourth field of its answer to `open`, as words
+flags, the optional third field of its answer to `open`, as words
 separated by spaces (a word the window doesn't know is ignored):
 
 | flag | what it means |
@@ -366,7 +394,7 @@ separated by spaces (a word the window doesn't know is ignored):
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 
-The fifth field, GRAINS, lists the ways the source can cut its map, as
+The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then
 offers those names, by number, instead of lopan's own; empty, it offers
 lopan's (file, interface, def, block).
@@ -402,13 +430,13 @@ the path it was given. `lopan serve` changes grain in place.
 What the window asks of it, each way it can be, is kept in
 `tests/golden/expected/remote-window.txt`.
 
-lopan here and there must speak the same protocol (`open` says which). An
-older lopan there is refused with a message, never misread.
+The two ends must speak the same protocol (`hello` says which). One that
+speaks another is refused with a message, never misread.
 
 **What a source can rely on.** This document and docs/format.md are the
 whole of what a source needs: the questions, the records, and how big a
 box is. Until lopan 1.0.0 the protocol may still change, each time with a
-new number in `open`. From 1.0.0 on, a source written to a protocol
+new number in `hello`. From 1.0.0 on, a source written to a protocol
 number keeps working with every lopan that speaks that number.
 
 ## What stays here

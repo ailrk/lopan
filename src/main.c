@@ -579,7 +579,7 @@ int main(int argc, char **argv) {
         open_app(argc, argv, 2);
     }
     b32 an_option = cmd.size > 2 && cmd.str[0] == '-' && cmd.str[1] == '-';
-    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(cmd, 0, 0)) {
+    if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(cmd, 0, 0, 0)) {
         open_app(argc, argv, 1);
     }
     /* the other end of a remote project: questions on stdin (docs/remote.md) */
@@ -609,5 +609,10 @@ int main(int argc, char **argv) {
     if (is(cmd, "label", 0, 0)) {
         return cmd_label(argc, argv);
     }
+    /* lopan PLACE --with PROGRAM: what a source shows need not be a directory
+     * (a program, a process). After the commands: `label` has a --with of its own */
+    for (int i = 2; i < argc; i++)
+        if (Str8Match(Str8C(argv[i]), Str8Lit("--with")))
+            open_app(argc, argv, 1);
     return cmd_files(cmd, argc, argv);
 }

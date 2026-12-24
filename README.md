@@ -124,9 +124,18 @@ remote.box.lopan   /home/me/.nix-profile/bin/lopan   # where lopan is there
 remote.dev         docker exec -i devbox
 ```
 
-A name with no settings is an ssh host, as with scp. The other end
-doesn't have to be lopan: any program that speaks the same protocol can
-put its own map in the window. See [docs/remote.md](docs/remote.md).
+A name with no settings is an ssh host, as with scp.
+
+The other end doesn't have to be lopan. Any program that speaks the same
+protocol can put its own map in the window, named by its own name:
+
+```sh
+lopan PLACE --with PROGRAM               # PROGRAM shows PLACE, here
+lopan PLACE --with PROGRAM -- ARG...     # with arguments of its own
+```
+
+lopan and the program first check that they speak the same protocol, and
+say so plainly when they don't. See [docs/remote.md](docs/remote.md).
 
 ### In the window
 

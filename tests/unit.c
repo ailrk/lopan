@@ -458,7 +458,7 @@ static void test_remote_interrupt(Arena *arena) {
     Settings_Set("remote.quiet", Str8Lit("env FAKE_HANG=1"));
     Settings_Set("remote.quiet.lopan", Str8Lit("sh tests/fake-source.sh"));
     String8 error;
-    g_quiet = Proj_OpenRemote(Str8Lit("quiet"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    g_quiet = Proj_OpenRemote(Str8(0, 0), Str8Lit("quiet"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
     CHECK(g_quiet != 0);
     if (!g_quiet)
         return;

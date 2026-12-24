@@ -1126,7 +1126,7 @@ static b32 remote_holds(Rng *r, u32 size, Why *why) {
     String8 before = snapshot(arena, dir);
 
     String8 error;
-    Project *rem = Proj_OpenRemote(Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *rem = Proj_OpenRemote(Str8(0, 0), Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
     if (!rem) {
         WHY(why, "could not open it: %.*s", Str8Expand(error));
         ArenaRelease(arena);
@@ -1199,7 +1199,7 @@ static b32 remote_missing_holds(Rng *r, u32 size, Why *why) {
     (void)r, (void)size;
     Arena *arena = ArenaAlloc(MB(64));
     String8 error;
-    Project *p = Proj_OpenRemote(Str8Lit("gone"), g_tmp, Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("gone"), g_tmp, Str8(0, 0), Proj_Quiet, arena, &error);
     b32 ok = !p && Str8FindSubstr(error, Str8Lit("remote.gone.lopan")) != STR8_NOT_FOUND;
     if (!ok) {
         WHY(why, "opened (%d), or the error does not name remote.gone.lopan: %.*s", p != 0, Str8Expand(error));

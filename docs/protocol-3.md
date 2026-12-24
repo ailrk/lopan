@@ -29,7 +29,8 @@ nothing in it that names a particular source.
 
 | asked | answered | from protocol 2 |
 | --- | --- | --- |
-| `open DIR GRAIN [ARG...]` | ROOT NAME PROTOCOL FLAGS GRAINS | two fields fewer (5); arguments as fields |
+| `hello N` | PROTOCOL [WHO] | new |
+| `open DIR GRAIN [ARG...]` | ROOT NAME FLAGS GRAINS | two fields fewer (5); arguments as fields |
 | `refresh` | CHANGED MS PARSED, then `say`, `stat`, `kind` lines | its body changes (3, 4) |
 | `index-delta HAVE` | `full V` or `delta HAVE V`, then records | marks change (1) |
 | `files` | a `t` record for each line asked | takes pages too (2) |
@@ -185,10 +186,20 @@ opens, as `shown` and `hidden`; no changes; stats as they were; after the
 pause, CHANGED 1 and the delta from the frozen version). A source that
 sends the whole map is still simply not asked while the window is paused.
 
+## 0. Which protocol, first
+
+```
+hello  N            answered: PROTOCOL  [WHO]
+```
+
+The window's first question, with the number it speaks; the source says
+its own. If they differ nothing more is asked, and nothing was opened.
+`open` therefore no longer carries the number.
+
 ## 5. The answer to `open`
 
 ```
-ROOT  NAME  PROTOCOL  FLAGS  GRAINS
+ROOT  NAME  FLAGS  GRAINS
 ```
 
 FRONTENDS and MISSING are gone, and with them the flag `no-frontends`. A

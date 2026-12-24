@@ -1,4 +1,5 @@
 == plain (FAKE_NONE=1): fit; refresh; goto d/b.txt; zoom 8; wait 1
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -8,6 +9,7 @@ files d/a.txt d/b.txt
 quit 
 
 == relative (FAKE_RELATIVE=1): fit; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -16,6 +18,7 @@ index-delta 1
 quit 
 
 == view (FAKE_VIEW=1): fit; refresh; goto d/v.txt; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -28,6 +31,7 @@ index-delta 2
 quit 
 
 == says (FAKE_SAY=1): refresh; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -39,6 +43,7 @@ index-delta 2
 quit 
 
 == view-says (FAKE_VIEW=1 FAKE_SAY=1): fit; refresh; goto d/v.txt; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -51,6 +56,7 @@ index-delta 2
 quit 
 
 == delta (FAKE_VIEW=1 FAKE_DELTA=1): fit; refresh; goto d/v.txt; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -62,6 +68,7 @@ index-delta 2
 quit 
 
 == shown (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; refresh
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -73,6 +80,7 @@ index-delta 2
 quit 
 
 == push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_PUSH=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -81,6 +89,7 @@ index-delta 1
 quit 
 
 == no-push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/b.txt 
@@ -90,6 +99,7 @@ files d/v.txt
 quit 
 
 == grains (FAKE_GRAINS=1): goto d/at-alpha.txt; type g; type 2; goto d/at-beta.txt
+hello 3
 open /x 
 index-delta 
 files d/a.txt d/at-alpha.txt d/b.txt 

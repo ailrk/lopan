@@ -253,10 +253,11 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a 
  * its PATH). Everything below works on it as on a local one; Proj_Root is
  * a directory of this machine's own for it (its saved layout and labels).
  * 0 if it could not be opened: *error. */
-Project *Proj_OpenRemote(String8 name, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
+Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
+                         String8 *error);
 /* `name:path` (`host:path`, `user@host:path`): true, with the name and the
  * directory there (either may be 0) */
-b32 Proj_PlaceIsRemote(String8 place, String8 *name, String8 *dir);
+b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 b32 Proj_IsRemote(Project *p);
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
@@ -297,6 +298,7 @@ String8 Proj_Grains(Project *p);
 /* the same project cut another way, on the connection there is; false: open it again */
 b32 Proj_SetGrain(Project *p, String8 grain);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
+String8 Proj_PlaceAgain(Project *p, Arena *arena);  /* the place that opens it again; empty for a local one */
 /* a project elsewhere: its connection ended now, from any thread, so a
  * question waiting on it returns; nothing for one on this disk */
 void Proj_Interrupt(Project *p);

@@ -13,6 +13,7 @@
 # FAKE_GRAINS=1: it has grains of its own, alpha and beta, and changes grain
 # on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
 # a thing to say, once, after a refresh answer.
+# FAKE_PROTOCOL=N: it says it speaks protocol N (hello), not 3.
 # FAKE_WARN=1: a warning, once, after its first refresh answer (a phrase of
 # the window's, and what goes in it).
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
@@ -103,10 +104,12 @@ while IFS= read -r head; do
     [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null > "$tmpbody"
     [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
     case "$word" in
+        hello) # which protocol: FAKE_PROTOCOL says another (a source too old or too new)
+            answer ok "${FAKE_PROTOCOL:-3}${tab}the fake 1.0" ;;
         open) # DIR GRAIN, then the arguments it was given, a field each
             given=$(cut -s -f3- "$tmpbody" | tr '\t' '|')
             [ -n "${FAKE_LOG:-}" ] && [ -n "$given" ] && printf 'arguments: %s\n' "$given" >> "$FAKE_LOG"
-            answer ok "/fake${tab}fake${tab}3${tab}$flags${tab}$grains" ;;
+            answer ok "/fake${tab}fake${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then
                 grain=$(cat "$tmpbody"); answer ok ""

@@ -6,7 +6,7 @@
 # answer. tests/golden.sh keeps the result (remote.txt) and compares it.
 #
 # What differs from one run to the next is put a fixed way: the project's
-# path is ROOT, what a refresh took is MS. Each refresh says `all` in its
+# path is ROOT, what a refresh took is MS, lopan's version is VERSION. Each refresh says `all` in its
 # flags (whether a system can watch files would otherwise show).
 set -eu
 LC_ALL=C # sizes are in bytes
@@ -42,6 +42,7 @@ if [ "$mode" = delta ]; then
 else
 {
     ask refresh ""                               # before open: refused
+    ask hello "3"                                # which protocol it speaks, and who it is
     ask open ".${tab}"                           # the project here, grain as usual
     ask index-delta ""
     ask files "c/main.c
@@ -116,7 +117,9 @@ while [ "$i" -le "$questions" ]; do
     if [ -f "$t/a/$i.word" ]; then
         printf '<< %s\n' "$(cat "$t/a/$i.word")"
         # the project's path; and what a refresh took (CHANGED MS PARSED)
-        if [ "$(cat "$t/q/$i.word")" = refresh ]; then
+        if [ "$(cat "$t/q/$i.word")" = hello ]; then # who answers: lopan and its version, which changes
+            sed -e 's/lopan [0-9][0-9.]*/lopan VERSION/' "$t/a/$i.body"
+        elif [ "$(cat "$t/q/$i.word")" = refresh ]; then
             sed -e 's/^\([01]\)'"$tab"'[0-9][0-9]*'"$tab"'/\1'"$tab"'MS'"$tab"'/' "$t/a/$i.body"
         elif [ -n "$root" ]; then
             sed -e "s|$root|ROOT|g" "$t/a/$i.body"

@@ -236,7 +236,7 @@ internal void recent_load(App *a) {
     while (text.size && a->recent_count < ArrayCount(a->recent)) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
         /* a remote one (host:path) is kept: whether it is there is known only there */
-        b32 there = OS_StatPath(line).kind == OS_Kind_Dir || Proj_PlaceIsRemote(line, 0, 0);
+        b32 there = OS_StatPath(line).kind == OS_Kind_Dir || Proj_PlaceIsRemote(line, 0, 0, 0);
         if (line.size && there)
             a->recent[a->recent_count++] = line;
     }
@@ -695,15 +695,12 @@ internal char const *grain_said(App *a, String8 grain) {
     return TRF("definitions");
 }
 
-/* what the project was opened as: a directory, or NAME:dir for one on
- * another machine (whose root here is only where its map is kept) */
+/* what the project was opened as: a directory, or the place of one a
+ * source serves (whose root here is only where its map is kept) */
 internal String8 opened_as(App *a) {
-    String8 root = Str8Copy(a->arena, Proj_Root(a->proj));
-    if (!Proj_IsRemote(a->proj))
-        return root;
-    String8 place = Proj_RemotePlace(a->proj, a->arena);
-    String8 remote = Str8Eat(&place, '\t');
-    return Str8F(a->arena, "%.*s:%.*s", Str8Expand(remote), Str8Expand(place));
+    if (Proj_IsRemote(a->proj))
+        return Proj_PlaceAgain(a->proj, a->arena);
+    return Str8Copy(a->arena, Proj_Root(a->proj));
 }
 
 /* the same project, cut at another grain; what was selected stays selected */
@@ -882,6 +879,53 @@ internal void run_commands(App *a) {
 
 /* ---- drawing ---- */
 
+/* A place of the list, said for a reader: its name in bold, then where it
+ * is, the source that serves it if not lopan, and that source's arguments;
+ * all of it within `room`. What doesn't fit is cut at the start, where
+ * paths are most alike: the end says which one it is */
+internal void recent_row(App *a, String8 place, f32 x, f32 base, f32 room, Color ink, Color dim) {
+    Gfx *g = a->gfx;
+    f32 ui = a->density;
+    String8 rest = place;
+    String8 with = Str8(0, 0);
+    if (Str8HasPrefix(rest, Str8Lit("--with=")))
+        with = Str8Skip(Str8Eat(&rest, '\t'), 7);
+    String8 location = Str8Eat(&rest, '\t');
+    f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, base, Str8PathBase(location), ink, 0);
+
+    u8 said[600];
+    usize len = 0;
+    String8 parts[3] = { location, with, rest };
+    for (u32 k = 0; k < 3; k++) {
+        if (!parts[k].size)
+            continue;
+        char const *before = !len ? "" : k == 1 ? "  \xc2\xb7  " : "  ";
+        int n = snprintf((char *)said + len, sizeof(said) - len, "%s%.*s", before, (int)Min(parts[k].size, 250),
+                         (char *)parts[k].str);
+        len += n > 0 ? Min((usize)n, sizeof(said) - len - 1) : 0;
+    }
+    for (usize k = 0; k < len; k++)
+        if (said[k] == '\t')
+            said[k] = ' '; /* between a source's arguments */
+    String8 text = Str8(said, len);
+    f32 fs = 12.5f * ui;
+    f32 left = x + w + 12 * ui;
+    f32 fits = room - (w + 12 * ui);
+    if (g->text_width(g->ctx, Font_Sans, fs, text) > fits) {
+        f32 dots = g->text_width(g->ctx, Font_Sans, fs, Str8Lit("\xe2\x80\xa6"));
+        usize from = 0;
+        while (from < text.size && g->text_width(g->ctx, Font_Sans, fs, Str8Skip(text, from)) + dots > fits) {
+            from++;
+            while (from < text.size && (text.str[from] & 0xc0) == 0x80)
+                from++; /* not inside a character */
+        }
+        f32 at = g->text(g->ctx, Font_Sans, fs, left, base, Str8Lit("\xe2\x80\xa6"), dim, 0);
+        left += at;
+        text = Str8Skip(text, from);
+    }
+    g->text(g->ctx, Font_Sans, fs, left, base, text, dim, 0);
+}
+
 internal void draw_start(App *a) {
     /* no project yet: where to begin */
     Gfx *g = a->gfx;
@@ -905,15 +949,7 @@ internal void draw_start(App *a) {
             if (over)
                 Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 6 * ui,
                           a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
-            /* a place may have a source's arguments after it, a tab before each: shown with spaces */
-            String8 args = a->recent[i];
-            String8 place = Str8Eat(&args, '\t');
-            u8 shown[400];
-            usize len = Min(a->recent[i].size, sizeof(shown));
-            for (usize k = 0; k < len; k++)
-                shown[k] = a->recent[i].str[k] == '\t' ? ' ' : a->recent[i].str[k];
-            f32 w = g->text(g->ctx, Font_Bold, 14 * ui, x, y + rh * 0.68f, Str8PathBase(place), ink, 0);
-            g->text(g->ctx, Font_Sans, 12.5f * ui, x + w + 12 * ui, y + rh * 0.68f, Str8(shown, len), dim, 0);
+            recent_row(a, a->recent[i], x, y + rh * 0.68f, 520 * ui, ink, dim);
             y += rh;
         }
     }
@@ -1235,6 +1271,8 @@ typedef struct {
 /* 0: run; else the exit status (help printed, or an argument not known) */
 internal int args_read(int argc, char **argv, Args *args) {
     *args = (Args){ .width = 1400, .height = 900, .theme = -1 };
+    String8 with = { 0 };
+    Out source_args = OutMake(); /* what follows --: the source's, a tab before each, escaped as fields */
     for (int i = 1; i < argc; i++) {
         String8 s = Str8C(argv[i]);
         b32 more = i + 1 < argc;
@@ -1244,27 +1282,24 @@ internal int args_read(int argc, char **argv, Args *args) {
             args->script = Str8C(argv[++i]);
         else if (Str8Match(s, Str8Lit("--size")) && more)
             sscanf(argv[++i], "%dx%d", &args->width, &args->height);
+        else if (Str8Match(s, Str8Lit("--with")) && more)
+            with = Str8C(argv[++i]);
         else if (Str8Match(s, Str8Lit("--dark")))
             args->theme = 1;
         else if (Str8Match(s, Str8Lit("--light")))
             args->theme = 0;
         else if (Str8Match(s, Str8Lit("-h")) || Str8Match(s, Str8Lit("--help"))) {
-            printf("lopan-app [DIR] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n"
-                   "          [-- ARG...]   arguments for a source elsewhere (NAME:path)\n");
+            printf("lopan-app [PLACE] [--grain def|block|line] [--dark|--light] [--size WxH] [--script COMMANDS]\n"
+                   "          [--with PROGRAM] [-- ARG...]\n"
+                   "  PLACE           a directory, or HOST:path for one on another machine\n"
+                   "  --with PROGRAM  the source that serves it in lopan's place (a program on the PATH, or a path)\n"
+                   "  -- ARG...       arguments for that source\n");
             return -1;
         } else if (Str8Match(s, Str8Lit("--"))) {
-            /* the rest are the source's: kept after the place, a tab before each, escaped as fields */
-            if (!Proj_PlaceIsRemote(args->dir, 0, 0)) {
-                fprintf(stderr, "lopan-app: arguments after -- are for a source elsewhere (NAME:path)\n");
-                return 2;
-            }
-            Out o = OutMake();
-            OutStr(&o, args->dir);
             for (i++; i < argc; i++) {
-                OutStr(&o, Str8Lit("\t"));
-                OutField(&o, Str8C(argv[i]));
+                OutStr(&source_args, Str8Lit("\t"));
+                OutField(&source_args, Str8C(argv[i]));
             }
-            args->dir = OutString(&o); /* kept for the run */
         } else if (!args->dir.size)
             args->dir = s;
         else {
@@ -1272,6 +1307,30 @@ internal int args_read(int argc, char **argv, Args *args) {
             return 2;
         }
     }
+    if (with.size && !args->dir.size) {
+        fprintf(stderr, "lopan-app: --with %s needs what it should show (a path, or HOST:path)\n", argv[argc - 1]);
+        return 2;
+    }
+    b32 has_args = OutString(&source_args).size != 0;
+    if (!with.size && !has_args)
+        return 0; /* a place as it is */
+    if (!with.size && !Proj_PlaceIsRemote(args->dir, 0, 0, 0)) {
+        fprintf(stderr, "lopan-app: arguments after -- are for a source (--with PROGRAM, or HOST:path)\n");
+        return 2;
+    }
+    /* the place as the window keeps it: its source before it, its arguments after (Proj_PlaceIsRemote) */
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 location = args->dir;
+    b32 here = with.size && !Proj_PlaceIsRemote(args->dir, 0, 0, 0);
+    if (here && OS_StatPath(location).kind != OS_Kind_None)
+        location = OS_RealPath(t.arena, location); /* a file here: found again from any directory */
+    Out place = OutMake();                         /* kept for the run */
+    if (with.size)
+        OutF(&place, "--with=%.*s\t", Str8Expand(with));
+    OutStr(&place, location);
+    OutStr(&place, OutString(&source_args));
+    args->dir = OutString(&place);
+    ScratchRelease(t);
     return 0;
 }
 
