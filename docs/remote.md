@@ -343,14 +343,14 @@ selected.
 
 **A source describes itself.** The other end doesn't have to be lopan.
 Anything that answers these questions is a project to the window: a
-plugin that maps something other than source files, such as heappopotamus
-for a process's memory. A source says what it does differently in the
+plugin that maps something other than source files (a process's memory,
+say). A source says what it does differently in the
 flags, the optional fourth field of its answer to `open`, as words
 separated by spaces (a word the window doesn't know is ignored):
 
 | flag | what it means |
 | --- | --- |
-| `layout-given` | the source places every box itself: the index has a `b` record for every node, and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
+| `layout-given` | the source places every box itself: the index has a `b` record for every node, sized as docs/format.md says a box is (`b`: how big a text leaf's box is), and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 
@@ -392,6 +392,12 @@ What the window asks of it, each way it can be, is kept in
 
 lopan here and there must speak the same protocol (`open` says which). An
 older lopan there is refused with a message, never misread.
+
+**What a source can rely on.** This document and docs/format.md are the
+whole of what a source needs: the questions, the records, and how big a
+box is. Until lopan 1.0.0 the protocol may still change, each time with a
+new number in `open`. From 1.0.0 on, a source written to a protocol
+number keeps working with every lopan that speaks that number.
 
 ## What stays here
 

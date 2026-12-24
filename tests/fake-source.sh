@@ -1,7 +1,7 @@
 #!/bin/sh
 # fake-source.sh serve: a source on the other end of the remote protocol
 # (docs/remote.md) that is not lopan: it places every box itself
-# (layout-given), as a plugin like heappopotamus does. tests/run.sh opens
+# (layout-given), as a plugin that maps something else does. tests/run.sh opens
 # it through `remote.fake` and checks the window keeps those boxes.
 #
 # Each refresh moves box b.txt one unit right: the window must follow the

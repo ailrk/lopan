@@ -156,3 +156,24 @@ box is inside its parent's; siblings do not overlap.
 |---|---|
 | `head` | containers: height of the strip at the top kept free for the title |
 | `ncol`, `colw` | text leaves: the text is set in `ncol` columns of `colw` characters, 4 apart, 2 from the left and right edges and 1 from the top; `0 0` otherwise |
+
+**How big a text leaf's box is.** Whoever makes the boxes (lopan, or a
+source that places its own: `layout-given`, docs/remote.md) sizes a leaf
+that shows text by this rule, and the window draws by it:
+
+```
+rows = the lines of text, divided among the columns, rounded up
+w    = ncol * colw + (ncol - 1) * 4 + 4
+h    = rows * 2 + 2
+```
+
+The 4 added to `w` is 2 at each side; the 2 added to `h` is 1 above the
+first line and 1 below the last. Each line is one row: make `colw` as
+wide as the longest line, since the window doesn't promise to show what
+is past it. (lopan itself wraps very long lines, and says so in the
+node's attributes; a source that places its own boxes leaves those out.)
+So a leaf of 6 lines, none over 40 characters, in one column, is 44 wide
+and 14 high.
+
+These numbers are part of the format: a box made by them shows its text
+whole, and they don't change without the format's version changing.

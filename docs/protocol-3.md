@@ -236,7 +236,7 @@ line would only be in the log.
 - answer protocol 3: marks, the refresh body, `open`'s answer, the `say`
   line for missing languages. It has no pages, cells or links to send
 
-**heappopotamus:**
+**A source with pages (a map of memory):**
 - cells and links as spans inside the `t` record (its `c` and `r` records
   go); pages through `files`
 - `shown` and `hidden` as kinds; `paused` from the refresh's flags
@@ -248,7 +248,7 @@ and the property tests of deltas.
 
 Both ends say which protocol they speak in `open`, and a mismatch is
 refused with a message, as now. There is no speaking both: lopan and
-heappopotamus would move together.
+every source would move together.
 
 ## Order
 

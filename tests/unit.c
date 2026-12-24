@@ -484,7 +484,7 @@ static PagePos pos(u32 line, u32 col) {
 #define S8(s)              { (u8 *)(s), sizeof(s) - 1 } /* a String8 in a static initializer */
 #define CHECK_POS(p, l, c) CHECK((p).line == (l) && (p).col == (c))
 
-/* a hex page, as heappopotamus sends one: a header with no cells, two rows
+/* a hex page, as a source of memory might send one: a header with no cells, two rows
  * of two bytes each (hex, then the character), a folded line between */
 static void make_hex_page(Arena *arena, Page *page) {
     /* a span that is a cell: its place, key and note */
