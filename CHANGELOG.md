@@ -2,7 +2,7 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
-## Unreleased
+## 0.8.3
 
 - A source that prints a line of its own on stdout before an answer is
   told so, with the line; it used to get "not a directory".
