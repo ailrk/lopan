@@ -485,6 +485,8 @@ typedef struct {
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count);
 String8 Proj_Missing(Project *p, Arena *arena); /* languages with files here and no frontend installed: "go, rust" */
 void Proj_KeepRunning(Project *p);              /* keep frontends that can stay, for quick updates */
+void Proj_EndIdle(Project *p);                  /* end those not asked for a while (when no refresh is under way) */
+u32 Proj_FrontendsRunning(Project *p);          /* how many stay now */
 u64 Proj_LastMs(Project *p);                    /* what the last refresh cost */
 u32 Proj_LastParsed(Project *p);                /* and how many files went to a plugin */
 u32 Proj_FrontendCount(Project *p);

@@ -601,6 +601,7 @@ internal void refresh(App *a) {
         job_start(a, j);
         return;
     }
+    Proj_EndIdle(a->proj); /* no refresh is under way here: a frontend long unasked is ended */
     if (!Proj_Changed(a->proj))
         return;
     job_start(a, job_new(a, refresh_work, refresh_done, TR("updating")));

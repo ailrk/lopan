@@ -1025,6 +1025,12 @@ KINDS
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # frontends that stay: none at open, one from the first change in its language, none again once it
+    # was not asked for the idle time (a project of many languages is not many programs waiting)
+    fr=$t/fronts
+    cp -r "$m" "$fr"
+    out=$(LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
+    check "frontends: none stays at open, one from a change in its language, none after the idle time (got: $out)" '[ "$out" = "0 1 0 " ]'
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
     out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; press 300 300; move 400 300; state; refresh; wait 1; move 500 300; state; move 600 300; release 600 300; state" 2>/dev/null | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
     check "pan: a drag of the map goes on through an update (the camera at each move: $out)" 'set -- $out; [ $# = 3 ] && [ "$2" -lt "$1" ] && [ "$3" -lt "$2" ]'

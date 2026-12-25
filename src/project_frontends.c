@@ -1139,6 +1139,7 @@ internal b32 front_ask_server(Project *p, FrontCmd *fc, u32 *mine, u32 n, Arena 
     }
     OutStr(&list, Str8Lit("\n"));
     String8 answer;
+    fc->asked_ms = OS_NowMs();
     b32 answered = OS_ProcAsk(&fc->proc, scratch, OutString(&list), Str8Lit("."), &answer);
     if (answered) {
         p->capture = p->keeps ? fresh : 0;
@@ -1222,7 +1223,11 @@ internal u32 front_read(Project *p, u32 c, Out *fresh) {
     p->capture_cmd = cmd_key;
 
     u32 parsed = 0;
-    if (n && n <= 8 && fc->serves && p->keep_running && front_ask_server(p, fc, mine, n, scratch, fresh)) {
+    /* a few files changed in a project that is kept open: a frontend that
+     * stays is asked, and started for it. Not at the first reading: that
+     * one runs and ends, whatever the number of files */
+    b32 a_change = p->read_once && p->keep_running;
+    if (n && n <= 8 && fc->serves && a_change && front_ask_server(p, fc, mine, n, scratch, fresh)) {
         parsed += n;
         n = 0;
     }
@@ -1256,5 +1261,6 @@ internal u32 run_frontends(Project *p) {
         kept_store(p, &fresh);
     }
     ArenaRelease(fresh.arena);
+    p->read_once = b_true;
     return parsed;
 }

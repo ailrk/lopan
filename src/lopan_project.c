@@ -117,7 +117,8 @@ typedef struct {
     u32 argc;
     String8 line;
     b32 serves, missing, warned;
-    OS_Proc proc;
+    OS_Proc proc; /* running, if it stays (--serve) and a file of its language changed of late */
+    u64 asked_ms; /* when it was last asked: one not asked for a while is ended (Proj_EndIdle) */
 } FrontCmd;
 typedef struct {
     String8 a, b;
@@ -160,6 +161,7 @@ struct Project {
     Arena *hunk_arena;
     u64 git_stamp; /* of .git/index, to notice a commit */
     b32 in_git, quiet, keep_running;
+    b32 read_once;   /* the files were read a first time: from then on a change may be asked of a frontend that stays */
     b32 colours;     /* keeps what the frontends say of colours (not: Proj_NoColours) */
     OS_Watch *watch; /* told when files change; 0: look every time */
     b32 hinted;      /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
@@ -565,18 +567,42 @@ void Proj_KeepRunning(Project *p) {
         p->watch = OS_WatchMake();
         watch_dirs(p);
     }
-    OS_SetEnv("LOPAN_HOME", p->home);
+    /* no frontend is started here: one stays from the first change of a
+     * file in its language (front_read), and not for ever (Proj_EndIdle).
+     * A project of thirty languages is not thirty programs waiting. */
+}
+
+/* how long a frontend that stays may go unasked, in milliseconds */
+internal u64 front_idle_ms(void) {
+    String8 seconds = OS_Env("LOPAN_FRONTEND_IDLE"); /* for a test, or a machine short of memory */
+    if (seconds.size)
+        return Str8ToU64(seconds, 10) * 1000;
+    return 5 * 60 * 1000;
+}
+
+/* Frontends that stay and were not asked for a while are ended; the next
+ * change in their language starts one again. For whoever keeps a project
+ * open to call now and then, when no refresh of it is under way. */
+void Proj_EndIdle(Project *p) {
+    if (!p || p->remote)
+        return;
+    u64 now = OS_NowMs();
+    u64 idle = front_idle_ms();
     for (u32 c = 0; c < p->cmd_count; c++) {
         FrontCmd *fc = &p->cmds[c];
-        if (!fc->serves || fc->proc.pid || fc->missing)
-            continue;
-        b32 used = b_false;
-        for (u32 i = 0; i < p->file_count && !used; i++)
-            used = p->files[i].front == c;
-        if (!used)
-            continue;
-        front_serve(p, fc);
+        if (fc->proc.pid && now - fc->asked_ms >= idle)
+            OS_ProcStop(&fc->proc);
     }
+}
+
+/* how many frontends are running now, staying for the next change */
+u32 Proj_FrontendsRunning(Project *p) {
+    u32 running = 0;
+    for (u32 c = 0; p && !p->remote && c < p->cmd_count; c++) {
+        if (p->cmds[c].proc.pid)
+            running++;
+    }
+    return running;
 }
 String8 Proj_Root(Project *p) {
     return p->root;
@@ -901,6 +927,7 @@ b32 Proj_Refresh(Project *p) {
         return remote_refresh(p);
     u64 t0 = OS_NowMs();
     time_note("start");
+    Proj_EndIdle(p);
     /* told that nothing changed: nothing to look at */
     if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) {
         p->last_parsed = 0;

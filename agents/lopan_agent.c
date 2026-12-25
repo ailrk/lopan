@@ -27,6 +27,7 @@
 #if defined(_WIN32)
 #include <io.h> /* read */
 #else
+#include <poll.h>
 #include <unistd.h>
 #endif
 #include <stdlib.h>
@@ -1181,6 +1182,16 @@ int main(int argc, char **argv) {
         if (have + 65536 > GB(1))
             have = 0; /* a line of a gigabyte is no message */
         OS_MemCommit(buf + have, 65536);
+#if !defined(_WIN32)
+        /* while no question comes: now and then, frontends long unasked are ended.
+         * (An agent can be quiet for days; what it started should not wait with it.) */
+        struct pollfd in = { 0, POLLIN, 0 };
+        int ready = poll(&in, 1, 30 * 1000);
+        if (ready == 0) {
+            Proj_EndIdle(m.proj);
+            continue;
+        }
+#endif
         isize n = read(0, buf + have, 65536);
         if (n <= 0)
             break; /* the agent closed it: done */

@@ -243,6 +243,11 @@ internal b32 sc_drag(ScriptArgs *s) {
     drag(s->a->view, VButton_Left, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
 }
+/* how many frontends stay running for the project (those of languages that changed of late) */
+internal b32 sc_frontends(ScriptArgs *s) {
+    printf("frontends %u\n", Proj_FrontendsRunning(s->a->proj));
+    return b_true;
+}
 /* the left button down and left down, then up: what happens between is the script's to say */
 internal b32 sc_press(ScriptArgs *s) {
     View_MouseMove(s->a->view, s->n[0], s->n[1]);
@@ -371,6 +376,7 @@ enum {
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
+ *   frontends      how many frontends stay running
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   wait SECONDS   let time pass                   refresh        look at the disk now
@@ -403,6 +409,7 @@ internal struct {
     { "wheel", sc_wheel, 0 },
     { "drag", sc_drag, 0 },
     { "press", sc_press, 0 },
+    { "frontends", sc_frontends, 0 },
     { "release", sc_release, 0 },
     { "mdrag", sc_mdrag, 0 },
     { "step", sc_step, 0 },

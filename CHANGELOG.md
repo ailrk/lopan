@@ -2,6 +2,15 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## Unreleased
+
+- Fixed: a window, `lopan serve` and lopan-agent each kept one frontend
+  running for every language in the project, from the moment it was
+  opened (thirty for a project of thirty languages, idle for days). One
+  now starts at the first change of a file in its language, and is ended
+  when it was not asked for five minutes. The first save in a language
+  takes about 60 ms longer; opening is as fast as it was.
+
 ## 0.8.2
 
 - Fixed: a map that changes while it is dragged stopped following the

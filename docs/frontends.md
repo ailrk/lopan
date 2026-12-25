@@ -114,11 +114,17 @@ keep running is marked with `serve` before its command:
 hs    serve lopan-ts haskell
 ```
 
-The window then starts it once with `--serve` added, and for small updates
-sends batches on its stdin: the paths, then an empty line. The frontend
-answers each batch with its records (the header line once, at the start)
-and then a line that is a single dot, and waits for the next. If it dies,
-lopan goes back to starting it per batch.
+A project that is kept open (a window, `lopan serve`, lopan-agent) then
+starts it with `--serve` added at the first change of a file in its
+language, and for small updates sends batches on its stdin: the paths,
+then an empty line. The frontend answers each batch with its records (the
+header line once, at the start) and then a line that is a single dot, and
+waits for the next. If it dies, lopan goes back to starting it per batch.
+
+It is not kept for ever: one that was not asked for five minutes is
+ended, and started again at the next change. The first reading of a
+project always runs the frontend and lets it end, so opening a project of
+thirty languages leaves no program waiting.
 
 ## What the core does with an answer
 
