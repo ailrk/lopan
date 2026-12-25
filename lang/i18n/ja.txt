@@ -330,3 +330,5 @@ only the links of the selection	選択のリンクのみ
 Every link of the map, not only the selection's (L).	選択のものだけでなく、マップのすべてのリンク (L)。
 all at once	すべて同時に
 every link of the map at once, or only the selection's	マップのすべてのリンクを同時に、または選択のリンクのみ
+what this was about is no longer there	対象はもうありません
+the value changed while you typed; not written: %.*s	入力中に値が変わりました。書き込まれませんでした：%.*s

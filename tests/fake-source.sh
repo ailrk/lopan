@@ -55,6 +55,12 @@
 # FAKE_ALL=1: d/a.txt calls d/b.txt and d/b.txt uses d/a.txt, and it asks
 # for every `call` to be drawn at once (all-links:call on the root). =star:
 # for every type (all-links:*). =beta (with FAKE_GRAINS): only at its grain beta.
+# FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
+# at the moment it is asked for, so a test can change it while a value is
+# typed. `before`: a row has come before the first, with a cell of its own
+# that can be changed (e:w0); the first word and its cell are a line down.
+# `gone`: the first word can't be changed any more. `other`: it is another
+# value now, and so has another edit id (e:w1x).
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -213,7 +219,19 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                     *"$tab"*)
                         id=${path%%"$tab"*}; k=${path#*"$tab"}
                         spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n2\\t5\\t6\\t\\tw2\\ta link\\td/b.txt\\n2\\t1\\t3\\t\\tw1\\n"
-                        out="${out}t${tab}$id${tab}$word1 $k of $id\\nthe second line of page $k\\n${tab}$spans${tab}${tab}$k
+                        text="$word1 $k of $id\\nthe second line of page $k\\n"
+                        now=""
+                        [ -n "${FAKE_PAGE_NOW:-}" ] && [ -f "$FAKE_PAGE_NOW" ] && now=$(cat "$FAKE_PAGE_NOW")
+                        case "$now" in
+                            before)
+                                text="fresh row\\n$text"
+                                spans="1\\t1\\t5\\t4\\tw0\\ta new row\\t\\te:w0\\n2\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n" ;;
+                            gone)
+                                spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\n" ;;
+                            other)
+                                spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1x\\n" ;;
+                        esac
+                        out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k
 " ;;
                     *) out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
 " ;;

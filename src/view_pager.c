@@ -82,6 +82,30 @@ internal void pager_turn(View *v, i32 by, b32 to_end) {
     v->pager.cur_from_end = to_end;
 }
 
+/* The value being typed is let go without being written: the cell it was
+ * for is no longer there to write to (it changed, went, or the pager shows
+ * something else now). Said, with what was typed, so it is not lost to the
+ * reader. */
+internal void pager_edit_drop(View *v) {
+    if (!v->pager.editing)
+        return;
+    v->pager.editing = b_false;
+    char msg[260];
+    int n = snprintf(msg, sizeof(msg), TRF("the value changed while you typed; not written: %.*s"),
+                     (int)v->pager.value_len, (char *)v->pager.value);
+    View_Toast(v, Str8(msg, n), v->now);
+}
+
+/* the cell of the page shown that has this edit id; NONE if none has */
+internal u32 pager_cell_of(View *v, String8 edit_id) {
+    Page *page = &v->pager.page;
+    for (u32 c = 0; v->pager.shown && c < page->cell_count; c++) {
+        if (Str8Match(page->cells[c].edit, edit_id))
+            return c;
+    }
+    return NONE;
+}
+
 internal void pager_drop_page(View *v) {
     if (v->pager.arena)
         ArenaRelease(v->pager.arena);
@@ -91,6 +115,7 @@ internal void pager_drop_page(View *v) {
 }
 
 internal void pager_close(View *v) {
+    pager_edit_drop(v);
     pager_drop_page(v);
     v->pager.open = v->pager.waiting = v->pager.focused = b_false;
     v->pager.dragging = v->pager.selecting = v->pager.typing = v->pager.editing = b_false;
@@ -114,6 +139,7 @@ internal void pager_aim(View *v, u32 at) {
         ft = file_text(v, at);
     if (!pages && !(ft && ft->text.size))
         return;
+    pager_edit_drop(v); /* another place: a value being typed was for the one before */
     pager_set_id(v, id);
     v->pager.pages = pages;
     v->pager.cur_from_end = b_false;
@@ -214,6 +240,21 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     v->pager.shown = b_true;
     v->pager.waiting = b_false;
     pager_keep_inside(v);
+
+    /* A value is being typed for a cell of the page before. If that very
+     * cell is on this page (the same edit id), the cursor goes to where it
+     * is now, and the typing with it; if not, the typing ends, unwritten. */
+    if (v->pager.editing) {
+        u32 cell = pager_cell_of(v, Str8(v->pager.edit_id, v->pager.edit_id_len));
+        if (cell == NONE) {
+            pager_edit_drop(v);
+        } else {
+            v->pager.again = b_false;
+            PageCell *at = &v->pager.page.cells[cell];
+            pager_cursor_to(v, (PagePos){ at->line, at->col });
+            return;
+        }
+    }
     if (v->pager.again) {
         /* the same page, as it is now: the reader stays where they were */
         v->pager.again = b_false;
@@ -279,10 +320,15 @@ internal u32 pager_editable(View *v) {
 
 /* e: a new value for the cell under the cursor is typed, at the foot */
 internal void pager_edit_begin(View *v) {
-    if (pager_editable(v) == NONE) {
+    u32 cell = pager_editable(v);
+    String8 edit_id = cell != NONE ? v->pager.page.cells[cell].edit : Str8(0, 0);
+    if (cell == NONE || edit_id.size > sizeof(v->pager.edit_id)) {
         View_Toast(v, TR("this can't be changed here"), v->now);
         return;
     }
+    /* which cell: kept from now, by the id the source gave it */
+    MemCopy(v->pager.edit_id, edit_id.str, edit_id.size);
+    v->pager.edit_id_len = (u32)edit_id.size;
     v->pager.editing = b_true;
     v->pager.typing = b_false;
     v->pager.value_len = 0;
@@ -291,17 +337,21 @@ internal void pager_edit_begin(View *v) {
 /* Enter: the value typed is sent, as the operation any edit is (docs/edit.md):
  * write EDIT HASH TEXT, the id as the source gave it, no hash (what a source
  * needs to refuse a stale write is in its id). The answer comes as any
- * edit's: a note, the undo for u, and the page asked for again */
+ * edit's: a note, the undo for u, and the page asked for again.
+ *
+ * The id sent is the one kept when e was pressed, never that of whatever is
+ * under the cursor now: the page may have changed while the value was
+ * typed, and a row come before this one. With the old id, a source that
+ * puts the value shown into its ids refuses a cell that changed since. */
 internal void pager_edit_send(View *v) {
-    u32 cell = pager_editable(v);
     v->pager.editing = b_false;
-    if (cell == NONE || !v->pager.value_len)
+    if (!v->pager.value_len)
         return;
     ArenaTemp t = ScratchGet(0, 0);
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
     OutStr(&o, Str8Lit("write\t"));
-    OutField(&o, v->pager.page.cells[cell].edit);
+    OutField(&o, Str8(v->pager.edit_id, v->pager.edit_id_len));
     OutStr(&o, Str8Lit("\t\t"));
     OutField(&o, Str8(v->pager.value, v->pager.value_len));
     String8 op = Str8(start, (usize)(t.arena->base + t.arena->pos - start));

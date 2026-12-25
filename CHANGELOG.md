@@ -4,6 +4,17 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a value typed in the pager was written to whatever cell was
+  under the cursor at Enter. If a row came or went above it while the
+  value was typed, the value went into another row, and the note said
+  "done". The cell is now the one `e` was pressed on: the typing follows
+  it if it moved, and ends unwritten, with a note, if it changed or went.
+- Fixed: a rename, a note or a new file's name typed in the box at the
+  top, and an open menu, were about a node by its number; a new index
+  arriving meanwhile (a file saved elsewhere) made them about another
+  node. Renaming `yak` while a function was added above it renamed that
+  function. They now stay with the place they were opened on, or close
+  if it is gone.
 - Fixed: an executable was one no more after a move, a rename, or a
   removal and its undo (755 became 644). A file written in the place of
   another keeps its mode, and the undo's `put` carries it.

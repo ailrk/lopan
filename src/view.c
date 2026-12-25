@@ -200,6 +200,10 @@ typedef struct {
     b32 editing;
     u8 value[120];
     u32 value_len;
+    /* the cell the value is for: its edit id as the source gave it when e was
+     * pressed. That is what is written, wherever the cursor or the page is by Enter */
+    u8 edit_id[1024];
+    u32 edit_id_len;
     u8 typed[12];
     u32 typed_len;
     /* where the page's text was drawn last, for the mouse */
@@ -2015,6 +2019,25 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         MemCopy(keep_down, id.str, keep_down_n);
     }
 
+    /* What a box being typed into, or an open menu, is about: kept by its
+     * id, as node numbers are the old index's. Left as a number, a rename
+     * typed while a file was saved elsewhere would be of whatever node has
+     * that number now. */
+    u8 keep_prompt[1024], keep_menu[1024];
+    usize keep_prompt_n = 0, keep_menu_n = 0;
+    b32 prompt_has_node = same_project && v->searching && v->prompt != Prompt_Search && v->prompt != Prompt_Setting;
+    if (prompt_has_node && v->prompt_node != NONE && v->prompt_node < old->node_count) {
+        String8 id = old->nodes[v->prompt_node].id;
+        keep_prompt_n = Min(id.size, sizeof(keep_prompt));
+        MemCopy(keep_prompt, id.str, keep_prompt_n);
+    }
+    b32 menu_has_node = same_project && v->menu_open;
+    if (menu_has_node && v->menu_node != NONE && v->menu_node < old->node_count) {
+        String8 id = old->nodes[v->menu_node].id;
+        keep_menu_n = Min(id.size, sizeof(keep_menu));
+        MemCopy(keep_menu, id.str, keep_menu_n);
+    }
+
     /* the old index goes (unless it is this one again: it got more records, as a layer ran) */
     if (old && old != ix) {
         Idx_Release(old);
@@ -2068,6 +2091,23 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->down = b_false;
     v->multi_count = 0;
     v->hit_count = 0;
+    v->way_count = 0; /* a path shown is of the old index's nodes */
+
+    /* the box typed into and the menu: about the same place still, or closed (and said) if it is gone */
+    if (prompt_has_node) {
+        v->prompt_node = keep_prompt_n ? Idx_Find(ix, Str8(keep_prompt, keep_prompt_n)) : NONE;
+        if (v->prompt_node == NONE) {
+            v->searching = b_false;
+            View_Toast(v, TR("what this was about is no longer there"), now);
+        }
+    } else if (!same_project) {
+        v->prompt_node = NONE;
+    }
+    if (keep_menu_n) {
+        v->menu_node = Idx_Find(ix, Str8(keep_menu, keep_menu_n));
+        if (v->menu_node == NONE)
+            v->menu_open = b_false;
+    }
     if (!same_project) {
         v->layer_count = 0;
         v->feed_count = 0;

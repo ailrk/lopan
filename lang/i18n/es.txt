@@ -330,3 +330,5 @@ only the links of the selection	solo los enlaces de la selección
 Every link of the map, not only the selection's (L).	Todos los enlaces del mapa, no solo los de la selección (L).
 all at once	todos a la vez
 every link of the map at once, or only the selection's	todos los enlaces del mapa a la vez, o solo los de la selección
+what this was about is no longer there	aquello de lo que trataba ya no está
+the value changed while you typed; not written: %.*s	el valor cambió mientras escribías; no se escribió: %.*s

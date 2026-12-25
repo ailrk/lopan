@@ -1113,6 +1113,14 @@ KINDS
     check "edit: an executable keeps its mode (moved $moved, undone $back, renamed $renamed, removed and undone $again)" '[ "$moved$back$renamed$again" = 755755755755 ]'
     printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
     check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
+    # a rename typed in the box is of the place it was opened on, though a new index came meanwhile and
+    # its nodes have other numbers (a function added above, in another program)
+    rn=$t/rename-late
+    mkdir -p "$rn"
+    printf 'int zed(void) {\n    return 1;\n}\n\nint yak(void) {\n    return 2;\n}\n' > "$rn/m.c"
+    { printf 'int abc(void) {\n    return 0;\n}\n\n'; cat "$rn/m.c"; } > "$t/rename-late.new"
+    "$app" "$rn" --size 1000x700 --script "goto m.c#yak; type r; type gnu; sh cp $t/rename-late.new $rn/m.c; refresh; wait 1; key enter; wait 1" > /dev/null 2>&1 || true
+    check "rename: typed while the file changed elsewhere, it is still of what was selected (now: $(grep -o 'int [a-z]*' "$rn/m.c" | tr '\n' ' '))" 'grep -q "int abc" "$rn/m.c" && grep -q "int yakgnu" "$rn/m.c"'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
@@ -1127,6 +1135,23 @@ KINDS
     # on a map of code it is the reader's alone: off, then all of them
     out=$("$app" "$m" --size 1200x800 --script "wait 1; state; type L; state" 2>/dev/null | grep -c '^all_links [1-9]' || true)
     check "all links: on a map of code, off until asked (states with lines: $out)" '[ "$out" = 1 ]'
+    # a value typed for a cell is that cell's, whatever happens to the page meanwhile: a row that comes
+    # before it, the cell gone, its value changed by another, the selection moved. Written there or nowhere.
+    cell_try() { # WHAT-THE-PAGE-BECOMES, or a script step in its place
+        rm -f "$t/page-now" "$t/fake-cell"
+        step="sh sh -c 'echo $1 > $t/page-now'; refresh; wait 1; refresh"
+        [ -n "${2:-}" ] && step=$2
+        FAKE_PAGES=1 FAKE_PAGE_NOW="$t/page-now" FAKE_LOG="$t/fake-cell" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; unfold; type e; type WX; $step; type YZ; key enter; state" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|'
+        printf '%s' "$(grep '^edit' "$t/fake-cell" 2>/dev/null | tr -s ' ' | tr '\n' '|')"
+    }
+    out=$(cell_try before)
+    check "pager: a row comes before the cell while its value is typed: it is still that cell's (got: $out)" 'echo "$out" | grep -q "edit write e:w1 WXYZ" && ! echo "$out" | grep -q "e:w0"'
+    out=$(cell_try gone)
+    check "pager: the cell can no longer be changed: nothing is sent, and it is said (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "^edit\||edit"'
+    out=$(cell_try other)
+    check "pager: its value was changed by another meanwhile: nothing is sent (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "edit write"'
+    out=$(cell_try - "goto d/b.txt")
+    check "pager: the selection moved while the value was typed: nothing is sent to the page that is shown now (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "edit write"'
     # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
     kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
     out=$(kinds_of FAKE_COLOURS=1)
