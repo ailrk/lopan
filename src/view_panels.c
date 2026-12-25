@@ -308,7 +308,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
         for (u32 q = 0; q < v->kind_count; q++) {
             f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
             g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
-            g->rect(g->ctx, x + pad, by, bs, bs, Fade(v->pal.kinds[q % 8], 0.30f));
+            g->rect(g->ctx, x + pad, by, bs, bs, Fade(kind_color(v, q), 0.30f));
             Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
             text_fit(v, Font_Sans, fs, Str8(v->kind_words[q], v->kind_lens[q]), w - pad * 2 - bs - U(v, 8), &shown, buf,
                      sizeof(buf));

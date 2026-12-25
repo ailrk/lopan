@@ -221,7 +221,10 @@ internal b32 layer_take(LayerDef *d, Index *ix, String8 answer, Out *message, Ar
             continue;
         String8 rest = Str8Skip(line, 2);
         String8 f1 = Str8Eat(&rest, '\t'), f2 = Str8Eat(&rest, '\t');
-        if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name))
+        /* (and, of the root, the colours of its own words: layer-colour:NAME:WORD) */
+        String8 colour_of = Str8Cat3(arena, Str8Lit("layer-colour:"), d->name, Str8Lit(":"));
+        b32 own_colour = line.str[0] == 'a' && Str8Match(f1, Str8Lit(".")) && Str8HasPrefix(f2, colour_of);
+        if (!Str8Match(line.str[0] == 'e' ? f1 : f2, d->name) && !own_colour)
             continue;
         /* a record cut short is completed or left out, never a reason to stop */
         if (line.str[0] == 'a') {

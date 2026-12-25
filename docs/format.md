@@ -116,6 +116,22 @@ arranged by their edges), `scope` (`file`: not visible outside its
 file) and `changed` (on the smallest node that holds lines differing from
 the last git commit: `lines`, or `new` for a file git does not know).
 
+### Layers
+
+What layers there are, and how each is shown, is said by attributes of
+the root (`.`). [layers.md](layers.md) says what they mean; a source that
+has layers of its own sends them in its index.
+
+| key | value |
+|---|---|
+| `layer:<name>` | how it is drawn: `tint`, `fade`, `scale`, `kind`, `mark` or `lines` |
+| `layer-ran:<name>` | it has run: how many records it gave. A layer without it can't be turned on |
+| `layer-about:<name>` | a line on what it shows, for the legend |
+| `layer-low:<name>`, `layer-high:<name>` | what the two ends of a tint's colours mean |
+| `layer-colour:<name>:<word>` | for a `kind`: the place and the colour of one word, `[<place> ]<colour>` |
+
+A reader that doesn't know one of these keys leaves it alone.
+
 ### Groups
 
 An attribute `group` puts a node in a box of that name inside its parent:

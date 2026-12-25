@@ -269,6 +269,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         break;
     case Hot_StatFold:
         v->stats_folded = !v->stats_folded;
+        command(v, VCmd_Setting, Str8Lit("stats"), 1, v->stats_folded ? Str8(0, 0) : Str8Lit("open"));
         break;
     case Hot_Kind:
         kind_step(v, h->arg);

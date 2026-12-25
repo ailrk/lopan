@@ -175,21 +175,241 @@ internal void layer_tint(View *v, ViewLayer *l, String8 name) {
     }
 }
 
-/* the number of a word of a kind layer (1 to 7), made if new; past seven words the rest share 8 */
+/* ---- the words of a kind layer, and their colours ----
+ *
+ * A kind layer tells eight words apart (KIND_WORDS); each has a place in
+ * the legend and one of eight colours. Left to itself, lopan gives both by
+ * the order the words are met. Whoever made the layer can say them, a
+ * line of the root for each word (docs/layers.md):
+ *
+ *     a  .  layer-colour:NAME:WORD  [PLACE ]COLOUR
+ *
+ * Words so named come first, by PLACE; a colour that a line names stays
+ * that word's even while no node has the word, so no other word is given
+ * it. Only words some node has are in the legend. */
+
+/* the colours by name: their places in pal.kinds */
+internal char const *kind_colour_names[KIND_WORDS] = { "blue", "amber", "green", "magenta",
+                                                       "cyan", "red",   "lime",  "violet" };
+
+enum {
+    KIND_NAMED_MAX = 32, /* the words a layer's lines may name */
+    KIND_SEEN_MAX = 64,  /* the different words looked at; any past that share the last colour */
+    KIND_WORD_LEN = 39,  /* a word is told from another by this much of it */
+};
+#define KIND_NO_PLACE 0xffffffffu
+
+typedef struct {
+    String8 word;
+    u32 place; /* KIND_NO_PLACE: named without one, after those that have one */
+    u8 colour;
+} KindNamed;
+
+typedef struct {
+    KindNamed v[KIND_NAMED_MAX];
+    u32 count;
+    b32 colour_taken[KIND_WORDS]; /* a line names it: not for a word that no line names */
+} KindNames;
+
+internal String8 kind_word_cut(String8 word) {
+    return Str8Prefix(word, Min(word.size, (usize)KIND_WORD_LEN));
+}
+
+/* "4 red" or "red": the place if there is one, and the colour; false if it is neither */
+internal b32 kind_colour_read(String8 value, u32 *place, u8 *colour) {
+    String8 rest = Str8Trim(value);
+    *place = KIND_NO_PLACE;
+
+    b32 has_place = rest.size && rest.str[0] >= '0' && rest.str[0] <= '9';
+    if (has_place) {
+        String8 number = Str8Eat(&rest, ' ');
+        for (usize i = 0; i < number.size; i++) {
+            if (number.str[i] < '0' || number.str[i] > '9')
+                return b_false;
+        }
+        *place = (u32)Min(Str8ToU64(number, 10), (u64)KIND_NO_PLACE - 1);
+        rest = Str8Trim(rest);
+    }
+
+    for (u32 c = 0; c < KIND_WORDS; c++) {
+        if (Str8Match(rest, Str8C(kind_colour_names[c]))) {
+            *colour = (u8)c;
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* The word a line of the root names for this layer, if it is one of its
+ * colour lines. With layers `a` and `a:b`, the key layer-colour:a:b:c is
+ * the longer name's: the word c of a:b. */
+internal b32 kind_colour_line(View *v, String8 layer, String8 key, String8 *word) {
+    String8 lead = Str8Lit("layer-colour:");
+    if (!Str8HasPrefix(key, lead))
+        return b_false;
+    String8 rest = Str8Skip(key, lead.size);
+
+    b32 mine = rest.size > layer.size + 1 && Str8HasPrefix(rest, layer) && rest.str[layer.size] == ':';
+    if (!mine)
+        return b_false;
+
+    for (u32 k = 0; k < v->layer_count; k++) {
+        String8 other = layer_name(v, k);
+        b32 longer = other.size > layer.size;
+        b32 fits = rest.size > other.size + 1 && Str8HasPrefix(rest, other) && rest.str[other.size] == ':';
+        if (longer && fits)
+            return b_false;
+    }
+    *word = kind_word_cut(Str8Skip(rest, layer.size + 1));
+    return word->size != 0;
+}
+
+internal b32 kind_named_before(KindNamed *a, KindNamed *b) {
+    if (a->place != b->place)
+        return a->place < b->place;
+    return Str8Cmp(a->word, b->word) < 0;
+}
+
+/* what the lines of the root say of this layer's words: in the order of the legend */
+internal void kind_names_read(View *v, String8 layer, KindNames *names) {
+    Index *ix = v->ix;
+    MemZero(names, sizeof(*names));
+
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        String8 word;
+        u32 place;
+        u8 colour;
+        if (a->node != ix->root || !kind_colour_line(v, layer, a->key, &word))
+            continue;
+        if (!kind_colour_read(a->value, &place, &colour))
+            continue; /* a colour not known: as if the line was not sent */
+
+        /* a word named twice: the line with the lowest place stands */
+        KindNamed *known = 0;
+        for (u32 k = 0; k < names->count; k++) {
+            if (Str8Match(names->v[k].word, word))
+                known = &names->v[k];
+        }
+        if (known && known->place <= place)
+            continue;
+        if (!known && names->count == KIND_NAMED_MAX)
+            continue;
+        if (!known)
+            known = &names->v[names->count++];
+        *known = (KindNamed){ word, place, colour };
+    }
+
+    for (u32 k = 0; k < names->count; k++)
+        names->colour_taken[names->v[k].colour] = b_true;
+
+    /* by place, then by word (few: an insertion sort) */
+    for (u32 k = 1; k < names->count; k++) {
+        KindNamed moving = names->v[k];
+        u32 at = k;
+        while (at > 0 && kind_named_before(&moving, &names->v[at - 1])) {
+            names->v[at] = names->v[at - 1];
+            at--;
+        }
+        names->v[at] = moving;
+    }
+}
+
+/* the colour of the nth word no line names: one that no line names, while there is one */
+internal u8 kind_free_colour(KindNames *names, u32 nth) {
+    u8 free_colours[KIND_WORDS];
+    u32 free_count = 0;
+    for (u32 c = 0; c < KIND_WORDS; c++) {
+        if (!names->colour_taken[c])
+            free_colours[free_count++] = (u8)c;
+    }
+    if (!free_count)
+        return (u8)(nth % KIND_WORDS);
+    return free_colours[nth % free_count];
+}
+
+/* a word some node has, and where it stands among the others */
+typedef struct {
+    String8 word;
+    u32 rank; /* named: its place among the named; else after them, in the order met */
+    b32 named;
+    u8 colour;
+} KindSeen;
+
+/* The words the nodes have for this layer, into the view's eight: the
+ * named by their places, then the others as met. Those past the eighth
+ * share the last. */
+internal void kind_words_set(View *v, String8 layer) {
+    Index *ix = v->ix;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    KindNames *names = PushArray(scratch.arena, KindNames, 1);
+    kind_names_read(v, layer, names);
+
+    KindSeen *seen = PushArray(scratch.arena, KindSeen, KIND_SEEN_MAX);
+    u32 seen_count = 0;
+    u32 unnamed = 0;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (!Str8Match(a->key, layer) || a->node == NONE || !a->value.size)
+            continue;
+        String8 word = kind_word_cut(a->value);
+
+        b32 met = b_false;
+        for (u32 k = 0; k < seen_count && !met; k++)
+            met = Str8Match(seen[k].word, word);
+        if (met || seen_count == KIND_SEEN_MAX)
+            continue;
+
+        KindSeen *s = &seen[seen_count++];
+        *s = (KindSeen){ word, 0, b_false, 0 };
+        for (u32 k = 0; k < names->count; k++) {
+            if (Str8Match(names->v[k].word, word)) {
+                s->named = b_true;
+                s->rank = k;
+                s->colour = names->v[k].colour;
+            }
+        }
+        if (!s->named) {
+            s->rank = KIND_NAMED_MAX + unnamed;
+            s->colour = kind_free_colour(names, unnamed);
+            unnamed++;
+        }
+    }
+
+    /* the eight with the lowest ranks, in that order */
+    v->kind_count = 0;
+    while (v->kind_count < KIND_WORDS) {
+        KindSeen *next = 0;
+        for (u32 k = 0; k < seen_count; k++) {
+            b32 placed = seen[k].rank == KIND_NO_PLACE;
+            if (!placed && (!next || seen[k].rank < next->rank))
+                next = &seen[k];
+        }
+        if (!next)
+            break;
+        u32 q = v->kind_count++;
+        v->kind_lens[q] = (u32)next->word.size;
+        MemCopy(v->kind_words[q], next->word.str, next->word.size);
+        v->kind_colour[q] = next->colour;
+        next->rank = KIND_NO_PLACE; /* taken */
+    }
+    ScratchRelease(scratch);
+}
+
+/* the number of a word of the kind layer (1 to 8); one that is not among the eight shares the last */
 internal u8 kind_word(View *v, String8 word) {
-    u32 len = (u32)Min(word.size, 39);
+    String8 cut = kind_word_cut(word);
     for (u32 w = 0; w < v->kind_count; w++) {
-        if (v->kind_lens[w] == len && memcmp(v->kind_words[w], word.str, len) == 0) {
+        if (v->kind_lens[w] == cut.size && memcmp(v->kind_words[w], cut.str, cut.size) == 0) {
             return (u8)(w + 1);
         }
     }
-    if (v->kind_count == 8) {
-        return 8;
-    }
-    u32 w = v->kind_count++;
-    v->kind_lens[w] = len;
-    MemCopy(v->kind_words[w], word.str, len);
-    return (u8)(w + 1);
+    return (u8)v->kind_count;
+}
+
+/* the colour a word of the kind layer is painted with (q: 0 to 7) */
+internal Color kind_color(View *v, u32 q) {
+    return v->pal.kinds[v->kind_colour[q] % KIND_WORDS];
 }
 
 /* How much of what a box holds has each word, for the stripes of a closed
@@ -220,6 +440,7 @@ internal void layer_kinds(View *v, String8 name) {
     v->kind_of = PushArray(v->ix_arena, u8, n + 1);
     v->kind_own = PushArray(v->ix_arena, u8, n + 1);
     v->kind_share = PushArray(v->ix_arena, u8, (usize)(n + 1) * KIND_WORDS);
+    kind_words_set(v, name);
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
         if (!Str8Match(a->key, name) || a->node == NONE || !a->value.size) {
@@ -421,7 +642,7 @@ internal void draw_kind_stripes(View *v, u32 i, f32 x, f32 y, f32 w, f32 h) {
         if (!share[q])
             continue;
         f32 stripe = least + by_share * (f32)share[q] / (f32)all;
-        g->rect(g->ctx, at, y, stripe, h, Fade(v->pal.kinds[q % 8], 0.30f));
+        g->rect(g->ctx, at, y, stripe, h, Fade(kind_color(v, q), 0.30f));
         at += stripe;
     }
 }
@@ -445,7 +666,7 @@ internal void draw_layer_paint(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 o
         if (!v->kind_own[i] && kind_words_in(v, i) > 1)
             draw_kind_stripes(v, i, x, y, w, h);
         else
-            layer_wash(v, x, y, w, h, v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f, reading);
+            layer_wash(v, x, y, w, h, kind_color(v, v->kind_of[i] - 1u), 0.30f, reading);
     }
 }
 

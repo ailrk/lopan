@@ -489,6 +489,8 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
     View_SetInfoFolded(a->view,
                        !Str8Match(Settings_Get("info"), Str8Lit("open"))); /* folded unless the lists were opened */
+    View_SetStatsFolded(a->view,
+                        !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));

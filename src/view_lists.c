@@ -827,6 +827,11 @@ String8 View_State(View *v, Arena *arena) {
             }
         }
         OutF(&o, "layers_offered %u\n", v->layer_count);
+        /* with a kind layer on: its legend, each word and the colour it has */
+        for (u32 q = 0; v->kind_of && q < v->kind_count; q++) {
+            OutF(&o, "kind %.*s\t%s\n", (int)v->kind_lens[q], (char *)v->kind_words[q],
+                 kind_colour_names[v->kind_colour[q] % KIND_WORDS]);
+        }
         if (v->searching && v->prompt == Prompt_Search && v->query_len && !v->hit_count)
             OutF(&o, "search_none\n");
         if (v->toast_len)

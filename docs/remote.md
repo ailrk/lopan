@@ -143,7 +143,8 @@ say  heap/arena-2  arena 2 grew by 4 MB   what it has to say, if anything
 
 **A stats panel.** A source can also show a few numbers about itself,
 on a card left of the lines and layers, titled with the remote's name.
-Its rows come in the refresh answer too, one `stat` line each:
+The card starts under its title; a click on the title opens it, and the
+window remembers that. Its rows come in the refresh answer too, one `stat` line each:
 
 ```
 stat  GROUP  NAME  VALUE  [FILL]  [PLACE]  [TIP]
@@ -435,9 +436,12 @@ speaks another is refused with a message, never misread.
 
 **What a source can rely on.** This document and docs/format.md are the
 whole of what a source needs: the questions, the records, and how big a
-box is. Until lopan 1.0.0 the protocol may still change, each time with a
-new number in `hello`. From 1.0.0 on, a source written to a protocol
-number keeps working with every lopan that speaks that number.
+box is. Until lopan 1.0.0 the protocol may still change. A change that
+the two ends could misread each other over comes with a new number in
+`hello`; something a reader can leave alone without harm (a new attribute
+of the root, as `layer-colour:` was) needs none. From 1.0.0 on, a source
+written to a protocol number keeps working with every lopan that speaks
+that number.
 
 ## What stays here
 

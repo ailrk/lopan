@@ -115,6 +115,7 @@ b32 View_Following(View *v);
 b32 View_Paused(View *v);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
+void View_SetStatsFolded(View *v, b32 folded);
 void View_SetFeedFolded(View *v, b32 folded);
 void View_SetPanelsHidden(View *v, b32 hidden); /* every panel put away (the corner button) */
 void View_SetTouch(View *v, b32 touch);         /* the input is a finger: taps may wander further */

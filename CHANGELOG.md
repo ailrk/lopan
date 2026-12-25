@@ -2,6 +2,18 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## Unreleased
+
+- The card of what a source counts starts under its title (it is often
+  tall, and looked at now and then); a click on the title opens it, and
+  that is remembered.
+- Whoever makes a kind layer can say the place and the colour of each of
+  its words: `a . layer-colour:NAME:WORD [PLACE ]COLOUR`, a line of the
+  root for each word, with one of eight colour names. A layer's command
+  prints them; a source sends them in its index (the protocol's number
+  stays 3: a window that doesn't know them leaves them alone). The
+  legend lists only the words some node has.
+
 ## 0.8.1
 
 - What is gone to (search, "Go to", Enter, the first fit) is set in the

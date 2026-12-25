@@ -719,11 +719,16 @@ if [ -x "$app" ]; then
     cat > "$ks/.lopan/plan.sh" <<'KINDS'
 #!/bin/sh
 awk -F'\t' '$1 == "n" && $4 == "file" { printf "a\t%s\tplan\t%s\n", $2, ($2 ~ /old\.txt$/ ? "destroy" : "create") }'
+printf 'a\t.\tlayer-colour:plan:create\t2 green\na\t.\tlayer-colour:plan:destroy\t1 red\n'
+printf 'a\t.\tlayer-colour:other:create\t1 blue\na\tshop\tlayer-colour:plan:create\t1 blue\n'
 KINDS
     chmod +x "$ks/.lopan/plan.sh"
     printf 'plan kind "What happens to each file." .lopan/plan.sh\n' > "$ks/.lopan/layers"
     out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; goto shop; state; goto tools; state" 2>/dev/null | grep '^sel_kinds' | tr '\n' '|') || true
     check "layers: a closed box keeps every word in it, one deep inside too (got: $out)" '[ "$out" = "sel_kinds destroy create|sel_kinds create|" ]'
+    # a layer's command says the place and the colour of its words, for its own layer and on the root only
+    out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |') || true
+    check "layers: a layer's command gives its words their places and colours (got: $out)" '[ "$out" = "kind destroy red|kind create green|" ]'
     # the trail alone: T hides the links of the place and leaves the links taken; T again brings them back
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; wait 1; type T; state; type T; state; goto web/lib/util.js; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
     check "trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so (got: $out)" '[ "$out" = "toast only the trail|trail_only|toast the trail, and the links here|links|toast no trail yet: click a line to start one|links|" ]'
@@ -907,12 +912,17 @@ KINDS
     check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files hello index-delta open quit refresh " ]'
     check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
     # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
-    printf 'remote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    printf 'stats open\nremote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" st:/x --size 1400x800 --script "refresh; refresh; refresh; state" 2>/dev/null) || true
     rows=$(echo "$out" | sed -n 's/^stats //p'); kept=$(echo "$out" | sed -n 's/^stat_history //p')
     at=$(echo "$out" | sed -n 's/^stat_row //p')
     check "remote: a source's stats panel has its rows, and each answer adds to a row's chart (rows: $rows, chart: $kept)" '[ "$rows" = 3 ] && [ "$kept" = 3 ]'
     went=$("$app" st:/x --size 1400x800 --script "refresh; click $at; print" 2>/dev/null) || true
+    # the card starts under its title, as it is often tall; a click on the title opens it, and that is remembered
+    sed -i.bak '/^stats open$/d' "$t/config/lopan/settings"
+    folded=$("$app" st:/x --size 1400x800 --script "refresh; state" 2>/dev/null | grep -c '^stat_row' || true)
+    check "remote: the stats card starts folded (rows to click: $folded)" '[ "$folded" = 0 ]'
+    printf 'stats open\n' >> "$t/config/lopan/settings"
     printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
     check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
@@ -1010,11 +1020,21 @@ KINDS
     out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
     check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast only on a map of code")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
-    at=$(FAKE_STAT=1 FAKE_MANYSTATS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "refresh; goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
+    at=$(FAKE_STAT=1 FAKE_MANYSTATS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "set stats open; refresh; goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
     check "source: a place gone to is between the selection's panel and the stats (its middle and a stats row: $at)" 'set -- $at; [ "$1" -gt 400 ] && [ "$1" -lt "$(($3 - 150))" ]'
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
+    kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
+    out=$(kinds_of FAKE_COLOURS=1)
+    check "kind colours: a named word has its colour, and one not named a colour no line names, the absent words' too (got: $out)" '[ "$out" = "kind destroy red|kind mystery lime|kind destroy red|kind mystery lime|" ]'
+    out=$(kinds_of FAKE_COLOURS=1 FAKE_VIEW=1 FAKE_DELTA=1)
+    check "kind colours: only words some node has are listed; a delta that brings the first of a word brings its row, in its place (got: $out)" '[ "$out" = "kind destroy red|kind mystery lime|kind create green|kind destroy red|kind mystery lime|" ]'
+    out=$(kinds_of FAKE_COLOURS=2 FAKE_VIEW=1)
+    check "kind colours: the order is by place, not the alphabet; a word named twice keeps the lower place, a colour not known is not a line (got: $out)" '[ "$out" = "kind create green|kind change amber|kind create green|kind change amber|kind destroy red|" ]'
+    out=$(FAKE_VIEW=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state" 2>/dev/null | grep -c '^kind' || true)
+    check "kind colours: a source without such lines is as before (got: $out)" '[ "$out" = 0 ]'
     # a trail on a source that keeps only what is looked at: an earlier step dropped from the index stays a
     # step (said gone), going back to it selects what is left of where it was, and it is itself again when it is back
     out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | tr '\n' '|')

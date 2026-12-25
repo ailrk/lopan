@@ -43,6 +43,12 @@
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
 # FAKE_NOBOX=1: d/nobox.txt is a node it gives no box.
+# FAKE_COLOURS=1: a kind layer `plan` whose words it gives places and
+# colours (layer-colour:plan:WORD), six of them: d/a.txt is to destroy,
+# d/b.txt has a word no line names, and d/v.txt (FAKE_VIEW) is the first to
+# create. =2: d/a.txt is to change and d/b.txt to create (their places run
+# against the alphabet), d/v.txt to destroy; and lines that are wrong: destroy named a second
+# time with a higher place, and a colour that is none.
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -86,6 +92,21 @@ index() {
     fi
     [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
+    if [ -n "${FAKE_COLOURS:-}" ]; then
+        printf 'a\t.\tlayer:plan\tkind\na\t.\tlayer-ran:plan\t2\n'
+        printf 'a\t.\tlayer-colour:plan:create\t1 green\na\t.\tlayer-colour:plan:change\t2 amber\n'
+        printf 'a\t.\tlayer-colour:plan:replace\t3 magenta\na\t.\tlayer-colour:plan:destroy\t4 red\n'
+        printf 'a\t.\tlayer-colour:plan:read\t5 blue\na\t.\tlayer-colour:plan:other\t6 cyan\n'
+        if [ "$FAKE_COLOURS" = 2 ]; then
+            printf 'a\t.\tlayer-colour:plan:destroy\t9 blue\na\t.\tlayer-colour:plan:create\tpink\n'
+            printf 'a\td/a.txt\tplan\tchange\na\td/b.txt\tplan\tcreate\n'
+            [ "$viewed" = 1 ] && printf 'a\td/v.txt\tplan\tdestroy\n'
+        else
+            [ "$dropped" = 0 ] && printf 'a\td/a.txt\tplan\tdestroy\n'
+            printf 'a\td/b.txt\tplan\tmystery\n'
+            [ "$viewed" = 1 ] && printf 'a\td/v.txt\tplan\tcreate\n'
+        fi
+    fi
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
@@ -199,13 +220,16 @@ $(index)
                 kind=""; [ "${FAKE_SHOWN:-}" = 1 ] && kind="${tab}shown"
                 from=$version; version=$((version + 1)); sent_view=1
                 pushed=""
+                coloured=""
+                [ -n "${FAKE_COLOURS:-}" ] && coloured="a${tab}d/v.txt${tab}plan${tab}create
+"
                 [ "${FAKE_PUSH:-}" = 1 ] && pushed="t${tab}d/v.txt${tab}pushed text\\n${tab}1\\t1\\t6\\t4\\n${tab}
 "
                 answer ok "delta $from $version
 node${tab}d/v.txt$kind
 n${tab}d/v.txt${tab}d${tab}file${tab}h4${tab}1${tab}1${tab}v.txt
 b${tab}d/v.txt${tab}8.00${tab}40.00${tab}24.00${tab}4.00${tab}0.00${tab}1${tab}20
-$pushed"
+$coloured$pushed"
             elif [ "${FAKE_KINDS:-}" = 1 ]; then
                 from=$version; version=$((version + 1))
                 answer ok "delta $from $version

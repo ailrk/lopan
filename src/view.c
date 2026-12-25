@@ -356,6 +356,7 @@ struct View {
     u8 *kind_share; /* per node, KIND_WORDS of them: how much of what it holds has each word, of 255 */
     u8 kind_words[8][40];
     u32 kind_lens[8], kind_count;
+    u8 kind_colour[8];      /* which of pal.kinds each of those words is painted with */
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
     Trail trail;            /* links taken by hand, one after another (view_trail.c) */
@@ -494,8 +495,8 @@ struct View {
     StatRow *stats;
     u32 stat_count;
     String8 stats_title;
-    b32 stats_folded;
-    f32 stats_scroll, stats_over;           /* taller than its room: how far its rows are scrolled, and could be */
+    b32 stats_folded;             /* what a source counts is under its title: so it starts, as the card is often tall */
+    f32 stats_scroll, stats_over; /* taller than its room: how far its rows are scrolled, and could be */
     f32 stats_x, stats_y, stats_w, stats_h; /* where it was drawn: the wheel over it scrolls it */
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
@@ -1428,6 +1429,9 @@ void View_SetFolded(View *v, b32 folded) {
 }
 void View_SetInfoFolded(View *v, b32 folded) {
     v->info_folded = folded;
+}
+void View_SetStatsFolded(View *v, b32 folded) {
+    v->stats_folded = folded;
 }
 void View_SetFeedFolded(View *v, b32 folded) {
     v->feed_folded = folded;

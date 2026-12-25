@@ -59,8 +59,8 @@ The code's own lines (calls, imports…) keep whatever state you set.
 A `lines` layer gets a row in the panel like the others. While it's on,
 a selection shows only that layer's lines, in its colour and under its
 name; the code's own lines come back when it's turned off. A closed
-directory or file shows the strongest tint, the most common word, and any
-mark found inside it. Layers never move boxes: the layout ignores them.
+directory or file shows the strongest tint, the words inside it as
+stripes, and any mark found inside it. Layers never move boxes: the layout ignores them.
 
 A command without a slash is looked up next to lopan, then in `PATH`. A
 layer in `.lopan/layers` with the same name as one in `lang/layers`
@@ -82,6 +82,53 @@ lopan export DIR --layers           # the page, with them
 
 In the index, the root records which layers exist (`a . layer:<name>
 <drawing>`) and which have run (`a . layer-ran:<name> <records>`).
+
+## The colours of a kind's words
+
+A kind layer tells eight words apart. Left alone, lopan gives each word
+its place in the legend and its colour by the order the words are met:
+the same word can be blue on one map and green on the next. Whoever
+makes the layer can say both, with one attribute of the root for each
+word:
+
+```
+a  .  layer-colour:<name>:<word>  [<place> ]<colour>
+```
+
+```
+a  .  layer-colour:plan:create   1 green
+a  .  layer-colour:plan:destroy  4 red
+```
+
+- `<word>` is the value as the nodes have it, whole; it may hold
+  spaces, commas or colons. Words are told apart by their first 39
+  bytes.
+- `<colour>` is one of `blue`, `amber`, `green`, `magenta`, `cyan`,
+  `red`, `lime`, `violet`. These are the eight a kind layer paints with;
+  each has lopan's own shade in the light and in the dark theme.
+- `<place>` is a whole number from 1. The legend, and the stripes of a
+  closed box, go by place, lowest first; two words with one place go by
+  word. A line without a place comes after those that have one. Words no
+  line names come last, in the order they are met.
+- A colour that a line names stays that word's even while no node has
+  the word: a word no line names gets the first colour no line names, so
+  it is never painted as a word that just isn't there now. When every
+  colour is named, the unnamed share them in turn.
+- Only words that some node has are in the legend and the stripes.
+- Still eight words: the named with the lowest places first, then the
+  others; words past the eighth share the last one's colour.
+- A word named twice keeps the line with the lowest place. A colour
+  that isn't one of the eight, or a line on a node other than the root:
+  as if the line wasn't there. None of this is an error.
+- The lines may stand before or after the layer's own line. When they
+  change, the colours follow with that index.
+- Keep `:` out of a layer's name. If a key fits two layers (`a` and
+  `a:b`), it is the longer name's.
+
+A layer's command prints these lines itself, with its records; of the
+root's attributes, only those for its own layer are taken. A source on
+the other end of the remote protocol sends them in its index. With no
+such lines, everything is as described above.
 
 ## The ones that come with lopan
 
