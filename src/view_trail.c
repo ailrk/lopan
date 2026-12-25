@@ -322,11 +322,25 @@ internal void draw_trail(View *v) {
                            : snprintf(text, sizeof(text), "%u", k + 1);
         if (!current) {
             String8 name = display_name(v, trail_node(v, k, 0));
-            len += snprintf(text + len, sizeof(text) - len, "  %.*s", (int)Min(name.size, 40), (char *)name.str);
+            len += snprintf(text + len, sizeof(text) - len, "  %.*s", (int)text_cut(name, 40), (char *)name.str);
         }
         pill(v, Font_Bold, U(v, 12), b.x + b.w / 2, b.y - U(v, 12), Str8(text, len), c);
         k = last + 1;
     }
+}
+
+/* a step as the list at the top words it: its number and its name, a long name cut in its middle */
+internal int trail_bar_word(View *v, u32 k, char *text, usize size) {
+    u32 node = trail_node(v, k, 0);
+    String8 name = node != NONE ? display_name(v, node) : v->trail.steps[k].id;
+    if (name.size <= 22)
+        return snprintf(text, size, "%u %.*s", k + 1, (int)name.size, (char *)name.str);
+
+    /* both ends tell; each cut where a character ends, not inside one */
+    usize head = text_cut(name, 10);
+    usize tail_at = text_tail(name, 10);
+    return snprintf(text, size, "%u %.*s\xe2\x80\xa6%.*s", k + 1, (int)head, (char *)name.str,
+                    (int)(name.size - tail_at), (char *)name.str + tail_at);
 }
 
 /* The steps as a list across the top, between the search and the cards:
@@ -362,14 +376,7 @@ internal void draw_trail_bar(View *v) {
     int len[TRAIL_MAX];
     f32 width[TRAIL_MAX];
     for (u32 k = 0; k < t->count; k++) {
-        u32 node = trail_node(v, k, 0);
-        String8 name = node != NONE ? display_name(v, node) : t->steps[k].id;
-        /* a long name is cut in its middle: both ends tell */
-        if (name.size > 22)
-            len[k] = snprintf(text[k], sizeof(text[k]), "%u %.*s\xe2\x80\xa6%.*s", k + 1, 10, (char *)name.str, 10,
-                              (char *)name.str + name.size - 10);
-        else
-            len[k] = snprintf(text[k], sizeof(text[k]), "%u %.*s", k + 1, (int)name.size, (char *)name.str);
+        len[k] = trail_bar_word(v, k, text[k], sizeof(text[k]));
         width[k] = g->text_width(g->ctx, k == t->at ? Font_Bold : Font_Sans, fs, Str8(text[k], len[k]));
     }
 
@@ -442,6 +449,9 @@ internal void trail_state(View *v, Out *o) {
         trail_node(v, k, &gone);
         OutF(o, "trail_step %u %.*s %s%.*s%s\n", k + 1, Str8Expand(s->id), s->against ? "<" : ">", Str8Expand(s->link),
              gone ? " gone" : "");
+        char word[40];
+        int word_len = trail_bar_word(v, k, word, sizeof(word));
+        OutF(o, "trail_word %.*s\n", word_len, word); /* as the list at the top has it */
     }
     if (trail_alone(v))
         OutStr(o, Str8Lit("trail_only\n"));

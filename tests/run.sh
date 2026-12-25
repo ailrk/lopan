@@ -729,6 +729,12 @@ KINDS
     # a layer's command says the place and the colour of its words, for its own layer and on the root only
     out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |') || true
     check "layers: a layer's command gives its words their places and colours (got: $out)" '[ "$out" = "kind destroy red|kind create green|" ]'
+    # a long name in the trail's list is cut in its middle, where characters end: what is shown is whole characters
+    un=$t/uni
+    mkdir -p "$un"
+    printf 'function 漢字漢字漢字漢字漢字漢字漢字漢字a() { return 1; }\nfunction b() { return 漢字漢字漢字漢字漢字漢字漢字漢字a(); }\n' > "$un/a.js"
+    out=$("$app" "$un" --size 1200x800 --script "goto a.js#b; step a.js#漢字漢字漢字漢字漢字漢字漢字漢字a; state" 2>/dev/null | sed -n 's/^trail_word 2 //p')
+    check "trail: a name is never cut inside a character (got: $out)" '[ "$out" = "漢字漢…字漢字a" ]'
     # the trail alone: T hides the links of the place and leaves the links taken; T again brings them back
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; wait 1; type T; state; type T; state; goto web/lib/util.js; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
     check "trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so (got: $out)" '[ "$out" = "toast only the trail|trail_only|toast the trail, and the links here|links|toast no trail yet: click a line to start one|links|" ]'
@@ -1067,7 +1073,7 @@ KINDS
     check "kind colours: a source without such lines is as before (got: $out)" '[ "$out" = 0 ]'
     # a trail on a source that keeps only what is looked at: an earlier step dropped from the index stays a
     # step (said gone), going back to it selects what is left of where it was, and it is itself again when it is back
-    out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | tr '\n' '|')
+    out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | grep -v '^trail_word' | tr '\n' '|')
     check "trail: a step the source dropped stays, and comes back with its place (got: $out)" '[ "$out" = "selected d/b.txt|trail 2 at 2|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d|trail 2 at 1|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d/a.txt|trail 2 at 1|trail_step 1 d/a.txt >|trail_step 2 d/b.txt >|" ]'
     # a source that places every box and leaves one out: its layout is given up, and it is told which node
     out=$(FAKE_NOBOX=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "refresh; state; refresh" 2>&1) || true

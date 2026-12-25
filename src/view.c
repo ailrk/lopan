@@ -871,6 +871,28 @@ internal u32 utf8_at(String8 s, usize at, usize *len) {
     return cp;
 }
 
+/* How many bytes of a text to show when no more than `max` may be: all of
+ * it, or cut where a character ends, never inside one (a name in Chinese
+ * cut by bytes ends in a broken character). */
+internal usize text_cut(String8 s, usize max) {
+    if (s.size <= max)
+        return s.size;
+    usize n = max;
+    while (n > 0 && (s.str[n] & 0xc0) == 0x80)
+        n--;
+    return n;
+}
+
+/* the same for the end of a text: where its last `max` bytes begin, at the start of a character */
+internal usize text_tail(String8 s, usize max) {
+    if (s.size <= max)
+        return 0;
+    usize at = s.size - max;
+    while (at < s.size && (s.str[at] & 0xc0) == 0x80)
+        at++;
+    return at;
+}
+
 /* Chinese, Japanese, Korean and their punctuation: a line may end between any two */
 internal b32 wide_char(u32 cp) {
     return cp >= 0x2e80 && cp < 0xa000   ? b_true

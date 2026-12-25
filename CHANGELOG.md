@@ -4,6 +4,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a long name that isn't in Latin letters was cut in the middle
+  of a character in the trail's list and tags (and in the path's, the
+  menu's and a toast's), and ended in a broken sign.
 - Fixed: in `lopan HOST:DIR`, what stood before the colon was read by
   the shell, so a name with a backtick, `$(...)` or `;` in it ran
   commands, and one starting with `-` was an option to ssh. A folder with

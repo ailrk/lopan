@@ -287,7 +287,7 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     fly_to_box(v, focus_box(v, at), reading_scale(v));
     char t[160];
     String8 name = display_name(v, at);
-    int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)Min(name.size, 100), (char *)name.str);
+    int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);
     feed_push(v, Feed_Say, from, place, Str8(t, n), now);
     return b_true;
 }

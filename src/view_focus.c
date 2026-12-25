@@ -177,7 +177,7 @@ internal void step_use(View *v, int dir) {
         char msg[200];
         int len = snprintf(msg, sizeof(msg), TRF("use %u of %u"), at + 1, total);
         String8 name = display_name(v, r->src);
-        len += snprintf(msg + len, sizeof(msg) - len, "  \xc2\xb7  %.*s:%u", (int)Min(name.size, 60), (char *)name.str,
+        len += snprintf(msg + len, sizeof(msg) - len, "  \xc2\xb7  %.*s:%u", (int)text_cut(name, 60), (char *)name.str,
                         r->line);
         View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
         break;
@@ -304,7 +304,7 @@ internal void draw_arrows(View *v) {
         /* its name, inward of the arrow; how many more lie that way */
         char text[160];
         String8 name = display_name(v, a->node);
-        int len = snprintf(text, sizeof(text), a->count > 1 ? "%.*s  +%u" : "%.*s", (int)Min(name.size, 40),
+        int len = snprintf(text, sizeof(text), a->count > 1 ? "%.*s  +%u" : "%.*s", (int)text_cut(name, 40),
                            (char *)name.str, a->count - 1);
         f32 fs = U(v, 11.5f), w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, len)) + fs * 0.9f, h = fs * 1.5f;
         f32 lx = Clamp(U(v, 4), a->x - w / 2 - a->dx * (w / 2), v->W - w - U(v, 4));
@@ -585,7 +585,7 @@ internal void show_way(View *v) {
     int len = snprintf(msg, sizeof(msg), v->way_count == 2 ? TRF("%u step:  ") : TRF("%u steps:  "), v->way_count - 1);
     for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg) - 40; i++) {
         String8 name = display_name(v, v->way[i]);
-        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)Min(name.size, 28),
+        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)text_cut(name, 28),
                         (char *)name.str);
     }
     View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
@@ -626,7 +626,7 @@ internal void draw_way(View *v) {
             String8 name = display_name(v, v->way[k]);
             if (len < (int)sizeof(text) - 50)
                 len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? "  \xe2\x86\x92  " : "",
-                                (int)Min(name.size, 40), (char *)name.str);
+                                (int)text_cut(name, 40), (char *)name.str);
         }
         b32 end = i == 0 || k == v->way_count;
         pill(v, Font_Bold, U(v, 12), cx, top - U(v, 12), Str8(text, len), end ? v->pal.sel : v->pal.out);

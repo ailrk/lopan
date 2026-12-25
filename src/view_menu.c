@@ -68,7 +68,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         v->menu_link = *l;
         v->menu_node = l->node;
         String8 name = display_name(v, l->node);
-        menu_add(v, Act_LinkEnd, "Go to %.*s", (int)Min(name.size, 40), (char *)name.str);
+        menu_add(v, Act_LinkEnd, "Go to %.*s", (int)text_cut(name, 40), (char *)name.str);
         menu_add(v, Act_Way, "Path from the selection to it");
         if (!v->not_code)
             menu_add(v, Act_CopyPos, "Copy location  (file:line)");
@@ -80,7 +80,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         Node *n = N(v, at);
         b32 in_file = v->file_of[at] != NONE;
         String8 name = display_name(v, at);
-        menu_add(v, Act_None, "%.*s", (int)Min(name.size, 60), (char *)name.str);
+        menu_add(v, Act_None, "%.*s", (int)text_cut(name, 60), (char *)name.str);
         /* what the layers say of it, to read */
         for (u32 k = 0; k < v->layer_count; k++) {
             if (!v->layers[k].ran)
