@@ -93,6 +93,12 @@ X
 printf 'notes\n\nplain text, two lines\n' > "$p/docs/notes.md"
 printf '\000\001\002binary' > "$p/docs/blob.bin"
 
+# a comment at the end of a line of code is that line's, not the next definition's: two #defines stay two
+dc=$t/defcomment
+mkdir -p "$dc"
+printf '#define ITEM_H 2 /* a row */\n#define COLS 3\n\nint f(void) { return COLS + ITEM_H; }\n' > "$dc/a.c"
+got=$("$lopan" scan "$dc" 2>/dev/null | grep '^n' | cut -f2,6,7 | grep '#' | tr '\t\n' ' |')
+check "scan: a comment ending a #define's line doesn't put it inside the next one (got: $got)" '[ "$got" = "a.c#COLS 2 2|a.c#ITEM_H 1 1|a.c#f 4 4|" ]'
 "$lopan" scan "$p" > "$t/a.idx"
 "$lopan" scan "$p" > "$t/b.idx"
 check "scan is deterministic" 'cmp -s "$t/a.idx" "$t/b.idx"'
@@ -523,6 +529,14 @@ EOF
         check "app: a layer says nothing until it is switched on (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "" ] && [ "$(echo "$out" | sed -n 2p)" = 3 ]'
         out=$("$lapp" "$ly" --script "goto src/c.js#c; related; type a; related" 2>&1) || true
         check "app: all the way, c is reached from more than calls it (got: $out)" '[ "$(echo "$out" | sed -n 1p | cut -d" " -f2)" -lt "$(echo "$out" | sed -n 2p | cut -d" " -f2)" ]'
+        # the same of a name nearly every file uses: its users are not hidden when it is what was asked about
+        hb=$t/hub
+        mkdir -p "$hb"
+        printf 'typedef struct {\n    int x;\n} Engine;\n' > "$hb/t.h"
+        for i in 1 2 3 4 5 6 7 8; do printf '#include "t.h"\nint f%d(Engine *e) {\n    return e->x + %d;\n}\n' $i $i > "$hb/u$i.c"; done
+        printf 'int f1(void *e);\nint top(void) {\n    return f1(0);\n}\n' > "$hb/main.c"
+        out=$("$lapp" "$hb" --script "goto t.h#Engine; related; type a; related" 2>&1 | tail -2 | tr '\n' '|') || true
+        check "app: all the way from a name used everywhere, no fewer than use it directly (direct|all: $out)" '[ "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" -ge 8 ] && [ "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f2)" -ge "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" ]'
     fi
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer steps | grep -qP "^a\tsrc/top.js\tsteps\t2$"'
 fi

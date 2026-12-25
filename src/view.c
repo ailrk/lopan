@@ -1177,7 +1177,11 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
             type++;
         if (type == v->type_count || !v->type_on[type])
             continue;
-        if (v->hub[e->dst] && !v->show_hubs)
+        /* what nearly everything uses is left out, or all would reach all
+         * through it; but not when it is the very thing asked about, whose
+         * users are the answer */
+        b32 asked_about = e->dst == node || inside(v, e->dst, node);
+        if (v->hub[e->dst] && !v->show_hubs && !asked_about)
             continue;
         type_of[i] = (u8)(type + 1);
         for (u32 at = back ? e->dst : e->src; at != NONE; at = N(v, at)->parent)

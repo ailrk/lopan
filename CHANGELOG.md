@@ -64,6 +64,10 @@ The version is in `VERSION`; `lopan --version` prints it.
   to its other end and leave the selection where it was.)
 - A source that places every box and sends a node without one is told
   which node, on the map and on stderr; its layout was given up in silence.
+- Fixed: a comment at the end of a `#define`'s line put that definition
+  inside the next one, so its name led elsewhere.
+- Fixed: `a` (all links) on a name used nearly everywhere showed fewer
+  users than its direct links did.
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound
   servers, the tray, or a file dialog made of GTK.
