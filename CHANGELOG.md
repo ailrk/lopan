@@ -60,9 +60,8 @@ The version is in `VERSION`; `lopan --version` prints it.
   the link taken. Backspace goes a step back, a click on an earlier step
   returns to it, `w` shows all of it, Esc ends it. A link to an earlier
   step closes a ring and keeps every step. The steps are listed across
-  the top, each a click away. Its lines have the colours of the links
-  taken. `T`, or "only" at the end of that list, hides the other links of
-  the place and leaves the trail alone. (A click on a line used to fly
+  the top, each a click away. `T`, or "only" at the end of that list,
+  hides the other links of the place and leaves the trail alone. (A click on a line used to fly
   to its other end and leave the selection where it was.)
 - A source that places every box and sends a node without one is told
   which node, on the map and on stderr; its layout was given up in silence.

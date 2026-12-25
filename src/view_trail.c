@@ -267,9 +267,9 @@ internal void draw_trail_link(View *v, u32 from, u32 to, b32 against, f32 streng
     if (a.node == NONE || b.node == NONE || a.node == b.node)
         return; /* both in one closed box: no line to draw */
 
-    /* coloured as the links of a place are: a step to what uses it, or to what it uses */
-    Color tone = against ? v->pal.in : v->pal.out;
-    Color c = Fade(tone, strength);
+    /* in the selection's colour, not a link's: a step walked is neither "depends on" nor
+     * "used by" any more; its arrow says which way the link points */
+    Color c = Fade(v->pal.sel, strength);
     f32 ax, ay, bx, by;
     trail_edge(&a, b.x + b.w / 2, b.y + b.h / 2, &ax, &ay);
     trail_edge(&b, a.x + a.w / 2, a.y + a.h / 2, &bx, &by);
