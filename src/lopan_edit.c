@@ -25,7 +25,8 @@ typedef struct {
     String8 path, text;
     b32 remove, is_dir;
 
-    u32 mode; /* who may read, write and run the file written (0755); 0: as the file there has it, or the usual */
+    String8 expect; /* put, del: what must be there now for it to be done: a hash of its bytes, or `-` for nothing */
+    u32 mode;       /* who may read, write and run the file written (0755); 0: as the file there has it, or the usual */
 
     /* what was there before, read just before writing: for the undo, and to put back if the writing fails */
     OS_Kind was;    /* OS_Kind_None: nothing was there */
@@ -1030,14 +1031,28 @@ internal void emit(Out *o, char const *op, String8 a, String8 b, b32 has_b) {
     OutStr(o, Str8Lit("\n"));
 }
 
-/* put PATH TEXT MODE: a file as it was, with who may read, write and run it (octal, the nine bits) */
-internal void emit_put(Out *o, String8 path, String8 text, u32 mode) {
+/* What an operation leaves at a path, for the undo to be held against:
+ * the hash of the file's bytes, or `-` where it leaves no file. An undo
+ * is done only if that is still what is there: what someone else wrote
+ * since is not written over. */
+internal String8 left_there(Edit *e, Change *c) {
+    if (c->remove)
+        return Str8Lit("-");
+    return HashToHex(e->arena, HashBytes(c->text));
+}
+
+/* put PATH TEXT MODE NOW: a file as it was, with who may read, write and
+ * run it (octal, the nine bits), if what is there is still NOW */
+internal void emit_put(Out *o, String8 path, String8 text, u32 mode, String8 now) {
     OutStr(o, Str8Lit("put\t"));
     OutField(o, path);
     OutStr(o, Str8Lit("\t"));
     OutField(o, text);
+    OutStr(o, Str8Lit("\t"));
     if (mode)
-        OutF(o, "\t%o", mode & 0777);
+        OutF(o, "%o", mode & 0777);
+    OutStr(o, Str8Lit("\t"));
+    OutField(o, now);
     OutStr(o, Str8Lit("\n"));
 }
 
@@ -1189,12 +1204,17 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], f[2], b_false, b_false)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok)
-            e->changes[e->change_count - 1].mode = mode_read(f[3]); /* put PATH TEXT [MODE] */
+        if (ok) {
+            Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW]] */
+            put->mode = mode_read(f[3]);
+            put->expect = f[4];
+        }
     } else if (Str8Match(verb, Str8Lit("del")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_false)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
+        if (ok)
+            e->changes[e->change_count - 1].expect = f[2]; /* del PATH [NOW] */
     } else if (Str8Match(verb, Str8Lit("mkdir")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
@@ -1219,10 +1239,30 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         OS_Stat st = OS_StatPath(full);
         c->was = st.kind;
         c->was_mode = st.mode;
-        if (c->is_dir || st.kind != OS_Kind_File)
+        if (c->is_dir)
+            continue;
+
+        /* an undo says what its edit left there: nothing, or a file of these bytes */
+        b32 expects_nothing = Str8Match(c->expect, Str8Lit("-"));
+        if (expects_nothing && st.kind != OS_Kind_None) {
+            ok = fail(e, "%.*s was put there by something else since: nothing was changed", c->path);
+            continue;
+        }
+        if (c->expect.size && !expects_nothing && st.kind != OS_Kind_File) {
+            ok = fail(e, "%.*s was taken away by something else since: nothing was changed", c->path);
+            continue;
+        }
+        if (st.kind != OS_Kind_File)
             continue;
 
         c->before = OS_FileRead(e->arena, full);
+        if (c->expect.size && !Str8Match(c->expect, HashToHex(e->arena, HashBytes(c->before)))) {
+            ok = fail(e,
+                      "%.*s was changed by something else since: nothing was changed. Save what is there, or look and "
+                      "try again",
+                      c->path);
+            continue;
+        }
         b32 unreadable = st.size > 0 && !c->before.size;
         if (unreadable) {
             ok = fail(e, "%.*s can't be read: nothing was changed", c->path);
@@ -1248,9 +1288,9 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                 if (!c->remove && st.kind == OS_Kind_None)
                     emit(&rm_back, "rmdir", c->path, Str8(0, 0), b_false);
             } else if (st.kind == OS_Kind_File) {
-                emit_put(&files_back, c->path, c->before, c->was_mode);
+                emit_put(&files_back, c->path, c->before, c->was_mode, left_there(e, c));
             } else if (st.kind == OS_Kind_None) {
-                emit(&rm_back, "del", c->path, Str8(0, 0), b_false);
+                emit(&rm_back, "del", c->path, left_there(e, c), b_true); /* del PATH NOW */
             } else {
                 ok = fail(e, "%.*s is not a plain file", c->path);
             }

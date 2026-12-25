@@ -1718,7 +1718,7 @@ delta 1 1
 
 >> edit rename	c/main.c#area		surface
 << ok
-1	put\tc/main.c\t#include "u.h"\\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\\nint shadow(int twice) { return twice + 1; }\\n\t644\n		c/main.c#surface
+1	put\tc/main.c\t#include "u.h"\\nint area(int n) { return twice(n) + inner + secret(n) + dup(n); }\\nint shadow(int twice) { return twice + 1; }\\n\t644\t2249768c3ba3ce13eda86d5c688f1e9d\n		c/main.c#surface
 >> refresh all
 << ok
 1	MS	1

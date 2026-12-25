@@ -54,8 +54,8 @@ The undo uses four low-level operations, which you can also send
 directly:
 
 ```
-put    <path>  <text>  [<mode>]   a file with exactly this content
-del    <path>                     remove the file (a directory left empty goes too)
+put    <path>  <text>  [<mode>  [<now>]]   a file with exactly this content
+del    <path>  [<now>]                     remove the file (a directory left empty goes too)
 mkdir  <path>
 rmdir  <path>
 ```
@@ -65,6 +65,19 @@ the nine permission bits and no others. Without it an existing file
 keeps its own and a new one gets the usual. The undo carries it, so a
 script removed and brought back still runs; and a file moved or renamed
 keeps the mode it had.
+
+`<now>` says what must be at the path at this moment for the operation
+to be done: the hash of the file's bytes, or `-` for no file. If the disk
+says otherwise, nothing is written and the refusal names the file. The
+undo an operation answers with carries it, as what that operation left
+there: so an undo is not done over what another program wrote since,
+and neither is the redo after it. Without it (an undo saved from an
+older lopan, or written by hand) nothing is checked.
+
+The lines of one undo belong together. The window does all of them or
+none: if one is refused, those done before it are taken back. A refused
+undo stays to be tried again. `lopan edit DIR -` runs its lines one at a
+time, as for any operations (below).
 
 ## Limitations
 

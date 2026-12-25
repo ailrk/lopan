@@ -648,7 +648,32 @@ internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
     stack[(*count)++] = Str8Copy(a->arena, ops);
 }
 
-/* one or more operations, one per line; what undoes them all, last first, is added to `undo` */
+/* The operations done so far of a set that then failed, taken back: each
+ * by the undo it answered with, the last first. False if one could not be. */
+internal b32 take_back(Project *p, String8 undo_ops) {
+    b32 all_back = b_true;
+    while (undo_ops.size) {
+        String8 line = Str8Eat(&undo_ops, '\n');
+        if (!line.size)
+            continue;
+        Index *ix = Idx_Make();
+        Proj_Index(p, ix);
+        Out unused_undo = OutMake(), unused_message = OutMake();
+        if (!Edit_Apply(p, ix, line, &unused_undo, &unused_message, 0))
+            all_back = b_false;
+        ArenaRelease(unused_undo.arena);
+        ArenaRelease(unused_message.arena);
+        Idx_Release(ix);
+        Proj_Touch(p);
+        Proj_Refresh(p);
+    }
+    return all_back;
+}
+
+/* One or more operations, one per line; what undoes them all, last first,
+ * is added to `undo`. They are one thing to the reader (an undo of a
+ * rename over four files is four of them): if one is refused, those done
+ * before it are taken back, so that all of it happened or none. */
 internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *message, Out *now) {
     b32 ok = b_true;
     Out total = OutMake();
@@ -674,7 +699,12 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *message, Out *no
         ArenaRelease(one.arena);
         Idx_Release(ix);
     }
-    OutStr(undo, OutString(&total));
+    if (!ok && OutString(&total).size) {
+        if (!take_back(p, OutString(&total)) && message)
+            OutStr(message, Str8Lit("; and part of it was done already and could not be taken back"));
+    }
+    if (ok)
+        OutStr(undo, OutString(&total));
     ArenaRelease(total.arena);
     return ok;
 }
@@ -731,6 +761,12 @@ internal void undo_work(App *a, Job *j) {
 
 internal void undo_done(App *a, Job *j) {
     if (!j->ok) {
+        /* refused (a file was changed by something else since): it stays to be
+         * tried again, once the reader has looked or saved what is there */
+        if (j->flag)
+            stack_push(a, a->redo, &a->redo_count, j->text);
+        else
+            stack_push(a, a->undo, &a->undo_count, j->text);
         View_Toast(a->view, OutString(&j->msg), app_now(a));
         return;
     }

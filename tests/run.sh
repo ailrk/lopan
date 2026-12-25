@@ -1121,6 +1121,19 @@ KINDS
     { printf 'int abc(void) {\n    return 0;\n}\n\n'; cat "$rn/m.c"; } > "$t/rename-late.new"
     "$app" "$rn" --size 1000x700 --script "goto m.c#yak; type r; type gnu; sh cp $t/rename-late.new $rn/m.c; refresh; wait 1; key enter; wait 1" > /dev/null 2>&1 || true
     check "rename: typed while the file changed elsewhere, it is still of what was selected (now: $(grep -o 'int [a-z]*' "$rn/m.c" | tr '\n' ' '))" 'grep -q "int abc" "$rn/m.c" && grep -q "int yakgnu" "$rn/m.c"'
+    # an undo is held against what its edit left: another program wrote the file since, and u is refused,
+    # their line stays, and the undo is still there to try (twice the same word)
+    ed_make "$ed"
+    out=$("$app" "$ed" --size 1000x700 --script "goto a.c#keep; key delete; sh sh -c 'echo //theirs >> $ed/a.c'; refresh; type u; state; type u; state" 2>/dev/null | grep -c '^toast a.c was changed by something else since' || true)
+    check "undo: not done over what another program wrote since, and it stays to be tried again (refused $out times; theirs: $(grep -c theirs "$ed/a.c"))" '[ "$out" = 2 ] && grep -q theirs "$ed/a.c" && ! grep -q "int keep" "$ed/a.c"'
+    # an undo over four files, one of them changed since: none is put back
+    ed_make "$ed"
+    "$app" "$ed" --size 1000x700 --script "goto a.c#other; type r; type new; key enter; wait 1; sh sh -c 'echo //theirs >> $ed/c.c'; refresh; type u; wait 1" > /dev/null 2>&1 || true
+    check "undo: of a rename over four files, with one changed since, is none of it (files still renamed: $(grep -l othernew "$ed"/*.c "$ed"/d/*.c | wc -l))" '[ "$(grep -l othernew "$ed"/*.c "$ed"/d/*.c | wc -l)" = 4 ] && grep -q theirs "$ed/c.c"'
+    # and an undo with nothing in its way is done, and redone
+    ed_make "$ed"; cp -r "$ed" "$t/edits-was"
+    "$app" "$ed" --size 1000x700 --script "goto a.c#other; type r; type new; key enter; wait 1; type u; wait 1" > /dev/null 2>&1 || true
+    check "undo: of a rename over four files puts every byte back" 'diff -rq "$ed" "$t/edits-was" > /dev/null'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
