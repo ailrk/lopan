@@ -1025,6 +1025,27 @@ KINDS
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # what stands before a colon is a machine's name for ssh, one word whatever is in it: never read by the
+    # shell, never an option. A stand-in for ssh writes down what it was given.
+    hw=$t/hostwork
+    mkdir -p "$hw/bin" "$hw/at"
+    printf '#!/bin/sh\nfor a in "$@"; do printf "[%%s]" "$a"; done >> "%s/ssh.log"\nexit 1\n' "$hw" > "$hw/bin/ssh"
+    chmod +x "$hw/bin/ssh"
+    host_try() { rm -f "$hw/ssh.log"; (cd "$hw/at" && PATH="$hw/bin:$PATH" "$app" "$1" --script "print" > "$hw/said" 2>&1) || true; }
+    nl='
+'
+    bad=""
+    for host in 'x`touch F`' 'x$(touch F)' 'x;touch F' 'a b' "x'y" "x${nl}touch F"; do
+        host_try "$host:c"
+        [ "$(cat "$hw/ssh.log" 2>/dev/null)" = "[$host][lopan][serve]" ] || bad="$bad <$host>"
+    done
+    check "remote: a machine's name reaches ssh as one word, and the shell runs nothing in it (wrong:$bad; made: $(ls "$hw/at" | tr '\n' ' '))" '[ -z "$bad" ] && [ -z "$(ls "$hw/at")" ]'
+    host_try '-oProxyCommand=touch F:c'
+    check "remote: a name that starts with a dash is no machine, and ssh is not run (said: $(head -c 120 "$hw/said"))" '[ ! -e "$hw/ssh.log" ] && grep -q "starts with a dash" "$hw/said" && [ -z "$(ls "$hw/at")" ]'
+    mkdir "$hw/at/box:1"
+    printf 'a\n' > "$hw/at/box:1/a.txt"
+    host_try 'box:1'
+    check "remote: a folder here with a colon in its name is opened as the folder it is (said: $(head -c 120 "$hw/said"))" '[ ! -e "$hw/ssh.log" ] && ! grep -q "nothing answered" "$hw/said"'
     # frontends that stay: none at open, one from the first change in its language, none again once it
     # was not asked for the idle time (a project of many languages is not many programs waiting)
     fr=$t/fronts

@@ -4,6 +4,13 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: in `lopan HOST:DIR`, what stood before the colon was read by
+  the shell, so a name with a backtick, `$(...)` or `;` in it ran
+  commands, and one starting with `-` was an option to ssh. A folder with
+  such a name, its name completed by the shell, was enough. The name now
+  reaches ssh as one word, and one that starts with a dash is refused.
+  A folder or file that is there under a name with a colon is opened as
+  what it is, not looked for on another machine.
 - Fixed: a window, `lopan serve` and lopan-agent each kept one frontend
   running for every language in the project, from the moment it was
   opened (thirty for a project of thirty languages, idle for days). One

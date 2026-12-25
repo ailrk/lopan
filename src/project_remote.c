@@ -770,7 +770,8 @@ void Proj_Pause(Project *p, b32 on) {
  *
  * LOCATION is a path here, or HOST:path on another machine (as scp writes
  * it; HOST is a remote the settings describe, remote.HOST, or a host ssh
- * reaches as it is). PROGRAM, when given, is the source that serves it in
+ * reaches as it is). What is there on this machine under that very name
+ * (a folder with a colon in it) is a path here: what exists beats a guess. PROGRAM, when given, is the source that serves it in
  * lopan's place (`lopan --with PROGRAM`); the ARGs are that source's, each
  * escaped as a field.
  *
@@ -794,6 +795,9 @@ b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir
         if (!a_path)
             machine = before;
     }
+    /* a file or folder here by that whole name: no other machine is meant */
+    if (machine.size && OS_StatPath(location).kind != OS_Kind_None)
+        machine = Str8(0, 0);
     if (!program.size && !machine.size)
         return b_false;
     if (with)
@@ -900,9 +904,17 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     String8 via = Str8(0, 0);
     String8 command;
     if (host.size) {
+        /* The way there is the reader's own to write, for the shell
+         * (remote.HOST). The host is not: it is whatever stood before a
+         * colon, perhaps the name of a folder from somewhere else. It
+         * reaches ssh as one word, whatever is in it, and never as an option. */
         via = Proj_RemoteSetting(arena, host, 0);
+        if (!via.size && host.str[0] == '-') {
+            *error = Str8F(arena, "%.*s is no name for a machine: it starts with a dash", Str8Expand(host));
+            return 0;
+        }
         if (!via.size)
-            via = Str8F(arena, "ssh %.*s", Str8Expand(host));
+            via = Str8F(arena, "ssh %.*s", Str8Expand(sh_quoted(arena, host)));
         command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(program));
     } else {
         command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
