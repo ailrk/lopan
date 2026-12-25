@@ -1072,6 +1072,25 @@ KINDS
     FAKE_GRAINS=1 FAKE_LOG="$t/fake-grain" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/b.txt; type g; type 2; print" > /dev/null 2>&1 || true
     out=$(grep -n -E '^refresh .*d/b\.txt|^grain beta' "$t/fake-grain" | cut -d' ' -f1 | cut -d: -f2 | tr '\n' ' ')
     check "grain: the view, with what is selected, reaches the source before the grain does (order: $out)" '[ "$out" = "refresh grain " ]'
+    # an edit and what is on the disk. A small project: other() in a.c, used in three files; e.c by itself
+    ed_make() {
+        rm -rf "$1"; mkdir -p "$1/d"
+        printf 'int other(void) {\n    return 1;\n}\n\nint keep(void) {\n    return 2;\n}\n' > "$1/a.c"
+        for f in b c d/c; do printf 'int other(void);\nint use_it(void) {\n    return other();\n}\n' > "$1/$f.c"; done
+        printf 'int alone(void) {\n    return 3;\n}\n' > "$1/e.c"
+    }
+    ed=$t/edits
+    # another program wrote the file since the map looked: the edit is refused, and their change stays
+    ed_make "$ed"
+    out=$("$app" "$ed" --size 1000x700 --script "goto a.c#keep; sh sh -c 'echo //theirs >> $ed/a.c'; key delete; state" 2>/dev/null | grep '^toast' || true)
+    check "edit: a file changed by another program since the last look is not written over (said: $out)" 'echo "$out" | grep -q "changed by something else" && grep -q theirs "$ed/a.c" && grep -q "int keep" "$ed/a.c"'
+    # a file that can't be read is not taken for empty: it is not removed (as root everything can be read: skipped)
+    if [ "$(id -u)" != 0 ]; then
+        ed_make "$ed"; chmod 000 "$ed/e.c"
+        out=$("$lopan" edit "$ed" remove e.c '' 2>&1 | tail -1) || true
+        check "edit: a file that can't be read is not removed (said: $out)" '[ -e "$ed/e.c" ] && echo "$out" | grep -q "can.t be read"'
+        chmod 644 "$ed/e.c"
+    fi
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

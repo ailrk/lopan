@@ -93,3 +93,11 @@ language.
 - Operations run one at a time, each on the result of the one before. If
   one is refused, the earlier ones stay applied, and `lopan edit` still
   prints their undo.
+- Just before it writes, lopan reads every file the operation touches
+  again. If one is no longer what the map was made of (another program
+  wrote it since the last look), nothing is written, the message names
+  the file, and the map looks again: ask once more. A file that can't be
+  read is refused the same way, not taken for empty. This closes most of
+  the gap, not all of it: between that reading and the writing a moment
+  remains in which another program's change would still be written over.
+  The undo, which was read at the same moment, has what was there.

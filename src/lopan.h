@@ -324,6 +324,7 @@ void Proj_Save(Project *p, Index *ix, u32 what);        /* Idx_Boxes and/or Idx_
 void Proj_SaveGroups(Project *p, String8 groups);
 String8 Proj_CachePath(Project *p, Arena *arena, char const *name); /* empty if the system has no cache */
 String8 Proj_Text(Project *p, String8 path);                        /* a file's text; empty if none */
+b32 Proj_FileAsMapped(Project *p, String8 path, String8 now);       /* its bytes now are those the map was made of */
 /* every import that names a file of the project: where it is written, the
  * target as written, and the file it was taken to mean */
 typedef struct {

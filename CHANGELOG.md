@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: an edit wrote over what another program had written to the same
+  file since the map last looked, and said "done". Every file is read
+  again just before the writing; if one changed, nothing is written and
+  the file is named. A file that can't be read is refused too: removing
+  one used to succeed, with an empty file as its undo.
 - Fixed: a program started from lopan, or from a source built on its OS
   layer, could keep the end of a pipe meant for another program started
   at the same moment by another thread; the read from that one then never

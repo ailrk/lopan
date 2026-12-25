@@ -765,6 +765,20 @@ String8 Proj_Text(Project *p, String8 path) {
     return f->text;
 }
 
+/* Is the file still what the map was made of? `now` is its bytes as read
+ * this moment. True for a file the project doesn't know (a new one). */
+b32 Proj_FileAsMapped(Project *p, String8 path, String8 now) {
+    if (p->remote)
+        return b_true; /* asked where the files are */
+    u32 at = file_find(p, path);
+    if (at == NONE)
+        return b_true;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 same = Str8Match(p->files[at].hash, HashToHex(scratch.arena, HashBytes(now)));
+    ScratchRelease(scratch);
+    return same;
+}
+
 /* what git says is in the work tree (tracked, and untracked but not
  * ignored), onto `all`. False if the directory is in no work tree */
 internal b32 list_git_files(Project *p, Arena *list_arena, StrList *all) {

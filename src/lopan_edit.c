@@ -24,6 +24,10 @@
 typedef struct {
     String8 path, text;
     b32 remove, is_dir;
+
+    /* what was there before, read just before writing: for the undo */
+    OS_Kind was;    /* OS_Kind_None: nothing was there */
+    String8 before; /* a file's bytes */
 } Change;
 
 typedef struct {
@@ -1074,7 +1078,32 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                              : fail(e, "%.*s is not a path inside the project", f[1]);
     } else
         fail(e, "unknown operation, or too few fields: %.*s", verb);
-    Unused(primitive);
+
+    /* Before anything is written, every file is read again, as it is this
+     * moment. One that can't be read is not taken for empty, and one that
+     * is no longer what the map was made of is not written over: someone
+     * else changed it since the last look. Then nothing is written at all.
+     * (The plain operations an undo is written in say whole files, not
+     * places in them: they are not held against the map.) */
+    String8 root_dir = Proj_Root(p);
+    for (u32 i = 0; i < e->change_count && ok; i++) {
+        Change *c = &e->changes[i];
+        String8 full = Str8PathJoin(e->arena, root_dir, c->path);
+        OS_Stat st = OS_StatPath(full);
+        c->was = st.kind;
+        if (c->is_dir || st.kind != OS_Kind_File)
+            continue;
+
+        c->before = OS_FileRead(e->arena, full);
+        b32 unreadable = st.size > 0 && !c->before.size;
+        if (unreadable) {
+            ok = fail(e, "%.*s can't be read: nothing was changed", c->path);
+        } else if (!primitive && !Proj_FileAsMapped(p, c->path, c->before)) {
+            ok = fail(e, "%.*s was changed by something else since the map last looked: nothing was changed. Ask again",
+                      c->path);
+            Proj_Touch(p); /* the next look reads everything */
+        }
+    }
 
     if (ok) {
         /* what is there now, as the operations that bring it back; they are
@@ -1091,7 +1120,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                 if (!c->remove && st.kind == OS_Kind_None)
                     emit(&rm_back, "rmdir", c->path, Str8(0, 0), b_false);
             } else if (st.kind == OS_Kind_File) {
-                emit(&files_back, "put", c->path, OS_FileRead(e->arena, full), b_true);
+                emit(&files_back, "put", c->path, c->before, b_true);
             } else if (st.kind == OS_Kind_None) {
                 emit(&rm_back, "del", c->path, Str8(0, 0), b_false);
             } else {
