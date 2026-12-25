@@ -1061,6 +1061,9 @@ KINDS
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
     out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; press 300 300; move 400 300; state; refresh; wait 1; move 500 300; state; move 600 300; release 600 300; state" 2>/dev/null | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
     check "pan: a drag of the map goes on through an update (the camera at each move: $out)" 'set -- $out; [ $# = 3 ] && [ "$2" -lt "$1" ] && [ "$3" -lt "$2" ]'
+    # a source that prints a line of its own before its answer is told what is wrong, not "not a directory"
+    out=$(FAKE_CHATTY=1 "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep '^lopan:' | head -1)
+    check "source: one that prints before its answer is told that stdout is the connection (got: $out)" 'echo "$out" | grep -q "loading the fake" && echo "$out" | grep -q "stderr" && ! echo "$out" | grep -q "not a directory"'
     # a source that claims four billion columns for a text is held to what a box can have: the window goes on
     took=$( { s=$(date +%s); FAKE_NCOL=1 timeout 60 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; key enter; wait 1; print" > "$t/ncol.out" 2>/dev/null; echo $(( $(date +%s) - s )); } )
     check "source: an absurd number of columns does not hang the window (took ${took}s, selected: $(tail -1 "$t/ncol.out"))" '[ "$took" -lt 5 ] && [ "$(tail -1 "$t/ncol.out")" = "d/a.txt" ]'

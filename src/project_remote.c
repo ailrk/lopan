@@ -500,6 +500,7 @@ typedef struct Remote {
     u32 *file_slots;
     u32 slot_cap;
     b32 dead;
+    String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
     u32 flags;      /* what it says of itself in its answer to open (Source_...) */
     String8 grains; /* the grains it offers, words; empty: lopan's own */
 } Remote;
@@ -519,6 +520,7 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
         *answer = Str8Lit("the connection is gone");
         return b_false;
     }
+    r->last_word = got;
     return Str8Match(got, Str8Lit("ok"));
 }
 
@@ -956,7 +958,15 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     }
     if (!opened) {
         i32 code = OS_ProcStop(&r->proc);
-        if (!r->dead) {
+        b32 an_answer = Str8Match(r->last_word, Str8Lit("ok")) || Str8Match(r->last_word, Str8Lit("no"));
+        if (!r->dead && !an_answer) {
+            /* neither yes nor no came back, but something else: the likeliest
+             * mistake of a new source is a line of its own on stdout */
+            *error = Str8F(arena,
+                           "`%.*s` answered with something that is no answer: \"%.*s\". A source's stdout is "
+                           "the connection, so what it has to say for itself belongs on stderr (docs/remote.md)",
+                           Str8Expand(program), (int)Min(r->last_word.size, 80), (char *)r->last_word.str);
+        } else if (!r->dead) {
             *error = Str8Copy(arena, answer);
         } else if (code == 127 && !host.size) {
             *error = Str8F(arena, "`%.*s` was not found: is it installed, and on the PATH? (--with takes a path too)",

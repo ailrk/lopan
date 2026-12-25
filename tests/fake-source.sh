@@ -50,6 +50,8 @@
 # against the alphabet), d/v.txt to destroy; and lines that are wrong: destroy named a second
 # time with a higher place, and a colour that is none.
 # FAKE_NCOL=1: d/a.txt's box claims four billion columns of text.
+# FAKE_CHATTY=1: it prints a line of its own before its answer to `open`
+# (the likeliest mistake of a new source: stdout is the connection).
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -138,6 +140,7 @@ while IFS= read -r head; do
         open) # DIR GRAIN, then the arguments it was given, a field each
             given=$(cut -s -f3- "$tmpbody" | tr '\t' '|')
             [ -n "${FAKE_LOG:-}" ] && [ -n "$given" ] && printf 'arguments: %s\n' "$given" >> "$FAKE_LOG"
+            [ "${FAKE_CHATTY:-}" = 1 ] && printf 'loading the fake...\n'
             answer ok "/fake${tab}fake${tab}$flags${tab}$grains" ;;
         grain)
             if [ -n "$grains" ]; then
