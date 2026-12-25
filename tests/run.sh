@@ -1098,6 +1098,21 @@ KINDS
         chmod 644 "$ed/d/c.c"
         check "edit: a rename that can't write one of its files changes none (said: $out; differ: $(diff -rq "$ed" "$t/edits-want" | wc -l))" 'diff -rq "$ed" "$t/edits-want" > /dev/null && echo "$out" | grep -q "nothing was changed"'
     fi
+    # a script stays one: its mode goes with it through a move, a rename, and a removal and its undo
+    ed_make "$ed"; printf '#!/bin/sh\necho hi\n' > "$ed/tool.sh"; chmod 755 "$ed/tool.sh"
+    mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null || echo gone; }
+    "$lopan" edit "$ed" move tool.sh '' d > "$t/ed-u1"
+    moved=$(mode_of "$ed/d/tool.sh")
+    "$lopan" edit "$ed" - < "$t/ed-u1" > /dev/null
+    back=$(mode_of "$ed/tool.sh")
+    "$lopan" edit "$ed" rename tool.sh '' tool2.sh > /dev/null
+    renamed=$(mode_of "$ed/tool2.sh")
+    "$lopan" edit "$ed" remove tool2.sh '' > "$t/ed-u2"
+    "$lopan" edit "$ed" - < "$t/ed-u2" > /dev/null
+    again=$(mode_of "$ed/tool2.sh")
+    check "edit: an executable keeps its mode (moved $moved, undone $back, renamed $renamed, removed and undone $again)" '[ "$moved$back$renamed$again" = 755755755755 ]'
+    printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
+    check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

@@ -77,6 +77,7 @@ OS_Stat OS_StatPath(String8 path) {
     else
         result.kind = OS_Kind_Other;
     result.size = (u64)st.st_size;
+    result.mode = (u32)(st.st_mode & 0777);
 #if defined(__APPLE__)
     result.mtime = (u64)st.st_mtimespec.tv_sec * 1000000000ull + (u64)st.st_mtimespec.tv_nsec;
 #else
@@ -132,6 +133,12 @@ b32 OS_FileAppend(String8 path, String8 data) {
     }
     ScratchRelease(scratch);
     return ok;
+}
+
+b32 OS_SetMode(String8 path, u32 mode) {
+    int rc;
+    WithCPath(p, path, rc = chmod(p, (mode_t)(mode & 0777)));
+    return rc == 0;
 }
 
 b32 OS_FileWrite(String8 path, String8 data) {

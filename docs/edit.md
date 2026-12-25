@@ -54,11 +54,17 @@ The undo uses four low-level operations, which you can also send
 directly:
 
 ```
-put    <path>  <text>      a file with exactly this content
-del    <path>              remove the file (a directory left empty goes too)
+put    <path>  <text>  [<mode>]   a file with exactly this content
+del    <path>                     remove the file (a directory left empty goes too)
 mkdir  <path>
 rmdir  <path>
 ```
+
+`<mode>` says who may read, write and run the file, in octal (`755`):
+the nine permission bits and no others. Without it an existing file
+keeps its own and a new one gets the usual. The undo carries it, so a
+script removed and brought back still runs; and a file moved or renamed
+keeps the mode it had.
 
 ## Limitations
 

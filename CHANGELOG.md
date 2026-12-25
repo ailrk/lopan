@@ -4,6 +4,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: an executable was one no more after a move, a rename, or a
+  removal and its undo (755 became 644). A file written in the place of
+  another keeps its mode, and the undo's `put` carries it.
 - Fixed: an edit wrote over what another program had written to the same
   file since the map last looked, and said "done". Every file is read
   again just before the writing; if one changed, nothing is written and

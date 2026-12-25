@@ -118,6 +118,13 @@ internal u64 filetime_ns(FILETIME t) {
     return (((u64)t.dwHighDateTime << 32) | t.dwLowDateTime) * 100;
 }
 
+/* Windows has no such bits: nothing to set */
+b32 OS_SetMode(String8 path, u32 mode) {
+    (void)path;
+    (void)mode;
+    return b_true;
+}
+
 OS_Stat OS_StatPath(String8 path) {
     OS_Stat result = { 0 };
     WIN32_FILE_ATTRIBUTE_DATA d;
