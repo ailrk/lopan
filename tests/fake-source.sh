@@ -49,6 +49,7 @@
 # create. =2: d/a.txt is to change and d/b.txt to create (their places run
 # against the alphabet), d/v.txt to destroy; and lines that are wrong: destroy named a second
 # time with a higher place, and a colour that is none.
+# FAKE_NCOL=1: d/a.txt's box claims four billion columns of text.
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -111,7 +112,9 @@ index() {
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
     printf 'b\td\t4.00\t10.00\t90.00\t46.00\t6.00\t0\t0\n'
-    [ "$dropped" = 0 ] && printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t1\t20\n' $((8 - dx)) $((20 - dy))
+    acols=1
+    [ "${FAKE_NCOL:-}" = 1 ] && acols=4000000000
+    [ "$dropped" = 0 ] && printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t%s\t20\n' $((8 - dx)) $((20 - dy)) "$acols"
     printf 'b\td/b.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((x - dx)) $((20 - dy))
     if [ -n "$grains" ]; then
         printf 'n\td/at-%s.txt\td\tfile\th5\t1\t1\tat-%s.txt\n' "$grain" "$grain"

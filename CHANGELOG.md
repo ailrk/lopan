@@ -4,6 +4,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a source that gave a text billions of columns hung the window.
 - Fixed: a long name that isn't in Latin letters was cut in the middle
   of a character in the trail's list and tags (and in the path's, the
   menu's and a toast's), and ended in a broken sign.

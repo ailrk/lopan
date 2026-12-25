@@ -178,6 +178,11 @@ void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8
     ix->ref_count++;
 }
 
+enum {
+    BOX_COLUMNS_MAX = 4096,       /* columns side by side in one box */
+    BOX_COLUMN_WIDTH_MAX = 65536, /* characters across one column */
+};
+
 internal NodeKind kind_of(String8 kind) {
     if (Str8Match(kind, Str8Lit("dir")))
         return Kind_Dir;
@@ -340,8 +345,11 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             b->w = to_f64(f[4]);
             b->h = to_f64(f[5]);
             b->head = to_f64(f[6]);
-            b->ncol = (u32)Str8ToU64(f[7], 10);
-            b->colw = (u32)Str8ToU64(f[8], 10);
+            /* how many columns a text is set in, and how wide each is, in characters. More than
+             * these no text has; a source that says four billion is wrong, and every column is
+             * gone through when the text is drawn */
+            b->ncol = (u32)Min(Str8ToU64(f[7], 10), (u64)BOX_COLUMNS_MAX);
+            b->colw = (u32)Min(Str8ToU64(f[8], 10), (u64)BOX_COLUMN_WIDTH_MAX);
             ix->box_count++;
         } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' ||
                                    r.str[0] == 'b' || r.str[0] == 'r')) {
