@@ -319,3 +319,8 @@ back at step %u: a ring of %u	回到第 %u 步：%u 步的环
 the trail is full at %u steps: Backspace goes back, Esc ends it	路径已满 %u 步：退格键返回，Esc 结束
 trail: a step back along the links taken	路径：沿已走的链接后退一步
 the source's layout is not used: %s has no box	未使用来源的布局：%s 没有方框
+no trail yet: click a line to start one	还没有路径：点击一条线开始
+only the trail	仅路径
+the trail, and the links here	路径和此处的链接
+only	仅
+trail: only its lines, or the links of the place too	路径：仅显示其线条，或同时显示此处的链接

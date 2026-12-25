@@ -319,3 +319,8 @@ back at step %u: a ring of %u	zurück bei Schritt %u: ein Ring aus %u
 the trail is full at %u steps: Backspace goes back, Esc ends it	die Spur ist mit %u Schritten voll: Rücktaste geht zurück, Esc beendet sie
 trail: a step back along the links taken	Spur: einen Schritt zurück entlang der gefolgten Verbindungen
 the source's layout is not used: %s has no box	die Anordnung der Quelle wird nicht verwendet: %s hat keinen Kasten
+no trail yet: click a line to start one	noch keine Spur: Klick auf eine Linie beginnt eine
+only the trail	nur die Spur
+the trail, and the links here	die Spur und die Verbindungen hier
+only	nur
+trail: only its lines, or the links of the place too	Spur: nur ihre Linien, oder auch die Verbindungen des Ortes

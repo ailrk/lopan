@@ -175,6 +175,21 @@ internal void trail_selected(View *v, u32 node) {
         Trail_Clear(&v->trail);
 }
 
+/* only the trail's lines, or the links of the place with them again */
+internal void trail_only_toggle(View *v) {
+    if (!trail_on(v)) {
+        View_Toast(v, TR("no trail yet: click a line to start one"), v->now);
+        return;
+    }
+    v->trail_only = !v->trail_only;
+    View_Toast(v, v->trail_only ? TR("only the trail") : TR("the trail, and the links here"), v->now);
+}
+
+/* the links of the selection are not drawn: the trail is all there is to see */
+internal b32 trail_alone(View *v) {
+    return v->trail_only && trail_on(v);
+}
+
 /* all of the trail in sight; false without one */
 internal b32 trail_fit(View *v) {
     if (!trail_on(v))
@@ -252,7 +267,9 @@ internal void draw_trail_link(View *v, u32 from, u32 to, b32 against, f32 streng
     if (a.node == NONE || b.node == NONE || a.node == b.node)
         return; /* both in one closed box: no line to draw */
 
-    Color c = Fade(v->pal.sel, strength);
+    /* coloured as the links of a place are: a step to what uses it, or to what it uses */
+    Color tone = against ? v->pal.in : v->pal.out;
+    Color c = Fade(tone, strength);
     f32 ax, ay, bx, by;
     trail_edge(&a, b.x + b.w / 2, b.y + b.h / 2, &ax, &ay);
     trail_edge(&b, a.x + a.w / 2, a.y + a.h / 2, &bx, &by);
@@ -271,8 +288,10 @@ internal void draw_trail_link(View *v, u32 from, u32 to, b32 against, f32 streng
  * what was walked to); each step framed and numbered in the order walked.
  * Steps gone back from are faint: they go when another way is taken. */
 internal void draw_trail(View *v) {
-    if (!trail_on(v))
+    if (!trail_on(v)) {
+        v->trail_only = b_false; /* the next trail starts with the links in sight */
         return;
+    }
     Gfx *g = v->g;
     Trail *t = &v->trail;
 
@@ -330,7 +349,11 @@ internal void draw_trail_bar(View *v) {
     f32 right = top_row_left(v, b_true, &top) - U(v, 10);
     if (v->edit_mode || v->follow)
         top += U(v, 36); /* the chips of those modes are there */
-    f32 room = right - left - pad * 2;
+    /* at the end of the list, the switch for seeing the trail alone */
+    String8 only = TR("only");
+    f32 only_w = g->text_width(g->ctx, Font_Bold, fs, only) + gap * 4;
+
+    f32 room = right - left - pad * 2 - only_w;
     if (room < U(v, 160))
         return;
 
@@ -367,7 +390,7 @@ internal void draw_trail_bar(View *v) {
     }
     b32 cut = tail_from > 1;
 
-    panel(v, left, top, all + pad * 2, h);
+    panel(v, left, top, all + pad * 2 + only_w, h);
     f32 x = left + pad;
     f32 base = top + h * 0.66f;
     for (u32 k = 0; k < t->count; k++) {
@@ -393,6 +416,19 @@ internal void draw_trail_bar(View *v) {
         hot_add(v, x - gap / 2, top, width[k] + gap, h, Hot_TrailStep, k);
         x += width[k];
     }
+
+    /* the switch: a line apart from the steps, lit while the trail is alone */
+    f32 switch_x = x + gap;
+    f32 switch_w = only_w - gap;
+    g->rect(g->ctx, switch_x, top + U(v, 6), 1, h - U(v, 12), v->pal.panel_line);
+    b32 over_switch = mouse_in(v, switch_x, top, switch_w, h);
+    if (v->trail_only)
+        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, 5), Fade(v->pal.in, 0.22f));
+    else if (over_switch)
+        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, 5), v->pal.hover);
+    g->text(g->ctx, v->trail_only ? Font_Bold : Font_Sans, fs, switch_x + gap * 1.5f, base, only,
+            v->trail_only ? v->pal.ink : v->pal.dim, 0);
+    hot_add(v, switch_x, top, switch_w, h, Hot_TrailOnly, 0);
 }
 
 /* for a script: the steps, the current one marked, those whose place is gone said so */
@@ -407,6 +443,8 @@ internal void trail_state(View *v, Out *o) {
         OutF(o, "trail_step %u %.*s %s%.*s%s\n", k + 1, Str8Expand(s->id), s->against ? "<" : ">", Str8Expand(s->link),
              gone ? " gone" : "");
     }
+    if (trail_alone(v))
+        OutStr(o, Str8Lit("trail_only\n"));
     if (v->trail.ring)
         OutF(o, "trail_ring %u %u\n", v->trail.ring_from + 1, v->trail.ring_to + 1);
 }

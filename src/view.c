@@ -164,6 +164,7 @@ enum {
     Hot_Kind,
     Hot_Unfold,
     Hot_TrailStep, /* a step in the list of the trail: gone back to */
+    Hot_TrailOnly, /* "only" at the end of that list: the links of the place hidden, or back */
     Hot_PagerTitle,
     Hot_PagerPrev,
     Hot_PagerNext,
@@ -350,6 +351,7 @@ struct View {
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
     Trail trail;            /* links taken by hand, one after another (view_trail.c) */
+    b32 trail_only;         /* only the trail's lines are drawn: the links of the selection are hidden */
     b32 trail_kept;         /* what is selected now is the trail's doing, or a new index's: the trail stays */
     u8 sel_id_buf[1024];
     String8 sel_id;
@@ -519,6 +521,7 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
+internal b32 trail_alone(View *v);               /* view_trail.c */
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */

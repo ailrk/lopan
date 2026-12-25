@@ -319,3 +319,8 @@ back at step %u: a ring of %u	ステップ %u に戻りました：%u 個の輪
 the trail is full at %u steps: Backspace goes back, Esc ends it	軌跡は %u ステップで一杯です：Backspace で戻り、Esc で終了
 trail: a step back along the links taken	軌跡：たどったリンクを一つ戻る
 the source's layout is not used: %s has no box	ソースの配置は使われません：%s にボックスがありません
+no trail yet: click a line to start one	軌跡はまだありません：線をクリックして始めます
+only the trail	軌跡のみ
+the trail, and the links here	軌跡とここのリンク
+only	のみ
+trail: only its lines, or the links of the place too	軌跡：その線のみ、または場所のリンクも

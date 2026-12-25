@@ -319,3 +319,8 @@ back at step %u: a ring of %u	de vuelta en el paso %u: un anillo de %u
 the trail is full at %u steps: Backspace goes back, Esc ends it	el rastro está lleno con %u pasos: Retroceso vuelve, Esc lo termina
 trail: a step back along the links taken	rastro: un paso atrás por los enlaces seguidos
 the source's layout is not used: %s has no box	no se usa la disposición de la fuente: %s no tiene caja
+no trail yet: click a line to start one	sin rastro aún: haz clic en una línea para empezar uno
+only the trail	solo el rastro
+the trail, and the links here	el rastro y los enlaces de aquí
+only	solo
+trail: only its lines, or the links of the place too	rastro: solo sus líneas, o también los enlaces del lugar

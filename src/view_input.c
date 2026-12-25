@@ -210,6 +210,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_TrailStep:
         trail_goto(v, h->arg);
         break;
+    case Hot_TrailOnly:
+        trail_only_toggle(v);
+        break;
     case Hot_Layer:
         if (h->arg == v->type_count) {
             v->show_hubs = !v->show_hubs;
@@ -1021,6 +1024,9 @@ internal void map_char(View *v, u8 c) {
         break;
     case 't':
         View_SetDark(v, !v->dark);
+        break;
+    case 'T':
+        trail_only_toggle(v);
         break;
     case ' ':
         v->paused = !v->paused; /* the note at the top says so while it lasts */
