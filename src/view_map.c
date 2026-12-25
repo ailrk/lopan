@@ -98,7 +98,7 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
 }
 
 /* a directory whose only child is a directory is not named on its own:
- * the child is named with the whole way down to it (server/NoodleOS/Server) */
+ * the child is named with the whole way down to it (server/Shop/Server) */
 internal b32 chain_link(View *v, u32 i) {
     Node *n = N(v, i);
     return v->cls[i] == 0 && n->child_count == 1 && v->cls[n->first_child] == 0 && n->parent != NONE;

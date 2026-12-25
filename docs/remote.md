@@ -35,17 +35,17 @@ everything about it under that name:
 | `remote.NAME.editor` | | how to open a file there. Takes `{file}` (the path there) and `{line}` |
 
 ```
-remote.burrita         ssh fatmonad@burrita
-remote.burrita.lopan   /home/fatmonad/.nix-profile/bin/lopan
-remote.burrita.editor  kitty -e ssh -t fatmonad@burrita vim +{line} {file}
+remote.workshop         ssh ann@workshop
+remote.workshop.lopan   /home/ann/.nix-profile/bin/lopan
+remote.workshop.editor  kitty -e ssh -t ann@workshop vim +{line} {file}
 
-remote.dev             docker exec -i devbox
-remote.pod             kubectl exec -i deploy/api --
-remote.wsl             wsl
+remote.dev              docker exec -i devbox
+remote.pod              kubectl exec -i deploy/api --
+remote.wsl              wsl
 ```
 
-Then `lopan burrita:/home/fatmonad/repo/noodleos` opens that directory on
-burrita, and `lopan dev:/src` opens `/src` inside the container.
+Then `lopan workshop:/home/ann/repo/shop` opens that directory on
+workshop, and `lopan dev:/src` opens `/src` inside the container.
 
 A name with no settings is a host for ssh, as with scp: `lopan
 me@build-box:/src` runs `ssh me@build-box lopan serve`. That's enough when
@@ -459,8 +459,8 @@ export is written there, and the inbox for agents is there too.
 ## What works
 
 - Opening `NAME:path` from the command line, the recent list keeping it,
-  and errors said plainly ("… was not found on burrita: set
-  remote.burrita.lopan …", "… is not a directory there").
+  and errors said plainly ("… was not found on workshop: set
+  remote.workshop.lopan …", "… is not a directory there").
 - The map, code with its colours, git changes, refresh when files change
   there, and every edit (move, rename, remove, new file) with its undo.
 - The saved layout, labels and pins, kept here.
