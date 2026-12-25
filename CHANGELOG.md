@@ -68,6 +68,10 @@ The version is in `VERSION`; `lopan --version` prints it.
   another name (it used to go whenever it would cover a box inside). A
   name in the way is passed along the top edge; a closed box's own name
   moves below one that hangs over it.
+- A layer of kinds on a closed box that holds more than one word: a
+  stripe for each, in the legend's order, as wide as its share and never
+  too thin to see. It was painted in the one word most had, so one
+  destroy among many creates was not seen until the box opened.
 - A source that places every box and sends a node without one is told
   which node, on the map and on stderr; its layout was given up in silence.
 - Fixed: a comment at the end of a `#define`'s line put that definition

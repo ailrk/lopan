@@ -709,6 +709,21 @@ if [ -x "$app" ]; then
     check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^web' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "web/lib/util.js#clamp" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 web/lib/util.js#clamp"'
     check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "web/main.js#main" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
     check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l))" '[ "$(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
+    # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
+    # also one that is two boxes down among many of another; a box whose files agree has the one
+    ks=$t/kinds
+    mkdir -p "$ks/.lopan" "$ks/shop/web/deep/deeper" "$ks/tools"
+    for k in 1 2 3 4 5 6 7 8 9; do printf 'line\n' > "$ks/shop/web/w$k.txt"; done
+    printf 'gone\n' > "$ks/shop/web/deep/deeper/old.txt"
+    printf 'tool\n' > "$ks/tools/t.txt"
+    cat > "$ks/.lopan/plan.sh" <<'KINDS'
+#!/bin/sh
+awk -F'\t' '$1 == "n" && $4 == "file" { printf "a\t%s\tplan\t%s\n", $2, ($2 ~ /old\.txt$/ ? "destroy" : "create") }'
+KINDS
+    chmod +x "$ks/.lopan/plan.sh"
+    printf 'plan kind "What happens to each file." .lopan/plan.sh\n' > "$ks/.lopan/layers"
+    out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; goto shop; state; goto tools; state" 2>/dev/null | grep '^sel_kinds' | tr '\n' '|') || true
+    check "layers: a closed box keeps every word in it, one deep inside too (got: $out)" '[ "$out" = "sel_kinds destroy create|sel_kinds create|" ]'
     # the trail alone: T hides the links of the place and leaves the links taken; T again brings them back
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; wait 1; type T; state; type T; state; goto web/lib/util.js; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
     check "trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so (got: $out)" '[ "$out" = "toast only the trail|trail_only|toast the trail, and the links here|links|toast no trail yet: click a line to start one|links|" ]'

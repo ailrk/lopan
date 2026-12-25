@@ -52,7 +52,7 @@ The code's own lines (calls, imports…) keep whatever state you set.
 | `tint` | a number per node | pale to strong, by rank among the values present |
 | `fade` | a number per node | the reverse: the lowest value is the strongest |
 | `scale` | a number per node | two colours so both ends stand out: blue for the lowest, red for the highest |
-| `kind` | a word per node | one colour for each word (up to eight) |
+| `kind` | a word per node | one colour for each word (up to eight). A closed box with no word of its own shows the words in it as stripes, each by its share |
 | `mark` | any value | marks the node with a frame and a dot |
 | `lines` | edges | lines, turned on and off like calls and imports |
 

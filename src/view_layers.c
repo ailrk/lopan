@@ -192,14 +192,34 @@ internal u8 kind_word(View *v, String8 word) {
     return (u8)(w + 1);
 }
 
-/* A kind: each node coloured by its word. Closed, what holds them shows
- * the word most of them have: each node's votes, word by word, gathered
- * from the bottom up. */
+/* How much of what a box holds has each word, for the stripes of a closed
+ * box: a part of 255 for each of the eight words, at least 1 for a word
+ * that is there at all (one among a thousand is still to be seen). */
+internal void kind_shares_of(u32 *votes, u8 *share) {
+    u32 all = 0;
+    for (u32 q = 1; q <= KIND_WORDS; q++) {
+        all += votes[q];
+    }
+    for (u32 q = 1; q <= KIND_WORDS; q++) {
+        u32 part = all ? (u32)((u64)votes[q] * 255 / all) : 0;
+        if (votes[q] && !part) {
+            part = 1;
+        }
+        share[q - 1] = (u8)part;
+    }
+}
+
+/* A kind: each node coloured by its word. What holds them has no word of
+ * its own: closed, it shows the words of what is in it, each by its share
+ * (draw_kind_stripes). Each node's votes, word by word, are gathered from
+ * the bottom up, through every box on the way: a word deep inside is
+ * still counted at the top. kind_of of such a box is the word most have. */
 internal void layer_kinds(View *v, String8 name) {
     Index *ix = v->ix;
     u32 n = ix->node_count;
     v->kind_of = PushArray(v->ix_arena, u8, n + 1);
     v->kind_own = PushArray(v->ix_arena, u8, n + 1);
+    v->kind_share = PushArray(v->ix_arena, u8, (usize)(n + 1) * KIND_WORDS);
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
         if (!Str8Match(a->key, name) || a->node == NONE || !a->value.size) {
@@ -213,7 +233,7 @@ internal void layer_kinds(View *v, String8 name) {
 
     ArenaTemp scratch = ScratchGet(0, 0);
     enum {
-        WORDS = 9
+        WORDS = KIND_WORDS + 1
     }; /* votes for words 1 to 8; 0 is none */
     u32 *votes = PushArray(scratch.arena, u32, (usize)(n + 1) * WORDS);
     for (u32 i = n; i-- > 1;) {
@@ -244,6 +264,7 @@ internal void layer_kinds(View *v, String8 name) {
         if (best && mine[best]) {
             v->kind_of[i] = (u8)best;
         }
+        kind_shares_of(mine, &v->kind_share[(usize)i * KIND_WORDS]);
     }
     ScratchRelease(scratch);
 }
@@ -368,6 +389,43 @@ internal void layer_wash(View *v, f32 x, f32 y, f32 w, f32 h, Color c, f32 alpha
     }
 }
 
+/* how many of the words of the kind layer there are in a box with no word of its own */
+internal u32 kind_words_in(View *v, u32 i) {
+    u8 *share = &v->kind_share[(usize)i * KIND_WORDS];
+    u32 count = 0;
+    for (u32 q = 0; q < KIND_WORDS; q++) {
+        if (share[q])
+            count++;
+    }
+    return count;
+}
+
+/* A closed box that holds more than one word: a stripe for each, in the
+ * order of the legend, as wide as its share. No stripe is thinner than a
+ * few pixels (or its even part of a narrow box), so the one rare word
+ * among many is seen as far out as the box has a colour at all. */
+internal void draw_kind_stripes(View *v, u32 i, f32 x, f32 y, f32 w, f32 h) {
+    Gfx *g = v->g;
+    u8 *share = &v->kind_share[(usize)i * KIND_WORDS];
+    u32 count = kind_words_in(v, i);
+
+    u32 all = 0;
+    for (u32 q = 0; q < KIND_WORDS; q++)
+        all += share[q];
+
+    f32 least = Min(U(v, 4), w / (f32)count);
+    f32 by_share = w - least * (f32)count; /* what is left to hand out by share */
+
+    f32 at = x;
+    for (u32 q = 0; q < KIND_WORDS; q++) {
+        if (!share[q])
+            continue;
+        f32 stripe = least + by_share * (f32)share[q] / (f32)all;
+        g->rect(g->ctx, at, y, stripe, h, Fade(v->pal.kinds[q % 8], 0.30f));
+        at += stripe;
+    }
+}
+
 /* what the layers that are on paint over a node's own colour. `reading`:
  * how far a piece of code is zoomed in to read, 0 to 1 (its colour moves
  * from the whole box to its border) */
@@ -383,8 +441,12 @@ internal void draw_layer_paint(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 o
             layer_wash(v, x, y, w, h, v->pal.heat, 0.05f + 0.62f * t * t, reading);
         }
     }
-    if (v->kind_of && v->kind_of[i] && (v->kind_own[i] || !open))
-        layer_wash(v, x, y, w, h, v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f, reading);
+    if (v->kind_of && v->kind_of[i] && (v->kind_own[i] || !open)) {
+        if (!v->kind_own[i] && kind_words_in(v, i) > 1)
+            draw_kind_stripes(v, i, x, y, w, h);
+        else
+            layer_wash(v, x, y, w, h, v->pal.kinds[(v->kind_of[i] - 1) % 8], 0.30f, reading);
+    }
 }
 
 internal void draw_layer_mark(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, b32 open) {

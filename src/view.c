@@ -271,6 +271,8 @@ typedef struct {
     u32 history_count; /* the newest last */
 } StatRow;
 
+#define KIND_WORDS 8 /* the words a kind layer can tell apart (the rest share the last) */
+
 /* the place a name of an open box takes on the screen */
 typedef struct {
     f32 x, y, w, h;
@@ -347,10 +349,11 @@ struct View {
     f32 info_scroll, info_over; /* the lists of the panel, scrolled; how much they are too tall by */
     f32 info_x, info_y, info_w, info_h; /* where the panel was drawn, for the wheel */
     u32 layer_count;
-    f32 *heat;    /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
-    u8 *heat_own; /* the node has the value itself (else: the most of what is inside it) */
-    u8 *kind_of;  /* per node, for the kind layer that is on: 1 + which word; 0 none */
-    u8 *kind_own; /* it has the word itself (else: a word of something inside it) */
+    f32 *heat;      /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
+    u8 *heat_own;   /* the node has the value itself (else: the most of what is inside it) */
+    u8 *kind_of;    /* per node, for the kind layer that is on: 1 + which word; 0 none */
+    u8 *kind_own;   /* it has the word itself (else: a word of something inside it) */
+    u8 *kind_share; /* per node, KIND_WORDS of them: how much of what it holds has each word, of 255 */
     u8 kind_words[8][40];
     u32 kind_lens[8], kind_count;
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */

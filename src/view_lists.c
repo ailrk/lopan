@@ -815,6 +815,16 @@ String8 View_State(View *v, Arena *arena) {
             Box64 sb = cur_box(v, v->sel);
             OutF(&o, "sel_at %d %d\n", (int)((sb.x + sb.w / 2) * v->s + v->ox),
                  (int)((sb.y + sb.h / 2) * v->s + v->oy));
+            /* with a kind layer on, a box with no word of its own: the words in it, as its stripes are */
+            if (v->kind_of && !v->kind_own[v->sel] && kind_words_in(v, v->sel)) {
+                OutStr(&o, Str8Lit("sel_kinds"));
+                u8 *share = &v->kind_share[(usize)v->sel * KIND_WORDS];
+                for (u32 q = 0; q < KIND_WORDS && q < v->kind_count; q++) {
+                    if (share[q])
+                        OutF(&o, " %.*s", (int)v->kind_lens[q], (char *)v->kind_words[q]);
+                }
+                OutStr(&o, Str8Lit("\n"));
+            }
         }
         OutF(&o, "layers_offered %u\n", v->layer_count);
         if (v->searching && v->prompt == Prompt_Search && v->query_len && !v->hit_count)
