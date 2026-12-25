@@ -55,8 +55,9 @@ xattr -dr com.apple.quarantine lopan-0.8.2-macos-arm64
 ```
 
 `SHA256SUMS` on the release page lists each archive's checksum. For
-projects on another machine, that machine needs the same version of
-lopan: the two refuse to talk across versions.
+projects on another machine, the lopan there has to speak the same
+protocol as this one; the changelog says which versions do. Two that
+don't refuse to talk, and say so.
 
 ## Build from source
 
