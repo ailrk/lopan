@@ -30,10 +30,13 @@ Select two places and press `w` to see how one reaches the other. Here,
 ## Install
 
 Download the archive for your system from the
-[releases](https://github.com/ailrk/lopan/releases), unpack it, and run
-`lopan` from the folder. Everything it needs is in that folder: the
+[newest release](https://github.com/ailrk/lopan/releases/latest), unpack
+it, and run `lopan` from the folder. Everything it needs is in that folder: the
 programs, and `lang/` with the grammars and translations. Keep them
 together; to run `lopan` from anywhere, link it into your `PATH`.
+
+This page describes the newest source; a release can be a little behind
+it. [CHANGELOG.md](CHANGELOG.md) says what each version has.
 
 | system | archive | notes |
 | --- | --- | --- |
@@ -42,8 +45,8 @@ together; to run `lopan` from anywhere, link it into your `PATH`.
 | Windows x86_64 | `lopan-VERSION-windows-x86_64.zip` | run `lopan.exe` or `lopan-app.exe` |
 
 ```sh
-tar xzf lopan-0.8.3-linux-x86_64.tar.gz
-ln -s "$PWD/lopan-0.8.3-linux-x86_64/lopan" ~/.local/bin/lopan
+tar xzf lopan-*-linux-x86_64.tar.gz
+ln -s "$PWD"/lopan-*-linux-x86_64/lopan ~/.local/bin/lopan
 lopan ~/repo/some-project
 ```
 
@@ -51,7 +54,7 @@ macOS stops programs that aren't signed. Clear the mark on the folder
 once, then it runs as usual:
 
 ```sh
-xattr -dr com.apple.quarantine lopan-0.8.3-macos-arm64
+xattr -dr com.apple.quarantine lopan-*-macos-arm64
 ```
 
 `SHA256SUMS` on the release page lists each archive's checksum. For
