@@ -1025,6 +1025,9 @@ KINDS
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # a map dragged while its source sends a new index goes on moving: the update does not let go of it
+    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; press 300 300; move 400 300; state; refresh; wait 1; move 500 300; state; move 600 300; release 600 300; state" 2>/dev/null | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
+    check "pan: a drag of the map goes on through an update (the camera at each move: $out)" 'set -- $out; [ $# = 3 ] && [ "$2" -lt "$1" ] && [ "$3" -lt "$2" ]'
     # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
     kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
     out=$(kinds_of FAKE_COLOURS=1)

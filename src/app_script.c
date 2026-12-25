@@ -243,6 +243,16 @@ internal b32 sc_drag(ScriptArgs *s) {
     drag(s->a->view, VButton_Left, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
 }
+/* the left button down and left down, then up: what happens between is the script's to say */
+internal b32 sc_press(ScriptArgs *s) {
+    View_MouseMove(s->a->view, s->n[0], s->n[1]);
+    View_MouseDown(s->a->view, VButton_Left, s->n[0], s->n[1], 1, 0);
+    return b_true;
+}
+internal b32 sc_release(ScriptArgs *s) {
+    View_MouseUp(s->a->view, VButton_Left, s->n[0], s->n[1]);
+    return b_true;
+}
 internal b32 sc_mdrag(ScriptArgs *s) {
     drag(s->a->view, VButton_Middle, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
@@ -360,6 +370,7 @@ enum {
  *   sclick X Y     with Shift held                 rclick X Y     the right button
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
+ *   press X Y      the left button down, and held  release X Y    let go there
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   wait SECONDS   let time pass                   refresh        look at the disk now
@@ -391,6 +402,8 @@ internal struct {
     { "move", sc_move, 0 },
     { "wheel", sc_wheel, 0 },
     { "drag", sc_drag, 0 },
+    { "press", sc_press, 0 },
+    { "release", sc_release, 0 },
     { "mdrag", sc_mdrag, 0 },
     { "step", sc_step, 0 },
     { "unfold", sc_unfold, 0 },

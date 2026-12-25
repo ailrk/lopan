@@ -1966,6 +1966,23 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     usize keep_n = v->sel_id.size;
     MemCopy(keep_sel, v->sel_id.str, keep_n);
 
+    /* What the left button holds, if it is down. A pan, or one of the
+     * panels' own drags (the small map, a scroll bar, the split, the pager),
+     * holds no node: it goes on through the new index, or a map that changes
+     * every second could not be dragged. A node being moved, or text being
+     * picked out, is of the old index: that ends here, as it did. */
+    b32 holds_a_node = v->moving != NONE || v->tsel_drag;
+    b32 press_goes_on = same_project && v->down && !holds_a_node;
+
+    /* where the press began, by its id: a press that has not moved yet may still become a move of it */
+    u8 keep_down[1024];
+    usize keep_down_n = 0;
+    if (press_goes_on && v->down_node != NONE) {
+        String8 id = old->nodes[v->down_node].id;
+        keep_down_n = Min(id.size, sizeof(keep_down));
+        MemCopy(keep_down, id.str, keep_down_n);
+    }
+
     /* the old index goes (unless it is this one again: it got more records, as a layer ran) */
     if (old && old != ix) {
         Idx_Release(old);
@@ -2009,10 +2026,13 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     find_hubs(v, ix);
     order_mentions(v, ix);
 
-    /* nothing under the pointer or being dragged any more */
+    /* nothing under the pointer any more, and no node held; a pan goes on */
     v->hover = v->hover_ref = v->flash_ref = v->hover_diff = v->tsel_node = NONE;
-    v->moving = v->drop = v->down_node = NONE;
-    v->down = b_false;
+    v->moving = v->drop = NONE;
+    v->tsel_drag = b_false;
+    v->down_node = keep_down_n ? Idx_Find(ix, Str8(keep_down, keep_down_n)) : NONE;
+    if (!press_goes_on)
+        v->down = b_false;
     v->multi_count = 0;
     v->hit_count = 0;
     if (!same_project) {

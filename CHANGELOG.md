@@ -4,6 +4,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a map that changes while it is dragged stopped following the
+  pointer at each update, until the button was pressed again; on a
+  source that changes every second it could hardly be panned.
 - The card of what a source counts starts under its title (it is often
   tall, and looked at now and then); a click on the title opens it, and
   that is remembered.
