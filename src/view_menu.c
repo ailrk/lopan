@@ -581,6 +581,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_feed(v); /* before the panel of the selection: it takes what the log leaves */
         draw_info(v);
         draw_search(v);
+        draw_trail_bar(v);
         draw_footer(v);
         if (v->sel != NONE)
             draw_arrows(v); /* over the panels: they say where to go */

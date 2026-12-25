@@ -983,6 +983,10 @@ if [ -x "$app" ]; then
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # a trail on a source that keeps only what is looked at: an earlier step dropped from the index stays a
+    # step (said gone), going back to it selects what is left of where it was, and it is itself again when it is back
+    out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | tr '\n' '|')
+    check "trail: a step the source dropped stays, and comes back with its place (got: $out)" '[ "$out" = "selected d/b.txt|trail 2 at 2|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d|trail 2 at 1|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d/a.txt|trail 2 at 1|trail_step 1 d/a.txt >|trail_step 2 d/b.txt >|" ]'
     # a search that finds nothing says so
     none=$("$app" /x --with "$t/a-source" --size 1300x860 --script "search zzzz; state; search a.t; state" 2>/dev/null | grep -c '^search_none')
     check "app: a search with no match says so, and only then (seen $none times)" '[ "$none" = 1 ]'

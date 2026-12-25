@@ -163,6 +163,7 @@ enum {
     Hot_Stat,
     Hot_Kind,
     Hot_Unfold,
+    Hot_TrailStep, /* a step in the list of the trail: gone back to */
     Hot_PagerTitle,
     Hot_PagerPrev,
     Hot_PagerNext,
@@ -349,6 +350,7 @@ struct View {
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
     Trail trail;            /* links taken by hand, one after another (view_trail.c) */
+    b32 trail_kept;         /* what is selected now is the trail's doing, or a new index's: the trail stays */
     u8 sel_id_buf[1024];
     String8 sel_id;
     Rel *out, *in;
@@ -517,6 +519,7 @@ struct View {
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
+internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */
 internal void pager_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks);
@@ -1997,7 +2000,12 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->feed_up = 0;
     }
     layers_rebuild(v);
+    if (!same_project)
+        Trail_Clear(&v->trail);
+    v->trail_kept = b_true; /* a new index is not the reader leaving the trail */
     select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
+    v->trail_kept = b_false;
+    trail_index_came(v);
 
     if (!same_project) {
         v->morphing = b_false;
@@ -2338,11 +2346,11 @@ internal void show_all(View *v) {
 
 #include "view_focus.c"
 
-#include "view_trail.c"
-
 #include "view_panels.c"
 
 #include "view_stats.c"
+
+#include "view_trail.c"
 
 #include "view_pager.c"
 

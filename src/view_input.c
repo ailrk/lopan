@@ -207,6 +207,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Rel:
         trail_take(v, h->arg);
         break;
+    case Hot_TrailStep:
+        trail_goto(v, h->arg);
+        break;
     case Hot_Layer:
         if (h->arg == v->type_count) {
             v->show_hubs = !v->show_hubs;

@@ -104,9 +104,31 @@ b32 View_TakeLink(View *v, String8 id) {
 internal void trail_goto(View *v, u32 k) {
     if (!Trail_Go(&v->trail, k))
         return;
+    /* its own place, or with that gone, what is left of where it was: the
+     * trail stays, and the step is itself again when its place comes back */
     u32 node = trail_node(v, k, 0);
-    if (node != NONE)
-        go_to(v, node, b_true);
+    if (node == NONE)
+        return;
+    v->trail_kept = b_true;
+    go_to(v, node, b_true);
+    v->trail_kept = b_false;
+}
+
+/* A new index: the step the reader is at may have come back (a source
+ * that builds what is looked at had dropped it). Selected then, in place of
+ * what stood for it. */
+internal void trail_index_came(View *v) {
+    if (!v->trail.count)
+        return;
+    u32 node = Idx_Find(v->ix, v->trail.steps[v->trail.at].id);
+    if (node == NONE || node == v->sel)
+        return;
+    b32 stood_for_it = v->sel == NONE || inside(v, node, v->sel);
+    if (!stood_for_it)
+        return;
+    v->trail_kept = b_true;
+    select_node(v, node);
+    v->trail_kept = b_false;
 }
 
 /* one step back; false if there is no trail to go back on */
@@ -123,10 +145,10 @@ internal void trail_selected(View *v, u32 node) {
     if (!v->trail.count)
         return;
     u32 k = node != NONE ? Trail_Find(&v->trail, N(v, node)->id) : NONE;
-    if (k == NONE)
-        Trail_Clear(&v->trail);
-    else
+    if (k != NONE)
         Trail_Go(&v->trail, k);
+    else if (!v->trail_kept)
+        Trail_Clear(&v->trail);
 }
 
 /* all of the trail in sight; false without one */
@@ -261,6 +283,91 @@ internal void draw_trail(View *v) {
         }
         pill(v, Font_Bold, U(v, 12), b.x + b.w / 2, b.y - U(v, 12), Str8(text, len), c);
         k = last + 1;
+    }
+}
+
+/* The steps as a list across the top, between the search and the cards:
+ * each a number and a name, a click away. The current one stands out;
+ * those gone back from are faint. Too many for the room: the first stays,
+ * then a gap, then as many of the last as fit. */
+internal void draw_trail_bar(View *v) {
+    if (!trail_on(v))
+        return;
+    Gfx *g = v->g;
+    Trail *t = &v->trail;
+    f32 fs = U(v, 12.5f);
+    f32 h = U(v, 28);
+    f32 pad = U(v, 10);
+    f32 gap = U(v, 6); /* between two steps, where the arrow is */
+    f32 arrow_w = g->text_width(g->ctx, Font_Sans, fs, Str8Lit("\xe2\x86\x92")) + gap * 2;
+
+    f32 top;
+    f32 left = U(v, 12) + search_w(v) + U(v, 10);
+    f32 right = top_row_left(v, b_true, &top) - U(v, 10);
+    if (v->edit_mode || v->follow)
+        top += U(v, 36); /* the chips of those modes are there */
+    f32 room = right - left - pad * 2;
+    if (room < U(v, 160))
+        return;
+
+    /* each step's words and their width */
+    char text[TRAIL_MAX][40];
+    int len[TRAIL_MAX];
+    f32 width[TRAIL_MAX];
+    for (u32 k = 0; k < t->count; k++) {
+        u32 node = trail_node(v, k, 0);
+        String8 name = node != NONE ? display_name(v, node) : t->steps[k].id;
+        /* a long name is cut in its middle: both ends tell */
+        if (name.size > 22)
+            len[k] = snprintf(text[k], sizeof(text[k]), "%u %.*s\xe2\x80\xa6%.*s", k + 1, 10, (char *)name.str, 10,
+                              (char *)name.str + name.size - 10);
+        else
+            len[k] = snprintf(text[k], sizeof(text[k]), "%u %.*s", k + 1, (int)name.size, (char *)name.str);
+        width[k] = g->text_width(g->ctx, k == t->at ? Font_Bold : Font_Sans, fs, Str8(text[k], len[k]));
+    }
+
+    /* which are shown: all, or the first and the last that fit after a gap */
+    f32 dots_w = g->text_width(g->ctx, Font_Sans, fs, Str8Lit("\xe2\x80\xa6")) + arrow_w;
+    f32 all = 0;
+    for (u32 k = 0; k < t->count; k++)
+        all += width[k] + (k ? arrow_w : 0);
+    u32 tail_from = 1; /* the first step shown after step 0 */
+    if (all > room) {
+        f32 used = width[0] + dots_w;
+        tail_from = t->count;
+        while (tail_from > 1 && used + width[tail_from - 1] + arrow_w <= room) {
+            used += width[tail_from - 1] + arrow_w;
+            tail_from--;
+        }
+        all = used;
+    }
+    b32 cut = tail_from > 1;
+
+    panel(v, left, top, all + pad * 2, h);
+    f32 x = left + pad;
+    f32 base = top + h * 0.66f;
+    for (u32 k = 0; k < t->count; k++) {
+        if (k >= 1 && k < tail_from)
+            continue;
+        if (k) {
+            if (cut && k == tail_from) {
+                x +=
+                    g->text(g->ctx, Font_Sans, fs, x + gap, base, Str8Lit("\xe2\x86\x92 \xe2\x80\xa6"), v->pal.dim, 0) +
+                    gap;
+                x += gap;
+            }
+            g->text(g->ctx, Font_Sans, fs, x + gap, base, Str8Lit("\xe2\x86\x92"), v->pal.dim, 0);
+            x += arrow_w;
+        }
+        b32 current = k == t->at;
+        b32 ahead = k > t->at;
+        b32 over = mouse_in(v, x - gap / 2, top, width[k] + gap, h);
+        if (over && !current)
+            Gfx_Round(g, x - gap / 2, top + U(v, 4), width[k] + gap, h - U(v, 8), U(v, 5), v->pal.hover);
+        Color ink = current ? v->pal.ink : ahead ? Fade(v->pal.dim, 0.6f) : v->pal.dim;
+        g->text(g->ctx, current ? Font_Bold : Font_Sans, fs, x, base, Str8(text[k], len[k]), ink, 0);
+        hot_add(v, x - gap / 2, top, width[k] + gap, h, Hot_TrailStep, k);
+        x += width[k];
     }
 }
 

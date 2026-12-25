@@ -59,7 +59,8 @@ The version is in `VERSION`; `lopan --version` prints it.
   selects its other end, and the step stays on the map, numbered, with
   the link taken. Backspace goes a step back, a click on an earlier step
   returns to it, `w` shows all of it, Esc ends it. A link to an earlier
-  step closes a ring and keeps every step. (A click on a line used to fly
+  step closes a ring and keeps every step. The steps are listed across
+  the top, each a click away. (A click on a line used to fly
   to its other end and leave the selection where it was.)
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound

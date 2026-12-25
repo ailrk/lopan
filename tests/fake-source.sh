@@ -42,6 +42,8 @@
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
+# FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
+# d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -57,6 +59,7 @@ flags="layout-given"
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
 paused=0
+dropped=0 # d/a.txt is out of the index (FAKE_DROP)
 word1=page # a page's first word: its cell can be changed (edit: write e:w1)
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
@@ -74,7 +77,7 @@ index() {
     printf 'lopan\t1\n'
     printf 'n\t.\t\tdir\th0\t0\t0\tfake\n'
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
-    printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
+    [ "$dropped" = 0 ] && printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
     if [ "${FAKE_TEXTLESS:-}" = 1 ]; then
         printf 'n\td/lib.so\td\tfile\th9\t0\t0\tlib.so\n'
@@ -85,7 +88,7 @@ index() {
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'
     printf 'b\t.\t0.00\t0.00\t100.00\t60.00\t8.00\t0\t0\n'
     printf 'b\td\t4.00\t10.00\t90.00\t46.00\t6.00\t0\t0\n'
-    printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t1\t20\n' $((8 - dx)) $((20 - dy))
+    [ "$dropped" = 0 ] && printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t1\t20\n' $((8 - dx)) $((20 - dy))
     printf 'b\td/b.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((x - dx)) $((20 - dy))
     if [ -n "$grains" ]; then
         printf 'n\td/at-%s.txt\td\tfile\th5\t1\t1\tat-%s.txt\n' "$grain" "$grain"
@@ -126,6 +129,10 @@ while IFS= read -r head; do
             fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -n "$(sed -n 2p "$tmpbody")" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
+            if [ "${FAKE_DROP:-}" = 1 ] && [ -n "$(sed -n 2p "$tmpbody")" ]; then
+                dropped=0
+                [ "$(sed -n 2p "$tmpbody" | cut -f6)" = d/b.txt ] && dropped=1
+            fi
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi

@@ -1381,6 +1381,7 @@ internal char const *help_lines[] = {
     "Shift+click", "select a second place",
     "/", "search",
     "[   ]", "back, forward",
+    "Backspace", "trail: a step back along the links taken",
     "h", "history",
     "s   p", "pin, list pins",
     "0", "whole map",
