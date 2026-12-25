@@ -2,7 +2,7 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
-## Unreleased
+## 0.8.2
 
 - Fixed: a map that changes while it is dragged stopped following the
   pointer at each update, until the button was pressed again; on a
