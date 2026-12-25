@@ -179,6 +179,7 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *page);
 /* for scripts: the pager opened for the selection (unfold), or moved: a
  * page number, next, prev, or close */
 void View_Unfold(View *v);
+b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */
 /* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */
 void View_PageAgain(View *v);
 void View_PageGo(View *v, String8 how);

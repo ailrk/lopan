@@ -434,6 +434,42 @@ b32 Page_Word(Page const *page, PagePos at, PagePos *from, PagePos *to);
 PagePos Page_Clamp(Page const *page, PagePos at);
 /* a before b, or b before a: in order */
 void Page_Order(PagePos *a, PagePos *b);
+
+/* ---- a trail: links taken one after another, by hand (lopan_trail.c) ---- */
+
+#define TRAIL_MAX 64
+typedef struct {
+    String8 id;     /* the place */
+    String8 within; /* the ids of what it is in, nearest first, a newline between */
+    String8 link;   /* the type of the link taken to come here; empty for the first */
+    b32 against;    /* taken from its far end: to what uses the place before, not what it uses */
+} TrailStep;
+typedef struct {
+    Arena *arena;
+    TrailStep steps[TRAIL_MAX];
+    u32 count; /* how many there are */
+    u32 at;    /* the one the reader is at */
+    /* a link taken to an earlier step closes a ring: from which step to which, and the link */
+    b32 ring;
+    u32 ring_from, ring_to;
+    String8 ring_link;
+    b32 ring_against;
+    /* after a ring was closed, Trail_Back returns to where its link was taken, once */
+    b32 has_back;
+    u32 back_to;
+} Trail;
+typedef enum {
+    Trail_Stepped, /* one more step */
+    Trail_Ring,    /* to an earlier step: there now, all steps kept */
+    Trail_Full,    /* no room for another */
+} TrailTook;
+void Trail_Clear(Trail *t);
+u32 Trail_Find(Trail const *t, String8 id); /* which step a place is, or NONE */
+TrailTook Trail_Take(Trail *t, String8 from, String8 from_within, String8 to, String8 to_within, String8 link,
+                     b32 against);
+b32 Trail_Back(Trail *t);
+b32 Trail_Go(Trail *t, u32 k);
+u32 Trail_Where(Trail const *t, u32 k, u32 (*find)(void *ctx, String8 id), void *ctx, b32 *gone);
 /* a file not held, but held before: what it was (text and colours), to show
  * till it comes again. False if there is none */
 b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count);

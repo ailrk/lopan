@@ -821,6 +821,7 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "search_none\n");
         if (v->toast_len)
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
+        trail_state(v, &o);
         {
             u32 l0, b0, l1, b1;
             if (tsel_range(v, &l0, &b0, &l1, &b1)) {

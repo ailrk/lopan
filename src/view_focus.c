@@ -335,17 +335,12 @@ internal void draw_arrows(View *v) {
 }
 
 /* a click on an arrow: to the place it points at; one that uses the selection, to the line that does */
+internal void trail_take(View *v, u32 to);
+
 internal void arrow_take(View *v, u32 i) {
     if (i >= v->arrow_count)
         return;
-    u32 node = v->arrow[i].node;
-    u32 k = v->arrow[i].out ? NONE : first_use_in(v, node);
-    if (k != NONE) {
-        go_to_use(v, k);
-        return;
-    }
-    history_push(v);
-    fly_to_box(v, focus_box(v, node), reading_scale(v));
+    trail_take(v, v->arrow[i].node); /* a step, as a click on its line would be */
 }
 
 internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b32 to_uses) {

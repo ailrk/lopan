@@ -315,3 +315,5 @@ e to change	e zum Ändern
 only on a map of code	nur auf einer Karte von Code
 nothing by that name	nichts mit diesem Namen
 that could not be done	das ließ sich nicht tun
+back at step %u: a ring of %u	zurück bei Schritt %u: ein Ring aus %u
+the trail is full at %u steps: Backspace goes back, Esc ends it	die Spur ist mit %u Schritten voll: Rücktaste geht zurück, Esc beendet sie

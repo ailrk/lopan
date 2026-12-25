@@ -224,8 +224,7 @@ internal b32 menu_do_node(View *v, u32 act, u32 at) {
         go_to(v, at, b_true);
         break;
     case Act_LinkEnd:
-        history_push(v);
-        fly_to_box(v, focus_box(v, at), reading_scale(v));
+        trail_take(v, at);
         break;
     case Act_Reach:
         show_reach(v, at);
@@ -567,6 +566,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_blocks(v);
     if (v->sel != NONE)
         draw_focus(v);
+    draw_trail(v);
     if (v->pin_count)
         draw_pins(v);
     draw_moving(v);

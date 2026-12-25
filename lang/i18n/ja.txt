@@ -315,3 +315,5 @@ e to change	e で変更
 only on a map of code	コードの地図でのみ
 nothing by that name	その名前のものはありません
 that could not be done	実行できませんでした
+back at step %u: a ring of %u	ステップ %u に戻りました：%u 個の輪
+the trail is full at %u steps: Backspace goes back, Esc ends it	軌跡は %u ステップで一杯です：Backspace で戻り、Esc で終了

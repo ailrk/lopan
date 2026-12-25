@@ -130,6 +130,7 @@ enum {
 };
 enum {
     Hot_Node = 1,
+    Hot_Rel, /* a row of used by / depends on: the link to that place, taken */
     Hot_Layer,
     Hot_Hit,
     Hot_Panel,
@@ -347,6 +348,7 @@ struct View {
     u32 kind_lens[8], kind_count;
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
+    Trail trail;            /* links taken by hand, one after another (view_trail.c) */
     u8 sel_id_buf[1024];
     String8 sel_id;
     Rel *out, *in;
@@ -514,6 +516,7 @@ struct View {
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
+internal void trail_selected(View *v, u32 node); /* view_trail.c */
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */
 internal void pager_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks);
@@ -1223,6 +1226,7 @@ internal void select_node(View *v, u32 node) {
     }
     v->sel = node;
     v->way_count = 0;
+    trail_selected(v, node);
     v->out_count = v->in_count = v->use_count = 0;
     v->use_at = NONE;
     v->out_top_count = v->in_top_count = 0;
@@ -2333,6 +2337,8 @@ internal void show_all(View *v) {
 #include "view_layers.c"
 
 #include "view_focus.c"
+
+#include "view_trail.c"
 
 #include "view_panels.c"
 

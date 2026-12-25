@@ -506,6 +506,108 @@ static void make_hex_page(Arena *arena, Page *page) {
     Page_Make(page, arena, &a);
 }
 
+/* ---- a trail: links taken by hand, one after another ---- */
+
+/* the index a trail is looked for in, in these tests: the ids that are there */
+typedef struct {
+    char const *ids[8];
+    u32 count;
+} TrailIndex;
+
+static u32 trail_index_find(void *ctx, String8 id) {
+    TrailIndex *ix = ctx;
+    for (u32 i = 0; i < ix->count; i++)
+        if (Str8Match(Str8C(ix->ids[i]), id))
+            return i;
+    return NODE_NONE;
+}
+
+static void test_trail(void) {
+    Trail trail = { 0 };
+    Trail *t = &trail;
+#define TAKE(from, to) Trail_Take(t, Str8Lit(from), Str8Lit("d\n."), Str8Lit(to), Str8Lit("d\n."), Str8Lit("calls"), 0)
+
+    /* the first link taken starts it: where it was taken from is step 0 */
+    CHECK(TAKE("a", "b") == Trail_Stepped);
+    CHECK(t->count == 2 && t->at == 1);
+    CHECK_STR(t->steps[0].id, "a");
+    CHECK_STR(t->steps[0].link, "");
+    CHECK_STR(t->steps[1].id, "b");
+    CHECK_STR(t->steps[1].link, "calls");
+    TAKE("b", "c");
+    TAKE("c", "d");
+    CHECK(t->at == 3);
+    CHECK(Trail_Find(t, Str8Lit("c")) == 2);
+    CHECK(Trail_Find(t, Str8Lit("zz")) == NODE_NONE);
+
+    /* back: the steps gone back from stay; the next one taken again is just gone to */
+    CHECK(Trail_Back(t) && t->at == 2 && t->count == 4);
+    CHECK(Trail_Back(t) && t->at == 1);
+    CHECK(TAKE("b", "c") == Trail_Stepped);
+    CHECK(t->at == 2 && t->count == 4);
+    /* another way taken from there: what came after is replaced */
+    CHECK(Trail_Back(t) && t->at == 1);
+    CHECK(TAKE("b", "x") == Trail_Stepped);
+    CHECK(t->count == 3 && t->at == 2);
+    CHECK_STR(t->steps[2].id, "x");
+    CHECK(Trail_Find(t, Str8Lit("d")) == NODE_NONE);
+
+    /* to a step by its place in the list, the others kept */
+    CHECK(Trail_Go(t, 0) && t->at == 0 && t->count == 3);
+    CHECK(!Trail_Go(t, 3));
+    CHECK(!Trail_Back(t)); /* at its start */
+    CHECK(Trail_Go(t, 2));
+
+    /* a ring: a link to an earlier step goes there, every step is kept, and its link with them */
+    CHECK(TAKE("x", "a") == Trail_Ring);
+    CHECK(t->count == 3 && t->at == 0);
+    CHECK(t->ring && t->ring_from == 2 && t->ring_to == 0);
+    CHECK_STR(t->ring_link, "calls");
+    /* back from a ring: to where its link was taken, then step by step */
+    CHECK(Trail_Back(t) && t->at == 2);
+    CHECK(Trail_Back(t) && t->at == 1);
+    /* another way from before the ring's start: the ring goes with what is replaced */
+    CHECK(TAKE("b", "y") == Trail_Stepped);
+    CHECK(!t->ring && t->count == 3);
+
+    /* a link taken from somewhere that is not the current step starts another trail */
+    CHECK(TAKE("q", "r") == Trail_Stepped);
+    CHECK(t->count == 2 && t->at == 1);
+    CHECK_STR(t->steps[0].id, "q");
+
+    /* full: said, and nothing changes */
+    Trail_Clear(t);
+    CHECK(t->count == 0);
+    char names[TRAIL_MAX + 4][8];
+    for (u32 i = 0; i < TRAIL_MAX + 4; i++)
+        snprintf(names[i], sizeof(names[i]), "n%u", i);
+    TrailTook took = Trail_Stepped;
+    for (u32 i = 0; i + 1 < TRAIL_MAX + 4; i++) {
+        String8 from = t->count ? t->steps[t->at].id : Str8C(names[0]);
+        took = Trail_Take(t, from, Str8(0, 0), Str8C(names[i + 1]), Str8(0, 0), Str8Lit("uses"), 0);
+    }
+    CHECK(took == Trail_Full);
+    CHECK(t->count == TRAIL_MAX && t->at == TRAIL_MAX - 1);
+    CHECK_STR(t->steps[0].id, names[0]);
+    CHECK_STR(t->steps[t->at].id, names[TRAIL_MAX - 1]);
+
+    /* a step whose place is gone from the index is where what it was in is; back, it is itself again */
+    Trail_Clear(t);
+    Trail_Take(t, Str8Lit("d/a#f"), Str8Lit("d/a\nd\n."), Str8Lit("d/b#g"), Str8Lit("d/b\nd\n."), Str8Lit("calls"), 1);
+    CHECK(t->steps[1].against);
+    b32 gone;
+    TrailIndex all = { { ".", "d", "d/a", "d/a#f", "d/b", "d/b#g" }, 6 };
+    CHECK(Trail_Where(t, 0, trail_index_find, &all, &gone) == 3 && !gone);
+    TrailIndex dropped = { { ".", "d", "d/b", "d/b#g" }, 4 };
+    CHECK(Trail_Where(t, 0, trail_index_find, &dropped, &gone) == 1 && gone); /* d: the nearest still there */
+    CHECK(Trail_Where(t, 1, trail_index_find, &dropped, &gone) == 3 && !gone);
+    TrailIndex empty = { { 0 }, 0 };
+    CHECK(Trail_Where(t, 0, trail_index_find, &empty, &gone) == NODE_NONE && gone);
+    CHECK(Trail_Where(t, 0, trail_index_find, &all, &gone) == 3 && !gone);
+    CHECK(Trail_Where(t, 9, trail_index_find, &all, &gone) == NODE_NONE);
+#undef TAKE
+}
+
 /* the settings file with one key changed: the rest stays as its owner wrote it */
 static void test_settings_edit(Arena *arena) {
     char const *file = "# mine\n"
@@ -704,6 +806,7 @@ int main(void) {
     test_remote_interrupt(arena);
     test_page(arena);
     test_settings_edit(arena);
+    test_trail();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

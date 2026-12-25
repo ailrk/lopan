@@ -204,6 +204,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Node:
         go_to(v, h->arg, b_true);
         break;
+    case Hot_Rel:
+        trail_take(v, h->arg);
+        break;
     case Hot_Layer:
         if (h->arg == v->type_count) {
             v->show_hubs = !v->show_hubs;
@@ -469,33 +472,20 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     }
     if (v->dragged || !v->ix)
         return;
-    /* a click. A line of the selection: go to its far end */
+    /* a click. A line of the selection: taken to its far end, which is selected */
     if (v->sel != NONE) {
         Link *l = link_at(v, x, y);
         if (l) {
-            f32 da = (l->ax - x) * (l->ax - x) + (l->ay - y) * (l->ay - y);
-            f32 db = (l->bx - x) * (l->bx - x) + (l->by - y) * (l->by - y);
-            u32 keep = v->sel;
-            /* to where it uses the selection, if it does: that line, not the whole of it */
-            if (db >= da || off_screen(v, l->node)) {
-                u32 k = first_use_in(v, l->node);
-                if (k != NONE) {
-                    go_to_use(v, k);
-                    return;
-                }
-            }
-            history_push(v);
-            if (db >= da || off_screen(v, l->node))
-                fly_to_box(v, focus_box(v, l->node), reading_scale(v));
-            else
-                fly_to_box(v, focus_box(v, keep), reading_scale(v));
+            trail_take(v, l->node); /* a step: its other end is where we are now */
             return;
         }
     }
     u32 at = node_at(v, x, y);
     u32 ref = ref_at(v, at, x, y);
     if (ref != NONE) {
-        go_to(v, v->ix->refs[ref].dst, b_true);
+        /* a name in the code, taken to what it names: a step from where it is written */
+        Ref *r = &v->ix->refs[ref];
+        trail_step(v, at, r->dst, r->type, b_false);
         return;
     }
     if ((v->down_mods & VMod_Shift) && at != NONE) {
@@ -818,9 +808,12 @@ internal void map_key(View *v, u32 key, u32 mods) {
     case VKey_Tab:
         v->edit_mode = !v->edit_mode;
         break;
-    case VKey_Backspace:
-        history_go(v, (mods & VMod_Shift) ? 1 : -1);
-        break;
+    case VKey_Backspace: {
+        /* on a trail, a step back along it; else back in the history */
+        b32 forward = (mods & VMod_Shift) != 0;
+        if (forward || !trail_back(v))
+            history_go(v, forward ? 1 : -1);
+    } break;
     case VKey_Left:
         if (alt)
             history_go(v, -1);
@@ -1002,7 +995,9 @@ internal void map_char(View *v, u8 c) {
         history_go(v, 1);
         break;
     case 'w':
-        show_way(v);
+        /* with a trail and no second place picked: all of the trail in sight */
+        if (v->multi_count == 2 || !trail_fit(v))
+            show_way(v);
         break;
     case 'j':
         step_use(v, 1);

@@ -715,7 +715,7 @@ internal f32 info_side(View *v, InfoShape *f, u32 side, ListRoom *room, f32 ty) 
                     g->rect(g->ctx, x + U(v, 5), ty + U(v, 5 + d * 5), U(v, 2), U(v, 3), Fade(lc, 0.7f));
                 }
             }
-            ty = row_ink(v, x, ty, w, display_name(v, rel->node), Str8(note, nl), Hot_Node, rel->node, b_false,
+            ty = row_ink(v, x, ty, w, display_name(v, rel->node), Str8(note, nl), Hot_Rel, rel->node, b_false,
                          rel->far ? v->pal.dim : v->pal.ink);
         } else {
             ty += rh;

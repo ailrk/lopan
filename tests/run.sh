@@ -689,6 +689,12 @@ if [ -x "$app" ]; then
     check "settings: a file that may not be written is left as it is, and that is said (got: $out)" 'cmp -s "$t/dotfiles/settings" "$t/settings.want" && echo "$out" | grep -q "can.t be written"'
     chmod 600 "$t/dotfiles/settings"
     rm -f "$t/config/lopan/settings"
+    # a trail: a link taken selects its other end and is kept as a step; Backspace goes a step back,
+    # a link to an earlier step closes a ring and keeps every step, a place off the trail ends it
+    out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; print; state; key backspace; print; step web/lib/util.js#clamp; step web/main.js#main; state; goto web/lib/util.js; state" 2>&1) || true
+    check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^web' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "web/lib/util.js#clamp" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 web/lib/util.js#clamp"'
+    check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "web/main.js#main" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
+    check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l))" '[ "$(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
     check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'

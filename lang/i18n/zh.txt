@@ -315,3 +315,5 @@ e to change	按 e 更改
 only on a map of code	仅适用于代码地图
 nothing by that name	没有这个名字的内容
 that could not be done	无法完成
+back at step %u: a ring of %u	回到第 %u 步：%u 步的环
+the trail is full at %u steps: Backspace goes back, Esc ends it	路径已满 %u 步：退格键返回，Esc 结束

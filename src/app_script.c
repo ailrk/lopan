@@ -203,6 +203,11 @@ internal b32 sc_type(ScriptArgs *s) {
     return b_true;
 }
 
+/* the trail: the selection's link to a place, taken as a click on its line would */
+internal b32 sc_step(ScriptArgs *s) {
+    return View_TakeLink(s->a->view, s->rest) || sc_fail("no such place:", s->rest);
+}
+
 /* the pager */
 internal b32 sc_unfold(ScriptArgs *s) {
     View_Unfold(s->a->view);
@@ -356,6 +361,7 @@ enum {
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   unfold         the selection's pages           page next|prev|K|close
+ *   step ID        the selection's link to ID, taken (a step of the trail)
  *   wait SECONDS   let time pass                   refresh        look at the disk now
  *   sh COMMAND     run it (no `;` in it), e.g. to change a file before `refresh`
  *   set KEY [V]    a setting                       layer NAME     a layer on or off
@@ -386,6 +392,7 @@ internal struct {
     { "wheel", sc_wheel, 0 },
     { "drag", sc_drag, 0 },
     { "mdrag", sc_mdrag, 0 },
+    { "step", sc_step, 0 },
     { "unfold", sc_unfold, 0 },
     { "page", sc_page, 0 },
     { "wait", sc_wait, Sc_NoProject | Sc_OwnClock },

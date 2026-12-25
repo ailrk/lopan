@@ -54,6 +54,13 @@ The version is in `VERSION`; `lopan --version` prints it.
   keys alone (it used to write the whole file again). A link to the file
   stays a link, the file keeps its mode, and one that can't be written is
   said so.
+- A trail: a link taken from the selection (its line, its arrow at the
+  window's edge, a name in the code, a row of used by / depends on)
+  selects its other end, and the step stays on the map, numbered, with
+  the link taken. Backspace goes a step back, a click on an earlier step
+  returns to it, `w` shows all of it, Esc ends it. A link to an earlier
+  step closes a ring and keeps every step. (A click on a line used to fly
+  to its other end and leave the selection where it was.)
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound
   servers, the tray, or a file dialog made of GTK.
