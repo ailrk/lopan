@@ -115,7 +115,9 @@ Layers *Layers_Load(Project *p) {
     l->arena = arena;
     l->v = PushArray(arena, LayerDef, 64);
     String8 exe_dir = Str8PathDir(OS_ExePath(arena));
-    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir);
+    /* the layers that come with lopan are about code and its history */
+    if (Proj_IsCode(p))
+        layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir);
     layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir);
     return l;
 }

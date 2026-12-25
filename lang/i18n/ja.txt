@@ -312,3 +312,6 @@ this can't be changed here	ここでは変更できません
 new value: %.*s_	新しい値: %.*s_
 Enter writes it  ·  Esc	Enter で書き込み  ·  Esc
 e to change	e で変更
+only on a map of code	コードの地図でのみ
+nothing by that name	その名前のものはありません
+that could not be done	実行できませんでした

@@ -96,7 +96,6 @@ internal String8 prompt_dir(View *v) {
 
 /* The search box and the lines-and-layers panel share the top. The box
  * gives way down to 160; narrower than that, the panel goes below it. */
-#define LAYERS_W 196
 internal f32 search_room(View *v) {
     return v->W - U(v, 12 + 12 + LAYERS_W + 12);
 }
@@ -116,7 +115,13 @@ internal void draw_search(View *v) {
     Gfx *g = v->g;
     f32 x = U(v, 12), y = U(v, 12), w = search_w(v), bh = U(v, 36);
     b32 finding = v->searching && v->prompt == Prompt_Search;
-    f32 h = bh + (finding ? v->hit_count * U(v, 22) + (v->hit_count ? U(v, 6) : 0) : 0);
+    b32 no_match = finding && v->query_len && !v->hit_count;
+    f32 rows_h = 0;
+    if (finding && v->hit_count)
+        rows_h = v->hit_count * U(v, 22) + U(v, 6);
+    if (no_match)
+        rows_h = U(v, 22) + U(v, 6); /* a line to say so */
+    f32 h = bh + rows_h;
     panel(v, x, y, w, h);
     hot_add(v, x, y, w, bh, Hot_Search, 0);
     f32 fs = U(v, 13.5f);
@@ -156,6 +161,9 @@ internal void draw_search(View *v) {
         if (finding)
             for (u32 i = 0; i < v->hit_count; i++)
                 ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
+        if (no_match)
+            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12), ry + U(v, 22) * 0.68f, TR("nothing by that name"),
+                    v->pal.dim, 0);
     } else {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, TR("Search   /"), v->pal.dim, 0);
     }
@@ -1402,11 +1410,30 @@ internal char const *help_lines[] = {
 };
 /* clang-format on */
 
+/* the keys of help_lines that do something only on a map of code */
+internal char const *help_code_only[] = { "e", "m", "r   n   Delete", "l", "G" };
+
+/* the shortcuts there are on this map: their places in help_lines */
+internal u32 help_shown(View *v, u32 *shown) {
+    u32 n = 0;
+    for (u32 i = 0; i < ArrayCount(help_lines) / 2; i++) {
+        b32 for_code = b_false;
+        for (u32 k = 0; k < ArrayCount(help_code_only); k++)
+            if (!strcmp(help_lines[i * 2], help_code_only[k]))
+                for_code = b_true;
+        if (for_code && v->not_code)
+            continue;
+        shown[n++] = i;
+    }
+    return n;
+}
+
 /* the shortcuts, in as many columns as it takes for all of them to be in
  * the window, each column as wide as its own longest line */
 internal void draw_help(View *v) {
     Gfx *g = v->g;
-    u32 n = ArrayCount(help_lines) / 2;
+    u32 shown[ArrayCount(help_lines) / 2];
+    u32 n = help_shown(v, shown);
     f32 rh = U(v, 24);
     f32 fs = U(v, 13);
     u32 fit = (u32)Max(1.0f, (v->H - U(v, 60)) / rh); /* rows the window has room for */
@@ -1420,8 +1447,10 @@ internal void draw_help(View *v) {
     for (u32 c = 0; c < cols; c++) {
         f32 text_w = 0;
         for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
-            keys_w[c] = Max(keys_w[c], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(help_lines[i * 2]))));
-            text_w = Max(text_w, g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(help_lines[i * 2 + 1]))));
+            char const *keys = help_lines[shown[i] * 2];
+            char const *what = help_lines[shown[i] * 2 + 1];
+            keys_w[c] = Max(keys_w[c], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(keys))));
+            text_w = Max(text_w, g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(what))));
         }
         keys_w[c] += U(v, 24);
         col_w[c] = U(v, 20) + keys_w[c] + text_w + U(v, 20);
@@ -1437,8 +1466,10 @@ internal void draw_help(View *v) {
         for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
             f32 base = y + U(v, 14) + (i - c * rows) * rh + rh * 0.68f;
             f32 left = cx + U(v, 20);
-            g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(help_lines[i * 2])), v->pal.ink, 0);
-            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, Str8C(TrC(help_lines[i * 2 + 1])), v->pal.dim, 0);
+            char const *keys = help_lines[shown[i] * 2];
+            char const *what = help_lines[shown[i] * 2 + 1];
+            g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(keys)), v->pal.ink, 0);
+            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, Str8C(TrC(what)), v->pal.dim, 0);
         }
         cx += col_w[c];
     }

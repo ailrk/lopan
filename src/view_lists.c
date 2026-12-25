@@ -811,7 +811,14 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
             Node *sn = N(v, v->sel); /* its box in the index: as laid out, or as a source gave it */
             OutF(&o, "sel_box %.2f %.2f %.2f %.2f\n", sn->x, sn->y, sn->w, sn->h);
+            /* where its middle is in the window */
+            Box64 sb = cur_box(v, v->sel);
+            OutF(&o, "sel_at %d %d\n", (int)((sb.x + sb.w / 2) * v->s + v->ox),
+                 (int)((sb.y + sb.h / 2) * v->s + v->oy));
         }
+        OutF(&o, "layers_offered %u\n", v->layer_count);
+        if (v->searching && v->prompt == Prompt_Search && v->query_len && !v->hit_count)
+            OutF(&o, "search_none\n");
         if (v->toast_len)
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
         {

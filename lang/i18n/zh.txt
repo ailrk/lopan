@@ -312,3 +312,6 @@ this can't be changed here	此处无法更改
 new value: %.*s_	新值：%.*s_
 Enter writes it  ·  Esc	按 Enter 写入  ·  Esc
 e to change	按 e 更改
+only on a map of code	仅适用于代码地图
+nothing by that name	没有这个名字的内容
+that could not be done	无法完成

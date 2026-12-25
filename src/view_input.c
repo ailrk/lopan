@@ -598,6 +598,8 @@ void View_MouseCancel(View *v) {
 }
 
 internal void edit_selection(View *v) {
+    if (!code_only(v))
+        return;
     u32 i = v->sel != NONE ? v->sel : v->hover;
     if (i == NONE)
         return;
@@ -610,6 +612,8 @@ internal void edit_selection(View *v) {
 }
 
 internal void start_rename(View *v) {
+    if (!code_only(v))
+        return;
     u32 i = v->sel;
     if (i == NONE) {
         View_Toast(v, TR("select something to rename first"), v->now);
@@ -752,6 +756,8 @@ internal void map_escape(View *v) {
 }
 
 internal void remove_selection(View *v) {
+    if (!code_only(v))
+        return;
     if (v->sel == NONE)
         View_Toast(v, TR("select something to remove first"), v->now);
     else if (v->multi_count > 1)
@@ -934,13 +940,15 @@ internal void map_char(View *v, u8 c) {
         search_open(v);
         break;
     case 'm':
-        v->edit_mode = !v->edit_mode;
+        if (code_only(v))
+            v->edit_mode = !v->edit_mode;
         break;
     case 'r':
         start_rename(v);
         break;
     case 'n':
-        new_file_prompt(v, v->sel != NONE ? v->sel : v->ix->root);
+        if (code_only(v))
+            new_file_prompt(v, v->sel != NONE ? v->sel : v->ix->root);
         break;
     case 'u':
         ask(v, VCmd_Undo);
@@ -952,10 +960,12 @@ internal void map_char(View *v, u8 c) {
         v->grain_menu = b_true;
         break;
     case 'G':
-        ask(v, VCmd_Group);
+        if (code_only(v))
+            ask(v, VCmd_Group);
         break;
     case 'l':
-        ask(v, VCmd_Label);
+        if (code_only(v))
+            ask(v, VCmd_Label);
         break;
     case '0':
         show_all(v);

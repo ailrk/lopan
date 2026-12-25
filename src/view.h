@@ -137,6 +137,7 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now);
 void View_SetLeftPans(View *v,
                       b32 pans); /* a left drag always pans (the default), else (`left select`) on code it picks text */
 void View_SetTilted(View *v, b32 on);       /* the 3D view asked for (the setting `view 3d`) */
+void View_SetCode(View *v, b32 code);       /* is it code that is mapped? Not: no editor, renaming, moving, labels */
 void View_SetGrain(View *v, String8 grain); /* the grain the map is cut at now, for the picker */
 Color View_Background(View *v);
 void View_Draw(View *v, Gfx *g, f64 now);
@@ -145,6 +146,7 @@ b32 View_Animating(View *v); /* draw again soon */
 /* seconds until the picture changes with nothing happening (a caret blinks); below zero: never */
 f64 View_NextChange(View *v, f64 now);
 void View_Toast(View *v, String8 text, f64 now);
+void View_ToastNews(View *v, String8 text, f64 now); /* of what happened by itself: gives way to an answer */
 
 void View_MouseMove(View *v, f32 x, f32 y);
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);

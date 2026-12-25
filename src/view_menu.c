@@ -70,7 +70,8 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         String8 name = display_name(v, l->node);
         menu_add(v, Act_LinkEnd, "Go to %.*s", (int)Min(name.size, 40), (char *)name.str);
         menu_add(v, Act_Way, "Path from the selection to it");
-        menu_add(v, Act_CopyPos, "Copy location  (file:line)");
+        if (!v->not_code)
+            menu_add(v, Act_CopyPos, "Copy location  (file:line)");
         return;
     }
     u32 at = node_at(v, x, y);
@@ -91,13 +92,14 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         }
         menu_rule(v);
         menu_add(v, Act_GoTo, "Go there");
-        if (in_file)
+        if (in_file && !v->not_code)
             menu_add(v, Act_Edit, "Open in editor");
         if (v->sel != NONE && v->sel != at && !inside(v, at, v->sel) && !inside(v, v->sel, at))
             menu_add(v, Act_Way, "Path from the selection to here");
         menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
-        menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
+        if (!v->not_code)
+            menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
         if (n->name.size)
             menu_add(v, Act_CopyName, "Copy name");
         if (in_file && n->line1)
@@ -107,6 +109,8 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_rule(v);
         menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin" : "Pin");
         menu_add(v, Act_PinNote, pin_find(v, at) != NONE ? "Edit note\xe2\x80\xa6" : "Pin with a note\xe2\x80\xa6");
+        if (v->not_code)
+            return; /* what follows changes files of code */
         menu_rule(v);
         if (n->name.size)
             menu_add(v, Act_Rename, "Rename\xe2\x80\xa6");

@@ -260,6 +260,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
 b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 b32 Proj_IsRemote(Project *p);
+b32 Proj_IsCode(Project *p); /* files read by lopan, here or elsewhere; not what a program of its own serves */
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */

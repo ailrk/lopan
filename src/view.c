@@ -51,6 +51,8 @@
 #define MAX_SHOWN     400 /* and once it is */
 #define PANELS_BUTTON 30  /* the corner button that puts every panel away: big enough for a finger */
 #define LEFT_W        360 /* the search box, the follow log and the panel of the selection */
+#define LAYERS_W      196 /* the lines and layers, at the window's right edge */
+#define STATS_W       250 /* what a source counts, left of them */
 #define MAX_HISTORY   64
 #define MAX_STRONG    36  /* lines of a selection drawn in full, each side */
 #define MAX_FAINT     400 /* and faintly */
@@ -306,7 +308,9 @@ struct View {
     f64 s, ox, oy;
     b32 flying;
     f64 fly_t0, fly_s0, fly_s1, fly_cx0, fly_cy0, fly_cx1, fly_cy1;
+    b32 not_code; /* what is mapped is not files of code: nothing that is only for code is offered */
     b32 fitted;
+    f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
 
     /* selection */
@@ -460,6 +464,7 @@ struct View {
     u8 toast[256];
     u32 toast_len;
     f64 toast_t0;
+    b32 toast_news; /* it tells of what happened by itself, not of what the reader did */
     b32 help;
     b32 grain_menu; /* the picker g opens */
     /* files the map would draw but whose text is not here yet (a remote):
@@ -817,6 +822,18 @@ void View_Toast(View *v, String8 text, f64 now) {
     v->toast_len = (u32)Min(text.size, sizeof(v->toast));
     MemCopy(v->toast, text.str, v->toast_len);
     v->toast_t0 = now;
+    v->toast_news = b_false;
+}
+
+/* A note of what happened by itself (the map was updated): it does not take
+ * the place of one that answers what the reader just did, which a live map
+ * would otherwise wipe before it was read */
+void View_ToastNews(View *v, String8 text, f64 now) {
+    b32 answer_up = v->toast_len && !v->toast_news && now - v->toast_t0 < 3.4;
+    if (answer_up)
+        return;
+    View_Toast(v, text, now);
+    v->toast_news = b_true;
 }
 
 /* ---- text broken into lines ---- */
@@ -973,15 +990,55 @@ internal String8 file_line(FileText *ft, u32 li) { /* 0-based; without its line 
 
 /* ---- camera ---- */
 
+/* is there a card of lines and layers? Not on a map with neither */
+internal b32 has_layers_card(View *v) {
+    return v->type_count || v->layer_count || v->hub_count;
+}
+
+/* The part of the window the cards leave free, from side to side: what is
+ * gone to should be seen there, not under a card. By which cards there are,
+ * not by how tall they stand now: a card that folds or grows moves nothing.
+ *
+ *   beside_panel   a place is being looked at: the panel that describes it
+ *                  is on the left
+ */
+internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
+    *left = 0;
+    *right = 0;
+    if (v->panels_hidden || W <= 900 * v->ui)
+        return; /* a narrow window: the cards are over the map anyway */
+
+    if (beside_panel)
+        *left = (LEFT_W + 24) * v->ui;
+
+    /* the cards of the top row, from the right edge: the lines and layers,
+     * then what a source counts */
+    if (has_layers_card(v))
+        *right += (LAYERS_W + 10) * v->ui;
+    if (v->stat_count)
+        *right += (STATS_W + 10) * v->ui;
+    if (*right > 0)
+        *right += (12 + 12) * v->ui; /* the window's edge, and air before the map */
+
+    /* too little left between them to see anything in: the cards on the
+     * right are the ones that can be folded, so it is their side given up */
+    if (W - *left - *right < W * 0.3)
+        *right = 0;
+}
+
 internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy) {
     f64 W = v->W > 1 ? v->W : 1280, H = v->H > 1 ? v->H : 800;
-    /* a place being looked at goes to the right of the panel that describes it */
-    f64 inset = max_scale > 0 && W > 900 * v->ui && !v->panels_hidden ? (LEFT_W + 24) * v->ui : 0;
-    f64 sc = Min((W - inset) * 0.84 / b.w, H * 0.84 / b.h);
+    f64 left, right;
+    free_span(v, max_scale > 0, W, &left, &right);
+
+    f64 sc = Min((W - left - right) * 0.84 / b.w, H * 0.84 / b.h);
     if (max_scale > 0 && sc > max_scale)
         sc = max_scale;
+
+    /* the box's middle at the middle of the free part, which is off the
+     * window's middle by half the difference of the two sides */
     *s = sc;
-    *cx = b.x + b.w / 2 - inset / (2 * sc);
+    *cx = b.x + b.w / 2 - (left - right) / (2 * sc);
     *cy = b.y + b.h / 2;
 }
 
@@ -1395,6 +1452,19 @@ void View_SetGrains(View *v, String8 words) {
         v->grains[v->grain_count++] = Str8(v->grains_buf + used, w.size);
         used += w.size;
     }
+}
+
+void View_SetCode(View *v, b32 code) {
+    v->not_code = !code;
+}
+
+/* before something that is only for a map of code: can it be done here?
+ * Where not, it says so */
+internal b32 code_only(View *v) {
+    if (!v->not_code)
+        return b_true;
+    View_Toast(v, TR("only on a map of code"), v->now);
+    return b_false;
 }
 
 void View_SetGrain(View *v, String8 grain) {
@@ -1990,6 +2060,14 @@ void View_Fit(View *v) {
     camera_set(v, s, cx, cy);
     v->flying = b_false;
     v->fitted = b_true;
+    v->fit_s = v->s;
+    v->fit_ox = v->ox;
+    v->fit_oy = v->oy;
+}
+
+/* is the camera still where the fit of the whole map left it? */
+internal b32 camera_as_fitted(View *v) {
+    return v->fitted && !v->flying && v->s == v->fit_s && v->ox == v->fit_ox && v->oy == v->fit_oy;
 }
 
 b32 View_Goto(View *v, String8 id) {

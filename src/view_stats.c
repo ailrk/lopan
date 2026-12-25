@@ -14,7 +14,6 @@
 #define STAT_NAME_CHARS  12
 #define STAT_VALUE_CHARS 10
 /* the card and its columns (UI units): a name, the chart, the value */
-#define STATS_W      250
 #define STAT_NAME_W  90
 #define STAT_CHART_W 52
 #define STAT_VALUE_W 72
@@ -81,9 +80,15 @@ void View_SetStats(View *v, String8 title, String8 lines) {
     if (v->stats_arena)
         ArenaRelease(v->stats_arena);
     v->stats_arena = next;
+    b32 card_came = !v->stat_count && n;
     v->stats = rows;
     v->stat_count = n;
     v->stats_title = kept;
+
+    /* the card takes room the first fit didn't know of: fitted again beside
+     * it, if nobody has moved the map since */
+    if (card_came && v->ix && camera_as_fitted(v))
+        View_Fit(v);
 }
 
 /* a tooltip as wide as its longest line (lines break at \n only), left of `right` */
@@ -130,7 +135,11 @@ internal void draw_stat_chart(View *v, StatRow *r, f32 x, f32 y, f32 w, f32 h) {
  * left edge of the next card's room; *y, the top they share */
 internal f32 top_row_left(View *v, b32 with_stats, f32 *y) {
     *y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
-    f32 x = v->W - U(v, LAYERS_W) - U(v, 12);
+    f32 x = v->W - U(v, 12);
+    if (has_layers_card(v))
+        x -= U(v, LAYERS_W);
+    else
+        x += U(v, 10); /* no card there: the next one starts at the edge, without the gap between two */
     if (with_stats && v->stat_count && x - U(v, 10) - U(v, STATS_W) >= search_w(v) + U(v, 24))
         x -= U(v, 10) + U(v, STATS_W);
     return x;

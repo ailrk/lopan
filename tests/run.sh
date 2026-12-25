@@ -953,6 +953,18 @@ if [ -x "$app" ]; then
     # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
     said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
     check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    # what is only for code is not offered on a source's map: lopan's own layers, renaming, the editor
+    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
+    check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast only on a map of code")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'
+    # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
+    at=$(FAKE_STAT=1 FAKE_MANYSTATS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "refresh; goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
+    check "source: a place gone to is between the selection's panel and the stats (its middle and a stats row: $at)" 'set -- $at; [ "$1" -gt 400 ] && [ "$1" -lt "$(($3 - 150))" ]'
+    # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
+    kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
+    check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # a search that finds nothing says so
+    none=$("$app" /x --with "$t/a-source" --size 1300x860 --script "search zzzz; state; search a.t; state" 2>/dev/null | grep -c '^search_none')
+    check "app: a search with no match says so, and only then (seen $none times)" '[ "$none" = 1 ]'
     said=$("$app" /x --with "$t/no-such-source" --size 800x600 --script "print" 2>&1 | grep -i "not found" | head -1)
     check "source: a program that is not there is said so (said: $said)" 'echo "$said" | grep -q "no-such-source. was not found"'
     said=$("$app" /x --with cat --size 800x600 --script "print" 2>&1 | grep -i "not a source" | head -1)
@@ -1055,7 +1067,7 @@ if [ -x "$app" ]; then
     lc=$t/columns
     mkdir -p "$lc"
     python3 -c 'print("\n".join("int v%d = %d;" % (i, i) for i in range(3000)))' > "$lc/long.c"
-    go="goto long.c; wait 2; zoom 3; mdrag 600 800 600 300; wait 2"
+    go="goto long.c; wait 2; zoom 4.2; mdrag 600 800 600 300; wait 2"
     out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; state" 2>/dev/null) || true
     set -- $(echo "$out" | grep "^turn up" | sed -n 2p)
     if [ -n "${5:-}" ]; then

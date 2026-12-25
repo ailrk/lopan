@@ -717,6 +717,16 @@ b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }
 
+/* Is it code that is mapped: files in directories, read by lopan itself,
+ * here or on another machine? What a program of its own serves (--with) is
+ * whatever that program says it is, and what is only for code (an editor,
+ * renaming, the layers that read git) is not offered on it. */
+b32 Proj_IsCode(Project *p) {
+    if (!Proj_IsRemote(p))
+        return b_true;
+    return p->remote->with.size == 0;
+}
+
 /* what a source elsewhere says of itself: the words of the flags in its answer to open */
 internal u32 source_flags(String8 words) {
     static struct {

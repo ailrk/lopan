@@ -359,6 +359,7 @@ internal void open_done(App *a, Job *j) {
         }
     }
     View_SetGrain(a->view, a->grain);
+    View_SetCode(a->view, Proj_IsCode(a->proj));
     if (!Proj_IsRemote(a->proj))
         frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
@@ -440,7 +441,7 @@ internal void refresh_done(App *a, Job *j) {
                      read == 1 ? TRF("updated in %llu ms  \xc2\xb7  %u file read  \xc2\xb7  c to see what changed")
                                : TRF("updated in %llu ms  \xc2\xb7  %u files read  \xc2\xb7  c to see what changed"),
                      (unsigned long long)took, read);
-    View_Toast(a->view, Str8(text, n), app_now(a));
+    View_ToastNews(a->view, Str8(text, n), app_now(a));
 }
 
 /* A source elsewhere is looked at on the worker, every time: each question
@@ -673,7 +674,9 @@ internal void op_work(App *a, Job *j) {
 
 internal void op_done(App *a, Job *j) {
     if (!j->ok) {
-        View_Toast(a->view, OutString(&j->msg), app_now(a));
+        /* refused: why, or at least that it was */
+        String8 why = OutString(&j->msg);
+        View_Toast(a->view, why.size ? why : TR("that could not be done"), app_now(a));
         return;
     }
     stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));

@@ -312,3 +312,6 @@ this can't be changed here	ceci ne peut pas être modifié ici
 new value: %.*s_	nouvelle valeur : %.*s_
 Enter writes it  ·  Esc	Entrée l'écrit  ·  Échap
 e to change	e pour modifier
+only on a map of code	uniquement sur une carte de code
+nothing by that name	rien de ce nom
+that could not be done	cela n'a pas pu être fait

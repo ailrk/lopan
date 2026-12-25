@@ -39,6 +39,16 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The small map keeps under the lines and layers in a short window, and
   steps aside where they leave it no room.
 - The Unfold button shows its key, `o`.
+- What is gone to (search, "Go to", Enter, the first fit) is set in the
+  part of the window the cards leave free, not under the stats or the
+  layers; a card that folds or grows moves nothing.
+- On the map of a source (`--with PROGRAM`), what is only for code is not
+  offered: the layers that come with lopan, the editor, copying a
+  location, renaming, moving, new files, removing, labels and groups.
+  Their keys say so. A source's own layers stay.
+- A search that finds nothing says so; an edit that is refused always
+  says something; on a map that changes by itself, "updated in" no longer
+  wipes the answer to a key just pressed.
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound
   servers, the tray, or a file dialog made of GTK.
