@@ -1014,9 +1014,6 @@ internal void map_char(View *v, u8 c) {
     case 't':
         View_SetDark(v, !v->dark);
         break;
-    case 'q':
-        ask(v, VCmd_Quit);
-        break;
     case ' ':
         v->paused = !v->paused; /* the note at the top says so while it lasts */
         command(v, VCmd_Pause, Str8(0, 0), v->paused, Str8(0, 0));

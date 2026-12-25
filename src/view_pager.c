@@ -660,13 +660,19 @@ internal void draw_box_unfold(View *v) {
     f32 fs = U(v, 12);
     f32 pad = U(v, 9);
     f32 h = U(v, 22);
-    f32 w = ceilf(g->text_width(g->ctx, Font_Bold, fs, Str8(buf, n)) + pad * 2 + U(v, 4));
+    /* after the words, the key that does the same */
+    String8 key = Str8Lit("o");
+    f32 text_w = g->text_width(g->ctx, Font_Bold, fs, Str8(buf, n));
+    f32 key_gap = U(v, 9);
+    f32 key_w = g->text_width(g->ctx, Font_Bold, fs, key);
+    f32 w = ceilf(text_w + key_gap + key_w + pad * 2 + U(v, 4));
     /* whole pixels: no seam where the round ends meet the middle */
     f32 x = floorf(Clamp(U(v, 8), bx + bw - w, v->W - w - U(v, 8)));
     f32 y = floorf(Clamp(U(v, 8), by - h - U(v, 5), v->H - h - U(v, 8)));
     b32 over = mouse_in(v, x, y, w, h);
     Gfx_Round(g, x, y, w, h, U(v, 7), over ? Fade(v->pal.turn, 0.85f) : v->pal.turn);
     g->text(g->ctx, Font_Bold, fs, x + pad, y + h * 0.69f, Str8(buf, n), v->pal.panel, 0);
+    g->text(g->ctx, Font_Bold, fs, x + pad + text_w + key_gap, y + h * 0.69f, key, Fade(v->pal.panel, 0.7f), 0);
     hot_add(v, x, y, w, h, Hot_Unfold, v->sel);
 }
 

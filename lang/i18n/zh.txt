@@ -199,7 +199,8 @@ export as HTML	导出为网页
 settings	设置
 light / dark	浅色 / 深色
 close the project	关闭项目
-clear, quit	清除、退出
+clear	清除
+quit	退出
 functions and types: the usual map	函数、类型：常用的地图
 plus the blocks inside them: ifs, loops, where clauses	以及其中的代码块：if、循环、where
 language	语言

@@ -246,6 +246,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     u32 rows = legend_rows(v, d);
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
+    v->layers_bottom = y + h;
     f32 ty = y + U(v, 21);
     {
         u8 tb[80];
@@ -334,6 +335,7 @@ internal void draw_layers(View *v) {
             rows++;
     if (v->hub_count)
         rows++;
+    v->layers_bottom = 0;
     if (!rows && !extra)
         return;
     f32 rh = U(v, 22), w = U(v, LAYERS_W), head = U(v, 26);
@@ -353,10 +355,12 @@ internal void draw_layers(View *v) {
         g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f, Str8Lit("\xe2\x96\xb8"), v->pal.dim,
                 0);
         hot_add(v, x, y, w, head + U(v, 2), Hot_Fold, 0);
+        v->layers_bottom = y + head + U(v, 2);
         draw_legend(v, x, y + head + U(v, 10), w);
         return;
     }
     panel(v, x, y, w, h);
+    v->layers_bottom = y + h;
     if (mouse_in(v, x, y, w, head))
         g->rect(g->ctx, x, y, w, head, v->pal.hover);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Lines and layers"), v->pal.dim, 0);
@@ -1172,12 +1176,33 @@ internal void square_button(View *v, f32 x, f32 y, f32 s, b32 over, b32 dim) {
     Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);
 }
 
+/* the height the small map may take: what is left under the lines and layers
+ * (they share the right edge), and never more than half the window */
+internal f32 mini_room(View *v) {
+    f32 foot = U(v, 56); /* the line at the bottom and the corner button */
+    f32 room = v->H * 0.5f;
+    if (v->layers_bottom > 0) {
+        f32 gap = U(v, 10) + U(v, 6) * 2; /* between the panels, and the small map's own border */
+        room = Min(room, v->H - foot - v->layers_bottom - gap);
+    }
+    return room;
+}
+
+/* is there a place for the small map at all? Not in a small window, nor
+ * where the panels above it leave too little to tell one place from another */
+internal b32 mini_fits(View *v) {
+    if (v->W < U(v, 760) || v->H < U(v, 420))
+        return b_false;
+    return mini_room(v) >= U(v, 70);
+}
+
 internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     Box64 rb = v->box[v->ix->root];
     /* big enough to find a directory on, and never more than a quarter of the window */
     f32 sizes[2][2] = { { 340, 240 }, { 520, 370 } };
     u32 q = v->mini_size == 1 ? 1 : 0;
-    f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f), max_h = Min(U(v, sizes[q][1]), v->H * 0.5f);
+    f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f);
+    f32 max_h = Min(U(v, sizes[q][1]), mini_room(v));
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc);
     *h = (f32)(rb.h * sc);
@@ -1314,7 +1339,7 @@ internal void draw_mini_size_button(View *v, MiniMap *m) {
 
 /* the whole map, small, in the bottom right corner (not in a small window) */
 internal void draw_mini(View *v) {
-    if (v->W < U(v, 760) || v->H < U(v, 420)) {
+    if (!mini_fits(v)) {
         return;
     }
     if (v->mini_size == 2) {
@@ -1372,7 +1397,8 @@ internal char const *help_lines[] = {
     "o", "pager: more of the selection, page by page",
     "PgUp   PgDn", "pager: turn the page, or type its number",
     "e   q", "pager: change a value, close it",
-    "Esc   q", "clear, quit",
+    "Esc", "clear",
+    "Ctrl+Q", "quit",
 };
 /* clang-format on */
 

@@ -151,7 +151,7 @@ internal void draw_stats(View *v) {
     f32 h = v->stats_folded ? head + U(v, 2) : head + groups * gh + v->stat_count * rh + U(v, 8);
     /* no lower than the small map, where it is under the card: the rows scroll in what is left */
     f32 bottom = v->H - U(v, 12);
-    if (v->mini_size != 2 && v->W >= U(v, 760) && v->H >= U(v, 420)) {
+    if (v->mini_size != 2 && mini_fits(v)) {
         f32 mx, my, mw, mh;
         f64 mk;
         mini_geo(v, &mx, &my, &mw, &mh, &mk);

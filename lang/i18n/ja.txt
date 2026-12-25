@@ -199,7 +199,8 @@ export as HTML	ページとして書き出す
 settings	設定
 light / dark	ライト / ダーク
 close the project	プロジェクトを閉じる
-clear, quit	解除、終了
+clear	解除
+quit	終了
 functions and types: the usual map	関数、型：いつもの地図
 plus the blocks inside them: ifs, loops, where clauses	さらにその中のブロック：if、ループ、where
 language	言語

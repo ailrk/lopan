@@ -199,7 +199,8 @@ export as HTML	als Seite exportieren
 settings	Einstellungen
 light / dark	hell / dunkel
 close the project	Projekt schließen
-clear, quit	leeren, beenden
+clear	leeren
+quit	beenden
 functions and types: the usual map	Funktionen, Typen: die übliche Karte
 plus the blocks inside them: ifs, loops, where clauses	und die Blöcke darin: ein if, eine Schleife, ein where
 language	Sprache

@@ -327,11 +327,12 @@ struct View {
     /* what is typed into a list that is open (pins, history) narrows it; one row is the one Enter takes */
     u8 list_query[64];
     u32 list_len, list_at;
-    b32 hist_open;                      /* the list of places looked at (h) */
-    u32 mini_size;                      /* the small map: 0 small, 1 big, 2 put away */
-    b32 panel_folded;                   /* the lines and layers are out of the way, under their title */
-    b32 info_folded;                    /* what the selection depends on and what uses it: one line of counts */
-    f32 info_scroll, info_over;         /* the lists of the panel, scrolled; how much they are too tall by */
+    b32 hist_open;              /* the list of places looked at (h) */
+    u32 mini_size;              /* the small map: 0 small, 1 big, 2 put away */
+    b32 panel_folded;           /* the lines and layers are out of the way, under their title */
+    f32 layers_bottom;          /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
+    b32 info_folded;            /* what the selection depends on and what uses it: one line of counts */
+    f32 info_scroll, info_over; /* the lists of the panel, scrolled; how much they are too tall by */
     f32 info_x, info_y, info_w, info_h; /* where the panel was drawn, for the wheel */
     u32 layer_count;
     f32 *heat;    /* per node, for the tint that is on: 0..1 by rank, below 0 for none */

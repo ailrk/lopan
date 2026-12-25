@@ -199,7 +199,8 @@ export as HTML	exporter en page
 settings	réglages
 light / dark	clair / sombre
 close the project	fermer le projet
-clear, quit	effacer, quitter
+clear	effacer
+quit	quitter
 functions and types: the usual map	fonctions, types : la carte habituelle
 plus the blocks inside them: ifs, loops, where clauses	et les blocs dedans : un if, une boucle, un where
 language	langue

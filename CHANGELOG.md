@@ -34,6 +34,11 @@ The version is in `VERSION`; `lopan --version` prints it.
   place of "which files?"; `--with` is in `lopan --help`.
 - The shortcuts (`?`) list the pager's keys, Enter and zoom, and are set
   in columns when the window is too short for one.
+- Quitting is `Ctrl+Q` only: a stray `q` on the map no longer closes
+  lopan.
+- The small map keeps under the lines and layers in a short window, and
+  steps aside where they leave it no room.
+- The Unfold button shows its key, `o`.
 - Fixed: names of places off screen were drawn over the notes at the
   bottom of the window.
 - A cell a source says can be changed is given a new value from the

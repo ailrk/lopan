@@ -199,7 +199,8 @@ export as HTML	exportar como página
 settings	ajustes
 light / dark	claro / oscuro
 close the project	cerrar el proyecto
-clear, quit	limpiar, salir
+clear	limpiar
+quit	salir
 functions and types: the usual map	funciones, tipos: el mapa habitual
 plus the blocks inside them: ifs, loops, where clauses	y los bloques dentro: un if, un bucle, un where
 language	idioma

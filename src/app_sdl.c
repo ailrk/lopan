@@ -1250,8 +1250,6 @@ internal void handle(App *a, SDL_Event *e) {
     case SDL_EVENT_TEXT_INPUT:
         if (a->proj && !(SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
             View_Text(a->view, Str8C(e->text.text));
-        else if (!a->proj && e->text.text[0] == 'q')
-            a->quit = b_true;
         break;
     case SDL_EVENT_KEY_DOWN:
         handle_key(a, &e->key);
