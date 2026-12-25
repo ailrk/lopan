@@ -827,6 +827,8 @@ String8 View_State(View *v, Arena *arena) {
             }
         }
         OutF(&o, "layers_offered %u\n", v->layer_count);
+        if (v->all_links)
+            OutF(&o, "all_links %u\n", v->all_pairs); /* on: how many lines of them the last frame drew */
         /* with a kind layer on: its legend, each word and the colour it has */
         for (u32 q = 0; v->kind_of && q < v->kind_count; q++) {
             OutF(&o, "kind %.*s\t%s\n", (int)v->kind_lens[q], (char *)v->kind_words[q],

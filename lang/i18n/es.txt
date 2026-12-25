@@ -324,3 +324,9 @@ only the trail	solo el rastro
 the trail, and the links here	el rastro y los enlaces de aquí
 only	solo
 trail: only its lines, or the links of the place too	rastro: solo sus líneas, o también los enlaces del lugar
+this map has no links	este mapa no tiene enlaces
+every link of the map	todos los enlaces del mapa
+only the links of the selection	solo los enlaces de la selección
+Every link of the map, not only the selection's (L).	Todos los enlaces del mapa, no solo los de la selección (L).
+all at once	todos a la vez
+every link of the map at once, or only the selection's	todos los enlaces del mapa a la vez, o solo los de la selección

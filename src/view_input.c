@@ -219,6 +219,10 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
             select_node(v, v->sel);
             break;
         }
+        if (h->arg == v->type_count + 1) {
+            all_links_toggle(v);
+            break;
+        }
         v->type_on[h->arg] = !v->type_on[h->arg];
         v->out_top_count = top_rels(v, v->out, v->out_count, v->out_top, &v->out_distinct);
         v->in_top_count = top_rels(v, v->in, v->in_count, v->in_top, &v->in_distinct);
@@ -1028,6 +1032,9 @@ internal void map_char(View *v, u8 c) {
         break;
     case 'T':
         trail_only_toggle(v);
+        break;
+    case 'L':
+        all_links_toggle(v);
         break;
     case ' ':
         v->paused = !v->paused; /* the note at the top says so while it lasts */

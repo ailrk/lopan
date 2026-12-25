@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Every link of the map at once: `L`, or "all at once" in the lines
+  panel, draws all the links faintly under the selection's own, a closed
+  box standing for what is in it. A source asks for it by type with
+  `a . all-links:TYPE` on the root (`all-links:*` for every type), and it
+  follows the grain; the protocol's number stays 3.
 - A source with grains is told what the window shows just before a change
   of grain, when that changed since it was last told: one that cuts its
   map around the selection used to get a selection a second old, or none.

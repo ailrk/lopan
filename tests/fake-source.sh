@@ -52,6 +52,9 @@
 # FAKE_NCOL=1: d/a.txt's box claims four billion columns of text.
 # FAKE_CHATTY=1: it prints a line of its own before its answer to `open`
 # (the likeliest mistake of a new source: stdout is the connection).
+# FAKE_ALL=1: d/a.txt calls d/b.txt and d/b.txt uses d/a.txt, and it asks
+# for every `call` to be drawn at once (all-links:call on the root). =star:
+# for every type (all-links:*). =beta (with FAKE_GRAINS): only at its grain beta.
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -109,6 +112,12 @@ index() {
             printf 'a\td/b.txt\tplan\tmystery\n'
             [ "$viewed" = 1 ] && printf 'a\td/v.txt\tplan\tcreate\n'
         fi
+    fi
+    if [ -n "${FAKE_ALL:-}" ]; then
+        printf 'e\tcall\td/a.txt\td/b.txt\t1\tname\ne\tuse\td/b.txt\td/a.txt\t1\tname\n'
+        [ "$FAKE_ALL" = 1 ] && printf 'a\t.\tall-links:call\t1\n'
+        [ "$FAKE_ALL" = star ] && printf 'a\t.\tall-links:*\t1\n'
+        [ "$FAKE_ALL" = beta ] && [ "$grain" = beta ] && printf 'a\t.\tall-links:call\t1\n'
     fi
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'

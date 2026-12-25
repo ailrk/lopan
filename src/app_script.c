@@ -293,10 +293,12 @@ internal b32 sc_sh(ScriptArgs *s) {
 
 /* how long a frame takes here: the best of a few, to stderr */
 internal b32 sc_time(ScriptArgs *s) {
+    App *a = s->a;
     u64 best = ~(u64)0;
     for (u32 k = 0; k < 5; k++) {
         u64 t0 = OS_NowMs();
-        draw(s->a);
+        draw(a);
+        SDL_RenderPresent(a->renderer); /* the renderer's part too: what a frame costs is both */
         best = Min(best, OS_NowMs() - t0);
     }
     fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);

@@ -132,6 +132,35 @@ has layers of its own sends them in its index.
 
 A reader that doesn't know one of these keys leaves it alone.
 
+### Every link at once
+
+The window draws the links of what is selected. A map that is a shape
+worth seeing whole (a list, a tree, a plan's dependencies) can ask for
+all its links to be drawn, faint, under the selection's own, with an
+attribute of the root for each type of edge to draw whole:
+
+```
+a  .  all-links:<type>  1
+a  .  all-links:*       1       every type
+```
+
+`<type>` is the edge type whole, as the `e` records have it; it may hold
+a space. The value isn't read. The line being there is what counts.
+
+- A node in a closed box is stood for by the box. Links inside one
+  closed box are not drawn; those between the same two boxes are one
+  line. None is left out: the more there are in sight, the fainter each.
+- A type turned off in the lines panel is off here too. A type named
+  that no edge has: nothing, and no error.
+- The reader turns the whole of it off and on (a row of the lines panel,
+  or `L`), on any map, a map of code too. The lines of the root say how
+  the map starts, and count again whenever they change from one index to
+  the next: a grain that asks for it turns it on, the grain that doesn't
+  turns it off, whatever the reader had set before.
+- An edge to a node that isn't in the index is not drawn.
+
+A reader that doesn't know these keys leaves them alone.
+
 ### Groups
 
 An attribute `group` puts a node in a box of that name inside its parent:

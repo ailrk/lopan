@@ -324,3 +324,9 @@ only the trail	nur die Spur
 the trail, and the links here	die Spur und die Verbindungen hier
 only	nur
 trail: only its lines, or the links of the place too	Spur: nur ihre Linien, oder auch die Verbindungen des Ortes
+this map has no links	diese Karte hat keine Verbindungen
+every link of the map	alle Verbindungen der Karte
+only the links of the selection	nur die Verbindungen der Auswahl
+Every link of the map, not only the selection's (L).	Alle Verbindungen der Karte, nicht nur die der Auswahl (L).
+all at once	alle auf einmal
+every link of the map at once, or only the selection's	alle Verbindungen der Karte auf einmal, oder nur die der Auswahl

@@ -360,6 +360,15 @@ struct View {
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
     Trail trail;            /* links taken by hand, one after another (view_trail.c) */
+    /* every link of the map drawn at once (view_all.c) */
+    b32 all_links;          /* on now: the source asked for it, or the reader did */
+    u64 all_wish;           /* what the root's all-links lines say, as a number; 0: none */
+    b32 all_star;           /* ... for every type */
+    b32 all_type[32];       /* ... for these of v->types */
+    u32 all_pairs;          /* how many lines the last frame drew of them */
+    u32 all_frame;          /* counts the frames that drew them: rep_memo is of this one or not */
+    u32 *rep_memo;          /* per node, what stands for it on screen, as found this frame */
+    u32 *rep_memo_frame;    /* ... and the frame it was found in */
     HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
     u32 head_spots;
     b32 trail_only; /* only the trail's lines are drawn: the links of the selection are hidden */
@@ -531,8 +540,9 @@ struct View {
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
-internal void trail_selected(View *v, u32 node); /* view_trail.c */
-internal b32 trail_alone(View *v);               /* view_trail.c */
+internal void trail_selected(View *v, u32 node);               /* view_trail.c */
+internal b32 trail_alone(View *v);                             /* view_trail.c */
+internal void all_links_index_came(View *v, b32 same_project); /* view_all.c */
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */
@@ -2046,6 +2056,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     edge_types_again(v, ix);
     uncommitted_again(v, ix);
     find_hubs(v, ix);
+    all_links_index_came(v, same_project);
     order_mentions(v, ix);
 
     /* nothing under the pointer any more, and no node held; a pan goes on */
@@ -2408,6 +2419,8 @@ internal void show_all(View *v) {
 #include "view_layers.c"
 
 #include "view_focus.c"
+
+#include "view_all.c"
 
 #include "view_panels.c"
 

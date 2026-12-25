@@ -141,6 +141,12 @@ refresh  FLAGS, X0 Y0 X1 Y1 SCALE SEL OPEN  (or nothing)
 say  heap/arena-2  arena 2 grew by 4 MB   what it has to say, if anything
 ```
 
+**Every link at once.** A source whose map is a shape worth seeing whole
+can ask for all its links to be drawn, not only the selection's: an
+attribute of the root for each type of edge, `a . all-links:TYPE`
+(docs/format.md, "Every link at once"). It comes with the index, so it
+can differ from one grain to the next.
+
 **A stats panel.** A source can also show a few numbers about itself,
 on a card left of the lines and layers, titled with the remote's name.
 The card starts under its title; a click on the title opens it, and the

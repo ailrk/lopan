@@ -324,3 +324,9 @@ only the trail	軌跡のみ
 the trail, and the links here	軌跡とここのリンク
 only	のみ
 trail: only its lines, or the links of the place too	軌跡：その線のみ、または場所のリンクも
+this map has no links	このマップにはリンクがありません
+every link of the map	マップのすべてのリンク
+only the links of the selection	選択のリンクのみ
+Every link of the map, not only the selection's (L).	選択のものだけでなく、マップのすべてのリンク (L)。
+all at once	すべて同時に
+every link of the map at once, or only the selection's	マップのすべてのリンクを同時に、または選択のリンクのみ

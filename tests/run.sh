@@ -1072,6 +1072,20 @@ KINDS
     FAKE_GRAINS=1 FAKE_LOG="$t/fake-grain" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/b.txt; type g; type 2; print" > /dev/null 2>&1 || true
     out=$(grep -n -E '^refresh .*d/b\.txt|^grain beta' "$t/fake-grain" | cut -d' ' -f1 | cut -d: -f2 | tr '\n' ' ')
     check "grain: the view, with what is selected, reaches the source before the grain does (order: $out)" '[ "$out" = "refresh grain " ]'
+    # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
+    # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
+    links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
+    out=$(links_of FAKE_ALL=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type L; state; type L; state")
+    check "all links: a source asks for one type, and the reader has the last word (got: $out)" '[ "$out" = "1|only the links of the selection|1|every link of the map|" ]'
+    out=$(links_of FAKE_ALL=star "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state")
+    check "all links: every type at once, each way its own line (got: $out)" '[ "$out" = "2|" ]'
+    out=$(links_of "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type L; state")
+    check "all links: not on a map that does not ask, and none to turn on where there are no links (got: $out)" '[ "$out" = "this map has no links|" ]'
+    out=$(links_of FAKE_ALL=beta FAKE_GRAINS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type g; type 2; wait 1; state; type L; type g; type 1; wait 1; state; type g; type 2; wait 1; state")
+    check "all links: on at the grain that asks, off at the other, and on again though the reader had turned it off (got: $out)" '[ "$out" = "1|detail: beta|detail: alpha|1|detail: beta|" ]'
+    # on a map of code it is the reader's alone: off, then all of them
+    out=$("$app" "$m" --size 1200x800 --script "wait 1; state; type L; state" 2>/dev/null | grep -c '^all_links [1-9]' || true)
+    check "all links: on a map of code, off until asked (states with lines: $out)" '[ "$out" = 1 ]'
     # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
     kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
     out=$(kinds_of FAKE_COLOURS=1)

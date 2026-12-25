@@ -343,6 +343,8 @@ internal void draw_layers(View *v) {
             rows++;
     if (v->hub_count)
         rows++;
+    if (rows)
+        rows++; /* every link at once */
     v->layers_bottom = 0;
     if (!rows && !extra)
         return;
@@ -379,9 +381,26 @@ internal void draw_layers(View *v) {
     String8 tip = { 0 };
     f32 tip_y = 0;
     u32 row = 0;
-    for (u32 i = 0; i <= v->type_count; i++) {
-        /* the last row is not an edge type: the things everything uses */
+    u32 line_rows = rows;
+    for (u32 i = 0; i <= v->type_count + 1 && line_rows; i++) {
+        /* the last rows are not edge types: the things everything uses, and every link drawn at once */
         b32 hubs = i == v->type_count;
+        b32 whole = i == v->type_count + 1;
+        if (whole) {
+            f32 ry = y + U(v, 6) + row++ * rh, bs = U(v, 12);
+            if (mouse_in(v, x, ry, w, rh)) {
+                g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+                tip = TR("Every link of the map, not only the selection's (L).");
+                tip_y = ry + rh / 2;
+            }
+            f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
+            Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->all_links ? v->pal.ink : v->pal.panel_line);
+            if (!v->all_links)
+                Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+            g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, TR("all at once"), v->pal.dim, 0);
+            hot_add(v, x, ry, w, rh, Hot_Layer, i);
+            continue;
+        }
         if (hubs ? !v->hub_count : type_is_layer(v, i))
             continue;
         b32 on = hubs ? v->show_hubs : v->type_on[i];
@@ -1383,6 +1402,7 @@ internal char const *help_lines[] = {
     "[   ]", "back, forward",
     "Backspace", "trail: a step back along the links taken",
     "T", "trail: only its lines, or the links of the place too",
+    "L", "every link of the map at once, or only the selection's",
     "h", "history",
     "s   p", "pin, list pins",
     "0", "whole map",

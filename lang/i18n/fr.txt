@@ -324,3 +324,9 @@ only the trail	la piste seule
 the trail, and the links here	la piste et les liens d'ici
 only	seule
 trail: only its lines, or the links of the place too	piste : ses lignes seules, ou aussi les liens du lieu
+this map has no links	cette carte n'a pas de liens
+every link of the map	tous les liens de la carte
+only the links of the selection	seulement les liens de la sélection
+Every link of the map, not only the selection's (L).	Tous les liens de la carte, pas seulement ceux de la sélection (L).
+all at once	tous à la fois
+every link of the map at once, or only the selection's	tous les liens de la carte à la fois, ou seulement ceux de la sélection

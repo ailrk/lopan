@@ -564,6 +564,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     tilt_begin(v);
     draw_node(v, v->ix->root);
     draw_blocks(v);
+    draw_all_links(v); /* under the selection's own, which are the strong ones */
     if (v->sel != NONE)
         draw_focus(v);
     draw_trail(v);

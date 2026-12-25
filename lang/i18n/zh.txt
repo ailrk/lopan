@@ -324,3 +324,9 @@ only the trail	仅路径
 the trail, and the links here	路径和此处的链接
 only	仅
 trail: only its lines, or the links of the place too	路径：仅显示其线条，或同时显示此处的链接
+this map has no links	此地图没有链接
+every link of the map	地图的所有链接
+only the links of the selection	仅所选项的链接
+Every link of the map, not only the selection's (L).	地图的所有链接，而不仅是所选项的 (L)。
+all at once	全部显示
+every link of the map at once, or only the selection's	同时显示地图的所有链接，或仅所选项的链接
