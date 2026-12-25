@@ -50,6 +50,10 @@ typedef struct {
     u32 recent_count;
     f32 density; /* pixels per window unit */
     b32 scripted, quit, dark, fullscreen;
+    /* a source said it places every box, and one had none: its layout was
+     * given up for lopan's. Which node (the first), to say so once */
+    char no_box[200], no_box_said[200];
+    b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
     /* edits done here, as what undoes them (and what redoes them) */
@@ -289,6 +293,29 @@ internal void busy_stage(App *a, char const *what) {
 /* The index of a project, laid out: no view in it, so it can be made on
  * the worker thread. `old`: the index shown now (none when it is new);
  * `msg`: what the last layer that ran said. */
+/* A source that places every box sent a node without one (`id`), so the
+ * whole map is laid out by lopan; or it didn't (id empty). Told where the
+ * command was typed at once, and on the map when the index is shown
+ * (layout_given_up_notice): once for a node, not at every refresh. */
+internal void layout_given_up(App *a, String8 id) {
+    if (!id.size) {
+        a->no_box_said[0] = 0; /* sound again: a next time is said again */
+        return;
+    }
+    usize n = Min(id.size, sizeof(a->no_box) - 1);
+    b32 said = strlen(a->no_box_said) == n && !memcmp(a->no_box_said, id.str, n);
+    if (said)
+        return;
+    MemCopy(a->no_box, id.str, n);
+    a->no_box[n] = 0;
+    MemCopy(a->no_box_said, a->no_box, n + 1);
+    a->no_box_new = b_true;
+    fprintf(stderr,
+            "lopan: the source places every box (layout-given), but %s has none: its layout is given up, and "
+            "lopan lays the map out\n",
+            a->no_box);
+}
+
 internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, String8 wish, f64 wx, f64 wy, Index *old,
                             Out *msg, u64 *ms) {
     u64 t0 = OS_NowMs();
@@ -342,8 +369,14 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     /* laid out by lopan, unless the source gave every box (one missing,
      * and lopan lays it all out: a map with a hole in it is worse) */
     b32 all_boxes = given;
-    for (u32 i = 0; i < ix->node_count && all_boxes; i++)
+    u32 first_without = NODE_NONE;
+    for (u32 i = 0; i < ix->node_count && all_boxes; i++) {
         all_boxes = ix->nodes[i].has_box;
+        if (!all_boxes)
+            first_without = i;
+    }
+    if (given)
+        layout_given_up(a, first_without == NODE_NONE ? Str8(0, 0) : ix->nodes[first_without].id);
     if (!all_boxes)
         Lay_Run(ix, first ? 0 : old, Lines_Parse(Settings_Get("lines")));
     u64 t2 = OS_NowMs();

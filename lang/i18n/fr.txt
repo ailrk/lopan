@@ -318,3 +318,4 @@ that could not be done	cela n'a pas pu être fait
 back at step %u: a ring of %u	de retour à l'étape %u : un anneau de %u
 the trail is full at %u steps: Backspace goes back, Esc ends it	la piste est pleine à %u étapes : Retour arrière revient, Échap la termine
 trail: a step back along the links taken	piste : un pas en arrière le long des liens suivis
+the source's layout is not used: %s has no box	la disposition de la source n'est pas utilisée : %s n'a pas de boîte

@@ -42,6 +42,7 @@
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
+# FAKE_NOBOX=1: d/nobox.txt is a node it gives no box.
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 LC_ALL=C
@@ -83,6 +84,7 @@ index() {
         printf 'n\td/lib.so\td\tfile\th9\t0\t0\tlib.so\n'
         printf 'b\td/lib.so\t%d.00\t%d.00\t30.00\t14.00\t0.00\t0\t0\n' $((60 - dx)) $((30 - dy))
     fi
+    [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'

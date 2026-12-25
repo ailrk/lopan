@@ -987,6 +987,9 @@ if [ -x "$app" ]; then
     # step (said gone), going back to it selects what is left of where it was, and it is itself again when it is back
     out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | tr '\n' '|')
     check "trail: a step the source dropped stays, and comes back with its place (got: $out)" '[ "$out" = "selected d/b.txt|trail 2 at 2|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d|trail 2 at 1|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d/a.txt|trail 2 at 1|trail_step 1 d/a.txt >|trail_step 2 d/b.txt >|" ]'
+    # a source that places every box and leaves one out: its layout is given up, and it is told which node
+    out=$(FAKE_NOBOX=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "refresh; state; refresh" 2>&1) || true
+    check "source: a node without a box is named, on the map and where the command was typed, once (got: $(echo "$out" | grep -c 'd/nobox.txt has'))" '[ "$(echo "$out" | grep -c "^lopan: the source places every box (layout-given), but d/nobox.txt has none")" = 1 ] && echo "$out" | grep -q "^toast the source.s layout is not used: d/nobox.txt has no box"'
     # a search that finds nothing says so
     none=$("$app" /x --with "$t/a-source" --size 1300x860 --script "search zzzz; state; search a.t; state" 2>/dev/null | grep -c '^search_none')
     check "app: a search with no match says so, and only then (seen $none times)" '[ "$none" = 1 ]'

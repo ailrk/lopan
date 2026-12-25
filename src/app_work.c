@@ -465,6 +465,16 @@ internal void source_warning(App *a, Arena *arena, String8 text, String8 arg) {
     View_Toast(a->view, said, app_now(a));
 }
 
+/* on the map, once: the source's layout was given up, and for which node (layout_given_up) */
+internal void layout_given_up_notice(App *a) {
+    if (!a->no_box_new)
+        return;
+    a->no_box_new = b_false;
+    char msg[320];
+    int n = snprintf(msg, sizeof(msg), TRF("the source's layout is not used: %s has no box"), a->no_box);
+    View_Toast(a->view, Str8(msg, n), app_now(a));
+}
+
 internal void look_done(App *a, Job *j) {
     /* what the source has to say (says): in the log, from it */
     ArenaTemp t = ScratchGet(0, 0);
@@ -493,6 +503,7 @@ internal void look_done(App *a, Job *j) {
     if (j->text.size)
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     refresh_done(a, j);
+    layout_given_up_notice(a);
     if (warning.size)
         source_warning(a, t.arena, warning, warning_arg);
     ScratchRelease(t);
