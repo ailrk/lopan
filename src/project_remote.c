@@ -1406,11 +1406,22 @@ String8 Proj_Grains(Project *p) {
 /* Cut the same project another way on the connection there is (grain): a
  * source with state (an attached process, what it learned) keeps it. False
  * if it does not do that: the window opens it again instead. */
-b32 Proj_SetGrain(Project *p, String8 grain) {
+internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v);
+
+/* The source cuts its map another way, on the connection there is. It is
+ * told what the window shows first, if that changed since it was last told
+ * (a refresh, as any other): a source that builds its map around what is
+ * looked at would else cut it for a selection a second old. */
+b32 Proj_SetGrain(Project *p, String8 grain, ProjView const *view) {
     if (!Proj_IsRemote(p))
         return b_false;
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
+    if (view) {
+        String8 change = remote_view_change(r, t.arena, view);
+        if (change.size)
+            remote_refresh_view(p, change); /* what it says in answer is kept for the next look */
+    }
     String8 answer;
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;

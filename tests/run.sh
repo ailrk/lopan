@@ -1067,6 +1067,11 @@ KINDS
     # a source that claims four billion columns for a text is held to what a box can have: the window goes on
     took=$( { s=$(date +%s); FAKE_NCOL=1 timeout 60 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; key enter; wait 1; print" > "$t/ncol.out" 2>/dev/null; echo $(( $(date +%s) - s )); } )
     check "source: an absurd number of columns does not hang the window (took ${took}s, selected: $(tail -1 "$t/ncol.out"))" '[ "$took" -lt 5 ] && [ "$(tail -1 "$t/ncol.out")" = "d/a.txt" ]'
+    # a change of grain: the source is told what is selected first, when it has not been yet
+    rm -f "$t/fake-grain"
+    FAKE_GRAINS=1 FAKE_LOG="$t/fake-grain" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/b.txt; type g; type 2; print" > /dev/null 2>&1 || true
+    out=$(grep -n -E '^refresh .*d/b\.txt|^grain beta' "$t/fake-grain" | cut -d' ' -f1 | cut -d: -f2 | tr '\n' ' ')
+    check "grain: the view, with what is selected, reaches the source before the grain does (order: $out)" '[ "$out" = "refresh grain " ]'
     # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
     kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
     out=$(kinds_of FAKE_COLOURS=1)

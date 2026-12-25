@@ -382,7 +382,11 @@ internal void grain_done(App *a, Job *j) {
 /* True if the source cut itself another way on its connection (grain); the
  * map is then made again from it. False: the caller opens it again. */
 internal b32 grain_in_place(App *a, String8 grain, String8 label) {
-    if (!Proj_SetGrain(a->proj, grain))
+    /* with what the window shows now: the selection may be a moment old, and not yet told */
+    ProjView view;
+    View_Viewport(a->view, &view.x0, &view.y0, &view.x1, &view.y1, &view.scale, &view.open_px);
+    view.selection = View_Selection(a->view);
+    if (!Proj_SetGrain(a->proj, grain, &view))
         return b_false;
     a->grain = grain;
     Job *j = job_new(a, grain_work, grain_done, label);

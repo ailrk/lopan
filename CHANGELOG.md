@@ -2,6 +2,12 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## Unreleased
+
+- A source with grains is told what the window shows just before a change
+  of grain, when that changed since it was last told: one that cuts its
+  map around the selection used to get a selection a second old, or none.
+
 ## 0.8.3
 
 - A source that prints a line of its own on stdout before an answer is

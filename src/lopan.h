@@ -297,7 +297,7 @@ void Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in on
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
 String8 Proj_Grains(Project *p);
 /* the same project cut another way, on the connection there is; false: open it again */
-b32 Proj_SetGrain(Project *p, String8 grain);
+b32 Proj_SetGrain(Project *p, String8 grain, ProjView const *view);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 String8 Proj_PlaceAgain(Project *p, Arena *arena);  /* the place that opens it again; empty for a local one */
 /* a project elsewhere: its connection ended now, from any thread, so a

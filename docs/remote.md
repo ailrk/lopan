@@ -94,7 +94,7 @@ protocol 3; there is one way to do each thing.
 | `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
-| `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again) |
+| `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | done or not, the undo, a message (docs/edit.md) |
 | `quit` | |
 

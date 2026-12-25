@@ -103,6 +103,7 @@ hello 3
 open /x 
 index-delta 
 files d/a.txt d/at-alpha.txt d/b.txt 
+refresh  -38.27 -11.33 121.73 95.33 7.5000 d/at-alpha.txt 150.0
 grain beta
 index-delta 1
 files d/a.txt d/at-beta.txt d/b.txt 
