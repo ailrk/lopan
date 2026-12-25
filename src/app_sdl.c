@@ -562,7 +562,12 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
             text = Str8(0, 0);
     }
     if (!Settings_Set(name, text)) {
-        View_Toast(a->view, TR("couldn't save the settings"), app_now(a));
+        /* a file that is read only, as one a package manager made: said, with where it is */
+        String8 path = Settings_Path(a->arena);
+        char msg[300];
+        int n = snprintf(msg, sizeof(msg), TRF("couldn't save the settings: %.*s can't be written"),
+                         (int)Min(path.size, 200), (char *)path.str);
+        View_Toast(a->view, Str8(msg, n), app_now(a));
     }
     if (Str8Match(key, Str8Lit("language")))
         Tr_Load(Settings_Get("language"));

@@ -136,11 +136,32 @@ b32 OS_FileAppend(String8 path, String8 data) {
 
 b32 OS_FileWrite(String8 path, String8 data) {
     ArenaTemp scratch = ScratchGet(0, 0);
+    /* a link is followed: it is the file it names that is replaced, and the
+     * link stays (a file kept elsewhere and linked into place) */
+    struct stat link_st;
+    if (lstat(Str8CStr(scratch.arena, path), &link_st) == 0 && S_ISLNK(link_st.st_mode)) {
+        String8 real = OS_RealPath(scratch.arena, path);
+        if (real.size)
+            path = real;
+    }
     char *tmp = Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s.tmp%d", Str8Expand(path), (int)getpid()));
     char *dst = Str8CStr(scratch.arena, path);
+
+    /* the file there now: one that may not be written is not replaced
+     * (the rename would do it all the same), and the new one keeps its mode */
+    struct stat old_st;
+    b32 had = stat(dst, &old_st) == 0;
+    if (had && access(dst, W_OK) != 0) {
+        ScratchRelease(scratch);
+        return b_false;
+    }
+    mode_t mode = had ? (old_st.st_mode & 0777) : 0644;
+
     b32 ok = b_false;
-    i32 fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    i32 fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
     if (fd >= 0) {
+        if (had)
+            fchmod(fd, mode); /* whatever the umask says */
         usize done = 0;
         ok = b_true;
         while (done < data.size) {

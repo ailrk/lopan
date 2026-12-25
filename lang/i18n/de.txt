@@ -131,7 +131,7 @@ interface scale (0.5 to 4)	Größe der Oberfläche (0,5 bis 4)
 editor command for e ({file}, {line})	Editor-Befehl für e ({file}, {line})
 data that can be rebuilt	was neu erstellt werden kann, liegt hier
 saved layouts, labels and groups	Anordnungen, Beschriftungen und Gruppen
-couldn't save the settings	die Einstellungen konnten nicht geschrieben werden
+couldn't save the settings: %.*s can't be written	die Einstellungen konnten nicht geschrieben werden: %.*s ist nicht schreibbar
 applies to new projects  ·  g for this one	gilt für neue Projekte  ·  g für dieses
 used from now on	ab jetzt verwendet
 indexing %.*s by %s	%.*s wird zerlegt in %s

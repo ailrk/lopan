@@ -49,6 +49,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A search that finds nothing says so; an edit that is refused always
   says something; on a map that changes by itself, "updated in" no longer
   wipes the answer to a key just pressed.
+- The settings file stays as you wrote it: a change from the window edits
+  the one line of its key and leaves comments, order, spacing and unknown
+  keys alone (it used to write the whole file again). A link to the file
+  stays a link, the file keeps its mode, and one that can't be written is
+  said so.
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound
   servers, the tray, or a file dialog made of GTK.

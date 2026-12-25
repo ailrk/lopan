@@ -506,6 +506,72 @@ static void make_hex_page(Arena *arena, Page *page) {
     Page_Make(page, arena, &a);
 }
 
+/* the settings file with one key changed: the rest stays as its owner wrote it */
+static void test_settings_edit(Arena *arena) {
+    char const *file = "# mine\n"
+                       "\n"
+                       "  theme\t  dark   \n"
+                       "editor    nvim +{line} {file}\n"
+                       "# a note\n"
+                       "odd.key  what lopan doesn't know\n"
+                       "theme light\n";
+    String8 text = Str8C(file);
+#define EDIT(key, value) Settings_Edit(arena, text, Str8Lit(key), Str8Lit(value))
+
+    /* a value replaced on its own line, with its indent and the gap after the key */
+    CHECK_STR(EDIT("editor", "vi"), "# mine\n"
+                                    "\n"
+                                    "  theme\t  dark   \n"
+                                    "editor    vi\n"
+                                    "# a note\n"
+                                    "odd.key  what lopan doesn't know\n"
+                                    "theme light\n");
+    /* there twice: the first is the one read, so the one changed */
+    CHECK_STR(EDIT("theme", "system"), "# mine\n"
+                                       "\n"
+                                       "  theme\t  system\n"
+                                       "editor    nvim +{line} {file}\n"
+                                       "# a note\n"
+                                       "odd.key  what lopan doesn't know\n"
+                                       "theme light\n");
+    /* already so: the same text, the spaces after the value too */
+    CHECK_STR(EDIT("theme", "dark"), file);
+    /* a new one at the end */
+    CHECK_STR(EDIT("scale", "1.5"), "# mine\n"
+                                    "\n"
+                                    "  theme\t  dark   \n"
+                                    "editor    nvim +{line} {file}\n"
+                                    "# a note\n"
+                                    "odd.key  what lopan doesn't know\n"
+                                    "theme light\n"
+                                    "scale 1.5\n");
+    /* taken away: its lines, and nothing else */
+    CHECK_STR(EDIT("theme", ""), "# mine\n"
+                                 "\n"
+                                 "editor    nvim +{line} {file}\n"
+                                 "# a note\n"
+                                 "odd.key  what lopan doesn't know\n");
+    CHECK_STR(EDIT("scale", ""), file);
+    /* a comment that names the key is not the key */
+    text = Str8Lit("#theme dark\n");
+    CHECK_STR(EDIT("theme", "light"), "#theme dark\ntheme light\n");
+
+    /* line ends as the file has them; a last line without one gets one before what is added */
+    text = Str8Lit("a 1\r\nb 2\r\n");
+    CHECK_STR(EDIT("b", "3"), "a 1\r\nb 3\r\n");
+    CHECK_STR(EDIT("c", "4"), "a 1\r\nb 2\r\nc 4\r\n");
+    text = Str8Lit("a 1\nb 2");
+    CHECK_STR(EDIT("b", "3"), "a 1\nb 3");
+    CHECK_STR(EDIT("c", "4"), "a 1\nb 2\nc 4\n");
+
+    /* a file that was not there says what it is; taking away from nothing makes nothing */
+    text = Str8(0, 0);
+    CHECK(Str8HasPrefix(EDIT("a", "1"), Str8Lit("# lopan's settings")));
+    CHECK(Str8FindSubstr(EDIT("a", "1"), Str8Lit("\na 1\n")) != STR8_NOT_FOUND);
+    CHECK(EDIT("a", "").size == 0);
+#undef EDIT
+}
+
 static void test_page(Arena *arena) {
     Page page;
     make_hex_page(arena, &page);
@@ -637,6 +703,7 @@ int main(void) {
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);
+    test_settings_edit(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

@@ -503,6 +503,8 @@ void Settings_Load(void);
 String8 Settings_Get(char const *key);            /* empty if not set */
 b32 Settings_Set(char const *key, String8 value); /* empty: unset. Writes the file */
 String8 Settings_Path(Arena *arena);
+/* the file's text with one key set (empty: taken away), the rest byte for byte as it was */
+String8 Settings_Edit(Arena *arena, String8 text, String8 key, String8 value);
 
 /* ---- layers (lopan_layer.c, docs/layers.md) ---- */
 

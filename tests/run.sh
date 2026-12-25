@@ -674,6 +674,21 @@ if [ -x "$app" ]; then
     check "settings: the cache is where the user said, for every program" 'ls "$t"/elsewhere/lopan/*/parsed > /dev/null'
     "$app" "$m" --script "set cache; set theme x; set theme" > /dev/null 2>&1 || true
     rm -f "$t/config/lopan/settings"
+    # the settings file is its owner's: a change edits one line, and the rest stays as written; a link to
+    # the file stays a link, its mode stays, and a file that may not be written is left alone and said
+    mkdir -p "$t/dotfiles"
+    printf '# mine\n\n  scale   1.0\nodd.key  kept\n' > "$t/dotfiles/settings"
+    chmod 600 "$t/dotfiles/settings"
+    ln -s "$t/dotfiles/settings" "$t/config/lopan/settings"
+    "$app" "$m" --script "set scale 1.5; set editor myed" > /dev/null 2>&1 || true
+    printf '# mine\n\n  scale   1.5\nodd.key  kept\neditor myed\n' > "$t/settings.want"
+    check "settings: one line changed, one added, the rest as it was written (got: $(tr '\n' '|' < "$t/dotfiles/settings"))" 'cmp -s "$t/dotfiles/settings" "$t/settings.want"'
+    check "settings: a link to the file stays a link, and the file keeps its mode" '[ -L "$t/config/lopan/settings" ] && [ "$(stat -c %a "$t/dotfiles/settings" 2>/dev/null || stat -f %Lp "$t/dotfiles/settings")" = 600 ]'
+    chmod 400 "$t/dotfiles/settings"
+    out=$("$app" "$m" --script "set scale 2; state" 2>/dev/null | grep '^toast' || true)
+    check "settings: a file that may not be written is left as it is, and that is said (got: $out)" 'cmp -s "$t/dotfiles/settings" "$t/settings.want" && echo "$out" | grep -q "can.t be written"'
+    chmod 600 "$t/dotfiles/settings"
+    rm -f "$t/config/lopan/settings"
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
     check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'

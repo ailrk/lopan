@@ -131,7 +131,7 @@ interface scale (0.5 to 4)	画面の大きさ（0.5〜4）
 editor command for e ({file}, {line})	e のエディタコマンド（{file}、{line}）
 data that can be rebuilt	作り直せるものはここに置かれます
 saved layouts, labels and groups	配置、ラベル、グループ
-couldn't save the settings	設定を書き込めませんでした
+couldn't save the settings: %.*s can't be written	設定を書き込めませんでした：%.*s に書き込めません
 applies to new projects  ·  g for this one	新しく開くプロジェクトに適用  ·  g でこのプロジェクト
 used from now on	今後使用
 indexing %.*s by %s	%.*s を分割中：%s

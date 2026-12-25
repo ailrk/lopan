@@ -24,7 +24,7 @@ typedef struct {
 } Setting;
 
 internal Arena *g_arena;
-internal Setting g_settings[64];
+internal Setting g_settings[1024];
 internal u32 g_setting_count;
 
 String8 Settings_Path(Arena *arena) {
@@ -68,36 +68,147 @@ String8 Settings_Get(char const *key) {
     return Str8(0, 0);
 }
 
+/* A line of the file, taken apart. Every byte of it is in one of the parts,
+ * in this order: indent, key, gap, value, tail (spaces after the value),
+ * end (its line end: \n, \r\n, or nothing on a last line without one). */
+typedef struct {
+    String8 indent, key, gap, value, tail, end;
+    b32 is_setting; /* not blank, not a comment */
+} SettingLine;
+
+internal b32 is_blank(u8 c) {
+    return c == ' ' || c == '\t';
+}
+
+/* the next line of `text`, which moves past it */
+internal SettingLine setting_line_eat(String8 *text) {
+    SettingLine l = { 0 };
+    String8 t = *text;
+
+    /* the line and its end */
+    usize len = 0;
+    while (len < t.size && t.str[len] != '\n')
+        len++;
+    usize end_at = len;
+    if (end_at > 0 && t.str[end_at - 1] == '\r')
+        end_at--;
+    usize next = len < t.size ? len + 1 : len;
+    l.end = Str8Substr(t, end_at, next);
+    String8 body = Str8Prefix(t, end_at);
+    *text = Str8Skip(t, next);
+
+    /* indent, key, gap, value, tail */
+    usize i = 0;
+    while (i < body.size && is_blank(body.str[i]))
+        i++;
+    l.indent = Str8Prefix(body, i);
+
+    usize key_end = i;
+    while (key_end < body.size && !is_blank(body.str[key_end]))
+        key_end++;
+    l.key = Str8Substr(body, i, key_end);
+
+    usize value_at = key_end;
+    while (value_at < body.size && is_blank(body.str[value_at]))
+        value_at++;
+    l.gap = Str8Substr(body, key_end, value_at);
+
+    usize value_end = body.size;
+    while (value_end > value_at && is_blank(body.str[value_end - 1]))
+        value_end--;
+    l.value = Str8Substr(body, value_at, value_end);
+    l.tail = Str8Skip(body, value_end);
+
+    l.is_setting = l.key.size && l.key.str[0] != '#';
+    return l;
+}
+
+/* The text of a settings file with one key set to `value` (empty: taken
+ * away), and everything else as it was, byte for byte: comments, blank
+ * lines, the order, the spacing, other keys, the line ends.
+ *
+ *   the key is there      its value alone is replaced, on its own line
+ *   there twice           the first is the one read, so the one changed
+ *   not there             a line `key value` at the end
+ *   taken away            its lines go (all of them: a second would
+ *                         otherwise start to count)
+ *   already so            the very same text
+ *
+ * A file that was empty gets a first line saying what it is. */
+String8 Settings_Edit(Arena *arena, String8 text, String8 key, String8 value) {
+    Out o = OutMake();
+    String8 rest = text;
+    String8 line_end = Str8Lit("\n"); /* as the file's first line ends */
+    b32 first_line = b_true;
+    b32 found = b_false;
+
+    while (rest.size) {
+        String8 before = rest;
+        SettingLine l = setting_line_eat(&rest);
+        String8 whole = Str8Prefix(before, before.size - rest.size);
+
+        if (first_line && l.end.size)
+            line_end = l.end;
+        first_line = b_false;
+
+        b32 ours = l.is_setting && Str8Match(l.key, key);
+        if (!ours) {
+            OutStr(&o, whole);
+            continue;
+        }
+        if (!value.size)
+            continue; /* taken away: this line, and any other of the key */
+        if (found) {
+            OutStr(&o, whole); /* a second one: never read, left alone */
+            continue;
+        }
+        found = b_true;
+        if (Str8Match(l.value, value)) {
+            OutStr(&o, whole); /* already so */
+            continue;
+        }
+        OutStr(&o, l.indent);
+        OutStr(&o, l.key);
+        OutStr(&o, l.gap.size ? l.gap : Str8Lit(" "));
+        OutStr(&o, value);
+        OutStr(&o, l.end); /* what trailed the old value goes with it */
+    }
+
+    if (value.size && !found) {
+        if (!text.size)
+            OutStr(&o, Str8Lit("# lopan's settings: `key value` a line. The window writes this file (the , key).\n"));
+        else if (text.str[text.size - 1] != '\n')
+            OutStr(&o, line_end); /* the last line had no end */
+        OutStr(&o, key);
+        OutStr(&o, Str8Lit(" "));
+        OutStr(&o, value);
+        OutStr(&o, line_end);
+    }
+
+    String8 made = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return made;
+}
+
 /* set (an empty value: back to what lopan does by itself) and write the file.
- * The file is read again first: only this key changes, and what someone else
- * wrote there since (an edit by hand, another lopan) stays. */
+ * The file is read again first, and only the line of this key is changed in
+ * it (Settings_Edit): what its owner wrote there stays as they wrote it.
+ * Nothing is written when the file already says so. False if it could not
+ * be written (a file that is read only, as one a package manager made). */
 b32 Settings_Set(char const *key, String8 value) {
     Settings_Load();
     value = Str8Trim(value);
-    u32 at = 0;
-    while (at < g_setting_count && !Str8Match(g_settings[at].key, Str8C(key)))
-        at++;
-    if (!value.size) {
-        if (at < g_setting_count)
-            g_settings[at] = g_settings[--g_setting_count];
-    } else {
-        if (at == g_setting_count) {
-            if (at == ArrayCount(g_settings))
-                return b_false;
-            g_settings[g_setting_count++].key = Str8Copy(g_arena, Str8C(key));
-        }
-        g_settings[at].value = Str8Copy(g_arena, value);
-    }
-    settings_apply();
     String8 path = Settings_Path(g_arena);
     if (!path.size)
         return b_false;
-    Out o = OutMake();
-    OutStr(&o, Str8Lit("# lopan's settings: `key value` a line. The window writes this file (the , key).\n"));
-    for (u32 i = 0; i < g_setting_count; i++)
-        OutF(&o, "%.*s %.*s\n", Str8Expand(g_settings[i].key), Str8Expand(g_settings[i].value));
+
+    String8 was = OS_FileRead(g_arena, path);
+    String8 now = Settings_Edit(g_arena, was, Str8C(key), value);
+    if (Str8Match(was, now))
+        return b_true;
+
     OS_MakeDirs(Str8PathDir(path));
-    b32 ok = OS_FileWrite(path, OutString(&o));
-    ArenaRelease(o.arena);
+    b32 ok = OS_FileWrite(path, now);
+    Settings_Load(); /* as the file says now */
     return ok;
 }

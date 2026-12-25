@@ -542,6 +542,124 @@ static b32 round_trip_holds(Rng *r, u32 size, Why *why) {
     return ok;
 }
 
+/* ---- the settings file, one key changed ---- */
+
+/* a line of a settings file, of any sort: blank, a comment, a setting with
+ * odd spacing, ended one way or the other */
+static void random_settings_line(Rng *r, Out *o, String8 const *keys, u32 key_count) {
+    char const *blanks[] = { "", " ", "\t", "   " };
+    u32 sort = rng_below(r, 10);
+    if (sort == 0) {
+        OutStr(o, Str8C(blanks[rng_below(r, 4)]));
+    } else if (sort == 1) {
+        OutStr(o, Str8C(blanks[rng_below(r, 4)]));
+        OutStr(o, Str8Lit("# "));
+        OutStr(o, keys[rng_below(r, key_count)]);
+        OutStr(o, Str8Lit(" a note"));
+    } else {
+        OutStr(o, Str8C(blanks[rng_below(r, 4)]));
+        OutStr(o, keys[rng_below(r, key_count)]);
+        if (rng_chance(r, 90)) {
+            OutStr(o, Str8C(blanks[1 + rng_below(r, 3)]));
+            OutF(o, "v%u w", rng_below(r, 5));
+        }
+        OutStr(o, Str8C(blanks[rng_below(r, 4)]));
+    }
+    OutStr(o, rng_chance(r, 20) ? Str8Lit("\r\n") : Str8Lit("\n"));
+}
+
+/* the lines of `text` that are not settings of `key`, joined: what a change to `key` may not touch */
+static String8 settings_others(Arena *arena, String8 text, String8 key) {
+    Out o = OutMake();
+    while (text.size) {
+        usize len = 0;
+        while (len < text.size && text.str[len] != '\n')
+            len++;
+        usize next = len < text.size ? len + 1 : len;
+        String8 line = Str8Prefix(text, next);
+        text = Str8Skip(text, next);
+
+        String8 body = Str8Trim(line);
+        usize k = 0;
+        while (k < body.size && body.str[k] != ' ' && body.str[k] != '\t')
+            k++;
+        if (Str8Match(Str8Prefix(body, k), key))
+            continue;
+        OutStr(&o, line);
+    }
+    String8 made = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return made;
+}
+
+/* the value the file gives a key, as Settings_Load reads it: the first line of the key */
+static String8 settings_value(String8 text, String8 key, b32 *there) {
+    *there = b_false;
+    while (text.size) {
+        String8 line = Str8Trim(Str8Eat(&text, '\n'));
+        if (!line.size || line.str[0] == '#')
+            continue;
+        usize k = 0;
+        while (k < line.size && line.str[k] != ' ' && line.str[k] != '\t')
+            k++;
+        if (Str8Match(Str8Prefix(line, k), key)) {
+            *there = b_true;
+            return Str8Trim(Str8Skip(line, k));
+        }
+    }
+    return Str8(0, 0);
+}
+
+static b32 settings_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(MB(64));
+    String8 keys[] = { Str8Lit("theme"), Str8Lit("editor"), Str8Lit("remote.box"), Str8Lit("remote.box.lopan"),
+                       Str8Lit("x") };
+    Out o = OutMake();
+    u32 lines = rng_below(r, size * 2 + 1);
+    for (u32 i = 0; i < lines; i++)
+        random_settings_line(r, &o, keys, ArrayCount(keys));
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    if (text.size && rng_chance(r, 20))
+        text.size--; /* a last line without its end */
+
+    b32 ok = b_true;
+    for (u32 step = 0; ok && step < 6; step++) {
+        String8 key = keys[rng_below(r, ArrayCount(keys))];
+        String8 value = rng_chance(r, 30) ? Str8(0, 0) : Str8F(arena, "new%u value", rng_below(r, 4));
+        String8 now = Settings_Edit(arena, text, key, value);
+
+        b32 was_there, is_there;
+        String8 was = settings_value(text, key, &was_there);
+        String8 is = settings_value(now, key, &is_there);
+        b32 fresh_file = !text.size && value.size; /* gets its first line, a comment */
+
+        if (value.size && !(is_there && Str8Match(is, value))) {
+            ok = b_false;
+            WHY(why, "set %.*s to '%.*s', read back '%.*s'", Str8Expand(key), Str8Expand(value), Str8Expand(is));
+        } else if (!value.size && is_there) {
+            ok = b_false;
+            WHY(why, "%.*s taken away, and still there: '%.*s'", Str8Expand(key), Str8Expand(is));
+        } else if (value.size && was_there && Str8Match(was, value) && !Str8Match(text, now)) {
+            ok = b_false;
+            WHY(why, "%.*s was already '%.*s', and the text changed", Str8Expand(key), Str8Expand(value));
+        } else if (!fresh_file) {
+            String8 before = settings_others(arena, text, key);
+            String8 after = settings_others(arena, now, key);
+            /* a last line without an end is given one when a line is added after it */
+            b32 end_added = after.size == before.size + 1 || after.size == before.size + 2;
+            b32 same = Str8Match(before, after) || (end_added && Str8HasPrefix(after, before));
+            if (!same) {
+                ok = b_false;
+                first_difference(before, after, why, "the lines of other keys, before and after");
+            }
+        }
+        text = now;
+    }
+    ArenaRelease(arena);
+    return ok;
+}
+
 /* ---- a damaged index read ---- */
 
 /* what lopan says on stderr of what it reads (rightly: it is damaged),
@@ -1246,6 +1364,7 @@ int main(void) {
     prop_run("order: files written in another order, the same index", 20, 12, order_holds);
     prop_run("round trip: an index written and read back is the same", 300, 30, round_trip_holds);
     prop_run("damaged: a broken index is read as one sound tree", 500, 30, damaged_holds);
+    prop_run("settings: one key changed, every other line as it was", 500, 30, settings_holds);
     prop_run("undo: edits and then their undo leave every byte as it was", 25, 10, undo_holds);
     prop_run("remote: through lopan serve, what a local reading says; edits and undo too", 20, 8, remote_holds);
     prop_run("remote: a lopan that is not there is named in the error", 1, 1, remote_missing_holds);
