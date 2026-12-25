@@ -1176,13 +1176,15 @@ internal void take_doc_comments(Scan *s) {
             }
             u32 comment_line = docs->v[c].line0;
 
-            /* is the comment on a line of its own: no earlier definition's code ends on its line */
+            /* is the comment on a line of its own: no earlier definition's code ends on its line
+             * (one that is all on that line too: `#define A 1  // a`) */
             b32 own_line = b_true;
             for (u32 k = 0; k < i && own_line; k++) {
                 Def *e = &defs->v[k];
-                b32 spans_it = e->line1 >= comment_line && e->line0 < comment_line && e->line1 < d->line0;
-                if (spans_it) {
-                    own_line = e->line1 < comment_line;
+                b32 before_d = e->line1 < d->line0;
+                b32 ends_on_it = e->line0 <= comment_line && e->line1 == comment_line;
+                if (before_d && ends_on_it) {
+                    own_line = b_false;
                 }
             }
             if (!own_line) {
