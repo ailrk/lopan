@@ -2,6 +2,49 @@
 
 The version is in `VERSION`; `lopan --version` prints it.
 
+## 0.8.1
+
+- What is gone to (search, "Go to", Enter, the first fit) is set in the
+  part of the window the cards leave free, not under the stats or the
+  layers; a card that folds or grows moves nothing.
+- On the map of a source (`--with PROGRAM`), what is only for code is not
+  offered: the layers that come with lopan, the editor, copying a
+  location, renaming, moving, new files, removing, labels and groups.
+  Their keys say so. A source's own layers stay.
+- A search that finds nothing says so; an edit that is refused always
+  says something; on a map that changes by itself, "updated in" no longer
+  wipes the answer to a key just pressed.
+- The settings file stays as you wrote it: a change from the window edits
+  the one line of its key and leaves comments, order, spacing and unknown
+  keys alone (it used to write the whole file again). A link to the file
+  stays a link, the file keeps its mode, and one that can't be written is
+  said so.
+- A trail: a link taken from the selection (its line, its arrow at the
+  window's edge, a name in the code, a row of used by / depends on)
+  selects its other end, and the step stays on the map, numbered, with
+  the link taken. Backspace goes a step back, a click on an earlier step
+  returns to it, `w` shows all of it, Esc ends it. A link to an earlier
+  step closes a ring and keeps every step. The steps are listed across
+  the top, each a click away. `T`, or "only" at the end of that list,
+  hides the other links of the place and leaves the trail alone. (A click
+  on a line used to fly to its other end and leave the selection where
+  it was.)
+- An open box keeps its name when seen from far: the biggest boxes are
+  named first, and a name is left out only when it would run into
+  another name (it used to go whenever it would cover a box inside). A
+  name in the way is passed along the top edge; a closed box's own name
+  moves below one that hangs over it.
+- A layer of kinds on a closed box that holds more than one word: a
+  stripe for each, in the legend's order, as wide as its share and never
+  too thin to see. It was painted in the one word most had, so one
+  destroy among many creates was not seen until the box opened.
+- A source that places every box and sends a node without one is told
+  which node, on the map and on stderr; its layout was given up in silence.
+- Fixed: a comment at the end of a `#define`'s line put that definition
+  inside the next one, so its name led elsewhere.
+- Fixed: `a` (all links) on a name used nearly everywhere showed fewer
+  users than its direct links did.
+
 ## 0.8.0
 
 - Remote protocol 3: fewer questions, and one way to say things about
@@ -39,45 +82,6 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The small map keeps under the lines and layers in a short window, and
   steps aside where they leave it no room.
 - The Unfold button shows its key, `o`.
-- What is gone to (search, "Go to", Enter, the first fit) is set in the
-  part of the window the cards leave free, not under the stats or the
-  layers; a card that folds or grows moves nothing.
-- On the map of a source (`--with PROGRAM`), what is only for code is not
-  offered: the layers that come with lopan, the editor, copying a
-  location, renaming, moving, new files, removing, labels and groups.
-  Their keys say so. A source's own layers stay.
-- A search that finds nothing says so; an edit that is refused always
-  says something; on a map that changes by itself, "updated in" no longer
-  wipes the answer to a key just pressed.
-- The settings file stays as you wrote it: a change from the window edits
-  the one line of its key and leaves comments, order, spacing and unknown
-  keys alone (it used to write the whole file again). A link to the file
-  stays a link, the file keeps its mode, and one that can't be written is
-  said so.
-- A trail: a link taken from the selection (its line, its arrow at the
-  window's edge, a name in the code, a row of used by / depends on)
-  selects its other end, and the step stays on the map, numbered, with
-  the link taken. Backspace goes a step back, a click on an earlier step
-  returns to it, `w` shows all of it, Esc ends it. A link to an earlier
-  step closes a ring and keeps every step. The steps are listed across
-  the top, each a click away. `T`, or "only" at the end of that list,
-  hides the other links of the place and leaves the trail alone. (A click on a line used to fly
-  to its other end and leave the selection where it was.)
-- An open box keeps its name when seen from far: the biggest boxes are
-  named first, and a name is left out only when it would run into
-  another name (it used to go whenever it would cover a box inside). A
-  name in the way is passed along the top edge; a closed box's own name
-  moves below one that hangs over it.
-- A layer of kinds on a closed box that holds more than one word: a
-  stripe for each, in the legend's order, as wide as its share and never
-  too thin to see. It was painted in the one word most had, so one
-  destroy among many creates was not seen until the box opened.
-- A source that places every box and sends a node without one is told
-  which node, on the map and on stderr; its layout was given up in silence.
-- Fixed: a comment at the end of a `#define`'s line put that definition
-  inside the next one, so its name led elsewhere.
-- Fixed: `a` (all links) on a name used nearly everywhere showed fewer
-  users than its direct links did.
 - Installed with Nix, lopan is about 220 MiB with everything it needs,
   from about 1 GiB: its SDL is built for the window only, without sound
   servers, the tray, or a file dialog made of GTK.
