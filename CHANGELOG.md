@@ -63,6 +63,11 @@ The version is in `VERSION`; `lopan --version` prints it.
   the top, each a click away. `T`, or "only" at the end of that list,
   hides the other links of the place and leaves the trail alone. (A click on a line used to fly
   to its other end and leave the selection where it was.)
+- An open box keeps its name when seen from far: the biggest boxes are
+  named first, and a name is left out only when it would run into
+  another name (it used to go whenever it would cover a box inside). A
+  name in the way is passed along the top edge; a closed box's own name
+  moves below one that hangs over it.
 - A source that places every box and sends a node without one is told
   which node, on the map and on stderr; its layout was given up in silence.
 - Fixed: a comment at the end of a `#define`'s line put that definition

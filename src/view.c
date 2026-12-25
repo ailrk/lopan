@@ -271,6 +271,11 @@ typedef struct {
     u32 history_count; /* the newest last */
 } StatRow;
 
+/* the place a name of an open box takes on the screen */
+typedef struct {
+    f32 x, y, w, h;
+} HeadSpot;
+
 struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -351,8 +356,10 @@ struct View {
     u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
     u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
     Trail trail;            /* links taken by hand, one after another (view_trail.c) */
-    b32 trail_only;         /* only the trail's lines are drawn: the links of the selection are hidden */
-    b32 trail_kept;         /* what is selected now is the trail's doing, or a new index's: the trail stays */
+    HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
+    u32 head_spots;
+    b32 trail_only; /* only the trail's lines are drawn: the links of the selection are hidden */
+    b32 trail_kept; /* what is selected now is the trail's doing, or a new index's: the trail stays */
     u8 sel_id_buf[1024];
     String8 sel_id;
     Rel *out, *in;

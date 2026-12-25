@@ -435,13 +435,23 @@ internal void draw_node(View *v, u32 i) {
     }
     if (container) {
         if (open) {
+            /* its name is placed first, so those inside keep clear of it; drawn last, over them.
+             * (one read top to bottom has no title strip: its first line names it) */
+            HeadName head;
+            head.shown = b_false;
+            u32 spots_outside = v->head_spots;
+            if (n->head > 0)
+                head_place(v, i, x, y, w, h, (f32)(n->head * s), &head);
+
             for (u32 c = n->first_child; c != NONE; c = N(v, c)->next_sibling)
                 draw_node(v, c);
-            /* one read top to bottom has no title strip: its first line names it */
-            if (n->head > 0)
-                draw_head(v, i, x, y, w, (f32)(n->head * s));
+
+            v->head_spots = spots_outside; /* the boxes beside this one are not in it */
+            draw_head(v, i, &head);
         } else {
-            draw_name(v, i, x, y, w, h, 1, b_true);
+            f32 name_y = y, name_h = h;
+            below_heads(v, x, &name_y, w, &name_h);
+            draw_name(v, i, x, name_y, w, name_h, 1, b_true);
         }
     } else {
         f32 lh = (f32)(2 * s);
@@ -453,8 +463,11 @@ internal void draw_node(View *v, u32 i) {
              * keeps its name, however close it is seen */
             b32 textless = !n->ncol || n->line1 == 0;
             f32 a = textless ? 1.0f : (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
-            if (a > 0.03f)
-                draw_name(v, i, x, y, w, h, a, b_false);
+            if (a > 0.03f) {
+                f32 name_y = y, name_h = h;
+                below_heads(v, x, &name_y, w, &name_h);
+                draw_name(v, i, x, name_y, w, name_h, a, b_false);
+            }
         }
     }
     /* interfaces: what others can use has a bar down its side; what is only its file's own is pale */

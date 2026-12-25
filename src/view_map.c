@@ -127,46 +127,129 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
     return Str8(buf, len);
 }
 
-/* the name of an open container, in its title strip. While the strip is
- * too low for it the name is drawn anyway, small, on a backing: a region
- * you can see into should never be nameless; but only while that fits
- * above the children under it, as it would cover their names (theirs name
- * the region meanwhile, and it comes back as the strip grows) */
-internal void draw_head(View *v, u32 i, f32 x, f32 y, f32 w, f32 hh) {
-    Gfx *g = v->g;
+/* ---- the names of open boxes ----
+ *
+ * An open box is named in its title strip. While the strip is too low for
+ * the name (seen from far), the name is drawn anyway, small, on a backing
+ * that hangs a little below the strip: a region you can see into should
+ * never be nameless.
+ *
+ * Such a name can run into the name of a box inside it, when their corners
+ * are close. So names are placed from the outermost box inwards: a box
+ * knows the names of the boxes it is in (v->head_spot), and tries its own
+ * at its top left corner, then further along its top edge, past the name
+ * in its way. With no room left on its edge it goes without; closer, there
+ * is room, and it appears. */
+
+typedef struct {
+    b32 shown;
+    b32 cramped; /* the strip is too low: small, on a backing */
+    f32 fs;
+    f32 x, base;     /* where its text starts, and its baseline */
+    f32 used, room;  /* the width of the text, and what it could have had */
+    f32 top, tall;   /* of the place it takes (the strip, or the backing) */
+    String8 text;    /* cut to fit */
+    u8 cut_buf[512]; /* what `text` may point into */
+    u8 name_buf[512];
+} HeadName;
+
+/* the name of a box this one is in, that a name at (x, y, w, h) would run into */
+internal HeadSpot *head_in_the_way(View *v, f32 x, f32 y, f32 w, f32 h) {
+    for (u32 k = 0; k < v->head_spots; k++) {
+        HeadSpot *spot = &v->head_spot[k];
+        b32 apart = x >= spot->x + spot->w || x + w <= spot->x || y >= spot->y + spot->h || y + h <= spot->y;
+        if (!apart)
+            return spot;
+    }
+    return 0;
+}
+
+/* Where the name of open box i goes, if anywhere; then known to the boxes inside it. */
+internal void head_place(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 hh, HeadName *name) {
+    name->shown = b_false;
     if (chain_link(v, i))
         return;
+
     b32 cramped = hh < U(v, 15);
     f32 fs = floorf(Clamp(U(v, 10.5f), hh * 0.6f, U(v, 17)));
-    f32 tx = Max(x, v->vx0) + Max(U(v, 6), fs * 0.6f);
-    f32 room = Min(x + w, v->vx1) - tx - U(v, 8);
-    if (room < U(v, 30) || y + Max(hh, fs * 1.4f) < v->vy0)
+    f32 top = cramped ? y + 1 : y;
+    f32 tall = cramped ? fs * 1.5f : hh;
+
+    /* a box small on the screen doesn't try: its name would be most of it */
+    b32 small = cramped && (h < fs * 3.5f || w < U(v, 60));
+    b32 above_the_window = y + Max(hh, fs * 1.4f) < v->vy0;
+    if (small || above_the_window)
         return;
-    u8 buf[512], name_buf[512];
-    String8 shown;
-    f32 used = text_fit(v, Font_Bold, fs, chain_name(v, i, name_buf, sizeof(name_buf)), room, &shown, buf, sizeof(buf));
-    if (!shown.size)
-        return;
-    f32 base = y + hh * 0.56f + fs * 0.35f;
-    if (cramped) {
-        f32 under = 1e30f; /* the top of the highest child under the name */
-        for (u32 c = N(v, i)->first_child; c != NONE; c = N(v, c)->next_sibling) {
-            Box64 cb = cur_box(v, c);
-            f32 cx = (f32)(cb.x * v->s + v->ox), cy = (f32)(cb.y * v->s + v->oy), cw = (f32)(cb.w * v->s);
-            if (cx < tx + used + fs && cx + cw > tx - fs)
-                under = Min(under, cy);
-        }
-        if (y + fs * 1.5f > under)
+
+    f32 pad = Max(U(v, 6), fs * 0.6f);
+    f32 left = Max(x, v->vx0) + pad;
+    f32 right = Min(x + w, v->vx1) - U(v, 8);
+    String8 whole = chain_name(v, i, name->name_buf, sizeof(name->name_buf));
+
+    /* at its corner, then past each name in its way */
+    b32 found = b_false;
+    for (u32 attempt = 0; attempt < 4 && !found; attempt++) {
+        name->room = right - left;
+        if (name->room < U(v, 30))
             return;
-        base = y + fs * 1.15f;
-        Color back = v->cls[i] == 0 ? v->pal.dir[N(v, i)->depth % 3] : v->pal.file;
-        g->rect(g->ctx, tx - fs * 0.3f, y + 1, used + fs * 0.6f, fs * 1.5f, Fade(back, 0.86f));
+        name->used = text_fit(v, Font_Bold, fs, whole, name->room, &name->text, name->cut_buf, sizeof(name->cut_buf));
+        if (!name->text.size)
+            return;
+        HeadSpot *other = head_in_the_way(v, left - fs * 0.3f, top, name->used + fs * 0.6f, tall);
+        if (other)
+            left = other->x + other->w + pad;
+        else
+            found = b_true;
     }
-    g->text(g->ctx, Font_Bold, fs, tx, base, shown, cramped ? v->pal.dim : v->pal.ink, 0);
+    if (!found)
+        return;
+
+    name->shown = b_true;
+    name->cramped = cramped;
+    name->fs = fs;
+    name->x = left;
+    name->base = cramped ? y + fs * 1.15f : y + hh * 0.56f + fs * 0.35f;
+    name->top = top;
+    name->tall = tall;
+
+    if (v->head_spots < ArrayCount(v->head_spot))
+        v->head_spot[v->head_spots++] = (HeadSpot){ left - fs * 0.3f, top, name->used + fs * 0.6f, tall };
+}
+
+/* drawn after what is in the box: it is over their tops where it hangs below the strip */
+internal void draw_head(View *v, u32 i, HeadName *name) {
+    Gfx *g = v->g;
+    if (!name->shown)
+        return;
+    f32 fs = name->fs;
+    if (name->cramped) {
+        Color back = v->cls[i] == 0 ? v->pal.dir[N(v, i)->depth % 3] : v->pal.file;
+        g->rect(g->ctx, name->x - fs * 0.3f, name->top, name->used + fs * 0.6f, name->tall, Fade(back, 0.86f));
+    }
+    g->text(g->ctx, Font_Bold, fs, name->x, name->base, name->text, name->cramped ? v->pal.dim : v->pal.ink, 0);
+
     String8 label = N(v, i)->label;
-    if (!cramped && label.size && room - used > U(v, 60)) {
-        text_fit(v, Font_Sans, fs * 0.86f, label, room - used - fs * 0.8f, &shown, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, fs * 0.86f, tx + used + fs * 0.8f, base, shown, v->pal.dim, 0);
+    f32 left_over = name->room - name->used;
+    if (!name->cramped && label.size && left_over > U(v, 60)) {
+        u8 buf[512];
+        String8 shown;
+        text_fit(v, Font_Sans, fs * 0.86f, label, left_over - fs * 0.8f, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs * 0.86f, name->x + name->used + fs * 0.8f, name->base, shown, v->pal.dim, 0);
+    }
+}
+
+/* The room a closed box has for its own name: what of it is below the
+ * names of the boxes it is in, where one hangs over its top. */
+internal void below_heads(View *v, f32 x, f32 *y, f32 w, f32 *h) {
+    for (u32 k = 0; k < v->head_spots; k++) {
+        HeadSpot *spot = &v->head_spot[k];
+        b32 beside = x >= spot->x + spot->w || x + w <= spot->x;
+        f32 bottom = spot->y + spot->h;
+        b32 over_its_top = bottom > *y && spot->y < *y + *h * 0.5f;
+        if (beside || !over_its_top)
+            continue;
+        *h -= bottom - *y;
+        *y = bottom;
     }
 }
 
