@@ -25,9 +25,10 @@ typedef struct {
     String8 path, text;
     b32 remove, is_dir;
 
-    /* what was there before, read just before writing: for the undo */
+    /* what was there before, read just before writing: for the undo, and to put back if the writing fails */
     OS_Kind was;    /* OS_Kind_None: nothing was there */
     String8 before; /* a file's bytes */
+    b32 written;    /* this change was made on disk */
 } Change;
 
 typedef struct {
@@ -1021,6 +1022,84 @@ internal void remove_empty_dirs(Edit *e, String8 path) {
     }
 }
 
+/* The changes made on disk: directories, files, then removals (files
+ * before their directories). False at the first that can't be made; those
+ * made before it are marked (written), for changes_put_back. */
+internal b32 changes_write(Edit *e, String8 root) {
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        b32 a_new_dir = c->is_dir && !c->remove;
+        if (!a_new_dir)
+            continue;
+        if (!OS_MakeDirs(Str8PathJoin(e->arena, root, c->path)))
+            return fail(e, "cannot make %.*s", c->path);
+        c->written = b_true;
+    }
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (c->is_dir || c->remove)
+            continue;
+        String8 full = Str8PathJoin(e->arena, root, c->path);
+        OS_MakeDirs(Str8PathDir(full));
+        if (!OS_FileWrite(full, c->text))
+            return fail(e, "cannot write %.*s", c->path);
+        c->written = b_true;
+    }
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (c->is_dir || !c->remove || c->was == OS_Kind_None)
+            continue;
+        if (!OS_Remove(Str8PathJoin(e->arena, root, c->path)))
+            return fail(e, "cannot remove %.*s", c->path);
+        c->written = b_true;
+    }
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (c->is_dir && c->remove && OS_Remove(Str8PathJoin(e->arena, root, c->path)))
+            c->written = b_true; /* (one that still holds something stays, as before) */
+    }
+    for (u32 i = 0; i < e->change_count; i++) {
+        if (!e->changes[i].is_dir && e->changes[i].remove)
+            remove_empty_dirs(e, e->changes[i].path);
+    }
+    return b_true;
+}
+
+/* An edit is all of its files or none. The writing failed part way: each
+ * change that was made is taken back, the last first, from what was read
+ * before the writing began. If that fails too, the message says which
+ * files are not as they were. */
+internal void changes_put_back(Edit *e, String8 root) {
+    Out stuck = OutMake();
+    for (u32 i = e->change_count; i-- > 0;) {
+        Change *c = &e->changes[i];
+        if (!c->written)
+            continue;
+        String8 full = Str8PathJoin(e->arena, root, c->path);
+        b32 back = b_true;
+        if (c->is_dir && c->remove) {
+            back = OS_MakeDirs(full);
+        } else if (c->is_dir) {
+            if (c->was == OS_Kind_None)
+                OS_Remove(full); /* (not empty by now: it stays, and holds what could not be put back) */
+        } else if (c->was == OS_Kind_File) {
+            OS_MakeDirs(Str8PathDir(full));
+            back = OS_FileWrite(full, c->before); /* it was changed, or removed */
+        } else {
+            back = OS_Remove(full); /* it was new */
+            remove_empty_dirs(e, c->path);
+        }
+        if (!back)
+            OutF(&stuck, "%s%.*s", OutString(&stuck).size ? ", " : "", Str8Expand(c->path));
+    }
+    if (OutString(&stuck).size)
+        e->error = Str8F(e->arena, "%.*s; and these could not be put back as they were: %.*s", Str8Expand(e->error),
+                         Str8Expand(OutString(&stuck)));
+    else
+        e->error = Str8F(e->arena, "%.*s: nothing was changed", Str8Expand(e->error));
+    ArenaRelease(stuck.arena);
+}
+
 b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     if (Proj_IsRemote(p))
         return Proj_RemoteEdit(p, op, undo, message, now); /* made where the files are */
@@ -1128,35 +1207,9 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
             }
         }
         if (ok) {
-            /* write: directories, files, then removals (files before their directories) */
-            for (u32 i = 0; i < e->change_count && ok; i++) {
-                Change *c = &e->changes[i];
-                if (c->is_dir && !c->remove && !OS_MakeDirs(Str8PathJoin(e->arena, root, c->path)))
-                    ok = fail(e, "cannot make %.*s", c->path);
-            }
-            for (u32 i = 0; i < e->change_count && ok; i++) {
-                Change *c = &e->changes[i];
-                if (c->is_dir || c->remove)
-                    continue;
-                String8 full = Str8PathJoin(e->arena, root, c->path);
-                OS_MakeDirs(Str8PathDir(full));
-                if (!OS_FileWrite(full, c->text))
-                    ok = fail(e, "cannot write %.*s", c->path);
-            }
-            for (u32 i = 0; i < e->change_count && ok; i++) {
-                Change *c = &e->changes[i];
-                if (c->is_dir || !c->remove)
-                    continue;
-                OS_Remove(Str8PathJoin(e->arena, root, c->path));
-            }
-            for (u32 i = 0; i < e->change_count && ok; i++) {
-                Change *c = &e->changes[i];
-                if (c->is_dir && c->remove)
-                    OS_Remove(Str8PathJoin(e->arena, root, c->path));
-            }
-            for (u32 i = 0; i < e->change_count && ok; i++)
-                if (!e->changes[i].is_dir && e->changes[i].remove)
-                    remove_empty_dirs(e, e->changes[i].path);
+            ok = changes_write(e, root);
+            if (!ok)
+                changes_put_back(e, root);
         }
         if (ok && undo) {
             OutStr(undo, OutString(&dirs_back));

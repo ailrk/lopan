@@ -93,6 +93,11 @@ language.
 - Operations run one at a time, each on the result of the one before. If
   one is refused, the earlier ones stay applied, and `lopan edit` still
   prints their undo.
+- One operation is all of its files or none. If a file can't be written
+  part way (it is read-only, the disk is full), the files written before
+  it are put back as they were and the operation is refused. Should the
+  putting back fail too, the message names the files that are not as
+  they were.
 - Just before it writes, lopan reads every file the operation touches
   again. If one is no longer what the map was made of (another program
   wrote it since the last look), nothing is written, the message names

@@ -9,6 +9,9 @@ The version is in `VERSION`; `lopan --version` prints it.
   again just before the writing; if one changed, nothing is written and
   the file is named. A file that can't be read is refused too: removing
   one used to succeed, with an empty file as its undo.
+- Fixed: an edit over several files that failed at one of them (a
+  read-only file) left the others changed, with nothing to undo. What
+  was written is put back, and the edit is refused as a whole.
 - Fixed: a program started from lopan, or from a source built on its OS
   layer, could keep the end of a pipe meant for another program started
   at the same moment by another thread; the read from that one then never

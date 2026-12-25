@@ -1091,6 +1091,13 @@ KINDS
         check "edit: a file that can't be read is not removed (said: $out)" '[ -e "$ed/e.c" ] && echo "$out" | grep -q "can.t be read"'
         chmod 644 "$ed/e.c"
     fi
+    # an edit over several files is all of them or none: one that can't be written, and the others are as they were
+    if [ "$(id -u)" != 0 ]; then
+        ed_make "$ed"; cp -r "$ed" "$t/edits-want"; chmod 444 "$ed/d/c.c"
+        out=$("$lopan" edit "$ed" rename 'a.c#other' '' another 2>&1 | tail -1) || true
+        chmod 644 "$ed/d/c.c"
+        check "edit: a rename that can't write one of its files changes none (said: $out; differ: $(diff -rq "$ed" "$t/edits-want" | wc -l))" 'diff -rq "$ed" "$t/edits-want" > /dev/null && echo "$out" | grep -q "nothing was changed"'
+    fi
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
