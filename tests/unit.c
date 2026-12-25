@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <time.h>
 #include <signal.h>
 
 static int g_checks, g_failed;
@@ -793,6 +795,53 @@ static void test_page(Arena *arena) {
     CHECK(page.lines == 1 && Page_Line(&page, 1).size == 0);
 }
 
+/* A program started from here keeps nothing of ours but its stdin, stdout
+ * and stderr: a descriptor left open in the parent, with no mark on it, is
+ * not there in the child, by each way of starting one. */
+static void test_children(Arena *arena) {
+    int left_open = dup(1); /* not close-on-exec: as a library might leave one */
+    CHECK(left_open > 2);
+    char probe[200]; /* says whether it can write to that descriptor */
+    snprintf(probe, sizeof(probe), "if (: >&%d) 2>/dev/null; then echo open; else echo closed; fi", left_open);
+
+    /* run and waited for */
+    String8 run_argv[] = { Str8Lit("sh"), Str8Lit("-c"), Str8C(probe) };
+    i32 code = -1;
+    String8 said = OS_Run(arena, run_argv, 3, Str8(0, 0), Str8(0, 0), b_true, &code);
+    CHECK_STR(Str8Trim(said), "closed");
+
+    /* kept running, and talked to: its pipes are marked from the start, and it has not our descriptor */
+    char probe_then_dot[260];
+    snprintf(probe_then_dot, sizeof(probe_then_dot), "%s; echo .", probe);
+    String8 proc_argv[] = { Str8Lit("sh"), Str8Lit("-c"), Str8C(probe_then_dot) };
+    OS_Proc proc = OS_ProcStart(proc_argv, 3, Str8(0, 0), b_true);
+    CHECK(proc.pid != 0);
+    CHECK(fcntl(proc.in, F_GETFD) & FD_CLOEXEC);
+    CHECK(fcntl(proc.out, F_GETFD) & FD_CLOEXEC);
+    String8 answer = { 0 };
+    CHECK(OS_ProcAsk(&proc, arena, Str8(0, 0), Str8Lit("."), &answer));
+    CHECK_STR(Str8Trim(answer), "closed");
+
+    /* started and not waited for (an editor): it writes what it found to a file */
+    char found[300], probe_to_file[600];
+    snprintf(found, sizeof(found), "%s/spawned", g_home);
+    snprintf(probe_to_file, sizeof(probe_to_file), "(%s) > '%s.part' && mv '%s.part' '%s'", probe, found, found, found);
+    String8 spawn_argv[] = { Str8Lit("sh"), Str8Lit("-c"), Str8C(probe_to_file) };
+    CHECK(OS_Spawn(spawn_argv, 3, Str8(0, 0)));
+    String8 wrote = { 0 };
+    for (int tries = 0; tries < 200 && !wrote.size; tries++) {
+        wrote = OS_FileRead(arena, Str8C(found));
+        if (!wrote.size) {
+            struct timespec a_moment = { 0, 10 * 1000 * 1000 };
+            nanosleep(&a_moment, 0);
+        }
+    }
+    CHECK_STR(Str8Trim(wrote), "closed");
+    /* and it has neither end of the pipes to the program that is still running */
+    OS_ProcStop(&proc);
+    close(left_open);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -819,6 +868,7 @@ int main(void) {
     test_page(arena);
     test_settings_edit(arena);
     test_trail();
+    test_children(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

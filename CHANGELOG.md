@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a program started from lopan, or from a source built on its OS
+  layer, could keep the end of a pipe meant for another program started
+  at the same moment by another thread; the read from that one then never
+  ended. Pipes are close-on-exec from the moment they are made, and an
+  editor started from the window keeps none of lopan's open files.
 - Every link of the map at once: `L`, or "all at once" in the lines
   panel, draws all the links faintly under the selection's own, a closed
   box standing for what is in it. A source asks for it by type with
