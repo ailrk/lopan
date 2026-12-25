@@ -575,6 +575,18 @@ static void test_trail(void) {
     CHECK(t->count == 2 && t->at == 1);
     CHECK_STR(t->steps[0].id, "q");
 
+    /* a step gone back from, further on than the next one: a link to it is a new step, not a ring.
+     * (It is ahead on a way that was left, and goes with what the new step replaces.) */
+    Trail_Clear(t);
+    TAKE("a", "b");
+    TAKE("b", "c");
+    TAKE("c", "d");
+    CHECK(Trail_Go(t, 0) && t->at == 0 && t->count == 4);
+    CHECK(TAKE("a", "c") == Trail_Stepped);
+    CHECK(!t->ring);
+    CHECK(t->count == 2 && t->at == 1);
+    CHECK_STR(t->steps[1].id, "c");
+
     /* full: said, and nothing changes */
     Trail_Clear(t);
     CHECK(t->count == 0);

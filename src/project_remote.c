@@ -501,8 +501,8 @@ typedef struct Remote {
     u32 slot_cap;
     b32 dead;
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
-    u32 flags;      /* what it says of itself in its answer to open (Source_...) */
-    String8 grains; /* the grains it offers, words; empty: lopan's own */
+    u32 flags;         /* what it says of itself in its answer to open (Source_...) */
+    String8 grains;    /* the grains it offers, words; empty: lopan's own */
 } Remote;
 
 /* ask, and wait for the answer. False if it says no (`answer` says why)
