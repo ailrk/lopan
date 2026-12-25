@@ -102,6 +102,18 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     return b_true;
 }
 
+/* where on the map the line of a use is written, in the leaf that holds it */
+internal Box64 use_line_box(View *v, Ref *r, u32 leaf) {
+    Node *n = N(v, leaf);
+    Box64 b = v->box[leaf];
+    TextGeo t = text_geo(v, leaf, b); /* only its rows and columns are used here, not the screen */
+    FileText *ft = file_text(v, v->file_of[leaf]);
+    String8 text = ft ? file_line(ft, r->line - 1) : Str8(0, 0);
+    TextAt a = text_at(&t, r->line, r->col >= 1 ? line_col(text, r->col - 1) : 0);
+    Box64 line = { b.x + 2 + a.c * (n->colw + 4.0), b.y + 1 + a.row * 2.0, n->colw, 2 };
+    return line;
+}
+
 /* To a use: its line in the middle of the window, at a size to read, lit
  * for a moment. The selection stays. */
 internal void go_to_use(View *v, u32 k) {
@@ -115,13 +127,7 @@ internal void go_to_use(View *v, u32 k) {
         fly_to_box(v, focus_box(v, to), reading_scale(v));
         return;
     }
-    Node *n = N(v, leaf);
-    Box64 b = v->box[leaf];
-    TextGeo t = text_geo(v, leaf, b); /* only its rows and columns are used here, not the screen */
-    FileText *ft = file_text(v, v->file_of[leaf]);
-    String8 text = ft ? file_line(ft, r->line - 1) : Str8(0, 0);
-    TextAt a = text_at(&t, r->line, r->col >= 1 ? line_col(text, r->col - 1) : 0);
-    Box64 line = { b.x + 2 + a.c * (n->colw + 4.0), b.y + 1 + a.row * 2.0, n->colw, 2 };
+    Box64 line = use_line_box(v, r, leaf);
     history_push(v);
     fly_to_box(v, line, reading_scale(v));
     v->flash_ref = v->ref_order[v->uses[k]];

@@ -89,7 +89,31 @@ internal void trail_take(View *v, u32 to) {
     String8 type = Str8(0, 0);
     b32 against = b_false;
     trail_link_to(v, to, &type, &against);
+
+    /* to a place that uses the selection: the line where it does is what
+     * the reader came for. Found now, while the uses are the selection's */
+    b32 has_line = b_false;
+    Box64 line = { 0 };
+    u32 lit = NONE;
+    u32 use = against ? first_use_in(v, to) : NONE;
+    if (use != NONE) {
+        Ref *r = use_ref(v, use);
+        u32 leaf = use_leaf(v, r);
+        if (leaf != NONE) {
+            has_line = b_true;
+            line = use_line_box(v, r, leaf);
+            lit = v->ref_order[v->uses[use]];
+        }
+    }
+
     trail_step(v, v->sel, to, type, against);
+
+    /* the place is selected; its using line in the middle, lit for a moment */
+    if (has_line && v->sel == to) {
+        fly_to_box(v, line, reading_scale(v));
+        v->flash_ref = lit;
+        v->flash_t0 = v->now;
+    }
 }
 
 b32 View_TakeLink(View *v, String8 id) {

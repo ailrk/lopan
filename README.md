@@ -145,9 +145,10 @@ say so plainly when they don't. See [docs/remote.md](docs/remote.md).
 | drag on code | pans, like anywhere on the map. To pick text out of the code instead (and copy it with `Ctrl+C`, Cmd+C on a Mac), set `left` to `select` in the settings (`,`) |
 | the cube button (bottom right) | the map at a slant, in 3D: places stand up as blocks, as tall as the active tint layer says (level, steps, churn, age…), and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
 | click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends. Places off screen get an arrow at the edge of the window, which you can click. The panel lists the lines of code under each place it names; click one to go to it |
-| click a line | jump to the other end; a blue one goes to the line that uses the selection |
+| click a line | follow it: the other end is selected, and the step stays on the map, numbered, with the line you took (a trail). A blue one lands on the line that uses what you came from. Keep clicking to trace a long chain; the steps are listed at the top, each a click away |
+| Backspace | one step back on the trail. `w` shows all of it, `Esc` ends it |
 | `j` · `k` | the next or previous place in the project that uses the selection, line by line |
-| click a blue name in the code | jump to its definition |
+| click a blue name in the code | jump to its definition, as a step of the trail |
 | hover the bar beside changed lines | what was there in the last commit (red) and what is there now (green). Lines not yet committed are tinted green, with a bar in the margin; a thin red line marks where lines were taken out |
 | hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
 | double-click | zoom to it |
