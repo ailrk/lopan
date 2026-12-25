@@ -26,6 +26,32 @@
         name = "${l}.so";
         path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
       }) languages);
+      # SDL for the window only. nixpkgs builds SDL3 with every sound server,
+      # the tray and a file dialog that is a GTK program, which is most of a
+      # gigabyte to install for a window, a keyboard and a mouse. Without
+      # them it is built here (a few minutes) and not fetched.
+      sdlOf = pkgs: (pkgs.sdl3.override {
+        # a title bar where a Wayland desktop draws none (GNOME): drawn with
+        # cairo, not by GTK
+        libdecor = pkgs.libdecor.overrideAttrs (old: {
+          buildInputs = builtins.filter (p: p != pkgs.gtk3) old.buildInputs;
+          mesonFlags = old.mesonFlags ++ [ "-Dgtk=disabled" ];
+        });
+        alsaSupport = false;
+        jackSupport = false;
+        pipewireSupport = false;
+        pulseaudioSupport = false;
+        libusbSupport = false;
+        traySupport = false;
+      }).overrideAttrs (old: {
+        # zenity as the PATH has it, if it does: asking for a directory goes
+        # through the desktop's portal first, and zenity only without one
+        postPatch = builtins.replaceStrings [ (pkgs.lib.getExe pkgs.zenity) ] [ "zenity" ] (old.postPatch or "");
+        # its own tests are not built or run
+        cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DSDL_TESTS=OFF" "-DSDL_INSTALL_TESTS=OFF" ];
+        doCheck = false;
+        postInstall = (old.postInstall or "") + "\nmkdir -p $installedTests\n";
+      });
       # lopan for Windows, cross-built on x86_64 Linux: nix build .#windows,
       # then run result/lopan.exe (on Windows, or here with Wine)
       windowsOf = pkgs: let
@@ -92,7 +118,7 @@
           inherit version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
-          buildInputs = [ pkgs.tree-sitter pkgs.sdl3 ];
+          buildInputs = [ pkgs.tree-sitter (sdlOf pkgs) ];
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
           nativeCheckInputs = [ pkgs.git pkgs.python3 ];
           LOPAN_GRAMMARS = grammars;

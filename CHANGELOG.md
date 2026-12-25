@@ -39,6 +39,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The small map keeps under the lines and layers in a short window, and
   steps aside where they leave it no room.
 - The Unfold button shows its key, `o`.
+- Installed with Nix, lopan is about 220 MiB with everything it needs,
+  from about 1 GiB: its SDL is built for the window only, without sound
+  servers, the tray, or a file dialog made of GTK.
 - Fixed: names of places off screen were drawn over the notes at the
   bottom of the window.
 - A cell a source says can be changed is given a new value from the
