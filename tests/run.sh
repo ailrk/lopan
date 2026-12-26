@@ -655,6 +655,20 @@ check "a layout given itself does not move" 'cmp -s "$t/m.lay" "$t/m1.lay"'
 "$lopan" layout "$t/m2.idx" > "$t/m4.lay"
 check "layout --fresh forgets the boxes it was given" 'cmp -s "$t/m3.lay" "$t/m4.lay"'
 
+# many things in one folder, and some grow: the others make room
+many() { awk -v long="$1" 'BEGIN { print "lopan\t1\nn\t.\t\tdir\t0\t0\t0\tp"
+    for (i = 0; i < 5000; i++) printf "n\tf%d\t.\tfile\t%d\t1\t%d\tf%d\n", i, i, i % 100 == 50 ? long : 10 + i % 7, i }'; }
+many 10 > "$t/many.idx"; many 400 > "$t/many2.idx"
+"$lopan" layout "$t/many.idx" > "$t/many.lay"
+"$lopan" layout "$t/many2.idx" "$t/many.lay" > "$t/many2.lay"
+overlaps=$(grep -P "^b\tf" "$t/many2.lay" | sort -t"$(printf '\t')" -k3,3n | awk -F'\t' '{ x[NR] = $3; y[NR] = $4; w[NR] = $5; h[NR] = $6 }
+    END { for (i = 1; i <= NR; i++) for (j = i + 1; j <= NR && x[j] < x[i] + w[i] - 0.01; j++)
+        if (y[j] < y[i] + h[i] - 0.01 && y[i] < y[j] + h[j] - 0.01) n++; print n + 0 }')
+check "5,000 files in a folder, 50 grow: none overlaps another (got: $overlaps)" '[ "$(grep -cP "^b\tf" "$t/many2.lay")" = 5000 ] && [ "$overlaps" = 0 ]'
+# a layout can say anything of the space between boxes: a huge one takes no longer
+awk -F'\t' -v OFS='\t' '$1 == "b" && $2 == "." { $7 = "1e15" } { print }' "$t/many.lay" > "$t/many3.lay"
+check "a layout with an enormous gap is laid out at once" 'timeout 20 "$lopan" layout "$t/many2.idx" "$t/many3.lay" > /dev/null'
+
 # a file that moves takes the imports that name it along
 mv=$t/mv
 mkdir -p "$mv/src/base" "$mv/src/app" "$mv/web/lib" "$mv/web/ui"

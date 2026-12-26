@@ -30,6 +30,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - When many programs wrote to a project's inbox at once as it was cut to its newer half, a few of their messages were lost.
 - `Delete` left out some of the places picked: one inside another, or a function when a file was picked, too. It said "done"
   all the same.
+- In a folder of more than 3,000 things, one that grew was drawn over its neighbours. They make room now.
 
 ## 0.9.0
 

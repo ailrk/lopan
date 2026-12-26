@@ -693,6 +693,160 @@ internal b32 give_way(Pack *P, u32 i, u32 j) {
     return b_true;
 }
 
+/* Which boxes are near a spot, while they move: each is listed in every cell
+ * it reaches. One that moved is listed in the cells it came to, and taken
+ * off those it left when they are next looked at. The cells are hashed, so
+ * they have no edge. */
+typedef struct NearBox NearBox;
+struct NearBox {
+    NearBox *next;
+    i64 x, y; /* the cell: others can share its list */
+    u32 at;   /* its position in seq */
+};
+typedef struct {
+    i64 x0, y0, x1, y1;
+} Cells;
+typedef struct {
+    Arena *arena;
+    Cells *reach; /* per box, the cells it is in now */
+    f64 cell;
+    u32 mask;
+    NearBox **cells;
+    NearBox *spare;          /* taken off a cell, to be used again */
+    u32 *found, found_count; /* what was asked for, in the order of seq */
+    u32 *asked, ask;         /* per box, the last question it was found for */
+    u64 looks;
+} Near;
+
+internal i64 near_cell(f64 v, f64 cell) {
+    f64 at = v / cell;
+    /* (what is no number is not above the least) */
+    return !(at > -1e9) ? -1000000000 : at < 1e9 ? (i64)floor(at) : 1000000000;
+}
+
+internal Cells near_cells(Near *g, Rect *r, f64 gap) {
+    return (Cells){ near_cell(r->x - gap, g->cell), near_cell(r->y - gap, g->cell),
+                    near_cell(r->x + r->w + gap, g->cell), near_cell(r->y + r->h + gap, g->cell) };
+}
+
+internal NearBox **near_at(Near *g, i64 x, i64 y) {
+    u64 h = ((u64)x * 0x9e3779b97f4a7c15ull) ^ ((u64)y * 0xc2b2ae3d27d4eb4full);
+    return &g->cells[(h >> 32) & g->mask];
+}
+
+internal b32 in_cells(Cells *c, i64 x, i64 y) {
+    return x >= c->x0 && x <= c->x1 && y >= c->y0 && y <= c->y1;
+}
+
+internal void near_add(Near *g, Rect *r, u32 at) {
+    Cells c = near_cells(g, r, 0), had = g->reach[at];
+    g->reach[at] = c;
+    for (i64 y = c.y0; y <= c.y1; y++) {
+        for (i64 x = c.x0; x <= c.x1; x++) {
+            if (in_cells(&had, x, y)) {
+                continue;
+            }
+            NearBox **cell = near_at(g, x, y);
+            NearBox *box = g->spare;
+            if (box)
+                g->spare = box->next;
+            else
+                box = PushStruct(g->arena, NearBox);
+            box->x = x;
+            box->y = y;
+            box->at = at;
+            box->next = *cell;
+            *cell = box;
+        }
+    }
+}
+
+internal int cmp_at(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    u32 x = *(u32 const *)a, y = *(u32 const *)b;
+    return (x > y) - (x < y);
+}
+
+internal void near_find(Near *g, Rect *r, f64 gap) {
+    g->found_count = 0;
+    g->ask++;
+    Cells c = near_cells(g, r, gap);
+    for (i64 y = c.y0; y <= c.y1; y++) {
+        for (i64 x = c.x0; x <= c.x1; x++) {
+            for (NearBox **link = near_at(g, x, y); *link;) {
+                NearBox *box = *link;
+                g->looks++;
+                if (!in_cells(&g->reach[box->at], box->x, box->y)) {
+                    *link = box->next;
+                    box->next = g->spare;
+                    g->spare = box;
+                    continue;
+                }
+                link = &box->next;
+                if (box->x == x && box->y == y && g->asked[box->at] != g->ask) {
+                    g->asked[box->at] = g->ask;
+                    g->found[g->found_count++] = box->at;
+                }
+            }
+        }
+    }
+    if (g->found_count > 1) {
+        Sort(g->found, g->found_count, sizeof(u32), cmp_at, 0);
+    }
+}
+
+internal Near near_make(Arena *arena, Pack *P) {
+    Near g = { .arena = arena };
+    /* about a box to a cell; but a layout can ask for any gap, and a box be of any length: neither
+     * reaches over more than some cells */
+    f64 longest = 0;
+    for (u32 a = 0; a < P->step; a++) {
+        Rect *b = &P->r[P->seq[a]];
+        longest = Max(longest, Max(b->w, b->h));
+    }
+    g.cell = Max(Max(1.0, sqrt(P->area / P->n)), Max(P->gap, longest / 256));
+    u32 cells = 16;
+    while (cells < 2 * P->step) {
+        cells *= 2;
+    }
+    g.mask = cells - 1;
+    g.cells = PushArray(arena, NearBox *, cells);
+    g.found = PushArrayNoZero(arena, u32, P->step);
+    g.asked = PushArray(arena, u32, P->step);
+    g.reach = PushArrayNoZero(arena, Cells, P->step);
+    for (u32 a = 0; a < P->step; a++) {
+        g.reach[a] = (Cells){ 0, 0, -1, -1 }; /* none yet */
+        near_add(&g, &P->r[P->seq[a]], a);
+    }
+    return g;
+}
+
+/* Those too close to one another give way, until none is. Boxes that a
+ * layout has all on one spot are near each other, all of them: that ends
+ * after so many looks, and leaves some too close. */
+#define LAY_LOOKS_MAX 100000000ull
+
+internal void pack_make_room(Pack *P) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Near near = near_make(scratch.arena, P);
+    b32 moved = b_true;
+    for (u32 round = 0; round < 64 && moved; round++) {
+        moved = b_false;
+        for (u32 a = 0; a < P->step && near.looks < LAY_LOOKS_MAX; a++) {
+            u32 i = P->seq[a];
+            near_find(&near, &P->r[i], P->gap);
+            for (u32 f = 0; f < near.found_count; f++) {
+                u32 b = near.found[f], j = P->seq[b];
+                if (i != j && too_close(&P->r[i], &P->r[j], P->gap) && give_way(P, i, j)) {
+                    near_add(&near, &P->r[j], b);
+                    moved = b_true;
+                }
+            }
+        }
+    }
+    ScratchRelease(scratch);
+}
+
 /* What was here goes where it was. Something grew: what was below it moves
  * down, what was right of it moves right (usually nothing did: that is
  * seen first, without trying every pair). */
@@ -705,21 +859,8 @@ internal void pack_keep_old(Pack *P) {
             P->seq[P->step++] = k;
         }
     }
-    if (P->step <= 3000 && any_too_close(P->r, P->seq, P->step, P->gap)) {
-        for (u32 round = 0; round < 64; round++) {
-            b32 moved = b_false;
-            for (u32 a = 0; a < P->step; a++) {
-                for (u32 b = 0; b < P->step; b++) {
-                    u32 i = P->seq[a], j = P->seq[b];
-                    if (i != j && too_close(&P->r[i], &P->r[j], P->gap) && give_way(P, i, j)) {
-                        moved = b_true;
-                    }
-                }
-            }
-            if (!moved) {
-                break;
-            }
-        }
+    if (any_too_close(P->r, P->seq, P->step, P->gap)) {
+        pack_make_room(P);
     }
     if (P->W) {
         for (u32 s = 0; s < P->step; s++) {
