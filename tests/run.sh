@@ -1479,6 +1479,14 @@ X
     done
     want="remove: gone gone, 700 750, 700 750; rename: 700 750, 700 750, 700 750; move: 700 750, 700 750, 700 750; remove: 700 gone, 700 750, 700 750; "
     check "edit: a folder keeps its mode (done, undone, done and undone again: $said)" '[ "$said" = "$want" ]'
+    # one that may not be written can't be emptied: the rename above it is refused, and leaves nothing of the new folder
+    chmod 555 "$ed/priv/deep"
+    tree=$(cd "$ed" && find . | sort)
+    if [ "$(id -u)" != 0 ]; then
+        "$lopan" edit "$ed" rename priv '' privY > /dev/null 2> "$t/ed-why" || true
+        check "edit: a rename refused over a folder that can't be written leaves nothing behind ($(cat "$t/ed-why"))" '[ "$tree" = "$(cd "$ed" && find . | sort)" ] && grep -q "nothing was changed" "$t/ed-why" && [ "$(mode_of "$ed/priv/deep")" = 555 ]'
+    fi
+    chmod 750 "$ed/priv/deep"
     printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
     check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
     # a rename typed in the box is of the place it was opened on, though a new index came meanwhile and

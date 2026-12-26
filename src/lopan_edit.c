@@ -36,12 +36,21 @@ typedef struct {
     b32 written;    /* this change was made on disk */
 } Change;
 
+/* a directory made for this edit that is to be closed to its owner too, once all is written */
+typedef struct ToClose ToClose;
+struct ToClose {
+    ToClose *next;
+    String8 full;
+    u32 mode;
+};
+
 typedef struct {
     Project *p;
     Index *ix;
     Arena *arena;
     Change *changes; /* the files the operation writes, grown as needed */
     u32 change_count, change_cap;
+    ToClose *to_close;
     String8 error;
     String8 now;  /* id of what the operation made or moved, to select */
     u32 rewrites; /* places where an import or a module's name was written again */
@@ -1123,7 +1132,8 @@ internal void emit_dirs_gone(Edit *e, Out *o, String8 root, DirWas const *dirs, 
 
 /* The directories of a file to be written, those that aren't there. For a
  * file moved with its folder, each as the one it was in: a folder only its
- * owner may enter isn't opened to others by a rename. */
+ * owner may enter isn't opened to others by a rename. Its owner may write
+ * in each until the end, or it couldn't be filled, nor be taken away again. */
 internal void make_dirs_of(Edit *e, String8 root, String8 path, String8 from) {
     String8 dir = Str8PathDir(path), from_dir = Str8PathDir(from);
     String8 full = Str8PathJoin(e->arena, root, dir);
@@ -1134,8 +1144,14 @@ internal void make_dirs_of(Edit *e, String8 root, String8 path, String8 from) {
     if (!from_dir.size)
         return;
     OS_Stat was = OS_StatPath(Str8PathJoin(e->arena, root, from_dir));
-    if (was.kind == OS_Kind_Dir)
-        OS_SetMode(full, was.mode);
+    if (was.kind != OS_Kind_Dir)
+        return;
+    OS_SetMode(full, was.mode | 0700);
+    if ((was.mode & 0700) != 0700) {
+        ToClose *t = PushStruct(e->arena, ToClose);
+        *t = (ToClose){ e->to_close, full, was.mode };
+        e->to_close = t;
+    }
 }
 
 internal void remove_empty_dirs(Edit *e, String8 path) {
@@ -1194,6 +1210,8 @@ internal b32 changes_write(Edit *e, String8 root) {
         if (!e->changes[i].is_dir && e->changes[i].remove)
             remove_empty_dirs(e, e->changes[i].path);
     }
+    for (ToClose *t = e->to_close; t; t = t->next) /* the last made first: what is in one before it */
+        OS_SetMode(t->full, t->mode);
     return b_true;
 }
 
