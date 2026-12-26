@@ -1097,6 +1097,76 @@ static void test_dashes(void) {
     CHECK(dash_quads == 0);
 }
 
+/* ---- what the view holds of an index, at the next one (src/view_kept.c) ----
+ * tests/run.sh has the nodes. Lists and places it cannot see: a script draws a frame before each command, and
+ * the frame fills them again. Here no frame comes between: a click in that moment finds them as they are left. */
+#include "../src/view.c"
+
+/* a file with two functions, `b` of them there or not */
+static Index *held_index(b32 with_b) {
+    Index *ix = Idx_Make();
+    Idx_Parse(ix,
+              Str8Lit("lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\tm.c\t.\tfile\th1\t1\t9\tm.c\n"
+                      "n\tm.c#a\tm.c\tfn\th2\t1\t3\ta\n"),
+              Str8Lit("the test"));
+    if (with_b)
+        Idx_Parse(ix, Str8Lit("lopan\t1\nn\tm.c#b\tm.c\tfn\th3\t4\t6\tb\n"), Str8Lit("the test"));
+    Idx_Link(ix);
+    return ix;
+}
+
+static View *held_view(void) {
+    View *v = View_Make();
+    View_SetIndex(v, 0, held_index(b_true), 1);
+    return v;
+}
+
+static void test_held_lists(void) {
+    u32 looked_at = 0;
+    for (u32 k = 0; k < ArrayCount(held); k++) {
+        Held *h = &held[k];
+        if (h->kind != Held_Count && h->kind != Held_Place)
+            continue;
+        View *v = held_view();
+        u32 *field = (u32 *)((u8 *)v + h->at);
+        CHECK(View_HeldSet(v, Str8C(h->name), Str8Lit("1")) && *field == 1);
+        View_SetIndex(v, 0, held_index(b_true), 2);
+        if (*field != (h->kind == Held_Count ? 0 : NONE))
+            fprintf(stderr, "%s holds %u of the index before\n", h->name, *field);
+        CHECK(*field == (h->kind == Held_Count ? 0 : NONE));
+        View_Clear(v);
+        looked_at++;
+    }
+    CHECK(looked_at >= 15);
+}
+
+/* what goes with a thing that is let go, and stays while the thing is there */
+static void test_held_let_go(void) {
+    for (b32 there = b_false; there <= b_true; there++) {
+        View *v = held_view();
+        v->searching = b_true;
+        v->prompt = Prompt_Rename;
+        CHECK(View_HeldSet(v, Str8Lit("prompt_node"), Str8Lit("m.c#b")));
+        View_SetIndex(v, 0, held_index(there), 2);
+        CHECK(v->searching == there); /* the box at the top */
+        View_Clear(v);
+
+        v = held_view();
+        v->menu_open = b_true;
+        CHECK(View_HeldSet(v, Str8Lit("menu_node"), Str8Lit("m.c#b")));
+        View_SetIndex(v, 0, held_index(there), 2);
+        CHECK(v->menu_open == there);
+        View_Clear(v);
+
+        v = held_view();
+        v->tsel_drag = b_true;
+        CHECK(View_HeldSet(v, Str8Lit("tsel_node"), Str8Lit("m.c#b")));
+        View_SetIndex(v, 0, held_index(there), 2);
+        CHECK(v->tsel_drag == there); /* text being picked out of it */
+        View_Clear(v);
+    }
+}
+
 /* a place on another machine, or one here */
 static void test_place_said(Arena *arena) {
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("/home/me/src/proj"), b_true), "/home/me/src/proj");
@@ -1153,6 +1223,8 @@ int main(void) {
     test_remote_find(arena);
     test_place_is_remote();
     test_place_said(arena);
+    test_held_lists();
+    test_held_let_go();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);
