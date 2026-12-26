@@ -881,7 +881,7 @@ String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what) {
 }
 
 /* A place as people read it: what is looked at, and who draws it if that is a
- * program of its own: "./program (heappopotamus)", "box:/src". Not how it is
+ * program of its own: "./program (mapper)", "box:/src". Not how it is
  * kept, with an option and tabs between its arguments. `whole`: the path as it
  * was given; else its last part */
 String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole) {

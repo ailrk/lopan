@@ -1102,8 +1102,8 @@ static void test_place_said(Arena *arena) {
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("/home/me/src/proj"), b_true), "/home/me/src/proj");
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("/home/me/src/proj"), b_false), "proj");
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("box:/src/proj"), b_true), "box:/src/proj");
-    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=/opt/bin/heappopotamus\t./program\t-v\tfile"), b_true),
-              "./program (heappopotamus)");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=/opt/bin/mapper\t./program\t-v\tfile"), b_true),
+              "./program (mapper)");
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=lopan-database\tdata/shop.db"), b_false),
               "shop.db (lopan-database)");
 }
