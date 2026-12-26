@@ -269,7 +269,7 @@ program).
 ## Build from source
 
 ```sh
-nix develop            # or: direnv allow
+nix develop            # needs flakes turned on; or: direnv allow
 just build             # -> dist/lopan, dist/lopan-app, dist/lopan-ts
 just test
 just all               # everything: the programs and the web app
