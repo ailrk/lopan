@@ -63,6 +63,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - With the pager open on a map that changes by itself, the boxes behind it lost their text for a moment at each update.
   A box keeps its text, and one whose text changed shows the old one until the new is there.
 - A `nan` or `inf` in a saved layout broke the map for good.
+- Long lines that wrap ran out of the box of a long block, over what stood below it.
+- A name in Chinese or Japanese code is lit and clicked where it stands, not beyond its end.
 - A label no longer runs on into the code after its comment, and ends at a Chinese or Japanese full stop.
 - The rows of the lines panel stay where they are when a kind of line comes and goes.
 
@@ -73,6 +75,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - Old messages came back, and moved the map, when a project's inbox grew past 1 MB.
 - One very large message no longer ends the ones after it.
 - An agent started in a folder inside the project points at the right places.
+- So does `lopan tell` for a folder inside the project.
 
 ### For programs that draw their own map
 
@@ -80,6 +83,7 @@ The version is in `VERSION`; `lopan --version` prints it.
   that can be changed, warnings, arguments, a colour for each word of a layer, all links at once.
 - A program that prints something of its own before an answer, sends a box without a place, or can't be started is told what
   is wrong.
+- One that answers a question twice no longer stops the map for good.
 
 ## 0.7.0
 
