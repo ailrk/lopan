@@ -740,6 +740,8 @@ if [ -x "$app" ]; then
     export ASAN_OPTIONS=detect_leaks=0
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; print; search clamp; key enter; print; key backspace; print; shot $t/shot.png" 2>&1) || true
     check "app: goto selects" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main" ]'
+    rows=$("$app" "$m" --script "type /; type web; state; key escape; type /; type util.js; state" 2>/dev/null | grep "^search_row \(web\|util.js\)$(printf '\t')" | cut -c12- | tr '\t\n' '>|') || true
+    check "app: a hit says what it is in, and nothing at the top of the map (got: $rows)" '[ "$rows" = "web>|util.js>web/lib|" ]'
     check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "web/lib/util.js#clamp" ]'
     check "app: back returns" '[ "$(echo "$out" | sed -n 3p)" = "web/main.js#main" ]'
     check "app: a picture is written" '[ -s "$t/shot.png" ]'

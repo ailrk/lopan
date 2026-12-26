@@ -73,12 +73,12 @@ internal f32 row_ink(View *v, f32 x, f32 y, f32 w, String8 name, String8 note, u
 }
 
 internal String8 where_of(View *v, u32 i) {
-    /* the file a node is in, or the directory a file is in */
+    /* the file a node is in, or the directory a file is in; at the top it is in nothing but the map */
     u32 f = v->file_of[i];
     if (f != NONE && f != i)
         return N(v, f)->name;
     u32 p = N(v, i)->parent;
-    return p != NONE ? N(v, p)->id : Str8(0, 0);
+    return p != NONE && N(v, p)->parent != NONE ? N(v, p)->id : Str8(0, 0);
 }
 
 internal String8 prompt_dir(View *v) {
@@ -751,7 +751,8 @@ internal f32 info_side(View *v, InfoShape *f, u32 side, ListRoom *room, f32 ty) 
         String8 wh = where_of(v, rel->node);
         int nl;
         if (rel->count > 1 && !v->reach) {
-            nl = snprintf(note, sizeof(note), "%.*s  ×%u", (int)Min(wh.size, 150), (char *)wh.str, rel->count);
+            nl = snprintf(note, sizeof(note), "%.*s%s×%u", (int)Min(wh.size, 150), (char *)wh.str, wh.size ? "  " : "",
+                          rel->count);
         } else {
             nl = snprintf(note, sizeof(note), "%.*s", (int)Min(wh.size, 150), (char *)wh.str);
         }
@@ -943,8 +944,8 @@ internal void draw_ref_card(View *v) {
     }
     char head[200];
     String8 wh = where_of(v, r->dst);
-    int hl = snprintf(head, sizeof(head), "%.*s  \xc2\xb7  %.*s", (int)Min(d->kind.size, 30), (char *)d->kind.str,
-                      (int)Min(wh.size, 120), (char *)wh.str);
+    int hl = snprintf(head, sizeof(head), "%.*s%s%.*s", (int)Min(d->kind.size, 30), (char *)d->kind.str,
+                      wh.size ? "  \xc2\xb7  " : "", (int)Min(wh.size, 120), (char *)wh.str);
     /* as wide as what it says, up to a limit */
     f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl));
     u8 tmp[600];

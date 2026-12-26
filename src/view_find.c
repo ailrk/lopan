@@ -273,6 +273,10 @@ internal void draw_find_rows(View *v, f32 x, f32 y, f32 w) {
 
 /* for a script (state) */
 internal void find_state_said(View *v, Out *o) {
+    for (u32 i = 0; v->searching && v->prompt == Prompt_Search && i < v->hit_count; i++) {
+        String8 name = display_name(v, v->hits[i]), where = where_of(v, v->hits[i]);
+        OutF(o, "search_row %.*s\t%.*s\n", Str8Expand(name), Str8Expand(where));
+    }
     if (v->asked_id_len)
         OutF(o, "seeking %.*s\n", Str8Expand(View_AskedFor(v)));
     if (v->find_state == Ask_None)
