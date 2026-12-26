@@ -1209,7 +1209,7 @@ static void log_moves_on(u32 from, u32 to, b32 at_end, u32 want) {
     PageAnswer page = { .text = Str8Lit("one\ntwo\nthree\n") };
     View_SetPage(v, Str8Lit("a"), Str8Lit("log"), from, &page);
     if (!at_end)
-        editor_cursor_to(v, (PagePos){ 1, 1 });
+        editor_cursor_to(v, &v->editor.text, (PagePos){ 1, 1 });
     /* as in a window: the page is asked for again as the new index comes, and a frame is drawn before it is answered */
     View_SetIndex(v, 0, log_index(to), 2);
     pager_again(v);

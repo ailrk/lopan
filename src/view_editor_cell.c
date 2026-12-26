@@ -11,17 +11,17 @@ internal b32 editor_has_foot(View *v) {
 }
 
 /* the cell under the cursor, if the source says it can be changed; NONE if not */
-internal u32 editor_editable(View *v) {
-    u32 cell = editor_cur_cell(v);
-    if (cell == NONE || !v->editor.text.page.cells[cell].edit.size)
+internal u32 editor_editable(EditorText *tx) {
+    u32 cell = editor_cur_cell(tx);
+    if (cell == NONE || !tx->page.cells[cell].edit.size)
         return NONE;
     return cell;
 }
 
 /* the cell of the page shown that has this edit id; NONE if none has */
-internal u32 editor_cell_of(View *v, String8 edit_id) {
-    Page *page = &v->editor.text.page;
-    for (u32 c = 0; v->editor.text.shown && c < page->cell_count; c++) {
+internal u32 editor_cell_of(EditorText *tx, String8 edit_id) {
+    Page *page = &tx->page;
+    for (u32 c = 0; tx->shown && c < page->cell_count; c++) {
         if (Str8Match(page->cells[c].edit, edit_id))
             return c;
     }
@@ -48,7 +48,7 @@ internal void editor_value_drop(View *v) {
 
 /* e: a new value for the cell under the cursor is typed, at the foot */
 internal void editor_value_begin(View *v) {
-    u32 cell = editor_editable(v);
+    u32 cell = editor_editable(&v->editor.text);
     String8 edit_id = cell != NONE ? v->editor.text.page.cells[cell].edit : Str8(0, 0);
     if (cell == NONE || edit_id.size > sizeof(v->editor.cell.id)) {
         View_Toast(v, TR("this can't be changed here"), v->now);
@@ -111,7 +111,7 @@ internal void editor_value_key(View *v, u32 key) {
 internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     Gfx *g = v->g;
     g->rect(g->ctx, x + U(v, 1), top + U(v, 4), w - U(v, 2), 1, v->pal.panel_line);
-    u32 cell = editor_cur_cell(v);
+    u32 cell = editor_cur_cell(&v->editor.text);
     String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);
     f32 base = top + U(v, 8) + editor_line_h(v) * 0.8f;
     f32 left = x + U(v, 14);
@@ -131,7 +131,7 @@ internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     text_fit(v, Font_Mono, U(v, 12), note, w - U(v, 120), &shown, fb, sizeof(fb));
     g->text(g->ctx, Font_Mono, U(v, 12), left, base, shown, v->pal.ink, 0);
     /* what can be changed says so */
-    if (v->editor.focused && editor_editable(v) != NONE) {
+    if (v->editor.focused && editor_editable(&v->editor.text) != NONE) {
         String8 how = TR("e to change");
         f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
         g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);

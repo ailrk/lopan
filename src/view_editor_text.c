@@ -1,5 +1,5 @@
 /*
- * The text of the editor: the page it holds, its cursor, what is selected
+ * A text of the editor (EditorText): the page it holds, its cursor, what is selected
  * of it, the wheel over it, and how its lines are drawn. What a page is
  * made of, and the cursor's steps in it, are lopan_page.c's (a Page).
  *
@@ -11,60 +11,60 @@ internal f32 editor_line_h(View *v) {
     return U(v, EDITOR_CODE) * 1.35f;
 }
 
-internal void editor_drop_page(View *v) {
-    if (v->editor.text.arena)
-        ArenaRelease(v->editor.text.arena);
-    v->editor.text.arena = 0;
-    v->editor.text.shown = b_false;
-    MemZero(&v->editor.text.page, sizeof(v->editor.text.page));
+internal void editor_drop_page(EditorText *tx) {
+    if (tx->arena)
+        ArenaRelease(tx->arena);
+    tx->arena = 0;
+    tx->shown = b_false;
+    MemZero(&tx->page, sizeof(tx->page));
 }
 
 /* ---- the cursor ---- */
 
 /* the cell the cursor is on; NONE if none (a page without cells: a plain cursor) */
-internal u32 editor_cur_cell(View *v) {
-    return v->editor.text.shown ? Page_CellAt(&v->editor.text.page, v->editor.text.cur) : NONE;
+internal u32 editor_cur_cell(EditorText *tx) {
+    return tx->shown ? Page_CellAt(&tx->page, tx->cur) : NONE;
 }
 
 /* the page scrolled so the cursor is in sight */
-internal void editor_show_cursor(View *v) {
-    f32 line = (f32)v->editor.text.cur.line - 1;
-    u32 rows = editor_rows(v);
-    if (line < v->editor.text.scroll)
-        v->editor.text.scroll = line;
-    if (line > v->editor.text.scroll + rows - 1)
-        v->editor.text.scroll = line - (rows - 1);
+internal void editor_show_cursor(View *v, EditorText *tx) {
+    f32 line = (f32)tx->cur.line - 1;
+    u32 rows = editor_rows(v, tx);
+    if (line < tx->scroll)
+        tx->scroll = line;
+    if (line > tx->scroll + rows - 1)
+        tx->scroll = line - (rows - 1);
 }
 
 /* is the reader at the page's end: the cursor there, and the end in sight */
-internal b32 editor_at_end(View *v) {
-    if (!v->editor.text.shown)
+internal b32 editor_at_end(View *v, EditorText *tx) {
+    if (!tx->shown)
         return b_false;
-    PagePos end = Page_Home(&v->editor.text.page, b_true), cur = v->editor.text.cur;
-    f32 below = (f32)v->editor.text.page.lines - v->editor.text.scroll - (f32)editor_rows(v);
+    PagePos end = Page_Home(&tx->page, b_true), cur = tx->cur;
+    f32 below = (f32)tx->page.lines - tx->scroll - (f32)editor_rows(v, tx);
     return cur.line == end.line && cur.col == end.col && below < 1;
 }
 
-internal void editor_cursor_to(View *v, PagePos at) {
-    v->editor.text.cur = at;
-    editor_show_cursor(v);
+internal void editor_cursor_to(View *v, EditorText *tx, PagePos at) {
+    tx->cur = at;
+    editor_show_cursor(v, tx);
 }
 
 /* a step of the cursor: off the page's end, on to the next page */
-internal void editor_step(View *v, i32 across, i32 down) {
-    if (!v->editor.text.shown)
+internal void editor_step(View *v, EditorText *tx, i32 across, i32 down) {
+    if (!tx->shown)
         return;
-    i32 off = Page_Step(&v->editor.text.page, &v->editor.text.cur, across, down);
+    i32 off = Page_Step(&tx->page, &tx->cur, across, down);
     if (off)
         pager_turn(v, off, off < 0);
 }
 
 /* the text to copy: what is selected, or with nothing selected the cell under the cursor */
-internal String8 editor_copy_text(View *v, Arena *arena) {
-    Page *page = &v->editor.text.page;
-    if (v->editor.text.sel.line)
-        return Page_Slice(page, arena, v->editor.text.sel, v->editor.text.cur);
-    u32 cell = editor_cur_cell(v);
+internal String8 editor_copy_text(EditorText *tx, Arena *arena) {
+    Page *page = &tx->page;
+    if (tx->sel.line)
+        return Page_Slice(page, arena, tx->sel, tx->cur);
+    u32 cell = editor_cur_cell(tx);
     if (cell == NONE)
         return Str8(0, 0);
     PagePos at = { page->cells[cell].line, page->cells[cell].col };
@@ -74,28 +74,28 @@ internal String8 editor_copy_text(View *v, Arena *arena) {
 /* ---- the mouse ---- */
 
 /* the place under a point of the page: its line kept on the page, its column from 1 */
-internal PagePos editor_hit(View *v, f32 x, f32 y) {
-    f32 adv = v->editor.text.advance > 0 ? v->editor.text.advance : 1;
-    f32 lh = v->editor.text.line_h > 0 ? v->editor.text.line_h : 1;
-    i64 line = (i64)v->editor.text.first_line + (i64)floorf((y - v->editor.text.top) / lh) + 1;
-    i64 col = (i64)floorf((x - v->editor.text.left) / adv) + 1;
-    PagePos p = { (u32)Clamp(1, line, (i64)Max(1u, v->editor.text.page.lines)), (u32)Max(1, col) };
+internal PagePos editor_hit(EditorText *tx, f32 x, f32 y) {
+    f32 adv = tx->advance > 0 ? tx->advance : 1;
+    f32 lh = tx->line_h > 0 ? tx->line_h : 1;
+    i64 line = (i64)tx->first_line + (i64)floorf((y - tx->top) / lh) + 1;
+    i64 col = (i64)floorf((x - tx->left) / adv) + 1;
+    PagePos p = { (u32)Clamp(1, line, (i64)Max(1u, tx->page.lines)), (u32)Max(1, col) };
     return p;
 }
 
 /* a press on the page: the cursor there (on the cell there, or the nearest
  * on its line); held and moved, a selection; twice, a word */
-internal void editor_press_page(View *v, f32 x, f32 y, u32 clicks) {
+internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 clicks) {
     v->editor.pager.typing = b_false;
-    if (!v->editor.text.shown)
+    if (!tx->shown)
         return;
-    Page *page = &v->editor.text.page;
-    PagePos at = editor_hit(v, x, y);
+    Page *page = &tx->page;
+    PagePos at = editor_hit(tx, x, y);
     if (clicks >= 2) {
         PagePos from, to;
         if (Page_Word(page, at, &from, &to)) {
-            v->editor.text.sel = from;
-            v->editor.text.cur = to;
+            tx->sel = from;
+            tx->cur = to;
         }
         return;
     }
@@ -104,12 +104,12 @@ internal void editor_press_page(View *v, f32 x, f32 y, u32 clicks) {
         cell = Page_CellNear(page, at.line, at.col);
     if (cell != NONE) {
         PagePos c = { page->cells[cell].line, page->cells[cell].col };
-        v->editor.text.cur = c;
+        tx->cur = c;
     } else
-        v->editor.text.cur = Page_Clamp(page, at);
-    v->editor.text.press = Page_Clamp(page, at);
-    v->editor.text.sel.line = 0; /* a selection only once the mouse moves */
-    v->editor.text.selecting = b_true;
+        tx->cur = Page_Clamp(page, at);
+    tx->press = Page_Clamp(page, at);
+    tx->sel.line = 0; /* a selection only once the mouse moves */
+    tx->selecting = b_true;
     v->down = b_true;
 }
 
@@ -123,9 +123,9 @@ typedef struct {
 } LineDraw;
 
 /* under the line: what is selected on it, and the cells the cursor lights */
-internal void editor_line_marks(View *v, LineDraw const *d, String8 line, u32 li) {
+internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
     Gfx *g = v->g;
-    Page *page = &v->editor.text.page;
+    Page *page = &tx->page;
     f32 top = d->base - d->fs;
     f32 tall = d->fs * 1.35f;
     if (d->sel_from.line && li >= d->sel_from.line && li <= d->sel_to.line) {
@@ -138,24 +138,24 @@ internal void editor_line_marks(View *v, LineDraw const *d, String8 line, u32 li
         return;
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
-        b32 cur = li == v->editor.text.cur.line && v->editor.text.cur.col >= k->col &&
-                  v->editor.text.cur.col < k->col + k->len;
+        b32 cur = li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
         b32 same = d->key.size && Str8Match(k->key, d->key);
         if (cur || same)
             g->rect(g->ctx, d->x + (k->col - 1) * d->adv, top, k->len * d->adv, tall,
                     Fade(v->pal.in, cur ? 0.40f : 0.20f));
     }
-    if (v->editor.focused && !page->cell_count && li == v->editor.text.cur.line) /* a plain cursor */
-        g->rect(g->ctx, d->x + (v->editor.text.cur.col - 1) * d->adv, top, d->adv, tall, Fade(v->pal.in, 0.40f));
+    if (v->editor.focused && !page->cell_count && li == tx->cur.line) /* a plain cursor */
+        g->rect(g->ctx, d->x + (tx->cur.col - 1) * d->adv, top, d->adv, tall, Fade(v->pal.in, 0.40f));
 }
 
 #define INK_PLAIN 0xff
 #define INK_LINK  0xfe
 
 /* the line's text, in runs of one colour: its paints, then its links over them */
-internal void editor_line_text(View *v, LineDraw const *d, String8 line, u32 li, u32 *paint_at, Arena *scratch) {
+internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li, u32 *paint_at,
+                               Arena *scratch) {
     Gfx *g = v->g;
-    Page *page = &v->editor.text.page;
+    Page *page = &tx->page;
     u8 *ink = PushArrayNoZero(scratch, u8, line.size + 1);
     MemSet(ink, INK_PLAIN, line.size);
     while (*paint_at < page->paint_count && page->paints[*paint_at].line < li)
@@ -189,9 +189,9 @@ internal void editor_line_text(View *v, LineDraw const *d, String8 line, u32 li,
 }
 
 /* the line's links: underlined, a click away */
-internal void editor_line_links(View *v, LineDraw const *d, String8 line, u32 li) {
+internal void editor_line_links(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
     Gfx *g = v->g;
-    Page *page = &v->editor.text.page;
+    Page *page = &tx->page;
     f32 top = d->base - d->fs;
     f32 tall = d->fs * 1.35f;
     for (u32 k = 0; k < page->link_count; k++) {
@@ -208,32 +208,32 @@ internal void editor_line_links(View *v, LineDraw const *d, String8 line, u32 li
 }
 
 /* the page's lines, from the first scrolled to, as many as fit between top and bottom */
-internal void draw_editor_lines(View *v, f32 x, f32 w, f32 top, f32 bottom) {
+internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, f32 bottom) {
     Gfx *g = v->g;
-    Page *page = &v->editor.text.page;
+    Page *page = &tx->page;
     f32 cs = U(v, EDITOR_CODE);
     f32 lh = editor_line_h(v);
     f32 adv = g->mono_advance(g->ctx) * cs;
     u32 rows = (u32)Max(1.0f, (bottom - top) / lh);
     f32 most = page->lines > rows ? (f32)(page->lines - rows) : 0;
-    v->editor.text.scroll = Clamp(0, v->editor.text.scroll, most);
+    tx->scroll = Clamp(0, tx->scroll, most);
     f32 cols = (w - U(v, 28)) / adv; /* what fits across; the rest by Shift and the wheel */
-    v->editor.text.across = Clamp(0, v->editor.text.across, Max(0.0f, page->widest - cols));
-    u32 first = (u32)v->editor.text.scroll;
-    f32 left = x + U(v, 14) - (f32)(u32)v->editor.text.across * adv;
-    v->editor.text.left = left;
-    v->editor.text.top = top;
-    v->editor.text.line_h = lh;
-    v->editor.text.advance = adv;
-    v->editor.text.first_line = first;
+    tx->across = Clamp(0, tx->across, Max(0.0f, page->widest - cols));
+    u32 first = (u32)tx->scroll;
+    f32 left = x + U(v, 14) - (f32)(u32)tx->across * adv;
+    tx->left = left;
+    tx->top = top;
+    tx->line_h = lh;
+    tx->advance = adv;
+    tx->first_line = first;
 
     LineDraw d = { .x = left, .fs = cs, .adv = adv };
-    u32 cell = editor_cur_cell(v);
+    u32 cell = editor_cur_cell(tx);
     if (cell != NONE)
         d.key = page->cells[cell].key;
-    if (v->editor.text.sel.line) {
-        d.sel_from = v->editor.text.sel;
-        d.sel_to = v->editor.text.cur;
+    if (tx->sel.line) {
+        d.sel_from = tx->sel;
+        d.sel_to = tx->cur;
         Page_Order(&d.sel_from, &d.sel_to);
     }
     ArenaTemp t = ScratchGet(0, 0);
@@ -243,9 +243,9 @@ internal void draw_editor_lines(View *v, f32 x, f32 w, f32 top, f32 bottom) {
         if (d.base > bottom + lh)
             break;
         String8 line = Page_Line(page, li);
-        editor_line_marks(v, &d, line, li);
-        editor_line_text(v, &d, line, li, &paint_at, t.arena);
-        editor_line_links(v, &d, line, li);
+        editor_line_marks(v, tx, &d, line, li);
+        editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
+        editor_line_links(v, tx, &d, line, li);
     }
     ScratchRelease(t);
 }

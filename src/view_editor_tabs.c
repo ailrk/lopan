@@ -159,7 +159,7 @@ internal b32 tabs_now(View *v, u32 node) {
         /* the page shown is the one read, though it may be asked for again just now (a new index does that) */
         b32 settled = !pager->waiting || pager->again;
         b32 follows = at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
-                      settled && editor_at_end(v);
+                      settled && editor_at_end(v, &v->editor.text);
         if (at == NONE)
             tab_open(v, &tabs[tab_first(tabs, count)], 0);
         else if (follows)

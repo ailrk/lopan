@@ -29,7 +29,7 @@ internal void editor_size(View *v, f32 *w, f32 *h) {
 }
 
 /* how many lines of the page fit in the window */
-internal u32 editor_rows(View *v) {
+internal u32 editor_rows(View *v, EditorText *tx) {
     f32 w, h;
     editor_size(v, &w, &h);
     f32 lh = editor_line_h(v);
@@ -60,7 +60,7 @@ internal b32 editor_reads(View *v, u32 node) {
 
 internal void editor_close(View *v) {
     editor_value_drop(v);
-    editor_drop_page(v);
+    editor_drop_page(&v->editor.text);
     v->editor.open = v->editor.focused = v->editor.dragging = b_false;
     v->editor.pager.waiting = v->editor.pager.typing = b_false;
     v->editor.text.selecting = v->editor.cell.typing = b_false;
@@ -218,13 +218,13 @@ typedef struct {
     b32 at_end;    /* at the page's end, with the end in sight */
 } ReaderPlace;
 
-internal ReaderPlace editor_place(View *v, Arena *arena) {
-    ReaderPlace p = { .line = v->editor.text.cur.line };
-    if (!v->editor.text.shown)
+internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
+    ReaderPlace p = { .line = tx->cur.line };
+    if (!tx->shown)
         return p;
-    Page *page = &v->editor.text.page;
-    p.at_end = editor_at_end(v);
-    u32 cell = editor_cur_cell(v);
+    Page *page = &tx->page;
+    p.at_end = editor_at_end(v, tx);
+    u32 cell = editor_cur_cell(tx);
     if (cell == NONE)
         return p;
     p.key = Str8Copy(arena, page->cells[cell].key);
@@ -234,8 +234,8 @@ internal ReaderPlace editor_place(View *v, Arena *arena) {
 }
 
 /* the nth cell with that key (the last of them if there are fewer now); NONE if there is none */
-internal u32 editor_cell_with(View *v, String8 key, u32 nth) {
-    Page *page = &v->editor.text.page;
+internal u32 editor_cell_with(EditorText *tx, String8 key, u32 nth) {
+    Page *page = &tx->page;
     u32 found = NONE;
     for (u32 c = 0; key.size && c < page->cell_count; c++) {
         if (!Str8Match(page->cells[c].key, key))
@@ -253,10 +253,10 @@ internal u32 editor_cell_with(View *v, String8 key, u32 nth) {
 internal void editor_place_back(View *v, ReaderPlace const *was) {
     Page *page = &v->editor.text.page;
     if (v->editor.tab.end && was->at_end) {
-        editor_cursor_to(v, Page_Home(page, b_true));
+        editor_cursor_to(v, &v->editor.text, Page_Home(page, b_true));
         return;
     }
-    u32 cell = v->editor.tab.name_len ? editor_cell_with(v, was->key, was->nth) : NONE;
+    u32 cell = v->editor.tab.name_len ? editor_cell_with(&v->editor.text, was->key, was->nth) : NONE;
     if (cell == NONE) {
         v->editor.text.cur = Page_Clamp(page, v->editor.text.cur);
         return;
@@ -280,13 +280,13 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
      * cell is on this page (the same edit id), the cursor goes to where it
      * is now, and the typing with it; if not, the typing ends, unwritten. */
     if (v->editor.cell.typing) {
-        u32 cell = editor_cell_of(v, Str8(v->editor.cell.id, v->editor.cell.id_len));
+        u32 cell = editor_cell_of(&v->editor.text, Str8(v->editor.cell.id, v->editor.cell.id_len));
         if (cell == NONE) {
             editor_value_drop(v);
         } else {
             v->editor.pager.again = b_false;
             PageCell *at = &v->editor.text.page.cells[cell];
-            editor_cursor_to(v, (PagePos){ at->line, at->col });
+            editor_cursor_to(v, &v->editor.text, (PagePos){ at->line, at->col });
             return;
         }
     }
@@ -297,10 +297,10 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     }
     v->editor.text.sel.line = 0;
     PagePos at = Page_Home(&v->editor.text.page, v->editor.pager.cur_from_end);
-    u32 wanted = editor_cell_with(v, Str8(v->editor.text.want, v->editor.text.want_len), 0);
+    u32 wanted = editor_cell_with(&v->editor.text, Str8(v->editor.text.want, v->editor.text.want_len), 0);
     if (wanted != NONE)
         at = (PagePos){ v->editor.text.page.cells[wanted].line, v->editor.text.page.cells[wanted].col };
-    editor_cursor_to(v, at);
+    editor_cursor_to(v, &v->editor.text, at);
     v->editor.pager.cur_from_end = b_false;
     v->editor.text.want_len = 0;
 }
@@ -309,8 +309,8 @@ void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *ans
     if (!v->editor.open || k != v->editor.pager.k || !Str8Match(id, editor_id(v)) || !Str8Match(tab, editor_tab(v)))
         return; /* closed, or another page asked for since */
     ArenaTemp t = ScratchGet(0, 0);
-    ReaderPlace was = editor_place(v, t.arena); /* before the page goes */
-    editor_drop_page(v);
+    ReaderPlace was = editor_place(v, &v->editor.text, t.arena); /* before the page goes */
+    editor_drop_page(&v->editor.text);
     editor_page_put(v, answer, &was);
     ScratchRelease(t);
 }
@@ -326,7 +326,7 @@ void View_NoPage(View *v, String8 id, String8 tab, u32 k) {
     if (again)
         return;
     editor_value_drop(v);
-    editor_drop_page(v);
+    editor_drop_page(&v->editor.text);
     v->editor.pager.missing = b_true;
 }
 
@@ -392,7 +392,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     case VKey_Home:
     case VKey_End:
         if (v->editor.text.shown)
-            editor_cursor_to(v, Page_Home(&v->editor.text.page, key == VKey_End));
+            editor_cursor_to(v, &v->editor.text, Page_Home(&v->editor.text.page, key == VKey_End));
         return b_true;
     case 'p':
     case 'n': /* Ctrl+P and Ctrl+N turn the page too */
@@ -405,23 +405,23 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
             return b_false;
         {
             ArenaTemp t = ScratchGet(0, 0);
-            String8 text = editor_copy_text(v, t.arena);
+            String8 text = editor_copy_text(&v->editor.text, t.arena);
             if (text.size)
                 command(v, VCmd_Copy, Str8(0, 0), 0, text);
             ScratchRelease(t);
         }
         return b_true;
     case VKey_Left:
-        editor_step(v, -1, 0);
+        editor_step(v, &v->editor.text, -1, 0);
         break;
     case VKey_Right:
-        editor_step(v, 1, 0);
+        editor_step(v, &v->editor.text, 1, 0);
         break;
     case VKey_Up:
-        editor_step(v, 0, -1);
+        editor_step(v, &v->editor.text, 0, -1);
         break;
     case VKey_Down:
-        editor_step(v, 0, 1);
+        editor_step(v, &v->editor.text, 0, 1);
         break;
     default:
         return b_false;
@@ -431,7 +431,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         v->editor.text.sel.line = 0;
     else if (!v->editor.text.sel.line)
         v->editor.text.sel = was;
-    editor_show_cursor(v);
+    editor_show_cursor(v, &v->editor.text);
     return b_true;
 }
 
@@ -508,7 +508,7 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
         editor_close(v);
         break;
     case Hot_EditorBody:
-        editor_press_page(v, x, y, clicks);
+        editor_press_page(v, &v->editor.text, x, y, clicks);
         break;
     case Hot_EditorLink:
         editor_follow(v, h->arg);
@@ -554,7 +554,7 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
     }
     if (!v->editor.text.selecting)
         return b_false;
-    PagePos at = editor_hit(v, x, y);
+    PagePos at = editor_hit(&v->editor.text, x, y);
     b32 moved = at.line != v->editor.text.press.line || at.col != v->editor.text.press.col;
     if (!v->editor.text.sel.line && !moved)
         return b_true; /* not off the letter pressed yet */
@@ -776,7 +776,7 @@ internal void draw_editor(View *v) {
     b32 foot = editor_has_foot(v);
     f32 bottom = y + h - U(v, 8) - (foot ? editor_line_h(v) + U(v, 8) : 0);
     g->clip(g->ctx, x, top - U(v, 4), w, bottom - top + (foot ? U(v, 4) : U(v, 8)));
-    draw_editor_lines(v, x, w, top, bottom);
+    draw_editor_lines(v, &v->editor.text, x, w, top, bottom);
     g->unclip(g->ctx);
     if (foot)
         draw_editor_foot(v, x, w, bottom);
@@ -816,7 +816,7 @@ internal void editor_state(View *v, Out *o) {
     }
     ScratchRelease(t);
     /* the cursor, what it is on, whether it has the keys, and the middle of the page's first letter */
-    u32 cell = editor_cur_cell(v);
+    u32 cell = editor_cur_cell(&v->editor.text);
     String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);
     OutF(o, "pager %u %u\npager_at %d %d\n", v->editor.pager.pages, v->editor.pager.k, (int)v->editor.x,
          (int)v->editor.y);

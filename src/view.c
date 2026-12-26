@@ -686,7 +686,7 @@ internal void editor_toggle(View *v);
 /* and its parts of the window they are in */
 internal String8 editor_id(View *v);
 internal String8 editor_tab(View *v);
-internal u32 editor_rows(View *v);
+internal u32 editor_rows(View *v, EditorText *tx);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);
