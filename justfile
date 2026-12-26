@@ -167,10 +167,25 @@ wasm dir="src":
 web:
     wasm/build.sh --bare
     mkdir -p web/lopan && cp -r dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version dist/wasm/frontends dist/wasm/grammars web/lopan/
+    just web-sources > web/lopan/built-from
 
-# the web site on http://localhost:8000
-serve port="8000":
-    python3 -m http.server {{port}} --directory web
+# what the browser build is made of, as one number: `just serve` holds it against the one the build was made from
+web-sources:
+    @find src wasm plugins lang VERSION -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
+
+# The web site on http://localhost:8000, as this tree has it: the browser build is made again first if it is
+# of other sources (it needs emcc: taken from `nix develop` if it is not at hand). Only this machine can read
+# it; `just serve 8000 0.0.0.0` for the network.
+serve port="8000" host="127.0.0.1":
+    #!/bin/sh
+    set -e
+    now=$(just web-sources)
+    if [ -z "$now" ] || [ "$(cat web/lopan/built-from 2>/dev/null)" != "$now" ]; then
+        echo "the browser build is not of this tree: building it first (just web)"
+        if command -v emcc > /dev/null; then just web; else nix develop -c just web; fi
+    fi
+    echo "lopan's page, of this tree: http://{{host}}:{{port}}"
+    python3 -m http.server {{port}} --bind {{host}} --directory web
 
 
 clean:
