@@ -25,6 +25,11 @@ jobs:
       - uses: cachix/install-nix-action@v31
       - run: nix build .#web
       - run: cp -rL result public
+      # nothing goes up that a browser has not opened: a map, its layers, and what the page holds
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: SITE=public CHROME=google-chrome node tests/web.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

@@ -169,6 +169,10 @@ web:
     mkdir -p web/lopan && cp -r dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version dist/wasm/frontends dist/wasm/grammars web/lopan/
     just web-sources > web/lopan/built-from
 
+# the browser build of this tree in a Chromium without a screen: layers after a zoom, and what the page holds (tests/web.mjs)
+web-test: web
+    node tests/web.mjs
+
 # what the browser build is made of, as one number: `just serve` holds it against the one the build was made from
 web-sources:
     @find src wasm plugins lang VERSION -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
