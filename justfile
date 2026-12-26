@@ -49,6 +49,10 @@ viewer:
     ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
     ./dist/embed src/icon.bmp icon_bmp > dist/icon_bmp.h
 
+# the pictures of the web page and the README, taken again after a change to how lopan looks (web/shots.sh says what it needs)
+shots *names: build
+    web/shots.sh {{names}}
+
 # The icon as it is used, made again from its drawing (src/icon.png, 64x64): after the drawing changes. Its pixels
 # are never smoothed: every size is the drawing by a whole factor (128 for the window, 256 for a desktop's list,
 # docs/img/logo.png for the README, web/logo.png for the page).

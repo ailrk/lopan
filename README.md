@@ -8,24 +8,24 @@ disk, the map updates in place.
 
 | the whole project | one function selected |
 |---|---|
-| ![a project from far away](docs/img/overview.png) | ![a function and its connections](docs/img/focus.png) |
+| ![a project from far away](web/img/overview.webp) | ![a function and its connections](web/img/focus.webp) |
 
 Blue lines end at the exact line that uses the selection, and that line
 is marked in the code. Press `j` and `k` to step through every use in the
 project. Hover a name to see its definition:
 
-![use 2 of 161: the line that calls ScratchGet, marked, with its definition on a card](docs/img/uses.png)
+![use 2 of 161: the line that calls ScratchGet, marked, with its definition on a card](web/img/uses.webp)
 
 What you haven't committed shows in the code as a diff: new and changed
 lines in green, a red line where lines were taken out. Hover the margin
 beside them to see the old lines against the new:
 
-![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](docs/img/diff.webp)
+![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](web/img/diff.webp)
 
 Select two places and press `w` to see how one reaches the other. Here,
 `main` ends up calling `Pack_Stats` through a table of commands:
 
-![the chain of calls between two functions](docs/img/way.png)
+![the chain of calls between two functions](web/img/way.webp)
 
 ## Install
 
@@ -142,7 +142,7 @@ Press `g` to choose how fine the map is, or start with `--grain`:
 - `block`: the blocks inside each definition too: an `if`, a loop, a
   `where` binding.
 
-![gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature](docs/img/interface.webp)
+![gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature](web/img/interface.webp)
 
 ### Layers
 
@@ -163,7 +163,7 @@ colours. Zoomed in on code, the colour moves to the code's border, so the
 code keeps its own background. A project can add its own (coverage, code owners, a profiler
 run) with one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
 
-![level: foundations in blue, entry points in red](docs/img/layers.png)
+![level: foundations in blue, entry points in red](web/img/level.webp)
 
 ### 3D view
 
@@ -175,7 +175,7 @@ files that change most. Open a file and its definitions stand up too.
 It is for looking over a project. Zoom in far enough to read code and the
 map lies flat again; zoom out and it tilts back.
 
-![the 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses](docs/img/3d.webp)
+![the 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses](web/img/3d.webp)
 
 ### Projects on another machine
 

@@ -5,8 +5,8 @@ its map, drawn by lopan itself: the desktop program compiled to WebAssembly
 (`../wasm/`), with the same map, shortcuts, menu, layers, pins and search.
 
 This page is also lopan's home page: under the box where you start a map,
-the docs walk through what lopan does, with screenshots (`img/`, of a small C project,
-taken with the desktop app's script mode at 1400x860). On every push to
+the docs walk through what lopan does, with screenshots in `img/`. `web/shots.sh` takes
+them all again, light and dark, after a change to how lopan looks. On every push to
 master, `.github/workflows/pages.yml` builds `.#web` and publishes it on
 GitHub Pages (the repository's Pages source has to be "GitHub Actions").
 `logo.png` is lopan's icon, made by `just icon` from its drawing,
