@@ -1150,6 +1150,11 @@ X
     "$app" "$tw" --script "goto a.py#A; pick a.py#A~2.f; key delete" > /dev/null 2>&1 || true
     said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/a.py" | tr -d '\n')"
     check "app: of like names the ones picked are removed, and no other (got: $said)" '[ "$said" = "10563 10563 0536 54" ]'
+    # what was done is said in the language of the window, its verb too
+    rm -rf "$ae.6"; cp -r "$ed" "$ae.6"; printf 'language zh\n' >> "$t/config/lopan/settings"
+    said=$("$app" "$ae.6" --script "goto web/lib/util.js; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
+    sed -i "/^language zh$/d" "$t/config/lopan/settings"
+    check "app: what was done is said in the window's language (got: $said)" 'echo "$said" | grep -q "^删除完成"'
     # many places with long paths picked: all of them go, however long the list of them is
     deep="$t/deep"; at=$(printf 'a_folder_with_quite_a_long_name_%.0s/' 1 2 3 4 5 6 7 8 9 10 11 12 13 14); at=${at%/}
     mkdir -p "$deep/$at"; for k in $(seq 60); do echo "$k" > "$deep/$at/$k.txt"; done

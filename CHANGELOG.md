@@ -39,6 +39,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - With many places picked, or very long paths, `Delete` and a move left some out and said "done", or found nothing by a name it
   had cut short.
 - Of several functions of one name, picked together, `Delete` could refuse, or remove another one with the same text.
+- In another language than English, some words stayed English: what a place is (function, file), what was done after an edit,
+  and two of the settings.
 
 ## 0.9.0
 

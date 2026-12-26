@@ -155,8 +155,8 @@ opening %.*s	%.*s を開いています
 updated in %llu ms  ·  %u file read  ·  c to see what changed	%llu ミリ秒で更新  ·  %u ファイルを読み込み  ·  c で変更を表示
 updated in %llu ms  ·  %u files read  ·  c to see what changed	%llu ミリ秒で更新  ·  %u ファイルを読み込み  ·  c で変更を表示
 updating	更新中
-%.*s done  ·  %.*s  ·  u to undo	%.*s 完了  ·  %.*s  ·  u で元に戻す
-%.*s done  ·  u to undo	%.*s 完了  ·  u で元に戻す
+%.*s done  ·  %.*s  ·  u to undo	%.*s：完了  ·  %.*s  ·  u で元に戻す
+%.*s done  ·  u to undo	%.*s：完了  ·  u で元に戻す
 changing the files	ファイルを変更中
 redone	やり直しました
 undone	元に戻しました
@@ -270,7 +270,7 @@ left drag: select or pan	左ドラッグ：選択またはパン
 copied %u lines	%u 行をコピーしました
 copied	コピーしました
 move, from anywhere	移動（どこからでも）
-pans; to select text (Ctrl+C copies it), set left to select (,)	画面を移動します。テキストを選択するには（Ctrl+C でコピー）、left を select に設定 (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	画面を移動します。テキストを選択するには（Ctrl+C でコピー）、「左ドラッグ」を「選択」に設定 (,)
 middle button	マウスの中ボタン
 drag on code	コード上でドラッグ
 interfaces	インターフェース
@@ -356,3 +356,37 @@ lopan on %.*s is older than this one (%s): update lopan there	%.*s の lopan は
 %.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s がプロトコルを示しません。この lopan（%s）はプロトコル %u です
 %.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s はプロトコル %.*s、この lopan（%s）はプロトコル %u です。古いのは %.*s です。更新してください
 this lopan	この lopan
+# what a place is, what is done to it, and what the settings take
+could not start the editor (set LOPAN_EDITOR)	エディタを起動できません（LOPAN_EDITOR を設定してください）
+  ·  u to undo	  ·  u で元に戻す
+  ·  u to undo the rest	  ·  u で残りを元に戻す
+wrote %.*s	%.*s に書き出しました
+could not write %.*s	%.*s に書き込めません
+new file	新規ファイル
+remove	削除
+rename	名前変更
+left	左ドラッグ
+full	全体
+cut	省略
+wrap	折り返し
+pan	パン
+file	ファイル
+dir	フォルダー
+group	グループ
+text	テキスト
+interface	インターフェース
+class	クラス
+data	データ型
+enum	列挙型
+fn	関数
+instance	インスタンス
+label	ラベル
+macro	マクロ
+method	メソッド
+namespace	名前空間
+struct	構造体
+test	テスト
+theorem	定理
+type	型
+union	共用体
+var	変数

@@ -270,7 +270,7 @@ left drag: select or pan	glisser avec le bouton gauche : sélectionner ou dépla
 copied %u lines	%u lignes copiées
 copied	copié
 move, from anywhere	déplacer (n'importe où)
-pans; to select text (Ctrl+C copies it), set left to select (,)	déplacer la carte ; pour sélectionner du texte (Ctrl+C le copie), mettre left sur select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	déplacer la carte ; pour sélectionner du texte (Ctrl+C le copie), mettre « glisser » sur « sélectionner » (,)
 middle button	bouton du milieu
 drag on code	glisser dans le code
 interfaces	interfaces
@@ -356,3 +356,37 @@ lopan on %.*s is older than this one (%s): update lopan there	lopan sur %.*s est
 %.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s n'indique pas son protocole ; ce lopan (%s) utilise le protocole %u
 %.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s utilise le protocole %.*s, ce lopan (%s) le protocole %u. Le plus ancien est %.*s : mettez-le à jour
 this lopan	ce lopan
+# what a place is, what is done to it, and what the settings take
+could not start the editor (set LOPAN_EDITOR)	impossible de lancer l'éditeur (définir LOPAN_EDITOR)
+  ·  u to undo	  ·  u : annuler
+  ·  u to undo the rest	  ·  u : annuler le reste
+wrote %.*s	%.*s enregistré
+could not write %.*s	impossible d'écrire %.*s
+new file	nouveau fichier
+remove	supprimer
+rename	renommer
+left	glisser
+full	entières
+cut	tronquées
+wrap	renvoyées
+pan	déplacer
+file	fichier
+dir	dossier
+group	groupe
+text	texte
+interface	interface
+class	classe
+data	type de données
+enum	énumération
+fn	fonction
+instance	instance
+label	étiquette
+macro	macro
+method	méthode
+namespace	espace de noms
+struct	structure
+test	test
+theorem	théorème
+type	type
+union	union
+var	variable

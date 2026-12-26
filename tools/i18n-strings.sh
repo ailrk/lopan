@@ -17,8 +17,13 @@ all() {
     sed -n '/char const \*rows\[\] = {/,/};/p' src/view_menu.c | grep -oE '"([^"\\]|\\.)*"' | sed 's/"//g' | awk 'NR % 3 != 1'
     # settings: their names and the words they take; the stages of slow work
     printf '%s\n' 'drag  ·  wheel' click 'click a line' double-click 'right click' 'Shift+click'
-    printf '%s\n' language theme grain follow agents minimap scale editor cache state \
-        system light dark def block line on off move show big small
+    printf '%s\n' language theme grain follow agents lines left minimap scale editor cache state \
+        system light dark file interface def block line on off move show full cut wrap select pan big small
+    # what can be done to a place, as it is said when it is done (op_done)
+    printf '%s\n' move remove rename
+    # what a place is: what lopan makes itself, and what the languages report (lang/*.scm)
+    printf '%s\n' dir file group text
+    grep -ohE '@def\.[a-z]+' lang/*.scm | sed 's/^@def\.//' | sort -u
     grep -ohE 'busy_stage\(a, "[^"]*"\)' src/*.c | sed -E 's/.*"(.*)".*/\1/'
     # the layers: names, what each is, the words at its two ends
     grep -vE '^(#|$)' lang/layers | awk '{print $1}'

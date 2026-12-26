@@ -630,11 +630,17 @@ internal void info_fold_button(View *v, f32 x, f32 y, f32 w, b32 folded) {
     hot_add(v, bx, by, bs, bs, Hot_InfoFold, 0);
 }
 
+/* what a node is, in the reader's language. A source's kinds are its own words, and stay */
+internal String8 kind_said(View *v, String8 kind) {
+    return v->not_code ? kind : Tr(kind);
+}
+
 /* the line over the name: its kind, how many lines, how much inside, what the layers that are on say of it */
 internal int info_meta(View *v, u32 i, char *meta, usize size) {
     Node *n = N(v, i);
     u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
-    int ml = snprintf(meta, size, "%.*s", (int)Min(n->kind.size, 40), (char *)n->kind.str);
+    String8 kind = kind_said(v, n->kind);
+    int ml = snprintf(meta, size, "%.*s", (int)text_cut(kind, 40), (char *)kind.str);
     if (lines) {
         ml += snprintf(meta + ml, size - ml, TRF("  ·  %u lines"), lines);
     }
@@ -943,8 +949,8 @@ internal void draw_ref_card(View *v) {
         }
     }
     char head[200];
-    String8 wh = where_of(v, r->dst);
-    int hl = snprintf(head, sizeof(head), "%.*s%s%.*s", (int)Min(d->kind.size, 30), (char *)d->kind.str,
+    String8 wh = where_of(v, r->dst), kind = kind_said(v, d->kind);
+    int hl = snprintf(head, sizeof(head), "%.*s%s%.*s", (int)text_cut(kind, 40), (char *)kind.str,
                       wh.size ? "  \xc2\xb7  " : "", (int)Min(wh.size, 120), (char *)wh.str);
     /* as wide as what it says, up to a limit */
     f32 w = g->text_width(g->ctx, Font_Sans, U(v, 11.5f), Str8(head, hl));

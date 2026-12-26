@@ -699,7 +699,7 @@ internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line) {
         ArenaRelease(o.arena);
     }
     if (!argc || !OS_Spawn(argv, argc, Proj_Root(a->proj)))
-        View_Toast(a->view, Str8Lit("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
+        View_Toast(a->view, TR("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
 }
 
 internal void SDLCALL folder_picked(void *userdata, const char *const *list, int filter) {

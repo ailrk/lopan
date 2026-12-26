@@ -155,8 +155,8 @@ opening %.*s	正在打开 %.*s
 updated in %llu ms  ·  %u file read  ·  c to see what changed	更新完成，用时 %llu 毫秒  ·  读取 %u 个文件  ·  按 c 查看改动
 updated in %llu ms  ·  %u files read  ·  c to see what changed	更新完成，用时 %llu 毫秒  ·  读取 %u 个文件  ·  按 c 查看改动
 updating	正在更新
-%.*s done  ·  %.*s  ·  u to undo	%.*s 完成  ·  %.*s  ·  按 u 撤销
-%.*s done  ·  u to undo	%.*s 完成  ·  按 u 撤销
+%.*s done  ·  %.*s  ·  u to undo	%.*s完成  ·  %.*s  ·  按 u 撤销
+%.*s done  ·  u to undo	%.*s完成  ·  按 u 撤销
 changing the files	正在修改文件
 redone	已重做
 undone	已撤销
@@ -270,7 +270,7 @@ left drag: select or pan	左键拖动：选择或平移
 copied %u lines	已复制 %u 行
 copied	已复制
 move, from anywhere	平移（任意位置）
-pans; to select text (Ctrl+C copies it), set left to select (,)	平移；如需选择文本（Ctrl+C 复制），请将 left 设为 select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	平移；如需选择文本（Ctrl+C 复制），请将“左键拖动”设为“选择” (,)
 middle button	中键
 drag on code	在代码上拖动
 interfaces	接口
@@ -356,3 +356,37 @@ lopan on %.*s is older than this one (%s): update lopan there	%.*s 上的 lopan 
 %.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s 未说明协议版本；本机 lopan（%s）使用协议 %u
 %.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s 使用协议 %.*s，本机 lopan（%s）使用协议 %u。较旧的是 %.*s：请更新
 this lopan	本机 lopan
+# what a place is, what is done to it, and what the settings take
+could not start the editor (set LOPAN_EDITOR)	无法启动编辑器（请设置 LOPAN_EDITOR）
+  ·  u to undo	  ·  按 u 撤销
+  ·  u to undo the rest	  ·  按 u 撤销其余部分
+wrote %.*s	已写入 %.*s
+could not write %.*s	无法写入 %.*s
+new file	新建文件
+remove	删除
+rename	重命名
+left	左键拖动
+full	完整
+cut	截断
+wrap	自动换行
+pan	平移
+file	文件
+dir	文件夹
+group	分组
+text	文本
+interface	接口
+class	类
+data	数据类型
+enum	枚举
+fn	函数
+instance	实例
+label	标签
+macro	宏
+method	方法
+namespace	命名空间
+struct	结构体
+test	测试
+theorem	定理
+type	类型
+union	联合体
+var	变量

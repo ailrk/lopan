@@ -260,7 +260,7 @@ taken out since the last commit	eliminado desde el último commit
 new since the last commit	añadido desde el último commit
 hide panels	ocultar paneles
 line %u, %u columns	línea %u, %u columnas
-long lines: full, cut or wrap	líneas largas: completas, recortadas o con salto
+long lines: full, cut or wrap	líneas largas: completas, recortadas o ajustadas
 files	archivos
 each file whole, and the links between files	archivos completos y sus enlaces
 line %u at the top	primera línea visible: %u
@@ -270,7 +270,7 @@ left drag: select or pan	arrastrar con el botón izquierdo: seleccionar o despla
 copied %u lines	%u líneas copiadas
 copied	copiado
 move, from anywhere	desplazar (en cualquier lugar)
-pans; to select text (Ctrl+C copies it), set left to select (,)	mover el mapa; para seleccionar texto (Ctrl+C lo copia), pon left en select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	mover el mapa; para seleccionar texto (Ctrl+C lo copia), pon «arrastrar» en «seleccionar» (,)
 middle button	botón central
 drag on code	arrastrar sobre el código
 interfaces	interfaces
@@ -356,3 +356,37 @@ lopan on %.*s is older than this one (%s): update lopan there	lopan en %.*s es m
 %.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s no indica qué protocolo usa; este lopan (%s) usa el protocolo %u
 %.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s usa el protocolo %.*s y este lopan (%s) el protocolo %u. El más antiguo es %.*s: actualízalo
 this lopan	este lopan
+# what a place is, what is done to it, and what the settings take
+could not start the editor (set LOPAN_EDITOR)	no se pudo abrir el editor (define LOPAN_EDITOR)
+  ·  u to undo	  ·  u: deshacer
+  ·  u to undo the rest	  ·  u: deshacer el resto
+wrote %.*s	guardado en %.*s
+could not write %.*s	no se pudo escribir %.*s
+new file	nuevo archivo
+remove	eliminar
+rename	cambiar nombre
+left	arrastrar
+full	completas
+cut	recortadas
+wrap	ajustadas
+pan	desplazar
+file	archivo
+dir	carpeta
+group	grupo
+text	texto
+interface	interfaz
+class	clase
+data	tipo de datos
+enum	enumeración
+fn	función
+instance	instancia
+label	etiqueta
+macro	macro
+method	método
+namespace	espacio de nombres
+struct	estructura
+test	prueba
+theorem	teorema
+type	tipo
+union	unión
+var	variable

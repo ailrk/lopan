@@ -270,7 +270,7 @@ left drag: select or pan	Ziehen mit links: auswählen oder verschieben
 copied %u lines	%u Zeilen kopiert
 copied	kopiert
 move, from anywhere	verschieben (überall)
-pans; to select text (Ctrl+C copies it), set left to select (,)	Karte verschieben; für Textauswahl (Strg+C kopiert) left auf select setzen (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	Karte verschieben; für Textauswahl (Strg+C kopiert) „ziehen“ auf „auswählen“ setzen (,)
 middle button	mittlere Maustaste
 drag on code	im Code ziehen
 interfaces	Schnittstellen
@@ -356,3 +356,37 @@ lopan on %.*s is older than this one (%s): update lopan there	lopan auf %.*s ist
 %.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s nennt kein Protokoll; dieses lopan (%s) verwendet Protokoll %u
 %.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s verwendet Protokoll %.*s, dieses lopan (%s) Protokoll %u. Älter ist %.*s: bitte aktualisieren
 this lopan	dieses lopan
+# what a place is, what is done to it, and what the settings take
+could not start the editor (set LOPAN_EDITOR)	Editor lässt sich nicht starten (LOPAN_EDITOR setzen)
+  ·  u to undo	  ·  u: rückgängig
+  ·  u to undo the rest	  ·  u: Rest rückgängig
+wrote %.*s	%.*s geschrieben
+could not write %.*s	%.*s lässt sich nicht schreiben
+new file	neue Datei
+remove	löschen
+rename	umbenennen
+left	ziehen
+full	vollständig
+cut	abgeschnitten
+wrap	umbrochen
+pan	verschieben
+file	Datei
+dir	Ordner
+group	Gruppe
+text	Text
+interface	Schnittstelle
+class	Klasse
+data	Datentyp
+enum	Enum
+fn	Funktion
+instance	Instanz
+label	Label
+macro	Makro
+method	Methode
+namespace	Namensraum
+struct	Struktur
+test	Test
+theorem	Theorem
+type	Typ
+union	Union
+var	Variable

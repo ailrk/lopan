@@ -854,7 +854,7 @@ internal void op_done(App *a, Job *j) {
         if (half.size) { /* part of it stays done: that can be undone */
             stack_push(a, a->undo, &a->undo_count, half);
             a->redo_count = 0;
-            why = Str8Cat2(j->arena, why, Str8Lit("  \xc2\xb7  u to undo"));
+            why = Str8Cat2(j->arena, why, TR("  \xc2\xb7  u to undo"));
         }
         View_Toast(a->view, why.size ? why : TR("that could not be done"), app_now(a));
         return;
@@ -868,6 +868,7 @@ internal void op_done(App *a, Job *j) {
         View_Select(a->view, id);
     String8 verb = j->text;
     verb = Str8Eat(&verb, '\t');
+    verb = Str8Match(verb, Str8Lit("new")) ? TR("new file") : Tr(verb);
     char text[260];
     String8 also = OutString(&j->msg);
     usize cut = Min(also.size, (usize)160);
@@ -914,8 +915,7 @@ internal void undo_done(App *a, Job *j) {
                 stack_push(a, a->redo, &a->redo_count, half);
         }
         if (half.size)
-            why = Str8Cat2(j->arena, why,
-                           j->flag ? Str8Lit("  \xc2\xb7  u to undo") : Str8Lit("  \xc2\xb7  u to undo the rest"));
+            why = Str8Cat2(j->arena, why, j->flag ? TR("  \xc2\xb7  u to undo") : TR("  \xc2\xb7  u to undo the rest"));
         View_Toast(a->view, why, app_now(a));
         return;
     }
@@ -982,7 +982,7 @@ internal void export_work(App *a, Job *j) {
 
 internal void export_done(App *a, Job *j) {
     char msg[1200];
-    int n = snprintf(msg, sizeof(msg), j->ok ? "wrote %.*s" : "could not write %.*s", Str8Expand(j->text));
+    int n = snprintf(msg, sizeof(msg), j->ok ? TRF("wrote %.*s") : TRF("could not write %.*s"), Str8Expand(j->text));
     View_Toast(a->view, Str8(msg, n), app_now(a));
 }
 
