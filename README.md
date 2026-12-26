@@ -79,7 +79,6 @@ don't refuse to talk, and say so.
 | Shift+click, then `w` | the path between two places |
 | `0` | the whole map |
 | `[` `]` | back and forward through the places you looked at |
-| `o` | open the selection in the pager, to read and copy its text |
 | `c` | next changed place |
 | `f` | follow changes as files are saved |
 | `Space` | pause |

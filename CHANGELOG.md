@@ -30,8 +30,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - **Trails.** Click from line to line, and each step stays on the map, numbered, and in a list at the top. `Backspace` goes a
   step back, `w` shows the whole trail, `T` hides everything else, `Esc` ends it.
 - **Every link at once**: `L`, or "all at once" in the lines panel.
-- **The pager**: `o` opens what is selected in a window of its own, to read page by page, select text and copy it. What a program
-  shows there can have links, notes, and values you can change with `e`.
+- **Pages**, on the map of a program that draws its own: `o` opens what a box has to show in a window over the map,
+  page by page, with links, notes, and values you can change with `e`.
 - A closed box shows a stripe for each kind of thing in it, when a layer has more than one. It used to show only the most common.
 - Open boxes keep their names when you zoom out.
 - The search can find what isn't on the map yet: a program that draws its own map and shows only what is in view can be asked
