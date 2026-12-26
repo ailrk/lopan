@@ -285,6 +285,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_OpenTab:
     case Hot_PagerPos:
     case Hot_EditorTitle:
+    case Hot_EditorPath:
     case Hot_PanelBody:
     case Hot_PanelLink:
     case Hot_EditorTab:

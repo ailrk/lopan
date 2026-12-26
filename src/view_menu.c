@@ -16,6 +16,7 @@ enum {
     Act_CopyWhat,
     Act_Edit,
     Act_GoTo,
+    Act_GoOut,
     Act_Reach,
     Act_Way,
     Act_Rename,
@@ -334,6 +335,27 @@ internal b32 menu_do_node(View *v, u32 act, String8 what, u32 at) {
 }
 
 /* a row about the map as a whole */
+/* the list under the title's "...": the boxes from level `from` out, the outermost first */
+internal void menu_path(View *v, u32 from, f32 x, f32 y) {
+    u32 end = from;
+    while (path_up(v, end) != NONE)
+        end++;
+    if (end == from)
+        return;
+    v->menu_count = 0;
+    v->menu_open = b_true;
+    v->menu_x = x;
+    v->menu_y = y;
+    hold(v, &v->menu_node, path_up(v, from)); /* the others are found from it */
+    if (end - from > ArrayCount(v->menu))
+        end = from + ArrayCount(v->menu);
+    while (end-- > from) {
+        String8 name = display_name(v, path_up(v, end));
+        menu_add(v, Act_GoOut, "%.*s", (int)text_cut(name, sizeof(v->menu[0].label) - 1), (char *)name.str);
+        v->menu[v->menu_count - 1].what_len = end - from;
+    }
+}
+
 internal void menu_do_map(View *v, u32 act) {
     switch (act) {
     case Act_Whole:
@@ -381,6 +403,13 @@ internal void menu_do(View *v, u32 k) {
         return;
     u32 act = v->menu[k].act;
     String8 what = Str8(v->menu[k].what, act == Act_CopyWhat ? v->menu[k].what_len : 0);
+    if (act == Act_GoOut) {
+        u32 to = v->menu_node.at;
+        for (u32 up = v->menu[k].what_len; up && to != NONE; up--)
+            to = N(v, to)->parent;
+        go_to(v, to, b_true);
+        return;
+    }
     if (v->menu_node.at != NONE && menu_do_node(v, act, what, v->menu_node.at))
         return;
     menu_do_map(v, act);

@@ -45,6 +45,13 @@
 #define LOPAN_VERSION "unknown"
 #endif
 
+/* the protocol lopan speaks with another machine's lopan and with a program that draws its map (docs/remote.md) */
+#define REMOTE_PROTOCOL 3
+#define LOPAN_QUOTE_(x) #x
+#define LOPAN_QUOTE(x)  LOPAN_QUOTE_(x)
+/* what --version says after the program's name */
+#define LOPAN_VERSION_LINE LOPAN_VERSION " (protocol " LOPAN_QUOTE(REMOTE_PROTOCOL) ")\n"
+
 /* ---- output buffer: an arena used as one growing string ---- */
 
 typedef struct {

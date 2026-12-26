@@ -16,7 +16,6 @@
  * index format. The window asks, lopan there answers `ok` or `no` (and
  * why); one question at a time. */
 
-#define REMOTE_PROTOCOL 3
 /* the most a message may say it brings: more is not one of ours, and the
  * connection ends rather than the program (a whole index of a big project is
  * a few hundred MB at most) */

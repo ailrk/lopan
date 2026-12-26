@@ -99,7 +99,7 @@ jobs:
           x="$RUNNER_TEMP/x" && mkdir -p "$x" && tar xzf "$d.tar.gz" -C "$x"
           sh tests/windows-gui.sh "$RUNNER_TEMP/x/$d"
           cd "$RUNNER_TEMP"
-          test "$("$x/$d/lopan" --version)" = "lopan ${{ needs.version.outputs.version }}"
+          "$x/$d/lopan" --version | grep -E "^lopan ${{ needs.version.outputs.version }} \(protocol [0-9]+\)$"
           "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
           grep -q "c/main.c#area" scan.idx   # the grammars were found and used
           # a script runs on SDL's dummy video driver by itself: no screen, no OpenGL
@@ -147,7 +147,7 @@ jobs:
           d="lopan-${{ needs.version.outputs.version }}-windows-x86_64"
           7z x -bd -o"$RUNNER_TEMP/x" "$d.zip" > /dev/null   # Git Bash there has no unzip; 7-Zip comes with the runner
           cd "$RUNNER_TEMP"
-          test "$("$RUNNER_TEMP/x/$d/lopan.exe" --version | tr -d '\r')" = "lopan ${{ needs.version.outputs.version }}"
+          "$RUNNER_TEMP/x/$d/lopan.exe" --version | tr -d '\r' | grep -E "^lopan ${{ needs.version.outputs.version }} \(protocol [0-9]+\)$"
           "$RUNNER_TEMP/x/$d/lopan.exe" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
           grep -q "c/main.c#area" scan.idx
 

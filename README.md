@@ -63,8 +63,8 @@ xattr -dr com.apple.quarantine lopan-*-macos-arm64
 
 `SHA256SUMS` on the release page lists each archive's checksum. For
 projects on another machine, the lopan there has to speak the same
-protocol as this one; the changelog says which versions do. Two that
-don't refuse to talk, and say so.
+protocol as this one: `lopan --version` says which. Two that don't match
+refuse to talk, and say so.
 
 ## Using lopan
 

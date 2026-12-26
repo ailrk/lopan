@@ -602,7 +602,7 @@ int main(int argc, char **argv) {
     String8 cmd = Str8C(argv[1]);
 
     if (is(cmd, "--version", "-V", "version")) {
-        OS_WriteAll(OS_STDOUT, Str8Lit("lopan " LOPAN_VERSION "\n"));
+        OS_WriteAll(OS_STDOUT, Str8Lit("lopan " LOPAN_VERSION_LINE));
         return 0;
     }
     if (is(cmd, "-h", "--help", "help")) {

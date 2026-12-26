@@ -80,6 +80,7 @@
 # that can be changed (e:w0); the first word and its cell are a line down.
 # `gone`: the first word can't be changed any more. `other`: it is another
 # value now, and so has another edit id (e:w1x).
+# FAKE_DEEP=1: d has a box four boxes down, with pages
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 # FAKE_UNPLACED=1: it does not say layout-given: lopan lays its map out, and keeps that.
@@ -145,6 +146,16 @@ index() {
     if [ "${FAKE_TEXTLESS:-}" = 1 ]; then
         printf 'n\td/lib.so\td\tfile\th9\t0\t0\tlib.so\n'
         printf 'b\td/lib.so\t%d.00\t%d.00\t30.00\t14.00\t0.00\t0\t0\n' $((60 - dx)) $((30 - dy))
+    fi
+    if [ "${FAKE_DEEP:-}" = 1 ]; then # a box four boxes down, their names long
+        up=d; at=60
+        for k in 1 2 3 4; do
+            printf 'n\t%s\t%s\tdir\th2%s\t0\t0\t%s\n' "$up/k$k" "$up" $k "a-box-with-a-long-name-$k"
+            printf 'b\t%s\t%d.00\t40.00\t%d.00\t%d.00\t0.00\t0\t0\n' "$up/k$k" $((at + k)) $((40 - 2 * k)) $((40 - 2 * k))
+            up=$up/k$k
+        done
+        printf 'n\t%s\t%s\tfile\th30\t1\t1\tdeep.txt\na\t%s\tpages\t2\n' "$up/deep.txt" "$up" "$up/deep.txt"
+        printf 'b\t%s\t66.00\t44.00\t10.00\t6.00\t0.00\t0\t0\n' "$up/deep.txt"
     fi
     [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
     if [ "${FAKE_LONG:-}" = 1 ]; then

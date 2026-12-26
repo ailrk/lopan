@@ -193,6 +193,8 @@ internal b32 sc_key(ScriptArgs *s) {
         View_Key(s->a->view, r.str[5], VMod_Ctrl);
     else if (Str8Match(r, Str8Lit("space")))
         View_Text(s->a->view, Str8Lit(" "));
+    else if (Str8HasPrefix(r, Str8Lit("alt+")))
+        View_Key(s->a->view, key_named(Str8Skip(r, 4)), VMod_Alt);
     else if (Str8HasPrefix(r, Str8Lit("shift+")))
         View_Key(s->a->view, key_named(Str8Skip(r, 6)), VMod_Shift);
     else

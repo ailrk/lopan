@@ -4,8 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
+Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on other machines, need no update.
+
 ### New
 
+- `lopan --version` says the protocol, too.
 - **Tabs.** The window that reads what is selected (`o`) is an editor now: a program that draws its own map can part what a box has
   to say into topics, a log from its events. Each has a tab and pages of its own, and the window stays on a topic from box to box.
   A log opens at its end, and stays there as it grows. `Tab` goes to the next.
@@ -16,7 +19,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   the handle; a sideways wheel or `Shift` and the wheel go across. A table is never wrapped, and the names of its columns stay on top.
 - When a box goes from the map while you read it, its page, topics and panel stay as they were read last, under a line that says so.
   It reads on when the box comes back.
-- The editor's title says the whole name, where the box has only a piece of it, and after it which boxes it is in.
+- The editor's title says the whole name, where the box has only a piece of it, and after it which boxes it is in. Each is a link:
+  a click goes to that box, `Alt+↑` one box out, `Backspace` back.
 - The editor's window is as you draw it: hold a corner or an edge, or the edge of its panel. It stays so over pages, topics, boxes
   and the next start. Until you do, it takes the size of what it shows first, up to 110 letters wide, and keeps that.
 - The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it

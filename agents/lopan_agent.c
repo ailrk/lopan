@@ -1387,7 +1387,7 @@ int main(int argc, char **argv) {
     Settings_Load();
     String8 cmd = argc > 1 ? Str8C(argv[1]) : Str8(0, 0);
     if (Str8Match(cmd, Str8Lit("--version")) || Str8Match(cmd, Str8Lit("-V"))) {
-        printf("lopan-agent " LOPAN_VERSION "\n");
+        fputs("lopan-agent " LOPAN_VERSION_LINE, stdout);
         return 0;
     }
     String8 dir = argc > 2 ? Str8C(argv[2]) : Str8(0, 0);

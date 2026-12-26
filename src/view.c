@@ -177,6 +177,7 @@ enum {
     Hot_TrailStep, /* a step in the list of the trail: gone back to */
     Hot_TrailOnly, /* "only" at the end of that list: the links of the place hidden, or back */
     Hot_EditorTitle,
+    Hot_EditorPath, /* a box in the title: so many levels out from the innermost; PATH_SELF, PATH_MORE */
     Hot_PanelBody,
     Hot_PanelLink,
     Hot_EditorTab,
@@ -213,10 +214,12 @@ enum {
 #define EDITOR_HEAD    32
 #define EDITOR_TABS    28 /* the row of tabs, if there are any */
 #define EDITOR_CODE    12.5f
-#define EDITOR_PAD     36  /* beside a text, both sides together: at its right are the bar and the marks */
-#define EDITOR_BAR     13  /* the bar at a text's foot, where it is wider than its room */
-#define EDITOR_WENT    26  /* the line that says that the node is gone */
-#define EDITOR_LEAST_W 320 /* it is not drawn smaller */
+#define EDITOR_PAD     36         /* beside a text, both sides together: at its right are the bar and the marks */
+#define EDITOR_BAR     13         /* the bar at a text's foot, where it is wider than its room */
+#define EDITOR_WENT    26         /* the line that says that the node is gone */
+#define PATH_SELF      (NONE - 1) /* the node the title is about */
+#define PATH_MORE      (NONE - 2) /* the outer boxes there is no room for: a list of them */
+#define EDITOR_LEAST_W 320        /* it is not drawn smaller */
 #define EDITOR_LEAST_H 180
 #define PANEL_HANDLE   16  /* what is left of a panel that is closed: to bring it back by */
 #define EDITOR_COLS    110 /* a page is no wider than so many letters: a longer line goes on sideways */
@@ -319,6 +322,12 @@ typedef struct {
     u8 id[300];               /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
+    /* a name in its title, pressed: let go without a drag, the map goes there */
+    b32 path_pressed;
+    u32 path_which, path_shown; /* how many of the boxes stand in the title */
+    f32 path_x, path_y;
+    u8 kept_parent[400]; /* the box the node is in, by its id: also once the node is gone */
+    u32 kept_parent_len;
     /* What it says of the node, as it was when that was on the map last: what is being read stays, whatever goes */
     u8 kept_tabs[4096], kept_title[400], kept_in[400];
     u32 kept_tabs_len, kept_title_len, kept_in_len;
@@ -796,6 +805,10 @@ internal b32 one_plain_line(String8 s); /* view_menu.c */
 internal void panel_ask_anew(View *v);
 internal void panel_set_closed(View *v, b32 closed);
 internal u32 editor_pointer(View *v);
+internal u32 path_up(View *v, u32 levels);
+internal void editor_path_go(View *v, u32 which);
+internal void editor_go_out(View *v);
+internal void menu_path(View *v, u32 from, f32 x, f32 y);
 internal void editor_show_kept(View *v);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);

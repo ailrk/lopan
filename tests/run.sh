@@ -1656,6 +1656,28 @@ X
     out=$(wide "key home; wait 1; state; key end; wait 1")
     check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
         'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'
+    # the names in its title are links: to the box, by a click, by the list under the dots, by Alt and up; held, they drag
+    printf '#!/bin/sh\nexport FAKE_DEEP=1 FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/deep-source"; chmod +x "$t/deep-source"
+    deep=d/k1/k2/k3/k4/deep.txt
+    path() { # SCRIPT: what it says of the title's names, the window and the selection
+        "$app" /x --with "$t/deep-source" --size 900x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
+        sed -n 's/^selected \([^ ]*\).*/\1/p' "$t/path-said" | tr '\n' '|'
+    }
+    forget; echo "editor-window 560x300" >> "$t/config/lopan/settings"
+    path "wait 1" > /dev/null
+    in=$(sed -n 's/^path 0 //p' "$t/path-said"); dots=$(sed -n 's/^path -2 //p' "$t/path-said"); self=$(sed -n 's/^path -1 //p' "$t/path-said")
+    check "path: the title names the innermost box, and the rest under dots (box: $in; dots: $dots)" '[ -n "$in" ] && [ -n "$dots" ] && [ -n "$self" ]'
+    out=$(path "click $in; wait 1; state; click $self; wait 1; state; key backspace; wait 1")
+    check "path: a click on a box selects it, on its own name brings back, Backspace a step (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|$deep|d/k1/k2/k3/k4|" ]'
+    out=$(path "click $dots; wait 1; click ${dots% *} $((${dots#* } + 30)); wait 1")
+    check "path: the dots list the outer boxes, the outermost first (got: $out)" '[ "$out" = "d|" ]'
+    out=$(path "key alt+up; wait 1; state; key alt+up; wait 1")
+    check "path: Alt and up goes a box out, and another (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|d/k1/k2/k3|" ]'
+    out=$(path "state; drag $in $((${in% *} - 60)) $((${in#* } + 50)); wait 1")
+    moved=$(sed -n 's/^editor_rect //p' "$t/path-said" | cut -d' ' -f1,2 | tr '\n' '|')
+    check "path: held and moved, a name drags the window and leads nowhere (got: $out, at $moved)" \
+        '[ "$out" = "$deep|$deep|" ] && [ "$(echo "$moved" | cut -d"|" -f1)" != "$(echo "$moved" | cut -d"|" -f2)" ]'
+    forget
     # the node goes while it is read: nothing on the screen goes with it, and a line says so
     left() { # SCRIPT: what is said and shown after it
         long 1300x860 "$1" > /dev/null
@@ -2605,7 +2627,7 @@ if command -v git > /dev/null 2>&1; then
     check "many projects: not committed, per repository" 'has $i "^a\ttwo/src/helper.c[^\t]*\tchanged\t" && ! has $i "^a\tone/[^\t]*\tchanged\t"'
 fi
 
-check "--version says the version, between releases with the commit" '[ "$("$lopan" --version)" = "lopan $(sh "$here/../tools/version.sh")" ]'
+check "--version says the version, between releases with the commit" '[ "$("$lopan" --version)" = "lopan $(sh "$here/../tools/version.sh") (protocol 3)" ]'
 # the number alone at its tag and in an archive, though that lies in a repository; else with the commit
 vt=$t/version; mkdir -p "$vt/tools"; cp "$here/../tools/version.sh" "$vt/tools/"; echo 1.2.3 > "$vt/VERSION"
 said() { env -u LOPAN_VERSION sh "$vt/tools/version.sh"; }

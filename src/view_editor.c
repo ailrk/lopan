@@ -220,7 +220,8 @@ internal void editor_close(View *v) {
     editor_value_drop(v);
     editor_drop_page(&v->editor.text);
     panel_drop(v);
-    v->editor.open = v->editor.focused = v->editor.dragging = v->editor.gone = v->editor.selected = b_false;
+    v->editor.open = v->editor.focused = v->editor.dragging = v->editor.path_pressed = v->editor.gone =
+        v->editor.selected = b_false;
     v->editor.pager.waiting = v->editor.pager.typing = b_false;
     v->editor.text.selecting = v->editor.cell.typing = b_false;
 }
@@ -229,7 +230,7 @@ internal void editor_set_id(View *v, String8 id) {
     if (!Str8Match(id, editor_id(v))) {
         panel_drop(v); /* it was about the other */
         v->editor.gone = v->editor.selected = b_false;
-        v->editor.kept_tabs_len = v->editor.kept_title_len = v->editor.kept_in_len = 0;
+        v->editor.kept_tabs_len = v->editor.kept_title_len = v->editor.kept_in_len = v->editor.kept_parent_len = 0;
     }
     MemCopy(v->editor.id, id.str, id.size);
     v->editor.id_len = (u32)id.size;
@@ -607,7 +608,11 @@ internal void editor_went(View *v) {
     if (e->gone)
         return;
     editor_value_drop(v); /* there is nothing to write it to */
+    b32 in_sight =
+        e->text.shown && (f32)text_row_of(&e->text, e->text.cur) < e->text.scroll + (f32)editor_rows(v, &e->text);
     e->gone = b_true;
+    if (in_sight)
+        editor_show_row(v, &e->text); /* the line that says so takes some of its room */
     time_t now = time(0);
     struct tm *at = localtime(&now);
     if (!at || !strftime(e->gone_at, sizeof(e->gone_at), "%H:%M", at))
@@ -809,6 +814,10 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         break;
     case VKey_Up:
     case VKey_Down: {
+        if (key == VKey_Up && (mods & VMod_Alt)) {
+            editor_go_out(v);
+            return b_true;
+        }
         i32 down = key == VKey_Up ? -1 : 1;
         if (!tx->rows)
             editor_step(v, tx, 0, down);
@@ -910,8 +919,13 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
         v->editor.pager.typing = b_true;
         v->editor.pager.typed_len = 0;
         break;
+    case Hot_EditorPath: /* a link, or if the mouse moves the title, held to drag */
     case Hot_EditorTitle:
         v->down = b_true;
+        v->editor.path_pressed = h->kind == Hot_EditorPath;
+        v->editor.path_which = h->arg;
+        v->editor.path_x = x;
+        v->editor.path_y = y;
         v->editor.dragging = b_true;
         v->editor.grab_x = x - v->editor.x;
         v->editor.grab_y = y - v->editor.y;
@@ -952,6 +966,7 @@ internal void editor_click_focus(View *v, Hot *on) {
         switch (on->kind) {
         case Hot_PagerPos:
         case Hot_EditorTitle:
+        case Hot_EditorPath:
         case Hot_EditorTab:
         case Hot_EditorTabStep:
         case Hot_EditorSplit:
@@ -981,6 +996,10 @@ internal void editor_click_focus(View *v, Hot *on) {
 /* the mouse moved with a button held: true if the editor took it */
 internal b32 editor_move(View *v, f32 x, f32 y) {
     if (v->editor.dragging) {
+        f32 slack = U(v, 5);
+        if (v->editor.path_pressed && fabsf(x - v->editor.path_x) < slack && fabsf(y - v->editor.path_y) < slack)
+            return b_true; /* a click, so far */
+        v->editor.path_pressed = b_false;
         v->editor.x = x - v->editor.grab_x;
         v->editor.y = y - v->editor.grab_y;
         v->editor.placed = b_true;
@@ -1026,6 +1045,11 @@ internal b32 editor_release(View *v) {
         v->editor.splitting = b_false;
         v->editor.panel.text.held.line = 0;
         editor_layout_keep(v);
+        return b_true;
+    }
+    if (v->editor.path_pressed) {
+        v->editor.path_pressed = v->editor.dragging = b_false;
+        editor_path_go(v, v->editor.path_which);
         return b_true;
     }
     b32 mine = v->editor.dragging || v->editor.text.selecting || v->editor.panel.text.selecting;
@@ -1176,6 +1200,9 @@ internal void editor_keep(View *v, u32 node) {
         String8 name = display_name(v, up);
         in = in.size ? Str8Cat3(t.arena, name, Str8Lit(PATH_BETWEEN), in) : Str8Copy(t.arena, name);
     }
+    String8 parent = N(v, node)->parent != NONE ? N(v, N(v, node)->parent)->id : Str8(0, 0);
+    e->kept_parent_len =
+        parent.size <= sizeof(e->kept_parent) ? keep_text(e->kept_parent, sizeof(e->kept_parent), parent) : 0;
     e->kept_in_len = keep_text(e->kept_in, sizeof(e->kept_in), in);
     e->kept_title_len = keep_text(e->kept_title, sizeof(e->kept_title), node_title(v, node));
     String8 tabs = Idx_Attr(v->ix, node, Str8Lit("tabs"));
@@ -1183,25 +1210,85 @@ internal void editor_keep(View *v, u32 node) {
     ScratchRelease(t);
 }
 
-/* After the name, dim, the boxes it is in: a name such as "[0]" or "id"
- * doesn't say of what. The innermost is what tells most: where there is
- * not room for all, the outer ones go */
+/* The boxes it is in, from the innermost (0) out; NONE past the last. The
+ * whole map is none of them */
+internal u32 path_up(View *v, u32 levels) {
+    u32 up = v->editor.kept_parent_len ? Idx_Find(v->ix, Str8(v->editor.kept_parent, v->editor.kept_parent_len)) : NONE;
+    while (levels-- && up != NONE)
+        up = N(v, up)->parent;
+    return up != NONE && N(v, up)->parent != NONE ? up : NONE;
+}
+
+/* a name of the title that leads somewhere; `right`: where the next one begins */
+internal f32 draw_path_name(View *v, u32 font, f32 fs, f32 x, f32 base, String8 name, Color ink, u32 which) {
+    Gfx *g = v->g;
+    f32 top = v->editor.y + U(v, 4), tall = U(v, EDITOR_HEAD) - U(v, 8);
+    f32 w = g->text_width(g->ctx, font, fs, name);
+    b32 over = mouse_in(v, x - U(v, 2), top, w + U(v, 4), tall);
+    g->text(g->ctx, font, fs, x, base, name, over ? v->pal.in : ink, 0);
+    if (over)
+        g->rect(g->ctx, x, base + U(v, 3), w, 1, v->pal.in);
+    hot_add(v, x - U(v, 2), top, w + U(v, 4), tall, Hot_EditorPath, which);
+    return x + w;
+}
+
+/* After the name, dim, the boxes it is in, each a link to it: a name such
+ * as "[0]" or "id" doesn't say of what. The innermost is what tells most:
+ * where there is not room for all, the outer ones go, into a list */
 internal void draw_editor_in(View *v, f32 x, f32 base, f32 right) {
     Gfx *g = v->g;
     f32 fs = U(v, 12);
-    String8 between = Str8Lit(PATH_BETWEEN), more = Str8Lit("\xe2\x80\xa6" PATH_BETWEEN);
-    String8 in = Str8(v->editor.kept_in, v->editor.kept_in_len);
-    f32 more_w = 0;
-    while (in.size && x + more_w + g->text_width(g->ctx, Font_Sans, fs, in) > right) {
-        usize cut = Str8FindSubstr(in, between);
-        if (cut == STR8_NOT_FOUND)
-            return; /* not even the innermost */
-        in = Str8Skip(in, cut + between.size);
-        more_w = g->text_width(g->ctx, Font_Sans, fs, more);
+    String8 between = Str8Lit(PATH_BETWEEN), more = Str8Lit("\xe2\x80\xa6");
+    if (path_up(v, 0) == NONE) { /* they are gone, too, or there are none: as it was */
+        if (v->editor.gone)
+            g->text(g->ctx, Font_Sans, fs, x, base, Str8(v->editor.kept_in, v->editor.kept_in_len), v->pal.dim, 0);
+        return;
     }
-    if (more_w > 0)
-        g->text(g->ctx, Font_Sans, fs, x, base, more, v->pal.dim, 0);
-    g->text(g->ctx, Font_Sans, fs, x + more_w, base, in, v->pal.dim, 0);
+    f32 between_w = g->text_width(g->ctx, Font_Sans, fs, between);
+    f32 more_w = g->text_width(g->ctx, Font_Sans, fs, more);
+    u32 shown = 0;
+    f32 used = 0;
+    for (u32 up; (up = path_up(v, shown)) != NONE; shown++) {
+        f32 w = g->text_width(g->ctx, Font_Sans, fs, display_name(v, up)) + (shown ? between_w : 0);
+        b32 last = path_up(v, shown + 1) == NONE;
+        if (x + used + w + (last ? 0 : between_w + more_w) > right)
+            break;
+        used += w;
+    }
+    if (path_up(v, shown) != NONE) {
+        if (x + more_w > right)
+            return;
+        x = draw_path_name(v, Font_Sans, fs, x, base, more, v->pal.dim, PATH_MORE);
+        v->editor.path_shown = shown; /* the first of the list */
+        if (shown)
+            x += g->text(g->ctx, Font_Sans, fs, x, base, between, v->pal.dim, 0);
+    }
+    for (u32 k = shown; k-- > 0;) {
+        x = draw_path_name(v, Font_Sans, fs, x, base, display_name(v, path_up(v, k)), v->pal.dim, k);
+        if (k)
+            x += g->text(g->ctx, Font_Sans, fs, x, base, between, v->pal.dim, 0);
+    }
+}
+
+/* a name of the title, clicked */
+internal void editor_path_go(View *v, u32 which) {
+    if (which == PATH_MORE) {
+        menu_path(v, v->editor.path_shown, v->editor.path_x, v->editor.y + U(v, EDITOR_HEAD));
+        return;
+    }
+    u32 to = which == PATH_SELF ? Idx_Find(v->ix, editor_id(v)) : path_up(v, which);
+    if (to == NONE)
+        View_Toast(v, TR("not on the map now"), v->now);
+    else
+        go_to(v, to, b_true); /* (and the editor follows the selection) */
+}
+
+/* Alt and up: a box out from where the reader is. The editor stays on what
+ * it showed where that box has nothing to read, so it goes by the selection */
+internal void editor_go_out(View *v) {
+    u32 up = v->sel.at != NONE ? N(v, v->sel.at)->parent : path_up(v, 0);
+    if (up != NONE && N(v, up)->parent != NONE)
+        go_to(v, up, b_true);
 }
 
 /* the title bar: what it reads, which page, the way to the others, close */
@@ -1223,13 +1310,14 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w) {
     /* the way to the other pages stands here, or with the tabs if there are any */
     f32 px = v->editor.tab.name_len ? cx : draw_pager(v, cx, y, head);
 
-    /* the name; the bar left of the buttons is held to drag */
+    /* the bar left of the buttons is held to drag; the names in it are links */
+    hot_add(v, x, y, px - x - U(v, 4), head, Hot_EditorTitle, 0);
     u8 nb[300];
     String8 name;
-    text_fit(v, Font_Bold, fs, editor_title(v), px - x - U(v, 20), &name, nb, sizeof(nb));
-    f32 name_w = g->text(g->ctx, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, 0);
-    draw_editor_in(v, x + U(v, 12) + name_w + U(v, 12), y + head * 0.66f, px - U(v, 8));
-    hot_add(v, x, y, px - x - U(v, 4), head, Hot_EditorTitle, 0);
+    text_fit(v, Font_Bold, fs, editor_title(v), px - x - U(v, v->editor.kept_parent_len ? 52 : 20), &name, nb,
+             sizeof(nb));
+    f32 ends = draw_path_name(v, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, PATH_SELF);
+    draw_editor_in(v, ends + U(v, 12), y + head * 0.66f, px - U(v, 8));
 }
 
 /* the panel's cross, over its corner; and closed, the strip that brings it back */
@@ -1413,6 +1501,15 @@ internal void editor_state(View *v, Out *o) {
                  (int)of->shown_across);
         if (of->shown && of->head_line)
             OutF(o, "head_line %s %u\n", k ? "panel" : "page", of->head_line);
+    }
+    for (u32 k = 0; k < v->hot_count; k++) {
+        Hot *h = &v->hot[k];
+        if (h->kind == Hot_EditorPath)
+            OutF(o, "path %d %d %d\n",
+                 (int)(h->arg == PATH_SELF   ? -1
+                       : h->arg == PATH_MORE ? -2
+                                             : (i32)h->arg),
+                 (int)(h->x + h->w / 2), (int)(h->y + h->h / 2));
     }
     OutStr(o, Str8Lit("editor_title "));
     OutStr(o, editor_title(v));
