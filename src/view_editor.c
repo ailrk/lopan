@@ -20,13 +20,13 @@
 
 /* ---- size ---- */
 
-/* As wide as the longest line of what it showed (and no less than EDITOR_W), as tall as
+/* As wide as the longest line of what it showed (no less than EDITOR_W, no more than EDITOR_COLS letters), as tall as
  * EDITOR_H, inside the window; half as wide again for a panel beside it. It
  * doesn't get narrower while it is open: a tab stays where it is, for the
  * next click, whatever the topics have to say */
 internal void editor_size(View *v, f32 *w, f32 *h) {
     f32 adv = v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE);
-    f32 page = Max(U(v, EDITOR_W), (f32)v->editor.widest * adv + U(v, 30));
+    f32 page = Max(U(v, EDITOR_W), (f32)Min(v->editor.widest, EDITOR_COLS) * adv + U(v, 30));
     *w = Min(v->editor.had_panel ? page * 1.5f : page, v->W - U(v, 24));
     *h = Min(U(v, EDITOR_H), v->H - U(v, 24));
 }
@@ -70,6 +70,13 @@ internal u32 editor_rows(View *v, EditorText *tx) {
     EditorParts p = editor_parts(v);
     f32 room = tx == &v->editor.panel.text ? p.bottom - p.panel_top : p.page_bottom - p.top;
     return (u32)Max(1.0f, room / editor_line_h(v));
+}
+
+/* and how many letters of its lines */
+internal f32 editor_cols(View *v, EditorText *tx) {
+    EditorParts p = editor_parts(v);
+    f32 w = tx == &v->editor.panel.text ? p.panel_w : p.page_w;
+    return Max(1.0f, floorf((w - U(v, 28)) / (v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE))));
 }
 
 /* a page wider than the one before makes the window wider: moved left
@@ -918,6 +925,9 @@ internal void editor_state(View *v, Out *o) {
          (int)v->editor.y);
     if (v->editor.pager.missing)
         OutF(o, "pager_missing\n");
+    f32 w, h;
+    editor_size(v, &w, &h);
+    OutF(o, "editor_size %d %d\neditor_across %d\n", (int)w, (int)h, (int)v->editor.text.across);
     OutF(o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\n", v->editor.text.cur.line, v->editor.text.cur.col,
          (int)note.size, (char *)note.str, v->editor.focused);
     OutF(o, "pager_editing %d %.*s\n", v->editor.cell.typing, (int)v->editor.cell.value_len,

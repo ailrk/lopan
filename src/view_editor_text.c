@@ -33,7 +33,7 @@ internal u32 editor_cur_cell(EditorText *tx) {
     return tx->shown ? Page_CellAt(&tx->page, tx->cur) : NONE;
 }
 
-/* the page scrolled so the cursor is in sight */
+/* the page scrolled so the cursor is in sight, sideways too: all of the cell it is on, or its beginning if that is too long */
 internal void editor_show_cursor(View *v, EditorText *tx) {
     f32 line = (f32)tx->cur.line - 1;
     u32 rows = editor_rows(v, tx);
@@ -41,6 +41,15 @@ internal void editor_show_cursor(View *v, EditorText *tx) {
         tx->scroll = line;
     if (line > tx->scroll + rows - 1)
         tx->scroll = line - (rows - 1);
+
+    f32 cols = editor_cols(v, tx);
+    u32 cell = editor_cur_cell(tx);
+    f32 from = (f32)tx->cur.col - 1;
+    f32 to = from + (cell != NONE ? (f32)tx->page.cells[cell].len : 1);
+    if (to > tx->across + cols)
+        tx->across = ceilf(to - cols);
+    if (from < tx->across)
+        tx->across = from;
 }
 
 /* is the reader at the page's end: the cursor there, and the end in sight */
@@ -229,7 +238,8 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
     u32 rows = (u32)Max(1.0f, (bottom - top) / lh);
     f32 most = page->lines > rows ? (f32)(page->lines - rows) : 0;
     tx->scroll = Clamp(0, tx->scroll, most);
-    f32 cols = (w - U(v, 28)) / adv; /* what fits across; the rest by Shift and the wheel */
+    f32 cols =
+        (w - U(v, 28)) / adv; /* what fits across (editor_cols); the rest by the cursor, or Shift and the wheel */
     tx->across = Clamp(0, tx->across, Max(0.0f, page->widest - cols));
     u32 first = (u32)tx->scroll;
     f32 left = x + U(v, 14) - (f32)(u32)tx->across * adv;

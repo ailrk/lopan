@@ -12,6 +12,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - Beside a page the editor can show more about what the cursor is on: what a row or an address leads to, with links and values
   to change. `Enter` goes into it, `Esc` back.
 - The editor's title says after the name which boxes it is in.
+- The editor is no wider than 110 letters, and the panel beside them. A longer line goes on sideways, with the cursor or with
+  `Shift` and the wheel.
 - On the map of a program that draws its own, the card's numbers say what they count: "depends on 2 boxes".
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through
   a macro or a string isn't seen; "used by: no line on this map" on the map of a program that draws its own.

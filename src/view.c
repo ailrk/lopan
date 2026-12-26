@@ -194,6 +194,7 @@ enum {
 #define EDITOR_HEAD 32
 #define EDITOR_TABS 28 /* the row of tabs, if there are any */
 #define EDITOR_CODE 12.5f
+#define EDITOR_COLS 110 /* a page is no wider than so many letters: a longer line goes on sideways */
 
 /* The editor (view_editor.c): a window over the map, at screen size, to
  * read a node's pages and change what is on them. Its parts, each with a
@@ -712,6 +713,7 @@ internal void editor_toggle(View *v);
 internal String8 editor_id(View *v);
 internal String8 editor_tab(View *v);
 internal u32 editor_rows(View *v, EditorText *tx);
+internal f32 editor_cols(View *v, EditorText *tx);
 /* where the reader is in a text, to be found again when the same comes anew */
 typedef struct {
     b32 on_cell;   /* the cursor is on one */

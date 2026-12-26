@@ -116,8 +116,8 @@ Names used almost everywhere, hidden.	Nombres usados en casi todo el código (oc
 common names  %u	nombres frecuentes  %u
   ·  %u lines	  ·  %u líneas
   ·  %u inside	  ·  contiene %u
-reached from	usado indirectamente por
-reaches	depende indirectamente de
+reached from	alcanzado desde
+reaches	alcanza
 %u box	%u cuadro
 %u boxes	%u cuadros
 used by	usado por

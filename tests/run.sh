@@ -1513,6 +1513,9 @@ X
     check "tabs: opened, it is on the tab the source says is first (got: $out)" 'echo "$out" | grep -q "^b.txt|3 yaml|page 3 1|"'
     out=$(tabbed "sh echo 3 > $t/tab-pages; refresh; key pageup"; tabbed "sh echo 3 > $t/tab-pages; refresh; page 1; wait 1; key pagedown")
     check "tabs: turned back to, a page of a log is at its end; read on to, at its start (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 2|at 60 1|.*a.txt|3 log|page 3 2|at 1 1|"'
+    tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; state; key right; wait 1; state; key left" > /dev/null
+    out=$(sed -n 's/^editor_size //p; s/^editor_across //p' "$t/tab-said" | tail -6 | tr '\n' '|')
+    check "editor: a line of 300 letters doesn't make the window so wide; the cursor brings its end into sight, and its start (got: $out)" 'echo "$out" | grep -qE "^(8[0-9][0-9]) 460\|0\|\1 460\|1[89][0-9]\|\1 460\|0\|$"'
     out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
     check "tabs: a tab that goes leaves the reader on the one the node opens on (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 2|"'
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)

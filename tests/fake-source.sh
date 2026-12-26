@@ -356,6 +356,9 @@ $hit" ;;
                                 about=no; case "$name" in *"${tab}panel${tab}"*) about=${name##*"$tab"}; name=${name%%"$tab"*} ;; esac
                                 text="$name, page $k of $id\\n"; spans=""
                                 for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
+                                if [ "$name" = yaml ] && [ "$k" = 2 ]; then # a line of 300 letters, a cell at each end
+                                    text="near$(printf '%0292d' 0)far!\\nshort\\n"; spans="1\\t1\\t4\\t\\tk1\\tnear\\n1\\t297\\t4\\t\\tk2\\tfar\\n"
+                                fi
                                 if [ "$name" = log ]; then # a log that grows by what FAKE_GREW says, before it or after
                                     [ -n "${FAKE_GREW:-}" ] && [ -f "$FAKE_GREW" ] && . "$FAKE_GREW"
                                     text=""; spans=""; at=0
