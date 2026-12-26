@@ -1427,8 +1427,8 @@ X
     tx=$t/texts
     mkdir -p "$tx"
     printf 'int a(void) {\n    return 1;\n}\n' > "$tx/a.c"; printf 'int b(void) {\n    return 2;\n}\n' > "$tx/b.c"
-    out=$("$app" "$tx" --size 1000x700 --script "fit; wait 1; state; sh sh -c 'echo //x >> $tx/b.c'; refresh; state; sh sh -c 'echo //y >> $tx/a.c'; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' ' ')
-    check "texts: of two files in sight, the one that did not change keeps its text through each new index (carried: $out)" '[ "$out" = "0 1 1 " ]'
+    out=$("$app" "$tx" --size 1000x700 --script "fit; wait 1; state; sh sh -c 'echo //x >> $tx/b.c'; refresh; state; sh sh -c 'echo //y >> $tx/a.c'; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
+    check "texts: of two files in sight, the one that did not change keeps its text through each new index, and the one that did stands as it was until its new text is there (unchanged and old: $out)" '[ "$out" = "0 0|1 1|1 1|" ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

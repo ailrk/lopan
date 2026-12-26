@@ -61,6 +61,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - It no longer keeps a helper running for each language in the project.
 - In the browser, the map was blank in Chromium on high-resolution screens.
 - With the pager open on a map that changes by itself, the boxes behind it lost their text for a moment at each update.
+  A box keeps its text, and one whose text changed shows the old one until the new is there.
 - A `nan` or `inf` in a saved layout broke the map for good.
 - A label no longer runs on into the code after its comment, and ends at a Chinese or Japanese full stop.
 - The rows of the lines panel stay where they are when a kind of line comes and goes.

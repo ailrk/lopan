@@ -105,8 +105,9 @@ typedef struct {
     u32 hunk_count;
     u32 *row_at, *row_at_full; /* rows before each line, wrapped (file_rows) */
     b32 stale;                 /* what the file was: shown till it comes again (a project elsewhere) */
-    b32 carried;               /* taken over from the index before, as the file is the same: made anew from the
-                                * project at the first frame it can be asked (texts_carried) */
+    b32 carried;               /* taken over from the index before: made anew from the project at the first
+                                * frame it can be asked (texts_carried) */
+    b32 old;                   /* ... and the file has changed since: this is what it was, shown until then */
 } FileText;
 typedef struct {
     u32 node, count, type;
@@ -322,7 +323,8 @@ struct View {
     u8 kind_meaning[Change_Count][240];
     u32 kind_meaning_len[Change_Count], kind_step[Change_Count];
     FileText **text;    /* file nodes, made on first use */
-    u32 texts_carried;  /* how many of them the last index took over from the one before */
+    u32 texts_carried;  /* how many of them the last index took over from the one before, unchanged */
+    u32 texts_old;      /* ... and how many as what they were, their file having changed */
     u32 *acc, *touched; /* scratch for adding up edges per region */
     u8 *acc_near;       /* and whether any of them is direct */
     u32 touched_count;
@@ -1051,7 +1053,8 @@ internal FileText *file_text(View *v, u32 file) {
     if (v->proj_busy)
         return kept; /* another thread is at the project: what there is, till the next frame after it */
     b32 here = !v->proj || Proj_Held(v->proj, N(v, file)->id);
-    if (kept && !here)
+    b32 to_ask_for = kept && kept->carried && kept->old; /* its file changed: the new text is yet to be asked for */
+    if (kept && !here && !to_ask_for)
         return kept; /* what it was, still: the new one hasn't come */
     FileText *ft = PushStruct(v->ix_arena, FileText);
     if (here)
@@ -2038,12 +2041,13 @@ internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *n
         u32 was = was_at[i];
         if (was == NONE || !v->text[was] || v->text[was]->stale)
             continue;
-        if (!Str8Match(old->nodes[was].hash, ix->nodes[i].hash))
-            continue;
+        /* a file that changed is taken over too, as what it was: better its old text for a moment than none */
+        b32 changed = !Str8Match(old->nodes[was].hash, ix->nodes[i].hash);
 
         FileText *before = v->text[was];
         FileText *ft = PushStruct(next, FileText);
         ft->carried = b_true;
+        ft->old = changed;
         ft->text = Str8Copy(next, before->text);
         ft->lines = before->lines;
         ft->line_at = PushArrayNoZero(next, u32, before->lines + 1);
@@ -2060,7 +2064,10 @@ internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *n
         }
         /* (its rows, wrapped, are counted again when it is drawn: row_at) */
         texts[i] = ft;
-        carried++;
+        if (changed)
+            v->texts_old++;
+        else
+            carried++;
     }
     return carried;
 }
@@ -2107,6 +2114,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
 
     /* the texts of files that are as they were go with them into this index */
     FileText **texts = PushArray(next, FileText *, n + 1);
+    v->texts_old = 0;
     v->texts_carried = same_project ? texts_carried(v, old, ix, a.was_at, next, texts) : 0;
 
     /* the old index goes (unless it is this one again: it got more records, as a layer ran) */
