@@ -1687,7 +1687,17 @@ X
         out=$("$app" "$ui" --size 1200x800 --script "type f; $steps refresh; click $row; state" 2>/dev/null) || true
         check "app: a click opens it, step by step (got: $(st "$out" last))" '[ "$(st "$out" last)" = "act 3 1" ]'
     fi
-    # the gap between the log and the selection's panel sets their split, and is kept
+    # the selection's panel folded is as tall as its lines, and the log above it has the rest; open, each has its share
+    # (heights as the state gives them: log, where the panel begins, panel)
+    sides() { echo "$(st "$1" feed_h) $(st "$1" info_box)"; }
+    for size in 1200x800 1200x420; do
+        folded=$(sides "$("$app" "$ui" --size $size --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null)") || true
+        check "app: folded, the selection's panel is as tall as its lines, the log has the rest ($size: $folded)" 'echo "$folded $size" | awk "{ split(\$4, s, \"x\"); exit !(\$3 > 60 && \$3 < 150 && \$2 - (58 + \$1) == 10 && \$2 + \$3 == s[2] - 12) }"'
+    done
+    printf 'info open\n' > "$t/config/lopan/settings"
+    open=$(sides "$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null)") || true
+    check "app: open, each has its share ($open)" 'echo "$open" | awk "{ exit !(\$1 > 300 && \$1 < 350 && \$3 > 350) }"'
+    # the gap between the two, both open, sets their split, and is kept
     out=$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null) || true
     set -- $(st "$out" split_at)
     if [ -n "${2:-}" ]; then

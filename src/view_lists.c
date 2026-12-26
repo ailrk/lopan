@@ -615,9 +615,11 @@ internal void draw_feed(View *v) {
 
     /* a fixed share of the left side (see left_room), whatever it holds, so
      * nothing moves as entries come; the user sets it by dragging the gap
-     * below it. The panel of the selection has the rest. */
+     * below it. The panel of the selection has the rest; folded, it is as
+     * tall as its lines, and it is the log that has the rest. */
     f32 avail = left_room(v);
-    f32 h = Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
+    f32 h = v->info_folded ? Max(U(v, 90), avail - info_folded_h(v) - U(v, LEFT_GAP))
+                           : Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
     f32 room = Max(U(v, 40), h - U(v, 36)); /* for the entries */
 
     f32 heights[ArrayCount(v->feed)];
@@ -655,7 +657,8 @@ internal void draw_feed(View *v) {
     v->feed_y = y;
     v->feed_w = w;
     v->feed_h = h;
-    split_gap(v, x, y + h, w);
+    if (!v->info_folded)
+        split_gap(v, x, y + h, w);
     g->text(g->ctx, Font_Bold, U(v, 11.5f), x + U(v, 12), y + U(v, 19), TR("FOLLOWING"), v->pal.in, 0);
     feed_fold_button(v, bx, by, bs, b_false);
     if (!v->feed_count) {
@@ -872,6 +875,8 @@ String8 View_State(View *v, Arena *arena) {
         }
         InfoShape f = { 0 }; /* nothing selected: info_shape leaves it as it is */
         info_shape(v, &f);
+        if (f.h > 0)
+            OutF(&o, "info_box %d %d\n", (int)v->info_y, (int)v->info_h);
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
              f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
         if (v->info_over > 0)
@@ -880,8 +885,9 @@ String8 View_State(View *v, Arena *arena) {
         OutF(&o, "feed %u\nfeed_folded %d\nfeed_up %u\nsplit %.2f\n", v->feed_count, v->feed_folded, v->feed_up,
              v->split);
         if (v->feed_w > 0 && !v->feed_folded) {
-            OutF(&o, "split_at %d %d\n", (int)(v->feed_x + v->feed_w / 2),
-                 (int)(v->feed_y + v->feed_h + U(v, LEFT_GAP) / 2));
+            if (!v->info_folded)
+                OutF(&o, "split_at %d %d\n", (int)(v->feed_x + v->feed_w / 2),
+                     (int)(v->feed_y + v->feed_h + U(v, LEFT_GAP) / 2));
             OutF(&o, "feed_row %d %d\nfeed_h %d\n", (int)(v->feed_x + U(v, 120)),
                  (int)(v->feed_y + U(v, 26) + U(v, 11)), (int)v->feed_h);
             if (v->fbar_back)

@@ -535,6 +535,8 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
 
 /* How the panel of the selection (or of what is under the pointer) is
  * made up, and how tall it would be with room for all of it. 0: none. */
+#define INFO_LABEL_H(v)  U(v, 40)
+#define INFO_COUNTS_H(v) U(v, 28) /* the line that stands for the lists, folded */
 typedef struct {
     u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN];
     b32 sel, foldable, folded;
@@ -572,8 +574,8 @@ internal void info_shape(View *v, InfoShape *f) {
     /* folded: the lists give way to one line of what they hold */
     f->foldable = f->sel && f->lists;
     f->folded = f->foldable && v->info_folded;
-    f32 body = f->folded ? rh + U(v, 6) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
-    f->h = U(v, 74) + (n->label.size ? U(v, 40) : 0) + body;
+    f32 body = f->folded ? INFO_COUNTS_H(v) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
+    f->h = U(v, 74) + (n->label.size ? INFO_LABEL_H(v) : 0) + body;
 }
 
 /* The left side of the window, from under the search box to the bottom,
@@ -585,6 +587,17 @@ internal void info_shape(View *v, InfoShape *f) {
 
 internal f32 left_room(View *v) {
     return v->H - U(v, LEFT_TOP) - U(v, 12);
+}
+
+/* What the panel of the selection takes, folded: its lines. With nothing
+ * selected, the most it may be, so that the log stays as it is while the
+ * pointer goes over the map, and nearly so when a place is selected. */
+internal f32 info_folded_h(View *v) {
+    if (v->sel.at == NONE)
+        return U(v, 74) + INFO_LABEL_H(v) + INFO_COUNTS_H(v);
+    InfoShape f;
+    info_shape(v, &f);
+    return f.h;
 }
 
 /* a side's title, with how many places it has: "depends on 16", "used by 3";
@@ -826,9 +839,9 @@ internal void draw_info(View *v) {
         v->info_over = h - left;
         h = left;
         y = v->H - h - U(v, 12);
-    } else if (f.sel && v->feed_w > 0) {
-        /* beside the log, a selection's panel has all the rest, whatever it
-         * holds: neither moves when the other changes */
+    } else if (f.sel && v->feed_w > 0 && !v->info_folded) {
+        /* beside the log, a selection's panel that is open has all the rest,
+         * whatever it holds: neither moves when the other changes */
         h = left;
         y = v->H - h - U(v, 12);
     }
