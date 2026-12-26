@@ -738,29 +738,81 @@ internal void j_append(JVal *arr, JVal *item) {
     *tail = item;
 }
 
-/* does this value (a hook entry, at any depth) run lopan-agent? */
-internal b32 j_mentions(JVal *v, String8 word) {
-    if (!v)
+/* Is this command a hook as setup writes it: PROGRAM hook --from claude, PROGRAM
+ * being lopan-agent or a path to it? Not any other that has the name in it: one
+ * that logs to ~/lopan-agent.log, or runs ours and then more, is the user's own. */
+internal b32 is_our_hook(String8 command) {
+    String8 args = Str8Lit(" hook --from claude");
+    usize args_at = Str8FindSubstr(command, args);
+    if (args_at == STR8_NOT_FOUND || args_at + args.size != command.size)
         return b_false;
-    if (v->kind == J_Str)
-        return Str8FindSubstr(v->str, word) != STR8_NOT_FOUND;
-    for (JVal *m = v->first; m; m = m->next)
-        if (j_mentions(m, word))
-            return b_true;
+
+    String8 program = Str8Prefix(command, args_at);
+    b32 quoted = program.size > 2 && (program.str[0] == '\'' || program.str[0] == '"');
+    if (quoted)
+        program = Str8Substr(program, 1, program.size - 1);
+
+    String8 exe = Str8Lit(".exe");
+    if (program.size > exe.size && Str8Match(Str8Suffix(program, exe.size), exe))
+        program = Str8Chop(program, exe.size);
+
+    String8 name = Str8Lit("lopan-agent");
+    if (program.size < name.size || !Str8Match(Str8Suffix(program, name.size), name))
+        return b_false;
+    String8 dir = Str8Chop(program, name.size);
+    if (dir.size && dir.str[dir.size - 1] != '/' && dir.str[dir.size - 1] != '\\')
+        return b_false;
+
+    /* bare, these end one command and begin another */
+    for (usize i = 0; i < dir.size; i++) {
+        u8 c = dir.str[i];
+        if (!quoted && (c == ';' || c == '&' || c == '|'))
+            return b_false;
+    }
+    return b_true;
+}
+
+/* An event's list in Claude Code's settings holds entries, and each entry holds
+ * hooks: [ { "matcher": ..., "hooks": [ { "command": ... } ] } ] */
+internal b32 has_our_hook(JVal *entries) {
+    if (!entries || entries->kind != J_Arr)
+        return b_false;
+    for (JVal *entry = entries->first; entry; entry = entry->next) {
+        JVal *hooks = j_get(entry, "hooks");
+        if (!hooks || hooks->kind != J_Arr)
+            continue;
+        for (JVal *hook = hooks->first; hook; hook = hook->next)
+            if (is_our_hook(j_str(hook, "command")))
+                return b_true;
+    }
     return b_false;
 }
 
-/* the items of an array that do not mention `word`; true if any went */
-internal b32 j_drop(JVal *arr, String8 word) {
-    if (!arr || arr->kind != J_Arr)
+/* our hooks taken out of an event's list, and an entry with them when nothing
+ * else is in it; true if any went */
+internal b32 drop_our_hooks(JVal *entries) {
+    if (!entries || entries->kind != J_Arr)
         return b_false;
     b32 any = b_false;
-    for (JVal **at = &arr->first; *at;) {
-        if (j_mentions(*at, word)) {
-            *at = (*at)->next;
+    for (JVal **entry = &entries->first; *entry;) {
+        JVal *hooks = j_get(*entry, "hooks");
+        b32 dropped = b_false;
+        if (hooks && hooks->kind == J_Arr) {
+            for (JVal **hook = &hooks->first; *hook;) {
+                if (is_our_hook(j_str(*hook, "command"))) {
+                    *hook = (*hook)->next;
+                    dropped = b_true;
+                } else
+                    hook = &(*hook)->next;
+            }
+        }
+
+        if (dropped)
             any = b_true;
-        } else
-            at = &(*at)->next;
+        if (dropped && !hooks->first)
+            *entry = (*entry)->next;
+        else
+            entry = &(*entry)->next;
     }
     return any;
 }
@@ -825,13 +877,20 @@ internal String8 home_path(Arena *arena, char const *env, char const *fallback) 
 }
 
 /* Claude Code: hooks in ~/.claude/settings.json */
+internal b32 claude_hooks_on(Arena *arena, String8 settings) {
+    JVal *hooks = j_get(j_parse_text(arena, settings), "hooks");
+    for (JVal *entries = hooks && hooks->kind == J_Obj ? hooks->first : 0; entries; entries = entries->next)
+        if (has_our_hook(entries))
+            return b_true;
+    return b_false;
+}
 internal b32 claude_hooks_add(Setup *st, JVal *root) {
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     b32 changed = b_false;
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (j_mentions(list, Str8Lit("lopan-agent")))
+        if (has_our_hook(list))
             continue;
         /* after a tool: only those that say what it is looking at or running */
         char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
@@ -852,12 +911,13 @@ internal b32 claude_hooks_remove(Setup *st, JVal *root) {
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_get(hooks, events[i]);
-        if (j_drop(list, Str8Lit("lopan-agent")))
-            changed = b_true;
-        if (list && !list->first)
+        if (!drop_our_hooks(list))
+            continue;
+        changed = b_true;
+        if (!list->first)
             j_remove(hooks, events[i]);
     }
-    if (!hooks->first)
+    if (changed && !hooks->first)
         j_remove(root, "hooks");
     return changed;
 }
@@ -930,9 +990,7 @@ internal int setup(int argc, char **argv) {
     String8 copilot_hooks = Str8PathJoin(st.arena, copilot_home, Str8Lit("hooks/lopan.json"));
     if (Str8Match(verb, Str8Lit("status"))) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
-        printf("claude:  hooks %s (%.*s)\n",
-               Str8FindSubstr(cs, Str8Lit("lopan-agent")) != STR8_NOT_FOUND ? "on" : "off",
-               Str8Expand(claude_settings));
+        printf("claude:  hooks %s (%.*s)\n", claude_hooks_on(st.arena, cs) ? "on" : "off", Str8Expand(claude_settings));
         printf("         the MCP server: see `claude mcp get lopan`\n");
         printf("copilot: MCP server %s (%.*s)\n",
                Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));

@@ -786,6 +786,15 @@ KINDS
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" CLAUDE_CONFIG_DIR= "$agent" remove claude >/dev/null
         HOME="$fh" COPILOT_HOME= "$agent" remove copilot >/dev/null
         check "agent: remove takes back only what setup added" '! grep -q lopan "$fh/.claude/settings.json" && grep -q "\"mine\"" "$fh/.claude/settings.json" && [ ! -f "$fh/.copilot/hooks/lopan.json" ] && grep -q "\"theme\":\"dark\"" "$fh/.claude/settings.json.before-lopan"'
+        # hooks of the user's own that have the name in them: one that logs to such a file, one in the same entry as ours
+        fo="$t/agent-own"; mkdir -p "$fo/.claude"
+        agent_for() { HOME="$1" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$2" claude; }
+        echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"date >> ~/lopan-agent.log"}]}]}}' > "$fo/.claude/settings.json"
+        agent_for "$fo" setup > /dev/null
+        check "agent: a hook of yours with lopan-agent in it is not taken for lopan's" '[ "$(grep -c "lopan-agent hook" "$fo/.claude/settings.json")" = 3 ]'
+        sed -i 's/"command": "[^"]*lopan-agent hook --from claude"/"command": "own-notify" }, { &/' "$fo/.claude/settings.json"
+        agent_for "$fo" remove > /dev/null
+        check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 3 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'
