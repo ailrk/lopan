@@ -883,6 +883,39 @@ static void test_inbox_cut(Arena *arena) {
     CHECK(Inbox_Read(arena, path, &at, &got) == 1);
 }
 
+/* one message of any size: cut to what a person can read, and the next still arrives */
+static void test_inbox_huge(Arena *arena) {
+    char root_c[256];
+    snprintf(root_c, sizeof(root_c), "%s/loud", g_home);
+    String8 root = Str8C(root_c);
+    String8 path = Inbox_Path(arena, root);
+    Inbox_Open(path);
+    u64 at = Inbox_End(path);
+
+    /* characters of three bytes, so that a cut by bytes alone would break one */
+    String8 huge = { PushArrayNoZero(arena, u8, MB(66)), MB(66) };
+    for (usize i = 0; i + 3 <= huge.size; i += 3)
+        MemCopy(huge.str + i, "\xe6\xbc\xa2", 3);
+    CHECK(Inbox_Append(root, (InboxMsg){ Str8Lit("say"), 0, Str8Lit("tests"), Str8(0, 0), huge }));
+    CHECK(OS_StatPath(path).size < MB(1));
+    InboxMsg *got;
+    CHECK(Inbox_Read(arena, path, &at, &got) == 1);
+    CHECK(got[0].text.size % 3 == 0);
+    CHECK(Str8HasPrefix(Str8Suffix(got[0].text, 3), Str8Lit("\xe2\x80\xa6"))); /* it says that it was cut */
+
+    /* and one that another program wrote whole, by itself */
+    Out line = OutMake();
+    OutStr(&line, Str8Lit("say\t1\tother\t\t"));
+    OutStr(&line, huge);
+    OutStr(&line, Str8Lit("\n"));
+    OS_FileAppend(path, OutString(&line));
+    ArenaRelease(line.arena);
+    CHECK(Inbox_Append(root, (InboxMsg){ Str8Lit("say"), 0, Str8Lit("tests"), Str8(0, 0), Str8Lit("after") }));
+    CHECK(OS_StatPath(path).size < MB(1));
+    CHECK(Inbox_Read(arena, path, &at, &got) == 1);
+    CHECK_STR(got[0].text, "after");
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -911,6 +944,7 @@ int main(void) {
     test_trail();
     test_children(arena);
     test_inbox_cut(arena);
+    test_inbox_huge(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

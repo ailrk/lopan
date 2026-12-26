@@ -20,7 +20,8 @@
  * is new; past messages are history, not replayed.
  */
 
-#define INBOX_MAX MB(1) /* past this, the older half goes */
+#define INBOX_MAX MB(1)  /* past this, the older half goes */
+#define TEXT_MAX  KB(64) /* of one message: more than anyone reads in a timeline */
 
 /* A file that was cut begins with a line that says how many bytes of messages
  * were there before the first it still has:
@@ -53,6 +54,16 @@ internal void inbox_cut(Arena *arena, String8 path) {
     u64 before = file.before + (file.messages.size - keep.size);
     String8 first = Str8F(arena, "cut\t%llu\n", (unsigned long long)before);
     OS_FileWrite(path, Str8Cat2(arena, first, keep));
+}
+
+/* a message's text, at most TEXT_MAX of it, never cut inside a character */
+internal String8 text_kept(Arena *arena, String8 text) {
+    if (text.size <= TEXT_MAX)
+        return text;
+    usize end = TEXT_MAX;
+    while (end > 0 && (text.str[end] & 0xc0) == 0x80)
+        end--;
+    return Str8Cat2(arena, Str8Prefix(text, end), Str8Lit("\xe2\x80\xa6"));
 }
 
 String8 Inbox_Path(Arena *arena, String8 root) {
@@ -99,7 +110,7 @@ b32 Inbox_Exists(String8 dir) {
 }
 
 b32 Inbox_Append(String8 root, InboxMsg m) {
-    Arena *arena = ArenaAlloc(MB(64));
+    Arena *arena = ArenaAlloc(GB(4)); /* reserved: a file another program made big is read whole, to be cut */
     String8 path = inbox_for(arena, root);
     b32 ok = b_false;
     if (path.size) {
@@ -111,7 +122,7 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.place);
         OutStr(&o, Str8Lit("\t"));
-        OutField(&o, m.text);
+        OutField(&o, text_kept(arena, m.text));
         OutStr(&o, Str8Lit("\n"));
         OS_Stat st = OS_StatPath(path);
         if (st.kind == OS_Kind_File && st.size > INBOX_MAX)

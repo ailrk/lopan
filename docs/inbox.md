@@ -40,7 +40,7 @@ project and not in git: `~/.local/state/lopan/inbox/<name>-<hash of the
 project path>`. Any number of programs can append to it. When it grows
 past 1 MB, lopan cuts it down to its newer half, and the file then
 begins with a line `cut TAB <bytes>`: how much was there before what it
-still has.
+still has. A message longer than 64 KB is cut short, and ends in `…`.
 
 Each line looks like this:
 
