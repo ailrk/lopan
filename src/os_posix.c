@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <sys/file.h> /* flock */
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -133,6 +134,29 @@ b32 OS_FileAppend(String8 path, String8 data) {
     }
     ScratchRelease(scratch);
     return ok;
+}
+
+isize OS_LockTake(String8 path, u32 wait_ms) {
+    i32 fd;
+    WithCPath(p, path, fd = open(p, O_WRONLY | O_CREAT | O_CLOEXEC, 0644));
+    if (fd < 0)
+        return -1;
+    /* asked again and again, not waited for: whoever holds it may have been stopped */
+    for (u32 waited = 0; flock(fd, LOCK_EX | LOCK_NB) != 0; waited++) {
+        b32 held = errno == EWOULDBLOCK || errno == EINTR;
+        if (!held || waited >= wait_ms) {
+            close(fd);
+            return -1;
+        }
+        struct timespec moment = { 0, 1000000 };
+        nanosleep(&moment, 0);
+    }
+    return fd;
+}
+
+void OS_LockDrop(isize lock) {
+    if (lock >= 0)
+        close((i32)lock);
 }
 
 b32 OS_SetMode(String8 path, u32 mode) {

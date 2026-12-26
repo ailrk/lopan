@@ -21,6 +21,7 @@
  */
 
 #define INBOX_MAX MB(1)  /* past this, the older half goes */
+#define LOCK_MS   2000   /* a writer waits this long for the others */
 #define TEXT_MAX  KB(64) /* of one message: more than anyone reads in a timeline */
 
 /* A file that was cut begins with a line that says how many bytes of messages
@@ -109,6 +110,11 @@ b32 Inbox_Exists(String8 dir) {
     return there;
 }
 
+/* one lock for all inboxes, beside their directory: in there every file is an inbox */
+internal String8 inbox_lock(Arena *arena, String8 path) {
+    return Str8Cat2(arena, Str8PathDir(path), Str8Lit(".lock"));
+}
+
 b32 Inbox_Append(String8 root, InboxMsg m) {
     Arena *arena = ArenaAlloc(GB(4)); /* reserved: a file another program made big is read whole, to be cut */
     String8 path = inbox_for(arena, root);
@@ -124,10 +130,16 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, text_kept(arena, m.text));
         OutStr(&o, Str8Lit("\n"));
+        /* A cut puts a new file in the place of the old: what another writer appends to the old one meanwhile would go
+         * with it. So one writes at a time. Without the lock a message is written all the same, and the cut comes later:
+         * where there are no locks at all the file must not grow for ever. */
+        isize lock = OS_LockTake(inbox_lock(arena, path), LOCK_MS);
         OS_Stat st = OS_StatPath(path);
-        if (st.kind == OS_Kind_File && st.size > INBOX_MAX)
+        u64 most = lock != -1 ? INBOX_MAX : 4 * INBOX_MAX;
+        if (st.kind == OS_Kind_File && st.size > most)
             inbox_cut(arena, path);
         ok = OS_FileAppend(path, OutString(&o));
+        OS_LockDrop(lock);
         ArenaRelease(o.arena);
     }
     ArenaRelease(arena);

@@ -880,6 +880,22 @@ KINDS
     awk 'BEGIN { for (i = 0; i < 11000; i++) printf "say\t1\tolder\t\t%d %090d\n", i, 0; printf "focus\t1\tolder\tz.c\t\n" }' > "$inbox"
     out=$("$app" "$old" --script "goto a.c#main; sh \"$lopan\" tell \"$old\" --from tester new; refresh; print; state" 2>/dev/null) || true
     check "inbox: cut as it grows, it says nothing old again (got: $(echo "$out" | head -1), log: $(echo "$out" | sed -n 's/^feed //p'))" '[ "$(echo "$out" | head -1)" = "a.c#main" ] && [ "$(echo "$out" | sed -n "s/^feed //p")" = 1 ] && [ "$(wc -c < "$inbox")" -lt 1000000 ]'
+    # many who write while it is cut: each message is there after
+    awk 'BEGIN { for (i = 0; i < 9500; i++) printf "say\t1\tolder\t\t%d %090d\n", i, 0 }' > "$inbox"
+    long=$(printf '%0900d' 0)
+    seq 200 | xargs -P 32 -I %% "$lopan" tell "$old" --from crowd "%% $long"
+    got=$(grep -c "	crowd	" "$inbox") || true
+    check "inbox: nothing said while it is cut is lost (got: $got of 200)" '[ "$got" = 200 ] && head -1 "$inbox" | grep -q "^cut	"'
+    # where no lock is to be had (a folder is in its place) all is written, and the cut comes later, but it comes
+    lock=$XDG_STATE_HOME/lopan/inbox.lock; rm -f "$lock"; mkdir "$lock"
+    sizes=
+    for lines in 20000 40000; do
+        awk -v n=$lines 'BEGIN { for (i = 0; i < n; i++) printf "say\t1\tolder\t\t%d %090d\n", i, 0 }' > "$inbox"
+        "$lopan" tell "$old" --from lockless "there"
+        sizes="$sizes$(grep -c "	lockless	" "$inbox") $(grep -c "^cut	" "$inbox")|" || true
+    done
+    rmdir "$lock"
+    check "inbox: without a lock it is written, and cut only when it is far too big (got: $sizes)" '[ "$sizes" = "1 0|1 1|" ]'
     rm -f "$t/config/lopan/settings"
     # lopan-agent: the map as MCP tools, and an agent's events to the inbox
     agent=$(dirname "$lopan")/lopan-agent

@@ -197,6 +197,27 @@ b32 OS_FileAppend(String8 path, String8 data) {
     return ok;
 }
 
+/* the file open for one alone is the lock: nobody else can open it until it is closed */
+isize OS_LockTake(String8 path, u32 wait_ms) {
+    HANDLE h;
+    u64 end = GetTickCount64() + wait_ms;
+    for (;;) {
+        DWORD fault;
+        WithWPath(p, path, h = CreateFileW(p, GENERIC_WRITE, 0, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+                  fault = GetLastError());
+        if (h != INVALID_HANDLE_VALUE)
+            return (isize)h;
+        if (fault != ERROR_SHARING_VIOLATION || GetTickCount64() >= end)
+            return -1;
+        Sleep(1);
+    }
+}
+
+void OS_LockDrop(isize lock) {
+    if (lock != -1)
+        CloseHandle((HANDLE)lock);
+}
+
 b32 OS_FileWrite(String8 path, String8 data) {
     ArenaTemp scratch = ScratchGet(0, 0);
     wchar_t *tmp = wide(scratch.arena,

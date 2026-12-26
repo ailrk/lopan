@@ -58,7 +58,8 @@ Each line looks like this:
 | place | node id, `path:line`, path, or empty |
 | text | the message; tab, newline, carriage return and backslash are written `\t` `\n` `\r` `\\` |
 
-A program that can't run `lopan tell` can append these lines itself.
+A program that can't run `lopan tell` can append these lines itself. It can
+lose a line at the moment lopan cuts the file; `lopan tell` doesn't.
 
 ## Agents
 
