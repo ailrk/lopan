@@ -767,6 +767,23 @@ internal void j_append(JVal *arr, JVal *item) {
     *tail = item;
 }
 
+/* Is it one word in quotes, as shell_word writes it? A quote of its kind inside is only there as '\'', out
+ * and in again; a bare one ends the word, and what follows is something else */
+internal b32 is_quoted_word(String8 s) {
+    if (s.size <= 2 || (s.str[0] != '\'' && s.str[0] != '"') || s.str[s.size - 1] != s.str[0])
+        return b_false;
+    String8 rest = Str8Substr(s, 1, s.size - 1), again = Str8Lit("'\\''");
+    for (;;) {
+        usize at = Str8FindByte(rest, s.str[0]);
+        if (at == STR8_NOT_FOUND)
+            return b_true;
+        rest = Str8Skip(rest, at);
+        if (!Str8HasPrefix(rest, again))
+            return b_false;
+        rest = Str8Skip(rest, again.size);
+    }
+}
+
 /* Is this command a hook as setup writes it: PROGRAM hook --from claude, PROGRAM
  * being lopan-agent or a path to it? Not any other that has the name in it: one
  * that logs to ~/lopan-agent.log, or runs ours and then more, is the user's own. */
@@ -777,7 +794,9 @@ internal b32 is_our_hook(String8 command) {
         return b_false;
 
     String8 program = Str8Prefix(command, args_at);
-    b32 quoted = program.size > 2 && (program.str[0] == '\'' || program.str[0] == '"');
+    b32 quoted = is_quoted_word(program);
+    if (!quoted && program.size && (program.str[0] == '\'' || program.str[0] == '"'))
+        return b_false;
     if (quoted)
         program = Str8Substr(program, 1, program.size - 1);
 

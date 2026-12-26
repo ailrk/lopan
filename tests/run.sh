@@ -890,6 +890,14 @@ KINDS
         sed -i 's/"command": "[^"]*lopan-agent hook --from claude"/"command": "own-notify" }, { &/' "$fo/.claude/settings.json"
         agent_for "$fo" remove > /dev/null
         check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 3 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
+        # two commands of yours in a row, the first and the last word quoted: no path of ours has a bare quote in it
+        python3 - > "$fo/.claude/settings.json" <<'X'
+import json
+yours = ["'/a/x' && '/b/lopan-agent'", '"/a/x" && "/b/lopan-agent"', "'/a/x' '/b/lopan-agent'", "'/b/lopan-agent\""]
+print(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": c + " hook --from claude"} for c in yours]}]}}))
+X
+        agent_for "$fo" remove > /dev/null
+        check "agent: remove leaves a command of yours that begins and ends in a quote" '[ "$(grep -o "/b/lopan-agent" "$fo/.claude/settings.json" | wc -l)" = 4 ]'
         # settings only you may read, linked into place: so is the copy setup keeps of them
         fp="$t/agent-private"; mkdir -p "$fp/.claude" "$fp/dotfiles"
         echo '{"env":{"TOKEN":"made-up"}}' > "$fp/dotfiles/settings.json"; chmod 600 "$fp/dotfiles/settings.json"
