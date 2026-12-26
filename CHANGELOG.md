@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a `nan` or `inf` in a saved layout broke the map for good. Such
+  a box counts as none: that thing is placed anew, the rest stay.
+- Fixed: a label no longer runs on into the code after its comment, and
+  ends at a Chinese or Japanese full stop.
+
 - `lopan-agent setup` leaves settings it can't read, write or make sense
   of alone, and says so; it used to say "Done". It works from a folder
   with spaces or quotes in its name, and run again sets an old path
