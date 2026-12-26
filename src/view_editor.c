@@ -270,7 +270,7 @@ internal String8 editor_leads_to(EditorText *tx, PagePos at) {
 }
 
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
-    ReaderPlace p = { .line = tx->cur.line };
+    ReaderPlace p = { .line = tx->cur.line, .col = tx->cur.col };
     if (!tx->shown)
         return p;
     Page *page = &tx->page;
@@ -301,37 +301,53 @@ internal u32 editor_cell_with(EditorText *tx, String8 key, u32 nth) {
     return found;
 }
 
-/* The cell the reader was on. One without a key is found by what it changes,
- * then by what it leads to: the rows of a list may stand in another order
- * now. By its place among the others only if neither is there */
-internal u32 editor_cell_again(EditorText *tx, ReaderPlace const *was) {
+/* The cell the reader was on, in the text as it is now. What says for sure
+ * that it is the same one: on a tab its key; what it changes (the edit id,
+ * the same on a page without tabs, where a key may only be a line's number);
+ * for one that changes nothing, what it leads to. NONE: not there */
+internal u32 editor_cell_again(EditorText *tx, ReaderPlace const *was, b32 tab) {
     Page *page = &tx->page;
-    if (!was->key.size) {
-        for (u32 c = 0; was->edit.size && c < page->cell_count; c++) {
-            if (Str8Match(page->cells[c].edit, was->edit))
-                return c;
+    if (tab && was->key.size)
+        return editor_cell_with(tx, was->key, was->nth);
+    if (was->edit.size) {
+        u32 same = NONE;
+        for (u32 c = 0; c < page->cell_count; c++) {
+            if (!Str8Match(page->cells[c].edit, was->edit))
+                continue;
+            if (page->cells[c].line == was->line && page->cells[c].col == was->col)
+                return c; /* several can change the same (a field's bytes): the one it was on */
+            if (same == NONE)
+                same = c;
         }
-        for (u32 c = 0; was->dst.size && c < page->cell_count; c++) {
-            PagePos at = { page->cells[c].line, page->cells[c].col };
-            if (Str8Match(editor_leads_to(tx, at), was->dst))
-                return c;
-        }
+        return same;
     }
-    return editor_cell_with(tx, was->key, was->nth);
+    for (u32 c = 0; tab && was->dst.size && c < page->cell_count; c++) {
+        PagePos at = { page->cells[c].line, page->cells[c].col };
+        if (Str8Match(editor_leads_to(tx, at), was->dst))
+            return c;
+    }
+    return NONE;
 }
 
 /* The same asked for again is here, and the reader stays: at the end, where
  * they followed what grows; on the same cell, wherever it is now; else on
- * the same line. (Keys hold from one asking to the next only on a tab.) */
+ * the same line. There, if it is a value that can be changed, it may be
+ * another's than they were on: text.unsure */
 internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was) {
     Page *page = &tx->page;
+    b32 wrote = tx->wrote;
+    tx->wrote = b_false;
     if (tx == &v->editor.text && v->editor.tab.end && was->at_end) {
         editor_cursor_to(v, tx, Page_Home(page, b_true));
         return;
     }
-    u32 cell = v->editor.tab.name_len && was->on_cell ? editor_cell_again(tx, was) : NONE;
+    u32 cell = was->on_cell ? editor_cell_again(tx, was, v->editor.tab.name_len > 0) : NONE;
     if (cell == NONE) {
         tx->cur = Page_Clamp(page, tx->cur);
+        u32 here = editor_cur_cell(tx);
+        b32 to_change = here != NONE && page->cells[here].edit.size;
+        if (to_change && !wrote)
+            tx->unsure = b_true;
         return;
     }
     u32 line = page->cells[cell].line;
@@ -544,7 +560,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     default:
         return b_false;
     }
-    /* a move: with Shift the selection grows from where the cursor was, without it there is none */
+    tx->unsure = tx->wrote = b_false; /* moved: where it is now the reader chose */
+    /* with Shift the selection grows from where the cursor was, without it there is none */
     if (!(mods & VMod_Shift))
         tx->sel.line = 0;
     else if (!tx->sel.line)

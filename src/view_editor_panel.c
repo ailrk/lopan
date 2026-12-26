@@ -113,6 +113,8 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         p->text.sel.line = 0;
         p->text.scroll = p->text.across = 0;
         p->text.cur = p->text.shown ? Page_Home(&p->text.page, b_false) : (PagePos){ 0 };
+        /* the reader is in it, and it is about something else now: what they were on went from the page */
+        p->text.unsure = p->focused;
     }
     ScratchRelease(t);
     if (p->text.shown != was_shown)
@@ -139,6 +141,7 @@ internal void panel_enter(View *v) {
     if (!p->text.shown || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len)))
         return;
     p->focused = b_true;
+    p->text.unsure = b_false;
     Page *page = &p->text.page;
     for (u32 c = 0; c < page->cell_count; c++) {
         p->text.cur = (PagePos){ page->cells[c].line, page->cells[c].col };

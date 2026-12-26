@@ -65,6 +65,7 @@ internal b32 editor_at_end(View *v, EditorText *tx) {
 
 internal void editor_cursor_to(View *v, EditorText *tx, PagePos at) {
     tx->cur = at;
+    tx->unsure = tx->wrote = b_false;
     editor_show_cursor(v, tx);
 }
 
@@ -109,6 +110,7 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
         return;
     Page *page = &tx->page;
     PagePos at = editor_hit(tx, x, y);
+    tx->unsure = tx->wrote = b_false;
     if (clicks >= 2) {
         PagePos from, to;
         if (Page_Word(page, at, &from, &to)) {

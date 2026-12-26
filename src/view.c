@@ -230,7 +230,11 @@ typedef struct {
     PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */
     PagePos press;      /* where the mouse was pressed: a drag selects from there */
     b32 selecting;      /* the mouse is held on the page */
-    u8 want[1024];      /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
+    /* the text came again, and the value the cursor was on is not in it any more: what is under the cursor now may
+     * be another's. e says so first, once; a move of the cursor, and it is the reader's choice again */
+    b32 unsure;
+    b32 wrote;     /* a value was sent for the cell under the cursor: that it has changed is no surprise */
+    u8 want[1024]; /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
     u32 want_len;
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
@@ -719,7 +723,8 @@ typedef struct {
     b32 on_cell;       /* the cursor is on one */
     String8 key;       /* its key (one without counts among those without) */
     String8 edit, dst; /* without a key: what it changes, or leads to, is what it is known by */
-    u32 line, nth;     /* the cursor's line; which of the cells with that key */
+    u32 line, col;     /* the cursor's place */
+    u32 nth;           /* which of the cells with that key */
     b32 at_end;        /* at its end, with the end in sight */
 } ReaderPlace;
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena);

@@ -321,6 +321,7 @@ editor: the next topic	Seiten: das nächste Thema
 editor: turn the page, or type its number	Seiten: blättern oder Zahl eingeben
 editor: change a value, close it	Seiten: Wert ändern, schließen
 nothing more to read here: select a box that says it has pages	kein weiterer Inhalt: Feld mit Seitenangabe auswählen
+what the cursor was on has changed or gone: look, then e again	Der Wert unter dem Cursor hat sich geändert oder ist weg: bitte prüfen, dann noch einmal e
 this can't be changed here	hier nicht änderbar
 new value: %.*s_	neuer Wert: %.*s_
 Enter writes it  ·  Esc	Enter: übernehmen  ·  Esc: abbrechen

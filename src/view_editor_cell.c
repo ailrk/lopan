@@ -57,6 +57,11 @@ internal void editor_value_begin(View *v) {
         View_Toast(v, TR("this can't be changed here"), v->now);
         return;
     }
+    if (tx->unsure) {
+        tx->unsure = b_false;
+        View_Toast(v, TR("what the cursor was on has changed or gone: look, then e again"), v->now);
+        return;
+    }
     /* which cell: kept from now, by the id the source gave it */
     MemCopy(v->editor.cell.id, edit_id.str, edit_id.size);
     v->editor.cell.id_len = (u32)edit_id.size;
@@ -88,6 +93,8 @@ internal void editor_value_send(View *v) {
     OutField(&o, Str8(v->editor.cell.value, v->editor.cell.value_len));
     String8 op = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     command(v, VCmd_Op, Str8(0, 0), 0, op);
+    EditorText *tx = v->editor.cell.in_panel ? &v->editor.panel.text : &v->editor.text;
+    tx->wrote = b_true;
     ScratchRelease(t);
 }
 

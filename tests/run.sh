@@ -1626,6 +1626,37 @@ X
     "$app" ar:/x --size 800x600 --script "fit; type g; type 2; fit" -- one "two words" --three > /dev/null 2>&1 || true
     given=$(grep '^arguments' "$t/fake-args" | sort -u | tr '\n' ' ')
     check "remote: a source's arguments are fields of open, each whole, the same when it is opened again (got: $given; opens: $(grep -c '^open' "$t/fake-args"))" '[ "$given" = "arguments: one|two words|--three " ] && [ "$(grep -c "^open" "$t/fake-args")" -ge 2 ] && [ "$(grep -c "^arguments" "$t/fake-args")" = "$(grep -c "^open" "$t/fake-args")" ]'
+    # rows that another program changes too: what is written is the row the cursor was on, or nothing without a word
+    printf '#!/bin/sh\nexport ROWS=%s/rows\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"; chmod +x "$t/r-source"
+    row_edit() { # CHANGE THEN: the cursor on r3, CHANGE to the rows, a refresh, then the keys; what was written, and the last word
+        printf 'r1 one\nr2 two\nr3 three\nr4 four\nr5 five\n' > "$t/rows"; : > "$t/rows.wrote"
+        said=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; key down; key down; $1; refresh; wait 1; $2; state" 2>/dev/null | sed -n 's/^toast //p' | tail -1) || true
+        echo "$(tr '\n' ',' < "$t/rows.wrote") $said"
+    }
+    nine="type e; type 9; key enter; wait 1"
+    out="$(row_edit "sh sed -i /^r3/d $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i /^r3/d $t/rows" "type e")"
+    check "edit: the row under the cursor went, and no other is written (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
+    out=$(row_edit "sh sed -i /^r3/d $t/rows" "type e; $nine")
+    check "edit: e once more, and it is the row that is there now (got: $out)" 'echo "$out" | grep -q "^r4 9,"'
+    out=$(row_edit "sh sed -i /^r3/d $t/rows" "key down; $nine")
+    check "edit: or after a step (got: $out)" 'echo "$out" | grep -q "^r5 9,"'
+    out=$(row_edit "sh sed -i 1ir0 $t/rows" "$nine")
+    check "edit: a row came before it: the cursor is on its row still (got: $out)" 'echo "$out" | grep -q "^r3 9,"'
+    out="$(row_edit "sh sed -i s/three/drei/ $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i s/three/drei/ $t/rows" "type e")"
+    check "edit: its value was changed by another: said first (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
+    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine")
+    check "edit: that one changed it oneself is no surprise (got: $out)" 'echo "$out" | grep -q "^r3 9,r3 9,"'
+    # the same on a tab, whose keys hold: a value that was changed is still that row's; and in the panel
+    printf '#!/bin/sh\nexport ROWS=%s/rows ROWS_TAB=1\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"
+    out="$(row_edit "sh sed -i /^r3/d $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i /^r3/d $t/rows" "type e")"
+    check "edit: on a tab, too, a row that went is no other (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
+    out="$(row_edit "sh sed -i 1ir0 $t/rows" "$nine")$(row_edit "sh sed -i s/three/drei/ $t/rows" "$nine")"
+    check "edit: there a key finds it, moved or changed (got: $out)" 'echo "$out" | grep -q "^r3 9,.*r3 9,"'
+    into="key enter; wait 1"
+    out=$(row_edit "wait 1; $into" "$nine")
+    check "edit: a value in the panel (got: $out)" 'echo "$out" | grep -q "^r3 9,"'
+    out="$(row_edit "wait 1; $into; sh sed -i /^r3/d $t/rows" "wait 1; $nine" | cut -d' ' -f1)"
+    check "edit: the panel goes on to another row than one was in it for: nothing is written (got: $out)" '[ -z "$out" ]'
     # --with PROGRAM: a source named by its own program, here; its place opens again from the list
     printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/a-source"
     chmod +x "$t/a-source"

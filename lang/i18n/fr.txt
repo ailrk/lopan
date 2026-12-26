@@ -321,6 +321,7 @@ editor: the next topic	pages : le sujet suivant
 editor: turn the page, or type its number	pages : tourner la page ou saisir son numéro
 editor: change a value, close it	pages : modifier une valeur, fermer
 nothing more to read here: select a box that says it has pages	pas d'autre contenu : sélectionnez un cadre avec des pages
+what the cursor was on has changed or gone: look, then e again	la valeur sous le curseur a changé ou disparu : vérifiez, puis e à nouveau
 this can't be changed here	non modifiable ici
 new value: %.*s_	nouvelle valeur : %.*s_
 Enter writes it  ·  Esc	Entrée : appliquer  ·  Échap : annuler
