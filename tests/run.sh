@@ -967,6 +967,19 @@ X
     cp -r "$m" "$bl" && rm -rf "$bl/.lopan" && mkdir -p "$bl/.lopan" && printf 'lopan\t1\nb\tbroken\n' > "$bl/.lopan/layout"
     if out=$("$app" "$bl" --script "fit; state" 2>/dev/null); then opened=1; else opened=0; fi
     check "app: a broken line in the saved layout does not stop the window" '[ "$opened" = 1 ] && [ -n "$(st "$out" camera)" ]'
+    # a place that is no number (a project may come with its layout) is none: that thing is placed anew, the rest stay
+    "$app" "$bl" --script "fit" > /dev/null 2>&1 || true
+    cp "$bl/.lopan/layout" "$t/good-layout"
+    for odd in nan inf 1e999; do
+        for field in 3 5 7; do
+            awk -F'\t' -v OFS='\t' -v odd=$odd -v k=$field '$1 == "b" && $2 == "web/main.js" { $k = odd } { print }' "$t/good-layout" > "$bl/.lopan/layout"
+            grep -q "$odd" "$bl/.lopan/layout" || echo "$odd in field $field: not written"
+            "$app" "$bl" --script "fit" > /dev/null 2>&1 || echo "$odd in field $field: did not open"
+            grep -qiE "nan|inf([^a-z]|$)" "$bl/.lopan/layout" && echo "$odd in field $field: kept"
+            [ "$(grep -P "^b\tweb/lib/util.js\t" "$t/good-layout")" = "$(grep -P "^b\tweb/lib/util.js\t" "$bl/.lopan/layout")" ] || echo "$odd in field $field: others moved"
+        done
+    done > "$t/odd-boxes"
+    check "app: a saved box that is no number is placed anew, and the others stay ($(tr '\n' ';' < "$t/odd-boxes"))" '[ ! -s "$t/odd-boxes" ]'
     # a source on the other end of the remote protocol that places every box itself
     # (layout-given, tests/fake-source.sh): its boxes as they come, and after a refresh, where it moved them
     # (a remote is asked whether anything changed at most every half second: the sleep)

@@ -338,13 +338,22 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
         } else if (Str8Match(r, Str8Lit("l")) && nf >= 4) {
             Idx_AddLabel(ix, f[1], f[2], f[3]);
         } else if (Str8Match(r, Str8Lit("b")) && nf >= 9) {
+            f64 at[5]; /* x y w h head */
+            b32 numbers = b_true;
+            for (u32 i = 0; i < ArrayCount(at); i++) {
+                at[i] = to_f64(f[2 + i]);
+                numbers = numbers && isfinite(at[i]);
+            }
+            /* nan and inf are no place: one would spread to all that is laid out beside it, and be saved with them */
+            if (!numbers)
+                continue;
             Box *b = PushStruct(ix->box_arena, Box);
             b->id = Intern_Keep(&ix->strings, f[1]);
-            b->x = to_f64(f[2]);
-            b->y = to_f64(f[3]);
-            b->w = to_f64(f[4]);
-            b->h = to_f64(f[5]);
-            b->head = to_f64(f[6]);
+            b->x = at[0];
+            b->y = at[1];
+            b->w = at[2];
+            b->h = at[3];
+            b->head = at[4];
             /* how many columns a text is set in, and how wide each is, in characters. More than
              * these no text has; a source that says four billion is wrong, and every column is
              * gone through when the text is drawn */
