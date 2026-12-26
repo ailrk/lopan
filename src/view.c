@@ -382,6 +382,7 @@ struct View {
     Trail trail; /* links taken by hand, one after another (view_trail.c) */
     /* every link of the map drawn at once (view_all.c) */
     b32 all_links;          /* on now: the source asked for it, or the reader did */
+    b32 all_by_reader;      /* the reader pressed L on this map at this grain: their choice holds until another */
     u64 all_wish;           /* what the root's all-links lines say, as a number; 0: none */
     b32 all_star;           /* ... for every type */
     b32 all_type[32];       /* ... for these of v->types */
@@ -564,6 +565,7 @@ internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node);               /* view_trail.c */
 internal b32 trail_alone(View *v);                             /* view_trail.c */
 internal void all_links_index_came(View *v, b32 same_project); /* view_all.c */
+internal void all_links_grain_came(View *v);
 internal void run_search(View *v);
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
@@ -1560,19 +1562,26 @@ internal b32 code_only(View *v) {
     return b_false;
 }
 
-void View_SetGrain(View *v, String8 grain) {
+/* which of the grains this is: one of the source's by its place in their list (the first if not there), else of lopan's four */
+internal u32 grain_number(View *v, String8 grain) {
     if (v->grain_count) {
-        /* one of the source's: its place in the list (the first if not there) */
-        v->grain = 0;
+        u32 at = 0;
         for (u32 i = 0; i < v->grain_count; i++)
             if (Str8Match(v->grains[i], grain))
-                v->grain = i;
-        return;
+                at = i;
+        return at;
     }
-    v->grain = Str8Match(grain, Str8Lit("file"))        ? 0
-               : Str8Match(grain, Str8Lit("interface")) ? 1
-               : Str8Match(grain, Str8Lit("block"))     ? 3
-                                                        : 2;
+    return Str8Match(grain, Str8Lit("file"))        ? 0
+           : Str8Match(grain, Str8Lit("interface")) ? 1
+           : Str8Match(grain, Str8Lit("block"))     ? 3
+                                                    : 2;
+}
+
+void View_SetGrain(View *v, String8 grain) {
+    u32 before = v->grain;
+    v->grain = grain_number(v, grain);
+    if (v->grain != before)
+        all_links_grain_came(v); /* another cut of the map: it starts as its source says */
 }
 
 void View_SetDark(View *v, b32 dark) {

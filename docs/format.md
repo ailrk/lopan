@@ -154,9 +154,12 @@ a space. The value isn't read. The line being there is what counts.
   that no edge has: nothing, and no error.
 - The reader turns the whole of it off and on (a row of the lines panel,
   or `L`), on any map, a map of code too. The lines of the root say how
-  the map starts, and count again whenever they change from one index to
-  the next: a grain that asks for it turns it on, the grain that doesn't
-  turns it off, whatever the reader had set before.
+  the map starts: they count when the map is opened and when its grain
+  changes (a grain that asks for it turns it on, the grain that doesn't
+  turns it off, whatever the reader had set at the one before). In
+  between, a source may send or drop the lines as its map grows and
+  shrinks, and the window follows, until the reader presses `L`: from
+  then their choice holds, till the next grain or map.
 - An edge to a node that isn't in the index is not drawn.
 
 A reader that doesn't know these keys leaves them alone.

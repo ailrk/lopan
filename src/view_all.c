@@ -10,8 +10,11 @@
  *
  *     a  .  all-links:TYPE  1        (all-links:* for every type)
  *
- * The source's word counts when it changes (another grain asks for it, or
- * no longer does); the reader's switch holds until then.
+ * The source's lines say how a map starts: they count when the map is
+ * opened and when its grain changes. In between they are followed for as
+ * long as the reader has not pressed L (a live map may cross a source's
+ * limit back and forth); once pressed, the reader's choice holds until
+ * the next grain or map.
  *
  * A node in a closed box is stood for by the box. Links inside one closed
  * box are not drawn, and those between the same two boxes are one line.
@@ -59,10 +62,19 @@ internal void all_links_index_came(View *v, b32 same_project) {
     v->all_frame = 0;
 
     u64 wish = all_links_wish(v);
-    b32 source_spoke = !same_project || wish != v->all_wish;
-    if (source_spoke)
+    if (!same_project)
+        v->all_by_reader = b_false; /* another map: it starts as its source says */
+    b32 source_changed_its_mind = wish != v->all_wish;
+    b32 followed = !same_project || (source_changed_its_mind && !v->all_by_reader);
+    if (followed)
         v->all_links = wish != 0;
     v->all_wish = wish;
+}
+
+/* another grain of the same map: as its source says, whatever the reader had set at the one before */
+internal void all_links_grain_came(View *v) {
+    v->all_by_reader = b_false;
+    v->all_links = v->all_wish != 0;
 }
 
 internal void all_links_toggle(View *v) {
@@ -71,6 +83,7 @@ internal void all_links_toggle(View *v) {
         return;
     }
     v->all_links = !v->all_links;
+    v->all_by_reader = b_true;
     View_Toast(v, v->all_links ? TR("every link of the map") : TR("only the links of the selection"), v->now);
 }
 

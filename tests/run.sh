@@ -1303,6 +1303,10 @@ KINDS
     check "all links: not on a map that does not ask, and none to turn on where there are no links (got: $out)" '[ "$out" = "this map has no links|" ]'
     out=$(links_of FAKE_ALL=beta FAKE_GRAINS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type g; type 2; wait 1; state; type L; type g; type 1; wait 1; state; type g; type 2; wait 1; state")
     check "all links: on at the grain that asks, off at the other, and on again though the reader had turned it off (got: $out)" '[ "$out" = "1|detail: beta|detail: alpha|1|detail: beta|" ]'
+    # a source that asks now and then (a live map crossing its limit) is followed, until the reader presses L:
+    # from then their choice holds
+    out=$(FAKE_ALL=now-and-then "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; refresh; wait 1; state; refresh; wait 1; state; type L; state; refresh; wait 1; state; refresh; wait 1; state" 2>/dev/null | awk '/^layers_offered/ { if (seen) printf "%s ", on ? "on" : "off"; seen = 1; on = 0 } /^all_links/ { on = 1 } END { printf "%s", on ? "on" : "off" }')
+    check "all links: the source's wish is followed until the reader presses L, then theirs holds (got: $out)" '[ "$out" = "on off on off off off" ]'
     # on a map of code it is the reader's alone: off, then all of them
     out=$("$app" "$m" --size 1200x800 --script "wait 1; state; type L; state" 2>/dev/null | grep -c '^all_links [1-9]' || true)
     check "all links: on a map of code, off until asked (states with lines: $out)" '[ "$out" = 1 ]'

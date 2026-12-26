@@ -55,6 +55,7 @@
 # FAKE_ALL=1: d/a.txt calls d/b.txt and d/b.txt uses d/a.txt, and it asks
 # for every `call` to be drawn at once (all-links:call on the root). =star:
 # for every type (all-links:*). =beta (with FAKE_GRAINS): only at its grain beta.
+# =now-and-then: it asks at every second refresh, and not at the others.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -130,6 +131,8 @@ index() {
         [ "$FAKE_ALL" = 1 ] && printf 'a\t.\tall-links:call\t1\n'
         [ "$FAKE_ALL" = star ] && printf 'a\t.\tall-links:*\t1\n'
         [ "$FAKE_ALL" = beta ] && [ "$grain" = beta ] && printf 'a\t.\tall-links:call\t1\n'
+        # (a live map that crosses a limit of its source: asked for at every second refresh)
+        [ "$FAKE_ALL" = now-and-then ] && [ $((moved % 2)) = 0 ] && printf 'a\t.\tall-links:call\t1\n'
     fi
     # an edge to a node not sent: out of sight, for a source that builds what is in sight
     [ "${FAKE_INSIGHT:-}" = 1 ] && printf 'e\tcall\td/a.txt\td/out-of-sight.txt\t1\tname\n'

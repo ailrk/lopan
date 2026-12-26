@@ -4,17 +4,6 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
-- Fixed: a connection that ended before the map had come emptied the
-  layout kept for that project. The window now says that the project
-  could not be opened; if a later update doesn't come, the map stays and
-  is asked for again.
-- Fixed: `lopan-agent remove claude` took the user's own hooks along
-  when they shared an entry with lopan's or had its name in them. It
-  takes out only the hooks setup added.
-- Fixed: the copy lopan-agent keeps of your settings before changing
-  them could be read by others on the machine; it is as private as the
-  file it copies.
-
 - What the window holds of the map (the selection, a second place
   picked, a path shown, a name being typed for something, an open menu,
   text picked out, what is under the pointer) is held by what it is, and
@@ -70,8 +59,10 @@ The version is in `VERSION`; `lopan --version` prints it.
 - Every link of the map at once: `L`, or "all at once" in the lines
   panel, draws all the links faintly under the selection's own, a closed
   box standing for what is in it. A source asks for it by type with
-  `a . all-links:TYPE` on the root (`all-links:*` for every type), and it
-  follows the grain; the protocol's number stays 3.
+  `a . all-links:TYPE` on the root (`all-links:*` for every type); the
+  protocol's number stays 3. Those lines count when a map is opened and
+  when its grain changes; in between the window follows them only until
+  the reader presses `L`, whose choice then holds.
 - A source with grains is told what the window shows just before a change
   of grain, when that changed since it was last told: one that cuts its
   map around the selection used to get a selection a second old, or none.
