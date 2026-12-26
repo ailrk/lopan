@@ -608,6 +608,7 @@ void View_MouseCancel(View *v) {
     v->bar_drag = b_false;
     v->split_drag = b_false;
     v->fbar_drag = b_false;
+    editor_let_go(v);
     hold(v, &v->moving, NONE);
 }
 

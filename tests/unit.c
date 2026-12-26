@@ -1252,6 +1252,10 @@ static void test_went(void) {
     CHECK(v->editor.text.unsure);
     editor_cursor_to(v, &v->editor.text, (PagePos){ 1, 1 }); /* the reader's own step: theirs to say */
     CHECK(!v->editor.text.unsure);
+    /* pressed on the title's link, and a second finger comes: a pinch, and no click. The next press is its own */
+    v->editor.path_pressed = v->editor.dragging = v->down = b_true;
+    View_MouseCancel(v);
+    CHECK(!editor_release(v));
     editor_close(v);
 }
 

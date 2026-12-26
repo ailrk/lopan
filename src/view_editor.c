@@ -1040,6 +1040,15 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
     return b_true;
 }
 
+/* what it is held by is let go, and nothing comes of it: the press became a pinch, or a menu */
+internal void editor_let_go(View *v) {
+    Editor *e = &v->editor;
+    e->dragging = e->splitting = e->path_pressed = b_false;
+    e->resizing = e->barring = 0;
+    e->text.selecting = e->panel.text.selecting = b_false;
+    e->panel.text.held.line = 0;
+}
+
 /* the button let go: true if it was its own */
 internal b32 editor_release(View *v) {
     if (v->editor.barring) {
