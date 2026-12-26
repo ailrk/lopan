@@ -1226,6 +1226,13 @@ X
     done
     check "remote: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
     rm -f "$t/config/lopan/settings"
+    # a source that doesn't end when it is told to doesn't hold the window
+    printf 'remote.sl env FAKE_STAYS=30\nremote.sl.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    from=$(date +%s)
+    "$app" sl:/x --script "fit" > /dev/null 2>&1 || true
+    took=$(($(date +%s) - from))
+    check "remote: a source that stays is ended when the window closes (after $took s)" '[ "$took" -lt 12 ]'
+    rm -f "$t/config/lopan/settings"
     # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
     printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true

@@ -73,6 +73,7 @@
 # FAKE_TWICE=FILE: the next question whose word is in FILE is answered twice, once.
 # FAKE_GROWS=1: from its second refresh on it has d/amany.txt, a name that the word `many` finds.
 # FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
+# FAKE_STAYS=SECONDS: told to quit, or to end, it stays that long.
 # FAKE_DIES=WORD: it ends at that question, without an answer. FAKE_QUIET=WORD: it never answers it.
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
@@ -360,7 +361,9 @@ b${tab}d${tab}4.00${tab}10.00${tab}90.00${tab}46.00${tab}6.00${tab}0${tab}0
                 answer ok "delta $version $version
 "
             fi ;;
-        quit) exit 0 ;;
+        quit)
+            [ -n "${FAKE_STAYS:-}" ] && trap '' TERM && sleep "$FAKE_STAYS"
+            exit 0 ;;
         *) answer ok "" ;;
     esac
 done

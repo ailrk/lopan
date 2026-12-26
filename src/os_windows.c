@@ -748,6 +748,9 @@ i32 OS_ProcStop(OS_Proc *proc) {
     _close(proc->out);
     DWORD code = (DWORD)-1;
     if (proc->sys) {
+        /* told by its pipes closing; one that stays is ended */
+        if (WaitForSingleObject((HANDLE)proc->sys, OS_STOP_MS) == WAIT_TIMEOUT)
+            TerminateProcess((HANDLE)proc->sys, 128);
         WaitForSingleObject((HANDLE)proc->sys, INFINITE);
         GetExitCodeProcess((HANDLE)proc->sys, &code);
         CloseHandle((HANDLE)proc->sys);

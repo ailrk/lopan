@@ -744,12 +744,40 @@ void OS_ProcKill(OS_Proc *proc) {
         kill(proc->pid, SIGTERM);
 }
 
+/* has it ended within `ms`? Its status in *st then */
+internal b32 child_ends_within(pid_t pid, u64 ms, int *st) {
+    u64 until = OS_NowMs() + ms;
+    for (;;) {
+        pid_t ended = waitpid(pid, st, WNOHANG);
+        if (ended != 0 && !(ended < 0 && errno == EINTR))
+            return b_true; /* it has, or there is none such */
+        if (OS_NowMs() >= until)
+            return b_false;
+        struct timespec moment = { 0, 5 * 1000 * 1000 };
+        nanosleep(&moment, 0);
+    }
+}
+
+/* It is told by its pipes closing, and has time to put things in order. One
+ * that stays is asked by a signal, and then ended: whoever waits here is
+ * perhaps a window that was closed. */
 i32 OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid)
         return -1;
     close(proc->in);
     close(proc->out);
-    i32 code = child_wait(proc->pid);
+    int st = 0;
+    b32 ended = child_ends_within(proc->pid, OS_STOP_MS, &st);
+    if (!ended) {
+        kill(proc->pid, SIGTERM);
+        ended = child_ends_within(proc->pid, OS_STOP_MS / 2, &st);
+    }
+    if (!ended) {
+        kill(proc->pid, SIGKILL);
+        while (waitpid(proc->pid, &st, 0) < 0 && errno == EINTR) {
+        }
+    }
+    i32 code = WIFEXITED(st) ? WEXITSTATUS(st) : 128;
     proc->pid = 0;
     return code;
 }

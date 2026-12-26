@@ -93,7 +93,9 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet); /* pid 0:
 /* write `input`, then read until the output ends with a line that is
  * `end` alone; that line is not part of the result. False if it died. */
 b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 *answer);
-i32 OS_ProcStop(OS_Proc *proc); /* its exit code (-1: it was not running) */
+/* its pipes closed, its exit code (-1: it was not running). It has OS_STOP_MS to end by itself */
+#define OS_STOP_MS 2000
+i32 OS_ProcStop(OS_Proc *proc);
 /* ended now, from any thread: whoever waits on its output stops waiting.
  * OS_ProcStop is still called after, to collect it */
 void OS_ProcKill(OS_Proc *proc);
