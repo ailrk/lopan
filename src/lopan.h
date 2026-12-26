@@ -317,6 +317,8 @@ void Proj_Touch(Project *p);  /* the next refresh looks, whatever the watch says
 b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
 void Proj_Index(Project *p, Index *ix);
+/* false: a source's newest index was asked for and did not come; what Proj_Index gives is the one before */
+b32 Proj_IndexCame(Project *p);
 String8 Proj_Root(Project *p);
 /* where what lopan keeps about this project is: .lopan/ in it if that
  * exists (to share the map with the project), else a directory of the

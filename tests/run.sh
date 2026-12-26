@@ -1155,6 +1155,16 @@ X
     rm -f "$t/index-now"
     boxes=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; goto d/b.txt; state; sh echo quiet > $t/index-now; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "remote: an index that did not come leaves the map there was, and is asked for again (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    # nor is it told as an update; the next that comes is
+    said=""
+    for word in there stray cut; do
+        rm -f "$t/index-now"
+        out=$("$app" st:/x --script "wait 5; sh echo $word > $t/index-now; refresh; state" 2>/dev/null | grep -c '^toast updated in') || true
+        said="$said$word $out "
+    done
+    rm -f "$t/index-now"
+    out=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; wait 5; sh echo there > $t/index-now; refresh; state" 2>/dev/null | grep -c '^toast updated in') || true
+    check "remote: an update that did not come is not said to be one (got: ${said}then $out)" '[ "${said}then $out" = "there 1 stray 0 cut 0 then 1" ]'
     rm -f "$t/index-now" "$t/config/lopan/settings"
     # a search asks a source that says it can: what is not on the map stands under the hits, and Enter goes there
     printf 'remote.fi env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_LOG=%s/fake-find\nremote.fi.lopan sh %s/fake-source.sh\nremote.ns env FAKE_INSIGHT=1 FAKE_LOG=%s/fake-nofind\nremote.ns.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"

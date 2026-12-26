@@ -762,6 +762,10 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     return !r->index_stale;
 }
 
+b32 Proj_IndexCame(Project *p) {
+    return !p->remote || !p->remote->index_stale;
+}
+
 b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }

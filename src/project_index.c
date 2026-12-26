@@ -1208,8 +1208,7 @@ void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
  * and not when there is nothing on the map, the root alone: what was kept
  * then waits for the map to come again. */
 internal b32 layout_worth_keeping(Project *p, Index *ix) {
-    b32 came = !p->remote || !p->remote->index_stale;
-    return came && ix->node_count > 1;
+    return Proj_IndexCame(p) && ix->node_count > 1;
 }
 
 void Proj_Save(Project *p, Index *ix, u32 what) {

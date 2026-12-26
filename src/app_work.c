@@ -429,6 +429,7 @@ internal void refresh_work(App *a, Job *j) {
     j->changed = Proj_Refresh(j->proj);
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
+    j->ok = Proj_IndexCame(j->proj);
     j->cost = OS_NowMs() - j->t0;
 }
 
@@ -442,6 +443,8 @@ internal void refresh_done(App *a, Job *j) {
     if (OS_Env("LOPAN_DEBUG").size)
         OS_EPrintF("refresh %llu ms (read %u files), in all %llu ms\n", (unsigned long long)Proj_LastMs(a->proj),
                    Proj_LastParsed(a->proj), (unsigned long long)took);
+    if (!j->ok)
+        return; /* what changed at the source did not come: the map is the one from before, and no update */
     char text[200];
     u32 read = Proj_LastParsed(a->proj);
     int n;
@@ -465,6 +468,7 @@ internal void look_work(App *a, Job *j) {
     u64 t = OS_NowMs();
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
+    j->ok = Proj_IndexCame(j->proj);
     j->cost = Proj_LastMs(j->proj) + (OS_NowMs() - t);
 }
 
