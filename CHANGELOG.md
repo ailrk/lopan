@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- A project can add layers in `.lopan/layers`, but no longer replace one
+  of lopan's own: a project from elsewhere could put its own command
+  behind `churn`. One of the same name is left out, and the description
+  of lopan's own says so.
+
 - The rows of the lines panel stay where they are: a type of line the
   map has had keeps its row, grey, while the map has none of it. On a
   map that changes by itself the rows used to come and go, and what was
