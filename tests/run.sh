@@ -1611,6 +1611,76 @@ X
     out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; $glide state" 2>/dev/null) || true
     check "app: 3D: up close, the map lies flat to read (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "0.00" ]'
     rm -f "$t/config/lopan/settings"
+    # ---- what the reader does, and what it does to the map ----
+    vw=$t/views
+    mkdir -p "$vw/src" "$vw/.lopan"
+    printf 'int low(int x) {\n    return x + 1;\n}\n\nint mid(int x) {\n    return low(x) + low(x + 1);\n}\n' > "$vw/src/a.c"
+    printf 'int mid(int);\nint top(void) {\n    return mid(3);\n}\n' > "$vw/src/b.c"
+    for k in $(seq 1 60); do printf 'int far%d(int x) {\n    return hub(x) * %d;\n}\n\n' "$k" "$k"; done > "$vw/src/far.c"
+    printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
+    in_view() { "$app" "$vw" --size 1000x700 --script "$1" 2>/dev/null || true; }
+    # a pin's note: written, there the next time, and gone on with
+    at=$(st "$(in_view "goto src/a.c#mid; state")" sel_at)
+    in_view "goto src/b.c#top; type s; goto src/a.c#mid; rclick $at; menu Pin with a note; type why it matters; key enter" > /dev/null
+    noted=$(tr '\t\n' '=|' < "$vw/.lopan/pins")
+    check "app: a pin is kept with its note, and one without has none (got: $noted)" '[ "$noted" = "src/b.c#top=|src/a.c#mid=why it matters|" ]'
+    in_view "goto src/a.c#mid; rclick $at; menu Edit note; type , still; key enter" > /dev/null
+    noted=$(tr '\t\n' '=|' < "$vw/.lopan/pins")
+    check "app: the next time its note is there to go on with (got: $noted)" '[ "$noted" = "src/b.c#top=|src/a.c#mid=why it matters, still|" ]'
+    rm -f "$vw/.lopan/pins"
+    # back and forward: the selection, and the map with it
+    out=$(in_view "goto src/a.c#mid; state; goto src/far.c#far60; state; type [; wait 1; state; type ]; wait 1; state")
+    seen=$(echo "$out" | awk '$1 == "selected" { s = $2 } $1 == "camera" { print s "@" $2 "," $3 }' | tr '\n' ' ')
+    set -- $seen
+    [ $# = 4 ] && [ "$1" != "$2" ] && [ "$3 $4" = "$1 $2" ] && there=yes || there=no
+    check "app: back and forward take the map there too, not the selection alone (got: $seen)" '[ $there = yes ]'
+    # a line of the selection, clicked: its far end is selected
+    mid=$(st "$(in_view "goto src/b.c#top; state")" link_mid)
+    went=$(in_view "goto src/b.c#top; click ${mid:-0 0}; print")
+    check "app: a click on a line of the selection goes to its far end (got: $went)" '[ "$went" = "src/a.c#mid" ]'
+    # the selection's panel, too long for its room: a click at the end of its bar's track scrolls it to the end
+    printf 'info open\n' > "$t/config/lopan/settings"
+    in_low() { "$app" "$vw" --size 1000x420 --script "goto src/hub.c#hub; $1 state" 2>/dev/null || true; }
+    out=$(in_low "")
+    set -- $(st "$out" info_bar)
+    over=$(st "$out" info_over)
+    if [ -n "${3:-}" ]; then
+        out=$(in_low "click $1 $(($3 - 2));")
+        check "app: a click at the end of a panel's bar scrolls it there (got: $(st "$out" info_scroll) of $over)" '[ "$(st "$out" info_scroll)" = "$over" ]'
+        out=$(in_low "drag $1 $(($2 + 2)) $1 $(($2 + 3));")
+        check "app: and a bar taken at its own top stays where it was (got: $(st "$out" info_scroll))" '[ "$(st "$out" info_scroll)" -le $((over / 4)) ]'
+    else fail "app: a long panel has a bar (over by: $over)"; fi
+    # tilted, what is under the pointer stays under it as the map is dragged
+    printf 'view 3d\n' > "$t/config/lopan/settings"
+    glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
+    out=$(in_view "fit; $glide state")
+    set -- $(st "$out" block)
+    from="${2:-0} ${3:-0}"; to="$((${2:-0} + 90)) $((${3:-0} - 60))"
+    now=$(st "$(in_view "fit; $glide mdrag $from $to; state")" block)
+    set -- ${now:-none 0 0} $to
+    check "app: 3D: a drag keeps what is under the pointer under it (now: $2 $3, wanted: $4 $5)" '[ $(('"$2 - $4"')) -ge -4 ] && [ $(('"$2 - $4"')) -le 4 ] && [ $(('"$3 - $5"')) -ge -4 ] && [ $(('"$3 - $5"')) -le 4 ]'
+    rm -f "$t/config/lopan/settings"
+    # an agent's steps past what one line of the log has room for: the oldest go, and each that is left still leads to its own place
+    long=$(printf 'x%.0s' $(seq 1 190))
+    for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tsrc/far.c#far%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
+    printf 'for f in "%s"/lopan/inbox/views-*; do cat "%s" >> "$f"; done\n' "$XDG_STATE_HOME" "$t/steps" > "$t/steps.sh"
+    out=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; state")
+    set -- $(st "$out" feed_row)
+    clicks=""; for dy in $(seq 12 4 120); do clicks="$clicks click ${1:-0} $((${2:-0} + dy)); print;"; done
+    led=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; click ${1:-0} ${2:-0}; $clicks" | grep -v '^$' | uniq | tr '\n' ' ')
+    check "app: steps of an agent that ran out of room: the oldest go, the others lead to their own places (got: $led)" '[ "$led" = "src/far.c#far3 src/far.c#far4 src/far.c#far5 src/far.c#far6 " ]'
+    # a project closed while a name is searched for: the next one is not opened in the middle of that search
+    out=$(in_view "type /; type far; close; open $vw/src; goto a.c; type s; pins")
+    check "app: a search goes with the project it was in: the next one has its keys (pins: $out)" '[ "$out" = 1 ]'
+    # the pager's own keys, and where they go once the map is clicked
+    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    in_pages() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; $1 state" 2>/dev/null || true; }
+    was=$(in_pages ""); out=$(in_pages "key end; wait 1;")
+    check "remote: End is the pager's while it has the keys: its cursor goes, the map stays (cursor: $(st "$was" pager_cursor), then $(st "$out" pager_cursor); map: $(st "$was" camera), then $(st "$out" camera))" '[ "$(st "$out" pager_cursor)" != "$(st "$was" pager_cursor)" ] && [ "$(st "$out" camera)" = "$(st "$was" camera)" ]'
+    set -- $(st "$was" pager_at)
+    out=$(in_pages "click $((${1:-0} - 20)) ${2:-0};")
+    check "remote: a click on the map takes the keys from the pager (had them: $(st "$was" pager_focused), then: $(st "$out" pager_focused))" '[ "$(st "$was" pager_focused)" = 1 ] && [ "$(st "$out" pager_focused)" = 0 ]'
+    rm -f "$t/config/lopan/settings"
     # the middle button pans, even when it starts over a panel
     out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
     check "app: a middle drag pans the map, from over a panel too" '[ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'
