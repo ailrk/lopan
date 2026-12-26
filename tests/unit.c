@@ -959,6 +959,18 @@ static void test_remote_find(Arena *arena) {
     }
 }
 
+/* a place on another machine, or one here */
+static void test_place_is_remote(void) {
+    String8 host;
+    CHECK(Proj_PlaceIsRemote(Str8Lit("box:/x"), 0, &host, 0) && Str8Match(host, Str8Lit("box")));
+    CHECK(!Proj_PlaceIsRemote(Str8Lit("C:/x"), 0, &host, 0));
+    CHECK(!Proj_PlaceIsRemote(Str8Lit("/x:y"), 0, &host, 0));
+    Settings_Set("remote.b", Str8Lit("ssh somewhere"));
+    CHECK(Proj_PlaceIsRemote(Str8Lit("b:/x"), 0, &host, 0) && Str8Match(host, Str8Lit("b")));
+    CHECK(!Proj_PlaceIsRemote(Str8Lit("C:/x"), 0, &host, 0));
+    Settings_Set("remote.b", Str8(0, 0));
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -989,6 +1001,7 @@ int main(void) {
     test_inbox_cut(arena);
     test_inbox_huge(arena);
     test_remote_find(arena);
+    test_place_is_remote();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

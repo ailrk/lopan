@@ -835,7 +835,14 @@ b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir
     /* HOST:path. Not a Windows drive (C:\x), nor a path with a colon further on */
     String8 machine = Str8(0, 0);
     usize colon = Str8FindByte(location, ':');
-    if (colon != STR8_NOT_FOUND && colon > 1) {
+    b32 named = colon != STR8_NOT_FOUND && colon > 1;
+    if (colon == 1) {
+        /* one letter is a drive, unless the settings say how that machine is reached */
+        ArenaTemp t = ScratchGet(0, 0);
+        named = Proj_RemoteSetting(t.arena, Str8Prefix(location, 1), 0).size != 0;
+        ScratchRelease(t);
+    }
+    if (named) {
         String8 before = Str8Prefix(location, colon);
         b32 a_path = Str8FindByte(before, '/') != STR8_NOT_FOUND || Str8FindByte(before, '\\') != STR8_NOT_FOUND;
         if (!a_path)
