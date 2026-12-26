@@ -9,6 +9,12 @@
  * size: one that fills up stops with a message instead of writing past
  * its end.
  *
+ * What is cut is still had in full, used or not: malloc takes it out of
+ * the page's 4 GB. lopan holds some twenty arenas while a map is up and
+ * takes half a dozen more for a layer or a refresh, so the cut is what
+ * decides whether a page gets through its day: at a 32nd they came to
+ * 2.4 GB at rest, and a layer asked for after a zoom found none left.
+ *
  * Arenas made while a frontend runs in-process (os_wasm.c) are noted, so
  * they can be given back when it returns: natively they go with the
  * process.
@@ -18,10 +24,13 @@
 #include "../src/os.h"
 
 usize Web_ArenaCap(usize cap) {
-    if (cap <= MB(64)) return cap;
-    usize cut = cap / 32;
-    if (cut < MB(32))  cut = MB(32);
-    if (cut > MB(384)) cut = MB(384);
+    if (cap <= MB(64))
+        return cap;
+    usize cut = cap / 128;
+    if (cut < MB(32))
+        cut = MB(32);
+    if (cut > MB(384))
+        cut = MB(384);
     return cut;
 }
 

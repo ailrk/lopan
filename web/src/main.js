@@ -30,6 +30,13 @@ function remember(route) {
   if (route === 'folder') return;
   try { localStorage.setItem('lopan-web-recent', JSON.stringify([route, ...recents().filter(r => r !== route)].slice(0, 6))); } catch {}
 }
+// lopan's last words, over the map it can no longer draw
+function showFatal(why) {
+  const box = $('fatal');
+  box.querySelector('p').textContent = `lopan has stopped: ${why}.`;
+  box.hidden = false;
+}
+
 function showRecents() {
   const list = recents();
   $('recent').hidden = !list.length;
@@ -117,7 +124,11 @@ function startLopan() {
       }, 30);
     },
     print: t => console.log(t),
-    printErr: t => console.warn(t),
+    printErr: t => {
+      console.warn(t);
+      // lopan has stopped and says why: said on the page, or the map would only stand still
+      if (t.startsWith('fatal: ')) showFatal(t.slice(7));
+    },
   };
   version.then(b => {
     const s = document.createElement('script');

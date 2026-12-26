@@ -64,6 +64,9 @@ details p { margin: 10px 0 0; }
 
 /* ---- the map: lopan draws all of it; the page adds only the way back ---- */
 #map, #canvas { position: fixed; inset: 0; }
+#fatal { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(440px, 90vw); z-index: 6;
+  padding: 16px 20px; background: var(--bg); color: var(--ink); border: 1px solid currentColor; }
+#fatal p { margin: 0 0 8px; }
 #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
 #back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; padding: 4px 12px; border-radius: 999px;
   background: var(--panel); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; z-index: 3; }
