@@ -1014,6 +1014,30 @@ X
     cp -r "$ed" "$ae.4"
     "$app" "$ae.4" --script "goto web/main.js#main; pick web/main.js#shout; key delete; type u" > /dev/null 2>&1 || true
     check "app: and one undo brings both back" '[ "$before" = "$(cd "$ae.4" && find . -type f | sort | xargs md5sum)" ]'
+    # one of a set refused, and what was done before it can't be taken back (a folder stands where its text is written
+    # first): the undo of that part is kept, and gives the text back once it can
+    if [ "$(id -u)" != 0 ]; then
+        half="$t/half-set"; mkdir -p "$half/a" "$half/z"; echo first > "$half/a/one.txt"; echo keep > "$half/a/two.txt"; echo last > "$half/z/one.txt"
+        chmod 555 "$half/z"
+        out=$("$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
+        chmod 755 "$half/z"
+        check "ui: what is left of a set that failed half way can be undone (got: $(echo "$out" | grep -E '^toast|gone' | tr '\n' '|'))" 'echo "$out" | grep -q "it is gone" && echo "$out" | grep -q "^toast .*could not be taken back" && [ "$(cat "$half/a/one.txt" 2>&1)" = first ] && [ "$(cat "$half/z/one.txt")" = last ]'
+    fi
+    # an undo and a redo that fail half way: only what is not done is tried again, what stays done is undone from the other side
+    if [ "$(uname)" = Linux ] && ${CC:-cc} -shared -fPIC -o "$t/refuse.so" "$here/refuse.c" -ldl 2>/dev/null; then
+        half="$t/half-undo"
+        for way in "undo; type u" "undo; key ctrl+y; type u; type u" "redo; type u" "redo; type u; key ctrl+y; type u"; do
+            rm -rf "$half"; mkdir -p "$half/a" "$half/z"; echo first > "$half/a/one.txt"; echo last > "$half/z/one.txt"; echo keep > "$half/two.txt"
+            : > "$t/refuse"
+            case "$way" in
+                undo*) refuse="sh printf 'write a/one.txt\nremove z/one.txt\n' > $t/refuse; type u" ;;
+                *) refuse="type u; sh printf 'remove z/one.txt\nwrite a/one.txt\n' > $t/refuse; key ctrl+y" ;;
+            esac
+            out=$(REFUSE="$t/refuse" LD_PRELOAD="$t/refuse.so" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
+                "$app" "$half" --script "goto a/one.txt; pick z/one.txt; key delete; $refuse; state; sh : > $t/refuse; ${way#*; }; state" 2>&1 | grep '^toast' | tr '\n' '|') || true
+            check "ui: every text comes back, though it failed half way: $way (got: $out)" 'echo "$out" | grep -q "could not be taken back" && [ "$(cat "$half/a/one.txt" "$half/z/one.txt" "$half/two.txt" 2>&1 | tr "\n" " ")" = "first last keep " ]'
+        done
+    fi
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'

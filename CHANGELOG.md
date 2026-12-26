@@ -4,6 +4,11 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+### Fixed
+
+- When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
+  undone, and the text of a file removed by it was lost.
+
 ## 0.9.0
 
 ### Moving up from 0.7.0

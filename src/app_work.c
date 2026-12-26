@@ -43,6 +43,7 @@ struct Job {
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     Out undo, msg, now;
+    Out rest; /* of a set that failed half way: what is not done */
 };
 
 internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Job *), String8 label) {
@@ -56,6 +57,7 @@ internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Jo
     j->layers = a->layers;
     j->old = View_Index(a->view);
     j->undo = OutMake();
+    j->rest = OutMake();
     j->msg = OutMake();
     j->now = OutMake();
     j->t0 = OS_NowMs();
@@ -64,6 +66,7 @@ internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Jo
 
 internal void job_free(Job *j) {
     ArenaRelease(j->undo.arena);
+    ArenaRelease(j->rest.arena);
     ArenaRelease(j->msg.arena);
     ArenaRelease(j->now.arena);
     ArenaRelease(j->arena);
@@ -717,9 +720,10 @@ internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
     stack[(*count)++] = Str8Copy(a->arena, ops);
 }
 
-/* The operations done so far of a set that then failed, taken back: each
- * by the undo it answered with, the last first. False if one could not be. */
-internal b32 take_back(Project *p, String8 undo_ops) {
+/* An operation of a set that then failed, taken back by the undo it answered
+ * with. The lines of it that are refused are added to `left`: a file's text
+ * may be nowhere else by now. True if all of it is taken back. */
+internal b32 take_back(Project *p, String8 undo_ops, Out *left) {
     b32 all_back = b_true;
     while (undo_ops.size) {
         String8 line = Str8Eat(&undo_ops, '\n');
@@ -728,8 +732,11 @@ internal b32 take_back(Project *p, String8 undo_ops) {
         Index *ix = Idx_Make();
         Proj_Index(p, ix);
         Out unused_undo = OutMake(), unused_message = OutMake();
-        if (!Edit_Apply(p, ix, line, &unused_undo, &unused_message, 0))
+        if (!Edit_Apply(p, ix, line, &unused_undo, &unused_message, 0)) {
             all_back = b_false;
+            OutStr(left, line);
+            OutStr(left, Str8Lit("\n"));
+        }
         ArenaRelease(unused_undo.arena);
         ArenaRelease(unused_message.arena);
         Idx_Release(ix);
@@ -739,48 +746,74 @@ internal b32 take_back(Project *p, String8 undo_ops) {
     return all_back;
 }
 
+/* one operation of a set */
+typedef struct {
+    String8 line; /* as it was asked */
+    String8 undo; /* what undoes it, once it is done */
+    b32 done;
+} Step;
+
 /* One or more operations, one per line; what undoes them all, last first,
  * is added to `undo`. They are one thing to the reader (an undo of a
  * rename over four files is four of them): if one is refused, those done
- * before it are taken back, so that all of it happened or none. */
-internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *message, Out *now) {
-    b32 ok = b_true;
-    Out total = OutMake();
-    while (ops.size && ok) {
+ * before it are taken back, so that all of it happened or none. What can't
+ * be taken back stays done: then `undo` has what undoes that, and `rest`
+ * the operations that are not done, to be tried again without the others. */
+internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *message, Out *now) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Arena *arena = ArenaAlloc(GB(4)); /* the undos: the texts of all that is removed */
+    u32 cap = 1, count = 0;
+    for (usize i = 0; i < ops.size; i++)
+        cap += ops.str[i] == '\n';
+    Step *steps = PushArray(scratch.arena, Step, cap);
+    while (ops.size) {
         String8 line = Str8Eat(&ops, '\n');
-        if (!line.size)
-            continue;
+        if (line.size)
+            steps[count++].line = line;
+    }
+
+    b32 ok = b_true;
+    for (u32 i = 0; i < count && ok; i++) {
         Index *ix = Idx_Make();
         Proj_Index(p, ix);
         Out one = OutMake();
         if (now)
             now->arena->pos = 0;
-        ok = Edit_Apply(p, ix, line, &one, message, now);
+        ok = Edit_Apply(p, ix, steps[i].line, &one, message, now);
         if (ok) {
-            Out joined = OutMake();
-            OutStr(&joined, OutString(&one));
-            OutStr(&joined, OutString(&total));
-            ArenaRelease(total.arena);
-            total = joined;
+            steps[i].done = b_true;
+            steps[i].undo = Str8Copy(arena, OutString(&one));
             Proj_Touch(p);
             Proj_Refresh(p);
         }
         ArenaRelease(one.arena);
         Idx_Release(ix);
     }
-    if (!ok && OutString(&total).size) {
-        if (!take_back(p, OutString(&total)) && message)
+
+    for (u32 i = count; i-- > 0;) {
+        if (ok)
+            OutStr(undo, steps[i].undo);
+        else if (steps[i].done && take_back(p, steps[i].undo, undo))
+            steps[i].done = b_false;
+    }
+    if (!ok && OutString(undo).size) {
+        for (u32 i = 0; i < count; i++) {
+            if (steps[i].done)
+                continue;
+            OutStr(rest, steps[i].line);
+            OutStr(rest, Str8Lit("\n"));
+        }
+        if (message)
             OutStr(message, Str8Lit("; and part of it was done already and could not be taken back"));
     }
-    if (ok)
-        OutStr(undo, OutString(&total));
-    ArenaRelease(total.arena);
+    ArenaRelease(arena);
+    ScratchRelease(scratch);
     return ok;
 }
 
 /* flag: the command placed it (wx, wy) */
 internal void op_work(App *a, Job *j) {
-    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->msg, &j->now);
+    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->rest, &j->msg, &j->now);
     if (!j->ok)
         return;
     String8 id = OutString(&j->now);
@@ -791,6 +824,12 @@ internal void op_done(App *a, Job *j) {
     if (!j->ok) {
         /* refused: why, or at least that it was */
         String8 why = OutString(&j->msg);
+        String8 half = OutString(&j->undo);
+        if (half.size) { /* part of it stays done: that can be undone */
+            stack_push(a, a->undo, &a->undo_count, half);
+            a->redo_count = 0;
+            why = Str8Cat2(j->arena, why, Str8Lit("  \xc2\xb7  u to undo"));
+        }
         View_Toast(a->view, why.size ? why : TR("that could not be done"), app_now(a));
         return;
     }
@@ -823,7 +862,7 @@ internal void do_op(App *a, ViewCmd *c) {
 
 /* flag: redo */
 internal void undo_work(App *a, Job *j) {
-    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->msg, 0);
+    j->ok = apply_ops(j->proj, j->text, &j->undo, &j->rest, &j->msg, 0);
     if (j->ok)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8Lit("-"), 0, 0, j->old, 0, 0);
 }
@@ -831,12 +870,24 @@ internal void undo_work(App *a, Job *j) {
 internal void undo_done(App *a, Job *j) {
     if (!j->ok) {
         /* refused (a file was changed by something else since): it stays to be
-         * tried again, once the reader has looked or saved what is there */
-        if (j->flag)
-            stack_push(a, a->redo, &a->redo_count, j->text);
-        else
-            stack_push(a, a->undo, &a->undo_count, j->text);
-        View_Toast(a->view, OutString(&j->msg), app_now(a));
+         * tried again, once the reader has looked or saved what is there. If
+         * part of it stays done, only the rest is tried again, and that part
+         * is undone from the other side */
+        String8 half = OutString(&j->undo), why = OutString(&j->msg);
+        String8 again = half.size ? OutString(&j->rest) : j->text;
+        if (j->flag) {
+            stack_push(a, a->redo, &a->redo_count, again);
+            if (half.size)
+                stack_push(a, a->undo, &a->undo_count, half);
+        } else {
+            stack_push(a, a->undo, &a->undo_count, again);
+            if (half.size)
+                stack_push(a, a->redo, &a->redo_count, half);
+        }
+        if (half.size)
+            why = Str8Cat2(j->arena, why,
+                           j->flag ? Str8Lit("  \xc2\xb7  u to undo") : Str8Lit("  \xc2\xb7  u to undo the rest"));
+        View_Toast(a->view, why, app_now(a));
         return;
     }
     if (j->flag)
