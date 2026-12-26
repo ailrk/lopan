@@ -841,6 +841,31 @@ KINDS
         echo '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"lopan-agent hook --from claude"}]}],"Stop":[]}}' > "$fm/.claude/settings.json"
         agent_for "$fm" remove > /dev/null
         check "agent: remove finds its hooks under any event" '! grep -q "lopan-agent" "$fm/.claude/settings.json" && grep -q "\"Stop\": \[\]" "$fm/.claude/settings.json"'
+        # lopan-agent in a folder with an odd name: what setup writes still runs it, and it alone
+        fq="$t/agent-odd"; odd="$fq/a b;touch oops'\"c"; mkdir -p "$fq/.claude" "$odd"
+        cp "$agent" "$odd/lopan-agent"
+        printf '#!/bin/sh\n[ "$2" = add ] && printf "%%s\\n" "$@" > "%s/claude-args"\n[ "$2" != get ]\n' "$fq" > "$fq/claude"; chmod +x "$fq/claude"
+        # (no lopan-agent on the PATH: setup then writes where this one is)
+        odd_agent() { PATH="$fq" HOME="$fq" LOPAN_AGENT_CLAUDE="$fq/claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$odd/lopan-agent" "$@"; }
+        (cd "$fq" && odd_agent setup claude && odd_agent setup copilot) > /dev/null 2>&1 || true
+        check "agent: from an odd folder, claude is given the whole path" 'grep -qxF "$odd/lopan-agent" "$fq/claude-args"'
+        python3 - "$fq" > "$t/odd-commands" 2>/dev/null <<'X' || true
+import json, sys
+claude = json.load(open(sys.argv[1] + "/.claude/settings.json"))
+copilot = json.load(open(sys.argv[1] + "/.copilot/hooks/lopan.json"))
+print(claude["hooks"]["Stop"][0]["hooks"][0]["command"])
+print(copilot["hooks"]["subagentStop"][0]["command"])
+X
+        while IFS= read -r command; do
+            echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m\",\"last_assistant_message\":\"odd but well\"}" | (cd "$fq" && sh -c "$command") || true
+        done < "$t/odd-commands"
+        check "agent: and the hooks run it" '[ "$(cat "$XDG_STATE_HOME"/lopan/inbox/* | grep -c "odd but well")" = 2 ] && [ -z "$(find "$fq" -name "oops*" -maxdepth 1)" ]'
+        (cd "$fq" && odd_agent remove claude) > /dev/null 2>&1 || true
+        check "agent: and remove finds them" '[ -f "$fq/.claude/settings.json" ] && ! grep -q "lopan-agent" "$fq/.claude/settings.json"'
+        # a hook setup wrote before, for a lopan-agent that is elsewhere now: set right, not doubled
+        echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/old place/lopan-agent hook --from claude"}]}]}}' > "$fo/.claude/settings.json"
+        agent_for "$fo" setup > /dev/null
+        check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 3 ]'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'

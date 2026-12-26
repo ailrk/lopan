@@ -773,17 +773,20 @@ internal b32 is_our_hook(String8 command) {
 }
 
 /* An event's list in Claude Code's settings holds entries, and each entry holds
- * hooks: [ { "matcher": ..., "hooks": [ { "command": ... } ] } ] */
-internal b32 has_our_hook(JVal *entries) {
+ * hooks: [ { "matcher": ..., "hooks": [ { "command": ... } ] } ]
+ * `exactly`: only a hook of ours with this very command (empty: any of ours) */
+internal b32 has_our_hook(JVal *entries, String8 exactly) {
     if (!entries || entries->kind != J_Arr)
         return b_false;
     for (JVal *entry = entries->first; entry; entry = entry->next) {
         JVal *hooks = j_get(entry, "hooks");
         if (!hooks || hooks->kind != J_Arr)
             continue;
-        for (JVal *hook = hooks->first; hook; hook = hook->next)
-            if (is_our_hook(j_str(hook, "command")))
+        for (JVal *hook = hooks->first; hook; hook = hook->next) {
+            String8 command = j_str(hook, "command");
+            if (is_our_hook(command) && (!exactly.size || Str8Match(command, exactly)))
                 return b_true;
+        }
     }
     return b_false;
 }
@@ -832,8 +835,46 @@ internal b32 j_remove(JVal *obj, char const *key) {
 typedef struct {
     b32 dry;
     Arena *arena;
-    String8 agent;
+    String8 agent;      /* the program: a name, or a path */
+    String8 agent_word; /* the same as a word of a command line */
 } Setup;
+
+/* A program's path as one word for the shell, whatever is in it; as it is when
+ * nothing in it means anything to one. (Windows' shells take double quotes, and
+ * no path there has one in it.) */
+internal String8 shell_word(Arena *arena, String8 path) {
+    b32 plain = b_true;
+    for (usize i = 0; i < path.size && plain; i++) {
+        u8 c = path.str[i];
+        b32 letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        plain = letter || c == '/' || c == '.' || c == '-' || c == '_' || c == ':';
+    }
+    if (plain)
+        return path;
+#if defined(_WIN32)
+    return Str8F(arena, "\"%.*s\"", Str8Expand(path));
+#else
+    String8List parts = { 0 };
+    for (String8 rest = path; rest.size;) {
+        usize quote = Str8FindByte(rest, '\'');
+        usize upto = quote == STR8_NOT_FOUND ? rest.size : quote;
+        Str8ListPush(arena, &parts, Str8Prefix(rest, upto));
+        if (quote != STR8_NOT_FOUND)
+            Str8ListPush(arena, &parts, Str8Lit("'\\''")); /* out, a quote by itself, in again */
+        rest = Str8Skip(rest, quote == STR8_NOT_FOUND ? upto : upto + 1);
+    }
+    return Str8F(arena, "'%.*s'", Str8Expand(Str8ListJoin(arena, &parts, Str8(0, 0))));
+#endif
+}
+
+/* a text as JSON writes it, with its quotes */
+internal String8 json_string(Arena *arena, String8 text) {
+    Out o = OutMake();
+    j_put_str(&o, text);
+    String8 written = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return written;
+}
 
 /* what an edit of a settings file came to */
 typedef enum {
@@ -922,7 +963,7 @@ internal String8 home_path(Arena *arena, char const *env, char const *fallback) 
 internal b32 claude_hooks_on(Arena *arena, String8 settings) {
     JVal *hooks = j_get(j_parse_text(arena, settings), "hooks");
     for (JVal *entries = hooks && hooks->kind == J_Obj ? hooks->first : 0; entries; entries = entries->next)
-        if (has_our_hook(entries))
+        if (has_our_hook(entries, Str8(0, 0)))
             return b_true;
     return b_false;
 }
@@ -937,16 +978,17 @@ internal EditResult claude_hooks_add(Setup *st, JVal *root) {
             return Edit_Refused;
     }
 
+    String8 command = Str8F(st->arena, "%.*s hook --from claude", Str8Expand(st->agent_word));
     b32 changed = b_false;
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (has_our_hook(list))
+        if (has_our_hook(list, command))
             continue;
+        drop_our_hooks(list); /* one from before, of a lopan-agent that was elsewhere */
         /* after a tool: only those that say what it is looking at or running */
         char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
-        String8 entry = Str8F(
-            st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":\"%.*s hook --from claude\",\"timeout\":5}]}",
-            matcher, Str8Expand(st->agent));
+        String8 entry = Str8F(st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
+                              matcher, Str8Expand(json_string(st->arena, command)));
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
@@ -982,8 +1024,8 @@ internal EditResult copilot_mcp_add(Setup *st, JVal *root) {
     if (j_get(servers, "lopan"))
         return Edit_Nothing;
     JVal *entry = j_parse_text(
-        st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":\"%.*s\",\"args\":[\"mcp\"],\"tools\":[\"*\"]}",
-                         Str8Expand(st->agent)));
+        st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":%.*s,\"args\":[\"mcp\"],\"tools\":[\"*\"]}",
+                         Str8Expand(json_string(st->arena, st->agent))));
     entry->key = Str8Lit("lopan");
     JVal **tail = &servers->first;
     while (*tail)
@@ -1036,6 +1078,7 @@ internal int setup(int argc, char **argv) {
     st.agent = Str8Lit("lopan-agent");
     if (!OS_FindProgram(st.arena, Str8Lit("lopan-agent")).size)
         st.agent = self;
+    st.agent_word = shell_word(st.arena, st.agent);
     b32 add = Str8Match(verb, Str8Lit("setup"));
     String8 claude_settings =
         Str8PathJoin(st.arena, home_path(st.arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
@@ -1064,7 +1107,7 @@ internal int setup(int argc, char **argv) {
             printf("  the MCP server: there already\n");
         else if (add)
             run_claude(&st, (char *)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp",
-                                                             Str8Expand(st.agent))));
+                                                             Str8Expand(st.agent_word))));
         else
             run_claude(&st, "mcp remove --scope user lopan");
         done =
@@ -1074,14 +1117,16 @@ internal int setup(int argc, char **argv) {
         done = edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
                          add ? "the MCP server" : "MCP server removed");
         if (add) {
+            String8 command =
+                json_string(st.arena, Str8F(st.arena, "%.*s hook --from copilot", Str8Expand(st.agent_word)));
+            String8 hook = Str8F(st.arena, "[ { \"type\": \"command\", \"command\": %.*s, \"timeoutSec\": 5 } ]",
+                                 Str8Expand(command));
             String8 hooks = Str8F(st.arena,
-                                  "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": "
-                                  "\"command\", \"command\": \"%.*s hook --from copilot\", \"timeoutSec\": 5 } ],\n"
-                                  "    \"subagentStop\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from "
-                                  "copilot\", \"timeoutSec\": 5 } ],\n"
-                                  "    \"postToolUse\": [ { \"type\": \"command\", \"command\": \"%.*s hook --from "
-                                  "copilot\", \"timeoutSec\": 5 } ]\n  }\n}\n",
-                                  Str8Expand(st.agent), Str8Expand(st.agent), Str8Expand(st.agent));
+                                  "{\n  \"version\": 1,\n  \"hooks\": {\n"
+                                  "    \"userPromptSubmitted\": %.*s,\n"
+                                  "    \"subagentStop\": %.*s,\n"
+                                  "    \"postToolUse\": %.*s\n  }\n}\n",
+                                  Str8Expand(hook), Str8Expand(hook), Str8Expand(hook));
             if (st.dry)
                 printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
             else {
