@@ -1226,6 +1226,16 @@ X
     done
     check "remote: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
     rm -f "$t/config/lopan/settings"
+    # a source that ended is said over the map, and F5 opens it again; one on another machine by its connection
+    printf '#!/bin/sh\n[ -e %s/die-now ] && export FAKE_DIES=refresh\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/a-source"; chmod +x "$t/a-source"
+    printf 'remote.gn env\nremote.gn.lopan %s/a-source\n' "$t" > "$t/config/lopan/settings"
+    for place in "/x --with $t/a-source" gn:/x; do
+        : > "$t/die-now"
+        out=$("$app" $place --script "state; refresh; state; key f5; state; sh rm $t/die-now; refresh; key f5; state; goto d/b.txt; print" 2>/dev/null | grep -E '^trouble|^d/|^sel_at' | tr '\n' '|') || true
+        case "$place" in gn:*) want="the connection to gn is gone  ·  F5 connects again" ;; *) want="a-source has ended  ·  F5 starts it again" ;; esac
+        check "remote: a source that is gone is said for as long as it is so, and F5 brings it back (got: $out)" '[ "$out" = "trouble $want|d/b.txt|" ]'
+    done
+    rm -f "$t/config/lopan/settings"
     # a source that doesn't end when it is told to doesn't hold the window
     printf 'remote.sl env FAKE_STAYS=30\nremote.sl.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     from=$(date +%s)

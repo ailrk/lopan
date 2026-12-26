@@ -277,6 +277,9 @@ each function as its doc comment and signature; what others can use is marked	�
 … %u more lines	… 他 %u 行
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	別のマシン上のファイルです：remote.%.*s.editor を設定してください (docs/remote.md)
 paused  ·  space to go on	一時停止中  ·  スペースで再開
+%.*s has ended  ·  F5 starts it again	%.*s は終了しました  ·  F5 で再起動
+the connection to %.*s is gone  ·  F5 connects again	%.*s との接続が切れました  ·  F5 で再接続
+%.*s is not answering	%.*s から応答がありません
 pause changes and following	更新と追跡を一時停止
 grew 	増加 
 shrank 	減少 

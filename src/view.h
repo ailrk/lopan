@@ -172,6 +172,8 @@ void View_Key(View *v, u32 key, u32 mods);
 void View_Text(View *v, String8 utf8);
 void View_Paste(View *v, String8 s);  /* into the box being typed into, as if typed: its first line */
 void View_FindTick(View *v, f64 now); /* between frames: a search may be due to ask the source, or to stop waiting */
+/* what is wrong with the source, over the map for as long as it is so; empty: nothing */
+void View_SetTrouble(View *v, String8 text);
 /* what the source has that matches `words` (VCmd_Find) */
 void View_SetFound(View *v, String8 words, FindAnswer const *answer);
 /* what the source is told is selected: the selection, or what a search found there and is still to come */

@@ -642,9 +642,43 @@ internal void refresh(App *a) {
 }
 
 /* F5: look at everything, whatever the watch says */
+#define QUIET_MS 5000 /* an answer that takes longer is said to be missing */
+
+/* A source that has ended, or owes an answer too long: said over the map for
+ * as long as it is so, as the map is then what it was and not what is */
+internal void source_trouble(App *a) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 said = { 0 };
+    b32 gone = !a->job && Proj_Gone(a->proj); /* (the worker may be at it: seen when it is done) */
+    /* (Nothing is offered for one that is quiet: it may only be slow, and may run a program of the user's,
+     * here or on the other machine, that would end with it. The word goes when the answer comes.) */
+    b32 quiet = !gone && Proj_WaitedMs(a->proj) >= QUIET_MS;
+    if (gone || quiet) {
+        String8 place = Proj_RemotePlace(a->proj, t.arena);
+        String8 name = Str8Eat(&place, '\t');
+        char const *words = quiet ? TRF("%.*s is not answering")
+                            : Proj_RemoteHost(a->proj).size
+                                ? TRF("the connection to %.*s is gone  \xc2\xb7  F5 connects again")
+                                : TRF("%.*s has ended  \xc2\xb7  F5 starts it again");
+        said = Str8F(t.arena, words, Str8Expand(name));
+    }
+    b32 other = !Str8Match(said, Str8(a->trouble, a->trouble_len));
+    if (other && (said.size || !a->job)) {
+        a->trouble_len = (u32)Min(said.size, sizeof(a->trouble));
+        MemCopy(a->trouble, said.str, a->trouble_len);
+        View_SetTrouble(a->view, said);
+        a->dirty = b_true;
+    }
+    ScratchRelease(t);
+}
+
 internal void rescan(App *a) {
     if (!a->proj)
         return;
+    if (Proj_Gone(a->proj)) { /* its source ended: opened again, the map there was stays till it is */
+        open_project(a, opened_as(a));
+        return;
+    }
     Proj_Touch(a->proj);
     refresh(a);
 }

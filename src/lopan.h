@@ -303,6 +303,8 @@ String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty 
 String8 Proj_PlaceAgain(Project *p, Arena *arena);  /* the place that opens it again; empty for a local one */
 void Proj_InterruptOpening(void);                   /* the same for one still being opened (Proj_OpenRemote) */
 b32 Proj_Gone(Project *p);                          /* a project elsewhere whose connection has ended */
+u64 Proj_WaitedMs(Project *p);       /* how long it has owed an answer; 0: it owes none. From any thread */
+String8 Proj_RemoteHost(Project *p); /* the machine it is on; empty: this one */
 /* a project elsewhere: its connection ended now, from any thread, so a
  * question waiting on it returns; nothing for one on this disk */
 void Proj_Interrupt(Project *p);

@@ -88,7 +88,9 @@ typedef struct {
     /* slow work on the worker thread (app_work.c) */
     struct Job *job; /* the one under way; 0: none */
     f64 job_t0;
-    i32 job_done;           /* the worker is done: written with release, read with acquire */
+    i32 job_done;    /* the worker is done: written with release, read with acquire */
+    u8 trouble[256]; /* what was last said to be wrong with the source (source_trouble) */
+    u32 trouble_len;
     char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
     SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */
     SDL_Mutex *worker_lock;
@@ -393,6 +395,7 @@ internal void draw_start(App *a);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
 internal void recent_add(App *a, String8 dir);
+internal String8 opened_as(App *a);
 
 #include "app_work.c"
 
@@ -1456,6 +1459,8 @@ internal b32 wait_event(App *a, SDL_Event *e) {
         return SDL_PollEvent(e);
     u64 now = OS_NowMs();
     i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
+    if (a->job)
+        wait = 1000; /* no look before it is done, and then it wakes this */
     f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
@@ -1483,6 +1488,7 @@ internal void app_work(App *a) {
         return;
     View_FindTick(a->view, app_now(a));
     run_commands(a);
+    source_trouble(a);
     read_inbox(a, b_false);
     if (!a->job && OS_NowMs() >= a->next_refresh) {
         a->next_refresh = OS_NowMs() + REFRESH_MS;

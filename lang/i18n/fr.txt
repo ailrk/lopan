@@ -277,6 +277,9 @@ each function as its doc comment and signature; what others can use is marked	un
 … %u more lines	… %u autres lignes
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	fichier sur une autre machine : définissez remote.%.*s.editor (docs/remote.md)
 paused  ·  space to go on	en pause  ·  espace pour reprendre
+%.*s has ended  ·  F5 starts it again	%.*s s'est arrêté  ·  F5 pour relancer
+the connection to %.*s is gone  ·  F5 connects again	connexion à %.*s perdue  ·  F5 pour se reconnecter
+%.*s is not answering	%.*s ne répond pas
 pause changes and following	suspendre les mises à jour et le suivi
 grew 	agrandi 
 shrank 	réduit 

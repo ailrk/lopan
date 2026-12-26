@@ -525,6 +525,7 @@ typedef struct Remote {
     u32 *file_slots;
     u32 slot_cap;
     b32 dead;
+    u64 asked_ms;      /* since when an answer is waited for (OS_NowMs), 0: none is; read from the window's thread */
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
     u32 flags;         /* what it says of itself in its answer to open (Source_...) */
     String8 grains;    /* the grains it offers, words; empty: lopan's own */
@@ -544,6 +545,7 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
      * it is no answer at all, and that is told: a source printing.) */
     b32 one_too_many = r->last_word.size && wire_waiting(&r->wire);
 
+    __atomic_store_n(&r->asked_ms, OS_NowMs(), __ATOMIC_RELAXED);
     wire_write(r->proc.in, Str8C(word), body);
     String8 got;
     b32 came = b_true;
@@ -553,7 +555,9 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
         came = wire_read(&r->wire, t.arena, &got, &dropped);
         ScratchRelease(t);
     }
-    if (!came || !wire_read(&r->wire, arena, &got, answer)) {
+    came = came && wire_read(&r->wire, arena, &got, answer);
+    __atomic_store_n(&r->asked_ms, 0, __ATOMIC_RELAXED);
+    if (!came) {
         r->dead = b_true;
         *answer = Str8Lit("the connection is gone");
         return b_false;
@@ -1190,6 +1194,19 @@ void Proj_Interrupt(Project *p) {
 
 b32 Proj_Gone(Project *p) {
     return Proj_IsRemote(p) && p->remote->dead;
+}
+
+u64 Proj_WaitedMs(Project *p) {
+    if (!Proj_IsRemote(p))
+        return 0;
+    u64 asked = __atomic_load_n(&p->remote->asked_ms, __ATOMIC_RELAXED);
+    u64 now = OS_NowMs();
+    return asked && now > asked ? now - asked : 0;
+}
+
+/* the machine it is on; empty: this one */
+String8 Proj_RemoteHost(Project *p) {
+    return Proj_IsRemote(p) ? p->remote->host : Str8(0, 0);
 }
 
 /* the remote's name and the directory there: "name\tdir"; empty for a local one */

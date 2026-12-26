@@ -492,6 +492,8 @@ struct View {
     u64 hits_of; /* the words the list is of */
     /* and what a source has that is not on the map (view_find.c) */
     AskState find_state;
+    u8 trouble[200]; /* what is wrong with the source (View_SetTrouble) */
+    u32 trouble_len;
     b32 find_out;   /* a question is on its way */
     f64 find_t0;    /* when the words were typed */
     f64 find_asked; /* when the question that is out was asked */
