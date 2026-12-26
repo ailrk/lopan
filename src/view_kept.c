@@ -162,6 +162,7 @@ typedef enum {
     Held_Nodes, /* an array of them, with its count: all found again, or the whole let go */
     Held_Place, /* a u32 that is a place in a list of the index (a mention, a hunk): NONE at a new one */
     Held_Count, /* the count of a list the last frame, or the last index, made: 0 at a new one */
+    Held_Asked, /* the length of an id asked for that is no node yet (v->asked_id): gone to when it has come */
 } HeldKind;
 
 typedef enum {
@@ -240,7 +241,52 @@ internal Held held[] = {
     { "touched_count", Held_Count, HELD_AT(touched_count), 0, 0, Then_Let_Go, b_false, 0, 0 },
     { "wanted_count", Held_Count, HELD_AT(wanted_count), 0, 0, Then_Let_Go, b_false, 0, 0 },
     { "hit_count", Held_Count, HELD_AT(hit_count), 0, 0, Then_Let_Go, b_false, 0, 0 }, /* (searched again: view.c) */
+
+    /* a place a source found that is not on the map yet: held by its id alone, until the source brings it */
+    { "asked_id_len", Held_Asked, HELD_AT(asked_id_len), 0, 0, Then_Follow, b_false, 0, 0 },
 };
+
+/* ---- a place asked for by its id (View_AskFor) ----
+ *
+ * A search can find what the map does not have: a source that builds only
+ * what is looked at knows of more (docs/remote.md, find). What it found is
+ * an id and no node, so no NodeRef can hold it. It is kept as text. While
+ * it is, whoever tells the source what is selected tells it this id
+ * (View_AskedFor), and the source brings the place with what it is in.
+ * When an index has it, it is selected and gone to, and is asked for no
+ * more. Nothing is drawn as selected before that. Whoever asked lets it go
+ * when it is given up (View_AskedDrop: a click, Esc, looks that brought
+ * nothing); another project lets it go by itself. */
+
+void View_AskFor(View *v, String8 id) {
+    v->asked_id_len = (u32)Min(id.size, sizeof(v->asked_id));
+    MemCopy(v->asked_id, id.str, v->asked_id_len);
+}
+
+String8 View_AskedFor(View *v) {
+    return Str8(v->asked_id, v->asked_id_len);
+}
+
+void View_AskedDrop(View *v) {
+    v->asked_id_len = 0;
+}
+
+/* at a new index: it has come (selected, and v->asked_came says to go there), or it is still asked for */
+internal void asked_again(View *v, Index *ix, b32 same_project) {
+    v->asked_came = b_false;
+    if (!v->asked_id_len)
+        return;
+    if (!same_project) {
+        v->asked_id_len = 0;
+        return;
+    }
+    u32 node = Idx_Find(ix, View_AskedFor(v));
+    if (node == NONE)
+        return;
+    hold(v, &v->sel, node);
+    v->asked_came = b_true;
+    v->asked_id_len = 0;
+}
 
 /* one node of the table, at a new index: where it is now, or let go. True if it is still held */
 internal b32 held_node_again(Held *h, NodeRef *r, Index *ix, b32 same_project) {
@@ -300,6 +346,9 @@ internal void held_again(View *v, Index *ix, b32 same_project, f64 now) {
         case Held_Count:
             *(u32 *)field = 0;
             continue;
+        case Held_Asked:
+            asked_again(v, ix, same_project);
+            continue;
         }
 
         if (kept || !held_some)
@@ -320,7 +369,7 @@ internal void held_again(View *v, Index *ix, b32 same_project, f64 now) {
  * two ids differ only where the id came to name another). `-`: nothing. */
 String8 View_Held(View *v, Arena *arena) {
     Out o = OutMake();
-    char const *kinds[] = { "node", "nodes", "place", "count" };
+    char const *kinds[] = { "node", "nodes", "place", "count", "asked" };
     for (u32 k = 0; k < ArrayCount(held); k++) {
         Held *h = &held[k];
         u8 *field = (u8 *)v + h->at;
@@ -328,7 +377,13 @@ String8 View_Held(View *v, Arena *arena) {
         u32 count = 1;
         if (h->kind == Held_Nodes)
             count = *(u32 *)((u8 *)v + h->count_at);
-        if (h->kind == Held_Place || h->kind == Held_Count) {
+        if (h->kind == Held_Asked) {
+            if (v->asked_id_len)
+                OutF(&o, " %.*s", Str8Expand(View_AskedFor(v)));
+            else
+                OutStr(&o, Str8Lit(" -"));
+            count = 0;
+        } else if (h->kind == Held_Place || h->kind == Held_Count) {
             u32 value = *(u32 *)field;
             if (value == NONE)
                 OutStr(&o, Str8Lit(" -"));
@@ -363,6 +418,10 @@ b32 View_HeldSet(View *v, String8 name, String8 what) {
         if (!Str8Match(Str8C(h->name), name))
             continue;
         u8 *field = (u8 *)v + h->at;
+        if (h->kind == Held_Asked) {
+            View_AskFor(v, what); /* an id that need not be a node: that is the point of it */
+            return b_true;
+        }
         if (h->kind == Held_Place || h->kind == Held_Count) {
             *(u32 *)field = (u32)Str8ToU64(what, 10);
             return b_true;

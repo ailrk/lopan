@@ -392,6 +392,9 @@ struct View {
     u32 all_frame;          /* counts the frames that drew them: rep_memo is of this one or not */
     u32 *rep_memo;          /* per node, what stands for it on screen, as found this frame */
     u32 *rep_memo_frame;    /* ... and the frame it was found in */
+    u8 asked_id[1024];      /* a place asked of its source by id, not on the map yet (view_kept.c: View_AskFor) */
+    u32 asked_id_len;       /* 0: none */
+    b32 asked_came;         /* the index that just came has it: it is selected, and to be gone to */
     HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
     u32 head_spots;
     b32 trail_only; /* only the trail's lines are drawn: the links of the selection are hidden */
@@ -2126,6 +2129,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     u32 way_steps = v->way_count; /* (a selection made ends a path shown; this one is the same selection) */
     select_node(v, v->sel.at);
     v->way_count = way_steps;
+    if (v->asked_came)
+        go_to(v, v->sel.at, v->W > 0); /* what was asked for by its id has come: there */
     v->trail_kept = b_false;
     trail_index_came(v);
 

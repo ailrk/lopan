@@ -1340,7 +1340,7 @@ X
                     return "id"
                 }
                 $3 == "place" { if ($4 != "-") print $2 " is a place of the old index: " $4; next }
-                $3 == "count" { next }
+                $3 == "count" || $3 == "asked" { next }
                 {
                     w = want($2)
                     if ($0 ~ /OUT-OF-THE-INDEX/) { print $2 " is at a number past the end of the index"; next }
@@ -1376,7 +1376,12 @@ X
     bare=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    u32 [^;]*(_node|\<sel\>|\<hover\>|\<moving\>|\<drop\>)/ { print } in_view && /^\};/ { exit }' "$here/../src/view.c")
     names=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" { print $2 }' | tr '\n' ' ')
     check "held: every node the View keeps is in the table (kept: $refs; in the table: $tabled), and none is a bare number ($bare)" '[ "$refs" = "$tabled" ] && [ -z "$bare" ]'
-    check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count hit_count " ]'
+    check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count hit_count asked_id_len " ]'
+    # a place asked for by its id, which the map does not have: kept through indexes without it, and
+    # selected and gone to by the index that has it
+    held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
+    out=$("$app" "$hd/p" --size 1000x700 --script "goto m.c#f5; hold asked_id_len m.c#came_above; sh cp $hd/other.c.other $hd/p/other.c; refresh; wait 1; held; print; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; held; print" 2>/dev/null | awk '$1 == "held" && $2 == "asked_id_len" { printf "asked %s|", $4 } /^m\.c#/ { printf "%s|", $0 }')
+    check "held: a place asked for by id waits for the index that has it, and is then selected (got: $out)" '[ "$out" = "asked m.c#came_above|m.c#f5|asked -|m.c#came_above|" ]'
     # a search being typed stays a search when the map changes: its list is made again, and Enter goes there
     held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
     out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')

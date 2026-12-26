@@ -116,6 +116,12 @@ b32 View_Paused(View *v);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
 /* what the view holds of its index (view_kept.c), for a script: listed, and one of it set */
+/* A place a source found that is not on the map yet, asked for by its id:
+ * told to the source as what is selected (View_AskedFor: empty when none)
+ * until an index has it, when it is selected and gone to; or given up */
+void View_AskFor(View *v, String8 id);
+String8 View_AskedFor(View *v);
+void View_AskedDrop(View *v);
 String8 View_Held(View *v, Arena *arena);
 b32 View_HeldSet(View *v, String8 name, String8 what);
 void View_SetStatsFolded(View *v, b32 folded);
