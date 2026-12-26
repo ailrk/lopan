@@ -195,6 +195,37 @@ internal b32 option(int argc, char **argv, int i, char const *name) {
     return Str8Match(Str8C(argv[i]), Str8C(name)) && i + 1 < argc;
 }
 
+/* the file or directory of a place: without the `#name` or the `:line` after it */
+internal String8 place_path(String8 place) {
+    usize end = Str8FindByte(place, '#');
+    if (end != STR8_NOT_FOUND)
+        return Str8Prefix(place, end);
+    end = place.size;
+    while (end > 0 && place.str[end - 1] >= '0' && place.str[end - 1] <= '9')
+        end--;
+    b32 line = end > 0 && end < place.size && place.str[end - 1] == ':';
+    return line ? Str8Prefix(place, end - 1) : place;
+}
+
+/* A place in `dir`, as the map that is open names it: that may show the
+ * project `dir` is a folder of. One that isn't there is left as it was
+ * written. */
+internal String8 place_on_map(Arena *arena, String8 dir, String8 place) {
+    String8 open = Inbox_Root(arena, dir);
+    if (!open.size || open.size >= dir.size || !place.size)
+        return place;
+    String8 here = place;
+    while (Str8HasPrefix(here, Str8Lit("./")))
+        here = Str8Skip(here, 2);
+    String8 folder = Str8Skip(dir, open.size + 1);
+    if (Str8Match(here, Str8Lit(".")))
+        return folder;
+    String8 path = Str8PathJoin(arena, dir, place_path(here));
+    if (OS_StatPath(path).kind == OS_Kind_None)
+        return place;
+    return Str8PathJoin(arena, folder, here);
+}
+
 /* lopan tell DIR [--from WHO] [--at PLACE] [--focus|--prompt] TEXT... */
 internal int cmd_tell(int argc, char **argv) {
     Arena *arena = ArenaAlloc(GB(1));
@@ -242,6 +273,7 @@ internal int cmd_tell(int argc, char **argv) {
         m.from = Str8Lit("someone");
     }
     m.text = text;
+    m.place = place_on_map(arena, root, m.place);
     if (!Inbox_Append(root, m)) {
         OS_Die(Str8Lit("tell: the inbox could not be written"));
     }

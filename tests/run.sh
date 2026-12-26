@@ -787,6 +787,13 @@ KINDS
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'
+    # from a folder of what is open: its places are told as the open map names them; one that isn't in it is left as written
+    for place in lib/util.js lib/util.js:2 ./lib/util.js#clamp lib . web/lib/util.js "no such"; do
+        "$lopan" tell "$m/web" --from folder --at "$place" "x"
+    done
+    "$lopan" tell "$m/web" --from folder --focus "lib/util.js:2"
+    out=$(cat "$XDG_STATE_HOME"/lopan/inbox/* | awk -F'\t' '$3 == "folder" { print $4 }' | tr '\n' '|')
+    check "inbox: a place told from a folder of the project is the one meant (got: $out)" '[ "$out" = "web/lib/util.js|web/lib/util.js:2|web/lib/util.js#clamp|web/lib|web|web/lib/util.js|no such|web/lib/util.js:2|" ]'
     out=$("$app" "$m" --script "sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print" 2>&1 | tail -1) || true
     check "inbox: a focus moves the map (got: $out)" '[ "$out" = "web/lib/util.js#clamp" ]'
     out=$("$app" "$m" --script "goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js:2; refresh; print" 2>&1 | tail -1) || true

@@ -28,7 +28,9 @@ The text may use a little markdown: `**bold**`, `*emphasis*`, `` `code` ``,
 `# headings`, `- lists`, links (shown by their words).
 
 A place is a node id (`src/a.c#main`), `path:line` (the smallest place
-covering that line), or a path.
+covering that line), or a path. `DIR` may be a folder of the project that
+is open: a place is then looked for in `DIR` first, so `lopan tell
+proj/src --at a.c` is about `src/a.c`.
 
 When you're not in follow mode, a message shows once as a toast. Messages
 sent before the window opened aren't shown again.
