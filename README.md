@@ -46,9 +46,12 @@ it. [CHANGELOG.md](CHANGELOG.md) says what each version has.
 
 ```sh
 tar xzf lopan-*-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin
 ln -s "$PWD"/lopan-*-linux-x86_64/lopan ~/.local/bin/lopan
 lopan ~/repo/some-project
 ```
+
+If your shell doesn't find `lopan`, `~/.local/bin` isn't in your `PATH`.
 
 macOS stops programs that aren't signed. Clear the mark on the folder
 once, then it runs as usual:
