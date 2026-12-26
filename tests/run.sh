@@ -819,8 +819,13 @@ KINDS
     long=$(printf 'xx'; for k in $(seq 1 60); do printf '漢'; done)
     out=$("$app" "$m" --script "clipboard $long; type /; key ctrl+v; typed" 2>/dev/null) || true
     check "app: a paste too long for the box is cut between characters (kept: $(printf '%s' "$out" | wc -c) bytes)" '[ "$(printf "%s" "$out" | wc -c)" = 158 ] && printf "%s" "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
-    out=$("$app" "$m" --script "goto web/main.js#main; clipboard clamp; key ctrl+v; print; typed; type /; typed" 2>/dev/null | tr '\n' '|') || true
-    check "app: Ctrl+V with no box open does nothing (got: $out)" '[ "$out" = "web/main.js#main|||" ]'
+    out=$("$app" "$m" --script "goto web/main.js#main; clipboard clamp; key ctrl+v; typed; print; key enter; print" 2>/dev/null | tr '\n' '|') || true
+    check "app: Ctrl+V on the map opens the search with it, and goes nowhere before Enter (got: $out)" '[ "$out" = "clamp|web/main.js#main|web/lib/util.js#clamp|" ]'
+    # (whether a box is open: a letter is typed into it, or else is a key of the map)
+    out=$("$app" "$m" --script "key ctrl+v; type z; typed; clipboard \\n \\t \\n; key ctrl+v; type z; typed" 2>/dev/null | tr '\n' '|') || true
+    check "app: with nothing copied, or no text in it, Ctrl+V opens nothing (got: $out)" '[ "$out" = "||" ]'
+    out=$("$app" "$m" --script "clipboard clamp; type ,; key ctrl+v; typed; key escape; type h; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
+    check "app: nor over the settings or a list (got: $out)" '[ "$out" = "||" ]'
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'

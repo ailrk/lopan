@@ -181,6 +181,7 @@ go there	y aller
 menu	menu
 select a second place	sélectionner un autre élément
 search	rechercher
+search for what was copied	rechercher le texte copié
 back, forward	précédent, suivant
 history	historique
 pin, list pins	épingler, afficher les épingles

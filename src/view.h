@@ -170,7 +170,8 @@ void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
 void View_Key(View *v, u32 key, u32 mods);
 void View_Text(View *v, String8 utf8);
-void View_Paste(View *v, String8 s);  /* into the box being typed into, as if typed: its first line */
+void View_Paste(View *v,
+                String8 s); /* into the box being typed into, as if typed: its first line. No box: a search is opened */
 void View_FindTick(View *v, f64 now); /* between frames: a search may be due to ask the source, or to stop waiting */
 /* what is wrong with the source, over the map for as long as it is so; empty: nothing */
 void View_SetTrouble(View *v, String8 text);

@@ -181,6 +181,7 @@ go there	移動
 menu	メニュー
 select a second place	もう1か所を選択
 search	検索
+search for what was copied	コピーした文字列を検索
 back, forward	戻る、進む
 history	履歴
 pin, list pins	ピン留め、一覧

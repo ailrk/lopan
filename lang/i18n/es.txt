@@ -181,6 +181,7 @@ go there	ir
 menu	menú
 select a second place	seleccionar otro elemento
 search	buscar
+search for what was copied	buscar el texto copiado
 back, forward	atrás, adelante
 history	historial
 pin, list pins	fijar, ver los fijados

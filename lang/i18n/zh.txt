@@ -181,6 +181,7 @@ go there	前往
 menu	菜单
 select a second place	再选一处
 search	搜索
+search for what was copied	搜索已复制的内容
 back, forward	后退、前进
 history	历史记录
 pin, list pins	固定、查看列表

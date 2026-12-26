@@ -776,6 +776,9 @@ internal void map_ctrl_key(View *v, u32 key, u32 mods) {
     case 'c':
         text_copy(v);
         break;
+    case 'v':
+        ask(v, VCmd_Paste);
+        break;
     case 'z':
         ask(v, (mods & VMod_Shift) ? VCmd_Redo : VCmd_Undo);
         break;
@@ -1100,15 +1103,39 @@ void View_Text(View *v, String8 s) {
     map_char(v, c);
 }
 
-/* What is on the clipboard, into the box at the top. A name copied from
- * elsewhere often brings the end of its line along, or lines after it: the
- * box takes one line, the first that has something in it */
+/* the first line of a text that has something to read in it; empty if none has */
+internal String8 first_line_with_text(String8 s) {
+    while (s.size) {
+        String8 line = Str8Trim(Str8Eat(&s, '\n'));
+        for (usize i = 0; i < line.size; i++)
+            if (line.str[i] > ' ')
+                return line;
+    }
+    return Str8(0, 0);
+}
+
+/* are the keys the map's: nothing is over it that takes them? */
+internal b32 map_has_keys(View *v) {
+    b32 pager = v->pager.open && v->pager.focused;
+    b32 list = v->pins_open || v->hist_open || v->grain_menu;
+    return !pager && !list && !v->menu_open && !v->help && !v->settings_open;
+}
+
+/* What is on the clipboard, into the box at the top; on the map itself, into
+ * a search opened for it. A name copied from elsewhere often brings the end
+ * of its line along, or lines after it: the box takes one line, the first
+ * that has something in it. Without one nothing happens. */
 void View_Paste(View *v, String8 s) {
-    if (!v->ix || !v->searching)
+    if (!v->ix)
         return;
-    String8 line = { 0 };
-    while (s.size && !line.size)
-        line = Str8Trim(Str8Eat(&s, '\n'));
+    String8 line = first_line_with_text(s);
+    if (!line.size)
+        return;
+    if (!v->searching) {
+        if (!map_has_keys(v))
+            return;
+        search_open(v);
+    }
     while (line.size) { /* a tab was between two words: a space is, too */
         View_Text(v, Str8Eat(&line, '\t'));
         if (line.size)

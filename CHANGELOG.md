@@ -36,7 +36,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - Open boxes keep their names when you zoom out.
 - The search can find what isn't on the map yet: a program that draws its own map and shows only what is in view can be asked
   for the rest. What it finds stands under the other hits, and `Enter` goes there.
-- `Ctrl+V` pastes into the search box, and into the others at the top.
+- `Ctrl+V` searches for what you copied elsewhere. It also pastes into the boxes at the top.
 - When a program that draws its own map ends, or the connection to another machine is gone, the window says so for as long as it
   is so, and `F5` starts it again. It also says when there is no answer.
 - A search that finds nothing says so, and so does an edit that is refused.

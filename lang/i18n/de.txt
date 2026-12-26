@@ -181,6 +181,7 @@ go there	dorthin springen
 menu	Menü
 select a second place	zweite Stelle auswählen
 search	suchen
+search for what was copied	kopierten Text suchen
 back, forward	zurück, vor
 history	Verlauf
 pin, list pins	anheften, Pins anzeigen
