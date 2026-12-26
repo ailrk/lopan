@@ -27,10 +27,11 @@ typedef struct {
 
     String8 expect; /* put, del: what must be there now for it to be done: a hash of its bytes, or `-` for nothing */
     u32 mode;       /* who may read, write and run the file written (0755); 0: as the file there has it, or the usual */
+    String8 from; /* the file it is written in the place of (moved, renamed): the folders made for it are as its are */
 
     /* what was there before, read just before writing: for the undo, and to put back if the writing fails */
     OS_Kind was;    /* OS_Kind_None: nothing was there */
-    u32 was_mode;   /* a file's permission bits */
+    u32 was_mode;   /* its permission bits, a file's or a directory's */
     String8 before; /* a file's bytes */
     b32 written;    /* this change was made on disk */
 } Change;
@@ -110,8 +111,10 @@ internal b32 change_moved(Edit *e, String8 from, String8 to, String8 text) {
     ScratchRelease(scratch);
     for (u32 i = 0; i < e->change_count; i++) {
         Change *c = &e->changes[i];
-        if (Str8Match(c->path, to) && !c->is_dir)
+        if (Str8Match(c->path, to) && !c->is_dir) {
             c->mode = was.mode;
+            c->from = Str8Copy(e->arena, from);
+        }
     }
     return b_true;
 }
@@ -1067,6 +1070,74 @@ internal u32 mode_read(String8 field) {
     return mode & 0777;
 }
 
+/* A directory an operation may take away (one it removes, or whose last file goes), and who might enter it */
+typedef struct {
+    String8 path;
+    u32 mode;
+} DirWas;
+
+internal int cmp_dir_was(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    return Str8Cmp(((DirWas const *)a)->path, ((DirWas const *)b)->path);
+}
+
+/* those there are before the writing, each once, a directory before what is in it */
+internal DirWas *dirs_before(Edit *e, String8 root, u32 *count) {
+    u32 cap = 0;
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        for (String8 up = c->path; c->remove && up.size; up = Str8PathDir(up))
+            cap++;
+    }
+    DirWas *dirs = PushArray(e->arena, DirWas, cap + 1);
+    u32 n = 0;
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (!c->remove)
+            continue;
+        for (String8 up = c->is_dir ? c->path : Str8PathDir(c->path); up.size; up = Str8PathDir(up))
+            dirs[n++].path = up;
+    }
+    if (n > 1)
+        Sort(dirs, n, sizeof(DirWas), cmp_dir_was, 0);
+
+    u32 kept = 0;
+    for (u32 i = 0; i < n; i++) {
+        if (kept && Str8Match(dirs[kept - 1].path, dirs[i].path))
+            continue;
+        OS_Stat st = OS_StatPath(Str8PathJoin(e->arena, root, dirs[i].path));
+        if (st.kind == OS_Kind_Dir)
+            dirs[kept++] = (DirWas){ dirs[i].path, st.mode };
+    }
+    *count = kept;
+    return dirs;
+}
+
+/* mkdir PATH MODE for each of them that is gone now: what makes them again as they were */
+internal void emit_dirs_gone(Edit *e, Out *o, String8 root, DirWas const *dirs, u32 count) {
+    for (u32 i = 0; i < count; i++) {
+        if (OS_StatPath(Str8PathJoin(e->arena, root, dirs[i].path)).kind == OS_Kind_None)
+            emit(o, "mkdir", dirs[i].path, Str8F(e->arena, "%o", dirs[i].mode), b_true);
+    }
+}
+
+/* The directories of a file to be written, those that aren't there. For a
+ * file moved with its folder, each as the one it was in: a folder only its
+ * owner may enter isn't opened to others by a rename. */
+internal void make_dirs_of(Edit *e, String8 root, String8 path, String8 from) {
+    String8 dir = Str8PathDir(path), from_dir = Str8PathDir(from);
+    String8 full = Str8PathJoin(e->arena, root, dir);
+    if (!dir.size || OS_StatPath(full).kind != OS_Kind_None)
+        return;
+    make_dirs_of(e, root, dir, from_dir);
+    OS_MakeDirs(full);
+    if (!from_dir.size)
+        return;
+    OS_Stat was = OS_StatPath(Str8PathJoin(e->arena, root, from_dir));
+    if (was.kind == OS_Kind_Dir)
+        OS_SetMode(full, was.mode);
+}
+
 internal void remove_empty_dirs(Edit *e, String8 path) {
     /* a directory that lost its last file goes too, as git would have it */
     Arena *arena = e->arena;
@@ -1091,13 +1162,15 @@ internal b32 changes_write(Edit *e, String8 root) {
         if (!OS_MakeDirs(Str8PathJoin(e->arena, root, c->path)))
             return fail(e, "cannot make %.*s", c->path);
         c->written = b_true;
+        if (c->mode && c->was == OS_Kind_None)
+            OS_SetMode(Str8PathJoin(e->arena, root, c->path), c->mode);
     }
     for (u32 i = 0; i < e->change_count; i++) {
         Change *c = &e->changes[i];
         if (c->is_dir || c->remove)
             continue;
         String8 full = Str8PathJoin(e->arena, root, c->path);
-        OS_MakeDirs(Str8PathDir(full));
+        make_dirs_of(e, root, c->path, c->from);
         if (!OS_FileWrite(full, c->text))
             return fail(e, "cannot write %.*s", c->path);
         c->written = b_true;
@@ -1138,6 +1211,8 @@ internal void changes_put_back(Edit *e, String8 root) {
         b32 back = b_true;
         if (c->is_dir && c->remove) {
             back = OS_MakeDirs(full);
+            if (back && c->was_mode)
+                OS_SetMode(full, c->was_mode);
         } else if (c->is_dir) {
             if (c->was == OS_Kind_None)
                 OS_Remove(full); /* (not empty by now: it stays, and holds what could not be put back) */
@@ -1219,6 +1294,8 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
+        if (ok)
+            e->changes[e->change_count - 1].mode = mode_read(f[2]); /* mkdir PATH [MODE] */
     } else if (Str8Match(verb, Str8Lit("rmdir")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_true)
@@ -1278,13 +1355,13 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
          * read top to bottom, so directories are made before files are put in them */
         String8 root = Proj_Root(p);
         Out dirs_back = OutMake(), files_back = OutMake(), rm_back = OutMake();
+        u32 dir_count = 0;
+        DirWas *dirs = dirs_before(e, root, &dir_count);
         for (u32 i = 0; i < e->change_count; i++) {
             Change *c = &e->changes[i];
             String8 full = Str8PathJoin(e->arena, root, c->path);
             OS_Stat st = OS_StatPath(full);
             if (c->is_dir) {
-                if (c->remove && st.kind == OS_Kind_Dir)
-                    emit(&dirs_back, "mkdir", c->path, Str8(0, 0), b_false);
                 if (!c->remove && st.kind == OS_Kind_None)
                     emit(&rm_back, "rmdir", c->path, Str8(0, 0), b_false);
             } else if (st.kind == OS_Kind_File) {
@@ -1301,6 +1378,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                 changes_put_back(e, root);
         }
         if (ok && undo) {
+            emit_dirs_gone(e, &dirs_back, root, dirs, dir_count);
             OutStr(undo, OutString(&dirs_back));
             OutStr(undo, OutString(&files_back));
             OutStr(undo, OutString(&rm_back));

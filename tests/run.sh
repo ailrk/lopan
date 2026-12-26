@@ -1463,6 +1463,22 @@ X
     "$lopan" edit "$ed" - < "$t/ed-u2" > /dev/null
     again=$(mode_of "$ed/tool2.sh")
     check "edit: an executable keeps its mode (moved $moved, undone $back, renamed $renamed, removed and undone $again)" '[ "$moved$back$renamed$again" = 755755755755 ]'
+    # and so does a folder: what only its owner may enter is not opened to all by a rename, nor by an undo
+    mkdir -p "$ed/priv/deep"; echo 'int k(void) { return 1; }' > "$ed/priv/deep/k.c"; echo a > "$ed/priv/a.txt"; chmod 700 "$ed/priv"; chmod 750 "$ed/priv/deep"
+    modes() { echo "$(mode_of "$ed/$1") $(mode_of "$ed/$1/deep")"; }
+    said=
+    for op in "remove priv" "rename priv '' privX" "move priv '' d" "remove priv/deep/k.c"; do
+        eval "\"$lopan\" edit \"$ed\" $op" > "$t/ed-u3"
+        at=priv; [ -d "$ed/privX" ] && at=privX; [ -d "$ed/d/priv" ] && at=d/priv
+        done_=$(modes $at)
+        "$lopan" edit "$ed" - < "$t/ed-u3" > "$t/ed-redo"
+        undone=$(modes priv)
+        "$lopan" edit "$ed" - < "$t/ed-redo" > "$t/ed-u4"
+        "$lopan" edit "$ed" - < "$t/ed-u4" > /dev/null
+        said="$said${op%% *}: $done_, $undone, $(modes priv); "
+    done
+    want="remove: gone gone, 700 750, 700 750; rename: 700 750, 700 750, 700 750; move: 700 750, 700 750, 700 750; remove: 700 gone, 700 750, 700 750; "
+    check "edit: a folder keeps its mode (done, undone, done and undone again: $said)" '[ "$said" = "$want" ]'
     printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
     check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
     # a rename typed in the box is of the place it was opened on, though a new index came meanwhile and
