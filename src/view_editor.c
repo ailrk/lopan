@@ -1435,9 +1435,13 @@ internal void draw_editor(View *v) {
             g->rect(g->ctx, p.panel_x, top - U(v, 7), 1, p.bottom - top + U(v, 11), line);
         hot_add(v, p.panel_x, p.panel_top - U(v, 4), p.panel_w, p.bottom - p.panel_top + U(v, 8), Hot_PanelBody, 0);
         g->clip(g->ctx, p.panel_x + 1, p.panel_top - U(v, 4), p.panel_w - 1, p.bottom - p.panel_top + U(v, 4) + under);
-        if (v->editor.panel.text.shown)
+        if (v->editor.panel.text.shown) {
             draw_editor_lines(v, &v->editor.panel.text, p.panel_x, p.panel_w, p.panel_top);
-        else if (v->editor.panel.known)
+            /* it is of the tab before, till the answer is here: paler, as it is not of what the cursor is on */
+            if (!v->editor.panel.known && !v->editor.gone)
+                g->rect(g->ctx, p.panel_x + 1, p.panel_top - U(v, 4), p.panel_w - 1, p.bottom - p.panel_top + U(v, 8),
+                        Fade(v->pal.panel, 0.6f));
+        } else if (v->editor.panel.known)
             g->text(g->ctx, Font_Sans, U(v, 12), p.panel_x + U(v, 14), p.panel_top + U(v, 12),
                     TR("nothing more to say here"), v->pal.dim, 0);
         g->unclip(g->ctx);
