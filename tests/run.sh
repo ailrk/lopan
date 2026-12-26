@@ -2672,6 +2672,13 @@ check "sources: what is older, newer, no source and not there is told apart (got
     '[ "$out" = "the fake 1.0 protocol 2 too old: update it|the fake 1.0 protocol 4 newer than this lopan: update lopan|is-no protocol ? too old: update it|is-greeting protocol ? not a source for lopan|is-nothing protocol ? not a source for lopan|is-missing protocol ? could not be run: is it installed?|exit 1|" ]'
 out=$(fits "$so/is-half")
 check "sources: one that stops half way through its answer is not waited for (got: $out)" 'echo "$out" | grep -q "no answer in 5 seconds"'
+# what a program answers is not lopan's to trust: a size no answer has, and signs a terminal would obey (C0, and C1 in two bytes)
+printf '#!/bin/sh\nprintf "ok\\t999999999\\nabc"\ncat > /dev/null\n' > "$so/is-huge"
+printf '#!/bin/sh\nread x; w=$(printf "3\\tevil\\302\\2332J\\033[2Jx"); printf "ok\\t%%s\\n%%s" "$(printf %%s "$w" | wc -c)" "$w"\ncat > /dev/null\n' > "$so/is-evil"
+chmod +x "$so/is-huge" "$so/is-evil"
+out=$("$lopan" sources "$so/is-huge" "$so/is-evil" 2>&1) || true
+check "sources: a program that claims an answer of a gigabyte is no source, and the next is asked (got: $(echo "$out" | tr '\n' '|' | tr -d '\033'))" 'echo "$out" | sed -n 1p | grep -q "not a source" && echo "$out" | sed -n 2p | grep -q "^evil.*protocol 3 *ok"'
+check "sources: no name of one moves the terminal" '[ -z "$(printf %s "$out" | tr -d "\n" | LC_ALL=C tr -d "\040-\176")" ]'
 check "sources: nothing was opened, only hello asked" '[ -s "$so/asked" ] && ! grep -v "^hello" "$so/asked"'
 printf '/some/dir\nbox:/there\n--with=%s/is-2\t/x\n--with=%s/is-3\t/x\t-v\n--with=%s/is-2\t/y\n--with=far\tbox:/x\n' "$so" "$so" "$so" > "$so/state/lopan/recent"
 printf 'theme dark\nsource.four %s/is-4\nsource.three %s/is-3\n' "$so" "$so" > "$so/settings"

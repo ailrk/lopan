@@ -26,6 +26,7 @@ typedef struct {
     i32 fd;
     usize at, len;
     u64 until; /* no reading waits longer than to here (OS_NowMs); 0: as long as it takes */
+    u64 most;  /* no message is longer than this; 0: WIRE_MAX_MESSAGE */
     u8 buf[1 << 16];
 } Wire;
 
@@ -73,7 +74,7 @@ internal b32 wire_read(Wire *w, Arena *arena, String8 *word, String8 *body) {
     String8 line = Str8(head, n);
     String8 got_word = Str8Eat(&line, '\t');
     u64 size = Str8ToU64(line, 10);
-    if (size > WIRE_MAX_MESSAGE)
+    if (size > (w->most ? w->most : WIRE_MAX_MESSAGE))
         return b_false;
 
     /* what goes with it: what is buffered first, then straight from the pipe */
@@ -1042,6 +1043,7 @@ SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
     r->proc = source_start(arena, fit.program, b_true);
     r->wire.fd = r->proc.out;
     r->wire.until = OS_NowMs() + ms;
+    r->wire.most = KB(64); /* a name and a number: whatever says more is no source */
     if (r->proc.pid) {
         String8 answer, f[2]; /* PROTOCOL [WHO] */
         b32 yes = remote_ask(r, arena, "hello", Str8F(arena, "%u", REMOTE_PROTOCOL), &answer);

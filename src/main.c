@@ -593,14 +593,21 @@ internal int cmd_files(String8 cmd, int argc, char **argv) {
     return 0;
 }
 
-/* a text from a program, as a terminal can be given it: one line, no control characters */
+/* a text from a program, as a terminal can be given it: one line, no control
+ * characters, those of two bytes (C1: some terminals obey them) neither */
 internal String8 plain_line(Arena *arena, String8 s) {
     String8 out = Str8Copy(arena, s);
     for (usize i = 0; i < out.size; i++) {
-        if (out.str[i] < 0x20 || out.str[i] == 0x7f)
+        b32 two = out.str[i] == 0xc2 && i + 1 < out.size && out.str[i + 1] < 0xa0;
+        if (two)
+            out.str[i + 1] = ' ';
+        if (two || out.str[i] < 0x20 || out.str[i] == 0x7f)
             out.str[i] = ' ';
     }
-    return Str8Prefix(out, Min(out.size, (usize)80));
+    usize n = Min(out.size, (usize)80);
+    while (n && n < out.size && (out.str[n] & 0xc0) == 0x80)
+        n--; /* not within a letter */
+    return Str8Prefix(out, n);
 }
 
 /* lopan sources [PROGRAM...]: a line each: who it says it is, its protocol,
