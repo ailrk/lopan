@@ -313,6 +313,7 @@ pager: more of the selection, page by page	分页器：逐页阅读选中内容
 pager: turn the page, or type its number	分页器：翻页或输入页码
 pager: change a value, close it	分页器：修改值、关闭
 nothing more to read here: select a box that says it has pages	没有更多内容：请选择标有页数的方块
+what the cursor was on has changed or gone: look, then e again	光标处的值已更改或消失：请确认后再按 e
 this can't be changed here	此处无法修改
 new value: %.*s_	新值：%.*s_
 Enter writes it  ·  Esc	按 Enter 写入  ·  Esc 取消

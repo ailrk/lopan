@@ -313,6 +313,7 @@ pager: more of the selection, page by page	ページ表示：選択中の内容�
 pager: turn the page, or type its number	ページ表示：ページ送り、番号入力
 pager: change a value, close it	ページ表示：値の変更、閉じる
 nothing more to read here: select a box that says it has pages	続きはありません：ページ数の付いたボックスを選択してください
+what the cursor was on has changed or gone: look, then e again	カーソル位置の値が変わったか、なくなりました。確認してからもう一度 e
 this can't be changed here	ここでは変更できません
 new value: %.*s_	新しい値：%.*s_
 Enter writes it  ·  Esc	Enter：書き込む  ·  Esc：キャンセル

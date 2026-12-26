@@ -45,6 +45,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   and two of the settings.
 - On Windows `lopan-app.exe` opened a console window beside its own.
 - On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
+- On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
+  it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
 
 ## 0.9.0
 

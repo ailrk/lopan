@@ -220,6 +220,7 @@ internal void pager_show_cursor(View *v) {
 
 internal void pager_cursor_to(View *v, PagePos at) {
     v->pager.cur = at;
+    v->pager.unsure = b_false;
     pager_show_cursor(v);
 }
 
@@ -233,10 +234,66 @@ internal void pager_keep_inside(View *v) {
         v->pager.x = Max(U(v, 12), edge - w);
 }
 
-void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
-    if (!v->pager.open || k != v->pager.k || !Str8Match(id, pager_id(v)))
-        return; /* closed, or another page asked for since */
-    pager_drop_page(v);
+/* The cell with that edit id: where the cursor was, if it still is there
+ * (several can change the same, a field's bytes), else the first. NONE: none */
+internal u32 pager_cell_again(View *v, String8 edit_id, PagePos was) {
+    if (!edit_id.size)
+        return NONE;
+    u32 here = Page_CellAt(&v->pager.page, was);
+    if (here != NONE && Str8Match(v->pager.page.cells[here].edit, edit_id))
+        return here;
+    return pager_cell_of(v, edit_id);
+}
+
+/* The same page is here as it is now, and the reader stays where they were.
+ * On a value that can be changed, that is that value, wherever it stands
+ * now: rows may have come or gone above it, and the reader may have changed
+ * it. If it is not there (another changed it, or its row went) the cursor
+ * stays on its line, but that may be another row's: pager.unsure */
+internal void pager_place_again(View *v, String8 was_edit) {
+    Page *page = &v->pager.page;
+    PagePos was = v->pager.cur;
+    v->pager.cur = Page_Clamp(page, was);
+    u32 same = pager_cell_again(v, was_edit, v->pager.cur);
+    b32 own = Str8Match(was_edit, Str8(v->pager.wrote_from, v->pager.wrote_from_len));
+    if (same == NONE && own)
+        same = pager_cell_again(v, Str8(v->pager.wrote_to, v->pager.wrote_to_len), v->pager.cur);
+    if (same == NONE) {
+        u32 here = pager_cur_cell(v);
+        if (here != NONE && page->cells[here].edit.size)
+            v->pager.unsure = b_true;
+        return;
+    }
+    u32 line = page->cells[same].line;
+    v->pager.cur = (PagePos){ line, page->cells[same].col };
+    if (line == was.line)
+        return;
+    v->pager.sel.line = 0; /* what was selected is not where it was */
+    v->pager.scroll = Max(0.0f, v->pager.scroll + (f32)line - (f32)was.line);
+}
+
+/* the edit id a `write` is for, if that is all the operation is, unescaped in `arena`; else empty */
+internal String8 write_id(Arena *arena, String8 op) {
+    String8 line = Str8Eat(&op, '\n');
+    if (op.size || !Str8Match(Str8Eat(&line, '\t'), Str8Lit("write")))
+        return Str8(0, 0);
+    return Str8Unescape(arena, Str8Eat(&line, '\t'));
+}
+
+void View_Wrote(View *v, String8 op, String8 undo) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 from = write_id(t.arena, op), to = write_id(t.arena, undo);
+    if (from.size && from.size <= sizeof(v->pager.wrote_from) && to.size <= sizeof(v->pager.wrote_to)) {
+        MemCopy(v->pager.wrote_from, from.str, from.size);
+        MemCopy(v->pager.wrote_to, to.str, to.size);
+        v->pager.wrote_from_len = (u32)from.size;
+        v->pager.wrote_to_len = (u32)to.size;
+    }
+    ScratchRelease(t);
+}
+
+/* a page that came, shown; was_edit: the edit id of what the cursor was on */
+internal void pager_put(View *v, PageAnswer const *answer, String8 was_edit) {
     v->pager.arena = ArenaAlloc(GB(1));
     Page_Make(&v->pager.page, v->pager.arena, answer);
     v->pager.shown = b_true;
@@ -260,12 +317,24 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
     if (v->pager.again) {
         /* the same page, as it is now: the reader stays where they were */
         v->pager.again = b_false;
-        v->pager.cur = Page_Clamp(&v->pager.page, v->pager.cur);
+        pager_place_again(v, was_edit);
         return;
     }
     v->pager.sel.line = 0;
     pager_cursor_to(v, Page_Home(&v->pager.page, v->pager.cur_from_end));
     v->pager.cur_from_end = b_false;
+}
+
+void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
+    if (!v->pager.open || k != v->pager.k || !Str8Match(id, pager_id(v)))
+        return; /* closed, or another page asked for since */
+    /* what the cursor was on, before the page goes */
+    ArenaTemp t = ScratchGet(0, 0);
+    u32 was_on = pager_cur_cell(v);
+    String8 was_edit = was_on != NONE ? Str8Copy(t.arena, v->pager.page.cells[was_on].edit) : Str8(0, 0);
+    pager_drop_page(v);
+    pager_put(v, answer, was_edit);
+    ScratchRelease(t);
 }
 
 /* The page shown asked for again, as it is now. Nothing moves for the reader */
@@ -326,6 +395,11 @@ internal void pager_edit_begin(View *v) {
     String8 edit_id = cell != NONE ? v->pager.page.cells[cell].edit : Str8(0, 0);
     if (cell == NONE || edit_id.size > sizeof(v->pager.edit_id)) {
         View_Toast(v, TR("this can't be changed here"), v->now);
+        return;
+    }
+    if (v->pager.unsure) {
+        v->pager.unsure = b_false;
+        View_Toast(v, TR("what the cursor was on has changed or gone: look, then e again"), v->now);
         return;
     }
     /* which cell: kept from now, by the id the source gave it */
@@ -494,7 +568,8 @@ internal b32 pager_key(View *v, u32 key, u32 mods) {
     default:
         return b_false;
     }
-    /* a move: with Shift the selection grows from where the cursor was, without it there is none */
+    v->pager.unsure = b_false; /* moved: where it is now the reader chose */
+    /* with Shift the selection grows from where the cursor was, without it there is none */
     if (!(mods & VMod_Shift))
         v->pager.sel.line = 0;
     else if (!v->pager.sel.line)
@@ -563,6 +638,7 @@ internal void pager_press_page(View *v, f32 x, f32 y, u32 clicks) {
     v->pager.typing = b_false;
     if (!v->pager.shown)
         return;
+    v->pager.unsure = b_false;
     Page *page = &v->pager.page;
     PagePos at = pager_hit(v, x, y);
     if (clicks >= 2) {

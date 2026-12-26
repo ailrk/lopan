@@ -202,6 +202,13 @@ typedef struct {
     PagePos press;    /* where the mouse was pressed: a drag selects from there */
     b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
+    /* the page came again, and the value the cursor was on is not on it any more: what is under the cursor now may
+     * be another's. e says so first, once; a move of the cursor, and it is the reader's choice again */
+    b32 unsure;
+    /* the last value written by the reader, or undone: the cell's edit id then and since. Its id is another by it,
+     * and the source says which (View_Wrote), so that the cursor still finds it */
+    u8 wrote_from[1024], wrote_to[1024];
+    u32 wrote_from_len, wrote_to_len;
     /* a new value being typed for the cell under the cursor (e, on a cell the source says can be changed) */
     b32 editing;
     u8 value[120];

@@ -208,6 +208,9 @@ void View_Unfold(View *v);
 b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */
 /* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */
 void View_PageAgain(View *v);
+/* an operation was done (or undone), and what undoes it: on a page, a value written has another edit id now,
+ * which is the one its undo names */
+void View_Wrote(View *v, String8 op, String8 undo);
 void View_PageGo(View *v, String8 how);
 /* what a kind of change (new, removed, written, busy, grew, shrank) means
  * here, as the source says: the tooltip of its row in the legend */
