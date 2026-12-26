@@ -87,6 +87,19 @@ WORD \t SIZE \n   SIZE bytes
 Fields are tab-separated and escaped as in the index format. This is
 protocol 3; there is one way to do each thing.
 
+A question's WORD is one of those below. An answer's WORD is `ok`, with
+what the table says as its bytes, or `no`, with the reason in plain words:
+when `open` is refused, that is what the user reads.
+
+```
+hello\t1\n3                     asked: the protocol the window speaks
+ok\t11\n3\tmymap 1.0            answered: the same one, and who it is
+```
+
+The source's stdout is the connection: one line of its own there, and the
+window takes it for an answer. What it has to say for itself goes to
+stderr.
+
 | asked | answered |
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
@@ -97,7 +110,7 @@ protocol 3; there is one way to do each thing.
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo, a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
-| `quit` | |
+| `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
 on a thread of its own, so the network never holds up the window. The
@@ -134,7 +147,8 @@ looking at: `warn PLACE TEXT [ARG]`. The window shows it as a note on the
 map, as it does its own. TEXT is given in the window's language when it
 is a phrase the window knows, and `%.*s` in it stands for ARG. lopan's
 own server warns this way, in its first answer, that it found no language
-frontends, or which languages of the project it has no grammar for.
+frontends, or which languages of the project it has no grammar for. Of
+several warnings in one answer, only the last is shown.
 
 ```
 refresh  FLAGS, X0 Y0 X1 Y1 SCALE SEL OPEN  (or nothing)
@@ -199,6 +213,25 @@ ID`), IDs written as in the index; then come all the records of the
 changed nodes. The window drops every record of the nodes named and adds
 the new ones. A source answers `full` whenever it can't say what changed
 since HAVE (a version it never sent, or none).
+
+After its first line a whole index is a file of the index format, with
+that format's own first line; a delta has no such line. A folder of two
+files, and then one of them renamed (`\t` is a tab; a hash may be left
+empty):
+
+```
+full 1
+lopan\t1
+n\t.\t\tdir\t\t0\t0\tshop
+n\ta\t.\tfile\t\t0\t0\ta.txt
+n\tb\t.\tfile\t\t0\t0\tb.txt
+```
+
+```
+delta 1 2
+node\tb\twritten
+n\tb\t.\tfile\t\t0\t0\tnew.txt
+```
 
 An index that doesn't come is not an empty one. If the first is missing
 (the connection ended, or the answer was not `ok`), the project isn't
@@ -312,7 +345,7 @@ all but CLASS may be left out from the end, and any may be empty.
 
 | field | means |
 | --- | --- |
-| CLASS | its colour, a number (the classes of the index format); empty: none |
+| CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; empty: none |
 | KEY | spans with the same key are one thing, a cell: in the pager the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character) |
 | NOTE | what it is, shown at the foot of the pager while the cursor is on it |
 | DST | a node's id: clicked, the map goes there and the pager with it |
@@ -363,9 +396,10 @@ edit
 write  EDIT    TEXT
 ```
 
-EDIT is the id as the source gave it when `e` was pressed: the window
-doesn't make it up or take it apart, and sends no hash. It is that id that
-is sent at Enter, whatever is under the cursor by then. If the page comes
+Its fields are those of any `write`: the third, the hash, is there and
+empty (`write \t EDIT \t \t TEXT`). EDIT is the id as the source gave it
+when `e` was pressed: the window doesn't make it up or take it apart. It
+is that id that is sent at Enter, whatever is under the cursor by then. If the page comes
 anew while the value is typed, the typing goes with the cell that has that
 same id, wherever it is now; if no cell has it (the value changed, the row
 went, another page or place is shown), the typing ends, nothing is sent,

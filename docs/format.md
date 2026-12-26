@@ -37,7 +37,7 @@ The nodes form one tree. Exactly one node, the root, has an empty parent.
 |---|---|
 | `id` | unique, and stable when the code around the node changes: made from names, never from positions |
 | `parent` | id of the containing node |
-| `kind` | what it is, an open vocabulary: `dir`, `file`, `fn`, `struct`, `text`... Tools give meaning to `dir` and `file` only |
+| `kind` | what it is, an open vocabulary: `dir`, `file`, `fn`, `struct`, `text`... Tools give meaning to `dir` and `file` only; the window also colours a box without children by it |
 | `hash` | 32 hex digits naming this version of the node (below) |
 | `line0`, `line1` | its lines in its file, 1-based and inclusive; `0 0` when it has no text of its own (a directory, a binary file) |
 | `name` | what to call it on the map; may be empty |
@@ -129,6 +129,9 @@ has layers of its own sends them in its index.
 | `layer-about:<name>` | a line on what it shows, for the legend |
 | `layer-low:<name>`, `layer-high:<name>` | what the two ends of a tint's colours mean |
 | `layer-colour:<name>:<word>` | for a `kind`: the place and the colour of one word, `[<place> ]<colour>` |
+
+The window takes 32 layers at most, and leaves out one whose name is longer
+than 47 bytes.
 
 A reader that doesn't know one of these keys leaves it alone.
 

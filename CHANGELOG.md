@@ -37,6 +37,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The search can find what isn't on the map yet: a program that draws its own map and shows only what is in view can be asked
   for the rest. What it finds stands under the other hits, and `Enter` goes there.
 - `Ctrl+V` pastes into the search box, and into the others at the top.
+- When a program that draws its own map ends, or the connection to another machine is gone, the window says so for as long as it
+  is so, and `F5` starts it again. It also says when there is no answer.
 - A search that finds nothing says so, and so does an edit that is refused.
 - The translations are written anew in all five languages.
 - A new icon: a luopan, the Chinese compass, in the window's own colours.
@@ -74,6 +76,9 @@ The version is in `VERSION`; `lopan --version` prints it.
   project, which takes its time if the layer is slow.
 - In some languages the settings' names ran into their values, and the list of keys out of the window.
 - The window closes at once while it is opening something on a machine that has gone quiet.
+- Closing the window no longer waits for a program that doesn't end: it has two seconds.
+- `G` where nothing can be grouped no longer throws away the groups kept for the project.
+- An update that was lost on the way is no longer told as one.
 - A remote with a name of one letter was taken for a Windows drive.
 - An edit on another machine that was made, but whose answer was lost, was told as not made.
 - A label no longer runs on into the code after its comment, and ends at a Chinese or Japanese full stop.
