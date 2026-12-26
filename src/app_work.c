@@ -293,6 +293,22 @@ internal void frontends_notice(App *a) {
     View_Toast(a->view, Str8(msg, n), app_now(a));
 }
 
+/* a project that could not be opened: said over the map that is open, or on the start screen, and where the command
+ * was typed (a script shows nothing) */
+internal void open_refused(App *a, String8 place, String8 why) {
+    if (a->proj) {
+        View_Toast(a->view, why, app_now(a));
+    } else {
+        a->refused_place_len = (u32)Min(place.size, sizeof(a->refused_place));
+        MemCopy(a->refused_place, place.str, a->refused_place_len);
+        a->refused_why_len = (u32)Min(why.size, sizeof(a->refused_why));
+        while (a->refused_why_len < why.size && a->refused_why_len && (why.str[a->refused_why_len] & 0xc0) == 0x80)
+            a->refused_why_len--; /* not inside a character */
+        MemCopy(a->refused_why, why.str, a->refused_why_len);
+    }
+    fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
+}
+
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     String8 with, host, dir;
@@ -311,10 +327,7 @@ internal void open_work(App *a, Job *j) {
 
 internal void open_done(App *a, Job *j) {
     if (!j->proj) {
-        String8 why = j->answer.size ? j->answer : TR("not a directory");
-        View_Toast(a->view, why, app_now(a));
-        /* and where the command was typed: the window may show nothing of it (a script, the start screen) */
-        fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
+        open_refused(a, j->root, j->answer.size ? j->answer : TR("not a directory"));
         return;
     }
     String8 real = Str8Copy(a->arena, j->root);
@@ -407,8 +420,9 @@ internal void open_project_as(App *a, String8 dir, String8 label) {
     /* on another machine: as written (host:path); it is looked at there */
     b32 remote = Proj_PlaceIsRemote(dir, 0, 0, 0);
     String8 real = remote ? Str8Copy(a->arena, dir) : OS_RealPath(a->arena, dir);
+    a->refused_why_len = 0;
     if (!remote && (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)) {
-        View_Toast(a->view, TR("not a directory"), app_now(a));
+        open_refused(a, dir, TR("not a directory"));
         return;
     }
     if (a->job)

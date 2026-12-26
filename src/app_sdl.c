@@ -67,6 +67,9 @@ typedef struct {
     SDL_AtomicInt has_pending;
     /* start screen */
     f32 mx, my;
+    u8 refused_place[1100], refused_why[600]; /* what could not be opened from it, and why: until the next is opened */
+    u32 refused_place_len, refused_why_len;
+    f32 refused_y; /* where that begins: a row under it can't be clicked */
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -1069,6 +1072,50 @@ internal void recent_row(App *a, String8 place, f32 x, f32 base, f32 room, Color
     g->text(g->ctx, Font_Sans, fs, left, base, text, dim, 0);
 }
 
+/* as many bytes of `text` as fit in `room`, at least a character: up to a
+ * line's end, else a space, else (a long word, a language without spaces)
+ * wherever it is full */
+internal usize line_fits(Gfx *g, f32 fs, String8 text, f32 room) {
+    usize at = 0, space = 0;
+    while (at < text.size && text.str[at] != '\n') {
+        usize next = at + 1;
+        while (next < text.size && (text.str[next] & 0xc0) == 0x80)
+            next++; /* not inside a character */
+        if (at && g->text_width(g->ctx, Font_Sans, fs, Str8Prefix(text, next)) > room)
+            return space ? space : at;
+        if (text.str[at] == ' ')
+            space = at;
+        at = next;
+    }
+    return at;
+}
+
+/* What could not be opened, and why, whole: there is no map here for a
+ * toast to be over. Under the list, or over its end in a low window */
+internal void draw_refused(App *a, f32 x, f32 y) {
+    Gfx *g = a->gfx;
+    f32 ui = a->density, room = 520 * ui, fs = 14 * ui, lh = 20 * ui;
+    Color ink = a->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = a->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
+    String8 lines[8];
+    u32 count = 0;
+    String8 rest = Str8(a->refused_why, a->refused_why_len);
+    while (rest.size && count < ArrayCount(lines)) {
+        usize end = line_fits(g, fs, rest, room);
+        lines[count++] = Str8Prefix(rest, end);
+        b32 dropped = end < rest.size && (rest.str[end] == ' ' || rest.str[end] == '\n');
+        rest = Str8Skip(rest, end + (dropped ? 1 : 0));
+    }
+
+    f32 h = (count + 1) * lh + 16 * ui;
+    y = Max(0, Min(y, g->h - h - 8 * ui));
+    a->refused_y = y;
+    g->rect(g->ctx, x - 10 * ui, y, room + 20 * ui, h, a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
+    g->rect(g->ctx, x - 10 * ui, y + 4 * ui, 3 * ui, h - 8 * ui, ink);
+    recent_row(a, Str8(a->refused_place, a->refused_place_len), x, y + lh, room, ink, dim);
+    for (u32 i = 0; i < count; i++)
+        g->text(g->ctx, Font_Sans, fs, x, y + (i + 2) * lh, lines[i], ink, 0);
+}
+
 internal void draw_start(App *a) {
     /* no project yet: where to begin */
     Gfx *g = a->gfx;
@@ -1095,9 +1142,13 @@ internal void draw_start(App *a) {
             y += rh;
         }
     }
+    if (a->refused_why_len)
+        draw_refused(a, x, y + 16 * ui);
 }
 
 internal i32 start_hit(App *a, f32 mx, f32 my) {
+    if (a->refused_why_len && my >= a->refused_y)
+        return -1;
     Gfx *g = a->gfx;
     f32 ui = a->density;
     f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;

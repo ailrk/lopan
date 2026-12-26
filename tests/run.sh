@@ -1003,6 +1003,11 @@ X
     # a frontend that stays running answers batch after batch
     out=$("$app" "$m" --script "sh printf '\nlateOne :: Int\nlateOne = 1\n' >> $m/hs/Main.hs; refresh; sh printf '\nlateTwo :: Int\nlateTwo = 2\n' >> $m/hs/Main.hs; refresh; goto hs/Main.hs#lateOne; goto hs/Main.hs#lateTwo; print" 2>&1) || true
     check "app: two changes in a row to a Haskell file (got: $out)" '[ "$out" = "hs/Main.hs#lateTwo" ]'
+    # what can't be opened from the start screen is said there: the picture is another one after it (the two before are one)
+    for place in "$t/not-there" "$here/run.sh"; do
+        "$app" "$m" --size 1000x700 --script "close; shot $t/start1.png; shot $t/start2.png; open $place; shot $t/start3.png" > /dev/null 2> "$t/start-said" || true
+        check "app: the start screen says what could not be opened ($(basename "$place"): $(cat "$t/start-said"))" 'cmp -s "$t/start1.png" "$t/start2.png" && [ -s "$t/start3.png" ] && ! cmp -s "$t/start1.png" "$t/start3.png" && grep -q "^lopan: not a directory" "$t/start-said"'
+    done
     # the level editor: rename, remove, new file, undo; all through the view
     ae=$t/appedit
     cp -r "$ed" "$ae"
