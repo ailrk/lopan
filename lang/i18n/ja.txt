@@ -118,6 +118,8 @@ common names  %u	頻出する名前  %u
   ·  %u inside	  ·  %u件を含む
 reached from	間接的な依存元
 reaches	間接的な依存先
+%u box	ボックス %u 個
+%u boxes	ボックス %u 個
 used by	依存元
 depends on	依存先
 … %u more	… 他 %u件

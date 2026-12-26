@@ -118,6 +118,8 @@ common names  %u	häufige Namen  %u
   ·  %u inside	  ·  enthält %u
 reached from	indirekt verwendet von
 reaches	hängt indirekt ab von
+%u box	%u Feld
+%u boxes	%u Felder
 used by	verwendet von
 depends on	hängt ab von
 … %u more	… %u weitere

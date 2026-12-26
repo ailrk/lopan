@@ -1484,6 +1484,11 @@ X
     rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
     went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
     check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
+    # the card's numbers: on another program's map they say what they count, as a tab with the same words may stand beside
+    printf '#!/bin/sh\nexport FAKE_ALL=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/c-source"; chmod +x "$t/c-source"
+    out=$("$app" /x --with "$t/c-source" --script "goto d/a.txt; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
+    code=$("$app" "$np" --script "goto a.c#main; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
+    check "card: a number says what it counts on a source's map (got: $out), and is as it was on code (got: $code)" '[ "$out" = "info_count depends on  1 box|info_count used by  1 box|" ] && [ "$code" = "info_count depends on  1|" ]'
     # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
     printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew FAKE_PANEL=%s/tab-panel\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
     tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked

@@ -118,6 +118,8 @@ common names  %u	常用名称  %u
   ·  %u inside	  ·  含 %u 项
 reached from	被间接引用
 reaches	间接依赖
+%u box	%u 个方块
+%u boxes	%u 个方块
 used by	被引用
 depends on	依赖
 … %u more	… 另有 %u 项

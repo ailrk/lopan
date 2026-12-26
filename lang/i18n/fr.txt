@@ -118,6 +118,8 @@ common names  %u	noms fréquents  %u
   ·  %u inside	  ·  contient %u
 reached from	utilisé indirectement par
 reaches	dépend indirectement de
+%u box	%u cadre
+%u boxes	%u cadres
 used by	utilisé par
 depends on	dépend de
 … %u more	… %u autres

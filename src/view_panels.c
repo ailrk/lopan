@@ -614,20 +614,26 @@ internal f32 info_folded_h(View *v) {
     return f.h;
 }
 
+internal char const *side_word(View *v, u32 side) {
+    if (v->reach)
+        return side ? TRF("reached from") : TRF("reaches");
+    return side ? TRF("used by") : TRF("depends on");
+}
+
 /* a side's title, with how many places it has: "depends on 16", "used by 3";
+ * "used by 3 boxes" on another program's map;
  * "reaches", "reached from" with everything reached; a lines layer's type when one is on (lt) */
 internal int side_title(View *v, u32 side, u32 distinct, u32 lt, char *buf, usize size) {
     if (lt != NONE) {
         String8 type = Tr(v->types[lt]);
         return snprintf(buf, size, "%.*s  %u", (int)Min(type.size, 40), (char *)type.str, distinct);
     }
-    char const *what;
-    if (v->reach) {
-        what = side ? TRF("reached from") : TRF("reaches");
-    } else {
-        what = side ? TRF("used by") : TRF("depends on");
-    }
-    return snprintf(buf, size, "%s  %u", what, distinct);
+    int n = snprintf(buf, size, "%s  ", side_word(v, side));
+    n = Min(n, (int)size - 1);
+    /* On another program's map the number says what it counts, the boxes that lines lead to: a tab of the
+     * editor may stand beside it with the same words, and count what its source counts */
+    char const *count = !v->not_code ? "%u" : distinct == 1 ? TRF("%u box") : TRF("%u boxes");
+    return n + snprintf(buf + n, size - n, count, distinct);
 }
 
 internal Color side_color(View *v, u32 side) {
@@ -722,22 +728,44 @@ internal f32 info_label(View *v, String8 label, f32 x, f32 ty, f32 room) {
     return ty + U(v, 4);
 }
 
-/* folded: the two sides on one line, "depends on 16  ·  used by 1" */
-internal void info_counts(View *v, f32 x, f32 ty) {
+/* the sides' titles folded; the number alone, without what it counts, from the `named`th on */
+internal int info_count_title(View *v, u32 side, u32 named, u32 nth, char *title, usize size) {
+    u32 distinct = side ? v->in_distinct : v->out_distinct;
+    if (nth < named)
+        return side_title(v, side, distinct, NONE, title, size);
+    return snprintf(title, size, "%s  %u", side_word(v, side), distinct);
+}
+
+/* Folded: the two sides on one line, "depends on 16  ·  used by 1"; or
+ * "depends on 16 boxes  ·  used by 1 box", where the number says what it
+ * counts. Too long for the line, the second says only the number (it is of
+ * the same), and then both */
+internal void info_counts(View *v, f32 x, f32 ty, f32 w) {
     Gfx *g = v->g;
-    f32 rh = U(v, 22);
-    for (u32 side = 0; side < 2; side++) {
-        u32 distinct = side ? v->in_distinct : v->out_distinct;
-        if (!(side ? v->in_top_count : v->out_top_count)) {
-            continue;
+    f32 rh = U(v, 22), fs = U(v, 12), gap = U(v, 18);
+    char title[96];
+    u32 named = 2;
+    for (;; named--) {
+        f32 wide = 0;
+        u32 nth = 0;
+        for (u32 side = 0; side < 2; side++) {
+            if (!(side ? v->in_top_count : v->out_top_count))
+                continue;
+            int tl = info_count_title(v, side, named, nth++, title, sizeof(title));
+            wide += g->text_width(g->ctx, Font_Bold, fs, Str8(title, tl)) + (nth > 1 ? gap : 0);
         }
-        char title[64];
-        int tl = side_title(v, side, distinct, NONE, title, sizeof(title));
-        x += g->text(g->ctx, Font_Bold, U(v, 12), x, ty + rh * 0.68f, Str8(title, tl), side_color(v, side), 0) +
-             U(v, 18);
+        if (!named || wide <= w)
+            break;
+    }
+    u32 nth = 0;
+    for (u32 side = 0; side < 2; side++) {
+        if (!(side ? v->in_top_count : v->out_top_count))
+            continue;
+        int tl = info_count_title(v, side, named, nth++, title, sizeof(title));
+        x += g->text(g->ctx, Font_Bold, fs, x, ty + rh * 0.68f, Str8(title, tl), side_color(v, side), 0) + gap;
     }
     if (none_leads_in(v, v->sel.at))
-        g->text(g->ctx, Font_Sans, U(v, 12), x, ty + rh * 0.68f, none_in_said(v), v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, fs, x, ty + rh * 0.68f, none_in_said(v), v->pal.dim, 0);
 }
 
 /* what the lists can be drawn in: the panel below list_top */
@@ -897,7 +925,7 @@ internal void draw_info(View *v) {
     }
 
     if (f.folded) {
-        info_counts(v, x + pad, ty + U(v, 6));
+        info_counts(v, x + pad, ty + U(v, 6), w - pad * 2);
     } else if (f.sel) {
         /* the lists, under what names the place: they are what scrolls */
         ty += U(v, 6);

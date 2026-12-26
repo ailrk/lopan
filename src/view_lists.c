@@ -888,6 +888,13 @@ String8 View_State(View *v, Arena *arena) {
         info_shape(v, &f);
         if (f.h > 0)
             OutF(&o, "info_box %d %d\n", (int)v->info_y, (int)v->info_h);
+        for (u32 side = 0; f.sel && side < 2; side++) {
+            char title[96];
+            if (f.rows[side]) {
+                side_title(v, side, side ? v->in_distinct : v->out_distinct, NONE, title, sizeof(title));
+                OutF(&o, "info_count %s\n", title);
+            }
+        }
         if (f.none_in)
             OutF(&o, "info_said %.*s\n", Str8Expand(none_in_said(v)));
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
