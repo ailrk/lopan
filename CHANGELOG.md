@@ -4,6 +4,17 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: a connection that ended before the map had come emptied the
+  layout kept for that project. The window now says that the project
+  could not be opened; if a later update doesn't come, the map stays and
+  is asked for again.
+- Fixed: `lopan-agent remove claude` took the user's own hooks along
+  when they shared an entry with lopan's or had its name in them. It
+  takes out only the hooks setup added.
+- Fixed: the copy lopan-agent keeps of your settings before changing
+  them could be read by others on the machine; it is as private as the
+  file it copies.
+
 - Fixed: with the pointer resting at the end of a line that is cut, a
   change of the project could crash the window: the card of the rest of
   the line was read from a node of the map before.
