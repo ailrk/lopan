@@ -1543,6 +1543,18 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     "$lopan" edit "$ed" - < "$t/ed-u2" > /dev/null
     again=$(mode_of "$ed/tool2.sh")
     check "edit: an executable keeps its mode (moved $moved, undone $back, renamed $renamed, removed and undone $again)" '[ "$moved$back$renamed$again" = 755755755755 ]'
+    # changed by something else since the edit, it stays as that left it: the undo of an edit in a file is not about its mode
+    printf '#!/bin/sh\ngreet() { echo hi; }\ngreet\n' > "$ed/greet.sh"; chmod 644 "$ed/greet.sh"
+    "$lopan" edit "$ed" rename "greet.sh#greet" "" hello > "$t/ed-u5" 2> /dev/null
+    chmod 700 "$ed/greet.sh"
+    "$lopan" edit "$ed" - < "$t/ed-u5" > "$t/ed-u6"
+    undone=$(mode_of "$ed/greet.sh") text=$(sed -n 2p "$ed/greet.sh"); chmod 750 "$ed/greet.sh"
+    "$lopan" edit "$ed" - < "$t/ed-u6" > /dev/null
+    check "edit: an undo leaves a mode set since as it is (undone $undone, done again $(mode_of "$ed/greet.sh"))" '[ "$undone $(mode_of "$ed/greet.sh")" = "700 750" ] && [ "$text" = "greet() { echo hi; }" ] && grep -q "^hello() " "$ed/greet.sh"'
+    printf 'put\tgreet.sh\techo\\n\t711\n' | "$lopan" edit "$ed" - > "$t/ed-u7"
+    "$lopan" edit "$ed" - < "$t/ed-u7" > /dev/null
+    check "edit: an edit that sets a mode is undone with it (got: $(mode_of "$ed/greet.sh"))" '[ "$(mode_of "$ed/greet.sh")" = 750 ]'
+    rm "$ed/greet.sh"
     # and so does a folder: what only its owner may enter is not opened to all by a rename, nor by an undo
     mkdir -p "$ed/priv/deep"; echo 'int k(void) { return 1; }' > "$ed/priv/deep/k.c"; echo a > "$ed/priv/a.txt"; chmod 700 "$ed/priv"; chmod 750 "$ed/priv/deep"
     modes() { echo "$(mode_of "$ed/$1") $(mode_of "$ed/$1/deep")"; }

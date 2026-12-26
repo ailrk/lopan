@@ -66,9 +66,9 @@ rmdir  <path>
 
 `<mode>` says who may read, write and run the file, in octal (`755`):
 the nine permission bits and no others. Without it an existing file
-keeps its own and a new one gets the usual. The undo carries it, so a
-script removed and brought back still runs; and a file moved or renamed
-keeps the mode it had. A directory the same: one only you may enter stays
+keeps its own and a new one gets the usual. The undo carries it if the
+operation changed it or removed the file, so a script removed and brought
+back still runs; and a file moved or renamed keeps the mode it had. A directory the same: one only you may enter stays
 so when it is renamed, or removed and brought back.
 
 `<now>` says what must be at the path at this moment for the operation

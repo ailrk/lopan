@@ -13,6 +13,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - When a folder is renamed, moved or removed, files that git ignores stay in the old one. lopan says so now.
 - A file or folder couldn't be renamed to a name with a space in it.
 - The search and other lists said "." for the place of a thing at the top of the map. They say nothing there now.
+- The undo of an edit in a file set the file's permissions back, too, though another program had changed them since.
 
 ## 0.9.0
 

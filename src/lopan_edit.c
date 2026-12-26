@@ -1416,7 +1416,9 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                 if (!c->remove && st.kind == OS_Kind_None)
                     emit(&rm_back, "rmdir", c->path, Str8(0, 0), b_false);
             } else if (st.kind == OS_Kind_File) {
-                emit_put(&files_back, c->path, c->before, c->was_mode, left_there(e, c));
+                /* its mode only if this takes it away: one that stays keeps what somebody may give it meanwhile */
+                b32 mode_goes = c->remove || (c->mode && c->mode != c->was_mode);
+                emit_put(&files_back, c->path, c->before, mode_goes ? c->was_mode : 0, left_there(e, c));
             } else if (st.kind == OS_Kind_None) {
                 emit(&rm_back, "del", c->path, left_there(e, c), b_true); /* del PATH NOW */
             } else {
