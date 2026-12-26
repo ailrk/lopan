@@ -1112,6 +1112,28 @@ X
     boxes=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; goto d/b.txt; state; sh echo quiet > $t/index-now; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "remote: an index that did not come leaves the map there was, and is asked for again (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
     rm -f "$t/index-now" "$t/config/lopan/settings"
+    # an answer too many, to any question: it is let go, and the questions after get their own answers. (One that
+    # comes just as the next question is asked is taken for its answer: that update comes with the next)
+    printf 'remote.tw env FAKE_PAGES=1 FAKE_TWICE=%s/twice\nremote.tw.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    look="refresh; goto d/b.txt; state"
+    for word in refresh index-delta; do
+        rm -f "$t/twice"
+        boxes=$("$app" tw:/x --script "$look; sh echo $word > $t/twice; $look; $look; $look" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
+        check "remote: $word answered twice, and the map goes on (b.txt at: $boxes)" 'echo "$boxes" | grep -qE "^41.00 4[12].00 43.00 44.00 $"'
+    done
+    rm -f "$t/twice"
+    ask="goto d/a.txt; sh echo files > $t/twice; unfold; goto d/b.txt; wait 1"
+    first=$("$app" tw:/x --size 1300x860 --script "$ask; state" 2>/dev/null | sed -n 's/^pager_text //p')
+    rm -f "$t/twice"
+    # the first line of a page ends in its node's id: a double click picks that word
+    pages=$("$app" tw:/x --size 1300x860 --script "$ask; dclick $((${first% *} + 83)) ${first#* }; key ctrl+c; copied" 2>/dev/null) || true
+    check "remote: a page answered twice is not taken for another node's (got: $pages)" '[ "$pages" = "d/b.txt" ]'
+    rm -f "$t/config/lopan/settings"
+    # an answer that looks like the last one is not one too many: a source with one page left gives that for page 2
+    printf 'remote.nr env FAKE_PAGES=1 FAKE_NEAREST=1\nremote.nr.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    out=$(timeout 30 "$app" nr:/x --script "goto d/a.txt; unfold; page 2; refresh; goto d/b.txt; print" 2>/dev/null) || true
+    check "remote: a source that gives another page than was asked does not stop the window (got: $out)" '[ "$out" = "d/b.txt" ]'
+    rm -f "$t/config/lopan/settings"
     # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
     printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true

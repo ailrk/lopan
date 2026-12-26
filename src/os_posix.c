@@ -563,6 +563,11 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+b32 OS_ReadWaits(i32 fd) {
+    struct pollfd p = { fd, POLLIN, 0 };
+    return poll(&p, 1, 0) > 0 && (p.revents & POLLIN) != 0;
+}
+
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char **v = c_argv(scratch.arena, argv, argc);

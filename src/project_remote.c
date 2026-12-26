@@ -40,6 +40,11 @@ internal b32 wire_fill(Wire *w) {
     return b_true;
 }
 
+/* is there something to read already? It does not wait */
+internal b32 wire_waiting(Wire *w) {
+    return w->at < w->len || OS_ReadWaits(w->fd);
+}
+
 /* the next message: its word and what goes with it (in `arena`) */
 internal b32 wire_read(Wire *w, Arena *arena, String8 *word, String8 *body) {
     /* the header: WORD \t SIZE \n */
@@ -533,9 +538,22 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
         *answer = Str8Lit("the connection is gone");
         return b_false;
     }
+    /* What is on the wire before the question is asked is no answer to it: the
+     * source gave one too many to the last. Taken for this one's, every answer
+     * from here on would be of the question before. (Before the first question
+     * it is no answer at all, and that is told: a source printing.) */
+    b32 one_too_many = r->last_word.size && wire_waiting(&r->wire);
+
     wire_write(r->proc.in, Str8C(word), body);
     String8 got;
-    if (!wire_read(&r->wire, arena, &got, answer)) {
+    b32 came = b_true;
+    if (one_too_many) {
+        ArenaTemp t = ScratchGet(&arena, 1);
+        String8 dropped;
+        came = wire_read(&r->wire, t.arena, &got, &dropped);
+        ScratchRelease(t);
+    }
+    if (!came || !wire_read(&r->wire, arena, &got, answer)) {
         r->dead = b_true;
         *answer = Str8Lit("the connection is gone");
         return b_false;
@@ -1082,7 +1100,7 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
                 continue;
             String8 part[5]; /* ID (the one asked) TEXT SPANS HUNKS K */
             wire_fields(t.arena, fields, part, 5);
-            if (Str8ToU64(part[4], 10) != k)
+            if (!Str8Match(part[0], id) || Str8ToU64(part[4], 10) != k)
                 continue; /* not the page asked */
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);

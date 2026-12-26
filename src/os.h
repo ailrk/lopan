@@ -39,6 +39,7 @@ typedef struct {
 /* raw I/O */
 void OS_WriteAll(i32 fd, String8 s);
 isize OS_ReadSome(i32 fd, void *buf, usize cap); /* what is there, up to cap; 0 at the end, < 0 on error */
+b32 OS_ReadWaits(i32 fd);                        /* a pipe: is there anything to read now? Asks, and does not wait */
 void OS_Die(String8 msg) __attribute__((noreturn));
 void OS_DieF(char const *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 void OS_EPrintF(char const *fmt, ...) __attribute__((format(printf, 1, 2))); /* plain stderr */

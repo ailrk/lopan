@@ -730,6 +730,12 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+b32 OS_ReadWaits(i32 fd) {
+    DWORD waiting = 0;
+    HANDLE pipe = (HANDLE)_get_osfhandle(fd);
+    return PeekNamedPipe(pipe, 0, 0, 0, &waiting, 0) && waiting > 0;
+}
+
 void OS_ProcKill(OS_Proc *proc) {
     if (proc->pid && proc->sys)
         TerminateProcess((HANDLE)proc->sys, 1);

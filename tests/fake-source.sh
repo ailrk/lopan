@@ -70,6 +70,8 @@
 # `cut`: the connection ends there, with no answer. `empty`: a whole index, with
 # nothing in it but the root. `stray`: what changed since a version the window
 # never had. `quiet`: a refresh says that nothing changed.
+# FAKE_TWICE=FILE: the next question whose word is in FILE is answered twice, once.
+# FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -94,6 +96,10 @@ grains=""
 answer() {
     n=$(printf '%s' "$2" | wc -c)
     printf '%s\t%d\n%s' "$1" $((n)) "$2"
+    if [ -n "${FAKE_TWICE:-}" ] && [ -f "$FAKE_TWICE" ] && [ "$(cat "$FAKE_TWICE")" = "$word" ]; then
+        rm -f "$FAKE_TWICE"
+        printf '%s\t%d\n%s' "$1" $((n)) "$2"
+    fi
 }
 
 index() {
@@ -236,6 +242,7 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 case "$path" in
                     *"$tab"*)
                         id=${path%%"$tab"*}; k=${path#*"$tab"}
+                        [ "${FAKE_NEAREST:-}" = 1 ] && k=1
                         spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n2\\t5\\t6\\t\\tw2\\ta link\\td/b.txt\\n2\\t1\\t3\\t\\tw1\\n"
                         text="$word1 $k of $id\\nthe second line of page $k\\n"
                         now=""
