@@ -282,6 +282,7 @@ paused  ·  space to go on	pausiert  ·  Leertaste: fortsetzen
 the connection to %.*s is gone  ·  F5 connects again	Verbindung zu %.*s getrennt  ·  F5: neu verbinden
 %.*s is not answering	%.*s antwortet nicht
 pause changes and following	Aktualisieren und Verfolgen pausieren
+look for changes now	jetzt nach Änderungen suchen
 grew 	größer 
 shrank 	kleiner 
 removed 	entfernt 

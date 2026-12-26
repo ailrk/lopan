@@ -282,6 +282,7 @@ paused  ·  space to go on	en pausa  ·  espacio para continuar
 the connection to %.*s is gone  ·  F5 connects again	conexión con %.*s perdida  ·  F5 para reconectar
 %.*s is not answering	%.*s no responde
 pause changes and following	pausar actualizaciones y seguimiento
+look for changes now	buscar cambios ahora
 grew 	aumentó 
 shrank 	disminuyó 
 removed 	eliminado 

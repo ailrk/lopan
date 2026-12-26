@@ -1442,6 +1442,7 @@ internal char const *help_lines[] = {
     "c", "next changed place",
     "f", "following mode",
     "Space", "pause changes and following",
+    "F5", "look for changes now",
     "g", "detail level",
     "G", "group big files and folders",
     "m", "moving mode",

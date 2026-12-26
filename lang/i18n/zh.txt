@@ -282,6 +282,7 @@ paused  ·  space to go on	已暂停  ·  按空格继续
 the connection to %.*s is gone  ·  F5 connects again	与 %.*s 的连接已断开  ·  按 F5 重新连接
 %.*s is not answering	%.*s 无响应
 pause changes and following	暂停更新和跟随
+look for changes now	立即检查改动
 grew 	增长 
 shrank 	缩小 
 removed 	移除 
