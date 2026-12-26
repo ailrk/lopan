@@ -285,6 +285,10 @@ internal b32 sc_cwheel(ScriptArgs *s) {
     View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Ctrl);
     return b_true;
 }
+internal b32 sc_swheel(ScriptArgs *s) {
+    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Shift);
+    return b_true;
+}
 internal b32 sc_menu(ScriptArgs *s) {
     return View_MenuPick(s->a->view, s->rest) || sc_fail("no such row in the menu:", s->rest);
 }
@@ -406,7 +410,7 @@ enum {
  *   click X Y      press and release               dclick X Y     twice
  *   sclick X Y     with Shift held                 rclick X Y     the right button
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y
- *   cwheel X Y D   with Ctrl held
+ *   cwheel X Y D   with Ctrl held; swheel: with Shift
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
  *   frontends      how many frontends stay running
@@ -443,6 +447,7 @@ internal struct {
     { "move", sc_move, 0 },
     { "wheel", sc_wheel, 0 },
     { "cwheel", sc_cwheel, 0 },
+    { "swheel", sc_swheel, 0 },
     { "drag", sc_drag, 0 },
     { "press", sc_press, 0 },
     { "frontends", sc_frontends, 0 },

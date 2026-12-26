@@ -1516,6 +1516,9 @@ X
     tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; state; key right; wait 1; state; key left" > /dev/null
     out=$(sed -n 's/^editor_size //p; s/^editor_across //p' "$t/tab-said" | tail -6 | tr '\n' '|')
     check "editor: a line of 300 letters doesn't make the window so wide; the cursor brings its end into sight, and its start (got: $out)" 'echo "$out" | grep -qE "^(8[0-9][0-9]) 460\|0\|\1 460\|1[89][0-9]\|\1 460\|0\|$"'
+    tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; swheel 700 400 -2; wait 1; state; swheel 700 400 -900; wait 1; state; swheel 700 400 900" > /dev/null
+    out=$(sed -n 's/^editor_across //p' "$t/tab-said" | tail -3 | tr '\n' '|')
+    check "editor: Shift and the wheel read it sideways, and stop at both ends (got: $out)" 'echo "$out" | grep -qE "^12\|1[89][0-9]\|0\|$"'
     out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
     check "tabs: a tab that goes leaves the reader on the one the node opens on (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 2|"'
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)

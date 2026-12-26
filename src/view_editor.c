@@ -977,8 +977,11 @@ internal void editor_state(View *v, Out *o) {
     if (panel->text.shown) {
         EditorText *tx = &panel->text;
         String8 first = Page_Line(&tx->page, 1);
-        OutF(o, "panel %u %d %.*s | %.*s\n", tx->page.lines, panel->focused, (int)panel->key_len, (char *)panel->key,
-             Str8Expand(first));
+        OutF(o, "panel %u %d ", tx->page.lines, panel->focused);
+        OutStr(o, Str8(panel->key, panel->key_len));
+        OutStr(o, Str8Lit(" | "));
+        OutStr(o, first); /* whole, however long: a test reads it */
+        OutStr(o, Str8Lit("\n"));
         OutF(o, "panel_cursor %u %u\npanel_text %d %d\n", tx->cur.line, tx->cur.col, (int)(tx->left + tx->advance / 2),
              (int)(tx->top + tx->line_h / 2));
         for (u32 k = 0; k < v->hot_count; k++)
