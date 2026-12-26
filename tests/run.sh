@@ -1497,6 +1497,20 @@ X
         chmod 644 "$ed/d/c.c"
         check "edit: a rename that can't write one of its files changes none (said: $out; differ: $(diff -rq "$ed" "$t/edits-want" | wc -l))" 'diff -rq "$ed" "$t/edits-want" > /dev/null && echo "$out" | grep -q "nothing was changed"'
     fi
+    # a file or a folder may have a space in its name, as a new one may; not at its ends, and a definition never
+    sp="$t/spaces"; mkdir -p "$sp/my dir"; printf 'int far_down(void);\n' > "$sp/my dir/odd name.h"
+    printf '#include "my dir/odd name.h"\nint far_down(void) { return 1; }\n' > "$sp/main.c"
+    was=$(cd "$sp" && find . -type f | sort | xargs -d '\n' md5sum)
+    "$lopan" edit "$sp" rename "my dir/odd name.h" "" "odd  other.h" > "$t/sp-u1" 2>/dev/null || true
+    "$lopan" edit "$sp" rename "my dir" "" "his own dir" > "$t/sp-u2" 2>/dev/null || true
+    now=$(head -1 "$sp/main.c"; ls "$sp"/*/)
+    for bad in "main.c| main.c" "main.c|main.c " "main.c|a/b" "main.c#far_down|far down"; do
+        "$lopan" edit "$sp" rename "${bad%%|*}" "" "${bad#*|}" 2>&1 | grep -c "is not a name"
+    done > "$t/sp-bad"
+    cat "$t/sp-u2" "$t/sp-u1" | "$lopan" edit "$sp" - > /dev/null 2>&1 || true
+    check "edit: a file and a folder are renamed to a name with a space (got: $(echo "$now" | tr '\n' '|'))" '[ "$now" = "#include \"his own dir/odd  other.h\"
+odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\n" md5sum)" ]'
+    check "edit: a space at the end of a name, or in a definition's, is refused" '[ "$(tr -d "\n" < "$t/sp-bad")" = 1111 ]'
     # what the map doesn't show (git ignores it) stays where it was when its folder is renamed, moved or removed, and that is said
     ig="$t/ignored"
     for op in "rename web '' site" "move web '' d" "remove web"; do

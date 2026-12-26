@@ -11,6 +11,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - `Backspace` at the start of a trail went back and forth between its first two steps. It goes on to where you were before the
   trail.
 - When a folder is renamed, moved or removed, files that git ignores stay in the old one. lopan says so now.
+- A file or folder couldn't be renamed to a name with a space in it.
 
 ## 0.9.0
 

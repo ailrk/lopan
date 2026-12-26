@@ -944,13 +944,17 @@ internal b32 op_rename(Edit *e, String8 id, String8 hash, String8 name) {
     Node *n = &ix->nodes[at];
     if (!name.size)
         return fail(e, "a name is needed%.*s", Str8Lit(""));
-    for (usize i = 0; i < name.size; i++)
-        if (name.str[i] <= ' ' || name.str[i] == '/')
+    b32 on_disk = is_kind(n, "file") || is_kind(n, "dir");
+    for (usize i = 0; i < name.size; i++) {
+        /* a file's name may have a space in it; at its ends it is a slip */
+        b32 inside = i > 0 && i + 1 < name.size;
+        if (name.str[i] < ' ' || name.str[i] == '/' || (name.str[i] == ' ' && !(on_disk && inside)))
             return fail(e, "%.*s is not a name", name);
+    }
     if (Str8Match(name, n->name))
         return fail(e, "it is already called %.*s", name);
 
-    if (is_kind(n, "file") || is_kind(n, "dir")) {
+    if (on_disk) {
         if (n->parent == NONE)
             return fail(e, "the project itself cannot be renamed%.*s", Str8Lit(""));
         String8 up = Str8PathDir(n->id);
