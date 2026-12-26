@@ -1498,6 +1498,12 @@ X
     refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
     fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
     check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
+    # not done, with an undo: part of it stays done, and u takes back that part; not done, without one: there is nothing to undo
+    halfway() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type $1; key enter; state; key ctrl+c; copied; type u; state; key ctrl+c; copied" 2>/dev/null | sed -n '/^toast /{s///p;d;}; /^[A-Za-z]*$/p' | grep . | tr '\n' '|'; }
+    none=$(halfway toolong)
+    printf 'remote.pg env FAKE_PAGES=1 FAKE_HALF=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    half=$(halfway HALF)
+    check "remote: an edit answered as not done, with an undo, can be undone (got: $half); without one there is none (got: $none)" 'echo "$half" | grep -q "^only half of it was done.*u to undo|HALF|undone|page|$" && echo "$none" | grep -q "^four letters, no more and no less|page|nothing to undo|page|$"'
     # o opens the pager on the selection and closes it; q in the pager closes the pager, not the program
     printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; type o; state; type q; state; print; type o; type o; state; goto d; type o; state" 2>/dev/null) || true

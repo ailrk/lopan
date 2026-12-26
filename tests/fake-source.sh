@@ -44,6 +44,8 @@
 # With FAKE_PAGES, the first word of a page can be changed (its cell has an
 # edit id, e:w1): `edit` with `write e:w1 HASH TEXT` takes four letters,
 # refuses anything else, and answers with the undo.
+# FAKE_HALF=1: the first such edit is made, and all the same answered with 0,
+# with the undo of it: an edit that failed half way and could not be put back.
 # FAKE_MANYSTATS=1 (with FAKE_STAT): thirty rows more, more than fit.
 # FAKE_TEXTLESS=1: d/lib.so, a box with a name and no text (lines 0 0).
 # FAKE_PUSH=1: the delta that brings d/v.txt in sends its text too (a t record).
@@ -296,8 +298,9 @@ $hit" ;;
             elif [ ${#to} != 4 ]; then
                 answer ok "0${tab}${tab}four letters, no more and no less${tab}"
             else
-                was=$word1; word1=$to
-                answer ok "1${tab}write\\te:w1\\t\\t$was${tab}${tab}"
+                was=$word1; word1=$to; done=1; why=""
+                [ "${FAKE_HALF:-}" = 1 ] && done=0 && why="only half of it was done" && FAKE_HALF=""
+                answer ok "$done${tab}write\\te:w1\\t\\t$was${tab}$why${tab}"
             fi ;;
         files) # a t record a line: the same text for every file, no colours, no changes;
                # for ID K, page K: its spans a colour, two cells of one key, and a link that is a cell too
