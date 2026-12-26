@@ -199,6 +199,11 @@ changed nodes. The window drops every record of the nodes named and adds
 the new ones. A source answers `full` whenever it can't say what changed
 since HAVE (a version it never sent, or none).
 
+An index that doesn't come is not an empty one. If the first is missing
+(the connection ended, or the answer was not `ok`), the project isn't
+opened, and the window says why. If a later one is, the map stays as it
+was and the window asks again at its next look.
+
 A node mark can say what kind of change it was, as a third field: `node
 ID KIND`. The window lights the node in that kind's colour, for that
 kind's time; the log names the kind:

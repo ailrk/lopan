@@ -1203,7 +1203,18 @@ void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
         Idx_Link(ix);
 }
 
+/* May the layout of this index take the place of the one kept? Not when a
+ * source's newest index did not come (the one held may be of another grain),
+ * and not when there is nothing on the map, the root alone: what was kept
+ * then waits for the map to come again. */
+internal b32 layout_worth_keeping(Project *p, Index *ix) {
+    b32 came = !p->remote || !p->remote->index_stale;
+    return came && ix->node_count > 1;
+}
+
 void Proj_Save(Project *p, Index *ix, u32 what) {
+    if (!layout_worth_keeping(p, ix))
+        what &= ~(u32)Idx_Boxes;
     Arena *arena = ArenaAlloc(MB(64));
     for (u32 pass = 0; pass < 2; pass++) {
         u32 one = pass ? Idx_Labels : Idx_Boxes;

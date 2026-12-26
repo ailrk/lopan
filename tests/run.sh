@@ -938,6 +938,42 @@ KINDS
     printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "app: paused, the map stays as it is; after, what changed comes (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    # the layout kept for a project elsewhere outlives a map that never came. (A script saves one
+    # only in a .lopan folder: here in the folder lopan keeps for the project)
+    printf 'remote.kp env FAKE_UNPLACED=1 FAKE_INDEX_NOW=%s/index-now\nremote.kp.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    open_kept() { XDG_STATE_HOME="$t/state-kept" "$app" kp:/x --script "$1" > /dev/null 2>&1 || true; }
+    rm -f "$t/index-now"
+    open_kept "fit"
+    home=$(echo "$t"/state-kept/lopan/remote/fake-*)
+    mkdir -p "$home/.lopan"
+    open_kept "fit"
+    cp "$home/.lopan/layout" "$t/kept-layout"
+    check "remote: the layout lopan made for a source is kept" 'has "$t/kept-layout" "^b\td/a.txt\t"'
+    echo cut > "$t/index-now"
+    out=$(XDG_STATE_HOME="$t/state-kept" "$app" kp:/x --script "fit; print" 2>&1) || true
+    check "remote: a connection cut before the first index is said, and is no empty map (got: $(echo "$out" | head -1))" 'echo "$out" | grep -q "the connection ended before the map came"'
+    check "remote: a connection cut before the first index leaves the kept layout alone" 'cmp -s "$t/kept-layout" "$home/.lopan/layout"'
+    echo empty > "$t/index-now"
+    open_kept "fit"
+    check "remote: and so does a source with nothing to show" 'cmp -s "$t/kept-layout" "$home/.lopan/layout"'
+    # cut while it changes its grain: the map still held is the other grain's, and is not kept as this one's
+    printf 'remote.kg env FAKE_UNPLACED=1 FAKE_GRAINS=1 FAKE_INDEX_NOW=%s/index-now\nremote.kg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    rm -rf "$t/index-now" "$t/state-kept"
+    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit" > /dev/null 2>&1 || true
+    home=$(echo "$t"/state-kept/lopan/remote/fake-*)
+    mkdir -p "$home/.lopan"
+    change="sh rm -f $home/.lopan/layout; type g; type 2; sh ls $home/.lopan > $t/kept-files"
+    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit; $change" > /dev/null 2>&1 || true
+    check "remote: another grain's layout is kept (got: $(cat "$t/kept-files"))" 'grep -qx layout "$t/kept-files"'
+    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit; sh echo cut > $t/index-now; $change" > /dev/null 2>&1 || true
+    check "remote: but not when the connection was cut before its map came (got: $(cat "$t/kept-files"))" '! grep -qx layout "$t/kept-files"'
+    # and what changed since a version the window doesn't have: the map there was stays, and the whole is
+    # asked for at the next look, whether or not something changed since
+    printf 'remote.st env FAKE_INDEX_NOW=%s/index-now\nremote.st.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
+    rm -f "$t/index-now"
+    boxes=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; goto d/b.txt; state; sh echo quiet > $t/index-now; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
+    check "remote: an index that did not come leaves the map there was, and is asked for again (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    rm -f "$t/index-now" "$t/config/lopan/settings"
     # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
     printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true

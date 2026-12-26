@@ -63,6 +63,11 @@
 # value now, and so has another edit id (e:w1x).
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
+# FAKE_UNPLACED=1: it does not say layout-given: lopan lays its map out, and keeps that.
+# FAKE_INDEX_NOW=FILE: the word in FILE says what becomes of an index-delta.
+# `cut`: the connection ends there, with no answer. `empty`: a whole index, with
+# nothing in it but the root. `stray`: what changed since a version the window
+# never had. `quiet`: a refresh says that nothing changed.
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -75,6 +80,7 @@ said=0
 version=0
 sent_view=0
 flags="layout-given"
+[ "${FAKE_UNPLACED:-}" = 1 ] && flags=""
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
 paused=0
@@ -171,6 +177,10 @@ while IFS= read -r head; do
                 trap 'kill $! 2>/dev/null; exit 0' TERM
                 wait
             fi
+            if [ -n "${FAKE_INDEX_NOW:-}" ] && [ "$(cat "$FAKE_INDEX_NOW" 2>/dev/null)" = quiet ]; then
+                answer ok "0${tab}0${tab}0"
+                continue
+            fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -n "$(sed -n 2p "$tmpbody")" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             if [ "${FAKE_DROP:-}" = 1 ] && [ -n "$(sed -n 2p "$tmpbody")" ]; then
@@ -239,7 +249,19 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
             done < "$tmpbody"
             answer ok "$out" ;;
         index-delta)
-            if [ "${FAKE_DELTA:-}" != 1 ]; then
+            now=""
+            [ -n "${FAKE_INDEX_NOW:-}" ] && [ -f "$FAKE_INDEX_NOW" ] && now=$(cat "$FAKE_INDEX_NOW")
+            [ "$now" = cut ] && exit 0
+            if [ "$now" = empty ]; then
+                version=$((version + 1))
+                answer ok "full $version
+lopan${tab}1
+n${tab}.${tab}${tab}dir${tab}h0${tab}0${tab}0${tab}fake
+"
+            elif [ "$now" = stray ]; then
+                answer ok "delta 900 901
+"
+            elif [ "${FAKE_DELTA:-}" != 1 ]; then
                 version=$((version + 1))
                 answer ok "full $version
 $(index)

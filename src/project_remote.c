@@ -487,11 +487,13 @@ typedef struct Remote {
     /* the files asked or sent already: kept while their node's records stay the same */
     Arena *kept;
     /* the index as it was last sent, whole (in an arena of its own), its
-     * version (index-delta), and whether it is out of date */
+     * version (index-delta), and whether it is out of date: something changed
+     * since, or it was asked for and did not come. ask_whole: the source's
+     * versions and the one held have parted, so the next is asked for whole */
     Arena *index_arena;
     String8 index;
     u64 version;
-    b32 index_stale;
+    b32 index_stale, ask_whole;
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown); and the
      * kinds of change it said (Index.kinds) */
@@ -697,14 +699,18 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
 internal String8 remote_take_files(Remote *r, Arena *arena, String8 text);
 
 /* the index as it is now: what changed since the version held (index-delta);
- * `arena` keeps what only came into sight (shown) */
-internal void remote_index_fetch(Remote *r, Arena *arena) {
+ * `arena` keeps what only came into sight (shown). False if it did not come:
+ * the connection ended, the source refused, or it told what changed since a
+ * version not held. The index held then stays, out of date (index_stale). */
+internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     ArenaTemp t = ScratchGet(&arena, 1);
     if (r->kept->pos > MB(512))
         remote_forget(r); /* texts asked again and again: start over */
     r->shown = r->kinds = Str8(0, 0);
-    for (u32 tries = 0; tries < 2 && !r->dead; tries++) {
-        String8 have = r->index.size ? Str8F(t.arena, "%llu", (unsigned long long)r->version) : Str8(0, 0);
+    r->index_stale = b_true;
+    for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
+        b32 whole = r->ask_whole || !r->index.size;
+        String8 have = whole ? Str8(0, 0) : Str8F(t.arena, "%llu", (unsigned long long)r->version);
         String8 answer;
         if (!remote_ask(r, t.arena, "index-delta", have, &answer))
             break;
@@ -714,23 +720,24 @@ internal void remote_index_fetch(Remote *r, Arena *arena) {
             r->version = Str8ToU64(head, 10);
             remote_forget(r);
             remote_index_set(r, remote_take_files(r, t.arena, rest));
-            break;
-        }
-        if (Str8Match(kind, Str8Lit("delta"))) {
+            r->ask_whole = b_false;
+            r->index_stale = b_false;
+        } else if (Str8Match(kind, Str8Lit("delta"))) {
             u64 from = Str8ToU64(Str8Eat(&head, ' '), 10);
-            if (from != r->version || !r->index.size) {
-                r->index = Str8(0, 0); /* not the version held: ask for it whole */
+            if (whole || from != r->version) {
+                r->ask_whole = b_true; /* not the version held */
                 continue;
             }
             remote_index_apply(r, arena, rest); /* forgets the texts of the nodes it names */
             remote_take_files(r, t.arena, rest);
             r->version = Str8ToU64(head, 10);
-            break;
+            r->index_stale = b_false;
+        } else {
+            break; /* no answer the protocol has */
         }
-        break; /* not an answer protocol 2 has: the index stays as it was */
     }
-    r->index_stale = b_false;
     ScratchRelease(t);
+    return !r->index_stale;
 }
 
 b32 Proj_IsRemote(Project *p) {
@@ -1007,6 +1014,21 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         free(r);
         return 0;
     }
+    /* The map itself, before the project is taken for open: one that does not
+     * come is a project that could not be opened, and no empty map */
+    if (!remote_index_fetch(r, arena)) {
+        if (r->dead)
+            *error = Str8F(arena, "the connection ended before the map came through `%.*s` (exit %d)",
+                           Str8Expand(command), OS_ProcStop(&r->proc));
+        else {
+            *error = Str8F(arena, "`%.*s` opened the project but sent no map of it", Str8Expand(program));
+            OS_ProcStop(&r->proc);
+        }
+        ArenaRelease(r->kept);
+        free(r);
+        return 0;
+    }
+
     /* what it is called here: the machine, or the program that serves it */
     String8 name = host.size ? host : Str8PathBase(with);
 
@@ -1030,7 +1052,6 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     p->iface_grain = Str8Match(grain, Str8Lit("interface"));
     p->quiet = (flags & Proj_Quiet) != 0;
     p->home = Lopan_Home(parena);
-    r->index_stale = b_true;
     return p;
 }
 
@@ -1239,7 +1260,7 @@ internal void remote_index(Project *p, Index *ix) {
         if (r->flags & Source_BoxesRelative)
             boxes_absolute(ix);
     } else {
-        /* gone: the root alone, so there is still a map to show */
+        /* it came, with nothing in it: the root alone, so there is still a map to show */
         Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), p->name, Str8(0, 0), 0, 0);
         Idx_Link(ix);
     }
@@ -1487,6 +1508,8 @@ b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news, String
     *stats = Str8Copy(arena, r->stats);
     r->news = r->stats = Str8(0, 0);
     ScratchRelease(t);
+    if (r->index_stale && !r->dead)
+        changed = b_true; /* what changed before did not come: asked for again */
     return changed;
 }
 
