@@ -776,6 +776,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods);
 internal b32 editor_char(View *v, u8 c);
 internal void editor_state(View *v, Out *o);
 internal void editor_index_came(View *v);
+internal void editor_close(View *v);
 internal void editor_toggle(View *v);
 /* and its parts of the window they are in */
 internal String8 editor_id(View *v);
@@ -1858,6 +1859,7 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 }
 
 void View_Clear(View *v) {
+    editor_close(v); /* what it reads is of the project that goes */
     if (v->ix)
         Idx_Release(v->ix);
     if (v->ix_arena)

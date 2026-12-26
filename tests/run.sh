@@ -1537,6 +1537,12 @@ X
     at=$(tabbed "wait 1" > /dev/null; sed -n 's/^editor_tab_at \(.*\) yaml$/\1/p' "$t/tab-said" | tail -1)
     out=$(tabbed "click $at")
     check "tabs: a click opens one (got: $out)" 'echo "$out" | grep -q "^a.txt|1 yaml . can.t be read|page 1 1|"'
+    # another project: what was read of the last one doesn't stand over it, though it has a file of that name; the same one
+    # opened again (another connection to it): read on
+    mkdir -p "$t/other/d"; echo 'int a;' > "$t/other/d/a.txt"
+    out=$(tabbed "open $t/other; wait 1; state; open tb:/x; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
+    again=$(tabbed "open tb:/x; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
+    check "tabs: another project opened, the editor is closed (left open: $out); the same again, it is not (got: $again)" '[ "$out" = 0 ] && [ "$again" = a.txt ]'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
