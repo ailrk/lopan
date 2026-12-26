@@ -10,7 +10,7 @@
 #   WITH_PROGRAM   the program        WITH_PLACE    what it shows
 #   WITH_SCRIPT    what to do in the window before the picture (the commands: src/app_script.c)
 #
-# Needs git and ImageMagick (magick). No window is opened, and nothing of yours is read or written.
+# Needs git, ImageMagick (magick), and a checkout of lopan with its tags (LOPAN_AT). No window is opened, and nothing of yours is read or written.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 app=${LOPAN_APP:-$here/dist/lopan-app}
@@ -22,6 +22,8 @@ LOPAN_AT=v0.7.0
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export XDG_STATE_HOME="$t/state" XDG_CACHE_HOME="$t/cache" XDG_CONFIG_HOME="$t/config"
+unset LOPAN_SETTINGS LOPAN_HOME                             # they would lead to your own, and a theme is set below
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1    # nor your git's settings and hooks
 mkdir -p "$out"
 
 copy() { # REPO COMMIT NAME: a copy of its own, with its history
@@ -68,8 +70,14 @@ if wanted interface; then need_lopan; take interface "$t/lopan/src" "goto gfx.c"
 if wanted diff; then
     need_gyt
     [ -d "$t/edited/gyt" ] || { mkdir "$t/edited" && cp -r "$t/gyt" "$t/edited/gyt"; }
-    sed -i 's/^\( *\)st\.bytes   += list\[i\]\.pack\.data\.size + list\[i\]\.idx\.data\.size;/\1st.bytes     += list[i].pack.data.size;\n\1st.idx_bytes += list[i].idx.data.size;/' \
-        "$t/edited/gyt/src/gyt/gyt_pack.c"
+    file="$t/edited/gyt/src/gyt/gyt_pack.c"
+    sed 's/^\( *\)st\.bytes   += list\[i\]\.pack\.data\.size + list\[i\]\.idx\.data\.size;/\1st.bytes     += list[i].pack.data.size;\
+\1st.idx_bytes += list[i].idx.data.size;/' "$file" > "$t/changed.c"
+    if cmp -s "$file" "$t/changed.c"; then
+        echo "diff: the line to change is not in gyt_pack.c" >&2
+        exit 1
+    fi
+    cp "$t/changed.c" "$file"
     take diff "$t/edited/gyt" "goto src/gyt/gyt_pack.c#Pack_Stats; $rest; move 503 474"
 fi
 if wanted follow; then

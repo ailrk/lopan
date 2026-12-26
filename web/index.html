@@ -35,7 +35,8 @@
       <summary>Limits</summary>
       <p>Everything runs in your browser. Nothing is uploaded.</p>
       <p>Names are matched without a compiler, so some links are wrong or missing.</p>
-      <p>No git history in the browser: no churn, age or owner layers.</p>
+      <p>No git history in the browser: no churn, age, owner or coupling layers. Edits change only the
+        copy on this page, and are gone when you close it.</p>
       <p>GitHub allows 60 requests an hour without a token. A token also opens private repositories.</p>
       <p><input id="token" type="password" placeholder="GitHub token (optional)" autocomplete="off"></p>
     </details>
@@ -137,8 +138,9 @@
         <picture><source srcset="img/with-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/with.webp" width="1400" height="860" loading="lazy" alt="A binary tree in the heap of a running program, drawn as a tree"></picture>
       </figure>
       <pre><code>lopan ./program --with heappopotamus</code></pre>
-      <p>You can write your own: <a href="https://github.com/ailrk/lopan/blob/master/docs/remote.md">what
-        lopan asks, and what it wants back</a>.</p>
+      <p>You can write a program like this yourself. lopan talks to it the way it talks to a lopan on
+        another machine, and <a href="https://github.com/ailrk/lopan/blob/master/docs/remote.md#what-crosses-the-network">the
+        protocol</a> is documented there.</p>
     </section>
     <section>
       <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Also</h2>
