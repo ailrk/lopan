@@ -770,6 +770,14 @@ KINDS
     check "inbox: path:line is the place over that line (got: $out)" 'echo "$out" | grep -q "^web/lib/util.js#"'
     out=$("$app" "$m" --script "set agents show; goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print; set agents" 2>&1 | tail -1) || true
     check "inbox: not when the settings say agents only show (got: $out)" '[ "$out" = "web/main.js#main" ]'
+    # an inbox grown past its size is cut: what was said before the window opened stays unsaid
+    old=$t/oldinbox; mkdir -p "$old"
+    echo 'int main(void) { return 0; }' > "$old/a.c"; echo 'int zed(void) { return 0; }' > "$old/z.c"
+    "$app" "$old" --script "fit" > /dev/null 2>&1 || true
+    inbox=$(ls "$XDG_STATE_HOME"/lopan/inbox/oldinbox-*)
+    awk 'BEGIN { for (i = 0; i < 11000; i++) printf "say\t1\tolder\t\t%d %090d\n", i, 0; printf "focus\t1\tolder\tz.c\t\n" }' > "$inbox"
+    out=$("$app" "$old" --script "goto a.c#main; sh \"$lopan\" tell \"$old\" --from tester new; refresh; print; state" 2>/dev/null) || true
+    check "inbox: cut as it grows, it says nothing old again (got: $(echo "$out" | head -1), log: $(echo "$out" | sed -n 's/^feed //p'))" '[ "$(echo "$out" | head -1)" = "a.c#main" ] && [ "$(echo "$out" | sed -n "s/^feed //p")" = 1 ] && [ "$(wc -c < "$inbox")" -lt 1000000 ]'
     rm -f "$t/config/lopan/settings"
     # lopan-agent: the map as MCP tools, and an agent's events to the inbox
     agent=$(dirname "$lopan")/lopan-agent

@@ -842,6 +842,47 @@ static void test_children(Arena *arena) {
     close(left_open);
 }
 
+/* the inbox is cut to its newer half as it grows: whoever reads along still
+ * gets each message once, and one who comes later gets none of the old */
+static void test_inbox_cut(Arena *arena) {
+    char root_c[256];
+    snprintf(root_c, sizeof(root_c), "%s/chatty", g_home);
+    String8 root = Str8C(root_c);
+    String8 path = Inbox_Path(arena, root);
+    Inbox_Open(path);
+
+    u64 at = Inbox_End(path);
+    u32 next = 0, wrong = 0, cuts = 0;
+    u64 size = 0;
+    InboxMsg *got;
+    for (u32 sent = 0; sent < 12000; sent++) {
+        ArenaTemp t = ScratchGet(&arena, 1);
+        /* some 200 bytes each: more than two times what the file may hold */
+        String8 text = Str8F(t.arena, "%u %0180d", sent, 0);
+        Inbox_Append(root, (InboxMsg){ Str8Lit("say"), 0, Str8Lit("tests"), Str8(0, 0), text });
+        u64 now = OS_StatPath(path).size;
+        cuts += now < size;
+        size = now;
+        if (sent % 7 == 0) {
+            u32 n = Inbox_Read(t.arena, path, &at, &got);
+            for (u32 i = 0; i < n; i++)
+                wrong += Str8ToU64(got[i].text, 10) != next++;
+        }
+        ScratchRelease(t);
+    }
+    u32 rest = Inbox_Read(arena, path, &at, &got);
+    CHECK(cuts >= 2);
+    CHECK(wrong == 0);
+    CHECK(next + rest == 12000);
+    CHECK(Inbox_End(path) == at);
+
+    /* a file that was made anew by something else: what is in it is not known to be new */
+    OS_FileWrite(path, Str8Lit("focus\t1\told\tz.c\t\n"));
+    CHECK(Inbox_Read(arena, path, &at, &got) == 0);
+    Inbox_Append(root, (InboxMsg){ Str8Lit("say"), 0, Str8Lit("tests"), Str8(0, 0), Str8Lit("after") });
+    CHECK(Inbox_Read(arena, path, &at, &got) == 1);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -869,6 +910,7 @@ int main(void) {
     test_settings_edit(arena);
     test_trail();
     test_children(arena);
+    test_inbox_cut(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

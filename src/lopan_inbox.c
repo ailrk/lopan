@@ -22,6 +22,39 @@
 
 #define INBOX_MAX MB(1) /* past this, the older half goes */
 
+/* A file that was cut begins with a line that says how many bytes of messages
+ * were there before the first it still has:
+ *
+ *   cut TAB <bytes>
+ *
+ * So a reader's place is counted from the first message ever written, and
+ * holds through a cut: nothing old is read again as if it were new. */
+typedef struct {
+    u64 before;       /* bytes of messages cut away so far */
+    String8 messages; /* what follows the line */
+} InboxFile;
+
+internal InboxFile inbox_file(String8 text) {
+    InboxFile file = { 0, text };
+    if (!Str8HasPrefix(text, Str8Lit("cut\t")))
+        return file;
+    String8 line = Str8Eat(&file.messages, '\n');
+    file.before = Str8ToU64(Str8Skip(line, 4), 10);
+    return file;
+}
+
+/* the older half goes, by whole lines */
+internal void inbox_cut(Arena *arena, String8 path) {
+    InboxFile file = inbox_file(OS_FileRead(arena, path));
+    String8 keep = Str8Skip(file.messages, file.messages.size / 2);
+    usize line_end = Str8FindByte(keep, '\n');
+    keep = line_end == STR8_NOT_FOUND ? Str8(0, 0) : Str8Skip(keep, line_end + 1);
+
+    u64 before = file.before + (file.messages.size - keep.size);
+    String8 first = Str8F(arena, "cut\t%llu\n", (unsigned long long)before);
+    OS_FileWrite(path, Str8Cat2(arena, first, keep));
+}
+
 String8 Inbox_Path(Arena *arena, String8 root) {
     String8 state = OS_UserDir(arena, OS_Dir_State);
     if (!state.size)
@@ -80,15 +113,9 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.text);
         OutStr(&o, Str8Lit("\n"));
-        /* grown big: the newer half is kept (whoever reads goes by size, and starts over when it shrinks) */
         OS_Stat st = OS_StatPath(path);
-        if (st.kind == OS_Kind_File && st.size > INBOX_MAX) {
-            String8 all = OS_FileRead(arena, path);
-            String8 keep = Str8Skip(all, all.size / 2);
-            usize nl = Str8FindByte(keep, '\n');
-            keep = nl == STR8_NOT_FOUND ? Str8(0, 0) : Str8Skip(keep, nl + 1);
-            OS_FileWrite(path, keep);
-        }
+        if (st.kind == OS_Kind_File && st.size > INBOX_MAX)
+            inbox_cut(arena, path);
         ok = OS_FileAppend(path, OutString(&o));
         ArenaRelease(o.arena);
     }
@@ -103,14 +130,13 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         *offset = 0;
         return 0;
     }
-    if (st.size < *offset)
-        *offset = 0; /* cut short since: read from the start of what is left */
-    if (st.size == *offset)
-        return 0;
-    String8 all = OS_FileRead(arena, path);
-    if (*offset > all.size)
-        *offset = 0;
-    String8 rest = Str8Skip(all, (usize)*offset);
+    InboxFile file = inbox_file(OS_FileRead(arena, path));
+    u64 end = file.before + file.messages.size;
+    if (*offset < file.before)
+        *offset = file.before; /* what was cut away unread is gone */
+    if (*offset > end)
+        *offset = end; /* made anew by something else: which of it is new can't be told, so none is */
+    String8 rest = Str8Skip(file.messages, (usize)(*offset - file.before));
     /* only whole lines: a writer may be half way through one */
     usize last = Str8FindByteRev(rest, '\n');
     if (last == STR8_NOT_FOUND)
@@ -150,6 +176,9 @@ void Inbox_Open(String8 path) {
 }
 
 u64 Inbox_End(String8 path) {
-    OS_Stat st = OS_StatPath(path);
-    return st.kind == OS_Kind_File ? st.size : 0;
+    ArenaTemp t = ScratchGet(0, 0);
+    InboxFile file = inbox_file(OS_FileRead(t.arena, path));
+    u64 end = file.before + file.messages.size;
+    ScratchRelease(t);
+    return end;
 }

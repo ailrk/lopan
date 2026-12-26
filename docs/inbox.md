@@ -38,7 +38,9 @@ sent before the window opened aren't shown again.
 There is one file per project, in your state directory, not in the
 project and not in git: `~/.local/state/lopan/inbox/<name>-<hash of the
 project path>`. Any number of programs can append to it. When it grows
-past 1 MB it is cut down to its newer half.
+past 1 MB, lopan cuts it down to its newer half, and the file then
+begins with a line `cut TAB <bytes>`: how much was there before what it
+still has.
 
 Each line looks like this:
 
