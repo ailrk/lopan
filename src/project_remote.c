@@ -1044,9 +1044,23 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     /* its stderr is the terminal's: ssh may ask for a password there */
     r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
+    if (!r->proc.pid && !host.size) {
+        /* no sh (Windows without MSYS2 or Git): a program here is started without one */
+        String8 direct[2] = { program, Str8Lit("serve") };
+        r->proc = OS_ProcStart(direct, 2, Str8(0, 0), b_false);
+    }
     r->wire.fd = r->proc.out;
     if (!r->proc.pid) {
-        *error = Str8F(arena, "could not run: %.*s", Str8Expand(command));
+        if (host.size)
+            *error = Str8F(arena,
+                           "lopan reaches %.*s through `sh`, and there is none on the PATH: on Windows, MSYS2 and "
+                           "Git for Windows have one",
+                           Str8Expand(host));
+        else
+            *error = Str8F(arena,
+                           "`%.*s` could not be run: is it installed, and on the PATH? A script needs `sh`, which "
+                           "MSYS2 and Git for Windows have",
+                           Str8Expand(program));
         ArenaRelease(r->kept);
         free(r);
         return 0;

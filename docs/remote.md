@@ -574,8 +574,9 @@ through it and their undo leave every byte as it was.
 - **Agents.** An agent on the other machine writes to the inbox there; the
   window reads the one here. `lopan serve` could pass the inbox on.
 - **Imports list** (`Proj_Imports`) isn't asked yet.
-- **The window here on Windows**: the transport is run with `sh -c`, which
-  Windows has only with MSYS2 or Git for Windows.
+- **The window here on Windows**: another machine is reached with `sh -c`,
+  which Windows has only with MSYS2 or Git for Windows. A source on this
+  machine is started without it if there is none, unless it is a script.
 - **Big projects.** Only what changed crosses the network, but the window
   then reads its whole index again and builds the map anew: about 90 ms
   for 50,000 nodes.
