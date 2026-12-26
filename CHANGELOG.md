@@ -4,6 +4,10 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: with the pager open on a map that changes by itself, every box
+  behind it lost its text for a moment at each update and got it back: a
+  flicker every second or so. The text of a file that did not change now
+  stays through an update.
 - Fixed: a `nan` or `inf` in a saved layout broke the map for good. Such
   a box counts as none: that thing is placed anew, the rest stay.
 - Fixed: a label no longer runs on into the code after its comment, and

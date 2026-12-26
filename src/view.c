@@ -105,6 +105,8 @@ typedef struct {
     u32 hunk_count;
     u32 *row_at, *row_at_full; /* rows before each line, wrapped (file_rows) */
     b32 stale;                 /* what the file was: shown till it comes again (a project elsewhere) */
+    b32 carried;               /* taken over from the index before, as the file is the same: made anew from the
+                                * project at the first frame it can be asked (texts_carried) */
 } FileText;
 typedef struct {
     u32 node, count, type;
@@ -320,6 +322,7 @@ struct View {
     u8 kind_meaning[Change_Count][240];
     u32 kind_meaning_len[Change_Count], kind_step[Change_Count];
     FileText **text;    /* file nodes, made on first use */
+    u32 texts_carried;  /* how many of them the last index took over from the one before */
     u32 *acc, *touched; /* scratch for adding up edges per region */
     u8 *acc_near;       /* and whether any of them is direct */
     u32 touched_count;
@@ -1043,7 +1046,7 @@ internal FileText *file_text(View *v, u32 file) {
     if (file == NONE)
         return 0;
     FileText *kept = v->text[file];
-    if (kept && !kept->stale)
+    if (kept && !kept->stale && !kept->carried)
         return kept;
     if (v->proj_busy)
         return kept; /* another thread is at the project: what there is, till the next frame after it */
@@ -2020,6 +2023,48 @@ internal u32 biggest_of(Index *ix, u32 *nodes, u32 count) {
     return best;
 }
 
+/* The texts the view had made, taken over into the index that came, for
+ * every file that is the same as it was (its hash). A new index has no
+ * texts of its own yet, and they can only be made while no other thread is
+ * at the project: with a question out (the pager asks for its page at
+ * every new index), every box stood without its text until the answer
+ * came, the unchanged ones too, at each update. A text taken over is
+ * drawn until the project can be asked, and is then made anew (file_text):
+ * what differs from the last commit may have changed though the file did
+ * not. How many were taken over. */
+internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *next, FileText **texts) {
+    u32 carried = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        u32 was = was_at[i];
+        if (was == NONE || !v->text[was] || v->text[was]->stale)
+            continue;
+        if (!Str8Match(old->nodes[was].hash, ix->nodes[i].hash))
+            continue;
+
+        FileText *before = v->text[was];
+        FileText *ft = PushStruct(next, FileText);
+        ft->carried = b_true;
+        ft->text = Str8Copy(next, before->text);
+        ft->lines = before->lines;
+        ft->line_at = PushArrayNoZero(next, u32, before->lines + 1);
+        MemCopy(ft->line_at, before->line_at, sizeof(u32) * (before->lines + 1));
+        ft->paint_count = before->paint_count;
+        ft->paints = PushArray(next, Paint, before->paint_count + 1);
+        if (before->paint_count)
+            MemCopy(ft->paints, before->paints, sizeof(Paint) * before->paint_count);
+        ft->hunk_count = before->hunk_count;
+        ft->hunks = PushArray(next, ProjHunk, before->hunk_count + 1);
+        for (u32 h = 0; h < before->hunk_count; h++) {
+            ft->hunks[h] = before->hunks[h];
+            ft->hunks[h].old = Str8Copy(next, before->hunks[h].old);
+        }
+        /* (its rows, wrapped, are counted again when it is drawn: row_at) */
+        texts[i] = ft;
+        carried++;
+    }
+    return carried;
+}
+
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
     v->wanted_count = 0; /* nodes of the index before */
@@ -2060,6 +2105,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     if (!v->menu_open)
         hold(v, &v->menu_node, NONE);
 
+    /* the texts of files that are as they were go with them into this index */
+    FileText **texts = PushArray(next, FileText *, n + 1);
+    v->texts_carried = same_project ? texts_carried(v, old, ix, a.was_at, next, texts) : 0;
+
     /* the old index goes (unless it is this one again: it got more records, as a layer ran) */
     if (old && old != ix) {
         Idx_Release(old);
@@ -2086,7 +2135,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->file_of = PushArrayNoZero(next, u32, n + 1);
     v->cls = PushArray(next, u8, n + 1);
     v->grp = PushArray(next, u8, n + 1);
-    v->text = PushArray(next, FileText *, n + 1);
+    v->text = texts;
     v->acc = PushArray(next, u32, n + 1);
     v->acc_near = PushArray(next, u8, n + 1);
     v->blocks = PushArrayNoZero(next, u32, n + 1);

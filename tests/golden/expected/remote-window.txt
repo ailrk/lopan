@@ -5,7 +5,6 @@ index-delta
 files d/a.txt d/b.txt 
 refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
 index-delta 1
-files d/a.txt d/b.txt 
 quit 
 
 == relative (FAKE_RELATIVE=1): fit; refresh
@@ -24,7 +23,6 @@ index-delta
 files d/a.txt d/b.txt 
 refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
 index-delta 1
-files d/a.txt d/b.txt 
 files d/v.txt 
 refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
 index-delta 2
@@ -37,7 +35,6 @@ index-delta
 files d/a.txt d/b.txt 
 refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
 index-delta 1
-files d/a.txt d/b.txt 
 refresh all 
 index-delta 2
 quit 
@@ -49,7 +46,6 @@ index-delta
 files d/a.txt d/b.txt 
 refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
 index-delta 1
-files d/a.txt d/b.txt 
 files d/v.txt 
 refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
 index-delta 2
@@ -106,6 +102,6 @@ files d/a.txt d/at-alpha.txt d/b.txt
 refresh  -38.27 -11.33 121.73 95.33 7.5000 d/at-alpha.txt 150.0
 grain beta
 index-delta 1
-files d/a.txt d/at-beta.txt d/b.txt 
+files d/at-beta.txt 
 quit 
 

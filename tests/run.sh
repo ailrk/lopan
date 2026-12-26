@@ -1422,6 +1422,13 @@ X
     held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
     out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')
     check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "m.c#f7|" ]'
+    # a file that is as it was keeps its text through a new index (it is taken over, not made again from
+    # nothing): with a question out at that moment, as the pager's is, every box stood empty until it came
+    tx=$t/texts
+    mkdir -p "$tx"
+    printf 'int a(void) {\n    return 1;\n}\n' > "$tx/a.c"; printf 'int b(void) {\n    return 2;\n}\n' > "$tx/b.c"
+    out=$("$app" "$tx" --size 1000x700 --script "fit; wait 1; state; sh sh -c 'echo //x >> $tx/b.c'; refresh; state; sh sh -c 'echo //y >> $tx/a.c'; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' ' ')
+    check "texts: of two files in sight, the one that did not change keeps its text through each new index (carried: $out)" '[ "$out" = "0 1 1 " ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

@@ -833,6 +833,7 @@ String8 View_State(View *v, Arena *arena) {
                 OutF(&o, " %.*s%s", Str8Expand(v->types[t]), v->type_here[t] ? "" : "-");
             OutStr(&o, Str8Lit("\n"));
         }
+        OutF(&o, "texts_carried %u\n", v->texts_carried); /* by the last index, from the one before it */
         OutF(&o, "layers_offered %u\n", v->layer_count);
         /* a tint that is on: the two ends of its legend, as they are written there */
         for (u32 k = 0; k < v->layer_count; k++) {
