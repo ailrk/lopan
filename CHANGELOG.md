@@ -4,6 +4,15 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- `lopan-agent setup` leaves settings it can't read, write or make sense
+  of alone, and says so; it used to say "Done". It works from a folder
+  with spaces or quotes in its name, and run again sets an old path
+  right. `lopan-agent remove` finds its hooks under any event.
+- An agent started in a folder inside the project points at the right
+  places; and what lopan-agent writes is always UTF-8.
+- An inbox that is cut as it grows no longer says old messages again,
+  nor moves the map by them. A message of any size is cut to 64 KB, and
+  no longer ends the ones after it.
 - A project can add layers in `.lopan/layers`, but no longer replace one
   of lopan's own: a project from elsewhere could put its own command
   behind `churn`. One of the same name is left out, and the description
