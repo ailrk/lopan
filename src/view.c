@@ -1053,9 +1053,14 @@ internal FileText *file_text(View *v, u32 file) {
     if (v->proj_busy)
         return kept; /* another thread is at the project: what there is, till the next frame after it */
     b32 here = !v->proj || Proj_Held(v->proj, N(v, file)->id);
-    b32 to_ask_for = kept && kept->carried && kept->old; /* its file changed: the new text is yet to be asked for */
-    if (kept && !here && !to_ask_for)
-        return kept; /* what it was, still: the new one hasn't come */
+    if (kept && !here) {
+        /* what it was, still: the new one hasn't come. One taken over from the
+         * index before, whose file changed, has not been asked for yet */
+        b32 to_ask_for = kept->carried && kept->old;
+        if (to_ask_for)
+            want_file(v, file);
+        return kept;
+    }
     FileText *ft = PushStruct(v->ix_arena, FileText);
     if (here)
         file_text_held(v, file, ft);
