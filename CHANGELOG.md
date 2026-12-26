@@ -66,6 +66,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - lopan starts on systems that don't overcommit memory, and doesn't hang when you quit while another machine has gone quiet.
 - It no longer keeps a helper running for each language in the project.
 - In the browser, the map was blank in Chromium on high-resolution screens.
+- Messages and other rounded boxes had a light or a dark line one pixel wide in them.
 - With the pager open on a map that changes by itself, the boxes behind it lost their text for a moment at each update.
   A box keeps its text, and one whose text changed shows the old one until the new is there. The pager's own
   "reading…" no longer comes and goes with each update.

@@ -178,6 +178,28 @@ void Gfx_Disc(Gfx *g, f32 x, f32 y, f32 r, Color c) {
     fan(g, x, y, r, 0, 6.2831853f, r < 6 ? 12 : 24, c);
 }
 
+/* a quarter of a disc, for a corner of a rounded box: from the point (ax, ay) round to (bx, by), which are
+ * given and not reckoned from the angle, so that they are the very numbers the box's straight parts end at */
+internal void corner(Gfx *g, f32 x, f32 y, f32 r, f32 a0, f32 ax, f32 ay, f32 bx, f32 by, Color c) {
+    enum {
+        Steps = 6
+    };
+    f32 const quarter = 3.14159265f / 2;
+    f32 px = ax, py = ay;
+    for (int i = 0; i < Steps; i++) {
+        f32 m = a0 + quarter * ((f32)i + 0.5f) / Steps, v = a0 + quarter * (f32)(i + 1) / Steps;
+        f32 nx = i + 1 == Steps ? bx : x + cosf(v) * r, ny = i + 1 == Steps ? by : y + sinf(v) * r;
+        f32 q[8] = { x, y, px, py, x + cosf(m) * r, y + sinf(m) * r, nx, ny };
+        g->quad(g->ctx, q, c);
+        px = nx;
+        py = ny;
+    }
+}
+
+/* A rounded box is put together from three bands and four corners. Where two of them meet they must have
+ * the very same edge: (x + r) + (w - 2r) and x + w - r are not the same number in floats, and a pixel whose
+ * centre lies between the two is drawn by neither (a light line down a message) or by both (a dark one, in a
+ * colour that lets through). So each edge is reckoned once, here, and every part is given it */
 void Gfx_Round(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 r, Color c) {
     if (r * 2 > w)
         r = w / 2;
@@ -187,12 +209,24 @@ void Gfx_Round(Gfx *g, f32 x, f32 y, f32 w, f32 h, f32 r, Color c) {
         g->rect(g->ctx, x, y, w, h, c);
         return;
     }
-    g->rect(g->ctx, x + r, y, w - 2 * r, r, c);
-    g->rect(g->ctx, x, y + r, w, h - 2 * r, c);
-    g->rect(g->ctx, x + r, y + h - r, w - 2 * r, r, c);
+    f32 x0 = x, x1 = x + r, x2 = x + w - r, x3 = x + w;
+    f32 y0 = y, y1 = y + r, y2 = y + h - r, y3 = y + h;
+    if (x2 < x1)
+        x2 = x1; /* as wide as its two ends: they meet in one line */
+    if (y2 < y1)
+        y2 = y1;
+    f32 top[8] = { x1, y0, x2, y0, x2, y1, x1, y1 };
+    f32 middle[8] = { x0, y1, x3, y1, x3, y2, x0, y2 };
+    f32 bottom[8] = { x1, y2, x2, y2, x2, y3, x1, y3 };
+    if (x2 > x1) {
+        g->quad(g->ctx, top, c);
+        g->quad(g->ctx, bottom, c);
+    }
+    if (y2 > y1)
+        g->quad(g->ctx, middle, c);
     f32 const pi = 3.14159265f;
-    fan(g, x + r, y + r, r, pi, pi * 1.5f, 6, c);
-    fan(g, x + w - r, y + r, r, pi * 1.5f, pi * 2, 6, c);
-    fan(g, x + w - r, y + h - r, r, 0, pi * 0.5f, 6, c);
-    fan(g, x + r, y + h - r, r, pi * 0.5f, pi, 6, c);
+    corner(g, x1, y1, r, pi, x0, y1, x1, y0, c);
+    corner(g, x2, y1, r, pi * 1.5f, x2, y0, x3, y1, c);
+    corner(g, x2, y2, r, 0, x3, y2, x2, y3, c);
+    corner(g, x1, y2, r, pi * 0.5f, x1, y3, x0, y2, c);
 }

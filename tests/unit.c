@@ -959,6 +959,108 @@ static void test_remote_find(Arena *arena) {
     }
 }
 
+/* ---- a rounded box is whole (src/gfx.c) ----
+ * Gfx_Round is put together from parts. It is drawn here into a counter of how often each pixel is covered,
+ * by the rule renderers fill triangles with: a pixel is in a triangle if its centre is, and one on an edge
+ * belongs to the triangle whose top or left edge that is. Over places and sizes that aren't whole pixels:
+ * no pixel twice (a dark line, in a colour that lets through), no hole in a row or a column (a light one). */
+#include "../src/gfx.c"
+
+enum {
+    ROUND_W = 160,
+    ROUND_H = 80,
+};
+static u8 round_hits[ROUND_H][ROUND_W];
+
+static f64 round_edge(f64 ax, f64 ay, f64 bx, f64 by, f64 px, f64 py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+}
+
+static b32 round_owns(f64 e, f32 const *a, f32 const *b) {
+    return e > 0 || (e == 0 && ((a[1] == b[1] && b[0] < a[0]) || b[1] < a[1]));
+}
+
+static void round_triangle(f32 const *a, f32 const *b, f32 const *c) {
+    f64 area = round_edge(a[0], a[1], b[0], b[1], c[0], c[1]);
+    if (area == 0)
+        return;
+    if (area < 0) {
+        f32 const *swap = b;
+        b = c;
+        c = swap;
+    }
+    for (int y = 0; y < ROUND_H; y++)
+        for (int x = 0; x < ROUND_W; x++) {
+            f64 px = x + 0.5, py = y + 0.5;
+            if (round_owns(round_edge(a[0], a[1], b[0], b[1], px, py), a, b) &&
+                round_owns(round_edge(b[0], b[1], c[0], c[1], px, py), b, c) &&
+                round_owns(round_edge(c[0], c[1], a[0], a[1], px, py), c, a))
+                round_hits[y][x]++;
+        }
+}
+
+static void round_quad(void *ctx, f32 const *q, Color c) {
+    (void)ctx;
+    (void)c;
+    round_triangle(q, q + 2, q + 4);
+    round_triangle(q, q + 4, q + 6);
+}
+
+static void round_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    f32 q[8] = { x, y, x + w, y, x + w, y + h, x, y + h };
+    if (w > 0 && h > 0)
+        round_quad(ctx, q, c);
+}
+
+static void test_round(void) {
+    Gfx g = { 0 };
+    g.rect = round_rect;
+    g.quad = round_quad;
+    g.w = ROUND_W;
+    g.h = ROUND_H;
+    u64 rng = 88172645463325252ull;
+    u32 twice = 0, holes = 0;
+    f32 const parts[] = { 0, 0.5f, 0.25f, 1 / 3.0f, 0.1f, 0.7f, 0.9375f };
+    for (int n = 0; n < 1500; n++) {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        f32 x = 5 + (f32)(rng % 20) + parts[(rng >> 8) % 7], y = 5 + (f32)((rng >> 12) % 10) + parts[(rng >> 20) % 7];
+        f32 w = 8 + (f32)((rng >> 24) % 100) + parts[(rng >> 32) % 7];
+        f32 h = 6 + (f32)((rng >> 36) % 40) + parts[(rng >> 44) % 7];
+        f32 const radii[] = { h / 2, 4, 7.5f, h, 2.3f, w / 2 }; /* a pill, a card, more than fits */
+        memset(round_hits, 0, sizeof(round_hits));
+        Gfx_Round(&g, x, y, w, h, radii[(rng >> 48) % 6], (Color){ 0 });
+        u32 two = 0, hole = 0;
+        for (int yy = 0; yy < ROUND_H; yy++) {
+            int first = -1, last = -1, count = 0;
+            for (int xx = 0; xx < ROUND_W; xx++) {
+                two += round_hits[yy][xx] > 1;
+                if (round_hits[yy][xx]) {
+                    first = first < 0 ? xx : first;
+                    last = xx;
+                    count++;
+                }
+            }
+            hole += count && count != last - first + 1;
+        }
+        for (int xx = 0; xx < ROUND_W; xx++) {
+            int first = -1, last = -1, count = 0;
+            for (int yy = 0; yy < ROUND_H; yy++)
+                if (round_hits[yy][xx]) {
+                    first = first < 0 ? yy : first;
+                    last = yy;
+                    count++;
+                }
+            hole += count && count != last - first + 1;
+        }
+        twice += two != 0;
+        holes += hole != 0;
+    }
+    CHECK(twice == 0); /* boxes with a pixel covered by two of its parts */
+    CHECK(holes == 0); /* boxes with a pixel inside that none of its parts covers */
+}
+
 /* a place on another machine, or one here */
 static void test_place_is_remote(void) {
     String8 host;
@@ -983,6 +1085,7 @@ int main(void) {
     setenv("XDG_STATE_HOME", g_home, 1);
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
+    test_round();
     test_hash(arena);
     test_strings(arena);
     test_arena();
