@@ -48,6 +48,10 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ### New
 
+- Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through
+  a macro or a string isn't seen; "used by: no line on this map" on the map of a program that draws its own.
+- A search on code that finds nothing says that names were looked through, not the text in files. For agents, `find` says
+  the same and names the project it looked in, and `describe` says "none found" and what can be missed.
 - For agents: `describe` says which of the places something depends on, or is used by, are a guess (matched by name, with
   other definitions of that name to choose from), as the window shows them dotted.
 

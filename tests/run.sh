@@ -765,7 +765,7 @@ if [ -x "$app" ]; then
     printf 'int write_pack_file(void) { return 1; }\nint pack_write(void) { return 2; }\n' > "$sp/w.c"
     echo 'a note' > "$sp/my note.md"
     echo 'a note' > "$sp/my_note.md"
-    rows=$("$app" "$sp" --script "search write pack; state; search my note; state; search pack write; state; search pack note; state" 2>/dev/null | grep '^search_' | cut -f1 | tr '\n' '|') || true
+    rows=$("$app" "$sp" --script "search write pack; state; search my note; state; search pack write; state; search pack note; state" 2>/dev/null | grep '^search_row\|^search_none' | cut -f1 | tr '\n' '|') || true
     check "app: a search of words apart finds the name they make (got: $rows)" '[ "$rows" = "search_row write_pack_file|search_row my note.md|search_row my_note.md|search_row pack_write|search_none|" ]'
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
@@ -938,6 +938,14 @@ KINDS
             'echo "$told" | grep "\"id\":2," | grep -q "depends on (1, 1 of them a guess)"'
         check "agent: describe marks the guess" 'echo "$told" | grep "\"id\":2," | grep -q "twice  c/u.c:3  (a guess: matched by name"'
         check "agent: and from the other end too" 'echo "$told" | grep "\"id\":3," | grep -q "area  c/main.c:2  (a guess: matched by name"'
+        none=$(cd "$gp" && printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"find","arguments":{"query":"zzzq"}}}' \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"describe","arguments":{"place":"c/main.c#area"}}}' | "$agent" mcp)
+        check "agent: find that finds nothing says where it looked, and in what (got: $(echo "$none" | grep '"id":2,' | cut -c60-200))" \
+            'echo "$none" | grep "\"id\":2," | grep -q "Nothing called zzzq in guessp. Only names are searched, not the text in files."'
+        check "agent: describe says none found, and what it can miss" 'echo "$none" | grep "\"id\":3," | grep -q "used by (none found: names are matched, so a use through a macro or a string isn.t seen)"'
         check "agent: say writes the inbox, as claude" 'grep -q "^say	[0-9]*	claude	web/lib/util.js	tidying clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
         check "agent: an unknown method is refused (a client then uses the handshake)" 'echo "$answers" | grep "\"id\":6," | grep -q "\"code\":-32601"'
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m/web\",\"last_assistant_message\":\"done with clamp\"}" | "$agent" hook --from claude
@@ -1437,6 +1445,17 @@ X
     done
     check "remote: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
     rm -f "$t/config/lopan/settings"
+    # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
+    # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
+    np=$t/nonep; mkdir -p "$np"
+    printf 'int lone(int x) { return x; }\nint used(int x) { return x; }\nint main(void) { return used(1); }\n' > "$np/a.c"
+    out=$("$app" "$np" --script "goto a.c#lone; state; goto a.c#used; state; goto .; state; type T; goto a.c#lone; state" 2>/dev/null | grep '^info_said' | tr '\n' '|') || true
+    check "none: nothing leads to it, said on the card; not of what is used, nor of the whole project (got: $out)" '[ "$out" = "info_said used by: none found|info_said used by: none found|" ]'
+    out=$("$app" "$np" --script "search zzzq; wait 1; state" 2>/dev/null | grep '^search_said' | tr '\n' '|') || true
+    check "none: the search on code says it looked through names only (got: $out)" 'echo "$out" | grep -q "^search_said no name like that; the text in files isn.t searched|$"'
+    printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/b-source"; chmod +x "$t/b-source"
+    out=$("$app" /x --with "$t/b-source" --script "goto d/b.txt; state; search zzzq; wait 1; state" 2>/dev/null | grep -E '^info_said|^search_said' | tr '\n' '|') || true
+    check "none: on another program's map only that no line is there (got: $out)" '[ "$out" = "info_said used by: no line on this map|search_said nothing by that name|info_said used by: no line on this map|" ]'
     # a source that ended is said over the map, and F5 opens it again; one on another machine by its connection
     printf '#!/bin/sh\n[ -e %s/die-now ] && export FAKE_DIES=refresh\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/a-source"; chmod +x "$t/a-source"
     printf 'remote.gn env\nremote.gn.lopan %s/a-source\n' "$t" > "$t/config/lopan/settings"

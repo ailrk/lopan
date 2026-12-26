@@ -319,6 +319,9 @@ Enter writes it  ·  Esc	Enter: übernehmen  ·  Esc: abbrechen
 e to change	e: ändern
 only on a map of code	nur für Code-Karten verfügbar
 nothing by that name	Name nicht gefunden
+no name like that; the text in files isn't searched	Name nicht gefunden; Dateitext nicht durchsucht
+used by: none found	verwendet von: nichts gefunden
+used by: no line on this map	verwendet von: keine Linie auf dieser Karte
 nothing loaded by that name; zoom in first	Im geladenen Teil nicht gefunden; bitte vergrößern
 asking %.*s…	%.*s wird durchsucht…
 %.*s did not answer	%.*s antwortet nicht

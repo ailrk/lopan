@@ -538,8 +538,22 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
 typedef struct {
     u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN];
     b32 sel, foldable, folded;
+    b32 none_in; /* nothing leads to it, of any kind of line: said in words, as silence reads as "none" */
     f32 h;
 } InfoShape;
+
+/* Nothing leads to the selection. On a map of code that is "none found":
+ * names are matched, and a use through a macro or a string isn't seen. On
+ * another program's map lopan knows only that no line was sent. Not said
+ * of the whole project, nor while the lists show something else (what is
+ * reached, a layer's lines). */
+internal b32 none_leads_in(View *v, u32 node) {
+    return v->sel.at == node && node != v->ix->root && !v->reach && layer_lines_type(v) == NONE && v->in_count == 0;
+}
+
+internal String8 none_in_said(View *v) {
+    return v->not_code ? TR("used by: no line on this map") : TR("used by: none found");
+}
 
 internal void info_shape(View *v, InfoShape *f) {
     f->h = 0;
@@ -558,6 +572,8 @@ internal void info_shape(View *v, InfoShape *f) {
         if (f->rows[side])
             f->lists += 1 + f->rows[side] + (count > MAX_REL);
     }
+    f->none_in = f->sel && none_leads_in(v, f->node);
+    f->lists += f->none_in;
     /* the lines of code under each row */
     f->code_rows = 0;
     for (u32 side = 0; side < 2 && f->sel; side++) {
@@ -720,6 +736,8 @@ internal void info_counts(View *v, f32 x, f32 ty) {
         x += g->text(g->ctx, Font_Bold, U(v, 12), x, ty + rh * 0.68f, Str8(title, tl), side_color(v, side), 0) +
              U(v, 18);
     }
+    if (none_leads_in(v, v->sel.at))
+        g->text(g->ctx, Font_Sans, U(v, 12), x, ty + rh * 0.68f, none_in_said(v), v->pal.dim, 0);
 }
 
 /* what the lists can be drawn in: the panel below list_top */
@@ -891,6 +909,9 @@ internal void draw_info(View *v) {
             if (f.rows[side]) {
                 ty = info_side(v, &f, side, &room, ty);
             }
+        }
+        if (f.none_in && in_room(&room, ty, U(v, 22))) {
+            g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + U(v, 22) * 0.68f, none_in_said(v), v->pal.dim, 0);
         }
         if (v->info_over > 0) {
             info_scroll_bar(v, &room);

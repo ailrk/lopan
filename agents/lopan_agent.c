@@ -351,7 +351,9 @@ internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
             count++;
     }
     if (!count) {
-        OutF(o, "Nothing called %.*s.", Str8Expand(q));
+        /* which project was looked in, and that only its names were: "nothing" else reads as "not there" */
+        OutF(o, "Nothing called %.*s in %.*s. Only names are searched, not the text in files.", Str8Expand(q),
+             Str8Expand(Str8PathBase(m->root)));
         return;
     }
     for (u32 k = 0; k < count; k++) {
@@ -460,6 +462,11 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         for (u32 k = 0; k < cnt; k++)
             guessed += list[k].guesses > 0;
         /* a guess is told as one, as the window draws it dotted: who reads this acts on it */
+        if (side && !cnt) {
+            OutStr(o, Str8Lit("\nused by (none found: names are matched, so a use through a macro or a string isn't "
+                              "seen):\n"));
+            continue;
+        }
         OutF(o, "\n%s (%u", side ? "used by" : "depends on", cnt);
         if (guessed)
             OutF(o, ", %u of them a guess", guessed);

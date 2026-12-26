@@ -319,6 +319,9 @@ Enter writes it  ·  Esc	按 Enter 写入  ·  Esc 取消
 e to change	按 e 修改
 only on a map of code	仅支持代码地图
 nothing by that name	未找到该名称
+no name like that; the text in files isn't searched	没有这样的名称；不搜索文件中的文字
+used by: none found	被引用：未找到
+used by: no line on this map	被引用：此地图上没有连线
 nothing loaded by that name; zoom in first	已加载内容中未找到，请先放大
 asking %.*s…	正在查询 %.*s…
 %.*s did not answer	%.*s 无响应

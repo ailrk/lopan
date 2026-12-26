@@ -240,6 +240,9 @@ internal String8 find_said(View *v, Arena *arena) {
 internal String8 no_hit_said(View *v) {
     if (v->proj && Proj_Kind(v->proj) == Proj_InSight)
         return TR("nothing loaded by that name; zoom in first");
+    /* on code only names are looked through: a word that stands in a file's text is not "not there" */
+    if (!v->not_code)
+        return TR("no name like that; the text in files isn't searched");
     return TR("nothing by that name");
 }
 

@@ -858,7 +858,7 @@ String8 View_State(View *v, Arena *arena) {
                  kind_colour_names[v->kind_colour[q] % KIND_WORDS]);
         }
         if (v->searching && v->prompt == Prompt_Search && v->query_len && !v->hit_count)
-            OutF(&o, "search_none\n");
+            OutF(&o, "search_none\nsearch_said %.*s\n", Str8Expand(no_hit_said(v)));
         find_state_said(v, &o);
         if (v->trouble_len)
             OutF(&o, "trouble %.*s\n", (int)v->trouble_len, (char *)v->trouble);
@@ -888,6 +888,8 @@ String8 View_State(View *v, Arena *arena) {
         info_shape(v, &f);
         if (f.h > 0)
             OutF(&o, "info_box %d %d\n", (int)v->info_y, (int)v->info_h);
+        if (f.none_in)
+            OutF(&o, "info_said %.*s\n", Str8Expand(none_in_said(v)));
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
              f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
         if (v->info_over > 0)
