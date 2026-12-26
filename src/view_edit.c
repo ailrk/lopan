@@ -424,7 +424,7 @@ internal void draw_moving(View *v) {
     f32 tw = g->text_width(g->ctx, Font_Bold, fs, name), pad = U(v, 8);
     f32 px = v->mx + U(v, 14), py = v->my + U(v, 18);
     f32 mw = g->text_width(g->ctx, Font_Sans, fs, Str8(msg, n));
-    Gfx_Round(g, px, py, Max(tw, mw) + pad * 2, fs * 3.4f, U(v, 6), Fade(v->pal.panel, 0.95f));
+    Gfx_Round(g, px, py, Max(tw, mw) + pad * 2, fs * 3.4f, U(v, CORNER), Fade(v->pal.panel, 0.95f));
     g->text(g->ctx, Font_Bold, fs, px + pad, py + fs * 1.35f, name, v->pal.ink, 0);
     g->text(g->ctx, Font_Sans, fs, px + pad, py + fs * 2.75f, Str8(msg, n), tone, 0);
 }

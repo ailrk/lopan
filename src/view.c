@@ -92,6 +92,8 @@ internal f64 change_seconds(u8 kind) {
 }
 #define FLASH_SECONDS 1.6 /* a use gone to is lit this long */
 
+#define CORNER 0 /* how round a card, a button and a message are: square */
+
 typedef struct {
     f64 x, y, w, h;
 } Box64;
@@ -644,27 +646,27 @@ internal u32 cut_at(View *v, u32 node, f32 px, f32 py);
 internal Palette palette(b32 dark) {
     Palette p;
     if (!dark) {
-        p.bg = Rgb(0xe8e4da);
-        p.dir[0] = Rgb(0xf2eee4);
-        p.dir[1] = Rgb(0xece7da);
-        p.dir[2] = Rgb(0xf6f3ea);
-        p.dir_line = Rgb(0xbfb6a2);
-        p.file = Rgb(0xfbf9f3);
-        p.file_line = Rgb(0xb0a791);
+        p.bg = Rgb(0xdce7e0);
+        p.dir[0] = Rgb(0xebf2ed);
+        p.dir[1] = Rgb(0xe2ebe5);
+        p.dir[2] = Rgb(0xf1f6f2);
+        p.dir_line = Rgb(0x97b0a4);
+        p.file = Rgb(0xfbfdfb);
+        p.file_line = Rgb(0x86a295);
         p.leaf_line = Rgba(0x000000, 0.20f);
-        p.ink = Rgb(0x23211c);
-        p.dim = Rgb(0x6f6a5f);
-        p.code = Rgb(0x2b2a27);
-        p.comment = Rgb(0x8d8778);
-        p.greek = Rgba(0x323028, 0.30f);
-        p.veil = Rgba(0xe8e4da, 0.66f);
+        p.ink = Rgb(0x13231d);
+        p.dim = Rgb(0x4b6156);
+        p.code = Rgb(0x1b2a24);
+        p.comment = Rgb(0x5b7065);
+        p.greek = Rgba(0x24382f, 0.30f);
+        p.veil = Rgba(0xdce7e0, 0.66f);
         p.out = Rgb(0xc2410c);
         p.in = Rgb(0x1d6fd1);
         p.sel = Rgb(0x111111);
-        p.panel = Rgb(0xfbfaf6);
-        p.panel_line = Rgb(0xcfc8b8);
+        p.panel = Rgb(0xfbfdfb);
+        p.panel_line = Rgb(0x8aa497);
         p.link = Rgb(0x1a56a8);
-        p.turn = Rgb(0x0f766e);
+        p.turn = Rgb(0x0f5c46);
         p.glow = Rgb(0xd97706);
         p.hover = Rgba(0x000000, 0.07f);
         p.removed = Rgb(0xc62828);
@@ -683,8 +685,8 @@ internal Palette palette(b32 dark) {
         p.k_type = Rgb(0xe6eff9);
         p.k_enum = Rgb(0xece8f7);
         p.k_macro = Rgb(0xfbf1d6);
-        p.k_var = Rgb(0xe5f3e4);
-        p.k_text = Rgb(0xf0eee7);
+        p.k_var = Rgb(0xe4f2cd);
+        p.k_text = Rgb(0xe9f0eb);
         p.k_inst = Rgb(0xf5e9ee);
         p.paint[0] = p.code;
         p.paint[Paint_Comment] = p.comment;
@@ -693,27 +695,27 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Keyword] = Rgb(0x7a3e9d);
         p.paint[Paint_Type] = Rgb(0x1f6f7a);
     } else {
-        p.bg = Rgb(0x121416);
-        p.dir[0] = Rgb(0x191c20);
-        p.dir[1] = Rgb(0x1d2126);
-        p.dir[2] = Rgb(0x16191c);
-        p.dir_line = Rgb(0x3c444e);
-        p.file = Rgb(0x22262c);
-        p.file_line = Rgb(0x4b5561);
+        p.bg = Rgb(0x0d1512);
+        p.dir[0] = Rgb(0x14201b);
+        p.dir[1] = Rgb(0x18261f);
+        p.dir[2] = Rgb(0x111b17);
+        p.dir_line = Rgb(0x365045);
+        p.file = Rgb(0x1b2924);
+        p.file_line = Rgb(0x466559);
         p.leaf_line = Rgba(0xffffff, 0.15f);
-        p.ink = Rgb(0xe3e6ea);
-        p.dim = Rgb(0x939aa3);
-        p.code = Rgb(0xd4d8dd);
-        p.comment = Rgb(0x7c8590);
-        p.greek = Rgba(0xd2d7de, 0.28f);
-        p.veil = Rgba(0x121416, 0.68f);
+        p.ink = Rgb(0xe0eae5);
+        p.dim = Rgb(0x90a69b);
+        p.code = Rgb(0xd2ddd7);
+        p.comment = Rgb(0x829a8e);
+        p.greek = Rgba(0xd2e0d9, 0.28f);
+        p.veil = Rgba(0x0d1512, 0.68f);
         p.out = Rgb(0xff9a57);
         p.in = Rgb(0x6cb2ff);
         p.sel = Rgb(0xffffff);
-        p.panel = Rgb(0x1c1f23);
-        p.panel_line = Rgb(0x353c45);
+        p.panel = Rgb(0x15211c);
+        p.panel_line = Rgb(0x34493f);
         p.link = Rgb(0x8cc4ff);
-        p.turn = Rgb(0x2dd4bf);
+        p.turn = Rgb(0x6fc7a6);
         p.glow = Rgb(0xffb020);
         p.hover = Rgba(0xffffff, 0.08f);
         p.removed = Rgb(0xff6b6b);
@@ -728,12 +730,12 @@ internal Palette palette(b32 dark) {
         p.kinds[5] = Rgb(0xf87171);
         p.kinds[6] = Rgb(0xa3e635);
         p.kinds[7] = Rgb(0xa78bfa);
-        p.k_fn = Rgb(0x2b3037);
+        p.k_fn = Rgb(0x23332d);
         p.k_type = Rgb(0x243242);
         p.k_enum = Rgb(0x2e2a40);
         p.k_macro = Rgb(0x3a3320);
-        p.k_var = Rgb(0x22342a);
-        p.k_text = Rgb(0x24272b);
+        p.k_var = Rgb(0x264a2c);
+        p.k_text = Rgb(0x1d2a25);
         p.k_inst = Rgb(0x382a33);
         p.paint[0] = p.code;
         p.paint[Paint_Comment] = p.comment;
@@ -745,7 +747,7 @@ internal Palette palette(b32 dark) {
     p.change[Change_Plain] = p.change[Change_Written] = p.glow;
     p.change[Change_New] = p.added;
     p.change[Change_Removed] = p.removed;
-    p.change[Change_Busy] = dark ? Rgb(0x7d8794) : Rgb(0x8f97a3);
+    p.change[Change_Busy] = dark ? Rgb(0x74897f) : Rgb(0x8aa096);
     p.change[Change_Grew] = p.in;
     p.change[Change_Shrank] = p.mark;
     return p;

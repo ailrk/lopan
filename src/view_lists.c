@@ -324,7 +324,7 @@ internal u32 feed_steps(FeedEntry *e) {
 internal void feed_fold_button(View *v, f32 bx, f32 by, f32 bs, b32 folded) {
     Gfx *g = v->g;
     if (mouse_in(v, bx, by, bs, bs)) {
-        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->pal.hover);
     }
     String8 arrow = folded ? Str8Lit("\xe2\x96\xbe") : Str8Lit("\xe2\x96\xb4");
     g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, arrow, v->pal.dim, 0);
@@ -1127,7 +1127,7 @@ internal void draw_list(View *v) {
     g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 16), y + U(v, 26), pins ? TR("Pins") : TR("History"), v->pal.ink, 0);
     /* what is typed */
     f32 qy = y + U(v, 36), qh = U(v, 26);
-    Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, 5), v->pal.hover);
+    Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, CORNER), v->pal.hover);
     f32 tx = x + U(v, 24);
     if (v->list_len)
         tx +=

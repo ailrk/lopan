@@ -464,9 +464,8 @@ internal void draw_note(View *v, u32 at, String8 t, Color dot_colour) {
     f32 clear = U(v, 12) + search_w(v) + U(v, 12); /* beside the search box, not over it, while there is room */
     if (!v->panels_hidden && x < clear && clear + w < v->W)
         x = clear;
-    Gfx_Round(g, x + 1, y + 2, w, h, h / 2, Rgba(0x000000, v->dark ? 0.3f : 0.1f));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, h / 2 + 1, v->pal.panel_line);
-    Gfx_Round(g, x, y, w, h, h / 2, v->pal.panel);
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     Gfx_Round(g, x + pad, y + (h - dot) / 2, dot, dot, dot / 2, dot_colour);
     g->text(g->ctx, Font_Sans, ts, x + pad + dot + gap, y + h * 0.66f, t, v->pal.ink, 0);
 }
@@ -498,7 +497,7 @@ internal void draw_toast(View *v) {
             String8 t = Str8(v->toast, v->toast_len);
             f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14);
             f32 bx = (v->W - tw) / 2 - pad, by = v->H - U(v, 56);
-            Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, 16), Fade(v->pal.ink, 0.88f * a));
+            Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, CORNER), Fade(v->pal.ink, 0.88f * a));
             g->text(g->ctx, Font_Sans, ts, bx + pad, by + U(v, 21), t, Fade(v->pal.bg, a), 0);
         } else
             v->toast_len = 0;

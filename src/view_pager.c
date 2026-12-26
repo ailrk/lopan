@@ -722,7 +722,7 @@ internal void draw_box_unfold(View *v) {
     f32 x = floorf(Clamp(U(v, 8), bx + bw - w, v->W - w - U(v, 8)));
     f32 y = floorf(Clamp(U(v, 8), by - h - U(v, 5), v->H - h - U(v, 8)));
     b32 over = mouse_in(v, x, y, w, h);
-    Gfx_Round(g, x, y, w, h, U(v, 7), over ? Fade(v->pal.turn, 0.85f) : v->pal.turn);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), over ? Fade(v->pal.turn, 0.85f) : v->pal.turn);
     g->text(g->ctx, Font_Bold, fs, x + pad, y + h * 0.69f, Str8(buf, n), v->pal.panel, 0);
     g->text(g->ctx, Font_Bold, fs, x + pad + text_w + key_gap, y + h * 0.69f, key, Fade(v->pal.panel, 0.7f), 0);
     hot_add(v, x, y, w, h, Hot_Unfold, v->sel.at);
@@ -831,7 +831,7 @@ internal void draw_pager_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
 
     f32 cx = x + w - U(v, 8) - bw; /* close */
     if (mouse_in(v, cx, by, bw, bh))
-        Gfx_Round(g, cx, by, bw, bh, U(v, 6), v->pal.hover);
+        Gfx_Round(g, cx, by, bw, bh, U(v, CORNER), v->pal.hover);
     g->text(g->ctx, Font_Sans, U(v, 15), cx + U(v, 8), y + head * 0.7f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
     hot_add(v, cx, y, bw, head, Hot_PagerClose, 0);
 
@@ -855,7 +855,7 @@ internal void draw_pager_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
         f32 bx = next ? nx : px;
         b32 can = next ? v->pager.k < v->pager.pages : v->pager.k > 1;
         if (can && mouse_in(v, bx, by, bw, bh))
-            Gfx_Round(g, bx, by, bw, bh, U(v, 6), v->pal.hover);
+            Gfx_Round(g, bx, by, bw, bh, U(v, CORNER), v->pal.hover);
         String8 arrow = next ? Str8Lit("\xe2\x80\xba") : Str8Lit("\xe2\x80\xb9");
         g->text(g->ctx, Font_Bold, U(v, 15), bx + U(v, 8), y + head * 0.7f, arrow, can ? v->pal.ink : v->pal.panel_line,
                 0);
@@ -865,7 +865,7 @@ internal void draw_pager_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
 
     /* the page number: clicked (or a digit typed), another is typed */
     if (v->pager.typing)
-        Gfx_Round(g, tx - U(v, 4), y + U(v, 6), pw + U(v, 8), head - U(v, 12), U(v, 5), Fade(v->pal.in, 0.15f));
+        Gfx_Round(g, tx - U(v, 4), y + U(v, 6), pw + U(v, 8), head - U(v, 12), U(v, CORNER), Fade(v->pal.turn, 0.18f));
     Color pos_ink = v->pager.typing ? v->pal.ink : v->pal.dim;
     g->text(g->ctx, Font_Sans, U(v, 12), tx, y + head * 0.66f, Str8(pos, pn), pos_ink, 0);
     if (v->pager.pages)
@@ -973,15 +973,14 @@ internal void draw_pager(View *v) {
     v->pager.y = Clamp(0, v->pager.y, v->H - head);
     f32 x = v->pager.x;
     f32 y = v->pager.y;
-    Gfx_Round(g, x + 2, y + 4, w, h, U(v, 9), Rgba(0x000000, v->dark ? 0.35f : 0.14f));
     /* its border says who has the keys: blue it does, red a value is being typed to write */
     Color border = v->pal.panel_line;
     if (v->pager.editing)
         border = v->pal.removed;
     else if (v->pager.focused)
         border = v->pal.in;
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 10), border);
-    Gfx_Round(g, x, y, w, h, U(v, 9), v->pal.panel);
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), border);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_PagerBody, 0);
     draw_pager_title(v, x, y, w, at_node);
 

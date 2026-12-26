@@ -1000,7 +1000,7 @@ internal void draw_start(App *a) {
     /* no project yet: where to begin */
     Gfx *g = a->gfx;
     f32 ui = a->density;
-    Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
+    Color ink = a->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = a->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
     f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui;
     f32 title_w = g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
     /* which lopan this is, small beside its name */
@@ -1017,8 +1017,7 @@ internal void draw_start(App *a) {
             f32 rh = 28 * ui;
             b32 over = a->mx >= x - 10 * ui && a->mx < x + 520 * ui && a->my >= y && a->my < y + rh;
             if (over)
-                Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 6 * ui,
-                          a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
+                Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 0, a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
             recent_row(a, a->recent[i], x, y + rh * 0.68f, 520 * ui, ink, dim);
             y += rh;
         }
@@ -1058,7 +1057,7 @@ internal void show_cursor(App *a) {
 }
 
 internal void draw(App *a) {
-    GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da)));
+    GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0)));
     if (a->proj) {
         View_Draw(a->view, a->gfx, app_now(a));
         draw_working(a);

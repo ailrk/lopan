@@ -417,7 +417,7 @@ internal void draw_trail_bar(View *v) {
         b32 ahead = k > t->at;
         b32 over = mouse_in(v, x - gap / 2, top, width[k] + gap, h);
         if (over && !current)
-            Gfx_Round(g, x - gap / 2, top + U(v, 4), width[k] + gap, h - U(v, 8), U(v, 5), v->pal.hover);
+            Gfx_Round(g, x - gap / 2, top + U(v, 4), width[k] + gap, h - U(v, 8), U(v, CORNER), v->pal.hover);
         Color ink = current ? v->pal.ink : ahead ? Fade(v->pal.dim, 0.6f) : v->pal.dim;
         g->text(g->ctx, current ? Font_Bold : Font_Sans, fs, x, base, Str8(text[k], len[k]), ink, 0);
         hot_add(v, x - gap / 2, top, width[k] + gap, h, Hot_TrailStep, k);
@@ -430,9 +430,10 @@ internal void draw_trail_bar(View *v) {
     g->rect(g->ctx, switch_x, top + U(v, 6), 1, h - U(v, 12), v->pal.panel_line);
     b32 over_switch = mouse_in(v, switch_x, top, switch_w, h);
     if (v->trail_only)
-        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, 5), Fade(v->pal.in, 0.22f));
+        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, CORNER),
+                  Fade(v->pal.turn, 0.22f));
     else if (over_switch)
-        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, 5), v->pal.hover);
+        Gfx_Round(g, switch_x + gap / 2, top + U(v, 4), switch_w - gap, h - U(v, 8), U(v, CORNER), v->pal.hover);
     g->text(g->ctx, v->trail_only ? Font_Bold : Font_Sans, fs, switch_x + gap * 1.5f, base, only,
             v->trail_only ? v->pal.ink : v->pal.dim, 0);
     hot_add(v, switch_x, top, switch_w, h, Hot_TrailOnly, 0);

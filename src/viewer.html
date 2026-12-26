@@ -15,15 +15,15 @@
 <style>
 :root {
   color-scheme: light dark;
-  --bg: #e8e4da; --panel: #fbfaf6; --ink: #23211c; --dim: #6f6a5f; --line: #cfc8b8;
-  --out: #c2410c; --in: #1d6fd1; --accent: #1d6fd1; --hover: rgba(0, 0, 0, .06);
+  --bg: #dce7e0; --panel: #fbfdfb; --ink: #13231d; --dim: #4b6156; --line: #8aa497;
+  --out: #c2410c; --in: #1d6fd1; --accent: #0f5c46; --hover: rgba(0, 0, 0, .06);
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45;
-    --out: #ff9a57; --in: #6cb2ff; --accent: #6cb2ff; --hover: rgba(255, 255, 255, .07);
+    --bg: #0d1512; --panel: #15211c; --ink: #e0eae5; --dim: #90a69b; --line: #34493f;
+    --out: #ff9a57; --in: #6cb2ff; --accent: #6fc7a6; --hover: rgba(255, 255, 255, .07);
   }
 }
 * { box-sizing: border-box; }
@@ -31,13 +31,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 [hidden] { display: none !important; }
-kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); background: var(--panel); }
 
 /* ---- the map ---- */
 #map { position: fixed; inset: 0; overflow: hidden; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #cv.drag { cursor: grabbing; }
-.panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); }
+.panel { position: absolute; background: var(--panel); border: 1px solid var(--line); }
 #top { left: 12px; top: 12px; width: min(340px, calc(100vw - 24px)); overflow: hidden; }
 #bar { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px 2px; white-space: nowrap; }
 #back { font-size: 16px; color: var(--dim); }
@@ -105,18 +105,18 @@ const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
 const LIGHT = {
-  bg: '#e8e4da', dir: ['#f2eee4', '#ece7da', '#f6f3ea'], dirLine: '#bfb6a2', file: '#fbf9f3', fileLine: '#b0a791',
-  leafLine: 'rgba(0,0,0,.20)', ink: '#23211c', dim: '#6f6a5f', code: '#2b2a27', comment: '#8d8778', greek: 'rgba(50,48,40,.30)',
-  paint: { comment: '#8d8778', string: '#3f7a33', number: '#a1560f', keyword: '#7a3e9d', type: '#1f6f7a' },
-  veil: 'rgba(232,228,218,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', sel: '#111111', link: '#1a56a8', panel: '#fbfaf6',
-  kind: { fn: '#ffffff', type: '#e6eff9', enum: '#ece8f7', macro: '#fbf1d6', var: '#e5f3e4', text: '#f0eee7', inst: '#f5e9ee' },
+  bg: '#dce7e0', dir: ['#ebf2ed', '#e2ebe5', '#f1f6f2'], dirLine: '#97b0a4', file: '#fbfdfb', fileLine: '#86a295',
+  leafLine: 'rgba(0,0,0,.20)', ink: '#13231d', dim: '#4b6156', code: '#1b2a24', comment: '#5b7065', greek: 'rgba(36,56,47,.30)',
+  paint: { comment: '#5b7065', string: '#3f7a33', number: '#a1560f', keyword: '#7a3e9d', type: '#1f6f7a' },
+  veil: 'rgba(220,231,224,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', sel: '#111111', link: '#1a56a8', panel: '#fbfdfb',
+  kind: { fn: '#ffffff', type: '#e6eff9', enum: '#ece8f7', macro: '#fbf1d6', var: '#e4f2cd', text: '#e9f0eb', inst: '#f5e9ee' },
 };
 const DARK = {
-  bg: '#121416', dir: ['#191c20', '#1d2126', '#16191c'], dirLine: '#3c444e', file: '#22262c', fileLine: '#4b5561',
-  leafLine: 'rgba(255,255,255,.15)', ink: '#e3e6ea', dim: '#939aa3', code: '#d4d8dd', comment: '#7c8590', greek: 'rgba(210,215,222,.28)',
-  paint: { comment: '#7c8590', string: '#a5c98a', number: '#e0b070', keyword: '#c89bf0', type: '#7fc8d0' },
-  veil: 'rgba(18,20,22,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', sel: '#ffffff', link: '#8cc4ff', panel: '#1c1f23',
-  kind: { fn: '#2b3037', type: '#243242', enum: '#2e2a40', macro: '#3a3320', var: '#22342a', text: '#24272b', inst: '#382a33' },
+  bg: '#0d1512', dir: ['#14201b', '#18261f', '#111b17'], dirLine: '#365045', file: '#1b2924', fileLine: '#466559',
+  leafLine: 'rgba(255,255,255,.15)', ink: '#e0eae5', dim: '#90a69b', code: '#d2ddd7', comment: '#829a8e', greek: 'rgba(210,224,217,.28)',
+  paint: { comment: '#829a8e', string: '#a5c98a', number: '#e0b070', keyword: '#c89bf0', type: '#7fc8d0' },
+  veil: 'rgba(13,21,18,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', sel: '#ffffff', link: '#8cc4ff', panel: '#15211c',
+  kind: { fn: '#23332d', type: '#243242', enum: '#2e2a40', macro: '#3a3320', var: '#264a2c', text: '#1d2a25', inst: '#382a33' },
 };
 const KIND_TONE = {
   fn: 'fn', method: 'fn', function: 'fn', struct: 'type', union: 'type', class: 'type', data: 'type', type: 'type', interface: 'type',

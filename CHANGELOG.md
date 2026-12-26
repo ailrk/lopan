@@ -41,7 +41,8 @@ The version is in `VERSION`; `lopan --version` prints it.
   is so, and `F5` starts it again. It also says when there is no answer.
 - A search that finds nothing says so, and so does an edit that is refused.
 - The translations are written anew in all five languages.
-- A new icon: a luopan, the Chinese compass, in the window's own colours.
+- New colours, light and dark: the pale green of a printed map. Cards and buttons have square corners and no shadows.
+- A new icon: a luopan, the Chinese compass.
 - Installed with Nix, lopan takes about 220 MB, down from about 1 GB.
 - Projects with many languages open faster: a test project went from 6.1 s to 1.5 s.
 

@@ -106,9 +106,8 @@ internal void draw_stat_tip(View *v, f32 right, f32 cy, String8 text) {
         widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
     f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
     f32 x = Max(U(v, 8), right - w - U(v, 10)), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
-    Gfx_Round(g, x + 1, y + 3, w, h, U(v, 7), Rgba(0x000000, 0.10f));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 8), v->pal.panel_line);
-    Gfx_Round(g, x, y, w, h, U(v, 7), v->pal.panel);
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     for (u32 i = 0; i < count; i++)
         g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
@@ -360,7 +359,7 @@ internal void draw_change_legend(View *v) {
             tip_y = ty + rh / 2;
         }
         f32 bs = U(v, 11), bx = x + U(v, 12), by = ty + (rh - bs) / 2;
-        Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->pal.change[k]);
+        Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->pal.change[k]);
         g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ty + rh * 0.7f, change_word(k), v->pal.ink, 0);
         hot_add(v, x, ty, w, rh, Hot_Kind, k);
         ty += rh;

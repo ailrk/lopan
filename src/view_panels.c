@@ -26,9 +26,8 @@ internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h) {
 
 internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
     Gfx *g = v->g;
-    f32 r = U(v, 8);
-    Gfx_Round(g, x + 1, y + 3, w, h, r, Rgba(0x000000, 0.10f));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, r + 1, v->pal.panel_line);
+    f32 r = U(v, CORNER);
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, r, v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, r, v->pal.panel);
     hot_add(v, x, y, w, h, Hot_Panel, 0);
 }
@@ -180,7 +179,7 @@ internal void draw_search(View *v) {
             continue;
         String8 t = k == 0 ? TR("m  moving mode") : TR("f  following mode");
         f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
-        Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, 14), k == 0 ? v->pal.out : v->pal.in);
+        Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, CORNER), k == 0 ? v->pal.out : v->pal.turn);
         g->text(g->ctx, Font_Bold, ts, chip_x + pad, y + U(v, 23), t, v->pal.panel, 0);
         chip_x += tw + pad * 2 + U(v, 8);
     }
@@ -222,9 +221,8 @@ internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
         widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
     f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
     f32 x = right - w - U(v, 10), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
-    Gfx_Round(g, x + 1, y + 3, w, h, U(v, 7), Rgba(0x000000, 0.10f));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, 8), v->pal.panel_line);
-    Gfx_Round(g, x, y, w, h, U(v, 7), v->pal.panel);
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     for (u32 i = 0; i < count; i++)
         g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
@@ -407,9 +405,9 @@ internal void draw_layers(View *v) {
                 tip_y = ry + rh / 2;
             }
             f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
-            Gfx_Round(g, bx, by, bs, bs, U(v, 3), v->all_links ? v->pal.ink : v->pal.panel_line);
+            Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->all_links ? v->pal.ink : v->pal.panel_line);
             if (!v->all_links)
-                Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+                Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, 0, v->pal.panel);
             g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, TR("all at once"), v->pal.dim, 0);
             hot_add(v, x, ry, w, rh, Hot_Layer, i);
             continue;
@@ -424,9 +422,9 @@ internal void draw_layers(View *v) {
             tip_y = ry + rh / 2;
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
-        Gfx_Round(g, bx, by, bs, bs, U(v, 3), on ? v->pal.in : v->pal.panel_line);
+        Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), on ? v->pal.turn : v->pal.panel_line);
         if (!on)
-            Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, U(v, 2), v->pal.panel);
+            Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, 0, v->pal.panel);
         char buf[64];
         String8 word = type_word(v->types[hubs ? 0 : i]);
         if (hubs)
@@ -625,7 +623,7 @@ internal void info_fold_button(View *v, f32 x, f32 y, f32 w, b32 folded) {
     Gfx *g = v->g;
     f32 bs = U(v, 22), bx = x + w - bs - U(v, 6), by = y + U(v, 6);
     if (mouse_in(v, bx, by, bs, bs)) {
-        Gfx_Round(g, bx, by, bs, bs, U(v, 5), v->pal.hover);
+        Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->pal.hover);
     }
     String8 arrow = folded ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x96\xbe");
     g->text(g->ctx, Font_Sans, U(v, 12.5f), bx + bs * 0.3f, by + bs * 0.7f, arrow, v->pal.dim, 0);
@@ -1229,7 +1227,7 @@ internal void draw_cut_card(View *v) {
 /* a square button over the map, as the corner ones are: dimmed when what it stands for is away */
 internal void square_button(View *v, f32 x, f32 y, f32 s, b32 over, b32 dim) {
     Gfx *g = v->g;
-    Gfx_Round(g, x, y, s, s, U(v, 7), Fade(v->pal.panel, dim ? 0.75f : 0.95f));
+    Gfx_Round(g, x, y, s, s, U(v, CORNER), Fade(v->pal.panel, dim ? 0.75f : 0.95f));
     Gfx_Frame(g, x, y, s, s, 1, over ? v->pal.dim : v->pal.panel_line);
 }
 
@@ -1367,8 +1365,8 @@ internal void draw_mini_window(View *v, MiniMap *m) {
     if (fy1 - fy0 < 3) {
         fy1 = fy0 + 3;
     }
-    g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.in, 0.16f));
-    Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.in);
+    g->rect(g->ctx, fx0, fy0, fx1 - fx0, fy1 - fy0, Fade(v->pal.turn, 0.14f));
+    Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, Max(1, U(v, 1.5f)), v->pal.turn);
 }
 
 /* the button over the minimap's top right corner: bigger when small, away when big */

@@ -113,7 +113,7 @@ internal void spinner(App *a, f32 x, f32 y, f32 r, f32 dot, f64 t) {
         f32 alpha = (f32)(0.15 + 0.85 * (1.0 - phase));
         f32 dx = x + (f32)sin(ang) * r, dy = y - (f32)cos(ang) * r;
         Gfx_Round(a->gfx, dx - dot, dy - dot, dot * 2, dot * 2, dot,
-                  a->dark ? Rgba(0x8ab4f8, alpha) : Rgba(0x3b6fd4, alpha));
+                  a->dark ? Rgba(0x6fc7a6, alpha) : Rgba(0x0f5c46, alpha));
     }
 }
 
@@ -123,13 +123,13 @@ internal void busy_frame(App *a) {
     f32 ui = a->density;
     f64 now = app_now(a), t = now - a->job_t0;
     String8 label = a->job ? a->job->label : TR("working");
-    Color bg = a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x121416) : Rgb(0xe8e4da));
+    Color bg = a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
     GfxSdl_Begin(g, bg);
     if (a->proj) {
         View_Draw(a->view, g, now);
         g->rect(g->ctx, 0, 0, g->w, g->h, a->dark ? Rgba(0x000000, 0.35f) : Rgba(0xffffff, 0.35f));
     }
-    Color ink = a->dark ? Rgb(0xe3e6ea) : Rgb(0x23211c), dim = a->dark ? Rgb(0x939aa3) : Rgb(0x6f6a5f);
+    Color ink = a->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = a->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
     char const *stage = __atomic_load_n(&a->busy_stage, __ATOMIC_RELAXED);
     char line2[96];
     int n2 = snprintf(line2, sizeof(line2), "%s", stage ? TrC(stage) : "");
@@ -139,8 +139,8 @@ internal void busy_frame(App *a) {
         w2 = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(line2, (usize)n2));
     f32 cw = Max(w1, w2) + 104 * ui, ch = 76 * ui;
     f32 cx = g->w * 0.5f - cw * 0.5f, cy = g->h * 0.5f - ch * 0.5f;
-    Gfx_Round(g, cx + 2 * ui, cy + 3 * ui, cw, ch, 12 * ui, Rgba(0x000000, a->dark ? 0.35f : 0.12f));
-    Gfx_Round(g, cx, cy, cw, ch, 12 * ui, a->dark ? Rgb(0x1d2024) : Rgb(0xfbfaf6));
+    Gfx_Round(g, cx - 1, cy - 1, cw + 2, ch + 2, 0, a->dark ? Rgb(0x34493f) : Rgb(0x8aa497));
+    Gfx_Round(g, cx, cy, cw, ch, 0, a->dark ? Rgb(0x15211c) : Rgb(0xfbfdfb));
     spinner(a, cx + 38 * ui, cy + ch * 0.5f, 13 * ui, 2.6f * ui, t);
     f32 tx = cx + 72 * ui;
     g->text(g->ctx, Font_Bold, 15 * ui, tx, cy + 32 * ui, label, ink, 0);
@@ -166,11 +166,11 @@ internal void draw_working(App *a) {
         n += snprintf(text + n, sizeof(text) - (usize)n, TRF("  \xc2\xb7  %.0f s"), t);
     f32 tw = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(text, (usize)n));
     f32 w = tw + 46 * ui, h = 30 * ui, x = g->w * 0.5f - w * 0.5f, y = 14 * ui;
-    Gfx_Round(g, x + 1 * ui, y + 2 * ui, w, h, h * 0.5f, Rgba(0x000000, a->dark ? 0.3f : 0.1f));
-    Gfx_Round(g, x, y, w, h, h * 0.5f, a->dark ? Rgb(0x1d2024) : Rgb(0xfbfaf6));
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, 0, a->dark ? Rgb(0x34493f) : Rgb(0x8aa497));
+    Gfx_Round(g, x, y, w, h, 0, a->dark ? Rgb(0x15211c) : Rgb(0xfbfdfb));
     spinner(a, x + 17 * ui, y + h * 0.5f, 6.5f * ui, 1.4f * ui, t);
     g->text(g->ctx, Font_Sans, 13 * ui, x + 32 * ui, y + h * 0.66f, Str8(text, (usize)n),
-            a->dark ? Rgb(0xc9ced4) : Rgb(0x4a463e), 0);
+            a->dark ? Rgb(0xc3d0c9) : Rgb(0x33453d), 0);
 }
 
 /* ---- starting, waiting, finishing ---- */
