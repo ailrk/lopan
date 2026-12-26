@@ -363,9 +363,34 @@ internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
     }
 }
 
+/* what a place is tied to, summed: guesses, how many of the mentions behind it were matched by name alone,
+ * with other definitions of that name to choose from */
 typedef struct {
-    u32 node, count;
+    u32 node, count, guesses;
 } Tie;
+
+internal b32 inside_of(Index *ix, u32 n, u32 anc);
+
+/* the mentions that were guesses, counted into the ties they stand behind */
+internal void ties_guesses(Index *ix, u32 at, Tie *out, u32 no, Tie *in, u32 ni) {
+    for (u32 i = 0; i < ix->ref_count; i++) {
+        Ref *r = &ix->refs[i];
+        if (!r->guess || r->src == NODE_NONE || r->dst == NODE_NONE)
+            continue;
+        b32 a = inside_of(ix, r->src, at), b = inside_of(ix, r->dst, at);
+        if (a == b)
+            continue;
+        Tie *list = a ? out : in;
+        u32 cnt = a ? no : ni;
+        u32 other = a ? r->dst : r->src;
+        for (u32 k = 0; k < cnt; k++) {
+            if (list[k].node == other) {
+                list[k].guesses++;
+                break;
+            }
+        }
+    }
+}
 internal int cmp_tie(void const *a, void const *b, void *ctx) {
     (void)ctx;
     Tie const *x = a, *y = b;
@@ -420,22 +445,34 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         if (k == *cnt) {
             list[k].node = other;
             list[k].count = 0;
+            list[k].guesses = 0;
             (*cnt)++;
         }
         list[k].count += e->count;
     }
+    ties_guesses(ix, at, out, no, in, ni);
     Sort(out, no, sizeof(Tie), cmp_tie, 0);
     Sort(in, ni, sizeof(Tie), cmp_tie, 0);
     for (u32 side = 0; side < 2; side++) {
         Tie *list = side ? in : out;
         u32 cnt = side ? ni : no;
-        OutF(o, "\n%s (%u):\n", side ? "used by" : "depends on", cnt);
+        u32 guessed = 0;
+        for (u32 k = 0; k < cnt; k++)
+            guessed += list[k].guesses > 0;
+        /* a guess is told as one, as the window draws it dotted: who reads this acts on it */
+        OutF(o, "\n%s (%u", side ? "used by" : "depends on", cnt);
+        if (guessed)
+            OutF(o, ", %u of them a guess", guessed);
+        OutStr(o, Str8Lit("):\n"));
         for (u32 k = 0; k < cnt && k < 25; k++) {
             Node *t = &ix->nodes[list[k].node];
-            OutF(o, "  %.*s  %.*s%s", Str8Expand(t->name.size ? t->name : Str8Lit("(lines)")),
-                 Str8Expand(where_of(ix, list[k].node, arena)), list[k].count > 1 ? "" : "\n");
+            OutF(o, "  %.*s  %.*s", Str8Expand(t->name.size ? t->name : Str8Lit("(lines)")),
+                 Str8Expand(where_of(ix, list[k].node, arena)));
             if (list[k].count > 1)
-                OutF(o, "  x%u\n", list[k].count);
+                OutF(o, "  x%u", list[k].count);
+            if (list[k].guesses)
+                OutStr(o, Str8Lit("  (a guess: matched by name, and other definitions share it)"));
+            OutStr(o, Str8Lit("\n"));
         }
         if (cnt > 25)
             OutF(o, "  ... %u more\n", cnt - 25);

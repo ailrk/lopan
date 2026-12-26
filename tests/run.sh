@@ -927,6 +927,17 @@ KINDS
         check "agent: the tools" 'echo "$answers" | grep "\"id\":2," | grep -q "\"name\":\"describe\""'
         check "agent: find finds" 'echo "$answers" | grep "\"id\":3," | grep -q "clamp  web/lib/util.js:"'
         check "agent: describe says what uses it" 'echo "$answers" | grep "\"id\":4," | grep -q "used by"'
+        # a name with more than one definition to choose from is matched by guess: describe says so, as the window dots it
+        gp=$t/guessp; cp -r "$here/golden/project" "$gp"
+        told=$(cd "$gp" && printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"describe","arguments":{"place":"c/main.c#area"}}}' \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"describe","arguments":{"place":"c/u.c#twice"}}}' | "$agent" mcp)
+        check "agent: describe counts the guesses among what a place depends on (got: $(echo "$told" | grep '"id":2,' | cut -c60-260))" \
+            'echo "$told" | grep "\"id\":2," | grep -q "depends on (1, 1 of them a guess)"'
+        check "agent: describe marks the guess" 'echo "$told" | grep "\"id\":2," | grep -q "twice  c/u.c:3  (a guess: matched by name"'
+        check "agent: and from the other end too" 'echo "$told" | grep "\"id\":3," | grep -q "area  c/main.c:2  (a guess: matched by name"'
         check "agent: say writes the inbox, as claude" 'grep -q "^say	[0-9]*	claude	web/lib/util.js	tidying clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
         check "agent: an unknown method is refused (a client then uses the handshake)" 'echo "$answers" | grep "\"id\":6," | grep -q "\"code\":-32601"'
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m/web\",\"last_assistant_message\":\"done with clamp\"}" | "$agent" hook --from claude

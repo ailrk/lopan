@@ -46,6 +46,11 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - On Windows `lopan-app.exe` opened a console window beside its own.
 - On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
 
+### New
+
+- For agents: `describe` says which of the places something depends on, or is used by, are a guess (matched by name, with
+  other definitions of that name to choose from), as the window shows them dotted.
+
 ## 0.9.0
 
 ### Moving up from 0.7.0
