@@ -191,6 +191,17 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
             gi = fgi;
         }
     }
+    /* in neither this font nor a fallback: from another of lopan's own that has it. The monospace one has no
+     * Hebrew, the sans one has: a name in code is then drawn as it is in its title, not as U+FFFD */
+    for (u32 k = 0; !gi && cp > 0x7f && k < Font_Count; k++) {
+        if (!s->has_font[k] || &s->fonts[k] == f)
+            continue;
+        int own = stbtt_FindGlyphIndex(&s->fonts[k], (int)cp);
+        if (own) {
+            f = &s->fonts[k];
+            gi = own;
+        }
+    }
     if (!gi && cp != '?' && cp > 0x20)
         gi = stbtt_FindGlyphIndex(f, 0xfffd);
     f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);

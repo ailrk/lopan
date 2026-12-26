@@ -1752,6 +1752,21 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
     out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')
     check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "m.c#f7|" ]'
+    # a letter the monospace font lacks is taken from another of lopan's own fonts: Hebrew in code is drawn as it
+    # is in a title, not as U+FFFD. Told by pictures of two projects alike but for four letters: Hebrew in the
+    # one, U+FFFD in the other; once in the file's name (a title), once in its code. Where the titles are alike
+    # the fonts here have no Hebrew at all, and there is nothing to show
+    he=$t/hebrew; mkdir -p "$he/name-a" "$he/name-b" "$he/code-a" "$he/code-b"
+    letters=$(printf '\327\251\327\234\327\225\327\235'); missing=$(printf '\357\277\275\357\277\275\357\277\275\357\277\275')
+    printf 'x = 1\n' > "$he/name-a/$letters.py"; printf 'x = 1\n' > "$he/name-b/$missing.py"
+    printf 'def f():\n    return "%s"\n' "$letters" > "$he/code-a/a.py"; printf 'def f():\n    return "%s"\n' "$missing" > "$he/code-b/a.py"
+    for d in a b; do
+        "$app" "$he/name-$d" --size 900x600 --script "fit; shot $he/name-$d.bmp" > /dev/null 2>&1 || true
+        "$app" "$he/code-$d" --size 900x600 --script "goto a.py#f; zoom 3; shot $he/code-$d.bmp" > /dev/null 2>&1 || true
+    done
+    titles=$(cmp -l "$he/name-a.bmp" "$he/name-b.bmp" 2>/dev/null | wc -l)
+    code=$(cmp -l "$he/code-a.bmp" "$he/code-b.bmp" 2>/dev/null | wc -l)
+    check "fonts: Hebrew in code is drawn where a title can draw it, not as the sign for a missing letter (bytes of the pictures that differ: titles $titles, code $code)" '[ "$titles" -lt 200 ] || [ "$code" -gt 200 ]'
     # a name's width is its columns, not its bytes: a Chinese letter is three bytes and two columns. A click on
     # the name goes to what it names; a click on what follows it does not (it did, as far as the bytes went)
     cj=$t/cjk; mkdir -p "$cj"
