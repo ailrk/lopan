@@ -555,17 +555,19 @@ internal void look_done(App *a, Job *j) {
 
 internal void page_work(App *a, Job *j) {
     (void)a;
-    j->ok = Proj_Page(j->proj, j->name, (u32)j->wx, j->arena, &j->page); /* in the job's arena till done */
+    j->ok = Proj_Page(j->proj, j->name, j->text, (u32)j->wx, j->arena, &j->page); /* in the job's arena till done */
 }
 
 internal void page_done(App *a, Job *j) {
     if (j->ok)
-        View_SetPage(a->view, j->name, (u32)j->wx, &j->page);
+        View_SetPage(a->view, j->name, j->text, (u32)j->wx, &j->page);
 }
 
-internal void page_ask(App *a, String8 id, u32 k) {
+/* page k of a node, of its tab `tab` (empty: it has none) */
+internal void page_ask(App *a, String8 id, String8 tab, u32 k) {
     Job *j = job_new(a, page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
     j->name = Str8Copy(j->arena, id);
+    j->text = Str8Copy(j->arena, tab);
     j->wx = k;
     job_start(a, j);
 }

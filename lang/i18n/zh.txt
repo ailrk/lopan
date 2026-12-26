@@ -303,6 +303,7 @@ changed in place	内容有改动
 busy, with nothing new to see	忙碌，暂无新内容
 its size went up	变大
 its size went down	变小
+Open	打开
 Unfold %u page	展开 %u 页
 Unfold %u pages	展开 %u 页
 page %u of %u	第 %u 页，共 %u 页
@@ -312,9 +313,10 @@ not on the map now	当前不在地图上
 its text	文本内容
 zoom in to read the selection	放大后阅读选中内容
 zoom	缩放
-pager: more of the selection, page by page	分页器：逐页阅读选中内容
-pager: turn the page, or type its number	分页器：翻页或输入页码
-pager: change a value, close it	分页器：修改值、关闭
+editor: more of the selection	分页器：逐页阅读选中内容
+editor: the next topic	分页器：下一个主题
+editor: turn the page, or type its number	分页器：翻页或输入页码
+editor: change a value, close it	分页器：修改值、关闭
 nothing more to read here: select a box that says it has pages	没有更多内容：请选择标有页数的方块
 this can't be changed here	此处无法修改
 new value: %.*s_	新值：%.*s_

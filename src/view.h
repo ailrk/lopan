@@ -72,7 +72,7 @@ typedef enum {
     VCmd_Pause, /* paused (space): it began (line 1) or ended (line 0) */
     VCmd_Find,  /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
     VCmd_Look,  /* look for changes now: something is awaited */
-    VCmd_Page,  /* page `line` (from 1) of the node `path` is to be shown (View_SetPage) */
+    VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
 } ViewCmdKind;
 
 typedef struct {
@@ -201,9 +201,9 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
 /* a page of the node the editor shows (VCmd_Page asked for it), its text and colours */
-void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *page);
+void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *page);
 /* for scripts: the editor opened for the selection (unfold), or moved: a
- * page number, next, prev, or close */
+ * page number, next, prev, close, or `tab NAME` */
 void View_Unfold(View *v);
 b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */
 /* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */

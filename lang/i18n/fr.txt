@@ -303,6 +303,7 @@ changed in place	contenu modifié
 busy, with nothing new to see	actif, rien de nouveau
 its size went up	taille en hausse
 its size went down	taille en baisse
+Open	Ouvrir
 Unfold %u page	Déplier %u page
 Unfold %u pages	Déplier %u pages
 page %u of %u	page %u sur %u
@@ -312,9 +313,10 @@ not on the map now	absent de la carte
 its text	texte
 zoom in to read the selection	agrandir la sélection pour la lire
 zoom	zoom
-pager: more of the selection, page by page	pages : lire la sélection
-pager: turn the page, or type its number	pages : tourner la page ou saisir son numéro
-pager: change a value, close it	pages : modifier une valeur, fermer
+editor: more of the selection	pages : lire la sélection
+editor: the next topic	pages : le sujet suivant
+editor: turn the page, or type its number	pages : tourner la page ou saisir son numéro
+editor: change a value, close it	pages : modifier une valeur, fermer
 nothing more to read here: select a box that says it has pages	pas d'autre contenu : sélectionnez un cadre avec des pages
 this can't be changed here	non modifiable ici
 new value: %.*s_	nouvelle valeur : %.*s_

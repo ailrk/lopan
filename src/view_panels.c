@@ -1482,9 +1482,10 @@ internal char const *help_lines[] = {
     "t", "light / dark",
     "Ctrl+W", "close the project",
     "\\", "hide panels",
-    "o", "pager: more of the selection, page by page",
-    "PgUp   PgDn", "pager: turn the page, or type its number",
-    "e   q", "pager: change a value, close it",
+    "o", "editor: more of the selection",
+    "Tab", "editor: the next topic",
+    "PgUp   PgDn", "editor: turn the page, or type its number",
+    "e   q", "editor: change a value, close it",
     "Esc", "clear",
     "Ctrl+Q", "quit",
 };

@@ -303,6 +303,7 @@ changed in place	内容の変更あり
 busy, with nothing new to see	動作中、新しい内容なし
 its size went up	サイズ増加
 its size went down	サイズ減少
+Open	開く
 Unfold %u page	%u ページを展開
 Unfold %u pages	%u ページを展開
 page %u of %u	%u / %u ページ
@@ -312,9 +313,10 @@ not on the map now	現在マップ上にありません
 its text	テキスト
 zoom in to read the selection	選択中の項目を拡大して読む
 zoom	ズーム
-pager: more of the selection, page by page	ページ表示：選択中の内容をページごとに読む
-pager: turn the page, or type its number	ページ表示：ページ送り、番号入力
-pager: change a value, close it	ページ表示：値の変更、閉じる
+editor: more of the selection	ページ表示：選択中の内容をページごとに読む
+editor: the next topic	ページ表示：次の項目
+editor: turn the page, or type its number	ページ表示：ページ送り、番号入力
+editor: change a value, close it	ページ表示：値の変更、閉じる
 nothing more to read here: select a box that says it has pages	続きはありません：ページ数の付いたボックスを選択してください
 this can't be changed here	ここでは変更できません
 new value: %.*s_	新しい値：%.*s_

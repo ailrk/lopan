@@ -373,13 +373,19 @@ typedef struct {
     String8 dst;  /* a node it leads to */
     u32 page;     /* with dst: the page of that node to land on; 0: none said */
     String8 edit; /* an id the source takes in `edit`: it can be changed */
+    String8 tab;  /* with dst: the tab of that node it leads into ... */
+    u32 tab_page; /* ... at this page of it (0: where it opens) ... */
+    String8 at;   /* ... on the cell with this key */
 } TextSpan;
 
-/* a link on a page: the text at LINE COL leads to the node DST, to its page PAGE if not 0 */
+/* a link on a page: the text at LINE COL leads to the node DST, to its page
+ * PAGE if not 0; or, where the node has tabs, into TAB (as in TextSpan) */
 typedef struct {
     u32 line, col, len;
     String8 dst;
     u32 page;
+    String8 tab, at;
+    u32 tab_page;
 } PageLink;
 
 /* a cell: LEN bytes of the text at LINE COL that are one thing. Cells with
@@ -397,9 +403,9 @@ typedef struct {
     u32 span_count;
 } PageAnswer;
 
-/* page K (from 1) of a node, in `arena`. False if there is none (a project
+/* page K (from 1) of a node, of its tab `tab` (empty: it has none), in `arena`. False if there is none (a project
  * on this disk has no pages). It waits on the network */
-b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page);
+b32 Proj_Page(Project *p, String8 id, String8 tab, u32 k, Arena *arena, PageAnswer *page);
 
 /* ---- a search that asks the source (docs/remote.md, find) ---- */
 

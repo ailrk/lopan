@@ -186,13 +186,15 @@ internal b32 sc_search(ScriptArgs *s) {
     return b_true;
 }
 
-/* keys: a name (escape, enter, ...), ctrl+x, or space (which types) */
+/* keys: a name (escape, enter, ...), shift+ before it or not, ctrl+x, or space (which types) */
 internal b32 sc_key(ScriptArgs *s) {
     String8 r = s->rest;
     if (r.size == 6 && Str8HasPrefix(r, Str8Lit("ctrl+")))
         View_Key(s->a->view, r.str[5], VMod_Ctrl);
     else if (Str8Match(r, Str8Lit("space")))
         View_Text(s->a->view, Str8Lit(" "));
+    else if (Str8HasPrefix(r, Str8Lit("shift+")))
+        View_Key(s->a->view, key_named(Str8Skip(r, 6)), VMod_Shift);
     else
         View_Key(s->a->view, key_named(r), 0);
     return b_true;
@@ -400,7 +402,7 @@ enum {
  *   goto ID        select a node and fit it        pick ID        one more picked, as Shift+click
  *   fit            the whole map                   zoom F         scale by F around the centre
  *   search TEXT    open the search with TEXT       menu ROW       a row of the open menu
- *   key NAME       escape enter ... ctrl+x space   type TEXT      as if typed
+ *   key NAME       escape enter ... shift+tab ctrl+x space   type TEXT      as if typed
  *   click X Y      press and release               dclick X Y     twice
  *   sclick X Y     with Shift held                 rclick X Y     the right button
  *   move X Y       the pointer                     wheel X Y D    D notches at X Y

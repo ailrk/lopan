@@ -67,6 +67,11 @@
 # for every type (all-links:*). =beta (with FAKE_GRAINS): only at its grain beta.
 # =now-and-then: it asks at every second refresh, and not at the others.
 # =use-comes-and-goes: its `use` line is there at every second refresh only.
+# FAKE_TABS=1: d/a.txt and d/b.txt can be read by topics (attribute tabs): log,
+#   events, yaml; many: d/b.txt by twelve. The log's pages are what the
+#   file FAKE_LOG_PAGES says (gone: no events); the file FAKE_GREW, a piece
+#   of shell, says what stands before its lines and after (grown_before=,
+#   grown_after=).
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -147,6 +152,18 @@ index() {
     fi
     [ "${FAKE_COPY:-}" = 1 ] && printf 'a\td/b.txt\tcopy:path\t/real/b-%s\na\td/b.txt\tcopy:address\tb:80\na\td/b.txt\tcopy:name\tbee\na\td/b.txt\tcopy:two\tls\\nrm x\na\td/b.txt\tcopy:escape\tls\033[2K\na\td/b.txt\tcopy:z1\t1\na\td/b.txt\tcopy:z2\t2\na\td/b.txt\tcopy:z3\t3\na\td/b.txt\tcopy:z4\t4\na\t.\tcopy:path\t/real\n' "$moved"
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
+    if [ -n "${FAKE_TABS:-}" ]; then
+        # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
+        n=2; [ -n "${FAKE_LOG_PAGES:-}" ] && [ -f "$FAKE_LOG_PAGES" ] && n=$(cat "$FAKE_LOG_PAGES")
+        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }
+        printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
+        row='log\t1\tnone\nevents\t1\nyaml\t3\t\tstrange first'
+        if [ "$FAKE_TABS" = many ]; then
+            row=""; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do row="$row\\ntopic number $i\\t1"; done
+            row=${row#??}
+        fi
+        printf 'a\td/b.txt\ttabs\t%s\n' "$row"
+    fi
     if [ -n "${FAKE_COLOURS:-}" ]; then
         printf 'a\t.\tlayer:plan\tkind\na\t.\tlayer-ran:plan\t2\n'
         printf 'a\t.\tlayer-colour:plan:create\t1 green\na\t.\tlayer-colour:plan:change\t2 amber\n'
@@ -328,8 +345,27 @@ $hit" ;;
                             other)
                                 spans="1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1x\\n" ;;
                         esac
-                        out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k
+                        case "$k" in
+                            *"$tab"*) # ID K NAME: a page of a tab
+                                name=${k#*"$tab"}; k=${k%%"$tab"*}
+                                text="$name, page $k of $id\\n"; spans=""
+                                for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
+                                if [ "$name" = log ]; then # a log that grows by what FAKE_GREW says, before it or after
+                                    [ -n "${FAKE_GREW:-}" ] && [ -f "$FAKE_GREW" ] && . "$FAKE_GREW"
+                                    text=""; spans=""; at=0
+                                    for i in ${grown_before:-} $(seq 1 60) ${grown_after:-}; do
+                                        at=$((at + 1)); text="${text}entry $i of page $k\\n"
+                                        spans="$spans$at\\t1\\t$((6 + ${#i}))\\t3\\tk$i\\tentry $i\\n"
+                                    done
+                                elif [ "$name" = events ]; then # links: into a tab, at a cell; and to one that is not there
+                                    spans="2\\t1\\t6\\t\\tk1\\tto b\\td/b.txt\\t\\t2\\tlog\\t1\\tk40\\n"
+                                    spans="${spans}3\\t1\\t6\\t\\tk2\\tto b\\td/b.txt\\t\\t\\tno such\\t3\\tk1\\n"
+                                fi
+                                out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k${tab}$name
 " ;;
+                            *) out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k
+" ;;
+                        esac ;;
                     *) out="${out}t${tab}${path}${tab}one line\\nanother line\\n${tab}${tab}
 " ;;
                 esac

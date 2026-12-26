@@ -159,6 +159,9 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
             link->len = sp->len;
             link->dst = Str8Copy(arena, sp->dst);
             link->page = sp->page;
+            link->tab = Str8Copy(arena, sp->tab);
+            link->tab_page = sp->tab_page;
+            link->at = Str8Copy(arena, sp->at);
         }
         if (sp->key.size) {
             PageCell *cell = &page->cells[page->cell_count++];

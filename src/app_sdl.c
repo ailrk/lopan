@@ -962,7 +962,7 @@ internal void run_commands(App *a) {
             pause_project(a, c.line != 0);
             break;
         case VCmd_Page:
-            page_ask(a, c.path, c.line);
+            page_ask(a, c.path, c.text, c.line);
             break;
         case VCmd_OpenProject:
             if (!a->scripted)

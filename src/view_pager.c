@@ -24,7 +24,8 @@ internal void pager_go(View *v, u32 k) {
     v->editor.pager.waiting = b_true;
     v->editor.pager.again = b_false;
     v->editor.text.scroll = v->editor.text.across = 0;
-    command(v, VCmd_Page, editor_id(v), k, Str8(0, 0));
+    v->editor.text.want_len = 0;
+    command(v, VCmd_Page, editor_id(v), k, editor_tab(v));
 }
 
 /* the page before or after; the cursor lands at its start, or its end when going back */
@@ -42,7 +43,7 @@ internal void pager_again(View *v) {
         return;
     v->editor.pager.again = b_true;
     v->editor.pager.waiting = b_true;
-    command(v, VCmd_Page, editor_id(v), v->editor.pager.k, Str8(0, 0));
+    command(v, VCmd_Page, editor_id(v), v->editor.pager.k, editor_tab(v));
 }
 
 /* a key while typing a page number; false if it is not one typing takes */
@@ -77,11 +78,11 @@ internal void pager_digit(View *v, u8 c) {
         v->editor.pager.typed[v->editor.pager.typed_len++] = c;
 }
 
-/* which page, and the way to the others, in the editor's title: they end
- * left of `right`; the answer is where they begin */
-internal f32 draw_pager(View *v, f32 right, f32 y) {
+/* which page, and the way to the others, in a bar `head` high (the
+ * editor's title, or its tabs): they end left of `right`; the answer is
+ * where they begin */
+internal f32 draw_pager(View *v, f32 right, f32 y, f32 head) {
     Gfx *g = v->g;
-    f32 head = U(v, EDITOR_HEAD);
     f32 bw = U(v, 26);
     f32 bh = head - U(v, 6);
     f32 by = y + U(v, 3);

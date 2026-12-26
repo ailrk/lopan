@@ -409,9 +409,10 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             String8 asked = Str8Eat(&rest, '\n');
             if (!asked.size)
                 continue;
-            String8 page_k = asked;
-            String8 path = Str8Unescape(arena, Str8Eat(&page_k, '\t'));
-            if (page_k.size) {
+            String8 of_page = asked;
+            String8 path = Str8Unescape(arena, Str8Eat(&of_page, '\t'));
+            if (of_page.size) {
+                String8 page_k = Str8Eat(&of_page, '\t');
                 String8 none[5] = { path, Str8(0, 0), Str8(0, 0), Str8(0, 0), page_k };
                 OutStr(o, Str8Lit("t\t"));
                 out_fields(o, none, 5);
@@ -1177,10 +1178,10 @@ internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
 
 internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
 
-/* A node's page K, asked as a file is (files: ID K) and answered with one
- * t record, ID TEXT SPANS HUNKS K, read here and nowhere else: a page is
+/* A node's page K, or that of one of its tabs, asked as a file is (files:
+ * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB], read here and nowhere else: a page is
  * not the node's text, which stays as it is (docs/remote.md, Pages) */
-b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
+b32 Proj_Page(Project *p, String8 id, String8 tab, u32 k, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
         return b_false;
@@ -1188,7 +1189,12 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
     OutField(&o, id);
-    OutF(&o, "\t%u\n", k);
+    OutF(&o, "\t%u", k);
+    if (tab.size) {
+        OutStr(&o, Str8Lit("\t"));
+        OutField(&o, tab);
+    }
+    OutStr(&o, Str8Lit("\n"));
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     String8 answer;
     b32 got = b_false;
@@ -1198,9 +1204,9 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8 part[5]; /* ID (the one asked) TEXT SPANS HUNKS K */
-            wire_fields(t.arena, fields, part, 5);
-            if (!Str8Match(part[0], id) || Str8ToU64(part[4], 10) != k)
+            String8 part[6]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB] */
+            wire_fields(t.arena, fields, part, 6);
+            if (!Str8Match(part[0], id) || Str8ToU64(part[4], 10) != k || !Str8Match(part[5], tab))
                 continue; /* not the page asked */
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);
@@ -1461,7 +1467,7 @@ internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
 }
 
 /* The spans of a text, a line each: LINE COL LEN CLASS [KEY [NOTE [DST
- * [EDIT [PAGE]]]]], each field escaped as an index field (`spans` is the
+ * [EDIT [PAGE [TAB [K [AT]]]]]]]], each field escaped as an index field (`spans` is the
  * t record's field, already unescaped once). In `arena` */
 internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
     TextSpan *out = PushArray(arena, TextSpan, count_lines(spans) + 1);
@@ -1470,8 +1476,8 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
         String8 line = Str8Eat(&spans, '\n');
         if (!line.size)
             continue;
-        String8 f[9];
-        wire_fields(arena, line, f, 9);
+        String8 f[12];
+        wire_fields(arena, line, f, 12);
         TextSpan *sp = &out[(*count)++];
         sp->line = (u32)Str8ToU64(f[0], 10);
         sp->col = (u32)Str8ToU64(f[1], 10);
@@ -1483,6 +1489,9 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
         sp->dst = f[6];
         sp->edit = f[7];
         sp->page = (u32)Str8ToU64(f[8], 10);
+        sp->tab = f[9];
+        sp->tab_page = (u32)Str8ToU64(f[10], 10);
+        sp->at = f[11];
     }
     return out;
 }

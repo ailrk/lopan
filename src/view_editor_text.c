@@ -36,6 +36,15 @@ internal void editor_show_cursor(View *v) {
         v->editor.text.scroll = line - (rows - 1);
 }
 
+/* is the reader at the page's end: the cursor there, and the end in sight */
+internal b32 editor_at_end(View *v) {
+    if (!v->editor.text.shown)
+        return b_false;
+    PagePos end = Page_Home(&v->editor.text.page, b_true), cur = v->editor.text.cur;
+    f32 below = (f32)v->editor.text.page.lines - v->editor.text.scroll - (f32)editor_rows(v);
+    return cur.line == end.line && cur.col == end.col && below < 1;
+}
+
 internal void editor_cursor_to(View *v, PagePos at) {
     v->editor.text.cur = at;
     editor_show_cursor(v);

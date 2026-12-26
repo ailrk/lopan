@@ -282,8 +282,11 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         kind_step(v, h->arg);
         break;
     case Hot_Unfold:
+    case Hot_OpenTab:
     case Hot_PagerPos:
     case Hot_EditorTitle:
+    case Hot_EditorTab:
+    case Hot_EditorTabStep:
     case Hot_PagerPrev:
     case Hot_PagerNext:
     case Hot_EditorClose:

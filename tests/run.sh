@@ -1484,6 +1484,36 @@ X
     rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
     went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
     check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
+    # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
+    printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
+    tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked
+        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"
+        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; $1; wait 1; state" 2>/dev/null > "$t/tab-said" || true
+        sed -n 's/^selected d.//p; s/^editor_tab 1 //p; s/^pager \([0-9]\)/page \1/p; s/^pager_cursor /at /p' "$t/tab-said" | tail -4 | tr '\n' '|'
+        sed -n 's#^files.d/[ab].txt.\([0-9].*\)#\1#p' "$t/tab-asked" | tr '\t\n' ' |' | sed 's/ |/|/g'
+    }
+    out=$(tabbed "wait 1")
+    check "tabs: a log opens at the end of its last page, and nothing else is asked for (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 60 1|2 log|" ]'
+    row=$(sed -n 's/^editor_tab //p' "$t/tab-said" | tr '\n' '|')
+    check "tabs: their row, with what is said beside a name (got: $row)" '[ "$row" = "1 2 log|0 1 events | 3 of them|0 1 yaml | can'"'"'t be read|" ]'
+    out=$(tabbed "sh echo grown_after=new > $t/tab-grew; refresh")
+    check "tabs: at a log's end, the reader stays there as it grows (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
+    out=$(tabbed "sh echo 3 > $t/tab-pages; refresh")
+    check "tabs: and goes on to its next page (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 3|at 60 1|"'
+    out=$(tabbed "page 1; wait 1; key down; key down; sh echo \"grown_before='n1 n2 n3'\" > $t/tab-grew; refresh")
+    check "tabs: elsewhere on it, the reader stays on the same cell, wherever it is now (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 1|at 6 1|"'
+    out=$(tabbed "key tab; key shift+tab; key tab; wait 1; goto d/b.txt")
+    check "tabs: the window stays on a topic from box to box (got: $out)" 'echo "$out" | grep -q "^b.txt|1 events|page 1 1|"'
+    out=$(tabbed "type q; goto d/b.txt; type o")
+    check "tabs: opened, it is on the tab the source says is first (got: $out)" 'echo "$out" | grep -q "^b.txt|3 yaml|page 3 1|"'
+    out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
+    check "tabs: a tab that goes leaves the reader on the one the node opens on (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 2|"'
+    link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)
+    out=$(tabbed "page tab events; wait 1; click $link")
+    check "tabs: a link leads into a tab, to a cell (got: $out)" 'echo "$out" | grep -q "^b.txt|1 log . none|page 1 1|at 40 1|"'
+    at=$(tabbed "wait 1" > /dev/null; sed -n 's/^editor_tab_at \(.*\) yaml$/\1/p' "$t/tab-said" | tail -1)
+    out=$(tabbed "click $at")
+    check "tabs: a click opens one (got: $out)" 'echo "$out" | grep -q "^a.txt|1 yaml . can.t be read|page 1 1|"'
     # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page
     printf 'remote.pg env FAKE_PAGES=1 FAKE_LOG=%s/fake-pages\nremote.pg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-pages"

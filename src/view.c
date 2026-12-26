@@ -35,8 +35,8 @@
  *   view_panels   search, info, lines and layers, the small map, help, settings
  *   view_stats    a source's stats card
  *   view_editor   the window to read and change what is selected, with
- *                 its text (_text), its cells (_cell) and view_pager,
- *                 which turns its pages (a page is lopan_page's)
+ *                 its tabs (_tabs), its text (_text), its cells (_cell) and
+ *                 view_pager, which turns its pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
  *   view_menu     the right-click menu, and View_Draw: the frame, in order
  *   view_edit     what is under the pointer, moving a place by hand
@@ -175,6 +175,9 @@ enum {
     Hot_TrailStep, /* a step in the list of the trail: gone back to */
     Hot_TrailOnly, /* "only" at the end of that list: the links of the place hidden, or back */
     Hot_EditorTitle,
+    Hot_EditorTab,
+    Hot_EditorTabStep,
+    Hot_OpenTab,
     Hot_PagerPrev,
     Hot_PagerNext,
     Hot_EditorClose,
@@ -186,11 +189,20 @@ enum {
 #define EDITOR_W    640
 #define EDITOR_H    460
 #define EDITOR_HEAD 32
+#define EDITOR_TABS 28 /* the row of tabs, if there are any */
 #define EDITOR_CODE 12.5f
 
 /* The editor (view_editor.c): a window over the map, at screen size, to
  * read a node's pages and change what is on them. Its parts, each with a
  * file of its own: */
+
+/* which topic (view_editor_tabs.c). name_len 0: the node has none, only pages */
+typedef struct {
+    u8 name[120];
+    u32 name_len;
+    b32 end;   /* what is new comes at its end, and the reader who is there stays there */
+    b32 panel; /* there is more to say about what is on it */
+} EditorTab;
 
 /* which page (view_pager.c) */
 typedef struct {
@@ -213,6 +225,8 @@ typedef struct {
     PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */
     PagePos press;      /* where the mouse was pressed: a drag selects from there */
     b32 selecting;      /* the mouse is held on the page */
+    u8 want[1024];      /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
+    u32 want_len;
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
     u32 first_line;
@@ -236,6 +250,7 @@ typedef struct {
     u8 id[300];   /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
+    EditorTab tab;
     Pager pager;
     EditorText text;
     EditorCell cell;
@@ -669,7 +684,10 @@ internal void editor_index_came(View *v);
 internal void editor_toggle(View *v);
 /* and its parts of the window they are in */
 internal String8 editor_id(View *v);
+internal String8 editor_tab(View *v);
 internal u32 editor_rows(View *v);
+internal u32 node_pages(View *v, u32 i);
+internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
@@ -2655,6 +2673,8 @@ internal void show_all(View *v) {
 #include "view_editor_cell.c"
 
 #include "view_pager.c"
+
+#include "view_editor_tabs.c"
 
 #include "view_editor.c"
 

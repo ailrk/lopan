@@ -106,7 +106,7 @@ stderr.
 | `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags and grains |
 | `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
-| `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
+| `files` | a line each, a node's id, or its id and a page (and the tab it is of); for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
@@ -324,13 +324,13 @@ looks, the window says so and lets it go.
 its changes, in a `t` record:
 
 ```
-t  ID  TEXT  SPANS  HUNKS  [K]
+t  ID  TEXT  SPANS  HUNKS  [K  [TAB]]
 ```
 
 each part escaped as an index field: TEXT the file's bytes, SPANS a line
 per span (below), HUNKS a line per change (`LINE0 LINE1 ONLY_REMOVED
-OLD`). K is there when the text is page K of the node (below), not the
-node's own. The map never waits for a text: what it would draw but
+OLD`). K is there when the text is page K of the node, and TAB when
+it is that of one of its tabs (below), not the node's own. The map never waits for a text: what it would draw but
 doesn't have yet, it draws as grey lines, and the window asks for all of
 those at once, `files` with an id a line (escaped as a field), on its
 other thread. Every line asked gets a `t` record, in the order asked,
@@ -344,7 +344,7 @@ trip at all. The window keeps a file until a delta names its node.
 **Spans.** A line of SPANS says something about a piece of the text:
 
 ```
-LINE  COL  LEN  CLASS  [KEY  [NOTE  [DST  [EDIT  [PAGE]]]]]
+LINE  COL  LEN  CLASS  [KEY  [NOTE  [DST  [EDIT  [PAGE  [TAB  [K  [AT]]]]]]]]
 ```
 
 LEN bytes at LINE COL, both from 1. The fields after are what is said;
@@ -353,11 +353,12 @@ all but CLASS may be left out from the end, and any may be empty.
 | field | means |
 | --- | --- |
 | CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; empty: none |
-| KEY | spans with the same key are one thing, a cell: in the pager the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character) |
-| NOTE | what it is, shown at the foot of the pager while the cursor is on it |
-| DST | a node's id: clicked, the map goes there and the pager with it |
-| EDIT | an id the source takes in `edit`: the cell can be changed from the pager (below) |
-| PAGE | with DST: the page of that node to land on |
+| KEY | spans with the same key are one thing, a cell: in the editor the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character). On a tab a key is the same from one asking to the next, on every page of it: the reader is kept on a cell by it |
+| NOTE | what it is, shown at the foot of the editor while the cursor is on it |
+| DST | a node's id: clicked, the map goes there and the editor with it |
+| EDIT | an id the source takes in `edit`: the cell can be changed from the editor (below) |
+| PAGE | with DST: the page of that node to land on, one of its `pages` |
+| TAB, K, AT | with DST: into which of that node's tabs, at which page of it (as the source knows it when it writes the link; empty: where the tab opens), on the cell with which key. If that cell isn't there, on the first |
 
 A line with only a CLASS is a colour and nothing else: most spans are.
 
@@ -396,22 +397,53 @@ a row *Copy WHAT* in the menu of a right click, the root's too.
 big chunk of memory): an attribute says how many pages there are beyond
 its text, `a ID pages N`, and may change with any delta. Selected, the
 node shows a button by its box to unfold them; the pages are read in a
-window over the map, at the size of the screen whatever the zoom, dragged
+window over the map, the editor, at the size of the screen whatever the zoom, dragged
 by its title. While it is open it follows the selection, as a magnifier
 would. Each page is asked for as it is shown, a line `ID K` of `files` (K
 from 1 to N), and answered with a `t` record that ends in K; the window
 keeps only the page it shows, and the node's own text is left as it was.
 
 A page of something live changes, and a source can't always tell which
-pages did. So while the pager is open, every refresh that says something
+pages did. So while the editor is open, every refresh that says something
 changed is followed by the page shown being asked for again, and the
 reader stays where they were. That is a page's size on the wire each
-time, for as long as the pager is open. Not while paused; and a page
+time, for as long as the editor is open. Not while paused; and a page
 asked for during a pause is read as things are then, unless the source
 kept it.
 
+**Tabs.** A node that can be read by topics (a log, events, a
+configuration) says so in an attribute, `a ID tabs VALUE`: a line for
+each, in the order they are shown.
+
+```
+NAME  PAGES  [SAYS  [FLAGS]]
+```
+
+Each field is escaped, the lines are joined, and the whole is escaped
+once more, as SPANS are.
+
+| field | means |
+| --- | --- |
+| NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
+| PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
+| SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: it opens at the end of its last page, and the reader who is at the end stays there as it grows (a log). `panel`: there is more to say about what is on it (no window asks for that yet). A word the window doesn't know is passed over |
+
+A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
+to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
+asked for before it is opened; while it is open it is asked for again as
+any page is, and the reader stays on the same cell (by its key), else on
+the same line. A change of PAGES or SAYS is a change of the node, and
+costs one: so not every line of a log is counted, nor every row.
+
+A window that knows tabs doesn't look at the `pages` of a node that has
+some. One that doesn't know them (0.9.0 and before) shows `pages`, so a
+source that is to be read there, too, goes on giving that number and
+answers `ID K`: its topics, one after the other. A source without tabs
+is never asked for one.
+
 **Changing a cell.** A cell whose span has an EDIT id can be given a new
-value from the pager: `e` on it, the value typed at the foot of the
+value from the editor: `e` on it, the value typed at the foot of the
 window (its border red meanwhile), Enter. The window sends the operation
 any edit is (docs/edit.md):
 

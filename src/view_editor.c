@@ -6,6 +6,7 @@
  * This file is the window: which node it is on, its place and size, who
  * has the keys, and its frame. What is in it has a file each:
  *
+ *   view_editor_tabs   its topics, and which is open
  *   view_editor_text   the page's text, the cursor, what is selected
  *   view_editor_cell   the cell under the cursor: its note, a new value
  *   view_pager         which page it is, and the way to the others
@@ -32,7 +33,8 @@ internal u32 editor_rows(View *v) {
     f32 w, h;
     editor_size(v, &w, &h);
     f32 lh = editor_line_h(v);
-    f32 room = h - U(v, EDITOR_HEAD) - U(v, 16) - (editor_has_foot(v) ? lh + U(v, 8) : 0);
+    f32 tabs = v->editor.tab.name_len ? U(v, EDITOR_TABS) : 0;
+    f32 room = h - U(v, EDITOR_HEAD) - tabs - U(v, 16) - (editor_has_foot(v) ? lh + U(v, 8) : 0);
     return (u32)Max(1.0f, room / lh);
 }
 
@@ -69,12 +71,40 @@ internal void editor_set_id(View *v, String8 id) {
     v->editor.id_len = (u32)id.size;
 }
 
-/* The editor pointed at another node, where it is: its pages from the
- * first, or, with none, its own text when that is here. Neither: what it
- * showed stays. */
+/* The editor pointed at a node by topic: tab `name` if the node has it, else
+ * the one it opens on; at page k (0: where the tab opens by itself), on the
+ * cell with the key `want` if given. False if the node has no tabs */
+internal b32 editor_aim_tab(View *v, u32 at, String8 name, u32 k, String8 want) {
+    ArenaTemp t = ScratchGet(0, 0);
+    Tab *tabs;
+    u32 count = node_tabs(v, at, t.arena, &tabs);
+    if (count) {
+        u32 which = tab_named(tabs, count, name);
+        if (which == NONE) {
+            which = tab_first(tabs, count);
+            k = 0; /* the page and the cell were of the other */
+            want.size = 0;
+        }
+        editor_value_drop(v); /* a value being typed was for the place before */
+        editor_set_id(v, N(v, at)->id);
+        tab_open(v, &tabs[which], k);
+        if (want.size && want.size <= sizeof(v->editor.text.want)) {
+            MemCopy(v->editor.text.want, want.str, want.size);
+            v->editor.text.want_len = (u32)want.size;
+        }
+    }
+    ScratchRelease(t);
+    return count > 0;
+}
+
+/* The editor pointed at another node, where it is: the topic it was on, or
+ * the one that node opens on; without topics its pages from the first; with
+ * none, its own text when that is here. Neither: what it showed stays. */
 internal void editor_aim(View *v, u32 at) {
     String8 id = N(v, at)->id;
     if (id.size > sizeof(v->editor.id))
+        return;
+    if (editor_aim_tab(v, at, editor_tab(v), 0, Str8(0, 0)))
         return;
     u32 pages = node_pages(v, at);
     FileText *ft = 0;
@@ -84,6 +114,7 @@ internal void editor_aim(View *v, u32 at) {
         return;
     editor_value_drop(v); /* another place: a value being typed was for the one before */
     editor_set_id(v, id);
+    tab_none(v);
     v->editor.pager.pages = pages;
     v->editor.pager.cur_from_end = b_false;
     if (pages) {
@@ -105,7 +136,7 @@ internal void editor_aim(View *v, u32 at) {
         sp->has_class = b_true;
         sp->cls = ft->paints[n].cls;
     }
-    View_SetPage(v, id, 0, &own);
+    View_SetPage(v, id, Str8(0, 0), 0, &own);
     ScratchRelease(t);
 }
 
@@ -113,24 +144,35 @@ internal void editor_aim(View *v, u32 at) {
 internal void editor_follow(View *v, u32 link) {
     if (link >= v->editor.text.page.link_count)
         return;
-    u32 at = Idx_Find(v->ix, v->editor.text.page.links[link].dst);
+    PageLink to = v->editor.text.page.links[link];
+    u32 at = Idx_Find(v->ix, to.dst);
     if (at == NONE) {
         View_Toast(v, TR("not on the map now"), v->now);
         return;
     }
-    u32 page = v->editor.text.page.links[link].page; /* read before the page it is on goes */
+    /* what it says is copied: the page it is on goes */
+    ArenaTemp t = ScratchGet(0, 0);
+    to.tab = Str8Copy(t.arena, to.tab);
+    to.at = Str8Copy(t.arena, to.at);
     go_to(v, at, b_true);
-    editor_aim(v, at);
-    if (page > 1 && editor_reads(v, at))
-        pager_go(v, page); /* the link says where in it */
+    b32 into_tab =
+        to.tab.size && N(v, at)->id.size <= sizeof(v->editor.id) && editor_aim_tab(v, at, to.tab, to.tab_page, to.at);
+    if (!into_tab) {
+        editor_aim(v, at);
+        if (to.page > 1 && !v->editor.tab.name_len && editor_reads(v, at))
+            pager_go(v, to.page); /* the link says where in it */
+    }
+    ScratchRelease(t);
 }
 
-internal void editor_open(View *v, u32 i) {
+/* The editor opened on a node; `name`: on that tab of it (empty: where it opens by itself) */
+internal void editor_open(View *v, u32 i, String8 name) {
     u32 pages = node_pages(v, i);
     String8 id = N(v, i)->id;
-    if (!pages || id.size > sizeof(v->editor.id))
+    if (!node_opens(v, i) || id.size > sizeof(v->editor.id))
         return;
     editor_close(v);
+    tab_none(v);
     v->editor.open = v->editor.focused = b_true; /* opened: it has the keys */
     editor_set_id(v, id);
     v->editor.pager.pages = pages;
@@ -139,7 +181,19 @@ internal void editor_open(View *v, u32 i) {
     editor_size(v, &w, &h);
     v->editor.x = Max(U(v, 12), v->W * 0.55f - w / 2);
     v->editor.y = Max(U(v, 12), (v->H - h) / 2);
-    pager_go(v, 1);
+    if (!editor_aim_tab(v, i, name, 0, Str8(0, 0)))
+        pager_go(v, 1);
+}
+
+/* the button by the box: on the tab of that place in its row */
+internal void editor_open_tab(View *v, u32 which) {
+    if (v->sel.at == NONE)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    Tab *tabs;
+    u32 count = node_tabs(v, v->sel.at, t.arena, &tabs);
+    editor_open(v, v->sel.at, which < count ? tabs[which].name : Str8(0, 0));
+    ScratchRelease(t);
 }
 
 /* o on the map: the editor opened on the selection, or closed if it is open */
@@ -148,19 +202,74 @@ internal void editor_toggle(View *v) {
         editor_close(v);
         return;
     }
-    if (v->sel.at == NONE || !node_pages(v, v->sel.at)) {
+    if (v->sel.at == NONE || !node_opens(v, v->sel.at)) {
         View_Toast(v, TR("nothing more to read here: select a box that says it has pages"), v->now);
         return;
     }
-    editor_open(v, v->sel.at);
+    editor_open(v, v->sel.at, Str8(0, 0));
 }
 
 /* ---- what comes from outside ---- */
 
-void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
-    if (!v->editor.open || k != v->editor.pager.k || !Str8Match(id, editor_id(v)))
-        return; /* closed, or another page asked for since */
-    editor_drop_page(v);
+/* where the reader is on the page shown, to be found again on the same page as it comes anew */
+typedef struct {
+    String8 key;   /* of the cell under the cursor; empty: none */
+    u32 line, nth; /* the cursor's line; which of the cells with that key */
+    b32 at_end;    /* at the page's end, with the end in sight */
+} ReaderPlace;
+
+internal ReaderPlace editor_place(View *v, Arena *arena) {
+    ReaderPlace p = { .line = v->editor.text.cur.line };
+    if (!v->editor.text.shown)
+        return p;
+    Page *page = &v->editor.text.page;
+    p.at_end = editor_at_end(v);
+    u32 cell = editor_cur_cell(v);
+    if (cell == NONE)
+        return p;
+    p.key = Str8Copy(arena, page->cells[cell].key);
+    for (u32 c = 0; c < cell; c++)
+        p.nth += Str8Match(page->cells[c].key, p.key);
+    return p;
+}
+
+/* the nth cell with that key (the last of them if there are fewer now); NONE if there is none */
+internal u32 editor_cell_with(View *v, String8 key, u32 nth) {
+    Page *page = &v->editor.text.page;
+    u32 found = NONE;
+    for (u32 c = 0; key.size && c < page->cell_count; c++) {
+        if (!Str8Match(page->cells[c].key, key))
+            continue;
+        found = c;
+        if (!nth--)
+            break;
+    }
+    return found;
+}
+
+/* The page asked for again is here, and the reader stays: at the end, where
+ * they followed what grows; on the same cell, wherever it is now; else on
+ * the same line. (Keys hold from one asking to the next only on a tab.) */
+internal void editor_place_back(View *v, ReaderPlace const *was) {
+    Page *page = &v->editor.text.page;
+    if (v->editor.tab.end && was->at_end) {
+        editor_cursor_to(v, Page_Home(page, b_true));
+        return;
+    }
+    u32 cell = v->editor.tab.name_len ? editor_cell_with(v, was->key, was->nth) : NONE;
+    if (cell == NONE) {
+        v->editor.text.cur = Page_Clamp(page, v->editor.text.cur);
+        return;
+    }
+    u32 line = page->cells[cell].line;
+    v->editor.text.cur = (PagePos){ line, page->cells[cell].col };
+    if (line != was->line)
+        v->editor.text.sel.line = 0; /* what was selected is not where it was */
+    v->editor.text.scroll = Max(0.0f, v->editor.text.scroll + (f32)line - (f32)was->line);
+}
+
+/* a page that came, shown */
+internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace const *was) {
     v->editor.text.arena = ArenaAlloc(GB(1));
     Page_Make(&v->editor.text.page, v->editor.text.arena, answer);
     v->editor.text.shown = b_true;
@@ -182,14 +291,28 @@ void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *answer) {
         }
     }
     if (v->editor.pager.again) {
-        /* the same page, as it is now: the reader stays where they were */
         v->editor.pager.again = b_false;
-        v->editor.text.cur = Page_Clamp(&v->editor.text.page, v->editor.text.cur);
+        editor_place_back(v, was);
         return;
     }
     v->editor.text.sel.line = 0;
-    editor_cursor_to(v, Page_Home(&v->editor.text.page, v->editor.pager.cur_from_end));
+    PagePos at = Page_Home(&v->editor.text.page, v->editor.pager.cur_from_end);
+    u32 wanted = editor_cell_with(v, Str8(v->editor.text.want, v->editor.text.want_len), 0);
+    if (wanted != NONE)
+        at = (PagePos){ v->editor.text.page.cells[wanted].line, v->editor.text.page.cells[wanted].col };
+    editor_cursor_to(v, at);
     v->editor.pager.cur_from_end = b_false;
+    v->editor.text.want_len = 0;
+}
+
+void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *answer) {
+    if (!v->editor.open || k != v->editor.pager.k || !Str8Match(id, editor_id(v)) || !Str8Match(tab, editor_tab(v)))
+        return; /* closed, or another page asked for since */
+    ArenaTemp t = ScratchGet(0, 0);
+    ReaderPlace was = editor_place(v, t.arena); /* before the page goes */
+    editor_drop_page(v);
+    editor_page_put(v, answer, &was);
+    ScratchRelease(t);
 }
 
 /* A new index: something changed, and the page shown may have too (a
@@ -202,7 +325,7 @@ internal void editor_index_came(View *v) {
 
 void View_Unfold(View *v) {
     if (v->sel.at != NONE)
-        editor_open(v, v->sel.at);
+        editor_open(v, v->sel.at, Str8(0, 0));
 }
 
 void View_PageGo(View *v, String8 how) {
@@ -212,6 +335,8 @@ void View_PageGo(View *v, String8 how) {
         pager_turn(v, 1, b_false);
     else if (Str8Match(how, Str8Lit("prev")))
         pager_turn(v, -1, b_false);
+    else if (Str8HasPrefix(how, Str8Lit("tab ")))
+        tab_go(v, Str8Skip(how, 4));
     else
         pager_go(v, (u32)Str8ToU64(how, 10));
 }
@@ -235,6 +360,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     b32 ctrl = (mods & VMod_Ctrl) != 0;
     PagePos was = v->editor.text.cur;
     switch (key) {
+    case VKey_Tab: /* with tabs, the next; else it is the map's */
+        return tab_step(v, (mods & VMod_Shift) ? -1 : 1);
     case VKey_Escape:
         if (v->editor.text.sel.line)
             v->editor.text.sel.line = 0;
@@ -335,7 +462,16 @@ internal b32 editor_char(View *v, u8 c) {
 internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     switch (h->kind) {
     case Hot_Unfold:
-        editor_open(v, h->arg);
+        editor_open(v, h->arg, Str8(0, 0));
+        break;
+    case Hot_OpenTab:
+        editor_open_tab(v, h->arg);
+        break;
+    case Hot_EditorTab:
+        tab_pick(v, h->arg);
+        break;
+    case Hot_EditorTabStep:
+        tab_step(v, h->arg ? 1 : -1);
         break;
     case Hot_PagerPos: /* the page number: type another */
         v->editor.pager.typing = b_true;
@@ -376,6 +512,8 @@ internal void editor_click_focus(View *v, Hot *on) {
         switch (on->kind) {
         case Hot_PagerPos:
         case Hot_EditorTitle:
+        case Hot_EditorTab:
+        case Hot_EditorTabStep:
         case Hot_PagerPrev:
         case Hot_PagerNext:
         case Hot_EditorClose:
@@ -436,13 +574,51 @@ internal b32 editor_wheel(View *v, f32 x, f32 y, f32 dy, b32 across) {
 
 /* ---- drawing ---- */
 
+/* The words of the button by a box with tabs: "Open" and the names of its
+ * tabs, each a way in. As many as fit in most of the window */
+#define OPEN_NAMES 8
+internal void draw_box_open(View *v, Tab const *tabs, u32 count, f32 bx, f32 by, f32 bw) {
+    Gfx *g = v->g;
+    String8 open = TR("Open"), key = Str8Lit("o");
+    f32 fs = U(v, 12), pad = U(v, 9), gap = U(v, 9), h = U(v, 22);
+    f32 open_w = g->text_width(g->ctx, Font_Bold, fs, open);
+    f32 key_w = g->text_width(g->ctx, Font_Bold, fs, key);
+    f32 w = pad * 2 + open_w + gap + key_w;
+    f32 name_w[OPEN_NAMES];
+    u32 shown = 0;
+    for (; shown < Min(count, (u32)OPEN_NAMES); shown++) {
+        name_w[shown] = g->text_width(g->ctx, Font_Sans, fs, tabs[shown].name);
+        if (w + name_w[shown] + gap > v->W * 0.8f)
+            break;
+        w += name_w[shown] + gap;
+    }
+    w = ceilf(w);
+    f32 x = floorf(Clamp(U(v, 8), bx + bw - w, v->W - w - U(v, 8)));
+    f32 y = floorf(Clamp(U(v, 8), by - h - U(v, 5), v->H - h - U(v, 8)));
+    b32 over = mouse_in(v, x, y, w, h);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.turn);
+    hot_add(v, x, y, w, h, Hot_Unfold, v->sel.at);
+
+    f32 base = y + h * 0.69f, tx = x + pad;
+    g->text(g->ctx, Font_Bold, fs, tx, base, open, v->pal.panel, 0);
+    tx += open_w + gap;
+    for (u32 i = 0; i < shown; i++) {
+        f32 from = tx - gap / 2, wide = name_w[i] + gap;
+        if (over && mouse_in(v, from, y, wide, h))
+            g->rect(g->ctx, from, y, wide, h, Fade(v->pal.panel, 0.2f));
+        g->text(g->ctx, Font_Sans, fs, tx, base, tabs[i].name, v->pal.panel, 0);
+        hot_add(v, from, y, wide, h, Hot_OpenTab, i);
+        tx += name_w[i] + gap;
+    }
+    g->text(g->ctx, Font_Bold, fs, tx, base, key, Fade(v->pal.panel, 0.7f), 0);
+}
+
 /* on the map, by the selected box: the way into its pages, as the arrows to a
  * column's top are. Only while the editor is closed: open, it follows the selection */
 internal void draw_box_unfold(View *v) {
     if (v->sel.at == NONE || v->editor.open)
         return;
-    u32 pages = node_pages(v, v->sel.at);
-    if (!pages)
+    if (!node_opens(v, v->sel.at))
         return;
     Gfx *g = v->g;
     Box64 b = cur_box(v, v->sel.at);
@@ -452,6 +628,15 @@ internal void draw_box_unfold(View *v) {
     f32 bh = (f32)(b.h * v->s);
     if (bx + bw < 0 || bx > v->W || by > v->H || by + bh < 0)
         return; /* its box is out of the window */
+    ArenaTemp t = ScratchGet(0, 0);
+    Tab *tabs;
+    u32 tab_count = node_tabs(v, v->sel.at, t.arena, &tabs);
+    if (tab_count)
+        draw_box_open(v, tabs, tab_count, bx, by, bw);
+    ScratchRelease(t);
+    if (tab_count)
+        return;
+    u32 pages = node_pages(v, v->sel.at);
     char buf[48];
     int n = snprintf(buf, sizeof(buf), pages == 1 ? TRF("Unfold %u page") : TRF("Unfold %u pages"), pages);
     f32 fs = U(v, 12);
@@ -489,7 +674,8 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
     g->text(g->ctx, Font_Sans, U(v, 15), cx + U(v, 8), y + head * 0.7f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
     hot_add(v, cx, y, bw, head, Hot_EditorClose, 0);
 
-    f32 px = draw_pager(v, cx, y);
+    /* the way to the other pages stands here, or with the tabs if there are any */
+    f32 px = v->editor.tab.name_len ? cx : draw_pager(v, cx, y, head);
 
     /* the name; the bar left of the buttons is held to drag */
     u8 nb[300];
@@ -509,7 +695,7 @@ internal void draw_editor(View *v) {
         editor_aim(v, v->sel.at);
     /* the node it reads: its page count may have changed with the index */
     u32 at_node = Idx_Find(v->ix, editor_id(v));
-    if (node_pages(v, at_node))
+    if (!tabs_now(v, at_node) && !v->editor.tab.name_len && node_pages(v, at_node))
         v->editor.pager.pages = node_pages(v, at_node);
 
     f32 w, h;
@@ -530,8 +716,15 @@ internal void draw_editor(View *v) {
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_EditorBody, 0);
     draw_editor_title(v, x, y, w, at_node);
-
     f32 top = y + head + U(v, 8);
+    if (v->editor.tab.name_len) {
+        ArenaTemp t = ScratchGet(0, 0);
+        Tab *tabs;
+        u32 count = node_tabs(v, at_node, t.arena, &tabs);
+        draw_tabs(v, tabs, count, x, y + head, w);
+        top += U(v, EDITOR_TABS);
+        ScratchRelease(t);
+    }
     if (!v->editor.text.shown) {
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), TR("reading\xe2\x80\xa6"), v->pal.dim, 0);
         return;
@@ -563,6 +756,21 @@ internal void editor_state(View *v, Out *o) {
         }
     if (!v->editor.open)
         return;
+    /* its tabs, as they stand in the row: open or not, pages, name, what is said, and where to click */
+    ArenaTemp t = ScratchGet(0, 0);
+    Tab *tabs;
+    u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
+    for (u32 k = 0; k < v->hot_count; k++) {
+        Hot *hot = &v->hot[k];
+        if (hot->kind != Hot_EditorTab || hot->arg >= count)
+            continue;
+        Tab *tab = &tabs[hot->arg];
+        OutF(o, "editor_tab %d %u %.*s%s%.*s\n", Str8Match(tab->name, editor_tab(v)), tab->pages, Str8Expand(tab->name),
+             tab->says.size ? " | " : "", Str8Expand(tab->says));
+        OutF(o, "editor_tab_at %d %d %.*s\n", (int)(hot->x + hot->w / 2), (int)(hot->y + hot->h / 2),
+             Str8Expand(tab->name));
+    }
+    ScratchRelease(t);
     /* the cursor, what it is on, whether it has the keys, and the middle of the page's first letter */
     u32 cell = editor_cur_cell(v);
     String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);
