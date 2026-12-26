@@ -73,6 +73,7 @@
 # FAKE_TWICE=FILE: the next question whose word is in FILE is answered twice, once.
 # FAKE_GROWS=1: from its second refresh on it has d/amany.txt, a name that the word `many` finds.
 # FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
+# FAKE_DIES=WORD: it ends at that question, without an answer. FAKE_QUIET=WORD: it never answers it.
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
 # it, and d/a.txt, which the window has; `many` as many as asked for, and more;
@@ -185,6 +186,12 @@ while IFS= read -r head; do
     : > "$tmpbody"
     [ "$size" -gt 0 ] 2>/dev/null && dd bs=1 count="$size" 2>/dev/null > "$tmpbody"
     [ -n "${FAKE_LOG:-}" ] && printf '%s %s\n' "$word" "$(head -c 200 "$tmpbody" | tr '\t\n' '  ')" >> "$FAKE_LOG"
+    [ "${FAKE_DIES:-}" = "$word" ] && exit 0
+    if [ "${FAKE_QUIET:-}" = "$word" ]; then # until it is ended, and then its sleep with it
+        sleep 1000 > /dev/null 2>&1 < /dev/null &
+        trap 'kill $! 2>/dev/null; exit 0' TERM
+        wait
+    fi
     case "$word" in
         hello) # which protocol: FAKE_PROTOCOL says another (a source too old or too new)
             answer ok "${FAKE_PROTOCOL:-3}${tab}the fake 1.0" ;;

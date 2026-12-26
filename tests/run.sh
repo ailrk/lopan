@@ -1177,6 +1177,12 @@ X
     out=$(timeout 30 "$app" nr:/x --script "goto d/a.txt; unfold; page 2; refresh; goto d/b.txt; print" 2>/dev/null) || true
     check "remote: a source that gives another page than was asked does not stop the window (got: $out)" '[ "$out" = "d/b.txt" ]'
     rm -f "$t/config/lopan/settings"
+    # an edit whose answer never came may have been made; one asked of a connection that is gone was not
+    printf 'remote.de env FAKE_PAGES=1 FAKE_DIES=edit\nremote.de.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    edit="type e; type WXYZ; key enter; state"
+    out=$("$app" de:/x --size 1300x860 --script "goto d/a.txt; unfold; $edit; $edit" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|') || true
+    check "remote: an edit without an answer is not told as not made (got: $out)" '[ "$out" = "the connection ended before the answer came: this may have been done|the connection is gone|" ]'
+    rm -f "$t/config/lopan/settings"
     # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
     printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true

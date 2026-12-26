@@ -1579,6 +1579,7 @@ b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 answer, f[4];
     b32 done = b_false;
+    b32 was_there = !r->dead;
     if (remote_ask(r, t.arena, "edit", op, &answer)) {
         wire_fields(t.arena, answer, f, 4);
         done = Str8Match(f[0], Str8Lit("1"));
@@ -1586,6 +1587,9 @@ b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now) {
         OutStr(message, f[2]);
         if (now)
             OutStr(now, f[3]);
+    } else if (was_there && r->dead) {
+        /* asked, and no answer: it may have been done all the same, and the undo went with the answer */
+        OutStr(message, Str8Lit("the connection ended before the answer came: this may have been done"));
     } else {
         OutStr(message, answer);
     }
