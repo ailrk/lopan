@@ -424,6 +424,13 @@ void View_PageGo(View *v, String8 how) {
         pager_go(v, (u32)Str8ToU64(how, 10));
 }
 
+/* The source says that what is read changed. Not while paused: nothing
+ * moves then, and the first refresh after it says that all did */
+void View_ReadChanged(View *v) {
+    if (!v->paused)
+        View_PageAgain(v);
+}
+
 void View_PageAgain(View *v) {
     pager_again(v);
 }

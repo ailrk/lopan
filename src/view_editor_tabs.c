@@ -39,6 +39,14 @@ internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
     return tab->name.size > 0 && tab->name.size <= sizeof(((EditorTab *)0)->name);
 }
 
+internal u32 tab_named(Tab const *tabs, u32 count, String8 name) {
+    for (u32 i = 0; i < count; i++) {
+        if (Str8Match(tabs[i].name, name))
+            return i;
+    }
+    return NONE;
+}
+
 /* a node's tabs, in `arena`, in the order of their row; how many: 0 if it has none */
 internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
     *out = 0;
@@ -53,19 +61,13 @@ internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
     Tab *tabs = PushArray(arena, Tab, most);
     u32 count = 0;
     while (lines.size) {
-        if (tab_read(arena, Str8Eat(&lines, '\n'), &tabs[count]))
-            count++;
+        Tab tab;
+        /* a name that was there already is no other topic: it could not be asked for */
+        if (tab_read(arena, Str8Eat(&lines, '\n'), &tab) && tab_named(tabs, count, tab.name) == NONE)
+            tabs[count++] = tab;
     }
     *out = tabs;
     return count;
-}
-
-internal u32 tab_named(Tab const *tabs, u32 count, String8 name) {
-    for (u32 i = 0; i < count; i++) {
-        if (Str8Match(tabs[i].name, name))
-            return i;
-    }
-    return NONE;
 }
 
 /* the tab a window opened on the node opens on */

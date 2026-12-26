@@ -1299,6 +1299,36 @@ static void test_panel(void) {
     CHECK(!p->text.shown && panel_next(v, 40) < 0);
 }
 
+/* paused nothing moves: a source that says so all the same has the page asked for once it is over; a name given
+ * twice is one tab */
+static void test_tabs_odd(Arena *arena) {
+    Gfx g = { .mono_advance = one_wide };
+    View *v = View_Make();
+    v->g = &g;
+    v->W = 1300;
+    v->H = 860;
+    Index *ix = log_index(1);
+    Idx_AddNode(ix, Str8Lit("b"), Str8Lit("."), Str8Lit("file"), Str8Lit("b"), Str8(0, 0), 1, 2);
+    Idx_AddAttr(ix, Str8Lit("b"), Str8Lit("tabs"), Str8Lit("log\t1\nlog\t4\nyaml\t1"));
+    Idx_Link(ix);
+    View_SetIndex(v, 0, ix, 1);
+    Tab *tabs;
+    CHECK(node_tabs(v, Idx_Find(v->ix, Str8Lit("b")), arena, &tabs) == 2);
+    CHECK(tabs[0].pages == 1);
+    CHECK_STR(tabs[1].name, "yaml");
+
+    editor_open(v, Idx_Find(v->ix, Str8Lit("a")), Str8(0, 0));
+    PageAnswer page = { .text = Str8Lit("one\n") };
+    PageAsk of = { .id = Str8Lit("a"), .tab = Str8Lit("log"), .k = 1 };
+    View_SetPage(v, &of, &page);
+    v->paused = b_true;
+    View_ReadChanged(v);
+    CHECK(!v->editor.pager.waiting);
+    v->paused = b_false;
+    View_ReadChanged(v);
+    CHECK(v->editor.pager.waiting);
+}
+
 static void test_log_moves_on(void) {
     log_moves_on(2, 3, b_true, 3);  /* followed to the page that is new */
     log_moves_on(2, 3, b_false, 2); /* the reader is not at the end: left there */
@@ -1409,6 +1439,7 @@ int main(void) {
     test_place_is_remote();
     test_place_said(arena);
     test_log_moves_on();
+    test_tabs_odd(arena);
     test_panel();
     test_held_lists();
     test_held_let_go();

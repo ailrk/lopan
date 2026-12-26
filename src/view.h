@@ -210,9 +210,9 @@ void View_PanelTick(View *v, f64 now);        /* between frames: the panel may b
  * page number, next, prev, close, or `tab NAME` */
 void View_Unfold(View *v);
 b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */
-/* an edit was made (or undone), or the source says that what is read changed: the page shown, if
- * any, is asked for again, as it is now */
+/* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */
 void View_PageAgain(View *v);
+void View_ReadChanged(View *v); /* the same, when the source says that what is being read changed */
 void View_PageGo(View *v, String8 how);
 /* what a kind of change (new, removed, written, busy, grew, shrank) means
  * here, as the source says: the tooltip of its row in the legend */

@@ -464,7 +464,7 @@ internal void refresh_done(App *a, Job *j) {
     /* a slow look is not repeated at once */
     a->next_refresh = OS_NowMs() + Max(REFRESH_MS, j->cost * 10);
     if (j->read_changed)
-        View_PageAgain(a->view);
+        View_ReadChanged(a->view);
     if (!j->changed)
         return;
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
