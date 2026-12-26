@@ -1061,6 +1061,42 @@ static void test_round(void) {
     CHECK(holes == 0); /* boxes with a pixel inside that none of its parts covers */
 }
 
+/* ---- a dashed line costs what is seen of it, however long it is (src/gfx.c) ---- */
+static u32 dash_quads, dash_off_beat;
+static f32 dash_from; /* where the line starts: its dashes begin at even multiples of their length from there */
+
+static void dash_quad(void *ctx, f32 const *q, Color c) {
+    (void)ctx;
+    (void)c;
+    dash_quads++;
+    f64 beat = fmod((f64)Min(q[0], q[2]) - dash_from, 8.0);
+    b32 begins_in_sight = Min(q[0], q[2]) > 1;
+    dash_off_beat += begins_in_sight && beat > 0.2 && beat < 7.8;
+}
+
+static void test_dashes(void) {
+    Gfx g = { 0 };
+    g.quad = dash_quad;
+    g.rect = round_rect;
+    g.w = ROUND_W;
+    g.h = ROUND_H;
+    Color ink = { 0, 0, 0, 255 };
+    f32 const lengths[] = { 200, 20000, 2e6f };
+    for (u32 i = 0; i < ArrayCount(lengths); i++) {
+        dash_from = -lengths[i] / 2;
+        f32 line[4] = { dash_from, 40, lengths[i] / 2, 40 };
+        dash_quads = dash_off_beat = 0;
+        Gfx_Polyline(&g, line, 1, 2, 4, ink);
+        CHECK(dash_quads >= 9 && dash_quads <= 24); /* a dash and a gap are 8, the window is 160 */
+        CHECK(dash_off_beat == 0);
+    }
+    /* one that never comes near the window costs nothing */
+    dash_quads = 0;
+    f32 away[4] = { -1e6f, -500, 1e6f, -400 };
+    Gfx_Polyline(&g, away, 1, 2, 4, ink);
+    CHECK(dash_quads == 0);
+}
+
 /* a place on another machine, or one here */
 static void test_place_is_remote(void) {
     String8 host;
@@ -1086,6 +1122,7 @@ int main(void) {
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
     test_round();
+    test_dashes();
     test_hash(arena);
     test_strings(arena);
     test_arena();

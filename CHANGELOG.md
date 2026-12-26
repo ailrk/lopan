@@ -60,6 +60,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The selection, a path and a second place you picked stay when the project changes.
 - Dragging the map goes on when it changes under the pointer.
 - The window could crash when a project changed while the pointer was on a line that was cut off.
+- `a` on a function that reaches much could crash the window in a big project, and made it crawl.
 - A connection that failed before the map had come emptied the layout saved for that project.
 - What you search for or go to is no longer hidden behind the panels.
 - A comment at the end of a `#define` hid the definition after it.

@@ -48,6 +48,30 @@ internal void stroke_piece(Gfx *g, f32 ax, f32 ay, f32 bx, f32 by, f32 amx, f32 
     }
 }
 
+/* The part of a line from a to b that is in the window, or nearly (`pad`
+ * beyond its edges), as shares of its length: *from to *to. False if none is */
+internal b32 in_window(Gfx const *g, f32 ax, f32 ay, f32 bx, f32 by, f32 pad, f64 *from, f64 *to) {
+    f64 dx = (f64)bx - ax, dy = (f64)by - ay;
+    f64 const step[4] = { -dx, dx, -dy, dy };
+    f64 const room[4] = { (f64)ax + pad, (f64)g->w + pad - ax, (f64)ay + pad, (f64)g->h + pad - ay };
+    f64 u0 = 0, u1 = 1;
+    for (int side = 0; side < 4; side++) {
+        if (step[side] == 0) {
+            if (room[side] < 0)
+                return b_false; /* along that side, and beyond it */
+            continue;
+        }
+        f64 u = room[side] / step[side];
+        if (step[side] < 0)
+            u0 = Max(u0, u);
+        else
+            u1 = Min(u1, u);
+    }
+    *from = u0;
+    *to = u1;
+    return u0 < u1;
+}
+
 /* A stroke along points p[0..n] with unit normals m[0..n], `t` wide.
  * Its edges are a pixel of fade, so a line looks as wide as it is wherever
  * it falls on the pixels (without, a line a pixel or two wide comes out
@@ -63,7 +87,7 @@ internal void stroke(Gfx *g, f32 const *p, f32 const *m, int n, f32 t, f32 dash,
     f32 in = t * 0.5f - 0.5f, out = t * 0.5f + 0.5f;
     if (!g->quad_shade)
         in = out = t * 0.5f;
-    f32 along = 0;
+    f64 along = 0; /* how far along the whole stroke, so that the dashes go on from one piece to the next */
     for (int i = 0; i < n; i++) {
         f32 ax = p[i * 2], ay = p[i * 2 + 1], bx = p[i * 2 + 2], by = p[i * 2 + 3];
         f32 amx = m[i * 2], amy = m[i * 2 + 1], bmx = m[i * 2 + 2], bmy = m[i * 2 + 3];
@@ -72,22 +96,27 @@ internal void stroke(Gfx *g, f32 const *p, f32 const *m, int n, f32 t, f32 dash,
             stroke_piece(g, ax, ay, bx, by, amx, amy, bmx, bmy, in, out, t, c);
             continue;
         }
-        /* cut where the dashes begin and end */
-        f32 u = 0;
-        while (u < 1 && seg > 1e-4f) {
-            f32 at = along + u * seg, phase = fmodf(at, dash * 2);
-            b32 on = phase < dash;
-            f32 next = Min(1, u + ((on ? dash : dash * 2) - phase) / seg);
-            if (next <= u)
-                next = Min(1, u + 1e-3f);
-            if (on) {
-                f32 x0 = ax + (bx - ax) * u, y0 = ay + (by - ay) * u, x1 = ax + (bx - ax) * next,
-                    y1 = ay + (by - ay) * next;
-                f32 m0x = amx + (bmx - amx) * u, m0y = amy + (bmy - amy) * u, m1x = amx + (bmx - amx) * next,
-                    m1y = amy + (bmy - amy) * next;
-                stroke_piece(g, x0, y0, x1, y1, m0x, m0y, m1x, m1y, in, out, t, c);
+        /* Cut where the dashes begin and end, in the window only: with
+         * everything a function reaches shown, close enough to read, there are
+         * thousands of lines, each half a million pixels long. */
+        f64 from, to;
+        if (seg > 1e-4f && in_window(g, ax, ay, bx, by, t + 2, &from, &to)) {
+            f64 at = from * seg, end = to * seg;
+            while (at < end) {
+                f64 phase = fmod(along + at, dash * 2.0);
+                b32 on = phase < dash;
+                f64 left = (on ? dash : dash * 2.0) - phase;
+                f64 next = Min(end, at + Max(left, 1e-3));
+                if (on) {
+                    f32 u = (f32)(at / seg), w = (f32)(next / seg);
+                    f32 x0 = ax + (bx - ax) * u, y0 = ay + (by - ay) * u, x1 = ax + (bx - ax) * w,
+                        y1 = ay + (by - ay) * w;
+                    f32 m0x = amx + (bmx - amx) * u, m0y = amy + (bmy - amy) * u, m1x = amx + (bmx - amx) * w,
+                        m1y = amy + (bmy - amy) * w;
+                    stroke_piece(g, x0, y0, x1, y1, m0x, m0y, m1x, m1y, in, out, t, c);
+                }
+                at = next;
             }
-            u = next;
         }
         along += seg;
     }
