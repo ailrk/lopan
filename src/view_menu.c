@@ -65,7 +65,6 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     v->menu_node = NONE;
     Link *l = v->sel != NONE && v->way_count < 2 ? link_at(v, x, y) : 0;
     if (l) {
-        v->menu_link = *l;
         v->menu_node = l->node;
         String8 name = display_name(v, l->node);
         menu_add(v, Act_LinkEnd, "Go to %.*s", (int)text_cut(name, 40), (char *)name.str);

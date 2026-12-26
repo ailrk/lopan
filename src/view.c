@@ -433,7 +433,6 @@ struct View {
     u32 menu_count, menu_node;
     f32 menu_x, menu_y;
     b32 menu_open;
-    Link menu_link; /* the line it was opened on, if any */
     /* what was gone to from the search, newest first */
     u8 searched[12][400];
     u32 searched_len[12], searched_count;
@@ -2084,6 +2083,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
 
     /* nothing under the pointer any more, and no node held; a pan goes on */
     v->hover = v->hover_ref = v->flash_ref = v->hover_diff = v->tsel_node = NONE;
+    v->hover_cut = NONE; /* the cut line under the pointer: its piece is a node of the old index */
     v->moving = v->drop = NONE;
     v->tsel_drag = b_false;
     v->down_node = keep_down_n ? Idx_Find(ix, Str8(keep_down, keep_down_n)) : NONE;

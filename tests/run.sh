@@ -1139,6 +1139,15 @@ KINDS
     ask() { printf '%s\t%d\n%s' "$1" "${#2}" "$2"; }
     { ask hello 3; ask open "$ed	def"; ask refresh ""; ask index-delta ""; ask edit "remove	a.c#keep	"; ask edit "remove	a.c#other	"; ask quit ""; } | "$lopan" serve > /dev/null 2>&1 || true
     check "serve: two edits one after the other are both done (functions left in a.c: $(grep -c "^int " "$ed/a.c"))" '! grep -q "^int " "$ed/a.c"'
+    # the pointer rests on the end of a line that is cut; then the project changes: the cut line under the
+    # pointer was a node of the map before, and is let go (it used to be read by its old number, and could crash)
+    hc=$t/hovercut
+    mkdir -p "$hc"
+    awk 'BEGIN { printf "char const *zed(void)\n{\n    return \""; for (i = 0; i < 60; i++) printf "long line "; printf "\";\n}\n" }' > "$hc/z.c"
+    awk 'BEGIN { for (i = 0; i < 300; i++) printf "int f%d(void){return %d;}\n", i, i }' > "$hc/a.c"
+    at=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; state" 2>/dev/null | awk '/^sel_box/ { w = $4 } /^code/ { printf "%d %d", $2 + (2 + w - 4 - 6) * $4 - 1100, $3 + 2.5 * $5 }')
+    out=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; mdrag 1250 780 150 780; wait 1; move $at; wait 1; state; sh rm $hc/a.c; refresh; state" 2>/dev/null | sed -n 's/^hover_cut //p' | tr '\n' ' ')
+    check "hover: a cut line under the pointer is let go when the map changes (its line, before and after: $out; pointer at $at)" 'set -- $out; [ "$1" -gt 0 ] && [ "$2" = 0 ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

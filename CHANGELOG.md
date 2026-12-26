@@ -4,6 +4,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- Fixed: with the pointer resting at the end of a line that is cut, a
+  change of the project could crash the window: the card of the rest of
+  the line was read from a node of the map before.
 - Fixed: an undo wrote over what another program had written to the file
   since the edit, and said "undone". The undo carries what its edit left
   (`put` and `del` take a last field for it) and is refused if the file

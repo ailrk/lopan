@@ -897,7 +897,7 @@ String8 View_State(View *v, Arena *arena) {
             }
         }
         OutF(&o, "hover_diff %d\nhover_card %d\n", v->hover_diff != NONE, v->hover_ref != NONE);
-        OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut_line, (int)v->lines);
+        OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut != NONE ? v->hover_cut_line : 0, (int)v->lines);
         /* the arrows between columns: which way, to what line, where to click; and where the view is */
         for (u32 k = 0; k < v->turn_count; k++) {
             char text[64];
