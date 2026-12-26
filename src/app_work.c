@@ -346,7 +346,8 @@ internal void open_done(App *a, Job *j) {
     recent_add(a, real);
     if (a->window) {
         ArenaTemp scratch = ScratchGet(0, 0);
-        SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(real))));
+        String8 said = Proj_PlaceSaid(scratch.arena, real, b_true);
+        SDL_SetWindowTitle(a->window, Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(said))));
         ScratchRelease(scratch);
     }
     /* a source's own grains, if it has them; the one shown is one of them */
@@ -410,7 +411,7 @@ internal void open_project_as(App *a, String8 dir, String8 label) {
     if (a->job)
         job_wait(a);
     if (!label.size)
-        label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(Str8PathBase(real)));
+        label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(Proj_PlaceSaid(a->arena, real, b_false)));
     a->layers_on_count = 0;
     Job *j = job_new(a, open_work, open_done, label);
     j->modal = b_true;

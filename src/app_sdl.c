@@ -823,7 +823,8 @@ internal void cmd_grain(App *a, String8 grain) {
     String8 next = Str8Copy(a->arena, grain);
     String8 root = opened_as(a);
     String8 keep = Str8Copy(a->arena, View_Selection(a->view));
-    String8 label = Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Str8PathBase(root)), grain_said(a, next));
+    String8 label = Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(a->arena, root, b_false)),
+                          grain_said(a, next));
     /* a source that keeps its state cuts itself another way on its connection;
      * else (lopan on disk, a source that does not know grain) it is opened again */
     if (!grain_in_place(a, next, label)) {

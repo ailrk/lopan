@@ -1098,6 +1098,16 @@ static void test_dashes(void) {
 }
 
 /* a place on another machine, or one here */
+static void test_place_said(Arena *arena) {
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("/home/me/src/proj"), b_true), "/home/me/src/proj");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("/home/me/src/proj"), b_false), "proj");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("box:/src/proj"), b_true), "box:/src/proj");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=/opt/bin/heappopotamus\t./program\t-v\tfile"), b_true),
+              "./program (heappopotamus)");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=lopan-database\tdata/shop.db"), b_false),
+              "shop.db (lopan-database)");
+}
+
 static void test_place_is_remote(void) {
     String8 host;
     CHECK(Proj_PlaceIsRemote(Str8Lit("box:/x"), 0, &host, 0) && Str8Match(host, Str8Lit("box")));
@@ -1142,6 +1152,7 @@ int main(void) {
     test_inbox_huge(arena);
     test_remote_find(arena);
     test_place_is_remote();
+    test_place_said(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

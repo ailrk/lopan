@@ -880,6 +880,22 @@ String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what) {
     return Settings_Get((char const *)key.str);
 }
 
+/* A place as people read it: what is looked at, and who draws it if that is a
+ * program of its own: "./program (heappopotamus)", "box:/src". Not how it is
+ * kept, with an option and tabs between its arguments. `whole`: the path as it
+ * was given; else its last part */
+String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole) {
+    String8 option = Str8Lit("--with="), with = Str8(0, 0), rest = place;
+    if (Str8HasPrefix(rest, option))
+        with = Str8PathBase(Str8Skip(Str8Eat(&rest, '\t'), option.size));
+    String8 location = Str8Eat(&rest, '\t');
+    if (!whole)
+        location = Str8PathBase(location);
+    if (!with.size)
+        return Str8Copy(arena, location);
+    return Str8F(arena, "%.*s (%.*s)", Str8Expand(location), Str8Expand(with));
+}
+
 /* where this machine keeps what it has of a remote project: the root the
  * rest of lopan sees (its saved layout, labels, an export, the inbox) */
 internal String8 remote_home(Arena *arena, String8 remote, String8 root, String8 name) {
