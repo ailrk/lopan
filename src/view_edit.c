@@ -489,6 +489,14 @@ internal b32 renames(View *v, u32 gone, u32 node) {
     return alike && (n->line0 != g->line0 ? n->line0 > g->line0 : node > gone);
 }
 
+/* has it a like name beside it (~2)? */
+internal b32 has_twin(View *v, u32 node) {
+    u32 count = 0, in = named_in(v, node);
+    for (u32 i = 0; i < v->ix->node_count; i++)
+        count += named_in(v, i) == in && Str8Match(N(v, i)->name, N(v, node)->name);
+    return v->cls[node] >= 2 && count > 1;
+}
+
 /* the same operation on every place picked, as one command (and one undo).
  * A place inside another that takes part goes with it and is not named. */
 internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
@@ -511,6 +519,17 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 all[n++] = node;
         }
 
+    /* Taken away, what stands between two like names makes one place of them: with those of a like name gone first, it
+     * takes nobody's id. (A move puts things down in this order: it is left.) */
+    if (!moving) {
+        u32 sorted[ArrayCount(v->multi)], count = 0;
+        for (u32 pass = 0; pass < 2; pass++)
+            for (u32 i = 0; i < n; i++)
+                if (has_twin(v, all[i]) == (pass == 0))
+                    sorted[count++] = all[i];
+        MemCopy(all, sorted, n * sizeof(all[0]));
+    }
+
     /* each by the id it has now: one that another's going would rename goes before that other */
     Out o = OutMake();
     for (; n; n--) {
@@ -523,7 +542,7 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 k++;
             }
         }
-        op_line(v, &o, verb, all[at], a, n == 1 ? b : Str8(0, 0));
+        op_line(v, &o, verb, all[at], a, all[at] == lead ? b : Str8(0, 0));
         for (u32 k = at; k + 1 < n; k++)
             all[k] = all[k + 1];
     }

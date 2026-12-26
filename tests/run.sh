@@ -1145,11 +1145,16 @@ X
         "$app" "$tw" --script "goto a.c#$picks; key delete; type u" > /dev/null 2>&1 || true
         cmp -s "$tw/a.c" "$t/twins.was" || said="$said(not undone) "
     done
+    # what stands between two like names picked too: gone, it would make one of them
+    rm -rf "$tw"; mkdir -p "$tw"
+    printf 'int f(void) { return 1; }\nint o(void) { return 2; }\nint f(void) { return 3; }\nint g(void) { return 4; }\n' > "$tw/b.c"
+    "$app" "$tw" --script "goto b.c#o; pick b.c#f; pick b.c#g; key delete" > /dev/null 2>&1 || true
+    said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/b.c" | tr -d '\n') "
     rm -rf "$tw"; mkdir -p "$tw"
     printf 'class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n\n\ndef h():\n    return 5\n\n\nclass A:\n    def f(self):\n        return 3\n\n    def g(self):\n        return 4\n' > "$tw/a.py"
     "$app" "$tw" --script "goto a.py#A; pick a.py#A~2.f; key delete" > /dev/null 2>&1 || true
     said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/a.py" | tr -d '\n')"
-    check "app: of like names the ones picked are removed, and no other (got: $said)" '[ "$said" = "10563 10563 0536 54" ]'
+    check "app: of like names the ones picked are removed, and no other (got: $said)" '[ "$said" = "10563 10563 0536 3 54" ]'
     # what was done is said in the language of the window, its verb too
     rm -rf "$ae.6"; cp -r "$ed" "$ae.6"; printf 'language zh\n' >> "$t/config/lopan/settings"
     said=$("$app" "$ae.6" --script "goto web/lib/util.js; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
