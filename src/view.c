@@ -1356,8 +1356,14 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 }
 
 internal void select_node(View *v, u32 node) {
-    if (!v->trail_kept) /* (then it is only a new index: nothing the reader did) */
+    if (!v->trail_kept) { /* (then it is only a new index: nothing the reader did) */
         View_AskedDrop(v);
+        /* places picked together are the selection while it is one of them. Gone
+         * elsewhere (a search, a step, an agent), they are let go: Delete would
+         * else take them, out of sight, and not what is selected */
+        if (!in_multi(v, node))
+            v->multi_count = 0;
+    }
     if (node != v->sel.at) {
         v->info_scroll = 0;
         v->rel_open[0] = v->rel_open[1] = b_false;

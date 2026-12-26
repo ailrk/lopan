@@ -1005,6 +1005,12 @@ X
     cp -r "$ed" "$ae.3"
     "$app" "$ae.3" --script "goto web/main.js#main; pick web/main.js#shout; key delete" > /dev/null 2>&1 || true
     check "app: two picked places are removed at once" '! grep -q "function main\|const shout" "$ae.3/web/main.js" && grep -q "^import" "$ae.3/web/main.js"'
+    # gone elsewhere since, it is the place selected that Delete takes, and not the two out of sight
+    for way in "type /; type clamp; key enter" "goto web/lib/util.js#clamp"; do
+        rm -rf "$ae.5"; cp -r "$ed" "$ae.5"
+        "$app" "$ae.5" --script "goto web/main.js#main; pick web/main.js#shout; $way; key delete" > /dev/null 2>&1 || true
+        check "app: Delete takes what is selected, not what was picked before ($way)" 'cmp -s "$ed/web/main.js" "$ae.5/web/main.js" && ! grep -q "function clamp" "$ae.5/web/lib/util.js"'
+    done
     cp -r "$ed" "$ae.4"
     "$app" "$ae.4" --script "goto web/main.js#main; pick web/main.js#shout; key delete; type u" > /dev/null 2>&1 || true
     check "app: and one undo brings both back" '[ "$before" = "$(cd "$ae.4" && find . -type f | sort | xargs md5sum)" ]'
