@@ -5,7 +5,7 @@ its map, drawn by lopan itself: the desktop program compiled to WebAssembly
 (`../wasm/`), with the same map, shortcuts, menu, layers, pins and search.
 
 This page is also lopan's home page: under the box where you start a map,
-the docs walk through what lopan does, with screenshots (`img/`, of gyt,
+the docs walk through what lopan does, with screenshots (`img/`, of a small C project,
 taken with the desktop app's script mode at 1400x860). On every push to
 master, `.github/workflows/pages.yml` builds `.#web` and publishes it on
 GitHub Pages (the repository's Pages source has to be "GitHub Actions").
@@ -29,9 +29,7 @@ is shared with code-lens.
 
 ## Limits
 
-- Twelve languages: C, C++, JavaScript, TypeScript, Python, Go, Rust,
-  Java, Haskell, Ruby, Lua and shell. Adding one is a word in
-  `$WASM_GRAMMARS`, but each one makes the download bigger.
+- Each language is downloaded only when a project uses it.
 - No git, so nothing based on history (churn, age, owner, coupling).
 - Settings and pins are lost when the page closes.
 - Edits only change the copy in the browser.

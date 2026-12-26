@@ -1,8 +1,7 @@
 # Protocol 3: a draft
 
-Not built. This is a proposal to read and argue with: what would change
-from protocol 2 (`docs/remote.md`), why, and what each side would have to
-do. Nothing here is decided until it moves into `docs/remote.md`.
+How protocol 3 came to be, kept for its reasons. The protocol itself is
+in [remote.md](remote.md); where the two differ, remote.md is right.
 
 ## Why
 

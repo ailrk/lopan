@@ -95,7 +95,7 @@ protocol 3; there is one way to do each thing.
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
-| `edit OP` | done or not, the undo, a message (docs/edit.md) |
+| `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo, a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,

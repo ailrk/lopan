@@ -1,0 +1,53 @@
+# Keys and mouse
+
+`?` in the window lists the keys too.
+
+| | |
+|---|---|
+| drag, wheel | pan, zoom. The middle button pans from anywhere, over panels too, without picking anything |
+| drag on code | pans, like anywhere on the map. To pick text out of the code instead (and copy it with `Ctrl+C`, Cmd+C on a Mac), set `left` to `select` in the settings (`,`) |
+| the cube button (bottom right) | the map at a slant, in 3D: places stand up as blocks, as tall as the active tint layer says (level, steps, churn, age…), and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
+| click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends. Places off screen get an arrow at the edge of the window, which you can click. The panel lists the lines of code under each place it names; click one to go to it |
+| click a line | follow it: the other end is selected, and the step stays on the map, numbered, with the line you took (a trail). A blue one lands on the line that uses what you came from. Keep clicking to trace a long chain; the steps are listed at the top, each a click away |
+| `Backspace` | one step back on the trail; without a trail, back in the history (Shift+Backspace: forward). `w` shows all of the trail, `Esc` ends it |
+| `L` | every link of the map at once, faint, under the selection's own; again, only the selection's. Also a row of the lines panel |
+| `T` | the trail alone: the other links of the place are hidden. Again, or "only" at the end of the list of steps, brings them back |
+| `j` · `k` | the next or previous place in the project that uses the selection, line by line |
+| click a blue name in the code | jump to its definition, as a step of the trail |
+| hover the bar beside changed lines | what was there in the last commit (red) and what is there now (green). Lines not yet committed are tinted green, with a bar in the margin; a thin red line marks where lines were taken out |
+| hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
+| double-click | zoom to it |
+| `/` | search |
+| `0` | zoom out to the whole map |
+| `c` | next changed place: since the map opened, or else since the last commit |
+| `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |
+| `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
+| `e` | open the selection in your editor |
+| `o` | open the selection in the pager, a window over the map: its text, or its pages where it has them. It follows the selection. `o` or `q` closes it |
+| in the pager | the arrows or `h` `j` `k` `l` move the cursor; Page Up and Page Down turn the page, or type its number and press Enter; a drag or a double click selects text, `Ctrl+C` copies it; `e` changes a value that can be changed |
+| `m`, then drag | move something: a function into another file, a file into another directory. Drop it where it already was and only the map changes |
+| Shift+click | select several places; they move and get removed together |
+| `r` · `Delete` · `n` | rename the selection (everywhere it is used) · remove it · new file next to it |
+| `u` | undo |
+| `a` | show everything the selection reaches and everything that reaches it, following lines as far as they go. Useful for asking what a change could break. Press again for direct links only |
+| right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
+| the button on the minimap | its size: small, big, hidden (remembered) |
+| the button in the bottom-right corner, or `\` | hide every panel and show the map alone; again to bring them back (remembered) |
+| `,` then `lines` | long lines: shown whole (the default: the box as wide as the longest line, up to 300 columns; longer lines, like minified JSON, wrap at 300), cut at 100 (a `›` at the edge; hover there for the whole line), or wrapped at 100 |
+| on a touch screen | drag to pan, and flick to let it glide; pinch to zoom; tap to select; tap with two fingers to zoom out; hold a finger still for the menu |
+| the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |
+| the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside (the wheel, or drag the bar on the right); drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
+| click an agent's grey line in the log | open it: every step it took (reading, searching, running), each a click from its place |
+| `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
+| `s`, `p` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
+| `h` | history: the places you looked at, as a list |
+| `[` `]` | back and forward through history |
+| `w` | with two places selected (click one, Shift+click the other): the call path from one to the other |
+| `g` | detail level: files (each whole, links between files), interfaces (each function as its doc comment and signature), definitions, or blocks inside them |
+| `G` | group: split long files and big flat directories into parts, based on what connects to what (again to remove the groups) |
+| `l` | label files and directories with the labeller |
+| `x` | write the map as an HTML page (`map.html` in the project) |
+| `t` | light / dark |
+| `?` | all shortcuts |
+| `Esc` | let go of the selection |
+| `Ctrl+W` · `Ctrl+Q` | close the project · quit |
