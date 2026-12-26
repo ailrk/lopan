@@ -331,4 +331,8 @@ Every link of the map, not only the selection's (L).	Tous les liens de la carte,
 all at once	tous à la fois
 every link of the map at once, or only the selection's	tous les liens de la carte à la fois, ou seulement ceux de la sélection
 what this was about is no longer there	ce dont il s'agissait n'est plus là
-the value changed while you typed; not written: %.*s	la valeur a changé pendant la saisie ; non écrit : %.*s
+that cell changed or is no longer shown; not written: %.*s	cette cellule a changé ou n'est plus affichée ; non écrit : %.*s
+a place that was picked is no longer there	un lieu choisi n'est plus là
+the path shown is no longer there	le chemin affiché n'est plus là
+the map changed: the move was let go	la carte a changé : le déplacement a été lâché
+the text changed: nothing is picked out	le texte a changé : rien n'est sélectionné

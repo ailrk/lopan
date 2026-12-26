@@ -650,7 +650,7 @@ internal void draw_change_marks(View *v, TextGeo *t, FileText *ft, u32 node, u32
         if (!hk->line0) {
             continue;
         }
-        b32 lit = v->hover_diff == h && v->hover_diff_node == node;
+        b32 lit = v->hover_diff == h && v->hover_diff_node.at == node;
         b32 in_it = line >= hk->line0 && line <= hk->line1;
         if (!hk->only_removed && in_it) {
             g->rect(g->ctx, cx - 0.5f * t->cell, ly, (t->colw + 1) * t->cell, t->lh,
@@ -802,7 +802,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
             f32 ly = t.top + r * t.lh;
 
             draw_change_marks(v, &t, ft, i, line, from, last_row, cx, ly);
-            if (real && v->tsel_node != NONE) {
+            if (real && v->tsel_node.at != NONE) {
                 draw_tsel_row(v, &t, file, line, from, text, cx, ly);
             }
             if (!text.size) {

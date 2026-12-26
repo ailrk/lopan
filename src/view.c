@@ -282,6 +282,18 @@ typedef struct {
     f32 x, y, w, h;
 } HeadSpot;
 
+/* A node held across indexes: its number in the index there is now, and
+ * what finds it in the next (view_kept.c, which is where all of this is
+ * said). Set by hold(), read as .at. */
+typedef struct {
+    u32 at;   /* NONE: none held */
+    b32 sure; /* found again, and certainly the same thing */
+    u32 id_len, name_len, hash_len, parent_len;
+    u8 id[1024], name[160], hash[128];
+    u8 parent[1024]; /* the id of what it is in: among whose children its namesakes are looked for */
+    u32 namesakes;   /* how many of its name were in there when it was held, itself among them */
+} NodeRef;
+
 struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -328,10 +340,13 @@ struct View {
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
 
     /* selection */
-    u32 sel, hover, hover_ref;
-    u32 hover_diff, hover_diff_node; /* the hunk whose mark in the gutter is under the pointer, and the code it is in */
-    b32 proj_busy;                   /* View_SetBusy */
-    u32 multi[64], multi_count;      /* several places picked with Shift, the selection among them */
+    NodeRef sel, hover;
+    u32 hover_ref;
+    u32 hover_diff;          /* the hunk whose mark in the gutter is under the pointer */
+    NodeRef hover_diff_node; /* ... and the code it is in */
+    b32 proj_busy;           /* View_SetBusy */
+    NodeRef multi[64];       /* several places picked with Shift, the selection among them */
+    u32 multi_count;
     /* layers (docs/layers.md): what the index says there are, and which are shown */
     ViewLayer layers[32];
     u8 heat_style;
@@ -360,10 +375,11 @@ struct View {
     u8 *kind_share; /* per node, KIND_WORDS of them: how much of what it holds has each word, of 255 */
     u8 kind_words[8][40];
     u32 kind_lens[8], kind_count;
-    u8 kind_colour[8];      /* which of pal.kinds each of those words is painted with */
-    u8 *marked;             /* per node: 1 marked itself, 2 something inside it is */
-    u32 way[24], way_count; /* the chain of calls and uses from one picked place to another */
-    Trail trail;            /* links taken by hand, one after another (view_trail.c) */
+    u8 kind_colour[8]; /* which of pal.kinds each of those words is painted with */
+    u8 *marked;        /* per node: 1 marked itself, 2 something inside it is */
+    NodeRef way[24];   /* the chain of calls and uses from one picked place to another */
+    u32 way_count;
+    Trail trail; /* links taken by hand, one after another (view_trail.c) */
     /* every link of the map drawn at once (view_all.c) */
     b32 all_links;          /* on now: the source asked for it, or the reader did */
     u64 all_wish;           /* what the root's all-links lines say, as a number; 0: none */
@@ -430,7 +446,8 @@ struct View {
         u8 act;
         b32 rule;
     } menu[20];
-    u32 menu_count, menu_node;
+    u32 menu_count;
+    NodeRef menu_node;
     f32 menu_x, menu_y;
     b32 menu_open;
     /* what was gone to from the search, newest first */
@@ -462,9 +479,10 @@ struct View {
     b32 feed_folded;                    /* the log is folded up to its title */
     b32 panels_hidden;                  /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;                          /* the last input was a finger: a tap may wander further before it is a drag */
-    LongLines lines;               /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
-    u32 hover_cut, hover_cut_line; /* a cut line under the pointer (its piece, its line): the rest on a card */
-    f32 fling_vx, fling_vy;        /* a flicked map glides on, slowing (pixels a second) */
+    LongLines lines;        /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
+    NodeRef hover_cut;      /* a cut line under the pointer: its piece; the rest of the line is on a card */
+    u32 hover_cut_line;     /* ... and its line */
+    f32 fling_vx, fling_vy; /* a flicked map glides on, slowing (pixels a second) */
 
     /* mouse */
     f32 mx, my, down_x, down_y;
@@ -480,10 +498,10 @@ struct View {
 
     /* editing: a place being dragged somewhere else */
     b32 edit_mode;
-    u32 down_node, moving, drop;
+    NodeRef down_node, moving, drop;
     f64 grab_x, grab_y; /* from the moved box's corner to the pointer, in map units */
     u32 prompt;         /* what the text box is for: Prompt_* */
-    u32 prompt_node;
+    NodeRef prompt_node;
 
     Hot hot[MAX_HOT];
     u32 hot_count;
@@ -516,8 +534,8 @@ struct View {
     u8 grains_buf[256];
     b32 mid_pan; /* the middle button is held: the map follows the mouse, wherever it is */
     /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
-    b32 left_pans; /* a left drag always pans (the default); off with the setting `left select` */
-    u32 tsel_node; /* the piece it was picked in, NONE: none */
+    b32 left_pans;     /* a left drag always pans (the default); off with the setting `left select` */
+    NodeRef tsel_node; /* the piece it was picked in, NONE: none */
     u32 tsel_a_line, tsel_a_byte, tsel_b_line, tsel_b_byte; /* where the drag began, and where it is */
     b32 tsel_drag;                                          /* being dragged out now */
     /* the 3D view (view_tilt.c) */
@@ -546,6 +564,7 @@ internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node);               /* view_trail.c */
 internal b32 trail_alone(View *v);                             /* view_trail.c */
 internal void all_links_index_came(View *v, b32 same_project); /* view_all.c */
+internal void run_search(View *v);
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */
@@ -868,6 +887,8 @@ void View_ToastNews(View *v, String8 text, f64 now) {
     View_Toast(v, text, now);
     v->toast_news = b_true;
 }
+
+#include "view_kept.c"
 
 /* ---- text broken into lines ---- */
 
@@ -1276,11 +1297,11 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 }
 
 internal void select_node(View *v, u32 node) {
-    if (node != v->sel) {
+    if (node != v->sel.at) {
         v->info_scroll = 0;
         v->rel_open[0] = v->rel_open[1] = b_false;
     }
-    v->sel = node;
+    hold(v, &v->sel, node);
     v->way_count = 0;
     trail_selected(v, node);
     v->out_count = v->in_count = v->use_count = 0;
@@ -1427,8 +1448,17 @@ View *View_Make(void) {
     v->ui = 1;
     v->split = 0.45f;
     v->left_pans = b_true; /* a left drag pans; picking text is the setting `left select` */
-    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = v->hover_cut = NONE;
-    v->moving = v->drop = v->down_node = v->tsel_node = NONE;
+    hold(v, &v->sel, NONE);
+    hold(v, &v->hover, NONE);
+    v->hover_ref = NONE;
+    v->flash_ref = NONE;
+    v->use_at = NONE;
+    v->hover_diff = NONE;
+    hold(v, &v->hover_cut, NONE);
+    hold(v, &v->moving, NONE);
+    hold(v, &v->drop, NONE);
+    hold(v, &v->down_node, NONE);
+    hold(v, &v->tsel_node, NONE);
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
     return v;
@@ -1480,7 +1510,7 @@ void View_SetTilted(View *v, b32 on) {
 void View_SetLeftPans(View *v, b32 pans) {
     v->left_pans = pans;
     if (pans)
-        v->tsel_node = NONE;
+        hold(v, &v->tsel_node, NONE);
 }
 void View_SetTouch(View *v, b32 touch) {
     v->touch = touch;
@@ -1581,7 +1611,12 @@ void View_Clear(View *v) {
     v->ix_arena = 0;
     v->ix = 0;
     v->proj = 0;
-    v->sel = v->hover = v->hover_ref = v->flash_ref = v->use_at = v->hover_diff = NONE;
+    hold(v, &v->sel, NONE);
+    hold(v, &v->hover, NONE);
+    v->hover_ref = NONE;
+    v->flash_ref = NONE;
+    v->use_at = NONE;
+    v->hover_diff = NONE;
     v->sel_id = Str8(v->sel_id_buf, 0);
     v->multi_count = v->way_count = 0;
     v->hist_count = v->hist_at = 0;
@@ -1996,46 +2031,20 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         arrival_recent(ix, now, &a);
     }
 
-    /* the selection, by its id: found again in the new index */
-    u8 keep_sel[1024];
-    usize keep_n = v->sel_id.size;
-    MemCopy(keep_sel, v->sel_id.str, keep_n);
-
     /* What the left button holds, if it is down. A pan, or one of the
      * panels' own drags (the small map, a scroll bar, the split, the pager),
      * holds no node: it goes on through the new index, or a map that changes
      * every second could not be dragged. A node being moved, or text being
      * picked out, is of the old index: that ends here, as it did. */
-    b32 holds_a_node = v->moving != NONE || v->tsel_drag;
+    b32 holds_a_node = v->moving.at != NONE || v->tsel_drag;
     b32 press_goes_on = same_project && v->down && !holds_a_node;
 
-    /* where the press began, by its id: a press that has not moved yet may still become a move of it */
-    u8 keep_down[1024];
-    usize keep_down_n = 0;
-    if (press_goes_on && v->down_node != NONE) {
-        String8 id = old->nodes[v->down_node].id;
-        keep_down_n = Min(id.size, sizeof(keep_down));
-        MemCopy(keep_down, id.str, keep_down_n);
-    }
-
-    /* What a box being typed into, or an open menu, is about: kept by its
-     * id, as node numbers are the old index's. Left as a number, a rename
-     * typed while a file was saved elsewhere would be of whatever node has
-     * that number now. */
-    u8 keep_prompt[1024], keep_menu[1024];
-    usize keep_prompt_n = 0, keep_menu_n = 0;
-    b32 prompt_has_node = same_project && v->searching && v->prompt != Prompt_Search && v->prompt != Prompt_Setting;
-    if (prompt_has_node && v->prompt_node != NONE && v->prompt_node < old->node_count) {
-        String8 id = old->nodes[v->prompt_node].id;
-        keep_prompt_n = Min(id.size, sizeof(keep_prompt));
-        MemCopy(keep_prompt, id.str, keep_prompt_n);
-    }
-    b32 menu_has_node = same_project && v->menu_open;
-    if (menu_has_node && v->menu_node != NONE && v->menu_node < old->node_count) {
-        String8 id = old->nodes[v->menu_node].id;
-        keep_menu_n = Min(id.size, sizeof(keep_menu));
-        MemCopy(keep_menu, id.str, keep_menu_n);
-    }
+    /* a box at the top that is closed, and a menu that is, are about nothing any more */
+    b32 prompt_about_a_node = v->searching && v->prompt != Prompt_Search && v->prompt != Prompt_Setting;
+    if (!prompt_about_a_node)
+        hold(v, &v->prompt_node, NONE);
+    if (!v->menu_open)
+        hold(v, &v->menu_node, NONE);
 
     /* the old index goes (unless it is this one again: it got more records, as a layer ran) */
     if (old && old != ix) {
@@ -2081,33 +2090,19 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     all_links_index_came(v, same_project);
     order_mentions(v, ix);
 
-    /* nothing under the pointer any more, and no node held; a pan goes on */
-    v->hover = v->hover_ref = v->flash_ref = v->hover_diff = v->tsel_node = NONE;
-    v->hover_cut = NONE; /* the cut line under the pointer: its piece is a node of the old index */
-    v->moving = v->drop = NONE;
-    v->tsel_drag = b_false;
-    v->down_node = keep_down_n ? Idx_Find(ix, Str8(keep_down, keep_down_n)) : NONE;
-    if (!press_goes_on)
-        v->down = b_false;
-    v->multi_count = 0;
-    v->hit_count = 0;
-    v->way_count = 0; /* a path shown is of the old index's nodes */
+    /* Everything held of the index before: found again in this one, or let
+     * go and said (view_kept.c has the list, and it is the whole of it). */
+    held_again(v, ix, same_project, now);
 
-    /* the box typed into and the menu: about the same place still, or closed (and said) if it is gone */
-    if (prompt_has_node) {
-        v->prompt_node = keep_prompt_n ? Idx_Find(ix, Str8(keep_prompt, keep_prompt_n)) : NONE;
-        if (v->prompt_node == NONE) {
-            v->searching = b_false;
-            View_Toast(v, TR("what this was about is no longer there"), now);
-        }
-    } else if (!same_project) {
-        v->prompt_node = NONE;
+    /* a pan goes on; a press that held a node being moved, or text, ended with them */
+    if (!press_goes_on) {
+        v->down = b_false;
+        hold(v, &v->down_node, NONE);
     }
-    if (keep_menu_n) {
-        v->menu_node = Idx_Find(ix, Str8(keep_menu, keep_menu_n));
-        if (v->menu_node == NONE)
-            v->menu_open = b_false;
-    }
+    /* a search being typed is made again: its list was of the old index */
+    if (v->searching && v->prompt == Prompt_Search)
+        run_search(v);
+
     if (!same_project) {
         v->layer_count = 0;
         v->feed_count = 0;
@@ -2116,8 +2111,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     layers_rebuild(v);
     if (!same_project)
         Trail_Clear(&v->trail);
-    v->trail_kept = b_true; /* a new index is not the reader leaving the trail */
-    select_node(v, keep_n && same_project ? Idx_Find(ix, Str8(keep_sel, keep_n)) : NONE);
+    v->trail_kept = b_true;       /* a new index is not the reader leaving the trail */
+    u32 way_steps = v->way_count; /* (a selection made ends a path shown; this one is the same selection) */
+    select_node(v, v->sel.at);
+    v->way_count = way_steps;
     v->trail_kept = b_false;
     trail_index_came(v);
 
@@ -2213,10 +2210,10 @@ b32 View_Pick(View *v, String8 id) {
     u32 at = Idx_Find(v->ix, id);
     if (at == NONE || v->multi_count >= ArrayCount(v->multi))
         return b_false;
-    if (!v->multi_count && v->sel != NONE && v->sel != at)
-        v->multi[v->multi_count++] = v->sel;
+    if (!v->multi_count && v->sel.at != NONE && v->sel.at != at)
+        hold(v, &v->multi[v->multi_count++], v->sel.at);
     if (!in_multi(v, at))
-        v->multi[v->multi_count++] = at;
+        hold(v, &v->multi[v->multi_count++], at);
     select_node(v, at);
     return b_true;
 }
@@ -2225,14 +2222,14 @@ b32 View_Pick(View *v, String8 id) {
 u32 View_Cursor(View *v) {
     if (!v->ix)
         return 0;
-    if (v->moving != NONE)
+    if (v->moving.at != NONE)
         return 2;
     if (v->down && v->dragged)
         return 0;
     Hot *h = hot_at(v, v->mx, v->my);
     if (h)
         return h->kind == Hot_Panel ? 0 : 1;
-    if (v->sel != NONE && v->way_count < 2 && link_at(v, v->mx, v->my))
+    if (v->sel.at != NONE && v->way_count < 2 && link_at(v, v->mx, v->my))
         return 1;
     if (v->tsel_drag)
         return 3;
@@ -2252,7 +2249,7 @@ u32 View_WayCount(View *v) {
     return v->way_count > 1 ? v->way_count : 0;
 }
 String8 View_WayAt(View *v, u32 i) {
-    return i < v->way_count ? N(v, v->way[i])->id : Str8(0, 0);
+    return i < v->way_count ? N(v, v->way[i].at)->id : Str8(0, 0);
 }
 
 void View_Zoom(View *v, f64 factor) {
@@ -2439,7 +2436,7 @@ internal void search_open(View *v) {
 
 /* the box at the top asks for a new file's name, to be made by `node` */
 internal void new_file_prompt(View *v, u32 node) {
-    v->prompt_node = node;
+    hold(v, &v->prompt_node, node);
     v->searching = b_true;
     v->prompt = Prompt_NewFile;
     v->query_len = 0;

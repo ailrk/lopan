@@ -331,4 +331,8 @@ Every link of the map, not only the selection's (L).	地图的所有链接，而
 all at once	全部显示
 every link of the map at once, or only the selection's	同时显示地图的所有链接，或仅所选项的链接
 what this was about is no longer there	所指的对象已不存在
-the value changed while you typed; not written: %.*s	输入时该值已改变；未写入：%.*s
+that cell changed or is no longer shown; not written: %.*s	该单元格已改变或不再显示；未写入：%.*s
+a place that was picked is no longer there	所选的位置已不存在
+the path shown is no longer there	所显示的路径已不存在
+the map changed: the move was let go	地图已改变：移动已取消
+the text changed: nothing is picked out	文本已改变：未选中任何内容

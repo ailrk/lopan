@@ -150,7 +150,7 @@ internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line,
 
 /* what is picked, from its earlier end to its later */
 internal b32 tsel_range(View *v, u32 *l0, u32 *b0, u32 *l1, u32 *b1) {
-    if (v->tsel_node == NONE)
+    if (v->tsel_node.at == NONE)
         return b_false;
     b32 swap = v->tsel_b_line < v->tsel_a_line || (v->tsel_b_line == v->tsel_a_line && v->tsel_b_byte < v->tsel_a_byte);
     *l0 = swap ? v->tsel_b_line : v->tsel_a_line;
@@ -165,7 +165,7 @@ internal String8 tsel_text(View *v, Arena *arena) {
     u32 l0, b0, l1, b1;
     if (!tsel_range(v, &l0, &b0, &l1, &b1))
         return Str8(0, 0);
-    FileText *ft = file_text(v, v->file_of[v->tsel_node]);
+    FileText *ft = file_text(v, v->file_of[v->tsel_node.at]);
     if (!ft)
         return Str8(0, 0);
     Out o = OutMake();
@@ -201,7 +201,7 @@ internal void text_copy(View *v) {
 /* behind a row of code that is picked: a band over the picked part of it */
 internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly) {
     u32 l0, b0, l1, b1;
-    if (!tsel_range(v, &l0, &b0, &l1, &b1) || v->file_of[v->tsel_node] != file || line < l0 || line > l1)
+    if (!tsel_range(v, &l0, &b0, &l1, &b1) || v->file_of[v->tsel_node.at] != file || line < l0 || line > l1)
         return;
     u32 cs = line == l0 ? line_col(text, b0) : 0;
     u32 ce = line == l1 ? line_col(text, b1) : line_col(text, text.size) + 1; /* a line that goes on: its end too */
@@ -348,7 +348,7 @@ internal b32 can_hold(View *v, u32 target, u32 moving) {
 /* where the dragged place would go if dropped at a point: the innermost
  * thing under it that can hold it; NONE if nothing can */
 internal u32 drop_target(View *v, f32 px, f32 py, u32 *under) {
-    u32 m = v->moving;
+    u32 m = v->moving.at;
     *under = NONE;
     if (!v->ix || m == NONE)
         return NONE;
@@ -392,13 +392,13 @@ internal b32 is_stack(View *v, u32 i) {
 
 internal void draw_moving(View *v) {
     Gfx *g = v->g;
-    u32 m = v->moving;
+    u32 m = v->moving.at;
     if (m == NONE)
         return;
     Box64 b = v->box[m];
     f32 w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
     f32 x = v->mx - (f32)(v->grab_x * v->s), y = v->my - (f32)(v->grab_y * v->s);
-    u32 t = v->drop;
+    u32 t = v->drop.at;
     char msg[400];
     int n;
     Color tone = v->pal.out;
@@ -450,7 +450,7 @@ internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b,
 
 internal b32 in_multi(View *v, u32 node) {
     for (u32 i = 0; i < v->multi_count; i++)
-        if (v->multi[i] == node)
+        if (v->multi[i].at == node)
             return b_true;
     return b_false;
 }
@@ -463,14 +463,14 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
     /* the lead last: it is the one that is selected afterwards, and placed */
     for (u32 pass = 0; pass < 2; pass++)
         for (u32 i = 0; i < v->multi_count; i++) {
-            u32 node = v->multi[i];
+            u32 node = v->multi[i].at;
             if ((node == lead) != (pass == 1))
                 continue;
             if ((v->cls[node] < 2) != (v->cls[lead] < 2))
                 continue;
             b32 covered = b_false;
             for (u32 k = 0; k < v->multi_count && !covered; k++)
-                covered = v->multi[k] != node && inside(v, node, v->multi[k]);
+                covered = v->multi[k].at != node && inside(v, node, v->multi[k].at);
             if (covered || N(v, node)->parent == NONE || len + 1000 > sizeof(buf))
                 continue;
             len += op_line(v, buf + len, sizeof(buf) - len, verb, node, a, node == lead ? b : Str8(0, 0));
@@ -482,9 +482,10 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
 }
 
 internal void drop_moving(View *v, f32 px, f32 py) {
-    u32 m = v->moving, under;
+    u32 m = v->moving.at, under;
     u32 t = drop_target(v, px, py, &under);
-    v->moving = v->drop = NONE;
+    hold(v, &v->moving, NONE);
+    hold(v, &v->drop, NONE);
     if (t == NONE) {
         View_Toast(v, TR("it can't go there"), v->now);
         return;

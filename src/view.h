@@ -115,6 +115,9 @@ b32 View_Following(View *v);
 b32 View_Paused(View *v);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
+/* what the view holds of its index (view_kept.c), for a script: listed, and one of it set */
+String8 View_Held(View *v, Arena *arena);
+b32 View_HeldSet(View *v, String8 name, String8 what);
 void View_SetStatsFolded(View *v, b32 folded);
 void View_SetFeedFolded(View *v, b32 folded);
 void View_SetPanelsHidden(View *v, b32 hidden); /* every panel put away (the corner button) */

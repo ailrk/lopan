@@ -336,7 +336,7 @@ is sent at Enter, whatever is under the cursor by then. If the page comes
 anew while the value is typed, the typing goes with the cell that has that
 same id, wherever it is now; if no cell has it (the value changed, the row
 went, another page or place is shown), the typing ends, nothing is sent,
-and a note says so with what was typed. A source that should refuse a write to
+and a note says so with what was typed (nothing is said if nothing was). A source that should refuse a write to
 something that has changed since it was shown puts what it needs for
 that in the id (a checksum of the bytes as they were). What TEXT means is
 the source's to say: `ff` for a byte shown as `3e`, a number for a field

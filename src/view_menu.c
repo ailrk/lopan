@@ -62,10 +62,10 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     v->menu_open = b_true;
     v->menu_x = x;
     v->menu_y = y;
-    v->menu_node = NONE;
-    Link *l = v->sel != NONE && v->way_count < 2 ? link_at(v, x, y) : 0;
+    hold(v, &v->menu_node, NONE);
+    Link *l = v->sel.at != NONE && v->way_count < 2 ? link_at(v, x, y) : 0;
     if (l) {
-        v->menu_node = l->node;
+        hold(v, &v->menu_node, l->node);
         String8 name = display_name(v, l->node);
         menu_add(v, Act_LinkEnd, "Go to %.*s", (int)text_cut(name, 40), (char *)name.str);
         menu_add(v, Act_Way, "Path from the selection to it");
@@ -75,7 +75,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     }
     u32 at = node_at(v, x, y);
     if (at != NONE && at != v->ix->root) {
-        v->menu_node = at;
+        hold(v, &v->menu_node, at);
         Node *n = N(v, at);
         b32 in_file = v->file_of[at] != NONE;
         String8 name = display_name(v, at);
@@ -93,7 +93,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_add(v, Act_GoTo, "Go there");
         if (in_file && !v->not_code)
             menu_add(v, Act_Edit, "Open in editor");
-        if (v->sel != NONE && v->sel != at && !inside(v, at, v->sel) && !inside(v, v->sel, at))
+        if (v->sel.at != NONE && v->sel.at != at && !inside(v, at, v->sel.at) && !inside(v, v->sel.at, at))
             menu_add(v, Act_Way, "Path from the selection to here");
         menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
@@ -176,7 +176,7 @@ internal void copy_said(View *v, String8 text, String8 said) {
 
 /* every link of the node shown, the indirect ones too */
 internal void show_reach(View *v, u32 at) {
-    if (at != v->sel) {
+    if (at != v->sel.at) {
         history_push(v);
         select_node(v, at);
     }
@@ -188,12 +188,12 @@ internal void show_reach(View *v, u32 at) {
 
 /* the way from the selection to the node */
 internal void way_to(View *v, u32 at) {
-    if (v->sel == NONE || at == v->sel)
+    if (v->sel.at == NONE || at == v->sel.at)
         return;
-    u32 from = v->sel;
+    u32 from = v->sel.at;
     v->multi_count = 0;
-    v->multi[v->multi_count++] = from;
-    v->multi[v->multi_count++] = at;
+    hold(v, &v->multi[v->multi_count++], from);
+    hold(v, &v->multi[v->multi_count++], at);
     select_node(v, at);
     show_way(v);
 }
@@ -306,7 +306,7 @@ internal void menu_do(View *v, u32 k) {
     if (k >= v->menu_count)
         return;
     u32 act = v->menu[k].act;
-    if (v->menu_node != NONE && menu_do_node(v, act, v->menu_node))
+    if (v->menu_node.at != NONE && menu_do_node(v, act, v->menu_node.at))
         return;
     menu_do_map(v, act);
 }
@@ -548,12 +548,12 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             v->s = ns;
             if (step >= 1.0)
                 v->zoom_to = 0;
-            v->hover = node_at(v, v->mx, v->my);
-            v->hover_ref = ref_at(v, v->hover, v->mx, v->my);
-            v->hover_diff = diff_at(v, v->hover, v->mx, v->my);
-            v->hover_diff_node = v->hover;
-            v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, v->mx, v->my) : 0;
-            v->hover_cut = v->hover;
+            hold(v, &v->hover, node_at(v, v->mx, v->my));
+            v->hover_ref = ref_at(v, v->hover.at, v->mx, v->my);
+            v->hover_diff = diff_at(v, v->hover.at, v->mx, v->my);
+            hold(v, &v->hover_diff_node, v->hover.at);
+            v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover.at, v->mx, v->my) : 0;
+            hold(v, &v->hover_cut, v->hover.at);
         }
     }
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
@@ -564,7 +564,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_node(v, v->ix->root);
     draw_blocks(v);
     draw_all_links(v); /* under the selection's own, which are the strong ones */
-    if (v->sel != NONE)
+    if (v->sel.at != NONE)
         draw_focus(v);
     draw_trail(v);
     if (v->pin_count)
@@ -583,7 +583,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_search(v);
         draw_trail_bar(v);
         draw_footer(v);
-        if (v->sel != NONE)
+        if (v->sel.at != NONE)
             draw_arrows(v); /* over the panels: they say where to go */
     } else {
         /* put away: nothing of them answers the wheel or a click either */

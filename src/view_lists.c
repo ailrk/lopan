@@ -765,7 +765,7 @@ internal void pin_note(View *v, u32 node) {
     if (node == NONE)
         return;
     u32 k = pin_find(v, node);
-    v->prompt_node = node;
+    hold(v, &v->prompt_node, node);
     v->searching = b_true;
     v->prompt = Prompt_Note;
     v->hit_count = 0;
@@ -807,18 +807,18 @@ String8 View_State(View *v, Arena *arena) {
                 at = total;
         }
         OutF(&o, "uses %u\nuse_at %u\n", total, at);
-        if (v->sel != NONE) {
-            OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel)->id));
-            Node *sn = N(v, v->sel); /* its box in the index: as laid out, or as a source gave it */
+        if (v->sel.at != NONE) {
+            OutF(&o, "selected %.*s\n", Str8Expand(N(v, v->sel.at)->id));
+            Node *sn = N(v, v->sel.at); /* its box in the index: as laid out, or as a source gave it */
             OutF(&o, "sel_box %.2f %.2f %.2f %.2f\n", sn->x, sn->y, sn->w, sn->h);
             /* where its middle is in the window */
-            Box64 sb = cur_box(v, v->sel);
+            Box64 sb = cur_box(v, v->sel.at);
             OutF(&o, "sel_at %d %d\n", (int)((sb.x + sb.w / 2) * v->s + v->ox),
                  (int)((sb.y + sb.h / 2) * v->s + v->oy));
             /* with a kind layer on, a box with no word of its own: the words in it, as its stripes are */
-            if (v->kind_of && !v->kind_own[v->sel] && kind_words_in(v, v->sel)) {
+            if (v->kind_of && !v->kind_own[v->sel.at] && kind_words_in(v, v->sel.at)) {
                 OutStr(&o, Str8Lit("sel_kinds"));
-                u8 *share = &v->kind_share[(usize)v->sel * KIND_WORDS];
+                u8 *share = &v->kind_share[(usize)v->sel.at * KIND_WORDS];
                 for (u32 q = 0; q < KIND_WORDS && q < v->kind_count; q++) {
                     if (share[q])
                         OutF(&o, " %.*s", (int)v->kind_lens[q], (char *)v->kind_words[q]);
@@ -848,8 +848,8 @@ String8 View_State(View *v, Arena *arena) {
                 ScratchRelease(t);
             }
             /* where the selection's code starts on the screen, and a row and a column's size */
-            if (v->sel != NONE && N(v, v->sel)->first_child == NONE && N(v, v->sel)->ncol) {
-                TextGeo tg = text_geo(v, v->sel, cur_box(v, v->sel));
+            if (v->sel.at != NONE && N(v, v->sel.at)->first_child == NONE && N(v, v->sel.at)->ncol) {
+                TextGeo tg = text_geo(v, v->sel.at, cur_box(v, v->sel.at));
                 OutF(&o, "code %d %d %.2f %.2f\n", (int)(tg.x + 2 * tg.cell), (int)tg.top, tg.cell, tg.lh);
             }
         }
@@ -879,15 +879,15 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "last %s %u %d\n", kinds[v->feed[q].kind & 3], steps, v->feed[q].open);
         }
         /* what of the selection's file differs from the last commit, and where the first mark is */
-        if (v->sel != NONE && v->file_of[v->sel] != NONE) {
-            FileText *ft = file_text(v, v->file_of[v->sel]);
+        if (v->sel.at != NONE && v->file_of[v->sel.at] != NONE) {
+            FileText *ft = file_text(v, v->file_of[v->sel.at]);
             OutF(&o, "hunks %u\n", ft ? ft->hunk_count : 0);
-            Node *n = N(v, v->sel);
+            Node *n = N(v, v->sel.at);
             for (u32 h = 0; ft && h < ft->hunk_count; h++) {
                 ProjHunk *hk = &ft->hunks[h];
                 if (!hk->line0 || n->first_child != NONE || !n->ncol || hk->line0 < n->line0 || hk->line0 > n->line1)
                     continue;
-                TextGeo t = text_geo(v, v->sel, cur_box(v, v->sel));
+                TextGeo t = text_geo(v, v->sel.at, cur_box(v, v->sel.at));
                 if (!t.rows)
                     break;
                 TextAt a = text_at(&t, hk->line0, 0);
@@ -897,7 +897,7 @@ String8 View_State(View *v, Arena *arena) {
             }
         }
         OutF(&o, "hover_diff %d\nhover_card %d\n", v->hover_diff != NONE, v->hover_ref != NONE);
-        OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut != NONE ? v->hover_cut_line : 0, (int)v->lines);
+        OutF(&o, "hover_cut %u\nlines %d\n", v->hover_cut.at != NONE ? v->hover_cut_line : 0, (int)v->lines);
         /* the arrows between columns: which way, to what line, where to click; and where the view is */
         for (u32 k = 0; k < v->turn_count; k++) {
             char text[64];
@@ -922,11 +922,12 @@ String8 View_State(View *v, Arena *arena) {
                  (int)((l->ay + 2 * l->cy + l->by) / 4));
         }
         OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
-        if (v->sel != NONE) {
+        if (v->sel.at != NONE) {
             f32 lit_a;
             Color lit_c;
-            if (change_lit(v, v->sel, &lit_a, &lit_c))
-                OutF(&o, "sel_change %s\n", change_words[v->change[v->sel] < Change_Count ? v->change[v->sel] : 0]);
+            if (change_lit(v, v->sel.at, &lit_a, &lit_c))
+                OutF(&o, "sel_change %s\n",
+                     change_words[v->change[v->sel.at] < Change_Count ? v->change[v->sel.at] : 0]);
         }
         {
             /* the legend of change kinds: its rows, and where the first is */
@@ -1143,7 +1144,7 @@ internal void draw_list(View *v) {
             hot_add(v, dx, ry, del, U(v, 22), Hot_PinDel, k);
         } else {
             u32 at = Idx_Find(v->ix, v->hist[k].sel);
-            b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel);
+            b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel.at);
             if (here)
                 g->rect(g->ctx, rx, ry, U(v, 3), U(v, 22), v->pal.in);
             row(v, rx, ry, rw, display_name(v, at), where_of(v, at), Hot_Hist, k, on);

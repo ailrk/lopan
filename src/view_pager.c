@@ -90,8 +90,10 @@ internal void pager_edit_drop(View *v) {
     if (!v->pager.editing)
         return;
     v->pager.editing = b_false;
+    if (!v->pager.value_len)
+        return; /* nothing was typed yet: nothing is lost, nothing to say */
     char msg[260];
-    int n = snprintf(msg, sizeof(msg), TRF("the value changed while you typed; not written: %.*s"),
+    int n = snprintf(msg, sizeof(msg), TRF("that cell changed or is no longer shown; not written: %.*s"),
                      (int)v->pager.value_len, (char *)v->pager.value);
     View_Toast(v, Str8(msg, n), v->now);
 }
@@ -276,8 +278,8 @@ internal void pager_again(View *v) {
 }
 
 void View_Unfold(View *v) {
-    if (v->sel != NONE)
-        pager_open(v, v->sel);
+    if (v->sel.at != NONE)
+        pager_open(v, v->sel.at);
 }
 
 /* o on the map: the pager opened on the selection, or closed if it is open */
@@ -286,11 +288,11 @@ internal void pager_toggle(View *v) {
         pager_close(v);
         return;
     }
-    if (v->sel == NONE || !node_pages(v, v->sel)) {
+    if (v->sel.at == NONE || !node_pages(v, v->sel.at)) {
         View_Toast(v, TR("nothing more to read here: select a box that says it has pages"), v->now);
         return;
     }
-    pager_open(v, v->sel);
+    pager_open(v, v->sel.at);
 }
 
 void View_PageGo(View *v, String8 how) {
@@ -692,13 +694,13 @@ internal b32 pager_wheel(View *v, f32 x, f32 y, f32 dy, b32 across) {
 /* on the map, by the selected box: the way into its pages, as the arrows to a
  * column's top are. Only while the pager is closed: open, it follows the selection */
 internal void draw_box_unfold(View *v) {
-    if (v->sel == NONE || v->pager.open)
+    if (v->sel.at == NONE || v->pager.open)
         return;
-    u32 pages = node_pages(v, v->sel);
+    u32 pages = node_pages(v, v->sel.at);
     if (!pages)
         return;
     Gfx *g = v->g;
-    Box64 b = cur_box(v, v->sel);
+    Box64 b = cur_box(v, v->sel.at);
     f32 bx = (f32)(b.x * v->s + v->ox);
     f32 by = (f32)(b.y * v->s + v->oy);
     f32 bw = (f32)(b.w * v->s);
@@ -723,7 +725,7 @@ internal void draw_box_unfold(View *v) {
     Gfx_Round(g, x, y, w, h, U(v, 7), over ? Fade(v->pal.turn, 0.85f) : v->pal.turn);
     g->text(g->ctx, Font_Bold, fs, x + pad, y + h * 0.69f, Str8(buf, n), v->pal.panel, 0);
     g->text(g->ctx, Font_Bold, fs, x + pad + text_w + key_gap, y + h * 0.69f, key, Fade(v->pal.panel, 0.7f), 0);
-    hot_add(v, x, y, w, h, Hot_Unfold, v->sel);
+    hot_add(v, x, y, w, h, Hot_Unfold, v->sel.at);
 }
 
 /* where a line is drawn, and what lights it */
@@ -956,8 +958,8 @@ internal void draw_pager(View *v) {
         return;
     Gfx *g = v->g;
     /* a magnifier: it shows what is selected, wherever that is */
-    if (v->sel != NONE && !pager_reads(v, v->sel))
-        pager_aim(v, v->sel);
+    if (v->sel.at != NONE && !pager_reads(v, v->sel.at))
+        pager_aim(v, v->sel.at);
     /* the node it reads: its page count may have changed with the index */
     u32 at_node = Idx_Find(v->ix, pager_id(v));
     if (node_pages(v, at_node))

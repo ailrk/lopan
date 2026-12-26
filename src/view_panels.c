@@ -84,7 +84,7 @@ internal String8 where_of(View *v, u32 i) {
 
 internal String8 prompt_dir(View *v) {
     /* the directory a new file goes into: the selected one, or the one the selection is in */
-    u32 i = v->prompt_node;
+    u32 i = v->prompt_node.at;
     if (i == NONE || !v->ix)
         return Str8(0, 0);
     u32 f = v->file_of[i];
@@ -526,12 +526,12 @@ typedef struct {
 
 internal void info_shape(View *v, InfoShape *f) {
     f->h = 0;
-    f->node = v->sel != NONE ? v->sel : v->hover;
+    f->node = v->sel.at != NONE ? v->sel.at : v->hover.at;
     if (f->node == NONE)
         return;
     Node *n = N(v, f->node);
     f32 rh = U(v, 22);
-    f->sel = v->sel != NONE;
+    f->sel = v->sel.at != NONE;
     /* each side: its title, its places (the first few, or all once unfolded), and
      * a row that unfolds the rest, or folds them again */
     f->lists = 0;
@@ -1037,10 +1037,10 @@ internal String8 card_line(String8 src, u8 mark, usize cut, u8 *buf, usize cap) 
  * in green). */
 internal void draw_diff_card(View *v) {
     b32 busy = v->down || v->menu_open || v->searching || v->help;
-    if (v->hover_diff == NONE || v->hover_diff_node == NONE || busy) {
+    if (v->hover_diff == NONE || v->hover_diff_node.at == NONE || busy) {
         return;
     }
-    FileText *ft = file_text(v, v->file_of[v->hover_diff_node]);
+    FileText *ft = file_text(v, v->file_of[v->hover_diff_node.at]);
     if (!ft || v->hover_diff >= ft->hunk_count) {
         return;
     }
@@ -1125,11 +1125,11 @@ internal void draw_diff_card(View *v) {
 
 /* A cut line under the pointer: a card with the whole of it, wrapped to fit */
 internal void draw_cut_card(View *v) {
-    if (!v->hover_cut_line || v->hover_cut == NONE || v->down || v->menu_open || v->searching || v->help)
+    if (!v->hover_cut_line || v->hover_cut.at == NONE || v->down || v->menu_open || v->searching || v->help)
         return;
     if (v->hover_ref != NONE || v->hover_diff != NONE)
         return;
-    FileText *ft = file_text(v, v->file_of[v->hover_cut]);
+    FileText *ft = file_text(v, v->file_of[v->hover_cut.at]);
     if (!ft || v->hover_cut_line > ft->lines)
         return;
     Gfx *g = v->g;
@@ -1307,8 +1307,8 @@ internal void draw_mini_places(View *v, MiniMap *m) {
 /* the selection, outlined, and the pins, as dots */
 internal void draw_mini_marks(View *v, MiniMap *m) {
     Gfx *g = v->g;
-    if (v->sel != NONE) {
-        Box64 b = v->box[v->sel];
+    if (v->sel.at != NONE) {
+        Box64 b = v->box[v->sel.at];
         g->rect(g->ctx, mini_x(m, b.x) - 1, mini_y(m, b.y) - 1, Max(3, mini_len(m, b.w) + 2),
                 Max(3, mini_len(m, b.h) + 2), v->pal.out);
     }

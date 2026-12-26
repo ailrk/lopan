@@ -569,7 +569,7 @@ void View_LayersChanged(View *v, String8 on) {
     }
     layers_rebuild(v);
     /* lines a layer brought are edges like any other: their types may be new */
-    u32 sel = v->sel;
+    u32 sel = v->sel.at;
     select_node(v, sel);
 }
 
@@ -593,9 +593,9 @@ void View_ToggleLayer(View *v, String8 name) {
 }
 
 String8 View_LayerValue(View *v, String8 name) {
-    if (!v->ix || v->sel == NONE)
+    if (!v->ix || v->sel.at == NONE)
         return Str8(0, 0);
-    return Idx_Attr(v->ix, v->sel, name);
+    return Idx_Attr(v->ix, v->sel.at, name);
 }
 
 /* one colour of a layer on a box: filled, or (code being read) a border,
@@ -756,7 +756,7 @@ internal void draw_node(View *v, u32 i) {
     /* interfaces: what others can use has a bar down its side; what is only its file's own is pale */
     if (v->ix->interface && cls == 2) {
         if (n->private) {
-            if (i != v->sel)
+            if (i != v->sel.at)
                 g->rect(g->ctx, x, y, w, h, Fade(v->pal.bg, 0.5f));
         } /* (the one looked at stays readable: it has no bar) */
         else

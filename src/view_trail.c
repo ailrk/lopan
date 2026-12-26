@@ -84,7 +84,7 @@ internal void trail_step(View *v, u32 from, u32 to, String8 type, b32 against) {
 
 /* a link of the selection's taken, to its other end */
 internal void trail_take(View *v, u32 to) {
-    if (v->sel == NONE)
+    if (v->sel.at == NONE)
         return;
     String8 type = Str8(0, 0);
     b32 against = b_false;
@@ -106,10 +106,10 @@ internal void trail_take(View *v, u32 to) {
         }
     }
 
-    trail_step(v, v->sel, to, type, against);
+    trail_step(v, v->sel.at, to, type, against);
 
     /* the place is selected; its using line in the middle, lit for a moment */
-    if (has_line && v->sel == to) {
+    if (has_line && v->sel.at == to) {
         fly_to_box(v, line, reading_scale(v));
         v->flash_ref = lit;
         v->flash_t0 = v->now;
@@ -145,9 +145,9 @@ internal void trail_index_came(View *v) {
     if (!v->trail.count)
         return;
     u32 node = Idx_Find(v->ix, v->trail.steps[v->trail.at].id);
-    if (node == NONE || node == v->sel)
+    if (node == NONE || node == v->sel.at)
         return;
-    b32 stood_for_it = v->sel == NONE || inside(v, node, v->sel);
+    b32 stood_for_it = v->sel.at == NONE || inside(v, node, v->sel.at);
     if (!stood_for_it)
         return;
     v->trail_kept = b_true;

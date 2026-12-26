@@ -1200,6 +1200,98 @@ KINDS
     at=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; state" 2>/dev/null | awk '/^sel_box/ { w = $4 } /^code/ { printf "%d %d", $2 + (2 + w - 4 - 6) * $4 - 1100, $3 + 2.5 * $5 }')
     out=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; mdrag 1250 780 150 780; wait 1; move $at; wait 1; state; sh rm $hc/a.c; refresh; state" 2>/dev/null | sed -n 's/^hover_cut //p' | tr '\n' ' ')
     check "hover: a cut line under the pointer is let go when the map changes (its line, before and after: $out; pointer at $at)" 'set -- $out; [ "$1" -gt 0 ] && [ "$2" = 0 ]'
+    # ---- what the view holds of an index, across a new one (src/view_kept.c) ----
+    # Every entry of its table is made to hold something, then the project changes in one of six ways, and
+    # each entry must be at the same thing still, or hold nothing: never a number of the index before.
+    hd=$t/held
+    held_files() { # WHAT: m.c as it is after that change (f5 is what is held)
+        mkdir -p "$hd"
+        awk -v what="$1" 'BEGIN {
+            if (what == "above") printf "int came_above(void) {\n    return -1;\n}\n\n"
+            if (what == "namesake" || what == "both") printf "int f5(void) {\n    return 55;\n}\n\n"
+            for (i = 0; i < 10; i++) {
+                if (i == 5 && what == "gone") continue
+                body = i
+                if (i == 5 && (what == "edited" || what == "both")) body = "500 + 5"
+                printf "int f%d(void) {\n    return %s;\n}\n\n", i, body
+            }
+        }' > "$hd/m.c.$1"
+        printf 'int elsewhere(void) {\n    return %s;\n}\n' "$([ "$1" = other ] && echo 2 || echo 1)" > "$hd/other.c.$1"
+    }
+    for what in start above gone edited namesake both other; do held_files "$what"; done
+    held_try() { # WHAT; how the box at the top or the menu is opened, or the button pressed; what else is held
+        rm -rf "$hd/p"; mkdir -p "$hd/p"
+        cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
+        "$app" "$hd/p" --size 1000x700 --script "goto m.c#f5; $2; hold multi m.c#f6; hold multi m.c#f5; hold way m.c#f4; hold way m.c#f5; $3 hold drop m.c#f5; hold tsel_node m.c#f5; hold hover m.c#f5; hold hover_cut m.c#f5; hold hover_diff_node m.c#f5; hold hover_ref 1; hold hover_diff 1; hold flash_ref 1; hold use_at 1; sh cp $hd/m.c.$1 $hd/p/m.c; sh cp $hd/other.c.$1 $hd/p/other.c; refresh; wait 1; held" 2>/dev/null | grep '^held '
+    }
+    was=$(held_try start "type r" "" | awk '$2 == "sel" { print $6 }') # the hash of f5 as it was
+    at=$("$app" "$hd/p" --size 1000x700 --script "goto m.c#f5; state" 2>/dev/null | sed -n 's/^sel_at //p')
+    held_bad=""
+    for what in above other gone edited namesake both; do
+        # three states that can't be at once: a name being typed for it, its menu open, the button down on it
+        for open in prompt menu press; do
+            case $open in
+                prompt) got=$(held_try "$what" "type r" "hold moving m.c#f5;") ;;
+                menu) got=$(held_try "$what" "rclick $at" "hold moving m.c#f5;") ;;
+                press) got=$(held_try "$what" "press $at" "") ;;
+            esac
+            # what each entry must be after this change: at f5 as it was (same), at the node its id names (id), or nothing (-)
+            bad=$(echo "$got" | awk -v what="$what" -v was="$was" -v open="$open" '
+                function want(name) {
+                    let_go = (name ~ /^(moving|drop|hover|hover_cut|hover_diff_node)$/)
+                    writes = (name ~ /^(prompt_node|menu_node)$/)
+                    if (let_go) return "-"
+                    if (name == "prompt_node" && open != "prompt") return "-"
+                    if (name == "menu_node" && open != "menu") return "-"
+                    if (name == "down_node" && open != "press") return "-"
+                    if (what == "gone") return "-"
+                    if (what == "above" || what == "other" || what == "namesake") return "same"
+                    if (name == "tsel_node") return "-"         # its text changed
+                    if (what == "both" && writes) return "-"    # which f5 is not sure, and it is about to be written to
+                    return "id"
+                }
+                $3 == "place" { if ($4 != "-") print $2 " is a place of the old index: " $4; next }
+                $3 == "count" { next }
+                {
+                    w = want($2)
+                    if ($0 ~ /OUT-OF-THE-INDEX/) { print $2 " is at a number past the end of the index"; next }
+                    if (w == "-") { if ($4 != "-") print $2 " should hold nothing after `" what "`, holds " $4 " at " $5; next }
+                    if ($4 == "-") { print $2 " should still be held after `" what "`, holds nothing"; next }
+                    # the last node of the entry is f5 (a list has another before it)
+                    id = $(NF - 1); hash = $NF
+                    if (w == "same" && hash != was) print $2 " is at " id ", which is not f5 as it was, after `" what "`"
+                    if (w == "id" && id != "m.c#f5" && id != "m.c#f5~2") print $2 " is at " id " after `" what "`"
+                }')
+            [ -n "$bad" ] && held_bad="$held_bad [$what, $open: $bad]"
+        done
+    done
+    check "held: each thing the view holds is at the same thing after the project changed, or holds nothing (wrong:$held_bad)" '[ -z "$held_bad" ]'
+    # two classes with one and the same method: each is its own, and a rename typed for the one in A is A's,
+    # whatever changes in the file meanwhile (they are alike to the byte: only where they are tells them apart)
+    tw=$t/twins
+    mkdir -p "$tw"
+    printf 'class A {\n  open() { this.x = 1; }\n  close() { this.x = 0; }\n}\n\nclass B {\n  open() { this.x = 2; }\n  close() { this.x = 0; }\n}\n' > "$tw/m.js"
+    { cat "$tw/m.js"; printf '// a comment at the end\n'; } > "$t/twins.new"
+    "$app" "$tw" --size 1000x700 --script "goto m.js#A.close; type r; type shut; sh cp $t/twins.new $tw/m.js; refresh; wait 1; key enter; wait 1" > /dev/null 2>&1 || true
+    check "held: of two methods alike in two classes, the one a rename was typed for is renamed (now: $(grep -n 'close' "$tw/m.js" | tr '\n' ' '))" '[ "$(grep -n "closeshut" "$tw/m.js" | cut -d: -f1)" = 3 ] && [ "$(grep -c "  close()" "$tw/m.js")" = 1 ]'
+    # of two functions of one name, the first is held and is deleted: what is left is the other one, and
+    # the box typed into is closed, not turned to it
+    printf 'int f(void) {\n    return 1;\n}\n\nint g(void) {\n    return 0;\n}\n\nint f(void) {\n    return 2;\n}\n' > "$tw/n.c"
+    printf 'int g(void) {\n    return 0;\n}\n\nint f(void) {\n    return 2;\n}\n' > "$t/twins-n.new"
+    out=$("$app" "$tw" --size 1000x700 --script "goto n.c#f; type r; hold multi n.c#f; sh cp $t/twins-n.new $tw/n.c; refresh; wait 1; held" 2>/dev/null | awk '$1 == "held" && ($2 == "sel" || $2 == "multi" || $2 == "prompt_node") { printf "%s %s|", $2, $4 }')
+    check "held: the first of two of one name, deleted, is gone and not taken for the second (got: $out)" '[ "$out" = "sel -|multi -|prompt_node -|" ]'
+    # the table is the whole of it: every NodeRef in the View is in it, no node is kept as a bare number,
+    # and it has the entries it had (one taken out is a test failing here)
+    refs=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    NodeRef / { gsub(/\[[0-9]*\]/, ""); gsub(/[;,]/, " "); for (i = 2; i <= NF; i++) { if ($i ~ /^\/\*/) break; print $i } } in_view && /^\};/ { exit }' "$here/../src/view.c" | sort | tr '\n' ' ')
+    tabled=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" && ($3 == "node" || $3 == "nodes") { print $2 }' | sort | tr '\n' ' ')
+    bare=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    u32 [^;]*(_node|\<sel\>|\<hover\>|\<moving\>|\<drop\>)/ { print } in_view && /^\};/ { exit }' "$here/../src/view.c")
+    names=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" { print $2 }' | tr '\n' ' ')
+    check "held: every node the View keeps is in the table (kept: $refs; in the table: $tabled), and none is a bare number ($bare)" '[ "$refs" = "$tabled" ] && [ -z "$bare" ]'
+    check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count hit_count " ]'
+    # a search being typed stays a search when the map changes: its list is made again, and Enter goes there
+    held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
+    out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')
+    check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "m.c#f7|" ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

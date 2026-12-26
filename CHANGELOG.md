@@ -15,6 +15,19 @@ The version is in `VERSION`; `lopan --version` prints it.
   them could be read by others on the machine; it is as private as the
   file it copies.
 
+- What the window holds of the map (the selection, a second place
+  picked, a path shown, a name being typed for something, an open menu,
+  text picked out, what is under the pointer) is held by what it is, and
+  found again in one place whenever the map changes. Four faults of one
+  day had the same root: each was a thing still held by its number in
+  the map before. Now a second place picked with Shift and a path shown
+  stay through a change; text picked out stays if its text did; a search
+  being typed is made again; and where something has to be let go (it is
+  gone, a box was in the hand) a word says so.
+- Two functions of one name: if another of that name is added above the
+  one selected, the selection stays on the one it was (told by its
+  content). A rename or a menu open on it, when both changed at once and
+  nothing tells them apart, is closed with a word, not guessed.
 - Fixed: with the pointer resting at the end of a line that is cut, a
   change of the project could crash the window: the card of the rest of
   the line was read from a node of the map before.

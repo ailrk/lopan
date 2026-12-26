@@ -29,7 +29,7 @@ internal void toggle_layer(View *v, u32 k) {
     v->layers[k].on = on;
     command(v, VCmd_Layer, Str8(0, 0), on ? 2 : 0, name); /* 2: on again, nothing to run */
     layers_rebuild(v);
-    select_node(v, v->sel);
+    select_node(v, v->sel.at);
 }
 
 /* the scroll bar of the panel, held, follows the pointer */
@@ -105,24 +105,25 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         if (v->tsel_drag) {
             /* picking out text: its end follows the pointer, held to the piece it began in */
             u32 l, b;
-            if (v->dragged && text_point(v, v->tsel_node, x, y, b_true, &l, &b)) {
+            if (v->dragged && text_point(v, v->tsel_node.at, x, y, b_true, &l, &b)) {
                 v->tsel_b_line = l;
                 v->tsel_b_byte = b;
             }
             return;
         }
         b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
-        if (v->dragged && armed && v->moving == NONE && v->down_node != NONE && N(v, v->down_node)->parent != NONE) {
-            v->moving = v->down_node;
-            Box64 b = v->box[v->moving];
+        if (v->dragged && armed && v->moving.at == NONE && v->down_node.at != NONE &&
+            N(v, v->down_node.at)->parent != NONE) {
+            hold(v, &v->moving, v->down_node.at);
+            Box64 b = v->box[v->moving.at];
             f64 gx, gy;
             map_point(v, v->down_x, v->down_y, &gx, &gy);
             v->grab_x = gx - b.x;
             v->grab_y = gy - b.y;
         }
-        if (v->moving != NONE) {
+        if (v->moving.at != NONE) {
             u32 under;
-            v->drop = drop_target(v, x, y, &under);
+            hold(v, &v->drop, drop_target(v, x, y, &under));
             return;
         }
         if (v->dragged && !armed) {
@@ -133,15 +134,17 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         return;
     }
     if (hot_at(v, x, y)) {
-        v->hover = v->hover_ref = v->hover_diff = NONE;
+        hold(v, &v->hover, NONE);
+        v->hover_ref = NONE;
+        v->hover_diff = NONE;
         return;
     }
-    v->hover = node_at(v, x, y);
-    v->hover_ref = ref_at(v, v->hover, x, y);
-    v->hover_diff = diff_at(v, v->hover, x, y);
-    v->hover_diff_node = v->hover;
-    v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover, x, y) : 0;
-    v->hover_cut = v->hover;
+    hold(v, &v->hover, node_at(v, x, y));
+    v->hover_ref = ref_at(v, v->hover.at, x, y);
+    v->hover_diff = diff_at(v, v->hover.at, x, y);
+    hold(v, &v->hover_diff_node, v->hover.at);
+    v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover.at, x, y) : 0;
+    hold(v, &v->hover_cut, v->hover.at);
 }
 
 /* a click on the timeline: an agent's steps open or fold; anything else goes to its place */
@@ -216,7 +219,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Layer:
         if (h->arg == v->type_count) {
             v->show_hubs = !v->show_hubs;
-            select_node(v, v->sel);
+            select_node(v, v->sel.at);
             break;
         }
         if (h->arg == v->type_count + 1) {
@@ -349,21 +352,21 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
     v->down_y = y;
     v->down_mods = mods;
     /* what a drag would move: the selection if the pointer is on it, else what is under it */
-    v->down_node = node_at(v, x, y);
+    hold(v, &v->down_node, node_at(v, x, y));
     /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
     v->tsel_drag = b_false;
     if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
         u32 l, b;
-        if (v->down_node != NONE && text_point(v, v->down_node, x, y, b_false, &l, &b)) {
+        if (v->down_node.at != NONE && text_point(v, v->down_node.at, x, y, b_false, &l, &b)) {
             v->tsel_drag = b_true;
-            v->tsel_node = v->down_node;
+            hold(v, &v->tsel_node, v->down_node.at);
             v->tsel_a_line = v->tsel_b_line = l;
             v->tsel_a_byte = v->tsel_b_byte = b;
         } else
-            v->tsel_node = NONE;
+            hold(v, &v->tsel_node, NONE);
     }
-    if (v->sel != NONE && v->down_node != NONE && inside(v, v->down_node, v->sel))
-        v->down_node = v->sel;
+    if (v->sel.at != NONE && v->down_node.at != NONE && inside(v, v->down_node.at, v->sel.at))
+        hold(v, &v->down_node, v->sel.at);
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
         if (at != NONE) {
@@ -454,7 +457,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         /* text was picked out: that was all. Only a click: nothing picked, and the click is a click */
         if (v->tsel_a_line != v->tsel_b_line || v->tsel_a_byte != v->tsel_b_byte)
             return;
-        v->tsel_node = NONE;
+        hold(v, &v->tsel_node, NONE);
     }
     if (v->mini_drag) {
         v->mini_drag = b_false;
@@ -477,14 +480,14 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         command(v, VCmd_Setting, Str8Lit("split"), 1, Str8(t, n));
         return;
     }
-    if (v->moving != NONE) {
+    if (v->moving.at != NONE) {
         drop_moving(v, x, y);
         return;
     }
     if (v->dragged || !v->ix)
         return;
     /* a click. A line of the selection: taken to its far end, which is selected */
-    if (v->sel != NONE) {
+    if (v->sel.at != NONE) {
         Link *l = link_at(v, x, y);
         if (l) {
             trail_take(v, l->node); /* a step: its other end is where we are now */
@@ -501,16 +504,16 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     }
     if ((v->down_mods & VMod_Shift) && at != NONE) {
         /* Shift: pick one more (or one less) */
-        if (!v->multi_count && v->sel != NONE && v->sel != at)
-            v->multi[v->multi_count++] = v->sel;
+        if (!v->multi_count && v->sel.at != NONE && v->sel.at != at)
+            hold(v, &v->multi[v->multi_count++], v->sel.at);
         u32 k = 0;
-        while (k < v->multi_count && v->multi[k] != at)
+        while (k < v->multi_count && v->multi[k].at != at)
             k++;
         if (k < v->multi_count) {
             v->multi[k] = v->multi[--v->multi_count];
-            select_node(v, v->multi_count ? v->multi[v->multi_count - 1] : NONE);
+            select_node(v, v->multi_count ? v->multi[v->multi_count - 1].at : NONE);
         } else if (v->multi_count < ArrayCount(v->multi)) {
-            v->multi[v->multi_count++] = at;
+            hold(v, &v->multi[v->multi_count++], at);
             select_node(v, at);
         }
         char msg[96];
@@ -523,9 +526,9 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     }
     v->multi_count = 0;
     /* where the eye was is remembered: [ goes back to it */
-    if (at != NONE && at != v->sel && v->sel != NONE)
+    if (at != NONE && at != v->sel.at && v->sel.at != NONE)
         history_push(v);
-    select_node(v, at == v->sel ? NONE : at);
+    select_node(v, at == v->sel.at ? NONE : at);
 }
 
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
@@ -595,13 +598,13 @@ void View_MouseCancel(View *v) {
     v->bar_drag = b_false;
     v->split_drag = b_false;
     v->fbar_drag = b_false;
-    v->moving = NONE;
+    hold(v, &v->moving, NONE);
 }
 
 internal void edit_selection(View *v) {
     if (!code_only(v))
         return;
-    u32 i = v->sel != NONE ? v->sel : v->hover;
+    u32 i = v->sel.at != NONE ? v->sel.at : v->hover.at;
     if (i == NONE)
         return;
     u32 f = v->file_of[i];
@@ -615,7 +618,7 @@ internal void edit_selection(View *v) {
 internal void start_rename(View *v) {
     if (!code_only(v))
         return;
-    u32 i = v->sel;
+    u32 i = v->sel.at;
     if (i == NONE) {
         View_Toast(v, TR("select something to rename first"), v->now);
         return;
@@ -627,7 +630,7 @@ internal void start_rename(View *v) {
     }
     v->searching = b_true;
     v->prompt = Prompt_Rename;
-    v->prompt_node = i;
+    hold(v, &v->prompt_node, i);
     v->query_len = (u32)Min(n->name.size, sizeof(v->query));
     MemCopy(v->query, n->name.str, v->query_len);
     v->hit_count = 0;
@@ -680,7 +683,7 @@ internal void list_key(View *v, u32 key, u32 mods) {
 /* Enter in the box at the top: what was typed is taken, as the prompt says */
 internal void prompt_enter(View *v) {
     String8 typed = Str8(v->query, v->query_len);
-    b32 has_node = v->prompt_node != NONE && v->prompt_node < v->ix->node_count;
+    b32 has_node = v->prompt_node.at != NONE && v->prompt_node.at < v->ix->node_count;
     v->searching = b_false;
     switch (v->prompt) {
     case Prompt_Search:
@@ -691,7 +694,7 @@ internal void prompt_enter(View *v) {
         break;
     case Prompt_Note:
         if (has_node)
-            pin_set(v, v->prompt_node, typed, b_false);
+            pin_set(v, v->prompt_node.at, typed, b_false);
         break;
     case Prompt_Setting: {
         String8 key = Str8(v->settings[v->setting_at].key, v->settings[v->setting_at].key_len);
@@ -699,7 +702,7 @@ internal void prompt_enter(View *v) {
     } break;
     case Prompt_Rename:
         if (typed.size && has_node)
-            op_send(v, "rename", v->prompt_node, typed, Str8(0, 0), b_false, 0, 0);
+            op_send(v, "rename", v->prompt_node.at, typed, Str8(0, 0), b_false, 0, 0);
         break;
     default: { /* a new file, in the directory the prompt was opened on */
         if (!typed.size || !has_node)
@@ -743,10 +746,11 @@ internal void prompt_key(View *v, u32 key, u32 mods) {
 
 /* Esc on the map: what is most in the way goes first */
 internal void map_escape(View *v) {
-    if (v->tsel_node != NONE)
-        v->tsel_node = NONE; /* the text picked out */
-    else if (v->moving != NONE) {
-        v->moving = v->drop = NONE;
+    if (v->tsel_node.at != NONE)
+        hold(v, &v->tsel_node, NONE); /* the text picked out */
+    else if (v->moving.at != NONE) {
+        hold(v, &v->moving, NONE);
+        hold(v, &v->drop, NONE);
         v->down = b_false;
     } else if (v->edit_mode)
         v->edit_mode = b_false;
@@ -759,12 +763,12 @@ internal void map_escape(View *v) {
 internal void remove_selection(View *v) {
     if (!code_only(v))
         return;
-    if (v->sel == NONE)
+    if (v->sel.at == NONE)
         View_Toast(v, TR("select something to remove first"), v->now);
     else if (v->multi_count > 1)
-        op_send_all(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
-    else if (N(v, v->sel)->parent != NONE)
-        op_send(v, "remove", v->sel, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+        op_send_all(v, "remove", v->sel.at, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
+    else if (N(v, v->sel.at)->parent != NONE)
+        op_send(v, "remove", v->sel.at, Str8(0, 0), Str8(0, 0), b_false, 0, 0);
 }
 
 /* a letter with Ctrl held, on the map */
@@ -847,9 +851,9 @@ internal void map_key(View *v, u32 key, u32 mods) {
         show_all(v);
         break;
     case VKey_Enter:
-        if (v->sel != NONE) {
+        if (v->sel.at != NONE) {
             history_push(v);
-            fly_to_box(v, focus_box(v, v->sel), reading_scale(v));
+            fly_to_box(v, focus_box(v, v->sel.at), reading_scale(v));
         }
         break;
     case VKey_F5:
@@ -952,7 +956,7 @@ internal void map_char(View *v, u8 c) {
         break;
     case 'n':
         if (code_only(v))
-            new_file_prompt(v, v->sel != NONE ? v->sel : v->ix->root);
+            new_file_prompt(v, v->sel.at != NONE ? v->sel.at : v->ix->root);
         break;
     case 'u':
         ask(v, VCmd_Undo);
@@ -994,7 +998,7 @@ internal void map_char(View *v, u8 c) {
         list_open(v, b_false);
         break;
     case 's': /* near the hand; again on a pinned place takes the pin away */
-        pin_toggle(v, v->sel);
+        pin_toggle(v, v->sel.at);
         break;
     case 'p':
         list_open(v, b_true);
@@ -1018,7 +1022,7 @@ internal void map_char(View *v, u8 c) {
         break;
     case 'a':
         v->reach = !v->reach;
-        select_node(v, v->sel);
+        select_node(v, v->sel.at);
         View_Toast(v, v->reach ? TR("all links, indirect too") : TR("direct links only"), v->now);
         break;
     case 'e':

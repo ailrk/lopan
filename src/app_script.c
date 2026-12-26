@@ -243,6 +243,19 @@ internal b32 sc_drag(ScriptArgs *s) {
     drag(s->a->view, VButton_Left, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
 }
+/* what the view holds of its index: the list of it; and `hold NAME ID` makes one entry hold a node (a test's way in) */
+internal b32 sc_held(ScriptArgs *s) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 list = View_Held(s->a->view, t.arena);
+    fwrite(list.str, 1, list.size, stdout);
+    ScratchRelease(t);
+    return b_true;
+}
+internal b32 sc_hold(ScriptArgs *s) {
+    String8 what = s->rest;
+    String8 name = Str8Eat(&what, ' ');
+    return View_HeldSet(s->a->view, name, Str8Trim(what)) || sc_fail("nothing to hold, or no such entry:", s->rest);
+}
 /* how many frontends stay running for the project (those of languages that changed of late) */
 internal b32 sc_frontends(ScriptArgs *s) {
     printf("frontends %u\n", Proj_FrontendsRunning(s->a->proj));
@@ -379,6 +392,7 @@ enum {
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
  *   frontends      how many frontends stay running
+ *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   wait SECONDS   let time pass                   refresh        look at the disk now
@@ -412,6 +426,8 @@ internal struct {
     { "drag", sc_drag, 0 },
     { "press", sc_press, 0 },
     { "frontends", sc_frontends, 0 },
+    { "held", sc_held, 0 },
+    { "hold", sc_hold, 0 },
     { "release", sc_release, 0 },
     { "mdrag", sc_mdrag, 0 },
     { "step", sc_step, 0 },
