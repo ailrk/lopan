@@ -363,8 +363,15 @@ internal b32 pipe_ours(int ends[2]) {
 internal pid_t fork_ours(void) {
     pthread_mutex_lock(&g_start_lock);
     pid_t pid = fork();
-    if (pid != 0)
+    if (pid != 0) {
         pthread_mutex_unlock(&g_start_lock); /* (the child never takes it: it execs or exits) */
+        return pid;
+    }
+    /* A thread of the window's has its signals blocked (SDL does that), and
+     * a program started from there would be too: SIGTERM could not end it */
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, 0);
     return pid;
 }
 

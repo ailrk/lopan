@@ -926,6 +926,26 @@ internal b32 remote_hello(Remote *r, Arena *arena, String8 program, String8 *err
     return b_false;
 }
 
+/* The way to a source while it is being opened: there is no project yet by
+ * which another thread could end it (Proj_InterruptOpening). One at a time. */
+internal OS_Proc opening;
+internal i32 opening_set;
+
+internal void opening_starts(OS_Proc proc) {
+    opening = proc;
+    __atomic_store_n(&opening_set, 1, __ATOMIC_RELEASE);
+}
+
+internal void opening_over(void) {
+    __atomic_store_n(&opening_set, 0, __ATOMIC_RELEASE);
+}
+
+/* what is being opened, ended now, from any thread: its next answer is waited for no more */
+void Proj_InterruptOpening(void) {
+    if (__atomic_load_n(&opening_set, __ATOMIC_ACQUIRE))
+        OS_ProcKill(&opening);
+}
+
 /* Open the project at `dir` (its arguments after it, a tab before each)
  * with the source `with` on the machine `host`; either may be empty, not
  * both.
@@ -985,6 +1005,8 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         return 0;
     }
 
+    opening_starts(r->proc);
+
     /* which protocol, first: nothing is opened (a source may start a program) by one that speaks another */
     String8 answer = Str8(0, 0);
     b32 opened = remote_hello(r, arena, program, &answer);
@@ -1008,6 +1030,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
             wire_fields(arena, answer, f, 4);
     }
     if (!opened) {
+        opening_over();
         i32 code = OS_ProcStop(&r->proc);
         b32 an_answer = Str8Match(r->last_word, Str8Lit("ok")) || Str8Match(r->last_word, Str8Lit("no"));
         if (!r->dead && !an_answer) {
@@ -1042,7 +1065,9 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     }
     /* The map itself, before the project is taken for open: one that does not
      * come is a project that could not be opened, and no empty map */
-    if (!remote_index_fetch(r, arena)) {
+    b32 map_came = remote_index_fetch(r, arena);
+    opening_over();
+    if (!map_came) {
         if (r->dead)
             *error = Str8F(arena, "the connection ended before the map came through `%.*s` (exit %d)",
                            Str8Expand(command), OS_ProcStop(&r->proc));

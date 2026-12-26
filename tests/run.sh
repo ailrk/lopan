@@ -1183,6 +1183,20 @@ X
     out=$("$app" de:/x --size 1300x860 --script "goto d/a.txt; unfold; $edit; $edit" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|') || true
     check "remote: an edit without an answer is not told as not made (got: $out)" '[ "$out" = "the connection ended before the answer came: this may have been done|the connection is gone|" ]'
     rm -f "$t/config/lopan/settings"
+    # a window told to close while a connection that has gone quiet is being opened: it closes
+    slow_close=""
+    for word in hello open index-delta; do
+        printf 'remote.qu env FAKE_QUIET=%s\nremote.qu.lopan sh %s/fake-source.sh\n' "$word" "$here" > "$t/config/lopan/settings"
+        SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software "$app" qu:/x > /dev/null 2>&1 &
+        window=$!
+        sleep 1
+        kill -TERM $window 2> /dev/null || slow_close="$slow_close $word:had-ended"
+        for n in $(seq 1 30); do kill -0 $window 2> /dev/null && sleep 0.1; done
+        if kill -0 $window 2> /dev/null; then slow_close="$slow_close $word"; kill -KILL $window; fi
+        wait $window 2> /dev/null || true
+    done
+    check "remote: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
+    rm -f "$t/config/lopan/settings"
     # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
     printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true

@@ -1505,7 +1505,6 @@ internal void app_frame(App *a) {
 
 internal void app_loop(App *a) {
     SDL_StartTextInput(a->window);
-    worker_start(a);
     a->dirty = b_true;
     while (!a->quit) {
         SDL_Event e;
@@ -1552,6 +1551,7 @@ int main(int argc, char **argv) {
     if (!a->grain.size)
         a->grain = Str8Copy(a->arena, Settings_Get("grain"));
     recent_load(a);
+    worker_start(a); /* before anything is opened: the window hears its user meanwhile */
     if (args.dir.size)
         open_project(a, args.dir);
 

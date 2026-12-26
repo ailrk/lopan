@@ -195,6 +195,7 @@ internal void job_wait(App *a) {
                 if (e.type == SDL_EVENT_QUIT) {
                     a->quit = b_true;             /* once it is done */
                     Proj_Interrupt(a->job->proj); /* a source elsewhere that went quiet: not waited for */
+                    Proj_InterruptOpening();      /* nor one that is quiet while it is opened */
                 } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                            e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
                     a->density = SDL_GetWindowPixelDensity(a->window);
