@@ -467,11 +467,33 @@ internal b32 takes_part(View *v, u32 node, u32 lead, b32 moving) {
     return !moving || (v->cls[node] < 2) == (v->cls[lead] < 2);
 }
 
+/* what a node's id counts it in: its parent, past the groups, which no id names */
+internal u32 named_in(View *v, u32 node) {
+    u32 in = N(v, node)->parent;
+    while (in != NONE && v->grp[in])
+        in = N(v, in)->parent;
+    return in;
+}
+
+/* Would `node` go by another id once `gone` is no more? Of like names side by side the second is ~2 (make_ids): it, and
+ * all in it, count up from the one before. */
+internal b32 renames(View *v, u32 gone, u32 node) {
+    Node *g = N(v, gone);
+    u32 in = named_in(v, gone);
+    while (node != NONE && named_in(v, node) != in)
+        node = N(v, node)->parent;
+    if (node == NONE || node == gone || v->cls[gone] < 2)
+        return b_false;
+    Node *n = N(v, node);
+    b32 alike = Str8Match(n->name, g->name) && (n->name.size || Str8Match(n->kind, g->kind));
+    return alike && (n->line0 != g->line0 ? n->line0 > g->line0 : node > gone);
+}
+
 /* the same operation on every place picked, as one command (and one undo).
  * A place inside another that takes part goes with it and is not named. */
 internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
-    Out o = OutMake();
     b32 moving = a.size > 0; /* it has a target */
+    u32 all[ArrayCount(v->multi)], n = 0;
     /* the lead last: it is the one that is selected afterwards, and placed */
     for (u32 pass = 0; pass < 2; pass++)
         for (u32 i = 0; i < v->multi_count; i++) {
@@ -486,8 +508,25 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 covered = other != node && takes_part(v, other, lead, moving) && inside(v, node, other);
             }
             if (!covered)
-                op_line(v, &o, verb, node, a, node == lead ? b : Str8(0, 0));
+                all[n++] = node;
         }
+
+    /* each by the id it has now: one that another's going would rename goes before that other */
+    Out o = OutMake();
+    for (; n; n--) {
+        u32 at = 0;
+        for (u32 k = 0; k < n;) {
+            if (renames(v, all[at], all[k])) {
+                at = k;
+                k = 0; /* is there one that has to go before this one? */
+            } else {
+                k++;
+            }
+        }
+        op_line(v, &o, verb, all[at], a, n == 1 ? b : Str8(0, 0));
+        for (u32 k = at; k + 1 < n; k++)
+            all[k] = all[k + 1];
+    }
     ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, OutString(&o));
     ArenaRelease(o.arena);
     c->has_pos = has_pos;

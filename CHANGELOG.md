@@ -33,6 +33,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - In a folder of more than 3,000 things, one that grew was drawn over its neighbours. They make room now.
 - With many places picked, or very long paths, `Delete` and a move left some out and said "done", or found nothing by a name it
   had cut short.
+- Of several functions of one name, picked together, `Delete` could refuse, or remove another one with the same text.
 
 ## 0.9.0
 

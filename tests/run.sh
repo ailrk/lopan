@@ -1132,6 +1132,24 @@ X
         out=$("$app" "$ae.6" --script "goto web/lib/util.js; pick web/main.js#main; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
         check "app: if one of several can't be removed, none is (got: $out)" '[ "$before" = "$(sums "$ae.6")" ] && echo "$out" | grep -q "cannot write web/main.js"'
     fi
+    # like names picked together: removing one renumbers those after it (three~3 becomes three~2), and still the ones
+    # picked go, in whatever order they were picked, what is in one of them too; and u brings them back
+    tw="$t/twins"; said=
+    for picks in "three~2; pick a.c#three~3" "three~3; pick a.c#three~2" "three; pick a.c#three~4; pick a.c#three~2"; do
+        rm -rf "$tw"; mkdir -p "$tw"
+        printf 'int three(void) { return 1; }\nint a(void) { return 0; }\nint three(void) { return 2; }\nint b(void) { return 5; }\nint three(void) { return 3; }\nint c(void) { return 6; }\nint three(void) { return 3; }\n' > "$tw/a.c"
+        cp "$tw/a.c" "$t/twins.was"
+        "$app" "$tw" --script "goto a.c#$picks; key delete" > /dev/null 2>&1 || true
+        said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/a.c" | tr -d '\n') "
+        cp "$t/twins.was" "$tw/a.c"
+        "$app" "$tw" --script "goto a.c#$picks; key delete; type u" > /dev/null 2>&1 || true
+        cmp -s "$tw/a.c" "$t/twins.was" || said="$said(not undone) "
+    done
+    rm -rf "$tw"; mkdir -p "$tw"
+    printf 'class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n\n\ndef h():\n    return 5\n\n\nclass A:\n    def f(self):\n        return 3\n\n    def g(self):\n        return 4\n' > "$tw/a.py"
+    "$app" "$tw" --script "goto a.py#A; pick a.py#A~2.f; key delete" > /dev/null 2>&1 || true
+    said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/a.py" | tr -d '\n')"
+    check "app: of like names the ones picked are removed, and no other (got: $said)" '[ "$said" = "10563 10563 0536 54" ]'
     # many places with long paths picked: all of them go, however long the list of them is
     deep="$t/deep"; at=$(printf 'a_folder_with_quite_a_long_name_%.0s/' 1 2 3 4 5 6 7 8 9 10 11 12 13 14); at=${at%/}
     mkdir -p "$deep/$at"; for k in $(seq 60); do echo "$k" > "$deep/$at/$k.txt"; done
