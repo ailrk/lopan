@@ -28,6 +28,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - On Windows without `sh`, no source could be opened, and the message didn't say why. A source that is a program opens now.
 - The small triangles that fold a card were empty boxes on a system with only the Liberation fonts.
 - When many programs wrote to a project's inbox at once as it was cut to its newer half, a few of their messages were lost.
+- `Delete` left out some of the places picked: one inside another, or a function when a file was picked, too. It said "done"
+  all the same.
 
 ## 0.9.0
 

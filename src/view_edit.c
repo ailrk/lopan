@@ -455,23 +455,35 @@ internal b32 in_multi(View *v, u32 node) {
     return b_false;
 }
 
+/* Does a picked place take part in what is done to the lead and the rest?
+ * The project itself never does. Files and folders move into a folder, what
+ * is in a file into a file: one of the other kind can't go along. */
+internal b32 takes_part(View *v, u32 node, u32 lead, b32 moving) {
+    if (N(v, node)->parent == NONE)
+        return b_false;
+    return !moving || (v->cls[node] < 2) == (v->cls[lead] < 2);
+}
+
 /* the same operation on every place picked, as one command (and one undo).
- * A place inside another picked place goes with it and is not named. */
+ * A place inside another that takes part goes with it and is not named. */
 internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
     static u8 buf[16000];
     usize len = 0;
+    b32 moving = a.size > 0; /* it has a target */
     /* the lead last: it is the one that is selected afterwards, and placed */
     for (u32 pass = 0; pass < 2; pass++)
         for (u32 i = 0; i < v->multi_count; i++) {
             u32 node = v->multi[i].at;
             if ((node == lead) != (pass == 1))
                 continue;
-            if ((v->cls[node] < 2) != (v->cls[lead] < 2))
+            if (!takes_part(v, node, lead, moving))
                 continue;
             b32 covered = b_false;
-            for (u32 k = 0; k < v->multi_count && !covered; k++)
-                covered = v->multi[k].at != node && inside(v, node, v->multi[k].at);
-            if (covered || N(v, node)->parent == NONE || len + 1000 > sizeof(buf))
+            for (u32 k = 0; k < v->multi_count && !covered; k++) {
+                u32 other = v->multi[k].at;
+                covered = other != node && takes_part(v, other, lead, moving) && inside(v, node, other);
+            }
+            if (covered || len + 1000 > sizeof(buf))
                 continue;
             len += op_line(v, buf + len, sizeof(buf) - len, verb, node, a, node == lead ? b : Str8(0, 0));
         }

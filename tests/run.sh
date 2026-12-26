@@ -1096,6 +1096,28 @@ X
     (cd "$kept" && git init -q . && git add -A)
     out=$("$app" "$kept" --script "goto aa; pick bb; key delete; state; type u; goto $long; key delete; state" 2>&1 | grep '^toast') || true
     check "ui: what stays of the folders removed is said (got: $(echo "$out" | tr '\n' '|'))" 'echo "$out" | sed -n 1p | grep -q "stays in aa; what the map doesn.t show stays in bb  .*u to undo" && echo "$out" | sed -n 2p | grep -q "stays in 很长.*u to undo" && echo "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
+    # a file or a folder picked with something in it, whichever came first, and places of both kinds: all picked go,
+    # one undo brings all back, and if one can't, none has gone
+    sums() { (cd "$1" && find . -type f | sort | xargs md5sum); }
+    gone() { (cd "$ed" && find . -type f | sort) > "$t/had"; (cd "$1" && find . -type f | sort) | diff "$t/had" - | sed -n 's/^< //p' | tr '\n' ' '; }
+    said=
+    for picks in "web/lib/util.js; pick web/lib/util.js#clamp" "web/lib/util.js#clamp; pick web/lib/util.js" "web; pick web/lib/util.js#clamp; pick web/lib"; do
+        rm -rf "$ae.6"; cp -r "$ed" "$ae.6"
+        "$app" "$ae.6" --script "goto $picks; key delete" > /dev/null 2>&1 || true
+        said="$said$(gone "$ae.6")| "
+        rm -rf "$ae.6"; cp -r "$ed" "$ae.6"
+        "$app" "$ae.6" --script "goto $picks; key delete; type u" > /dev/null 2>&1 || true
+        [ "$before" = "$(sums "$ae.6")" ] || said="$said not undone: $picks | "
+    done
+    check "app: a file or a folder picked with something in it goes, and comes back (got: $said)" '[ "$said" = "./web/lib/util.js | ./web/lib/util.js | ./web/lib/util.js ./web/main.js | " ]'
+    rm -rf "$ae.6"; cp -r "$ed" "$ae.6"
+    "$app" "$ae.6" --script "goto web/lib/util.js; pick web/main.js#main; key delete" > /dev/null 2>&1 || true
+    check "app: a file and a function of another, picked together, both go" '[ "$(gone "$ae.6")" = "./web/lib/util.js " ] && ! grep -q "function main" "$ae.6/web/main.js" && grep -q "^import" "$ae.6/web/main.js"'
+    if [ "$(id -u)" != 0 ]; then
+        rm -rf "$ae.6"; cp -r "$ed" "$ae.6"; chmod 444 "$ae.6/web/main.js"
+        out=$("$app" "$ae.6" --script "goto web/lib/util.js; pick web/main.js#main; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
+        check "app: if one of several can't be removed, none is (got: $out)" '[ "$before" = "$(sums "$ae.6")" ] && echo "$out" | grep -q "cannot write web/main.js"'
+    fi
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'
