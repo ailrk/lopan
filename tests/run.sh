@@ -1579,6 +1579,15 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         check "edit: a rename refused over a folder that can't be written leaves nothing behind ($(cat "$t/ed-why"))" '[ "$tree" = "$(cd "$ed" && find . | sort)" ] && grep -q "nothing was changed" "$t/ed-why" && [ "$(mode_of "$ed/priv/deep")" = 555 ]'
     fi
     chmod 750 "$ed/priv/deep"
+    # nor does one whose first file, or a later one, can't be written in its new place (more than a file may hold here)
+    nd="$t/no-dirs"; mkdir -p "$nd/b/in" "$nd/d"; echo d > "$nd/d/d.txt"; echo a > "$nd/b/in/a.txt"
+    head -c 400000 /dev/zero | tr '\0' x > "$nd/b/in/big.txt"; cp "$nd/b/in/big.txt" "$nd/b/0.txt"
+    was=$(cd "$nd" && find . | sort); left=
+    for op in "rename b '' zz" "move b '' d" "rename b/in '' zz"; do
+        (trap '' XFSZ; ulimit -f 60; eval "\"$lopan\" edit \"$nd\" $op") > /dev/null 2> "$t/nd-why" || true
+        [ "$was" = "$(cd "$nd" && find . | sort)" ] && grep -q "nothing was changed" "$t/nd-why" || left="$left$op; "
+    done
+    check "edit: refused in the new place, no new folder stays (left by: $left)" '[ -z "$left" ]'
     printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
     check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
     # a rename typed in the box is of the place it was opened on, though a new index came meanwhile and

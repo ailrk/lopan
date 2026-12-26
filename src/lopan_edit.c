@@ -36,12 +36,13 @@ typedef struct {
     b32 written;    /* this change was made on disk */
 } Change;
 
-/* a directory made for this edit that is to be closed to its owner too, once all is written */
-typedef struct ToClose ToClose;
-struct ToClose {
-    ToClose *next;
+/* a directory made for this edit: taken away again if the edit fails, and closed to its owner too, if the one it
+ * stands for was, once all is written */
+typedef struct MadeDir MadeDir;
+struct MadeDir {
+    MadeDir *next; /* the one made before it, never one inside it */
     String8 full;
-    u32 mode;
+    u32 closed; /* the mode it gets at the end; 0: it has it */
 };
 
 typedef struct {
@@ -50,7 +51,7 @@ typedef struct {
     Arena *arena;
     Change *changes; /* the files the operation writes, grown as needed */
     u32 change_count, change_cap;
-    ToClose *to_close;
+    MadeDir *made; /* the last first */
     String8 error;
     String8 now;  /* id of what the operation made or moved, to select */
     u32 rewrites; /* places where an import or a module's name was written again */
@@ -1145,17 +1146,17 @@ internal void make_dirs_of(Edit *e, String8 root, String8 path, String8 from) {
         return;
     make_dirs_of(e, root, dir, from_dir);
     OS_MakeDirs(full);
+    MadeDir *made = PushStruct(e->arena, MadeDir);
+    *made = (MadeDir){ e->made, full, 0 };
+    e->made = made;
     if (!from_dir.size)
         return;
     OS_Stat was = OS_StatPath(Str8PathJoin(e->arena, root, from_dir));
     if (was.kind != OS_Kind_Dir)
         return;
     OS_SetMode(full, was.mode | 0700);
-    if ((was.mode & 0700) != 0700) {
-        ToClose *t = PushStruct(e->arena, ToClose);
-        *t = (ToClose){ e->to_close, full, was.mode };
-        e->to_close = t;
-    }
+    if ((was.mode & 0700) != 0700)
+        made->closed = was.mode;
 }
 
 internal void remove_empty_dirs(Edit *e, String8 path) {
@@ -1179,6 +1180,7 @@ internal b32 changes_write(Edit *e, String8 root) {
         b32 a_new_dir = c->is_dir && !c->remove;
         if (!a_new_dir)
             continue;
+        make_dirs_of(e, root, c->path, Str8(0, 0));
         if (!OS_MakeDirs(Str8PathJoin(e->arena, root, c->path)))
             return fail(e, "cannot make %.*s", c->path);
         c->written = b_true;
@@ -1214,8 +1216,9 @@ internal b32 changes_write(Edit *e, String8 root) {
         if (!e->changes[i].is_dir && e->changes[i].remove)
             remove_empty_dirs(e, e->changes[i].path);
     }
-    for (ToClose *t = e->to_close; t; t = t->next) /* the last made first: what is in one before it */
-        OS_SetMode(t->full, t->mode);
+    for (MadeDir *d = e->made; d; d = d->next) /* the last made first: what is in one before it */
+        if (d->closed)
+            OS_SetMode(d->full, d->closed);
     return b_true;
 }
 
@@ -1245,11 +1248,12 @@ internal void changes_put_back(Edit *e, String8 root) {
                 OS_SetMode(full, c->was_mode);
         } else {
             back = OS_Remove(full); /* it was new */
-            remove_empty_dirs(e, c->path);
         }
         if (!back)
             OutF(&stuck, "%s%.*s", OutString(&stuck).size ? ", " : "", Str8Expand(c->path));
     }
+    for (MadeDir *d = e->made; d; d = d->next)
+        OS_Remove(d->full); /* (one that holds what could not be put back stays) */
     if (OutString(&stuck).size)
         e->error = Str8F(e->arena, "%.*s; and these could not be put back as they were: %.*s", Str8Expand(e->error),
                          Str8Expand(OutString(&stuck)));

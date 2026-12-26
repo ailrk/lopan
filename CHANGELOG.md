@@ -14,6 +14,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A file or folder couldn't be renamed to a name with a space in it.
 - The search and other lists said "." for the place of a thing at the top of the map. They say nothing there now.
 - The undo of an edit in a file set the file's permissions back, too, though another program had changed them since.
+- A folder renamed or moved whose files couldn't be written in the new place left an empty new folder behind, and lopan said
+  nothing was changed.
 
 ## 0.9.0
 
