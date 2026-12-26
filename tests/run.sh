@@ -1891,6 +1891,15 @@ check "group: a labeller is asked to name a group" 'has "$gp/.lopan/labels" "^l\
 check "group: the exported page has the groups" 'grep -q "@group:" "$t/gp.html"'
 gid=$(grep -P "^n\ttwo.c#@group:" "$t/gp2.idx" | head -1 | cut -f2)
 check "group: a group itself cannot be removed from the code" '! "$lopan" edit "$gp" remove "$gid" > /dev/null 2>&1'
+# G with nothing on the map to group (its files away for a moment) takes no groups along; with groups on it, it does
+if [ -x "$(dirname "$lopan")/lopan-app" ]; then
+    cp -r "$gp" "$t/grp-kept"
+    out=$("$(dirname "$lopan")/lopan-app" "$t/grp-kept" --script "sh mv $t/grp-kept/two.c $t/two-away.c; refresh; type G; state" 2>&1 | sed -n 's/^toast //p') || true
+    check "group: G where nothing can be grouped keeps those of the project (got: $out)" 'echo "$out" | grep -q "nothing here is big enough" && cmp -s "$gp/.lopan/groups" "$t/grp-kept/.lopan/groups"'
+    mv "$t/two-away.c" "$t/grp-kept/two.c"
+    "$(dirname "$lopan")/lopan-app" "$t/grp-kept" --script "type G" > /dev/null 2>&1 || true
+    check "group: G where there are some takes them away" '[ ! -e "$t/grp-kept/.lopan/groups" ]'
+fi
 "$lopan" group "$gp" --clear 2> /dev/null
 check "group: --clear takes them away" '[ ! -e "$gp/.lopan/groups" ]'
 

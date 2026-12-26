@@ -788,16 +788,21 @@ internal void cmd_group(App *a) {
     b32 has = b_false;
     for (u32 i = 0; i < ix->node_count && !has; i++)
         has = ix->nodes[i].kind_id == Kind_Group;
-    a->groups.arena->pos = 0;
+    Out groups = OutMake();
     u32 made = 0;
     if (!has) {
-        OutStr(&a->groups, Str8Lit("lopan\t1\n"));
-        made = Group_Auto(ix, 16, &a->groups);
-        if (!made)
-            a->groups.arena->pos = 0;
+        OutStr(&groups, Str8Lit("lopan\t1\n"));
+        made = Group_Auto(ix, 16, &groups);
     }
-    if (saves(a))
-        Proj_SaveGroups(a->proj, OutString(&a->groups));
+    /* none on the map and none made: those kept are of what is not on the map just now, and stay */
+    if (has || made) {
+        a->groups.arena->pos = 0;
+        if (made)
+            OutStr(&a->groups, OutString(&groups));
+        if (saves(a))
+            Proj_SaveGroups(a->proj, OutString(&a->groups));
+    }
+    ArenaRelease(groups.arena);
     char msg[120];
     int n;
     if (has)
