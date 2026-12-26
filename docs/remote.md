@@ -456,7 +456,9 @@ whole. The `t` record ends in the same four fields, and its TEXT and
 SPANS are the panel: colours, headings, links and values that can be
 changed, by the rules of a page. There a link or a value needs no KEY for
 the cursor to stop at it. It is shown beside the page, or beneath it in a
-narrow window. An empty TEXT: nothing to say, and no panel is shown.
+narrow window, its lines wrapped to its width: what follows of a value
+stands under it, where two spaces or more part it from its name. An
+empty TEXT: nothing to say, which the window says in its place.
 
 If the cursor has gone on, the answer is dropped, and the cell it is on
 now is asked about. So KEY has to say by itself what the cell is,

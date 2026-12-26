@@ -20,15 +20,13 @@
 
 /* ---- size ---- */
 
-/* As wide as the longest line of what it showed (no less than EDITOR_W, no more than EDITOR_COLS letters), as tall as
- * EDITOR_H, inside the window; half as wide again for a panel beside it. It
- * doesn't get narrower while it is open: a tab stays where it is, for the
- * next click, whatever the topics have to say */
+/* As the reader drew it, or as it was when the first page was here; inside the window */
 internal void editor_size(View *v, f32 *w, f32 *h) {
-    f32 adv = v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE);
-    f32 page = Max(U(v, EDITOR_W), (f32)Min(v->editor.widest, EDITOR_COLS) * adv + U(v, 30));
-    *w = Min(v->editor.had_panel ? page * 1.5f : page, v->W - U(v, 24));
-    *h = Min(U(v, EDITOR_H), v->H - U(v, 24));
+    f32 most_w = v->W - U(v, 24), most_h = v->H - U(v, 24);
+    f32 want_w = U(v, v->editor.w > 0 ? v->editor.w : EDITOR_W);
+    f32 want_h = U(v, v->editor.h > 0 ? v->editor.h : EDITOR_H);
+    *w = Clamp(Min(U(v, EDITOR_LEAST_W), most_w), want_w, most_w);
+    *h = Clamp(Min(U(v, EDITOR_LEAST_H), most_h), want_h, most_h);
 }
 
 /* where its texts stand: the page, and the panel at its right, or beneath it in a window too narrow for both */
@@ -36,6 +34,7 @@ typedef struct {
     f32 x, y, w, h;
     f32 top, page_w, page_bottom;
     b32 panel, beneath;
+    b32 handle; /* the panel is closed: a strip at its edge brings it back */
     f32 panel_x, panel_top, panel_w;
     f32 bottom; /* of both; the foot is under it */
 } EditorParts;
@@ -47,17 +46,24 @@ internal EditorParts editor_parts(View *v) {
     p.bottom = p.y + p.h - U(v, 8) - (editor_has_foot(v) ? editor_line_h(v) + U(v, 8) : 0);
     p.page_w = p.w;
     p.page_bottom = p.bottom;
-    p.panel = v->editor.panel.text.shown;
+    /* the panel has its room on every tab with one, whatever there is to say just now */
+    p.beneath = p.w < U(v, EDITOR_W + 100);
+    p.panel = v->editor.tab.panel && !v->editor.panel.closed;
+    p.handle = v->editor.tab.panel && v->editor.panel.closed;
+    if (p.handle && p.beneath)
+        p.page_bottom -= U(v, PANEL_HANDLE);
+    else if (p.handle)
+        p.page_w -= U(v, PANEL_HANDLE);
     if (!p.panel)
         return p;
-    p.beneath = p.w < U(v, EDITOR_W + 100);
     if (p.beneath) {
-        p.page_bottom = p.top + (p.bottom - p.top) * 0.6f;
+        f32 part = v->editor.split_beneath > 0 ? v->editor.split_beneath : 0.4f;
+        p.page_bottom = p.top + (p.bottom - p.top) * (1 - part);
         p.panel_x = p.x;
         p.panel_w = p.w;
         p.panel_top = p.page_bottom + U(v, 8);
     } else {
-        p.panel_w = floorf(p.w / 3);
+        p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : 1 / 3.0f));
         p.page_w = p.w - p.panel_w;
         p.panel_x = p.x + p.page_w;
         p.panel_top = p.top;
@@ -79,14 +85,115 @@ internal f32 editor_cols(View *v, EditorText *tx) {
     return Max(1.0f, floorf((w - U(v, 28)) / (v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE))));
 }
 
-/* a page wider than the one before makes the window wider: moved left
- * if it would otherwise reach past the edge (its close button is there) */
+/* its place, so that all of it is in the window, as far as there is room */
 internal void editor_keep_inside(View *v) {
-    f32 w, h;
+    f32 w, h, edge = U(v, 12);
     editor_size(v, &w, &h);
-    f32 edge = v->W - U(v, 12);
-    if (v->editor.x + w > edge)
-        v->editor.x = Max(U(v, 12), edge - w);
+    v->editor.x = Max(edge, Min(v->editor.x, v->W - edge - w));
+    v->editor.y = Max(edge, Min(v->editor.y, v->H - edge - h));
+}
+
+/* The first page since it was opened is here: if the reader never drew the
+ * window, it takes a size for that. As wide as the page's longest line (no
+ * less than EDITOR_W, no more than EDITOR_COLS letters), half as wide again
+ * where a tab has a panel. No page after it makes it another size */
+internal void editor_fit(View *v) {
+    if (v->editor.fitted)
+        return;
+    v->editor.fitted = b_true;
+    if (!v->editor.sized) {
+        f32 letter = v->g->mono_advance(v->g->ctx) * EDITOR_CODE;
+        f32 w = Max((f32)EDITOR_W, (f32)Min(v->editor.text.page.widest, EDITOR_COLS) * letter + 30);
+        ArenaTemp t = ScratchGet(0, 0);
+        Tab *tabs;
+        u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
+        b32 panel = b_false;
+        for (u32 i = 0; i < count; i++)
+            panel |= tabs[i].panel;
+        ScratchRelease(t);
+        v->editor.w = panel && !v->editor.panel.closed ? w * 1.5f : w;
+        v->editor.h = EDITOR_H;
+    }
+    if (!v->editor.placed) {
+        /* right of the middle, where the map's own panels are not */
+        f32 w, h;
+        editor_size(v, &w, &h);
+        v->editor.x = v->W * 0.55f - w / 2;
+        v->editor.y = (v->H - h) / 2;
+    }
+    editor_keep_inside(v);
+}
+
+void View_SetEditorLayout(View *v, String8 window, String8 split, String8 panel) {
+    if (v->editor.resizing || v->editor.splitting)
+        return; /* it is being drawn just now */
+    u32 w = (u32)Str8ToU64(Str8Eat(&window, 'x'), 10), h = (u32)Str8ToU64(window, 10);
+    if (w && h) {
+        v->editor.w = (f32)w;
+        v->editor.h = (f32)h;
+        v->editor.sized = b_true;
+    }
+    u32 beside = (u32)Str8ToU64(Str8Eat(&split, ' '), 10), beneath = (u32)Str8ToU64(split, 10);
+    v->editor.split = beside ? Clamp(0.2f, (f32)beside / 100, 0.75f) : 0;
+    v->editor.split_beneath = beneath ? Clamp(0.15f, (f32)beneath / 100, 0.85f) : 0;
+    v->editor.panel.closed = Str8Match(panel, Str8Lit("closed"));
+}
+
+/* what the reader drew, for the settings */
+internal void editor_layout_keep(View *v) {
+    char t[32];
+    int n;
+    if (v->editor.sized) {
+        n = snprintf(t, sizeof(t), "%dx%d", (int)v->editor.w, (int)v->editor.h);
+        command(v, VCmd_Setting, Str8Lit("editor-window"), 1, Str8(t, n));
+    }
+    if (v->editor.split > 0 || v->editor.split_beneath > 0) {
+        n = snprintf(t, sizeof(t), "%d %d", (int)(v->editor.split * 100 + 0.5f),
+                     (int)(v->editor.split_beneath * 100 + 0.5f));
+        command(v, VCmd_Setting, Str8Lit("editor-split"), 1, Str8(t, n));
+    }
+}
+
+/* the edges held are where the pointer is */
+internal void editor_resize_to(View *v, f32 x, f32 y) {
+    f32 w, h, unit = U(v, 1);
+    editor_size(v, &w, &h);
+    f32 right = v->editor.x + w;
+    if (v->editor.resizing & Edge_Right)
+        w = x + v->editor.grab_x - v->editor.x;
+    if (v->editor.resizing & Edge_Left)
+        w = right - (x + v->editor.grab_x);
+    if (v->editor.resizing & Edge_Foot)
+        h = y + v->editor.grab_y - v->editor.y;
+    v->editor.w = Clamp((f32)EDITOR_LEAST_W, w / unit, v->W / unit);
+    v->editor.h = Clamp((f32)EDITOR_LEAST_H, h / unit, v->H / unit);
+    v->editor.sized = v->editor.placed = b_true;
+    if (v->editor.resizing & Edge_Left) {
+        editor_size(v, &w, &h);
+        v->editor.x = right - w;
+    }
+}
+
+/* the pointer's shape where an edge can be held, as View_Cursor counts them; 0: no edge */
+internal u32 editor_pointer(View *v) {
+    if (!v->editor.open)
+        return 0;
+    u32 edges = v->editor.resizing;
+    b32 split = v->editor.splitting;
+    Hot *hot = v->down ? 0 : hot_at(v, v->mx, v->my);
+    if (hot && hot->kind == Hot_EditorResize)
+        edges = hot->arg;
+    if (hot && hot->kind == Hot_EditorSplit)
+        split = b_true;
+    if (split)
+        return editor_parts(v).beneath ? 5 : 4;
+    if (!edges)
+        return 0;
+    if (edges == Edge_Foot)
+        return 5;
+    if (!(edges & Edge_Foot))
+        return 4;
+    return edges & Edge_Right ? 6 : 7;
 }
 
 /* ---- which node ---- */
@@ -220,15 +327,16 @@ internal void editor_open(View *v, u32 i, String8 name) {
     editor_close(v);
     tab_none(v);
     v->editor.open = v->editor.focused = b_true; /* opened: it has the keys */
-    v->editor.widest = 0;
-    v->editor.had_panel = b_false;
+    v->editor.fitted = b_false;
     editor_set_id(v, id);
     v->editor.pager.pages = pages;
-    /* right of the middle, where the map's own panels are not */
-    f32 w, h;
-    editor_size(v, &w, &h);
-    v->editor.x = Max(U(v, 12), v->W * 0.55f - w / 2);
-    v->editor.y = Max(U(v, 12), (v->H - h) / 2);
+    if (!v->editor.placed) { /* (till the first page is here: editor_fit) */
+        f32 w, h;
+        editor_size(v, &w, &h);
+        v->editor.x = v->W * 0.55f - w / 2;
+        v->editor.y = (v->H - h) / 2;
+    }
+    editor_keep_inside(v);
     if (!editor_aim_tab(v, i, name, 0, Str8(0, 0)))
         pager_go(v, 1);
 }
@@ -278,7 +386,7 @@ internal String8 editor_leads_to(EditorText *tx, PagePos at) {
 }
 
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
-    ReaderPlace p = { .line = tx->cur.line, .col = tx->cur.col };
+    ReaderPlace p = { .line = tx->cur.line, .col = tx->cur.col, .row = tx->shown ? text_row_of(tx, tx->cur) : 0 };
     if (!tx->shown)
         return p;
     Page *page = &tx->page;
@@ -393,7 +501,7 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
     tx->cur = (PagePos){ line, page->cells[cell].col };
     if (line != was->line)
         tx->sel.line = 0; /* what was selected is not where it was */
-    tx->scroll = Max(0.0f, tx->scroll + (f32)line - (f32)was->line);
+    tx->scroll = Max(0.0f, tx->scroll + (f32)text_row_of(tx, tx->cur) - (f32)was->row);
 }
 
 /* the edit id a `write` is for, if that is all the operation is, unescaped in `arena`; else empty */
@@ -436,8 +544,7 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     EditorText *tx = &v->editor.text;
     editor_text_make(tx, answer);
     v->editor.pager.waiting = b_false;
-    v->editor.widest = Max(v->editor.widest, tx->page.widest);
-    editor_keep_inside(v);
+    editor_fit(v);
 
     b32 typing = v->editor.cell.typing && !v->editor.cell.in_panel;
     if (typing && editor_value_keep(v, tx)) {
@@ -579,10 +686,11 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
             v->editor.focused = b_false; /* the keys back to the map */
         return b_true;
     case VKey_PageUp:
-        pager_turn(v, -1, b_false);
-        return b_true;
     case VKey_PageDown:
-        pager_turn(v, 1, b_false);
+        if (in_panel)
+            editor_leaf(v, tx, key == VKey_PageUp ? -1 : 1);
+        else
+            pager_turn(v, key == VKey_PageUp ? -1 : 1, b_false);
         return b_true;
     case VKey_Home:
     case VKey_End:
@@ -613,11 +721,13 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         editor_step(v, tx, 1, 0);
         break;
     case VKey_Up:
-        editor_step(v, tx, 0, -1);
-        break;
-    case VKey_Down:
-        editor_step(v, tx, 0, 1);
-        break;
+    case VKey_Down: {
+        i32 down = key == VKey_Up ? -1 : 1;
+        if (!tx->rows)
+            editor_step(v, tx, 0, down);
+        else if (!editor_step_row(tx, down))
+            return b_true; /* the text moved, and the cursor didn't */
+    } break;
     default:
         return b_false;
     }
@@ -644,6 +754,10 @@ internal b32 editor_char(View *v, u8 c) {
     }
     if (c == 'e') {
         editor_value_begin(v);
+        return b_true;
+    }
+    if (c == '\\' && v->editor.tab.panel) { /* as it hides the map's panels */
+        panel_set_closed(v, !v->editor.panel.closed);
         return b_true;
     }
     if (c == 'q' || c == 'o') {
@@ -680,6 +794,24 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
         break;
     case Hot_EditorTab:
         tab_pick(v, h->arg);
+        break;
+    case Hot_EditorResize: {
+        f32 w, hh;
+        editor_size(v, &w, &hh);
+        v->down = b_true;
+        v->editor.resizing = h->arg;
+        v->editor.grab_x = v->editor.x + (h->arg & Edge_Left ? 0 : w) - x;
+        v->editor.grab_y = v->editor.y + hh - y;
+    } break;
+    case Hot_PanelClose:
+        panel_set_closed(v, b_true);
+        break;
+    case Hot_PanelOpen:
+        panel_set_closed(v, b_false);
+        break;
+    case Hot_EditorSplit:
+        v->down = b_true;
+        v->editor.splitting = b_true;
         break;
     case Hot_EditorTabStep:
         tab_step(v, h->arg ? 1 : -1);
@@ -732,6 +864,10 @@ internal void editor_click_focus(View *v, Hot *on) {
         case Hot_EditorTitle:
         case Hot_EditorTab:
         case Hot_EditorTabStep:
+        case Hot_EditorSplit:
+        case Hot_EditorResize:
+        case Hot_PanelClose:
+        case Hot_PanelOpen:
         case Hot_PagerPrev:
         case Hot_PagerNext:
         case Hot_EditorClose:
@@ -756,6 +892,19 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
     if (v->editor.dragging) {
         v->editor.x = x - v->editor.grab_x;
         v->editor.y = y - v->editor.grab_y;
+        v->editor.placed = b_true;
+        return b_true;
+    }
+    if (v->editor.resizing) {
+        editor_resize_to(v, x, y);
+        return b_true;
+    }
+    if (v->editor.splitting) {
+        EditorParts p = editor_parts(v);
+        if (p.beneath)
+            v->editor.split_beneath = Clamp(0.15f, (p.bottom - y) / (p.bottom - p.top), 0.85f);
+        else
+            v->editor.split = Clamp(0.2f, (p.x + p.w - x) / p.w, 0.75f);
         return b_true;
     }
     EditorText *tx = v->editor.panel.text.selecting ? &v->editor.panel.text : &v->editor.text;
@@ -773,6 +922,12 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
 
 /* the button let go: true if it was its own */
 internal b32 editor_release(View *v) {
+    if (v->editor.resizing || v->editor.splitting) {
+        v->editor.resizing = 0;
+        v->editor.splitting = b_false;
+        editor_layout_keep(v);
+        return b_true;
+    }
     b32 mine = v->editor.dragging || v->editor.text.selecting || v->editor.panel.text.selecting;
     v->editor.dragging = v->editor.text.selecting = v->editor.panel.text.selecting = b_false;
     return mine;
@@ -937,6 +1092,44 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
     hot_add(v, x, y, px - x - U(v, 4), head, Hot_EditorTitle, 0);
 }
 
+/* the panel's cross, over its corner; and closed, the strip that brings it back */
+internal void draw_panel_buttons(View *v, EditorParts const *p) {
+    Gfx *g = v->g;
+    if (p->panel) {
+        f32 s = U(v, 18), x = p->panel_x + p->panel_w - s - U(v, 9), y = p->panel_top - U(v, 5);
+        g->rect(g->ctx, x, y, s, s, mouse_in(v, x, y, s, s) ? v->pal.hover : v->pal.panel);
+        g->text(g->ctx, Font_Sans, U(v, 14), x + U(v, 5), y + s * 0.78f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
+        hot_add(v, x, y, s, s, Hot_PanelClose, 0);
+    } else if (p->handle) {
+        f32 s = U(v, PANEL_HANDLE);
+        f32 x = p->beneath ? p->x : p->x + p->page_w, y = p->beneath ? p->page_bottom + U(v, 4) : p->top - U(v, 7);
+        f32 w = p->beneath ? p->w : s, h = p->beneath ? s : p->bottom - p->top + U(v, 11);
+        g->rect(g->ctx, x, y, w, h, mouse_in(v, x, y, w, h) ? v->pal.hover : Fade(v->pal.panel_line, 0.18f));
+        g->rect(g->ctx, x, y, p->beneath ? w : 1, p->beneath ? 1 : h, v->pal.panel_line);
+        String8 arrow = p->beneath ? Str8Lit("\xe2\x96\xb4") : Str8Lit("\xe2\x80\xb9");
+        g->text(g->ctx, Font_Bold, U(v, 13), x + (p->beneath ? w / 2 : U(v, 5)), y + (p->beneath ? h * 0.8f : h / 2),
+                arrow, v->pal.dim, 0);
+        hot_add(v, x, y, w, h, Hot_PanelOpen, 0);
+    }
+}
+
+/* its edges and lower corners, held to make it another size: a little in and a little out */
+internal void draw_editor_edges(View *v, f32 x, f32 y, f32 w, f32 h) {
+    Gfx *g = v->g;
+    f32 s = U(v, 7), out = U(v, 3), corner = U(v, 14), top = y + U(v, EDITOR_HEAD);
+    hot_add(v, x - out, top, s, h - U(v, EDITOR_HEAD), Hot_EditorResize, Edge_Left);
+    hot_add(v, x + w + out - s, top, s, h - U(v, EDITOR_HEAD), Hot_EditorResize, Edge_Right);
+    hot_add(v, x, y + h + out - s, w, s, Hot_EditorResize, Edge_Foot);
+    hot_add(v, x - out, y + h + out - corner, corner, corner, Hot_EditorResize, Edge_Left | Edge_Foot);
+    hot_add(v, x + w + out - corner, y + h + out - corner, corner, corner, Hot_EditorResize, Edge_Right | Edge_Foot);
+    /* the right one is marked, as such corners are: three steps of dots */
+    for (u32 k = 0; k < 3; k++) {
+        for (u32 i = 0; i <= k; i++)
+            g->rect(g->ctx, x + w - U(v, 4.0f + 3.5f * (f32)i), y + h - U(v, 4.0f + 3.5f * (f32)(k - i)), U(v, 1.6f),
+                    U(v, 1.6f), v->pal.dim);
+    }
+}
+
 internal void draw_editor(View *v) {
     if (!v->editor.open)
         return;
@@ -975,8 +1168,11 @@ internal void draw_editor(View *v) {
         ScratchRelease(t);
     }
     EditorParts p = editor_parts(v);
+    editor_wrap(v);
     f32 top = p.top;
+    draw_editor_edges(v, x, y, w, h);
     if (!v->editor.text.shown) {
+        draw_panel_buttons(v, &p);
         String8 why = v->editor.pager.missing ? TR("this page did not come") : TR("reading\xe2\x80\xa6");
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), why, v->pal.dim, 0);
         return;
@@ -994,9 +1190,26 @@ internal void draw_editor(View *v) {
             g->rect(g->ctx, p.panel_x, top - U(v, 7), 1, p.bottom - top + U(v, 11), line);
         hot_add(v, p.panel_x, p.panel_top - U(v, 4), p.panel_w, p.bottom - p.panel_top + U(v, 8), Hot_PanelBody, 0);
         g->clip(g->ctx, p.panel_x + 1, p.panel_top - U(v, 4), p.panel_w - 1, p.bottom - p.panel_top + U(v, 4) + under);
-        draw_editor_lines(v, &v->editor.panel.text, p.panel_x, p.panel_w, p.panel_top, p.bottom);
+        if (v->editor.panel.text.shown)
+            draw_editor_lines(v, &v->editor.panel.text, p.panel_x, p.panel_w, p.panel_top, p.bottom);
+        else if (v->editor.panel.known)
+            g->text(g->ctx, Font_Sans, U(v, 12), p.panel_x + U(v, 14), p.panel_top + U(v, 12),
+                    TR("nothing more to say here"), v->pal.dim, 0);
         g->unclip(g->ctx);
+        /* the edge between them is held to draw it */
+        f32 grip = U(v, 8);
+        f32 gx = p.beneath ? x : p.panel_x - grip / 2, gy = p.beneath ? p.page_bottom : top;
+        f32 gw = p.beneath ? w : grip, gh = p.beneath ? grip : p.bottom - top;
+        if (v->editor.splitting || mouse_in(v, gx, gy, gw, gh)) {
+            f32 thick = U(v, 3);
+            if (p.beneath)
+                g->rect(g->ctx, x + 1, p.page_bottom + U(v, 4) - thick / 2, w - 2, thick, v->pal.in);
+            else
+                g->rect(g->ctx, p.panel_x - thick / 2, top - U(v, 7), thick, p.bottom - top + U(v, 11), v->pal.in);
+        }
+        hot_add(v, gx, gy, gw, gh, Hot_EditorSplit, 0);
     }
+    draw_panel_buttons(v, &p);
     if (editor_has_foot(v))
         draw_editor_foot(v, x, w, p.bottom);
     /* Another page is coming, which the reader asked for: said, while the one
@@ -1043,6 +1256,15 @@ internal void editor_state(View *v, Out *o) {
         OutF(o, "pager_missing\n");
     f32 w, h;
     editor_size(v, &w, &h);
+    EditorParts parts = editor_parts(v);
+    OutF(o, "editor_rect %d %d %d %d\npage_rect %d %d\n", (int)v->editor.x, (int)v->editor.y, (int)w, (int)h,
+         (int)parts.page_w, (int)(parts.page_bottom - parts.top));
+    for (u32 k = 0; k < v->hot_count; k++) {
+        Hot *hot = &v->hot[k];
+        char const *what = hot->kind == Hot_PanelClose ? "panel_close" : hot->kind == Hot_PanelOpen ? "panel_open" : 0;
+        if (what)
+            OutF(o, "%s %d %d\n", what, (int)(hot->x + hot->w / 2), (int)(hot->y + hot->h / 2));
+    }
     OutF(o, "editor_size %d %d\neditor_across %d\n", (int)w, (int)h, (int)v->editor.text.across);
     OutF(o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\n", v->editor.text.cur.line, v->editor.text.cur.col,
          (int)note.size, (char *)note.str, v->editor.focused);
@@ -1052,7 +1274,7 @@ internal void editor_state(View *v, Out *o) {
          (int)(v->editor.text.top + v->editor.text.line_h / 2));
     /* the panel: its lines, what it is about, where its keys are, its first letter and link */
     EditorPanel *panel = &v->editor.panel;
-    if (panel->text.shown) {
+    if (panel->text.shown && editor_parts(v).panel) {
         EditorText *tx = &panel->text;
         String8 first = Page_Line(&tx->page, 1);
         OutF(o, "panel %u %d ", tx->page.lines, panel->focused);
@@ -1060,6 +1282,8 @@ internal void editor_state(View *v, Out *o) {
         OutStr(o, Str8Lit(" | "));
         OutStr(o, first); /* whole, however long: a test reads it */
         OutStr(o, Str8Lit("\n"));
+        OutF(o, "panel_rows %u %u\npanel_edge %d %d\n", text_rows(tx), (u32)tx->scroll, (int)editor_parts(v).panel_x,
+             (int)editor_parts(v).panel_top);
         OutF(o, "panel_cursor %u %u\npanel_text %d %d\n", tx->cur.line, tx->cur.col, (int)(tx->left + tx->advance / 2),
              (int)(tx->top + tx->line_h / 2));
         for (u32 k = 0; k < v->hot_count; k++)

@@ -11,9 +11,13 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   A log opens at its end, and stays there as it grows. `Tab` goes to the next.
 - Beside a page the editor can show more about what the cursor is on: what a row or an address leads to, with links and values
   to change. `Enter` goes into it, `Esc` back.
+  Its lines wrap, a value under its value; the wheel or `Page Up` and `Page Down` read on, and its edge can be drawn wider.
+- Where a page or a panel has more than is in sight, a bar at its right says how much, and a mark at the edge that a line goes on.
 - The editor's title says after the name which boxes it is in.
-- The editor is no wider than 110 letters, and the panel beside them. A longer line goes on sideways, with the cursor or with
-  `Shift` and the wheel.
+- The editor's window is as you draw it: hold a corner or an edge, or the edge of its panel. It stays so over pages, topics, boxes
+  and the next start. Until you do, it takes the size of what it shows first, up to 110 letters wide, and keeps that.
+- The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it
+  back.
 - On the map of a program that draws its own, the card's numbers say what they count: "depends on 2 boxes".
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through
   a macro or a string isn't seen; "used by: no line on this map" on the map of a program that draws its own.

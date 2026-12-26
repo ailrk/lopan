@@ -304,6 +304,73 @@ u32 Page_ColAt(Page const *page, u32 line, u32 place) {
     return (u32)s.size + 1 + (place - at);
 }
 
+/* Where what follows of a wrapped line stands: under its second column. That
+ * begins after two spaces or more, or, where a name fills the first column,
+ * after one, in the place it has on the line above (`above`; 0: none) */
+internal u32 wrap_indent(String8 line, u32 const *place, u32 cols, u32 above) {
+    usize b = 0;
+    while (b < line.size && line.str[b] == ' ')
+        b++;
+    u32 indent = place[b];
+    for (usize k = b + 1; k < line.size; k++) {
+        if (line.str[k] == ' ' || line.str[k - 1] != ' ')
+            continue;
+        b32 after_two = k >= 2 && line.str[k - 2] == ' ';
+        if (after_two || place[k] == above) {
+            indent = place[k];
+            break;
+        }
+    }
+    return indent <= cols / 2 ? indent : 0; /* (no room beside it: from the left) */
+}
+
+/* how far a row goes that begins at byte `from` and has `room` places; it is not broken before the place `least` (a
+ * long value begins beside its name, not under it) */
+internal usize wrap_end(String8 line, u32 const *place, usize from, u32 room, u32 least) {
+    usize end = from;
+    while (end < line.size && place[letter_end(line, end)] - place[from] <= room)
+        end = letter_end(line, end);
+    if (end == line.size)
+        return end;
+    if (end == from)
+        return letter_end(line, from); /* a letter at least */
+    if (line.str[end] == ' ')
+        return end;
+    for (usize b = end; b > from + 1 && place[b - 1] > least; b--) {
+        if (line.str[b - 1] == ' ' && line.str[b - 2] != ' ')
+            return b - 1;
+    }
+    return end; /* one long word: a path, an address */
+}
+
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count) {
+    cols = Max(cols, 4u);
+    /* a row for each letter would be the most: what is not used is given back */
+    usize start = arena->pos;
+    PageRow *rows = PushArrayNoZero(arena, PageRow, page->text.size + page->lines);
+    u32 n = 0, above = 0;
+    for (u32 l = 1; l <= page->lines; l++) {
+        String8 line = Page_Line(page, l);
+        ArenaTemp t = ScratchGet(&arena, 1);
+        u32 *place = Page_Places(t.arena, line);
+        u32 indent = line.size ? wrap_indent(line, place, cols, above) : 0;
+        above = indent;
+        usize from = 0;
+        do {
+            u32 in = from ? indent : 0;
+            usize to = wrap_end(line, place, from, cols - in, from ? 0 : indent);
+            rows[n++] = (PageRow){ l, (u32)from, (u32)to, in };
+            while (to < line.size && line.str[to] == ' ')
+                to++; /* the space it was broken at is not drawn */
+            from = to;
+        } while (from < line.size);
+        ScratchRelease(t);
+    }
+    ArenaPopTo(arena, start + ((u8 *)(rows + n) - (arena->base + start)));
+    *count = n;
+    return rows;
+}
+
 /* on the page, and on the first byte of a letter */
 PagePos Page_Clamp(Page const *page, PagePos at) {
     at.line = Clamp(1u, at.line, Max(1u, page->lines));

@@ -1358,6 +1358,42 @@ static void test_page_letters(Arena *arena) {
     CHECK_STR(Page_Slice(&page, arena, (PagePos){ 2, 1 }, (PagePos){ 2, 4 }), "\xe6\x97\xa5\xe6\x9c\xac");
 }
 
+/* a text's rows, one after the other, each with its indent and in bars */
+static String8 rows_said(Arena *arena, char const *text, u32 cols) {
+    Page page;
+    PageAnswer a = { .text = Str8C(text) };
+    Page_Make(&page, arena, &a);
+    u32 count;
+    PageRow *rows = Page_Wrap(&page, arena, cols, &count);
+    Out o = OutMake();
+    for (u32 r = 0; r < count; r++) {
+        String8 line = Page_Line(&page, rows[r].line);
+        OutF(&o, "%u:", rows[r].indent);
+        OutStr(&o, Str8Substr(line, rows[r].from, rows[r].to));
+        OutStr(&o, Str8Lit("|"));
+    }
+    String8 said = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return said;
+}
+
+static void test_page_wrap(Arena *arena) {
+    CHECK_STR(rows_said(arena, "a short one\n\nend\n", 20), "0:a short one|0:|0:end|");
+    CHECK_STR(rows_said(arena, "one two three four\n", 9), "0:one two|0:three|0:four|");
+    CHECK_STR(rows_said(arena, "abcdefghijklmnop\n", 6), "0:abcdef|0:ghijkl|0:mnop|"); /* a path: anywhere */
+    /* what follows of a value stands under the value; a long one begins beside its name */
+    CHECK_STR(rows_said(arena, "name  one two three\n", 14), "0:name  one two|6:three|");
+    CHECK_STR(rows_said(arena, "name  abcdefghijkl\n", 14), "0:name  abcdefgh|6:ijkl|");
+    /* a name that fills its column: the value is where it was on the line above */
+    CHECK_STR(rows_said(arena, "ab   one\nabcd two three\n", 10), "0:ab   one|0:abcd two|5:three|");
+    CHECK_STR(rows_said(arena, "a long name of a thing  value\n", 12),
+              "0:a long name|0:of a thing|0:value|"); /* no room beside */
+    CHECK_STR(rows_said(arena, "  in from it\n", 9), "0:  in from|2:it|");
+    CHECK_STR(rows_said(arena, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\n", 4),
+              "0:\xe6\x97\xa5\xe6\x9c\xac|0:\xe8\xaa\x9e|"); /* wide letters: two places each */
+    CHECK_STR(rows_said(arena, "a   \n", 4), "0:a   |");
+}
+
 /* A text of so many cells, one a line, each `key edit`, read; the cursor on line `on`; the same text again as `then`
  * says. Where the cursor is after, and whether that is sure: below 0 if not */
 static i32 reader_after(View *v, EditorText *tx, char const *(*first)[2], u32 firsts, u32 on, char const *(*then)[2],
@@ -1555,6 +1591,7 @@ int main(void) {
     test_place_said(arena);
     test_log_moves_on();
     test_page_letters(arena);
+    test_page_wrap(arena);
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();

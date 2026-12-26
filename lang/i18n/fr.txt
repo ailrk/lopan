@@ -310,6 +310,7 @@ Unfold %u page	Déplier %u page
 Unfold %u pages	Déplier %u pages
 page %u of %u	page %u sur %u
 page %.*s_ of %u	page %.*s_ sur %u
+nothing more to say here	rien de plus à dire ici
 this page did not come	cette page n'est pas arrivée
 reading…	lecture en cours…
 not on the map now	absent de la carte

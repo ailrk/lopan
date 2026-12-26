@@ -10,9 +10,24 @@
 
 #define PANEL_AFTER 0.2 /* seconds the cursor rests on a cell before it is asked about */
 
+/* what it says is no longer looked at as its answer, though it stays to be read till the next one is here */
+internal void panel_ask_anew(View *v) {
+    EditorPanel *p = &v->editor.panel;
+    p->focused = p->waiting = p->stale = p->known = p->resting = b_false;
+    p->key_len = p->rest_len = 0;
+}
+
+/* it says nothing any more. Its room beside the page stays, that is the reader's (panel.closed) */
 internal void panel_drop(View *v) {
     editor_drop_page(&v->editor.panel.text);
-    MemZero(&v->editor.panel, sizeof(v->editor.panel));
+    panel_ask_anew(v);
+}
+
+/* put away, or brought back; kept in the settings */
+internal void panel_set_closed(View *v, b32 closed) {
+    v->editor.panel.closed = closed;
+    v->editor.panel.focused = b_false;
+    command(v, VCmd_Setting, Str8Lit("editor-panel"), 1, closed ? Str8Lit("closed") : Str8(0, 0));
 }
 
 /* the text that has the keys: the panel's once it was entered, else the page's */
@@ -27,7 +42,7 @@ internal EditorText *editor_keys_text(View *v) {
 internal b32 panel_subject(View *v, String8 *key) {
     Editor *e = &v->editor;
     *key = Str8(0, 0);
-    if (!e->open || !e->tab.panel || !e->text.shown || (e->pager.waiting && !e->pager.again))
+    if (!e->open || !e->tab.panel || e->panel.closed || !e->text.shown || (e->pager.waiting && !e->pager.again))
         return b_false;
     u32 cell = editor_cur_cell(&e->text);
     if (cell != NONE)
@@ -102,6 +117,7 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         PageAnswer stops = *answer;
         stops.stops = b_true;
         editor_text_make(&p->text, &stops);
+        editor_wrap(v);
     } else {
         p->focused = b_false;
     }
@@ -138,7 +154,7 @@ internal u32 editor_cur_link(EditorText *tx) {
 internal void panel_enter(View *v) {
     EditorPanel *p = &v->editor.panel;
     String8 key;
-    if (!p->text.shown || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len)))
+    if (!p->text.shown || !p->known || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len)))
         return;
     p->focused = b_true;
     p->text.unsure = b_false;

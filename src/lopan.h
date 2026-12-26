@@ -491,6 +491,15 @@ b32 Page_Word(Page const *page, PagePos at, PagePos *from, PagePos *to);
  * is drawn on one place of the grid or (a wide one) two. place[b]: how many
  * places stand before the letter byte b is of; line.size + 1 of them */
 u32 *Page_Places(Arena *arena, String8 line);
+/* A row a page is drawn in where its lines are wrapped: the bytes from..to of
+ * a line, so many places in from the left */
+typedef struct {
+    u32 line, from, to, indent;
+} PageRow;
+/* The page's lines in rows no wider than `cols`: broken at a space, or, in a
+ * word longer than a row, anywhere. What follows stands under the line's
+ * second column if it has one ("name   value"), else under its beginning */
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count);
 u32 Page_PlaceAt(Page const *page, PagePos at);        /* how many stand before that column */
 u32 Page_ColAt(Page const *page, u32 line, u32 place); /* the column of the letter that stands there */
 /* a place kept inside its line's text (column 1 on an empty line) */

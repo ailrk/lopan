@@ -180,6 +180,10 @@ enum {
     Hot_PanelLink,
     Hot_EditorTab,
     Hot_EditorTabStep,
+    Hot_EditorSplit,
+    Hot_EditorResize,
+    Hot_PanelClose,
+    Hot_PanelOpen,
     Hot_OpenTab,
     Hot_PagerPrev,
     Hot_PagerNext,
@@ -188,13 +192,23 @@ enum {
     Hot_EditorLink,
     Hot_PagerPos
 };
+/* the edges of the editor's window that are held to make it another size */
+enum {
+    Edge_Left = 1 << 0,
+    Edge_Right = 1 << 1,
+    Edge_Foot = 1 << 2,
+};
+
 /* the editor's window, in UI units: its size, its title bar, its text */
-#define EDITOR_W    640
-#define EDITOR_H    460
-#define EDITOR_HEAD 32
-#define EDITOR_TABS 28 /* the row of tabs, if there are any */
-#define EDITOR_CODE 12.5f
-#define EDITOR_COLS 110 /* a page is no wider than so many letters: a longer line goes on sideways */
+#define EDITOR_W       640
+#define EDITOR_H       460
+#define EDITOR_HEAD    32
+#define EDITOR_TABS    28 /* the row of tabs, if there are any */
+#define EDITOR_CODE    12.5f
+#define EDITOR_LEAST_W 320 /* it is not drawn smaller */
+#define EDITOR_LEAST_H 180
+#define PANEL_HANDLE   16  /* what is left of a panel that is closed: to bring it back by */
+#define EDITOR_COLS    110 /* a page is no wider than so many letters: a longer line goes on sideways */
 
 /* The editor (view_editor.c): a window over the map, at screen size, to
  * read a node's pages and change what is on them. Its parts, each with a
@@ -226,7 +240,11 @@ typedef struct {
     b32 shown;    /* a page is held */
     Arena *arena; /* the page's */
     Page page;
-    f32 scroll, across; /* lines down, columns right */
+    /* the panel's lines are wrapped, in rows of so many places (editor_wrap); without rows each line is one */
+    PageRow *rows;
+    u32 row_count, row_cols;
+    usize page_end;     /* where in the arena the page ends, and the rows begin */
+    f32 scroll, across; /* rows down, columns right */
     PagePos cur;        /* the cursor */
     PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */
     PagePos press;      /* where the mouse was pressed: a drag selects from there */
@@ -238,7 +256,7 @@ typedef struct {
     u32 want_len;
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
-    u32 first_line;
+    u32 first_row;
 } EditorText;
 
 /* a new value being typed for a cell (view_editor_cell.c): e, on one the source says can be changed */
@@ -260,6 +278,7 @@ typedef struct {
 /* what more there is to say about the cell under the cursor (view_editor_panel.c) */
 typedef struct {
     EditorText text; /* shown: there is something to say */
+    b32 closed;      /* put away by the reader, till they bring it back */
     b32 focused;     /* entered: the keys are its own, not the page's */
     b32 waiting;     /* asked, and not answered yet */
     b32 stale;       /* something changed since: to be asked for again */
@@ -276,13 +295,18 @@ typedef struct {
 
 typedef struct {
     b32 open;
-    b32 focused;  /* it has the keys: from opening it or a click on it, till Esc or a click off it */
-    b32 dragging; /* held by its title */
-    u8 id[300];   /* the node it reads */
+    b32 focused;              /* it has the keys: from opening it or a click on it, till Esc or a click off it */
+    b32 dragging;             /* held by its title */
+    b32 splitting;            /* held by the edge of its panel */
+    f32 split, split_beneath; /* the panel's part of the window, as the reader drew it; 0: as it comes */
+    u8 id[300];               /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
-    u32 widest;    /* the longest line it showed since it was opened */
-    b32 had_panel; /* and was one of its tabs one with a panel */
+    /* Its size, in UI units, and its place are the reader's: set by hand they stay, whatever is read (and w and h
+     * are kept in the settings). Until then it takes the size of the first page it shows, and keeps that */
+    f32 w, h;
+    b32 sized, fitted, placed;
+    u32 resizing; /* held by these of its edges (Edge_...) */
     EditorTab tab;
     Pager pager;
     EditorText text;
@@ -730,6 +754,7 @@ typedef struct {
     u32 line, col;     /* the cursor's place */
     u32 nth;           /* which of the cells with that key */
     u32 alike;         /* how many there were with that key */
+    u32 row;           /* the row of it */
     b32 at_end;        /* at its end, with the end in sight */
 } ReaderPlace;
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena);
@@ -739,6 +764,9 @@ internal b32 editor_value_keep(View *v, EditorText *tx);
 internal void editor_follow(View *v, EditorText *tx, u32 link);
 internal EditorText *editor_keys_text(View *v);
 internal void panel_drop(View *v);
+internal void panel_ask_anew(View *v);
+internal void panel_set_closed(View *v, b32 closed);
+internal u32 editor_pointer(View *v);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);
@@ -2461,6 +2489,9 @@ u32 View_Cursor(View *v) {
         return 0;
     if (v->moving.at != NONE)
         return 2;
+    u32 edge = editor_pointer(v);
+    if (edge)
+        return edge;
     if (v->down && v->dragged)
         return 0;
     Hot *h = hot_at(v, v->mx, v->my);

@@ -41,7 +41,7 @@ typedef struct {
     String8 inbox_path;
     u64 inbox_at; /* read up to here */
     OS_Watch *inbox_watch;
-    SDL_Cursor *cursors[4]; /* arrow, pointing hand, move, text */
+    SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
     u32 cursor;
     View *view;
     Project *proj;
@@ -512,6 +512,8 @@ internal void settings_apply(App *a, b32 theme_too) {
         String8 sp = Settings_Get("split");
         View_SetSplit(a->view, sp.size ? (f32)strtod((char *)Str8CStr(a->arena, sp), 0) : 0.45f);
     }
+    View_SetEditorLayout(a->view, Settings_Get("editor-window"), Settings_Get("editor-split"),
+                         Settings_Get("editor-panel"));
     {
         String8 mm = Settings_Get("minimap");
         View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
@@ -1172,9 +1174,13 @@ internal void show_cursor(App *a) {
         a->cursors[1] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
         a->cursors[2] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
         a->cursors[3] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+        a->cursors[4] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+        a->cursors[5] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+        a->cursors[6] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
+        a->cursors[7] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NESW_RESIZE);
     }
     u32 want = View_Cursor(a->view);
-    if (want > 3)
+    if (want >= ArrayCount(a->cursors))
         want = 0;
     if (want != a->cursor && a->cursors[want]) {
         SDL_SetCursor(a->cursors[want]);

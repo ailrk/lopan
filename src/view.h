@@ -135,6 +135,9 @@ void View_SetPanelsHidden(View *v, b32 hidden); /* every panel put away (the cor
 void View_SetTouch(View *v, b32 touch);         /* the input is a finger: taps may wander further */
 void View_SetLines(View *v, LongLines lines);   /* long lines cut, wrapped or whole: as the layout was made with */
 void View_Fling(View *v, f32 vx, f32 vy);       /* the map was flicked: it glides on (pixels a second) */
+/* the editor's window as the reader drew it: "980x560"; its panel's part of it in hundredths, beside the page and
+ * beneath it: "40 35"; "closed" if they put it away. Empty: as it comes */
+void View_SetEditorLayout(View *v, String8 window, String8 split, String8 panel);
 void View_SetSplit(View *v, f32 split); /* the follow log's share of the left side (0.15 to 0.85; else the default) */
 /* the log of follow mode: folded up to its title */ /* the panel of the selection: its lists folded away */
 void View_SetMiniSize(View *v, u32 size);
@@ -158,7 +161,8 @@ void View_SetCode(View *v, b32 code);       /* is it code that is mapped? Not: n
 void View_SetGrain(View *v, String8 grain); /* the grain the map is cut at now, for the picker */
 Color View_Background(View *v);
 void View_Draw(View *v, Gfx *g, f64 now);
-u32 View_Cursor(View *v);    /* 0 arrow, 1 a click does something here, 2 carrying a box */
+u32 View_Cursor(View *v);    /* 0 arrow, 1 a click does something here, 2 carrying a box, 3 text,
+                             * 4 an edge moved left and right, 5 up and down, 6 and 7 a corner (\ and /) */
 b32 View_Animating(View *v); /* draw again soon */
 /* seconds until the picture changes with nothing happening (a caret blinks); below zero: never */
 f64 View_NextChange(View *v, f64 now);
