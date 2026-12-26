@@ -138,7 +138,7 @@
             cp -rL dist/lang/* $out/share/lopan/
             # the app among a desktop's applications, with the logo for its icon
             install -Dm644 src/lopan.desktop $out/share/applications/lopan.desktop
-            install -Dm644 web/logo.png $out/share/icons/hicolor/256x256/apps/lopan.png
+            install -Dm644 src/icon-256.png $out/share/icons/hicolor/256x256/apps/lopan.png
           '';
           meta.mainProgram = "lopan";
         };

@@ -49,10 +49,14 @@ viewer:
     ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
     ./dist/embed src/icon.bmp icon_bmp > dist/icon_bmp.h
 
-# the window's icon (src/icon.bmp) made again from the logo (web/logo.png, 256x256): after the logo changes.
+# The icon as it is used, made again from its drawing (src/icon.png, 64x64): after the drawing changes. Its pixels
+# are never smoothed: every size is the drawing by a whole factor (128 for the window, 256 for a desktop's list,
+# docs/img/logo.png for the README).
 # Needs magick, which the build doesn't: the bitmap is kept in the repository.
 icon:
-    magick web/logo.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/icon.bmp
+    magick src/icon.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/icon.bmp
+    magick src/icon.png -filter point -resize 256x256 PNG32:src/icon-256.png
+    magick src/icon.png -filter point -resize 128x128 docs/img/logo.png
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
 # $LOPAN_GRAMMARS; outside it nix builds them, and without nix they are

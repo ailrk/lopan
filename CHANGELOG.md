@@ -36,6 +36,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - Open boxes keep their names when you zoom out.
 - A search that finds nothing says so, and so does an edit that is refused.
 - The translations are written anew in all five languages.
+- A new icon, drawn pixel by pixel in the window's own colours.
 - Installed with Nix, lopan takes about 220 MB, down from about 1 GB.
 - Projects with many languages open faster: a test project went from 6.1 s to 1.5 s.
 
