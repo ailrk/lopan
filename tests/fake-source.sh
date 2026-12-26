@@ -76,7 +76,7 @@
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
 # it, and d/a.txt, which the window has; `many` as many as asked for, and more;
-# `lost` a node that never comes; `busy` is refused; `late` comes after a second;
+# `lost` a node that never comes; `busy` is refused; `late` comes after FAKE_LATE seconds (1);
 # anything else is not found.
 LC_ALL=C
 export LC_ALL
@@ -259,7 +259,7 @@ d/many-$n.txt${tab}many-$n.txt${tab}file${tab}d"; done
                 lost) answer ok "?
 d/lost.txt${tab}lost.txt${tab}file${tab}nowhere" ;;
                 busy) answer no "still reading" ;;
-                late) sleep 1; answer ok "0
+                late) sleep "${FAKE_LATE:-1}"; answer ok "0
 $hit" ;;
                 *) answer ok "0" ;;
             esac ;;
