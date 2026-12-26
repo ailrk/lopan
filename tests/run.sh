@@ -1500,12 +1500,14 @@ X
     check "tabs: at a log's end, the reader stays there as it grows (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
     out=$(tabbed "sh echo 3 > $t/tab-pages; refresh")
     check "tabs: and goes on to its next page (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 3|at 60 1|"'
-    out=$(tabbed "page 1; wait 1; key down; key down; sh echo \"grown_before='n1 n2 n3'\" > $t/tab-grew; refresh")
+    out=$(tabbed "page 1; wait 1; key home; key down; key down; sh echo \"grown_before='n1 n2 n3'\" > $t/tab-grew; refresh")
     check "tabs: elsewhere on it, the reader stays on the same cell, wherever it is now (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 1|at 6 1|"'
     out=$(tabbed "key tab; key shift+tab; key tab; wait 1; goto d/b.txt")
     check "tabs: the window stays on a topic from box to box (got: $out)" 'echo "$out" | grep -q "^b.txt|1 events|page 1 1|"'
     out=$(tabbed "type q; goto d/b.txt; type o")
     check "tabs: opened, it is on the tab the source says is first (got: $out)" 'echo "$out" | grep -q "^b.txt|3 yaml|page 3 1|"'
+    out=$(tabbed "sh echo 3 > $t/tab-pages; refresh; key pageup"; tabbed "sh echo 3 > $t/tab-pages; refresh; page 1; wait 1; key pagedown")
+    check "tabs: turned back to, a page of a log is at its end; read on to, at its start (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 2|at 60 1|.*a.txt|3 log|page 3 2|at 1 1|"'
     out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
     check "tabs: a tab that goes leaves the reader on the one the node opens on (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 2|"'
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)

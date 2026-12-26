@@ -109,9 +109,9 @@ internal void tab_open(View *v, Tab const *tab, u32 k) {
     editor_value_drop(v); /* another topic: a value being typed was for the one before */
     v->editor.pager.typing = b_false;
     tab_take(v, tab);
-    b32 at_end = !k && tab->end;
-    pager_go(v, at_end ? tab->pages : Clamp(1u, k, tab->pages));
-    v->editor.pager.cur_from_end = at_end;
+    if (!k)
+        k = tab->end ? tab->pages : 1;
+    pager_go(v, Min(k, tab->pages));
 }
 
 /* the tab `by` places along the row, round at its ends; false if the node has no tabs at all */
@@ -132,7 +132,7 @@ internal void tab_go(View *v, String8 name) {
     Tab *tabs;
     u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
     u32 at = tab_named(tabs, count, name);
-    if (at != NONE)
+    if (at != NONE && !Str8Match(name, editor_tab(v)))
         tab_open(v, &tabs[at], 0);
     ScratchRelease(t);
 }

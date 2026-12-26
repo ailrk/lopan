@@ -23,18 +23,22 @@ internal void pager_go(View *v, u32 k) {
     v->editor.pager.k = k;
     v->editor.pager.waiting = b_true;
     v->editor.pager.again = v->editor.pager.missing = b_false;
+    v->editor.pager.cur_from_end = v->editor.tab.end; /* of a log one wants the last words, of an older page too */
     v->editor.text.scroll = v->editor.text.across = 0;
     v->editor.text.want_len = 0;
     command(v, VCmd_Page, editor_id(v), k, editor_tab(v));
 }
 
-/* the page before or after; the cursor lands at its start, or its end when going back */
+/* The page before or after; the cursor lands at its start, or (to_end) at
+ * its end. On a tab that has its news at the end it lands there, but for a
+ * page read on to from the one before: that goes on at its start */
 internal void pager_turn(View *v, i32 by, b32 to_end) {
     i64 k = (i64)v->editor.pager.k + by;
     if (!v->editor.pager.pages || k < 1 || k > v->editor.pager.pages)
         return;
     pager_go(v, (u32)k);
-    v->editor.pager.cur_from_end = to_end;
+    b32 reads_on = by > 0 && k < v->editor.pager.pages;
+    v->editor.pager.cur_from_end = to_end || (v->editor.tab.end && !reads_on);
 }
 
 /* The page shown asked for again, as it is now. Nothing moves for the
