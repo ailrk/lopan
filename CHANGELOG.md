@@ -34,6 +34,9 @@ The version is in `VERSION`; `lopan --version` prints it.
   shows there can have links, notes, and values you can change with `e`.
 - A closed box shows a stripe for each kind of thing in it, when a layer has more than one. It used to show only the most common.
 - Open boxes keep their names when you zoom out.
+- The search can find what isn't on the map yet: a program that draws its own map and shows only what is in view can be asked
+  for the rest. What it finds stands under the other hits, and `Enter` goes there.
+- `Ctrl+V` pastes into the search box, and into the others at the top.
 - A search that finds nothing says so, and so does an edit that is refused.
 - The translations are written anew in all five languages.
 - A new icon, drawn pixel by pixel in the window's own colours.
@@ -67,6 +70,12 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A `nan` or `inf` in a saved layout broke the map for good.
 - Long lines that wrap ran out of the box of a long block, over what stood below it.
 - A name in Chinese or Japanese code is lit and clicked where it stands, not beyond its end.
+- A project's own layer showed old values when only the data it reads had changed. It now runs anew each time you open the
+  project, which takes its time if the layer is slow.
+- In some languages the settings' names ran into their values, and the list of keys out of the window.
+- The window closes at once while it is opening something on a machine that has gone quiet.
+- A remote with a name of one letter was taken for a Windows drive.
+- An edit on another machine that was made, but whose answer was lost, was told as not made.
 - A label no longer runs on into the code after its comment, and ends at a Chinese or Japanese full stop.
 - The rows of the lines panel stay where they are when a kind of line comes and goes.
 
@@ -86,6 +95,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A program that prints something of its own before an answer, sends a box without a place, or can't be started is told what
   is wrong.
 - One that answers a question twice no longer stops the map for good.
+- `find`: a program can say that it can be asked for what isn't on the map.
 
 ## 0.7.0
 
