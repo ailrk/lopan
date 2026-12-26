@@ -340,8 +340,8 @@ internal u32 editor_cell_changing_it(View *v, EditorText *tx, ReaderPlace const 
 
 /* The cell the reader was on, in the text as it is now, if that can be said
  * for sure; NONE if not. On a tab its key says it; of several with one key
- * (a row's cells) what it changes, else its number among them, if there are
- * as many as before. On a page without tabs a key may only be a line's
+ * (a row's cells) what it changes, or, for one that changes nothing, its
+ * number among them, if there are as many as before. On a page without tabs a key may only be a line's
  * number: there it is what the cell changes. One that changes nothing goes
  * by what it leads to */
 internal u32 editor_cell_again(View *v, EditorText *tx, ReaderPlace const *was) {
@@ -352,8 +352,8 @@ internal u32 editor_cell_again(View *v, EditorText *tx, ReaderPlace const *was) 
         if (was->alike == 1 && alike == 1)
             return editor_cell_with(tx, was->key, 0);
         u32 same = editor_cell_changing_it(v, tx, was, was->key);
-        if (same != NONE || alike != was->alike)
-            return same;
+        if (same != NONE || was->edit.size || alike != was->alike)
+            return same; /* (one value may have gone and another come: their number says nothing of a value) */
         return editor_cell_with(tx, was->key, was->nth);
     }
     if (was->edit.size)

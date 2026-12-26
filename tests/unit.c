@@ -1431,7 +1431,7 @@ static void test_reader_after(void) {
     char const *value[][2] = { { "r", "r.x=1" }, { "r", "r.y=9" }, { "r", "r.z=3" } };
     CHECK(AFTER(row, 3, column) == 2);
     CHECK(AFTER(row, 2, column) < 0);
-    CHECK(AFTER(row, 2, value) == 2);
+    CHECK(AFTER(row, 2, value) == -2); /* y changed, or it went and another column came */
     /* cells without a key, in another order */
     char const *bare[][2] = { { "", "a" }, { "", "b" }, { "", "c" } };
     char const *turned[][2] = { { "", "c" }, { "", "b" }, { "", "a" } };
