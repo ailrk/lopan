@@ -2627,6 +2627,33 @@ if command -v git > /dev/null 2>&1; then
     check "many projects: not committed, per repository" 'has $i "^a\ttwo/src/helper.c[^\t]*\tchanged\t" && ! has $i "^a\tone/[^\t]*\tchanged\t"'
 fi
 
+# lopan sources: each program is asked hello alone, and nothing is opened; one that hangs is ended
+so=$t/sources; mkdir -p "$so/state/lopan" "$so/none"
+for v in PROTOCOL=2 PROTOCOL=4 PROTOCOL=3 HELLO=no HELLO=greeting; do
+    printf '#!/bin/sh\nexport FAKE_LOG=%s/asked FAKE_%s\nexec sh %s/fake-source.sh "$@"\n' "$so" "$v" "$here" > "$so/is-${v#*=}"
+done
+printf '#!/bin/sh\nprintf "ok\\t9\\n3"\nexec sleep 61\n' > "$so/is-half"
+printf '#!/bin/sh\nexit 0\n' > "$so/is-nothing"
+chmod +x "$so"/is-*
+fits() { # PROGRAM...: what is said of each, in one line; and the exit code
+    { "$lopan" sources "$@" && echo "exit 0" || echo "exit $?"; } | sed 's/   *[^ ]*$//; s/   */ /g' | tr '\n' '|'
+}
+out=$(fits "$so/is-3")
+check "sources: one that fits (got: $out)" '[ "$out" = "the fake 1.0 protocol 3 ok|exit 0|" ]'
+out=$(fits "$so/is-2" "$so/is-4" "$so/is-no" "$so/is-greeting" "$so/is-nothing" "$so/is-missing")
+check "sources: what is older, newer, no source and not there is told apart (got: $out)" \
+    '[ "$out" = "the fake 1.0 protocol 2 too old: update it|the fake 1.0 protocol 4 newer than this lopan: update lopan|is-no protocol ? too old: update it|is-greeting protocol ? not a source for lopan|is-nothing protocol ? not a source for lopan|is-missing protocol ? could not be run: is it installed?|exit 1|" ]'
+out=$(fits "$so/is-half")
+check "sources: one that stops half way through its answer is not waited for (got: $out)" 'echo "$out" | grep -q "no answer in 5 seconds"'
+check "sources: nothing was opened, only hello asked" '[ -s "$so/asked" ] && ! grep -v "^hello" "$so/asked"'
+printf '/some/dir\nbox:/there\n--with=%s/is-2\t/x\n--with=%s/is-3\t/x\t-v\n--with=%s/is-2\t/y\n--with=far\tbox:/x\n' "$so" "$so" "$so" > "$so/state/lopan/recent"
+printf 'theme dark\nsource.four %s/is-4\nsource.three %s/is-3\n' "$so" "$so" > "$so/settings"
+out=$(XDG_STATE_HOME="$so/state" LOPAN_SETTINGS="$so/settings" fits)
+check "sources: with no name, those opened before and those in the settings, each once (got: $out)" \
+    '[ "$(echo "$out" | sed "s/[^|]*protocol \([0-9]\)[^|]*/\1/g")" = "2|3|4|exit 1|" ]'
+out=$(XDG_STATE_HOME="$so/none" LOPAN_SETTINGS=/dev/null "$lopan" sources)
+check "sources: with none it says how one is opened" 'echo "$out" | grep -q "no sources yet"'
+
 check "--version says the version, between releases with the commit" '[ "$("$lopan" --version)" = "lopan $(sh "$here/../tools/version.sh") (protocol 3)" ]'
 # the number alone at its tag and in an archive, though that lies in a repository; else with the commit
 vt=$t/version; mkdir -p "$vt/tools"; cp "$here/../tools/version.sh" "$vt/tools/"; echo 1.2.3 > "$vt/VERSION"

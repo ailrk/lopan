@@ -752,6 +752,19 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+b32 OS_ReadWithin(i32 fd, u32 ms) {
+    u64 until = OS_NowMs() + ms;
+    HANDLE pipe = (HANDLE)_get_osfhandle(fd);
+    DWORD waiting = 0;
+    /* (it fails when the other end is closed: that can be read, too) */
+    while (PeekNamedPipe(pipe, 0, 0, 0, &waiting, 0) && !waiting) {
+        if (OS_NowMs() >= until)
+            return b_false;
+        Sleep(5);
+    }
+    return b_true;
+}
+
 b32 OS_ReadWaits(i32 fd) {
     DWORD waiting = 0;
     HANDLE pipe = (HANDLE)_get_osfhandle(fd);

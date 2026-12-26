@@ -596,6 +596,17 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+b32 OS_ReadWithin(i32 fd, u32 ms) {
+    u64 until = OS_NowMs() + ms;
+    for (;;) {
+        u64 now = OS_NowMs();
+        struct pollfd p = { fd, POLLIN, 0 };
+        int n = poll(&p, 1, now < until ? (int)(until - now) : 0);
+        if (n >= 0 || errno != EINTR)
+            return n > 0;
+    }
+}
+
 b32 OS_ReadWaits(i32 fd) {
     struct pollfd p = { fd, POLLIN, 0 };
     return poll(&p, 1, 0) > 0 && (p.revents & POLLIN) != 0;

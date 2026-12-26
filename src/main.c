@@ -1,4 +1,5 @@
 #include "lopan.h"
+#include <stdio.h>
 
 internal char const *usage =
     "lopan " LOPAN_VERSION ": a map of a code base\n"
@@ -28,6 +29,8 @@ internal char const *usage =
     "  lopan PLACE --with PROGRAM [-- ARG...]\n"
     "                                     open what PROGRAM shows of PLACE: a source that is not lopan,\n"
     "                                     named by its program (on the PATH, or a path)\n"
+    "  lopan sources [PROGRAM...]         whether these programs speak this lopan's protocol. Without a PROGRAM:\n"
+    "                                     those opened with --with, and those in the settings (source.NAME)\n"
     "  lopan serve                        the other end of that: what the window asks, on stdin\n"
     "\n"
     "  lopan group DIR [--min N] [--clear] [--print]\n"
@@ -590,6 +593,60 @@ internal int cmd_files(String8 cmd, int argc, char **argv) {
     return 0;
 }
 
+/* a text from a program, as a terminal can be given it: one line, no control characters */
+internal String8 plain_line(Arena *arena, String8 s) {
+    String8 out = Str8Copy(arena, s);
+    for (usize i = 0; i < out.size; i++) {
+        if (out.str[i] < 0x20 || out.str[i] == 0x7f)
+            out.str[i] = ' ';
+    }
+    return Str8Prefix(out, Min(out.size, (usize)80));
+}
+
+/* lopan sources [PROGRAM...]: a line each: who it says it is, its protocol,
+ * whether it fits, and the program. Exits 1 if one doesn't */
+internal int cmd_sources(int argc, char **argv) {
+    enum {
+        SOURCE_WAITS_MS = 5000
+    };
+    Arena *arena = ArenaAlloc(MB(256));
+    u32 count = (u32)(argc - 2);
+    String8 *with;
+    if (count) {
+        with = PushArray(arena, String8, count);
+        for (u32 i = 0; i < count; i++)
+            with[i] = Str8C(argv[i + 2]);
+    } else {
+        with = Proj_SourcesKnown(arena, &count);
+    }
+    if (!count) {
+        printf("no sources yet: `lopan PLACE --with PROGRAM` opens one, `lopan sources PROGRAM` asks any\n");
+        return 0;
+    }
+    int status = 0;
+    for (u32 i = 0; i < count; i++) {
+        SourceFit fit = Proj_SourceFit(with[i], SOURCE_WAITS_MS, arena);
+        char const *said[] = {
+            [Fit_Yes] = "ok",
+            [Fit_Older] = "too old: update it",
+            [Fit_Newer] = "newer than this lopan: update lopan",
+            [Fit_NotRun] = "could not be run: is it installed?",
+            [Fit_NoSource] = "not a source for lopan",
+            [Fit_Silent] = "no answer in 5 seconds",
+        };
+        String8 who = plain_line(arena, fit.who.size ? fit.who : Str8PathBase(with[i]));
+        char protocol[32] = "protocol ?";
+        if (fit.protocol)
+            snprintf(protocol, sizeof(protocol), "protocol %u", fit.protocol);
+        printf("%-28.*s  %-10s  %-35s  %.*s\n", Str8Expand(who), protocol, said[fit.state],
+               Str8Expand(plain_line(arena, fit.program)));
+        fflush(stdout); /* the next may take its time */
+        if (fit.state != Fit_Yes)
+            status = 1;
+    }
+    return status;
+}
+
 internal b32 is(String8 cmd, char const *a, char const *b, char const *c) {
     return Str8Match(cmd, Str8C(a)) || (b && Str8Match(cmd, Str8C(b))) || (c && Str8Match(cmd, Str8C(c)));
 }
@@ -622,6 +679,10 @@ int main(int argc, char **argv) {
     if (is(cmd, "serve", 0, 0)) {
         Proj_Serve();
         return 0;
+    }
+
+    if (is(cmd, "sources", 0, 0)) {
+        return cmd_sources(argc, argv);
     }
 
     if (is(cmd, "tell", 0, 0)) {

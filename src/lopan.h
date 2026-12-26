@@ -268,6 +268,23 @@ b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir
 /* the same place as people read it: `./program (mapper)`; whole: its path as given, else the last part */
 String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
+/* whether a source speaks this lopan's protocol (lopan sources) */
+typedef enum {
+    Fit_Yes,
+    Fit_Older,    /* the source is the one to update */
+    Fit_Newer,    /* lopan is */
+    Fit_NotRun,   /* no such program, or not to be run */
+    Fit_NoSource, /* it ended, or said something else */
+    Fit_Silent,   /* no answer in time */
+} SourceFitState;
+typedef struct {
+    SourceFitState state;
+    u32 protocol;    /* 0: it did not say */
+    String8 who;     /* name and version, as it says them; may be empty */
+    String8 program; /* what was run */
+} SourceFit;
+SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena);
+String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
 b32 Proj_IsRemote(Project *p);
 b32 Proj_IsCode(Project *p); /* files read by lopan, here or elsewhere; not what a program of its own serves */
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */

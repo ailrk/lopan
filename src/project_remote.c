@@ -25,12 +25,23 @@
 typedef struct {
     i32 fd;
     usize at, len;
+    u64 until; /* no reading waits longer than to here (OS_NowMs); 0: as long as it takes */
     u8 buf[1 << 16];
 } Wire;
+
+/* wait for something to read, or its end; false if the time was up before */
+internal b32 wire_wait(Wire *w) {
+    if (!w->until)
+        return b_true;
+    u64 now = OS_NowMs();
+    return OS_ReadWithin(w->fd, now < w->until ? (u32)(w->until - now) : 0);
+}
 
 internal b32 wire_fill(Wire *w) {
     if (w->at < w->len)
         return b_true;
+    if (!wire_wait(w))
+        return b_false;
     isize n = OS_ReadSome(w->fd, w->buf, sizeof(w->buf));
     if (n <= 0)
         return b_false;
@@ -76,6 +87,8 @@ internal b32 wire_read(Wire *w, Arena *arena, String8 *word, String8 *body) {
             have += take;
             continue;
         }
+        if (!wire_wait(w))
+            return b_false;
         isize got = OS_ReadSome(w->fd, bytes + have, (usize)Min(size - have, (u64)1 << 30));
         if (got <= 0)
             return b_false;
@@ -998,6 +1011,102 @@ void Proj_InterruptOpening(void) {
         OS_ProcKill(&opening);
 }
 
+/* the program a source is run by: its name's own setting (source.NAME), else as it was given */
+internal String8 source_program(Arena *arena, String8 with) {
+    String8 named = Settings_Get((char const *)Str8F(arena, "source.%.*s", Str8Expand(with)).str);
+    return named.size ? named : with;
+}
+
+/* `PROGRAM serve` run here. exec: the shell becomes the source, so ending it ends that */
+internal OS_Proc source_start(Arena *arena, String8 program, b32 quiet) {
+    String8 command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
+    String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
+    OS_Proc proc = OS_ProcStart(argv, 3, Str8(0, 0), quiet);
+    if (!proc.pid) {
+        /* no sh (Windows without MSYS2 or Git): it is started without one */
+        String8 direct[2] = { program, Str8Lit("serve") };
+        proc = OS_ProcStart(direct, 2, Str8(0, 0), quiet);
+    }
+    return proc;
+}
+
+/* ---- which sources there are, and whether they fit (lopan sources) ---- */
+
+/* Does the source speak this lopan's protocol? It is asked `hello` alone:
+ * nothing is opened. One that says nothing in `ms` is ended */
+SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
+    SourceFit fit = { .state = Fit_NotRun };
+    fit.program = source_program(arena, with);
+    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    r->kept = ArenaAlloc(MB(64));
+    r->proc = source_start(arena, fit.program, b_true);
+    r->wire.fd = r->proc.out;
+    r->wire.until = OS_NowMs() + ms;
+    if (r->proc.pid) {
+        String8 answer, f[2]; /* PROTOCOL [WHO] */
+        b32 yes = remote_ask(r, arena, "hello", Str8F(arena, "%u", REMOTE_PROTOCOL), &answer);
+        b32 late = r->dead && OS_NowMs() >= r->wire.until;
+        if (yes)
+            wire_fields(arena, answer, f, 2);
+        if (late)
+            OS_ProcKill(&r->proc);
+        i32 code = OS_ProcStop(&r->proc);
+        if (late)
+            fit.state = Fit_Silent;
+        else if (r->dead)
+            fit.state = code == 126 || code == 127 ? Fit_NotRun : Fit_NoSource; /* (the shell's own) */
+        else if (!yes)
+            /* `no` is what one from before there was a hello says; anything else is no answer */
+            fit.state = Str8Match(r->last_word, Str8Lit("no")) ? Fit_Older : Fit_NoSource;
+        else {
+            fit.protocol = (u32)Str8ToU64(f[0], 10);
+            fit.who = f[1];
+            fit.state = fit.protocol < REMOTE_PROTOCOL   ? Fit_Older
+                        : fit.protocol > REMOTE_PROTOCOL ? Fit_Newer
+                                                         : Fit_Yes;
+        }
+    }
+    ArenaRelease(r->kept);
+    free(r);
+    return fit;
+}
+
+/* The sources the reader has: those opened with --with on this machine (the
+ * recent places tell) and those the settings name (source.NAME). Each once,
+ * by the program that is run */
+String8 *Proj_SourcesKnown(Arena *arena, u32 *count) {
+    String8 state = OS_UserDir(arena, OS_Dir_State), settings = Settings_Path(arena);
+    String8 texts[2] = { state.size ? OS_FileRead(arena, Str8PathJoin(arena, state, Str8Lit("lopan/recent"))) : state,
+                         settings.size ? OS_FileRead(arena, settings) : settings };
+    u32 most = 0;
+    for (u32 t = 0; t < 2; t++)
+        for (usize i = 0; i <= texts[t].size; i++)
+            most += i == texts[t].size || texts[t].str[i] == '\n';
+    String8 *known = PushArray(arena, String8, most), lead = Str8Lit("source.");
+    *count = 0;
+    for (u32 t = 0; t < 2; t++) {
+        while (texts[t].size) {
+            String8 line = Str8Trim(Str8Eat(&texts[t], '\n')), with = { 0 }, host = { 0 };
+            if (t == 0) {
+                if (!Proj_PlaceIsRemote(line, &with, &host, 0) || host.size)
+                    continue; /* (one on another machine would have to be reached first) */
+            } else if (Str8HasPrefix(line, lead)) {
+                usize end = lead.size;
+                while (end < line.size && line.str[end] != ' ' && line.str[end] != '\t')
+                    end++;
+                with = Str8Skip(Str8Prefix(line, end), lead.size);
+            }
+            String8 program = source_program(arena, with);
+            b32 there = !with.size;
+            for (u32 k = 0; k < *count && !there; k++)
+                there = Str8Match(source_program(arena, known[k]), program);
+            if (!there)
+                known[(*count)++] = with;
+        }
+    }
+    return known;
+}
+
 /* Open the project at `dir` (its arguments after it, a tab before each)
  * with the source `with` on the machine `host`; either may be empty, not
  * both.
@@ -1016,15 +1125,13 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     *error = Str8(0, 0);
     String8 program = with;
     if (with.size) {
-        String8 named = Settings_Get((char const *)Str8F(arena, "source.%.*s", Str8Expand(with)).str);
-        if (named.size)
-            program = named;
+        program = source_program(arena, with);
     } else {
         program = Proj_RemoteSetting(arena, host, "lopan");
         if (!program.size)
             program = Str8Lit("lopan");
     }
-    /* exec: the shell becomes the source (or the way to it), so ending it ends the
+    /* exec: the shell becomes the way to it, so ending it ends the
      * connection (Proj_Interrupt), not only a shell with ssh still running under it */
     String8 via = Str8(0, 0);
     String8 command;
@@ -1046,13 +1153,12 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     }
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
-    String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     /* its stderr is the terminal's: ssh may ask for a password there */
-    r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
-    if (!r->proc.pid && !host.size) {
-        /* no sh (Windows without MSYS2 or Git): a program here is started without one */
-        String8 direct[2] = { program, Str8Lit("serve") };
-        r->proc = OS_ProcStart(direct, 2, Str8(0, 0), b_false);
+    if (host.size) {
+        String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
+        r->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_false);
+    } else {
+        r->proc = source_start(arena, program, b_false);
     }
     r->wire.fd = r->proc.out;
     if (!r->proc.pid) {
