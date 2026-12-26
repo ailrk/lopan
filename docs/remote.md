@@ -455,7 +455,7 @@ for a program is a line in the settings, `source.NAME PROGRAM`, and
 **The same protocol, first.** Before it asks anything else the window
 asks `hello` with the number of the protocol it speaks; the source
 answers with the number it speaks and, if it likes, a name for itself
-(`3`, `lopan 0.8.0`). If the numbers differ the window stops there and
+(`3`, `lopan 0.9.0`). If the numbers differ the window stops there and
 says so in plain words, and nothing has been opened: a source that starts
 a program on `open` has started none. A source that doesn't know `hello`
 is told to be older than this protocol.

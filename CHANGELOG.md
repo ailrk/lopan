@@ -4,6 +4,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+## 0.9.0
+
 ### Moving up from 0.7.0
 
 - **Projects on another machine: update lopan there too.** This version speaks a new protocol, and doesn't talk to 0.7.0.
@@ -72,7 +74,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - lopan starts on systems that don't overcommit memory, and doesn't hang when you quit while another machine has gone quiet.
 - It no longer keeps a helper running for each language in the project.
 - In the browser, the map was blank in Chromium on high-resolution screens.
-- In the browser, the map stood still when a layer was asked for after zooming in: the page had no memory left. It now keeps well within what a page has, and if lopan does stop, the page says why.
+- In the browser, when lopan stops for good the page says why. The map used to just stand still.
 - Messages and other rounded boxes had a light or a dark line one pixel wide in them.
 - With the pager open on a map that changes by itself, the boxes behind it lost their text for a moment at each update.
   A box keeps its text, and one whose text changed shows the old one until the new is there. The pager's own
