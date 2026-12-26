@@ -62,6 +62,7 @@ typedef struct {
     f64 *old_head;
     u8 *old_has, *old_kids;
     Index *prev; /* the index laid out before, when there is one: to see what vanished */
+    LongLines lines;
 } Layout;
 
 internal int cmp_ledge(void const *x, void const *y, void *ctx) {
@@ -74,11 +75,21 @@ internal int cmp_ledge(void const *x, void const *y, void *ctx) {
     return (a->b > b->b) - (a->b < b->b);
 }
 
+/* the rows its text takes, with those its long lines wrap onto */
+internal u32 text_rows(Node *n, LongLines mode) {
+    u32 rows = (n->line0 && n->line1 >= n->line0) ? n->line1 - n->line0 + 1 : 0;
+    if (rows && mode == Lines_Wrap)
+        rows += n->wraps;
+    if (rows && mode == Lines_Full)
+        rows += n->wraps_full; /* longer than LOPAN_FULL: wrapped there */
+    return rows;
+}
+
 /* A piece of code is as big as its text: as wide as its widest line (up to
  * LOPAN_WRAP, or LOPAN_FULL when lines are shown whole), as tall as its
  * lines (and the rows they wrap onto), in columns when it is long. */
 internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
-    u32 lines = (n->line0 && n->line1 >= n->line0) ? n->line1 - n->line0 + 1 : 0;
+    u32 lines = text_rows(n, mode);
     n->head = 0;
     if (iface) {
         /* interfaces: the code between definitions is not one; a function is its head and a line saying how much is left out */
@@ -107,10 +118,6 @@ internal void lay_leaf(Node *n, LongLines mode, b32 iface) {
         return;
     }
     u32 colw = Clamp(20, n->cols ? n->cols : 80, mode == Lines_Full ? LOPAN_FULL : LOPAN_WRAP);
-    if (mode == Lines_Wrap)
-        lines += n->wraps;
-    if (mode == Lines_Full)
-        lines += n->wraps_full; /* longer than LOPAN_FULL: wrapped there */
     u32 best = 1;
     f64 best_score = 1e300;
     for (u32 k = 1; k <= 64; k++) {
@@ -182,7 +189,7 @@ internal void lay_stack_as(Layout *L, u32 at, b32 iface) {
         if (!ch->child_count && ch->ncol > 1) {
             ch->ncol = 1;
             ch->w = ch->colw + 2 * LAY_TEXT_PAD_X;
-            ch->h = (ch->line1 - ch->line0 + 1) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
+            ch->h = text_rows(ch, L->lines) * LAY_LINE_H + 2 * LAY_TEXT_PAD_Y;
         }
         total += ch->h + between;
         w = Max(w, ch->w);
@@ -974,6 +981,7 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
     Layout L = { 0 };
     L.ix = ix;
     L.prev = prev;
+    L.lines = lines;
     L.old = PushArray(scratch.arena, Rect, ix->node_count);
     L.old_head = PushArray(scratch.arena, f64, ix->node_count);
     L.old_has = PushArray(scratch.arena, u8, ix->node_count);

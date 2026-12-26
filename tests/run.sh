@@ -1635,6 +1635,27 @@ X
     out=$("$app" "$ll" --size 1300x500 --script "goto long.c#sum; state; print" 2>/dev/null) || true
     check "long lines: wrapped, as the setting says, and the map still works (got: $(echo "$out" | tail -1))" '[ "$(st "$out" lines)" = 1 ] && [ "$(echo "$out" | tail -1)" = "long.c#sum" ]'
     rm -f "$t/config/lopan/settings"
+    # a long step of a function is one column: as tall as all its rows, those its long lines wrap onto too
+    python3 -c '
+long = lambda n: " + ".join("value_%d" % i for i in range(n))
+for name, n, lines in (("wrap", 12, 121), ("full", 40, 221)):
+    print("int %s(int x) {\n    int y = 0;\n    if (x) {" % name)
+    for i in range(lines):
+        print("        y += %s;" % (long(n) if i % 2 else "x"))
+    print("    }\n    return y;\n}")' > "$ll/steps.c"
+    "$lopan" scan --grain block "$ll" > "$t/steps.idx"
+    for how in whole wrap full; do
+        printf 'lines %s\n' "$how" > "$t/config/lopan/settings"
+        [ "$how" = whole ] && rm -f "$t/config/lopan/settings"
+        "$lopan" layout "$t/steps.idx" > "$t/steps.boxes"
+        awk -F'\t' -v how=$how '
+            $1 == "n" && $6 > 0 { rows[$2] = $7 - $6 + 1 }
+            $1 == "a" && $3 == (how == "wrap" ? "wraps" : "wraps_full") { wraps[$2] = $4 }
+            $1 == "b" && $8 == 1 && /if_statement/ { seen++; need = (rows[$2] + wraps[$2]) * 2 + 2; if ($6 < need) print how ": " $2 " " $6 " of " need }
+            END { if (seen < 2) print how ": " seen + 0 " steps seen" }' "$t/steps.idx" "$t/steps.boxes"
+    done > "$t/steps.short"
+    rm -f "$t/config/lopan/settings" "$ll/steps.c"
+    check "long lines: a step's box holds the rows they wrap onto ($(tr '\n' ';' < "$t/steps.short"))" '[ ! -s "$t/steps.short" ]'
     # what is not committed shows as a diff, and its mark gives the old lines
     if command -v git > /dev/null; then
         dg=$t/diffy
