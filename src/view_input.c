@@ -739,6 +739,10 @@ internal void prompt_key(View *v, u32 key, u32 mods) {
         if (v->hit_count)
             v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count;
         break;
+    case 'v':
+        if (mods & VMod_Ctrl)
+            ask(v, VCmd_Paste);
+        break;
     default:
         break;
     }
@@ -906,9 +910,19 @@ void View_Key(View *v, u32 key, u32 mods) {
 
 /* typed text added to a box, what is not a letter left out */
 internal void type_into(u8 *box, u32 *len, u32 cap, String8 s) {
-    for (usize i = 0; i < s.size && *len < cap; i++)
-        if (s.str[i] >= 0x20)
-            box[(*len)++] = s.str[i];
+    for (usize i = 0; i < s.size;) {
+        /* a character whole, or not at all: a paste can be longer than the box */
+        usize next = i + 1;
+        while (next < s.size && (s.str[next] & 0xc0) == 0x80)
+            next++;
+        if (*len + (next - i) > cap)
+            return;
+        if (s.str[i] >= 0x20) {
+            MemCopy(box + *len, s.str + i, next - i);
+            *len += (u32)(next - i);
+        }
+        i = next;
+    }
 }
 
 /* a letter while the menu of grains is open: a source's grains by number
@@ -1089,4 +1103,24 @@ void View_Text(View *v, String8 s) {
         return;
     }
     map_char(v, c);
+}
+
+/* What is on the clipboard, into the box at the top. A name copied from
+ * elsewhere often brings the end of its line along, or lines after it: the
+ * box takes one line, the first that has something in it */
+void View_Paste(View *v, String8 s) {
+    if (!v->ix || !v->searching)
+        return;
+    String8 line = { 0 };
+    while (s.size && !line.size)
+        line = Str8Trim(Str8Eat(&s, '\n'));
+    while (line.size) { /* a tab was between two words: a space is, too */
+        View_Text(v, Str8Eat(&line, '\t'));
+        if (line.size)
+            View_Text(v, Str8Lit(" "));
+    }
+}
+
+String8 View_Typed(View *v) {
+    return v->searching ? Str8(v->query, v->query_len) : Str8(0, 0);
 }

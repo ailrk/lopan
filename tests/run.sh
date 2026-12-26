@@ -784,6 +784,14 @@ KINDS
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
     check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
+    # Ctrl+V in the search box: a name copied from elsewhere, with what came along with it
+    out=$("$app" "$m" --script "clipboard \\n  clamp\\t \\nand more; type /; key ctrl+v; key enter; print; clipboard one\\ttwo; type /; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
+    check "app: a paste into the search: its first line, a tab as a space (got: $out)" '[ "$out" = "web/lib/util.js#clamp|one two|" ]'
+    long=$(printf 'xx'; for k in $(seq 1 60); do printf '漢'; done)
+    out=$("$app" "$m" --script "clipboard $long; type /; key ctrl+v; typed" 2>/dev/null) || true
+    check "app: a paste too long for the box is cut between characters (kept: $(printf '%s' "$out" | wc -c) bytes)" '[ "$(printf "%s" "$out" | wc -c)" = 158 ] && printf "%s" "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
+    out=$("$app" "$m" --script "goto web/main.js#main; clipboard clamp; key ctrl+v; print; typed; type /; typed" 2>/dev/null | tr '\n' '|') || true
+    check "app: Ctrl+V with no box open does nothing (got: $out)" '[ "$out" = "web/main.js#main|||" ]'
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'

@@ -821,6 +821,19 @@ internal void cmd_label(App *a) {
     View_Toast(a->view, Str8(msg, n), app_now(a));
 }
 
+/* from the clipboard; a script has what it copied, or was given (clipboard) */
+internal void cmd_paste(App *a) {
+    if (a->scripted) {
+        if (a->copied)
+            View_Paste(a->view, Str8C(a->copied));
+        return;
+    }
+    char *text = SDL_GetClipboardText();
+    if (text)
+        View_Paste(a->view, Str8C(text));
+    SDL_free(text);
+}
+
 /* onto the clipboard; a script keeps it to print (copied) */
 internal void cmd_copy(App *a, String8 text) {
     if (!a->scripted) {
@@ -904,6 +917,9 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Label:
             cmd_label(a);
+            break;
+        case VCmd_Paste:
+            cmd_paste(a);
             break;
         case VCmd_Copy:
             cmd_copy(a, c.text);

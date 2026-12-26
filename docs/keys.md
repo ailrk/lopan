@@ -17,7 +17,7 @@
 | hover the bar beside changed lines | what was there in the last commit (red) and what is there now (green). Lines not yet committed are tinted green, with a bar in the margin; a thin red line marks where lines were taken out |
 | hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
 | double-click | zoom to it |
-| `/` | search |
+| `/` | search. `Ctrl+V` (Cmd+V on a Mac) pastes a name from elsewhere |
 | `0` | zoom out to the whole map |
 | `c` | next changed place: since the map opened, or else since the last commit |
 | `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |

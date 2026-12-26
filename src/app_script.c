@@ -338,6 +338,17 @@ internal b32 sc_state(ScriptArgs *s) {
     printf("%.*s", Str8Expand(View_State(s->a->view, s->a->arena)));
     return b_true;
 }
+/* as if copied elsewhere: \n and \t in it are a line's end and a tab */
+internal b32 sc_clipboard(ScriptArgs *s) {
+    ArenaTemp t = ScratchGet(0, 0);
+    cmd_copy(s->a, Str8Unescape(t.arena, s->rest));
+    ScratchRelease(t);
+    return b_true;
+}
+internal b32 sc_typed(ScriptArgs *s) {
+    printf("%.*s\n", Str8Expand(View_Typed(s->a->view)));
+    return b_true;
+}
 internal b32 sc_copied(ScriptArgs *s) {
     printf("%s\n", s->a->copied ? s->a->copied : "");
     return b_true;
@@ -401,6 +412,7 @@ enum {
  *   print          the selection's id              state          what is on screen, line by line
  *   way            the way between two places      related        how many lines each way
  *   pins           how many pins                   value NAME     a layer's value at the selection
+ *   clipboard TEXT as if TEXT (\n, \t) were copied elsewhere   typed   what is in the box at the top
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  */
@@ -444,7 +456,9 @@ internal struct {
     { "related", sc_related, 0 },
     { "pins", sc_pins, 0 },
     { "value", sc_value, 0 },
+    { "clipboard", sc_clipboard, 0 },
     { "copied", sc_copied, 0 },
+    { "typed", sc_typed, 0 },
     { "time", sc_time, 0 },
     { "shot", sc_shot, Sc_NoProject },
     { "close", sc_close, 0 },

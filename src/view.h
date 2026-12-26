@@ -61,6 +61,7 @@ typedef enum {
     VCmd_Redo,
     VCmd_Arrange, /* boxes were moved by hand: lay out again, keeping them (line 1: keeping none, all afresh) */
     VCmd_Copy,    /* put `text` on the clipboard */
+    VCmd_Paste,   /* give what is on the clipboard to View_Paste */
     VCmd_Grain,   /* cut the map at the grain in `text`: file, interface, def or block */
     VCmd_Label,   /* run the labeller */
     VCmd_Setting, /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
@@ -167,6 +168,8 @@ void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
 void View_Key(View *v, u32 key, u32 mods);
 void View_Text(View *v, String8 utf8);
+void View_Paste(View *v, String8 s); /* into the box being typed into, as if typed: its first line */
+String8 View_Typed(View *v);         /* what is in the box being typed into; empty if none is open */
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
 ViewCmdKind View_PeekCommand(View *v); /* the kind of the next one, left where it is */
