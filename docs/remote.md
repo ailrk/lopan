@@ -359,7 +359,7 @@ all but CLASS may be left out from the end, and any may be empty.
 
 | field | means |
 | --- | --- |
-| CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; 6 a heading, on a page or a panel; empty, or one the window doesn't know: none |
+| CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; 6 a heading, on a page or a panel; on a page the last one that begins a line stays in sight above what is under it, as a table's names of its columns should; empty, or one the window doesn't know: none |
 | KEY | spans with the same key are one thing, a cell: in the editor the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character). On a tab a key is the same from one asking to the next, on every page of it: the reader is kept on a cell by it |
 | NOTE | what it is, shown at the foot of the editor while the cursor is on it |
 | DST | a node's id: clicked, the map goes there and the editor with it |
@@ -457,8 +457,10 @@ SPANS are the panel: colours, headings, links and values that can be
 changed, by the rules of a page. There a link or a value needs no KEY for
 the cursor to stop at it. It is shown beside the page, or beneath it in a
 narrow window, its lines wrapped to its width: what follows of a value
-stands under it, where two spaces or more part it from its name. An
-empty TEXT: nothing to say, which the window says in its place.
+stands under it, where two spaces or more part it from its name. Lines
+of three columns or more, parted so, are a table: they are not wrapped,
+nor the lines of two columns that stand with them, and the panel scrolls
+sideways. An empty TEXT: nothing to say, which the window says in its place.
 
 If the cursor has gone on, the answer is dropped, and the cell it is on
 now is asked about. So KEY has to say by itself what the cell is,

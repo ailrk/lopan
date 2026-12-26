@@ -255,6 +255,7 @@ typedef struct {
     PageRow *rows;
     u32 row_count, row_cols, rows_widest;
     usize page_end; /* where in the arena the page ends, and the rows begin */
+    PagePos held;   /* what is at its top while an edge is drawn; line 0: none is */
     /* rows down, and places to the right: as far as the reader went. A text that is not so wide is shown from as far
      * as it goes (`shown_across`), and the next that is wide enough from where they were */
     f32 scroll, across, shown_across;

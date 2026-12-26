@@ -1577,12 +1577,24 @@ X
     out=$(long 1300x860 "state; wheel $over -3; wait 1; state; wheel $over -900; wait 1; state; wheel $over 900; wait 1")
     all=${out%% *}
     check "panel: its 63 lines wrap, and the wheel over it reads to the end and back, without a click (got: $out)" \
-        '[ "$all" -ge 180 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all 1[0-9][0-9]\|$all 0\|$"'
+        '[ "$all" -ge 180 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all [12][0-9][0-9]\|$all 0\|$"'
     across=$(sed -n 's/^pager_cursor //p' "$t/tab-said" | sort -u | wc -l)
     check "panel: and the page beside it stays where it is" '[ "$across" -eq 1 ]'
     out=$(long 1300x860 "state; drag $((ex + 1)) $((ey + 90)) $((ex - 300)) $((ey + 90)); wait 1")
     check "panel: drawn wider at its edge, its lines take fewer rows (got: $out)" '[ "${out%% *}" -gt "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f1)" ]'
     forget
+    mv=; for i in $(seq 1 12) $(seq 11 -1 0); do mv="$mv move $((ex + 1 + i * 12)) $((ey + 90)); state;"; done
+    out=$(long 1300x860 "wheel $over -4; state; press $((ex + 1)) $((ey + 90)); $mv release $((ex + 1)) $((ey + 90)); wait 1")
+    first=${out%%|*}; last=${out%|}; last=${last##*|}
+    check "panel: its edge drawn there and back in small steps, it is where it was in its text (got: $first, then $last)" '[ -n "$first" ] && [ "$first" = "$last" ]'
+    forget
+    # settings that can't be written (a package manager's): what the reader draws and closes holds all the same
+    if [ "$(id -u)" != 0 ]; then
+        chmod 444 "$t/config/lopan/settings"; chmod 555 "$t/config/lopan"
+        out=$(long 1300x860 "type \\; wait 1; state; type \\; wait 1; state; drag $((ex + 1)) $((ey + 90)) $((ex - 200)) $((ey + 90)); wait 1" > /dev/null; sed -n 's/^panel_edge /at /p; s/^selected.*/state/p' "$t/tab-said" | tr '\n' '|')
+        chmod 755 "$t/config/lopan"; chmod 644 "$t/config/lopan/settings"
+        check "layout: with settings that can't be written, the panel closes, comes back and is drawn all the same (got: $out)" '[ "$(echo "$out" | sed "s/ $ey|/|/g")" = "state|state|at $ex|state|at $((ex - 200))|" ]'
+    fi
     out=$(long 640x700 "key enter; wait 1; state; key pageup; wait 1; state; key pagedown; wait 1" | tr '|' ' ')
     check "panel: beneath the page in a narrow window: Page Up and Down read it, and turn no page (got: $out)" \
         '[ "$(echo $out | cut -d" " -f4)" -lt "$(echo $out | cut -d" " -f2)" ] && [ "$(echo $out | cut -d" " -f6)" -gt "$(echo $out | cut -d" " -f4)" ] && grep -q "^pager 2 2" "$t/tab-said"'
@@ -1595,8 +1607,9 @@ X
     right=$(sed -n 's/^editor_rect //p' "$t/tab-said" | tail -1 | awk '{ print $1 + $3 - 9 }')
     top=${bar%% *}; high=$(echo "$bar" | cut -d' ' -f2)
     out=$(long 1300x860 "drag $right $((top + 5)) $right $((top + high / 2)); wait 1; state; drag $right $((top + high / 2)) $right $((top + high + 90)); wait 1; state; click $right $((top + 3)); wait 1")
+    half=$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2); last=$(echo "$out" | cut -d"|" -f2 | cut -d" " -f2); up=$(echo "$out" | cut -d"|" -f3 | cut -d" " -f2)
     check "bar: its handle is dragged half way and to the end, and a click above it goes back by a page (bar: $bar; got: $out)" \
-        'echo "$out" | grep -qE "^184 [789][0-9]\|184 163\|184 14[0-9]\|$"'
+        '[ "$half" -gt $((last * 2 / 5)) ] && [ "$half" -lt $((last * 3 / 5)) ] && [ "$last" -gt 100 ] && [ "$up" -lt "$last" ] && [ "$up" -ge $((last - 30)) ]'
     check "bar: its handle is never too small to hold" '[ "$(echo "$bar" | cut -d" " -f3)" -ge 28 ]'
     # the layout is the reader's: drawn once, nothing that is read makes the window or its panel another size
     laid() { # SCRIPT: the window's rectangle and the panel's place in each state, one of a kind

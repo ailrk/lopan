@@ -512,8 +512,6 @@ internal void settings_apply(App *a, b32 theme_too) {
         String8 sp = Settings_Get("split");
         View_SetSplit(a->view, sp.size ? (f32)strtod((char *)Str8CStr(a->arena, sp), 0) : 0.45f);
     }
-    View_SetEditorLayout(a->view, Settings_Get("editor-window"), Settings_Get("editor-split"),
-                         Settings_Get("editor-panel"));
     {
         String8 mm = Settings_Get("minimap");
         View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
@@ -1693,6 +1691,9 @@ int main(int argc, char **argv) {
     if (!window_open(a, args.width, args.height))
         return 1;
     settings_apply(a, b_true);
+    /* at the start only: from then on the window knows better than the file, which may not take what is drawn */
+    View_SetEditorLayout(a->view, Settings_Get("editor-window"), Settings_Get("editor-split"),
+                         Settings_Get("editor-panel"));
     if (args.theme >= 0) { /* --dark and --light say it for this run */
         a->dark = args.theme;
         View_SetDark(a->view, a->dark);

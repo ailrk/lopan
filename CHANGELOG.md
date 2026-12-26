@@ -12,7 +12,10 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - Beside a page the editor can show more about what the cursor is on: what a row or an address leads to, with links and values
   to change. `Enter` goes into it, `Esc` back.
   Its lines wrap, a value under its value; the wheel or `Page Up` and `Page Down` read on, and its edge can be drawn wider.
-- Where a page or a panel has more than is in sight, a bar at its right says how much, and a mark at the edge that a line goes on.
+- Where a page or a panel has more than is in sight, a bar at its right and one at its foot say how much. Drag them, or click beside
+  the handle; a sideways wheel or `Shift` and the wheel go across. A table is never wrapped, and the names of its columns stay on top.
+- When a box goes from the map while you read it, its page, topics and panel stay as they were read last, under a line that says so.
+  It reads on when the box comes back.
 - The editor's title says the whole name, where the box has only a piece of it, and after it which boxes it is in.
 - The editor's window is as you draw it: hold a corner or an edge, or the edge of its panel. It stays so over pages, topics, boxes
   and the next start. Until you do, it takes the size of what it shows first, up to 110 letters wide, and keeps that.

@@ -73,6 +73,7 @@ internal void editor_value_begin(View *v) {
     v->editor.cell.in_panel = tx == &v->editor.panel.text;
     v->editor.pager.typing = b_false;
     v->editor.cell.value_len = 0;
+    editor_show_cursor(v, tx); /* the text may have been scrolled away from it: what is changed is seen */
 }
 
 /* Enter: the value typed is sent, as the operation any edit is (docs/edit.md):
