@@ -91,6 +91,7 @@ internal b32 node_opens(View *v, u32 node) {
 }
 
 internal void tab_none(View *v) {
+    panel_drop(v);
     MemZero(&v->editor.tab, sizeof(v->editor.tab));
 }
 
@@ -100,6 +101,12 @@ internal void tab_take(View *v, Tab const *tab) {
     v->editor.tab.name_len = (u32)tab->name.size;
     v->editor.tab.end = tab->end;
     v->editor.tab.panel = tab->panel;
+    v->editor.had_panel |= tab->panel;
+    if (!tab->panel && v->editor.panel.text.shown) {
+        if (v->editor.cell.in_panel)
+            editor_value_drop(v);
+        panel_drop(v);
+    }
     v->editor.pager.pages = tab->pages;
 }
 
@@ -108,6 +115,8 @@ internal void tab_take(View *v, Tab const *tab) {
 internal void tab_open(View *v, Tab const *tab, u32 k) {
     editor_value_drop(v); /* another topic: a value being typed was for the one before */
     v->editor.pager.typing = b_false;
+    if (!Str8Match(tab->name, editor_tab(v)))
+        panel_drop(v);
     tab_take(v, tab);
     if (!k)
         k = tab->end ? tab->pages : 1;

@@ -73,11 +73,13 @@ typedef enum {
     VCmd_Find,  /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
     VCmd_Look,  /* look for changes now: something is awaited */
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
+    VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
 } ViewCmdKind;
 
 typedef struct {
     ViewCmdKind kind;
     String8 path, text;
+    String8 key; /* VCmd_Panel */
     u32 line;
     b32 has_pos;
     f64 x, y;
@@ -200,9 +202,10 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 /* a source's stats panel, from its stat lines (docs/remote.md), under
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
-/* a page of the node the editor shows (VCmd_Page asked for it), its text and colours */
-void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *page);
-void View_NoPage(View *v, String8 id, String8 tab, u32 k); /* or: it did not come */
+/* what the editor asked for (VCmd_Page, VCmd_Panel), its text and colours */
+void View_SetPage(View *v, PageAsk const *of, PageAnswer const *page);
+void View_NoPage(View *v, PageAsk const *of); /* or: it did not come */
+void View_PanelTick(View *v, f64 now);        /* between frames: the panel may be due to be asked for */
 /* for scripts: the editor opened for the selection (unfold), or moved: a
  * page number, next, prev, close, or `tab NAME` */
 void View_Unfold(View *v);

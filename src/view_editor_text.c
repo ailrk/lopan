@@ -11,6 +11,13 @@ internal f32 editor_line_h(View *v) {
     return U(v, EDITOR_CODE) * 1.35f;
 }
 
+/* a text made of an answer; the one before was dropped */
+internal void editor_text_make(EditorText *tx, PageAnswer const *answer) {
+    tx->arena = ArenaAlloc(GB(1));
+    Page_Make(&tx->page, tx->arena, answer);
+    tx->shown = b_true;
+}
+
 internal void editor_drop_page(EditorText *tx) {
     if (tx->arena)
         ArenaRelease(tx->arena);
@@ -55,7 +62,7 @@ internal void editor_step(View *v, EditorText *tx, i32 across, i32 down) {
     if (!tx->shown)
         return;
     i32 off = Page_Step(&tx->page, &tx->cur, across, down);
-    if (off)
+    if (off && tx == &v->editor.text)
         pager_turn(v, off, off < 0);
 }
 
@@ -134,8 +141,10 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
         if (b >= a)
             g->rect(g->ctx, d->x + (a - 1) * d->adv, top, (b - a + 1) * d->adv, tall, Fade(v->pal.in, 0.22f));
     }
-    if (!v->editor.focused && !d->key.size)
-        return;
+    b32 keys = v->editor.focused && tx == editor_keys_text(v);
+    b32 panel = tx == &v->editor.panel.text;
+    if (!keys && (panel || !d->key.size))
+        return; /* (the page's cell stays lit while the panel has the keys: that is what it is about) */
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
         b32 cur = li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
@@ -144,7 +153,7 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
             g->rect(g->ctx, d->x + (k->col - 1) * d->adv, top, k->len * d->adv, tall,
                     Fade(v->pal.in, cur ? 0.40f : 0.20f));
     }
-    if (v->editor.focused && !page->cell_count && li == tx->cur.line) /* a plain cursor */
+    if (keys && !page->cell_count && li == tx->cur.line) /* a plain cursor */
         g->rect(g->ctx, d->x + (tx->cur.col - 1) * d->adv, top, d->adv, tall, Fade(v->pal.in, 0.40f));
 }
 
@@ -184,6 +193,9 @@ internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, Strin
         else if (ink[a] != INK_PLAIN)
             c = v->pal.paint[ink[a]];
         g->text(g->ctx, Font_Mono, d->fs, d->x + a * d->adv, d->base, Str8Substr(line, a, b), c, d->adv);
+        if (ink[a] == Paint_Heading) /* bold, in letters as wide as the others: drawn twice */
+            g->text(g->ctx, Font_Mono, d->fs, d->x + a * d->adv + U(v, 0.6f), d->base, Str8Substr(line, a, b), c,
+                    d->adv);
         a = b;
     }
 }
@@ -203,7 +215,7 @@ internal void editor_line_links(View *v, EditorText *tx, LineDraw const *d, Stri
         if (mouse_in(v, px, top, pw, tall))
             g->rect(g->ctx, px, top, pw, tall, v->pal.hover);
         g->rect(g->ctx, px, d->base + d->fs * 0.15f, pw, 1, v->pal.link);
-        hot_add(v, px, top, pw, tall, Hot_EditorLink, k);
+        hot_add(v, px, top, pw, tall, tx == &v->editor.panel.text ? Hot_PanelLink : Hot_EditorLink, k);
     }
 }
 

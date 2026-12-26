@@ -20,6 +20,7 @@ internal u32 node_pages(View *v, u32 i) {
 internal void pager_go(View *v, u32 k) {
     if (!v->editor.open || k < 1 || (v->editor.pager.pages && k > v->editor.pager.pages))
         return;
+    v->editor.panel.focused = b_false; /* the keys are the page's */
     v->editor.pager.k = k;
     v->editor.pager.waiting = b_true;
     v->editor.pager.again = v->editor.pager.missing = b_false;
@@ -44,6 +45,7 @@ internal void pager_turn(View *v, i32 by, b32 to_end) {
 /* The page shown asked for again, as it is now. Nothing moves for the
  * reader. One that did not come is asked for as if for the first time */
 internal void pager_again(View *v) {
+    v->editor.panel.stale = b_true; /* what it says, too */
     if (!v->editor.open || v->editor.pager.waiting || !v->editor.pager.k)
         return;
     if (v->editor.pager.missing) {

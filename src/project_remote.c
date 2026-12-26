@@ -1184,20 +1184,26 @@ internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
 internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
 
 /* A node's page K, or that of one of its tabs, asked as a file is (files:
- * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB], read here and nowhere else: a page is
- * not the node's text, which stays as it is (docs/remote.md, Pages) */
-b32 Proj_Page(Project *p, String8 id, String8 tab, u32 k, Arena *arena, PageAnswer *page) {
+ * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB],
+ * read here and nowhere else: a page is not the node's text, which stays as
+ * it is (docs/remote.md, Pages). The panel is asked for as ID K TAB panel
+ * KEY, and its answer ends in the same four */
+b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
         return b_false;
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
-    OutField(&o, id);
-    OutF(&o, "\t%u", k);
-    if (tab.size) {
+    OutField(&o, ask->id);
+    OutF(&o, "\t%u", ask->k);
+    if (ask->tab.size) {
         OutStr(&o, Str8Lit("\t"));
-        OutField(&o, tab);
+        OutField(&o, ask->tab);
+    }
+    if (ask->panel) {
+        OutStr(&o, Str8Lit("\tpanel\t"));
+        OutField(&o, ask->key);
     }
     OutStr(&o, Str8Lit("\n"));
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
@@ -1209,10 +1215,12 @@ b32 Proj_Page(Project *p, String8 id, String8 tab, u32 k, Arena *arena, PageAnsw
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8 part[6]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB] */
-            wire_fields(t.arena, fields, part, 6);
-            if (!Str8Match(part[0], id) || Str8ToU64(part[4], 10) != k || !Str8Match(part[5], tab))
-                continue; /* not the page asked */
+            String8 part[8]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY]] */
+            wire_fields(t.arena, fields, part, 8);
+            b32 of_panel = Str8Match(part[6], Str8Lit("panel"));
+            if (!Str8Match(part[0], ask->id) || Str8ToU64(part[4], 10) != ask->k || !Str8Match(part[5], ask->tab) ||
+                of_panel != ask->panel || !Str8Match(part[7], ask->key))
+                continue; /* not what was asked */
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);
             got = b_true;
@@ -1468,7 +1476,8 @@ internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
         String8 cls = Str8Eat(&line, '\t');
         if (!cls.size)
             continue; /* a span that says something else, and no colour */
-        one.cls = (u8)Str8ToU64(cls, 10);
+        u64 code = Str8ToU64(cls, 10);
+        one.cls = code < Paint_Count ? (u8)code : 0; /* one of a newer source: plain */
         paints[(*count)++] = one;
     }
     return paints;
@@ -1491,7 +1500,7 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
         sp->col = (u32)Str8ToU64(f[1], 10);
         sp->len = (u32)Str8ToU64(f[2], 10);
         sp->has_class = f[3].size != 0;
-        sp->cls = (u8)Str8ToU64(f[3], 10);
+        sp->cls = (u8)Min(Str8ToU64(f[3], 10), (u64)Paint_Count); /* (past those there are: drawn plain) */
         sp->key = f[4];
         sp->note = f[5];
         sp->dst = f[6];

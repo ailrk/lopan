@@ -1207,7 +1207,7 @@ static void log_moves_on(u32 from, u32 to, b32 at_end, u32 want) {
     editor_open(v, a, Str8(0, 0));
     CHECK(v->editor.pager.k == from);
     PageAnswer page = { .text = Str8Lit("one\ntwo\nthree\n") };
-    View_SetPage(v, Str8Lit("a"), Str8Lit("log"), from, &page);
+    View_SetPage(v, &(PageAsk){ .id = Str8Lit("a"), .tab = Str8Lit("log"), .k = from }, &page);
     if (!at_end)
         editor_cursor_to(v, &v->editor.text, (PagePos){ 1, 1 });
     /* as in a window: the page is asked for again as the new index comes, and a frame is drawn before it is answered */
@@ -1216,8 +1216,87 @@ static void log_moves_on(u32 from, u32 to, b32 at_end, u32 want) {
     CHECK(v->editor.pager.waiting);
     tabs_now(v, Idx_Find(v->ix, Str8Lit("a")));
     CHECK(v->editor.pager.k == want);
-    View_SetPage(v, Str8Lit("a"), Str8Lit("log"), from, &page); /* the answer to the first asking */
+    View_SetPage(v, &(PageAsk){ .id = Str8Lit("a"), .tab = Str8Lit("log"), .k = from },
+                 &page); /* the answer to the first asking */
     CHECK(v->editor.pager.k == want);
+}
+
+/* the panel, in a window's order of events: an answer comes when it comes, and the reader does not wait for it */
+static ViewCmd next_ask(View *v, ViewCmdKind kind) {
+    ViewCmd c = { 0 }, none = { 0 };
+    while (View_PeekCommand(v) != VCmd_None) {
+        c = View_NextCommand(v);
+        if (c.kind == kind)
+            return c;
+    }
+    return none;
+}
+
+static void test_panel(void) {
+    Gfx g = { .mono_advance = one_wide };
+    View *v = View_Make();
+    v->g = &g;
+    v->W = 1300;
+    v->H = 860;
+    Index *ix = Idx_Make();
+    Idx_Parse(ix,
+              Str8Lit("lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t3\ta\n"
+                      "a\ta\ttabs\trows\\t1\\t\\tpanel\n"),
+              Str8Lit("the test"));
+    Idx_Link(ix);
+    View_SetIndex(v, 0, ix, 1);
+    editor_open(v, Idx_Find(v->ix, Str8Lit("a")), Str8(0, 0));
+    TextSpan spans[] = { { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k1") },
+                         { .line = 2, .col = 1, .len = 3, .key = Str8Lit("k2") } };
+    PageAnswer page = { .text = Str8Lit("one\ntwo\n"), .spans = spans, .span_count = 2 };
+    PageAnswer says = { .text = Str8Lit("about it\n") };
+    PageAsk rows = { .id = Str8Lit("a"), .tab = Str8Lit("rows"), .k = 1 };
+    PageAsk of1 = rows, of2 = rows;
+    of1.panel = of2.panel = b_true;
+    of1.key = Str8Lit("k1");
+    of2.key = Str8Lit("k2");
+    EditorPanel *p = &v->editor.panel;
+
+    View_PanelTick(v, 10);
+    CHECK(panel_next(v, 10) < 0); /* the page is not here yet: nothing to wake for */
+    View_SetPage(v, &rows, &page);
+    View_PanelTick(v, 10);
+    CHECK(panel_next(v, 10) > 0.1);
+    CHECK(!p->waiting);
+    View_PanelTick(v, 10.3);
+    ViewCmd c = next_ask(v, VCmd_Panel);
+    CHECK(Str8Match(c.key, Str8Lit("k1")) && c.line == 1);
+    CHECK(panel_next(v, 10.3) < 0); /* asked: no waking in vain until it is answered */
+
+    /* the cursor has gone on when the answer comes: dropped, and the new cell asked about */
+    editor_key(v, VKey_Down, 0);
+    View_PanelTick(v, 10.4);
+    View_SetPage(v, &of1, &says);
+    CHECK(!p->text.shown && !p->waiting);
+    View_PanelTick(v, 10.7);
+    CHECK(Str8Match(next_ask(v, VCmd_Panel).key, Str8Lit("k2")));
+    View_SetPage(v, &of2, &says);
+    CHECK(p->text.shown);
+    CHECK(panel_next(v, 20) < 0);
+
+    /* something changed: the page first, then the panel, at once; and one that doesn't come is not asked for for ever */
+    View_PageAgain(v);
+    View_PanelTick(v, 21);
+    CHECK(!p->waiting && p->text.shown);
+    View_SetPage(v, &rows, &page);
+    CHECK(panel_next(v, 21) == 0);
+    View_PanelTick(v, 21);
+    CHECK(p->waiting);
+    View_NoPage(v, &of2);
+    CHECK(!p->text.shown && !p->waiting && panel_next(v, 30) < 0);
+
+    /* closed while an answer is on its way: it changes nothing */
+    View_PageAgain(v);
+    View_SetPage(v, &rows, &page);
+    View_PanelTick(v, 31);
+    editor_close(v);
+    View_SetPage(v, &of2, &says);
+    CHECK(!p->text.shown && panel_next(v, 40) < 0);
 }
 
 static void test_log_moves_on(void) {
@@ -1330,6 +1409,7 @@ int main(void) {
     test_place_is_remote();
     test_place_said(arena);
     test_log_moves_on();
+    test_panel();
     test_held_lists();
     test_held_let_go();
     printf("%d checks, %d failed\n", g_checks, g_failed);

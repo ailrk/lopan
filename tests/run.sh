@@ -1485,12 +1485,12 @@ X
     went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
     check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
     # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
-    printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
+    printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew FAKE_PANEL=%s/tab-panel\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
     tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked
-        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"
+        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
         "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; $1; wait 1; state" 2>/dev/null > "$t/tab-said" || true
         sed -n 's/^selected d.//p; s/^editor_tab 1 //p; s/^pager \([0-9]\)/page \1/p; s/^pager_cursor /at /p' "$t/tab-said" | tail -4 | tr '\n' '|'
-        sed -n 's#^files.d/[ab].txt.\([0-9].*\)#\1#p' "$t/tab-asked" | tr '\t\n' ' |' | sed 's/ |/|/g'
+        grep -v "panel" "$t/tab-asked" | sed -n 's#^files.d/[ab].txt.\([0-9].*\)#\1#p' | tr '\t\n' ' |' | sed 's/ |/|/g'
     }
     out=$(tabbed "wait 1")
     check "tabs: a log opens at the end of its last page, and nothing else is asked for (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 60 1|2 log|" ]'
@@ -1522,6 +1522,33 @@ X
     at=$(tabbed "wait 1" > /dev/null; sed -n 's/^editor_tab_at \(.*\) yaml$/\1/p' "$t/tab-said" | tail -1)
     out=$(tabbed "click $at")
     check "tabs: a click opens one (got: $out)" 'echo "$out" | grep -q "^a.txt|1 yaml . can.t be read|page 1 1|"'
+    # its panel: more about the cell under the cursor, asked for when the cursor rests there
+    paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
+        tabbed "$1" > /dev/null
+        sed -n '/^selected/h; /^panel /p; s/^panel_cursor /at /p; s/^pager_editing 1 /typing /p' "$t/tab-said" | tail -3 | tr '\n' '|'
+        sed -n 's/^files.d\/a.txt.\([0-9]\).log.panel.\(.*\)/ask \1 \2/p; s/^edit.write.\(e:[a-z0-9]*\)..\(.*\)/write \1 \2/p' "$t/tab-asked" | sed 's/[[:space:]]*$//' | tr '\n' '|'
+    }
+    out=$(paneled "wait 1")
+    check "panel: what there is to say about the cell the cursor is on (got: $out)" '[ "$out" = "panel 3 0 k60 | about k60|at 2 15|ask 2 k60|" ]'
+    out=$(paneled "key up; key up; wait 1; key up; key up; wait 1")
+    check "panel: asked for where the cursor rests, not on the way (got: $out)" '[ "$out" = "panel 3 0 k56 | about k56|at 2 15|ask 2 k58|ask 2 k56|" ]'
+    out=$(paneled "wait 1; key up; key up; key up; wait 1")
+    check "panel: nothing to say, and there is none (got: $out)" '[ "$out" = "ask 2 k60|ask 2 k57|" ]'
+    out=$(paneled "wait 1; key enter; key down; sh echo fresh > $t/tab-panel; refresh; wait 1")
+    check "panel: asked for again when something changed, the reader where they were in it (got: $out)" '[ "$out" = "panel 4 1 k60 | fresh|at 4 7|ask 2 k60|ask 2 k60|" ]'
+    out=$(paneled "wait 1; key enter; key down; type e; type 9; sh echo fresh > $t/tab-panel; refresh; wait 1")
+    check "panel: a value being typed there goes with its cell (got: $out)" '[ "$out" = "typing 9|panel 4 1 k60 | fresh|at 4 7|ask 2 k60|ask 2 k60|" ]'
+    out=$(paneled "wait 1; key enter; key down; key enter; type 42; key enter")
+    check "panel: a value is changed there (got: $out)" 'echo "$out" | grep -q "|write e:k60 42|"'
+    out=$(tabbed "wait 1; key enter; key enter; wait 1")
+    check "panel: Enter goes in, and there along a link, into a tab (got: $out)" 'echo "$out" | grep -q "^b.txt|1 events|page 1 1|"'
+    link=$(paneled "wait 1" > /dev/null; sed -n 's/^panel_link //p' "$t/tab-said" | tail -1)
+    out=$(tabbed "wait 1; click $link; wait 1")
+    check "panel: and so does a click (got: $out)" 'echo "$out" | grep -q "^b.txt|1 events|page 1 1|"'
+    out=$(paneled "wait 1; key enter; key escape; key up; wait 1")
+    check "panel: Esc gives the keys back to the page (got: $out)" '[ "$out" = "panel 3 0 k59 | about k59|at 2 15|ask 2 k60|ask 2 k59|" ]'
+    out=$(paneled "wait 1; key tab; wait 1")
+    check "panel: a tab without one has none (got: $out)" '[ "$out" = "ask 2 k60|" ]'
     # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page
     printf 'remote.pg env FAKE_PAGES=1 FAKE_LOG=%s/fake-pages\nremote.pg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-pages"

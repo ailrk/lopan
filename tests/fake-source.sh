@@ -72,7 +72,7 @@
 #   file FAKE_LOG_PAGES says (gone: no events; mute: a page of events comes without the tab's
 #   name; read: a refresh says that only what is read changed); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
-#   grown_after=).
+#   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -353,6 +353,7 @@ $hit" ;;
                         case "$k" in
                             *"$tab"*) # ID K NAME: a page of a tab
                                 name=${k#*"$tab"}; k=${k%%"$tab"*}
+                                about=no; case "$name" in *"${tab}panel${tab}"*) about=${name##*"$tab"}; name=${name%%"$tab"*} ;; esac
                                 text="$name, page $k of $id\\n"; spans=""
                                 for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
                                 if [ "$name" = log ]; then # a log that grows by what FAKE_GREW says, before it or after
@@ -368,7 +369,17 @@ $hit" ;;
                                 fi
                                 # (one that forgets to say which tab the page is of)
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
-                                out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k${tab}$name
+                                ends=$name
+                                if [ "$about" != no ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
+                                    ends="$name${tab}panel${tab}$about"
+                                    text="about $about\nfirst seen in b\nvalue 41\n"
+                                    [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL" ] && text="$(cat "$FAKE_PANEL")\n$text"
+                                    at=$(printf "$text" | grep -n '^about' | cut -d: -f1)
+                                    spans="$at\t1\t$((6 + ${#about}))\t6\n$((at + 1))\t15\t1\t\t\t\td/b.txt\t\t\tevents\t1\n"
+                                    spans="$spans$((at + 2))\t7\t2\t3\tv\tits value\t\te:$about\n"
+                                    [ "$about" = k57 ] && { text=""; spans=""; }
+                                fi
+                                out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k${tab}$ends
 " ;;
                             *) out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k
 " ;;

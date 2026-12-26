@@ -40,7 +40,8 @@ struct Job {
     u64 t0, cost;     /* cost: what the work took here and at the source, not on the network */
     ProjView view;    /* what the window showed when it started (a look at a source elsewhere) */
     String8 *ids;     /* the files to fetch (fetch_wanted) */
-    PageAnswer page;  /* a page for the editor (page_ask) */
+    PageAsk ask;      /* what the editor asks for (page_ask) ... */
+    PageAnswer page;  /* ... and its answer */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     Out undo, msg, now;
@@ -269,6 +270,7 @@ internal b32 needs_project(ViewCmdKind k) {
     case VCmd_Label:
     case VCmd_Pause:
     case VCmd_Page:
+    case VCmd_Panel:
     case VCmd_Find:
     case VCmd_Arrange:
     case VCmd_CloseProject:
@@ -560,22 +562,22 @@ internal void look_done(App *a, Job *j) {
 
 internal void page_work(App *a, Job *j) {
     (void)a;
-    j->ok = Proj_Page(j->proj, j->name, j->text, (u32)j->wx, j->arena, &j->page); /* in the job's arena till done */
+    j->ok = Proj_Page(j->proj, &j->ask, j->arena, &j->page); /* in the job's arena till done */
 }
 
 internal void page_done(App *a, Job *j) {
     if (j->ok)
-        View_SetPage(a->view, j->name, j->text, (u32)j->wx, &j->page);
+        View_SetPage(a->view, &j->ask, &j->page);
     else
-        View_NoPage(a->view, j->name, j->text, (u32)j->wx);
+        View_NoPage(a->view, &j->ask);
 }
 
-/* page k of a node, of its tab `tab` (empty: it has none) */
-internal void page_ask(App *a, String8 id, String8 tab, u32 k) {
+internal void page_ask(App *a, PageAsk const *ask) {
     Job *j = job_new(a, page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
-    j->name = Str8Copy(j->arena, id);
-    j->text = Str8Copy(j->arena, tab);
-    j->wx = k;
+    j->ask = *ask;
+    j->ask.id = Str8Copy(j->arena, ask->id);
+    j->ask.tab = Str8Copy(j->arena, ask->tab);
+    j->ask.key = Str8Copy(j->arena, ask->key);
     job_start(a, j);
 }
 

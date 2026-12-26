@@ -519,6 +519,7 @@ internal int script_run(App *a, String8 script) {
         fails += !script_cmds[c].fn(&args);
         if (a->proj) {
             View_FindTick(a->view, app_now(a));
+            View_PanelTick(a->view, app_now(a));
             run_commands(a);
             source_trouble(a);
         }

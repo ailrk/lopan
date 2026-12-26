@@ -35,8 +35,9 @@
  *   view_panels   search, info, lines and layers, the small map, help, settings
  *   view_stats    a source's stats card
  *   view_editor   the window to read and change what is selected, with
- *                 its tabs (_tabs), its text (_text), its cells (_cell) and
- *                 view_pager, which turns its pages (a page is lopan_page's)
+ *                 its tabs (_tabs), its text (_text), its cells (_cell), the
+ *                 panel beside it (_panel) and view_pager, which turns its
+ *                 pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
  *   view_menu     the right-click menu, and View_Draw: the frame, in order
  *   view_edit     what is under the pointer, moving a place by hand
@@ -175,6 +176,8 @@ enum {
     Hot_TrailStep, /* a step in the list of the trail: gone back to */
     Hot_TrailOnly, /* "only" at the end of that list: the links of the place hidden, or back */
     Hot_EditorTitle,
+    Hot_PanelBody,
+    Hot_PanelLink,
     Hot_EditorTab,
     Hot_EditorTabStep,
     Hot_OpenTab,
@@ -236,6 +239,7 @@ typedef struct {
 /* a new value being typed for a cell (view_editor_cell.c): e, on one the source says can be changed */
 typedef struct {
     b32 typing;
+    b32 in_panel; /* it is a cell of the panel, not of the page */
     u8 value[120];
     u32 value_len;
     /* the cell the value is for: its edit id as the source gave it when e was
@@ -244,6 +248,23 @@ typedef struct {
     u32 id_len;
 } EditorCell;
 
+/* what more there is to say about the cell under the cursor (view_editor_panel.c) */
+typedef struct {
+    EditorText text; /* shown: there is something to say */
+    b32 focused;     /* entered: the keys are its own, not the page's */
+    b32 waiting;     /* asked, and not answered yet */
+    b32 stale;       /* something changed since: to be asked for again */
+    /* the cell it is about: an answer for this key is here, if only that there is nothing to say */
+    b32 known;
+    u8 key[1024];
+    u32 key_len;
+    /* the cell the cursor rests on, and since when */
+    b32 resting;
+    u8 rest[1024];
+    u32 rest_len;
+    f64 rest_t0;
+} EditorPanel;
+
 typedef struct {
     b32 open;
     b32 focused;  /* it has the keys: from opening it or a click on it, till Esc or a click off it */
@@ -251,10 +272,13 @@ typedef struct {
     u8 id[300];   /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
+    u32 widest;    /* the longest line it showed since it was opened */
+    b32 had_panel; /* and was one of its tabs one with a panel */
     EditorTab tab;
     Pager pager;
     EditorText text;
     EditorCell cell;
+    EditorPanel panel;
 } Editor;
 
 typedef struct {
@@ -278,7 +302,7 @@ typedef struct {
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
     Color heat, mark, kinds[8]; /* what layers paint with */
     Color change[Change_Count]; /* a change's glow, by its kind */
-    Color paint[6];             /* by Paint_* */
+    Color paint[Paint_Count];   /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
 
@@ -662,6 +686,7 @@ internal void run_search(View *v);
 internal void searched_add(View *v, u32 node);
 internal void find_typed(View *v);
 internal f64 find_next(View *v, f64 now);
+internal f64 panel_next(View *v, f64 now);
 internal u32 hits_all(View *v);
 internal void hit_pick(View *v, u32 k);
 internal b32 hit_awaited(View *v);
@@ -687,6 +712,20 @@ internal void editor_toggle(View *v);
 internal String8 editor_id(View *v);
 internal String8 editor_tab(View *v);
 internal u32 editor_rows(View *v, EditorText *tx);
+/* where the reader is in a text, to be found again when the same comes anew */
+typedef struct {
+    b32 on_cell;   /* the cursor is on one */
+    String8 key;   /* its key (one without counts among those without) */
+    u32 line, nth; /* the cursor's line; which of the cells with that key */
+    b32 at_end;    /* at its end, with the end in sight */
+} ReaderPlace;
+internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena);
+internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was);
+internal void editor_text_make(EditorText *tx, PageAnswer const *answer);
+internal b32 editor_value_keep(View *v, EditorText *tx);
+internal void editor_follow(View *v, EditorText *tx, u32 link);
+internal EditorText *editor_keys_text(View *v);
+internal void panel_drop(View *v);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);
@@ -754,6 +793,7 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Number] = Rgb(0xa1560f);
         p.paint[Paint_Keyword] = Rgb(0x7a3e9d);
         p.paint[Paint_Type] = Rgb(0x1f6f7a);
+        p.paint[Paint_Heading] = p.ink;
     } else {
         p.bg = Rgb(0x0d1512);
         p.dir[0] = Rgb(0x14201b);
@@ -803,6 +843,7 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Number] = Rgb(0xe0b070);
         p.paint[Paint_Keyword] = Rgb(0xc89bf0);
         p.paint[Paint_Type] = Rgb(0x7fc8d0);
+        p.paint[Paint_Heading] = p.ink;
     }
     p.change[Change_Plain] = p.change[Change_Written] = p.glow;
     p.change[Change_New] = p.added;
@@ -2476,6 +2517,7 @@ f64 View_NextChange(View *v, f64 now) {
         SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);
     }
     SOONER(find_next(v, now));
+    SOONER(panel_next(v, now));
     if (v->follow && v->feed_count)
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
 #undef SOONER
@@ -2674,6 +2716,8 @@ internal void show_all(View *v) {
 #include "view_editor_cell.c"
 
 #include "view_pager.c"
+
+#include "view_editor_panel.c"
 
 #include "view_editor_tabs.c"
 

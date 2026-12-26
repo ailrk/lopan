@@ -7,7 +7,9 @@
  */
 
 internal b32 editor_has_foot(View *v) {
-    return v->editor.text.shown && v->editor.text.page.cell_count > 0; /* a line at the foot: what the cursor is on */
+    /* a line at the foot: what the cursor is on */
+    EditorText *page = &v->editor.text, *panel = &v->editor.panel.text;
+    return (page->shown && page->page.cell_count > 0) || (panel->shown && panel->page.cell_count > 0);
 }
 
 /* the cell under the cursor, if the source says it can be changed; NONE if not */
@@ -48,8 +50,9 @@ internal void editor_value_drop(View *v) {
 
 /* e: a new value for the cell under the cursor is typed, at the foot */
 internal void editor_value_begin(View *v) {
-    u32 cell = editor_editable(&v->editor.text);
-    String8 edit_id = cell != NONE ? v->editor.text.page.cells[cell].edit : Str8(0, 0);
+    EditorText *tx = editor_keys_text(v);
+    u32 cell = editor_editable(tx);
+    String8 edit_id = cell != NONE ? tx->page.cells[cell].edit : Str8(0, 0);
     if (cell == NONE || edit_id.size > sizeof(v->editor.cell.id)) {
         View_Toast(v, TR("this can't be changed here"), v->now);
         return;
@@ -58,6 +61,7 @@ internal void editor_value_begin(View *v) {
     MemCopy(v->editor.cell.id, edit_id.str, edit_id.size);
     v->editor.cell.id_len = (u32)edit_id.size;
     v->editor.cell.typing = b_true;
+    v->editor.cell.in_panel = tx == &v->editor.panel.text;
     v->editor.pager.typing = b_false;
     v->editor.cell.value_len = 0;
 }
@@ -111,8 +115,9 @@ internal void editor_value_key(View *v, u32 key) {
 internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     Gfx *g = v->g;
     g->rect(g->ctx, x + U(v, 1), top + U(v, 4), w - U(v, 2), 1, v->pal.panel_line);
-    u32 cell = editor_cur_cell(&v->editor.text);
-    String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);
+    EditorText *tx = editor_keys_text(v);
+    u32 cell = editor_cur_cell(tx);
+    String8 note = cell != NONE ? tx->page.cells[cell].note : Str8(0, 0);
     f32 base = top + U(v, 8) + editor_line_h(v) * 0.8f;
     f32 left = x + U(v, 14);
     if (v->editor.cell.typing) {
@@ -131,7 +136,7 @@ internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     text_fit(v, Font_Mono, U(v, 12), note, w - U(v, 120), &shown, fb, sizeof(fb));
     g->text(g->ctx, Font_Mono, U(v, 12), left, base, shown, v->pal.ink, 0);
     /* what can be changed says so */
-    if (v->editor.focused && editor_editable(&v->editor.text) != NONE) {
+    if (v->editor.focused && editor_editable(tx) != NONE) {
         String8 how = TR("e to change");
         f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
         g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);

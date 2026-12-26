@@ -331,7 +331,7 @@ looks, the window says so and lets it go.
 its changes, in a `t` record:
 
 ```
-t  ID  TEXT  SPANS  HUNKS  [K  [TAB]]
+t  ID  TEXT  SPANS  HUNKS  [K  [TAB  [panel  KEY]]]
 ```
 
 each part escaped as an index field: TEXT the file's bytes, SPANS a line
@@ -359,7 +359,7 @@ all but CLASS may be left out from the end, and any may be empty.
 
 | field | means |
 | --- | --- |
-| CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; empty: none |
+| CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; 6 a heading, on a page or a panel; empty, or one the window doesn't know: none |
 | KEY | spans with the same key are one thing, a cell: in the editor the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character). On a tab a key is the same from one asking to the next, on every page of it: the reader is kept on a cell by it |
 | NOTE | what it is, shown at the foot of the editor while the cursor is on it |
 | DST | a node's id: clicked, the map goes there and the editor with it |
@@ -434,7 +434,7 @@ once more, as SPANS are.
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
 | PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
-| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (no window asks for that yet). A word the window doesn't know is passed over |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). A word the window doesn't know is passed over |
 
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
@@ -442,6 +442,29 @@ asked for before it is opened; while it is open it is asked for again as
 any page is (or by CHANGED `2`, above), and the reader stays on the same cell (by its key), else on
 the same line. A change of PAGES or SAYS is a change of the node, and
 costs one: so not every line of a log is counted, nor every row.
+
+**The panel.** On a tab with the flag `panel`, more can be said about a
+cell than its note has room for. When the cursor has rested on one for a
+fifth of a second, the window asks for it in `files` by a line
+
+```
+ID  K  NAME  panel  KEY
+```
+
+KEY that of the cell; empty, where the cursor is on none: the tab as a
+whole. The `t` record ends in the same four fields, and its TEXT and
+SPANS are the panel: colours, headings, links and values that can be
+changed, by the rules of a page. There a link or a value needs no KEY for
+the cursor to stop at it. It is shown beside the page, or beneath it in a
+narrow window. An empty TEXT: nothing to say, and no panel is shown.
+
+If the cursor has gone on, the answer is dropped, and the cell it is on
+now is asked about. So KEY has to say by itself what the cell is,
+whichever page came last. When what is read is asked for again (above),
+the panel is, too, after the page, and the reader stays where they were
+in it. While a value is typed, no other cell is asked about. A source
+answers at once with what it knows; what takes longer it says is still
+being looked for, and says CHANGED `2` when it is there.
 
 A window that knows tabs doesn't look at the `pages` of a node that has
 some. One that doesn't know them (0.9.0 and before) shows `pages`, so a

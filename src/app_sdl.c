@@ -962,8 +962,10 @@ internal void run_commands(App *a) {
             pause_project(a, c.line != 0);
             break;
         case VCmd_Page:
-            page_ask(a, c.path, c.text, c.line);
-            break;
+        case VCmd_Panel: {
+            PageAsk ask = { c.path, c.text, c.line, c.kind == VCmd_Panel, c.key };
+            page_ask(a, &ask);
+        } break;
         case VCmd_OpenProject:
             if (!a->scripted)
                 SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
@@ -1615,6 +1617,7 @@ internal void app_work(App *a) {
     if (!a->proj)
         return;
     View_FindTick(a->view, app_now(a));
+    View_PanelTick(a->view, app_now(a));
     run_commands(a);
     source_trouble(a);
     read_inbox(a, b_false);

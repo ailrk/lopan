@@ -350,7 +350,9 @@ enum {
     Paint_String,
     Paint_Number,
     Paint_Keyword,
-    Paint_Type
+    Paint_Type,
+    Paint_Heading, /* (a source says it, no frontend does) */
+    Paint_Count
 };
 typedef struct {
     u32 line;
@@ -403,11 +405,22 @@ typedef struct {
     String8 text;
     TextSpan *spans;
     u32 span_count;
+    b32 stops; /* a link or a value without a key is a cell, too: the cursor stops at it (the panel) */
 } PageAnswer;
 
-/* page K (from 1) of a node, of its tab `tab` (empty: it has none), in `arena`. False if there is none (a project
- * on this disk has no pages). It waits on the network */
-b32 Proj_Page(Project *p, String8 id, String8 tab, u32 k, Arena *arena, PageAnswer *page);
+/* What is asked of a node: page `k` (from 1), of its tab `tab` (empty: it
+ * has none); or, `panel`, what there is to say about the cell `key` on it
+ * (empty: about the tab as a whole) */
+typedef struct {
+    String8 id, tab;
+    u32 k;
+    b32 panel;
+    String8 key;
+} PageAsk;
+
+/* its answer, in `arena`. False if there is none (a project on this disk
+ * has no pages). It waits on the network */
+b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page);
 
 /* ---- a search that asks the source (docs/remote.md, find) ---- */
 

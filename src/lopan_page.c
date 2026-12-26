@@ -50,6 +50,10 @@ internal void share_notes(PageCell *cells, u32 count) {
     Sort(order, count, sizeof(u32), cmp_cell_key, cells);
     for (u32 a = 0; a < count;) {
         String8 key = cells[order[a]].key;
+        if (!key.size) { /* each a thing of its own */
+            a++;
+            continue;
+        }
         String8 note = Str8(0, 0);
         u32 b = a;
         for (; b < count && Str8Match(cells[order[b]].key, key); b++)
@@ -163,7 +167,8 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
             link->tab_page = sp->tab_page;
             link->at = Str8Copy(arena, sp->at);
         }
-        if (sp->key.size) {
+        b32 a_stop = answer->stops && (sp->dst.size || sp->edit.size);
+        if (sp->key.size || a_stop) {
             PageCell *cell = &page->cells[page->cell_count++];
             cell->line = sp->line;
             cell->col = sp->col;
