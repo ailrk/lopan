@@ -244,6 +244,7 @@ typedef struct {
     PageRow *rows;
     u32 row_count, row_cols;
     usize page_end;     /* where in the arena the page ends, and the rows begin */
+    PagePos held;       /* what is at its top while an edge is drawn; line 0: none is */
     f32 scroll, across; /* rows down, columns right */
     PagePos cur;        /* the cursor */
     PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */

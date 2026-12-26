@@ -1579,6 +1579,11 @@ X
     out=$(long 1300x860 "state; drag $((ex + 1)) $((ey + 90)) $((ex - 300)) $((ey + 90)); wait 1")
     check "panel: drawn wider at its edge, its lines take fewer rows (got: $out)" '[ "${out%% *}" -gt "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f1)" ]'
     forget
+    mv=; for i in $(seq 1 12) $(seq 11 -1 0); do mv="$mv move $((ex + 1 + i * 12)) $((ey + 90)); state;"; done
+    out=$(long 1300x860 "wheel $over -4; state; press $((ex + 1)) $((ey + 90)); $mv release $((ex + 1)) $((ey + 90)); wait 1")
+    first=${out%%|*}; last=${out%|}; last=${last##*|}
+    check "panel: its edge drawn there and back in small steps, it is where it was in its text (got: $first, then $last)" '[ -n "$first" ] && [ "$first" = "$last" ]'
+    forget
     # settings that can't be written (a package manager's): what the reader draws and closes holds all the same
     if [ "$(id -u)" != 0 ]; then
         chmod 444 "$t/config/lopan/settings"; chmod 555 "$t/config/lopan"

@@ -70,13 +70,20 @@ internal void editor_wrap(View *v) {
     u32 cols = (u32)editor_cols(v, tx);
     if (tx->rows && tx->row_cols == cols)
         return;
-    PageRow top = text_row(tx, (u32)tx->scroll);
+    PageRow first = text_row(tx, (u32)tx->scroll);
+    PagePos top = { first.line, first.from + 1 };
+    if (v->editor.splitting || v->editor.resizing) {
+        /* wrapped anew at every step: it goes by what was there at the first, or it creeps up with each */
+        if (!tx->held.line)
+            tx->held = top;
+        top = tx->held;
+    }
     b32 had = tx->rows != 0;
     ArenaPopTo(tx->arena, tx->page_end);
     tx->rows = Page_Wrap(&tx->page, tx->arena, cols, &tx->row_count);
     tx->row_cols = cols;
     if (had)
-        tx->scroll = (f32)text_row_of(tx, (PagePos){ top.line, top.from + 1 });
+        tx->scroll = (f32)text_row_of(tx, top);
 }
 
 /* ---- the cursor ---- */

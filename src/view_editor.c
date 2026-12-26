@@ -926,6 +926,7 @@ internal b32 editor_release(View *v) {
     if (v->editor.resizing || v->editor.splitting) {
         v->editor.resizing = 0;
         v->editor.splitting = b_false;
+        v->editor.panel.text.held.line = 0;
         editor_layout_keep(v);
         return b_true;
     }
