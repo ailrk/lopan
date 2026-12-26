@@ -14,9 +14,11 @@
  *
  * The core does not know what a layer means. A table (lang/layers beside
  * lopan, then .lopan/layers in the project) names each one and says how
- * its records are drawn: tint, kind, mark or lines. What a layer printed
- * is kept in the user's cache and used again while the index, the command
- * and the repository's state are the same.
+ * its records are drawn: tint, kind, mark or lines. What one of lopan's
+ * own printed is kept in the user's cache and used again while the index,
+ * the command and the repository's state are the same: they read nothing
+ * else. What a project's own reads is not known (a coverage.info git
+ * ignores, a program's answer), so it is run each time it is asked for.
  *
  * The layers that come with lopan are commands like any other:
  * `lopan layer churn`, and so on (the second half of this file).
@@ -28,6 +30,7 @@ typedef struct {
     String8 name, drawing, line, about, low, high; /* low, high: what the two ends of a tint mean */
     String8 argv[34];
     u32 argc;
+    b32 own; /* lopan's own, and not the project's: its answer can be kept */
 } LayerDef;
 
 struct Layers {
@@ -51,8 +54,9 @@ internal String8 word_eat(String8 *s) {
     return w;
 }
 
-/* a table's layers, after those there are; the first `kept` of these are not replaced by one of the same name */
-internal void layers_read(Layers *l, String8 text, String8 exe_dir, u32 kept) {
+/* a table's layers, after those there are; the first `kept` of these are not replaced by one of the same name.
+ * own: the table is lopan's */
+internal void layers_read(Layers *l, String8 text, String8 exe_dir, u32 kept, b32 own) {
     Arena *arena = l->arena;
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
@@ -100,6 +104,7 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir, u32 kept) {
         if (at == l->count)
             l->count++;
         MemZero(d, sizeof(*d));
+        d->own = own;
         d->name = Str8Copy(arena, name);
         d->drawing = Str8Copy(arena, drawing);
         d->line = Str8Copy(arena, line);
@@ -126,8 +131,10 @@ Layers *Layers_Load(Project *p) {
     String8 exe_dir = Str8PathDir(OS_ExePath(arena));
     /* the layers that come with lopan are about code and its history */
     if (Proj_IsCode(p))
-        layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir, 0);
-    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir, l->count);
+        layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir, 0,
+                    b_true);
+    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir, l->count,
+                b_false);
     return l;
 }
 
@@ -312,7 +319,7 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
                                          (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
     char file[96];
     snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char *)d->name.str);
-    String8 path = Proj_CachePath(p, arena, file);
+    String8 path = d->own ? Proj_CachePath(p, arena, file) : Str8(0, 0); /* none: neither read nor kept */
     String8 answer = { 0 };
     b32 have = b_false;
     if (path.size) {

@@ -73,9 +73,15 @@ could run a command of its own when you click `churn`.
 
 Only on demand: a layer runs when you turn it on in the panel at the top
 right (or name it with `--layer` on the command line), and again when the
-project changes while it's on. Its output is cached in your cache
-directory (`~/.cache/lopan/…`), keyed by the index, the command and the
-state of the repository, so reopening a project doesn't run it again.
+project changes while it's on. The output of lopan's own layers is cached
+in your cache directory (`~/.cache/lopan/…`), keyed by the index, the
+command and the state of the repository, so reopening a project doesn't
+run them again.
+
+A project's own layer isn't cached: it may read what lopan doesn't know
+of, such as a `coverage.info` that git ignores. An open window keeps what
+it said until the project changes or is opened again, so after only such
+data changed, open the project again.
 
 ```sh
 lopan scan DIR --layer churn        # the index with one layer's records

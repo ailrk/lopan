@@ -549,6 +549,35 @@ EOF
     check "layers: kept in the cache" 'ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-churn > /dev/null'
     check "layers: an unknown one is refused" '! "$lopan" scan "$ly" --layer nope > /dev/null 2>&1'
     lapp=$(dirname "$lopan")/lopan-app
+    # a project's own layer may read what the index says nothing of (coverage.info, not in git): never told from the cache
+    cp "$ly/.lopan/layers" "$t/layers.was"
+    cp "$ly/.gitignore" "$t/gitignore.was" 2> /dev/null || true
+    echo coverage.info >> "$ly/.gitignore"
+    printf '#!/bin/sh\necho ran >> %s/covered\nprintf "a\\tsrc/c.js\\tcovered\\t%%s\\n" "$(cat coverage.info)"\n' "$t" > "$ly/.lopan/covered.sh"
+    chmod +x "$ly/.lopan/covered.sh"
+    printf 'covered tint "Lines tested." .lopan/covered.sh\n' >> "$ly/.lopan/layers"
+    echo 20 > "$ly/coverage.info"
+    covered() { "$lopan" scan "$ly" --layer covered | grep -P "^a\tsrc/c.js\tcovered\t" | cut -f4; }
+    was=$(covered)
+    echo 90 > "$ly/coverage.info"
+    out="$was $(covered)"
+    check "layers: a project's own is asked again when only what it reads changed, the project opened anew (got: $out)" '[ "$out" = "20 90" ]'
+    if [ -x "$lapp" ]; then
+        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered; sh echo 55 > $ly/coverage.info; sh echo // >> $ly/src/top.js; refresh; value covered" 2>/dev/null | tr '\n' ' ') || true
+        (cd "$ly" && git checkout -q src/top.js)
+        check "app: and while it is on, when the project changes too (got: $out)" '[ "$out" = "90 55 " ]'
+        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered" 2>/dev/null) || true
+        check "app: and in a window opened anew (got: $out)" '[ "$out" = 55 ]'
+    fi
+    kept=$(ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-churn | head -1)
+    "$lopan" scan "$ly" --layer churn > /dev/null # (the project is another than when it was kept)
+    touch -d 2001-01-01 "$kept"
+    first=$(date -r "$kept" +%s)
+    "$lopan" scan "$ly" --layer churn > /dev/null
+    check "layers: lopan's own is told from what was kept, and a project's leaves nothing there" '[ "$first" = "$(date -r "$kept" +%s)" ] && ! ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-covered > /dev/null 2>&1'
+    mv "$t/layers.was" "$ly/.lopan/layers"
+    rm -f "$ly/.gitignore" "$ly/coverage.info" "$ly/.lopan/covered.sh"
+    if [ -e "$t/gitignore.was" ]; then mv "$t/gitignore.was" "$ly/.gitignore"; fi
     if [ -x "$lapp" ]; then
         out=$("$lapp" "$ly" --script "goto src/c.js; value churn; layer churn; value churn; layer biggest; goto src/a.js; pick src/b.js; type w; way" 2>&1) || true
         "$lapp" "$ly" --script "search top.js; key enter; search c.js; key enter" > /dev/null 2>&1 || true
