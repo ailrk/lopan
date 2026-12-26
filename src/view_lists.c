@@ -826,7 +826,19 @@ String8 View_State(View *v, Arena *arena) {
                 OutStr(&o, Str8Lit("\n"));
             }
         }
+        /* the rows of line types, in their order; one the map has none of now ends in a dash */
+        if (v->type_count) {
+            OutStr(&o, Str8Lit("line_types"));
+            for (u32 t = 0; t < v->type_count; t++)
+                OutF(&o, " %.*s%s", Str8Expand(v->types[t]), v->type_here[t] ? "" : "-");
+            OutStr(&o, Str8Lit("\n"));
+        }
         OutF(&o, "layers_offered %u\n", v->layer_count);
+        /* a tint that is on: the two ends of its legend, as they are written there */
+        for (u32 k = 0; k < v->layer_count; k++) {
+            if (v->layers[k].on && v->layers[k].drawing == Draw_Tint)
+                OutF(&o, "layer_range %s %s\n", v->layers[k].lo, v->layers[k].hi);
+        }
         if (v->all_links)
             OutF(&o, "all_links %u\n", v->all_pairs); /* on: how many lines of them the last frame drew */
         /* with a kind layer on: its legend, each word and the colour it has */

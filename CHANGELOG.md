@@ -4,6 +4,13 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 ## Unreleased
 
+- The rows of the lines panel stay where they are: a type of line the
+  map has had keeps its row, grey, while the map has none of it. On a
+  map that changes by itself the rows used to come and go, and what was
+  under the pointer with them.
+- Fixed: the tip of a layer's row was drawn under a source's open card;
+  a layer's description in its legend was cut after five lines; and a
+  big number at an end of a legend was written `2e+06`.
 - The note of an update on a source's map no longer says "0 files
   read": only a map of code is made of files.
 - Fixed: a connection that ended before the map had come emptied the

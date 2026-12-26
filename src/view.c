@@ -363,6 +363,8 @@ struct View {
     b32 hist_open;              /* the list of places looked at (h) */
     u32 mini_size;              /* the small map: 0 small, 1 big, 2 put away */
     b32 panel_folded;           /* the lines and layers are out of the way, under their title */
+    String8 tip_text;           /* a tip to draw this frame, once every card is drawn (draw_tip_asked); empty: none */
+    f32 tip_right, tip_y;       /* ... left of where, and at what height */
     f32 layers_bottom;          /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
     b32 info_folded;            /* what the selection depends on and what uses it: one line of counts */
     f32 info_scroll, info_over; /* the lists of the panel, scrolled; how much they are too tall by */
@@ -426,7 +428,8 @@ struct View {
     /* edge types */
     String8 types[32];
     b32 type_on[32];
-    u8 *mod;                                     /* per node: 1 has uncommitted lines, 2 something inside has */
+    b32 type_here[32]; /* the index has a line of this type now (else its row is grey: it has been there) */
+    u8 *mod;           /* per node: 1 has uncommitted lines, 2 something inside has */
     u32 pending[256], pending_count, pending_at; /* the smallest uncommitted places */
     u8 *hub;                                     /* per node: used from so many files that it says little */
     u32 hub_count;
@@ -1822,32 +1825,31 @@ internal void classify_nodes(View *v, Index *ix) {
 }
 
 /* the edge types there are, each on unless switched off before (changed together: off at first) */
-internal void edge_types_again(View *v, Index *ix) {
-    String8 was[32];
-    b32 was_on[32];
-    u32 was_count = v->type_count;
-    for (u32 i = 0; i < was_count; i++) {
-        was[i] = v->types[i];
-        was_on[i] = v->type_on[i];
-    }
-    v->type_count = 0;
-    for (u32 i = 0; i < ix->edge_count && v->type_count < ArrayCount(v->types); i++) {
-        String8 t = ix->edges[i].type;
-        b32 known = b_false;
-        for (u32 k = 0; k < v->type_count && !known; k++) {
-            known = Str8Match(v->types[k], t);
-        }
-        if (known) {
+internal void edge_types_again(View *v, Index *ix, b32 same_project) {
+    /* The types of line there have been on this map stay, in the order they
+     * came, whether or not the index has one of them now: a row of the
+     * panel that comes and goes with a live map moves every row under it,
+     * and the pointer with them. One that has none now is drawn grey. */
+    if (!same_project)
+        v->type_count = 0;
+    for (u32 t = 0; t < v->type_count; t++)
+        v->type_here[t] = b_false;
+
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        String8 type = ix->edges[i].type;
+        u32 at = 0;
+        while (at < v->type_count && !Str8Match(v->types[at], type))
+            at++;
+        if (at < v->type_count) {
+            v->type_here[at] = b_true;
             continue;
         }
-        b32 on = !Str8Match(t, Str8Lit("cochange"));
-        for (u32 q = 0; q < was_count; q++) {
-            if (Str8Match(was[q], t)) {
-                on = was_on[q];
-            }
-        }
-        v->types[v->type_count] = Str8Copy(v->arena, t);
-        v->type_on[v->type_count++] = on;
+        if (v->type_count == ArrayCount(v->types))
+            continue;
+        v->types[at] = Str8Copy(v->arena, type);
+        v->type_on[at] = !Str8Match(type, Str8Lit("cochange"));
+        v->type_here[at] = b_true;
+        v->type_count++;
     }
 }
 
@@ -2093,7 +2095,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
 
     /* what is derived from it */
     classify_nodes(v, ix);
-    edge_types_again(v, ix);
+    edge_types_again(v, ix, same_project);
     uncommitted_again(v, ix);
     find_hubs(v, ix);
     all_links_index_came(v, same_project);

@@ -709,6 +709,15 @@ if [ -x "$app" ]; then
     check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^web' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "web/lib/util.js#clamp" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 web/lib/util.js#clamp"'
     check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "web/main.js#main" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
     check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l))" '[ "$(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
+    # the ends of a tint's legend are written as a person writes a number: 2000000, not 2e+06
+    big=$t/bignumber
+    mkdir -p "$big/.lopan"
+    printf 'one\n' > "$big/a.txt"; printf 'two\n' > "$big/b.txt"
+    printf '#!/bin/sh\nprintf "a\\ta.txt\\tweight\\t5\\na\\tb.txt\\tweight\\t2000000\\n"\n' > "$big/.lopan/weight.sh"
+    chmod +x "$big/.lopan/weight.sh"
+    printf 'weight tint "How heavy each file is." low="light" high="heavy" .lopan/weight.sh\n' > "$big/.lopan/layers"
+    out=$("$app" "$big" --size 1200x800 --script "wait 1; layer weight; wait 1; state" 2>/dev/null | sed -n 's/^layer_range //p')
+    check "layers: a big number in a legend is written in full (got: $out)" '[ "$out" = "5 2000000" ]'
     # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
     # also one that is two boxes down among many of another; a box whose files agree has the one
     ks=$t/kinds
@@ -1310,6 +1319,10 @@ KINDS
     # from then their choice holds
     out=$(FAKE_ALL=now-and-then "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; refresh; wait 1; state; refresh; wait 1; state; type L; state; refresh; wait 1; state; refresh; wait 1; state" 2>/dev/null | awk '/^layers_offered/ { if (seen) printf "%s ", on ? "on" : "off"; seen = 1; on = 0 } /^all_links/ { on = 1 } END { printf "%s", on ? "on" : "off" }')
     check "all links: the source's wish is followed until the reader presses L, then theirs holds (got: $out)" '[ "$out" = "on off on off off off" ]'
+    # a type of line the map has had keeps its row when the map has none of it for a while (grey), and
+    # its place: the rows under it don't jump
+    out=$(FAKE_ALL=use-comes-and-goes "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; refresh; wait 1; state; refresh; wait 1; state" 2>/dev/null | sed -n 's/^line_types //p' | tr '\n' '|')
+    check "lines: a type's row stays when the map has none of it now, and comes back in its place (got: $out)" '[ "$out" = "call use|call use-|call use|" ]'
     # on a map of code it is the reader's alone: off, then all of them
     out=$("$app" "$m" --size 1200x800 --script "wait 1; state; type L; state" 2>/dev/null | grep -c '^all_links [1-9]' || true)
     check "all links: on a map of code, off until asked (states with lines: $out)" '[ "$out" = 1 ]'

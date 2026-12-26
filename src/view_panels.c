@@ -222,6 +222,12 @@ internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
         g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
 
+/* the tip a panel asked for this frame, over all the cards */
+internal void draw_tip_asked(View *v) {
+    draw_tip(v, v->tip_right, v->tip_y, v->tip_text);
+    v->tip_text = Str8(0, 0);
+}
+
 /* What the colours of the layer that is on mean, under the panel: made
  * from what its line in the table says, the same for every layer. */
 /* how many rows a layer's legend has, as it is drawn */
@@ -246,8 +252,8 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     if (k == v->layer_count)
         return;
     f32 pad = U(v, 12), fs = U(v, 12.5f), lh = U(v, 17), rh = U(v, 21);
-    /* what it shows, broken to the width */
-    String8 lines[5];
+    /* what it shows, broken to the width: all of it (160 bytes at most, in a narrow card) */
+    String8 lines[14];
     u32 count = wrap_text(v, Font_Sans, fs, Tr(Str8(v->layers[k].about, v->layers[k].about_len)), w - pad * 2,
                           w - pad * 2, lines, ArrayCount(lines));
     u8 d = v->layers[k].drawing;
@@ -418,8 +424,9 @@ internal void draw_layers(View *v) {
         String8 word = type_word(v->types[hubs ? 0 : i]);
         if (hubs)
             word = Str8(buf, snprintf(buf, sizeof(buf), TRF("common names  %u"), v->hub_count));
-        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, hubs ? v->pal.dim : v->pal.ink,
-                0);
+        b32 none_now = !hubs && !v->type_here[i]; /* a type the map had and has none of at the moment */
+        Color ink = hubs ? v->pal.dim : none_now ? Fade(v->pal.dim, 0.6f) : v->pal.ink;
+        g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, word, ink, 0);
         hot_add(v, x, ry, w, rh, Hot_Layer, i);
     }
     /* the layers, under a line: a box in the colour each paints with */
@@ -448,7 +455,10 @@ internal void draw_layers(View *v) {
         g->text(g->ctx, Font_Sans, U(v, 13), tx, ry + rh * 0.68f, ns, v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_VLayer, k);
     }
-    draw_tip(v, x, tip_y, tip);
+    /* the tip of the row under the pointer: drawn after every card, or one left of this panel would cover it */
+    v->tip_text = tip;
+    v->tip_right = x;
+    v->tip_y = tip_y;
     draw_legend(v, x, y + h + U(v, 8), w);
 }
 

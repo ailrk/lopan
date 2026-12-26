@@ -56,6 +56,7 @@
 # for every `call` to be drawn at once (all-links:call on the root). =star:
 # for every type (all-links:*). =beta (with FAKE_GRAINS): only at its grain beta.
 # =now-and-then: it asks at every second refresh, and not at the others.
+# =use-comes-and-goes: its `use` line is there at every second refresh only.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -127,7 +128,11 @@ index() {
         fi
     fi
     if [ -n "${FAKE_ALL:-}" ]; then
-        printf 'e\tcall\td/a.txt\td/b.txt\t1\tname\ne\tuse\td/b.txt\td/a.txt\t1\tname\n'
+        printf 'e\tcall\td/a.txt\td/b.txt\t1\tname\n'
+        # (a type of line that a live map has at one moment and not at the next)
+        if [ "$FAKE_ALL" != use-comes-and-goes ] || [ $((moved % 2)) = 0 ]; then
+            printf 'e\tuse\td/b.txt\td/a.txt\t1\tname\n'
+        fi
         [ "$FAKE_ALL" = 1 ] && printf 'a\t.\tall-links:call\t1\n'
         [ "$FAKE_ALL" = star ] && printf 'a\t.\tall-links:*\t1\n'
         [ "$FAKE_ALL" = beta ] && [ "$grain" = beta ] && printf 'a\t.\tall-links:call\t1\n'

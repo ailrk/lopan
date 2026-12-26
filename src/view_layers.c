@@ -135,6 +135,15 @@ internal u32 rank_of(f64 *vals, u32 count, f64 x) {
 /* A tint: each node pale to strong by the rank of its value among those
  * there are (one file changed a thousand times does not leave the rest
  * pale). What holds them shows the most of what is inside, while closed. */
+/* a number as a person writes it: a whole one in full (2000000, not 2e+06), another to six figures */
+internal void number_plain(char *text, usize size, f64 value) {
+    b32 whole = value == floor(value) && fabs(value) < 1e15;
+    if (whole)
+        snprintf(text, size, "%.0f", value);
+    else
+        snprintf(text, size, "%.6g", value);
+}
+
 internal void layer_tint(View *v, ViewLayer *l, String8 name) {
     Index *ix = v->ix;
     u32 n = ix->node_count;
@@ -161,9 +170,9 @@ internal void layer_tint(View *v, ViewLayer *l, String8 name) {
     }
     if (distinct) {
         f64 lowest = vals[0], highest = vals[distinct - 1];
-        snprintf(l->range, sizeof(l->range), "%g \xe2\x80\x93 %g", lowest, highest);
-        snprintf(l->lo, sizeof(l->lo), "%g", lowest);
-        snprintf(l->hi, sizeof(l->hi), "%g", highest);
+        number_plain(l->lo, sizeof(l->lo), lowest);
+        number_plain(l->hi, sizeof(l->hi), highest);
+        snprintf(l->range, sizeof(l->range), "%s \xe2\x80\x93 %s", l->lo, l->hi);
     }
     ScratchRelease(scratch);
 
