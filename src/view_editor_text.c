@@ -44,8 +44,10 @@ internal void editor_show_cursor(View *v, EditorText *tx) {
 
     f32 cols = editor_cols(v, tx);
     u32 cell = editor_cur_cell(tx);
-    f32 from = (f32)tx->cur.col - 1;
-    f32 to = from + (cell != NONE ? (f32)tx->page.cells[cell].len : 1);
+    f32 from = (f32)Page_PlaceAt(&tx->page, tx->cur);
+    PagePos end = tx->cur;
+    end.col += cell != NONE ? tx->page.cells[cell].len : 1;
+    f32 to = Max(from + 1, (f32)Page_PlaceAt(&tx->page, end));
     if (to > tx->across + cols)
         tx->across = ceilf(to - cols);
     if (from < tx->across)
@@ -94,8 +96,8 @@ internal PagePos editor_hit(EditorText *tx, f32 x, f32 y) {
     f32 adv = tx->advance > 0 ? tx->advance : 1;
     f32 lh = tx->line_h > 0 ? tx->line_h : 1;
     i64 line = (i64)tx->first_line + (i64)floorf((y - tx->top) / lh) + 1;
-    i64 col = (i64)floorf((x - tx->left) / adv) + 1;
-    PagePos p = { (u32)Clamp(1, line, (i64)Max(1u, tx->page.lines)), (u32)Max(1, col) };
+    PagePos p = { .line = (u32)Clamp(1, line, (i64)Max(1u, tx->page.lines)) };
+    p.col = Page_ColAt(&tx->page, p.line, (u32)Max(0.0f, floorf((x - tx->left) / adv)));
     return p;
 }
 
@@ -136,7 +138,15 @@ typedef struct {
     f32 x, base, fs, adv;
     String8 key;              /* the cursor's cell's key: the cells with it light too */
     PagePos sel_from, sel_to; /* the selection, in order; line 0: none */
+    u32 *place;               /* of the line's bytes, where each stands on the grid (Page_Places) */
+    u32 size;                 /* how many bytes it has */
 } LineDraw;
+
+/* where the letter at a byte of the line begins; past its end each byte is a place */
+internal f32 line_x(LineDraw const *d, usize at) {
+    u32 place = at < d->size ? d->place[at] : d->place[d->size] + (u32)(at - d->size);
+    return d->x + place * d->adv;
+}
 
 /* under the line: what is selected on it, and the cells the cursor lights */
 internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
@@ -148,7 +158,7 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
         u32 a = li == d->sel_from.line ? d->sel_from.col : 1;
         u32 b = li == d->sel_to.line ? d->sel_to.col : (u32)line.size;
         if (b >= a)
-            g->rect(g->ctx, d->x + (a - 1) * d->adv, top, (b - a + 1) * d->adv, tall, Fade(v->pal.in, 0.22f));
+            g->rect(g->ctx, line_x(d, a - 1), top, line_x(d, b) - line_x(d, a - 1), tall, Fade(v->pal.in, 0.22f));
     }
     b32 keys = v->editor.focused && tx == editor_keys_text(v);
     b32 panel = tx == &v->editor.panel.text;
@@ -159,11 +169,11 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
         b32 cur = li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
         b32 same = d->key.size && Str8Match(k->key, d->key);
         if (cur || same)
-            g->rect(g->ctx, d->x + (k->col - 1) * d->adv, top, k->len * d->adv, tall,
+            g->rect(g->ctx, line_x(d, k->col - 1), top, line_x(d, k->col - 1 + k->len) - line_x(d, k->col - 1), tall,
                     Fade(v->pal.in, cur ? 0.40f : 0.20f));
     }
     if (keys && !page->cell_count && li == tx->cur.line) /* a plain cursor */
-        g->rect(g->ctx, d->x + (tx->cur.col - 1) * d->adv, top, d->adv, tall, Fade(v->pal.in, 0.40f));
+        g->rect(g->ctx, line_x(d, tx->cur.col - 1), top, d->adv, tall, Fade(v->pal.in, 0.40f));
 }
 
 #define INK_PLAIN 0xff
@@ -194,17 +204,16 @@ internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, Strin
     }
     for (usize a = 0; a < line.size;) {
         usize b = a;
-        while (b < line.size && ink[b] == ink[a])
+        while (b < line.size && (ink[b] == ink[a] || d->place[b] == d->place[a])) /* a letter is not cut */
             b++;
         Color c = v->pal.code;
         if (ink[a] == INK_LINK)
             c = v->pal.link;
         else if (ink[a] != INK_PLAIN)
             c = v->pal.paint[ink[a]];
-        g->text(g->ctx, Font_Mono, d->fs, d->x + a * d->adv, d->base, Str8Substr(line, a, b), c, d->adv);
+        g->text(g->ctx, Font_Mono, d->fs, line_x(d, a), d->base, Str8Substr(line, a, b), c, d->adv);
         if (ink[a] == Paint_Heading) /* bold, in letters as wide as the others: drawn twice */
-            g->text(g->ctx, Font_Mono, d->fs, d->x + a * d->adv + U(v, 0.6f), d->base, Str8Substr(line, a, b), c,
-                    d->adv);
+            g->text(g->ctx, Font_Mono, d->fs, line_x(d, a) + U(v, 0.6f), d->base, Str8Substr(line, a, b), c, d->adv);
         a = b;
     }
 }
@@ -219,8 +228,8 @@ internal void editor_line_links(View *v, EditorText *tx, LineDraw const *d, Stri
         PageLink *l = &page->links[k];
         if (l->line != li || l->col == 0 || l->col - 1 >= line.size)
             continue;
-        f32 px = d->x + (l->col - 1) * d->adv;
-        f32 pw = Min(l->len, (u32)line.size - (l->col - 1)) * d->adv;
+        f32 px = line_x(d, l->col - 1);
+        f32 pw = line_x(d, Min((usize)l->col - 1 + l->len, line.size)) - px;
         if (mouse_in(v, px, top, pw, tall))
             g->rect(g->ctx, px, top, pw, tall, v->pal.hover);
         g->rect(g->ctx, px, d->base + d->fs * 0.15f, pw, 1, v->pal.link);
@@ -265,6 +274,8 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         if (d.base > bottom + lh)
             break;
         String8 line = Page_Line(page, li);
+        d.place = Page_Places(t.arena, line);
+        d.size = (u32)line.size;
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);

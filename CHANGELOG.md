@@ -67,6 +67,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   and two of the settings.
 - On Windows `lopan-app.exe` opened a console window beside its own.
 - On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
+- On a page with accents, Chinese or Japanese in a line, what stood after them was drawn too far to the right, and lit and clicked
+  beside its place.
 
 ## 0.9.0
 

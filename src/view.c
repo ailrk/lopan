@@ -716,10 +716,11 @@ internal u32 editor_rows(View *v, EditorText *tx);
 internal f32 editor_cols(View *v, EditorText *tx);
 /* where the reader is in a text, to be found again when the same comes anew */
 typedef struct {
-    b32 on_cell;   /* the cursor is on one */
-    String8 key;   /* its key (one without counts among those without) */
-    u32 line, nth; /* the cursor's line; which of the cells with that key */
-    b32 at_end;    /* at its end, with the end in sight */
+    b32 on_cell;       /* the cursor is on one */
+    String8 key;       /* its key (one without counts among those without) */
+    String8 edit, dst; /* without a key: what it changes, or leads to, is what it is known by */
+    u32 line, nth;     /* the cursor's line; which of the cells with that key */
+    b32 at_end;        /* at its end, with the end in sight */
 } ReaderPlace;
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena);
 internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was);

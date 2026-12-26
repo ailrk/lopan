@@ -67,6 +67,36 @@ internal void share_notes(PageCell *cells, u32 count) {
     ScratchRelease(t);
 }
 
+/* is that byte inside a letter, not its first? */
+internal b32 inside_letter(String8 s, usize at) {
+    return at < s.size && (s.str[at] & 0xc0) == 0x80;
+}
+
+/* the first byte of the letter that byte is of */
+internal usize letter_start(String8 s, usize at) {
+    while (at > 0 && inside_letter(s, at))
+        at--;
+    return at;
+}
+
+/* past the last byte of it */
+internal usize letter_end(String8 s, usize at) {
+    at++;
+    while (inside_letter(s, at))
+        at++;
+    return Min(at, s.size);
+}
+
+/* how many places of the grid a line's letters take before its byte `upto`; past its end each byte is one */
+internal u32 places_before(String8 line, usize upto) {
+    u32 places = 0;
+    for (usize b = 0; b < line.size && b < upto; b++) {
+        if (!inside_letter(line, b))
+            places += Utf8Cells(line.str + b, line.size - b);
+    }
+    return places;
+}
+
 internal void find_lines(Page *page, Arena *arena) {
     String8 text = page->text;
     u32 count = 1;
@@ -87,7 +117,7 @@ internal void find_lines(Page *page, Arena *arena) {
     page->line_at[count] = (u32)text.size + (ends_in_newline ? 0 : 1);
     page->widest = 0;
     for (u32 k = 1; k <= count; k++)
-        page->widest = Max(page->widest, (u32)Page_Line(page, k).size);
+        page->widest = Max(page->widest, places_before(Page_Line(page, k), ~(usize)0));
 }
 
 /* where each line's cells start: cells_from[l] is the first cell on line l or after it */
@@ -241,10 +271,45 @@ internal PagePos cell_pos(Page const *page, u32 c) {
 
 /* ---- the cursor ---- */
 
+u32 *Page_Places(Arena *arena, String8 line) {
+    u32 *place = PushArrayNoZero(arena, u32, line.size + 1);
+    u32 at = 0, before = 0;
+    for (usize b = 0; b < line.size; b++) {
+        if (!inside_letter(line, b)) {
+            before = at;
+            at += Utf8Cells(line.str + b, line.size - b);
+        }
+        place[b] = before;
+    }
+    place[line.size] = at;
+    return place;
+}
+
+u32 Page_PlaceAt(Page const *page, PagePos at) {
+    String8 line = Page_Line(page, at.line);
+    usize b = at.col ? at.col - 1 : 0;
+    if (b >= line.size)
+        return places_before(line, line.size) + (u32)(b - line.size);
+    return places_before(line, letter_start(line, b));
+}
+
+u32 Page_ColAt(Page const *page, u32 line, u32 place) {
+    String8 s = Page_Line(page, line);
+    u32 at = 0;
+    for (usize b = 0; b < s.size; b = letter_end(s, b)) {
+        at += Utf8Cells(s.str + b, s.size - b);
+        if (place < at)
+            return (u32)b + 1;
+    }
+    return (u32)s.size + 1 + (place - at);
+}
+
+/* on the page, and on the first byte of a letter */
 PagePos Page_Clamp(Page const *page, PagePos at) {
     at.line = Clamp(1u, at.line, Max(1u, page->lines));
-    u32 size = (u32)Page_Line(page, at.line).size;
-    at.col = Clamp(1u, at.col, Max(1u, size));
+    String8 line = Page_Line(page, at.line);
+    at.col = Clamp(1u, at.col, Max(1u, (u32)line.size));
+    at.col = (u32)letter_start(line, at.col - 1) + 1;
     return at;
 }
 
@@ -258,11 +323,14 @@ PagePos Page_Home(Page const *page, b32 end) {
 /* without cells: a letter across, a line down */
 internal i32 step_letters(Page const *page, PagePos *cur, i32 across, i32 down) {
     if (across) {
-        u32 size = Max(1u, (u32)Page_Line(page, cur->line).size);
-        if (across < 0 && cur->col > 1)
-            cur->col--;
-        else if (across > 0 && cur->col < size)
-            cur->col++;
+        String8 line = Page_Line(page, cur->line);
+        if (across < 0 && cur->col > 1) {
+            cur->col = (u32)letter_start(line, cur->col - 2) + 1;
+        } else if (across > 0) {
+            usize next = letter_end(line, cur->col - 1);
+            if (next < line.size)
+                cur->col = (u32)next + 1;
+        }
         return 0;
     }
     i64 to = (i64)cur->line + down;
@@ -327,6 +395,9 @@ String8 Page_Slice(Page const *page, Arena *arena, PagePos a, PagePos b) {
         String8 line = Page_Line(page, l);
         usize from = l == a.line ? Min((usize)a.col - 1, line.size) : 0;
         usize to = l == b.line ? Min((usize)b.col, line.size) : line.size;
+        from = letter_start(line, from); /* whole letters */
+        if (to && to < line.size)
+            to = letter_end(line, to - 1);
         if (to > from)
             OutStr(&o, Str8Substr(line, from, to));
         if (l < b.line)

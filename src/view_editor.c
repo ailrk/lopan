@@ -259,6 +259,16 @@ internal void editor_toggle(View *v) {
 
 /* ---- what comes from outside ---- */
 
+/* the node the link at a place leads to; empty if there is none */
+internal String8 editor_leads_to(EditorText *tx, PagePos at) {
+    for (u32 k = 0; k < tx->page.link_count; k++) {
+        PageLink *l = &tx->page.links[k];
+        if (l->line == at.line && at.col >= l->col && at.col < l->col + l->len)
+            return l->dst;
+    }
+    return Str8(0, 0);
+}
+
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
     ReaderPlace p = { .line = tx->cur.line };
     if (!tx->shown)
@@ -270,6 +280,8 @@ internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
         return p;
     p.on_cell = b_true;
     p.key = Str8Copy(arena, page->cells[cell].key);
+    p.edit = Str8Copy(arena, page->cells[cell].edit);
+    p.dst = Str8Copy(arena, editor_leads_to(tx, tx->cur));
     for (u32 c = 0; c < cell; c++)
         p.nth += Str8Match(page->cells[c].key, p.key);
     return p;
@@ -289,6 +301,25 @@ internal u32 editor_cell_with(EditorText *tx, String8 key, u32 nth) {
     return found;
 }
 
+/* The cell the reader was on. One without a key is found by what it changes,
+ * then by what it leads to: the rows of a list may stand in another order
+ * now. By its place among the others only if neither is there */
+internal u32 editor_cell_again(EditorText *tx, ReaderPlace const *was) {
+    Page *page = &tx->page;
+    if (!was->key.size) {
+        for (u32 c = 0; was->edit.size && c < page->cell_count; c++) {
+            if (Str8Match(page->cells[c].edit, was->edit))
+                return c;
+        }
+        for (u32 c = 0; was->dst.size && c < page->cell_count; c++) {
+            PagePos at = { page->cells[c].line, page->cells[c].col };
+            if (Str8Match(editor_leads_to(tx, at), was->dst))
+                return c;
+        }
+    }
+    return editor_cell_with(tx, was->key, was->nth);
+}
+
 /* The same asked for again is here, and the reader stays: at the end, where
  * they followed what grows; on the same cell, wherever it is now; else on
  * the same line. (Keys hold from one asking to the next only on a tab.) */
@@ -298,7 +329,7 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
         editor_cursor_to(v, tx, Page_Home(page, b_true));
         return;
     }
-    u32 cell = v->editor.tab.name_len && was->on_cell ? editor_cell_with(tx, was->key, was->nth) : NONE;
+    u32 cell = v->editor.tab.name_len && was->on_cell ? editor_cell_again(tx, was) : NONE;
     if (cell == NONE) {
         tx->cur = Page_Clamp(page, tx->cur);
         return;

@@ -1329,6 +1329,66 @@ static void test_tabs_odd(Arena *arena) {
     CHECK(v->editor.pager.waiting);
 }
 
+/* a letter can be several bytes and is one place, a wide one two: what is drawn, clicked and stepped goes by letters */
+static void test_page_letters(Arena *arena) {
+    PageAnswer a = { .text = Str8Lit(
+                         "\xc3\xa9\xc3\xa9 x\n\xe6\x97\xa5\xe6\x9c\xac x\nab x\n") }; /* two e acute; two wide ones */
+    Page page;
+    Page_Make(&page, arena, &a);
+    CHECK(page.widest == 6);
+    CHECK(Page_PlaceAt(&page, (PagePos){ 1, 6 }) == 3); /* the x of each line, in bytes 6, 8 and 4 */
+    CHECK(Page_PlaceAt(&page, (PagePos){ 2, 8 }) == 5);
+    CHECK(Page_PlaceAt(&page, (PagePos){ 3, 4 }) == 3);
+    CHECK(Page_PlaceAt(&page, (PagePos){ 2, 5 }) == 2); /* inside a letter: where it begins */
+    CHECK(Page_ColAt(&page, 1, 3) == 6);
+    CHECK(Page_ColAt(&page, 2, 3) == 4); /* the second half of a wide letter is that letter */
+    CHECK(Page_ColAt(&page, 2, 5) == 8);
+    CHECK(Page_ColAt(&page, 3, 9) == 10); /* past the end */
+    u32 *place = Page_Places(arena, Page_Line(&page, 2));
+    CHECK(place[0] == 0 && place[2] == 0 && place[3] == 2 && place[6] == 4 && place[7] == 5 && place[8] == 6);
+
+    PagePos cur = { 1, 1 };
+    Page_Step(&page, &cur, 1, 0);
+    CHECK(cur.col == 3); /* a letter on, not a byte */
+    Page_Step(&page, &cur, 0, 1);
+    CHECK(cur.line == 2 && cur.col == 1); /* and never within one */
+    Page_Step(&page, &cur, 1, 0);
+    Page_Step(&page, &cur, -1, 0);
+    CHECK(cur.col == 1);
+    CHECK_STR(Page_Slice(&page, arena, (PagePos){ 2, 1 }, (PagePos){ 2, 4 }), "\xe6\x97\xa5\xe6\x9c\xac");
+}
+
+/* the values of a list come in another order: the cursor stays on the one it was on, though none has a key */
+static void test_reader_without_keys(Arena *arena) {
+    View *v = View_Make();
+    Gfx g = { .mono_advance = one_wide };
+    v->g = &g;
+    v->W = 1300;
+    v->H = 860;
+    MemCopy(v->editor.tab.name, "t", 1);
+    v->editor.tab.name_len = 1;
+    EditorText *tx = &v->editor.panel.text;
+    TextSpan first[] = { { .line = 1, .col = 1, .len = 1, .edit = Str8Lit("e:a") },
+                         { .line = 2, .col = 1, .len = 1, .edit = Str8Lit("e:b") },
+                         { .line = 3, .col = 1, .len = 1, .dst = Str8Lit("n") } };
+    TextSpan then[] = { { .line = 1, .col = 1, .len = 1, .dst = Str8Lit("n") },
+                        { .line = 2, .col = 1, .len = 1, .edit = Str8Lit("e:b") },
+                        { .line = 3, .col = 1, .len = 1, .edit = Str8Lit("e:a") } };
+    PageAnswer one = { .text = Str8Lit("a\nb\nn\n"), .spans = first, .span_count = 3, .stops = b_true };
+    PageAnswer two = { .text = Str8Lit("n\nb\na\n"), .spans = then, .span_count = 3, .stops = b_true };
+    u32 const to[] = { 3, 2, 1 };
+    for (u32 line = 1; line <= 3; line++) {
+        editor_text_make(tx, &one);
+        tx->cur = (PagePos){ line, 1 };
+        ReaderPlace was = editor_place(v, tx, arena);
+        editor_drop_page(tx);
+        editor_text_make(tx, &two);
+        editor_place_back(v, tx, &was);
+        CHECK(tx->cur.line == to[line - 1]);
+        editor_drop_page(tx);
+    }
+}
+
 static void test_log_moves_on(void) {
     log_moves_on(2, 3, b_true, 3);  /* followed to the page that is new */
     log_moves_on(2, 3, b_false, 2); /* the reader is not at the end: left there */
@@ -1439,6 +1499,8 @@ int main(void) {
     test_place_is_remote();
     test_place_said(arena);
     test_log_moves_on();
+    test_page_letters(arena);
+    test_reader_without_keys(arena);
     test_tabs_odd(arena);
     test_panel();
     test_held_lists();

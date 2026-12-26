@@ -487,6 +487,12 @@ i32 Page_Step(Page const *page, PagePos *cur, i32 across, i32 down);
 String8 Page_Slice(Page const *page, Arena *arena, PagePos a, PagePos b);
 /* the word at a place (what is not a space either side): its ends; false if there is none */
 b32 Page_Word(Page const *page, PagePos at, PagePos *from, PagePos *to);
+/* Columns count bytes, as a source gives them; a letter can be several, and
+ * is drawn on one place of the grid or (a wide one) two. place[b]: how many
+ * places stand before the letter byte b is of; line.size + 1 of them */
+u32 *Page_Places(Arena *arena, String8 line);
+u32 Page_PlaceAt(Page const *page, PagePos at);        /* how many stand before that column */
+u32 Page_ColAt(Page const *page, u32 line, u32 place); /* the column of the letter that stands there */
 /* a place kept inside its line's text (column 1 on an empty line) */
 PagePos Page_Clamp(Page const *page, PagePos at);
 /* a before b, or b before a: in order */
