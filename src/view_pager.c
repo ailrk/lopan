@@ -997,7 +997,12 @@ internal void draw_pager(View *v) {
     g->unclip(g->ctx);
     if (foot)
         draw_pager_foot(v, x, w, bottom);
-    if (v->pager.waiting) /* the next page is coming: the one shown stays meanwhile */
+    /* Another page is coming, which the reader asked for: said, while the one
+     * shown stays. Not when the page shown is only asked for again (at every
+     * update of a map that changes by itself): the word would come and go
+     * with each, and nothing the reader did is under way. */
+    b32 turning = v->pager.waiting && !v->pager.again;
+    if (turning)
         g->text(g->ctx, Font_Sans, U(v, 11), x + w - U(v, 80), y + h - U(v, 10), TR("reading\xe2\x80\xa6"), v->pal.dim,
                 0);
 }
