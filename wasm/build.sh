@@ -94,7 +94,7 @@ core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lo
       src/lopan_group.c src/lopan_layer.c src/lopan_settings.c src/lopan_inbox.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c src/lopan_page.c src/lopan_trail.c
       src/lopan_html.c src/gfx.c src/gfx_sdl.c src/view.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
-common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(cat VERSION)\" -I$stage -I$ts/lib/include --use-port=sdl3
+common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(sh tools/version.sh)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
         -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang
         -sMAIN_MODULE=2 -sEXPORTED_FUNCTIONS=_main${asked:+,$asked}"

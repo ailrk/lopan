@@ -1,8 +1,13 @@
 # Changes
 
-The version is in `VERSION`; `lopan --version` prints it.
+The version is in `VERSION`; `lopan --version` prints it, between releases with the commit it was built from.
 
 ## Unreleased
+
+### Changed
+
+- A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
+  `0.9.0+a1b2c3d`.
 
 ### Fixed
 

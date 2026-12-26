@@ -1,6 +1,6 @@
 cc     := env_var_or_default("CC", "clang")
-# the version, in one place: VERSION
-version := `cat VERSION`
+# the version, in one place: VERSION; between releases with the commit
+version := `sh tools/version.sh`
 warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DLOPAN_VERSION=\\\"" + version + "\\\" " + osdef
 
 # what differs between systems: the OS layer, what a program's file ends

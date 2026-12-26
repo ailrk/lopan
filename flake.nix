@@ -21,7 +21,13 @@
       # the package a grammar's sources are in (some share one)
       grammarPkg = l: if l == "tsx" then "typescript" else if l == "ocaml_interface" then "ocaml" else if l == "wast" then "wat" else l;
       # the version, in one place: VERSION
-      version = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
+      number = nixpkgs.lib.removeSuffix "\n" (builtins.readFile ./VERSION);
+      # Between releases it is said with the commit (tools/version.sh). A
+      # flake doesn't see the tags, so the changelog tells: at a release
+      # nothing stands under "Unreleased".
+      released = nixpkgs.lib.hasInfix "## Unreleased\n\n## ${number}\n" (builtins.readFile ./CHANGELOG.md);
+      commit = self.shortRev or self.dirtyShortRev or "";
+      version = if released || commit == "" then number else "${number}+${commit}";
       grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
         name = "${l}.so";
         path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
@@ -116,6 +122,7 @@
         lopan = pkgs.stdenv.mkDerivation {
           pname = "lopan";
           inherit version;
+          LOPAN_VERSION = version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
           buildInputs = [ pkgs.tree-sitter (sdlOf pkgs) ];
@@ -150,6 +157,7 @@
         web = pkgs.stdenv.mkDerivation ({
           pname = "lopan-web";
           inherit version;
+          LOPAN_VERSION = version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.emscripten pkgs.python3 pkgs.python3Packages.fonttools ];
           WASM_GRAMMARS = builtins.concatStringsSep " " wasmLanguages;

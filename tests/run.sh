@@ -2264,7 +2264,25 @@ if command -v git > /dev/null 2>&1; then
     check "many projects: not committed, per repository" 'has $i "^a\ttwo/src/helper.c[^\t]*\tchanged\t" && ! has $i "^a\tone/[^\t]*\tchanged\t"'
 fi
 
-check "--version says the version in VERSION" '[ "$("$lopan" --version)" = "lopan $(cat "$here/../VERSION")" ]'
+check "--version says the version, between releases with the commit" '[ "$("$lopan" --version)" = "lopan $(sh "$here/../tools/version.sh")" ]'
+# the number alone at its tag and in an archive, though that lies in a repository; else with the commit
+vt=$t/version; mkdir -p "$vt/tools"; cp "$here/../tools/version.sh" "$vt/tools/"; echo 1.2.3 > "$vt/VERSION"
+said() { env -u LOPAN_VERSION sh "$vt/tools/version.sh"; }
+gitv() { git -C "$vt" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false "$@" > /dev/null 2>&1; }
+check "version: an archive says the number (got: $(said))" '[ "$(said)" = 1.2.3 ]'
+if command -v git > /dev/null 2>&1; then
+    git -C "$t" init -q outer 2> /dev/null; mkdir -p "$t/outer/in/tools"
+    cp "$vt/VERSION" "$t/outer/in/"; cp "$vt/tools/version.sh" "$t/outer/in/tools/"
+    out=$(env -u LOPAN_VERSION sh "$t/outer/in/tools/version.sh")
+    check "version: an archive unpacked in some repository, too (got: $out)" '[ "$out" = 1.2.3 ]'
+    gitv init; gitv add VERSION tools; gitv commit -m one
+    check "version: a commit without the tag is said (got: $(said))" '[ "$(said)" = "1.2.3+$(git -C "$vt" rev-parse --short=7 HEAD)" ]'
+    gitv tag v1.2; check "version: another tag is not its own" 'said | grep -q "^1\.2\.3+"'
+    gitv tag -a v1.2.3 -m v1.2.3
+    check "version: at its tag the number alone (got: $(said))" '[ "$(said)" = 1.2.3 ]'
+    gitv commit --allow-empty -m two
+    check "version: after it with the commit again" 'said | grep -q "^1\.2\.3+"'
+fi
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
 # how names are matched: the same cases in every language
