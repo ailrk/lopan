@@ -21,6 +21,8 @@ The version is in `VERSION`; `lopan --version` prints it.
   map changed.
 - A project that couldn't be opened from the start screen: only the terminal said why, or nothing did. The window says it now.
 - A message wider than the window was cut on both sides. Its beginning can be read now.
+- A file written while lopan was still reading other changes, as when a branch is checked out or an agent writes many files,
+  could stay on the map as it was until something else changed.
 
 ## 0.9.0
 

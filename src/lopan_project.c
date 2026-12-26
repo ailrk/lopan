@@ -556,6 +556,10 @@ internal void watch_dirs(Project *p) {
     }
     OS_WatchDirs(p->watch, dirs, n);
     ArenaRelease(arena);
+    /* What changed since the files were listed was not told: the watch starts
+     * anew, and a directory that is new was not watched. So it is looked at
+     * once more, or a file written meanwhile stays on the map as it was. */
+    p->hinted = b_true;
 }
 
 void Proj_KeepRunning(Project *p) {

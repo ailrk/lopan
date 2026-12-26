@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <signal.h>
+#include <sys/stat.h>
 
 static int g_checks, g_failed;
 
@@ -314,6 +315,63 @@ static void test_project_watch(Arena *arena) {
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     if (system(cmd) != 0)
         fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
+/* ---- what changes while lopan is still reading what changed before ---- */
+
+/* A script stands in for git, and writes another file when it is asked for
+ * the diff: a change in the middle of a refresh, every time. */
+static void test_change_while_refreshing(Arena *arena) {
+#ifdef _WIN32
+    (void)arena; /* no sh to stand in for git */
+#else
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    String8 bin = Str8F(arena, "%s/bin", dir), root = Str8F(arena, "%s/p", dir);
+    String8 a = Str8PathJoin(arena, root, Str8Lit("a.txt")), b = Str8PathJoin(arena, root, Str8Lit("b.txt"));
+    String8 git = Str8PathJoin(arena, bin, Str8Lit("git"));
+    OS_MakeDirs(bin);
+    OS_MakeDirs(root);
+    OS_FileWrite(a, Str8Lit("one\n"));
+    OS_FileWrite(b, Str8Lit("one\n"));
+    OS_FileWrite(git, Str8F(arena,
+                            "#!/bin/sh\n"
+                            "case \"$*\" in\n"
+                            "*--cached*) printf 'a.txt\\0b.txt\\0' ;;\n"
+                            "*diff*) [ -e '%s/armed' ] && rm '%s/armed' && echo two >> '%s/p/b.txt'; true ;;\n"
+                            "*) exit 1 ;;\n"
+                            "esac\n",
+                            dir, dir, dir));
+    chmod(Str8CStr(arena, git), 0755);
+    String8 path = Str8Copy(arena, OS_Env("PATH"));
+    setenv("PATH", Str8CStr(arena, Str8F(arena, "%.*s:%.*s", Str8Expand(bin), Str8Expand(path))), 1);
+
+    Project *p = Proj_Open(root, Str8(0, 0), Proj_Quiet | Proj_NoCache);
+    /* between the first look and the watch */
+    OS_FileWrite(b, Str8Lit("one\nand\n"));
+    Proj_KeepRunning(p);
+    for (u32 looks = 0; looks < 5 && Proj_Changed(p); looks++)
+        Proj_Refresh(p);
+    CHECK(Proj_FileAsMapped(p, Str8Lit("b.txt"), OS_FileRead(arena, b)));
+
+    /* and in the middle of a refresh */
+    OS_FileWrite(Str8F(arena, "%s/armed", dir), Str8Lit("x"));
+    OS_FileWrite(a, Str8Lit("one\ntwo\n"));
+    for (u32 looks = 0; looks < 5 && Proj_Changed(p); looks++)
+        Proj_Refresh(p);
+    CHECK(OS_StatPath(Str8F(arena, "%s/armed", dir)).kind == OS_Kind_None); /* it was written */
+    CHECK(Proj_FileAsMapped(p, Str8Lit("b.txt"), OS_FileRead(arena, b)));
+    CHECK(!Proj_Changed(p)); /* and then it is quiet */
+    Proj_Close(p);
+
+    setenv("PATH", Str8CStr(arena, path), 1);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
+#endif
 }
 
 /* ---- the inbox: what is appended is read back, once ---- */
@@ -1210,6 +1268,7 @@ int main(void) {
     test_layout();
     test_watch(arena);
     test_project_watch(arena);
+    test_change_while_refreshing(arena);
     test_settings(arena);
     test_inbox(arena);
     test_i18n(arena);
