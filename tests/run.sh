@@ -745,6 +745,14 @@ if [ -x "$app" ]; then
     check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "web/lib/util.js#clamp" ]'
     check "app: back returns" '[ "$(echo "$out" | sed -n 3p)" = "web/main.js#main" ]'
     check "app: a picture is written" '[ -s "$t/shot.png" ]'
+    # words typed apart are one name, in their order; a name with a space comes first
+    sp="$t/spaces"
+    mkdir -p "$sp"
+    printf 'int write_pack_file(void) { return 1; }\nint pack_write(void) { return 2; }\n' > "$sp/w.c"
+    echo 'a note' > "$sp/my note.md"
+    echo 'a note' > "$sp/my_note.md"
+    rows=$("$app" "$sp" --script "search write pack; state; search my note; state; search pack write; state; search pack note; state" 2>/dev/null | grep '^search_' | cut -f1 | tr '\n' '|') || true
+    check "app: a search of words apart finds the name they make (got: $rows)" '[ "$rows" = "search_row write_pack_file|search_row my note.md|search_row my_note.md|search_row pack_write|search_none|" ]'
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'

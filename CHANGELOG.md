@@ -24,6 +24,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A file written while lopan was still reading other changes, as when a branch is checked out or an agent writes many files,
   could stay on the map as it was until something else changed.
 - Hebrew in code was drawn as signs for a missing letter, though the same word in a title was drawn right.
+- The search didn't find `write_pack_file` when you typed `write pack`.
 
 ## 0.9.0
 

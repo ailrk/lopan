@@ -2434,7 +2434,9 @@ f64 View_NextChange(View *v, f64 now) {
 /* ---- search ---- */
 
 /* how well `q` (lowercase) is found in `s`: every character in order;
- * better when together, at the start, or at the start of a word */
+ * better when together, at the start, or at the start of a word. A space is
+ * found in a space, or else it only stands between two words of the name:
+ * "write pack" is in write_pack_file */
 internal i32 fuzzy(String8 q, String8 s) {
     if (!q.size)
         return 0;
@@ -2443,7 +2445,9 @@ internal i32 fuzzy(String8 q, String8 s) {
     for (usize i = 0; i < s.size && qi < q.size; i++) {
         u8 c = s.str[i];
         u8 lc = c >= 'A' && c <= 'Z' ? c + 32 : c;
-        if (lc != q.str[qi])
+        while (c != ' ' && qi < q.size && q.str[qi] == ' ')
+            qi++;
+        if (qi == q.size || lc != q.str[qi])
             continue;
         i32 pts = 1;
         if (last != STR8_NOT_FOUND && i == last + 1)
@@ -2460,7 +2464,9 @@ internal i32 fuzzy(String8 q, String8 s) {
         last = i;
         qi++;
     }
-    if (qi < q.size)
+    while (qi < q.size && q.str[qi] == ' ')
+        qi++;
+    if (qi < q.size || last == STR8_NOT_FOUND)
         return -1;
     return score * 16 - (i32)Min(s.size, 200);
 }
