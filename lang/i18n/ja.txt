@@ -349,3 +349,9 @@ the path shown is no longer there	表示中の経路はなくなりました
 the map changed: the move was let go	マップが更新されたため、移動を取り消しました
 the text changed: nothing is picked out	テキストが更新されたため、選択を解除しました
 updated in %llu ms  ·  c to see what changed	%llu ミリ秒で更新  ·  c で変更を表示
+# what is said when the two ends don't speak the same protocol (src/project_remote.c)
+%.*s printed something before lopan could speak (%.*s). A shell's startup file there does that: make it print nothing when the shell is not interactive	%.*s が lopan の応答より先に何かを出力しました（%.*s）。接続先のシェルの起動ファイルが原因です。非対話シェルでは何も出力しないようにしてください
+lopan on %.*s is older than this one (%s): update lopan there	%.*s の lopan はこちら（%s）より古いバージョンです。接続先の lopan を更新してください
+%.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s がプロトコルを示しません。この lopan（%s）はプロトコル %u です
+%.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s はプロトコル %.*s、この lopan（%s）はプロトコル %u です。古いのは %.*s です。更新してください
+this lopan	この lopan

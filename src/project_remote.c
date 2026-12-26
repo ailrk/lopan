@@ -927,26 +927,49 @@ internal String8 sh_quoted(Arena *arena, String8 text) {
 }
 
 /* hello N: the two ends say which protocol they speak, before anything is
- * opened. True if the source speaks this one; else *error says what it
- * said, in words for whoever typed the command */
-internal b32 remote_hello(Remote *r, Arena *arena, String8 program, String8 *error) {
+ * opened. True if the source speaks this one; else *error says what is the
+ * matter and what to do, in words for whoever typed the command. Who that
+ * is differs: with a `host` it is somebody whose lopan on another machine
+ * is older than the one here, or whose shell there prints a greeting; without
+ * one it is who wrote the source. */
+internal b32 remote_hello(Remote *r, Arena *arena, String8 with, String8 program, String8 host, String8 *error) {
     String8 answer;
     String8 mine = Str8F(arena, "%u", REMOTE_PROTOCOL);
+    r->last_word = Str8(0, 0);
     if (!remote_ask(r, arena, "hello", mine, &answer)) {
-        if (!r->dead)
+        if (r->dead)
+            return b_false;
+        /* what is neither ok nor no is said where the opening ends (Proj_OpenRemote): the same there for `open` */
+        String8 heard = Str8Prefix(answer, Min(answer.size, (usize)120));
+        if (!Str8Match(r->last_word, Str8Lit("no")))
+            return b_false;
+        if (host.size && !with.size) /* (a program of its own there is not lopan) */
+            *error = Str8F(arena, TRF("lopan on %.*s is older than this one (%s): update lopan there"),
+                           Str8Expand(host), LOPAN_VERSION);
+        else
             *error = Str8F(arena,
                            "`%.*s` does not say which protocol it speaks (it answered: %.*s). It may be older "
                            "than protocol %u, or not a source for lopan",
-                           Str8Expand(program), (int)Min(answer.size, 120), (char *)answer.str, REMOTE_PROTOCOL);
+                           Str8Expand(program), Str8Expand(heard), REMOTE_PROTOCOL);
         return b_false;
     }
     String8 f[2]; /* PROTOCOL [WHO] */
     wire_fields(arena, answer, f, 2);
-    if (Str8ToU64(f[0], 10) == REMOTE_PROTOCOL)
+    u64 theirs = Str8ToU64(f[0], 10);
+    if (f[0].size && theirs == REMOTE_PROTOCOL)
         return b_true;
     String8 who = f[1].size ? f[1] : program;
-    *error = Str8F(arena, "%.*s speaks protocol %.*s, this lopan (%s) speaks %u: they need the same one",
-                   Str8Expand(who), Str8Expand(f[0]), LOPAN_VERSION, REMOTE_PROTOCOL);
+    if (host.size)
+        who = Str8F(arena, "%.*s (%.*s)", Str8Expand(who), Str8Expand(host));
+    if (!f[0].size) {
+        *error = Str8F(arena, TRF("%.*s did not say which protocol it speaks; this lopan (%s) speaks %u"),
+                       Str8Expand(who), LOPAN_VERSION, REMOTE_PROTOCOL);
+        return b_false;
+    }
+    /* the older of the two is the one to update: said, as the numbers alone tell nobody what to do */
+    String8 older = theirs < REMOTE_PROTOCOL ? who : Tr(Str8Lit("this lopan"));
+    *error = Str8F(arena, TRF("%.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it"),
+                   Str8Expand(who), Str8Expand(f[0]), LOPAN_VERSION, REMOTE_PROTOCOL, Str8Expand(older));
     return b_false;
 }
 
@@ -1033,7 +1056,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
 
     /* which protocol, first: nothing is opened (a source may start a program) by one that speaks another */
     String8 answer = Str8(0, 0);
-    b32 opened = remote_hello(r, arena, program, &answer);
+    b32 opened = remote_hello(r, arena, with, program, host, &answer);
 
     /* open DIR GRAIN [ARG...]: what follows the directory in the place (a tab,
      * then arguments for the source, a field each, as the command line gave them) */
@@ -1057,7 +1080,13 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         opening_over();
         i32 code = OS_ProcStop(&r->proc);
         b32 an_answer = Str8Match(r->last_word, Str8Lit("ok")) || Str8Match(r->last_word, Str8Lit("no"));
-        if (!r->dead && !an_answer) {
+        if (!r->dead && !an_answer && host.size) {
+            /* on another machine it is seldom the source: a shell's startup file there greets whoever comes */
+            *error = Str8F(arena,
+                           TRF("%.*s printed something before lopan could speak (%.*s). A shell's startup file "
+                               "there does that: make it print nothing when the shell is not interactive"),
+                           Str8Expand(host), (int)Min(r->last_word.size, 80), (char *)r->last_word.str);
+        } else if (!r->dead && !an_answer) {
             /* neither yes nor no came back, but something else: the likeliest
              * mistake of a new source is a line of its own on stdout */
             *error = Str8F(arena,

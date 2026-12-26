@@ -349,3 +349,9 @@ the path shown is no longer there	原路径不存在
 the map changed: the move was let go	地图已更新，移动已取消
 the text changed: nothing is picked out	文本已更新，选择已清除
 updated in %llu ms  ·  c to see what changed	更新完成，用时 %llu 毫秒  ·  按 c 查看改动
+# what is said when the two ends don't speak the same protocol (src/project_remote.c)
+%.*s printed something before lopan could speak (%.*s). A shell's startup file there does that: make it print nothing when the shell is not interactive	%.*s 在 lopan 应答前输出了内容（%.*s）。原因是对方 shell 的启动文件：非交互 shell 下请勿输出任何内容
+lopan on %.*s is older than this one (%s): update lopan there	%.*s 上的 lopan 版本低于本机（%s）：请更新对方的 lopan
+%.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s 未说明协议版本；本机 lopan（%s）使用协议 %u
+%.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s 使用协议 %.*s，本机 lopan（%s）使用协议 %u。较旧的是 %.*s：请更新
+this lopan	本机 lopan

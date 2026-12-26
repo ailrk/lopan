@@ -88,6 +88,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - An update that was lost on the way is no longer told as one.
 - A remote with a name of one letter was taken for a Windows drive.
 - An edit on another machine that was made, but whose answer was lost, was told as not made.
+- When a machine has an older lopan, or its shell prints a greeting, the message says so and what to do.
 - A label no longer runs on into the code after its comment, and ends at a Chinese or Japanese full stop.
 - The rows of the lines panel stay where they are when a kind of line comes and goes.
 - In follow mode, the selection's panel folded is as tall as its lines; it used to keep half the column, empty.

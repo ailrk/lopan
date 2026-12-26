@@ -1356,6 +1356,21 @@ X
     # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
     said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
     check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    # and it is said who is the older one and what to do, to whom it concerns: with a machine named, to one whose
+    # lopan there is old or whose shell there prints a greeting; without one, to who writes a source
+    printf 'remote.old env FAKE_HELLO=no\nremote.old.lopan sh %s/fake-source.sh\nremote.hi env FAKE_HELLO=greeting\nremote.hi.lopan sh %s/fake-source.sh\nremote.p2 env FAKE_PROTOCOL=2\nremote.p2.lopan sh %s/fake-source.sh\nremote.p9 env FAKE_PROTOCOL=9\nremote.p9.lopan sh %s/fake-source.sh\n' "$here" "$here" "$here" "$here" > "$t/config/lopan/settings"
+    hello_said() { "$app" "$@" --size 800x600 --script "print" 2>&1 | grep -v "^$" | head -1; }
+    said="$(hello_said old:/x)|$(hello_said hi:/x)|$(hello_said p2:/x)|$(hello_said p9:/x)"
+    check "source: an older lopan on another machine, a greeting there, an older and a newer protocol: each says what to do (said: $said)" \
+        'echo "$said" | grep -q "lopan on old is older than this one (.*): update lopan there|.*hi printed something before lopan could speak (Welcome to the fake machine!). A shell.s startup file there .*|.*the fake 1.0 (p2) speaks protocol 2, this lopan (.*) speaks 3. The older one is the fake 1.0 (p2): update it|.*speaks protocol 9, .*The older one is this lopan: update it"'
+    said="$(FAKE_HELLO=empty hello_said /x --with "$t/a-source")|$(FAKE_HELLO=greeting hello_said /x --with "$t/a-source")|$(FAKE_HELLO=no hello_said /x --with "$t/a-source")"
+    check "source: ok and nothing is no empty number; a program that prints what is no answer, and one from before hello, are told as to its writer (said: $said)" \
+        'echo "$said" | grep -q "the fake 1.0\|a-source" && echo "$said" | grep -q "did not say which protocol it speaks; this lopan (.*) speaks 3|.*answered with something that is no answer: \"Welcome to the fake machine!\". A source.s stdout is the connection.*|.*does not say which protocol it speaks (it answered: what is hello?)" && ! echo "$said" | grep -q "protocol ,"'
+    said=$(hello_said old:/x --with "$t/a-source")
+    check "source: a program of its own on another machine is not called an old lopan (said: $said)" 'echo "$said" | grep -q "a-source. does not say which protocol it speaks"'
+    zh=$(printf 'language zh\n' >> "$t/config/lopan/settings"; hello_said old:/x)
+    check "source: and in the language of the window (said: $zh)" 'echo "$zh" | grep -q "old 上的 lopan 版本低于本机"'
+    sed -i "/^language zh$/d" "$t/config/lopan/settings"
     # what is only for code is not offered on a source's map: lopan's own layers, renaming, the editor
     out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
     check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast only on a map of code")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'

@@ -14,6 +14,8 @@
 # on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
 # a thing to say, once, after a refresh answer.
 # FAKE_PROTOCOL=N: it says it speaks protocol N (hello), not 3.
+# FAKE_HELLO=no|empty|greeting: to hello it says no (it is from before there
+# was one), ok and nothing, or a line that is no answer at all.
 # FAKE_WARN=1: a warning, once, after its first refresh answer (a phrase of
 # the window's, and what goes in it).
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
@@ -195,7 +197,12 @@ while IFS= read -r head; do
     fi
     case "$word" in
         hello) # which protocol: FAKE_PROTOCOL says another (a source too old or too new)
-            answer ok "${FAKE_PROTOCOL:-3}${tab}the fake 1.0" ;;
+            case "${FAKE_HELLO:-}" in
+                no) answer no "what is hello?" ;;       # one from before there was a hello
+                empty) answer ok "" ;;                  # ok, and nothing
+                greeting) printf 'Welcome to the fake machine!\n' ;; # a shell's startup file got there first
+                *) answer ok "${FAKE_PROTOCOL:-3}${tab}the fake 1.0" ;;
+            esac ;;
         open) # DIR GRAIN, then the arguments it was given, a field each
             given=$(cut -s -f3- "$tmpbody" | tr '\t' '|')
             [ -n "${FAKE_LOG:-}" ] && [ -n "$given" ] && printf 'arguments: %s\n' "$given" >> "$FAKE_LOG"

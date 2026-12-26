@@ -349,3 +349,9 @@ the path shown is no longer there	angezeigter Pfad nicht mehr vorhanden
 the map changed: the move was let go	Karte aktualisiert, Verschieben abgebrochen
 the text changed: nothing is picked out	Text aktualisiert, Auswahl aufgehoben
 updated in %llu ms  ·  c to see what changed	in %llu ms aktualisiert  ·  c zeigt die Änderungen
+# what is said when the two ends don't speak the same protocol (src/project_remote.c)
+%.*s printed something before lopan could speak (%.*s). A shell's startup file there does that: make it print nothing when the shell is not interactive	%.*s hat etwas ausgegeben, bevor lopan antworten konnte (%.*s). Ursache ist eine Startdatei der Shell dort: Bei nicht interaktiven Shells darf sie nichts ausgeben
+lopan on %.*s is older than this one (%s): update lopan there	lopan auf %.*s ist älter als dieses (%s): lopan dort aktualisieren
+%.*s did not say which protocol it speaks; this lopan (%s) speaks %u	%.*s nennt kein Protokoll; dieses lopan (%s) verwendet Protokoll %u
+%.*s speaks protocol %.*s, this lopan (%s) speaks %u. The older one is %.*s: update it	%.*s verwendet Protokoll %.*s, dieses lopan (%s) Protokoll %u. Älter ist %.*s: bitte aktualisieren
+this lopan	dieses lopan
