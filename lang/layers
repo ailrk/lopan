@@ -22,8 +22,8 @@
 #   lines   edges of this name, switched on and off like calls and imports
 #
 # A command without a slash is looked for next to lopan first, then in
-# PATH. A project adds its own in .lopan/layers (same format); one of the
-# same name replaces the one here.
+# PATH. A project adds its own in .lopan/layers (same format); one with the
+# name of one here is left out.
 
 churn    tint  "Commits that touched each file."  low="rarely changed" high="changed often"  lopan layer churn
 age      fade  "Days since each file last changed."  low="just changed" high="long untouched"  lopan layer age

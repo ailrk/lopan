@@ -512,6 +512,17 @@ EOF
     check "layers: only what a layer says under its own name is taken" '! grep -q "not mine" $i'
     check "layers: without asking, none" '! "$lopan" scan "$ly" | grep -q "layer:"'
     check "layers: one by name" '"$lopan" scan "$ly" --layer cycle | grep -q "cycle" && ! "$lopan" scan "$ly" --layer cycle | grep -qP "\tchurn\t"'
+    # a project one was given may bring layers, but not its own command behind a name one trusts
+    cp "$ly/.lopan/layers" "$t/layers.was"
+    printf 'churn tint "Commits that touched each file." .lopan/mine.sh\nmine tint "First." .lopan/size.sh\nmine kind "Second." .lopan/mine.sh\n' >> "$ly/.lopan/layers"
+    printf '#!/bin/sh\necho ran >> .lopan/ran\nprintf "a\\tsrc/c.js\\tchurn\\t99\\na\\tsrc/c.js\\tmine\\tyes\\n"\n' > "$ly/.lopan/mine.sh"
+    chmod +x "$ly/.lopan/mine.sh"
+    out=$("$lopan" scan "$ly" --layer churn | grep -P "\t(layer-about:)?churn\t" | grep -P "src/c.js|about" | tr '\t\n' ' |')
+    check "layers: a project's does not replace one of lopan's, and that is said (got: $out)" '[ ! -e "$ly/.lopan/ran" ] && echo "$out" | grep -q "c.js churn 3|" && echo "$out" | grep -q "each file. .*in .lopan/layers is left out"'
+    out=$("$lopan" scan "$ly" --layer mine | grep -P "\t(layer:|layer-about:)?mine\t" | tr '\t\n' ' |')
+    check "layers: one under a name of its own still runs, the later of two (got: $out)" '[ -e "$ly/.lopan/ran" ] && echo "$out" | grep -q "layer:mine kind|" && echo "$out" | grep -q "c.js mine yes|"'
+    mv "$t/layers.was" "$ly/.lopan/layers"
+    rm -f "$ly/.lopan/mine.sh" "$ly/.lopan/ran"
     check "layers: kept in the cache" 'ls "$XDG_CACHE_HOME"/lopan/layers-*/layer-churn > /dev/null'
     check "layers: an unknown one is refused" '! "$lopan" scan "$ly" --layer nope > /dev/null 2>&1'
     lapp=$(dirname "$lopan")/lopan-app

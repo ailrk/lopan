@@ -51,7 +51,8 @@ internal String8 word_eat(String8 *s) {
     return w;
 }
 
-internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
+/* a table's layers, after those there are; the first `kept` of these are not replaced by one of the same name */
+internal void layers_read(Layers *l, String8 text, String8 exe_dir, u32 kept) {
     Arena *arena = l->arena;
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
@@ -83,11 +84,19 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir) {
         }
         if (!line.size || !drawing_known(drawing) || l->count == 64)
             continue;
-        /* a later table may say a layer of the same name again: it replaces the first */
+        /* a layer of the same name said again replaces the first */
         u32 at = 0;
         while (at < l->count && !Str8Match(l->v[at].name, name))
             at++;
         LayerDef *d = &l->v[at];
+        if (at < kept) {
+            /* but for one of lopan's: a project may come from anyone, and a click on `churn` would run its command.
+             * Said where that layer is described */
+            String8 left_out = Str8Lit(" (Another of this name in .lopan/layers is left out.)");
+            if (!Str8Match(Str8Suffix(d->about, left_out.size), left_out))
+                d->about = Str8Cat2(arena, d->about, left_out);
+            continue;
+        }
         if (at == l->count)
             l->count++;
         MemZero(d, sizeof(*d));
@@ -117,8 +126,8 @@ Layers *Layers_Load(Project *p) {
     String8 exe_dir = Str8PathDir(OS_ExePath(arena));
     /* the layers that come with lopan are about code and its history */
     if (Proj_IsCode(p))
-        layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir);
-    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir);
+        layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir, 0);
+    layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir, l->count);
     return l;
 }
 

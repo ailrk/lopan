@@ -62,9 +62,12 @@ name; the code's own lines come back when it's turned off. A closed
 directory or file shows the strongest tint, the words inside it as
 stripes, and any mark found inside it. Layers never move boxes: the layout ignores them.
 
-A command without a slash is looked up next to lopan, then in `PATH`. A
-layer in `.lopan/layers` with the same name as one in `lang/layers`
-replaces it.
+A command without a slash is looked up next to lopan, then in `PATH`.
+
+A project can add layers, not replace lopan's: one in `.lopan/layers`
+with the same name as one in `lang/layers` is left out, and the
+description of lopan's own says so. Otherwise a project you downloaded
+could run a command of its own when you click `churn`.
 
 ## When it runs
 
