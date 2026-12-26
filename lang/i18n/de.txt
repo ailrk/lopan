@@ -58,6 +58,7 @@ Copy name	Namen kopieren
 Copy text  (%u line)	Text kopieren  (%u Zeile)
 Copy text  (%u lines)	Text kopieren  (%u Zeilen)
 Copy id	ID kopieren
+Copy %.*s	%.*s kopieren
 Unpin	Lösen
 Pin	Anheften
 Edit note…	Notiz bearbeiten…
@@ -79,6 +80,7 @@ Keyboard shortcuts	Tastenkürzel
 Close the project  (Ctrl+W)	Projekt schließen  (Strg+W)
 copied location	Position kopiert
 copied id	ID kopiert
+copied %.*s	%.*s kopiert
 copied name	Name kopiert
 text not available	Text nicht verfügbar
 copied text	Text kopiert

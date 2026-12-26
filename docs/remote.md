@@ -375,6 +375,23 @@ record.
 A node's own text on the map shows the colours; keys, notes and links are
 for pages.
 
+**What can be copied.** A node's id and name are the map's, and often no
+use elsewhere. What other programs know it by (a path, an address, a
+command) is said by an attribute for each, `a ID copy:WHAT VALUE`, and is
+a row *Copy WHAT* in the menu of a right click, the root's too.
+
+- WHAT is the source's own word, up to 24 bytes, shown as it is; only
+  *Copy path* and *Copy name*, which lopan has itself, are in the
+  window's language. Up to six rows, sorted by WHAT; more are left out.
+- VALUE is one line. It is likely to be pasted into a terminal, and a
+  source may be another machine: one with a line's end or any other
+  control character in it isn't offered at all, not even a part.
+- `copy:name` stands in place of the name on the map, which may hold more
+  than the name.
+- What may be a secret isn't sent.
+- It goes over the wire for each node: send what can't be made from the
+  id.
+
 **Pages.** A node can have more than its box should hold (a long log, a
 big chunk of memory): an attribute says how many pages there are beyond
 its text, `a ID pages N`, and may change with any delta. Selected, the

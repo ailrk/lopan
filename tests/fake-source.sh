@@ -16,6 +16,9 @@
 # FAKE_LONG=1: three more nodes in d whose ids are 1024, 1025 and 1025 bytes,
 # alike but for the last byte of the longer two; each changes at every
 # refresh (its hash), so that only its id says which it is.
+# FAKE_COPY=1: d/b.txt says what it can be copied as: its path (another at
+# each refresh), its address and its name; two values that are no plain line
+# (a line's end, an escape); z1 to z4, the last a seventh; the root its path.
 # FAKE_PROTOCOL=N: it says it speaks protocol N (hello), not 3.
 # FAKE_HELLO=no|empty|greeting: to hello it says no (it is from before there
 # was one), ok and nothing, or a line that is no answer at all.
@@ -142,6 +145,7 @@ index() {
             printf 'b\t%s%s\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$long" "$end" $((8 + 28 * ${end:-0} - dx)) $((40 - dy))
         done
     fi
+    [ "${FAKE_COPY:-}" = 1 ] && printf 'a\td/b.txt\tcopy:path\t/real/b-%s\na\td/b.txt\tcopy:address\tb:80\na\td/b.txt\tcopy:name\tbee\na\td/b.txt\tcopy:two\tls\\nrm x\na\td/b.txt\tcopy:escape\tls\033[2K\na\td/b.txt\tcopy:z1\t1\na\td/b.txt\tcopy:z2\t2\na\td/b.txt\tcopy:z3\t3\na\td/b.txt\tcopy:z4\t4\na\t.\tcopy:path\t/real\n' "$moved"
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     if [ -n "${FAKE_COLOURS:-}" ]; then
         printf 'a\t.\tlayer:plan\tkind\na\t.\tlayer-ran:plan\t2\n'

@@ -482,7 +482,9 @@ struct View {
         u32 label_len;
         u8 act;
         b32 rule;
-    } menu[20];
+        u8 what[24]; /* Act_CopyWhat: what of the node, as the source names it (copy:WHAT) */
+        u32 what_len;
+    } menu[24];
     u32 menu_count;
     NodeRef menu_node;
     f32 menu_x, menu_y;

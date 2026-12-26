@@ -58,6 +58,7 @@ Copy name	复制名称
 Copy text  (%u line)	复制文本  （%u 行）
 Copy text  (%u lines)	复制文本  （%u 行）
 Copy id	复制 ID
+Copy %.*s	复制 %.*s
 Unpin	取消固定
 Pin	固定
 Edit note…	编辑备注…
@@ -79,6 +80,7 @@ Keyboard shortcuts	快捷键
 Close the project  (Ctrl+W)	关闭项目  （Ctrl+W）
 copied location	已复制位置
 copied id	已复制 ID
+copied %.*s	已复制 %.*s
 copied name	已复制名称
 text not available	无法获取文本
 copied text	已复制文本

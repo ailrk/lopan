@@ -12,6 +12,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   the same and names the project it looked in, and `describe` says "none found" and what can be missed.
 - For agents: `describe` says which of the places something depends on, or is used by, are a guess (matched by name, with
   other definitions of that name to choose from), as the window shows them dotted.
+- A program that draws its own map can say what of a place can be copied, each a row in the right-click menu: a path, an
+  address, a command (docs/remote.md).
 
 ### Changed
 

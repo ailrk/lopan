@@ -1563,6 +1563,21 @@ X
     # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
     said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
     check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    # what a source says a node can be copied as is a row each in its menu, the root's too; its name in place of the
+    # map's; the value as it is when the row is taken. A node of which nothing is said has the rows it had
+    spot=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; state" 2>/dev/null | sed -n 's/^sel_at //p')
+    got=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy address; copied; state; rclick $spot; menu Copy name; copied; rclick $spot; menu Copy id; copied; key escape; fit; rclick 116 400; menu Copy path; copied" 2>/dev/null | grep -E "^(b:80|bee|d/b.txt|/real|toast .*)$" | tr '\n' '|')
+    plain=$("$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy path; copied; rclick $spot; menu Copy name; copied" 2>/dev/null | tr '\n' '|')
+    # the map changes at each refresh, and with it the path: the menu opened before it copies the one there is now
+    now=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy path; copied; rclick $spot; refresh; menu Copy path; copied" 2>/dev/null | tr '\n' '|')
+    check "source: what it says can be copied of a node is in its menu, and of the root (got: $got without: $plain)" \
+        '[ "$got" = "b:80|toast copied address|bee|d/b.txt|/real|" ] && [ "$plain" = "|b.txt|" ]'
+    check "source: a value that changed while the menu was open is copied as it is now (got: $now)" \
+        'echo "$now" | grep -q "^/real/b-[0-9]*|/real/b-[0-9]*|$" && [ "$(echo "$now" | cut -d"|" -f1)" != "$(echo "$now" | cut -d"|" -f2)" ]'
+    refused=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy two; menu Copy escape" 2>&1 | grep -c "no such row in the menu: Copy")
+    check "source: a value to copy that is no plain line (a line's end in it, an escape) is not offered (refused: $refused of 2)" '[ "$refused" = 2 ]'
+    seventh=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy z3; copied; rclick $spot; menu Copy z4" 2>&1 | grep -E "^3$|no such row" | sort | tr '\n' '|')
+    check "source: six rows at the most, sorted by their words (got: $seventh)" 'echo "$seventh" | grep -q "^3|.*no such row in the menu: Copy z4|$"'
     # an id longer than a held node has room for (a source's are as long as it likes): the selection stays on that
     # node when the map changes and the node with it, and doesn't go to the one whose id is its first 1024 bytes
     # (the selected id is longer than `state` prints whole: its box is read from wherever it stands)

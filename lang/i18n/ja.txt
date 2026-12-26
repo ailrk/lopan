@@ -58,6 +58,7 @@ Copy name	名前をコピー
 Copy text  (%u line)	テキストをコピー  （%u 行）
 Copy text  (%u lines)	テキストをコピー  （%u 行）
 Copy id	ID をコピー
+Copy %.*s	%.*s をコピー
 Unpin	ピン留めを解除
 Pin	ピン留め
 Edit note…	メモを編集…
@@ -79,6 +80,7 @@ Keyboard shortcuts	キーボードショートカット
 Close the project  (Ctrl+W)	プロジェクトを閉じる  （Ctrl+W）
 copied location	位置をコピーしました
 copied id	ID をコピーしました
+copied %.*s	%.*s をコピーしました
 copied name	名前をコピーしました
 text not available	テキストを取得できません
 copied text	テキストをコピーしました

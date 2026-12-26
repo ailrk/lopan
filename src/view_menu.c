@@ -13,6 +13,7 @@ enum {
     Act_CopyId,
     Act_CopyCode,
     Act_CopyName,
+    Act_CopyWhat,
     Act_Edit,
     Act_GoTo,
     Act_Reach,
@@ -52,6 +53,59 @@ internal void menu_add(View *v, u8 act, char const *fmt, ...) {
 internal void menu_rule(View *v) {
     if (v->menu_count)
         v->menu[v->menu_count - 1].rule = b_true;
+}
+
+/* What the source says a node can be copied as (`a NODE copy:WHAT VALUE`, docs/remote.md): a row for each, at the
+ * most six. A node's id and name are the map's; a path, an address or a command that other programs take is the
+ * source's to know. True if one of them is its name, which then stands for the one on the map */
+enum {
+    COPY_ROWS = 6
+};
+
+/* one line, and nothing in it that a terminal would take for more than letters: what is copied gets pasted into one,
+ * and a source may be another machine. A value that has more is not offered, rather than a part of it */
+internal b32 one_plain_line(String8 s) {
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        if (c < 0x20 || c == 0x7f || (c == 0xc2 && i + 1 < s.size && s.str[i + 1] < 0xa0)) /* C0, DEL, C1 */
+            return b_false;
+    }
+    return b_true;
+}
+
+internal b32 menu_add_copies(View *v, u32 at) {
+    Index *ix = v->ix;
+    String8 lead = Str8Lit("copy:");
+    b32 name = b_false;
+    u32 lo = 0, hi = ix->attr_count; /* sorted by node: the first of this one */
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2;
+        if (ix->attrs[mid].node < at)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    for (u32 rows = 0; lo < ix->attr_count && ix->attrs[lo].node == at && rows < COPY_ROWS; lo++) {
+        Attr *a = &ix->attrs[lo];
+        if (!Str8HasPrefix(a->key, lead) || !a->value.size || !one_plain_line(a->value) || !one_plain_line(a->key))
+            continue;
+        String8 what = Str8Skip(a->key, lead.size);
+        if (!what.size || what.size > sizeof(v->menu[0].what) || v->menu_count == ArrayCount(v->menu))
+            continue;
+        name = name || Str8Match(what, Str8Lit("name"));
+        /* a phrase lopan has itself ("Copy path") is in its language whole; else the source's word as it is, in ours */
+        char row[64];
+        String8 whole = Str8((u8 *)row, (usize)snprintf(row, sizeof(row), "Copy %.*s", Str8Expand(what)));
+        String8 said = Tr(whole);
+        if (Str8Match(said, whole))
+            menu_add(v, Act_CopyWhat, "Copy %.*s", Str8Expand(what));
+        else
+            menu_add(v, Act_CopyWhat, "%.*s", Str8Expand(said));
+        MemCopy(v->menu[v->menu_count - 1].what, what.str, what.size);
+        v->menu[v->menu_count - 1].what_len = (u32)what.size;
+        rows++;
+    }
+    return name;
 }
 
 /* What is offered goes by what is under the pointer: a line of the
@@ -99,7 +153,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_rule(v);
         if (!v->not_code)
             menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
-        if (n->name.size)
+        if (!menu_add_copies(v, at) && n->name.size)
             menu_add(v, Act_CopyName, "Copy name");
         if (in_file && n->line1)
             menu_add(v, Act_CopyCode, n->line1 == n->line0 ? "Copy text  (%u line)" : "Copy text  (%u lines)",
@@ -117,6 +171,14 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
         menu_add(v, Act_Remove, "Remove");
         return;
+    }
+    if (at != NONE) { /* the root is the map itself; what its source says of it can be copied all the same */
+        u32 before = v->menu_count;
+        menu_add_copies(v, at);
+        if (v->menu_count > before) {
+            hold(v, &v->menu_node, at);
+            menu_rule(v);
+        }
     }
     menu_add(v, Act_Whole, "Whole map");
     menu_add(v, Act_Search, "Search\xe2\x80\xa6");
@@ -198,10 +260,22 @@ internal void way_to(View *v, u32 at) {
     show_way(v);
 }
 
-/* a row that acts on the node the menu was opened on; false if the row is not one of those */
-internal b32 menu_do_node(View *v, u32 act, u32 at) {
+/* a row that acts on the node the menu was opened on; false if the row is not one of those. what: of Act_CopyWhat */
+internal b32 menu_do_node(View *v, u32 act, String8 what, u32 at) {
     u8 buf[1200];
     switch (act) {
+    case Act_CopyWhat: {
+        char key[40];
+        int n = snprintf(key, sizeof(key), "copy:%.*s", Str8Expand(what));
+        String8 value = Idx_Attr(v->ix, at, Str8(key, (usize)n)); /* as it is now: the map may have changed meanwhile */
+        if (value.size && one_plain_line(value)) {
+            char said[64];
+            int m = snprintf(said, sizeof(said), TRF("copied %.*s"), Str8Expand(what));
+            copy_said(v, value, Str8(said, (usize)Min(m, (int)sizeof(said) - 1)));
+        } else {
+            View_Toast(v, TR("text not available"), v->now); /* it was there when the menu opened */
+        }
+    } break;
     case Act_CopyPos:
         copy_said(v, node_position(v, at, buf, sizeof(buf)), TR("copied location"));
         break;
@@ -306,7 +380,8 @@ internal void menu_do(View *v, u32 k) {
     if (k >= v->menu_count)
         return;
     u32 act = v->menu[k].act;
-    if (v->menu_node.at != NONE && menu_do_node(v, act, v->menu_node.at))
+    String8 what = Str8(v->menu[k].what, act == Act_CopyWhat ? v->menu[k].what_len : 0);
+    if (v->menu_node.at != NONE && menu_do_node(v, act, what, v->menu_node.at))
         return;
     menu_do_map(v, act);
 }
