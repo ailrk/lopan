@@ -319,9 +319,9 @@ Enter writes it  ·  Esc	Enter：書き込む  ·  Esc：キャンセル
 e to change	e で変更
 only on a map of code	コードのマップでのみ使用できます
 nothing by that name	その名前は見つかりません
-no name like that; the text in files isn't searched	その名前はありません。ファイルの本文は検索しません
+no name like that; the text in files isn't searched	その名前は見つかりません（本文は検索対象外）
 used by: none found	依存元：見つかりません
-used by: no line on this map	依存元：このマップに線はありません
+used by: no line on this map	依存元：このマップにリンクはありません
 nothing loaded by that name; zoom in first	読み込み済みの範囲にはありません。拡大してください
 asking %.*s…	%.*s を検索中…
 %.*s did not answer	%.*s から応答がありません

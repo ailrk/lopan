@@ -319,9 +319,9 @@ Enter writes it  ·  Esc	Intro: aplicar  ·  Esc: cancelar
 e to change	e: cambiar
 only on a map of code	solo disponible en mapas de código
 nothing by that name	nombre no encontrado
-no name like that; the text in files isn't searched	ningún nombre así; no se busca dentro de archivos
-used by: none found	usado por: nada encontrado
-used by: no line on this map	usado por: ninguna línea en este mapa
+no name like that; the text in files isn't searched	nombre no encontrado; el contenido no se busca
+used by: none found	usado por: no se encontró nada
+used by: no line on this map	usado por: ningún enlace en este mapa
 nothing loaded by that name; zoom in first	no está en lo cargado; acerca el mapa
 asking %.*s…	buscando en %.*s…
 %.*s did not answer	%.*s no responde

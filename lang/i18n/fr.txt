@@ -319,7 +319,7 @@ Enter writes it  ·  Esc	Entrée : appliquer  ·  Échap : annuler
 e to change	e : modifier
 only on a map of code	disponible uniquement pour les cartes de code
 nothing by that name	nom introuvable
-no name like that; the text in files isn't searched	aucun nom ainsi ; le texte des fichiers n'est pas lu
+no name like that; the text in files isn't searched	nom introuvable ; contenu des fichiers ignoré
 used by: none found	utilisé par : rien trouvé
 used by: no line on this map	utilisé par : aucun lien sur cette carte
 nothing loaded by that name; zoom in first	introuvable dans la partie chargée ; zoomez
