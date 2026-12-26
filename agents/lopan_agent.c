@@ -568,6 +568,15 @@ internal String8 hook_rel(Arena *arena, String8 root, String8 cwd, String8 path)
     return path;
 }
 
+/* the first `n` bytes of a text at most, never ending inside a character */
+internal String8 cut(String8 s, usize n) {
+    if (s.size <= n)
+        return s;
+    while (n > 0 && (s.str[n] & 0xc0) == 0x80)
+        n--;
+    return Str8Prefix(s, n);
+}
+
 /* What a tool the agent ran says about what it is doing, in a few words, and
  * the place it is about. Edits are left out: lopan sees the files change. */
 internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JVal *in, InboxMsg *m) {
@@ -586,16 +595,15 @@ internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JV
         String8 pat = j_str(in, "pattern");
         if (!pat.size)
             return;
-        m->text = rel.size
-                      ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s",
-                              Str8Expand(Str8Prefix(pat, 60)), Str8Expand(Str8PathBase(rel)))
-                      : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
+        m->text = rel.size ? Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99 in %.*s",
+                                   Str8Expand(cut(pat, 60)), Str8Expand(Str8PathBase(rel)))
+                           : Str8F(arena, "searching for \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(cut(pat, 60)));
         m->place = rel;
     } else if (Str8Match(t, Str8Lit("Glob")) || Str8Match(t, Str8Lit("glob"))) {
         String8 pat = j_str(in, "pattern");
         if (!pat.size)
             return;
-        m->text = Str8F(arena, "looking for files \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(Str8Prefix(pat, 60)));
+        m->text = Str8F(arena, "looking for files \xe2\x80\x98%.*s\xe2\x80\x99", Str8Expand(cut(pat, 60)));
     } else if (Str8Match(t, Str8Lit("Bash")) || Str8Match(t, Str8Lit("bash")) || Str8Match(t, Str8Lit("shell"))) {
         String8 what = j_str(in, "description");
         if (!what.size) {
@@ -605,8 +613,7 @@ internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JV
                 cmd = Str8Prefix(cmd, nl);
             if (!cmd.size)
                 return;
-            what =
-                Str8F(arena, "running: %.*s%s", Str8Expand(Str8Prefix(cmd, 70)), cmd.size > 70 ? "\xe2\x80\xa6" : "");
+            what = Str8F(arena, "running: %.*s%s", Str8Expand(cut(cmd, 70)), cmd.size > 70 ? "\xe2\x80\xa6" : "");
         }
         m->text = what;
     } else if (Str8Match(t, Str8Lit("Task")) || Str8Match(t, Str8Lit("Agent"))) {
@@ -620,7 +627,7 @@ internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JV
             what = j_str(in, "query");
         if (!what.size)
             return;
-        m->text = Str8F(arena, "on the web: %.*s", Str8Expand(Str8Prefix(what, 80)));
+        m->text = Str8F(arena, "on the web: %.*s", Str8Expand(cut(what, 80)));
     }
     if (m->text.size)
         m->kind = Str8Lit("act");
@@ -1301,7 +1308,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         else {
             Out r = OutMake();
             OutStr(&r, Str8Lit("{\"content\":[{\"type\":\"text\",\"text\":"));
-            j_put_str(&r, OutString(&text));
+            OutJson(&r, OutString(&text)); /* names in it may be any bytes: an answer has to be UTF-8 */
             OutStr(&r, Str8Lit("}],\"isError\":false}"));
             reply(wire, id, OutString(&r));
             ArenaRelease(r.arena);

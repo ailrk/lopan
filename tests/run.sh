@@ -873,6 +873,13 @@ X
         echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m/web\",\"tool_name\":\"Grep\",\"tool_input\":{\"pattern\":\"x\",\"path\":\"lib\"}}" | "$agent" hook --from sub-grep
         places=$(cat "$XDG_STATE_HOME"/lopan/inbox/* | grep "sub-" | cut -f4 | tr '\n' ' ')
         check "agent: started in a folder of the project, it points at the right places (got: $places)" '[ "$places" = "web/lib/util.js#clamp web/lib/util.js:2 web web/lib/util.js web/lib " ]'
+        # text is never cut inside a character, and an answer is always UTF-8, whatever a file is called
+        long=$(printf 'x'; for k in 1 2 3 4 5 6 7 8 9 10; do printf '漢字漢字'; done)
+        echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m\",\"tool_name\":\"Grep\",\"tool_input\":{\"pattern\":\"$long\"}}" | "$agent" hook --from cutter
+        check "agent: a long pattern is cut where a character ends" 'grep -ah "	cutter	" "$XDG_STATE_HOME"/lopan/inbox/* > "$t/cut-line" && iconv -f UTF-8 -t UTF-8 "$t/cut-line" > /dev/null 2>&1'
+        lt="$t/latin"; mkdir -p "$lt"; echo 'int e;' > "$lt/$(printf 'caf\351.c')"
+        printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inside","arguments":{}}}' | "$agent" mcp "$lt" > "$t/latin-answer"
+        check "agent: an answer is UTF-8 even when a file's name is not" 'grep -aq "caf" "$t/latin-answer" && iconv -f UTF-8 -t UTF-8 "$t/latin-answer" > /dev/null 2>&1'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'
