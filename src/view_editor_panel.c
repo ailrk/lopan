@@ -98,13 +98,17 @@ internal f64 panel_next(View *v, f64 now) {
 }
 
 /* An answer. About another cell than the cursor is on by now it is dropped,
- * and the one it is on is asked about in its turn. No text: nothing to say */
+ * and the one it is on is asked about in its turn. But what is shown may
+ * have been asked for again by it, and is still the old: that stays to be
+ * asked for. No text: nothing to say */
 internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     EditorPanel *p = &v->editor.panel;
     p->waiting = b_false;
     String8 key;
-    if (!panel_subject(v, &key) || !Str8Match(key, of->key))
+    if (!panel_subject(v, &key) || !Str8Match(key, of->key)) {
+        p->stale = b_true;
         return;
+    }
     b32 same = p->known && Str8Match(key, Str8(p->key, p->key_len));
     b32 was_shown = p->text.shown;
     ArenaTemp t = ScratchGet(0, 0);

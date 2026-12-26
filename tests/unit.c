@@ -1290,6 +1290,30 @@ static void test_panel(void) {
     View_NoPage(v, &of2);
     CHECK(!p->text.shown && !p->waiting && panel_next(v, 30) < 0);
 
+    /* it changed, was asked about, and the reader went on and came back before the answer: what is shown is the old
+     * text, so it is asked about again; so, too, if the panel was closed meanwhile */
+    View_PanelTick(v, 30.5);
+    View_SetPage(v, &of2, &says);
+    for (u32 way = 0; way < 2; way++) {
+        View_PageAgain(v);
+        View_SetPage(v, &rows, &page);
+        View_PanelTick(v, 31);
+        CHECK(p->waiting);
+        if (way == 0)
+            editor_key(v, VKey_Up, 0);
+        else
+            p->closed = b_true;
+        View_SetPage(v, &of2, &says);
+        if (way == 0)
+            editor_key(v, VKey_Down, 0);
+        else
+            p->closed = b_false;
+        CHECK(!p->waiting && p->stale);
+        View_PanelTick(v, 31);
+        CHECK(p->waiting);
+        View_SetPage(v, &of2, &says);
+    }
+
     /* closed while an answer is on its way: it changes nothing */
     View_PageAgain(v);
     View_SetPage(v, &rows, &page);
