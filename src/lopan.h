@@ -29,7 +29,7 @@
  *   lopan_layout  boxes: leaves sized by their text, containers packed
  *                 by the edges between their children
  *   lopan_label   label jobs
- *   lopan_page    a page of a node read in the pager: lines, cells, the cursor, selections
+ *   lopan_page    a page of a node read in the editor: lines, cells, the cursor, selections
  *   lopan_html    the viewer page
  */
 

@@ -71,7 +71,8 @@ src/         all of lopan's C, one folder; the prefix says the part:
   gfx*         what the view needs from a screen (gfx.h), with SDL3 behind it
   view*        the map on screen: camera, drawing, selection, search. No SDL.
                view.c is the module; view_*.c are its parts (map, layers,
-               panels, lists, menu, editing), included by it
+               panels, lists, menu, editing, and the editor: the window
+               that reads and changes what is selected), included by it
   app_*        the window: lopan-app
   main.c       the `lopan` command
 plugins/ts/  lopan-ts, the tree-sitter frontend

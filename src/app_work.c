@@ -39,7 +39,7 @@ struct Job {
     u64 t0, cost;    /* cost: what the work took here and at the source, not on the network */
     ProjView view;   /* what the window showed when it started (a look at a source elsewhere) */
     String8 *ids;    /* the files to fetch (fetch_wanted) */
-    PageAnswer page; /* a page for the pager (page_ask) */
+    PageAnswer page; /* a page for the editor (page_ask) */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     Out undo, msg, now;
@@ -551,7 +551,7 @@ internal void look_done(App *a, Job *j) {
     ScratchRelease(t);
 }
 
-/* ---- a page for the pager ---- */
+/* ---- a page for the editor ---- */
 
 internal void page_work(App *a, Job *j) {
     (void)a;

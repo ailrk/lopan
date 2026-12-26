@@ -1,5 +1,5 @@
 /*
- * A page of a node, read in the pager (docs/remote.md, Pages): its lines,
+ * A page of a node, read in the editor (docs/remote.md, Pages): its lines,
  * its cells in order with an index by line, the cursor's steps, words and
  * selections. Nothing here draws or knows the window: the view keeps a
  * Page and asks it where things are.

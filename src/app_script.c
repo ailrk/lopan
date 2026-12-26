@@ -208,7 +208,7 @@ internal b32 sc_step(ScriptArgs *s) {
     return View_TakeLink(s->a->view, s->rest) || sc_fail("no such place:", s->rest);
 }
 
-/* the pager */
+/* the editor */
 internal b32 sc_unfold(ScriptArgs *s) {
     View_Unfold(s->a->view);
     return b_true;

@@ -200,9 +200,9 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 /* a source's stats panel, from its stat lines (docs/remote.md), under
  * `title`; they replace the rows there were. A bare `stat` puts it away */
 void View_SetStats(View *v, String8 title, String8 lines);
-/* a page of the node the pager shows (VCmd_Page asked for it), its text and colours */
+/* a page of the node the editor shows (VCmd_Page asked for it), its text and colours */
 void View_SetPage(View *v, String8 id, u32 k, PageAnswer const *page);
-/* for scripts: the pager opened for the selection (unfold), or moved: a
+/* for scripts: the editor opened for the selection (unfold), or moved: a
  * page number, next, prev, or close */
 void View_Unfold(View *v);
 b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */

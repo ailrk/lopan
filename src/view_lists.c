@@ -979,7 +979,7 @@ String8 View_State(View *v, Arena *arena) {
                     break;
                 }
         }
-        pager_state(v, &o);
+        editor_state(v, &o);
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
             OutF(&o, "stats %u\nstat_history %u\nstats_over %d\n", v->stat_count, v->stats[0].history_count,

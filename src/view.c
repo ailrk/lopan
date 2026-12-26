@@ -34,7 +34,9 @@
  *   view_focus    the selection: its lines, the way between two places
  *   view_panels   search, info, lines and layers, the small map, help, settings
  *   view_stats    a source's stats card
- *   view_pager    the pager (its page is lopan_page's)
+ *   view_editor   the window to read and change what is selected, with
+ *                 its text (_text), its cells (_cell) and view_pager,
+ *                 which turns its pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
  *   view_menu     the right-click menu, and View_Draw: the frame, in order
  *   view_edit     what is under the pointer, moving a place by hand
@@ -172,51 +174,72 @@ enum {
     Hot_Unfold,
     Hot_TrailStep, /* a step in the list of the trail: gone back to */
     Hot_TrailOnly, /* "only" at the end of that list: the links of the place hidden, or back */
-    Hot_PagerTitle,
+    Hot_EditorTitle,
     Hot_PagerPrev,
     Hot_PagerNext,
-    Hot_PagerClose,
-    Hot_PagerBody,
-    Hot_PagerLink,
+    Hot_EditorClose,
+    Hot_EditorBody,
+    Hot_EditorLink,
     Hot_PagerPos
 };
-/* The pager (view_pager.c): a window over the map, at screen size, to read
- * a node's pages one at a time. Only the page shown is kept, as a Page
- * (lopan_page.c); the rest is where the window is and what the reader does. */
+/* the editor's window, in UI units: its size, its title bar, its text */
+#define EDITOR_W    640
+#define EDITOR_H    460
+#define EDITOR_HEAD 32
+#define EDITOR_CODE 12.5f
+
+/* The editor (view_editor.c): a window over the map, at screen size, to
+ * read a node's pages and change what is on them. Its parts, each with a
+ * file of its own: */
+
+/* which page (view_pager.c) */
 typedef struct {
-    b32 open;
-    b32 waiting;   /* a page asked for and not here yet; the one shown stays meanwhile */
-    b32 shown;     /* a page is held (page below) */
-    b32 focused;   /* it has the keys: from opening it or a click on it, till Esc or a click off it */
-    b32 dragging;  /* held by its title */
-    b32 selecting; /* the mouse is held on the page */
-    b32 typing;    /* a page number is being typed */
-    u8 id[300];    /* the node it reads */
-    u32 id_len;
-    u32 k, pages; /* the page shown, from 1 (0: the node's own text), of how many */
-    f32 x, y, grab_x, grab_y;
-    f32 scroll, across; /* lines down, columns right */
-    Arena *arena;       /* the page's */
-    Page page;
-    PagePos cur;      /* the cursor */
-    PagePos sel;      /* where a selection starts; it ends at the cursor. line 0: none */
-    PagePos press;    /* where the mouse was pressed: a drag selects from there */
-    b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
+    u32 k, pages;     /* the page shown, from 1 (0: the node's own text), of how many */
+    b32 waiting;      /* a page asked for and not here yet; the one shown stays meanwhile */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
-    /* a new value being typed for the cell under the cursor (e, on a cell the source says can be changed) */
-    b32 editing;
+    b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
+    b32 typing;       /* a page number is being typed */
+    u8 typed[12];
+    u32 typed_len;
+} Pager;
+
+/* its text (view_editor_text.c). Only the page shown is kept, as a Page (lopan_page.c) */
+typedef struct {
+    b32 shown;    /* a page is held */
+    Arena *arena; /* the page's */
+    Page page;
+    f32 scroll, across; /* lines down, columns right */
+    PagePos cur;        /* the cursor */
+    PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */
+    PagePos press;      /* where the mouse was pressed: a drag selects from there */
+    b32 selecting;      /* the mouse is held on the page */
+    /* where the text was drawn last, for the mouse */
+    f32 left, top, line_h, advance;
+    u32 first_line;
+} EditorText;
+
+/* a new value being typed for a cell (view_editor_cell.c): e, on one the source says can be changed */
+typedef struct {
+    b32 typing;
     u8 value[120];
     u32 value_len;
     /* the cell the value is for: its edit id as the source gave it when e was
      * pressed. That is what is written, wherever the cursor or the page is by Enter */
-    u8 edit_id[1024];
-    u32 edit_id_len;
-    u8 typed[12];
-    u32 typed_len;
-    /* where the page's text was drawn last, for the mouse */
-    f32 text_left, text_top, line_h, advance;
-    u32 first_line;
-} Pager;
+    u8 id[1024];
+    u32 id_len;
+} EditorCell;
+
+typedef struct {
+    b32 open;
+    b32 focused;  /* it has the keys: from opening it or a click on it, till Esc or a click off it */
+    b32 dragging; /* held by its title */
+    u8 id[300];   /* the node it reads */
+    u32 id_len;
+    f32 x, y, grab_x, grab_y;
+    Pager pager;
+    EditorText text;
+    EditorCell cell;
+} Editor;
 
 typedef struct {
     f32 x, y, w, h;
@@ -571,7 +594,7 @@ struct View {
      * fetched together on the worker (View_TakeWanted); nodes of this index */
     u32 wanted[128];
     u32 wanted_count;
-    Pager pager;     /* view_pager.c */
+    Editor editor;   /* view_editor.c */
     u32 down_clicks; /* how many clicks the last press was (2: a double-click) */
     /* a source's stats panel (View_SetStats): its rows, in an arena of their own */
     Arena *stats_arena;
@@ -634,16 +657,20 @@ internal void draw_find_rows(View *v, f32 x, f32 y, f32 w);
 internal void find_state_said(View *v, Out *o);
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
-/* view_pager.c: what the rest of the view asks of the pager */
-internal void pager_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks);
-internal void pager_click_focus(View *v, Hot *on);
-internal b32 pager_move(View *v, f32 x, f32 y);
-internal b32 pager_release(View *v);
-internal b32 pager_key(View *v, u32 key, u32 mods);
-internal b32 pager_char(View *v, u8 c);
-internal void pager_state(View *v, Out *o);
-internal void pager_index_came(View *v);
-internal void pager_toggle(View *v);
+/* view_editor.c: what the rest of the view asks of the editor */
+internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks);
+internal void editor_click_focus(View *v, Hot *on);
+internal b32 editor_move(View *v, f32 x, f32 y);
+internal b32 editor_release(View *v);
+internal b32 editor_key(View *v, u32 key, u32 mods);
+internal b32 editor_char(View *v, u8 c);
+internal void editor_state(View *v, Out *o);
+internal void editor_index_came(View *v);
+internal void editor_toggle(View *v);
+/* and its parts of the window they are in */
+internal String8 editor_id(View *v);
+internal u32 editor_rows(View *v);
+internal void pager_turn(View *v, i32 by, b32 to_end);
 internal void layers_rebuild(View *v);
 internal u32 place_find(View *v, String8 place);
 internal void menu_do(View *v, u32 k);
@@ -2091,7 +2118,7 @@ internal u32 biggest_of(Index *ix, u32 *nodes, u32 count) {
 /* The texts the view had made, taken over into the index that came, for
  * every file that is the same as it was (its hash). A new index has no
  * texts of its own yet, and they can only be made while no other thread is
- * at the project: with a question out (the pager asks for its page at
+ * at the project: with a question out (the editor asks for its page at
  * every new index), every box stood without its text until the answer
  * came, the unchanged ones too, at each update. A text taken over is
  * drawn until the project can be asked, and is then made anew (file_text):
@@ -2160,7 +2187,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
 
     /* What the left button holds, if it is down. A pan, or one of the
-     * panels' own drags (the small map, a scroll bar, the split, the pager),
+     * panels' own drags (the small map, a scroll bar, the split, the editor),
      * holds no node: it goes on through the new index, or a map that changes
      * every second could not be dragged. A node being moved, or text being
      * picked out, is of the old index: that ends here, as it did. */
@@ -2282,7 +2309,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->recent_count = 0; /* node numbers are those of the old index */
     }
     v->now = now;
-    pager_index_came(v);
+    editor_index_came(v);
 }
 
 void View_Relaid(View *v, f64 now) {
@@ -2623,7 +2650,13 @@ internal void show_all(View *v) {
 
 #include "view_trail.c"
 
+#include "view_editor_text.c"
+
+#include "view_editor_cell.c"
+
 #include "view_pager.c"
+
+#include "view_editor.c"
 
 #include "view_lists.c"
 

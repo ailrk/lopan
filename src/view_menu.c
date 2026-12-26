@@ -694,7 +694,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     }
     draw_panels_button(v);
     draw_tilt_button(v);
-    draw_pager(v); /* over the map and its panels, wherever it was dragged */
+    draw_editor(v); /* over the map and its panels, wherever it was dragged */
     draw_toast(v);
     draw_notes(v);
     draw_ref_card(v);

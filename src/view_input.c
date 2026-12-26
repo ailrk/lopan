@@ -1,6 +1,6 @@
 /*
  * Input: the mouse (press, move, release, the wheel), keys and typed text,
- * turned into what the view does. The panels' and the pager's own parts are
+ * turned into what the view does. The panels' and the editor's own parts are
  * theirs (click_hot hands them on).
  *
  * Part of view.c: included there, last, and not
@@ -91,7 +91,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             fbar_move(v, y);
             return;
         }
-        if (pager_move(v, x, y))
+        if (editor_move(v, x, y))
             return; /* dragged by its title, or a selection on it */
         if (v->split_drag) {
             f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
@@ -283,13 +283,13 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         break;
     case Hot_Unfold:
     case Hot_PagerPos:
-    case Hot_PagerTitle:
+    case Hot_EditorTitle:
     case Hot_PagerPrev:
     case Hot_PagerNext:
-    case Hot_PagerClose:
-    case Hot_PagerBody:
-    case Hot_PagerLink:
-        pager_press_hot(v, h, x, y, v->down_clicks);
+    case Hot_EditorClose:
+    case Hot_EditorBody:
+    case Hot_EditorLink:
+        editor_press_hot(v, h, x, y, v->down_clicks);
         break;
     case Hot_Stat: {
         u32 at = h->arg < v->stat_count && v->stats[h->arg].place.size ? Idx_Find(v->ix, v->stats[h->arg].place) : NONE;
@@ -407,7 +407,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     if (button != VButton_Left)
         return;
     v->down_clicks = clicks;
-    pager_click_focus(v, hot_at(v, x, y)); /* the pager keeps the keys while it is what is clicked */
+    editor_click_focus(v, hot_at(v, x, y)); /* the editor keeps the keys while it is what is clicked */
     if (v->help) {
         v->help = b_false;
         return;
@@ -461,7 +461,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         v->mini_drag = b_false;
         return;
     }
-    if (pager_release(v))
+    if (editor_release(v))
         return;
     if (v->bar_drag) {
         v->bar_drag = b_false;
@@ -538,8 +538,8 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
         v->stats_scroll = Clamp(0, v->stats_scroll - dy * U(v, 21) * 2, v->stats_over);
         return;
     }
-    /* over the pager the wheel reads down its page */
-    if (pager_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
+    /* over the editor the wheel reads down its page */
+    if (editor_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
         return;
     /* over the log of changes the wheel reads back through it */
     if (v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y &&
@@ -869,14 +869,14 @@ internal void map_key(View *v, u32 key, u32 mods) {
     }
 }
 
-/* A key goes to whoever has the keys: the pager when it has focus and
+/* A key goes to whoever has the keys: the editor when it has focus and
  * nothing else is open, then what is open over the map, then the map */
 void View_Key(View *v, u32 key, u32 mods) {
     if (!v->ix)
         return;
     b32 other =
         v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
-    if (!other && pager_key(v, key, mods))
+    if (!other && editor_key(v, key, mods))
         return;
     if (v->grain_menu) {
         if (key == VKey_Escape)
@@ -977,7 +977,7 @@ internal void map_char(View *v, u8 c) {
         ask(v, VCmd_Undo);
         break;
     case 'o':
-        pager_toggle(v);
+        editor_toggle(v);
         break;
     case 'g':
         v->grain_menu = b_true;
@@ -1093,7 +1093,7 @@ void View_Text(View *v, String8 s) {
     if (s.size != 1)
         return;
     u8 c = s.str[0];
-    if (pager_char(v, c))
+    if (editor_char(v, c))
         return;
     if (v->help) {
         v->help = b_false;
@@ -1119,9 +1119,9 @@ internal String8 first_line_with_text(String8 s) {
 
 /* are the keys the map's: nothing is over it that takes them? */
 internal b32 map_has_keys(View *v) {
-    b32 pager = v->pager.open && v->pager.focused;
+    b32 editor = v->editor.open && v->editor.focused;
     b32 list = v->pins_open || v->hist_open || v->grain_menu;
-    return !pager && !list && !v->menu_open && !v->help && !v->settings_open;
+    return !editor && !list && !v->menu_open && !v->help && !v->settings_open;
 }
 
 /* What is on the clipboard, into the box at the top; on the map itself, into
