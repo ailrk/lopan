@@ -160,6 +160,43 @@ internal void sdl_quad_shade(void *ctx, f32 const *xy, Color const *c4) {
     push_quad4(s, xy, WHITE_UV, WHITE_UV, WHITE_UV, WHITE_UV, c4);
 }
 
+/* The four small triangles, as shapes: their corners in a square of 1 by 1 (x right, y down). False for any
+ * other letter. p: six numbers, or 0 to ask only whether it is one */
+internal b32 triangle_points(u32 cp, f32 *p) {
+    static f32 const shapes[4][6] = {
+        { 0.5f, 0.1f, 1.0f, 0.9f, 0.0f, 0.9f }, /* U+25B4, up */
+        { 0.1f, 0.0f, 0.9f, 0.5f, 0.1f, 1.0f }, /* U+25B8, right */
+        { 0.0f, 0.1f, 1.0f, 0.1f, 0.5f, 0.9f }, /* U+25BE, down */
+        { 0.9f, 0.0f, 0.9f, 1.0f, 0.1f, 0.5f }, /* U+25C2, left */
+    };
+    int which = cp == 0x25b4 ? 0 : cp == 0x25b8 ? 1 : cp == 0x25be ? 2 : cp == 0x25c2 ? 3 : -1;
+    if (which < 0)
+        return b_false;
+    if (p)
+        MemCopy(p, shapes[which], sizeof(shapes[which]));
+    return b_true;
+}
+
+/* that triangle into w by h bytes of coverage: each pixel by sixteen points in it */
+internal void triangle_fill(u32 cp, u8 *out, int w, int h) {
+    f32 p[6] = { 0 };
+    triangle_points(cp, p);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int in = 0;
+            for (int k = 0; k < 16; k++) {
+                f32 px = ((f32)x + ((f32)(k % 4) + 0.5f) / 4) / (f32)w,
+                    py = ((f32)y + ((f32)(k / 4) + 0.5f) / 4) / (f32)h;
+                f32 a = (p[2] - p[0]) * (py - p[1]) - (p[3] - p[1]) * (px - p[0]);
+                f32 b = (p[4] - p[2]) * (py - p[3]) - (p[5] - p[3]) * (px - p[2]);
+                f32 c = (p[0] - p[4]) * (py - p[5]) - (p[1] - p[5]) * (px - p[4]);
+                in += (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0);
+            }
+            out[y * w + x] = (u8)(in * 255 / 16);
+        }
+    }
+}
+
 internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
     u64 key = ((u64)(font + 1) << 56) | ((u64)size << 32) | cp;
     u32 mask = GLYPH_SLOTS - 1;
@@ -202,12 +239,25 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
             gi = own;
         }
     }
-    if (!gi && cp != '?' && cp > 0x20)
+    /* the small triangles that fold and unfold (a panel's, a card's, a list's): where no font here has them
+     * (Liberation alone) they are drawn as the shape they are, not as the empty box of a missing letter */
+    b32 drawn = !gi && triangle_points(cp, 0);
+    if (!gi && !drawn && cp != '?' && cp > 0x20)
         gi = stbtt_FindGlyphIndex(f, 0xfffd);
     f32 scale = stbtt_ScaleForMappingEmToPixels(f, (f32)size);
     int x0, y0, x1, y1, adv, lsb;
-    stbtt_GetGlyphBitmapBox(f, gi, scale, scale, &x0, &y0, &x1, &y1);
-    stbtt_GetGlyphHMetrics(f, gi, &adv, &lsb);
+    if (drawn) {
+        /* half an em wide and high, standing on the middle of a small letter; as wide a step as DejaVu's own */
+        int side = Max((int)(size * 0.5f + 0.5f), 3);
+        x0 = (int)(size * 0.06f + 0.5f);
+        y0 = -(int)(size * 0.62f + 0.5f);
+        x1 = x0 + side;
+        y1 = y0 + side;
+        adv = (int)(0.6f * (f32)size / scale);
+    } else {
+        stbtt_GetGlyphBitmapBox(f, gi, scale, scale, &x0, &y0, &x1, &y1);
+        stbtt_GetGlyphHMetrics(f, gi, &adv, &lsb);
+    }
     int w = x1 - x0, h = y1 - y0;
     if (w < 0)
         w = 0;
@@ -238,7 +288,10 @@ internal Glyph *glyph_get(GfxSdl *s, FontId font, u32 size, u32 cp) {
     g.advance = adv * scale;
     if (w && h) {
         static u8 tmp[512 * 512];
-        stbtt_MakeGlyphBitmap(f, tmp, w, h, w, scale, scale, gi);
+        if (drawn)
+            triangle_fill(cp, tmp, w, h);
+        else
+            stbtt_MakeGlyphBitmap(f, tmp, w, h, w, scale, scale, gi);
         for (int y = 0; y < h; y++) {
             u8 *row = s->pixels + (((usize)s->pen_y + y) * ATLAS + s->pen_x) * 4;
             for (int x = 0; x < w; x++) {

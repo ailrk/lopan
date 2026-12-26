@@ -26,6 +26,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - Hebrew in code was drawn as signs for a missing letter, though the same word in a title was drawn right.
 - The search didn't find `write_pack_file` when you typed `write pack`.
 - On Windows without `sh`, no source could be opened, and the message didn't say why. A source that is a program opens now.
+- The small triangles that fold a card were empty boxes on a system with only the Liberation fonts.
 
 ## 0.9.0
 
