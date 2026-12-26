@@ -57,7 +57,7 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 #info h4 { margin: 10px 0 2px; font-size: 12px; font-weight: 650; }
 #layers { right: 12px; top: 12px; padding: 8px 12px; }
 #layers label { display: block; cursor: pointer; user-select: none; }
-#layers input { accent-color: var(--in); margin-right: 6px; }
+#layers input { accent-color: var(--accent); margin-right: 6px; }
 #minibox { right: 12px; bottom: 36px; padding: 6px; line-height: 0; }
 #mini { cursor: pointer; touch-action: none; }
 #hint { position: absolute; right: 14px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none; }
@@ -108,14 +108,14 @@ const LIGHT = {
   bg: '#dce7e0', dir: ['#ebf2ed', '#e2ebe5', '#f1f6f2'], dirLine: '#97b0a4', file: '#fbfdfb', fileLine: '#86a295',
   leafLine: 'rgba(0,0,0,.20)', ink: '#13231d', dim: '#4b6156', code: '#1b2a24', comment: '#5b7065', greek: 'rgba(36,56,47,.30)',
   paint: { comment: '#5b7065', string: '#3f7a33', number: '#a1560f', keyword: '#7a3e9d', type: '#1f6f7a' },
-  veil: 'rgba(220,231,224,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', sel: '#111111', link: '#1a56a8', panel: '#fbfdfb',
+  veil: 'rgba(220,231,224,.66)', glow: '#d97706', out: '#c2410c', inn: '#1d6fd1', turn: '#0f5c46', sel: '#111111', link: '#1a56a8', panel: '#fbfdfb',
   kind: { fn: '#ffffff', type: '#e6eff9', enum: '#ece8f7', macro: '#fbf1d6', var: '#e4f2cd', text: '#e9f0eb', inst: '#f5e9ee' },
 };
 const DARK = {
   bg: '#0d1512', dir: ['#14201b', '#18261f', '#111b17'], dirLine: '#365045', file: '#1b2924', fileLine: '#466559',
   leafLine: 'rgba(255,255,255,.15)', ink: '#e0eae5', dim: '#90a69b', code: '#d2ddd7', comment: '#829a8e', greek: 'rgba(210,224,217,.28)',
   paint: { comment: '#829a8e', string: '#a5c98a', number: '#e0b070', keyword: '#c89bf0', type: '#7fc8d0' },
-  veil: 'rgba(13,21,18,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', sel: '#ffffff', link: '#8cc4ff', panel: '#15211c',
+  veil: 'rgba(13,21,18,.68)', glow: '#ffb020', out: '#ff9a57', inn: '#6cb2ff', turn: '#6fc7a6', sel: '#ffffff', link: '#8cc4ff', panel: '#15211c',
   kind: { fn: '#23332d', type: '#243242', enum: '#2e2a40', macro: '#3a3320', var: '#264a2c', text: '#1d2a25', inst: '#382a33' },
 };
 const KIND_TONE = {
@@ -673,8 +673,8 @@ class MapView {
     const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const x0 = cl((-this.ox / this.s - r.x) * k, 0, w), x1 = cl(((this.W - this.ox) / this.s - r.x) * k, 0, w);
     const y0 = cl((-this.oy / this.s - r.y) * k, 0, h), y1 = cl(((this.H - this.oy) / this.s - r.y) * k, 0, h);
-    c.fillStyle = P.inn; c.globalAlpha = 0.16; c.fillRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
-    c.globalAlpha = 1; c.strokeStyle = P.inn; c.lineWidth = 1.5; c.strokeRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
+    c.fillStyle = P.turn; c.globalAlpha = 0.14; c.fillRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
+    c.globalAlpha = 1; c.strokeStyle = P.turn; c.lineWidth = 1.5; c.strokeRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
     this.miniK = k;
   }
 
