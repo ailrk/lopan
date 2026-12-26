@@ -1,339 +1,339 @@
 # Deutsch
 # lopan in this language: the English, a tab, the translation (lang/i18n/README).
-2 selected  ·  w shows the path between them	2 ausgewählt  ·  w zeigt den Weg dazwischen
+2 selected  ·  w shows the path between them	2 ausgewählt  ·  w zeigt den Pfad
 %u selected	%u ausgewählt
-select a file, or something in a file	wähle eine Datei oder etwas darin
-select something to rename first	wähle zuerst, was umbenannt werden soll
-this can't be renamed	das hat keinen Namen zum Ändern
-select something to remove first	wähle zuerst, was entfernt werden soll
+select a file, or something in a file	Datei oder Element auswählen
+select something to rename first	zuerst auswählen, was umbenannt werden soll
+this can't be renamed	kann nicht umbenannt werden
+select something to remove first	zuerst auswählen, was gelöscht werden soll
 all links, indirect too	alle Verbindungen, auch indirekte
 direct links only	nur direkte Verbindungen
-following changes	folge Änderungen
-stopped following	folgen beendet
+following changes	Änderungen werden verfolgt
+stopped following	Verfolgen beendet
 no changes	keine Änderungen
-can't drop it here	kann nicht hierher
-place it here (the code doesn't change)	hierher legen (der Code bleibt, wie er ist)
-reorder inside %.*s	innerhalb von %.*s umordnen
+can't drop it here	Ablegen hier nicht möglich
+place it here (the code doesn't change)	hier ablegen (Code bleibt unverändert)
+reorder inside %.*s	Reihenfolge in %.*s ändern
 move into %.*s	nach %.*s verschieben
-it can't go there	das kann nicht dorthin
-Shift+click a second place, then w	Umschalt+Klick auf einen zweiten Ort, dann w
-one is inside the other	eins liegt im anderen
-no path between them	kein Weg dazwischen
+it can't go there	dorthin verschieben nicht möglich
+Shift+click a second place, then w	Umschalt+Klick auf eine zweite Stelle, dann w
+one is inside the other	eines enthält das andere
+no path between them	kein Pfad gefunden
 %u step:  	%u Schritt:
 %u steps:  	%u Schritte:
-showing %.*s	%.*s gezeigt
-FOLLOWING	FOLGEN
-waiting for the first change…	warte auf die erste Änderung…
-%u newer below  ↓	%u neuere unten  ↓
-%u  ·  scroll for older	%u  ·  Mausrad für frühere
-now	jetzt
+showing %.*s	%.*s wird angezeigt
+FOLLOWING	VERFOLGEN
+waiting for the first change…	warten auf Änderungen…
+%u newer below  ↓	%u neuere weiter unten  ↓
+%u  ·  scroll for older	%u  ·  scrollen für ältere
+now	gerade eben
 %ds	%d s
 %dm	%d min
 %dh	%d h
 new 	neu
-pin limit reached	mehr Pins gibt es nicht
-select a place to pin	wähle eine Stelle zum Anheften
-unpinned	Pin entfernt
-pinned  ·  p lists pins	angeheftet  ·  p listet die Pins
+pin limit reached	maximale Anzahl an Pins erreicht
+select a place to pin	zuerst auswählen, was angeheftet werden soll
+unpinned	nicht mehr angeheftet
+pinned  ·  p lists pins	angeheftet  ·  p zeigt alle Pins
 Pins	Pins
-History	Wo du warst
-type to filter	tippen zum Eingrenzen
-no matches	nichts dergleichen
-no pins yet  ·  s pins a place	noch keine Pins  ·  s heftet einen Ort an
+History	Verlauf
+type to filter	tippen, um zu filtern
+no matches	keine Treffer
+no pins yet  ·  s pins a place	noch keine Pins  ·  s zum Anheften
 empty	leer
-missing	verschwunden
-Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter oder Klick: hingehen  ·  Entf oder ×: Pin entfernen  ·  Esc
-Enter or click: go  ·  Esc: close	Enter oder Klick: hingehen  ·  Esc
+missing	nicht mehr vorhanden
+Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter oder Klick: öffnen  ·  Entf oder ×: Pin entfernen  ·  Esc: schließen
+Enter or click: go  ·  Esc: close	Enter oder Klick: öffnen  ·  Esc: schließen
 Settings	Einstellungen
-click to change  ·  Esc to close	Klicken zum Ändern  ·  Esc schließt
-Go to %.*s	Zu %.*s gehen
-Path from the selection to it	Der Weg von der Auswahl dorthin
-Copy location  (file:line)	Ort kopieren  (Datei:Zeile)
-Go there	Hingehen
+click to change  ·  Esc to close	zum Ändern klicken  ·  Esc: schließen
+Go to %.*s	Gehe zu %.*s
+Path from the selection to it	Pfad von der Auswahl hierher anzeigen
+Copy location  (file:line)	Position kopieren  (Datei:Zeile)
+Go there	Dorthin springen
 Open in editor	Im Editor öffnen
-Path from the selection to here	Der Weg von der Auswahl hierher
-Everything it reaches, and what reaches it	Alles, was es erreicht, und alles, was es erreicht
+Path from the selection to here	Pfad von der Auswahl hierher anzeigen
+Everything it reaches, and what reaches it	Alle Abhängigkeiten und Verwendungen (auch indirekte)
 Copy path	Pfad kopieren
 Copy name	Namen kopieren
 Copy text  (%u line)	Text kopieren  (%u Zeile)
 Copy text  (%u lines)	Text kopieren  (%u Zeilen)
 Copy id	ID kopieren
-Unpin	Pin entfernen
+Unpin	Lösen
 Pin	Anheften
-Edit note…	Seine Notiz…
+Edit note…	Notiz bearbeiten…
 Pin with a note…	Mit Notiz anheften…
 Rename…	Umbenennen…
-Move  (then drag)	Verschieben  (dann ziehen)
-New file here…	Neue Datei hier…
-Remove	Entfernen
-Whole map	Die ganze Karte
+Move  (then drag)	Verschieben  (durch Ziehen)
+New file here…	Neue Datei…
+Remove	Löschen
+Whole map	Gesamte Karte
 Search…	Suchen…
-History…	Wo du warst…
+History…	Verlauf…
 Pins…	Pins…
-Detail level…	Wie fein zerlegen…
-Redo the layout	Karte neu anordnen
-Rescan files	Festplatte neu lesen
-Export as HTML	Als Seite exportieren
+Detail level…	Detailgrad…
+Redo the layout	Neu anordnen
+Rescan files	Dateien neu einlesen
+Export as HTML	Als HTML exportieren
 Settings…	Einstellungen…
-Keyboard shortcuts	Die Tasten
+Keyboard shortcuts	Tastenkürzel
 Close the project  (Ctrl+W)	Projekt schließen  (Strg+W)
-copied location	Ort kopiert
+copied location	Position kopiert
 copied id	ID kopiert
 copied name	Name kopiert
-text not available	sein Text ist nicht zur Hand
+text not available	Text nicht verfügbar
 copied text	Text kopiert
-moving: drag a place  ·  m to stop	verschieben: Ort ziehen  ·  m beendet
-Detail level	Wie fein die Karte zerlegt wird
-?  for shortcuts	?  für die Tasten
-%u%s not committed  ·  c to visit	%u%s nicht bestätigt  ·  c zum Besuchen
-no project	kein Projekt
+moving: drag a place  ·  m to stop	Verschieben: Element ziehen  ·  m: beenden
+Detail level	Detailgrad
+?  for shortcuts	?  Tastenkürzel
+%u%s not committed  ·  c to visit	%u%s nicht committet  ·  c zum Ansehen
+no project	kein Projekt geöffnet
 calls	Aufrufe
 uses	Verwendungen
 declares	Deklarationen
 imports	Importe
-changed together	zusammen geändert
-rename to  	umbenennen in
-pin note  	Notiz zum Pin
+changed together	oft gemeinsam geändert
+rename to  	neuer Name
+pin note  	Notiz
 new file  %.*s%s	neue Datei  %.*s%s
-recent	wo du vorher warst
+recent	zuletzt besucht
 Search   /	Suchen   /
-m  moving mode	m  Verschiebemodus
-f  following mode	f  Folgemodus
-A function calls another.	Eine Funktion ruft eine andere auf.
-A name is mentioned: a type, a constant, a variable.	Ein Name wird erwähnt: ein Typ, eine Konstante, eine Variable.
-A file includes or imports another.	Eine Datei bindet eine andere ein oder importiert sie.
-A header declares what is defined elsewhere.	Ein Header deklariert, was anderswo definiert ist.
+m  moving mode	m  Verschieben
+f  following mode	f  Änderungen verfolgen
+A function calls another.	Funktionsaufrufe.
+A name is mentioned: a type, a constant, a variable.	Verwendung eines Typs, einer Konstante oder einer Variable.
+A file includes or imports another.	Includes und Importe zwischen Dateien.
+A header declares what is defined elsewhere.	Deklaration im Header, Definition an anderer Stelle.
 Files that were changed in the same commits.	Dateien, die in denselben Commits geändert wurden.
-nothing to show here	hier gibt es nichts zu zeigen
+nothing to show here	nichts anzuzeigen
 marked: %s	markiert: %s
-Select a file to see lines	Wähle eine Datei: Linien führen
-to the files linked to it.	zu denen, die mit ihr verbunden sind.
-Code lines are hidden.	Die Linien im Code sind verborgen.
+Select a file to see lines	Datei auswählen, um ihre Verbindungen
+to the files linked to it.	zu anderen Dateien zu sehen.
+Code lines are hidden.	Verbindungen innerhalb des Codes sind ausgeblendet.
 Lines and layers	Linien und Ebenen
-Names used almost everywhere, hidden.	Fast überall verwendete Namen, ausgeblendet.
-common names  %u	Alltagsnamen  %u
+Names used almost everywhere, hidden.	Fast überall verwendete Namen (ausgeblendet).
+common names  %u	häufige Namen  %u
   ·  %u lines	  ·  %u Zeilen
-  ·  %u inside	  ·  %u darin
-reached from	erreicht von
-reaches	erreicht
+  ·  %u inside	  ·  enthält %u
+reached from	indirekt verwendet von
+reaches	hängt indirekt ab von
 used by	verwendet von
 depends on	hängt ab von
 … %u more	… %u weitere
-wants to show %.*s	möchte %.*s zeigen
-interface language	Sprache der Oberfläche
-system	System
-light, dark or system	hell, dunkel oder System
-detail level a project opens at	wie fein ein Projekt beim Öffnen zerlegt wird
+wants to show %.*s	möchte %.*s anzeigen
+interface language	Sprache
+system	Systemeinstellung
+light, dark or system	hell, dunkel oder Systemeinstellung
+detail level a project opens at	Detailgrad beim Öffnen eines Projekts
 off	aus
 agents: move, follow or show	Agenten: move, follow oder show
-minimap: small, big, off	die kleine Karte: klein, groß, aus
-interface scale (0.5 to 4)	Größe der Oberfläche (0,5 bis 4)
-editor command for e ({file}, {line})	Editor-Befehl für e ({file}, {line})
-data that can be rebuilt	was neu erstellt werden kann, liegt hier
-saved layouts, labels and groups	Anordnungen, Beschriftungen und Gruppen
-couldn't save the settings: %.*s can't be written	die Einstellungen konnten nicht geschrieben werden: %.*s ist nicht schreibbar
-applies to new projects  ·  g for this one	gilt für neue Projekte  ·  g für dieses
-used from now on	ab jetzt verwendet
-indexing %.*s by %s	%.*s wird zerlegt in %s
+minimap: small, big, off	Minikarte: klein, groß, aus
+interface scale (0.5 to 4)	Skalierung der Oberfläche (0,5 bis 4)
+editor command for e ({file}, {line})	Editor-Befehl für die Taste e ({file}, {line})
+data that can be rebuilt	neu erzeugbare Daten
+saved layouts, labels and groups	Anordnungen, Beschriftungen, Gruppen
+couldn't save the settings: %.*s can't be written	Einstellungen konnten nicht gespeichert werden: kein Schreibzugriff auf %.*s
+applies to new projects  ·  g for this one	gilt für neu geöffnete Projekte  ·  g für das aktuelle
+used from now on	sofort wirksam
+indexing %.*s by %s	%.*s wird indiziert (%s)
 lines	Zeilen
 blocks	Blöcke
 definitions	Definitionen
-detail: %.*s	zerlegt in: %.*s
-groups removed  ·  G to group again	Gruppen entfernt  ·  G macht sie wieder
-%u groups  ·  G to remove them	%u Gruppen  ·  G entfernt sie
-nothing here is big enough to group	hier ist nichts groß und lose genug zum Aufteilen
-%u new label from `%.*s`	%u neue Beschriftung von `%.*s`
-%u new labels from `%.*s`	%u neue Beschriftungen von `%.*s`
-a map of a code base	eine Karte einer Codebasis
-open a project directory	ein Projektverzeichnis öffnen
-working	arbeite
+detail: %.*s	Detailgrad: %.*s
+groups removed  ·  G to group again	Gruppierung aufgehoben  ·  G zum Gruppieren
+%u groups  ·  G to remove them	%u Gruppen  ·  G zum Aufheben
+nothing here is big enough to group	nichts zu gruppieren
+%u new label from `%.*s`	%u neue Beschriftung aus `%.*s`
+%u new labels from `%.*s`	%u neue Beschriftungen aus `%.*s`
+a map of a code base	Codebasis als Karte
+open a project directory	Projektordner öffnen
+working	wird bearbeitet
   ·  %.0f s	  ·  %.0f s
-no language frontends found	keine Sprach-Frontends gefunden
-no grammar installed for: %.*s  (shown as text)	keine Grammatik installiert für: %.*s  (als Text gezeigt)
-not a directory	kein Verzeichnis
+no language frontends found	keine Sprachmodule gefunden
+no grammar installed for: %.*s  (shown as text)	Grammatik nicht installiert: %.*s  (wird als Text angezeigt)
+not a directory	kein Ordner
 opening %.*s	%.*s wird geöffnet
-updated in %llu ms  ·  %u file read  ·  c to see what changed	aktualisiert in %llu ms  ·  %u Datei gelesen  ·  c zeigt, was sich geändert hat
-updated in %llu ms  ·  %u files read  ·  c to see what changed	aktualisiert in %llu ms  ·  %u Dateien gelesen  ·  c zeigt, was sich geändert hat
-updating	aktualisiere
-%.*s done  ·  %.*s  ·  u to undo	%.*s erledigt  ·  %.*s  ·  u macht rückgängig
-%.*s done  ·  u to undo	%.*s erledigt  ·  u macht rückgängig
-changing the files	ändere die Dateien
+updated in %llu ms  ·  %u file read  ·  c to see what changed	in %llu ms aktualisiert  ·  %u Datei gelesen  ·  c zeigt die Änderungen
+updated in %llu ms  ·  %u files read  ·  c to see what changed	in %llu ms aktualisiert  ·  %u Dateien gelesen  ·  c zeigt die Änderungen
+updating	wird aktualisiert
+%.*s done  ·  %.*s  ·  u to undo	%.*s: fertig  ·  %.*s  ·  u: rückgängig
+%.*s done  ·  u to undo	%.*s: fertig  ·  u: rückgängig
+changing the files	Dateien werden geändert
 redone	wiederhergestellt
 undone	rückgängig gemacht
-nothing to redo	nichts zum Wiederherstellen
+nothing to redo	nichts wiederherzustellen
 nothing to undo	nichts rückgängig zu machen
-redoing	stelle wieder her
-undoing	mache rückgängig
-laying out the map	ordne die Karte an
-writing map.html	schreibe map.html
+redoing	wird wiederhergestellt
+undoing	wird rückgängig gemacht
+laying out the map	Karte wird angeordnet
+writing map.html	map.html wird geschrieben
 layer %.*s	Ebene %.*s
-grouping	gruppiere
+grouping	wird gruppiert
 drag  ·  wheel	ziehen  ·  Mausrad
 click	Klick
-click a line	Klick auf eine Linie
+click a line	Klick auf eine Verbindung
 double-click	Doppelklick
 right click	Rechtsklick
 Shift+click	Umschalt+Klick
-move, zoom	bewegen, zoomen
+move, zoom	verschieben, zoomen
 select	auswählen
-go to its other end	zu ihrem anderen Ende gehen
-go there	hingehen
+go to its other end	zum anderen Ende springen
+go there	dorthin springen
 menu	Menü
-select a second place	eine zweite Stelle wählen
+select a second place	zweite Stelle auswählen
 search	suchen
 back, forward	zurück, vor
-history	wo du warst
-pin, list pins	anheften, Pins auflisten
-whole map	ganze Karte
+history	Verlauf
+pin, list pins	anheften, Pins anzeigen
+whole map	gesamte Karte
 open in editor	im Editor öffnen
-path between two places	Weg zwischen zwei Orten
-next changed place	nächste geänderte Stelle
-following mode	Folgemodus
-detail level	wie fein zerlegen
+path between two places	Pfad zwischen zwei Stellen
+next changed place	nächste Änderung
+following mode	Änderungen verfolgen
+detail level	Detailgrad
 group big files and folders	große Dateien und Ordner gruppieren
-moving mode	Verschiebemodus
-rename, new file, remove	umbenennen, neue Datei, entfernen
+moving mode	Verschieben
+rename, new file, remove	umbenennen, neue Datei, löschen
 undo	rückgängig
-label files	beschriften
-export as HTML	als Seite exportieren
+label files	Beschriftungen erzeugen
+export as HTML	als HTML exportieren
 settings	Einstellungen
 light / dark	hell / dunkel
 close the project	Projekt schließen
-clear	leeren
+clear	zurücksetzen
 quit	beenden
-functions and types: the usual map	Funktionen, Typen: die übliche Karte
-plus the blocks inside them: ifs, loops, where clauses	und die Blöcke darin: ein if, eine Schleife, ein where
+functions and types: the usual map	Funktionen und Typen (Standard)
+plus the blocks inside them: ifs, loops, where clauses	zusätzlich die Blöcke darin: if, Schleifen, where
 language	Sprache
 theme	Design
-grain	Körnung
+grain	Detail
 follow	folgen
 agents	Agenten
-minimap	Minikarte
-scale	Skalierung
+minimap	Minimap
+scale	Größe
 editor	Editor
 cache	Cache
-state	Zustand
+state	Status
 light	hell
 dark	dunkel
 def	Def
 block	Block
 line	Zeile
-on	an
-move	bewegen
-show	zeigen
+on	ein
+move	verschieben
+show	anzeigen
 big	groß
 small	klein
-building the map	erstelle die Karte
-laying it out	ordne an
-reading the files	lese die Dateien
-churn	Änderungsrate
-age	Alter
-owner	Autor
-level	Ebene
-steps	Stufen
-cycle	Zyklus
+building the map	Karte wird erstellt
+laying it out	wird angeordnet
+reading the files	Dateien werden gelesen
+churn	Änderungshäufigkeit
+age	letzte Änderung
+owner	Hauptautor
+level	Schicht
+steps	Abhängigkeitstiefe
+cycle	zyklische Abhängigkeit
 coupling	Kopplung
-Commits that touched each file.	Commits, die jede Datei berührt haben.
+Commits that touched each file.	Anzahl der Commits pro Datei.
 rarely changed	selten geändert
 changed often	oft geändert
-Days since each file last changed.	Tage seit der letzten Änderung jeder Datei.
-just changed	gerade geändert
-long untouched	lange unberührt
-Who changed each file most.	Wer jede Datei am meisten geändert hat.
-Where a file, or a definition among those beside it, stands, 0 to 100.	Wo eine Datei, oder eine Definition unter ihren Nachbarn, steht, 0 bis 100.
-foundations	Fundamente
+Days since each file last changed.	Tage seit der letzten Änderung.
+just changed	kürzlich geändert
+long untouched	lange unverändert
+Who changed each file most.	Wer die meisten Änderungen an der Datei vorgenommen hat.
+Where a file, or a definition among those beside it, stands, 0 to 100.	Position in der Abhängigkeitshierarchie, 0 bis 100: Dateien im Projekt, Definitionen unter ihren Nachbarn.
+foundations	Basis
 entry points	Einstiegspunkte
-Steps up from what depends on nothing: files across the project, definitions within their file.	Stufen über dem, was von nichts abhängt: Dateien im ganzen Projekt, Definitionen in ihrer Datei.
-depends on nothing	hängt von nichts ab
-top	oben
-Files that depend on each other in a cycle. One colour per cycle.	Dateien, die im Ring voneinander abhängen. Eine Farbe je Ring.
-Files that change together with no code link.	Dateien, die sich ohne Code-Verbindung zusammen ändern.
-select something first	erst etwas auswählen
-nothing uses the selection	nichts verwendet die Auswahl
+Steps up from what depends on nothing: files across the project, definitions within their file.	Abhängigkeitstiefe: Dateien im gesamten Projekt, Definitionen innerhalb ihrer Datei.
+depends on nothing	keine Abhängigkeiten
+top	oberste Ebene
+Files that depend on each other in a cycle. One colour per cycle.	Dateien mit zyklischen Abhängigkeiten, eine Farbe pro Zyklus.
+Files that change together with no code link.	Dateien, die oft gemeinsam geändert werden, obwohl sie im Code nicht verbunden sind.
+select something first	zuerst etwas auswählen
+nothing uses the selection	keine Verwendungen gefunden
 use %u of %u	Verwendung %u von %u
 next, previous use	nächste, vorige Verwendung
 show fewer	weniger anzeigen
-a guess: other definitions have this name too	eine Vermutung: andere Definitionen tragen denselben Namen
+a guess: other definitions have this name too	Vermutung: der Name ist mehrfach definiert
 changed since the last commit	seit dem letzten Commit geändert
 taken out since the last commit	seit dem letzten Commit entfernt
-new since the last commit	seit dem letzten Commit neu
-hide panels	Panels ausblenden
+new since the last commit	neu seit dem letzten Commit
+hide panels	Bedienfelder ausblenden
 line %u, %u columns	Zeile %u, %u Spalten
-long lines: full, cut or wrap	lange Zeilen: ganz, gekürzt oder umbrochen
+long lines: full, cut or wrap	lange Zeilen: vollständig, abgeschnitten oder umbrochen
 files	Dateien
-each file whole, and the links between files	jede Datei ganz, und die Verbindungen zwischen Dateien
-line %u at the top	Zeile %u, oben
+each file whole, and the links between files	ganze Dateien und ihre Verbindungen
+line %u at the top	oberste Zeile: %u
 from line %u	ab Zeile %u
-zoom out to see 3D	herauszoomen für 3D
-left drag: select or pan	Linksziehen: auswählen oder verschieben
+zoom out to see 3D	für 3D herauszoomen
+left drag: select or pan	Ziehen mit links: auswählen oder verschieben
 copied %u lines	%u Zeilen kopiert
 copied	kopiert
-move, from anywhere	verschieben, von überall
-pans; to select text (Ctrl+C copies it), set left to select (,)	verschiebt; um Text auszuwählen (Strg+C kopiert ihn), left auf select setzen (,)
-middle button	mittlere Taste
-drag on code	auf Code ziehen
+move, from anywhere	verschieben (überall)
+pans; to select text (Ctrl+C copies it), set left to select (,)	Karte verschieben; Text auswählen (Strg+C kopiert): left auf select (,)
+middle button	mittlere Maustaste
+drag on code	im Code ziehen
 interfaces	Schnittstellen
-each function as its doc comment and signature; what others can use is marked	jede Funktion als Doku-Kommentar und Signatur; was andere nutzen können, ist markiert
-… %u more lines	… %u Zeilen mehr
-the file is on another machine: set remote.%.*s.editor (docs/remote.md)	die Datei ist auf einem anderen Rechner: remote.%.*s.editor setzen (docs/remote.md)
-paused  ·  space to go on	angehalten  ·  Leertaste: weiter
-pause changes and following	Änderungen und Folgen anhalten
-grew 	gewachsen 
-shrank 	geschrumpft 
+each function as its doc comment and signature; what others can use is marked	nur Dokumentation und Signatur jeder Funktion; öffentlich nutzbare sind markiert
+… %u more lines	… %u weitere Zeilen
+the file is on another machine: set remote.%.*s.editor (docs/remote.md)	Datei liegt auf einem anderen Rechner: remote.%.*s.editor festlegen (docs/remote.md)
+paused  ·  space to go on	pausiert  ·  Leertaste: fortsetzen
+pause changes and following	Aktualisieren und Verfolgen pausieren
+grew 	größer 
+shrank 	kleiner 
 removed 	entfernt 
 new	neu
 removed	entfernt
 written	überschrieben
-busy	beschäftigt
-grew	gewachsen
-shrank	geschrumpft
+busy	aktiv
+grew	größer
+shrank	kleiner
 changed	geändert
 Changes	Änderungen
-something came here	hier kam etwas hinzu
-something went away from here	hier ging etwas weg
-changed in place	an Ort und Stelle geändert
-busy, with nothing new to see	beschäftigt, ohne Neues zu zeigen
+something came here	neuer Inhalt
+something went away from here	Inhalt entfernt
+changed in place	Inhalt geändert
+busy, with nothing new to see	aktiv, nichts Neues
 its size went up	größer geworden
 its size went down	kleiner geworden
-Unfold %u page	Seite %u ausklappen
-Unfold %u pages	%u Seiten ausklappen
+Unfold %u page	%u Seite aufklappen
+Unfold %u pages	%u Seiten aufklappen
 page %u of %u	Seite %u von %u
 page %.*s_ of %u	Seite %.*s_ von %u
-reading…	lese…
-not on the map now	gerade nicht auf der Karte
-its text	sein Text
-zoom in to read the selection	in die Auswahl hineinzoomen, zum Lesen
+reading…	wird gelesen…
+not on the map now	derzeit nicht auf der Karte
+its text	Text
+zoom in to read the selection	Auswahl zum Lesen vergrößern
 zoom	zoomen
-pager: more of the selection, page by page	Pager: mehr von der Auswahl lesen, Seite für Seite
-pager: turn the page, or type its number	im Pager: umblättern (oder Seitenzahl tippen)
-pager: change a value, close it	im Pager: einen Wert ändern, ihn schließen
-nothing more to read here: select a box that says it has pages	hier gibt es nicht mehr zu lesen: wähle ein Feld, das Seiten hat
-this can't be changed here	dies lässt sich hier nicht ändern
+pager: more of the selection, page by page	Seiten: Auswahl lesen
+pager: turn the page, or type its number	Seiten: blättern oder Zahl eingeben
+pager: change a value, close it	Seiten: Wert ändern, schließen
+nothing more to read here: select a box that says it has pages	kein weiterer Inhalt: Feld mit Seitenangabe auswählen
+this can't be changed here	hier nicht änderbar
 new value: %.*s_	neuer Wert: %.*s_
-Enter writes it  ·  Esc	Enter schreibt ihn  ·  Esc
-e to change	e zum Ändern
-only on a map of code	nur auf einer Karte von Code
-nothing by that name	nichts mit diesem Namen
-that could not be done	das ließ sich nicht tun
-back at step %u: a ring of %u	zurück bei Schritt %u: ein Ring aus %u
-the trail is full at %u steps: Backspace goes back, Esc ends it	die Spur ist mit %u Schritten voll: Rücktaste geht zurück, Esc beendet sie
-trail: a step back along the links taken	Spur: einen Schritt zurück entlang der gefolgten Verbindungen
-the source's layout is not used: %s has no box	die Anordnung der Quelle wird nicht verwendet: %s hat keinen Kasten
-no trail yet: click a line to start one	noch keine Spur: Klick auf eine Linie beginnt eine
+Enter writes it  ·  Esc	Enter: übernehmen  ·  Esc: abbrechen
+e to change	e: ändern
+only on a map of code	nur für Code-Karten verfügbar
+nothing by that name	Name nicht gefunden
+that could not be done	Aktion fehlgeschlagen
+back at step %u: a ring of %u	zurück bei Schritt %u: Kreis mit %u Schritten
+the trail is full at %u steps: Backspace goes back, Esc ends it	maximale Spurlänge erreicht (%u Schritte): Rücktaste: zurück, Esc: beenden
+trail: a step back along the links taken	Spur: einen Schritt zurück
+the source's layout is not used: %s has no box	Anordnung der Quelle nicht verwendet: Position von %s fehlt
+no trail yet: click a line to start one	noch keine Spur: zum Starten auf eine Verbindung klicken
 only the trail	nur die Spur
-the trail, and the links here	die Spur und die Verbindungen hier
+the trail, and the links here	Spur und Verbindungen an dieser Stelle
 only	nur
-trail: only its lines, or the links of the place too	Spur: nur ihre Linien, oder auch die Verbindungen des Ortes
+trail: only its lines, or the links of the place too	Spur: allein oder mit den Verbindungen der aktuellen Stelle
 this map has no links	diese Karte hat keine Verbindungen
-every link of the map	alle Verbindungen der Karte
-only the links of the selection	nur die Verbindungen der Auswahl
-Every link of the map, not only the selection's (L).	Alle Verbindungen der Karte, nicht nur die der Auswahl (L).
-all at once	alle auf einmal
-every link of the map at once, or only the selection's	alle Verbindungen der Karte auf einmal, oder nur die der Auswahl
-what this was about is no longer there	worum es ging, ist nicht mehr da
-that cell changed or is no longer shown; not written: %.*s	diese Zelle hat sich geändert oder wird nicht mehr gezeigt; nicht geschrieben: %.*s
-a place that was picked is no longer there	ein gewählter Ort ist nicht mehr da
-the path shown is no longer there	der gezeigte Weg ist nicht mehr da
-the map changed: the move was let go	die Karte hat sich geändert: das Verschieben wurde losgelassen
-the text changed: nothing is picked out	der Text hat sich geändert: nichts ist ausgewählt
-updated in %llu ms  ·  c to see what changed	aktualisiert in %llu ms  ·  c zeigt, was sich geändert hat
+every link of the map	alle Verbindungen
+only the links of the selection	nur Verbindungen der Auswahl
+Every link of the map, not only the selection's (L).	Alle Verbindungen anzeigen, nicht nur die der Auswahl (L).
+all at once	alle anzeigen
+every link of the map at once, or only the selection's	alle Verbindungen oder nur die der Auswahl anzeigen
+what this was about is no longer there	Inhalt nicht mehr vorhanden
+that cell changed or is no longer shown; not written: %.*s	Zelle geändert oder nicht mehr sichtbar, nicht geschrieben: %.*s
+a place that was picked is no longer there	ausgewähltes Element nicht mehr vorhanden
+the path shown is no longer there	angezeigter Pfad nicht mehr vorhanden
+the map changed: the move was let go	Karte aktualisiert, Verschieben abgebrochen
+the text changed: nothing is picked out	Text aktualisiert, Auswahl aufgehoben
+updated in %llu ms  ·  c to see what changed	in %llu ms aktualisiert  ·  c zeigt die Änderungen
