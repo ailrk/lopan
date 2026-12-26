@@ -31,7 +31,7 @@ now	ahora
 %dm	%d min
 %dh	%d h
 new 	nuevo 
-pin limit reached	límite de marcadores alcanzado
+pin limit reached	límite de elementos fijados alcanzado
 select a place to pin	selecciona lo que quieras fijar
 unpinned	ya no está fijado
 pinned  ·  p lists pins	fijado  ·  p muestra los fijados
@@ -125,9 +125,9 @@ system	del sistema
 light, dark or system	claro, oscuro o del sistema
 detail level a project opens at	nivel de detalle al abrir un proyecto
 off	desactivado
-agents: move, follow or show	agentes: move, follow o show
+agents: move, follow or show	agentes: mover, seguir o mostrar
 minimap: small, big, off	minimapa: pequeño, grande, desactivado
-interface scale (0.5 to 4)	escala de la interfaz (0,5 a 4)
+interface scale (0.5 to 4)	escala de la interfaz (0.5 a 4)
 editor command for e ({file}, {line})	comando del editor para la tecla e ({file}, {line})
 data that can be rebuilt	datos que se pueden regenerar
 saved layouts, labels and groups	disposiciones, etiquetas, grupos
@@ -174,7 +174,7 @@ click a line	clic en un enlace
 double-click	doble clic
 right click	clic derecho
 Shift+click	Mayús+clic
-move, zoom	desplazar, acercar
+move, zoom	desplazar, hacer zoom
 select	seleccionar
 go to its other end	ir al otro extremo
 go there	ir
@@ -199,7 +199,7 @@ export as HTML	exportar como HTML
 settings	ajustes
 light / dark	claro / oscuro
 close the project	cerrar el proyecto
-clear	limpiar
+clear	quitar la selección
 quit	salir
 functions and types: the usual map	funciones y tipos (predeterminado)
 plus the blocks inside them: ifs, loops, where clauses	también los bloques internos: if, bucles, where
@@ -215,7 +215,7 @@ cache	caché
 state	estado
 light	claro
 dark	oscuro
-def	def
+def	definición
 block	bloque
 line	línea
 on	activado
@@ -251,7 +251,7 @@ Files that change together with no code link.	Archivos que suelen cambiar juntos
 select something first	selecciona algo primero
 nothing uses the selection	no se encontraron usos
 use %u of %u	uso %u de %u
-next, previous use	siguiente, anterior uso
+next, previous use	uso siguiente, anterior
 show fewer	mostrar menos
 a guess: other definitions have this name too	suposición: hay otras definiciones con el mismo nombre
 changed since the last commit	modificado desde el último commit
@@ -269,7 +269,7 @@ left drag: select or pan	arrastrar con el botón izquierdo: seleccionar o despla
 copied %u lines	%u líneas copiadas
 copied	copiado
 move, from anywhere	desplazar (en cualquier lugar)
-pans; to select text (Ctrl+C copies it), set left to select (,)	mover el mapa; seleccionar texto (Ctrl+C copia): left en select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	mover el mapa; para seleccionar texto (Ctrl+C lo copia), pon left en select (,)
 middle button	botón central
 drag on code	arrastrar sobre el código
 interfaces	interfaces
@@ -283,7 +283,7 @@ shrank 	disminuyó
 removed 	eliminado 
 new	nuevo
 removed	eliminado
-written	sobrescrito
+written	reescrito
 busy	activo
 grew	aumentó
 shrank	disminuyó
@@ -316,13 +316,13 @@ only on a map of code	solo disponible en mapas de código
 nothing by that name	nombre no encontrado
 that could not be done	no se pudo completar
 back at step %u: a ring of %u	de vuelta en el paso %u: ciclo de %u pasos
-the trail is full at %u steps: Backspace goes back, Esc ends it	recorrido completo (%u pasos): Retroceso para volver, Esc para terminar
+the trail is full at %u steps: Backspace goes back, Esc ends it	el recorrido llegó al máximo (%u pasos): Retroceso para volver, Esc para terminar
 trail: a step back along the links taken	recorrido: un paso atrás
 the source's layout is not used: %s has no box	no se usa la disposición de la fuente: falta la posición de %s
 no trail yet: click a line to start one	aún no hay recorrido: haz clic en un enlace para empezar
 only the trail	solo el recorrido
 the trail, and the links here	recorrido y enlaces de este elemento
-only	solo
+only	solo recorrido
 trail: only its lines, or the links of the place too	recorrido: solo, o con los enlaces del elemento actual
 this map has no links	este mapa no tiene enlaces
 every link of the map	todos los enlaces

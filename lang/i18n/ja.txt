@@ -91,7 +91,7 @@ calls	呼び出し
 uses	使用
 declares	宣言
 imports	インポート
-changed together	一緒によく変更される
+changed together	よく一緒に変更される
 rename to  	新しい名前  
 pin note  	メモ  
 new file  %.*s%s	新規ファイル  %.*s%s
@@ -125,7 +125,7 @@ system	システム設定
 light, dark or system	ライト、ダーク、システム設定
 detail level a project opens at	プロジェクトを開いたときの詳細度
 off	オフ
-agents: move, follow or show	エージェント：move、follow、show
+agents: move, follow or show	エージェント：移動、追跡、表示
 minimap: small, big, off	ミニマップ：小、大、オフ
 interface scale (0.5 to 4)	表示倍率（0.5 から 4）
 editor command for e ({file}, {line})	e キーで使うエディタのコマンド（{file}、{line}）
@@ -149,7 +149,7 @@ open a project directory	プロジェクトフォルダーを開く
 working	処理中
   ·  %.0f s	  ·  %.0f 秒
 no language frontends found	言語パーサーが見つかりません
-no grammar installed for: %.*s  (shown as text)	文法が未インストール：%.*s  （テキストとして表示）
+no grammar installed for: %.*s  (shown as text)	文法がインストールされていません：%.*s  （テキストとして表示）
 not a directory	フォルダーではありません
 opening %.*s	%.*s を開いています
 updated in %llu ms  ·  %u file read  ·  c to see what changed	%llu ミリ秒で更新  ·  %u ファイルを読み込み  ·  c で変更を表示
@@ -199,7 +199,7 @@ export as HTML	HTML に書き出す
 settings	設定
 light / dark	ライト / ダーク
 close the project	プロジェクトを閉じる
-clear	クリア
+clear	選択を解除
 quit	終了
 functions and types: the usual map	関数と型（標準）
 plus the blocks inside them: ifs, loops, where clauses	内部のブロックも表示：if、ループ、where
@@ -209,7 +209,7 @@ grain	詳細度
 follow	追跡
 agents	エージェント
 minimap	ミニマップ
-scale	拡大率
+scale	表示倍率
 editor	エディタ
 cache	キャッシュ
 state	状態
@@ -223,12 +223,12 @@ move	移動
 show	表示
 big	大
 small	小
-building the map	地図を作成中
+building the map	マップを作成中
 laying it out	レイアウト中
 reading the files	ファイルを読み込み中
 churn	変更頻度
 age	最終変更
-owner	主な作成者
+owner	主な変更者
 level	階層
 steps	依存の深さ
 cycle	循環依存
@@ -284,7 +284,7 @@ removed 	削除
 new	新規
 removed	削除
 written	書き換え
-busy	活動中
+busy	動作中
 grew	増加
 shrank	減少
 changed	変更
@@ -318,11 +318,11 @@ that could not be done	操作に失敗しました
 back at step %u: a ring of %u	ステップ %u に戻りました（%u ステップの循環）
 the trail is full at %u steps: Backspace goes back, Esc ends it	軌跡が上限の %u ステップに達しました：Backspace で戻る、Esc で終了
 trail: a step back along the links taken	軌跡：一つ戻る
-the source's layout is not used: %s has no box	ソースのレイアウトを使用できません：%s の位置情報がありません
+the source's layout is not used: %s has no box	データソースのレイアウトを使用できません：%s の位置情報がありません
 no trail yet: click a line to start one	軌跡はありません：リンクをクリックして開始
 only the trail	軌跡のみ
 the trail, and the links here	軌跡とこの場所のリンク
-only	のみ
+only	軌跡のみ
 trail: only its lines, or the links of the place too	軌跡：軌跡のみ、または現在の場所のリンクも表示
 this map has no links	このマップにはリンクがありません
 every link of the map	すべてのリンク

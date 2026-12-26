@@ -19,18 +19,18 @@ it can't go there	dorthin verschieben nicht möglich
 Shift+click a second place, then w	Umschalt+Klick auf eine zweite Stelle, dann w
 one is inside the other	eines enthält das andere
 no path between them	kein Pfad gefunden
-%u step:  	%u Schritt:
-%u steps:  	%u Schritte:
+%u step:  	%u Schritt:  
+%u steps:  	%u Schritte:  
 showing %.*s	%.*s wird angezeigt
-FOLLOWING	VERFOLGEN
-waiting for the first change…	warten auf Änderungen…
+FOLLOWING	VERFOLGUNG AKTIV
+waiting for the first change…	wartet auf Änderungen…
 %u newer below  ↓	%u neuere weiter unten  ↓
 %u  ·  scroll for older	%u  ·  scrollen für ältere
 now	gerade eben
 %ds	%d s
 %dm	%d min
 %dh	%d h
-new 	neu
+new 	neu 
 pin limit reached	maximale Anzahl an Pins erreicht
 select a place to pin	zuerst auswählen, was angeheftet werden soll
 unpinned	nicht mehr angeheftet
@@ -92,8 +92,8 @@ uses	Verwendungen
 declares	Deklarationen
 imports	Importe
 changed together	oft gemeinsam geändert
-rename to  	neuer Name
-pin note  	Notiz
+rename to  	neuer Name  
+pin note  	Notiz  
 new file  %.*s%s	neue Datei  %.*s%s
 recent	zuletzt besucht
 Search   /	Suchen   /
@@ -125,9 +125,9 @@ system	Systemeinstellung
 light, dark or system	hell, dunkel oder Systemeinstellung
 detail level a project opens at	Detailgrad beim Öffnen eines Projekts
 off	aus
-agents: move, follow or show	Agenten: move, follow oder show
-minimap: small, big, off	Minikarte: klein, groß, aus
-interface scale (0.5 to 4)	Skalierung der Oberfläche (0,5 bis 4)
+agents: move, follow or show	Agenten: verschieben, folgen oder anzeigen
+minimap: small, big, off	Minimap: klein, groß, aus
+interface scale (0.5 to 4)	Skalierung der Oberfläche (0.5 bis 4)
 editor command for e ({file}, {line})	Editor-Befehl für die Taste e ({file}, {line})
 data that can be rebuilt	neu erzeugbare Daten
 saved layouts, labels and groups	Anordnungen, Beschriftungen, Gruppen
@@ -199,7 +199,7 @@ export as HTML	als HTML exportieren
 settings	Einstellungen
 light / dark	hell / dunkel
 close the project	Projekt schließen
-clear	zurücksetzen
+clear	Auswahl aufheben
 quit	beenden
 functions and types: the usual map	Funktionen und Typen (Standard)
 plus the blocks inside them: ifs, loops, where clauses	zusätzlich die Blöcke darin: if, Schleifen, where
@@ -215,7 +215,7 @@ cache	Cache
 state	Status
 light	hell
 dark	dunkel
-def	Def
+def	Definition
 block	Block
 line	Zeile
 on	ein
@@ -269,7 +269,7 @@ left drag: select or pan	Ziehen mit links: auswählen oder verschieben
 copied %u lines	%u Zeilen kopiert
 copied	kopiert
 move, from anywhere	verschieben (überall)
-pans; to select text (Ctrl+C copies it), set left to select (,)	Karte verschieben; Text auswählen (Strg+C kopiert): left auf select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	Karte verschieben; für Textauswahl (Strg+C kopiert) left auf select setzen (,)
 middle button	mittlere Maustaste
 drag on code	im Code ziehen
 interfaces	Schnittstellen
@@ -283,7 +283,7 @@ shrank 	kleiner
 removed 	entfernt 
 new	neu
 removed	entfernt
-written	überschrieben
+written	neu geschrieben
 busy	aktiv
 grew	größer
 shrank	kleiner
@@ -322,7 +322,7 @@ the source's layout is not used: %s has no box	Anordnung der Quelle nicht verwen
 no trail yet: click a line to start one	noch keine Spur: zum Starten auf eine Verbindung klicken
 only the trail	nur die Spur
 the trail, and the links here	Spur und Verbindungen an dieser Stelle
-only	nur
+only	nur Spur
 trail: only its lines, or the links of the place too	Spur: allein oder mit den Verbindungen der aktuellen Stelle
 this map has no links	diese Karte hat keine Verbindungen
 every link of the map	alle Verbindungen

@@ -17,8 +17,8 @@ reorder inside %.*s	在 %.*s 内调整顺序
 move into %.*s	移入 %.*s
 it can't go there	无法移到该处
 Shift+click a second place, then w	Shift+单击另一处，再按 w
-one is inside the other	两者为包含关系
-no path between them	两者之间无路径
+one is inside the other	其中一个包含另一个
+no path between them	未找到路径
 %u step:  	%u 步：
 %u steps:  	%u 步：
 showing %.*s	正在显示 %.*s
@@ -30,18 +30,18 @@ now	刚刚
 %ds	%d 秒
 %dm	%d 分钟
 %dh	%d 小时
-new 	新 
+new 	新增 
 pin limit reached	固定数量已达上限
 select a place to pin	请选择要固定的位置
 unpinned	已取消固定
 pinned  ·  p lists pins	已固定  ·  按 p 查看列表
-Pins	固定列表
+Pins	固定项
 History	历史记录
 type to filter	输入关键字筛选
 no matches	无匹配结果
-no pins yet  ·  s pins a place	暂无固定位置  ·  按 s 固定
+no pins yet  ·  s pins a place	暂无固定项  ·  按 s 固定
 empty	空
-missing	已不存在
+missing	不存在
 Enter or click: go  ·  Delete or ×: unpin  ·  Esc: close	Enter 或单击：前往  ·  Delete 或 ×：取消固定  ·  Esc：关闭
 Enter or click: go  ·  Esc: close	Enter 或单击：前往  ·  Esc：关闭
 Settings	设置
@@ -69,7 +69,7 @@ Remove	删除
 Whole map	查看全图
 Search…	搜索…
 History…	历史记录…
-Pins…	固定列表…
+Pins…	查看固定项…
 Detail level…	显示粒度…
 Redo the layout	重新布局
 Rescan files	重新扫描文件
@@ -91,7 +91,7 @@ calls	调用
 uses	使用
 declares	声明
 imports	导入
-changed together	常一起改动
+changed together	经常一起改动
 rename to  	重命名为  
 pin note  	备注  
 new file  %.*s%s	新文件  %.*s%s
@@ -125,7 +125,7 @@ system	跟随系统
 light, dark or system	浅色、深色或跟随系统
 detail level a project opens at	打开项目时的显示粒度
 off	关
-agents: move, follow or show	智能体：move、follow 或 show
+agents: move, follow or show	智能体：移动、跟随或显示
 minimap: small, big, off	小地图：小、大、关
 interface scale (0.5 to 4)	界面缩放（0.5 到 4）
 editor command for e ({file}, {line})	按 e 时使用的编辑器命令（{file}、{line}）
@@ -199,7 +199,7 @@ export as HTML	导出为网页
 settings	设置
 light / dark	浅色 / 深色
 close the project	关闭项目
-clear	清除
+clear	取消选择
 quit	退出
 functions and types: the usual map	函数和类型（默认）
 plus the blocks inside them: ifs, loops, where clauses	另含内部代码块：if、循环、where
@@ -249,7 +249,7 @@ top	顶层
 Files that depend on each other in a cycle. One colour per cycle.	循环依赖的文件，每个循环一种颜色。
 Files that change together with no code link.	没有代码依赖，但经常一起改动的文件。
 select something first	请先选择对象
-nothing uses the selection	选中项未被引用
+nothing uses the selection	未找到引用
 use %u of %u	第 %u 处引用，共 %u 处
 next, previous use	下一处、上一处引用
 show fewer	收起
@@ -262,14 +262,14 @@ line %u, %u columns	第 %u 行，%u 列
 long lines: full, cut or wrap	长行显示：完整、截断或自动换行
 files	文件
 each file whole, and the links between files	显示完整文件及文件之间的连线
-line %u at the top	顶部为第 %u 行
+line %u at the top	顶部：第 %u 行
 from line %u	从第 %u 行开始
 zoom out to see 3D	缩小后显示 3D
 left drag: select or pan	左键拖动：选择或平移
 copied %u lines	已复制 %u 行
 copied	已复制
 move, from anywhere	平移（任意位置）
-pans; to select text (Ctrl+C copies it), set left to select (,)	拖动为平移；如需选择文本（Ctrl+C 复制），请将 left 设为 select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	平移；如需选择文本（Ctrl+C 复制），请将 left 设为 select (,)
 middle button	中键
 drag on code	在代码上拖动
 interfaces	接口
@@ -281,7 +281,7 @@ pause changes and following	暂停更新和跟随
 grew 	增长 
 shrank 	缩小 
 removed 	移除 
-new	新
+new	新增
 removed	移除
 written	改写
 busy	忙碌
@@ -318,11 +318,11 @@ that could not be done	操作失败
 back at step %u: a ring of %u	回到第 %u 步，形成 %u 步的循环
 the trail is full at %u steps: Backspace goes back, Esc ends it	足迹已达 %u 步上限：退格键后退，Esc 结束
 trail: a step back along the links taken	足迹：后退一步
-the source's layout is not used: %s has no box	未采用数据源的布局：%s 缺少方框
+the source's layout is not used: %s has no box	未使用数据源的布局：%s 缺少位置信息
 no trail yet: click a line to start one	暂无足迹：单击连线开始
 only the trail	仅足迹
 the trail, and the links here	足迹和此处的连线
-only	仅
+only	仅看足迹
 trail: only its lines, or the links of the place too	足迹：仅显示足迹，或同时显示此处的连线
 this map has no links	此地图没有连线
 every link of the map	所有连线

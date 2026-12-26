@@ -4,7 +4,7 @@
 %u selected	%u sélectionnés
 select a file, or something in a file	sélectionnez un fichier ou un élément
 select something to rename first	sélectionnez d'abord l'élément à renommer
-this can't be renamed	impossible à renommer
+this can't be renamed	renommage impossible
 select something to remove first	sélectionnez d'abord l'élément à supprimer
 all links, indirect too	tous les liens, y compris indirects
 direct links only	liens directs uniquement
@@ -21,7 +21,7 @@ one is inside the other	l'un contient l'autre
 no path between them	aucun chemin entre les deux
 %u step:  	%u étape :  
 %u steps:  	%u étapes :  
-showing %.*s	%.*s affiché
+showing %.*s	affichage de %.*s
 FOLLOWING	SUIVI ACTIF
 waiting for the first change…	en attente de modifications…
 %u newer below  ↓	%u plus récents plus bas  ↓
@@ -85,7 +85,7 @@ copied text	texte copié
 moving: drag a place  ·  m to stop	déplacement : faites glisser un élément  ·  m : terminer
 Detail level	Niveau de détail
 ?  for shortcuts	?  raccourcis clavier
-%u%s not committed  ·  c to visit	%u%s hors commit  ·  c pour les voir
+%u%s not committed  ·  c to visit	%u%s à commiter  ·  c pour les voir
 no project	aucun projet ouvert
 calls	appels
 uses	utilisations
@@ -125,9 +125,9 @@ system	système
 light, dark or system	clair, sombre ou système
 detail level a project opens at	niveau de détail à l'ouverture d'un projet
 off	désactivé
-agents: move, follow or show	agents : move, follow ou show
+agents: move, follow or show	agents : déplacer, suivre ou afficher
 minimap: small, big, off	mini-carte : petite, grande, désactivée
-interface scale (0.5 to 4)	échelle de l'interface (0,5 à 4)
+interface scale (0.5 to 4)	échelle de l'interface (0.5 à 4)
 editor command for e ({file}, {line})	commande de l'éditeur pour la touche e ({file}, {line})
 data that can be rebuilt	données pouvant être régénérées
 saved layouts, labels and groups	dispositions, étiquettes, groupes
@@ -181,7 +181,7 @@ go there	y aller
 menu	menu
 select a second place	sélectionner un autre élément
 search	rechercher
-back, forward	retour, avance
+back, forward	précédent, suivant
 history	historique
 pin, list pins	épingler, afficher les épingles
 whole map	carte entière
@@ -199,7 +199,7 @@ export as HTML	exporter en HTML
 settings	paramètres
 light / dark	clair / sombre
 close the project	fermer le projet
-clear	effacer
+clear	annuler la sélection
 quit	quitter
 functions and types: the usual map	fonctions et types (par défaut)
 plus the blocks inside them: ifs, loops, where clauses	avec les blocs internes : if, boucles, where
@@ -215,7 +215,7 @@ cache	cache
 state	état
 light	clair
 dark	sombre
-def	déf
+def	définition
 block	bloc
 line	ligne
 on	activé
@@ -259,7 +259,7 @@ taken out since the last commit	supprimé depuis le dernier commit
 new since the last commit	ajouté depuis le dernier commit
 hide panels	masquer les panneaux
 line %u, %u columns	ligne %u, %u colonnes
-long lines: full, cut or wrap	lignes longues : entières, tronquées ou avec retour
+long lines: full, cut or wrap	lignes longues : entières, tronquées ou renvoyées à la ligne
 files	fichiers
 each file whole, and the links between files	fichiers entiers et leurs liens
 line %u at the top	première ligne visible : %u
@@ -269,11 +269,11 @@ left drag: select or pan	glisser avec le bouton gauche : sélectionner ou dépla
 copied %u lines	%u lignes copiées
 copied	copié
 move, from anywhere	déplacer (n'importe où)
-pans; to select text (Ctrl+C copies it), set left to select (,)	déplacer la carte ; sélectionner du texte (Ctrl+C copie) : left sur select (,)
+pans; to select text (Ctrl+C copies it), set left to select (,)	déplacer la carte ; pour sélectionner du texte (Ctrl+C le copie), mettre left sur select (,)
 middle button	bouton du milieu
 drag on code	glisser dans le code
 interfaces	interfaces
-each function as its doc comment and signature; what others can use is marked	seules la documentation et la signature de chaque fonction ; les publiques sont marquées
+each function as its doc comment and signature; what others can use is marked	uniquement la documentation et la signature des fonctions ; les publiques sont marquées
 … %u more lines	… %u autres lignes
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	fichier sur une autre machine : définissez remote.%.*s.editor (docs/remote.md)
 paused  ·  space to go on	en pause  ·  espace pour reprendre
@@ -316,13 +316,13 @@ only on a map of code	disponible uniquement pour les cartes de code
 nothing by that name	nom introuvable
 that could not be done	échec de l'opération
 back at step %u: a ring of %u	retour à l'étape %u : boucle de %u étapes
-the trail is full at %u steps: Backspace goes back, Esc ends it	parcours complet (%u étapes) : Retour arrière pour revenir, Échap pour terminer
+the trail is full at %u steps: Backspace goes back, Esc ends it	parcours au maximum (%u étapes) : Retour arrière pour revenir, Échap pour terminer
 trail: a step back along the links taken	parcours : une étape en arrière
 the source's layout is not used: %s has no box	disposition de la source ignorée : position de %s manquante
 no trail yet: click a line to start one	aucun parcours : cliquez sur un lien pour commencer
 only the trail	parcours uniquement
 the trail, and the links here	parcours et liens de cet élément
-only	uniquement
+only	parcours seul
 trail: only its lines, or the links of the place too	parcours : seul, ou avec les liens de l'élément actuel
 this map has no links	cette carte ne contient aucun lien
 every link of the map	tous les liens
