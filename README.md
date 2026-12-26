@@ -345,5 +345,8 @@ nix run .#serve                       # build and serve it
   labeller.
 - Moving a definition moves its text and nothing else. You have to add the
   imports it needs in its new file yourself.
+- With the same project open in two windows, both keep their pins, but not the
+  boxes you moved by hand: the window that saves last replaces what the other
+  moved.
 - Hebrew and Arabic are drawn from left to right, so they read backwards, and
   Arabic letters aren't joined.
