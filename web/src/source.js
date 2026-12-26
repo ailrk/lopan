@@ -94,7 +94,7 @@ async function listFresh({ owner, repo, ref }, token, say) {
   const spec = `${owner}/${repo}${ref ? '@' + ref : ''}`;
   let data;
   try { data = await getJson(`https://data.jsdelivr.com/v1/packages/gh/${spec}?structure=flat`); }
-  catch { throw new SourceError('GitHub rate limit reached. Try later, or add a GitHub token below the box.'); }
+  catch { throw new SourceError('GitHub rate limit reached. Try later, or add a GitHub token (Test with a private repo?).'); }
   return { ref: ref || data.version || 'default', sha: '', truncated: false, raw: p => `https://cdn.jsdelivr.net/gh/${spec}/${p}`,
            entries: (data.files || []).map(f => ({ path: f.name.replace(/^\//, ''), size: f.size || 0 })) };
 }

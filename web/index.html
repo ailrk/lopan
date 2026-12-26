@@ -31,8 +31,11 @@
       <span>or drop one anywhere on the page.</span>
       <input id="folder" type="file" webkitdirectory multiple hidden>
     </p>
-    <p class="private">Everything runs in your browser. To open a private repository, add a GitHub token:
-      <input id="token" type="password" placeholder="GitHub token" aria-label="GitHub token" autocomplete="off"></p>
+    <details>
+      <summary>Test with a private repo?</summary>
+      <p>Everything runs in your browser. To open a private repository, add a GitHub token:
+        <input id="token" type="password" placeholder="GitHub token" aria-label="GitHub token" autocomplete="off"></p>
+    </details>
     <figure class="first">
       <picture><source srcset="img/focus-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/focus.webp" width="1400" height="860" alt="A selected function with its dependencies and the lines that use it"></picture>
     </figure>
