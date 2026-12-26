@@ -40,7 +40,7 @@ new     file  <path>  [<text>]
   or definition `into`, after its child `after` if given, otherwise at the
   end. A file or directory moves into the directory `into`.
 - **`remove`** Deletes a definition's lines, a file, or a directory and
-  everything in it.
+  everything the map shows in it.
 - **`rename`** For a definition, the name is replaced where it's defined
   and at every mention the index matched to it. A file or directory is
   renamed on disk.
@@ -49,6 +49,10 @@ new     file  <path>  [<text>]
 - **`insert`** Adds text to a file or definition, after its child `after`
   (empty: at the end).
 - **`new`** Creates a file, along with any missing directories.
+
+What the map doesn't show (files git ignores, links) is never touched. If
+a directory that is moved, renamed or removed has any, they stay in the old
+one, and the answer's message says so.
 
 The undo uses four low-level operations, which you can also send
 directly:

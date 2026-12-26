@@ -1254,6 +1254,35 @@ internal void changes_put_back(Edit *e, String8 root) {
     ArenaRelease(stuck.arena);
 }
 
+/* Folders that were to go (renamed, moved, removed) and are still there, and
+ * why, in words; empty if there are none. Mostly it is what the map doesn't
+ * show that is still in them, as git ignores it; else the folder they are in
+ * can't be written. */
+internal String8 folders_left(Edit *e, String8 root) {
+    String8 *left = PushArray(e->arena, String8, e->change_count + 1);
+    u32 count = 0;
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (c->is_dir && c->remove && !c->written &&
+            OS_StatPath(Str8PathJoin(e->arena, root, c->path)).kind == OS_Kind_Dir)
+            left[count++] = c->path;
+    }
+    if (!count)
+        return Str8(0, 0);
+
+    b32 unseen = b_false;
+    for (u32 i = 0; i < count && !unseen; i++) {
+        u32 known = 0; /* of what is in it: folders that were to go, too */
+        for (u32 k = 0; k < count; k++)
+            known += Str8Match(Str8PathDir(left[k]), left[i]);
+        unseen = OS_DirListKinds(e->arena, Str8PathJoin(e->arena, root, left[i])).count > known;
+    }
+    String8 outermost = left[count - 1]; /* a folder's change comes after those of what is in it */
+    if (unseen)
+        return Str8F(e->arena, "what the map doesn't show stays in %.*s", Str8Expand(outermost));
+    return Str8F(e->arena, "the empty folder %.*s could not be removed", Str8Expand(outermost));
+}
+
 b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     if (Proj_IsRemote(p))
         return Proj_RemoteEdit(p, op, undo, message, now); /* made where the files are */
@@ -1409,9 +1438,12 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         OutStr(message, e->error.size ? e->error : Str8Lit("the operation could not be done"));
     if (ok && now)
         OutStr(now, e->now);
-    /* done, and worth a word: what else was written besides what was asked */
+    /* done, and worth a word: what else was written besides what was asked, and what was left */
     if (ok && message && e->rewrites)
         OutStr(message, Str8F(e->arena, "%u import%s rewritten", e->rewrites, e->rewrites == 1 ? "" : "s and names"));
+    String8 left = ok && !primitive ? folders_left(e, Proj_Root(p)) : Str8(0, 0);
+    if (message && left.size)
+        OutStr(message, Str8F(e->arena, "%s%.*s", e->rewrites ? "; " : "", Str8Expand(left)));
     ArenaRelease(e->arena);
     return ok;
 }

@@ -10,6 +10,7 @@ The version is in `VERSION`; `lopan --version` prints it.
   undone, and the text of a file removed by it was lost.
 - `Backspace` at the start of a trail went back and forth between its first two steps. It goes on to where you were before the
   trail.
+- When a folder is renamed, moved or removed, files that git ignores stay in the old one. lopan says so now.
 
 ## 0.9.0
 

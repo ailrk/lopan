@@ -776,10 +776,18 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
     for (u32 i = 0; i < count && ok; i++) {
         Index *ix = Idx_Make();
         Proj_Index(p, ix);
-        Out one = OutMake();
+        Out one = OutMake(), said = OutMake();
         if (now)
             now->arena->pos = 0;
-        ok = Edit_Apply(p, ix, steps[i].line, &one, message, now);
+        ok = Edit_Apply(p, ix, steps[i].line, &one, &said, now);
+        if (message && OutString(&said).size) {
+            if (!ok)
+                message->arena->pos = 0; /* why it was refused, not what went well before */
+            else if (OutString(message).size)
+                OutStr(message, Str8Lit("; "));
+            OutStr(message, OutString(&said));
+        }
+        ArenaRelease(said.arena);
         if (ok) {
             steps[i].done = b_true;
             steps[i].undo = Str8Copy(arena, OutString(&one));
@@ -844,8 +852,11 @@ internal void op_done(App *a, Job *j) {
     verb = Str8Eat(&verb, '\t');
     char text[260];
     String8 also = OutString(&j->msg);
+    usize cut = Min(also.size, (usize)160);
+    while (cut && cut < also.size && (also.str[cut] & 0xc0) == 0x80)
+        cut--; /* never inside a character: it may end in a folder's name */
     int n = also.size ? snprintf(text, sizeof(text), TRF("%.*s done  \xc2\xb7  %.*s  \xc2\xb7  u to undo"),
-                                 (int)Min(verb.size, 40), (char *)verb.str, (int)Min(also.size, 80), (char *)also.str)
+                                 (int)Min(verb.size, 40), (char *)verb.str, (int)cut, (char *)also.str)
                       : snprintf(text, sizeof(text), TRF("%.*s done  \xc2\xb7  u to undo"), (int)Min(verb.size, 40),
                                  (char *)verb.str);
     View_Toast(a->view, Str8(text, n), app_now(a));

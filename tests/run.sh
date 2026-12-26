@@ -1054,6 +1054,13 @@ X
             check "ui: every text comes back, though it failed half way: $way (got: $out)" 'echo "$out" | grep -q "could not be taken back" && [ "$(cat "$half/a/one.txt" "$half/z/one.txt" "$half/two.txt" 2>&1 | tr "\n" " ")" = "first last keep " ]'
         done
     fi
+    # the window says what stays behind of the folders it takes away: each, and a long name never cut inside a character
+    kept="$t/kept"; long=$(printf '很长的文件夹名字%.0s' 1 2 3 4 5 6 7 8)
+    mkdir -p "$kept/aa" "$kept/bb" "$kept/$long"; echo x > "$kept/top.txt"; printf '.env\n' > "$kept/.gitignore"
+    for d in aa bb "$long"; do echo s > "$kept/$d/.env"; echo a > "$kept/$d/a.txt"; done
+    (cd "$kept" && git init -q . && git add -A)
+    out=$("$app" "$kept" --script "goto aa; pick bb; key delete; state; type u; goto $long; key delete; state" 2>&1 | grep '^toast') || true
+    check "ui: what stays of the folders removed is said (got: $(echo "$out" | tr '\n' '|'))" 'echo "$out" | sed -n 1p | grep -q "stays in aa; what the map doesn.t show stays in bb  .*u to undo" && echo "$out" | sed -n 2p | grep -q "stays in 很长.*u to undo" && echo "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'
@@ -1489,6 +1496,23 @@ X
         out=$("$lopan" edit "$ed" rename 'a.c#other' '' another 2>&1 | tail -1) || true
         chmod 644 "$ed/d/c.c"
         check "edit: a rename that can't write one of its files changes none (said: $out; differ: $(diff -rq "$ed" "$t/edits-want" | wc -l))" 'diff -rq "$ed" "$t/edits-want" > /dev/null && echo "$out" | grep -q "nothing was changed"'
+    fi
+    # what the map doesn't show (git ignores it) stays where it was when its folder is renamed, moved or removed, and that is said
+    ig="$t/ignored"
+    for op in "rename web '' site" "move web '' d" "remove web"; do
+        rm -rf "$ig"; mkdir -p "$ig/web" "$ig/d" "$ig/plain"; echo d > "$ig/d/d.txt"; echo p > "$ig/plain/p.txt"
+        printf '.env\n' > "$ig/.gitignore"; echo secret > "$ig/web/.env"; echo a > "$ig/web/a.txt"
+        (cd "$ig" && git init -q . && git add -A)
+        eval "\"$lopan\" edit \"$ig\" $op" > /dev/null 2> "$t/ig-said"
+        "$lopan" edit "$ig" remove plain > /dev/null 2> "$t/ig-plain"
+        check "edit: a folder that keeps what the map doesn't show: $op (said: $(cat "$t/ig-said"))" 'grep -qx "what the map doesn.t show stays in web" "$t/ig-said" && [ "$(cat "$ig/web/.env")" = secret ] && [ ! -e "$ig/web/a.txt" ] && [ ! -s "$t/ig-plain" ] && [ ! -e "$ig/plain" ]'
+    done
+    # one that stays only because the folder it is in can't be written holds nothing: that is another thing to say
+    if [ "$(id -u)" != 0 ]; then
+        rm -rf "$ig"; mkdir -p "$ig/q/web/in"; echo a > "$ig/q/web/in/a.txt"; echo b > "$ig/q/web/b.txt"; chmod 555 "$ig/q"
+        "$lopan" edit "$ig" remove q/web > /dev/null 2> "$t/ig-said" || true
+        chmod 755 "$ig/q"
+        check "edit: an empty folder that can't be removed is said to be that (said: $(cat "$t/ig-said"))" '[ "$(cat "$t/ig-said")" = "the empty folder q/web could not be removed" ] && [ -z "$(ls "$ig/q/web")" ]'
     fi
     # a script stays one: its mode goes with it through a move, a rename, and a removal and its undo
     ed_make "$ed"; printf '#!/bin/sh\necho hi\n' > "$ed/tool.sh"; chmod 755 "$ed/tool.sh"
