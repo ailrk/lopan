@@ -530,7 +530,6 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
 }
 
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
-    Unused(mods);
     if (!v->ix || v->s <= 0)
         return;
     /* over a source's stats, too tall for their room: they scroll */
@@ -558,6 +557,8 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     }
     Hot *h = hot_at(v, x, y);
     if (h && h->kind != Hot_Mini)
+        return;
+    if (!h && !(mods & VMod_Ctrl) && read_wheel(v, dy))
         return;
     Box64 rb = v->box[v->ix->root];
     f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
@@ -857,7 +858,7 @@ internal void map_key(View *v, u32 key, u32 mods) {
     case VKey_Enter:
         if (v->sel.at != NONE) {
             history_push(v);
-            fly_to_box(v, focus_box(v, v->sel.at), reading_scale(v));
+            look_at(v, v->sel.at, b_true);
         }
         break;
     case VKey_F5:

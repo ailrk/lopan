@@ -250,6 +250,7 @@ top	最上位
 Files that depend on each other in a cycle. One colour per cycle.	循環依存しているファイル。循環ごとに色分け。
 Files that change together with no code link.	コード上の依存がないのに、一緒に変更されることが多いファイル。
 select something first	先に対象を選択してください
+Ctrl+wheel zooms	Ctrl+ホイールでズーム
 nothing uses the selection	使用箇所が見つかりません
 use %u of %u	使用箇所 %u / %u
 next, previous use	次 / 前の使用箇所

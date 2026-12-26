@@ -44,6 +44,7 @@
 #define NONE          NODE_NONE
 #define OPEN_PX       150.0 /* a container this big on screen shows its children */
 #define TEXT_PX       9.0   /* text is drawn when a line is this high */
+#define READ_PX       12.0  /* ... and read without leaning in when it is this high */
 #define MAX_HOT       512
 #define MAX_LINKS     900
 #define MAX_HITS      12
@@ -359,6 +360,13 @@ struct View {
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
+    /* a text too long for the window, opened at its beginning: the wheel reads on in it (read_wheel) */
+    struct {
+        b32 on, told;  /* told: that Ctrl and the wheel zoom */
+        u32 col;       /* the column of the text that is read */
+        f64 s, cx, cy; /* where that put the camera: anywhere else, the reader has moved it, and it is over */
+        Box64 box;     /* and where the text was then */
+    } read;
 
     /* selection */
     NodeRef sel, hover;
@@ -1455,20 +1463,15 @@ internal Box64 focus_box(View *v, u32 node) {
     return b;
 }
 
+/* to a node, all of it in the window; a text that would be too small to read so: to its beginning (view_map.c) */
+internal void look_at(View *v, u32 node, b32 animate);
+
 internal void go_to(View *v, u32 node, b32 animate) {
     if (node == NONE)
         return;
     history_push(v);
     select_node(v, node);
-    Box64 b = focus_box(v, node);
-    if (animate)
-        fly_to_box(v, b, reading_scale(v));
-    else {
-        f64 s, cx, cy;
-        fit_box(v, b, reading_scale(v), &s, &cx, &cy);
-        camera_set(v, s, cx, cy);
-        v->flying = b_false;
-    }
+    look_at(v, node, animate);
 }
 
 /* the place of the history we are at: selected again, and flown to */

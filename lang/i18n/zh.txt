@@ -250,6 +250,7 @@ top	顶层
 Files that depend on each other in a cycle. One colour per cycle.	循环依赖的文件，每个循环一种颜色。
 Files that change together with no code link.	没有代码依赖，但经常一起改动的文件。
 select something first	请先选择对象
+Ctrl+wheel zooms	Ctrl+滚轮缩放
 nothing uses the selection	未找到引用
 use %u of %u	第 %u 处引用，共 %u 处
 next, previous use	下一处、上一处引用

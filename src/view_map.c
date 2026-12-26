@@ -610,6 +610,107 @@ internal void draw_turns(View *v) {
     }
 }
 
+/* ---- reading a text ----
+ *
+ * A text too long to be read when all of it is in the window is opened at
+ * its beginning instead, and the wheel then reads on in it: down its column,
+ * and from the foot of one to the head of the next. That lasts while the
+ * camera is where reading put it. Moved by anything else (a drag, a key, a
+ * pinch, Ctrl and the wheel), the wheel zooms again. */
+
+/* where the camera's middle is for the column read: its left edge clear of
+ * the panel on the left, and down it anywhere from *top to *foot */
+internal void read_span(View *v, u32 node, f64 s, f64 *cx, f64 *top, f64 *foot) {
+    Box64 b = v->box[node];
+    TextGeo t = text_geo(v, node, b); /* only its rows and columns are used here, not the screen */
+    f64 left, right;
+    free_span(v, b_true, v->W, &left, &right);
+    f64 rows_h = (t.rows + (t.head_only ? 1 : 0)) * 2.0 + 2, x = b.x + v->read.col * (t.colw + 4.0);
+    *cx = x + (v->W / 2 - left - U(v, 24)) / s;
+    *top = b.y + (v->H / 2 - U(v, 64)) / s;
+    *foot = Max(*top, b.y + rows_h - (v->H / 2 - U(v, 64)) / s);
+}
+
+internal void look_at(View *v, u32 node, b32 animate) {
+    Node *n = N(v, node);
+    f64 s, cx, cy;
+    fit_box(v, focus_box(v, node), reading_scale(v), &s, &cx, &cy);
+    v->read.on = n->first_child == NONE && n->ncol && v->W > 1 && 2 * s < READ_PX * v->ui;
+    if (v->read.on) {
+        /* as large as lets a column be seen whole, if that can be read */
+        f64 left, right, foot;
+        free_span(v, b_true, v->W, &left, &right);
+        s = Clamp(READ_PX / 2 * v->ui, (v->W - left - right - 2 * U(v, 24)) / (n->colw + 4.0), reading_scale(v));
+        v->read.col = 0;
+        v->read.told = b_false;
+        read_span(v, node, s, &cx, &cy, &foot);
+        v->read.s = s;
+        v->read.cx = cx;
+        v->read.cy = cy;
+        v->read.box = v->box[node];
+    }
+    v->zoom_to = 0;
+    if (animate) {
+        fly_to(v, s, cx, cy);
+    } else {
+        camera_set(v, s, cx, cy);
+        v->flying = b_false;
+    }
+}
+
+/* is the text that was opened still being read: the selection, where it was, and the camera where reading left it? */
+internal b32 read_goes_on(View *v) {
+    if (!v->read.on || v->sel.at == NONE || v->zoom_to > 0)
+        return b_false;
+    Box64 a = v->box[v->sel.at], b = v->read.box;
+    if (a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h)
+        return b_false;
+    f64 s = v->flying ? v->fly_s1 : v->s;
+    f64 cx = v->flying ? v->fly_cx1 : (v->W / 2 - v->ox) / v->s,
+        cy = v->flying ? v->fly_cy1 : (v->H / 2 - v->oy) / v->s;
+    return fabs(s - v->read.s) < 1e-6 * s && fabs(cx - v->read.cx) * s < 0.5 && fabs(cy - v->read.cy) * s < 0.5;
+}
+
+/* on in the text that is read: the camera there, at once or in a flight (to another column) */
+internal void read_to(View *v, f64 cx, f64 cy, b32 fly) {
+    v->read.cx = cx;
+    v->read.cy = cy;
+    if (fly) {
+        fly_to(v, v->read.s, cx, cy);
+    } else {
+        camera_set(v, v->read.s, cx, cy);
+        v->flying = b_false;
+    }
+}
+
+/* the wheel while a text is read: three lines a notch; false if none is, and it zooms */
+internal b32 read_wheel(View *v, f32 dy) {
+    if (!read_goes_on(v)) {
+        v->read.on = b_false;
+        return b_false;
+    }
+    if (!v->read.told) {
+        v->read.told = b_true;
+        View_Toast(v, TR("Ctrl+wheel zooms"), v->now);
+    }
+    u32 node = v->sel.at, col = v->read.col;
+    f64 s = v->read.s, cx, top, foot;
+    read_span(v, node, s, &cx, &top, &foot);
+    f64 cy = v->read.cy - dy * 3 * 2.0;
+    u32 cols = text_geo(v, node, v->box[node]).ncol;
+    if (cy > foot && v->read.cy >= foot && col + 1 < cols)
+        v->read.col++;
+    else if (cy < top && v->read.cy <= top && col)
+        v->read.col--;
+    if (v->read.col != col) {
+        /* the head of the next column, or the foot of the one before */
+        read_span(v, node, s, &cx, &top, &foot);
+        cy = v->read.col > col ? top : foot;
+    }
+    read_to(v, cx, Clamp(top, cy, foot), v->read.col != col);
+    return b_true;
+}
+
 /* a click on one: the view slides to the top of the next column, or the end of the one before, at the same zoom */
 internal void turn_take(View *v, u32 k) {
     if (k >= v->turn_count)
@@ -618,6 +719,15 @@ internal void turn_take(View *v, u32 k) {
     Box64 b = v->box[i];
     TextGeo t = text_geo(v, i, b);
     u32 to = v->turn[k].up ? c + 1 : c - 1;
+    if (i == v->sel.at && read_goes_on(v)) {
+        /* in a text that is read: the wheel reads on from there */
+        f64 x, head, foot;
+        v->read.col = to;
+        read_span(v, i, v->read.s, &x, &head, &foot);
+        history_push(v);
+        read_to(v, x, v->turn[k].up ? head : foot, b_true);
+        return;
+    }
     /* where that column is, not where the view is now plus a column: the
      * view may be off to one side, or still on its way from the last click */
     f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;

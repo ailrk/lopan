@@ -2104,6 +2104,28 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     for k in $(seq 1 60); do printf 'int far%d(int x) {\n    return hub(x) * %d;\n}\n\n' "$k" "$k"; done > "$vw/src/far.c"
     printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
     in_view() { "$app" "$vw" --size 1000x700 --script "$1" 2>/dev/null || true; }
+    # a text too long to be read whole opens at its beginning, and the wheel reads on in it, over its columns
+    # (code: where its first line is, x and y, then how wide a letter is and how high a line)
+    for k in $(seq 1 400); do echo "line $k of a long text"; done > "$vw/LONG.txt"
+    at=$(st "$(in_view "goto LONG.txt; fit; state")" sel_at)
+    code() { in_view "fit; dclick $at; wait 1; $1 wait 1; state" | awk '$1 == "code" { print $2, $3, $5 }' | tail -1; }
+    set -- $(code "")
+    x=${1:-0} y=${2:-0} lh=${3:-0}
+    check "app: a long text opens at its beginning, to be read (got: $*)" '[ "$y" -gt 0 ] && [ "$y" -lt 120 ] && [ "$x" -gt 0 ] && [ "$x" -lt 500 ] && [ "${lh%.*}" -ge 12 ]'
+    set -- $(code "wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: the wheel reads on in it, the size the same (got: $a $b $c)" '[ "$a $c" = "$x $lh" ] && [ "$b" -lt "$y" ]'
+    set -- $(code "wheel 600 400 -2; wheel 600 400 9;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... and back, no further than its beginning (got: $a $b $c)" '[ "$a $b $c" = "$x $y $lh" ]'
+    set -- $(code "wheel 600 400 -999; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... from the foot of a column to the head of the next (got: $a $b $c)" '[ "$a" -lt "$x" ] && [ "$b $c" = "$y $lh" ]'
+    set -- $(code "wheel 600 400 -2; cwheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... Ctrl and the wheel zoom there (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
+    set -- $(code "drag 600 400 560 380; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... and so does the wheel alone once the map was dragged (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
+    set -- $(code "wheel 600 400 -2; sh echo more >> $vw/src/hub.c; refresh; wait 1; wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... a file changed elsewhere doesn't end it (got: $a $b $c)" '[ "$a $c" = "$x $lh" ]'
+    rm "$vw/LONG.txt"
+    printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
     # a pin's note: written, there the next time, and gone on with
     at=$(st "$(in_view "goto src/a.c#mid; state")" sel_at)
     in_view "goto src/b.c#top; type s; goto src/a.c#mid; rclick $at; menu Pin with a note; type why it matters; key enter" > /dev/null
@@ -2191,7 +2213,7 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     lc=$t/columns
     mkdir -p "$lc"
     python3 -c 'print("\n".join("int v%d = %d;" % (i, i) for i in range(3000)))' > "$lc/long.c"
-    go="goto long.c; wait 2; zoom 4.2; mdrag 600 800 600 300; wait 2"
+    go="goto long.c; wait 2; wheel 600 800 -999; wait 2"
     out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; state" 2>/dev/null) || true
     set -- $(echo "$out" | grep "^turn up" | sed -n 2p)
     if [ -n "${5:-}" ]; then
@@ -2199,6 +2221,8 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; click $4 $5; wait 2; state" 2>/dev/null) || true
         # the column it went to: its top (with the arrow back) in sight, clear of the panel on the left
         check "app: the arrow at a column's end goes to the top of the next" 'echo "$out" | awk -v l=$((line - 1)) "\$1==\"turn\" && \$2==\"down\" && \$3==l && \$4 > 384 && \$4 < 1200 && \$5 < 200 {f=1} END {exit !f}"'
+        out=$("$app" "$lc" --grain file --size 1200x900 --script "$go; state; click $4 $5; wait 2; wheel 600 500 -1; wait 1; state" 2>/dev/null) || true
+        check "app: ... and the wheel reads on from there" '[ "$(echo "$out" | awk "\$1 == \"code\" { print \$5 }" | uniq | wc -l)" = 1 ]'
     else fail "app: a long file in columns has arrows between them"; fi
     out=$("$app" "$lc" --size 1200x900 --script "$go; state" 2>/dev/null) || true
     check "app: no arrows between columns at the grain of definitions" '! echo "$out" | grep -q "^turn "'

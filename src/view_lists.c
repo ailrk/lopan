@@ -284,7 +284,7 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
         return b_false;
     history_push(v);
     select_node(v, at);
-    fly_to_box(v, focus_box(v, at), reading_scale(v));
+    look_at(v, at, b_true);
     char t[160];
     String8 name = display_name(v, at);
     int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);

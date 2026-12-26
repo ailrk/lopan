@@ -8,6 +8,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 - A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
   `0.9.0+a1b2c3d`.
+- **A long text opens at its beginning, at a size you can read**, and the wheel reads on in it. It used to be shown whole, too
+  small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
 
 ### Fixed
 
