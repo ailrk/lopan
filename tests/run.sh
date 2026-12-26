@@ -1134,6 +1134,11 @@ KINDS
     ed_make "$ed"; cp -r "$ed" "$t/edits-was"
     "$app" "$ed" --size 1000x700 --script "goto a.c#other; type r; type new; key enter; wait 1; type u; wait 1" > /dev/null 2>&1 || true
     check "undo: of a rename over four files puts every byte back" 'diff -rq "$ed" "$t/edits-was" > /dev/null'
+    # two edits through lopan serve with no refresh between: the second is not refused for the first one's change
+    ed_make "$ed"
+    ask() { printf '%s\t%d\n%s' "$1" "${#2}" "$2"; }
+    { ask hello 3; ask open "$ed	def"; ask refresh ""; ask index-delta ""; ask edit "remove	a.c#keep	"; ask edit "remove	a.c#other	"; ask quit ""; } | "$lopan" serve > /dev/null 2>&1 || true
+    check "serve: two edits one after the other are both done (functions left in a.c: $(grep -c "^int " "$ed/a.c"))" '! grep -q "^int " "$ed/a.c"'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

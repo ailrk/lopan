@@ -197,6 +197,8 @@ typedef struct {
     Arena *owners_arena; /* the owners of the index as last sent */
     Owners owners;
     u64 version; /* of the index as last sent; 0: none sent */
+    b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
+    u32 edited_parsed; /* ... and how many files that look read, said with it */
     b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
 } Serving;
 
@@ -369,7 +371,14 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         if (refresh_flag(Str8Eat(&rest, '\n'), "all"))
             Proj_Touch(p);
         b32 changed = Proj_Refresh(p);
-        OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), Proj_LastParsed(p));
+        u32 parsed = Proj_LastParsed(p);
+        if (st->edited) {
+            changed = b_true;
+            parsed += st->edited_parsed;
+        }
+        st->edited = b_false;
+        st->edited_parsed = 0;
+        OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), parsed);
         if (!st->greeted)
             serve_greeting(p, arena, o);
         st->greeted = b_true;
@@ -420,6 +429,15 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         Proj_Index(p, ix);
         Out undo = OutMake(), message = OutMake(), now = OutMake();
         b32 done = Edit_Apply(p, ix, body, &undo, &message, &now);
+        if (done) {
+            /* Looked at again at once: an edit is held against what the files
+             * were when the map was made, and the next edit, sent before any
+             * refresh, would else be refused for this one's own change. */
+            Proj_Touch(p);
+            Proj_Refresh(p);
+            st->edited = b_true;
+            st->edited_parsed += Proj_LastParsed(p);
+        }
         String8 answer[4] = { done ? Str8Lit("1") : Str8Lit("0"), OutString(&undo), OutString(&message),
                               OutString(&now) };
         out_fields(o, answer, 4);

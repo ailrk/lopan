@@ -9,6 +9,10 @@ The version is in `VERSION`; `lopan --version` prints it.
   (`put` and `del` take a last field for it) and is refused if the file
   is no longer that; redo likewise. An undo over several files is all of
   them or none, and a refused one stays to be tried again.
+- Fixed: on a project on another machine, a second edit sent before the
+  next refresh was refused as "changed by something else", when it was
+  the first edit that changed it. The lopan there looks again after each
+  edit it makes.
 - Fixed: a value typed in the pager was written to whatever cell was
   under the cursor at Enter. If a row came or went above it while the
   value was typed, the value went into another row, and the note said
