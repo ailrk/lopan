@@ -1419,6 +1419,8 @@ static void test_page_wrap(Arena *arena) {
     /* a table is not broken, nor the rows of it with a column empty; what stands apart from it is wrapped */
     CHECK_STR(rows_said(arena, "id  name   city\n1   Mira  Lodz\n2          Porto\n\na b c d e\n", 7),
               "0:id  name   city|0:1   Mira  Lodz|0:2          Porto|0:|0:a b c d|0:e|");
+    /* two spaces after a sentence's end are no column: prose is wrapped, however it was typed */
+    CHECK_STR(rows_said(arena, "One is.  Two is!  And three.\n", 10), "0:One is.|0:Two is!|0:And three.|");
 }
 
 /* A text of so many cells, one a line, each `key edit`, read; the cursor on line `on`; the same text again as `then`
