@@ -1481,19 +1481,31 @@ internal void draw_help(View *v) {
 
     /* in each column: the keys, as wide as its widest, then what they do */
     f32 keys_w[4] = { 0 };
+    f32 text_w[4] = { 0 };
     f32 col_w[4] = { 0 };
-    f32 w = 0;
+    f32 w = 0, texts = 0;
     for (u32 c = 0; c < cols; c++) {
-        f32 text_w = 0;
         for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
             char const *keys = help_lines[shown[i] * 2];
             char const *what = help_lines[shown[i] * 2 + 1];
             keys_w[c] = Max(keys_w[c], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(keys))));
-            text_w = Max(text_w, g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(what))));
+            text_w[c] = Max(text_w[c], g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(what))));
         }
         keys_w[c] += U(v, 24);
-        col_w[c] = U(v, 20) + keys_w[c] + text_w + U(v, 20);
+        col_w[c] = U(v, 20) + keys_w[c] + text_w[c] + U(v, 20);
         w += col_w[c];
+        texts += text_w[c];
+    }
+    /* wider than the window (a language of long words, a narrow window): what the keys do gives way, each
+     * column by its share, and a line that no longer fits ends in an ellipsis. The keys stay whole */
+    f32 over = w - (v->W - U(v, 16));
+    if (over > 0 && texts > 0) {
+        for (u32 c = 0; c < cols; c++) {
+            f32 less = Min(over * text_w[c] / texts, text_w[c]);
+            text_w[c] -= less;
+            col_w[c] -= less;
+            w -= less;
+        }
     }
     f32 h = rows * rh + U(v, 28);
     f32 x = Max(U(v, 8), (v->W - w) / 2);
@@ -1508,7 +1520,10 @@ internal void draw_help(View *v) {
             char const *keys = help_lines[shown[i] * 2];
             char const *what = help_lines[shown[i] * 2 + 1];
             g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(keys)), v->pal.ink, 0);
-            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, Str8C(TrC(what)), v->pal.dim, 0);
+            u8 buf[260];
+            String8 fits;
+            text_fit(v, Font_Sans, fs, Str8C(TrC(what)), text_w[c], &fits, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, fits, v->pal.dim, 0);
         }
         cx += col_w[c];
     }

@@ -1196,6 +1196,13 @@ internal void draw_settings(View *v) {
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
     g->text(g->ctx, Font_Bold, U(v, 14), x + U(v, 18), y + U(v, 28), TR("Settings"), v->pal.ink, 0);
+    /* the values start after the longest name, in whatever language it is: a fixed place ran into them */
+    f32 names_w = U(v, 72);
+    for (u32 i = 0; i < v->setting_count; i++)
+        names_w = Max(names_w,
+                      g->text_width(g->ctx, Font_Bold, U(v, 13), Tr(Str8(v->settings[i].key, v->settings[i].key_len))) +
+                          U(v, 16));
+    f32 vx = x + U(v, 18) + names_w;
     for (u32 i = 0; i < v->setting_count; i++) {
         f32 ry = y + U(v, 44) + i * rh;
         if (mouse_in(v, x, ry, w, rh))
@@ -1209,9 +1216,8 @@ internal void draw_settings(View *v) {
         String8 shown;
         f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf,
                             sizeof(buf));
-        g->text(g->ctx, Font_Mono, U(v, 12.5f), x + U(v, 90), ry + rh * 0.66f, shown,
-                val.size ? v->pal.link : v->pal.dim, 0);
-        f32 hx = x + U(v, 90) + Max(used + U(v, 14), U(v, 120));
+        g->text(g->ctx, Font_Mono, U(v, 12.5f), vx, ry + rh * 0.66f, shown, val.size ? v->pal.link : v->pal.dim, 0);
+        f32 hx = vx + Max(used + U(v, 14), U(v, 120));
         text_fit(v, Font_Sans, U(v, 12.5f), Str8(v->settings[i].hint, v->settings[i].hint_len), x + w - hx - U(v, 14),
                  &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, U(v, 12.5f), hx, ry + rh * 0.66f, shown, v->pal.dim, 0);
