@@ -36,25 +36,31 @@ String8 Inbox_Path(Arena *arena, String8 root) {
     return Str8F(arena, "%.*s/lopan/inbox/%.*s-%.*s", Str8Expand(state), Str8Expand(name), 12, (char *)key.str);
 }
 
-/* Where to write for a directory: the inbox of the nearest directory at or
- * above it that a window has open (it makes the file), else its own. An
- * agent working in src/ still reaches the map of the whole project. */
-internal String8 inbox_for(Arena *arena, String8 dir) {
+/* The nearest directory at or above `dir` that a window has open (it makes
+ * the inbox file); empty if none. An agent working in src/ still reaches the
+ * map of the whole project. */
+String8 Inbox_Root(Arena *arena, String8 dir) {
     for (String8 at = dir; at.size > 1;) {
         String8 path = Inbox_Path(arena, at);
         if (path.size && OS_StatPath(path).kind == OS_Kind_File)
-            return path;
+            return at;
         String8 up = Str8PathDir(at);
         if (!up.size || up.size >= at.size)
             break;
         at = up;
     }
-    return Inbox_Path(arena, dir);
+    return Str8(0, 0);
+}
+
+/* where to write for a directory: the inbox of the project that is open, else its own */
+internal String8 inbox_for(Arena *arena, String8 dir) {
+    String8 root = Inbox_Root(arena, dir);
+    return Inbox_Path(arena, root.size ? root : dir);
 }
 
 b32 Inbox_Exists(String8 dir) {
     Arena *arena = ArenaAlloc(MB(16));
-    b32 there = OS_StatPath(inbox_for(arena, dir)).kind == OS_Kind_File;
+    b32 there = Inbox_Root(arena, dir).size != 0;
     ArenaRelease(arena);
     return there;
 }

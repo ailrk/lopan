@@ -529,6 +529,8 @@ u32 Tr_Languages(Arena *arena, String8 *codes, String8 *names, u32 max);
 
 b32 Inbox_Append(String8 root, InboxMsg m);
 b32 Inbox_Exists(String8 dir); /* a window has (had) this project, or one above it, open */
+String8 Inbox_Root(Arena *arena,
+                   String8 dir); /* and which: that directory, whose places messages name; empty if none */
 /* what was added since *offset (which moves on): whole lines only */
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
 u64 Inbox_End(String8 path);   /* where to start reading so as to see only what comes */

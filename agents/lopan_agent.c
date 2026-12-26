@@ -505,6 +505,21 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Unused(arena);
 }
 
+/* A place in the agent's project, as the map that is open names it: the agent
+ * may have been started in a folder of what the window shows. One that is no
+ * place here is left as it was written. */
+internal String8 place_on_map(Mcp *m, Arena *arena, String8 open, String8 place) {
+    if (open.size >= m->root.size || Idx_Place(m->ix, place) == NODE_NONE)
+        return place;
+    String8 folder = Str8Skip(m->root, open.size + 1);
+    place = Str8Trim(place);
+    while (Str8HasPrefix(place, Str8Lit("./")))
+        place = Str8Skip(place, 2);
+    if (Str8Match(place, Str8Lit(".")))
+        return folder;
+    return Str8PathJoin(arena, folder, place);
+}
+
 internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
@@ -519,16 +534,17 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
         OutStr(o, Str8Lit("Nothing to say (text)."));
         return;
     }
-    if (!Inbox_Exists(m->root)) {
+    String8 open = Inbox_Root(arena, m->root);
+    if (!open.size) {
         OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
         return;
     }
+    msg.place = place_on_map(m, arena, open, msg.place);
     if (!Inbox_Append(m->root, msg)) {
         OutStr(o, Str8Lit("The message could not be written."));
         return;
     }
     OutStr(o, show ? Str8Lit("Shown to the user, if they have the map open (and allow it).") : Str8Lit("Said."));
-    Unused(arena);
 }
 
 /* ---- hooks: an agent tells what happens, without the model's help ---- */
@@ -540,8 +556,13 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
  * left alone. Always quiet, always exit 0: a hook must never get in the way. */
 internal JVal *j_parse_text(Arena *arena, String8 text);
 
-/* a path the agent gave, as the project names it: from its root when inside it */
-internal String8 hook_rel(String8 root, String8 path) {
+/* a path the agent gave (from `cwd` if it is not whole), as the project names it: from its root when inside it */
+internal String8 hook_rel(Arena *arena, String8 root, String8 cwd, String8 path) {
+    if (path.size && !OS_IsAbsolute(path)) {
+        String8 whole = OS_RealPath(arena, Str8PathJoin(arena, cwd, path));
+        if (whole.size)
+            path = whole;
+    }
     if (root.size && path.size > root.size + 1 && Str8HasPrefix(path, root) && path.str[root.size] == '/')
         return Str8Skip(path, root.size + 1);
     return path;
@@ -549,12 +570,12 @@ internal String8 hook_rel(String8 root, String8 path) {
 
 /* What a tool the agent ran says about what it is doing, in a few words, and
  * the place it is about. Edits are left out: lopan sees the files change. */
-internal void hook_act(Arena *arena, String8 root, String8 tool, JVal *in, InboxMsg *m) {
+internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JVal *in, InboxMsg *m) {
     String8 t = tool;
     String8 file = in ? j_str(in, "file_path") : Str8(0, 0);
     if (!file.size && in)
         file = j_str(in, "path");
-    String8 rel = hook_rel(root, file);
+    String8 rel = hook_rel(arena, root, cwd, file);
     if (Str8Match(t, Str8Lit("Read")) || Str8Match(t, Str8Lit("view"))) {
         if (!rel.size)
             return;
@@ -620,8 +641,9 @@ internal void run_hook(String8 dir, String8 from) {
         where = OS_Env("CLAUDE_PROJECT_DIR");
     if (!where.size)
         where = Str8Lit(".");
-    String8 root = OS_RealPath(arena, where);
-    if (!root.size || !Inbox_Exists(root))
+    String8 cwd = OS_RealPath(arena, where);
+    String8 root = Inbox_Root(arena, cwd);
+    if (!root.size)
         return;
     InboxMsg m = { 0 };
     m.from = from;
@@ -649,13 +671,13 @@ internal void run_hook(String8 dir, String8 from) {
         m.kind = Str8Lit("say");
         m.text = j_str(ev, "message");
     } else if (Str8Match(event, Str8Lit("PostToolUse"))) {
-        hook_act(arena, root, j_str(ev, "tool_name"), j_get(ev, "tool_input"), &m);
+        hook_act(arena, root, cwd, j_str(ev, "tool_name"), j_get(ev, "tool_input"), &m);
     } else if (!event.size && j_get(ev, "toolName")) {
         /* Copilot CLI: its arguments come as JSON in a string */
         JVal *args = j_get(ev, "toolArgs");
         if (args && args->kind == J_Str)
             args = j_parse_text(arena, args->str);
-        hook_act(arena, root, j_str(ev, "toolName"), args, &m);
+        hook_act(arena, root, cwd, j_str(ev, "toolName"), args, &m);
     }
     if (!m.kind.size || !Str8Trim(m.text).size)
         return;

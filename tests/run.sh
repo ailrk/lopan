@@ -866,6 +866,13 @@ X
         echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/old place/lopan-agent hook --from claude"}]}]}}' > "$fo/.claude/settings.json"
         agent_for "$fo" setup > /dev/null
         check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 3 ]'
+        # an agent at work in a folder of the project names places from there; the map, from its root
+        call() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{"place":"%s","%s":"%s"}}}\n' "$1" "$2" "$3" "$4"; }
+        (cd "$m/web" && { call show lib/util.js#clamp why sub-show; call say lib/util.js:2 text sub-say; call say . text sub-root; } | "$agent" mcp) > /dev/null
+        echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m/web\",\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"$m/web/lib/util.js\"}}" | "$agent" hook --from sub-hook
+        echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m/web\",\"tool_name\":\"Grep\",\"tool_input\":{\"pattern\":\"x\",\"path\":\"lib\"}}" | "$agent" hook --from sub-grep
+        places=$(cat "$XDG_STATE_HOME"/lopan/inbox/* | grep "sub-" | cut -f4 | tr '\n' ' ')
+        check "agent: started in a folder of the project, it points at the right places (got: $places)" '[ "$places" = "web/lib/util.js#clamp web/lib/util.js:2 web web/lib/util.js web/lib " ]'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'
