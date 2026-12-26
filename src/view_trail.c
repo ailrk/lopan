@@ -163,6 +163,19 @@ internal b32 trail_back(View *v) {
     return b_true;
 }
 
+/* At the trail's start: back to where the reader was before it. The steps
+ * walked, and those gone back over, are in the history too: what is on the
+ * trail is passed over there, or back would lead onto the trail again. */
+internal void trail_leave(View *v) {
+    u32 before = v->hist_at;
+    while (before && Trail_Find(&v->trail, v->hist[before - 1].sel) != NONE)
+        before--;
+    if (!before)
+        return; /* the trail is where the reader began */
+    v->hist_at = before;
+    history_go(v, -1);
+}
+
 /* A place selected by other means than a link: on the trail, the reader is
  * at that step now; anywhere else, the trail is over. */
 internal void trail_selected(View *v, u32 node) {

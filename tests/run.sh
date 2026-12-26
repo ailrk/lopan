@@ -779,6 +779,15 @@ if [ -x "$app" ]; then
     check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^web' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "web/lib/util.js#clamp" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 web/lib/util.js#clamp"'
     check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "web/main.js#main" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
     check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l))" '[ "$(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
+    # at its start Backspace goes on to where the reader was before it, as with no trail, and not round and round
+    back="key backspace; print"
+    before="goto web/lib/util.js#LIMIT; goto web/main.js#main"
+    walk="step web/lib/util.js#clamp; step web/main.js#shout"
+    out=$("$app" "$m" --script "$before; $walk; $back; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
+    plain=$("$app" "$m" --script "$before; goto web/lib/util.js#clamp; goto web/main.js#shout; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
+    check "trail: back past its start leads to before it (got: $out; without a trail: $plain)" '[ "$plain" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#LIMIT " ] && [ "$(echo "$out" | cut -d" " -f1-3) " = "$plain" ] && [ "$(echo "$out" | cut -d" " -f4)" != "web/main.js#main" ]'
+    out=$("$app" "$m" --script "goto web/main.js#main; $walk; $back; $back; $back; $back; state" 2>/dev/null | grep -v '^trail_\|^[a-z_]* ' | tr '\n' ' ') || true
+    check "trail: with nothing before it, back ends there (got: $out)" '[ "$(echo "$out" | cut -d" " -f1-2)" = "web/lib/util.js#clamp web/main.js#main" ] && ! echo "$out" | cut -d" " -f3- | grep -q clamp'
     # the ends of a tint's legend are written as a person writes a number: 2000000, not 2e+06
     big=$t/bignumber
     mkdir -p "$big/.lopan"

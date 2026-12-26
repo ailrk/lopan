@@ -8,6 +8,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 - When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
   undone, and the text of a file removed by it was lost.
+- `Backspace` at the start of a trail went back and forth between its first two steps. It goes on to where you were before the
+  trail.
 
 ## 0.9.0
 

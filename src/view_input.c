@@ -826,10 +826,12 @@ internal void map_key(View *v, u32 key, u32 mods) {
         v->edit_mode = !v->edit_mode;
         break;
     case VKey_Backspace: {
-        /* on a trail, a step back along it; else back in the history */
+        /* on a trail, a step back along it, and from its start to before it; else back in the history */
         b32 forward = (mods & VMod_Shift) != 0;
-        if (forward || !trail_back(v))
+        if (forward || !trail_on(v))
             history_go(v, forward ? 1 : -1);
+        else if (!trail_back(v))
+            trail_leave(v);
     } break;
     case VKey_Left:
         if (alt)
