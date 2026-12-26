@@ -9,8 +9,8 @@ the docs walk through what lopan does, with screenshots (`img/`, of a small C pr
 taken with the desktop app's script mode at 1400x860). On every push to
 master, `.github/workflows/pages.yml` builds `.#web` and publishes it on
 GitHub Pages (the repository's Pages source has to be "GitHub Actions").
-`logo.png` is the logo everywhere: here, the README, the desktop icon
-(`just icon` makes the window's from it).
+`logo.png` is lopan's icon, made by `just icon` from its drawing,
+`src/icon.png`.
 
 It's a static site. The page fetches the files, writes them into lopan's
 in-memory file system and starts lopan on that directory, just as the
