@@ -44,6 +44,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - In another language than English, some words stayed English: what a place is (function, file), what was done after an edit,
   and two of the settings.
 - On Windows `lopan-app.exe` opened a console window beside its own.
+- On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
 
 ## 0.9.0
 

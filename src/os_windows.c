@@ -514,7 +514,8 @@ typedef struct {
 typedef enum {
     Std_Null,
     Std_Pipe,
-    Std_Ours
+    Std_Ours,
+    Std_Console /* of a console of its own (all three, with CREATE_NEW_CONSOLE) */
 } StdHow;
 
 internal HANDLE inheritable(HANDLE h) {
@@ -568,7 +569,7 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
         } else if (how[i] == Std_Ours) {
             std[i] = inheritable(GetStdHandle(ours[i]));
         }
-        if (!std[i])
+        if (!std[i] && how[i] != Std_Console)
             std[i] = open_null();
     }
 
@@ -587,13 +588,13 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
     InitializeProcThreadAttributeList(0, 1, 0, &attr_size);
     LPPROC_THREAD_ATTRIBUTE_LIST attrs = (LPPROC_THREAD_ATTRIBUTE_LIST)ArenaPushZero(arena, attr_size);
     b32 have_attrs =
-        ok && InitializeProcThreadAttributeList(attrs, 1, 0, &attr_size) &&
+        ok && nlist && InitializeProcThreadAttributeList(attrs, 1, 0, &attr_size) &&
         UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, list, nlist * sizeof(HANDLE), 0, 0);
 
     STARTUPINFOEXW si;
     MemZero(&si, sizeof(si));
     si.StartupInfo.cb = sizeof(si);
-    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.dwFlags = in_how == Std_Console ? 0 : STARTF_USESTDHANDLES;
     si.StartupInfo.hStdInput = std[0];
     si.StartupInfo.hStdOutput = std[1];
     si.StartupInfo.hStdError = std[2];
@@ -601,7 +602,7 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
     PROCESS_INFORMATION pi;
     MemZero(&pi, sizeof(pi));
     if (ok)
-        ok = CreateProcessW(0, line, 0, 0, TRUE,
+        ok = CreateProcessW(0, line, 0, 0, in_how != Std_Console,
                             flags | CREATE_UNICODE_ENVIRONMENT | (have_attrs ? EXTENDED_STARTUPINFO_PRESENT : 0), 0,
                             dir, &si.StartupInfo, &pi) != 0;
     if (have_attrs)
@@ -781,8 +782,36 @@ i32 OS_ProcStop(OS_Proc *proc) {
     return (i32)code;
 }
 
+/* Is it a program for the console (vim, nano)? Its header says so. A script (.cmd) says nothing: most that stand for
+ * an editor only start one with a window, as code.cmd does */
+internal b32 is_console_program(String8 path) {
+    HANDLE h;
+    WithWPath(p, path, h = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0));
+    if (h == INVALID_HANDLE_VALUE)
+        return b_false;
+    u8 head[4096];
+    DWORD got = 0;
+    ReadFile(h, head, sizeof(head), &got, 0);
+    CloseHandle(h);
+    if (got < 64 || head[0] != 'M' || head[1] != 'Z')
+        return b_false;
+    /* where the PE header is, and in it the subsystem: 2 windows, 3 the console */
+    u32 at = head[60] | head[61] << 8 | head[62] << 16 | (u32)head[63] << 24;
+    return at <= got && got - at >= 94 && head[at + 92] == IMAGE_SUBSYSTEM_WINDOWS_CUI && !head[at + 93];
+}
+
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     Child c;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 console = argc && is_console_program(OS_FindProgram(scratch.arena, argv[0]));
+    ScratchRelease(scratch);
+    if (console) {
+        /* an editor for the terminal gets one, to be seen and typed in */
+        if (!child_start(argv, argc, cwd, Std_Console, Std_Console, Std_Console, CREATE_NEW_CONSOLE, &c))
+            return b_false;
+        CloseHandle(c.proc);
+        return b_true;
+    }
     /* a console nobody sees, and not none: without one, each console program it starts in turn (a .cmd does) would
      * open a window for its own */
     if (!child_start(argv, argc, cwd, Std_Null, Std_Null, Std_Null, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, &c))
