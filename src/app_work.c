@@ -340,7 +340,10 @@ internal void open_done(App *a, Job *j) {
     String8 real = Str8Copy(a->arena, j->root);
     Project *old = a->proj;
     Layers *old_layers = a->layers;
+    String8 was = old ? opened_as(a) : Str8(0, 0);
     a->proj = j->proj;
+    if (!Str8Match(was, opened_as(a)))
+        View_PageGo(a->view, Str8Lit("close")); /* what is read there is of the project that goes */
     a->layers = j->layers;
     /* what other programs say from now on (what they said before is history) */
     a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));

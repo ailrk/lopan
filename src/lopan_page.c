@@ -343,7 +343,7 @@ internal usize wrap_end(String8 line, u32 const *place, usize from, u32 room, u3
     return end; /* one long word: a path, an address */
 }
 
-/* how many columns a line has: parted by two spaces or more */
+/* how many columns a line has: parted by two spaces or more (but for two after a sentence, which some type) */
 internal u32 line_columns(String8 line) {
     u32 columns = 0;
     usize gap = 2;
@@ -352,7 +352,9 @@ internal u32 line_columns(String8 line) {
             gap++;
             continue;
         }
-        columns += gap >= 2;
+        b32 sentence =
+            gap == 2 && b >= 3 && (line.str[b - 3] == '.' || line.str[b - 3] == '!' || line.str[b - 3] == '?');
+        columns += gap >= 2 && !sentence;
         gap = 0;
     }
     return columns;

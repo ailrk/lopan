@@ -1221,6 +1221,40 @@ static void log_moves_on(u32 from, u32 to, b32 at_end, u32 want) {
     CHECK(v->editor.pager.k == want);
 }
 
+/* a box that goes while it is read, and one of its name that comes: what is read stays, and e asks */
+static void test_went(void) {
+    Gfx g = { .mono_advance = one_wide };
+    View *v = View_Make();
+    v->g = &g;
+    v->W = 1300;
+    v->H = 860;
+    PageAsk log1 = { .id = Str8Lit("a"), .tab = Str8Lit("log"), .k = 1 };
+    TextSpan spans[] = { { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k"), .edit = Str8Lit("e") } };
+    PageAnswer page = { .text = Str8Lit("one\n"), .spans = spans, .span_count = 1 }, nothing = { 0 };
+    View_SetIndex(v, 0, log_index(1), 1);
+    editor_open(v, Idx_Find(v->ix, Str8Lit("a")), Str8(0, 0));
+    View_SetPage(v, &log1, &page);
+    CHECK(v->editor.text.shown && !v->editor.text.unsure);
+    Index *without = Idx_Make();
+    Idx_AddNode(without, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
+    Idx_Link(without);
+    View_SetIndex(v, 0, without, 2);
+    CHECK(v->editor.gone && v->editor.text.shown);
+    /* a page asked for before it went is answered after: with nothing, as there is nothing any more */
+    View_SetPage(v, &log1, &nothing);
+    CHECK(v->editor.text.shown);
+    CHECK_STR(v->editor.text.page.text, "one\n");
+    /* the name is on the map again. It may be another's (an address given out again): e asks before it changes it */
+    View_SetIndex(v, 0, log_index(1), 3);
+    CHECK(!v->editor.gone);
+    CHECK(v->editor.text.unsure);
+    View_SetPage(v, &log1, &page);
+    CHECK(v->editor.text.unsure);
+    editor_cursor_to(v, &v->editor.text, (PagePos){ 1, 1 }); /* the reader's own step: theirs to say */
+    CHECK(!v->editor.text.unsure);
+    editor_close(v);
+}
+
 /* the panel, in a window's order of events: an answer comes when it comes, and the reader does not wait for it */
 static ViewCmd next_ask(View *v, ViewCmdKind kind) {
     ViewCmd c = { 0 }, none = { 0 };
@@ -1419,6 +1453,8 @@ static void test_page_wrap(Arena *arena) {
     /* a table is not broken, nor the rows of it with a column empty; what stands apart from it is wrapped */
     CHECK_STR(rows_said(arena, "id  name   city\n1   Mira  Lodz\n2          Porto\n\na b c d e\n", 7),
               "0:id  name   city|0:1   Mira  Lodz|0:2          Porto|0:|0:a b c d|0:e|");
+    /* two spaces after a sentence's end are no column: prose is wrapped, however it was typed */
+    CHECK_STR(rows_said(arena, "One is.  Two is!  And three.\n", 10), "0:One is.|0:Two is!|0:And three.|");
 }
 
 /* A text of so many cells, one a line, each `key edit`, read; the cursor on line `on`; the same text again as `then`
@@ -1622,6 +1658,7 @@ int main(void) {
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();
+    test_went();
     test_held_lists();
     test_held_let_go();
     printf("%d checks, %d failed\n", g_checks, g_failed);
