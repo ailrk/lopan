@@ -1073,15 +1073,16 @@ internal void emit_put(Out *o, String8 path, String8 text, u32 mode, String8 now
     OutStr(o, Str8Lit("\n"));
 }
 
-/* the mode a `put` names: its nine bits, and nothing of what else a mode can say (an undo is text, and texts get edited) */
-internal u32 mode_read(String8 field) {
+/* the mode a `put` or a `mkdir` names: the bits in `may`, and nothing of what else a mode can say (an undo is text,
+ * and texts get edited) */
+internal u32 mode_read(String8 field, u32 may) {
     u32 mode = 0;
     for (usize i = 0; i < field.size; i++) {
         if (field.str[i] < '0' || field.str[i] > '7')
             return 0;
         mode = mode * 8 + (u32)(field.str[i] - '0');
     }
-    return mode & 0777;
+    return mode & may;
 }
 
 /* A directory an operation may take away (one it removes, or whose last file goes), and who might enter it */
@@ -1336,7 +1337,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                              : fail(e, "%.*s is not a path inside the project", f[1]);
         if (ok) {
             Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW]] */
-            put->mode = mode_read(f[3]);
+            put->mode = mode_read(f[3], 0777);
             put->expect = f[4];
         }
     } else if (Str8Match(verb, Str8Lit("del")) && nf >= 2) {
@@ -1350,7 +1351,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
         if (ok)
-            e->changes[e->change_count - 1].mode = mode_read(f[2]); /* mkdir PATH [MODE] */
+            e->changes[e->change_count - 1].mode = mode_read(f[2], 03777); /* mkdir PATH [MODE] */
     } else if (Str8Match(verb, Str8Lit("rmdir")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_true)

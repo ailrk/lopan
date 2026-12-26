@@ -1571,6 +1571,21 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     done
     want="remove: gone gone, 700 750, 700 750; rename: 700 750, 700 750, 700 750; move: 700 750, 700 750, 700 750; remove: 700 gone, 700 750, 700 750; "
     check "edit: a folder keeps its mode (done, undone, done and undone again: $said)" '[ "$said" = "$want" ]'
+    # with what else a folder's mode says: only the owner of a file removes it (1000), new files are of its group (2000)
+    if chmod 2770 "$ed/priv" 2>/dev/null && [ "$(mode_of "$ed/priv")" = 2770 ]; then
+        chmod 1777 "$ed/priv/deep"
+        "$lopan" edit "$ed" remove priv > "$t/ed-u8"
+        "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
+        said="$(modes priv)"
+        "$lopan" edit "$ed" rename priv '' privZ > "$t/ed-u8"
+        said="$said, $(modes privZ)"
+        "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
+        check "edit: a folder keeps its sticky and its group bit (undone, renamed, undone: $said, $(modes priv))" '[ "$said, $(modes priv)" = "2770 1777, 2770 1777, 2770 1777" ]'
+        chmod 0700 "$ed/priv"; chmod g-s "$ed/priv"; chmod 0750 "$ed/priv/deep"
+    fi
+    printf 'mkdir\tsly\t7755\n' | "$lopan" edit "$ed" - > /dev/null
+    check "edit: a folder's mode in an undo has no more than those (got: $(mode_of "$ed/sly"))" 'case "$(mode_of "$ed/sly")" in 3755|755) true ;; *) false ;; esac'
+    rmdir "$ed/sly"
     # one that may not be written can't be emptied: the rename above it is refused, and leaves nothing of the new folder
     chmod 555 "$ed/priv/deep"
     tree=$(cd "$ed" && find . | sort)

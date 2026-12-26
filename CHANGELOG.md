@@ -16,6 +16,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - The undo of an edit in a file set the file's permissions back, too, though another program had changed them since.
 - A folder renamed or moved whose files couldn't be written in the new place left an empty new folder behind, and lopan said
   nothing was changed.
+- A folder lost its sticky or setgid bit when it was renamed, or removed and brought back.
 
 ## 0.9.0
 
