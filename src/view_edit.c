@@ -431,18 +431,21 @@ internal void draw_moving(View *v) {
 
 /* one operation as a line: verb, id, hash, then up to two more fields.
  * Tabs and newlines cannot be in the ids we send. */
-internal usize op_line(View *v, u8 *buf, usize cap, char const *verb, u32 node, String8 a, String8 b) {
+internal void op_line(View *v, Out *o, char const *verb, u32 node, String8 a, String8 b) {
     Node *n = N(v, node);
-    int len = snprintf((char *)buf, cap, "%s\t%.*s\t%.*s\t%.*s%s%.*s\n", verb, (int)Min(n->id.size, 400),
-                       (char *)n->id.str, (int)n->hash.size, (char *)n->hash.str, (int)Min(a.size, 300), (char *)a.str,
-                       b.size ? "\t" : "", (int)Min(b.size, 200), (char *)b.str);
-    return len < 0 ? 0 : Min((usize)len, cap);
+    String8 fields[] = { Str8C(verb), n->id, n->hash, a, b };
+    u32 count = b.size ? 5 : 4;
+    for (u32 i = 0; i < count; i++) {
+        OutStr(o, fields[i]);
+        OutStr(o, i + 1 < count ? Str8Lit("\t") : Str8Lit("\n"));
+    }
 }
 
 internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
-    u8 buf[1000];
-    usize len = op_line(v, buf, sizeof(buf), verb, node, a, b);
-    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    Out o = OutMake();
+    op_line(v, &o, verb, node, a, b);
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, OutString(&o));
+    ArenaRelease(o.arena);
     c->has_pos = has_pos;
     c->x = x;
     c->y = y;
@@ -467,8 +470,7 @@ internal b32 takes_part(View *v, u32 node, u32 lead, b32 moving) {
 /* the same operation on every place picked, as one command (and one undo).
  * A place inside another that takes part goes with it and is not named. */
 internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
-    static u8 buf[16000];
-    usize len = 0;
+    Out o = OutMake();
     b32 moving = a.size > 0; /* it has a target */
     /* the lead last: it is the one that is selected afterwards, and placed */
     for (u32 pass = 0; pass < 2; pass++)
@@ -483,11 +485,11 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 u32 other = v->multi[k].at;
                 covered = other != node && takes_part(v, other, lead, moving) && inside(v, node, other);
             }
-            if (covered || len + 1000 > sizeof(buf))
-                continue;
-            len += op_line(v, buf + len, sizeof(buf) - len, verb, node, a, node == lead ? b : Str8(0, 0));
+            if (!covered)
+                op_line(v, &o, verb, node, a, node == lead ? b : Str8(0, 0));
         }
-    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, Str8(buf, len));
+    ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, OutString(&o));
+    ArenaRelease(o.arena);
     c->has_pos = has_pos;
     c->x = x;
     c->y = y;

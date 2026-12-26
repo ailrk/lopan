@@ -1132,6 +1132,13 @@ X
         out=$("$app" "$ae.6" --script "goto web/lib/util.js; pick web/main.js#main; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
         check "app: if one of several can't be removed, none is (got: $out)" '[ "$before" = "$(sums "$ae.6")" ] && echo "$out" | grep -q "cannot write web/main.js"'
     fi
+    # many places with long paths picked: all of them go, however long the list of them is
+    deep="$t/deep"; at=$(printf 'a_folder_with_quite_a_long_name_%.0s/' 1 2 3 4 5 6 7 8 9 10 11 12 13 14); at=${at%/}
+    mkdir -p "$deep/$at"; for k in $(seq 60); do echo "$k" > "$deep/$at/$k.txt"; done
+    picks=$(for k in $(seq 2 60); do echo "pick $at/$k.txt;"; done)
+    "$app" "$deep" --script "goto $at/1.txt; $picks key delete" > /dev/null 2>&1 || true
+    left=$(find "$deep" -name '*.txt' | wc -l)
+    check "app: Delete takes all of many places picked, though their paths are long (left: $left)" '[ "$left" = 0 ]'
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'

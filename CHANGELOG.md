@@ -31,6 +31,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - `Delete` left out some of the places picked: one inside another, or a function when a file was picked, too. It said "done"
   all the same.
 - In a folder of more than 3,000 things, one that grew was drawn over its neighbours. They make room now.
+- With many places picked, or very long paths, `Delete` and a move left some out and said "done", or found nothing by a name it
+  had cut short.
 
 ## 0.9.0
 
