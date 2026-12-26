@@ -91,6 +91,7 @@ typedef struct {
     i32 job_done;    /* the worker is done: written with release, read with acquire */
     u8 trouble[256]; /* what was last said to be wrong with the source (source_trouble) */
     u32 trouble_len;
+    Out pins_was;           /* the pins as this window last had them from the file (pins_show) */
     char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
     SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */
     SDL_Mutex *worker_lock;
@@ -396,6 +397,7 @@ internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
 internal void recent_add(App *a, String8 dir);
 internal String8 opened_as(App *a);
+internal void pins_show(App *a, String8 pins);
 
 #include "app_work.c"
 
@@ -725,6 +727,76 @@ internal void save_data(App *a, char const *name, String8 text, b32 empty_remove
     ScratchRelease(t);
 }
 
+/* the line of `pins` that is about `id` (an id, a tab, a note), without its end; empty if none is */
+internal String8 pin_line(String8 pins, String8 id) {
+    while (pins.size) {
+        String8 line = Str8Eat(&pins, '\n'), rest = line;
+        if (line.size && Str8Match(Str8Eat(&rest, '\t'), id))
+            return line;
+    }
+    return Str8(0, 0);
+}
+
+/* Pins, a line each, put together: `kept` is what the file has now, `was` what
+ * this window last knew of it, `mine` what it has. Another window on the project
+ * may have written since. So what this one added, changed or took away is done
+ * to the file, and the rest of it stays. */
+internal String8 pins_merged(Arena *arena, String8 kept, String8 was, String8 mine) {
+    Out o = OutMake();
+    for (String8 rest = kept; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n'), after = line;
+        String8 id = Str8Eat(&after, '\t');
+        if (!id.size)
+            continue;
+        String8 here = pin_line(mine, id), before = pin_line(was, id);
+        if (!here.size && before.size)
+            continue; /* taken away here */
+        b32 changed_here = here.size && !Str8Match(here, before);
+        OutStr(&o, changed_here ? here : line);
+        OutStr(&o, Str8Lit("\n"));
+    }
+    for (String8 rest = mine; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n'), after = line;
+        String8 id = Str8Eat(&after, '\t');
+        b32 added = id.size && !pin_line(kept, id).size && !Str8Match(line, pin_line(was, id));
+        if (!added)
+            continue; /* there already, or taken away by the other */
+        OutStr(&o, line);
+        OutStr(&o, Str8Lit("\n"));
+    }
+    String8 merged = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return merged;
+}
+
+/* The project's pins, to the view, and remembered for the next time
+ * (pins_merged): those the view has of them. If the file has more than it
+ * holds, the rest were never here, and so are not taken away here either. */
+internal void pins_show(App *a, String8 pins) {
+    View_SetPins(a->view, pins);
+    if (!a->pins_was.arena)
+        a->pins_was = OutMake();
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 shown = View_Pins(a->view, t.arena);
+    a->pins_was.arena->pos = 0;
+    OutStr(&a->pins_was, shown);
+    ScratchRelease(t);
+}
+
+/* the view's pins changed: kept with those another window kept meanwhile, and shown with them */
+internal void pins_save(App *a, String8 mine) {
+    if (!saves(a))
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 path = Proj_DataPath(a->proj, t.arena, "pins");
+    String8 kept = path.size ? OS_FileRead(t.arena, path) : Str8(0, 0);
+    String8 was = a->pins_was.arena ? OutString(&a->pins_was) : Str8(0, 0);
+    String8 pins = pins_merged(t.arena, kept, was, mine);
+    save_data(a, "pins", pins, b_true);
+    pins_show(a, pins);
+    ScratchRelease(t);
+}
+
 /* a grain as it is said: a source's own by its name, lopan's in words */
 internal char const *grain_said(App *a, String8 grain) {
     if (Proj_Grains(a->proj).size)
@@ -912,7 +984,7 @@ internal void run_commands(App *a) {
             setting_change(a, Str8Copy(a->arena, c.path), c.line == 1, Str8Copy(a->arena, c.text));
             break;
         case VCmd_Pins:
-            save_data(a, "pins", c.text, b_true);
+            pins_save(a, c.text);
             break;
         case VCmd_Searched:
             save_data(a, "searched", c.text, b_false);

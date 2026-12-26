@@ -1779,6 +1779,23 @@ X
     noted=$(tr '\t\n' '=|' < "$vw/.lopan/pins")
     check "app: the next time its note is there to go on with (got: $noted)" '[ "$noted" = "src/b.c#top=|src/a.c#mid=why it matters, still|" ]'
     rm -f "$vw/.lopan/pins"
+    # another window on the project keeps pins of its own meanwhile (here: a line added to the file, one taken out): each
+    # keeps what the other did, and a note, a pin more and a pin less are done to what is there
+    pins="$vw/.lopan/pins"
+    printf 'src/b.c#top\told\nsrc/hub.c#hub\t\n' > "$pins"
+    theirs="printf 'src/b.c#top\\told\\nsrc/far.c#far1\\ttheirs\\n' > $pins"
+    printf '%s\n' "$theirs" > "$t/theirs.sh"
+    out=$(in_view "sh sh $t/theirs.sh; goto src/a.c#mid; type s; pins")
+    kept=$(tr '\t\n' '=|' < "$pins")
+    check "app: a pin is added to what another window kept (got: $kept, shown here: $out)" '[ "$kept" = "src/b.c#top=old|src/far.c#far1=theirs|src/a.c#mid=|" ] && [ "$out" = 3 ]'
+    in_view "sh sh $t/theirs.sh; goto src/b.c#top; type s" > /dev/null
+    kept=$(tr '\t\n' '=|' < "$pins")
+    check "app: and one taken away here is, with theirs left (got: $kept)" '[ "$kept" = "src/far.c#far1=theirs|" ]'
+    # more of them than one window holds: a pin less here is one less, and not all that it doesn't show
+    { printf 'src/b.c#top\t\n'; for k in $(seq 1 80); do printf 'src/far.c#far%d\t\n' "$k"; done; } > "$pins"
+    in_view "goto src/b.c#top; type s" > /dev/null
+    check "app: pins beyond what a window holds stay in the file (kept: $(wc -l < "$pins") of 81)" '[ "$(wc -l < "$pins")" = 80 ]'
+    rm -f "$pins"
     # back and forward: the selection, and the map with it
     out=$(in_view "goto src/a.c#mid; state; goto src/far.c#far60; state; type [; wait 1; state; type ]; wait 1; state")
     seen=$(echo "$out" | awk '$1 == "selected" { s = $2 } $1 == "camera" { print s "@" $2 "," $3 }' | tr '\n' ' ')

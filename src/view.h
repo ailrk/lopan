@@ -141,6 +141,8 @@ void View_SetMiniSize(View *v, u32 size);
 void View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */
 void View_SetPins(View *v, String8 pins);
+/* those it has, the same way: fewer than it was given, if they were more than it holds */
+String8 View_Pins(View *v, Arena *arena);
 u32 View_PinCount(View *v);
 String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` lines (the script's state) */
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */

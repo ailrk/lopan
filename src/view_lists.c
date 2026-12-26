@@ -702,19 +702,23 @@ internal u32 pin_find(View *v, u32 node) {
 }
 
 /* all of them, for the application to keep with the project */
-internal void pins_changed(View *v) {
-    ArenaTemp scratch = ScratchGet(0, 0);
-    Out o = { .arena = scratch.arena };
-    u8 *start = scratch.arena->base + scratch.arena->pos;
+String8 View_Pins(View *v, Arena *arena) {
+    Out o = OutMake();
     for (u32 k = 0; k < v->pin_count; k++) {
         OutStr(&o, Str8(v->pins[k].id, v->pins[k].id_len));
         OutStr(&o, Str8Lit("\t"));
         OutStr(&o, Str8(v->pins[k].note, v->pins[k].note_len));
         OutStr(&o, Str8Lit("\n"));
     }
-    String8 text = Str8(start, (usize)(scratch.arena->base + scratch.arena->pos - start));
-    command(v, VCmd_Pins, Str8(0, 0), 0, text);
-    ScratchRelease(scratch);
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return text;
+}
+
+internal void pins_changed(View *v) {
+    ArenaTemp t = ScratchGet(0, 0);
+    command(v, VCmd_Pins, Str8(0, 0), 0, View_Pins(v, t.arena));
+    ScratchRelease(t);
 }
 
 internal void pin_set(View *v, u32 node, String8 note, b32 keep_note) {

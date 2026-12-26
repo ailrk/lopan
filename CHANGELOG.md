@@ -54,6 +54,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - `Delete` could remove places you had picked before, instead of the one you had gone to since.
 - Scripts stopped being executable when they were moved, renamed, or removed and brought back.
 - A rename, a note or an open menu could end up on another function, if a file was saved while you typed.
+- Two windows open on one project lost each other's pins.
 - lopan's settings file keeps your comments, order and spacing when you change something in the window.
 
 ### Fixed: the map

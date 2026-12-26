@@ -334,7 +334,7 @@ internal void open_done(App *a, Job *j) {
         String8 path = Proj_DataPath(a->proj, t.arena, "searched");
         View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         path = Proj_DataPath(a->proj, t.arena, "pins");
-        View_SetPins(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        pins_show(a, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         ScratchRelease(t);
     }
     View_SetIndex(a->view, a->proj, j->ix, app_now(a)); /* lets go of the old index */
