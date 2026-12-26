@@ -9,6 +9,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - **Tabs.** The window that reads what is selected (`o`) is an editor now: a program that draws its own map can part what a box has
   to say into topics, a log from its events. Each has a tab and pages of its own, and the window stays on a topic from box to box.
   A log opens at its end, and stays there as it grows. `Tab` goes to the next.
+- The editor's title says after the name which boxes it is in.
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through
   a macro or a string isn't seen; "used by: no line on this map" on the map of a program that draws its own.
 - A search on code that finds nothing says that names were looked through, not the text in files. For agents, `find` says

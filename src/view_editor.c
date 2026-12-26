@@ -673,6 +673,32 @@ internal void draw_box_unfold(View *v) {
     hot_add(v, x, y, w, h, Hot_Unfold, v->sel.at);
 }
 
+/* After the name, dim, the boxes it is in: a name such as "[0]" or "id"
+ * doesn't say of what. The innermost is what tells most: where there is
+ * not room for all, the outer ones go */
+internal void draw_editor_in(View *v, u32 node, f32 x, f32 base, f32 right) {
+    Gfx *g = v->g;
+    f32 fs = U(v, 12);
+    String8 between = Str8Lit("  \xe2\x80\xba  "), more = Str8Lit("\xe2\x80\xa6  \xe2\x80\xba  ");
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 in = { 0 };
+    for (u32 up = N(v, node)->parent; up != NONE && N(v, up)->parent != NONE; up = N(v, up)->parent) {
+        String8 name = display_name(v, up);
+        String8 longer = in.size ? Str8Cat3(t.arena, name, between, in) : Str8Copy(t.arena, name);
+        b32 last = N(v, up)->parent == NONE || N(v, N(v, up)->parent)->parent == NONE;
+        f32 w = g->text_width(g->ctx, Font_Sans, fs, longer);
+        f32 cut = last ? 0 : g->text_width(g->ctx, Font_Sans, fs, more); /* room to say that there are more */
+        if (x + w + cut > right) {
+            if (in.size)
+                in = Str8Cat2(t.arena, more, in);
+            break;
+        }
+        in = longer;
+    }
+    g->text(g->ctx, Font_Sans, fs, x, base, in, v->pal.dim, 0);
+    ScratchRelease(t);
+}
+
 /* the title bar: what it reads, which page, the way to the others, close */
 internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
     Gfx *g = v->g;
@@ -697,7 +723,9 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
     String8 name;
     String8 full = at_node != NONE ? display_name(v, at_node) : editor_id(v);
     text_fit(v, Font_Bold, fs, full, px - x - U(v, 20), &name, nb, sizeof(nb));
-    g->text(g->ctx, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, 0);
+    f32 name_w = g->text(g->ctx, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, 0);
+    if (at_node != NONE)
+        draw_editor_in(v, at_node, x + U(v, 12) + name_w + U(v, 12), y + head * 0.66f, px - U(v, 8));
     hot_add(v, x, y, px - x - U(v, 4), head, Hot_EditorTitle, 0);
 }
 
