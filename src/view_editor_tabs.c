@@ -48,11 +48,8 @@ internal u32 tab_named(Tab const *tabs, u32 count, String8 name) {
 }
 
 /* a node's tabs, in `arena`, in the order of their row; how many: 0 if it has none */
-internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
+internal u32 tabs_read(String8 lines, Arena *arena, Tab **out) {
     *out = 0;
-    if (!v->ix || node == NONE)
-        return 0;
-    String8 lines = Idx_Attr(v->ix, node, Str8Lit("tabs"));
     if (!lines.size)
         return 0;
     u32 most = 1;
@@ -68,6 +65,19 @@ internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
     }
     *out = tabs;
     return count;
+}
+
+internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
+    b32 there = v->ix && node != NONE;
+    return tabs_read(there ? Idx_Attr(v->ix, node, Str8Lit("tabs")) : Str8(0, 0), arena, out);
+}
+
+/* the tabs of the node the editor is on; gone from the map, those it had */
+internal u32 editor_tabs(View *v, Arena *arena, Tab **out) {
+    u32 node = Idx_Find(v->ix, editor_id(v));
+    if (node != NONE)
+        return node_tabs(v, node, arena, out);
+    return tabs_read(Str8(v->editor.kept_tabs, v->editor.kept_tabs_len), arena, out);
 }
 
 /* the tab a window opened on the node opens on */
@@ -103,7 +113,7 @@ internal void tab_take(View *v, Tab const *tab) {
     v->editor.tab.name_len = (u32)tab->name.size;
     v->editor.tab.end = tab->end;
     v->editor.tab.panel = tab->panel;
-    if (!tab->panel && v->editor.panel.text.shown) {
+    if (!tab->panel && v->editor.panel.text.shown && !v->editor.gone) {
         if (v->editor.cell.in_panel)
             editor_value_drop(v);
         panel_drop(v);
@@ -116,8 +126,10 @@ internal void tab_take(View *v, Tab const *tab) {
 internal void tab_open(View *v, Tab const *tab, u32 k) {
     editor_value_drop(v); /* another topic: a value being typed was for the one before */
     v->editor.pager.typing = b_false;
-    if (!Str8Match(tab->name, editor_tab(v)))
+    if (!Str8Match(tab->name, editor_tab(v))) {
         panel_ask_anew(v);
+        v->editor.text.across = 0;
+    }
     tab_take(v, tab);
     if (!k)
         k = tab->end ? tab->pages : 1;
@@ -128,7 +140,7 @@ internal void tab_open(View *v, Tab const *tab, u32 k) {
 internal b32 tab_step(View *v, i32 by) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
-    u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
+    u32 count = editor_tabs(v, t.arena, &tabs);
     u32 at = tab_named(tabs, count, editor_tab(v));
     if (count > 1 && at != NONE)
         tab_open(v, &tabs[(at + count + (u32)by) % count], 0);
@@ -140,7 +152,7 @@ internal b32 tab_step(View *v, i32 by) {
 internal void tab_go(View *v, String8 name) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
-    u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
+    u32 count = editor_tabs(v, t.arena, &tabs);
     u32 at = tab_named(tabs, count, name);
     if (at != NONE && !Str8Match(name, editor_tab(v)))
         tab_open(v, &tabs[at], 0);
@@ -151,7 +163,7 @@ internal void tab_go(View *v, String8 name) {
 internal void tab_pick(View *v, u32 which) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
-    u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
+    u32 count = editor_tabs(v, t.arena, &tabs);
     if (which < count && !Str8Match(tabs[which].name, editor_tab(v)))
         tab_open(v, &tabs[which], 0);
     ScratchRelease(t);

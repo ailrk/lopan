@@ -311,6 +311,10 @@ Unfold %u pages	Desplegar %u páginas
 page %u of %u	página %u de %u
 page %.*s_ of %u	página %.*s_ de %u
 nothing more to say here	nada más que decir aquí
+gone from the map since %s: this is what was read last	ya no está en el mapa desde las %s: esto es lo último que se leyó
+not read before it went	no se leyó antes de que desapareciera
+it is gone from the map: nothing of it can be changed	ya no está en el mapa: no se puede cambiar nada
+it is on the map again	vuelve a estar en el mapa
 this page did not come	esta página no ha llegado
 reading…	leyendo…
 not on the map now	no está en el mapa

@@ -498,8 +498,11 @@ typedef struct {
 } PageRow;
 /* The page's lines in rows no wider than `cols`: broken at a space, or, in a
  * word longer than a row, anywhere. What follows stands under the line's
- * second column if it has one ("name   value"), else under its beginning */
-PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count);
+ * second column if it has one ("name   value"), else under its beginning.
+ * A line of three columns or more is of a table, and with it those next to
+ * it that have columns: they are not wrapped, however wide. widest: of the
+ * rows, in places */
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *widest);
 u32 Page_PlaceAt(Page const *page, PagePos at);        /* how many stand before that column */
 u32 Page_ColAt(Page const *page, u32 line, u32 place); /* the column of the letter that stands there */
 /* a place kept inside its line's text (column 1 on an empty line) */

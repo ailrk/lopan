@@ -42,7 +42,8 @@ internal EditorText *editor_keys_text(View *v) {
 internal b32 panel_subject(View *v, String8 *key) {
     Editor *e = &v->editor;
     *key = Str8(0, 0);
-    if (!e->open || !e->tab.panel || e->panel.closed || !e->text.shown || (e->pager.waiting && !e->pager.again))
+    if (!e->open || e->gone || !e->tab.panel || e->panel.closed || !e->text.shown ||
+        (e->pager.waiting && !e->pager.again))
         return b_false;
     u32 cell = editor_cur_cell(&e->text);
     if (cell != NONE)
@@ -127,7 +128,7 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         editor_place_back(v, &p->text, &was);
     } else {
         p->text.sel.line = 0;
-        p->text.scroll = p->text.across = 0;
+        p->text.scroll = 0;
         p->text.cur = p->text.shown ? Page_Home(&p->text.page, b_false) : (PagePos){ 0 };
         /* the reader is in it, and it is about something else now: what they were on went from the page */
         p->text.unsure = p->focused;
@@ -154,7 +155,8 @@ internal u32 editor_cur_link(EditorText *tx) {
 internal void panel_enter(View *v) {
     EditorPanel *p = &v->editor.panel;
     String8 key;
-    if (!p->text.shown || !p->known || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len)))
+    b32 kept = v->editor.gone && p->text.shown; /* no more is asked, and it can still be read */
+    if (!kept && (!p->text.shown || !p->known || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len))))
         return;
     p->focused = b_true;
     p->text.unsure = b_false;

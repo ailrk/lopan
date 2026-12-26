@@ -70,7 +70,8 @@
 # FAKE_TABS=1: d/a.txt and d/b.txt can be read by topics (attribute tabs): log,
 #   events, yaml; many: d/b.txt by twelve. The log's pages are what the
 #   file FAKE_LOG_PAGES says (gone: no events; mute: a page of events comes without the tab's
-#   name; read: a refresh says that only what is read changed); the file FAKE_GREW, a piece
+#   name; read: a refresh says that only what is read changed; away: d/a.txt
+#   is not there; wide: the log is a table of 300 columns); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
@@ -136,6 +137,9 @@ index() {
     printf 'lopan\t1\n'
     printf 'n\t.\t\tdir\th0\t0\t0\tfake\n'
     printf 'n\td\t.\tdir\th1\t0\t0\td\n'
+    if [ -n "${FAKE_LOG_PAGES:-}" ]; then # d/a.txt goes, and comes again
+        dropped=0; [ "$(cat "$FAKE_LOG_PAGES" 2>/dev/null)" = away ] && dropped=1
+    fi
     [ "$dropped" = 0 ] && printf 'n\td/a.txt\td\tfile\th2\t1\t2\ta.txt\n'
     printf 'n\td/b.txt\td\tfile\th3\t1\t1\tb.txt\n'
     if [ "${FAKE_TEXTLESS:-}" = 1 ]; then
@@ -156,8 +160,8 @@ index() {
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
         n=2; [ -n "${FAKE_LOG_PAGES:-}" ] && [ -f "$FAKE_LOG_PAGES" ] && n=$(cat "$FAKE_LOG_PAGES")
-        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read) n=2 ;; esac
-        printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
+        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read | away | wide) n=2 ;; esac
+        [ "$dropped" = 0 ] && printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
         row='log\t1\tnone\nevents\t1\nyaml\t3\t\tstrange first'
         if [ "$FAKE_TABS" = many ]; then
             row=""; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do row="$row\\ntopic number $i\\t1"; done
@@ -366,10 +370,18 @@ $hit" ;;
                                         at=$((at + 1)); text="${text}entry $i of page $k\\n"
                                         spans="$spans$at\\t1\\t$((6 + ${#i}))\\t3\\tk$i\\tentry $i\\n"
                                     done
+                                    if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = wide ]; then # a table, its head marked
+                                        text="NAME$(printf '%0290d' 0 | tr 0 ' ')LAST\\n"; spans="1\\t1\\t298\\t6\\n"
+                                        for i in $(seq 1 60); do
+                                            text="${text}row $i$(printf "%0$((290 - ${#i}))d" 0 | tr 0 ' ')end\\n"
+                                            spans="$spans$((i + 1))\\t1\\t$((4 + ${#i}))\\t3\\tr$i\\trow $i\\n"
+                                        done
+                                    fi
                                 elif [ "$name" = events ]; then # links: into a tab, at a cell; and to one that is not there
                                     spans="2\\t1\\t6\\t\\tk1\\tto b\\td/b.txt\\t\\t2\\tlog\\t1\\tk40\\n"
                                     spans="${spans}3\\t1\\t6\\t\\tk2\\tto b\\td/b.txt\\t\\t\\tno such\\t3\\tk1\\n"
                                 fi
+                                [ "$id" = d/a.txt ] && [ "$dropped" = 1 ] && { text=""; spans=""; } # gone: nothing of it
                                 # (one that forgets to say which tab the page is of)
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 ends=$name

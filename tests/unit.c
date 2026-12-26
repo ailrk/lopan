@@ -1363,8 +1363,8 @@ static String8 rows_said(Arena *arena, char const *text, u32 cols) {
     Page page;
     PageAnswer a = { .text = Str8C(text) };
     Page_Make(&page, arena, &a);
-    u32 count;
-    PageRow *rows = Page_Wrap(&page, arena, cols, &count);
+    u32 count, widest;
+    PageRow *rows = Page_Wrap(&page, arena, cols, &count, &widest);
     Out o = OutMake();
     for (u32 r = 0; r < count; r++) {
         String8 line = Page_Line(&page, rows[r].line);
@@ -1392,6 +1392,9 @@ static void test_page_wrap(Arena *arena) {
     CHECK_STR(rows_said(arena, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\n", 4),
               "0:\xe6\x97\xa5\xe6\x9c\xac|0:\xe8\xaa\x9e|"); /* wide letters: two places each */
     CHECK_STR(rows_said(arena, "a   \n", 4), "0:a   |");
+    /* a table is not broken, nor the rows of it with a column empty; what stands apart from it is wrapped */
+    CHECK_STR(rows_said(arena, "id  name   city\n1   Mira  Lodz\n2          Porto\n\na b c d e\n", 7),
+              "0:id  name   city|0:1   Mira  Lodz|0:2          Porto|0:|0:a b c d|0:e|");
 }
 
 /* A text of so many cells, one a line, each `key edit`, read; the cursor on line `on`; the same text again as `then`

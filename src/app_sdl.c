@@ -1445,8 +1445,12 @@ internal void handle(App *a, SDL_Event *e) {
             View_MouseUp(a->view, button, e->button.x * d, e->button.y * d);
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (a->proj)
-            View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now());
+        if (a->proj) {
+            if (e->wheel.y != 0)
+                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now());
+            if (e->wheel.x != 0)
+                View_WheelAcross(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
+        }
         break;
     case SDL_EVENT_TEXT_INPUT:
         if (a->proj && !(SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))

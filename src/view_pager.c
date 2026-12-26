@@ -22,10 +22,14 @@ internal void pager_go(View *v, u32 k) {
         return;
     v->editor.panel.focused = b_false; /* the keys are the page's */
     v->editor.pager.k = k;
+    if (v->editor.gone) { /* nothing more comes of it */
+        editor_show_kept(v);
+        return;
+    }
     v->editor.pager.waiting = b_true;
     v->editor.pager.again = v->editor.pager.missing = v->editor.pager.moved_on = b_false;
     v->editor.pager.cur_from_end = v->editor.tab.end; /* of a log one wants the last words, of an older page too */
-    v->editor.text.scroll = v->editor.text.across = 0;
+    v->editor.text.scroll = 0;                        /* (sideways the reader stays where they are, on the same tab) */
     v->editor.text.want_len = 0;
     command(v, VCmd_Page, editor_id(v), k, editor_tab(v));
 }
@@ -46,7 +50,7 @@ internal void pager_turn(View *v, i32 by, b32 to_end) {
  * reader. One that did not come is asked for as if for the first time */
 internal void pager_again(View *v) {
     v->editor.panel.stale = b_true; /* what it says, too */
-    if (!v->editor.open || v->editor.pager.waiting || !v->editor.pager.k)
+    if (!v->editor.open || v->editor.gone || v->editor.pager.waiting || !v->editor.pager.k)
         return;
     if (v->editor.pager.missing) {
         pager_go(v, v->editor.pager.k);

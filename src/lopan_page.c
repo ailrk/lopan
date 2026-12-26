@@ -343,14 +343,43 @@ internal usize wrap_end(String8 line, u32 const *place, usize from, u32 room, u3
     return end; /* one long word: a path, an address */
 }
 
-PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count) {
+/* how many columns a line has: parted by two spaces or more */
+internal u32 line_columns(String8 line) {
+    u32 columns = 0;
+    usize gap = 2;
+    for (usize b = 0; b < line.size; b++) {
+        if (line.str[b] == ' ') {
+            gap++;
+            continue;
+        }
+        columns += gap >= 2;
+        gap = 0;
+    }
+    return columns;
+}
+
+/* is one of the lines that stand together from `l` on (to an empty one) a table's? */
+internal b32 table_from(Page const *page, u32 l) {
+    for (; l <= page->lines && Page_Line(page, l).size; l++) {
+        if (line_columns(Page_Line(page, l)) >= 3)
+            return b_true;
+    }
+    return b_false;
+}
+
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *widest) {
     cols = Max(cols, 4u);
     /* a row for each letter would be the most: what is not used is given back */
     usize start = arena->pos;
     PageRow *rows = PushArrayNoZero(arena, PageRow, page->text.size + page->lines);
     u32 n = 0, above = 0;
+    b32 table = b_false, together = b_false; /* the line before was not empty, and its lines have a table among them */
+    *widest = 0;
     for (u32 l = 1; l <= page->lines; l++) {
         String8 line = Page_Line(page, l);
+        if (!together)
+            table = table_from(page, l);
+        together = line.size > 0;
         ArenaTemp t = ScratchGet(&arena, 1);
         u32 *place = Page_Places(t.arena, line);
         u32 indent = line.size ? wrap_indent(line, place, cols, above) : 0;
@@ -358,8 +387,10 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count) {
         usize from = 0;
         do {
             u32 in = from ? indent : 0;
-            usize to = wrap_end(line, place, from, cols - in, from ? 0 : indent);
+            usize to = table && line_columns(line) >= 2 ? line.size
+                                                        : wrap_end(line, place, from, cols - in, from ? 0 : indent);
             rows[n++] = (PageRow){ l, (u32)from, (u32)to, in };
+            *widest = Max(*widest, in + place[to] - place[from]);
             while (to < line.size && line.str[to] == ' ')
                 to++; /* the space it was broken at is not drawn */
             from = to;

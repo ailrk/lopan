@@ -311,6 +311,10 @@ Unfold %u pages	展开 %u 页
 page %u of %u	第 %u 页，共 %u 页
 page %.*s_ of %u	第 %.*s_ 页，共 %u 页
 nothing more to say here	此处没有更多信息
+gone from the map since %s: this is what was read last	自 %s 起已不在地图上：这是最后读到的内容
+not read before it went	消失前未读取
+it is gone from the map: nothing of it can be changed	它已不在地图上：无法更改
+it is on the map again	它又回到地图上了
 this page did not come	未收到此页
 reading…	读取中…
 not on the map now	当前不在地图上

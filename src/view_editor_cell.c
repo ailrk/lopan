@@ -50,6 +50,10 @@ internal void editor_value_drop(View *v) {
 
 /* e: a new value for the cell under the cursor is typed, at the foot */
 internal void editor_value_begin(View *v) {
+    if (v->editor.gone) {
+        View_Toast(v, TR("it is gone from the map: nothing of it can be changed"), v->now);
+        return;
+    }
     EditorText *tx = editor_keys_text(v);
     u32 cell = editor_editable(tx);
     String8 edit_id = cell != NONE ? tx->page.cells[cell].edit : Str8(0, 0);

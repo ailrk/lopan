@@ -311,6 +311,10 @@ Unfold %u pages	Déplier %u pages
 page %u of %u	page %u sur %u
 page %.*s_ of %u	page %.*s_ sur %u
 nothing more to say here	rien de plus à dire ici
+gone from the map since %s: this is what was read last	absent de la carte depuis %s : voici ce qui a été lu en dernier
+not read before it went	pas lu avant sa disparition
+it is gone from the map: nothing of it can be changed	ce n'est plus sur la carte : rien ne peut y être modifié
+it is on the map again	de nouveau sur la carte
 this page did not come	cette page n'est pas arrivée
 reading…	lecture en cours…
 not on the map now	absent de la carte

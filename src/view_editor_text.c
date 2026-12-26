@@ -37,6 +37,11 @@ internal u32 text_rows(EditorText *tx) {
     return tx->rows ? tx->row_count : tx->page.lines;
 }
 
+/* how wide the widest of them is, in places */
+internal u32 text_widest(EditorText *tx) {
+    return tx->rows ? tx->rows_widest : tx->page.widest;
+}
+
 /* the r-th row, from 0 */
 internal PageRow text_row(EditorText *tx, u32 r) {
     if (tx->rows)
@@ -73,7 +78,7 @@ internal void editor_wrap(View *v) {
     PageRow top = text_row(tx, (u32)tx->scroll);
     b32 had = tx->rows != 0;
     ArenaPopTo(tx->arena, tx->page_end);
-    tx->rows = Page_Wrap(&tx->page, tx->arena, cols, &tx->row_count);
+    tx->rows = Page_Wrap(&tx->page, tx->arena, cols, &tx->row_count, &tx->rows_widest);
     tx->row_cols = cols;
     if (had)
         tx->scroll = (f32)text_row_of(tx, (PagePos){ top.line, top.from + 1 });
@@ -86,27 +91,59 @@ internal u32 editor_cur_cell(EditorText *tx) {
     return tx->shown ? Page_CellAt(&tx->page, tx->cur) : NONE;
 }
 
-/* the page scrolled so the cursor is in sight, sideways too: all of the cell it is on, or its beginning if that is too long */
-internal void editor_show_cursor(View *v, EditorText *tx) {
+/* The heading a row is under, if that is above it: the last line before it
+ * that begins as one (CLASS 6). Over a table it says what its columns are,
+ * and stays in sight while the reader is further down. Of the page only; 0: none */
+internal u32 text_head(EditorText *tx, u32 row) {
+    if (tx->rows)
+        return 0;
+    u32 head = 0;
+    for (u32 k = 0; k < tx->page.paint_count && tx->page.paints[k].line <= row; k++) {
+        if (tx->page.paints[k].cls == Paint_Heading && tx->page.paints[k].col == 1)
+            head = tx->page.paints[k].line;
+    }
+    return head;
+}
+
+/* scrolled down or up so that the cursor's row is in sight, and not under a heading that stands there */
+internal void editor_show_row(View *v, EditorText *tx) {
     f32 row = (f32)text_row_of(tx, tx->cur);
     u32 rows = editor_rows(v, tx);
-    if (row < tx->scroll)
-        tx->scroll = row;
+    f32 under = text_head(tx, (u32)row) && rows > 2 ? 1 : 0;
+    if (row - under < tx->scroll)
+        tx->scroll = row - under;
     if (row > tx->scroll + rows - 1)
         tx->scroll = row - (rows - 1);
-    if (tx->rows)
-        return; /* wrapped: nothing is further right */
+}
 
+/* so many places to the right, as far as there is something */
+internal void editor_go_across(View *v, EditorText *tx, f32 to) {
+    f32 most = Max(0.0f, (f32)text_widest(tx) - editor_cols(v, tx));
+    tx->across = tx->shown_across = Clamp(0.0f, to, most);
+}
+
+/* and sideways, too: all of the cell the cursor is on, or its beginning if that is too long */
+internal void editor_show_cursor(View *v, EditorText *tx) {
+    if (!tx->shown)
+        return;
+    editor_show_row(v, tx);
     f32 cols = editor_cols(v, tx);
+    if ((f32)text_widest(tx) <= cols)
+        return;
+    PageRow row = text_row(tx, text_row_of(tx, tx->cur));
+    u32 begins = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.from + 1 });
     u32 cell = editor_cur_cell(tx);
-    f32 from = (f32)Page_PlaceAt(&tx->page, tx->cur);
     PagePos end = tx->cur;
     end.col += cell != NONE ? tx->page.cells[cell].len : 1;
-    f32 to = Max(from + 1, (f32)Page_PlaceAt(&tx->page, end));
-    if (to > tx->across + cols)
-        tx->across = ceilf(to - cols);
-    if (from < tx->across)
-        tx->across = from;
+    f32 from = (f32)(row.indent + Page_PlaceAt(&tx->page, tx->cur) - begins);
+    f32 to = Max(from + 1, (f32)(row.indent + Page_PlaceAt(&tx->page, end) - begins));
+    f32 across = tx->shown_across;
+    if (to > across + cols)
+        across = ceilf(to - cols);
+    if (from < across)
+        across = from;
+    if (across != tx->shown_across)
+        editor_go_across(v, tx, across);
 }
 
 /* is the reader at the page's end: the cursor there, and the end in sight */
@@ -118,10 +155,11 @@ internal b32 editor_at_end(View *v, EditorText *tx) {
     return cur.line == end.line && cur.col == end.col && below < 1;
 }
 
+/* the cursor at a place, and that in sight; sideways the text stays, it is the reader who goes there (editor_show_cursor) */
 internal void editor_cursor_to(View *v, EditorText *tx, PagePos at) {
     tx->cur = at;
     tx->unsure = b_false;
-    editor_show_cursor(v, tx);
+    editor_show_row(v, tx);
 }
 
 /* a step of the cursor: off the page's end, on to the next page */
@@ -211,6 +249,8 @@ internal PagePos editor_hit(EditorText *tx, f32 x, f32 y) {
     f32 adv = tx->advance > 0 ? tx->advance : 1;
     f32 lh = tx->line_h > 0 ? tx->line_h : 1;
     i64 r = (i64)tx->first_row + (i64)floorf((y - tx->top) / lh);
+    if (tx->head_line && r == (i64)tx->first_row)
+        r = (i64)tx->head_line - 1; /* the heading that stands there */
     PageRow row = text_row(tx, (u32)Clamp(0, r, (i64)Max(1u, text_rows(tx)) - 1));
     f32 across = Max(0.0f, floorf((x - tx->left) / adv) - (f32)row.indent);
     u32 begins = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.from + 1 });
@@ -368,17 +408,90 @@ internal void editor_line_links(View *v, EditorText *tx, LineDraw const *d, Stri
     }
 }
 
-/* at the text's right edge, when there is more of it than fits: how much of it is in sight, and where that is */
+/* At the text's right edge, when there is more of it than fits: how much of
+ * it is in sight, and where that is. Its handle is held to go elsewhere */
 internal void draw_text_bar(View *v, EditorText *tx, f32 right, f32 top, f32 bottom, u32 rows) {
     u32 all = text_rows(tx);
+    tx->bar_h = 0;
     if (all <= rows)
         return;
     Gfx *g = v->g;
-    f32 h = bottom - top;
-    f32 thumb = Max(U(v, 18), h * (f32)rows / (f32)all);
+    b32 panel = tx == &v->editor.panel.text;
+    f32 h = bottom - top, wide = U(v, 13);
+    f32 thumb = Min(h, Max(U(v, 28), h * (f32)rows / (f32)all));
     f32 at = top + (h - thumb) * tx->scroll / (f32)(all - rows);
-    g->rect(g->ctx, right - U(v, 6), top, U(v, 4), h, Fade(v->pal.panel_line, 0.35f));
-    g->rect(g->ctx, right - U(v, 6), at, U(v, 4), thumb, Fade(v->pal.dim, 0.75f));
+    tx->bar_top = top;
+    tx->bar_h = h;
+    tx->thumb_h = thumb;
+    b32 grabbed = v->editor.barring == 1u + (panel ? Bar_Panel : 0);
+    b32 over = grabbed || mouse_in(v, right - U(v, 4) - wide, top, wide, h);
+    f32 w = U(v, over ? 8 : 5), x = right - U(v, 5) - w;
+    g->rect(g->ctx, x, top, w, h, Fade(v->pal.panel_line, 0.35f));
+    g->rect(g->ctx, x, at, w, thumb, grabbed ? v->pal.in : Fade(v->pal.dim, over ? 0.95f : 0.7f));
+    hot_add(v, right - U(v, 4) - wide, top, wide, h, Hot_TextBar, panel);
+}
+
+/* the one at its foot, where it is wider than its room */
+internal void draw_foot_bar(View *v, EditorText *tx, f32 x, f32 wide, f32 y) {
+    f32 cols = editor_cols(v, tx), all = (f32)text_widest(tx);
+    tx->bar_w = 0;
+    if (all <= cols)
+        return;
+    Gfx *g = v->g;
+    b32 panel = tx == &v->editor.panel.text;
+    f32 left = x + U(v, 14), w = wide - U(v, EDITOR_PAD), room = U(v, EDITOR_BAR);
+    f32 thumb = Min(w, Max(U(v, 28), w * cols / all));
+    tx->bar_left = left;
+    tx->bar_w = w;
+    tx->thumb_w = thumb;
+    b32 grabbed = v->editor.barring == 1u + Bar_Foot + (panel ? Bar_Panel : 0);
+    b32 over = grabbed || mouse_in(v, left, y, w, room);
+    f32 h = U(v, over ? 8 : 5), by = y + (room - h) / 2;
+    g->rect(g->ctx, left, by, w, h, Fade(v->pal.panel_line, 0.35f));
+    g->rect(g->ctx, left + (w - thumb) * tx->shown_across / (all - cols), by, thumb, h,
+            grabbed ? v->pal.in : Fade(v->pal.dim, over ? 0.95f : 0.7f));
+    hot_add(v, left, y, w, room, Hot_TextBar, Bar_Foot | (panel ? Bar_Panel : 0));
+}
+
+/* a bar's handle taken to where the pointer is */
+internal void editor_bar_to(View *v, u32 bar, f32 x, f32 y) {
+    EditorText *tx = bar & Bar_Panel ? &v->editor.panel.text : &v->editor.text;
+    if (bar & Bar_Foot) {
+        f32 way = tx->bar_w - tx->thumb_w, over = (f32)text_widest(tx) - editor_cols(v, tx);
+        if (way > 0 && over > 0)
+            editor_go_across(v, tx, Clamp(0.0f, (x - v->editor.bar_grab - tx->bar_left) / way, 1.0f) * over);
+        return;
+    }
+    u32 rows = editor_rows(v, tx), all = text_rows(tx);
+    f32 way = tx->bar_h - tx->thumb_h;
+    if (all > rows && way > 0)
+        tx->scroll = Clamp(0.0f, (y - v->editor.bar_grab - tx->bar_top) / way, 1.0f) * (f32)(all - rows);
+}
+
+/* a press on a bar: its handle is taken, or, beside it, the text goes on by what is in sight */
+internal void editor_bar_press(View *v, u32 bar, f32 x, f32 y) {
+    EditorText *tx = bar & Bar_Panel ? &v->editor.panel.text : &v->editor.text;
+    b32 foot = (bar & Bar_Foot) != 0;
+    f32 seen = foot ? editor_cols(v, tx) : (f32)editor_rows(v, tx);
+    f32 over = (foot ? (f32)text_widest(tx) : (f32)text_rows(tx)) - seen;
+    if (over <= 0)
+        return;
+    f32 at = foot ? tx->bar_left + (tx->bar_w - tx->thumb_w) * tx->shown_across / over
+                  : tx->bar_top + (tx->bar_h - tx->thumb_h) * tx->scroll / over;
+    f32 pointer = foot ? x : y, thumb = foot ? tx->thumb_w : tx->thumb_h;
+    if (pointer >= at && pointer < at + thumb) {
+        v->down = b_true;
+        v->editor.barring = 1 + bar;
+        v->editor.bar_grab = pointer - at;
+        return;
+    }
+    f32 by = Max(1.0f, seen - 1);
+    if (pointer < at)
+        by = -by;
+    if (foot)
+        editor_go_across(v, tx, tx->shown_across + by);
+    else
+        tx->scroll = Clamp(0.0f, tx->scroll + by, over);
 }
 
 /* a line that goes on past an edge says so there, in the margin, so wide */
@@ -390,26 +503,29 @@ internal void draw_goes_on(View *v, LineDraw const *d, f32 x, f32 wide, b32 righ
 }
 
 /* the text's rows, from the first scrolled to, as many as fit between top and bottom */
-internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, f32 bottom) {
+internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top) {
     Gfx *g = v->g;
     Page *page = &tx->page;
     f32 cs = U(v, EDITOR_CODE);
     f32 lh = editor_line_h(v);
     f32 adv = g->mono_advance(g->ctx) * cs;
-    u32 rows = (u32)Max(1.0f, (bottom - top) / lh);
+    u32 rows = editor_rows(v, tx);
+    f32 bottom = top + (f32)rows * lh;
     u32 all = text_rows(tx);
     f32 most = all > rows ? (f32)(all - rows) : 0;
     tx->scroll = Clamp(0, tx->scroll, most);
-    f32 cols =
-        (w - U(v, 28)) / adv; /* what fits across (editor_cols); the rest by the cursor, or Shift and the wheel */
-    tx->across = tx->rows ? 0 : Clamp(0, tx->across, Max(0.0f, page->widest - cols));
+    f32 cols = editor_cols(
+        v, tx); /* what fits across; the rest by the cursor, the bar at the foot, or sideways with the wheel */
+    f32 widest = (f32)text_widest(tx);
+    tx->shown_across = Clamp(0, tx->across, Max(0.0f, widest - cols));
     u32 first = (u32)tx->scroll;
-    f32 left = x + U(v, 14) - (f32)(u32)tx->across * adv;
+    f32 left = x + U(v, 14) - (f32)(u32)tx->shown_across * adv;
     tx->left = left;
     tx->top = top;
     tx->line_h = lh;
     tx->advance = adv;
     tx->first_row = first;
+    tx->head_line = rows > 2 ? text_head(tx, first) : 0;
 
     LineDraw d = { .x = left, .fs = cs, .adv = adv };
     u32 cell = editor_cur_cell(tx);
@@ -426,7 +542,11 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
     u32 li = 0;
     for (u32 r = first; r < all && r < first + rows; r++) { /* no half row at the foot */
         d.base = top + (r - first + 1) * lh - lh * 0.25f;
-        PageRow row = text_row(tx, r);
+        /* the heading of what is in sight stands where its first row would */
+        b32 head = tx->head_line && r == first;
+        PageRow row = text_row(tx, head ? tx->head_line - 1 : r);
+        if (r == first + 1 && tx->head_line)
+            paint_at = 0; /* (it was further up) */
         if (row.line != li) {
             li = row.line;
             line = Page_Line(page, li);
@@ -439,11 +559,15 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
-        if (!tx->rows && (f32)d.place[d.size] > (f32)(u32)tx->across + cols + 0.5f)
-            draw_goes_on(v, &d, x + w - U(v, 14), U(v, 14) + 1, b_true);
-        if ((u32)tx->across && line.size)
+        f32 ends = (f32)row.indent + (f32)d.place[row.to] - (f32)d.place[row.from];
+        if (ends > (f32)(u32)tx->shown_across + cols + 0.5f)
+            draw_goes_on(v, &d, x + w - U(v, EDITOR_PAD - 14), U(v, EDITOR_PAD - 14) + 1, b_true);
+        if ((u32)tx->shown_across && row.to > row.from)
             draw_goes_on(v, &d, x, U(v, 14), b_false);
+        if (head)
+            g->rect(g->ctx, x + U(v, 14), d.base + lh * 0.25f, w - U(v, EDITOR_PAD), 1, v->pal.panel_line);
     }
     draw_text_bar(v, tx, x + w, top, bottom, rows);
+    draw_foot_bar(v, tx, x, w, bottom);
     ScratchRelease(t);
 }

@@ -1590,6 +1590,14 @@ X
     rm -f "$t/tab-panel"
     check "panel: Enter brings its first link into sight, far down (got: $out)" '[ "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" -gt 100 ]'
     forget
+    # the bar at a text's right is held, and beside its handle a click goes on by what is in sight
+    bar=$(long 1300x860 "wait 1" > /dev/null; sed -n 's/^bar panel //p' "$t/tab-said" | tail -1)
+    right=$(sed -n 's/^editor_rect //p' "$t/tab-said" | tail -1 | awk '{ print $1 + $3 - 9 }')
+    top=${bar%% *}; high=$(echo "$bar" | cut -d' ' -f2)
+    out=$(long 1300x860 "drag $right $((top + 5)) $right $((top + high / 2)); wait 1; state; drag $right $((top + high / 2)) $right $((top + high + 90)); wait 1; state; click $right $((top + 3)); wait 1")
+    check "bar: its handle is dragged half way and to the end, and a click above it goes back by a page (bar: $bar; got: $out)" \
+        'echo "$out" | grep -qE "^184 [789][0-9]\|184 163\|184 14[0-9]\|$"'
+    check "bar: its handle is never too small to hold" '[ "$(echo "$bar" | cut -d" " -f3)" -ge 28 ]'
     # the layout is the reader's: drawn once, nothing that is read makes the window or its panel another size
     laid() { # SCRIPT: the window's rectangle and the panel's place in each state, one of a kind
         long 1300x860 "$1" > /dev/null
@@ -1619,6 +1627,41 @@ X
     check "layout: closed by its cross it stays closed, from tab to tab and box to box (got: $out)" '[ -z "$out" ] && [ -n "$handle" ] && grep -q "^editor-panel closed$" "$t/config/lopan/settings"'
     out=$(long 1300x860 "click $handle; wait 1; wait 1; state; type \; wait 1; state; type \; wait 1; wait 1")
     check "layout: its strip brings it back, and so does the key that closes it (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c " ")" = 2 ]'
+    # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
+    wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
+        : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
+        "$app" tb:/x --size 700x700 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/tab-said" || true
+        awk '/^selected/ { if (n++) print a, h; a = "-"; h = "-" } /^foot_bar page/ { a = $7 } /^head_line page/ { h = $3 } END { print a, h }' "$t/tab-said" | tr '\n' '|'
+    }
+    wide "key home; wait 1" > /dev/null
+    foot=$(sed -n 's/^foot_bar page //p' "$t/tab-said" | tail -1)
+    fx=${foot%% *}; fy=$(echo "$foot" | cut -d' ' -f2); fw=$(echo "$foot" | cut -d' ' -f3)
+    out=$(wide "key home; wait 1; state; drag $((fx + 4)) $fy $((fx + fw + 50)) $fy; wait 1; state; refresh; wait 1; refresh; wait 1; refresh; wait 1; state; goto d/b.txt; wait 1; wait 1")
+    far=$(echo "$out" | cut -d'|' -f2 | cut -d' ' -f1)
+    check "wide: a table of 300 columns is dragged to its end, stays there read again and on the next box (bar: $foot; got: $out)" \
+        '[ "${far:-0}" -ge 200 ] && [ "$(echo "$out" | cut -d"|" -f3 | cut -d" " -f1)" = "$far" ] && [ "$(echo "$out" | cut -d"|" -f4 | cut -d" " -f1)" = "$far" ]'
+    out=$(wide "key home; wait 1; state; key end; wait 1")
+    check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
+        'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'
+    # the node goes while it is read: nothing on the screen goes with it, and a line says so
+    left() { # SCRIPT: what is said and shown after it
+        long 1300x860 "$1" > /dev/null
+        sed -n '/^selected/h; s/^editor_gone [0-9][0-9]:[0-9][0-9] /gone /p; s/^editor_tab 1 //p; s/^editor_title /title /p; s/^pager_cursor /at /p; s/^\(panel [0-9]*\) .*/\1/p; s/^toast it/it/p' "$t/tab-said" | tail -6 | tr '\n' '|'
+    }
+    away="sh echo away > $t/tab-pages; refresh; wait 1"
+    out=$(left "key up; wait 1; wait 1; $away; refresh; wait 1; refresh; wait 1")
+    asked=$(grep -c '^files.d/a.txt.[0-9]' "$t/tab-asked")
+    check "gone: its page, tabs, title and panel stay, though the map comes again and again (got: $out)" '[ "$out" = "2 log|gone 1|title a.txt|at 59 1|panel 64|" ]'
+    check "gone: and nothing more is asked of it (asked: $asked)" '[ "$asked" -le 4 ]'
+    out=$(left "$away; page tab yaml; wait 1; state; page tab log; wait 1")
+    was=$(grep '^editor_gone' "$t/tab-said" | cut -d' ' -f3 | tr '\n' ' ')
+    check "gone: a tab not read before says so, and the one that was is there still (shown: $was; got: $out)" '[ "$was" = "0 1 " ]'
+    out=$(left "key enter; wait 1; type e; type 9; $away; key enter; wait 1; type e")
+    check "gone: a value being typed is not written, and e says why (got: $out)" '! grep -q "^edit" "$t/tab-asked" && echo "$out" | grep -q "it is gone from the map: nothing of it can be changed|"'
+    out=$(left "$away; wheel 400 400 9; wait 1; sh echo 2 > $t/tab-pages; refresh; wait 1; wait 1")
+    check "gone: back on the map it is read on (got: $out)" 'echo "$out" | grep -q "it is on the map again|" && ! grep "^editor_gone" "$t/tab-said"'
+    out=$(left "$away; goto d/b.txt; wait 1")
+    check "gone: another box is read as ever (got: $out)" 'echo "$out" | grep -q "title b.txt|" && ! grep "^editor_gone" "$t/tab-said"'
     rm -f "$t/tab-panel"
     forget
     # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page

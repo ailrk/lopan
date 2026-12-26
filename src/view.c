@@ -1,3 +1,4 @@
+#include <time.h>
 #include "view.h"
 
 #include <math.h>
@@ -182,6 +183,7 @@ enum {
     Hot_EditorTabStep,
     Hot_EditorSplit,
     Hot_EditorResize,
+    Hot_TextBar,
     Hot_PanelClose,
     Hot_PanelOpen,
     Hot_OpenTab,
@@ -193,6 +195,12 @@ enum {
     Hot_PagerPos
 };
 /* the edges of the editor's window that are held to make it another size */
+/* a scroll bar: the page's, at its right, or ... */
+enum {
+    Bar_Panel = 1 << 0,
+    Bar_Foot = 1 << 1,
+};
+
 enum {
     Edge_Left = 1 << 0,
     Edge_Right = 1 << 1,
@@ -205,6 +213,9 @@ enum {
 #define EDITOR_HEAD    32
 #define EDITOR_TABS    28 /* the row of tabs, if there are any */
 #define EDITOR_CODE    12.5f
+#define EDITOR_PAD     36  /* beside a text, both sides together: at its right are the bar and the marks */
+#define EDITOR_BAR     13  /* the bar at a text's foot, where it is wider than its room */
+#define EDITOR_WENT    26  /* the line that says that the node is gone */
 #define EDITOR_LEAST_W 320 /* it is not drawn smaller */
 #define EDITOR_LEAST_H 180
 #define PANEL_HANDLE   16  /* what is left of a panel that is closed: to bring it back by */
@@ -242,13 +253,15 @@ typedef struct {
     Page page;
     /* the panel's lines are wrapped, in rows of so many places (editor_wrap); without rows each line is one */
     PageRow *rows;
-    u32 row_count, row_cols;
-    usize page_end;     /* where in the arena the page ends, and the rows begin */
-    f32 scroll, across; /* rows down, columns right */
-    PagePos cur;        /* the cursor */
-    PagePos sel;        /* where a selection starts; it ends at the cursor. line 0: none */
-    PagePos press;      /* where the mouse was pressed: a drag selects from there */
-    b32 selecting;      /* the mouse is held on the page */
+    u32 row_count, row_cols, rows_widest;
+    usize page_end; /* where in the arena the page ends, and the rows begin */
+    /* rows down, and places to the right: as far as the reader went. A text that is not so wide is shown from as far
+     * as it goes (`shown_across`), and the next that is wide enough from where they were */
+    f32 scroll, across, shown_across;
+    PagePos cur;   /* the cursor */
+    PagePos sel;   /* where a selection starts; it ends at the cursor. line 0: none */
+    PagePos press; /* where the mouse was pressed: a drag selects from there */
+    b32 selecting; /* the mouse is held on the page */
     /* the text came again, and the value the cursor was on is not in it any more: what is under the cursor now may
      * be another's. e says so first, once; a move of the cursor, and it is the reader's choice again */
     b32 unsure;
@@ -257,6 +270,9 @@ typedef struct {
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
     u32 first_row;
+    f32 bar_top, bar_h, thumb_h;  /* its scroll bar, if it has one (bar_h 0: none), and the part of it that is held */
+    f32 bar_left, bar_w, thumb_w; /* and the one at its foot */
+    u32 head_line;                /* a heading above what is in sight, which stands over the first row; 0: none */
 } EditorText;
 
 /* a new value being typed for a cell (view_editor_cell.c): e, on one the source says can be changed */
@@ -302,11 +318,21 @@ typedef struct {
     u8 id[300];               /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
+    /* What it says of the node, as it was when that was on the map last: what is being read stays, whatever goes */
+    u8 kept_tabs[4096], kept_title[400], kept_in[400];
+    u32 kept_tabs_len, kept_title_len, kept_in_len;
+    b32 selected;     /* the node was the selection, too, in the last frame */
+    b32 gone;         /* it went from the map: nothing is asked for any more */
+    char gone_at[12]; /* since when, for people */
+    u8 text_tab[120]; /* which page the text is: when the node is gone, that is all there is of it */
+    u32 text_tab_len, text_k;
     /* Its size, in UI units, and its place are the reader's: set by hand they stay, whatever is read (and w and h
      * are kept in the settings). Until then it takes the size of the first page it shows, and keeps that */
     f32 w, h;
     b32 sized, fitted, placed;
     u32 resizing; /* held by these of its edges (Edge_...) */
+    u32 barring;  /* held by a scroll bar: 1 + Bar_... */
+    f32 bar_grab; /* where on its handle */
     EditorTab tab;
     Pager pager;
     EditorText text;
@@ -746,6 +772,7 @@ internal String8 editor_id(View *v);
 internal String8 editor_tab(View *v);
 internal u32 editor_rows(View *v, EditorText *tx);
 internal f32 editor_cols(View *v, EditorText *tx);
+internal b32 editor_bar_foot(View *v, EditorText *tx);
 /* where the reader is in a text, to be found again when the same comes anew */
 typedef struct {
     b32 on_cell;       /* the cursor is on one */
@@ -768,6 +795,7 @@ internal b32 one_plain_line(String8 s); /* view_menu.c */
 internal void panel_ask_anew(View *v);
 internal void panel_set_closed(View *v, b32 closed);
 internal u32 editor_pointer(View *v);
+internal void editor_show_kept(View *v);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);
