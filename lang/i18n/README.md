@@ -16,8 +16,9 @@ Search   /<TAB>搜索   /
 - The first line is the language's own name for itself, shown in the
   setting.
 - After that, one entry per line: the English exactly as it appears in
-  the code, a tab, then the translation. Spaces matter, including at
-  either end.
+  the code, a tab, then the translation. Spaces matter, and those at
+  either end have to stay (the tests check this): another text is put
+  beside them. Only after a full-width colon (`：`) they may go.
 - `\t` and `\n` stand for a tab and a line end. Lines starting with `#`
   are notes.
 - `%u`, `%s`, `%.*s`, `%llu`... are filled in by the program. The

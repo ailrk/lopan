@@ -105,7 +105,8 @@ check "scan is deterministic" 'cmp -s "$t/a.idx" "$t/b.idx"'
 "$lopan" cat "$t/a.idx" > "$t/c.idx"
 check "an index survives being read and written" 'cmp -s "$t/a.idx" "$t/c.idx"'
 
-# the translations: each keeps the % fields of its English, in their order, and has every word of the window
+# the translations: each keeps the % fields of its English, in their order, and the spaces at its ends (another
+# text is put beside them), and has every word of the window
 for f in "$here/../lang/i18n/"*.txt; do
     l=$(basename "$f" .txt)
     bad=$(grep -v '^#' "$f" | awk -F'\t' '{ a = $1; b = $2; sa = ""; sb = "";
@@ -113,6 +114,12 @@ for f in "$here/../lang/i18n/"*.txt; do
         while (match(b, /%(\.\*s|llu|\.0f|[sudg])/)) { sb = sb substr(b, RSTART, RLENGTH); b = substr(b, RSTART + RLENGTH) }
         if (sa != sb) print $1 }')
     check "translation $l keeps the % fields" '[ -z "$bad" ]'
+    # (a full-width colon has its space in itself: "%u 步：")
+    bad=$(grep -v '^#' "$f" | awk -F'\t' 'NF >= 2 {
+        match($1, /^ */); a = RLENGTH; match($2, /^ */); b = RLENGTH
+        match($1, / *$/); c = RLENGTH; match($2, / *$/); d = RLENGTH
+        if (a != b || (c != d && !($2 ~ /：$/))) printf "[%s] [%s]; ", $1, $2 }')
+    check "translation $l keeps the spaces at the ends ($bad)" '[ -z "$bad" ]'
     check "translation $l has every word of the window" '[ -z "$("$here/../tools/i18n-strings.sh" "$f")" ]'
 done
 
