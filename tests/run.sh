@@ -1405,6 +1405,12 @@ X
     # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
     said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
     check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    # an id longer than a held node has room for (a source's are as long as it likes): the selection stays on that
+    # node when the map changes and the node with it, and doesn't go to the one whose id is its first 1024 bytes
+    # (the selected id is longer than `state` prints whole: its box is read from wherever it stands)
+    long=d/$(printf '%01022d' 0)
+    boxes=$(FAKE_LONG=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "goto ${long}2; state; refresh; refresh; state; goto ${long}1; state; refresh; state; goto ${long}; state; refresh; state" 2>/dev/null | grep -o 'sel_box [0-9.]*' | cut -d' ' -f2 | tr '\n' ' ')
+    check "source: a node whose id is longer than 1024 bytes stays selected when the map changes (each one's box before and after: $boxes)" '[ "$boxes" = "64.00 64.00 36.00 36.00 8.00 8.00 " ]'
     # and it is said who is the older one and what to do, to whom it concerns: with a machine named, to one whose
     # lopan there is old or whose shell there prints a greeting; without one, to who writes a source
     printf 'remote.old env FAKE_HELLO=no\nremote.old.lopan sh %s/fake-source.sh\nremote.hi env FAKE_HELLO=greeting\nremote.hi.lopan sh %s/fake-source.sh\nremote.p2 env FAKE_PROTOCOL=2\nremote.p2.lopan sh %s/fake-source.sh\nremote.p9 env FAKE_PROTOCOL=9\nremote.p9.lopan sh %s/fake-source.sh\n' "$here" "$here" "$here" "$here" > "$t/config/lopan/settings"

@@ -17,6 +17,8 @@ The version is in `VERSION`; `lopan --version` prints it.
 - A folder renamed or moved whose files couldn't be written in the new place left an empty new folder behind, and lopan said
   nothing was changed.
 - A folder lost its sticky or setgid bit when it was renamed, or removed and brought back.
+- On the map of another program, with ids longer than 1024 bytes, the selection could be lost or go to another box when the
+  map changed.
 
 ## 0.9.0
 

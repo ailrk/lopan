@@ -73,24 +73,43 @@ internal u32 namesakes_in(Index *ix, u32 parent, String8 name, String8 hash, u32
     return count;
 }
 
+/* The node an id that was kept names in this index. One that fitted is looked up; one that was cut is the node
+ * whose id is as long as it was, begins as it did and hashes the same: looked for among all, which only a
+ * source with ids past NODE_REF_ID pays, and only for what is held */
+internal u32 kept_find(Index *ix, u8 const *start, u32 len, u32 size, u64 hash) {
+    if (size <= len)
+        return Idx_Find(ix, Str8((u8 *)start, len));
+    for (u32 i = 0; i < ix->node_count; i++) {
+        String8 id = ix->nodes[i].id;
+        if (id.size == size && MemMatch(id.str, start, len) && Str8Hash(id) == hash)
+            return i;
+    }
+    return NONE;
+}
+
 /* what a NodeRef keeps of a node, written from the node as it is in this index */
 internal void ref_keep(Index *ix, NodeRef *r, u32 node) {
     Node *n = &ix->nodes[node];
     r->at = node;
     r->id_len = (u32)Min(n->id.size, (usize)NODE_REF_ID);
     MemCopy(r->id, n->id.str, r->id_len);
+    r->id_size = (u32)n->id.size;
+    r->id_hash = r->id_size > r->id_len ? Str8Hash(n->id) : 0;
     r->name_len = (u32)Min(n->name.size, (usize)NODE_REF_NAME);
     MemCopy(r->name, n->name.str, r->name_len);
     r->hash_len = (u32)Min(n->hash.size, (usize)NODE_REF_HASH);
     MemCopy(r->hash, n->hash.str, r->hash_len);
 
-    r->parent_len = 0;
+    r->parent_len = r->parent_size = 0;
+    r->parent_hash = 0;
     r->namesakes = 1;
     if (n->parent == NONE)
         return;
     String8 parent_id = ix->nodes[n->parent].id;
     r->parent_len = (u32)Min(parent_id.size, (usize)NODE_REF_ID);
     MemCopy(r->parent, parent_id.str, r->parent_len);
+    r->parent_size = (u32)parent_id.size;
+    r->parent_hash = r->parent_size > r->parent_len ? Str8Hash(parent_id) : 0;
     u32 unused;
     r->namesakes = namesakes_in(ix, n->parent, n->name, Str8(0, 0), &unused);
 }
@@ -99,6 +118,7 @@ internal void ref_keep(Index *ix, NodeRef *r, u32 node) {
 internal void hold(View *v, NodeRef *r, u32 node) {
     r->at = node;
     r->id_len = r->name_len = r->hash_len = r->parent_len = 0;
+    r->id_size = r->parent_size = 0;
     r->namesakes = 0;
     r->sure = b_true;
     if (node == NONE || !v->ix)
@@ -124,7 +144,7 @@ internal void ref_again(Index *ix, NodeRef *r) {
         return;
     String8 name = Str8(r->name, r->name_len);
     String8 hash = Str8(r->hash, r->hash_len);
-    u32 by_id = Idx_Find(ix, ref_id(r));
+    u32 by_id = kept_find(ix, r->id, r->id_len, r->id_size, r->id_hash);
     u32 namesakes_before = r->namesakes;
 
     b32 unchanged = by_id != NONE && hash.size && Str8Match(ix->nodes[by_id].hash, hash);
@@ -134,7 +154,7 @@ internal void ref_again(Index *ix, NodeRef *r) {
         return;
     }
 
-    u32 parent = r->parent_len ? Idx_Find(ix, Str8(r->parent, r->parent_len)) : NONE;
+    u32 parent = r->parent_len ? kept_find(ix, r->parent, r->parent_len, r->parent_size, r->parent_hash) : NONE;
     u32 alike = NONE;
     u32 namesakes_now = parent != NONE ? namesakes_in(ix, parent, name, hash, &alike) : 0;
     if (alike != NONE) {

@@ -297,7 +297,11 @@ typedef struct {
     u32 id_len, name_len, hash_len, parent_len;
     u8 id[1024], name[160], hash[128];
     u8 parent[1024]; /* the id of what it is in: among whose children its namesakes are looked for */
-    u32 namesakes;   /* how many of its name were in there when it was held, itself among them */
+    /* an id longer than there is room for is kept by its start, its whole length and a hash of all of it: the start
+     * alone is another node's id, or nobody's (a source's ids are as long as it likes) */
+    u32 id_size, parent_size;
+    u64 id_hash, parent_hash;
+    u32 namesakes; /* how many of its name were in there when it was held, itself among them */
 } NodeRef;
 
 /* a search that asks the source: how far it is (view_find.c) */

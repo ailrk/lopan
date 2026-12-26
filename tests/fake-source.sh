@@ -13,6 +13,9 @@
 # FAKE_GRAINS=1: it has grains of its own, alpha and beta, and changes grain
 # on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
 # a thing to say, once, after a refresh answer.
+# FAKE_LONG=1: three more nodes in d whose ids are 1024, 1025 and 1025 bytes,
+# alike but for the last byte of the longer two; each changes at every
+# refresh (its hash), so that only its id says which it is.
 # FAKE_PROTOCOL=N: it says it speaks protocol N (hello), not 3.
 # FAKE_HELLO=no|empty|greeting: to hello it says no (it is from before there
 # was one), ok and nothing, or a line that is no answer at all.
@@ -129,6 +132,14 @@ index() {
         printf 'b\td/lib.so\t%d.00\t%d.00\t30.00\t14.00\t0.00\t0\t0\n' $((60 - dx)) $((30 - dy))
     fi
     [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
+    if [ "${FAKE_LONG:-}" = 1 ]; then
+        # three ids the same for their first 1024 bytes: one of just that length, two a byte longer
+        long=d/$(printf '%01022d' 0)
+        for end in "" 1 2; do
+            printf 'n\t%s%s\td\tfile\thl%s-%s\t1\t1\tlong%s\n' "$long" "$end" "$end" "$moved" "$end"
+            printf 'b\t%s%s\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$long" "$end" $((8 + 28 * ${end:-0} - dx)) $((40 - dy))
+        done
+    fi
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     if [ -n "${FAKE_COLOURS:-}" ]; then
         printf 'a\t.\tlayer:plan\tkind\na\t.\tlayer-ran:plan\t2\n'
