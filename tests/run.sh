@@ -795,6 +795,13 @@ KINDS
         sed -i 's/"command": "[^"]*lopan-agent hook --from claude"/"command": "own-notify" }, { &/' "$fo/.claude/settings.json"
         agent_for "$fo" remove > /dev/null
         check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 3 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
+        # settings only you may read, linked into place: so is the copy setup keeps of them
+        fp="$t/agent-private"; mkdir -p "$fp/.claude" "$fp/dotfiles"
+        echo '{"env":{"TOKEN":"made-up"}}' > "$fp/dotfiles/settings.json"; chmod 600 "$fp/dotfiles/settings.json"
+        ln -s "$fp/dotfiles/settings.json" "$fp/.claude/settings.json"
+        agent_for "$fp" setup > /dev/null
+        modes=$(cd "$fp" && ls -l dotfiles/settings.json .claude/settings.json.before-lopan | cut -c1-10 | tr '\n' ' ')
+        check "agent: the copy of private settings is as private (got: $modes)" '[ "$modes" = "-rw------- -rw------- " ] && grep -q made-up "$fp/.claude/settings.json.before-lopan"'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'

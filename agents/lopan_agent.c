@@ -835,6 +835,17 @@ typedef struct {
     String8 agent;
 } Setup;
 
+/* `text`, the content of `from`, written to `to`, for the same eyes: it may hold
+ * tokens. So the mode comes first, on an empty file, and the text after. */
+internal void write_copy(Arena *arena, String8 from, String8 to, String8 text) {
+    String8 real = OS_RealPath(arena, from); /* a link's own mode says nothing */
+    if (!OS_FileWrite(to, Str8(0, 0)))
+        return;
+    b32 kept = OS_SetMode(to, OS_StatPath(real).mode) && OS_FileWrite(to, text);
+    if (!kept)
+        OS_Remove(to);
+}
+
 /* a JSON file read (missing: an empty object), changed by `edit`, written back with a copy of the old one beside it */
 internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *root), char const *what) {
     String8 old = OS_FileRead(st->arena, path);
@@ -860,7 +871,7 @@ internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *roo
         OS_MakeDirs(Str8PathDir(path));
         String8 backup = Str8Cat2(st->arena, path, Str8Lit(".before-lopan"));
         if (old.size && OS_StatPath(backup).kind != OS_Kind_File)
-            OS_FileWrite(backup, old); /* the first one: as it was before lopan */
+            write_copy(st->arena, path, backup, old); /* the first one: as it was before lopan */
         OS_FileWrite(path, OutString(&o));
         printf("  %.*s: %s%s\n", Str8Expand(path), what,
                old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
