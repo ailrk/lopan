@@ -33,6 +33,7 @@
 #include <stdlib.h>
 
 #define LABEL_MAX_CHILDREN 60
+#define LABEL_MAX          96 /* bytes, of a label built in */
 
 internal void one_line(Out *o, String8 s) {
     for (usize i = 0; i < s.size; i++) {
@@ -100,19 +101,59 @@ internal b32 marker_char(u8 c) {
            c == '<';
 }
 
-/* the first sentence of a text that starts with a comment; empty if it does not */
+/* how a comment starts, and what ends it (0: the line, which can't be told here: a head is all on one) */
+typedef struct {
+    char const *open, *close;
+} CommentKind;
+
+internal CommentKind const comment_kinds[] = {
+    { "/*", "*/" }, { "//", 0 },  { "-- ", 0 },      { "{-", "-}" },
+    { "# ", 0 },    { ";; ", 0 }, { "<!--", "-->" }, { "\"\"\"", "\"\"\"" },
+};
+
+/* what the comment says that a text starts with; empty if it starts with none */
+internal String8 opening_comment(String8 text) {
+    for (u32 i = 0; i < ArrayCount(comment_kinds); i++) {
+        CommentKind const *kind = &comment_kinds[i];
+        if (!Str8HasPrefix(text, Str8C(kind->open)))
+            continue;
+        String8 inside = Str8Skip(text, Str8C(kind->open).size);
+        usize end = kind->close ? Str8FindSubstr(inside, Str8C(kind->close)) : STR8_NOT_FOUND;
+        return end == STR8_NOT_FOUND ? inside : Str8Prefix(inside, end);
+    }
+    return Str8(0, 0);
+}
+
+/* the full stop, the ! and the ? of Chinese and Japanese, which have no space after them */
+internal b32 wide_stop(String8 rest) {
+    return Str8HasPrefix(rest, Str8Lit("\xe3\x80\x82")) || Str8HasPrefix(rest, Str8Lit("\xef\xbc\x81")) ||
+           Str8HasPrefix(rest, Str8Lit("\xef\xbc\x9f"));
+}
+
+/* Where to cut a text that is too long: after a space near its end. Without one, before a wide letter: Chinese and
+ * Japanese have no spaces between words. Else after any space; 0 if there is none */
+internal usize cut_at_word(String8 text) {
+    usize near = text.size * 2 / 3;
+    for (usize at = text.size; at > near; at--) {
+        if (text.str[at - 1] == ' ')
+            return at;
+    }
+    for (usize at = text.size; at > 0; at--) {
+        if (text.str[at - 1] == ' ')
+            return at;
+        if (Utf8Cells(text.str + at - 1, text.size - (at - 1)) == 2)
+            return at - 1;
+    }
+    return 0;
+}
+
+/* the first sentence of the comment a text starts with; empty if there is none */
 internal String8 first_sentence(Arena *arena, String8 head) {
-    head = Str8Trim(head);
-    char const *openers[] = { "/*", "//", "-- ", "{-", "# ", ";; ", "<!--", "\"\"\"" };
-    b32 comment = b_false;
-    for (u32 i = 0; i < ArrayCount(openers) && !comment; i++)
-        comment = Str8HasPrefix(head, Str8C(openers[i]));
-    if (head.size < 8 || !comment)
-        return Str8(0, 0);
+    head = Str8Trim(opening_comment(Str8Trim(head)));
     u8 *buf = (u8 *)ArenaPushAligned(arena, head.size + 1, 1);
     usize n = 0;
     b32 word_start = b_true;
-    for (usize i = 0; i < head.size && n < 96; i++) {
+    for (usize i = 0; i < head.size && n < LABEL_MAX; i++) {
         u8 c = head.str[i];
         if (word_start && marker_char(c)) { /* comment furniture between words */
             usize k = i;
@@ -129,6 +170,8 @@ internal String8 first_sentence(Arena *arena, String8 head) {
             word_start = b_true;
             continue;
         }
+        if (wide_stop(Str8Skip(head, i)))
+            break;
         word_start = b_false;
         buf[n++] = c;
         if ((c == '.' || c == ':') && n > 12 && (i + 1 == head.size || head.str[i + 1] == ' ')) {
@@ -136,9 +179,8 @@ internal String8 first_sentence(Arena *arena, String8 head) {
             break;
         }
     }
-    if (n == 96)
-        while (n && buf[n - 1] != ' ')
-            n--; /* cut at a word */
+    if (n == LABEL_MAX)
+        n = cut_at_word(Str8(buf, n));
     while (n && (buf[n - 1] == ' ' || buf[n - 1] == '*' || buf[n - 1] == '/' || buf[n - 1] == '-' || buf[n - 1] == ','))
         n--;
     if (n < 8)

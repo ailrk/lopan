@@ -234,6 +234,29 @@ printf 'int plain(void) { return 2; }\n' > "$lb/src/plain.c"
 "$lopan" label "$lb" 2> /dev/null
 check "label: the built-in labeller reads what a file says of itself" 'has "$lb/.lopan/labels" "^l\tsrc/count.c\t[0-9a-f]{32}\tCounts things$"'
 check "label: and says nothing when a file does not" '! grep -q "plain.c" "$lb/.lopan/labels"'
+# what the built-in labeller makes of a file that starts so
+head_label() {
+    rm -rf "$t/head"
+    mkdir -p "$t/head/.lopan"
+    printf "$1" > "$t/head/$2"
+    "$lopan" label "$t/head" 2> /dev/null
+    grep -P "^l\t" "$t/head/.lopan/labels" | cut -f4
+}
+check "label: a comment without a full stop ends where it closes" \
+    '[ "$(head_label "/* Counts things of many kinds */\nint n;\n" a.c)" = "Counts things of many kinds" ]'
+check "label: and so does a docstring" \
+    '[ "$(head_label "\"\"\"Counts things of many kinds\"\"\"\nn = 1\n" a.py)" = "Counts things of many kinds" ]'
+check "label: a sentence in Chinese ends at its own full stop" \
+    '[ "$(head_label "/* 读取配置文件。然后检查每一项。 */\nint n;\n" a.c)" = "读取配置文件" ]'
+check "label: one in Japanese too, in a comment by the line" \
+    '[ "$(head_label "// 設定を読み込む。次に確認する。\nint n;\n" a.c)" = "設定を読み込む" ]'
+long="读取配置文件并检查每一项设置读取配置文件并检查每一项设置读取配置文件并检查每一项设置"
+check "label: a long one without spaces is cut between two letters" \
+    'cut=$(head_label "/* $long */\n" a.c); [ "$(printf %s "$cut" | wc -c)" -gt 80 ] && [ "${long#"$cut"}" != "$long" ] && printf %s "$cut" | iconv -f utf-8 -t utf-8 > /dev/null'
+check "label: a long one in Korean, which has spaces, is cut at one" \
+    'cut=$(head_label "/* 설정 파일을 읽고 각 항목을 확인한 다음 결과를 돌려주는 함수들을 모아 둔 파일입니다 */\n" a.c); [ "$cut" = "설정 파일을 읽고 각 항목을 확인한 다음 결과를 돌려주는 함수들을" ]'
+check "label: a long one with spaces is cut at a space" \
+    '[ "$(head_label "/* one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen */\n" a.c)" = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen" ]'
 cat > "$t/labeller.sh" <<'X'
 #!/bin/sh
 # names everything after itself; also answers things nobody asked
