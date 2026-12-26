@@ -779,7 +779,8 @@ internal u32 source_flags(String8 words) {
         u32 flag;
     } const known[] = { { "layout-given", Source_LayoutGiven },
                         { "boxes-relative", Source_BoxesRelative },
-                        { "in-sight", Source_InSight } };
+                        { "in-sight", Source_InSight },
+                        { "find", Source_Finds } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');
@@ -1109,6 +1110,43 @@ b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page) {
     }
     ScratchRelease(t);
     return got;
+}
+
+/* find: MAX WORDS, answered MORE and then a line a hit, ID NAME KIND WHERE */
+void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *found) {
+    MemZero(found, sizeof(*found));
+    found->result = Find_Refused;
+    if (!(Proj_Source(p) & Source_Finds))
+        return;
+
+    ArenaTemp t = ScratchGet(&arena, 1);
+    Out o = OutMake();
+    OutF(&o, "%u\t", max);
+    OutField(&o, words);
+    String8 answer;
+    b32 looked = remote_ask(p->remote, t.arena, "find", OutString(&o), &answer);
+    ArenaRelease(o.arena);
+    if (!looked) {
+        found->refusal = Str8Copy(arena, answer);
+        ScratchRelease(t);
+        return;
+    }
+
+    String8 more = Str8Eat(&answer, '\n');
+    found->result = Str8Match(more, Str8Lit("0")) ? Find_All : Str8Match(more, Str8Lit("1")) ? Find_More : Find_Unsaid;
+    found->hits = PushArray(arena, FindHit, max);
+    while (answer.size) {
+        String8 field[4], line = Str8Eat(&answer, '\n');
+        wire_fields(arena, line, field, 4);
+        if (!field[0].size)
+            continue; /* nothing to go to */
+        if (found->count == max) {
+            found->result = Find_More; /* more than was asked for */
+            break;
+        }
+        found->hits[found->count++] = (FindHit){ field[0], field[1].size ? field[1] : field[0], field[2], field[3] };
+    }
+    ScratchRelease(t);
 }
 
 /* the connection ended now, from any thread: a question waiting on it

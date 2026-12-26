@@ -95,7 +95,7 @@ protocol 3; there is one way to do each thing.
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
-| `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo, a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
+| `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
 | `quit` | |
 
 **Looking for changes.** About every 800 ms the window asks `refresh`,
@@ -246,6 +246,38 @@ change but only came into sight, or went out of it, as a kind of its
 mark: `node ID shown`, `drop ID hidden`. The window adds or drops it the
 same way, but as no change: no glow, nothing in the follow log, nothing
 for `c`.
+
+**Finding what is not on the map.** The search box looks through the nodes
+the window has. A source that sends only what is in sight has more than
+that, and can be asked for the rest: it says `find` among its flags in the
+answer to `open`. One that doesn't is never asked.
+
+```
+find  MAX  WORDS                 how many at most; what was typed
+0                                MORE
+pod/shop/worker-564vc  worker-564vc  pod  shop > worker      ID NAME KIND WHERE
+```
+
+All of them are fields, escaped as in the index. WORDS is what was typed,
+up to 160 bytes, in the case it was typed; what matches is the source's to
+say. MORE is `1` when there are more than these, `0` when these are all,
+`?` when that isn't known. Then a line for each, the best first: a node's
+ID, its NAME, its KIND, and WHERE it is, for people to read. The window
+shows them under its own, without those it has already. A source that
+can't look now answers `no` and why.
+
+- It answers from what it holds: while it looks, nothing else can be asked,
+  so the map stands still. After 5 seconds the window says that it got no
+  answer; what comes later is dropped.
+- It neither matches nor returns what it hides as a secret. A hit on a
+  value it doesn't show would tell that it is there. What the map would
+  show is what can be found.
+
+The reader picks one, and the window asks for it as it does for the
+selection: **SEL in the view may name a node the window doesn't have yet,
+which a search found, and a source with `find` brings it, with all it is
+in.** When it has come the map goes there. If it hasn't after three
+looks, the window says so and lets it go.
 
 **Files.** A file's text comes with what is said about pieces of it and
 its changes, in a `t` record:
@@ -410,6 +442,7 @@ separated by spaces (a word the window doesn't know is ignored):
 | `layout-given` | the source places every box itself: the index has a `b` record for every node, sized as docs/format.md says a box is (`b`: how big a text leaf's box is), and the window uses them as they come, after every refresh too. lopan lays nothing out (unless a node has no box) and keeps no layout of its own for the project |
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
+| `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then

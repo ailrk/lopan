@@ -916,6 +916,49 @@ static void test_inbox_huge(Arena *arena) {
     CHECK_STR(got[0].text, "after");
 }
 
+/* a search that asks the source: what comes of each answer it can give */
+static void test_remote_find(Arena *arena) {
+    Settings_Set("remote.seek", Str8Lit("env FAKE_FIND=1"));
+    Settings_Set("remote.seek.lopan", Str8Lit("sh tests/fake-source.sh"));
+    Settings_Set("remote.plain", Str8Lit("env"));
+    Settings_Set("remote.plain.lopan", Str8Lit("sh tests/fake-source.sh"));
+    String8 error;
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("seek"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    CHECK(p != 0);
+    if (p) {
+        CHECK(Proj_Source(p) & Source_Finds);
+        FindAnswer found;
+        Proj_Find(p, Str8Lit("far"), 12, arena, &found);
+        CHECK(found.result == Find_All && found.count == 2);
+        if (found.count == 2) {
+            CHECK_STR(found.hits[0].id, "d/far.txt");
+            CHECK_STR(found.hits[0].name, "far.txt");
+            CHECK_STR(found.hits[0].kind, "file");
+            CHECK_STR(found.hits[0].where, "d > the far end");
+        }
+        Proj_Find(p, Str8Lit("many"), 5, arena, &found);
+        CHECK(found.result == Find_More && found.count == 5);
+        Proj_Find(p, Str8Lit("lost"), 5, arena, &found);
+        CHECK(found.result == Find_Unsaid && found.count == 1);
+        Proj_Find(p, Str8Lit("nothing\tof the kind"), 5, arena, &found);
+        CHECK(found.result == Find_All && found.count == 0);
+        Proj_Find(p, Str8Lit("busy"), 5, arena, &found);
+        CHECK(found.result == Find_Refused);
+        CHECK_STR(found.refusal, "still reading");
+        Proj_Close(p);
+    }
+
+    /* a source that does not say it can is not asked: it would answer `ok`, and nothing */
+    p = Proj_OpenRemote(Str8(0, 0), Str8Lit("plain"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    CHECK(p != 0);
+    if (p) {
+        FindAnswer found;
+        Proj_Find(p, Str8Lit("far"), 12, arena, &found);
+        CHECK(found.result == Find_Refused && !found.refusal.size);
+        Proj_Close(p);
+    }
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -945,6 +988,7 @@ int main(void) {
     test_children(arena);
     test_inbox_cut(arena);
     test_inbox_huge(arena);
+    test_remote_find(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

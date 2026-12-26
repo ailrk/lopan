@@ -72,6 +72,11 @@
 # never had. `quiet`: a refresh says that nothing changed.
 # FAKE_TWICE=FILE: the next question whose word is in FILE is answered twice, once.
 # FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
+# FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
+# which comes only while it is selected. The words choose the answer: `far` finds
+# it, and d/a.txt, which the window has; `many` as many as asked for, and more;
+# `lost` a node that never comes; `busy` is refused; `late` comes after a second;
+# anything else is not found.
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -87,6 +92,8 @@ flags="layout-given"
 [ "${FAKE_UNPLACED:-}" = 1 ] && flags=""
 [ "${FAKE_RELATIVE:-}" = 1 ] && flags="$flags boxes-relative"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
+[ "${FAKE_FIND:-}" = 1 ] && flags="$flags find"
+far=0 # d/far.txt is selected (FAKE_FIND)
 paused=0
 dropped=0 # d/a.txt is out of the index (FAKE_DROP)
 word1=page # a page's first word: its cell can be changed (edit: write e:w1)
@@ -157,6 +164,10 @@ index() {
         printf 'n\td/at-%s.txt\td\tfile\th5\t1\t1\tat-%s.txt\n' "$grain" "$grain"
         printf 'b\td/at-%s.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$grain" $((40 - dx)) $((40 - dy))
     fi
+    if [ "$far" = 1 ]; then
+        printf 'n\td/far.txt\td\tfile\th7\t1\t1\tfar.txt\n'
+        printf 'b\td/far.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((60 - dx)) $((40 - dy))
+    fi
     if [ "$viewed" = 1 ]; then
         printf 'n\td/v.txt\td\tfile\th4\t1\t1\tv.txt\n'
         printf 'b\td/v.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((8 - dx)) $((40 - dy))
@@ -197,6 +208,10 @@ while IFS= read -r head; do
             fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -n "$(sed -n 2p "$tmpbody")" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
+            if [ "${FAKE_FIND:-}" = 1 ] && [ -n "$(sed -n 2p "$tmpbody")" ]; then
+                far=0
+                [ "$(sed -n 2p "$tmpbody" | cut -f6)" = d/far.txt ] && far=1
+            fi
             if [ "${FAKE_DROP:-}" = 1 ] && [ -n "$(sed -n 2p "$tmpbody")" ]; then
                 dropped=0
                 [ "$(sed -n 2p "$tmpbody" | cut -f6)" = d/b.txt ] && dropped=1
@@ -224,6 +239,25 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 news="$news"
             fi
             answer ok "1${tab}0${tab}0$news" ;;
+        find) # MAX WORDS
+            max=$(cut -f1 "$tmpbody"); words=$(cut -f2 "$tmpbody")
+            hit="d/far.txt${tab}far.txt${tab}file${tab}d > the far end"
+            case "$words" in
+                far) answer ok "0
+$hit
+d/a.txt${tab}a.txt${tab}file${tab}d" ;;
+                many)
+                    hits=""
+                    for n in $(seq 1 "$max"); do hits="$hits
+d/many-$n.txt${tab}many-$n.txt${tab}file${tab}d"; done
+                    answer ok "1$hits" ;;
+                lost) answer ok "?
+d/lost.txt${tab}lost.txt${tab}file${tab}nowhere" ;;
+                busy) answer no "still reading" ;;
+                late) sleep 1; answer ok "0
+$hit" ;;
+                *) answer ok "0" ;;
+            esac ;;
         edit) # write e:w1 HASH TEXT: a page's first word, to four letters; the undo writes the old one back
             op=$(cut -f1 "$tmpbody"); what=$(cut -f2 "$tmpbody"); to=$(cut -f4 "$tmpbody")
             if [ "$op" != write ] || [ "$what" != e:w1 ]; then

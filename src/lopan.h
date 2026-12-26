@@ -266,6 +266,7 @@ enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
     Source_BoxesRelative = 1 << 2, /* a box's corner is from its parent's */
     Source_InSight = 1 << 3,       /* it builds only what is in sight (the view): Proj_InSight */
+    Source_Finds = 1 << 4,         /* it can be asked for what is not on the map (find): Proj_Find */
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
 /* what kind of project it is, for what the window may leave out: paused,
@@ -391,6 +392,32 @@ typedef struct {
 /* page K (from 1) of a node, in `arena`. False if there is none (a project
  * on this disk has no pages). It waits on the network */
 b32 Proj_Page(Project *p, String8 id, u32 k, Arena *arena, PageAnswer *page);
+
+/* ---- a search that asks the source (docs/remote.md, find) ---- */
+
+/* something the source has that its words match; it need not be on the map */
+typedef struct {
+    String8 id, name, kind;
+    String8 where; /* for people: what it is in */
+} FindHit;
+
+typedef enum {
+    Find_All,     /* these are all */
+    Find_More,    /* there are more than these */
+    Find_Unsaid,  /* the source does not know whether there are more */
+    Find_Refused, /* it did not look: why, in `refusal` */
+} FindResult;
+
+typedef struct {
+    FindResult result;
+    String8 refusal;
+    FindHit *hits; /* the best first */
+    u32 count;
+} FindAnswer;
+
+/* Ask the source what matches `words`, at most `max` of it. Only one that
+ * says it can (Source_Finds): any other is not asked. It waits on the network */
+void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *found);
 
 /* a place on a page */
 typedef struct {
