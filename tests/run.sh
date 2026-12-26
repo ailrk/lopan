@@ -836,6 +836,11 @@ KINDS
         rm -f "$fw/.claude/settings.json.before-lopan"
         echo '{"theme":"dark"}' > "$fw/.claude/settings.json"; chmod 400 "$fw/.claude/settings.json"
         check "agent: setup leaves a read-only settings file alone, and says so" 'refused && [ ! -e "$fw/.claude/settings.json.before-lopan" ]'
+        # a hook of lopan's that was moved to another event by hand goes too
+        fm="$t/agent-moved"; mkdir -p "$fm/.claude"
+        echo '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"lopan-agent hook --from claude"}]}],"Stop":[]}}' > "$fm/.claude/settings.json"
+        agent_for "$fm" remove > /dev/null
+        check "agent: remove finds its hooks under any event" '! grep -q "lopan-agent" "$fm/.claude/settings.json" && grep -q "\"Stop\": \[\]" "$fm/.claude/settings.json"'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'

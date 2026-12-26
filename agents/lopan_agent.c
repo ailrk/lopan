@@ -955,17 +955,19 @@ internal EditResult claude_hooks_add(Setup *st, JVal *root) {
 internal EditResult claude_hooks_remove(Setup *st, JVal *root) {
     Unused(st);
     JVal *hooks = j_get(root, "hooks");
-    if (!hooks)
+    if (!hooks || hooks->kind != J_Obj)
         return Edit_Nothing;
+    /* under any event: one may have been moved by hand */
     b32 changed = b_false;
-    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
-    for (u32 i = 0; i < ArrayCount(events); i++) {
-        JVal *list = j_get(hooks, events[i]);
-        if (!drop_our_hooks(list))
-            continue;
-        changed = b_true;
-        if (!list->first)
-            j_remove(hooks, events[i]);
+    for (JVal **event = &hooks->first; *event;) {
+        JVal *list = *event;
+        b32 dropped = drop_our_hooks(list);
+        if (dropped)
+            changed = b_true;
+        if (dropped && !list->first)
+            *event = list->next;
+        else
+            event = &list->next;
     }
     if (changed && !hooks->first)
         j_remove(root, "hooks");
