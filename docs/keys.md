@@ -23,6 +23,7 @@
 | `c` | next changed place: since the map opened, or else since the last commit |
 | `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |
 | `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
+| `F5` | look for changes now. If the program behind the map has ended, or the connection to another machine is gone, start it again |
 | `e` | open the selection in your editor |
 | `o` | on the map of another program (`--with`): open the selection's pages in a window over the map. A box that has pages shows a button for it. The window follows the selection; `o` or `q` closes it |
 | in the pager | the arrows or `h` `j` `k` `l` move the cursor; Page Up and Page Down turn the page, or type its number and press Enter; a drag or a double click selects text, `Ctrl+C` copies it; `e` changes a value that can be changed |
