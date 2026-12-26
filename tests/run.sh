@@ -828,6 +828,10 @@ KINDS
     # the trail alone: T hides the links of the place and leaves the links taken; T again brings them back
     out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; wait 1; type T; state; type T; state; goto web/lib/util.js; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
     check "trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so (got: $out)" '[ "$out" = "toast only the trail|trail_only|toast the trail, and the links here|links|toast no trail yet: click a line to start one|links|" ]'
+    # a toast wider than the window
+    said=$("$app" "$m" --size 200x500 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
+    wide=$("$app" "$m" --size 1200x800 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
+    check "app: a toast too long for the window is cut at its end, so its beginning is read (got: $said; wide: $wide)" 'echo "$said" | awk "{exit !(\$1 + 0 < \$3 + 0)}" && echo "$said" | grep -q ": no trail yet.*…$" && echo "$wide" | grep -q ": no trail yet: click a line to start one$"'
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
     check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'

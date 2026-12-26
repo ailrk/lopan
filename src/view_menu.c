@@ -487,6 +487,14 @@ void View_SetTrouble(View *v, String8 text) {
     MemCopy(v->trouble, text.str, v->trouble_len);
 }
 
+/* What is drawn of the toast: cut at its end where it is wider than the window, so that its beginning is read.
+ * Centred as it is, a longer one would lose both */
+internal String8 toast_shown(View *v, u8 *buf, usize size) {
+    String8 shown;
+    text_fit(v, Font_Sans, U(v, 13), Str8(v->toast, v->toast_len), v->W - U(v, 14 + 12) * 2, &shown, buf, size);
+    return shown;
+}
+
 /* what was just done or found, a moment over the bottom middle; shown with the panels away too */
 internal void draw_toast(View *v) {
     Gfx *g = v->g;
@@ -494,7 +502,8 @@ internal void draw_toast(View *v) {
         f64 age = v->now - v->toast_t0;
         if (age < 4.0) {
             f32 a = (f32)clamp01((4.0 - age) / 0.6);
-            String8 t = Str8(v->toast, v->toast_len);
+            u8 cut[sizeof(v->toast) + 4];
+            String8 t = toast_shown(v, cut, sizeof(cut));
             f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14);
             f32 bx = (v->W - tw) / 2 - pad, by = v->H - U(v, 56);
             Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, CORNER), Fade(v->pal.ink, 0.88f * a));

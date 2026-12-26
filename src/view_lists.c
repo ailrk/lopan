@@ -800,6 +800,8 @@ u32 View_PinCount(View *v) {
     return v->pin_count;
 }
 
+internal String8 toast_shown(View *v, u8 *buf, usize size);
+
 /* What the window shows that a test can check, `key value` a line, and where
  * to point to work it (the script's `state`). */
 String8 View_State(View *v, Arena *arena) {
@@ -860,8 +862,13 @@ String8 View_State(View *v, Arena *arena) {
         find_state_said(v, &o);
         if (v->trouble_len)
             OutF(&o, "trouble %.*s\n", (int)v->trouble_len, (char *)v->trouble);
-        if (v->toast_len)
+        if (v->toast_len) {
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
+            u8 cut[sizeof(v->toast) + 4];
+            String8 shown = v->g ? toast_shown(v, cut, sizeof(cut)) : Str8(0, 0);
+            OutF(&o, "shown_toast %.0f of %.0f: %.*s\n",
+                 v->g ? v->g->text_width(v->g->ctx, Font_Sans, U(v, 13), shown) : 0, v->W, Str8Expand(shown));
+        }
         trail_state(v, &o);
         {
             u32 l0, b0, l1, b1;

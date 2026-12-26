@@ -20,6 +20,7 @@ The version is in `VERSION`; `lopan --version` prints it.
 - On the map of another program, with ids longer than 1024 bytes, the selection could be lost or go to another box when the
   map changed.
 - A project that couldn't be opened from the start screen: only the terminal said why, or nothing did. The window says it now.
+- A message wider than the window was cut on both sides. Its beginning can be read now.
 
 ## 0.9.0
 
