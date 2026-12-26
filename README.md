@@ -31,9 +31,10 @@ Select two places and press `w` to see how one reaches the other. Here,
 
 Download the archive for your system from the
 [newest release](https://github.com/ailrk/lopan/releases/latest), unpack
-it, and run `lopan` from the folder. Everything it needs is in that folder: the
-programs, and `lang/` with the grammars and translations. Keep them
-together; to run `lopan` from anywhere, link it into your `PATH`.
+it, and run `lopan` from the folder. The folder holds the programs, and
+`lang/` with the grammars and translations. Keep them together; to run
+`lopan` from anywhere, link it into your `PATH`. On Linux the window uses
+your system's fonts, found with fontconfig; a desktop system has both.
 
 This page describes the newest source; a release can be a little behind
 it. [CHANGELOG.md](CHANGELOG.md) says what each version has.
