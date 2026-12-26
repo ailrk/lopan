@@ -624,11 +624,15 @@ internal void editor_went(View *v) {
 internal void editor_came_back(View *v) {
     v->editor.gone = b_false;
     View_Toast(v, TR("it is on the map again"), v->now);
-    if (v->editor.text.shown)
+    if (v->editor.text.shown) {
         pager_again(v);
-    else
+    } else {
         pager_go(v, v->editor.pager.k);
+        v->editor.pager.moved_on = b_true;
+    }
     panel_ask_anew(v);
+    /* by its name it is: it may be another (an address or a number given out again), so e asks first */
+    v->editor.text.unsure = v->editor.panel.text.unsure = b_true;
 }
 
 /* Is the node there in the index that came? A source that builds only what
@@ -656,8 +660,8 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
     if (!here || of->k != v->editor.pager.k)
         return; /* closed, or another page asked for since */
     /* nothing, where there was something: what is read stays till there is something new. Of a node that is not
-     * on the map either there won't be */
-    b32 nothing = v->editor.pager.again && !answer->text.size && v->editor.text.page.text.size;
+     * on the map either there won't be; the answer may be to what was asked before it went */
+    b32 nothing = (v->editor.pager.again || v->editor.gone) && !answer->text.size && v->editor.text.page.text.size;
     if (nothing) {
         v->editor.pager.waiting = v->editor.pager.again = b_false;
         if (Idx_Find(v->ix, editor_id(v)) == NONE)
