@@ -1573,7 +1573,7 @@ X
     out=$(long 1300x860 "state; wheel $over -3; wait 1; state; wheel $over -900; wait 1; state; wheel $over 900; wait 1")
     all=${out%% *}
     check "panel: its 63 lines wrap, and the wheel over it reads to the end and back, without a click (got: $out)" \
-        '[ "$all" -ge 180 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all 1[0-9][0-9]\|$all 0\|$"'
+        '[ "$all" -ge 180 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all [12][0-9][0-9]\|$all 0\|$"'
     across=$(sed -n 's/^pager_cursor //p' "$t/tab-said" | sort -u | wc -l)
     check "panel: and the page beside it stays where it is" '[ "$across" -eq 1 ]'
     out=$(long 1300x860 "state; drag $((ex + 1)) $((ey + 90)) $((ex - 300)) $((ey + 90)); wait 1")

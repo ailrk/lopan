@@ -81,7 +81,8 @@ internal u32 editor_rows(View *v, EditorText *tx) {
 /* and how many letters of its lines */
 internal f32 editor_cols(View *v, EditorText *tx) {
     EditorParts p = editor_parts(v);
-    f32 w = tx == &v->editor.panel.text ? p.panel_w : p.page_w;
+    b32 panel = tx == &v->editor.panel.text;
+    f32 w = panel ? p.panel_w - U(v, 14) : p.page_w; /* (its cross stands over whichever row is at the top) */
     return Max(1.0f, floorf((w - U(v, 28)) / (v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE))));
 }
 
@@ -1096,7 +1097,7 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
 internal void draw_panel_buttons(View *v, EditorParts const *p) {
     Gfx *g = v->g;
     if (p->panel) {
-        f32 s = U(v, 18), x = p->panel_x + p->panel_w - s - U(v, 9), y = p->panel_top - U(v, 5);
+        f32 s = U(v, 18), x = p->panel_x + p->panel_w - s - U(v, 9), y = p->panel_top - U(v, p->beneath ? 3 : 5);
         g->rect(g->ctx, x, y, s, s, mouse_in(v, x, y, s, s) ? v->pal.hover : v->pal.panel);
         g->text(g->ctx, Font_Sans, U(v, 14), x + U(v, 5), y + s * 0.78f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
         hot_add(v, x, y, s, s, Hot_PanelClose, 0);
