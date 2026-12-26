@@ -1579,6 +1579,13 @@ X
     out=$(long 1300x860 "state; drag $((ex + 1)) $((ey + 90)) $((ex - 300)) $((ey + 90)); wait 1")
     check "panel: drawn wider at its edge, its lines take fewer rows (got: $out)" '[ "${out%% *}" -gt "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f1)" ]'
     forget
+    # settings that can't be written (a package manager's): what the reader draws and closes holds all the same
+    if [ "$(id -u)" != 0 ]; then
+        chmod 444 "$t/config/lopan/settings"; chmod 555 "$t/config/lopan"
+        out=$(long 1300x860 "type \\; wait 1; state; type \\; wait 1; state; drag $((ex + 1)) $((ey + 90)) $((ex - 200)) $((ey + 90)); wait 1" > /dev/null; sed -n 's/^panel_edge /at /p; s/^selected.*/state/p' "$t/tab-said" | tr '\n' '|')
+        chmod 755 "$t/config/lopan"; chmod 644 "$t/config/lopan/settings"
+        check "layout: with settings that can't be written, the panel closes, comes back and is drawn all the same (got: $out)" '[ "$(echo "$out" | sed "s/ $ey|/|/g")" = "state|state|at $ex|state|at $((ex - 200))|" ]'
+    fi
     out=$(long 640x700 "key enter; wait 1; state; key pageup; wait 1; state; key pagedown; wait 1" | tr '|' ' ')
     check "panel: beneath the page in a narrow window: Page Up and Down read it, and turn no page (got: $out)" \
         '[ "$(echo $out | cut -d" " -f4)" -lt "$(echo $out | cut -d" " -f2)" ] && [ "$(echo $out | cut -d" " -f6)" -gt "$(echo $out | cut -d" " -f4)" ] && grep -q "^pager 2 2" "$t/tab-said"'
