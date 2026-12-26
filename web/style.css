@@ -1,64 +1,59 @@
 :root {
   color-scheme: light dark;
-  /* the page a shade lighter than the map, so its pictures stand out; grey, links and
-   * orange dark enough to read (4.5:1 at least) */
-  --bg: #f6f3ec; --panel: #fdfcf8; --ink: #23211c; --dim: #5f5a50; --line: #d6cfbf;
-  --out: #b23a0a; --accent: #1a5fb4;
-  --cta: #b23a0a; --cta-ink: #ffffff; --error: #b3261e;
+  /* the window's colours, the page a shade lighter so that its pictures stand out */
+  --bg: #f1f6f2; --panel: #fbfdfb; --ink: #13231d; --dim: #4b6156; --line: #8aa497; --code: #e2ebe5;
+  --out: #0f5c46; --accent: #1a56a8; --cta: #0f5c46; --cta-ink: #ffffff; --error: #b3261e;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #121416; --panel: #1c1f23; --ink: #e3e6ea; --dim: #939aa3; --line: #353c45; --out: #ff9a57; --accent: #6cb2ff;
-    --cta: #ff9a57; --cta-ink: #121416; --error: #ff8a80; }
+  :root { --bg: #0d1512; --panel: #15211c; --ink: #e0eae5; --dim: #90a69b; --line: #34493f; --code: #18261f;
+    --out: #6fc7a6; --accent: #6cb2ff; --cta: #6fc7a6; --cta-ink: #0d1512; --error: #ff8a80; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 [hidden] { display: none !important; }
-kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); background: var(--panel); }
 
 /* ---- the first page: where to start a map, then what lopan does ---- */
 #home { padding: 0 20px; --column: 760px; }      /* the app's part and the docs under it: one width */
 .hero { width: min(var(--column), 100%); margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; padding: 12vh 0 56px; }
 /* the first picture, under where a map starts: what one looks like, on the first screen */
 .hero .first { margin: 44px 0 0; }
-.hero .first img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
-  box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
+.hero .first img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--panel); cursor: zoom-in; }
 .hero h1 { font-size: 52px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 16px; }
 .hero h1 img { width: 64px; height: 64px; image-rendering: pixelated; }   /* the logo is drawn in pixels: kept sharp */
 .lead { font-size: 20px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
 /* the address and its button: one panel, as the app draws its search box */
-#open { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 0; background: var(--panel);
-  border: 1px solid var(--line); border-radius: 12px; box-shadow: 1px 3px 0 rgb(0 0 0 / .07); }
-#open:focus-within { border-color: var(--accent); box-shadow: 1px 3px 0 rgb(0 0 0 / .07), 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+#open { display: flex; align-items: center; background: var(--panel);
+  border: 1px solid var(--line); }
+#open:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 #repo { flex: 1; min-width: 0; font: 16px var(--mono); letter-spacing: -.01em; padding: 10px 14px; color: var(--ink);
   background: transparent; border: 0; outline: 0; }
 #repo::placeholder { color: var(--dim); opacity: .8; }
 #token:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-button { font: 600 15px var(--sans); padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
+button { font: 600 15px var(--sans); padding: 10px 18px; border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
 button:hover { opacity: .88; }
-/* the one thing to press: in the orange of the logo's rim and spoon */
-#open button { background: var(--cta); color: var(--cta-ink); }
+/* the one thing to press: in the page's green */
+#open button { align-self: stretch; padding: 0 22px; background: var(--cta); color: var(--cta-ink); }
 #open button:hover { opacity: 1; background: color-mix(in srgb, var(--cta) 88%, var(--ink)); }
 button:active { transform: translateY(1px); }
-button.quiet { background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; font-size: 14px;
-  box-shadow: 1px 2px 0 rgb(0 0 0 / .06); }
+button.quiet { background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 8px 14px; font-weight: 500; font-size: 14px; }
 button.quiet:hover { background: var(--panel); border-color: var(--dim); }
 #error { color: var(--error); margin: 12px 2px 0; }
 .try { color: var(--dim); margin: 16px 2px 0; }
 .local { margin: 28px 2px 0; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-details { margin: 34px 2px 0; color: var(--dim); }
-summary { cursor: pointer; color: var(--ink); }
-details p { margin: 10px 0 0; }
-#token { font: 14px var(--mono); width: 100%; padding: 9px 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; outline: 0; }
+.private { margin: 22px 2px 0; color: var(--dim); }
+.word { display: block; transform: translateY(7px); }  /* the name, in pixels as the icon is */
+#token { font: 14px var(--mono); display: block; margin-top: 8px; width: min(340px, 100%); padding: 9px 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); outline: 0; }
 
 /* ---- while it loads ---- */
 #progress { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 5; }
 #progress .box { width: min(440px, 90vw); }
 #stage { font-size: 16px; margin-bottom: 10px; }
-.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar { height: 6px; background: var(--line); overflow: hidden; }
 #fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 #detail { color: var(--dim); font: 12px var(--mono); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -68,7 +63,7 @@ details p { margin: 10px 0 0; }
   padding: 16px 20px; background: var(--bg); color: var(--ink); border: 1px solid currentColor; }
 #fatal p { margin: 0 0 8px; }
 #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
-#back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; padding: 4px 12px; border-radius: 999px;
+#back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; padding: 4px 12px;
   background: var(--panel); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; z-index: 3; }
 #back:hover { color: var(--ink); text-decoration: none; }
 
@@ -82,29 +77,27 @@ details p { margin: 10px 0 0; }
 .gua { flex: none; width: 26px; height: 26px; fill: var(--out); }
 .docs p { margin: 0 0 12px; }
 .docs h2 .tag { font: 500 12px var(--sans); letter-spacing: .02em; color: var(--dim); border: 1px solid var(--line);
-  border-radius: 999px; padding: 2px 9px; margin-left: 2px; }
+  padding: 2px 9px; margin-left: 2px; }
 .docs a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
 .docs a:hover { text-decoration-color: var(--accent); }
 
 /* a picture as the app draws its panels: the paper's edge, a shadow under it; as wide as the words */
 .docs figure { margin: 20px 0 30px; }
 figure picture { display: block; } /* light or dark, as the page is */
-.docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px;
-  box-shadow: 1px 3px 0 rgb(0 0 0 / .08); background: var(--panel); cursor: zoom-in; }
+.docs figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--panel); cursor: zoom-in; }
 .docs figcaption { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
 
 .docs ul { padding: 0; margin: 0; list-style: none; }
 .docs li { margin: 0 0 10px; padding-left: 22px; position: relative; }
 .docs li::before { content: ""; position: absolute; left: 4px; top: .7em; width: 8px; height: 2px; background: var(--out); }
-.docs code { font: 13.5px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
-.docs pre { background: #1f1d19; color: #ece8de; border-radius: 8px; padding: 16px 18px; overflow-x: auto; margin: 10px 0 16px;
-  box-shadow: 1px 3px 0 rgb(0 0 0 / .12); }
+.docs code { font: 13.5px var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 1px 5px; }
+.docs pre { background: var(--code); border: 1px solid var(--line); padding: 16px 18px; overflow-x: auto; margin: 10px 0 16px; }
 .docs pre code { background: none; border: 0; padding: 0; color: inherit; font-size: 14px; }
 
 /* a picture clicked is shown whole, in the middle of the page; a click anywhere, or Escape, puts it back */
 dialog.whole { max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; overflow: visible; cursor: zoom-out; }
 dialog.whole::backdrop { background: rgb(10 9 7 / .82); backdrop-filter: blur(3px); }
-dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; border-radius: 8px; box-shadow: 0 24px 80px rgb(0 0 0 / .55); }
+dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; box-shadow: 0 24px 80px rgb(0 0 0 / .55); }
 .docs footer { margin-top: 96px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px;
   display: flex; align-items: center; gap: 12px; }
 .docs footer img { image-rendering: pixelated; }
