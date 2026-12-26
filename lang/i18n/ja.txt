@@ -308,6 +308,7 @@ Unfold %u page	%u ページを展開
 Unfold %u pages	%u ページを展開
 page %u of %u	%u / %u ページ
 page %.*s_ of %u	%.*s_ / %u ページ
+this page did not come	このページは届きませんでした
 reading…	読み込み中…
 not on the map now	現在マップ上にありません
 its text	テキスト

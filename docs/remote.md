@@ -104,7 +104,7 @@ stderr.
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
 | `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags and grains |
-| `refresh [FLAGS VIEW]` | whether anything changed and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
+| `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id, or its id and a page (and the tab it is of); for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
@@ -203,6 +203,13 @@ leaves it as it was, and a bare `stat` line takes it away. A row's chart
 goes on from one answer to the next while its GROUP and NAME stay the
 same. Stats alone are not a change: the source answers CHANGED 0, and
 the map isn't built again. lopan's own `lopan serve` sends none.
+
+**Only what is read changed.** A log grows, or what took longer to find
+out is there now, and the map is as it was: the source answers CHANGED
+`2`. The window then asks again for the page it shows, and for no delta.
+With no page open it does nothing. A window that doesn't know this (0.9.0
+and before) takes it for "nothing changed", and goes on showing the page
+it has until something else changes. The number is `1` when both changed.
 
 **Only what changed.** After a refresh that says something changed, the
 window asks `index-delta` with the version of the index it holds (empty
@@ -432,7 +439,7 @@ once more, as SPANS are.
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
 asked for before it is opened; while it is open it is asked for again as
-any page is, and the reader stays on the same cell (by its key), else on
+any page is (or by CHANGED `2`, above), and the reader stays on the same cell (by its key), else on
 the same line. A change of PAGES or SAYS is a change of the node, and
 costs one: so not every line of a log is counted, nor every row.
 

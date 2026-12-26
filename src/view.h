@@ -202,11 +202,13 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
 void View_SetStats(View *v, String8 title, String8 lines);
 /* a page of the node the editor shows (VCmd_Page asked for it), its text and colours */
 void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *page);
+void View_NoPage(View *v, String8 id, String8 tab, u32 k); /* or: it did not come */
 /* for scripts: the editor opened for the selection (unfold), or moved: a
  * page number, next, prev, close, or `tab NAME` */
 void View_Unfold(View *v);
 b32 View_TakeLink(View *v, String8 id); /* the selection's link to that place, taken: a step of the trail */
-/* an edit was made (or undone): the page shown, if any, is asked for again, as it is now */
+/* an edit was made (or undone), or the source says that what is read changed: the page shown, if
+ * any, is asked for again, as it is now */
 void View_PageAgain(View *v);
 void View_PageGo(View *v, String8 how);
 /* what a kind of change (new, removed, written, busy, grew, shrank) means

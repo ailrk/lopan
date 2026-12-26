@@ -114,17 +114,16 @@ internal void tab_open(View *v, Tab const *tab, u32 k) {
     v->editor.pager.cur_from_end = at_end;
 }
 
-/* the tab `by` places along the row, round at its ends; false if there is no other */
+/* the tab `by` places along the row, round at its ends; false if the node has no tabs at all */
 internal b32 tab_step(View *v, i32 by) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
     u32 count = node_tabs(v, Idx_Find(v->ix, editor_id(v)), t.arena, &tabs);
     u32 at = tab_named(tabs, count, editor_tab(v));
-    b32 other = count > 1 && at != NONE;
-    if (other)
+    if (count > 1 && at != NONE)
         tab_open(v, &tabs[(at + count + (u32)by) % count], 0);
     ScratchRelease(t);
-    return other;
+    return count > 0;
 }
 
 /* the tab of that name, opened (for scripts) */
@@ -156,13 +155,17 @@ internal b32 tabs_now(View *v, u32 node) {
     u32 count = node_tabs(v, node, t.arena, &tabs);
     if (count) {
         u32 at = tab_named(tabs, count, editor_tab(v));
-        u32 last = v->editor.pager.pages;
-        b32 follows = at != NONE && tabs[at].end && tabs[at].pages > last && v->editor.pager.k == last &&
-                      !v->editor.pager.waiting && editor_at_end(v);
+        Pager *pager = &v->editor.pager;
+        /* the page shown is the one read, though it may be asked for again just now (a new index does that) */
+        b32 settled = !pager->waiting || pager->again;
+        b32 follows = at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
+                      settled && editor_at_end(v);
         if (at == NONE)
             tab_open(v, &tabs[tab_first(tabs, count)], 0);
         else if (follows)
             tab_open(v, &tabs[at], 0); /* a page more, and the reader was at the end of what there was */
+        else if (pager->k > tabs[at].pages)
+            tab_open(v, &tabs[at], tabs[at].pages); /* fewer than there were: the last there is */
         else
             tab_take(v, &tabs[at]);
     }

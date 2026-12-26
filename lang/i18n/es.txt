@@ -308,6 +308,7 @@ Unfold %u page	Desplegar %u página
 Unfold %u pages	Desplegar %u páginas
 page %u of %u	página %u de %u
 page %.*s_ of %u	página %.*s_ de %u
+this page did not come	esta página no ha llegado
 reading…	leyendo…
 not on the map now	no está en el mapa
 its text	texto

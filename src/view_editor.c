@@ -315,6 +315,21 @@ void View_SetPage(View *v, String8 id, String8 tab, u32 k, PageAnswer const *ans
     ScratchRelease(t);
 }
 
+/* The page asked for did not come: the source has none, or answered with
+ * something else. Asked for again, what is shown stays; else that is said
+ * where the page would be, and the one before, of another place, goes */
+void View_NoPage(View *v, String8 id, String8 tab, u32 k) {
+    if (!v->editor.open || k != v->editor.pager.k || !Str8Match(id, editor_id(v)) || !Str8Match(tab, editor_tab(v)))
+        return;
+    b32 again = v->editor.pager.again;
+    v->editor.pager.waiting = v->editor.pager.again = b_false;
+    if (again)
+        return;
+    editor_value_drop(v);
+    editor_drop_page(v);
+    v->editor.pager.missing = b_true;
+}
+
 /* A new index: something changed, and the page shown may have too (a
  * source of live memory can't say which pages did), so it is asked for
  * again. Not while paused: nothing moves then */
@@ -726,7 +741,8 @@ internal void draw_editor(View *v) {
         ScratchRelease(t);
     }
     if (!v->editor.text.shown) {
-        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), TR("reading\xe2\x80\xa6"), v->pal.dim, 0);
+        String8 why = v->editor.pager.missing ? TR("this page did not come") : TR("reading\xe2\x80\xa6");
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), why, v->pal.dim, 0);
         return;
     }
     b32 foot = editor_has_foot(v);
@@ -776,6 +792,8 @@ internal void editor_state(View *v, Out *o) {
     String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);
     OutF(o, "pager %u %u\npager_at %d %d\n", v->editor.pager.pages, v->editor.pager.k, (int)v->editor.x,
          (int)v->editor.y);
+    if (v->editor.pager.missing)
+        OutF(o, "pager_missing\n");
     OutF(o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\n", v->editor.text.cur.line, v->editor.text.cur.col,
          (int)note.size, (char *)note.str, v->editor.focused);
     OutF(o, "pager_editing %d %.*s\n", v->editor.cell.typing, (int)v->editor.cell.value_len,

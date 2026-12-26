@@ -308,6 +308,7 @@ Unfold %u page	%u Seite aufklappen
 Unfold %u pages	%u Seiten aufklappen
 page %u of %u	Seite %u von %u
 page %.*s_ of %u	Seite %.*s_ von %u
+this page did not come	Diese Seite ist nicht angekommen
 reading…	wird gelesen…
 not on the map now	derzeit nicht auf der Karte
 its text	Text

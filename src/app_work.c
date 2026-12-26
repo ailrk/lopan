@@ -36,10 +36,11 @@ struct Job {
     String8 root, grain, text, name, answer;
     f64 wx, wy;
     b32 ok, changed, flag;
-    u64 t0, cost;    /* cost: what the work took here and at the source, not on the network */
-    ProjView view;   /* what the window showed when it started (a look at a source elsewhere) */
-    String8 *ids;    /* the files to fetch (fetch_wanted) */
-    PageAnswer page; /* a page for the editor (page_ask) */
+    b32 read_changed; /* the map is as it was, but what is being read of it is not */
+    u64 t0, cost;     /* cost: what the work took here and at the source, not on the network */
+    ProjView view;    /* what the window showed when it started (a look at a source elsewhere) */
+    String8 *ids;     /* the files to fetch (fetch_wanted) */
+    PageAnswer page;  /* a page for the editor (page_ask) */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     Out undo, msg, now;
@@ -452,6 +453,7 @@ internal void refresh_work(App *a, Job *j) {
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
     j->ok = Proj_IndexCame(j->proj);
+    j->read_changed = Proj_ReadChanged(j->proj);
     j->cost = OS_NowMs() - j->t0;
 }
 
@@ -459,6 +461,8 @@ internal void refresh_done(App *a, Job *j) {
     u64 took = OS_NowMs() - j->t0;
     /* a slow look is not repeated at once */
     a->next_refresh = OS_NowMs() + Max(REFRESH_MS, j->cost * 10);
+    if (j->read_changed)
+        View_PageAgain(a->view);
     if (!j->changed)
         return;
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
@@ -491,6 +495,7 @@ internal void look_work(App *a, Job *j) {
     if (j->changed)
         j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
     j->ok = Proj_IndexCame(j->proj);
+    j->read_changed = Proj_ReadChanged(j->proj);
     j->cost = Proj_LastMs(j->proj) + (OS_NowMs() - t);
 }
 
@@ -561,6 +566,8 @@ internal void page_work(App *a, Job *j) {
 internal void page_done(App *a, Job *j) {
     if (j->ok)
         View_SetPage(a->view, j->name, j->text, (u32)j->wx, &j->page);
+    else
+        View_NoPage(a->view, j->name, j->text, (u32)j->wx);
 }
 
 /* page k of a node, of its tab `tab` (empty: it has none) */

@@ -321,6 +321,8 @@ b32 Proj_Refresh(Project *p);
 void Proj_Index(Project *p, Index *ix);
 /* false: a source's newest index was asked for and did not come; what Proj_Index gives is the one before */
 b32 Proj_IndexCame(Project *p);
+/* the last look found the map as it was, but a source says that what is being read of it (a page) changed */
+b32 Proj_ReadChanged(Project *p);
 String8 Proj_Root(Project *p);
 /* where what lopan keeps about this project is: .lopan/ in it if that
  * exists (to share the map with the project), else a directory of the

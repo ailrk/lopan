@@ -22,7 +22,7 @@ internal void pager_go(View *v, u32 k) {
         return;
     v->editor.pager.k = k;
     v->editor.pager.waiting = b_true;
-    v->editor.pager.again = b_false;
+    v->editor.pager.again = v->editor.pager.missing = b_false;
     v->editor.text.scroll = v->editor.text.across = 0;
     v->editor.text.want_len = 0;
     command(v, VCmd_Page, editor_id(v), k, editor_tab(v));
@@ -37,9 +37,16 @@ internal void pager_turn(View *v, i32 by, b32 to_end) {
     v->editor.pager.cur_from_end = to_end;
 }
 
-/* The page shown asked for again, as it is now. Nothing moves for the reader */
+/* The page shown asked for again, as it is now. Nothing moves for the
+ * reader. One that did not come is asked for as if for the first time */
 internal void pager_again(View *v) {
-    if (!v->editor.open || !v->editor.text.shown || v->editor.pager.waiting || !v->editor.pager.k)
+    if (!v->editor.open || v->editor.pager.waiting || !v->editor.pager.k)
+        return;
+    if (v->editor.pager.missing) {
+        pager_go(v, v->editor.pager.k);
+        return;
+    }
+    if (!v->editor.text.shown)
         return;
     v->editor.pager.again = b_true;
     v->editor.pager.waiting = b_true;

@@ -1179,6 +1179,53 @@ static View *held_view(void) {
     return v;
 }
 
+/* the editor on a log of `pages` pages, whose reader is at the end of the last */
+static f32 one_wide(void *ctx) {
+    (void)ctx;
+    return 0.6f;
+}
+
+static Index *log_index(u32 pages) {
+    Index *ix = Idx_Make();
+    char row[40];
+    snprintf(row, sizeof(row), "log\t%u\t\tend\nevents\t1", pages);
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
+    Idx_AddNode(ix, Str8Lit("a"), Str8Lit("."), Str8Lit("file"), Str8Lit("a"), Str8(0, 0), 1, 2);
+    Idx_AddAttr(ix, Str8Lit("a"), Str8Lit("tabs"), Str8C(row));
+    Idx_Link(ix);
+    return ix;
+}
+
+static void log_moves_on(u32 from, u32 to, b32 at_end, u32 want) {
+    Gfx g = { .mono_advance = one_wide };
+    View *v = View_Make();
+    v->g = &g;
+    v->W = 1300;
+    v->H = 860;
+    View_SetIndex(v, 0, log_index(from), 1);
+    u32 a = Idx_Find(v->ix, Str8Lit("a"));
+    editor_open(v, a, Str8(0, 0));
+    CHECK(v->editor.pager.k == from);
+    PageAnswer page = { .text = Str8Lit("one\ntwo\nthree\n") };
+    View_SetPage(v, Str8Lit("a"), Str8Lit("log"), from, &page);
+    if (!at_end)
+        editor_cursor_to(v, (PagePos){ 1, 1 });
+    /* as in a window: the page is asked for again as the new index comes, and a frame is drawn before it is answered */
+    View_SetIndex(v, 0, log_index(to), 2);
+    pager_again(v);
+    CHECK(v->editor.pager.waiting);
+    tabs_now(v, Idx_Find(v->ix, Str8Lit("a")));
+    CHECK(v->editor.pager.k == want);
+    View_SetPage(v, Str8Lit("a"), Str8Lit("log"), from, &page); /* the answer to the first asking */
+    CHECK(v->editor.pager.k == want);
+}
+
+static void test_log_moves_on(void) {
+    log_moves_on(2, 3, b_true, 3);  /* followed to the page that is new */
+    log_moves_on(2, 3, b_false, 2); /* the reader is not at the end: left there */
+    log_moves_on(3, 2, b_true, 2);  /* fewer pages than there were */
+}
+
 static void test_held_lists(void) {
     u32 looked_at = 0;
     for (u32 k = 0; k < ArrayCount(held); k++) {
@@ -1282,6 +1329,7 @@ int main(void) {
     test_remote_find(arena);
     test_place_is_remote();
     test_place_said(arena);
+    test_log_moves_on();
     test_held_lists();
     test_held_let_go();
     printf("%d checks, %d failed\n", g_checks, g_failed);

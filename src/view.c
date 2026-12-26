@@ -208,6 +208,7 @@ typedef struct {
 typedef struct {
     u32 k, pages;     /* the page shown, from 1 (0: the node's own text), of how many */
     b32 waiting;      /* a page asked for and not here yet; the one shown stays meanwhile */
+    b32 missing;      /* the source sent no such page: said in its place, till it is asked for again */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
     b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
     b32 typing;       /* a page number is being typed */

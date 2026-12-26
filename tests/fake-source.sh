@@ -69,7 +69,8 @@
 # =use-comes-and-goes: its `use` line is there at every second refresh only.
 # FAKE_TABS=1: d/a.txt and d/b.txt can be read by topics (attribute tabs): log,
 #   events, yaml; many: d/b.txt by twelve. The log's pages are what the
-#   file FAKE_LOG_PAGES says (gone: no events); the file FAKE_GREW, a piece
+#   file FAKE_LOG_PAGES says (gone: no events; mute: a page of events comes without the tab's
+#   name; read: a refresh says that only what is read changed); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=).
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
@@ -155,7 +156,7 @@ index() {
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
         n=2; [ -n "${FAKE_LOG_PAGES:-}" ] && [ -f "$FAKE_LOG_PAGES" ] && n=$(cat "$FAKE_LOG_PAGES")
-        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }
+        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read) n=2 ;; esac
         printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
         row='log\t1\tnone\nevents\t1\nyaml\t3\t\tstrange first'
         if [ "$FAKE_TABS" = many ]; then
@@ -260,6 +261,10 @@ while IFS= read -r head; do
                 answer ok "0${tab}0${tab}0"
                 continue
             fi
+            if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = read ]; then # only what is read changed
+                answer ok "2${tab}0${tab}0"
+                continue
+            fi
             [ "$paused" = 0 ] && moved=$((moved + 1))
             [ -n "$(sed -n 2p "$tmpbody")" ] && [ "${FAKE_VIEW:-}" = 1 ] && viewed=1
             if [ "${FAKE_FIND:-}" = 1 ] && [ -n "$(sed -n 2p "$tmpbody")" ]; then
@@ -361,6 +366,8 @@ $hit" ;;
                                     spans="2\\t1\\t6\\t\\tk1\\tto b\\td/b.txt\\t\\t2\\tlog\\t1\\tk40\\n"
                                     spans="${spans}3\\t1\\t6\\t\\tk2\\tto b\\td/b.txt\\t\\t\\tno such\\t3\\tk1\\n"
                                 fi
+                                # (one that forgets to say which tab the page is of)
+                                [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k${tab}$name
 " ;;
                             *) out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k

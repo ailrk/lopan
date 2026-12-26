@@ -1511,6 +1511,12 @@ X
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)
     out=$(tabbed "page tab events; wait 1; click $link")
     check "tabs: a link leads into a tab, to a cell (got: $out)" 'echo "$out" | grep -q "^b.txt|1 log . none|page 1 1|at 40 1|"'
+    out=$(tabbed "sh echo mute > $t/tab-pages; page tab events; wait 1; state; sh echo 2 > $t/tab-pages; refresh")
+    missed=$(grep -c '^pager_missing' "$t/tab-said") || true
+    check "tabs: a page that doesn't come is said, and comes with the next change (said: $missed times; got: $out)" '[ "$missed" = 1 ] && echo "$out" | grep -q "^a.txt|1 events . 3 of them|page 1 1|at 2 1|"'
+    out=$(tabbed "sh echo read > $t/tab-pages; sh echo grown_after=new > $t/tab-grew; refresh")
+    deltas=$(grep -c '^index-delta' "$t/tab-asked") || true
+    check "tabs: told that only what is read changed, the window asks for that and for no delta (deltas: $deltas; got: $out)" '[ "$deltas" = 1 ] && [ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
     at=$(tabbed "wait 1" > /dev/null; sed -n 's/^editor_tab_at \(.*\) yaml$/\1/p' "$t/tab-said" | tail -1)
     out=$(tabbed "click $at")
     check "tabs: a click opens one (got: $out)" 'echo "$out" | grep -q "^a.txt|1 yaml . can.t be read|page 1 1|"'

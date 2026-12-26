@@ -500,6 +500,7 @@ typedef struct Remote {
     String8 index;
     u64 version;
     b32 index_stale, ask_whole;
+    b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown); and the
      * kinds of change it said (Index.kinds) */
@@ -765,6 +766,10 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
 
 b32 Proj_IndexCame(Project *p) {
     return !p->remote || !p->remote->index_stale;
+}
+
+b32 Proj_ReadChanged(Project *p) {
+    return p->remote && p->remote->read_changed;
 }
 
 b32 Proj_IsRemote(Project *p) {
@@ -1364,6 +1369,7 @@ internal b32 remote_refresh_view(Project *p, String8 view) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 answer, f[3];
     b32 changed = b_false;
+    r->read_changed = b_false;
     String8 flags = Str8(0, 0);
     if (r->paused && p->hinted)
         flags = Str8Lit("paused all");
@@ -1377,7 +1383,9 @@ internal b32 remote_refresh_view(Project *p, String8 view) {
     if (remote_ask(r, t.arena, "refresh", body, &answer)) {
         String8 first = Str8Eat(&answer, '\n');
         wire_fields(t.arena, first, f, 3);
+        /* 2: the map is as it was, but not what is being read of it */
         changed = Str8Match(f[0], Str8Lit("1"));
+        r->read_changed = Str8Match(f[0], Str8Lit("2"));
         p->last_ms = Str8ToU64(f[1], 10);
         p->last_parsed = (u32)Str8ToU64(f[2], 10);
         remote_keep_news(r, answer);
