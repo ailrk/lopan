@@ -677,9 +677,12 @@ internal void read_to(View *v, f64 cx, f64 cy, b32 fly) {
     v->read.cy = cy;
     if (fly) {
         fly_to(v, v->read.s, cx, cy);
+    } else if (v->flying) {
+        /* still on its way (a trackpad sends many small turns): it goes on, to there */
+        v->fly_cx1 = cx;
+        v->fly_cy1 = cy;
     } else {
         camera_set(v, v->read.s, cx, cy);
-        v->flying = b_false;
     }
 }
 
