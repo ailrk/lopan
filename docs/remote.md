@@ -112,6 +112,13 @@ stderr.
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 
+**Being ended.** `quit` is the usual way, but not the only one: a window
+closed while it waits for an answer, or while the project is still being
+opened, ends the source with SIGTERM, and so may the system. A source that
+holds something it must let go of (a program it has stopped, a lock)
+lets go of it on that signal too. What it can't hear is SIGKILL, which
+comes when it is still there three seconds after the end was asked for.
+
 **Looking for changes.** About every 800 ms the window asks `refresh`,
 on a thread of its own, so the network never holds up the window. The
 question may carry two lines: flags, and the view.
