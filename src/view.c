@@ -322,6 +322,7 @@ typedef struct {
     u8 id[300];               /* the node it reads */
     u32 id_len;
     f32 x, y, grab_x, grab_y;
+    f32 in_w, in_h; /* the size of lopan's window when it was drawn last */
     /* a name in its title, pressed: let go without a drag, the map goes there */
     b32 path_pressed;
     u32 path_which, path_shown; /* how many of the boxes stand in the title */

@@ -965,17 +965,19 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
 internal void editor_click_focus(View *v, Hot *on) {
     if (!v->editor.open)
         return;
+    /* the window or its panel drawn, moved or scrolled while one reads: the keys stay where they were in it, and a
+     * value being typed goes on */
+    if (on && (on->kind == Hot_EditorTitle || on->kind == Hot_EditorPath || on->kind == Hot_EditorSplit ||
+               on->kind == Hot_EditorResize || on->kind == Hot_TextBar)) {
+        v->editor.focused = b_true;
+        return;
+    }
     b32 mine = b_false;
     if (on)
         switch (on->kind) {
         case Hot_PagerPos:
-        case Hot_EditorTitle:
-        case Hot_EditorPath:
         case Hot_EditorTab:
         case Hot_EditorTabStep:
-        case Hot_EditorSplit:
-        case Hot_EditorResize:
-        case Hot_TextBar:
         case Hot_PanelClose:
         case Hot_PanelOpen:
         case Hot_PagerPrev:
@@ -1380,6 +1382,12 @@ internal void draw_editor(View *v) {
     f32 w, h;
     f32 head = U(v, EDITOR_HEAD);
     editor_size(v, &w, &h);
+    if (v->W != v->editor.in_w || v->H != v->editor.in_h) { /* lopan's own window is another size: all of it in sight */
+        if (v->editor.in_w > 0)
+            editor_keep_inside(v);
+        v->editor.in_w = v->W;
+        v->editor.in_h = v->H;
+    }
     /* dragged anywhere, but its title stays in the window */
     v->editor.x = Clamp(U(v, 40) - w, v->editor.x, v->W - U(v, 40));
     v->editor.y = Clamp(0, v->editor.y, v->H - head);
@@ -1413,13 +1421,13 @@ internal void draw_editor(View *v) {
     }
     editor_wrap(v);
     f32 top = p.top;
-    draw_editor_edges(v, x, y, w, h);
     if (!v->editor.text.shown) {
         draw_panel_buttons(v, &p);
         String8 why = v->editor.gone            ? TR("not read before it went")
                       : v->editor.pager.missing ? TR("this page did not come")
                                                 : TR("reading\xe2\x80\xa6");
         g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), why, v->pal.dim, 0);
+        draw_editor_edges(v, x, y, w, h);
         return;
     }
     f32 under = editor_has_foot(v) ? 0 : U(v, 4);
@@ -1461,6 +1469,7 @@ internal void draw_editor(View *v) {
     draw_panel_buttons(v, &p);
     if (editor_has_foot(v))
         draw_editor_foot(v, x, w, p.bottom);
+    draw_editor_edges(v, x, y, w, h); /* over the panel, whose edge the right one is, too */
     /* Another page is coming, which the reader asked for: said, while the one
      * shown stays. Not when the page shown is only asked for again (at every
      * update of a map that changes by itself): the word would come and go

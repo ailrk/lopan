@@ -296,6 +296,12 @@ internal b32 sc_menu(ScriptArgs *s) {
 }
 
 /* time, the disk, the shell */
+/* lopan's own window made another size, as if drawn at its edge */
+internal b32 sc_size(ScriptArgs *s) {
+    SDL_SetWindowSize(s->a->window, (int)s->n[0], (int)s->n[1]);
+    SDL_SyncWindow(s->a->window);
+    return b_true;
+}
 internal b32 sc_wait(ScriptArgs *s) {
     s->a->clock += s->n[0];
     return b_true;
@@ -419,6 +425,7 @@ enum {
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
+ *   size W H       lopan's window made that size
  *   wait SECONDS   let time pass                   refresh        look at the disk now
  *   sh COMMAND     run it (no `;` in it), e.g. to change a file before `refresh`
  *   set KEY [V]    a setting                       layer NAME     a layer on or off
@@ -455,6 +462,7 @@ internal struct {
     { "frontends", sc_frontends, 0 },
     { "held", sc_held, 0 },
     { "hold", sc_hold, 0 },
+    { "size", sc_size, 0 },
     { "release", sc_release, 0 },
     { "mdrag", sc_mdrag, 0 },
     { "step", sc_step, 0 },

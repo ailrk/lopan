@@ -1646,6 +1646,23 @@ X
     check "layout: closed by its cross it stays closed, from tab to tab and box to box (got: $out)" '[ -z "$out" ] && [ -n "$handle" ] && grep -q "^editor-panel closed$" "$t/config/lopan/settings"'
     out=$(long 1300x860 "click $handle; wait 1; wait 1; state; type \; wait 1; state; type \; wait 1; wait 1")
     check "layout: its strip brings it back, and so does the key that closes it (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c " ")" = 2 ]'
+    # the right edge is held where it is drawn, though the panel is beside it
+    forget
+    out=$(laid "wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); x1=$1; y1=$2; w1=$3; h1=$4
+    out=$(laid "drag $((x1 + w1 - 2)) $((y1 + 200)) $((x1 + w1 - 102)) $((y1 + 200)); wait 1")
+    check "layout: its right edge is drawn from inside, over the panel (was $x1 $y1 $w1 $h1; got: $out)" 'echo "$out" | grep -q "^at $x1 $y1 $((w1 - 100)) $h1|"'
+    forget
+    # the foot's line has its room on a page without cells, too
+    long 1300x860 "goto d/b.txt; wait 1; wait 1; page tab yaml; wait 1; state; page 2; wait 1; state; page 1; wait 1" > /dev/null
+    out=$(sed -n 's/^page_rect //p' "$t/tab-said" | tail -3 | sort -u | tr '\n' '|')
+    check "layout: the page is one size on pages with cells and without (got: $out)" '[ -n "$out" ] && [ "$out" = "${out%%|*}|" ]'
+    # a value being typed outlasts the window being drawn
+    long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; drag $((x1 + w1 - 2)) $((y1 + h1 - 2)) $((x1 + w1 - 80)) $((y1 + h1 - 60)); wait 1; type 6; key enter; wait 1" > /dev/null
+    check "layout: drawn while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'
+    forget
+    # lopan's own window made smaller: all of the editor is in sight
+    out=$(laid "size 700 500; wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); right=$(($1 + $3)); foot=$(($2 + $4))
+    check "layout: lopan's window made smaller, the editor is in it (got: $out)" '[ "$right" -le 700 ] && [ "$foot" -le 500 ]'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
@@ -1663,7 +1680,7 @@ X
     check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
         'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'
     # the names in its title are links: to the box, by a click, by the list under the dots, by Alt and up; held, they drag
-    printf '#!/bin/sh\nexport FAKE_DEEP=1 FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/deep-source"; chmod +x "$t/deep-source"
+    printf '#!/bin/sh\nexport FAKE_DEEP=${DEEP:-4} FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/deep-source"; chmod +x "$t/deep-source"
     deep=d/k1/k2/k3/k4/deep.txt
     path() { # SCRIPT: what it says of the title's names, the window and the selection
         "$app" /x --with "$t/deep-source" --size 900x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
@@ -1677,6 +1694,10 @@ X
     check "path: a click on a box selects it, on its own name brings back, Backspace a step (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|$deep|d/k1/k2/k3/k4|" ]'
     out=$(path "click $dots; wait 1; click ${dots% *} $((${dots#* } + 30)); wait 1")
     check "path: the dots list the outer boxes, the outermost first (got: $out)" '[ "$out" = "d|" ]'
+    up=$(seq 1 40 | sed 's/^/k/' | tr '\n' '/')
+    out=$(DEEP=40; export DEEP; deep=d/${up}deep.txt; path "wait 1" > /dev/null
+        dots=$(sed -n 's/^path -2 //p' "$t/path-said"); path "click $dots; wait 1; menu …; wait 1; menu d; wait 1")
+    check "path: of forty boxes the outermost is reached, too, by a second list (got: $out)" '[ "$out" = "d|" ]'
     out=$(path "key alt+up; wait 1; state; key alt+up; wait 1")
     check "path: Alt and up goes a box out, and another (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|d/k1/k2/k3|" ]'
     out=$(path "state; drag $in $((${in% *} - 60)) $((${in#* } + 50)); wait 1")

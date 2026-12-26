@@ -7,7 +7,10 @@
  */
 
 internal b32 editor_has_foot(View *v) {
-    /* a line at the foot: what the cursor is on */
+    /* A line at the foot: what the cursor is on. Where there are topics or pages it has its room on each of them, or
+     * the text would be another size on one without cells */
+    if (v->editor.tab.name_len || v->editor.pager.pages > 1)
+        return b_true;
     EditorText *page = &v->editor.text, *panel = &v->editor.panel.text;
     return (page->shown && page->page.cell_count > 0) || (panel->shown && panel->page.cell_count > 0);
 }

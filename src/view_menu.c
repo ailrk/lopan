@@ -17,6 +17,7 @@ enum {
     Act_Edit,
     Act_GoTo,
     Act_GoOut,
+    Act_GoOutMore, /* the list of those further out */
     Act_Reach,
     Act_Way,
     Act_Rename,
@@ -347,8 +348,12 @@ internal void menu_path(View *v, u32 from, f32 x, f32 y) {
     v->menu_x = x;
     v->menu_y = y;
     hold(v, &v->menu_node, path_up(v, from)); /* the others are found from it */
-    if (end - from > ArrayCount(v->menu))
-        end = from + ArrayCount(v->menu);
+    /* more than the list has room for: its first row is the way to the rest */
+    if (end - from > ArrayCount(v->menu)) {
+        end = from + ArrayCount(v->menu) - 1;
+        menu_add(v, Act_GoOutMore, "\xe2\x80\xa6");
+        v->menu[0].what_len = end;
+    }
     while (end-- > from) {
         String8 name = display_name(v, path_up(v, end));
         menu_add(v, Act_GoOut, "%.*s", (int)text_cut(name, sizeof(v->menu[0].label) - 1), (char *)name.str);
@@ -403,6 +408,10 @@ internal void menu_do(View *v, u32 k) {
         return;
     u32 act = v->menu[k].act;
     String8 what = Str8(v->menu[k].what, act == Act_CopyWhat ? v->menu[k].what_len : 0);
+    if (act == Act_GoOutMore) {
+        menu_path(v, v->menu[k].what_len, v->menu_x, v->menu_y);
+        return;
+    }
     if (act == Act_GoOut) {
         u32 to = v->menu_node.at;
         for (u32 up = v->menu[k].what_len; up && to != NONE; up--)

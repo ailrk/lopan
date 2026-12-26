@@ -1436,6 +1436,18 @@ static String8 rows_said(Arena *arena, char const *text, u32 cols) {
 }
 
 static void test_page_wrap(Arena *arena) {
+    /* what it takes goes by the rows there are, not by one for each letter: a text of 8 MB in a quarter of what that is */
+    Arena *small = ArenaAlloc(MB(32));
+    String8 much = { PushArrayNoZero(small, u8, MB(8)), MB(8) };
+    MemSet(much.str, 'x', much.size);
+    for (usize i = 99; i < much.size; i += 100)
+        much.str[i] = '\n';
+    Page big;
+    Page_Make(&big, small, &(PageAnswer){ .text = much });
+    u32 big_count, big_widest;
+    Page_Wrap(&big, small, 60, &big_count, &big_widest);
+    CHECK(big_count == 2 * big.lines - 1); /* (the last is short) */
+    ArenaRelease(small);
     CHECK_STR(rows_said(arena, "a short one\n\nend\n", 20), "0:a short one|0:|0:end|");
     CHECK_STR(rows_said(arena, "one two three four\n", 9), "0:one two|0:three|0:four|");
     CHECK_STR(rows_said(arena, "abcdefghijklmnop\n", 6), "0:abcdef|0:ghijkl|0:mnop|"); /* a path: anywhere */

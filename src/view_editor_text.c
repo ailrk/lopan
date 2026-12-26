@@ -13,7 +13,7 @@ internal f32 editor_line_h(View *v) {
 
 /* a text made of an answer; the one before was dropped */
 internal void editor_text_make(EditorText *tx, PageAnswer const *answer) {
-    tx->arena = ArenaAlloc(GB(1));
+    tx->arena = ArenaAlloc(GB(4)); /* reserved, not used: a source's answer may be a GB, and its rows more */
     Page_Make(&tx->page, tx->arena, answer);
     tx->page_end = tx->arena->pos;
     tx->shown = b_true;
@@ -568,7 +568,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top) 
         editor_line_links(v, tx, &d, line, li);
         f32 ends = (f32)row.indent + (f32)d.place[row.to] - (f32)d.place[row.from];
         if (ends > (f32)(u32)tx->shown_across + cols + 0.5f)
-            draw_goes_on(v, &d, x + w - U(v, EDITOR_PAD - 14), U(v, EDITOR_PAD - 14) + 1, b_true);
+            draw_goes_on(v, &d, x + w - U(v, EDITOR_PAD - 14), U(v, EDITOR_PAD - 14), b_true);
         if ((u32)tx->shown_across && row.to > row.from)
             draw_goes_on(v, &d, x, U(v, 14), b_false);
         if (head)

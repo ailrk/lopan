@@ -371,9 +371,9 @@ internal b32 table_from(Page const *page, u32 l) {
 
 PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *widest) {
     cols = Max(cols, 4u);
-    /* a row for each letter would be the most: what is not used is given back */
-    usize start = arena->pos;
-    PageRow *rows = PushArrayNoZero(arena, PageRow, page->text.size + page->lines);
+    /* one after the other in the arena (nothing else is put there meanwhile): a row for each letter would be the
+     * most, and to ask for so many is too much for a text of many MB */
+    PageRow *rows = PushArrayNoZero(arena, PageRow, 0);
     u32 n = 0, above = 0;
     b32 table = b_false, together = b_false; /* the line before was not empty, and its lines have a table among them */
     *widest = 0;
@@ -391,7 +391,8 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *wi
             u32 in = from ? indent : 0;
             usize to = table && line_columns(line) >= 2 ? line.size
                                                         : wrap_end(line, place, from, cols - in, from ? 0 : indent);
-            rows[n++] = (PageRow){ l, (u32)from, (u32)to, in };
+            *PushArrayNoZero(arena, PageRow, 1) = (PageRow){ l, (u32)from, (u32)to, in };
+            n++;
             *widest = Max(*widest, in + place[to] - place[from]);
             while (to < line.size && line.str[to] == ' ')
                 to++; /* the space it was broken at is not drawn */
@@ -399,7 +400,6 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *wi
         } while (from < line.size);
         ScratchRelease(t);
     }
-    ArenaPopTo(arena, start + ((u8 *)(rows + n) - (arena->base + start)));
     *count = n;
     return rows;
 }
