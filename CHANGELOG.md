@@ -50,8 +50,9 @@ The version is in `VERSION`; `lopan --version` prints it.
 
 - An edit, or its undo, could write over a change another program had made to the same file in the meantime. It is now refused,
   and the file is named.
-- An edit over several files that failed half way left some of them changed. Now it is all or nothing, and so is its undo.
-- `Delete` could remove places you had picked before, instead of the one you had gone to since.
+- An edit over several files that failed half way left some of them changed. Now lopan takes back what was done, and says so
+  if it can't. The same goes for an undo.
+- `Delete` could remove places you had picked earlier, instead of the one you had gone to since.
 - Scripts stopped being executable when they were moved, renamed, or removed and brought back.
 - A rename, a note or an open menu could end up on another function, if a file was saved while you typed.
 - Two windows open on one project lost each other's pins.
