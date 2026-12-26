@@ -5,13 +5,9 @@ know any programming language. What is inside a file comes from a
 *frontend*: a separate program, run by lopan, that reads source files and
 reports what it finds.
 
-```
-lopan (core)                         frontend plugin
-  lists files, hashes them    --->   reads paths on stdin
-  builds ids, hashes, text    <---   prints definitions, mentions, imports
-  nodes, matches names to
-  definitions, writes edges
-```
+1. lopan lists and hashes the files, and sends the paths of those that changed to the frontend on stdin.
+2. The frontend prints the definitions, mentions and imports it finds.
+3. lopan makes ids, hashes and nodes of them, matches names to definitions, and writes the edges.
 
 This split is deliberate. A frontend reports only what it can see in a
 single file. Everything that needs the whole project (ids, hashes, matching a

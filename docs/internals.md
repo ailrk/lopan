@@ -1,15 +1,10 @@
 # How lopan works
 
-```
-files on disk
-   |  frontends (plugins, one per language): definitions, mentions, imports
-   v
-index: one tree of nodes, typed edges between them         format.md
-   |  labels (optional, a plugin): one sentence per file and directory
-   |  layout: a box for every node, children inside their parent
-   v
-the window  /  an HTML page
-```
+1. Frontends, a plugin for each language, read the files and report definitions, mentions and imports.
+2. From these lopan makes the index: one tree of nodes, with typed edges between them ([format.md](format.md)).
+3. If you want labels, a labeller writes a sentence for each file and directory.
+4. The layout gives every node a box, inside its parent's.
+5. The window draws the map, or lopan writes it as an HTML page.
 
 - **The index** is a small text format. A node is a directory, a file, a
   definition, or the text between definitions. Its id is built from names,
