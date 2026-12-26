@@ -43,6 +43,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - Of several functions of one name, picked together, `Delete` could refuse, or remove another one with the same text.
 - In another language than English, some words stayed English: what a place is (function, file), what was done after an edit,
   and two of the settings.
+- On Windows `lopan-app.exe` opened a console window beside its own.
 
 ## 0.9.0
 

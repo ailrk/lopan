@@ -783,10 +783,36 @@ i32 OS_ProcStop(OS_Proc *proc) {
 
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     Child c;
-    if (!child_start(argv, argc, cwd, Std_Null, Std_Null, Std_Null, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, &c))
+    /* a console nobody sees, and not none: without one, each console program it starts in turn (a .cmd does) would
+     * open a window for its own */
+    if (!child_start(argv, argc, cwd, Std_Null, Std_Null, Std_Null, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, &c))
         return b_false;
     CloseHandle(c.proc);
     return b_true;
+}
+
+/* one of the C library's three, opened as `name`, if what the program was given for it is no file and no pipe
+ * (those stay: a test reads them) */
+internal void std_open(FILE *f, int fd, DWORD which, char const *name) {
+    HANDLE given = GetStdHandle(which);
+    DWORD type = given && given != INVALID_HANDLE_VALUE ? GetFileType(given) : FILE_TYPE_UNKNOWN;
+    if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE)
+        return;
+    if (!freopen(name, fd ? "w" : "r", f))
+        return;
+    if (_fileno(f) != fd)
+        _dup2(_fileno(f), fd); /* what is written by number (OS_WriteAll) goes there too */
+    SetStdHandle(which, (HANDLE)_get_osfhandle(fd));
+    if (fd)
+        setvbuf(f, 0, _IONBF, 0);
+}
+
+void OS_PrintToTerminal(void) {
+    /* without a terminal, from Explorer: to nowhere, but to something that can be written */
+    b32 there = GetConsoleWindow() || AttachConsole(ATTACH_PARENT_PROCESS);
+    std_open(stdin, 0, STD_INPUT_HANDLE, "NUL");
+    std_open(stdout, 1, STD_OUTPUT_HANDLE, there ? "CONOUT$" : "NUL");
+    std_open(stderr, 2, STD_ERROR_HANDLE, there ? "CONOUT$" : "NUL");
 }
 
 /* Windows has no exec: run it in this console, and end with its exit code */

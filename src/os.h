@@ -108,6 +108,10 @@ void OS_ProcKill(OS_Proc *proc);
 /* start it and do not wait (an editor, a browser) */
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 
+/* for a program with a window, first of all: what it prints goes to the terminal it was started from. On Windows
+ * such a program has none of its own, nor is it given its parent's; elsewhere there is nothing to do */
+void OS_PrintToTerminal(void);
+
 /* become it; returns only if it could not be started */
 void OS_Exec(String8 *argv, u32 argc);
 

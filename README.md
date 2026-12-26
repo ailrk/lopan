@@ -43,7 +43,7 @@ it. [CHANGELOG.md](CHANGELOG.md) says what each version has.
 | --- | --- | --- |
 | Linux x86_64 | `lopan-VERSION-linux-x86_64.tar.gz` | glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and since); X11 or Wayland |
 | macOS, Apple silicon | `lopan-VERSION-macos-arm64.tar.gz` | not signed: see below |
-| Windows x86_64 | `lopan-VERSION-windows-x86_64.zip` | run `lopan.exe` or `lopan-app.exe` |
+| Windows x86_64 | `lopan-VERSION-windows-x86_64.zip` | double-click `lopan-app.exe`, or run `lopan.exe` in a terminal |
 
 ```sh
 tar xzf lopan-*-linux-x86_64.tar.gz

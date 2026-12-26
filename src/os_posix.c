@@ -753,6 +753,9 @@ u64 OS_NowMs(void) {
     return (u64)ts.tv_sec * 1000 + (u64)ts.tv_nsec / 1000000;
 }
 
+void OS_PrintToTerminal(void) {
+}
+
 void OS_Exec(String8 *argv, u32 argc) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char **v = c_argv(scratch.arena, argv, argc);

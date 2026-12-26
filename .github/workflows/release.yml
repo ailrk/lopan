@@ -97,6 +97,7 @@ jobs:
         run: |
           d="lopan-${{ needs.version.outputs.version }}-${{ matrix.name }}"
           x="$RUNNER_TEMP/x" && mkdir -p "$x" && tar xzf "$d.tar.gz" -C "$x"
+          sh tests/windows-gui.sh "$RUNNER_TEMP/x/$d"
           cd "$RUNNER_TEMP"
           test "$("$x/$d/lopan" --version)" = "lopan ${{ needs.version.outputs.version }}"
           "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx

@@ -9,6 +9,8 @@ warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc -Idist -DL
 os_src := if os() == "windows" { "src/os_windows.c" } else { "src/os_posix.c" }
 exe    := if os() == "windows" { ".exe" } else { "" }
 oslibs := if os() == "macos" { "-framework CoreServices" } else { "" }
+# (a program with a window: Windows opens no console for it)
+window := if os() == "windows" { "-mwindows" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
 dl     := if os() == "linux" { "-ldl" } else { "" }
 # how SDL3 and tree-sitter are found: a release build links them in, with
@@ -96,7 +98,7 @@ plugins flags="-O2 -g": lang
 
 # the window -> dist/lopan-app (SDL3)
 app flags="-O2 -g": viewer
-    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/lopan-app{{exe}}
+    {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $({{pkgconf}} --cflags --libs sdl3) {{libs}} {{window}} -o dist/lopan-app{{exe}}
 
 # everything: the programs, their languages, and the web app (web/, which is
 # also the project's page on GitHub Pages). Needs emcc, as in `nix develop`

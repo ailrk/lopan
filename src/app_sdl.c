@@ -1659,6 +1659,7 @@ internal void app_loop(App *a) {
 }
 
 int main(int argc, char **argv) {
+    OS_PrintToTerminal();
     if (argc > 1 && (!strcmp(argv[1], "--version") || !strcmp(argv[1], "-V"))) {
         printf("lopan-app " LOPAN_VERSION "\n");
         return 0;
