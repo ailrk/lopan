@@ -97,7 +97,7 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0)
         return b_false;
     u->real = u->t.lh >= TEXT_PX * v->ui;
-    if (u->col + r->name.size > u->t.colw)
+    if (u->col + name_cols(r->name) > u->t.colw)
         u->named = b_false; /* cut, or over the end of a wrapped row */
     return b_true;
 }
@@ -259,7 +259,7 @@ internal void draw_uses(View *v) {
         }
         if (!u.named)
             continue;
-        f32 x = u.colx + u.col * t->cell, w = r->name.size * t->cell;
+        f32 x = u.colx + u.col * t->cell, w = name_cols(r->name) * t->cell;
         if (u.real) {
             Gfx_Round(g, x - 0.2f * t->cell, u.ly + t->lh * 0.08f, w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f,
                       Fade(c, 0.22f));

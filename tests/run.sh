@@ -1451,6 +1451,16 @@ X
     held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
     out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')
     check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "m.c#f7|" ]'
+    # a name's width is its columns, not its bytes: a Chinese letter is three bytes and two columns. A click on
+    # the name goes to what it names; a click on what follows it does not (it did, as far as the bytes went)
+    cj=$t/cjk; mkdir -p "$cj"
+    printf 'def 拆分(行):\n    return 行\n\n\ndef caller():\n    return 拆分("你好")\n\n\ndef plain(x):\n    return x\n\n\ndef other():\n    return plain("ab")\n' > "$cj/a.py"
+    name_click() { # ID COLUMN: where a click on that column of the second line of its text leads
+        set -- "$1" "$2" $("$app" "$cj" --size 1200x800 --script "goto $1; zoom 3; state" 2>/dev/null | sed -n 's/^code //p')
+        "$app" "$cj" --size 1200x800 --script "goto $1; zoom 3; click $(echo "$3 $5 $2" | awk '{ printf "%d", $1 + ($3 + 0.5) * $2 }') $(echo "$4 $6" | awk '{ printf "%d", $1 + 1.5 * $2 }'); print" 2>/dev/null | tail -1
+    }
+    got="$(name_click 'a.py#caller' 11)|$(name_click 'a.py#caller' 13)|$(name_click 'a.py#caller' 15)|$(name_click 'a.py#caller' 16)|$(name_click 'a.py#other' 11)|$(name_click 'a.py#other' 16)"
+    check "names: a name of two-column letters is clicked on its own columns, and what follows it is not it (got: $got)" '[ "$got" = "a.py#拆分|a.py#拆分|||a.py#plain|" ]'
     # a file that is as it was keeps its text through a new index (it is taken over, not made again from
     # nothing): with a question out at that moment, as the pager's is, every box stood empty until it came
     tx=$t/texts

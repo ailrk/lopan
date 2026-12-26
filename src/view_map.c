@@ -320,6 +320,12 @@ internal u32 line_col(String8 line, usize upto) {
     return col;
 }
 
+/* how wide a name in the code is drawn, in columns: its bytes are more than that wherever a letter is more than
+ * one byte, and a letter may be two columns (Chinese, Japanese). What is lit, linked and clicked goes by this */
+internal u32 name_cols(String8 name) {
+    return line_col(name, name.size);
+}
+
 /* the file's rows with its lines wrapped at `width`: rows before each line, made when first asked for */
 internal u32 *file_rows(View *v, FileText *ft, u32 width) {
     u32 **cache = width == LOPAN_WRAP ? &ft->row_at : &ft->row_at_full;
@@ -738,16 +744,16 @@ internal void draw_names(View *v, Node *n, u32 file, FileText *ft, TextGeo *t, i
             continue;
         }
         TextAt a = text_at(t, r->line, line_col(line, r->col - 1));
-        if ((i32)a.row < r0 || (i32)a.row >= r1 || a.col + r->name.size > t->colw) {
+        if ((i32)a.row < r0 || (i32)a.row >= r1 || a.col + name_cols(r->name) > t->colw) {
             continue;
         }
         f32 x = t->x + (2 + a.c * (t->colw + 4) + a.col) * t->cell;
         f32 ly = t->top + a.row * t->lh;
-        f32 name_w = r->name.size * t->cell;
+        f32 name_w = name_cols(r->name) * t->cell;
 
         if (lit != NONE && r->dst == lit) {
-            Gfx_Round(g, x - 0.2f * t->cell, ly + t->lh * 0.08f, (r->name.size + 0.4f) * t->cell, t->lh * 0.84f,
-                      t->lh * 0.2f, Fade(v->pal.link, 0.18f));
+            Gfx_Round(g, x - 0.2f * t->cell, ly + t->lh * 0.08f, name_w + 0.4f * t->cell, t->lh * 0.84f, t->lh * 0.2f,
+                      Fade(v->pal.link, 0.18f));
         }
         if (own) {
             continue;

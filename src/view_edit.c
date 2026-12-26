@@ -282,7 +282,7 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
         if (r->col < 1 || r->col - 1 > text.size)
             continue;
         u32 dc = line_col(text, r->col - 1);
-        if (col >= dc && col < dc + r->name.size)
+        if (col >= dc && col < dc + name_cols(r->name))
             return v->ref_order[k];
     }
     return NONE;
