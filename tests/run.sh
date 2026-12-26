@@ -1489,6 +1489,10 @@ X
     out=$("$app" /x --with "$t/c-source" --script "goto d/a.txt; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     code=$("$app" "$np" --script "goto a.c#main; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     check "card: a number says what it counts on a source's map (got: $out), and is as it was on code (got: $code)" '[ "$out" = "info_count depends on  1 box|info_count used by  1 box|" ] && [ "$code" = "info_count depends on  1|" ]'
+    # the editor's title is the whole name, where the source gives one to copy; else the map's
+    printf '#!/bin/sh\nexport FAKE_COPY=1 FAKE_TABS=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/n-source"; chmod +x "$t/n-source"
+    out=$("$app" /x --with "$t/n-source" --script "goto d/b.txt; unfold; wait 1; state; goto d/a.txt; wait 1; state" 2>/dev/null | sed -n 's/^editor_title //p' | tr '\n' '|') || true
+    check "editor: its title is the whole name of the box (got: $out)" '[ "$out" = "bee|a.txt|" ]'
     # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
     printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew FAKE_PANEL=%s/tab-panel\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
     tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked

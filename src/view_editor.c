@@ -1036,6 +1036,15 @@ internal void draw_box_unfold(View *v) {
     hot_add(v, x, y, w, h, Hot_Unfold, v->sel.at);
 }
 
+/* What the title calls the node: its whole name, where its source gives one
+ * to copy (copy:name), as a box has often only its last piece; else the map's */
+internal String8 editor_title(View *v, u32 node) {
+    if (node == NONE)
+        return editor_id(v);
+    String8 whole = Idx_Attr(v->ix, node, Str8Lit("copy:name"));
+    return whole.size && one_plain_line(whole) ? whole : display_name(v, node);
+}
+
 /* After the name, dim, the boxes it is in: a name such as "[0]" or "id"
  * doesn't say of what. The innermost is what tells most: where there is
  * not room for all, the outer ones go */
@@ -1084,8 +1093,7 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w, u32 at_node) {
     /* the name; the bar left of the buttons is held to drag */
     u8 nb[300];
     String8 name;
-    String8 full = at_node != NONE ? display_name(v, at_node) : editor_id(v);
-    text_fit(v, Font_Bold, fs, full, px - x - U(v, 20), &name, nb, sizeof(nb));
+    text_fit(v, Font_Bold, fs, editor_title(v, at_node), px - x - U(v, 20), &name, nb, sizeof(nb));
     f32 name_w = g->text(g->ctx, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, 0);
     if (at_node != NONE)
         draw_editor_in(v, at_node, x + U(v, 12) + name_w + U(v, 12), y + head * 0.66f, px - U(v, 8));
@@ -1247,6 +1255,9 @@ internal void editor_state(View *v, Out *o) {
              Str8Expand(tab->name));
     }
     ScratchRelease(t);
+    OutStr(o, Str8Lit("editor_title "));
+    OutStr(o, editor_title(v, Idx_Find(v->ix, editor_id(v))));
+    OutStr(o, Str8Lit("\n"));
     /* the cursor, what it is on, whether it has the keys, and the middle of the page's first letter */
     u32 cell = editor_cur_cell(&v->editor.text);
     String8 note = cell != NONE ? v->editor.text.page.cells[cell].note : Str8(0, 0);

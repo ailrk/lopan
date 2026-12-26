@@ -395,7 +395,7 @@ a row *Copy WHAT* in the menu of a right click, the root's too.
   source may be another machine: one with a line's end or any other
   control character in it isn't offered at all, not even a part.
 - `copy:name` stands in place of the name on the map, which may hold more
-  than the name.
+  than the name, or only its last piece. The editor's title says it, too.
 - What may be a secret isn't sent.
 - It goes over the wire for each node: send what can't be made from the
   id.

@@ -13,7 +13,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   to change. `Enter` goes into it, `Esc` back.
   Its lines wrap, a value under its value; the wheel or `Page Up` and `Page Down` read on, and its edge can be drawn wider.
 - Where a page or a panel has more than is in sight, a bar at its right says how much, and a mark at the edge that a line goes on.
-- The editor's title says after the name which boxes it is in.
+- The editor's title says the whole name, where the box has only a piece of it, and after it which boxes it is in.
 - The editor's window is as you draw it: hold a corner or an edge, or the edge of its panel. It stays so over pages, topics, boxes
   and the next start. Until you do, it takes the size of what it shows first, up to 110 letters wide, and keeps that.
 - The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it

@@ -764,6 +764,7 @@ internal b32 editor_value_keep(View *v, EditorText *tx);
 internal void editor_follow(View *v, EditorText *tx, u32 link);
 internal EditorText *editor_keys_text(View *v);
 internal void panel_drop(View *v);
+internal b32 one_plain_line(String8 s); /* view_menu.c */
 internal void panel_ask_anew(View *v);
 internal void panel_set_closed(View *v, b32 closed);
 internal u32 editor_pointer(View *v);
