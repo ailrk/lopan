@@ -822,6 +822,20 @@ KINDS
         agent_for "$fp" setup > /dev/null
         modes=$(cd "$fp" && ls -l dotfiles/settings.json .claude/settings.json.before-lopan | cut -c1-10 | tr '\n' ' ')
         check "agent: the copy of private settings is as private (got: $modes)" '[ "$modes" = "-rw------- -rw------- " ] && grep -q made-up "$fp/.claude/settings.json.before-lopan"'
+        # what setup can't do it says, touches nothing, and doesn't call done
+        fw="$t/agent-wrong"; mkdir -p "$fw/.claude"
+        refused() { # the settings are left as they were, with no "Done" and an exit that says so
+            cp -p "$fw/.claude/settings.json" "$fw/was"
+            said=$(agent_for "$fw" setup 2>&1) && return 1
+            cmp -s "$fw/was" "$fw/.claude/settings.json" && ! echo "$said" | grep -q "^Done\|as it was before lopan"
+        }
+        for hooks in 'null' '"x"' '[]' '{"Stop":{}}'; do
+            echo "{\"hooks\":$hooks}" > "$fw/.claude/settings.json"
+            check "agent: setup leaves hooks it can't make sense of alone, and says so: $hooks" 'refused'
+        done
+        rm -f "$fw/.claude/settings.json.before-lopan"
+        echo '{"theme":"dark"}' > "$fw/.claude/settings.json"; chmod 400 "$fw/.claude/settings.json"
+        check "agent: setup leaves a read-only settings file alone, and says so" 'refused && [ ! -e "$fw/.claude/settings.json.before-lopan" ]'
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'

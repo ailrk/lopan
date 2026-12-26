@@ -835,20 +835,36 @@ typedef struct {
     String8 agent;
 } Setup;
 
+/* what an edit of a settings file came to */
+typedef enum {
+    Edit_Nothing, /* it is as it should be already */
+    Edit_Changed,
+    Edit_Refused, /* it has something else where ours would go */
+} EditResult;
+typedef EditResult SettingsEdit(Setup *st, JVal *root);
+
 /* `text`, the content of `from`, written to `to`, for the same eyes: it may hold
  * tokens. So the mode comes first, on an empty file, and the text after. */
-internal void write_copy(Arena *arena, String8 from, String8 to, String8 text) {
+internal b32 write_copy(Arena *arena, String8 from, String8 to, String8 text) {
     String8 real = OS_RealPath(arena, from); /* a link's own mode says nothing */
     if (!OS_FileWrite(to, Str8(0, 0)))
-        return;
+        return b_false;
     b32 kept = OS_SetMode(to, OS_StatPath(real).mode) && OS_FileWrite(to, text);
     if (!kept)
         OS_Remove(to);
+    return kept;
 }
 
-/* a JSON file read (missing: an empty object), changed by `edit`, written back with a copy of the old one beside it */
-internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *root), char const *what) {
+/* A JSON file read (missing: an empty object), changed by `edit`, written back with
+ * a copy of the old one beside it. False if that could not be done: the file is
+ * then as it was, and why is said. */
+internal b32 edit_json(Setup *st, String8 path, SettingsEdit *edit, char const *what) {
     String8 old = OS_FileRead(st->arena, path);
+    String8 real = OS_RealPath(st->arena, path);
+    if (!old.size && real.size && OS_StatPath(real).size) {
+        fprintf(stderr, "  %.*s can't be read: left alone\n", Str8Expand(path));
+        return b_false;
+    }
     JVal *root = old.size ? j_parse_text(st->arena, old) : 0;
     if (old.size && (!root || root->kind != J_Obj)) {
         fprintf(stderr, "  %.*s is not a JSON object: left alone\n", Str8Expand(path));
@@ -858,26 +874,41 @@ internal b32 edit_json(Setup *st, String8 path, b32 (*edit)(Setup *st, JVal *roo
         root = PushStruct(st->arena, JVal);
         root->kind = J_Obj;
     }
-    if (!edit(st, root)) {
+
+    EditResult result = edit(st, root);
+    if (result == Edit_Refused) {
+        fprintf(stderr, "  %.*s has something else where lopan's part would go: left alone\n", Str8Expand(path));
+        return b_false;
+    }
+    if (result == Edit_Nothing) {
         printf("  %.*s: %s already\n", Str8Expand(path), what);
         return b_true;
     }
+
     Out o = OutMake();
     j_write(&o, root, 0);
     OutStr(&o, Str8Lit("\n"));
+    b32 done = b_true;
     if (st->dry)
         printf("  would write %.*s (%s):\n%.*s", Str8Expand(path), what, Str8Expand(OutString(&o)));
     else {
         OS_MakeDirs(Str8PathDir(path));
         String8 backup = Str8Cat2(st->arena, path, Str8Lit(".before-lopan"));
-        if (old.size && OS_StatPath(backup).kind != OS_Kind_File)
-            write_copy(st->arena, path, backup, old); /* the first one: as it was before lopan */
-        OS_FileWrite(path, OutString(&o));
-        printf("  %.*s: %s%s\n", Str8Expand(path), what,
-               old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
+        b32 copy_due = old.size && OS_StatPath(backup).kind != OS_Kind_File; /* the first one: as it was before lopan */
+        if (copy_due && !write_copy(st->arena, path, backup, old)) {
+            fprintf(stderr, "  no copy of %.*s could be made beside it: left alone\n", Str8Expand(path));
+            done = b_false;
+        } else if (!OS_FileWrite(path, OutString(&o))) {
+            fprintf(stderr, "  %.*s can't be written: left alone\n", Str8Expand(path));
+            if (copy_due)
+                OS_Remove(backup);
+            done = b_false;
+        } else
+            printf("  %.*s: %s%s\n", Str8Expand(path), what,
+                   old.size ? " (as it was before lopan: beside it, .before-lopan)" : "");
     }
     ArenaRelease(o.arena);
-    return b_true;
+    return done;
 }
 
 internal String8 home_path(Arena *arena, char const *env, char const *fallback) {
@@ -895,10 +926,18 @@ internal b32 claude_hooks_on(Arena *arena, String8 settings) {
             return b_true;
     return b_false;
 }
-internal b32 claude_hooks_add(Setup *st, JVal *root) {
-    JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
-    b32 changed = b_false;
+internal EditResult claude_hooks_add(Setup *st, JVal *root) {
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
+    JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
+    if (hooks->kind != J_Obj)
+        return Edit_Refused;
+    for (u32 i = 0; i < ArrayCount(events); i++) {
+        JVal *list = j_get(hooks, events[i]);
+        if (list && list->kind != J_Arr)
+            return Edit_Refused;
+    }
+
+    b32 changed = b_false;
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
         if (has_our_hook(list))
@@ -911,13 +950,13 @@ internal b32 claude_hooks_add(Setup *st, JVal *root) {
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
-    return changed;
+    return changed ? Edit_Changed : Edit_Nothing;
 }
-internal b32 claude_hooks_remove(Setup *st, JVal *root) {
+internal EditResult claude_hooks_remove(Setup *st, JVal *root) {
     Unused(st);
     JVal *hooks = j_get(root, "hooks");
     if (!hooks)
-        return b_false;
+        return Edit_Nothing;
     b32 changed = b_false;
     char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
     for (u32 i = 0; i < ArrayCount(events); i++) {
@@ -930,14 +969,16 @@ internal b32 claude_hooks_remove(Setup *st, JVal *root) {
     }
     if (changed && !hooks->first)
         j_remove(root, "hooks");
-    return changed;
+    return changed ? Edit_Changed : Edit_Nothing;
 }
 
 /* Copilot CLI: the server in ~/.copilot/mcp-config.json */
-internal b32 copilot_mcp_add(Setup *st, JVal *root) {
+internal EditResult copilot_mcp_add(Setup *st, JVal *root) {
     JVal *servers = j_member(st->arena, root, "mcpServers", J_Obj);
+    if (servers->kind != J_Obj)
+        return Edit_Refused;
     if (j_get(servers, "lopan"))
-        return b_false;
+        return Edit_Nothing;
     JVal *entry = j_parse_text(
         st->arena, Str8F(st->arena, "{\"type\":\"stdio\",\"command\":\"%.*s\",\"args\":[\"mcp\"],\"tools\":[\"*\"]}",
                          Str8Expand(st->agent)));
@@ -946,11 +987,11 @@ internal b32 copilot_mcp_add(Setup *st, JVal *root) {
     while (*tail)
         tail = &(*tail)->next;
     *tail = entry;
-    return b_true;
+    return Edit_Changed;
 }
-internal b32 copilot_mcp_remove(Setup *st, JVal *root) {
+internal EditResult copilot_mcp_remove(Setup *st, JVal *root) {
     Unused(st);
-    return j_remove(j_get(root, "mcpServers"), "lopan");
+    return j_remove(j_get(root, "mcpServers"), "lopan") ? Edit_Changed : Edit_Nothing;
 }
 
 /* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
@@ -1015,6 +1056,7 @@ internal int setup(int argc, char **argv) {
     }
     printf("%s lopan for %.*s, in your own configuration (nothing in any project):\n", add ? "Setting up" : "Removing",
            Str8Expand(who));
+    b32 done = b_true;
     if (Str8Match(who, Str8Lit("claude"))) {
         if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0)
             printf("  the MCP server: there already\n");
@@ -1023,11 +1065,12 @@ internal int setup(int argc, char **argv) {
                                                              Str8Expand(st.agent))));
         else
             run_claude(&st, "mcp remove --scope user lopan");
-        edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
-                  add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
+        done =
+            edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
+                      add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
     } else {
-        edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
-                  add ? "the MCP server" : "MCP server removed");
+        done = edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
+                         add ? "the MCP server" : "MCP server removed");
         if (add) {
             String8 hooks = Str8F(st.arena,
                                   "{\n  \"version\": 1,\n  \"hooks\": {\n    \"userPromptSubmitted\": [ { \"type\": "
@@ -1041,8 +1084,12 @@ internal int setup(int argc, char **argv) {
                 printf("  would write %.*s:\n%.*s", Str8Expand(copilot_hooks), Str8Expand(hooks));
             else {
                 OS_MakeDirs(Str8PathDir(copilot_hooks));
-                OS_FileWrite(copilot_hooks, hooks);
-                printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks));
+                if (OS_FileWrite(copilot_hooks, hooks))
+                    printf("  %.*s: hooks for your prompts\n", Str8Expand(copilot_hooks));
+                else {
+                    fprintf(stderr, "  %.*s can't be written\n", Str8Expand(copilot_hooks));
+                    done = b_false;
+                }
             }
         } else if (OS_StatPath(copilot_hooks).kind == OS_Kind_File) {
             if (st.dry)
@@ -1052,6 +1099,10 @@ internal int setup(int argc, char **argv) {
                 printf("  %.*s: removed\n", Str8Expand(copilot_hooks));
             }
         }
+    }
+    if (!done) {
+        fprintf(stderr, "Not all of it was done: see above.\n");
+        return 1;
     }
     if (add && !st.dry)
         printf("Done. Open a project in lopan, press f, and work with %.*s as usual.\n", Str8Expand(who));
