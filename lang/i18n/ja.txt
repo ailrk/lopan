@@ -336,3 +336,4 @@ a place that was picked is no longer there	選んだ場所はもうありませ�
 the path shown is no longer there	表示していた経路はもうありません
 the map changed: the move was let go	マップが変わりました：移動を取り消しました
 the text changed: nothing is picked out	テキストが変わりました：何も選択されていません
+updated in %llu ms  ·  c to see what changed	%llu ms で更新  ·  c で変更箇所を表示

@@ -336,3 +336,4 @@ a place that was picked is no longer there	un lugar que estaba elegido ya no est
 the path shown is no longer there	el camino mostrado ya no está
 the map changed: the move was let go	el mapa cambió: se soltó el movimiento
 the text changed: nothing is picked out	el texto cambió: no hay nada seleccionado
+updated in %llu ms  ·  c to see what changed	actualizado en %llu ms  ·  c para ver qué cambió

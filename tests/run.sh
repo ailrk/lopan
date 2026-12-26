@@ -1080,6 +1080,9 @@ KINDS
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
     at=$(FAKE_STAT=1 FAKE_MANYSTATS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "set stats open; refresh; goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
     check "source: a place gone to is between the selection's panel and the stats (its middle and a stats row: $at)" 'set -- $at; [ "$1" -gt 400 ] && [ "$1" -lt "$(($3 - 150))" ]'
+    # a source's map is not of files: the note of an update doesn't count any
+    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; refresh; wait 1; state" 2>/dev/null | sed -n 's/^toast //p')
+    check "source: the note of an update says nothing of files read (got: $out)" 'echo "$out" | grep -q "^updated in" && ! echo "$out" | grep -q "read"'
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'

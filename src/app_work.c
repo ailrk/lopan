@@ -441,10 +441,17 @@ internal void refresh_done(App *a, Job *j) {
                    Proj_LastParsed(a->proj), (unsigned long long)took);
     char text[200];
     u32 read = Proj_LastParsed(a->proj);
-    int n = snprintf(text, sizeof(text),
+    int n;
+    if (!Proj_IsCode(a->proj)) {
+        /* a source's map is not of files: how many were read says nothing there (a heap, a cluster, a plan) */
+        n = snprintf(text, sizeof(text), TRF("updated in %llu ms  \xc2\xb7  c to see what changed"),
+                     (unsigned long long)took);
+    } else {
+        n = snprintf(text, sizeof(text),
                      read == 1 ? TRF("updated in %llu ms  \xc2\xb7  %u file read  \xc2\xb7  c to see what changed")
                                : TRF("updated in %llu ms  \xc2\xb7  %u files read  \xc2\xb7  c to see what changed"),
                      (unsigned long long)took, read);
+    }
     View_ToastNews(a->view, Str8(text, n), app_now(a));
 }
 

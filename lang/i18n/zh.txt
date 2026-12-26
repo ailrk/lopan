@@ -336,3 +336,4 @@ a place that was picked is no longer there	所选的位置已不存在
 the path shown is no longer there	所显示的路径已不存在
 the map changed: the move was let go	地图已改变：移动已取消
 the text changed: nothing is picked out	文本已改变：未选中任何内容
+updated in %llu ms  ·  c to see what changed	已在 %llu 毫秒内更新  ·  按 c 查看更改

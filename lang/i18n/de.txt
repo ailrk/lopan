@@ -336,3 +336,4 @@ a place that was picked is no longer there	ein gewählter Ort ist nicht mehr da
 the path shown is no longer there	der gezeigte Weg ist nicht mehr da
 the map changed: the move was let go	die Karte hat sich geändert: das Verschieben wurde losgelassen
 the text changed: nothing is picked out	der Text hat sich geändert: nichts ist ausgewählt
+updated in %llu ms  ·  c to see what changed	aktualisiert in %llu ms  ·  c zeigt, was sich geändert hat
