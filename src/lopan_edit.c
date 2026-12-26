@@ -1226,9 +1226,10 @@ internal b32 changes_write(Edit *e, String8 root) {
 /* An edit is all of its files or none. The writing failed part way: each
  * change that was made is taken back, the last first, from what was read
  * before the writing began. If that fails too, the message says which
- * files are not as they were. */
-internal void changes_put_back(Edit *e, String8 root) {
+ * files are not as they were, and `undo` has what makes them so. */
+internal void changes_put_back(Edit *e, String8 root, Out *undo) {
     Out stuck = OutMake();
+    Out dirs_back = OutMake(), files_back = OutMake(), rm_back = OutMake();
     for (u32 i = e->change_count; i-- > 0;) {
         Change *c = &e->changes[i];
         if (!c->written)
@@ -1250,11 +1251,26 @@ internal void changes_put_back(Edit *e, String8 root) {
         } else {
             back = OS_Remove(full); /* it was new */
         }
-        if (!back)
-            OutF(&stuck, "%s%.*s", OutString(&stuck).size ? ", " : "", Str8Expand(c->path));
+        if (back)
+            continue;
+        OutF(&stuck, "%s%.*s", OutString(&stuck).size ? ", " : "", Str8Expand(c->path));
+        if (c->is_dir)
+            emit(&dirs_back, "mkdir", c->path, Str8F(e->arena, "%o", c->was_mode), b_true);
+        else if (c->was == OS_Kind_File)
+            emit_put(&files_back, c->path, c->before, c->was_mode, left_there(e, c));
+        else
+            emit(&rm_back, "del", c->path, left_there(e, c), b_true);
     }
     for (MadeDir *d = e->made; d; d = d->next)
         OS_Remove(d->full); /* (one that holds what could not be put back stays) */
+    if (undo) {
+        OutStr(undo, OutString(&dirs_back));
+        OutStr(undo, OutString(&files_back));
+        OutStr(undo, OutString(&rm_back));
+    }
+    ArenaRelease(dirs_back.arena);
+    ArenaRelease(files_back.arena);
+    ArenaRelease(rm_back.arena);
     if (OutString(&stuck).size)
         e->error = Str8F(e->arena, "%.*s; and these could not be put back as they were: %.*s", Str8Expand(e->error),
                          Str8Expand(OutString(&stuck)));
@@ -1433,7 +1449,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         if (ok) {
             ok = changes_write(e, root);
             if (!ok)
-                changes_put_back(e, root);
+                changes_put_back(e, root, undo);
         }
         if (ok && undo) {
             emit_dirs_gone(e, &dirs_back, root, dirs, dir_count);

@@ -434,7 +434,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         Proj_Index(p, ix);
         Out undo = OutMake(), message = OutMake(), now = OutMake();
         b32 done = Edit_Apply(p, ix, body, &undo, &message, &now);
-        if (done) {
+        if (done || OutString(&undo).size) {
             /* Looked at again at once: an edit is held against what the files
              * were when the map was made, and the next edit, sent before any
              * refresh, would else be refused for this one's own change. */

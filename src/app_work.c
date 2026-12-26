@@ -806,9 +806,10 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
             OutStr(message, OutString(&said));
         }
         ArenaRelease(said.arena);
-        if (ok) {
+        steps[i].undo = Str8Copy(arena, OutString(&one)); /* refused, it may have one: of what stays done of it */
+        if (ok)
             steps[i].done = b_true;
-            steps[i].undo = Str8Copy(arena, OutString(&one));
+        if (ok || steps[i].undo.size) {
             Proj_Touch(p);
             Proj_Refresh(p);
         }
@@ -816,11 +817,14 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
         Idx_Release(ix);
     }
 
+    b32 all_back = b_true;
     for (u32 i = count; i-- > 0;) {
-        if (ok)
-            OutStr(undo, steps[i].undo);
-        else if (steps[i].done && take_back(p, steps[i].undo, undo))
+        if (ok || !steps[i].done)
+            OutStr(undo, steps[i].undo); /* the refused one was put back as far as it could be */
+        else if (take_back(p, steps[i].undo, undo))
             steps[i].done = b_false;
+        else
+            all_back = b_false;
     }
     if (!ok && OutString(undo).size) {
         for (u32 i = 0; i < count; i++) {
@@ -829,7 +833,7 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
             OutStr(rest, steps[i].line);
             OutStr(rest, Str8Lit("\n"));
         }
-        if (message)
+        if (message && !all_back)
             OutStr(message, Str8Lit("; and part of it was done already and could not be taken back"));
     }
     ArenaRelease(arena);

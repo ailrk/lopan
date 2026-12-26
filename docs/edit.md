@@ -19,6 +19,12 @@ lopan edit DIR - < operations                          # several, one per line, 
 `lopan edit` prints the undo on stdout. Save it, and
 `lopan edit DIR - < undo` puts every byte back.
 
+An operation is done whole or not at all: if a file can't be written, those
+before it are put back. If one can't be put back either (a full disk, a
+folder that was closed meanwhile), the refusal names it, and the answer
+still has an undo, for just the part that stays done. The window keeps it
+for `u`; `lopan edit` prints it.
+
 ## Operations
 
 One per line, tab-separated, with `\\ \t \n \r` escaped as in the index

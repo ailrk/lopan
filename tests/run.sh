@@ -1102,6 +1102,24 @@ X
                 "$app" "$half" --script "goto a/one.txt; pick z/one.txt; key delete; $refuse; state; sh : > $t/refuse; ${way#*; }; state" 2>&1 | grep '^toast' | tr '\n' '|') || true
             check "ui: every text comes back, though it failed half way: $way (got: $out)" 'echo "$out" | grep -q "could not be taken back" && [ "$(cat "$half/a/one.txt" "$half/z/one.txt" "$half/two.txt" 2>&1 | tr "\n" " ")" = "first last keep " ]'
         done
+        # one operation of many files, refused in the middle, and what it did by then can't be put back: `u` has that too,
+        # here, on another machine (its answer brings the undo) and on the command line
+        printf 'remote.half env\nremote.half.lopan %s\n' "$lopan" > "$t/config/lopan/settings"
+        for way in "" "half:"; do
+            for op in "key delete|remove a/2.txt|write a/1.txt" "key f2; type b; key enter|remove a/2.txt|remove ab/1.txt"; do
+                rm -rf "$half"; mkdir -p "$half/a"; for i in 1 2 3; do echo "text $i" > "$half/a/$i.txt"; done; echo keep > "$half/two.txt"
+                was=$(cd "$half" && find . -type f | sort | xargs md5sum); : > "$t/refuse"
+                out=$(REFUSE="$t/refuse" LD_PRELOAD="$t/refuse.so" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
+                    "$app" "$way$half" --script "goto a; sh echo '${op#*|}' | tr '|' '\n' > $t/refuse; ${op%%|*}; state; sh : > $t/refuse; type u; state" 2>&1 | grep '^toast' | tr '\n' '|') || true
+                check "ui: one operation left half done can be undone: ${way:-here} ${op%%|*} (got: $out)" 'echo "$out" | grep -q "could not be put back as they were: .*u to undo|toast undone" && [ "$was" = "$(cd "$half" && find . -type f | sort | xargs md5sum)" ]'
+            done
+        done
+        rm -f "$t/config/lopan/settings"
+        printf 'remove a/2.txt\nwrite a/1.txt\n' > "$t/refuse"
+        REFUSE="$t/refuse" LD_PRELOAD="$t/refuse.so" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" "$lopan" edit "$half" remove a > "$t/half.undo" 2> "$t/half.why" || true
+        gone=$([ -e "$half/a/1.txt" ] || echo gone)
+        "$lopan" edit "$half" - < "$t/half.undo" > /dev/null 2>&1 || true
+        check "edit: an operation left half done prints the undo of that half ($(cat "$t/half.why"))" '[ "$gone" = gone ] && [ "$was" = "$(cd "$half" && find . -type f | sort | xargs md5sum)" ]'
     fi
     # the window says what stays behind of the folders it takes away: each, and a long name never cut inside a character
     kept="$t/kept"; long=$(printf '很长的文件夹名字%.0s' 1 2 3 4 5 6 7 8)

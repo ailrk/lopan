@@ -108,7 +108,7 @@ stderr.
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id or its id and a page; for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
-| `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo, a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
+| `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 

@@ -537,7 +537,9 @@ u32 Scan_TextWraps(String8 text, u32 width); /* rows more, its lines wrapped at 
 /* Do one operation (a line of tab-separated fields) on the project's
  * files. `ix` is the project's current index. On success the operations
  * that undo it exactly are added to `undo`, and the id of what was made or
- * moved to `now`; else `message` says why not. On success `message` may
+ * moved to `now`; else `message` says why not. If it failed half way and
+ * could not be put back, `undo` has what undoes the part that stays done:
+ * a file's text may be nowhere else by then. On success `message` may
  * say what else was written (imports that followed a move). The caller
  * refreshes. */
 b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);

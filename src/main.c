@@ -423,7 +423,8 @@ internal int cmd_edit(int argc, char **argv) {
         stop_if_wrong(now);
         undo.arena->pos = 0;
         if (!Edit_Apply(p, now, line, &undo, &msg, 0)) {
-            /* say what to run to take back what was done before the failure */
+            /* say what to run to take back what was done before the failure, and what stays done of this one */
+            print(&undo);
             print(&all_undo);
             OS_DieF("%.*s", Str8Expand(OutString(&msg)));
         }
