@@ -71,6 +71,7 @@
 # nothing in it but the root. `stray`: what changed since a version the window
 # never had. `quiet`: a refresh says that nothing changed.
 # FAKE_TWICE=FILE: the next question whose word is in FILE is answered twice, once.
+# FAKE_GROWS=1: from its second refresh on it has d/amany.txt, a name that the word `many` finds.
 # FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
@@ -167,6 +168,10 @@ index() {
     if [ "$far" = 1 ]; then
         printf 'n\td/far.txt\td\tfile\th7\t1\t1\tfar.txt\n'
         printf 'b\td/far.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((60 - dx)) $((40 - dy))
+    fi
+    if [ "${FAKE_GROWS:-}" = 1 ] && [ "$moved" -ge 2 ]; then
+        printf 'n\td/amany.txt\td\tfile\th6\t1\t1\tamany.txt\n'
+        printf 'b\td/amany.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((60 - dx)) $((48 - dy))
     fi
     if [ "$viewed" = 1 ]; then
         printf 'n\td/v.txt\td\tfile\th4\t1\t1\tv.txt\n'

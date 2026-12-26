@@ -304,9 +304,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         pick_grain(v, h->arg);
         break;
     case Hot_Hit:
-        searched_add(v, v->hits[h->arg]);
-        go_to(v, v->hits[h->arg], b_true);
-        v->searching = b_false;
+        hit_pick(v, h->arg);
         break;
     case Hot_Search:
         v->searching = b_true;
@@ -684,13 +682,12 @@ internal void list_key(View *v, u32 key, u32 mods) {
 internal void prompt_enter(View *v) {
     String8 typed = Str8(v->query, v->query_len);
     b32 has_node = v->prompt_node.at != NONE && v->prompt_node.at < v->ix->node_count;
+    if (v->prompt == Prompt_Search && hit_awaited(v))
+        return;
     v->searching = b_false;
     switch (v->prompt) {
     case Prompt_Search:
-        if (v->hit_count) {
-            searched_add(v, v->hits[v->hit_at]);
-            go_to(v, v->hits[v->hit_at], b_true);
-        }
+        hit_pick(v, v->hit_at);
         break;
     case Prompt_Note:
         if (has_node)
@@ -732,12 +729,10 @@ internal void prompt_key(View *v, u32 key, u32 mods) {
         break;
     case VKey_Down:
     case VKey_Tab:
-        if (v->hit_count)
-            v->hit_at = (v->hit_at + 1) % v->hit_count;
+        hit_step(v, b_true);
         break;
     case VKey_Up:
-        if (v->hit_count)
-            v->hit_at = (v->hit_at + v->hit_count - 1) % v->hit_count;
+        hit_step(v, b_false);
         break;
     case 'v':
         if (mods & VMod_Ctrl)

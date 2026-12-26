@@ -1156,6 +1156,10 @@ void Proj_Interrupt(Project *p) {
         OS_ProcKill(&p->remote->proc);
 }
 
+b32 Proj_Gone(Project *p) {
+    return Proj_IsRemote(p) && p->remote->dead;
+}
+
 /* the remote's name and the directory there: "name\tdir"; empty for a local one */
 String8 Proj_RemotePlace(Project *p, Arena *arena) {
     if (!Proj_IsRemote(p))

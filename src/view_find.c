@@ -1,0 +1,285 @@
+/*
+ * The search box and a source that has more than the map shows. Part of view.c.
+ *
+ * What is typed is looked for in the index first, at once (run_search). A
+ * source that says it can be asked (docs/remote.md, find) is then asked for
+ * the same words, a moment after the last key, and what it has that is not on
+ * the map stands under the hits, set apart.
+ *
+ *   Ask_Typed     words are there, not asked yet: more may be typed
+ *   Ask_Out       asked, no answer yet
+ *   Ask_Answered  the answer to these very words is in v->found
+ *   Ask_Late      no answer in time: it is said, and what comes yet is dropped
+ *
+ * One question is out at a time (find_out). An answer to words that have
+ * changed since is dropped, and the new words are asked. While the source owes
+ * that answer too long, the new words have none to hope for either, and that is
+ * said (find_overdue).
+ *
+ * Going to one of them: it is no node here yet, so nothing can be selected.
+ * It is asked for by its id (View_AskFor, view_kept.c): told to the source as if
+ * it were the selection, until the node comes and the map goes there. It is let
+ * go when the reader selects anything else, and with a word when it doesn't come.
+ */
+
+#define FIND_AFTER   0.3 /* seconds after the last key */
+#define FIND_WAIT    5.0 /* and for an answer */
+#define FIND_LETTERS 2   /* fewer than this say too little to ask for */
+#define SEEK_LOOKS   3   /* answered looks for it to come in */
+
+internal b32 source_finds(View *v) {
+    return v->proj && (Proj_Source(v->proj) & Source_Finds) != 0;
+}
+
+/* what the source is called, for a word about it */
+internal String8 source_name(View *v, Arena *arena) {
+    String8 place = Proj_RemotePlace(v->proj, arena);
+    return Str8Eat(&place, '\t');
+}
+
+/* the source owes an answer, to these words or to the ones before them, longer than one waits */
+internal b32 find_overdue(View *v) {
+    return v->find_out && v->now - v->find_asked >= FIND_WAIT;
+}
+
+/* the ones that are not on the map: those are among the view's own hits */
+internal void find_rows_again(View *v) {
+    v->find_row_count = 0;
+    if (v->find_state != Ask_Answered)
+        return;
+    for (u32 i = 0; i < v->found.count && i < FIND_MAX; i++)
+        if (Idx_Find(v->ix, v->found.hits[i].id) == NONE)
+            v->find_rows[v->find_row_count++] = i;
+}
+
+/* the words in the box were typed, or looked for again in a new index */
+internal void find_typed(View *v) {
+    String8 words = Str8(v->query, v->query_len);
+    u32 letters = 0;
+    for (usize i = 0; i < words.size; i++)
+        letters += (words.str[i] & 0xc0) != 0x80;
+
+    if (!source_finds(v) || letters < FIND_LETTERS) {
+        v->find_state = Ask_None;
+    } else if (v->find_state == Ask_None || !Str8Match(words, Str8(v->find_words, v->find_words_len))) {
+        MemCopy(v->find_words, words.str, words.size);
+        v->find_words_len = (u32)words.size;
+        v->find_state = Ask_Typed;
+        v->find_t0 = v->now;
+    }
+    find_rows_again(v);
+}
+
+/* now and then: is it time to ask, or to stop waiting? */
+void View_FindTick(View *v, f64 now) {
+    v->now = now;
+    if (!v->searching || v->prompt != Prompt_Search) {
+        v->find_state = Ask_None;
+        return;
+    }
+    if (v->find_state == Ask_Typed && v->now - v->find_t0 >= FIND_AFTER && !v->find_out) {
+        command(v, VCmd_Find, Str8(0, 0), FIND_MAX, Str8(v->find_words, v->find_words_len));
+        v->find_out = b_true;
+        v->find_state = Ask_Out;
+        v->find_asked = v->now;
+    } else if (v->find_state == Ask_Out && find_overdue(v)) {
+        v->find_state = Ask_Late;
+    }
+}
+
+/* seconds until View_FindTick has something to do; < 0: nothing */
+internal f64 find_next(View *v, f64 now) {
+    if (v->find_state == Ask_Typed && !v->find_out)
+        return Max(0.0, FIND_AFTER - (now - v->find_t0));
+    b32 awaited = v->find_state == Ask_Typed || v->find_state == Ask_Out;
+    f64 left = FIND_WAIT - (now - v->find_asked);
+    return awaited && v->find_out && left > 0 ? left : -1;
+}
+
+void View_SetFound(View *v, String8 words, FindAnswer const *answer) {
+    v->find_out = b_false;
+    b32 awaited = v->find_state == Ask_Out && Str8Match(words, Str8(v->find_words, v->find_words_len));
+    if (!v->ix || !awaited)
+        return;
+    if (!v->find_arena)
+        v->find_arena = ArenaAlloc(MB(64));
+    ArenaClear(v->find_arena);
+    v->found = *answer;
+    v->found.refusal = Str8Copy(v->find_arena, answer->refusal);
+    v->found.hits = PushArray(v->find_arena, FindHit, answer->count + 1);
+    for (u32 i = 0; i < answer->count; i++) {
+        FindHit const *hit = &answer->hits[i];
+        v->found.hits[i] = (FindHit){ Str8Copy(v->find_arena, hit->id), Str8Copy(v->find_arena, hit->name),
+                                      Str8Copy(v->find_arena, hit->kind), Str8Copy(v->find_arena, hit->where) };
+    }
+    v->find_state = Ask_Answered;
+    find_rows_again(v);
+    hit_again(v);
+}
+
+/* ---- going to one that is not on the map yet ---- */
+
+/* said when what the source found can't be brought here */
+internal void seek_failed(View *v, f64 now) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 name = source_name(v, t.arena);
+    View_Toast(v, Str8F(t.arena, TRF("%.*s found it, but did not put it on the map"), Str8Expand(name)), now);
+    ScratchRelease(t);
+}
+
+internal void seek(View *v, FindHit const *hit) {
+    if (hit->id.size > sizeof(v->asked_id)) { /* too long to be asked for */
+        seek_failed(v, v->now);
+        return;
+    }
+    View_AskFor(v, hit->id);
+    v->asked_looks = 0;
+    ask(v, VCmd_Look); /* now, and not at the next look's time */
+}
+
+String8 View_Sought(View *v) {
+    return v->asked_id_len ? View_AskedFor(v) : v->sel_id;
+}
+
+/* (had it come, the index that brought it would have ended the asking) */
+void View_Looked(View *v, f64 now) {
+    if (!v->asked_id_len || !v->ix || ++v->asked_looks < SEEK_LOOKS)
+        return;
+    View_AskedDrop(v);
+    seek_failed(v, now);
+}
+
+/* ---- the rows under the search box ---- */
+
+/* how many there are to pick from: the view's own hits, then the source's */
+internal u32 hits_all(View *v) {
+    return v->hit_count + v->find_row_count;
+}
+
+internal String8 hit_id(View *v, u32 k) {
+    if (k < v->hit_count)
+        return N(v, v->hits[k])->id;
+    return v->found.hits[v->find_rows[k - v->hit_count]].id;
+}
+
+/* The row that Enter takes is held by what it is, and not by its place: the
+ * list is made again at each index, and something may have come above it. */
+internal void hit_hold(View *v, u32 k) {
+    v->hit_at = k;
+    v->hit_key = k < hits_all(v) ? Str8Hash(hit_id(v, k)) : 0;
+}
+
+/* a new list: the row held, where it is now; no row if it is gone; the first if none was held */
+internal void hit_again(View *v) {
+    if (!v->hit_key) {
+        hit_hold(v, 0);
+        return;
+    }
+    v->hit_at = NONE;
+    for (u32 k = 0; k < hits_all(v) && v->hit_at == NONE; k++)
+        if (Str8Hash(hit_id(v, k)) == v->hit_key)
+            v->hit_at = k;
+}
+
+/* up or down the list, round its ends; from no row to the first, or the last */
+internal void hit_step(View *v, b32 down) {
+    u32 all = hits_all(v);
+    if (!all)
+        return;
+    if (v->hit_at >= all)
+        hit_hold(v, down ? 0 : all - 1);
+    else
+        hit_hold(v, (v->hit_at + (down ? 1 : all - 1)) % all);
+}
+
+/* the k-th of them is picked: gone to, or sought */
+internal void hit_pick(View *v, u32 k) {
+    if (k < v->hit_count) {
+        u32 node = v->hits[k];
+        searched_add(v, node);
+        go_to(v, node, b_true);
+    } else if (k < hits_all(v)) {
+        seek(v, &v->found.hits[v->find_rows[k - v->hit_count]]);
+    }
+    v->searching = b_false;
+}
+
+/* Enter when there is no row for it to take: the source is still to be heard, or the row held has gone */
+internal b32 hit_awaited(View *v) {
+    if (hits_all(v))
+        return v->hit_at >= hits_all(v);
+    return (v->find_state == Ask_Typed || v->find_state == Ask_Out) && !find_overdue(v);
+}
+
+/* What is said of the source, in the line above its rows; empty: nothing */
+internal String8 find_said(View *v, Arena *arena) {
+    if (v->find_state == Ask_None)
+        return Str8(0, 0);
+    String8 name = source_name(v, arena);
+    char const *said;
+    if (v->find_state == Ask_Late || (v->find_state == Ask_Typed && find_overdue(v)))
+        said = TRF("%.*s did not answer");
+    else if (v->find_state != Ask_Answered)
+        said = TRF("asking %.*s\xe2\x80\xa6");
+    else if (v->found.result == Find_Refused && v->found.refusal.size)
+        return Str8F(arena, "%.*s: %.*s", Str8Expand(name), Str8Expand(v->found.refusal));
+    else if (v->found.result == Find_Refused)
+        said = TRF("%.*s did not answer");
+    else if (v->found.result == Find_More)
+        said = TRF("%.*s has more than these: type more");
+    else if (v->find_row_count)
+        said = TRF("%.*s also has");
+    else if (v->hit_count)
+        said = TRF("nothing more at %.*s");
+    else
+        said = TRF("nothing by that name, here or at %.*s");
+    return Str8F(arena, said, Str8Expand(name));
+}
+
+/* what is said when the view itself has no hit, and no source is asked */
+internal String8 no_hit_said(View *v) {
+    if (v->proj && Proj_Kind(v->proj) == Proj_InSight)
+        return TR("nothing loaded by that name; zoom in first");
+    return TR("nothing by that name");
+}
+
+internal f32 find_rows_h(View *v) {
+    if (v->find_state == Ask_None)
+        return 0;
+    return (1 + v->find_row_count) * U(v, 22) + U(v, 6);
+}
+
+internal void draw_find_rows(View *v, f32 x, f32 y, f32 w) {
+    if (v->find_state == Ask_None)
+        return;
+    Gfx *g = v->g;
+    f32 rh = U(v, 22), pad = U(v, 12), fs = U(v, 12);
+    if (v->hit_count)
+        g->rect(g->ctx, x + pad, y + U(v, 2), w - pad * 2, 1, v->pal.panel_line);
+
+    ArenaTemp t = ScratchGet(0, 0);
+    u8 cut[512];
+    String8 shown;
+    text_fit(v, Font_Sans, fs, find_said(v, t.arena), w - pad * 2, &shown, cut, sizeof(cut));
+    g->text(g->ctx, Font_Sans, fs, x + pad, y + rh * 0.72f, shown, v->pal.dim, 0);
+    y += rh;
+    for (u32 i = 0; i < v->find_row_count; i++) {
+        FindHit const *hit = &v->found.hits[v->find_rows[i]];
+        u32 k = v->hit_count + i;
+        y = row(v, x, y, w, hit->name, hit->where, Hot_Hit, k, k == v->hit_at);
+    }
+    ScratchRelease(t);
+}
+
+/* for a script (state) */
+internal void find_state_said(View *v, Out *o) {
+    if (v->asked_id_len)
+        OutF(o, "seeking %.*s\n", Str8Expand(View_AskedFor(v)));
+    if (v->find_state == Ask_None)
+        return;
+    ArenaTemp t = ScratchGet(&o->arena, 1);
+    OutF(o, "find %.*s\n", Str8Expand(find_said(v, t.arena)));
+    for (u32 i = 0; i < v->find_row_count; i++)
+        OutF(o, "find_row %.*s\n", Str8Expand(v->found.hits[v->find_rows[i]].id));
+    ScratchRelease(t);
+}

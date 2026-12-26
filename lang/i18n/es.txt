@@ -314,6 +314,14 @@ Enter writes it  ·  Esc	Intro: aplicar  ·  Esc: cancelar
 e to change	e: cambiar
 only on a map of code	solo disponible en mapas de código
 nothing by that name	nombre no encontrado
+nothing loaded by that name; zoom in first	no está en lo cargado; acerca el mapa
+asking %.*s…	buscando en %.*s…
+%.*s did not answer	%.*s no responde
+%.*s has more than these: type more	hay más en %.*s: sigue escribiendo
+%.*s also has	también en %.*s
+nothing more at %.*s	nada más en %.*s
+nothing by that name, here or at %.*s	no está ni aquí ni en %.*s
+%.*s found it, but did not put it on the map	encontrado en %.*s, pero no se puede mostrar en el mapa
 that could not be done	no se pudo completar
 back at step %u: a ring of %u	de vuelta en el paso %u: ciclo de %u pasos
 the trail is full at %u steps: Backspace goes back, Esc ends it	el recorrido llegó al máximo (%u pasos): Retroceso para volver, Esc para terminar

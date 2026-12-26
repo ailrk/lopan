@@ -1127,6 +1127,34 @@ X
     boxes=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; goto d/b.txt; state; sh echo quiet > $t/index-now; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
     check "remote: an index that did not come leaves the map there was, and is asked for again (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
     rm -f "$t/index-now" "$t/config/lopan/settings"
+    # a search asks a source that says it can: what is not on the map stands under the hits, and Enter goes there
+    printf 'remote.fi env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_LOG=%s/fake-find\nremote.fi.lopan sh %s/fake-source.sh\nremote.ns env FAKE_INSIGHT=1 FAKE_LOG=%s/fake-nofind\nremote.ns.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
+    found() { "$app" fi:/x --size 1200x800 --script "$1" 2>/dev/null; }
+    rm -f "$t/fake-find"
+    out=$(found "type /; type far; wait 1; state" | grep '^find' | tr '\n' '|') || true
+    check "find: what the source has and the map has not (got: $out), asked once for the whole word (asked: $(grep -c '^find' "$t/fake-find"))" '[ "$out" = "find fi also has|find_row d/far.txt|" ] && [ "$(grep "^find" "$t/fake-find")" = "find 8 far" ]'
+    out=$(found "type /; type far; wait 1; key enter; refresh; print; typed" | tr '\n' '|') || true
+    check "find: Enter brings it onto the map and goes there (got: $out)" '[ "$out" = "d/far.txt||" ]'
+    out=$(found "key space; type /; type far; wait 1; key enter; refresh; print" | tr '\n' '|') || true
+    check "find: while paused, too (got: $out)" '[ "$out" = "d/far.txt|" ]'
+    out=$(found "goto d/b.txt; type /; type lost; wait 1; key enter; state; refresh; refresh; print; refresh; print; state" | grep -E '^seeking|^d/|^toast' | tr '\n' '|') || true
+    check "find: one that never comes is not shown as selected, and is let go with a word (got: $out)" '[ "$out" = "seeking d/lost.txt|d/b.txt|d/b.txt|toast fi found it, but did not put it on the map|" ]'
+    out=$(found "type /; type lost; wait 1; key enter; goto d/b.txt; state; refresh; refresh; refresh; print; state" | grep -E '^seeking|^d/|did not put' | tr '\n' '|') || true
+    check "find: going elsewhere meanwhile lets it go (got: $out)" '[ "$out" = "d/b.txt|" ]'
+    out=""
+    for words in many busy zzz; do
+        out="$out$(found "type /; type $words; wait 1; state" | grep '^find ' | tr '\n' '|')"
+    done
+    check "find: more than fits, a refusal, and nothing are three answers (got: $out)" '[ "$out" = "find fi has more than these: type more|find fi: still reading|find nothing by that name, here or at fi|" ]'
+    # the row chosen is held by what it is: something new above it is not what Enter takes
+    printf 'remote.gw env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_GROWS=1\nremote.gw.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    out=$("$app" gw:/x --script "refresh; type /; type many; wait 1; key down; refresh; state; key enter; state" 2>/dev/null | grep -E '^seeking|^search_none' | tr '\n' '|') || true
+    check "find: what came above the chosen row is not what Enter takes (got: $out)" '[ "$out" = "seeking d/many-2.txt|" ]'
+    rm -f "$t/fake-find" "$t/fake-nofind"
+    out=$(found "type /; type f; wait 1; state" | grep '^find' | tr '\n' '|')
+    "$app" ns:/x --script "type /; type far; wait 1; wait 1; state" > /dev/null 2>&1 || true
+    check "find: one letter is not asked for, and a source that doesn't say it can is never asked (got: $out)" '[ -z "$out" ] && ! grep -q "^find" "$t/fake-find" && [ -s "$t/fake-nofind" ] && ! grep -q "^find" "$t/fake-nofind"'
+    rm -f "$t/config/lopan/settings"
     # an answer too many, to any question: it is let go, and the questions after get their own answers. (One that
     # comes just as the next question is asked is taken for its answer: that update comes with the next)
     printf 'remote.tw env FAKE_PAGES=1 FAKE_TWICE=%s/twice\nremote.tw.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"

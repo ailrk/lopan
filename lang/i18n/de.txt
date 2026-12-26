@@ -314,6 +314,14 @@ Enter writes it  ·  Esc	Enter: übernehmen  ·  Esc: abbrechen
 e to change	e: ändern
 only on a map of code	nur für Code-Karten verfügbar
 nothing by that name	Name nicht gefunden
+nothing loaded by that name; zoom in first	Im geladenen Teil nicht gefunden; bitte vergrößern
+asking %.*s…	%.*s wird durchsucht…
+%.*s did not answer	%.*s antwortet nicht
+%.*s has more than these: type more	Weitere Treffer in %.*s: weitertippen
+%.*s also has	Außerdem in %.*s
+nothing more at %.*s	Keine weiteren Treffer in %.*s
+nothing by that name, here or at %.*s	Weder hier noch in %.*s gefunden
+%.*s found it, but did not put it on the map	In %.*s gefunden, lässt sich aber nicht auf der Karte anzeigen
 that could not be done	Aktion fehlgeschlagen
 back at step %u: a ring of %u	zurück bei Schritt %u: Kreis mit %u Schritten
 the trail is full at %u steps: Backspace goes back, Esc ends it	maximale Spurlänge erreicht (%u Schritte): Rücktaste: zurück, Esc: beenden

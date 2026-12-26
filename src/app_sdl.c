@@ -918,6 +918,12 @@ internal void run_commands(App *a) {
         case VCmd_Label:
             cmd_label(a);
             break;
+        case VCmd_Find:
+            find_ask(a, c.text, c.line);
+            break;
+        case VCmd_Look:
+            a->next_refresh = 0;
+            break;
         case VCmd_Paste:
             cmd_paste(a);
             break;
@@ -1475,6 +1481,7 @@ internal void app_work(App *a) {
     }
     if (!a->proj)
         return;
+    View_FindTick(a->view, app_now(a));
     run_commands(a);
     read_inbox(a, b_false);
     if (!a->job && OS_NowMs() >= a->next_refresh) {

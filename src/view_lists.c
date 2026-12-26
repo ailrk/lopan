@@ -850,6 +850,7 @@ String8 View_State(View *v, Arena *arena) {
         }
         if (v->searching && v->prompt == Prompt_Search && v->query_len && !v->hit_count)
             OutF(&o, "search_none\n");
+        find_state_said(v, &o);
         if (v->toast_len)
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
         trail_state(v, &o);

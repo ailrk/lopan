@@ -115,12 +115,14 @@ internal void draw_search(View *v) {
     Gfx *g = v->g;
     f32 x = U(v, 12), y = U(v, 12), w = search_w(v), bh = U(v, 36);
     b32 finding = v->searching && v->prompt == Prompt_Search;
-    b32 no_match = finding && v->query_len && !v->hit_count;
+    b32 no_match = finding && v->query_len && !v->hit_count && v->find_state == Ask_None;
     f32 rows_h = 0;
     if (finding && v->hit_count)
         rows_h = v->hit_count * U(v, 22) + U(v, 6);
     if (no_match)
         rows_h = U(v, 22) + U(v, 6); /* a line to say so */
+    if (finding)
+        rows_h += find_rows_h(v);
     f32 h = bh + rows_h;
     panel(v, x, y, w, h);
     hot_add(v, x, y, w, bh, Hot_Search, 0);
@@ -161,9 +163,14 @@ internal void draw_search(View *v) {
         if (finding)
             for (u32 i = 0; i < v->hit_count; i++)
                 ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
-        if (no_match)
-            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12), ry + U(v, 22) * 0.68f, TR("nothing by that name"),
-                    v->pal.dim, 0);
+        if (finding)
+            draw_find_rows(v, x, ry, w);
+        if (no_match) {
+            u8 cut[300];
+            String8 shown;
+            text_fit(v, Font_Sans, U(v, 13), no_hit_said(v), w - U(v, 24), &shown, cut, sizeof(cut));
+            g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 12), ry + U(v, 22) * 0.68f, shown, v->pal.dim, 0);
+        }
     } else {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, TR("Search   /"), v->pal.dim, 0);
     }

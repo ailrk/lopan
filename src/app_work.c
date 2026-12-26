@@ -41,6 +41,7 @@ struct Job {
     String8 *ids;    /* the files to fetch (fetch_wanted) */
     PageAnswer page; /* a page for the pager (page_ask) */
     u32 id_count;
+    FindAnswer found; /* what the source has (find_ask) */
     Out undo, msg, now;
 };
 
@@ -262,6 +263,7 @@ internal b32 needs_project(ViewCmdKind k) {
     case VCmd_Label:
     case VCmd_Pause:
     case VCmd_Page:
+    case VCmd_Find:
     case VCmd_Arrange:
     case VCmd_CloseProject:
         return b_true;
@@ -517,6 +519,8 @@ internal void look_done(App *a, Job *j) {
     layout_given_up_notice(a);
     if (warning.size)
         source_warning(a, t.arena, warning, warning_arg);
+    if (!Proj_Gone(a->proj))
+        View_Looked(a->view, app_now(a));
     ScratchRelease(t);
 }
 
@@ -536,6 +540,24 @@ internal void page_ask(App *a, String8 id, u32 k) {
     Job *j = job_new(a, page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
     j->name = Str8Copy(j->arena, id);
     j->wx = k;
+    job_start(a, j);
+}
+
+/* ---- a search that asks the source ---- */
+
+internal void find_work(App *a, Job *j) {
+    (void)a;
+    Proj_Find(j->proj, j->text, (u32)j->wx, j->arena, &j->found);
+}
+
+internal void find_done(App *a, Job *j) {
+    View_SetFound(a->view, j->text, &j->found);
+}
+
+internal void find_ask(App *a, String8 words, u32 max) {
+    Job *j = job_new(a, find_work, find_done, Str8(0, 0)); /* quiet: the box says that it asks */
+    j->text = Str8Copy(j->arena, words);
+    j->wx = max;
     job_start(a, j);
 }
 
@@ -608,7 +630,7 @@ internal void refresh(App *a) {
         Job *j = job_new(a, look_work, look_done, Str8(0, 0));
         ProjView *v = &j->view;
         View_Viewport(a->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
-        v->selection = Str8Copy(j->arena, View_Selection(a->view));
+        v->selection = Str8Copy(j->arena, View_Sought(a->view));
         job_start(a, j);
         return;
     }

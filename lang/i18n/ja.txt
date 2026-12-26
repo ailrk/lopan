@@ -314,6 +314,14 @@ Enter writes it  ·  Esc	Enter：書き込む  ·  Esc：キャンセル
 e to change	e で変更
 only on a map of code	コードのマップでのみ使用できます
 nothing by that name	その名前は見つかりません
+nothing loaded by that name; zoom in first	読み込み済みの範囲にはありません。拡大してください
+asking %.*s…	%.*s を検索中…
+%.*s did not answer	%.*s から応答がありません
+%.*s has more than these: type more	%.*s にほかの候補あり。続けて入力
+%.*s also has	%.*s の検索結果
+nothing more at %.*s	%.*s にほかの候補はありません
+nothing by that name, here or at %.*s	ここにも %.*s にも見つかりません
+%.*s found it, but did not put it on the map	%.*s で見つかりましたが、マップに表示できません
 that could not be done	操作に失敗しました
 back at step %u: a ring of %u	ステップ %u に戻りました（%u ステップの循環）
 the trail is full at %u steps: Backspace goes back, Esc ends it	軌跡が上限の %u ステップに達しました：Backspace で戻る、Esc で終了

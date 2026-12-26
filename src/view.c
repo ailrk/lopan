@@ -47,6 +47,7 @@
 #define MAX_HOT       512
 #define MAX_LINKS     900
 #define MAX_HITS      12
+#define FIND_MAX      8   /* of what a source has beside them (view_find.c) */
 #define MAX_REL       12  /* places listed on each side of the panel, until it is unfolded */
 #define MAX_SHOWN     400 /* and once it is */
 #define PANELS_BUTTON 30  /* the corner button that puts every panel away: big enough for a finger */
@@ -297,6 +298,15 @@ typedef struct {
     u32 namesakes;   /* how many of its name were in there when it was held, itself among them */
 } NodeRef;
 
+/* a search that asks the source: how far it is (view_find.c) */
+typedef enum {
+    Ask_None,
+    Ask_Typed,
+    Ask_Out,
+    Ask_Answered,
+    Ask_Late,
+} AskState;
+
 struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -399,6 +409,7 @@ struct View {
     u32 *rep_memo_frame;    /* ... and the frame it was found in */
     u8 asked_id[1024];      /* a place asked of its source by id, not on the map yet (view_kept.c: View_AskFor) */
     u32 asked_id_len;       /* 0: none */
+    u32 asked_looks;        /* answered looks that did not bring it (view_find.c) */
     b32 asked_came;         /* the index that just came has it: it is selected, and to be gone to */
     HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
     u32 head_spots;
@@ -477,6 +488,18 @@ struct View {
     u8 query[160];
     u32 query_len;
     u32 hits[MAX_HITS], hit_count, hit_at;
+    u64 hit_key; /* what stands at hit_at (hit_hold); 0: nothing */
+    u64 hits_of; /* the words the list is of */
+    /* and what a source has that is not on the map (view_find.c) */
+    AskState find_state;
+    b32 find_out;   /* a question is on its way */
+    f64 find_t0;    /* when the words were typed */
+    f64 find_asked; /* when the question that is out was asked */
+    u8 find_words[160];
+    u32 find_words_len;
+    Arena *find_arena; /* what is in found */
+    FindAnswer found;
+    u32 find_rows[FIND_MAX], find_row_count; /* those of found that are not on the map */
 
     /* changed places, newest first */
     u32 recent[64], recent_count, recent_at;
@@ -578,6 +601,19 @@ internal b32 trail_alone(View *v);                             /* view_trail.c *
 internal void all_links_index_came(View *v, b32 same_project); /* view_all.c */
 internal void all_links_grain_came(View *v);
 internal void run_search(View *v);
+/* view_find.c: what the rest asks of a search that asks the source */
+internal void searched_add(View *v, u32 node);
+internal void find_typed(View *v);
+internal f64 find_next(View *v, f64 now);
+internal u32 hits_all(View *v);
+internal void hit_pick(View *v, u32 k);
+internal b32 hit_awaited(View *v);
+internal void hit_again(View *v);
+internal void hit_step(View *v, b32 down);
+internal String8 no_hit_said(View *v);
+internal f32 find_rows_h(View *v);
+internal void draw_find_rows(View *v, f32 x, f32 y, f32 w);
+internal void find_state_said(View *v, Out *o);
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
 /* view_pager.c: what the rest of the view asks of the pager */
@@ -1316,6 +1352,8 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
 }
 
 internal void select_node(View *v, u32 node) {
+    if (!v->trail_kept) /* (then it is only a new index: nothing the reader did) */
+        View_AskedDrop(v);
     if (node != v->sel.at) {
         v->info_scroll = 0;
         v->rel_open[0] = v->rel_open[1] = b_false;
@@ -2191,8 +2229,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     u32 way_steps = v->way_count; /* (a selection made ends a path shown; this one is the same selection) */
     select_node(v, v->sel.at);
     v->way_count = way_steps;
-    if (v->asked_came)
+    if (v->asked_came) {
+        searched_add(v, v->sel.at);
         go_to(v, v->sel.at, v->W > 0); /* what was asked for by its id has come: there */
+    }
     v->trail_kept = b_false;
     trail_index_came(v);
 
@@ -2370,6 +2410,7 @@ f64 View_NextChange(View *v, f64 now) {
         f64 f = fmod(now, 1.0);
         SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);
     }
+    SOONER(find_next(v, now));
     if (v->follow && v->feed_count)
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
 #undef SOONER
@@ -2451,7 +2492,7 @@ void View_SetSearched(View *v, String8 ids) {
     }
 }
 
-internal void run_search(View *v) {
+internal void search_index(View *v) {
     v->hit_count = 0;
     v->hit_at = 0;
     if (!v->ix)
@@ -2499,11 +2540,23 @@ internal void run_search(View *v) {
     }
 }
 
+/* what is typed, looked for: here at once, and at a source that can be asked */
+internal void run_search(View *v) {
+    u64 words = Str8Hash(Str8(v->query, v->query_len));
+    if (words != v->hits_of)
+        v->hit_key = 0; /* other words: from the top */
+    v->hits_of = words;
+    search_index(v);
+    find_typed(v);
+    hit_again(v);
+}
+
 void View_Search(View *v, String8 query) {
     v->searching = b_true;
     v->prompt = Prompt_Search;
     v->query_len = (u32)Min(query.size, sizeof(v->query));
     MemCopy(v->query, query.str, v->query_len);
+    v->hits_of = 0; /* a list of its own: from the top */
     run_search(v);
 }
 
@@ -2538,6 +2591,8 @@ internal void show_all(View *v) {
 #include "view_all.c"
 
 #include "view_panels.c"
+
+#include "view_find.c"
 
 #include "view_stats.c"
 

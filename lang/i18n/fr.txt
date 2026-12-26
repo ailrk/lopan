@@ -314,6 +314,14 @@ Enter writes it  ·  Esc	Entrée : appliquer  ·  Échap : annuler
 e to change	e : modifier
 only on a map of code	disponible uniquement pour les cartes de code
 nothing by that name	nom introuvable
+nothing loaded by that name; zoom in first	introuvable dans la partie chargée ; zoomez
+asking %.*s…	recherche dans %.*s…
+%.*s did not answer	%.*s ne répond pas
+%.*s has more than these: type more	d'autres résultats dans %.*s : précisez
+%.*s also has	aussi dans %.*s
+nothing more at %.*s	rien d'autre dans %.*s
+nothing by that name, here or at %.*s	introuvable, ici comme dans %.*s
+%.*s found it, but did not put it on the map	trouvé dans %.*s, mais impossible à afficher sur la carte
 that could not be done	échec de l'opération
 back at step %u: a ring of %u	retour à l'étape %u : boucle de %u étapes
 the trail is full at %u steps: Backspace goes back, Esc ends it	parcours au maximum (%u étapes) : Retour arrière pour revenir, Échap pour terminer

@@ -314,6 +314,14 @@ Enter writes it  ·  Esc	按 Enter 写入  ·  Esc 取消
 e to change	按 e 修改
 only on a map of code	仅支持代码地图
 nothing by that name	未找到该名称
+nothing loaded by that name; zoom in first	已加载内容中未找到，请先放大
+asking %.*s…	正在查询 %.*s…
+%.*s did not answer	%.*s 无响应
+%.*s has more than these: type more	%.*s 还有更多结果，请继续输入
+%.*s also has	%.*s 中的其他结果
+nothing more at %.*s	%.*s 中无其他结果
+nothing by that name, here or at %.*s	此处和 %.*s 中均未找到
+%.*s found it, but did not put it on the map	%.*s 找到了该项，但无法在地图上显示
 that could not be done	操作失败
 back at step %u: a ring of %u	回到第 %u 步，形成 %u 步的循环
 the trail is full at %u steps: Backspace goes back, Esc ends it	足迹已达 %u 步上限：退格键后退，Esc 结束

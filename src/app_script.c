@@ -509,8 +509,10 @@ internal int script_run(App *a, String8 script) {
             continue;
         }
         fails += !script_cmds[c].fn(&args);
-        if (a->proj)
+        if (a->proj) {
+            View_FindTick(a->view, app_now(a));
             run_commands(a);
+        }
         if (!(flags & Sc_OwnClock))
             a->clock += 1.0; /* animations end */
     }

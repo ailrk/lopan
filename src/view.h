@@ -70,6 +70,8 @@ typedef enum {
     VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group, /* find parts in big directories and long files; or, if there are groups, drop them */
     VCmd_Pause, /* paused (space): it began (line 1) or ended (line 0) */
+    VCmd_Find,  /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
+    VCmd_Look,  /* look for changes now: something is awaited */
     VCmd_Page,  /* page `line` (from 1) of the node `path` is to be shown (View_SetPage) */
 } ViewCmdKind;
 
@@ -168,8 +170,14 @@ void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
 void View_Key(View *v, u32 key, u32 mods);
 void View_Text(View *v, String8 utf8);
-void View_Paste(View *v, String8 s); /* into the box being typed into, as if typed: its first line */
-String8 View_Typed(View *v);         /* what is in the box being typed into; empty if none is open */
+void View_Paste(View *v, String8 s);  /* into the box being typed into, as if typed: its first line */
+void View_FindTick(View *v, f64 now); /* between frames: a search may be due to ask the source, or to stop waiting */
+/* what the source has that matches `words` (VCmd_Find) */
+void View_SetFound(View *v, String8 words, FindAnswer const *answer);
+/* what the source is told is selected: the selection, or what a search found there and is still to come */
+String8 View_Sought(View *v);
+void View_Looked(View *v, f64 now); /* a look was answered (its index, if any, is set): has it come? */
+String8 View_Typed(View *v);        /* what is in the box being typed into; empty if none is open */
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
 ViewCmdKind View_PeekCommand(View *v); /* the kind of the next one, left where it is */
