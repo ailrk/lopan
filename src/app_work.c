@@ -196,9 +196,10 @@ internal void job_wait(App *a) {
         if (SDL_WaitEventTimeout(&e, show ? 1 : 10))
             do {
                 if (e.type == SDL_EVENT_QUIT) {
-                    a->quit = b_true;             /* once it is done */
-                    Proj_Interrupt(a->job->proj); /* a source elsewhere that went quiet: not waited for */
-                    Proj_InterruptOpening();      /* nor one that is quiet while it is opened */
+                    a->quit = b_true; /* once it is done */
+                    /* a source elsewhere that went quiet: not waited for */
+                    Proj_Interrupt(__atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE));
+                    Proj_InterruptOpening(); /* nor one that is quiet while it is opened */
                 } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                            e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
                     a->density = SDL_GetWindowPixelDensity(a->window);
@@ -312,13 +313,16 @@ internal void open_refused(App *a, String8 place, String8 why) {
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     String8 with, host, dir;
+    Project *p;
     if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
-        j->proj = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
+        p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
-        j->proj = Proj_Open(j->root, j->grain, Proj_Quiet);
+        p = Proj_Open(j->root, j->grain, Proj_Quiet);
     }
-    if (!j->proj)
+    /* the window reads it meanwhile, if it is closed now (job_wait) */
+    __atomic_store_n(&j->proj, p, __ATOMIC_RELEASE);
+    if (!p)
         return; /* gone since it was chosen: open_done says so */
     Proj_KeepRunning(j->proj);
     j->layers = Layers_Load(j->proj);

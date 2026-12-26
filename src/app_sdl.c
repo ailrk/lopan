@@ -1653,7 +1653,8 @@ internal void app_loop(App *a) {
         app_frame(a);
     }
     if (a->job)
-        Proj_Interrupt(a->job->proj); /* quitting: a question to a source that went quiet is not waited for */
+        /* quitting: a question to a source that went quiet is not waited for */
+        Proj_Interrupt(__atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE));
     worker_stop(a);
 }
 
