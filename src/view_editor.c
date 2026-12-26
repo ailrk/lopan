@@ -259,6 +259,14 @@ internal void editor_toggle(View *v) {
 
 /* ---- what comes from outside ---- */
 
+/* how many cells have that key, but for the last `but` of the text */
+internal u32 editor_cells_with(EditorText *tx, String8 key, u32 but) {
+    u32 n = 0;
+    for (u32 c = 0; c + but < tx->page.cell_count; c++)
+        n += Str8Match(tx->page.cells[c].key, key);
+    return n;
+}
+
 /* the node the link at a place leads to; empty if there is none */
 internal String8 editor_leads_to(EditorText *tx, PagePos at) {
     for (u32 k = 0; k < tx->page.link_count; k++) {
@@ -282,8 +290,8 @@ internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena) {
     p.key = Str8Copy(arena, page->cells[cell].key);
     p.edit = Str8Copy(arena, page->cells[cell].edit);
     p.dst = Str8Copy(arena, editor_leads_to(tx, tx->cur));
-    for (u32 c = 0; c < cell; c++)
-        p.nth += Str8Match(page->cells[c].key, p.key);
+    p.nth = editor_cells_with(tx, p.key, page->cell_count - cell);
+    p.alike = editor_cells_with(tx, p.key, 0);
     return p;
 }
 
@@ -301,26 +309,55 @@ internal u32 editor_cell_with(EditorText *tx, String8 key, u32 nth) {
     return found;
 }
 
-/* The cell the reader was on, in the text as it is now. What says for sure
- * that it is the same one: on a tab its key; what it changes (the edit id,
- * the same on a page without tabs, where a key may only be a line's number);
- * for one that changes nothing, what it leads to. NONE: not there */
-internal u32 editor_cell_again(EditorText *tx, ReaderPlace const *was, b32 tab) {
+/* The cell that changes what this id says: where the cursor was, if it is
+ * still there (several can change the same, a field's bytes), else the
+ * first. With `key`, only among those that have it. NONE: none */
+internal u32 editor_cell_changing(EditorText *tx, String8 edit, String8 key, PagePos was) {
     Page *page = &tx->page;
-    if (tab && was->key.size)
-        return editor_cell_with(tx, was->key, was->nth);
-    if (was->edit.size) {
-        u32 same = NONE;
-        for (u32 c = 0; c < page->cell_count; c++) {
-            if (!Str8Match(page->cells[c].edit, was->edit))
-                continue;
-            if (page->cells[c].line == was->line && page->cells[c].col == was->col)
-                return c; /* several can change the same (a field's bytes): the one it was on */
-            if (same == NONE)
-                same = c;
-        }
-        return same;
+    u32 first = NONE;
+    for (u32 c = 0; edit.size && c < page->cell_count; c++) {
+        PageCell *k = &page->cells[c];
+        if (!Str8Match(k->edit, edit) || (key.size && !Str8Match(k->key, key)))
+            continue;
+        if (k->line == was.line && k->col == was.col)
+            return c;
+        if (first == NONE)
+            first = c;
     }
+    return first;
+}
+
+/* the same for the id it had, or, as the reader has changed it, for the one it has since */
+internal u32 editor_cell_changing_it(View *v, EditorText *tx, ReaderPlace const *was, String8 key) {
+    EditorCell *cell = &v->editor.cell;
+    PagePos at = { was->line, was->col };
+    u32 same = editor_cell_changing(tx, was->edit, key, at);
+    b32 own = was->edit.size && Str8Match(was->edit, Str8(cell->wrote_from, cell->wrote_from_len));
+    if (same == NONE && own)
+        same = editor_cell_changing(tx, Str8(cell->wrote_to, cell->wrote_to_len), key, at);
+    return same;
+}
+
+/* The cell the reader was on, in the text as it is now, if that can be said
+ * for sure; NONE if not. On a tab its key says it; of several with one key
+ * (a row's cells) what it changes, else its number among them, if there are
+ * as many as before. On a page without tabs a key may only be a line's
+ * number: there it is what the cell changes. One that changes nothing goes
+ * by what it leads to */
+internal u32 editor_cell_again(View *v, EditorText *tx, ReaderPlace const *was) {
+    Page *page = &tx->page;
+    b32 tab = v->editor.tab.name_len > 0;
+    if (tab && was->key.size) {
+        u32 alike = editor_cells_with(tx, was->key, 0);
+        if (was->alike == 1 && alike == 1)
+            return editor_cell_with(tx, was->key, 0);
+        u32 same = editor_cell_changing_it(v, tx, was, was->key);
+        if (same != NONE || alike != was->alike)
+            return same;
+        return editor_cell_with(tx, was->key, was->nth);
+    }
+    if (was->edit.size)
+        return editor_cell_changing_it(v, tx, was, Str8(0, 0));
     for (u32 c = 0; tab && was->dst.size && c < page->cell_count; c++) {
         PagePos at = { page->cells[c].line, page->cells[c].col };
         if (Str8Match(editor_leads_to(tx, at), was->dst))
@@ -331,23 +368,25 @@ internal u32 editor_cell_again(EditorText *tx, ReaderPlace const *was, b32 tab) 
 
 /* The same asked for again is here, and the reader stays: at the end, where
  * they followed what grows; on the same cell, wherever it is now; else on
- * the same line. There, if it is a value that can be changed, it may be
- * another's than they were on: text.unsure */
+ * the same line. If that is not surely the cell they were on, e says so
+ * before it changes it: text.unsure */
 internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was) {
     Page *page = &tx->page;
-    b32 wrote = tx->wrote;
-    tx->wrote = b_false;
+    b32 unsure = tx->unsure;
+    u32 cell = was->on_cell ? editor_cell_again(v, tx, was) : NONE;
     if (tx == &v->editor.text && v->editor.tab.end && was->at_end) {
         editor_cursor_to(v, tx, Page_Home(page, b_true));
+        tx->unsure = unsure || cell == NONE || editor_cur_cell(tx) != cell;
         return;
     }
-    u32 cell = was->on_cell ? editor_cell_again(tx, was, v->editor.tab.name_len > 0) : NONE;
+    if (cell == NONE) {
+        /* not for sure: near what has its key still, or on the same line */
+        tx->unsure = b_true;
+        if (v->editor.tab.name_len && was->on_cell && was->key.size)
+            cell = editor_cell_with(tx, was->key, was->nth);
+    }
     if (cell == NONE) {
         tx->cur = Page_Clamp(page, tx->cur);
-        u32 here = editor_cur_cell(tx);
-        b32 to_change = here != NONE && page->cells[here].edit.size;
-        if (to_change && !wrote)
-            tx->unsure = b_true;
         return;
     }
     u32 line = page->cells[cell].line;
@@ -355,6 +394,27 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
     if (line != was->line)
         tx->sel.line = 0; /* what was selected is not where it was */
     tx->scroll = Max(0.0f, tx->scroll + (f32)line - (f32)was->line);
+}
+
+/* the edit id a `write` is for, if that is all the operation is, unescaped in `arena`; else empty */
+internal String8 write_id(Arena *arena, String8 op) {
+    String8 line = Str8Eat(&op, '\n');
+    if (op.size || !Str8Match(Str8Eat(&line, '\t'), Str8Lit("write")))
+        return Str8(0, 0);
+    return Str8Unescape(arena, Str8Eat(&line, '\t'));
+}
+
+void View_Wrote(View *v, String8 op, String8 undo) {
+    EditorCell *cell = &v->editor.cell;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 from = write_id(t.arena, op), to = write_id(t.arena, undo);
+    if (from.size && from.size <= sizeof(cell->wrote_from) && to.size <= sizeof(cell->wrote_to)) {
+        MemCopy(cell->wrote_from, from.str, from.size);
+        MemCopy(cell->wrote_to, to.str, to.size);
+        cell->wrote_from_len = (u32)from.size;
+        cell->wrote_to_len = (u32)to.size;
+    }
+    ScratchRelease(t);
 }
 
 /* A value is being typed for a cell of the text that was here before. If
@@ -395,7 +455,8 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     if (wanted != NONE)
         at = (PagePos){ tx->page.cells[wanted].line, tx->page.cells[wanted].col };
     editor_cursor_to(v, tx, at);
-    v->editor.pager.cur_from_end = b_false;
+    tx->unsure = v->editor.pager.moved_on;
+    v->editor.pager.cur_from_end = v->editor.pager.moved_on = b_false;
     tx->want_len = 0;
 }
 
@@ -560,7 +621,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     default:
         return b_false;
     }
-    tx->unsure = tx->wrote = b_false; /* moved: where it is now the reader chose */
+    tx->unsure = b_false; /* moved: where it is now the reader chose */
     /* with Shift the selection grows from where the cursor was, without it there is none */
     if (!(mods & VMod_Shift))
         tx->sel.line = 0;

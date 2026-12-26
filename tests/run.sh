@@ -1646,6 +1646,20 @@ X
     check "edit: its value was changed by another: said first (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
     out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine")
     check "edit: that one changed it oneself is no surprise (got: $out)" 'echo "$out" | grep -q "^r3 9,r3 9,"'
+    # one's own write, and in the same moment another program takes a row above, or this one: found by what its undo names
+    printf 'sed -i /^r1/d %s/rows\n' "$t" > "$t/rows.then"
+    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine"); rm -f "$t/rows.then"
+    check "edit: one's own write goes on being found though a row above went (got: $out)" 'echo "$out" | grep -q "^r3 9,r3 9,"'
+    printf 'sed -i /^r3/d %s/rows\n' "$t" > "$t/rows.then"
+    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine"); rm -f "$t/rows.then"
+    check "edit: and one's own write doesn't hide that the row went (got: $out)" 'echo "$out" | grep -q "^r3 9, "'
+    # a page read again and again gives back what it took (Linux says how much address space the window has)
+    if [ -r /proc/self/status ]; then
+        size='sh sed -n s/VmSize://p /proc/$PPID/status'
+        again=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do again="$again refresh; wait 0.1;"; done
+        out=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; refresh; wait 0.1; $size; $again $size" 2>/dev/null | grep kB | sort -u | wc -l) || true
+        check "page: read again a dozen times, the window is no bigger (sizes seen: $out)" '[ "$out" -eq 1 ]'
+    fi
     # the same on a tab, whose keys hold: a value that was changed is still that row's; and in the panel
     printf '#!/bin/sh\nexport ROWS=%s/rows ROWS_TAB=1\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"
     out="$(row_edit "sh sed -i /^r3/d $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i /^r3/d $t/rows" "type e")"

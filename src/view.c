@@ -215,6 +215,7 @@ typedef struct {
     b32 missing;      /* the source sent no such page: said in its place, till it is asked for again */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
     b32 cur_from_end; /* the page asked for came up from the next: the cursor at its end */
+    b32 moved_on;     /* it was not the reader who asked for it: a page more, or fewer, or the tab went */
     b32 typing;       /* a page number is being typed */
     u8 typed[12];
     u32 typed_len;
@@ -233,7 +234,6 @@ typedef struct {
     /* the text came again, and the value the cursor was on is not in it any more: what is under the cursor now may
      * be another's. e says so first, once; a move of the cursor, and it is the reader's choice again */
     b32 unsure;
-    b32 wrote;     /* a value was sent for the cell under the cursor: that it has changed is no surprise */
     u8 want[1024]; /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
     u32 want_len;
     /* where the text was drawn last, for the mouse */
@@ -251,6 +251,10 @@ typedef struct {
      * pressed. That is what is written, wherever the cursor or the page is by Enter */
     u8 id[1024];
     u32 id_len;
+    /* the last value written by the reader, or undone: the cell's edit id then and since. Its id is another by it,
+     * and the source says which (View_Wrote), so that the cursor still finds it */
+    u8 wrote_from[1024], wrote_to[1024];
+    u32 wrote_from_len, wrote_to_len;
 } EditorCell;
 
 /* what more there is to say about the cell under the cursor (view_editor_panel.c) */
@@ -725,6 +729,7 @@ typedef struct {
     String8 edit, dst; /* without a key: what it changes, or leads to, is what it is known by */
     u32 line, col;     /* the cursor's place */
     u32 nth;           /* which of the cells with that key */
+    u32 alike;         /* how many there were with that key */
     b32 at_end;        /* at its end, with the end in sight */
 } ReaderPlace;
 internal ReaderPlace editor_place(View *v, EditorText *tx, Arena *arena);

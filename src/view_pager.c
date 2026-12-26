@@ -23,7 +23,7 @@ internal void pager_go(View *v, u32 k) {
     v->editor.panel.focused = b_false; /* the keys are the page's */
     v->editor.pager.k = k;
     v->editor.pager.waiting = b_true;
-    v->editor.pager.again = v->editor.pager.missing = b_false;
+    v->editor.pager.again = v->editor.pager.missing = v->editor.pager.moved_on = b_false;
     v->editor.pager.cur_from_end = v->editor.tab.end; /* of a log one wants the last words, of an older page too */
     v->editor.text.scroll = v->editor.text.across = 0;
     v->editor.text.want_len = 0;

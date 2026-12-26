@@ -171,14 +171,18 @@ internal b32 tabs_now(View *v, u32 node) {
         b32 settled = !pager->waiting || pager->again;
         b32 follows = at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
                       settled && editor_at_end(v, &v->editor.text);
-        if (at == NONE)
-            tab_open(v, &tabs[tab_first(tabs, count)], 0);
-        else if (follows)
-            tab_open(v, &tabs[at], 0); /* a page more, and the reader was at the end of what there was */
-        else if (pager->k > tabs[at].pages)
-            tab_open(v, &tabs[at], tabs[at].pages); /* fewer than there were: the last there is */
-        else
+        b32 fewer = at != NONE && pager->k > tabs[at].pages;
+        if (at != NONE && !follows && !fewer) {
             tab_take(v, &tabs[at]);
+        } else {
+            /* the tab went; or there is a page more, and the reader was at the end of what there was; or
+             * fewer than there were: the last there is */
+            if (at == NONE)
+                tab_open(v, &tabs[tab_first(tabs, count)], 0);
+            else
+                tab_open(v, &tabs[at], follows ? 0 : tabs[at].pages);
+            pager->moved_on = b_true;
+        }
     }
     ScratchRelease(t);
     return count > 0;

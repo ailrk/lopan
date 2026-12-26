@@ -1358,35 +1358,90 @@ static void test_page_letters(Arena *arena) {
     CHECK_STR(Page_Slice(&page, arena, (PagePos){ 2, 1 }, (PagePos){ 2, 4 }), "\xe6\x97\xa5\xe6\x9c\xac");
 }
 
-/* the values of a list come in another order: the cursor stays on the one it was on, though none has a key */
-static void test_reader_without_keys(Arena *arena) {
+/* A text of so many cells, one a line, each `key edit`, read; the cursor on line `on`; the same text again as `then`
+ * says. Where the cursor is after, and whether that is sure: below 0 if not */
+static i32 reader_after(View *v, EditorText *tx, char const *(*first)[2], u32 firsts, u32 on, char const *(*then)[2],
+                        u32 thens) {
+    Arena *arena = ArenaAlloc(GB(1));
+    TextSpan spans[2][8] = { 0 };
+    u32 const counts[2] = { firsts, thens };
+    for (u32 k = 0; k < 2; k++) {
+        for (u32 i = 0; i < counts[k]; i++) {
+            char const **cell = k ? then[i] : first[i];
+            spans[k][i] =
+                (TextSpan){ .line = i + 1, .col = 1, .len = 1, .key = Str8C(cell[0]), .edit = Str8C(cell[1]) };
+        }
+    }
+    String8 lines = Str8Lit("a\nb\nc\nd\ne\nf\ng\nh\n");
+    PageAnswer one = {
+        .text = Str8Prefix(lines, firsts * 2), .spans = spans[0], .span_count = firsts, .stops = b_true
+    };
+    PageAnswer two = { .text = Str8Prefix(lines, thens * 2), .spans = spans[1], .span_count = thens, .stops = b_true };
+    editor_text_make(tx, &one);
+    editor_cursor_to(v, tx, (PagePos){ on, 1 });
+    ReaderPlace was = editor_place(v, tx, arena);
+    editor_drop_page(tx);
+    editor_text_make(tx, &two);
+    editor_place_back(v, tx, &was);
+    i32 line = (i32)tx->cur.line;
+    editor_drop_page(tx);
+    ArenaRelease(arena);
+    return tx->unsure ? -line : line;
+}
+#define AFTER(first, on, then) reader_after(v, tx, first, ArrayCount(first), on, then, ArrayCount(then))
+
+/* a text comes again and the reader stays on the cell they were on; where that can't be said for sure, e asks */
+static void test_reader_after(void) {
     View *v = View_Make();
     Gfx g = { .mono_advance = one_wide };
     v->g = &g;
     v->W = 1300;
     v->H = 860;
+    EditorText *tx = &v->editor.text;
+
+    /* a page without tabs: its keys are lines' numbers, and say nothing; what a cell changes does */
+    char const *rows[][2] = { { "1", "a=1" }, { "2", "b=2" }, { "3", "c=3" } };
+    char const *above[][2] = { { "1", "z=0" }, { "2", "a=1" }, { "3", "b=2" }, { "4", "c=3" } };
+    char const *gone[][2] = { { "1", "a=1" }, { "2", "c=3" } };
+    char const *changed[][2] = { { "1", "a=1" }, { "2", "b=9" }, { "3", "c=3" } };
+    CHECK(AFTER(rows, 2, rows) == 2);
+    CHECK(AFTER(rows, 2, above) == 3);
+    CHECK(AFTER(rows, 2, gone) == -2);
+    CHECK(AFTER(rows, 2, changed) == -2);
+    /* the reader changed it: its undo names the id it has since. That says nothing of another cell */
+    View_Wrote(v, Str8Lit("write\tb=2\t\t9"), Str8Lit("write\tb=9\t\t2"));
+    CHECK(AFTER(rows, 2, changed) == 2);
+    CHECK(AFTER(rows, 2, gone) == -2);
+    CHECK(AFTER(rows, 1, gone) == 1);
+    View_Wrote(v, Str8Lit("move\tx\t\ty"), Str8Lit("move\ty\t\tx")); /* no write: nothing learnt, nothing lost */
+    CHECK(AFTER(rows, 2, changed) == 2);
+
+    /* a tab: a key is the cell's own, whatever its value */
     MemCopy(v->editor.tab.name, "t", 1);
     v->editor.tab.name_len = 1;
-    EditorText *tx = &v->editor.panel.text;
-    TextSpan first[] = { { .line = 1, .col = 1, .len = 1, .edit = Str8Lit("e:a") },
-                         { .line = 2, .col = 1, .len = 1, .edit = Str8Lit("e:b") },
-                         { .line = 3, .col = 1, .len = 1, .dst = Str8Lit("n") } };
-    TextSpan then[] = { { .line = 1, .col = 1, .len = 1, .dst = Str8Lit("n") },
-                        { .line = 2, .col = 1, .len = 1, .edit = Str8Lit("e:b") },
-                        { .line = 3, .col = 1, .len = 1, .edit = Str8Lit("e:a") } };
-    PageAnswer one = { .text = Str8Lit("a\nb\nn\n"), .spans = first, .span_count = 3, .stops = b_true };
-    PageAnswer two = { .text = Str8Lit("n\nb\na\n"), .spans = then, .span_count = 3, .stops = b_true };
-    u32 const to[] = { 3, 2, 1 };
-    for (u32 line = 1; line <= 3; line++) {
-        editor_text_make(tx, &one);
-        tx->cur = (PagePos){ line, 1 };
-        ReaderPlace was = editor_place(v, tx, arena);
-        editor_drop_page(tx);
-        editor_text_make(tx, &two);
-        editor_place_back(v, tx, &was);
-        CHECK(tx->cur.line == to[line - 1]);
-        editor_drop_page(tx);
-    }
+    char const *keyed[][2] = { { "a", "a=1" }, { "b", "b=2" }, { "c", "c=3" } };
+    char const *other[][2] = { { "c", "c=3" }, { "b", "b=9" }, { "a", "a=1" } };
+    char const *less[][2] = { { "a", "a=1" }, { "c", "c=3" } };
+    CHECK(AFTER(keyed, 2, other) == 2);
+    CHECK(AFTER(keyed, 3, other) == 1);
+    CHECK(AFTER(keyed, 2, less) == -2);
+    /* one key for all cells of a row, and a column less or its value changed */
+    char const *row[][2] = { { "r", "r.x=1" }, { "r", "r.y=2" }, { "r", "r.z=3" } };
+    char const *column[][2] = { { "r", "r.x=1" }, { "r", "r.z=3" } };
+    char const *value[][2] = { { "r", "r.x=1" }, { "r", "r.y=9" }, { "r", "r.z=3" } };
+    CHECK(AFTER(row, 3, column) == 2);
+    CHECK(AFTER(row, 2, column) < 0);
+    CHECK(AFTER(row, 2, value) == 2);
+    /* cells without a key, in another order */
+    char const *bare[][2] = { { "", "a" }, { "", "b" }, { "", "c" } };
+    char const *turned[][2] = { { "", "c" }, { "", "b" }, { "", "a" } };
+    CHECK(AFTER(bare, 1, turned) == 3);
+
+    /* at the end of what grows the reader stays at the end, but that is another cell */
+    v->editor.tab.end = b_true;
+    char const *more[][2] = { { "a", "a=1" }, { "b", "b=2" }, { "c", "c=3" }, { "d", "d=4" } };
+    CHECK(AFTER(keyed, 3, keyed) == 3);
+    CHECK(AFTER(keyed, 3, more) == -4);
 }
 
 static void test_log_moves_on(void) {
@@ -1500,7 +1555,7 @@ int main(void) {
     test_place_said(arena);
     test_log_moves_on();
     test_page_letters(arena);
-    test_reader_without_keys(arena);
+    test_reader_after();
     test_tabs_odd(arena);
     test_panel();
     test_held_lists();

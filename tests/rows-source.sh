@@ -55,10 +55,12 @@ a${tab}a${tab}$opens
             answer ok "${all%.}" ;;
         edit) # write EDIT HASH TEXT
             id=$(printf '%s' "$body" | cut -f2 | cut -d: -f2)
+            old=$(printf '%s' "$body" | cut -f2 | cut -d: -f3)
             new=$(printf '%s' "$body" | cut -f4)
             echo "$id $new" >> "$ROWS.wrote"
             sed "s/^$id .*/$id $new/" "$ROWS" > "$ROWS.new" && mv "$ROWS.new" "$ROWS"
-            answer ok "1${tab}${tab}written" ;;
+            [ -f "$ROWS.then" ] && sh "$ROWS.then" # another program, at once after it
+            answer ok "1${tab}write\\te:$id:$new\\t\\t$old${tab}written" ;;
         quit) exit 0 ;;
         *) answer no "not known" ;;
     esac
