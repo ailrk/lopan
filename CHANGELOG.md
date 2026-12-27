@@ -40,6 +40,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Changed
 
+- **What changed is told apart by more than its colour**: a box has a sign in its corner, + for new, - for removed, a triangle up or
+  down for a size, and a removed one is dashed. The colours are as they were; the legend shows both.
 - A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
   `0.9.0+a1b2c3d`.
 - **A long text opens at a size you can read**, at its beginning, or by a double click in the column and at the line you clicked,

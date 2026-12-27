@@ -31,6 +31,7 @@
  *
  *   view_tilt     the map seen at a slant (3D)
  *   view_map      the map: boxes, names, text, at every zoom
+ *   view_change   the marks of a change on a box: colour, frame, sign
  *   view_layers   layers on the map, and how each is painted
  *   view_focus    the selection: its lines, the way between two places
  *   view_panels   search, info, lines and layers, the small map, help, settings
@@ -2800,6 +2801,7 @@ internal void show_all(View *v) {
 
 #include "view_map.c"
 
+#include "view_change.c"
 #include "view_layers.c"
 
 #include "view_focus.c"

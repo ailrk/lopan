@@ -1484,7 +1484,13 @@ internal void draw_mini_places(View *v, MiniMap *m) {
         f32 a;
         Color lit;
         if (is_file && change_lit(v, i, &a, &lit)) {
-            g->rect(g->ctx, bx, by, Max(bw, 2), Max(bh, 2), Fade(lit, a));
+            bw = Max(bw, 2);
+            bh = Max(bh, 2);
+            if (v->change[i] == Change_Removed && Min(bw, bh) >= 4) { /* hollow, as on the map */
+                Gfx_Frame(g, bx, by, bw, bh, 1, Fade(lit, a));
+                draw_change_small(v, v->change[i], bx + 1, by + 1, bw - 2, bh - 2, a * 0.8f, lit);
+            } else
+                g->rect(g->ctx, bx, by, bw, bh, Fade(lit, a));
         }
     }
 }

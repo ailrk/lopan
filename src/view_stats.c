@@ -340,8 +340,9 @@ internal void draw_change_legend(View *v) {
             tip = v->kind_meaning_len[k] ? Str8(v->kind_meaning[k], v->kind_meaning_len[k]) : kind_about(k);
             tip_y = ty;
         }
-        f32 bs = U(v, 11), bx = x + U(v, 12), by = ty + (rh - bs) / 2;
+        f32 bs = floorf(U(v, 14)), bx = floorf(x + U(v, 11)), by = floorf(ty + (rh - bs) / 2);
         Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->pal.change[k]);
+        draw_change_sign(v, k, bx, by, bs, v->pal.panel);
         g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ty + rh * 0.7f, change_word(k), v->pal.ink, 0);
         hot_add(v, x, ty, w, rh, Hot_Kind, k);
         ty += rh;

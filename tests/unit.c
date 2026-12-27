@@ -1725,6 +1725,59 @@ static void test_tilt_order(void) {
     CHECK(bad == 0);
 }
 
+/* ---- the kinds of change are told apart without their colours (src/view_change.c) ----
+ * What is drawn for each kind, shapes alone, is noted down: no two may be the same, on a box with room for a sign, on
+ * one without, and in the legend. Written and plain are one thing to the reader, and one colour. */
+static f32 g_shape[4096];
+static u32 g_shapes;
+static Color g_ground; /* the ground's colour: a shape in it is a hole in what is under it */
+static void note_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    (void)ctx;
+    b32 hole = c.r == g_ground.r && c.g == g_ground.g && c.b == g_ground.b;
+    f32 all[6] = { x, y, w, h, c.a, (f32)hole }; /* how strong counts, which colour doesn't */
+    for (u32 k = 0; k < 6 && g_shapes < ArrayCount(g_shape); k++)
+        g_shape[g_shapes++] = all[k];
+}
+static void note_quad(void *ctx, f32 const *xy, Color c) {
+    (void)ctx, (void)c;
+    for (u32 k = 0; k < 8 && g_shapes < ArrayCount(g_shape); k++)
+        g_shape[g_shapes++] = xy[k];
+}
+
+static void test_change_signs(void) {
+    View *v = View_Make();
+    Gfx g = { .rect = note_rect, .quad = note_quad };
+    v->g = &g;
+    v->vx1 = v->vy1 = 1000;
+    v->pal = palette(b_false);
+    g_ground = v->pal.panel;
+    static f32 const box[4][2] = { { 200, 90 }, { 60, 16 }, { 14, 7 }, { 8, 4 } }; /* near, low, small, smaller */
+    for (u32 b = 0; b < 5; b++) {
+        static f32 was[Change_Count][ArrayCount(g_shape)];
+        u32 count[Change_Count], same = 0;
+        for (u32 k = 0; k < Change_Count; k++) {
+            g_shapes = 0;
+            if (b == 4)
+                draw_change_sign(v, k, 10, 10, 14, v->pal.panel);
+            else
+                draw_change(v, k, 100, 100, box[b][0], box[b][1], 0, 1, v->pal.change[k]);
+            count[k] = g_shapes;
+            CHECK(g_shapes > 0 && g_shapes < ArrayCount(g_shape));
+            memcpy(was[k], g_shape, sizeof(g_shape));
+        }
+        for (u32 k = 0; k < Change_Count; k++)
+            for (u32 o = k + 1; o < Change_Count; o++)
+                if (!(k == Change_Plain && o == Change_Written))
+                    same += count[k] == count[o] && memcmp(was[k], was[o], count[k] * sizeof(f32)) == 0;
+        CHECK(same == 0);
+    }
+    /* a dashed frame far larger than the window costs what is seen of it */
+    g_shapes = 0;
+    draw_dashed_frame(v, -4e6f, 100, 8e6f, 5000, 3, v->pal.removed);
+    CHECK(g_shapes > 0 && g_shapes < ArrayCount(g_shape));
+    v->g = 0;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -1770,6 +1823,7 @@ int main(void) {
     test_went();
     test_held_lists();
     test_held_let_go();
+    test_change_signs();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);
