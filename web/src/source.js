@@ -1,17 +1,29 @@
 // Where files come from: a GitHub repository, a folder on this computer,
 // or a list of files served next to the page (the sample).
 //
-// Every source resolves to { name, title, link, files: [{ path, size, read }] }
-// where read() gives the text, or null for a file not worth showing as text.
+// Every source resolves to { name, title, link, total, partial, files: [{ path, size, read, over }] }
+// where read() gives the text, or null for a file not worth showing as text. `total`: how many files
+// there are, when that is more than `files`, and `lost` how many of those left out have a text; `partial`: there are more that were not even listed;
+// `over`: a text that is not read, as there is too much of it in all.
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'bower_components', 'dist', 'build', 'out', 'target', '.next', '.cache',
   'coverage', '__pycache__', '.venv', 'venv', '.direnv', 'dist-newstyle', '.stack-work', 'vendor', 'third_party', '.idea', '.vscode']);
 const BINARY_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svgz', 'pdf', 'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar',
   'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp3', 'mp4', 'mov', 'avi', 'wav', 'ogg', 'webm', 'wasm', 'so', 'dll', 'dylib', 'a', 'o', 'exe',
-  'bin', 'dat', 'db', 'sqlite', 'jar', 'class', 'pyc', 'lock', 'map', 'psd', 'ai', 'sketch', 'icns', 'ttc']);
+  'bin', 'dat', 'mo', 'db', 'sqlite', 'jar', 'class', 'pyc', 'lock', 'map', 'psd', 'ai', 'sketch', 'icns', 'ttc']);
 export const MAX_TEXT = 512 * 1024;     // a bigger file is a box without text
 export const MAX_FILES = 6000;          // more than this and the rest are left out
 export const MAX_BYTES = 40 << 20;      // text fetched in all
+
+const textsIn = (list, sizeOf) => list.reduce((n, e) => n + looksText(e.path, sizeOf(e)), 0);
+
+// at most MAX_FILES of them, in their order: what has no text to show goes first
+function fitting(list, sizeOf) {
+  if (list.length <= MAX_FILES) return list;
+  const text = list.filter(e => looksText(e.path, sizeOf(e))), rest = list.filter(e => !looksText(e.path, sizeOf(e)));
+  const kept = new Set([...text, ...rest].slice(0, MAX_FILES));
+  return list.filter(e => kept.has(e));
+}
 
 const extOf = p => { const b = p.slice(p.lastIndexOf('/') + 1), d = b.lastIndexOf('.'); return d <= 0 ? '' : b.slice(d + 1).toLowerCase(); };
 
@@ -107,25 +119,25 @@ export async function fromGitHub(spec, { token = '', say = () => {} } = {}) {
     entries = entries.filter(e => e.path.startsWith(prefix)).map(e => ({ ...e, full: e.path, path: e.path.slice(prefix.length) }));
     if (!entries.length) throw new SourceError(`${spec.owner}/${spec.repo} has no directory ${spec.sub}.`);
   }
-  const notes = [];
-  if (listing.truncated) notes.push('Repository too big to list in full: some files are missing.');
-  if (entries.length > MAX_FILES) { notes.push(`${entries.length} files; the map shows the first ${MAX_FILES}.`); entries = entries.slice(0, MAX_FILES); }
+  const total = entries.length, texts = textsIn(entries, e => e.size);
+  entries = fitting(entries, e => e.size);
+  const lost = texts - textsIn(entries, e => e.size);
   let budget = MAX_BYTES;
   const files = entries.map(e => {
-    const text = looksText(e.path, e.size) && budget - e.size >= 0;
+    const isText = looksText(e.path, e.size), text = isText && budget - e.size >= 0;
     if (text) budget -= e.size;
     return {
-      path: e.path, size: e.size,
+      path: e.path, size: e.size, over: isText && !text,
       read: !text ? async () => null : async () => {
         const res = await fetch(listing.raw((e.full || e.path).split('/').map(encodeURIComponent).join('/')));
-        if (!res.ok) return null;
+        if (!res.ok) throw new SourceError(`not read: ${res.status}`);
         const t = await res.text();
         return isBinaryText(t) ? null : t;
       },
     };
   });
   const name = spec.sub ? spec.sub.slice(spec.sub.lastIndexOf('/') + 1) : spec.repo;
-  return { name, title: `${spec.owner}/${spec.repo}${spec.sub ? '/' + spec.sub : ''}`, ref: listing.ref, notes,
+  return { name, title: `${spec.owner}/${spec.repo}${spec.sub ? '/' + spec.sub : ''}`, ref: listing.ref, total, lost, partial: !!listing.truncated,
            link: `https://github.com/${spec.owner}/${spec.repo}${listing.ref ? '/tree/' + listing.ref : ''}${spec.sub ? '/' + spec.sub : ''}`,
            blob: p => `https://github.com/${spec.owner}/${spec.repo}/blob/${listing.sha || listing.ref}/${spec.sub ? spec.sub + '/' : ''}${p}`,
            files };
@@ -140,10 +152,11 @@ export function fromFiles(list) {
   const single = items.every(i => i.path.startsWith(top + '/'));
   if (single) items = items.map(i => ({ ...i, path: i.path.slice(top.length + 1) }));
   items = items.filter(i => i.path && wanted(i.path) && !i.path.split('/').some(s => s === '.git' || s === '.DS_Store'));
-  const notes = [];
-  if (items.length > MAX_FILES) { notes.push(`${items.length} files; the map shows the first ${MAX_FILES}.`); items = items.slice(0, MAX_FILES); }
+  const total = items.length, texts = textsIn(items, i => i.file.size);
+  items = fitting(items, i => i.file.size);
+  const lost = texts - textsIn(items, i => i.file.size);
   return {
-    name: single ? top : 'folder', title: single ? top : 'a folder', ref: '', notes, link: '', blob: null,
+    name: single ? top : 'folder', title: single ? top : 'a folder', ref: '', total, lost, partial: false, link: '', blob: null,
     files: items.map(i => ({
       path: i.path, size: i.file.size,
       read: !looksText(i.path, i.file.size) ? async () => null : async () => { const t = await i.file.text(); return isBinaryText(t) ? null : t; },
@@ -180,7 +193,7 @@ export async function fromList(url, name) {
   if (!res.ok) throw new SourceError('The sample is missing.');
   const paths = await res.json();
   return {
-    name, title: name, ref: '', notes: [], link: '', blob: null,
+    name, title: name, ref: '', total: paths.length, lost: 0, partial: false, link: '', blob: null,
     files: paths.map(p => ({ path: p, size: 0, read: async () => { const r = await fetch(base + p); return r.ok ? r.text() : null; } })),
   };
 }

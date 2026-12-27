@@ -59,14 +59,19 @@ details p { margin: 10px 0 0; }
 #fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 #detail { color: var(--dim); font: 12px var(--mono); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- the map: lopan draws all of it; the page adds only the way back ---- */
+/* ---- the map: lopan draws all of it; the page adds the way back, and what is not on it ---- */
 #map, #canvas { position: fixed; inset: 0; }
 #fatal { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(440px, 90vw); z-index: 6;
   padding: 16px 20px; background: var(--bg); color: var(--ink); border: 1px solid currentColor; }
 #fatal p { margin: 0 0 8px; }
 #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
-#back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; padding: 4px 12px;
-  background: var(--panel); border: 1px solid var(--line); color: var(--dim); font-size: 12.5px; z-index: 3; }
+#foot { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; z-index: 3; width: max-content; max-width: min(480px, 92vw);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; font-size: 12.5px; text-align: center; }
+#foot > * { margin: 0; padding: 4px 12px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); }
+#foot a { pointer-events: auto; }
+#foot b { font-weight: inherit; }
+#foot > #hint { color: var(--bg); background: var(--ink); border-color: var(--ink); font-size: 14px; padding: 6px 14px; }
+#foot > [hidden] { display: none; }
 #back:hover { color: var(--ink); text-decoration: none; }
 
 /* ---- the docs under it: one column, read top to bottom, in eight chapters,

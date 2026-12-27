@@ -42,6 +42,17 @@ async function fail(why) {
   process.exit(1);
 }
 
+// of more files than a map holds, those without text are left out first, and how many with text are is known
+{
+  const { fromFiles, MAX_FILES } = await import(join(web, 'src', 'source.js'));
+  const wrong = why => { console.log('FAIL web: ' + why); process.exit(1); };
+  const files = (n, ext) => Array.from({ length: n }, (_, i) => ({ path: `p/${ext}/${i}.${ext}`, file: { size: 1, text: async () => '' } }));
+  const some = fromFiles([...files(500, 'png'), ...files(MAX_FILES - 100, 'c')]), many = fromFiles(files(MAX_FILES + 7, 'c'));
+  if (some.files.length !== MAX_FILES || some.total !== MAX_FILES + 400 || some.lost !== 0 || some.files.filter(f => f.path.endsWith('.c')).length !== MAX_FILES - 100)
+    wrong(`pictures took the place of code: ${some.files.length} of ${some.total} files, ${some.lost} texts lost`);
+  if (many.lost !== 7) wrong(`${many.lost} texts are said to be left out, not 7`);
+}
+
 if (!existsSync(join(web, 'lopan', 'lopan.wasm'))) {
   console.log('FAIL web: no browser build in web/lopan: run `just web` first');
   process.exit(1);

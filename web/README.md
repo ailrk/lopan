@@ -30,6 +30,8 @@ is shared with code-lens.
 ## Limits
 
 - Each language is downloaded only when a project uses it.
+- A map holds 6,000 files, and 40 MB of text. Of more, those without text are left out first; the page
+  says how many are missing.
 - No git, so nothing based on history (churn, age, owner, coupling).
 - Settings and pins are lost when the page closes.
 - Edits only change the copy in the browser.

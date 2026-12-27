@@ -37,6 +37,30 @@ function showFatal(why) {
   box.hidden = false;
 }
 
+// what of the project is not on the map: said beside its name for as long as the map stands, or what
+// a search doesn't find would be taken for not there
+function showMissing(source, unread) {
+  const n = k => k.toLocaleString('en');
+  const said = [];
+  if (source.partial) said.push(`GitHub listed only a part of this repository: ${n(source.files.length)} files are on the map.`);
+  else if (source.lost) said.push(`${n(source.files.length)} of ${n(source.total)} files are on the map.`);
+  else if (source.total > source.files.length) said.push(`${n(source.total - source.files.length)} files without text (pictures, archives) are not on the map.`);
+  if (unread) said.push(`${n(unread)} ${unread == 1 ? 'file is' : 'files are'} here without ${unread == 1 ? 'its' : 'their'} text.`);
+  $('missing').hidden = !said.length;
+  $('missing').querySelector('b').hidden = !(source.partial || source.lost || unread);
+  $('missing').querySelector('span').textContent = said.join(' ');
+}
+
+// the first map somebody sees here: what to do with it, until they do
+function showHint() {
+  try { if (localStorage.getItem('lopan-web-clicked')) return; } catch {}
+  $('hint').hidden = false;
+  $('canvas').addEventListener('click', () => {
+    $('hint').hidden = true;
+    try { localStorage.setItem('lopan-web-clicked', '1'); } catch {}
+  }, { once: true });
+}
+
 function showRecents() {
   const list = recents();
   $('recent').hidden = !list.length;
@@ -107,7 +131,7 @@ function startLopan() {
       // a font with their characters, for Chinese, Japanese and Korean readers (the module has none: it is big)
       const cjk = await cjkFont;
       if (cjk) FS.writeFile('/lang/fonts/fallback.ttc', new Uint8Array(cjk));
-      const { source, texts } = await files;
+      const { source, texts, unread } = await files;
       progress('Mapping', 0.95, `${texts.filter(t => t != null).length} files`);
       const dir = '/work/' + (source.name || 'project').replace(/[^\w.-]/g, '_');
       source.files.forEach((f, i) => {
@@ -121,6 +145,8 @@ function startLopan() {
       setTimeout(() => {
         Module.callMain([dir]);
         $('progress').hidden = true;
+        showMissing(source, unread);
+        showHint();
       }, 30);
     },
     print: t => console.log(t),
@@ -144,7 +170,7 @@ function startLopan() {
       return Promise.all([...want].map(g => fetch('lopan/grammars/' + g + '.so' + build)
         .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null).then(bytes => [g, bytes])));
     }).then(haveGrammars),
-    filesRead: (source, texts) => haveFiles({ source, texts }),
+    filesRead: (source, texts, unread) => haveFiles({ source, texts, unread }),
   };
 }
 
@@ -160,18 +186,19 @@ async function load(getSource, route) {
     lopan.grammarsFor(source.files);
     // read, many at a time (one connection carries them all)
     const texts = new Array(source.files.length);
-    let done = 0, next = 0;
+    let done = 0, next = 0, unread = 0;
     const worker = async () => {
       while (next < source.files.length) {
         const i = next++;
-        try { texts[i] = await source.files[i].read(); } catch { texts[i] = null; }
+        try { texts[i] = await source.files[i].read(); } catch { texts[i] = null; unread++; }
+        if (source.files[i].over) unread++;
         done++;
         progress('Reading the files', 0.9 * done / source.files.length, `${done} of ${source.files.length}  ·  ${source.files[i].path}`);
       }
     };
     await Promise.all(Array.from({ length: 32 }, worker));
     progress('Starting lopan', 0.92);
-    lopan.filesRead(source, texts);
+    lopan.filesRead(source, texts, unread);
   } catch (err) {
     showHome(err instanceof SourceError ? err.message : 'Something went wrong: ' + err.message);
   }
