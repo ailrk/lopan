@@ -341,7 +341,10 @@ only on a map of code	仅支持代码地图
 nothing by that name	未找到该名称
 no name like that; the text in files isn't searched	未找到该名称；不搜索文件内容
 used by: none found	被引用：未找到
-used by: no line on this map	被引用：此地图上没有连线
+used by: not known from this map	被引用：此地图上无法得知
+used by: not known	被引用：无法得知
+used by: a line leads to %.*s, around it	被引用：有连线指向包含它的 %.*s
+used by: see %.*s	被引用：见 %.*s
 nothing loaded by that name; zoom in first	已加载内容中未找到，请先放大
 asking %.*s…	正在查询 %.*s…
 %.*s did not answer	%.*s 无响应

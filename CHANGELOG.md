@@ -32,8 +32,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - **`lopan sources`** lists the programs you open maps with: the version and the protocol of each, and whether it fits this lopan.
   `lopan --version` says the protocol, too.
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through a macro or
-  a string isn't seen; "used by: no line on this map" on another program's map. There the card also says what it counts: "depends
-  on 2 boxes".
+  a string isn't seen; "used by: not known from this map" on another program's map, or that a line leads to the box around it.
+  There the card also says what it counts: "depends on 2 boxes".
 - A search on code that finds nothing says that names were looked through, and not the text in files.
 - A program that draws its own map can add rows to the right-click menu for what can be copied: a path, an address, a command.
 - For coding agents: `describe` marks what is a guess, as the window does with a dotted line, and says "none found" and what can be

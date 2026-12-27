@@ -105,6 +105,7 @@
 # FAKE_NEAREST=1 (with FAKE_PAGES): it has only page 1 left, and gives that whichever is asked for.
 # FAKE_STAYS=SECONDS: told to quit, or to end, it stays that long.
 # FAKE_DIES=WORD: it ends at that question, without an answer. FAKE_QUIET=WORD: it never answers it.
+# FAKE_AROUND=1: d, a box, is used by q.txt outside of it, and uses d/a.txt in it.
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
 # it, and d/a.txt, which is on the map; `near` only d/b.txt, on the map too; `many` as many as asked for, and more;
@@ -228,6 +229,8 @@ index() {
         printf 'n\t%s\t%s\tparcel\th30\t1\t1\tdeep.txt\na\t%s\tpages\t2\n' "$up/deep.txt" "$up" "$up/deep.txt"
         printf 'b\t%s\t%d.00\t44.00\t10.00\t6.00\t0.00\t0\t0\n' "$up/deep.txt" $((at + FAKE_DEEP + 2))
     fi
+    # a line to the box around d/b.txt, and one from that box to d/a.txt in it
+    [ "${FAKE_AROUND:-}" = 1 ] && printf 'n\tq.txt\t.\tfile\th7\t0\t0\tq.txt\nb\tq.txt\t200.00\t10.00\t30.00\t14.00\t0.00\t0\t0\ne\tuse\tq.txt\td\t1\tsaid\ne\tuse\td\td/a.txt\t1\tsaid\n'
     [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
     if [ "${FAKE_LONG:-}" = 1 ]; then
         # three ids the same for their first 1024 bytes: one of just that length, two a byte longer

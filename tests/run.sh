@@ -1648,7 +1648,10 @@ X
     check "none: the search on code says it looked through names only (got: $out)" 'echo "$out" | grep -q "^search_said no name like that; the text in files isn.t searched|$"'
     printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/b-source"; chmod +x "$t/b-source"
     out=$("$app" /x --with "$t/b-source" --script "goto d/b.txt; state; search zzzq; wait 1; state" 2>/dev/null | grep -E '^info_said|^search_said' | tr '\n' '|') || true
-    check "none: on another program's map only that no line is there (got: $out)" '[ "$out" = "info_said used by: no line on this map|search_said nothing by that name|info_said used by: no line on this map|" ]'
+    check "none: on another program's map only that it isn't known (got: $out)" '[ "$out" = "info_said used by: not known from this map|search_said nothing by that name|info_said used by: not known from this map|" ]'
+    # a line to the box around it is told apart from none, and a box that uses what is in it is one that uses it
+    out=$(FAKE_AROUND=1 "$app" /x --with "$t/b-source" --script "goto d/b.txt; state; goto d/a.txt; state; goto q.txt; state" 2>/dev/null | grep -E '^info_said|^info_count' | tr '\n' '|') || true
+    check "none: what leads to the box around it is said, and the box around it counts (got: $out)" '[ "$out" = "info_said used by: a line leads to d, around it|info_count used by  1 box|info_count depends on  1 box|info_said used by: not known from this map|" ]'
     # a source that ended is said over the map, and F5 opens it again; one on another machine by its connection
     printf '#!/bin/sh\n[ -e %s/die-now ] && export FAKE_DIES=refresh\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/a-source"; chmod +x "$t/a-source"
     printf 'remote.gn env\nremote.gn.lopan %s/a-source\n' "$t" > "$t/config/lopan/settings"

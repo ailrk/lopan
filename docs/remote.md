@@ -304,6 +304,12 @@ mark: `node ID shown`, `drop ID hidden`. The window adds or drops it the
 same way, but as no change: no glow, nothing in the follow log, nothing
 for `c`.
 
+**Who uses it.** The card of a selected box counts the lines that lead to
+it. With none it says that this isn't known from the map, and not that nobody
+uses it. So a box that lies in what uses it wants its `e` record too, from
+the box around it: the card counts it, and no line is drawn for it. A line
+to a box further out is named when there is none to the box itself.
+
 **Finding what is not on the map.** The search box looks through the nodes
 the window has. A source that sends only what is in sight has more than
 that, and can be asked for the rest: it says `find` among its flags in the

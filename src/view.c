@@ -665,6 +665,7 @@ struct View {
     String8 sel_id;
     Rel *out, *in;
     u32 out_count, in_count;
+    u32 in_around; /* nothing leads to the selection: the nearest box around it that something does lead to, or NONE */
     Rel *out_top, *in_top; /* each place once, the strongest first */
     b32 rel_open[2];       /* the panel lists all of them: depends on, used by */
     u32 out_top_count, in_top_count, out_distinct, in_distinct;
@@ -1704,6 +1705,21 @@ internal u32 reach_fill(View *v, u32 node, b32 back, Rel *list) {
     return count;
 }
 
+/* the nearest box around the node that something outside of it leads to; NONE: there is none */
+internal u32 used_around(View *v, u32 node) {
+    Index *ix = v->ix;
+    u32 best = NONE;
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        if (e->src == NONE || e->dst == NONE || e->dst == node || e->dst == ix->root || !inside(v, node, e->dst) ||
+            inside(v, e->src, e->dst) || Idx_IsLayer(ix, e->type))
+            continue;
+        if (best == NONE || inside(v, e->dst, best))
+            best = e->dst;
+    }
+    return best;
+}
+
 internal void select_node(View *v, u32 node) {
     if (!v->trail_kept) { /* (then it is only a new index: nothing the reader did) */
         View_AskedDrop(v);
@@ -1721,6 +1737,7 @@ internal void select_node(View *v, u32 node) {
     v->way_count = 0;
     trail_selected(v, node);
     v->out_count = v->in_count = v->use_count = 0;
+    v->in_around = NONE;
     v->use_at = NONE;
     v->out_top_count = v->in_top_count = 0;
     v->sel_id = Str8(v->sel_id_buf, 0);
@@ -1760,6 +1777,8 @@ internal void select_node(View *v, u32 node) {
             r->far = b_false;
         }
     }
+    if (v->not_code && !v->in_count)
+        v->in_around = used_around(v, node);
     /* where, in the code, the selection is named by what uses it, and
      * names what it uses: the exact places its lines stand for */
     if (only == NONE) {

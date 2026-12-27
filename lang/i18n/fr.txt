@@ -341,7 +341,10 @@ only on a map of code	disponible uniquement pour les cartes de code
 nothing by that name	nom introuvable
 no name like that; the text in files isn't searched	nom introuvable ; contenu des fichiers ignoré
 used by: none found	utilisé par : rien trouvé
-used by: no line on this map	utilisé par : aucun lien sur cette carte
+used by: not known from this map	utilisé par : inconnu sur cette carte
+used by: not known	utilisé par : inconnu
+used by: a line leads to %.*s, around it	utilisé par : un lien mène à %.*s, qui le contient
+used by: see %.*s	utilisé par : voir %.*s
 nothing loaded by that name; zoom in first	introuvable dans la partie chargée ; zoomez
 asking %.*s…	recherche dans %.*s…
 %.*s did not answer	%.*s ne répond pas

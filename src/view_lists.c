@@ -900,8 +900,11 @@ String8 View_State(View *v, Arena *arena) {
                 OutF(&o, "info_count %s\n", title);
             }
         }
-        if (f.none_in)
-            OutF(&o, "info_said %.*s\n", Str8Expand(none_in_said(v)));
+        if (f.none_in) {
+            ArenaTemp t = ScratchGet(&o.arena, 1);
+            OutF(&o, "info_said %.*s\n", Str8Expand(none_in_said(v, t.arena, b_false)));
+            ScratchRelease(t);
+        }
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
              f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
         if (v->info_over > 0)

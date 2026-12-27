@@ -636,15 +636,25 @@ typedef struct {
 
 /* Nothing leads to the selection. On a map of code that is "none found":
  * names are matched, and a use through a macro or a string isn't seen. On
- * another program's map lopan knows only that no line was sent. Not said
- * of the whole project, nor while the lists show something else (what is
- * reached, a layer's lines). */
+ * another program's map lopan knows only that no line was sent, which is no
+ * "nobody uses it": the source may not have looked, or drawn none as the one
+ * lies in the other. So it is said not to be known. Not said of the
+ * whole project, nor while the lists show something else (what is reached,
+ * a layer's lines). */
 internal b32 none_leads_in(View *v, u32 node) {
     return v->sel.at == node && node != v->ix->root && !v->reach && layer_lines_type(v) == NONE && v->in_count == 0;
 }
 
-internal String8 none_in_said(View *v) {
-    return v->not_code ? TR("used by: no line on this map") : TR("used by: none found");
+/* That, in words; `brief`: where there is little room */
+internal String8 none_in_said(View *v, Arena *arena, b32 brief) {
+    if (!v->not_code)
+        return TR("used by: none found");
+    if (v->in_around != NONE) {
+        String8 name = display_name(v, v->in_around);
+        return Str8F(arena, brief ? TRF("used by: see %.*s") : TRF("used by: a line leads to %.*s, around it"),
+                     (int)text_cut(name, 60), (char *)name.str);
+    }
+    return brief ? TR("used by: not known") : TR("used by: not known from this map");
 }
 
 internal void info_shape(View *v, InfoShape *f) {
@@ -872,8 +882,13 @@ internal void info_counts(View *v, f32 x, f32 ty, f32 w) {
     if (none_leads_in(v, v->sel.at)) {
         u8 buf[160];
         String8 said;
-        text_fit(v, Font_Sans, fs, none_in_said(v), end - x, &said, buf, sizeof(buf));
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 words = none_in_said(v, t.arena, b_false);
+        if (g->text_width(g->ctx, Font_Sans, fs, words) > end - x)
+            words = none_in_said(v, t.arena, b_true);
+        text_fit(v, Font_Sans, fs, words, end - x, &said, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, x, ty + rh * 0.68f, said, v->pal.dim, 0);
+        ScratchRelease(t);
     }
 }
 
@@ -1048,7 +1063,10 @@ internal void draw_info(View *v) {
             }
         }
         if (f.none_in && in_room(&room, ty, U(v, 22))) {
-            g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + U(v, 22) * 0.68f, none_in_said(v), v->pal.dim, 0);
+            ArenaTemp t = ScratchGet(0, 0);
+            text_fit(v, Font_Sans, U(v, 12), none_in_said(v, t.arena, b_false), w - pad * 2, &shown, buf, sizeof(buf));
+            g->text(g->ctx, Font_Sans, U(v, 12), x + pad, ty + U(v, 22) * 0.68f, shown, v->pal.dim, 0);
+            ScratchRelease(t);
         }
         if (v->info_over > 0) {
             info_scroll_bar(v, &room);
