@@ -944,8 +944,10 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     case VKey_Enter: /* into the panel, and there what it is on; without one it is the map's */
         if (in_panel)
             panel_take(v);
-        else if (v->editor.tab.panel)
+        else if (v->editor.tab.panel && !v->editor.panel.closed)
             panel_enter(v);
+        else if (editor_cur_link(tx) != NONE)
+            editor_follow(v, tx, editor_cur_link(tx)); /* there is no panel to go into */
         else
             return b_false;
         return b_true;
@@ -1003,10 +1005,12 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         }
         return b_true;
     case VKey_Left:
-        editor_step(v, tx, -1, 0);
+        if (!editor_step_into_sight(v, tx))
+            editor_step(v, tx, -1, 0);
         break;
     case VKey_Right:
-        editor_step(v, tx, 1, 0);
+        if (!editor_step_into_sight(v, tx))
+            editor_step(v, tx, 1, 0);
         break;
     case VKey_Up:
     case VKey_Down: {
@@ -1015,6 +1019,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
             return b_true;
         }
         i32 down = key == VKey_Up ? -1 : 1;
+        if (editor_step_into_sight(v, tx))
+            break;
         if (!tx->rows)
             editor_step(v, tx, 0, down);
         else if (!editor_step_row(tx, down))

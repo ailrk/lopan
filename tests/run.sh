@@ -1710,6 +1710,24 @@ X
     out=$(tabbed "open $t/other; wait 1; state; open tb:/x; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
     again=$(tabbed "open tb:/x; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
     check "tabs: another project opened, the editor is closed (left open: $out); the same again, it is not (got: $again)" '[ "$out" = 0 ] && [ "$again" = a.txt ]'
+    # the wheel moves the text and leaves the cursor: the first arrow goes on from what is seen, and the text stays
+    seen() { # SCRIPT: how far the page is scrolled and where the cursor is, in each state
+        tabbed "$1" > /dev/null
+        sed -n 's/^bar page [0-9]* [0-9]* [0-9]* /from /p; s/^pager_cursor \([0-9]*\) .*/at \1/p' "$t/tab-said" | tr '\n' ' '
+    }
+    set -- $(seen "wheel 300 700 8; wait 0.2; state; key up; state; key up")
+    before=$2 was=$4 after=$6 first=$8 second=${12}
+    check "keys: after the wheel the first arrow takes the cursor to what is seen, the next goes on (page from $before, $after; cursor $was, $first, $second)" \
+        '[ "$before" -lt 40 ] && [ "$was" = 60 ] && [ "$after" = "$before" ] && [ "$first" -gt "$before" ] && [ "$first" -lt 60 ] && [ "$second" = $((first - 1)) ]'
+    set -- $(seen "key home; wheel 300 700 -5; wait 0.2; state; key down")
+    from=$2 after=$6 at=$8
+    check "keys: ... and downwards from the top of it (page from $from, $after; cursor $at)" '[ "$from" -gt 5 ] && [ "$after" = "$from" ] && [ "$at" = $((from + 1)) ]'
+    set -- $(seen "key up; key up; wait 0.2; state; key up")
+    first=$4 second=$8
+    check "keys: ... in sight already, it goes a line as ever (got: $first, $second)" '[ "$first" = 58 ] && [ "$second" = 57 ]'
+    # Enter on a link of the page, where there is no panel to go into
+    out=$(tabbed "key tab; wait 1; key enter; wait 1")
+    check "keys: Enter follows a link of a page without a panel, into its tab and to its cell (got: $out)" 'echo "$out" | grep -q "^b.txt|1 log | none|page 1 1|at 40 1|"'
     # a search in the editor: / where it has the keys, and it says what it looks through
     found() { # SCRIPT: each state's find line (the box has the keys, only matching lines, rows shown, words, which of how many), and the cursor
         tabbed "$1" > /dev/null

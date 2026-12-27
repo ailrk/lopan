@@ -242,6 +242,11 @@ internal void editor_step(View *v, EditorText *tx, i32 across, i32 down) {
         pager_turn(v, off, off < 0);
 }
 
+/* The wheel has moved the text, and not the cursor: the first arrow takes it
+ * to what is seen, to the row nearest to where it was that there is something
+ * on to stand, and the text stays. False if it is in sight, or none is there */
+internal b32 editor_step_into_sight(View *v, EditorText *tx);
+
 /* where a cell stands in a row, in places from the left; false if no piece of it is in it */
 internal b32 cell_in_row(EditorText *tx, u32 cell, PageRow row, f32 *at) {
     PageCell *k = &tx->page.cells[cell];
@@ -251,6 +256,38 @@ internal b32 cell_in_row(EditorText *tx, u32 cell, PageRow row, f32 *at) {
     u32 begins = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.from + 1 });
     *at = (f32)(row.indent + Page_PlaceAt(&tx->page, (PagePos){ row.line, from + 1 }) - begins);
     return b_true;
+}
+
+internal b32 editor_step_into_sight(View *v, EditorText *tx) {
+    if (!tx->shown || !text_rows(tx))
+        return b_false;
+    u32 rows = editor_rows(v, tx), at = text_row_of(tx, tx->cur), first = (u32)tx->scroll;
+    u32 last = Min(first + Max(rows, 1u), text_rows(tx)) - 1;
+    if (rows > 2 && text_head(tx, first))
+        first++; /* a heading stands over that one */
+    if (at >= first && at <= last)
+        return b_false;
+    b32 above = at < first; /* it was further up: from the top */
+    f32 x = 0;
+    u32 on = editor_cur_cell(tx);
+    if (on != NONE)
+        cell_in_row(tx, on, text_row(tx, at), &x);
+    for (u32 n = 0; first + n <= last; n++) {
+        PageRow row = text_row(tx, above ? first + n : last - n);
+        u32 best = NONE;
+        f32 gap = 0, its;
+        for (u32 c = tx->page.cells_from[row.line]; c < tx->page.cells_from[row.line + 1]; c++)
+            if (cell_in_row(tx, c, row, &its) && (best == NONE || fabsf(its - x) < gap)) {
+                best = c;
+                gap = fabsf(its - x);
+            }
+        if (best == NONE && tx->page.cell_count)
+            continue;
+        tx->cur = best != NONE ? (PagePos){ row.line, tx->page.cells[best].col }
+                               : Page_Clamp(&tx->page, (PagePos){ row.line, tx->cur.col });
+        return b_true;
+    }
+    return b_false;
 }
 
 /* A step up or down in a wrapped text: to the nearest cell in the next row

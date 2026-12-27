@@ -60,7 +60,7 @@
 | arrows, or `h` `j` `k` `l` | move the cursor |
 | `Tab` · `Shift+Tab` | the next tab, the one before |
 | `Page Up` · `Page Down` | turn the page; or type its number and press Enter |
-| `Enter` | go into the panel, to its first link or value; there Enter follows the link or changes the value, and `Esc` comes back |
+| `Enter` | go into the panel, to its first link or value; there Enter follows the link or changes the value, and `Esc` comes back. Without a panel: follow the link you are on |
 | `e` | change a value that can be changed |
 | drag, double click | select text; `Ctrl+C` copies it |
 | `/` or `Ctrl+F` | search the page you are reading. Small letters find capitals too (a to z; é finds only é); a capital finds only itself. Enter goes to the next match, Shift+Enter to the one before. The search stays from page to page, tab to tab and box to box; `Esc` ends it. From the map, `Ctrl+F` opens it |
