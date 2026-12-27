@@ -768,6 +768,17 @@ follows "from ..core.util import f|from .core.util import f|" move app/core/near
 follows "from ..kernel.util import f|from .util import f|" rename app/core '' kernel
 follows "from .core.util import f|from .util import f|" move app/core '' app/ui
 
+# two files of one name: import model is the one at the top, not one inside a package elsewhere
+al=$t/alike
+mkdir -p "$al/lib/sub" "$al/app"
+for d in lib lib/sub app; do : > "$al/$d/__init__.py"; done
+echo 'M = 1' > "$al/model.py"; echo 'M = 2' > "$al/lib/sub/model.py"
+echo 'import model' > "$al/app/core.py"; echo 'import model' > "$al/lib/sub/x.py"; echo 'from lib.sub.model import M' > "$al/app/y.py"
+"$lopan" scan "$al" > "$t/al.idx" 2>/dev/null
+check "python: a name is imported from a folder Python looks in, not from inside a package" 'has "$t/al.idx" "^e\timport\tapp/core.py\tmodel.py\t" && has "$t/al.idx" "^e\timport\tlib/sub/x.py\tmodel.py\t" && has "$t/al.idx" "^e\timport\tapp/y.py\tlib/sub/model.py\t"'
+"$lopan" edit "$al" rename lib/sub/model.py '' fresh.py > /dev/null 2>&1
+check "move: ... and an import of the other of that name stays" 'grep -qx "import model" "$al/app/core.py" && grep -qx "from lib.sub.fresh import M" "$al/app/y.py"'
+
 # a new name that the language can't import: the file has it, the imports stay as they are, and who has them is said
 un=$t/unimportable
 mkdir -p "$un/pkg" "$un/my-dir" "$un/hs/App" "$un/lua"

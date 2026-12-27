@@ -115,12 +115,29 @@ internal u32 mod_file(Project *p, u32 file, String8 target) {
 
 internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target);
 
+internal b32 is_python(String8 path) {
+    String8 ext = ext_of(path);
+    return Str8Match(ext, Str8Lit("py")) || Str8Match(ext, Str8Lit("pyi"));
+}
+
+/* How likely Python means the file whose path without its type is `stem` by an import of `target` without dots. That
+ * is named from a folder Python looks in, not from inside a package: lib/sub/model.py is no `import model` where
+ * lib/sub has an __init__.py (0). Among the others one from a folder the importer is in comes
+ * before one from elsewhere */
+internal usize python_likely(Project *p, Arena *arena, String8 importer, String8 stem, String8 target) {
+    String8 from =
+        Str8Prefix(stem, stem.size - Min(stem.size, target.size)); /* with its slash; empty: the project's own */
+    if (!from.size)
+        return (usize)1 << 21;
+    if (file_find(p, Str8Cat2(arena, from, Str8Lit("__init__.py"))) != NONE)
+        return 0;
+    return Str8HasPrefix(importer, from) ? (usize)1 << 21 : 1;
+}
+
 /* Python's from ..core.util import f, its dots slashes by now (//core/util): the first is the importer's folder, each
  * further one the folder above. As a path: ../core/util */
 internal String8 python_relative(Arena *arena, String8 path, String8 target) {
-    String8 ext = ext_of(path);
-    b32 python = Str8Match(ext, Str8Lit("py")) || Str8Match(ext, Str8Lit("pyi"));
-    if (!python || !target.size || target.str[0] != '/')
+    if (!is_python(path) || !target.size || target.str[0] != '/')
         return target;
     String8 up = Str8Lit("./");
     target = Str8Skip(target, 1);
@@ -188,7 +205,13 @@ internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, St
             }
             if (!hit)
                 continue;
-            usize score = common_prefix(cand, f->path) + 1;
+            usize likely = 1;
+            if (!relative && is_python(f->path)) {
+                likely = python_likely(p, arena, f->path, stem, target);
+                if (!likely)
+                    continue;
+            }
+            usize score = common_prefix(cand, f->path) + likely;
             if (beside)
                 score += (usize)1 << 20;
             /* a module named without its file type is one of the importer's
