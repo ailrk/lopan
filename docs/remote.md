@@ -87,6 +87,10 @@ WORD \t SIZE \n   SIZE bytes
 Fields are tab-separated and escaped as in the index format. This is
 protocol 3; there is one way to do each thing.
 
+A line of a question may get a further field at its end without a new
+number. So read each field up to the next tab, the last one you know too,
+not to the end of the line, and pass over what follows.
+
 A question's WORD is one of those below. An answer's WORD is `ok`, with
 what the table says as its bytes, or `no`, with the reason in plain words:
 when `open` is refused, that is what the user reads.
