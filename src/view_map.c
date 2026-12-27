@@ -179,6 +179,9 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
  * in its way. With no room left on its edge it goes without; closer, there
  * is room, and it appears. */
 
+#define HEAD_MORE     0.86f /* what stands beside the name, in heights of the name's letters: its own ... */
+#define HEAD_MORE_GAP 0.8f  /* ... and the space before it */
+
 typedef struct {
     b32 shown;
     b32 cramped; /* the strip is too low: small, on a backing */
@@ -188,6 +191,7 @@ typedef struct {
     f32 top, tall;   /* of the place it takes (the strip, or the backing) */
     String8 text;    /* cut to fit */
     String8 more;    /* what follows the name (name_part) */
+    f32 more_w;      /* of that, where the strip is too low and it fits beside the name whole; else 0 */
     u8 cut_buf[512]; /* what `text` may point into */
     u8 name_buf[512];
 } HeadName;
@@ -243,6 +247,15 @@ internal void head_place(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 hh, Hea
     if (!found)
         return;
 
+    /* small, too, what follows the name stands beside it where there is room: it goes before the name does */
+    name->more_w = 0;
+    if (cramped && name->more.size) {
+        f32 more_w = fs * HEAD_MORE_GAP + v->g->text_width(v->g->ctx, Font_Sans, fs * HEAD_MORE, name->more);
+        b32 fits = name->used + more_w <= name->room;
+        if (fits && !head_in_the_way(v, left - fs * 0.3f, top, name->used + more_w + fs * 0.6f, tall))
+            name->more_w = more_w;
+    }
+
     name->shown = b_true;
     name->cramped = cramped;
     name->fs = fs;
@@ -252,7 +265,8 @@ internal void head_place(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 hh, Hea
     name->tall = tall;
 
     if (v->head_spots < ArrayCount(v->head_spot))
-        v->head_spot[v->head_spots++] = (HeadSpot){ left - fs * 0.3f, top, name->used + fs * 0.6f, tall };
+        v->head_spot[v->head_spots++] =
+            (HeadSpot){ left - fs * 0.3f, top, name->used + name->more_w + fs * 0.6f, tall };
 }
 
 /* drawn after what is in the box: it is over their tops where it hangs below the strip */
@@ -263,9 +277,13 @@ internal void draw_head(View *v, u32 i, HeadName *name) {
     f32 fs = name->fs;
     if (name->cramped) {
         Color back = v->cls[i] == 0 ? v->pal.dir[N(v, i)->depth % 3] : v->pal.file;
-        g->rect(g->ctx, name->x - fs * 0.3f, name->top, name->used + fs * 0.6f, name->tall, Fade(back, 0.86f));
+        g->rect(g->ctx, name->x - fs * 0.3f, name->top, name->used + name->more_w + fs * 0.6f, name->tall,
+                Fade(back, 0.86f));
     }
     g->text(g->ctx, Font_Bold, fs, name->x, name->base, name->text, name->cramped ? v->pal.dim : v->pal.ink, 0);
+    if (name->more_w > 0)
+        g->text(g->ctx, Font_Sans, fs * HEAD_MORE, name->x + name->used + fs * HEAD_MORE_GAP, name->base, name->more,
+                v->pal.dim, 0);
 
     String8 label = N(v, i)->label;
     f32 left_over = name->room - name->used;
@@ -275,8 +293,9 @@ internal void draw_head(View *v, u32 i, HeadName *name) {
     if (!name->cramped && label.size && left_over > U(v, 60)) {
         u8 buf[512];
         String8 shown;
-        text_fit(v, Font_Sans, fs * 0.86f, label, left_over - fs * 0.8f, &shown, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, fs * 0.86f, name->x + name->used + fs * 0.8f, name->base, shown, v->pal.dim, 0);
+        text_fit(v, Font_Sans, fs * HEAD_MORE, label, left_over - fs * HEAD_MORE_GAP, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs * HEAD_MORE, name->x + name->used + fs * HEAD_MORE_GAP, name->base, shown,
+                v->pal.dim, 0);
     }
     ScratchRelease(t);
 }
