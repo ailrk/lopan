@@ -615,14 +615,20 @@ internal b32 says_name(String8 line, String8 name) {
 /* An import that isn't rewritten, though the file it means may have gone from under it: in Python one from beside the
  * importer (from .util import f), or of a name out of a package (from pkg import util) */
 internal void stale_if_python(Edit *e, ProjImport *im, String8 line, String8 from, String8 to) {
-    String8 name = path_no_ext(Str8PathBase(from)), fresh = path_no_ext(Str8PathBase(to));
-    if (Str8Match(name, fresh) || !says_name(line, name))
+    String8 name = path_no_ext(Str8PathBase(from));
+    /* what is new in its path: a folder it is in now may be what can't be named */
+    usize same = 0;
+    for (usize i = 0; i < from.size && i < to.size && from.str[i] == to.str[i]; i++)
+        if (to.str[i] == '/')
+            same = i + 1;
+    String8 fresh = path_no_ext(Str8Skip(to, same));
+    if (!says_name(line, name) || name_importable(im->from, fresh))
         return;
     b32 it = Str8Match(im->to, from) || Str8HasPrefix(im->to, Str8Cat2(e->arena, from, Str8Lit("/")));
     b32 its_package = Str8Match(path_no_ext(Str8PathBase(im->to)), Str8Lit("__init__")) &&
                       Str8Match(path_dir(im->to), path_dir(from));
-    if ((it || its_package) && !name_importable(im->from, fresh))
-        stale_add(e, moved_path(e, im->from, from, to), fresh);
+    if (it || its_package)
+        stale_add(e, moved_path(e, im->from, from, to), dotted(e->arena, fresh));
 }
 
 /* one import, rewritten in its file if the move changes what it should say. False if the file could not be changed */

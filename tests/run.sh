@@ -766,6 +766,7 @@ left_alone "a.py, b.py" rename util.py '' my.util.py
 left_alone "c.py, d.py, pkg/e.py, pkg/g.py" rename pkg/util.py '' my-util.py
 left_alone "c.py, d.py" rename pkg '' my-pkg
 left_alone "a.py, b.py" move util.py '' my-dir
+left_alone "c.py, d.py, pkg/e.py, pkg/g.py" move pkg/util.py '' my-dir
 left_alone "hs/Main.hs" rename hs/App/Types.hs '' My-Types.hs
 "$lopan" edit "$un" rename lua/util.lua '' my-util.lua > "$t/un-undo" 2>/dev/null
 check "move: a language that takes any name gets it" 'grep -q "require \"my-util\"" "$un/lua/main.lua"'
