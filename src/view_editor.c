@@ -29,6 +29,12 @@ internal f32 editor_side(View *v, f32 drawn, f32 usual, f32 least, f32 full, f32
     return floorf(Clamp(Min(U(v, least), most), drawn > 0 ? U(v, drawn) : usual, most));
 }
 
+/* how wide a floating one is until it is drawn: in a narrow window it leaves room beside it for the box it is about */
+internal f32 editor_float_w(View *v) {
+    f32 lacks = Max(0, U(v, EDITOR_ROOM_W) - v->full_w);
+    return Max(U(v, EDITOR_SLIM_W), U(v, EDITOR_FLOAT_W) - lacks * 1.2f);
+}
+
 internal void editor_size(View *v, f32 *w, f32 *h) {
     Editor *e = &v->editor;
     *w = v->full_w;
@@ -41,9 +47,21 @@ internal void editor_size(View *v, f32 *w, f32 *h) {
         *w = editor_side(v, e->right_w, *w * EDITOR_SHARE, EDITOR_LEAST_W, *w, MAP_LEAST_W);
         break;
     default:
-        *w = editor_side(v, e->float_w, U(v, EDITOR_FLOAT_W), EDITOR_LEAST_W, *w, 24);
+        *w = editor_side(v, e->float_w, editor_float_w(v), EDITOR_LEAST_W, *w, 24);
         *h = editor_side(v, e->float_h, U(v, EDITOR_FLOAT_H), EDITOR_LEAST_H, *h, 24);
     }
+}
+
+/* how much of the box the editor is about would be under it, if its left side were at x: as wide as it is there. The
+ * box as it will stand, if the map is on its way to it */
+internal f32 editor_covers(View *v, f32 x, f32 w) {
+    u32 at = v->ix ? Idx_Find(v->ix, Str8(v->editor.id, v->editor.id_len)) : NONE;
+    if (at == NONE)
+        return 0;
+    Box64 b = v->box[at];
+    f64 s = v->flying ? v->fly_s1 : v->s;
+    f64 left = v->flying ? v->W / 2 + (b.x - v->fly_cx1) * s : v->ox + b.x * s;
+    return (f32)Max(0, Min(left + b.w * s, x + w) - Max(left, x));
 }
 
 /* all of a floating one in the window, as far as there is room */
@@ -54,6 +72,12 @@ internal void editor_keep_inside(View *v) {
     if (!e->placed) { /* right of the middle, where the map's own panels are not */
         e->float_x = v->full_w * 0.55f - w / 2;
         e->float_y = (v->full_h - h) / 2;
+        if (v->full_w < U(v, EDITOR_ROOM_W)) { /* there it would hide the box: at the side where it hides least of it */
+            f32 sides[] = { v->full_w - edge - w, edge };
+            for (u32 k = 0; k < ArrayCount(sides); k++)
+                if (editor_covers(v, sides[k], w) < editor_covers(v, e->float_x, w))
+                    e->float_x = sides[k];
+        }
         e->placed = b_true;
     }
     e->float_x = Max(edge, Min(e->float_x, v->full_w - edge - w));
@@ -69,6 +93,8 @@ internal void editor_stand(View *v) {
         e->x = v->full_w - w;
         e->y = v->full_h - h;
     } else {
+        if (e->in_w != v->full_w || e->in_h != v->full_h)
+            e->placed = e->moved;
         if (!e->placed || e->in_w != v->full_w || e->in_h != v->full_h)
             editor_keep_inside(v);
         /* dragged anywhere, but its title stays in the window */
@@ -169,7 +195,7 @@ internal u32 editor_rows(View *v, EditorText *tx) {
 internal f32 editor_cols(View *v, EditorText *tx) {
     EditorParts p = editor_parts(v);
     b32 panel = tx == &v->editor.panel.text;
-    f32 w = panel ? p.panel_w - U(v, 8) : p.page_w; /* (its cross stands over whichever row is at the top) */
+    f32 w = panel ? p.panel_w - U(v, 14) : p.page_w; /* (its cross stands over whichever row is at the top) */
     return Max(1.0f, floorf((w - U(v, EDITOR_PAD)) / (v->g->mono_advance(v->g->ctx) * U(v, EDITOR_CODE))));
 }
 
@@ -247,6 +273,7 @@ internal void editor_resize_to(View *v, f32 x, f32 y) {
         *to_h = h / unit;
     if (e->place == Place_Float && (e->resizing & Edge_Left))
         e->float_x = right - w;
+    e->moved = e->moved || e->place == Place_Float;
     editor_stand(v);
 }
 
@@ -455,6 +482,7 @@ internal void editor_open(View *v, u32 i, String8 name) {
     v->editor.text.across = v->editor.panel.text.across = 0;
     editor_set_id(v, id);
     v->editor.pager.pages = pages;
+    v->editor.placed = v->editor.moved;
     editor_stand(v);
     if (!editor_aim_tab(v, i, name, 0, Str8(0, 0)))
         pager_go(v, 1);
@@ -1249,6 +1277,7 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
             return b_true; /* a click, so far */
         v->editor.path_pressed = b_false;
         if (v->editor.place == Place_Float) { /* (beside the map it stands where it stands) */
+            v->editor.moved = b_true;
             v->editor.float_x = x - v->editor.grab_x;
             v->editor.float_y = y - v->editor.grab_y;
         }
@@ -1606,6 +1635,8 @@ internal void draw_panel_buttons(View *v, EditorParts const *p) {
         f32 s = U(v, 18), x = p->panel_x + p->panel_w - s - U(v, 9), y = p->panel_top - U(v, p->beneath ? 3 : 5);
         if (v->editor.tab.parts) /* in the row of its parts */
             y = p->parts_y + U(v, 5);
+        else if (v->editor.panel.text.shown && v->editor.panel.text.bar_h > 0) /* beside the bar, not over its top */
+            x -= U(v, EDITOR_BAR + 4 - 9);
         g->rect(g->ctx, x, y, s, s, mouse_in(v, x, y, s, s) ? v->pal.hover : v->pal.panel);
         g->text(g->ctx, Font_Sans, U(v, 14), x + U(v, 5), y + s * 0.78f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
         hot_add(v, x, y, s, s, Hot_PanelClose, 0);

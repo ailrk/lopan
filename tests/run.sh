@@ -1982,6 +1982,28 @@ X
     check "place: and at its sides and foot (got: $out; settings: $(set_down))" 'echo "$out" | grep -q "at 355 150 820 560|" && [ "$(set_down)" = "editor-place floating|editor-size 0 0 820 510|" ]'
     out=$(laid "size 700 500; wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); right=$(($1 + $3)); foot=$(($2 + $4))
     check "place: lopan's window made smaller, all of it is inside (got: $out)" '[ "$right" -le 700 ] && [ "$foot" -le 500 ]'
+    # a small window, as a big one on a screen drawn at 200 %: floating, it stands beside the box it is about
+    beside() { # SCRIPT: of each state, where the floating editor ends, where the box begins and ends
+        long 960x540 "$1" > /dev/null
+        awk '/^selected/ { at = 0 } /^sel_box/ { w = $4 } /^sel_at/ && !at { at = $2 } /^code/ { from = at - w * $4 / 2 }
+             /^editor_rect/ { print int($2), int($2 + $4), int(from), int(from + 2 * (at - from)) }' "$t/tab-said" | tr '\n' '|'
+    }
+    forget; echo "editor-place floating" >> "$t/config/lopan/settings"
+    out=$(beside "wait 1")
+    check "small: floating it stands beside the box it is about (it, then the box: $out)" '(set -- ${out%%|*}; [ $# = 4 ] && [ "$4" -gt "$3" ] && { [ "$2" -le "$3" ] || [ "$1" -ge "$4" ]; })'
+    out=$(beside "drag 200 56 420 56; wait 1; state; key escape; key escape; goto d/a.txt; wait 1; unfold; wait 1" | tr '|' '\n' | cut -d' ' -f1 | tr '\n' ' ')
+    check "small: where the reader puts it, it is when it is opened again (got: $out)" '(set -- $out; [ "$1" -gt 200 ] && [ "$1" = "$2" ])'
+    forget; echo "editor-place right" >> "$t/config/lopan/settings"
+    long 960x540 "wait 1" > /dev/null
+    out="$(sed -n 's/^info_right //p' "$t/tab-said" | tail -1) $(sed -n 's/^minimap //p' "$t/tab-said" | tail -1)"
+    check "small: at the right, the small map is beside the panel of the selection (that ends, then the map: $out)" '(set -- $out; [ $# = 5 ] && [ "$1" -lt "$2" ] && [ "$4" -gt 100 ])'
+    # the panel's cross is beside its bar: held where the bar can be held, at its very top, that moves the text
+    at_foot; was=$(long 1300x860 "wait 1" | cut -d'|' -f1); y=$(($(sed -n 's/^bar panel \([0-9]*\) .*/\1/p' "$t/tab-said") + 6))
+    out=$(for x in 1284 1290 1295; do at_foot; long 1300x860 "drag $x $y $x $((y + 60)); wait 1" | cut -d'|' -f1; done | tr '\n' '|')
+    check "panel: held at the top of its bar, it scrolls and isn't closed (was $was; got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep "^[0-9]" | grep -cv "^$was$")" = 3 ]'
+    out=$(at_foot; long 1300x860 "click $(sed -n 's/^panel_close //p' "$t/tab-said" | tail -1); wait 1"; grep -c "^panel_open" "$t/tab-said")
+    check "panel: and its cross closes it (got: $out)" '[ "$(echo "$out" | tail -1)" = 1 ]'
+    forget
     forget; long 1300x860 "wait 1" > /dev/null; right=$(to right)
     long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; click $right; wait 1; type 6; key enter; wait 1" > /dev/null
     check "place: changed while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'

@@ -237,7 +237,9 @@ enum {
 #define EDITOR_SHARE   0.42f /* of lopan's window, until its edge is drawn */
 #define EDITOR_FLOAT_W 820   /* floating, until it is drawn */
 #define EDITOR_FLOAT_H 460
-#define MAP_LEAST_W    360 /* what the map keeps at the least, however the edge is drawn */
+#define EDITOR_ROOM_W  1300 /* in a narrower window it is slimmer, down to ... */
+#define EDITOR_SLIM_W  420  /* what is left of a box one has gone to, beside the panel of the selection */
+#define MAP_LEAST_W    360  /* what the map keeps at the least, however the edge is drawn */
 #define MAP_LEAST_H    160
 #define EDITOR_PAD     36         /* beside a text, both sides together: at its right are the bar and the marks */
 #define EDITOR_BAR     13         /* the bar at a text's foot, where it is wider than its room */
@@ -408,6 +410,7 @@ typedef struct {
     u32 place;
     f32 right_w, foot_h, float_w, float_h;
     b32 placed; /* it floated before: where it was then */
+    b32 moved;  /* by the reader: it stays where they put it */
     f32 float_x, float_y;
     u32 resizing; /* held by these of its edges (Edge_...) */
     u32 barring;  /* held by a scroll bar: 1 + Bar_... */

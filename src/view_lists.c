@@ -892,7 +892,7 @@ String8 View_State(View *v, Arena *arena) {
         InfoShape f = { 0 }; /* nothing selected: info_shape leaves it as it is */
         info_shape(v, &f);
         if (f.h > 0)
-            OutF(&o, "info_box %d %d\n", (int)v->info_y, (int)v->info_h);
+            OutF(&o, "info_box %d %d\ninfo_right %d\n", (int)v->info_y, (int)v->info_h, (int)(v->info_x + v->info_w));
         for (u32 side = 0; f.sel && side < 2; side++) {
             char title[96];
             if (f.rows[side]) {
@@ -1014,6 +1014,12 @@ String8 View_State(View *v, Arena *arena) {
                          (int)(v->hot[k].y + v->hot[k].h / 2));
                     break;
                 }
+        }
+        if (mini_fits(v) && v->mini_size != 2 && !v->panels_hidden) {
+            f32 x, y, w, h;
+            f64 k;
+            mini_geo(v, &x, &y, &w, &h, &k);
+            OutF(&o, "minimap %d %d %d %d\n", (int)x, (int)y, (int)w, (int)h);
         }
         OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
              (int)(v->W - U(v, PANELS_BUTTON / 2 + 14)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));

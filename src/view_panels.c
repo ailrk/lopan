@@ -847,7 +847,7 @@ internal int info_count_title(View *v, u32 side, u32 named, u32 nth, char *title
  * the same), and then both */
 internal void info_counts(View *v, f32 x, f32 ty, f32 w) {
     Gfx *g = v->g;
-    f32 rh = U(v, 22), fs = U(v, 12), gap = U(v, 18);
+    f32 rh = U(v, 22), fs = U(v, 12), gap = U(v, 18), end = x + w;
     char title[96];
     u32 named = 2;
     for (;; named--) {
@@ -869,8 +869,12 @@ internal void info_counts(View *v, f32 x, f32 ty, f32 w) {
         int tl = info_count_title(v, side, named, nth++, title, sizeof(title));
         x += g->text(g->ctx, Font_Bold, fs, x, ty + rh * 0.68f, Str8(title, tl), side_color(v, side), 0) + gap;
     }
-    if (none_leads_in(v, v->sel.at))
-        g->text(g->ctx, Font_Sans, fs, x, ty + rh * 0.68f, none_in_said(v), v->pal.dim, 0);
+    if (none_leads_in(v, v->sel.at)) {
+        u8 buf[160];
+        String8 said;
+        text_fit(v, Font_Sans, fs, none_in_said(v), end - x, &said, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs, x, ty + rh * 0.68f, said, v->pal.dim, 0);
+    }
 }
 
 /* what the lists can be drawn in: the panel below list_top */
@@ -1418,6 +1422,7 @@ internal void mini_geo(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f64 *k) {
     f32 sizes[2][2] = { { 340, 240 }, { 520, 370 } };
     u32 q = v->mini_size == 1 ? 1 : 0;
     f32 max_w = Min(U(v, sizes[q][0]), v->W * 0.45f);
+    max_w = Min(max_w, v->W - U(v, 12 + 20 + 16) - left_w(v)); /* and beside the panel of the selection */
     f32 max_h = Min(U(v, sizes[q][1]), mini_room(v));
     f64 sc = Min(max_w / rb.w, max_h / rb.h);
     *w = (f32)(rb.w * sc);
