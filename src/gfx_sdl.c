@@ -348,6 +348,10 @@ internal u32 font_px(f32 size) {
 
 internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 str, Color c, f32 advance) {
     GfxSdl *s = ctx;
+    if (font == Font_MonoBold && !s->has_font[font]) { /* no bold cut: twice, a whole pixel apart, sharp as the other */
+        sdl_text(ctx, Font_Mono, size, x + 1, y, str, c, advance);
+        font = Font_Mono;
+    }
     u32 px = font_px(size);
     f32 pen = x;
     f32 by = floorf(y + 0.5f);
@@ -458,6 +462,12 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
         int adv, lsb;
         stbtt_GetCodepointHMetrics(f, 'M', &adv, &lsb);
         s->mono_adv = adv * stbtt_ScaleForMappingEmToPixels(f, 1.0f);
+        if (s->has_font[Font_MonoBold]) { /* of another width it would not stand in the columns: then it is none */
+            f = &s->fonts[Font_MonoBold];
+            stbtt_GetCodepointHMetrics(f, 'M', &adv, &lsb);
+            f32 bold = adv * stbtt_ScaleForMappingEmToPixels(f, 1.0f);
+            s->has_font[Font_MonoBold] = s->has_font[Font_Mono] && fabsf(bold - s->mono_adv) < 0.002f;
+        }
     }
     s->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, ATLAS, ATLAS);
     if (!s->texture)

@@ -583,9 +583,8 @@ internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, Strin
             c = v->pal.link;
         else if (ink[a] != INK_PLAIN)
             c = (tinted ? v->pal.tint_paint : v->pal.paint)[ink[a]];
-        g->text(g->ctx, Font_Mono, d->fs, line_x(d, a), d->base, Str8Substr(line, a, b), c, d->adv);
-        if (ink[a] == Paint_Heading) /* bold, in letters as wide as the others: drawn twice */
-            g->text(g->ctx, Font_Mono, d->fs, line_x(d, a) + U(v, 0.6f), d->base, Str8Substr(line, a, b), c, d->adv);
+        FontId font = ink[a] == Paint_Heading ? Font_MonoBold : Font_Mono;
+        g->text(g->ctx, font, d->fs, line_x(d, a), d->base, Str8Substr(line, a, b), c, d->adv);
         a = b;
     }
 }

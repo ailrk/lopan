@@ -90,6 +90,7 @@ lang: grammars
         ln -sf "$f/DejaVuSans.ttf" dist/lang/fonts/sans.ttf
         ln -sf "$f/DejaVuSans-Bold.ttf" dist/lang/fonts/bold.ttf
         ln -sf "$f/DejaVuSansMono.ttf" dist/lang/fonts/mono.ttf
+        ln -sf "$f/DejaVuSansMono-Bold.ttf" dist/lang/fonts/mono-bold.ttf
     fi
 
 # the tree-sitter frontend -> dist/lopan-ts

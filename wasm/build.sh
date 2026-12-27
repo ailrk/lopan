@@ -87,6 +87,7 @@ font() {
 font DejaVuSans.ttf "$stage/lang/fonts/sans.ttf"
 font DejaVuSans-Bold.ttf "$stage/lang/fonts/bold.ttf"
 font DejaVuSansMono.ttf "$stage/lang/fonts/mono.ttf"
+font DejaVuSansMono-Bold.ttf "$stage/lang/fonts/mono-bold.ttf"
 
 # dist/viewer_html.h, which the export page is made from
 mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h

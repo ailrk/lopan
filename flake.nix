@@ -108,6 +108,7 @@
           cp $FONTS/DejaVuSans.ttf out/lang/fonts/sans.ttf
           cp $FONTS/DejaVuSans-Bold.ttf out/lang/fonts/bold.ttf
           cp $FONTS/DejaVuSansMono.ttf out/lang/fonts/mono.ttf
+          cp $FONTS/DejaVuSansMono-Bold.ttf out/lang/fonts/mono-bold.ttf
           runHook postBuild
         '';
         installPhase = "cp -r out $out";

@@ -20,6 +20,7 @@ typedef enum {
     Font_Sans,
     Font_Bold,
     Font_Mono,
+    Font_MonoBold, /* as wide as Font_Mono, letter for letter; the backend sees to it */
     Font_Count
 } FontId;
 

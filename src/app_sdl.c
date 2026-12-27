@@ -135,6 +135,7 @@ static char const *system_font[Font_Count][3] = {
     { "%WINDIR%/Fonts/segoeui.ttf", "%WINDIR%/Fonts/arial.ttf", 0 },
     { "%WINDIR%/Fonts/segoeuib.ttf", "%WINDIR%/Fonts/arialbd.ttf", 0 },
     { "%WINDIR%/Fonts/consola.ttf", "%WINDIR%/Fonts/cour.ttf", 0 },
+    { "%WINDIR%/Fonts/consolab.ttf", "%WINDIR%/Fonts/courbd.ttf", 0 },
 };
 static char const *system_fallback[] = { "%WINDIR%/Fonts/msyh.ttc", "%WINDIR%/Fonts/YuGothR.ttc",
                                          "%WINDIR%/Fonts/malgun.ttf", 0 };
@@ -143,12 +144,13 @@ static char const *system_font[Font_Count][3] = {
     { "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", 0 },
     { "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf", 0 },
     { "/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Monaco.ttf", 0 },
+    { 0 }, /* (its bold is another face in Menlo's own file) */
 };
 static char const *system_fallback[] = { "/System/Library/Fonts/Hiragino Sans GB.ttc",
                                          "/System/Library/Fonts/AppleSDGothicNeo.ttc",
                                          "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", 0 };
 #else
-static char const *system_font[Font_Count][3] = { { 0 }, { 0 }, { 0 } };
+static char const *system_font[Font_Count][3] = { { 0 }, { 0 }, { 0 }, { 0 } };
 static char const *system_fallback[] = { 0 };
 #endif
 
@@ -166,13 +168,14 @@ internal String8 system_path(Arena *arena, char const *path) {
 /* $LOPAN_FONT_SANS/_BOLD/_MONO, else fonts/ in lopan's directory, else
  * what fontconfig offers, else the system's own */
 internal void find_fonts(Arena *arena, String8 *paths) {
-    char const *env[Font_Count] = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO" };
-    char const *file[Font_Count] = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf" };
+    char const *env[Font_Count] = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO", "LOPAN_FONT_MONO_BOLD" };
+    char const *file[Font_Count] = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf", "fonts/mono-bold.ttf" };
     /* (spacing 0: letters of their own widths. Without it a system that has neither may offer one for code) */
     char const *fc[Font_Count][3] = {
         { "DejaVu Sans:style=Book:spacing=0", "sans-serif:spacing=0", 0 },
         { "DejaVu Sans:bold:spacing=0", "sans-serif:bold:spacing=0", 0 },
         { "DejaVu Sans Mono:style=Book", "monospace", 0 },
+        { "DejaVu Sans Mono:bold", "monospace:bold", 0 },
     };
     String8 home = Lopan_Home(arena);
     for (int i = 0; i < Font_Count; i++) {
@@ -185,6 +188,8 @@ internal void find_fonts(Arena *arena, String8 *paths) {
             p = system_path(arena, system_font[i][k]);
         paths[i] = usable_font(p) ? p : Str8(0, 0);
     }
+    if (Str8Match(paths[Font_MonoBold], paths[Font_Mono]))
+        paths[Font_MonoBold].size = 0; /* fontconfig had no bold one, and offers what there is */
 }
 
 /* Fonts for what DejaVu has no glyph for: Chinese, Japanese, Korean...
