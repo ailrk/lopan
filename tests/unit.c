@@ -2169,7 +2169,13 @@ static void test_row_key(void) {
     CHECK(editor_row_under(tx, 95) == NONE && editor_row_under(tx, 105) == NONE); /* above, and on the heading */
     CHECK(editor_row_under(tx, 115) == 2 && editor_row_under(tx, 500) == NONE);
     tx->head_line = 0;
+    /* what lights is kept by itself: the page may go before anybody asks */
+    v->editor.open = v->editor.focused = b_true;
+    tx->cur = (PagePos){ 3, 1 };
+    editor_light(v);
     editor_drop_page(tx);
+    CHECK_STR(v->editor.lit_cursor, "k1");
+    v->editor.open = v->editor.focused = b_false;
     v->g = 0;
 }
 
@@ -2195,6 +2201,10 @@ static f32 drawn_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s,
         g_drawn.size[g_drawn.count++] = size;
     }
     return drawn_width(ctx, font, size, s);
+}
+
+static void drawn_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h, (void)c;
 }
 
 /* what follows two spaces in a source's name is less than its name: small, under it */
@@ -2247,6 +2257,23 @@ static void test_name_part(void) {
     nodes[1].child_count = 2;
     CHECK(!strcmp(DRAWN(100, 20), "ps")); /* a short name that is whole is shown in a low box, too */
 #undef DRAWN
+
+    /* an open box whose strip is low: small, and what follows the name beside it, where that fits whole */
+    nodes[2].name = Str8Lit("Main  1.4 MB");
+    static HeadName head;
+    v->head_spots = 0;
+    head_place(v, 2, 0, 0, 400, 100, 4, &head);
+    CHECK(head.shown && head.cramped && head.more_w > 0);
+    CHECK(v->head_spot[0].w > head.used + head.more_w);
+    MemZero(&g_drawn, sizeof(g_drawn));
+    g.rect = drawn_rect;
+    draw_head(v, 2, &head);
+    CHECK(!strcmp(g_drawn.said, "Main|1.4 MB"));
+    v->head_spots = 0;
+    head_place(v, 2, 0, 0, 70, 100, 4, &head); /* else it goes before the name is cut */
+    CHECK(head.shown && !head.more_w);
+    CHECK_STR(head.text, "Main");
+    v->head_spots = 0;
     v->ix = 0;
     v->cls = v->grp = 0;
     v->g = 0;

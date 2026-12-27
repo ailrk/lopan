@@ -751,8 +751,8 @@ internal u32 editor_row_under(EditorText *tx, f32 y) {
     return none ? NONE : (u32)r;
 }
 
-/* which KEYs light in this frame, on the page and in the panel */
-internal void editor_light(View *v) {
+/* which KEYs light, as they stand in the texts */
+internal void editor_find_lit(View *v) {
     Editor *e = &v->editor;
     EditorText *keys = editor_keys_text(v);
     u32 on = keys->shown ? editor_cur_cell(keys) : NONE;
@@ -769,6 +769,19 @@ internal void editor_light(View *v) {
         e->lit_pointer = tx->page.cells[under].key;
     else if (tx && tx->shown && editor_row_under(tx, v->my) != NONE) /* beside its cells: the row, if it is one thing */
         e->lit_pointer = row_key(tx, text_row(tx, editor_row_under(tx, v->my)).line);
+}
+
+/* which KEYs light in this frame, on the page and in the panel */
+internal void editor_light(View *v) {
+    editor_find_lit(v);
+    String8 *lit[] = { &v->editor.lit_cursor, &v->editor.lit_pointer };
+    for (u32 n = 0; n < ArrayCount(lit); n++) {
+        u8 *own = v->editor.lit_text[n];
+        usize size = lit[n]->size <= sizeof(v->editor.lit_text[n]) ? lit[n]->size : 0;
+        if (size)
+            MemCopy(own, lit[n]->str, size);
+        *lit[n] = Str8(own, size);
+    }
 }
 
 /* the text's rows, from the first scrolled to, as many as fit between top and bottom */

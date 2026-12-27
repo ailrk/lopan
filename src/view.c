@@ -428,8 +428,9 @@ typedef struct {
     b32 aside;      /* they are, now */
     b32 nothing; /* the box selected has nothing to read: that is said, and what was read stays kept for its own box */
     /* in this frame: the KEY of the cell the cursor is on, and of the one under the pointer. What has it is one thing,
-     * on the page and in the panel, and lights in both */
+     * on the page and in the panel, and lights in both. Their own copies (lit_text): a page may go at any time */
     String8 lit_cursor, lit_pointer;
+    u8 lit_text[2][1024]; /* as long as a KEY of the panel may be; of a longer one the cell alone lights */
     /* a link followed to a node that isn't on the map yet: where in it, until it comes (View_AskFor) */
     struct {
         b32 on;
