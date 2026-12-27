@@ -2106,6 +2106,39 @@ static void test_tint_contrast(void) {
     }
 }
 
+/* a table's row whose cells have one KEY is one thing: lit whole, and the pointer anywhere on it is on it */
+static void test_row_key(void) {
+    View *v = View_Make();
+    Gfx g = { .mono_advance = one_wide };
+    v->g = &g;
+    v->W = v->full_w = 1300;
+    v->H = v->full_h = 860;
+    TextSpan spans[] = { { .line = 1, .col = 1, .len = 16, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 2, .col = 1, .len = 1, .key = Str8Lit("a") },
+                         { .line = 2, .col = 10, .len = 3, .key = Str8Lit("a") },
+                         { .line = 3, .col = 1, .len = 1, .key = Str8Lit("k1") },
+                         { .line = 3, .col = 10, .len = 3, .key = Str8Lit("k2") },
+                         { .line = 4, .col = 1, .len = 1 },
+                         { .line = 6, .col = 1, .len = 1, .key = Str8Lit("a") } };
+    PageAnswer a = { .text = Str8Lit("name  size  type\na  1     int\nb  2     int\nc  3     int\n\na  4\n"),
+                     .spans = spans,
+                     .span_count = ArrayCount(spans) };
+    EditorText *tx = &v->editor.text;
+    editor_text_make(tx, &a);
+    CHECK_STR(row_key(tx, 2), "a");
+    CHECK(!row_key(tx, 1).size && !row_key(tx, 3).size && !row_key(tx, 4).size);  /* the heading; two things; none */
+    CHECK(!row_key(tx, 6).size && !row_key(tx, 0).size && !row_key(tx, 99).size); /* under no heading; no line */
+    tx->top = 100;
+    tx->line_h = 10;
+    tx->first_row = 1;
+    tx->head_line = 1;
+    CHECK(editor_row_under(tx, 95) == NONE && editor_row_under(tx, 105) == NONE); /* above, and on the heading */
+    CHECK(editor_row_under(tx, 115) == 2 && editor_row_under(tx, 500) == NONE);
+    tx->head_line = 0;
+    editor_drop_page(tx);
+    v->g = 0;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2158,6 +2191,7 @@ int main(void) {
     test_tones(arena);
     test_tables(arena);
     test_tint_contrast();
+    test_row_key();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

@@ -466,6 +466,9 @@ internal void draw_find_marks(View *v, LineDraw const *d, u32 line);
 internal b32 text_tinted(View *v, EditorText *tx);
 internal void draw_tint(View *v, EditorText *tx, LineDraw const *d, u32 line);
 internal void draw_table_row(View *v, EditorText *tx, u32 line, u32 row, f32 x, f32 w, f32 y, f32 h);
+internal String8 row_key(EditorText *tx, u32 line);
+internal void draw_lit_row(View *v, EditorText *tx, String8 on, u32 line, u32 above, u32 below, b32 frame, f32 x, f32 w,
+                           f32 y, f32 h);
 
 #define LIT_TOGETHER 2 /* places between two cells of one KEY that are still one thing to look at */
 
@@ -522,17 +525,18 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
     /* the panel has the keys, and is on what the page has not: what the page's cursor is on is not meant now */
     b32 elsewhere = !keys && its && v->editor.focused && !Str8Match(cursor, d->key);
     b32 tinted = text_tinted(v, tx);
+    b32 whole = row_key(tx, li).size > 0; /* a row that is one thing is lit as one (draw_lit_row) */
     LitRun by_pointer = { .thick = 1, .fill = tinted ? 0 : 0.16f, .c = v->pal.in };
     LitRun by_cursor = { .thick = 1, .c = Fade(v->pal.ink, elsewhere ? 0.4f : 1) };
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
         b32 cur = its && li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
         b32 same = k->key.size && ((d->key.size && its && Str8Match(k->key, d->key)) || Str8Match(k->key, cursor));
-        if (cur || (same && !tinted))
+        if (cur ? !whole || keys : same && !tinted && !whole)
             line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, elsewhere ? 0.12f : cur ? 0.40f : 0.24f));
-        if (same && tinted)
+        if (same && tinted && !whole)
             lit_run(v, d, &by_cursor, k);
-        if (k->key.size && Str8Match(k->key, pointer))
+        if (k->key.size && !whole && Str8Match(k->key, pointer))
             lit_run(v, d, &by_pointer, k);
     }
     lit_run(v, d, &by_cursor, 0);
@@ -741,6 +745,13 @@ internal u32 editor_cell_under(EditorText *tx, f32 x, f32 y) {
     return place >= 0 && place < (f32)(ends - begins) ? cell : NONE;
 }
 
+/* the row at that height, from 0; NONE where there is none, or the heading that stays */
+internal u32 editor_row_under(EditorText *tx, f32 y) {
+    i64 r = (i64)tx->first_row + (i64)floorf((y - tx->top) / Max(tx->line_h, 1.0f));
+    b32 none = y < tx->top || r >= (i64)text_rows(tx) || (tx->head_line && r == (i64)tx->first_row);
+    return none ? NONE : (u32)r;
+}
+
 /* which KEYs light in this frame, on the page and in the panel */
 internal void editor_light(View *v) {
     Editor *e = &v->editor;
@@ -757,6 +768,8 @@ internal void editor_light(View *v) {
     u32 under = tx ? editor_cell_under(tx, v->mx, v->my) : NONE;
     if (under != NONE)
         e->lit_pointer = tx->page.cells[under].key;
+    else if (tx && tx->shown && editor_row_under(tx, v->my) != NONE) /* beside its cells: the row, if it is one thing */
+        e->lit_pointer = row_key(tx, text_row(tx, editor_row_under(tx, v->my)).line);
 }
 
 /* the text's rows, from the first scrolled to, as many as fit between top and bottom */
@@ -823,9 +836,15 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
             field_w = line_x(&d, Min(from + page->cells[typed].len, Max(row.to, from + 1))) - field_x;
         }
         draw_table_row(v, tx, li, r, x, w, d.base - lh * 0.75f, lh);
+        u32 above = r > first && !(tx->head_line && r == first + 1) ? text_row(tx, r - 1).line : 0;
+        u32 below = r + 1 < all && r + 1 < first + rows ? text_row(tx, r + 1).line : 0;
+        if (!head)
+            draw_lit_row(v, tx, d.key, li, above, below, b_false, x, w, d.base - lh * 0.75f, lh);
         if (page->begins[li] && !head && r > first) /* its title is beside it: a thin line says where it begins */
             g->rect(g->ctx, x + U(v, 14), floorf(d.base - lh * 0.75f), widest * adv, 1, v->pal.panel_line);
         editor_line_marks(v, tx, &d, line, li);
+        if (!head)
+            draw_lit_row(v, tx, d.key, li, above, below, b_true, x, w, d.base - lh * 0.75f, lh);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
         draw_fold(v, tx, &d, line, li, row.from);

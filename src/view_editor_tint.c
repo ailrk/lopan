@@ -4,6 +4,9 @@
  * A table's rows, by turns on a paler ground, right across the text: the eye
  * finds its way from a name to its value (Page.table says what is one).
  *
+ * A row whose cells have all one KEY is one thing (a struct's field): lit, it
+ * is lit from edge to edge, with one frame.
+ *
  * The ground cells stand on: one sees what belongs together before one reads
  * (a chunk's bytes, field by field). A tab asks for it with the flag `tint`
  * (docs/remote.md); a table without it gets no stripes. The cells of one KEY
@@ -64,4 +67,56 @@ internal void draw_table_row(View *v, EditorText *tx, u32 line, u32 row, f32 x, 
         return;
     f32 y0 = floorf(y), y1 = floorf(y + h);
     v->g->rect(v->g->ctx, x, y0, w - U(v, EDITOR_PAD - 14), y1 - y0, v->pal.table_row);
+}
+
+/* the KEY of a table's row, if all its cells have the same; empty if they are things of their own (a database's values),
+ * or it is no row of a table */
+internal String8 row_key(EditorText *tx, u32 line) {
+    Page *page = &tx->page;
+    String8 key = { 0 };
+    if (!tx->shown || line < 1 || line > page->lines || !page->table[line] || page->table[line] == line)
+        return key;
+    for (u32 c = page->cells_from[line]; c < page->cells_from[line + 1]; c++) {
+        String8 its = page->cells[c].key;
+        if (!its.size)
+            continue; /* a link or a value that is no cell by itself */
+        if (key.size && !Str8Match(key, its))
+            return Str8(0, 0);
+        key = its;
+    }
+    return key;
+}
+
+/* what lights a KEY in this text: 0 nothing, 1 the pointer, 2 the cursor. `on`: the key of the cell its own cursor is on */
+internal u32 lit_by(View *v, EditorText *tx, String8 key, String8 on) {
+    b32 its = tx == &v->editor.text || (v->editor.focused && tx == editor_keys_text(v));
+    if (!key.size)
+        return 0;
+    if ((its && Str8Match(key, on)) || Str8Match(key, v->editor.lit_cursor))
+        return 2;
+    return Str8Match(key, v->editor.lit_pointer) ? 1 : 0;
+}
+
+/* The ground of a lit row, or (`frame`) its frame: rows of one KEY that stand together have one round them all, so it is
+ * open where the row above or below, `above` and `below` its lines (0: none in sight), is lit as well */
+internal void draw_lit_row(View *v, EditorText *tx, String8 on, u32 line, u32 above, u32 below, b32 frame, f32 x, f32 w,
+                           f32 y, f32 h) {
+    Gfx *g = v->g;
+    String8 key = row_key(tx, line);
+    u32 by = lit_by(v, tx, key, on);
+    if (!by)
+        return;
+    f32 y0 = floorf(y), y1 = floorf(y + h), t = Max(1.0f, floorf(U(v, 1))), x0 = floorf(x + U(v, 1));
+    f32 x1 = floorf(x + w - U(v, EDITOR_PAD - 14));
+    if (!frame) {
+        g->rect(g->ctx, x0, y0, x1 - x0, y1 - y0, Fade(v->pal.in, by == 2 ? 0.15f : 0.07f));
+        return;
+    }
+    Color c = Fade(by == 2 ? v->pal.ink : v->pal.in, by == 2 ? 0.75f : 0.5f);
+    g->rect(g->ctx, x0, y0, t, y1 - y0, c);
+    g->rect(g->ctx, x1 - t, y0, t, y1 - y0, c);
+    if (!Str8Match(row_key(tx, above), key))
+        g->rect(g->ctx, x0 + t, y0, x1 - x0 - 2 * t, t, c);
+    if (!Str8Match(row_key(tx, below), key))
+        g->rect(g->ctx, x0 + t, y1 - t, x1 - x0 - 2 * t, t, c);
 }
