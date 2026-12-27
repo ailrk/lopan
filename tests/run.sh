@@ -1242,6 +1242,15 @@ X
     printf 'int f(void) { return 1; }\nint o(void) { return 2; }\nint f(void) { return 3; }\nint g(void) { return 4; }\n' > "$tw/b.c"
     "$app" "$tw" --script "goto b.c#o; pick b.c#f; pick b.c#g; key delete" > /dev/null 2>&1 || true
     said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/b.c" | tr -d '\n') "
+    # moved, too: f and f~2 are one place once o has gone from between them, and no other than the picked one goes
+    rm -rf "$tw"; mkdir -p "$tw"
+    printf 'int f(void) { return 1; }\nint o(void) { return 2; }\nint f(void) { return 3; }\nint p(void) { return 4; }\nint f(void) { return 5; }\n' > "$tw/a.c"
+    printf 'int z(void) { return 9; }\n' > "$tw/b.c"
+    stands() { "$app" "$tw" --size 1400x900 --script "goto .; fit; wait 1; pick $1; state" 2>/dev/null | sed -n 's/^sel_at //p' | tail -1; }
+    o=$(stands a.c#o) f=$(stands a.c#f~2) z=$(stands b.c#z)
+    "$app" "$tw" --size 1400x900 --script "goto .; fit; wait 1; click $o; sclick $f; type m; drag $f $z" > /dev/null 2>&1 || true
+    moved=$(cat "$tw/a.c" "$tw/b.c" | sed -n 's/.*return \([0-9]\).*/\1/p' | tr -d '\n')
+    check "app: ... and moved elsewhere the same (got: $moved)" '[ "$moved" = 145932 ] || [ "$moved" = 145923 ]'
     rm -rf "$tw"; mkdir -p "$tw"
     printf 'class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n\n\ndef h():\n    return 5\n\n\nclass A:\n    def f(self):\n        return 3\n\n    def g(self):\n        return 4\n' > "$tw/a.py"
     "$app" "$tw" --script "goto a.py#A; pick a.py#A~2.f; key delete" > /dev/null 2>&1 || true

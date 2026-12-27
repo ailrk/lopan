@@ -489,12 +489,44 @@ internal b32 renames(View *v, u32 gone, u32 node) {
     return alike && (n->line0 != g->line0 ? n->line0 > g->line0 : node > gone);
 }
 
-/* has it a like name beside it (~2)? */
-internal b32 has_twin(View *v, u32 node) {
-    u32 count = 0, in = named_in(v, node);
-    for (u32 i = 0; i < v->ix->node_count; i++)
-        count += named_in(v, i) == in && Str8Match(N(v, i)->name, N(v, node)->name);
-    return v->cls[node] >= 2 && count > 1;
+/* the named place next to one in the same place, above it or below, but for those that are gone; NONE if there is none */
+internal u32 beside(View *v, u32 at, b32 below, u32 const *gone, u32 gone_count) {
+    u32 in = named_in(v, at), next = NONE, line = N(v, at)->line0;
+    for (u32 k = 0; k < v->ix->node_count; k++) {
+        Node *n = N(v, k);
+        if (v->grp[k] || v->cls[k] < 2 || !n->name.size || (below ? n->line0 <= line : n->line0 >= line) ||
+            named_in(v, k) != in)
+            continue;
+        b32 there = b_true;
+        for (u32 q = 0; q < gone_count && there; q++)
+            there = gone[q] != k;
+        if (there && (next == NONE || (below ? n->line0 < N(v, next)->line0 : n->line0 > N(v, next)->line0)))
+            next = k;
+    }
+    return next;
+}
+
+/* May `node` go now, those in `gone` having gone and those in `left` to go after it, without one of these getting
+ * another id? It counts them down if it has their name; and if it stands between two like names, they are one place
+ * without it, and those of that name from there on count anew */
+internal b32 goes_now(View *v, u32 node, u32 const *gone, u32 gone_count, u32 const *left, u32 left_count) {
+    for (u32 k = 0; k < left_count; k++)
+        if (renames(v, node, left[k]))
+            return b_false;
+    if (v->cls[node] < 2)
+        return b_true;
+    u32 above = beside(v, node, b_false, gone, gone_count), below = beside(v, node, b_true, gone, gone_count);
+    if (above == NONE || below == NONE || !Str8Match(N(v, above)->name, N(v, below)->name))
+        return b_true;
+    for (u32 k = 0; k < left_count; k++) {
+        u32 at = left[k];
+        while (at != NONE && named_in(v, at) != named_in(v, node))
+            at = N(v, at)->parent;
+        if (at != NONE && left[k] != node && N(v, at)->line0 >= N(v, above)->line0 &&
+            Str8Match(N(v, at)->name, N(v, above)->name))
+            return b_false;
+    }
+    return b_true;
 }
 
 /* the same operation on every place picked, as one command (and one undo).
@@ -519,30 +551,17 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 all[n++] = node;
         }
 
-    /* Taken away, what stands between two like names makes one place of them: with those of a like name gone first, it
-     * takes nobody's id. (A move puts things down in this order: it is left.) */
-    if (!moving) {
-        u32 sorted[ArrayCount(v->multi)], count = 0;
-        for (u32 pass = 0; pass < 2; pass++)
-            for (u32 i = 0; i < n; i++)
-                if (has_twin(v, all[i]) == (pass == 0))
-                    sorted[count++] = all[i];
-        MemCopy(all, sorted, n * sizeof(all[0]));
-    }
-
-    /* each by the id it has now: one that another's going would rename goes before that other */
+    /* each by the id it has now: one that another's going would rename goes before that other. (If each would rename
+     * another, the first goes, and the edit is refused: what was looked at has changed) */
     Out o = OutMake();
+    u32 gone[ArrayCount(v->multi)], gone_count = 0;
     for (; n; n--) {
         u32 at = 0;
-        for (u32 k = 0; k < n;) {
-            if (renames(v, all[at], all[k])) {
-                at = k;
-                k = 0; /* is there one that has to go before this one? */
-            } else {
-                k++;
-            }
-        }
+        for (u32 k = n; k-- > 0;)
+            if (goes_now(v, all[k], gone, gone_count, all, n))
+                at = k; /* the first that may */
         op_line(v, &o, verb, all[at], a, all[at] == lead ? b : Str8(0, 0));
+        gone[gone_count++] = all[at];
         for (u32 k = at; k + 1 < n; k++)
             all[k] = all[k + 1];
     }
