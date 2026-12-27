@@ -1751,6 +1751,35 @@ X
     printf 'remote.po env FAKE_PARTS=old\nremote.po.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     out=$("$app" po:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key down; key down; wait 1; state" 2>/dev/null | sed -n 's/^\(panel [0-9]* .*\)/\1/p; s/^editor_tab \([01]\) 1 /tab \1 /p' | tr '\n' '|')
     check "parts: of such a source the window shows all of the panel, one part under the other (got: $out)" '[ "$out" = "tab 1 rows|tab 0 bytes|panel 19 0 k3 | about k3|" ]'
+    # the window shows its parts as tabs, stays on the one chosen, and folds what a row holds
+    printf '#!/bin/sh\nexport FAKE_PARTS=1 FAKE_LOG=%s/parts-asked\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/parts-source"; chmod +x "$t/parts-source"
+    printf 'editor-size 0 460\n' > "$t/parts-set"
+    in_parts() { # SCRIPT: the parts (the one shown in brackets), then the rows that hold others (+ open, - closed), of the last state
+        : > "$t/parts-asked"
+        LOPAN_SETTINGS="$t/parts-set" "$app" /x --with "$t/parts-source" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/parts-said" || true
+        awk '/^selected/ { a = b = "" } /^part 1/ { sub(/^part 1 [0-9]+ [0-9]+ /, ""); a = a "[" $0 "] " } /^part 0/ { sub(/^part 0 [0-9]+ [0-9]+ /, ""); a = a $0 " " }
+             /^fold/ { b = b ($2 ? "+" : "-") $5 } END { print a b }' "$t/parts-said"
+    }
+    down() { seq "$1" | sed 's/.*/key down;/' | tr '\n' ' '; }
+    out=$(in_parts "key home; wait 1; wait 1")
+    check "parts: the headings are tabs, the first is open, the row that holds others is folded (got: $out)" '[ "$out" = "[fields] read as source -3" ]'
+    fold=$(sed -n 's/^fold . \([0-9]* [0-9]*\) .*/\1/p' "$t/parts-said" | tail -1); as=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) read as/\1/p' "$t/parts-said" | tail -1)
+    src=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) source/\1/p' "$t/parts-said" | tail -1)
+    out=$(in_parts "key home; wait 1; wait 1; click $fold; wait 1")
+    check "parts: its triangle opens it, and what is in it that holds others is folded in turn (got: $out)" '[ "$out" = "[fields] read as source +3-1" ]'
+    out=$(in_parts "key home; wait 1; wait 1; click $fold; refresh; wait 1; refresh; wait 1; $(down 1) wait 1; wait 1")
+    check "parts: opened it stays so, read again and from cell to cell (got: $out)" '[ "$out" = "[fields] read as source +3-1" ]'
+    out=$(in_parts "key home; wait 1; wait 1; click $as; $(down 3) wait 1; wait 1; goto d/b.txt; wait 1; wait 1; key home; wait 1; wait 1")
+    check "parts: the one chosen stays, from cell to cell and box to box (got: $out)" '[ "$out" = "fields [read as] " ]'
+    out=$(in_parts "key home; wait 1; wait 1; click $src; goto d/b.txt; wait 1; wait 1; key home; wait 1; wait 1; state; goto d/a.txt; wait 1; wait 1; key home; wait 1; wait 1")
+    there=$(grep -n '^selected\|^part 1' "$t/parts-said" | sed 's/.*selected d/box d/; s/.*part 1 [0-9]* [0-9]* //' | tr '\n' ' ')
+    check "parts: where it isn't there the first is shown, and it comes back where it is (got: $there)" '[ "$there" = "box d/b.txt fields box d/a.txt source " ]'
+    out=$(in_parts "key home; $(down 4) wait 1; wait 1"); none=$(in_parts "key home; $(down 5) wait 1; wait 1")
+    check "parts: a cell without the first opens on the next, and one without any has no tabs (got: $out and [$none])" '[ "$out" = "[read as] source " ] && [ -z "$none" ]'
+    out=$(in_parts "key home; wait 1; wait 1; key enter; key tab; wait 1; state; key shift+tab; key home; $(down 2) key space; wait 1")
+    check "parts: in the panel Tab goes on to the next, and Space opens the row one is on (got: $out)" 'grep -q "^part 1 [0-9]* [0-9]* read as" "$t/parts-said" && [ "$out" = "[fields] read as source +3-1" ]'
+    in_parts "key home; key down; wait 1; wait 1; click $fold; wait 1; type e; key enter; wait 1; type e; type 7; key enter; wait 1" > /dev/null
+    check "parts: with rows open, e writes to the row it is on (asked: $(grep '^edit' "$t/parts-asked" | tr '\n' ' '))" 'grep "^edit" "$t/parts-asked" | grep -q "e:k2"'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
