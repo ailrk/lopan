@@ -155,16 +155,89 @@ internal Color shade(Color c, f32 k) {
     return c;
 }
 
-/* blocks are drawn far to near, so the nearer stand in front */
-internal View *g_tilt_view;
-internal int cmp_block(void const *a, void const *b, void *ctx) {
+/* ---- which block stands in front ----
+ *
+ * The eye is over the middle of the screen's width, nearer than the whole
+ * map. Of two blocks apart in depth (y) the lower one is nearer. Of two
+ * that share some depth, stand on the same side of the eye and are apart in
+ * width, it is the one nearer to the middle, however far down either goes:
+ * a tall box beside two short ones is behind both or in front of both. Two
+ * on different sides never hide each other.
+ *
+ * That is no order a sort could be given (it says nothing of most pairs), but
+ * it has no circles, as no two boxes share a place. So: far to near by the
+ * lower edge, and before each block those that are behind it and would come
+ * later. */
+
+/* `a` stands beside `b`, further from the eye at eye_x */
+internal b32 beside_behind(Box64 const *a, Box64 const *b, f64 eye_x) {
+    if (a->y >= b->y + b->h || b->y >= a->y + a->h)
+        return b_false; /* apart in depth */
+    b32 right = b->x + b->w > eye_x && a->x >= b->x + b->w;
+    b32 left = b->x < eye_x && a->x + a->w <= b->x;
+    return right || left;
+}
+
+typedef struct {
+    Box64 box;
+    f64 foot; /* its lower edge */
+    f64 off;  /* how far from the eye's x its middle is */
+    u32 which;
+    u32 state; /* 0 to come, 1 waiting for those behind it, 2 in the order */
+} TiltBlock;
+
+internal int cmp_tilt_block(void const *a, void const *b, void *ctx) {
     (void)ctx;
-    View *v = g_tilt_view;
-    Box64 x = cur_box(v, *(u32 const *)a), y = cur_box(v, *(u32 const *)b);
-    f64 ex = x.y + x.h, ey = y.y + y.h;
-    if (ex != ey)
-        return ex < ey ? -1 : 1;
-    return (*(u32 const *)a > *(u32 const *)b) - (*(u32 const *)a < *(u32 const *)b);
+    TiltBlock const *x = a, *y = b;
+    if (x->foot != y->foot)
+        return x->foot < y->foot ? -1 : 1;
+    if (x->off != y->off)
+        return x->off > y->off ? -1 : 1; /* (in one row, the outer ones first) */
+    return (x->which > y->which) - (x->which < y->which);
+}
+
+/* the boxes' numbers, far to near for an eye at eye_x: order[count] */
+internal void tilt_order(Box64 const *boxes, u32 count, f64 eye_x, u32 *order) {
+    ArenaTemp t = ScratchGet(0, 0);
+    TiltBlock *b = PushArray(t.arena, TiltBlock, count);
+    f64 tallest = 0;
+    for (u32 i = 0; i < count; i++) {
+        Box64 box = boxes[i];
+        b[i] = (TiltBlock){ .box = box, .foot = box.y + box.h, .off = fabs(box.x + box.w / 2 - eye_x), .which = i };
+        tallest = Max(tallest, box.h);
+    }
+    Sort(b, count, sizeof(*b), cmp_tilt_block, 0);
+    /* those that wait, each with how far it has looked for one behind it */
+    struct {
+        u32 at, next;
+    } *stack = (void *)PushArray(t.arena, u64, count);
+    u32 done = 0;
+    for (u32 first = 0; first < count; first++) {
+        if (b[first].state)
+            continue;
+        u32 depth = 0;
+        stack[depth].at = first;
+        stack[depth++].next = first + 1;
+        b[first].state = 1;
+        while (depth) {
+            u32 at = stack[depth - 1].at, k = stack[depth - 1].next;
+            /* one that shares some depth with it has its lower edge no further down than this */
+            f64 last = b[at].foot + tallest;
+            while (k < count && b[k].foot < last && (b[k].state || !beside_behind(&b[k].box, &b[at].box, eye_x)))
+                k++;
+            if (k < count && b[k].foot < last) {
+                stack[depth - 1].next = k + 1;
+                b[k].state = 1;
+                stack[depth].at = k;
+                stack[depth++].next = first + 1; /* (what is before the first is drawn) */
+                continue;
+            }
+            b[at].state = 2;
+            order[done++] = b[at].which;
+            depth--;
+        }
+    }
+    ScratchRelease(t);
 }
 
 internal void draw_node(View *v, u32 i);
@@ -199,13 +272,11 @@ internal void draw_block(View *v, u32 i) {
     /* the near side always faces the eye; of the two others, the one toward the middle */
     f32 front[8] = { fx[3], fy[3], fx[2], fy[2], tx[2], ty[2], tx[3], ty[3] };
     g->quad(g->ctx, front, shade(fill, 0.80f));
-    if (x + w < v->W / 2) {
-        f32 q[8] = { fx[1], fy[1], fx[2], fy[2], tx[2], ty[2], tx[1], ty[1] };
-        g->quad(g->ctx, q, shade(fill, 0.89f));
-    } else if (x > v->W / 2) {
-        f32 q[8] = { fx[0], fy[0], fx[3], fy[3], tx[3], ty[3], tx[0], ty[0] };
-        g->quad(g->ctx, q, shade(fill, 0.89f));
-    }
+    b32 left = x + w < v->W / 2, sided = left || x > v->W / 2;
+    u32 p = left ? 1 : 0, q = left ? 2 : 3; /* the corners of that side */
+    f32 side[8] = { fx[p], fy[p], fx[q], fy[q], tx[q], ty[q], tx[p], ty[p] };
+    if (sided)
+        g->quad(g->ctx, side, shade(fill, 0.89f));
     Color edge = Fade(v->pal.ink, 0.25f);
     Gfx_Line(g, fx[3], fy[3], fx[2], fy[2], 1, edge);
     /* the top, and on it what the box shows */
@@ -215,13 +286,14 @@ internal void draw_block(View *v, u32 i) {
     draw_node(v, i);
     v->in_block = b_false;
     v->tilt_z = 0;
-    /* where its top is seen, for a click */
+    /* where its top and its walls are seen, for a click */
     if (v->pick_count < ArrayCount(v->pick)) {
+        f32 top[8] = { tx[0], ty[0], tx[1], ty[1], tx[2], ty[2], tx[3], ty[3] };
         v->pick[v->pick_count].node = i;
-        for (int k = 0; k < 4; k++) {
-            v->pick[v->pick_count].q[k * 2] = tx[k];
-            v->pick[v->pick_count].q[k * 2 + 1] = ty[k];
-        }
+        v->pick[v->pick_count].faces = sided ? 3 : 2;
+        MemCopy(v->pick[v->pick_count].q[0], top, sizeof(top));
+        MemCopy(v->pick[v->pick_count].q[1], front, sizeof(front));
+        MemCopy(v->pick[v->pick_count].q[2], side, sizeof(side));
         v->pick_count++;
     }
 }
@@ -230,10 +302,15 @@ internal void draw_block(View *v, u32 i) {
 internal void draw_blocks(View *v) {
     if (!v->block_count)
         return;
-    g_tilt_view = v;
-    Sort(v->blocks, v->block_count, sizeof(u32), cmp_block, 0);
+    ArenaTemp t = ScratchGet(0, 0);
+    Box64 *boxes = PushArray(t.arena, Box64, v->block_count);
+    u32 *order = PushArray(t.arena, u32, v->block_count);
     for (u32 k = 0; k < v->block_count; k++)
-        draw_block(v, v->blocks[k]);
+        boxes[k] = cur_box(v, v->blocks[k]);
+    tilt_order(boxes, v->block_count, (v->W / 2 - v->ox) / v->s, order);
+    for (u32 k = 0; k < v->block_count; k++)
+        draw_block(v, v->blocks[order[k]]);
+    ScratchRelease(t);
 }
 
 internal b32 in_quad(f32 const *q, f32 x, f32 y) {
@@ -249,13 +326,16 @@ internal b32 in_quad(f32 const *q, f32 x, f32 y) {
     return !(pos && neg);
 }
 
-/* the block whose top is under a point of the screen, the nearest first; NONE if none */
+/* the block that is seen at a point of the screen, its top or a wall; NONE if none */
 internal u32 tilt_pick(View *v, f32 x, f32 y) {
     if (v->tilt <= 0)
         return NONE;
-    for (u32 k = v->pick_count; k-- > 0;)
-        if (in_quad(v->pick[k].q, x, y))
-            return v->pick[k].node;
+    for (u32 k = v->pick_count; k-- > 0;) {
+        for (u32 f = 0; f < v->pick[k].faces; f++) {
+            if (in_quad(v->pick[k].q[f], x, y))
+                return v->pick[k].node;
+        }
+    }
     return NONE;
 }
 

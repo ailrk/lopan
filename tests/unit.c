@@ -1633,6 +1633,90 @@ static void test_place_is_remote(void) {
     Settings_Set("remote.b", Str8(0, 0));
 }
 
+/* ---- the 3D view: which block is drawn over which ---- */
+
+/* what the eye at (ex, ey), below them all, sees of two boxes apart from each other: -1 `a` hides some of `b`,
+ * 1 `b` of `a`, 0 neither. By the angles they are seen under, and not by how tilt_order goes about it */
+static int hides(Box64 a, Box64 b, f64 ex, f64 ey) {
+    f64 lo[2] = { 1e9, 1e9 }, hi[2] = { -1e9, -1e9 };
+    Box64 both[2] = { a, b };
+    for (int k = 0; k < 2; k++) {
+        for (int c = 0; c < 4; c++) {
+            f64 x = both[k].x + (c & 1 ? both[k].w : 0) - ex, y = ey - both[k].y - (c & 2 ? both[k].h : 0);
+            lo[k] = Min(lo[k], x / y);
+            hi[k] = Max(hi[k], x / y);
+        }
+    }
+    if (hi[0] <= lo[1] + 1e-9 || hi[1] <= lo[0] + 1e-9)
+        return 0;
+    if (a.y >= b.y + b.h)
+        return -1;
+    if (b.y >= a.y + a.h)
+        return 1;
+    f64 from_a = fabs(a.x + a.w / 2 - ex), from_b = fabs(b.x + b.w / 2 - ex);
+    /* apart in width, on one side of the eye, or one of them before it */
+    if (a.x < ex && a.x + a.w > ex)
+        return -1;
+    if (b.x < ex && b.x + b.w > ex)
+        return 1;
+    return from_a < from_b ? -1 : 1;
+}
+
+/* how many pairs are drawn the wrong way round */
+static u32 wrongly_drawn(Box64 const *boxes, u32 count, f64 ex) {
+    static u32 order[4096];
+    f64 foot = 0;
+    for (u32 i = 0; i < count; i++) {
+        foot = Max(foot, boxes[i].y + boxes[i].h);
+        order[i] = NONE;
+    }
+    tilt_order(boxes, count, ex, order);
+    u32 wrong = 0;
+    for (u32 i = 0; i < count; i++) {
+        if (order[i] >= count)
+            return NONE; /* one is missing */
+        for (u32 k = i + 1; k < count; k++)
+            wrong += hides(boxes[order[i]], boxes[order[k]], ex, foot + 50) < 0;
+    }
+    return wrong;
+}
+
+static void test_tilt_order(void) {
+    /* a row, their lower edges one: the nearer to the middle, the nearer to the eye, on both sides of it */
+    Box64 row[5] = { { 0, 5, 10, 10 }, { 12, 0, 10, 15 }, { 24, 8, 10, 7 }, { 36, 0, 10, 15 }, { 48, 3, 10, 12 } };
+    CHECK(wrongly_drawn(row, 5, 29) == 0);
+    CHECK(wrongly_drawn(row, 5, -20) == 0);
+    CHECK(wrongly_drawn(row, 5, 90) == 0);
+    /* a tall one beside two short ones, nearer to the middle and further from it, its edge above and below theirs */
+    Box64 tall[3] = { { 20, 0, 10, 30 }, { 32, 2, 10, 12 }, { 32, 16, 10, 12 } };
+    CHECK(wrongly_drawn(tall, 3, 0) == 0);
+    CHECK(wrongly_drawn(tall, 3, 60) == 0);
+    tall[0].h = 26;
+    CHECK(wrongly_drawn(tall, 3, 0) == 0);
+    CHECK(wrongly_drawn(tall, 3, 60) == 0);
+    /* and any: each pair looked at */
+    static Box64 boxes[400];
+    u64 seed = 7;
+#define ROLL(n) (((seed = seed * 6364136223846793005ull + 1442695040888963407ull) >> 33) % (u64)(n))
+    u32 bad = 0;
+    for (u32 round = 0; round < 300; round++) {
+        u32 count = 0, want = 2 + (u32)ROLL(60);
+        for (u32 tries = 0; tries < 2000 && count < want; tries++) {
+            Box64 b = { (f64)ROLL(300), (f64)ROLL(300), 1 + (f64)(ROLL(4) ? ROLL(40) : ROLL(200)),
+                        1 + (f64)(ROLL(4) ? ROLL(40) : ROLL(200)) };
+            b32 free = b_true;
+            for (u32 k = 0; k < count && free; k++)
+                free = b.x >= boxes[k].x + boxes[k].w || boxes[k].x >= b.x + b.w || b.y >= boxes[k].y + boxes[k].h ||
+                       boxes[k].y >= b.y + b.h;
+            if (free)
+                boxes[count++] = b;
+        }
+        bad += wrongly_drawn(boxes, count, (f64)ROLL(400) - 50) != 0;
+    }
+#undef ROLL
+    CHECK(bad == 0);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -1671,6 +1755,7 @@ int main(void) {
     test_log_moves_on();
     test_page_letters(arena);
     test_page_wrap(arena);
+    test_tilt_order();
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();

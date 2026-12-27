@@ -734,8 +734,9 @@ struct View {
     b32 in_block;    /* drawing a block's top: draw_node draws it, not puts it off */
     struct {
         u32 node;
-        f32 q[8];
-    } pick[2048]; /* the tops of the blocks drawn, where they are seen, for a click */
+        u32 faces;
+        f32 q[3][8]; /* its top, its near wall, and the one beside that, if it shows */
+    } pick[2048];    /* the blocks drawn, where they are seen, for a click */
     u32 pick_count;
     u32 grain; /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
     /* what the view asks of the app (View_NextCommand), first in first out.

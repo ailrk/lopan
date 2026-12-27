@@ -593,21 +593,42 @@ internal int cmd_files(String8 cmd, int argc, char **argv) {
     return 0;
 }
 
-/* a text from a program, as a terminal can be given it: one line, no control
- * characters, those of two bytes (C1: some terminals obey them) neither */
-internal String8 plain_line(Arena *arena, String8 s) {
-    String8 out = Str8Copy(arena, s);
-    for (usize i = 0; i < out.size; i++) {
-        b32 two = out.str[i] == 0xc2 && i + 1 < out.size && out.str[i + 1] < 0xa0;
-        if (two)
-            out.str[i + 1] = ' ';
-        if (two || out.str[i] < 0x20 || out.str[i] == 0x7f)
-            out.str[i] = ' ';
+/* the letter at `i`, in bytes; 0 if a terminal is not to have it: a control
+ * character (those of two bytes, C1, are obeyed by some), one that turns
+ * the way the line is written, or bytes that are no letter */
+internal usize plain_letter(String8 s, usize i) {
+    u8 c = s.str[i];
+    if (c < 0x80)
+        return c >= 0x20 && c != 0x7f;
+    usize n = c >= 0xc2 && c < 0xe0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : c >= 0xf0 && c < 0xf5 ? 4 : 0;
+    if (!n || i + n > s.size)
+        return 0;
+    u32 code = c & (0x7f >> n);
+    for (usize k = 1; k < n; k++) {
+        if ((s.str[i + k] & 0xc0) != 0x80)
+            return 0;
+        code = code << 6 | (s.str[i + k] & 0x3f);
     }
-    usize n = Min(out.size, (usize)80);
-    while (n && n < out.size && (out.str[n] & 0xc0) == 0x80)
-        n--; /* not within a letter */
-    return Str8Prefix(out, n);
+    b32 turns =
+        code == 0x200e || code == 0x200f || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+    return code < 0xa0 || turns ? 0 : n;
+}
+
+/* a text from a program, as a terminal can be given it: one line, eighty bytes at the most, spaces for what is no letter */
+internal String8 plain_line(Arena *arena, String8 s) {
+    String8 out = { PushArrayNoZero(arena, u8, 80), 0 };
+    for (usize i = 0; i < s.size;) {
+        usize n = plain_letter(s, i);
+        if (out.size + Max(n, (usize)1) > 80)
+            break;
+        if (n)
+            MemCopy(out.str + out.size, s.str + i, n);
+        else
+            out.str[out.size] = ' ';
+        out.size += Max(n, (usize)1);
+        i += Max(n, (usize)1);
+    }
+    return out;
 }
 
 /* lopan sources [PROGRAM...]: a line each: who it says it is, its protocol,

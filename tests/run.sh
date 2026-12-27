@@ -2395,6 +2395,11 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     set -- $(st "$out" block); want=${1:-none}
     out=$("$app" "$ui" --size 1200x800 --script "fit; $glide click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
     check "app: 3D: a click on a block's top picks it (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" selected)" = "$want" ]'
+    # and so is its near wall: seen, it is what is clicked, not the box that is hidden behind it
+    out=$("$app" "$ui" --size 1200x800 --script "fit; layer level; $glide state" 2>/dev/null) || true
+    set -- $(st "$out" block); want=${1:-none}; wall=$(st "$out" block_wall)
+    out=$("$app" "$ui" --size 1200x800 --script "fit; layer level; $glide click ${wall:-0 0}; wait 0.05; state" 2>/dev/null) || true
+    check "app: 3D: a click on its wall picks it, too (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" selected)" = "$want" ]'
     out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; $glide state" 2>/dev/null) || true
     check "app: 3D: up close, the map lies flat to read (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "0.00" ]'
     rm -f "$t/config/lopan/settings"
@@ -2480,9 +2485,9 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     printf 'view 3d\n' > "$t/config/lopan/settings"
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
     out=$(in_view "fit; $glide state")
-    set -- $(st "$out" block)
+    set -- $(st "$out" block) # (selected, or the nearest would be another where it is dragged to)
     from="${2:-0} ${3:-0}"; to="$((${2:-0} + 90)) $((${3:-0} - 60))"
-    now=$(st "$(in_view "fit; $glide mdrag $from $to; state")" block)
+    now=$(st "$(in_view "fit; $glide click $from; wait 0.05; mdrag $from $to; state")" block)
     set -- ${now:-none 0 0} $to
     check "app: 3D: a drag keeps what is under the pointer under it (now: $2 $3, wanted: $4 $5)" '[ $(('"$2 - $4"')) -ge -4 ] && [ $(('"$2 - $4"')) -le 4 ] && [ $(('"$3 - $5"')) -ge -4 ] && [ $(('"$3 - $5"')) -le 4 ]'
     rm -f "$t/config/lopan/settings"

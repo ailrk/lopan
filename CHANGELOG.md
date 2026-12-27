@@ -45,6 +45,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- In the 3D view a box could be drawn over one that stands in front of it, where they stand side by side. A click on a box's side
+  picks that box now, and no longer the one hidden behind it.
 - When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
   undone, and the text of a file removed by it was lost.
 - The same when a single edit of several files (a folder removed or renamed) failed half way. `lopan edit` prints the undo of

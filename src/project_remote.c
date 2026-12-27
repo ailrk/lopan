@@ -1061,7 +1061,7 @@ SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
             /* `no` is what one from before there was a hello says; anything else is no answer */
             fit.state = Str8Match(r->last_word, Str8Lit("no")) ? Fit_Older : Fit_NoSource;
         else {
-            fit.protocol = (u32)Str8ToU64(f[0], 10);
+            fit.protocol = (u32)Min(Str8ToU64(f[0], 10), (u64)0xffffffff);
             fit.who = f[1];
             fit.state = fit.protocol < REMOTE_PROTOCOL   ? Fit_Older
                         : fit.protocol > REMOTE_PROTOCOL ? Fit_Newer
