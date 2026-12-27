@@ -266,6 +266,7 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
             cell->key = Str8Copy(arena, sp->key);
             cell->note = sp->note; /* the answer's, until every note is settled */
             cell->edit = Str8Copy(arena, sp->edit);
+            cell->names = sp->dst.size && !sp->edit.size;
         }
     }
     /* drawn line by line, a wider colour before the narrower ones on it, which then show */
@@ -319,13 +320,69 @@ internal b32 tones_say_something(Page const *page, u32 c, u32 to) {
     return b_false;
 }
 
+#define TABLE_COLUMNS 128
+
+/* A table's columns: where the names of each stand in its heading, and whether it has a turn: one that has cells, but
+ * for the first where that only names the row (the address of the chunk it is of) */
+typedef struct {
+    u32 from[TABLE_COLUMNS], to[TABLE_COLUMNS], turn[TABLE_COLUMNS]; /* turn: from 1; 0: none */
+    u32 count;
+} TableColumns;
+
+/* the column a cell stands in: the one whose name is over it, or nearest to it (numbers stand to the right) */
+internal u32 table_column(TableColumns const *t, PageCell const *k) {
+    u32 best = 0, away = ~0u, from = k->col - 1, to = from + k->len;
+    for (u32 c = 0; c < t->count; c++) {
+        u32 d = from >= t->to[c] ? from - t->to[c] + 1 : to <= t->from[c] ? t->from[c] - to + 1 : 0;
+        if (d < away) {
+            best = c;
+            away = d;
+        }
+    }
+    return best;
+}
+
+/* of the table under the heading `head`, whose cells are c up to `to` */
+internal void table_columns(Page const *page, u32 head, u32 c, u32 to, TableColumns *t) {
+    MemZero(t, sizeof(*t));
+    String8 line = Page_Line(page, head);
+    usize gap = 2;
+    for (usize b = 0; b < line.size; b++) {
+        if (line.str[b] == ' ') {
+            gap++;
+            continue;
+        }
+        if (gap >= 2) {
+            if (t->count == TABLE_COLUMNS)
+                break;
+            t->from[t->count++] = (u32)b;
+        }
+        t->to[t->count - 1] = (u32)b + 1;
+        gap = 0;
+    }
+    for (; c < to; c++) {
+        PageCell const *k = &page->cells[c];
+        b32 names_row = k->names && page->cells_from[k->line] == c;
+        if (page->table[k->line] == head && k->line != head && k->key.size && !names_row)
+            t->turn[table_column(t, k)] = 1;
+    }
+    for (u32 n = 0, turn = 0; n < t->count; n++)
+        t->turn[n] = t->turn[n] ? ++turn : 0;
+}
+
+/* does another key stand right beside the cell, `other` places in the page's cells from it, and has that tone already? */
+internal b32 tone_beside(Page const *page, u32 c, u32 other, u32 tone) {
+    PageCell const *a = &page->cells[Min(c, other)], *b = &page->cells[Max(c, other)];
+    return a->line == b->line && b->col <= a->col + a->len + 2 && Page_Tone(page, page->cells[other].key) == tone;
+}
+
 /* By turns, in the order they are read, and anew after each heading: like
  * things below like headings (chunks of one type) have like tones, and the
- * eye learns which is which. A tone the cell before has, or the one after
- * already, is not taken; nor, if another is left, one from the line above,
- * over the cell: fields of the same widths in each row would stand in stripes
- * else. Under a heading where that would say nothing (tones_say_something)
- * there is none */
+ * eye learns which is which. In a table each row is such a thing: a column has
+ * one tone from top to bottom, whatever a row leaves out, and so a field has
+ * the same in a table of its values as among the bytes. A tone that stands
+ * right beside it already is not taken. Under a heading where all that would
+ * say nothing (tones_say_something) there is none */
 void Page_Tones(Page *page, Arena *arena) {
     page->tones = PushArray(arena, KeyTone, page->cell_count + 1);
     for (u32 c = 0; c < page->cell_count; c++)
@@ -344,41 +401,38 @@ void Page_Tones(Page *page, Arena *arena) {
                 begins = line;
         head[c] = begins;
     }
-    u32 last = PAGE_TONES, under = 0; /* under: the cells of this heading end there */
-    b32 plain = b_false;
+    u32 last = 0, under = 0; /* under: the cells of this heading end there */
+    b32 plain = b_false, table = b_false;
+    TableColumns columns;
     for (u32 c = 0; c < page->cell_count; c++) {
         PageCell const *k = &page->cells[c];
-        u32 begins = head[c];
         if (c == under) {
-            while (under < page->cell_count && head[under] == begins)
+            while (under < page->cell_count && head[under] == head[c])
                 under++;
-            last = PAGE_TONES;
+            last = 0;
             plain = !tones_say_something(page, c, under);
+            table = !plain && head[c] && page->table[head[c]] == head[c];
+            if (table)
+                table_columns(page, head[c], c, under, &columns);
         }
-        if (plain)
+        if (plain || !k->key.size || Page_Tone(page, k->key))
             continue;
-        if (!k->key.size || Page_Tone(page, k->key))
+        u32 turn = last;
+        if (table && page->table[k->line] == head[c]) {
+            turn = columns.turn[table_column(&columns, k)];
+            if (!turn || (k->names && page->cells_from[k->line] == c))
+                continue;
+            page->tones[tone_at(page, k->key)].tone = (turn - 1) % PAGE_TONES + 1;
             continue;
-        u32 against[PAGE_TONES + 1] = { 0 }; /* how much speaks against each */
-        if (c && k[-1].line >= begins)
-            against[Page_Tone(page, k[-1].key)] += 8;
-        u32 next = c + 1;
+        }
+        u32 next = c + 1, tone = turn % PAGE_TONES + 1;
         while (next < page->cell_count && Str8Match(page->cells[next].key, k->key))
             next++;
-        if (next < page->cell_count)
-            against[Page_Tone(page, page->cells[next].key)] += 4;
-        for (u32 a = page->cells_from[k->line - 1]; k->line > begins && a < page->cells_from[k->line]; a++) {
-            PageCell const *up = &page->cells[a];
-            if (up->col < k->col + k->len && k->col < up->col + up->len)
-                against[Page_Tone(page, up->key)] = Max(against[Page_Tone(page, up->key)], 2u);
-        }
-        u32 best = last % PAGE_TONES + 1;
-        for (u32 n = 1; n < PAGE_TONES; n++) {
-            u32 other = (last + n) % PAGE_TONES + 1;
-            if (against[other] < against[best])
-                best = other;
-        }
-        page->tones[tone_at(page, k->key)].tone = last = best;
+        while ((c && tone_beside(page, c, c - 1, tone)) ||
+               (next < page->cell_count && tone_beside(page, next - 1, next, tone)))
+            tone = ++turn % PAGE_TONES + 1;
+        page->tones[tone_at(page, k->key)].tone = tone;
+        last = turn + 1;
     }
 }
 

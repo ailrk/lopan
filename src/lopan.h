@@ -423,6 +423,7 @@ typedef struct {
     u32 line, col, len;
     String8 key, note, edit;
     u32 nth; /* which of the cells with its key it is, from 0, in the order the source sent them; NODE_NONE: the only one */
+    b32 names; /* it leads somewhere and can't be changed: at the head of a table's row it says whose row that is */
 } PageCell;
 
 /* a page as a source answers it: its text, and what is said about pieces of it */

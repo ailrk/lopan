@@ -1925,7 +1925,7 @@ static void test_page_parts(Arena *arena) {
     CHECK(count == all - 3 && rows[4].line == 5 && rows[5].line == 9);
 }
 
-/* the ground cells stand on: one tone a key, wherever it is; another beside it and, where one is left, above it */
+/* the ground cells stand on: one tone a key, wherever it is, and another beside it */
 static void test_tones(Arena *arena) {
     /* four things of 8, 4 and 4 bytes, in rows of 16, the bytes' letters behind them with the same keys */
     TextSpan spans[4 * 16 * 2];
@@ -1953,8 +1953,7 @@ static void test_tones(Arena *arena) {
     for (u32 key = 0; key < 12; key++) {
         u32 tone = Page_Tone(&page, Str8C(keys[key]));
         CHECK(tone >= 1 && tone <= PAGE_TONES);
-        CHECK(!key || tone != Page_Tone(&page, Str8C(keys[key - 1])));    /* beside it */
-        CHECK(key < 3 || tone != Page_Tone(&page, Str8C(keys[key - 3]))); /* above it */
+        CHECK(!key || tone != Page_Tone(&page, Str8C(keys[key - 1]))); /* beside it */
     }
     CHECK(Page_Tone(&page, Str8Lit("none")) == 0 && Page_Tone(&page, Str8Lit("")) == 0);
 
@@ -1996,6 +1995,41 @@ static void test_tones(Arena *arena) {
     CHECK(!Page_Tone(&page, Str8Lit("r1")) && !Page_Tone(&page, Str8Lit("r2")));
     CHECK(Page_Tone(&page, Str8Lit("int")) && Page_Tone(&page, Str8Lit("bool")));
     CHECK(Page_Tone(&page, Str8Lit("int")) != Page_Tone(&page, Str8Lit("bool")));
+
+    /* A table of what two chunks have: a column has one tone in every row, though a row leaves a value out, the first
+     * cell, which only names the row, none; and a field the same as among the bytes under a chunk's own heading */
+    TextSpan both[] = {
+        { .line = 1, .col = 1, .len = 26, .has_class = b_true, .cls = Paint_Heading },
+        { .line = 2, .col = 1, .len = 4, .key = Str8Lit("n1"), .dst = Str8Lit("x") },
+        { .line = 2, .col = 9, .len = 4, .key = Str8Lit("a1"), .dst = Str8Lit("y"), .edit = Str8Lit("e") },
+        { .line = 2, .col = 17, .len = 1, .key = Str8Lit("b1") },
+        { .line = 2, .col = 23, .len = 4, .key = Str8Lit("c1") },
+        { .line = 3, .col = 1, .len = 4, .key = Str8Lit("n2"), .dst = Str8Lit("x") },
+        { .line = 3, .col = 20, .len = 1, .key = Str8Lit("b2") }, /* a number, to the right */
+        { .line = 3, .col = 23, .len = 4, .key = Str8Lit("c2") },
+        { .line = 4, .col = 1, .len = 4, .key = Str8Lit("n3"), .dst = Str8Lit("x") },
+        { .line = 4, .col = 9, .len = 4, .key = Str8Lit("a3") },
+        { .line = 4, .col = 23, .len = 4, .key = Str8Lit("c3") },
+        { .line = 6, .col = 1, .len = 5, .has_class = b_true, .cls = Paint_Heading },
+        { .line = 7, .col = 1, .len = 2, .key = Str8Lit("a4") },
+        { .line = 7, .col = 4, .len = 2, .key = Str8Lit("a4") },
+        { .line = 7, .col = 7, .len = 2, .key = Str8Lit("b4") },
+        { .line = 7, .col = 10, .len = 2, .key = Str8Lit("c4") }
+    };
+    PageAnswer rows = { .text = Str8Lit(
+                            "chunk   before  day   what\n0x10    0x20    1     rent\n0x11               2  food\n"
+                            "0x12    0x30          rent\n\nChunk\n00 00 00 00\n"),
+                        .spans = both,
+                        .span_count = ArrayCount(both) };
+    Page_Make(&page, arena, &rows);
+    Page_Tones(&page, arena);
+    static char const *const column[3][4] = { { "a1", "a3", "a4", "a4" },
+                                              { "b1", "b2", "b4", "b4" },
+                                              { "c1", "c2", "c3", "c4" } };
+    for (u32 c = 0; c < 3; c++)
+        for (u32 row = 0; row < 4; row++)
+            CHECK(Page_Tone(&page, Str8C(column[c][row])) == c + 1);
+    CHECK(!Page_Tone(&page, Str8Lit("n1")) && !Page_Tone(&page, Str8Lit("n2")) && !Page_Tone(&page, Str8Lit("n3")));
 }
 
 /* a table: a heading of three columns or more and what is under it, to an empty line; its heading stays in sight, in the
