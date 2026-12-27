@@ -91,8 +91,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
+      # what failed is said in the run's annotations, too: its log is only for who is signed in
       - name: build and test
-        run: nix build .#lopan -L
+        shell: bash
+        run: |
+          nix build .#lopan -L 2>&1 | tee "$RUNNER_TEMP/build.log" && exit
+          grep -aE "FAIL|error:|Error|panic|Abort|Segmentation" "$RUNNER_TEMP/build.log" | tail -8 | cut -c1-600 | sed 's/^/::error::/'
+          exit 1
 
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows
