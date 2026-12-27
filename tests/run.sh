@@ -1552,9 +1552,12 @@ X
     found() { "$app" fi:/x --size 1200x800 --script "$1" 2>/dev/null; }
     rm -f "$t/fake-find"
     out=$(found "type /; type far; wait 1; state" | grep '^find' | tr '\n' '|') || true
-    check "find: what the source has and the map has not (got: $out), asked once for the whole word (asked: $(grep -c '^find' "$t/fake-find"))" '[ "$out" = "find fi also has|find_row d/far.txt|" ] && [ "$(grep "^find" "$t/fake-find")" = "find 8 far" ]'
+    check "find: what the source has and the view has not listed (got: $out), asked once for the whole word (asked: $(grep -c '^find' "$t/fake-find"))" '[ "$out" = "find fi also has|find_row d/far.txt|find_row d/a.txt|" ] && [ "$(grep "^find" "$t/fake-find")" = "find 8 far" ]'
     out=$(found "type /; type far; wait 1; key enter; refresh; print; typed" | tr '\n' '|') || true
     check "find: Enter brings it onto the map and goes there (got: $out)" '[ "$out" = "d/far.txt||" ]'
+    # one on the map that the view does not list itself counts, too; one it lists stands there once
+    out=$(found "type /; type near; wait 1; state; key enter; print; type /; type far; wait 1; state" | grep '^find\|^d/\|^seeking' | tr '\n' '|') || true
+    check "find: a hit whose box is on the map is listed, and gone to at once (got: $out)" '[ "$out" = "find fi also has|find_row d/b.txt|d/b.txt|find fi also has|find_row d/far.txt|find_row d/a.txt|" ]'
     out=$(found "key space; type /; type far; wait 1; key enter; refresh; print" | tr '\n' '|') || true
     check "find: while paused, too (got: $out)" '[ "$out" = "d/far.txt|" ]'
     out=$(found "goto d/b.txt; type /; type lost; wait 1; key enter; state; refresh; refresh; print; refresh; print; state" | grep -E '^seeking|^d/|^toast' | tr '\n' '|') || true

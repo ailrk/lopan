@@ -3,8 +3,8 @@
  *
  * What is typed is looked for in the index first, at once (run_search). A
  * source that says it can be asked (docs/remote.md, find) is then asked for
- * the same words, a moment after the last key, and what it has that is not on
- * the map stands under the hits, set apart.
+ * the same words, a moment after the last key, and what it has that is not
+ * among the hits stands under them, set apart.
  *
  *   Ask_Typed     words are there, not asked yet: more may be typed
  *   Ask_Out       asked, no answer yet
@@ -42,14 +42,20 @@ internal b32 find_overdue(View *v) {
     return v->find_out && v->now - v->find_asked >= FIND_WAIT;
 }
 
-/* the ones that are not on the map: those are among the view's own hits */
+/* The ones the view has not listed itself. That may be one that is on the map: the source knows more of it than its
+ * name, or the view's list was full before it came to it */
 internal void find_rows_again(View *v) {
     v->find_row_count = 0;
     if (v->find_state != Ask_Answered)
         return;
-    for (u32 i = 0; i < v->found.count && i < FIND_MAX; i++)
-        if (Idx_Find(v->ix, v->found.hits[i].id) == NONE)
+    for (u32 i = 0; i < v->found.count && i < FIND_MAX; i++) {
+        u32 node = Idx_Find(v->ix, v->found.hits[i].id);
+        b32 listed = b_false;
+        for (u32 k = 0; k < v->hit_count && !listed; k++)
+            listed = v->hits[k] == node;
+        if (!listed)
             v->find_rows[v->find_row_count++] = i;
+    }
 }
 
 /* the words in the box were typed, or looked for again in a new index */
@@ -219,8 +225,8 @@ internal void hit_step(View *v, b32 down) {
 
 /* the k-th of them is picked: gone to, or sought */
 internal void hit_pick(View *v, u32 k) {
-    if (k < v->hit_count) {
-        u32 node = v->hits[k];
+    u32 node = k < hits_all(v) ? Idx_Find(v->ix, hit_id(v, k)) : NONE;
+    if (node != NONE) {
         searched_add(v, node);
         go_to(v, node, b_true);
     } else if (k < hits_all(v)) {

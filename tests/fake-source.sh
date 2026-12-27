@@ -107,7 +107,7 @@
 # FAKE_DIES=WORD: it ends at that question, without an answer. FAKE_QUIET=WORD: it never answers it.
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
-# it, and d/a.txt, which the window has; `many` as many as asked for, and more;
+# it, and d/a.txt, which is on the map; `near` only d/b.txt, on the map too; `many` as many as asked for, and more;
 # `lost` a node that never comes; `busy` is refused; `late` comes after FAKE_LATE seconds (1);
 # anything else is not found.
 LC_ALL=C
@@ -397,6 +397,8 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 far) answer ok "0
 $hit
 d/a.txt${tab}a.txt${tab}file${tab}d" ;;
+                near) answer ok "0
+d/b.txt${tab}b.txt${tab}file${tab}d" ;;
                 many)
                     hits=""
                     for n in $(seq 1 "$max"); do hits="$hits

@@ -320,7 +320,9 @@ up to 160 bytes, in the case it was typed; what matches is the source's to
 say. MORE is `1` when there are more than these, `0` when these are all,
 `?` when that isn't known. Then a line for each, the best first: a node's
 ID, its NAME, its KIND, and WHERE it is, for people to read. The window
-shows them under its own, without those it has already. A source that
+shows them under its own hits, without those that are among these: one
+that is on the map counts as well, as a source may look through more than
+names. A source that
 can't look now answers `no` and why.
 
 - It answers from what it holds: while it looks, nothing else can be asked,
