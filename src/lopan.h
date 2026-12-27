@@ -481,7 +481,7 @@ typedef struct {
 } PagePos;
 
 /* the tone the cells of a key stand on, from 1 */
-#define PAGE_TONES 3
+#define PAGE_TONES 6
 typedef struct {
     String8 key;
     u32 tone;

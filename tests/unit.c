@@ -2084,6 +2084,28 @@ static void test_page_aside(Arena *arena) {
     CHECK(Page_Aside(&none, arena, &aside) == 0);
 }
 
+/* what is written on a ground can be read: 4.5 to 1 at the least, each paint on each of them, in both themes */
+static f64 luminance(Color c) {
+    f64 of[3] = { c.r / 255.0, c.g / 255.0, c.b / 255.0 };
+    for (u32 k = 0; k < 3; k++)
+        of[k] = of[k] <= 0.04045 ? of[k] / 12.92 : pow((of[k] + 0.055) / 1.055, 2.4);
+    return 0.2126 * of[0] + 0.7152 * of[1] + 0.0722 * of[2];
+}
+
+static void test_tint_contrast(void) {
+    for (u32 dark = 0; dark < 2; dark++) {
+        Palette p = palette(dark != 0);
+        u32 bad = 0;
+        for (u32 n = 0; n < PAGE_TONES * 2; n++)
+            for (u32 k = 0; k < Paint_Count + 1; k++) {
+                Color c = !k ? p.code : k == Paint_Count ? p.link : p.tint_paint[k];
+                f64 a = luminance(c), b = luminance(p.tint[n / PAGE_TONES][n % PAGE_TONES]);
+                bad += (Max(a, b) + 0.05) / (Min(a, b) + 0.05) < 4.49;
+            }
+        CHECK(bad == 0);
+    }
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2135,6 +2157,7 @@ int main(void) {
     test_none_left();
     test_tones(arena);
     test_tables(arena);
+    test_tint_contrast();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

@@ -455,9 +455,11 @@ typedef struct {
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
     Color heat, mark, kinds[8]; /* what layers paint with */
     Color table_row;            /* the paler ground of every other row of a table */
-    Color tint[PAGE_TONES];     /* the ground cells stand on, by turns (view_editor_tint.c) */
-    Color change[Change_Count]; /* a change's glow, by its kind */
-    Color paint[Paint_Count];   /* by Paint_* */
+    Color tint[2]
+              [PAGE_TONES]; /* the ground cells stand on, by turns, of the page and of the panel (view_editor_tint.c) */
+    Color tint_paint[Paint_Count]; /* paint, for a text whose cells stand on one */
+    Color change[Change_Count];    /* a change's glow, by its kind */
+    Color paint[Paint_Count];      /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
 } Palette;
 
@@ -953,6 +955,27 @@ internal u32 cut_at(View *v, u32 node, f32 px, f32 py);
 
 /* ---- colours ---- */
 
+/* The grounds cells stand on, six hues: the page's, and a step stronger the panel's, where there is little of each. In
+ * such an order that neighbours are far apart for those, too, who see no red or no green, lighter and darker by turns.
+ * And the paints for a text on them, a little darker (in the dark lighter), so that each is 4.5 to 1 on every one */
+internal void tint_palette(Palette *p, b32 dark) {
+    static u32 const page[2][PAGE_TONES] = { { 0xcce2fe, 0xc8f1f3, 0xc8ebc8, 0xffe3e6, 0xe8d7fe, 0xfcecc4 },
+                                             { 0x224167, 0x013739, 0x503d01, 0x38244d, 0x234a26, 0x4e1c25 } };
+    static u32 const panel[2][PAGE_TONES] = { { 0xbedafe, 0xb7edf0, 0xb8e6b8, 0xffdbde, 0xe2ccff, 0xfae4b0 },
+                                              { 0x234877, 0x023f42, 0x5a4403, 0x42285b, 0x245427, 0x5c1f2a } };
+    b32 d = dark != 0;
+    for (u32 n = 0; n < PAGE_TONES; n++) {
+        p->tint[0][n] = Rgb(page[d][n]);
+        p->tint[1][n] = Rgb(panel[d][n]);
+    }
+    MemCopy(p->tint_paint, p->paint, sizeof(p->paint));
+    p->tint_paint[Paint_Comment] = Rgb(dark ? 0xafbeb7 : 0x4e6057);
+    p->tint_paint[Paint_String] = Rgb(dark ? 0xa5c98a : 0x35662b);
+    p->tint_paint[Paint_Number] = Rgb(dark ? 0xe1b273 : 0x8a4a0d);
+    p->tint_paint[Paint_Keyword] = Rgb(dark ? 0xd1abf2 : 0x7a3e9d);
+    p->tint_paint[Paint_Type] = Rgb(dark ? 0x7fc8d0 : 0x1c646e);
+}
+
 internal Palette palette(b32 dark) {
     Palette p;
     if (!dark) {
@@ -1005,11 +1028,7 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Keyword] = Rgb(0x7a3e9d);
         p.paint[Paint_Type] = Rgb(0x1f6f7a);
         p.paint[Paint_Heading] = p.ink;
-        /* quiet, and apart without red or green: blue, sand, grey */
         p.table_row = Rgb(0xf0f5f2);
-        p.tint[0] = Rgb(0xdfebfb);
-        p.tint[1] = Rgb(0xf7edcc);
-        p.tint[2] = Rgb(0xe7ebe9);
     } else {
         p.bg = Rgb(0x0d1512);
         p.dir[0] = Rgb(0x14201b);
@@ -1061,9 +1080,6 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Type] = Rgb(0x7fc8d0);
         p.paint[Paint_Heading] = p.ink;
         p.table_row = Rgb(0x1c2a24);
-        p.tint[0] = Rgb(0x1a2f49);
-        p.tint[1] = Rgb(0x353017);
-        p.tint[2] = Rgb(0x2a3531);
     }
     p.change[Change_Plain] = p.change[Change_Written] = p.glow;
     p.change[Change_New] = p.added;
@@ -1071,6 +1087,7 @@ internal Palette palette(b32 dark) {
     p.change[Change_Busy] = dark ? Rgb(0x74897f) : Rgb(0x8aa096);
     p.change[Change_Grew] = p.in;
     p.change[Change_Shrank] = p.mark;
+    tint_palette(&p, dark);
     return p;
 }
 

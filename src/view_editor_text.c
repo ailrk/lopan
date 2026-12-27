@@ -263,7 +263,7 @@ internal b32 editor_step_into_sight(View *v, EditorText *tx) {
         return b_false;
     u32 rows = editor_rows(v, tx), at = text_row_of(tx, tx->cur), first = (u32)tx->scroll;
     u32 last = Min(first + Max(rows, 1u), text_rows(tx)) - 1;
-    if (rows > 2 && text_head(tx, first))
+    if (rows > 2 && text_head(v, tx, first))
         first++; /* a heading stands over that one */
     if (at >= first && at <= last)
         return b_false;
@@ -463,6 +463,7 @@ internal void line_mark(Gfx *g, LineDraw const *d, u32 from, u32 to, Color c) {
 }
 
 internal void draw_find_marks(View *v, LineDraw const *d, u32 line);
+internal b32 text_tinted(View *v, EditorText *tx);
 internal void draw_tint(View *v, EditorText *tx, LineDraw const *d, u32 line);
 internal void draw_table_row(View *v, EditorText *tx, u32 line, u32 row, f32 x, f32 w, f32 y, f32 h);
 
@@ -470,16 +471,35 @@ internal void draw_table_row(View *v, EditorText *tx, u32 line, u32 row, f32 x, 
 
 /* What is under the pointer is seen beside what the cursor lights, and not taken for it: a frame round it, and round
  * all of it, though its cells stand a place or two apart (a number's bytes) */
-internal void line_frame(View *v, LineDraw const *d, u32 from, u32 to) {
+internal void line_frame(View *v, LineDraw const *d, u32 from, u32 to, f32 thick, f32 fill, Color c) {
     from = Max(from, d->from);
     if (d->to < d->size)
         to = Min(to, d->to);
     if (from >= to)
         return;
-    f32 x = line_x(d, from), line = Max(1.0f, floorf(U(v, 1)));
-    line_mark(v->g, d, from, to, Fade(v->pal.in, 0.16f));
-    Gfx_Frame(v->g, x - line, d->base - d->fs, line_x(d, to) - x + line * 2, d->fs * 1.35f, line,
-              Fade(v->pal.in, 0.75f));
+    f32 x = line_x(d, from), line = Max(1.0f, floorf(U(v, thick)));
+    if (fill > 0)
+        line_mark(v->g, d, from, to, Fade(c, fill));
+    Gfx_Frame(v->g, x - line, d->base - d->fs, line_x(d, to) - x + line * 2, d->fs * 1.35f, line, Fade(c, 0.75f));
+}
+
+/* cells that stand together on a line, framed as one: `next` is the next of them, or, with none, what there is so far */
+typedef struct {
+    u32 from, to;
+    f32 thick, fill;
+    Color c;
+} LitRun;
+
+internal void lit_run(View *v, LineDraw const *d, LitRun *run, PageCell const *next) {
+    if (run->to && (!next || next->col - 1 > run->to + LIT_TOGETHER)) {
+        line_frame(v, d, run->from, run->to, run->thick, run->fill, run->c);
+        run->to = 0;
+    }
+    if (!next)
+        return;
+    if (!run->to)
+        run->from = next->col - 1;
+    run->to = Max(run->to, next->col - 1 + next->len);
 }
 
 /* under the line: what is looked for, what is selected on it, and the cells the cursor and the pointer light */
@@ -501,26 +521,22 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
     String8 cursor = v->editor.lit_cursor, pointer = v->editor.lit_pointer;
     /* the panel has the keys, and is on what the page has not: what the page's cursor is on is not meant now */
     b32 elsewhere = !keys && its && v->editor.focused && !Str8Match(cursor, d->key);
-    u32 run_from = 0, run_to = 0; /* the cells of the pointer's KEY that stand together, so far */
+    b32 tinted = text_tinted(v, tx);
+    LitRun by_pointer = { .thick = 1, .fill = tinted ? 0 : 0.16f, .c = v->pal.in };
+    LitRun by_cursor = { .thick = 1, .c = Fade(v->pal.ink, elsewhere ? 0.4f : 1) };
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
         b32 cur = its && li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
         b32 same = k->key.size && ((d->key.size && its && Str8Match(k->key, d->key)) || Str8Match(k->key, cursor));
-        b32 under = k->key.size && Str8Match(k->key, pointer);
-        if (cur || same)
+        if (cur || (same && !tinted))
             line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, elsewhere ? 0.12f : cur ? 0.40f : 0.24f));
-        if (!under)
-            continue;
-        if (run_to && k->col - 1 > run_to + LIT_TOGETHER) {
-            line_frame(v, d, run_from, run_to);
-            run_to = 0;
-        }
-        if (!run_to)
-            run_from = k->col - 1;
-        run_to = Max(run_to, k->col - 1 + k->len);
+        if (same && tinted)
+            lit_run(v, d, &by_cursor, k);
+        if (k->key.size && Str8Match(k->key, pointer))
+            lit_run(v, d, &by_pointer, k);
     }
-    if (run_to)
-        line_frame(v, d, run_from, run_to);
+    lit_run(v, d, &by_cursor, 0);
+    lit_run(v, d, &by_pointer, 0);
     if (keys && panel_text && li == tx->cur.line && !d->from && editor_cur_cell(tx) == NONE && page->cell_count)
         line_mark(g, d, 0, first_column(line), Fade(v->pal.in, 0.40f)); /* a row that is no cell: its name */
     if (keys && !page->cell_count && li == tx->cur.line)                /* a plain cursor */
@@ -535,6 +551,7 @@ internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, Strin
                                Arena *scratch) {
     Gfx *g = v->g;
     Page *page = &tx->page;
+    b32 tinted = text_tinted(v, tx);
     u8 *ink = PushArrayNoZero(scratch, u8, line.size + 1);
     MemSet(ink, INK_PLAIN, line.size);
     while (*paint_at < page->paint_count && page->paints[*paint_at].line < li)
@@ -561,7 +578,7 @@ internal void editor_line_text(View *v, EditorText *tx, LineDraw const *d, Strin
         if (ink[a] == INK_LINK)
             c = v->pal.link;
         else if (ink[a] != INK_PLAIN)
-            c = v->pal.paint[ink[a]];
+            c = (tinted ? v->pal.tint_paint : v->pal.paint)[ink[a]];
         g->text(g->ctx, Font_Mono, d->fs, line_x(d, a), d->base, Str8Substr(line, a, b), c, d->adv);
         if (ink[a] == Paint_Heading) /* bold, in letters as wide as the others: drawn twice */
             g->text(g->ctx, Font_Mono, d->fs, line_x(d, a) + U(v, 0.6f), d->base, Str8Substr(line, a, b), c, d->adv);
@@ -681,7 +698,8 @@ internal void editor_bar_press(View *v, u32 bar, f32 x, f32 y) {
 /* a line that goes on past an edge says so there, in the margin, so wide */
 internal void draw_goes_on(View *v, LineDraw const *d, f32 x, f32 wide, b32 right) {
     Gfx *g = v->g;
-    g->rect(g->ctx, x, d->base - d->fs, wide, d->fs * 1.35f, v->pal.panel);
+    f32 y0 = floorf(d->base - d->fs), y1 = ceilf(d->base + d->fs * 0.35f); /* over all of a ground that is there */
+    g->rect(g->ctx, x, y0, wide, y1 - y0, v->pal.panel);
     g->text(g->ctx, Font_Bold, d->fs, x + U(v, 1), d->base, right ? Str8Lit("\xe2\x80\xba") : Str8Lit("\xe2\x80\xb9"),
             v->pal.in, 0);
 }
