@@ -200,13 +200,18 @@ internal int cmp_tilt_block(void const *a, void const *b, void *ctx) {
 internal void tilt_order(Box64 const *boxes, u32 count, f64 eye_x, u32 *order) {
     ArenaTemp t = ScratchGet(0, 0);
     TiltBlock *b = PushArray(t.arena, TiltBlock, count);
-    f64 tallest = 0;
     for (u32 i = 0; i < count; i++) {
         Box64 box = boxes[i];
         b[i] = (TiltBlock){ .box = box, .foot = box.y + box.h, .off = fabs(box.x + box.w / 2 - eye_x), .which = i };
-        tallest = Max(tallest, box.h);
     }
     Sort(b, count, sizeof(*b), cmp_tilt_block, 0);
+    /* the topmost edge among each TILT_GROUP of them: most groups begin below a box, and are passed over whole */
+    enum {
+        TILT_GROUP = 64
+    };
+    f64 *top = PushArray(t.arena, f64, count / TILT_GROUP + 1);
+    for (u32 i = 0; i < count; i++)
+        top[i / TILT_GROUP] = i % TILT_GROUP ? Min(top[i / TILT_GROUP], b[i].box.y) : b[i].box.y;
     /* those that wait, each with how far it has looked for one behind it */
     struct {
         u32 at, next;
@@ -221,11 +226,15 @@ internal void tilt_order(Box64 const *boxes, u32 count, f64 eye_x, u32 *order) {
         b[first].state = 1;
         while (depth) {
             u32 at = stack[depth - 1].at, k = stack[depth - 1].next;
-            /* one that shares some depth with it has its lower edge no further down than this */
-            f64 last = b[at].foot + tallest;
-            while (k < count && b[k].foot < last && (b[k].state || !beside_behind(&b[k].box, &b[at].box, eye_x)))
-                k++;
-            if (k < count && b[k].foot < last) {
+            while (k < count) {
+                if (k % TILT_GROUP == 0 && top[k / TILT_GROUP] >= b[at].foot)
+                    k += TILT_GROUP;
+                else if (b[k].state || !beside_behind(&b[k].box, &b[at].box, eye_x))
+                    k++;
+                else
+                    break;
+            }
+            if (k < count) {
                 stack[depth - 1].next = k + 1;
                 b[k].state = 1;
                 stack[depth].at = k;
