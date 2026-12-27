@@ -109,6 +109,7 @@ function cellsOf(c) {
     (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1f64f) ||
     (c >= 0x1f900 && c <= 0x1f9ff) || (c >= 0x20000 && c <= 0x3fffd)) ? 2 : 1;
 }
+const joins = (s, i) => s.charCodeAt(i) > 0x2ff && /\p{M}/u.test(s.substr(i, isPair(s, i) ? 2 : 1)); // an accent on the letter before it: drawn with it
 const isPair = (s, i) => s.codePointAt(i) > 0xffff; // one letter, two places in the string
 // A line with tabs, or letters beyond ASCII: its text as drawn, tabs as spaces, four cells wide; the cell each place of
 // that starts at (`at`, and one for the end); where in it each place of the line as written is (`shown`); and where in
@@ -547,7 +548,8 @@ class MapView {
     for (let i = from; i < to;) {
       let j = i;
       const kind = k => line.charCodeAt(k) < 128 ? 0 : laid.at[k + (isPair(line, k) ? 2 : 1)] - laid.at[k] > 1 ? 2 : 1, first = kind(i);
-      do j += isPair(line, j) ? 2 : 1; while (j < to && first < 2 && kind(j) === first);
+      do j += isPair(line, j) ? 2 : 1; while (j < to && first < 2 && kind(j) === first && !joins(line, j));
+      while (j < to && joins(line, j)) j += isPair(line, j) ? 2 : 1;
       ctx.fillText(line.slice(i, j), x + laid.at[i] * s, base);
       i = j;
     }

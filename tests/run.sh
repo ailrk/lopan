@@ -227,7 +227,7 @@ if command -v node > /dev/null 2>&1; then
     # what the page draws, its script run without a browser (tests/viewer.js)
     od=$t/odd
     mkdir -p "$od"
-    printf 'char *a = "\303\251t\303\251"; int b = 42;\n/* \346\227\245\346\234\254 */\tint two(void) { return b; }\n' > "$od/a.c"
+    printf 'char *a = "\303\251t\303\251"; int b = 42;\n/* \346\227\245\346\234\254 */\tint two(void) { return b; }\nchar *c = "e\314\201x";\n' > "$od/a.c"
     : > "$od/empty.c"
     "$lopan" export "$od" -o "$t/odd.html" > /dev/null 2>&1
     drawn() { node "$here/viewer.js" "$t/odd.html" "$@" 2>&1; }
@@ -235,6 +235,8 @@ if command -v node > /dev/null 2>&1; then
     check "the page: colours stand on their words behind letters of two bytes (got: $out)" 'case "$out" in *"1 15 code ; |1 17 type int|1 20 code  b = |1 25 number 42|"*) ;; *) false ;; esac'
     out=$(drawn text "a.c#two" | tr '\n' '|')
     check "the page: a wide letter has two cells, a tab goes on from there, a mention lies on its word (got: $out)" 'case "$out" in *"2 3 comment 日|2 5 comment 本|"*"2 12 type int|"*"code  b; }|"*"2 35 link b|"*) ;; *) false ;; esac'
+    out=$(drawn text "a.c#c" | sed -n 's/^3 \([0-9]*\) string /\1 /p' | od -An -c | tr -d ' \n')
+    check "the page: an accent that is a letter of its own is drawn with the one before it (got: $out)" '[ "$out" = "10\"e314201\\n13x\"\\n" ]'
     out="$(drawn mini 1300) $(drawn resize | tr '\n' ' ')"
     check "the page: the small map is as high as it should be, and the map is there while the window is resized (got: $out)" 'set -- $out; [ "$1 $2" = "$3 $4" ] && [ "$5" -gt 0 ] && [ "$6" = 0 ]'
     out="$(drawn name empty.c), $(drawn name a.c#a)"
