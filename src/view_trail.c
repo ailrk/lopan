@@ -94,6 +94,7 @@ internal void trail_take(View *v, u32 to) {
      * the reader came for. Found now, while the uses are the selection's */
     b32 has_line = b_false;
     Box64 line = { 0 };
+    f64 name_end = 0;
     u32 lit = NONE;
     u32 use = against ? first_use_in(v, to) : NONE;
     if (use != NONE) {
@@ -101,7 +102,7 @@ internal void trail_take(View *v, u32 to) {
         u32 leaf = use_leaf(v, r);
         if (leaf != NONE) {
             has_line = b_true;
-            line = use_line_box(v, r, leaf);
+            line = use_line_box(v, r, leaf, &name_end);
             lit = v->ref_order[v->uses[use]];
         }
     }
@@ -110,7 +111,7 @@ internal void trail_take(View *v, u32 to) {
 
     /* the place is selected; its using line in the middle, lit for a moment */
     if (has_line && v->sel.at == to) {
-        fly_to_box(v, line, reading_scale(v));
+        fly_to_line(v, line, name_end);
         v->flash_ref = lit;
         v->flash_t0 = v->now;
     }

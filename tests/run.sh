@@ -1371,6 +1371,13 @@ X
     check "app: the uses of the selection are counted (got: $(st "$out" uses))" '[ "$(st "$out" uses)" -ge 1 ]'
     check "app: j goes to the first use" '[ "$(echo "$out" | awk "\$1==\"use_at\"" | tail -1 | cut -d" " -f2)" = 1 ]'
     check "app: the panel lists lines of code under its rows" '[ "$(st "$out" info_code_rows)" -ge 1 ]'
+    # a call in a function too long and too wide to be read whole: its line at a size to read (a row is 12 high)
+    wf=$t/widefn; mkdir -p "$wf"
+    { echo 'int swept(int x) { return x; }'; echo 'int host(void) {'; echo '    int n = 0;'
+      echo "    n +=$(seq -s ' + ' 1 90);"; for n in $(seq 1 280); do [ "$n" = 200 ] && echo '    n += swept(1);' || echo "    n += $n;"; done
+      echo '    return n;'; echo '}'; } > "$wf/a.c"
+    out=$("$app" "$wf" --size 1300x800 --script "goto a.c#swept; type j; wait 1; state" 2>/dev/null | awk '$1 == "sel_box" { y = $3 + $5 / 2 } $1 == "sel_at" { at = $3 } $1 == "camera" { c = $3 } END { printf "%.0f", 2 * (at - 400) / (y - c) }') || true
+    check "app: a call in a long, wide function can be read when one goes to it (a row is $out high)" '[ "$out" -ge 12 ]'
     # what the selection depends on and what uses it: folded until opened
     out=$("$app" "$ui" --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
     check "app: the selection's lists start folded" '[ "$(st "$out" info_folded)" = 1 ]'

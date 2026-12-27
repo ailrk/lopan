@@ -102,8 +102,8 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     return b_true;
 }
 
-/* where on the map the line of a use is written, in the leaf that holds it */
-internal Box64 use_line_box(View *v, Ref *r, u32 leaf) {
+/* where on the map the line of a use is written, in the leaf that holds it; *name_end: where the name in it ends */
+internal Box64 use_line_box(View *v, Ref *r, u32 leaf, f64 *name_end) {
     Node *n = N(v, leaf);
     Box64 b = v->box[leaf];
     TextGeo t = text_geo(v, leaf, b); /* only its rows and columns are used here, not the screen */
@@ -111,7 +111,24 @@ internal Box64 use_line_box(View *v, Ref *r, u32 leaf) {
     String8 text = ft ? file_line(ft, r->line - 1) : Str8(0, 0);
     TextAt a = text_at(&t, r->line, r->col >= 1 ? line_col(text, r->col - 1) : 0);
     Box64 line = { b.x + 2 + a.c * (n->colw + 4.0), b.y + 1 + a.row * 2.0, n->colw, 2 };
+    *name_end = Min(line.x + a.col + name_cols(r->name), line.x + line.w);
     return line;
+}
+
+/* To a line of code, in the middle of the window. One too wide to be read whole is read from its beginning, or
+ * from as far on as brings the name in it into sight */
+internal void fly_to_line(View *v, Box64 line, f64 name_end) {
+    f64 s, cx, cy;
+    fit_box(v, line, reading_scale(v), &s, &cx, &cy);
+    if (2 * s < READ_PX * v->ui) {
+        f64 left, right, air = U(v, 24);
+        s = READ_PX / 2 * v->ui;
+        free_span(v, b_true, v->W, &left, &right);
+        f64 from = Max(line.x, name_end - (v->W - left - right - 2 * air) / s);
+        cx = from + (v->W / 2 - left - air) / s;
+    }
+    v->zoom_to = 0;
+    fly_to(v, s, cx, cy);
 }
 
 /* To a use: its line in the middle of the window, at a size to read, lit
@@ -127,9 +144,10 @@ internal void go_to_use(View *v, u32 k) {
         fly_to_box(v, focus_box(v, to), reading_scale(v));
         return;
     }
-    Box64 line = use_line_box(v, r, leaf);
+    f64 name_end;
+    Box64 line = use_line_box(v, r, leaf, &name_end);
     history_push(v);
-    fly_to_box(v, line, reading_scale(v));
+    fly_to_line(v, line, name_end);
     v->flash_ref = v->ref_order[v->uses[k]];
     v->flash_t0 = v->now;
 }
