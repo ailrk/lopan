@@ -1444,6 +1444,23 @@ X
     asked=$(cut -d' ' -f1 "$t/fake-one" | sort -u | tr '\n' ' ')
     check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files hello index-delta open quit refresh " ]'
     check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
+    # the outermost box is selected by a click on its own ground, as any box is, and let go by another there or by one beside the map
+    edge() { # PLACE NODE: of the outermost box, half way down on the left: just inside, just outside; from where it and NODE stand
+        "$app" "$1" --size 1400x900 --script "goto .; fit; wait 1; state; pick $2; state" 2>/dev/null | awk '
+            /^sel_box/ { x[++n] = $2 + $4 / 2; y[n] = $3 + $5 / 2; w[n] = $4 } /^sel_at/ { px[n] = $2; py[n] = $3 }
+            END { dx = x[2] - x[1]; dy = y[2] - y[1]; s = dx * dx > dy * dy ? (px[2] - px[1]) / dx : (py[2] - py[1]) / dy
+                  left = px[1] - w[1] / 2 * s; printf "%d %d %d %d", left + 5, py[1], left - 8, py[1] }'
+    }
+    clicks() { # PLACE NODE: what is selected after each
+        spot=$(edge "$1" "$2"); on=${spot% * *}; off=${spot#* * }
+        "$app" "$1" --size 1400x900 --script "goto .; fit; wait 1; key escape; print; click $on; print; click $on; print; click $on; click $off; print" 2>/dev/null | tr '\n' '|'
+    }
+    rm -rf "$t/ground"; mkdir -p "$t/ground/lib"
+    echo 'int f(void) { return 1; }' > "$t/ground/a.c"; echo 'int g(void) { return 2; }' > "$t/ground/lib/b.c"
+    printf 'remote.gr env\nremote.gr.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    mine=$(clicks "$t/ground" lib); theirs=$(clicks gr:/x d/a.txt)
+    check "app: a click on the outermost box's ground selects it, a second or one beside the map lets go (got: $mine; on a source's map: $theirs)" \
+        '[ "$mine" = "|.|||" ] && [ "$theirs" = "|.|||" ]'
     # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
     printf 'stats open\nremote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     out=$("$app" st:/x --size 1400x800 --script "refresh; refresh; refresh; state" 2>/dev/null) || true
@@ -2112,6 +2129,8 @@ X
     check "path: of forty boxes the outermost is reached, too, by a second list (got: $out)" '[ "$out" = "d|" ]'
     out=$(path "key alt+up; wait 1; state; key alt+up; wait 1")
     check "path: Alt and up goes a box out, and another (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|d/k1/k2/k3|" ]'
+    out=$(path "key alt+up; key alt+up; key alt+up; key alt+up; key alt+up; state; key alt+up; wait 1; state; key alt+up; wait 1")
+    check "path: ... to the outermost box, and there it stays (got: $out)" '[ "$out" = "d|.|.|" ]'
     forget; printf 'editor-place floating\neditor-size 0 0 640 300\n' >> "$t/config/lopan/settings"
     path "wait 1" > /dev/null; in=$(sed -n 's/^path 0 //p' "$t/path-said")
     out=$(path "state; drag $in $((${in% *} - 60)) $((${in#* } + 50)); wait 1")

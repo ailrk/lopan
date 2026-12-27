@@ -1553,11 +1553,12 @@ internal void editor_path_go(View *v, u32 which) {
         go_to(v, to, b_true); /* (and the editor follows the selection) */
 }
 
-/* Alt and up: a box out from where the reader is. The editor stays on what
- * it showed where that box has nothing to read, so it goes by the selection */
+/* Alt and up: a box out from where the reader is, at last to the whole map,
+ * which can have pages, too. The editor stays on what it showed where that box
+ * has nothing to read, so it goes by the selection */
 internal void editor_go_out(View *v) {
     u32 up = v->sel.at != NONE ? N(v, v->sel.at)->parent : path_up(v, 0);
-    if (up != NONE && N(v, up)->parent != NONE)
+    if (up != NONE)
         go_to(v, up, b_true);
 }
 
