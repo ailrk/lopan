@@ -869,6 +869,9 @@ internal void panel_cell_moved(View *v);
 internal b32 source_finds(View *v);
 internal String8 source_name(View *v, Arena *arena);
 internal b32 seek_id(View *v, String8 id);
+internal b32 asked_waits(View *v);
+internal b32 asked_due(View *v);
+internal void asked_go(View *v);
 internal EditorText *editor_keys_text(View *v);
 internal void panel_drop(View *v);
 internal b32 one_plain_line(String8 s); /* view_menu.c */

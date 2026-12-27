@@ -148,7 +148,7 @@ String8 View_Sought(View *v) {
 
 /* (had it come, the index that brought it would have ended the asking) */
 void View_Looked(View *v, f64 now) {
-    if (!v->asked_id_len || !v->ix || ++v->asked_looks < SEEK_LOOKS)
+    if (!v->asked_id_len || !v->ix || asked_waits(v) || ++v->asked_looks < SEEK_LOOKS)
         return;
     b32 by_link = v->editor.sought.on; /* (nothing was found by a search then) */
     View_AskedDrop(v);
@@ -156,6 +156,22 @@ void View_Looked(View *v, f64 now) {
         View_Toast(v, TR("not on the map now"), now);
     else
         seek_failed(v, now);
+}
+
+/* is what was asked for on the map already, having waited for a value being typed? */
+internal b32 asked_due(View *v) {
+    return v->asked_id_len && v->ix && !asked_waits(v) && Idx_Find(v->ix, View_AskedFor(v)) != NONE;
+}
+
+/* there now, as at the index that brought it */
+internal void asked_go(View *v) {
+    u32 node = Idx_Find(v->ix, View_AskedFor(v));
+    b32 by_link = v->editor.sought.on;
+    if (!by_link)
+        searched_add(v, node);
+    go_to(v, node, b_true); /* (nothing is asked for any more) */
+    v->editor.sought.on = by_link;
+    editor_sought_came(v);
 }
 
 /* ---- the rows under the search box ---- */

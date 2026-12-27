@@ -293,6 +293,11 @@ void View_AskedDrop(View *v) {
     v->asked_id_len = 0;
 }
 
+/* A value is being typed: whatever comes waits till that is written or given up (View_AskedTick) */
+internal b32 asked_waits(View *v) {
+    return v->editor.open && v->editor.cell.typing;
+}
+
 /* at a new index: it has come (selected, and v->asked_came says to go there), or it is still asked for */
 internal void asked_again(View *v, Index *ix, b32 same_project) {
     v->asked_came = b_false;
@@ -303,7 +308,7 @@ internal void asked_again(View *v, Index *ix, b32 same_project) {
         return;
     }
     u32 node = Idx_Find(ix, View_AskedFor(v));
-    if (node == NONE)
+    if (node == NONE || asked_waits(v))
         return;
     hold(v, &v->sel, node);
     v->asked_came = b_true;

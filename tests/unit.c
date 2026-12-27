@@ -1393,6 +1393,30 @@ static void test_panel(void) {
     editor_key(v, VKey_Up, 0);
     CHECK(panel_next(v, 40) > 0.1);
 
+    /* what was asked for by its id comes while a value is typed: it waits till that is over, and is not given up */
+    char const *with_b = "lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t3\ta\nn\tb\t.\tfile\th2\t1\t3\tb\n"
+                         "a\ta\ttabs\trows\\t1\\t\\tpanel\n";
+    Index *two = Idx_Make();
+    Idx_Parse(two, Str8C(with_b), Str8Lit("the test"));
+    Idx_Link(two);
+    View_Select(v, Str8Lit("a"));
+    View_AskFor(v, Str8Lit("b"));
+    v->editor.cell.typing = b_true;
+    View_SetIndex(v, 0, two, 41);
+    for (u32 k = 0; k < 5; k++)
+        View_Looked(v, 41);
+    View_PanelTick(v, 41);
+    CHECK_STR(N(v, v->sel.at)->id, "a");
+    CHECK_STR(View_AskedFor(v), "b");
+    v->editor.cell.typing = b_false;
+    CHECK(panel_next(v, 41) == 0);
+    View_PanelTick(v, 41);
+    CHECK_STR(N(v, v->sel.at)->id, "b");
+    CHECK(!View_AskedFor(v).size);
+    View_Select(v, Str8Lit("a"));
+    editor_aim_tab(v, v->sel.at, Str8Lit("rows"), 1, Str8Lit("k2"));
+    View_SetPage(v, &rows, &page);
+
     /* closed while an answer is on its way: it changes nothing */
     View_PageAgain(v);
     View_SetPage(v, &rows, &page);

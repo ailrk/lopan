@@ -93,6 +93,8 @@ internal f64 panel_wait(View *v, String8 key, u32 nth, f64 now) {
 }
 
 void View_PanelTick(View *v, f64 now) {
+    if (asked_due(v))
+        asked_go(v);
     EditorPanel *p = &v->editor.panel;
     String8 key;
     u32 nth;
@@ -122,6 +124,8 @@ void View_PanelTick(View *v, f64 now) {
 
 /* seconds until View_PanelTick has something to do; < 0: nothing */
 internal f64 panel_next(View *v, f64 now) {
+    if (asked_due(v))
+        return 0;
     String8 key;
     u32 nth;
     if (!panel_subject(v, &key, &nth) || v->editor.panel.waiting || v->editor.pager.waiting || panel_has(v, key, nth))
