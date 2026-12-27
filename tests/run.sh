@@ -2994,6 +2994,8 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... nor does a single notch after a pause (got: $a)" '[ "$a" = "$foot" ]'
     set -- $(code "wheels 600 400 -3 90; wheels 600 400 -1 2;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... a new turn goes from the foot to the head of the next (got: $a $b $c)" '[ "$a" -lt "$x" ] && [ "$b $c" = "$y $lh" ]'
+    set -- $(code "wheels 600 400 -3 90; wheel 600 400 -1; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... and so does a second notch, however slowly (got: $a $b $c)" '[ "$a" -lt "$x" ] && [ "$b $c" = "$y $lh" ]'
     second=$a
     set -- $(code "wheels 600 400 -3 90; wheels 600 400 -3 90;"); a=${1:-0} b=${2:-0}
     check "app: ... and stops at the foot of that one (got: $a $b)" '[ "$a" = "$second" ] && [ "$b" -lt "$y" ]'

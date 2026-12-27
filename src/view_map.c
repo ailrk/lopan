@@ -791,8 +791,11 @@ internal b32 read_wheel(View *v, f32 dy, f64 when) {
     u32 cols = text_geo(v, node, v->box[node]).ncol;
     b32 down = cy > foot && v->read.cy >= foot, up = cy < top && v->read.cy <= top;
     if (when - v->read.wheel_t >= WHEEL_STILL) {
+        /* (one notch at a time, slowly: the second there goes on) */
+        b32 again = v->read.may_pass && (down || up) && v->read.past * dy > 0;
         v->read.may_pass = down || up;
-        v->read.past = 0;
+        if (!again)
+            v->read.past = 0;
     } else if ((!down && !up) || v->read.past * dy < 0) {
         v->read.may_pass = b_false; /* (turned back, or on its way to an end) */
         v->read.past = 0;
