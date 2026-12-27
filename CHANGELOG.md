@@ -23,8 +23,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   It reads on when the box comes back.
 - The editor's title says the whole name, where the box has only a piece of it, after it what it is, and which boxes it is in. Each is a link:
   a click goes to that box, `Alt+↑` one box out, `Backspace` back.
-- The editor's window is as you draw it: hold a corner or an edge, or the edge of its panel. It stays so over pages, topics, boxes
-  and the next start. Until you do, it takes the size of what it shows first, up to 110 letters wide, and keeps that.
+- **The editor stands beside the map**, at its right, and no longer over it: the map has the rest, with the box you read in sight. Drag
+  its title down, or press the button in it, and it stands at the foot. Its edge and that of its panel can be drawn. All of that stays
+  over pages, topics, boxes and the next start. In a narrow window (under 900 pixels) it is at the foot by itself.
 - The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it
   back.
 - On the map of a program that draws its own, the card's numbers say what they count: "depends on 2 boxes".
@@ -49,7 +50,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
   it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
 - In the 3D view a box could be drawn over one that stands in front of it, where they stand side by side. A click on a box's side
-  picks that box now, and no longer the one hidden behind it.
+  picks that box now, and no longer the one hidden behind it; and on a map of thousands the nearest boxes can be clicked, too.
 - When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
   undone, and the text of a file removed by it was lost.
 - The same when a single edit of several files (a folder removed or renamed) failed half way. `lopan edit` prints the undo of

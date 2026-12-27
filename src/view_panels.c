@@ -1403,7 +1403,7 @@ internal f32 mini_room(View *v) {
 /* is there a place for the small map at all? Not in a small window, nor
  * where the panels above it leave too little to tell one place from another */
 internal b32 mini_fits(View *v) {
-    if (v->W < U(v, 760) || v->H < U(v, 420))
+    if (v->W < U(v, v->editor.open && v->full_w >= U(v, EDITOR_NARROW) ? 520 : 760) || v->H < U(v, 420))
         return b_false;
     return mini_room(v) >= U(v, 70);
 }

@@ -184,6 +184,7 @@ enum {
     Hot_EditorTabStep,
     Hot_EditorSplit,
     Hot_EditorResize,
+    Hot_EditorPlace,
     Hot_TextBar,
     Hot_PanelClose,
     Hot_PanelOpen,
@@ -202,18 +203,15 @@ enum {
     Bar_Foot = 1 << 1,
 };
 
-enum {
-    Edge_Left = 1 << 0,
-    Edge_Right = 1 << 1,
-    Edge_Foot = 1 << 2,
-};
-
 /* the editor's window, in UI units: its size, its title bar, its text */
 #define EDITOR_W       640
-#define EDITOR_H       460
 #define EDITOR_HEAD    32
 #define EDITOR_TABS    28 /* the row of tabs, if there are any */
 #define EDITOR_CODE    12.5f
+#define EDITOR_SHARE   0.42f /* of lopan's window, until its edge is drawn */
+#define EDITOR_NARROW  900   /* in a window less wide than this it stands at the foot, or the map had no room */
+#define MAP_LEAST_W    360   /* what the map keeps at the least, however the edge is drawn */
+#define MAP_LEAST_H    160
 #define EDITOR_PAD     36         /* beside a text, both sides together: at its right are the bar and the marks */
 #define EDITOR_BAR     13         /* the bar at a text's foot, where it is wider than its room */
 #define EDITOR_WENT    26         /* the line that says that the node is gone */
@@ -221,8 +219,7 @@ enum {
 #define PATH_MORE      (NONE - 2) /* the outer boxes there is no room for: a list of them */
 #define EDITOR_LEAST_W 320        /* it is not drawn smaller */
 #define EDITOR_LEAST_H 180
-#define PANEL_HANDLE   16  /* what is left of a panel that is closed: to bring it back by */
-#define EDITOR_COLS    110 /* a page is no wider than so many letters: a longer line goes on sideways */
+#define PANEL_HANDLE   16 /* what is left of a panel that is closed: to bring it back by */
 
 /* The editor (view_editor.c): a window over the map, at screen size, to
  * read a node's pages and change what is on them. Its parts, each with a
@@ -322,8 +319,8 @@ typedef struct {
     f32 split, split_beneath; /* the panel's part of the window, as the reader drew it; 0: as it comes */
     u8 id[300];               /* the node it reads */
     u32 id_len;
-    f32 x, y, grab_x, grab_y;
-    f32 in_w, in_h; /* the size of lopan's window when it was drawn last */
+    f32 x, y; /* where it stands now (editor_stand) */
+    f32 grab; /* where its edge is held */
     /* a name in its title, pressed: let go without a drag, the map goes there */
     b32 path_pressed;
     u32 path_which, path_shown; /* how many of the boxes stand in the title */
@@ -339,13 +336,15 @@ typedef struct {
     char gone_at[12]; /* since when, for people */
     u8 text_tab[120]; /* which page the text is: when the node is gone, that is all there is of it */
     u32 text_tab_len, text_k;
-    /* Its size, in UI units, and its place are the reader's: set by hand they stay, whatever is read (and w and h
-     * are kept in the settings). Until then it takes the size of the first page it shows, and keeps that */
+    /* Its place and its size, in UI units, are the reader's, whatever is read: at the right of the map, `w` wide, or
+     * at its foot, `h` high (0: never drawn, a share of the window). Kept in the settings */
+    b32 foot;
     f32 w, h;
-    b32 sized, fitted, placed;
-    u32 resizing; /* held by these of its edges (Edge_...) */
-    u32 barring;  /* held by a scroll bar: 1 + Bar_... */
-    f32 bar_grab; /* where on its handle */
+    f32 drag_x, drag_y; /* the title, held: from where */
+    u32 dropping;       /* let go now, it goes to: 1 the right, 2 the foot */
+    b32 resizing;       /* its edge to the map is held */
+    u32 barring;        /* held by a scroll bar: 1 + Bar_... */
+    f32 bar_grab;       /* where on its handle */
     EditorTab tab;
     Pager pager;
     EditorText text;
@@ -457,6 +456,7 @@ struct View {
     Palette pal;
     b32 dark;
     f32 ui, W, H;
+    f32 full_w, full_h; /* lopan's window: the map (W, H) has what the editor leaves of it */
     Gfx *g;
     f64 now;
 
@@ -740,7 +740,7 @@ struct View {
     u32 *blocks;
     u32 block_count; /* this frame's blocks, drawn after the floor, far to near */
     b32 in_block;    /* drawing a block's top: draw_node draws it, not puts it off */
-    u32 *pick; /* the blocks drawn, far to near: for a click, and as many as there are */
+    u32 *pick;       /* the blocks drawn, far to near: for a click, and as many as there are */
     u32 pick_count;
     u32 grain; /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
     /* what the view asks of the app (View_NextCommand), first in first out.
@@ -817,6 +817,8 @@ internal void editor_path_go(View *v, u32 which);
 internal void editor_go_out(View *v);
 internal void menu_path(View *v, u32 from, f32 x, f32 y);
 internal void editor_show_kept(View *v);
+internal void editor_stand(View *v);
+internal void editor_map_room(View *v, f32 *w, f32 *h);
 internal u32 node_pages(View *v, u32 i);
 internal void pager_go(View *v, u32 k);
 internal void pager_turn(View *v, i32 by, b32 to_end);

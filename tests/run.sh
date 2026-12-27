@@ -1335,10 +1335,9 @@ X
         check "tip: long text in a window of $size: wrapped, beside its card (got: $x $y $w $h, $n lines; the row is at $row)" \
             '[ "$n" = 8 ] && [ "$w" -le 460 ] && [ "$x" -ge 0 ] && [ $((x + w)) -lt $((${row% *} - 100)) ] && [ "$y" -ge 0 ] && [ $((y + h)) -le "${size#*x}" ]'
     done
-    printf 'editor-window 900x600\n' >> "$t/config/lopan/settings"
     tip_row 1000x700
     covered=$(tip_of 1000x700 "goto d/a.txt; unfold; wait 1")
-    check "tip: none for a row the editor covers (got: $covered)" '[ -n "$row" ] && [ -z "$covered" ]'
+    check "tip: none where the editor stands now, and the card was (got: $covered)" '[ -n "$row" ] && [ -z "$covered" ]'
     printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
     check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
@@ -1542,8 +1541,8 @@ X
     check "tabs: turned back to, a page of a log is at its end; read on to, at its start (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 2|at 60 1|.*a.txt|3 log|page 3 2|at 1 1|"'
     tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; state; key right; wait 1; state; key left" > /dev/null
     out=$(sed -n 's/^editor_size //p; s/^editor_across //p' "$t/tab-said" | tail -6 | tr '\n' '|')
-    check "editor: a line of 300 letters doesn't make the window so wide; the cursor brings its end into sight, and its start (got: $out)" 'echo "$out" | grep -qE "^(640) 460\|0\|\1 460\|2[0-9][0-9]\|\1 460\|0\|$"'
-    tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; swheel 700 400 -2; wait 1; state; swheel 700 400 -900; wait 1; state; swheel 700 400 900" > /dev/null
+    check "editor: a line of 300 letters doesn't make the window so wide; the cursor brings its end into sight, and its start (got: $out)" 'echo "$out" | grep -qE "^(546 860)\|0\|\1\|2[0-9][0-9]\|\1\|0\|$"'
+    tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; swheel 900 400 -2; wait 1; state; swheel 900 400 -900; wait 1; state; swheel 900 400 900" > /dev/null
     out=$(sed -n 's/^editor_across //p' "$t/tab-said" | tail -3 | tr '\n' '|')
     check "editor: Shift and the wheel read it sideways, and stop at both ends (got: $out)" 'echo "$out" | grep -qE "^12\|2[0-9][0-9]\|0\|$"'
     out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
@@ -1594,6 +1593,9 @@ X
     out=$(paneled "wait 1; key tab; wait 1")
     check "panel: a tab without one has none (got: $out)" '[ "$out" = "ask 2 k60|" ]'
     forget() { sed '/^editor-/d' "$t/config/lopan/settings" > "$t/settings.new"; mv "$t/settings.new" "$t/config/lopan/settings"; }
+    # at the foot of the map: wide enough for the panel beside the page
+    at_foot() { forget; printf 'editor-place foot\neditor-size 0 460\n' >> "$t/config/lopan/settings"; }
+    at_foot
     # more than the panel has room for: its lines wrap, the wheel over it reads on, its edge can be drawn
     for n in $(seq 1 60); do printf '%s' "name$n  /a/long/path/to/something/that/no/panel/is/wide/enough/for/because/it/goes/on/and/on/$n\\n"; done > "$t/long-panel"
     long() { # SIZE SCRIPT: rows, and the first in sight, of each state
@@ -1606,17 +1608,17 @@ X
     out=$(long 1300x860 "state; wheel $over -3; wait 1; state; wheel $over -900; wait 1; state; wheel $over 900; wait 1")
     all=${out%% *}
     check "panel: its 63 lines wrap, and the wheel over it reads to the end and back, without a click (got: $out)" \
-        '[ "$all" -ge 180 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all [12][0-9][0-9]\|$all 0\|$"'
+        '[ "$all" -ge 150 ] && echo "$out" | grep -qE "^$all 0\|$all 9\|$all [12][0-9][0-9]\|$all 0\|$"'
     across=$(sed -n 's/^pager_cursor //p' "$t/tab-said" | sort -u | wc -l)
     check "panel: and the page beside it stays where it is" '[ "$across" -eq 1 ]'
     out=$(long 1300x860 "state; drag $((ex + 1)) $((ey + 90)) $((ex - 300)) $((ey + 90)); wait 1")
     check "panel: drawn wider at its edge, its lines take fewer rows (got: $out)" '[ "${out%% *}" -gt "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f1)" ]'
-    forget
+    at_foot
     mv=; for i in $(seq 1 12) $(seq 11 -1 0); do mv="$mv move $((ex + 1 + i * 12)) $((ey + 90)); state;"; done
     out=$(long 1300x860 "wheel $over -4; state; press $((ex + 1)) $((ey + 90)); $mv release $((ex + 1)) $((ey + 90)); wait 1")
     first=${out%%|*}; last=${out%|}; last=${last##*|}
     check "panel: its edge drawn there and back in small steps, it is where it was in its text (got: $first, then $last)" '[ -n "$first" ] && [ "$first" = "$last" ]'
-    forget
+    at_foot
     # settings that can't be written (a package manager's): what the reader draws and closes holds all the same
     if [ "$(id -u)" != 0 ]; then
         chmod 444 "$t/config/lopan/settings"; chmod 555 "$t/config/lopan"
@@ -1630,7 +1632,7 @@ X
     out=$(long 1300x860 "key enter; wait 1; state; key home; key down; key down; key down; wait 1")
     rm -f "$t/tab-panel"
     check "panel: Enter brings its first link into sight, far down (got: $out)" '[ "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" -gt 100 ]'
-    forget
+    at_foot
     # the bar at a text's right is held, and beside its handle a click goes on by what is in sight
     bar=$(long 1300x860 "wait 1" > /dev/null; sed -n 's/^bar panel //p' "$t/tab-said" | tail -1)
     right=$(sed -n 's/^editor_rect //p' "$t/tab-said" | tail -1 | awk '{ print $1 + $3 - 9 }')
@@ -1640,26 +1642,48 @@ X
     check "bar: its handle is dragged half way and to the end, and a click above it goes back by a page (bar: $bar; got: $out)" \
         '[ "$half" -gt $((last * 2 / 5)) ] && [ "$half" -lt $((last * 3 / 5)) ] && [ "$last" -gt 100 ] && [ "$up" -lt "$last" ] && [ "$up" -ge $((last - 30)) ]'
     check "bar: its handle is never too small to hold" '[ "$(echo "$bar" | cut -d" " -f3)" -ge 28 ]'
-    # the layout is the reader's: drawn once, nothing that is read makes the window or its panel another size
-    laid() { # SCRIPT: the window's rectangle and the panel's place in each state, one of a kind
+    # The layout is the reader's: it opens at the right of the map, which has the rest; its edge drawn, or taken to the
+    # foot, it stays so, whatever is read
+    laid() { # SCRIPT: the editor's rectangle and the panel's place in each state, one of a kind
         long 1300x860 "$1" > /dev/null
         sed -n 's/^editor_rect /at /p; s/^panel_edge /panel /p' "$t/tab-said" | sort -u | tr '\n' '|'
     }
+    set_down() { sed -n 's/^\(editor-[ps][^p].*\)/\1/p' "$t/config/lopan/settings" | sort | tr '\n' '|'; }
     around="state; page 1; wait 1; state; key end; wait 1; state; page tab yaml; wait 1; state; page tab log; wait 1; state; goto d/b.txt; wait 1; state; goto d/a.txt; wait 1; page tab log; wait 1"
+    forget
     out=$(laid "$around")
-    check "layout: not drawn by hand, it is as it was when it opened (got: $out)" 'echo "$out" | grep -qE "^at [0-9 ]*\|panel [0-9 ]*\|$"'
-    at=${out#at }; at=${at%%|*}; set -- $at; x0=$1; y0=$2; w0=$3; h0=$4; cx=$((x0 + w0 - 3)); cy=$((y0 + h0 - 3))
-    out=$(laid "drag $cx $cy $((cx - 200)) $((cy + 90)); wait 1; $around")
-    check "layout: its corner drawn, it is that size, and stays so over pages, tabs and boxes (was $at; got: $out)" \
-        '[ "${out%%|*}" = "at $x0 $y0 $((w0 - 200)) $((h0 + 90))" ] && echo "$out" | grep -qE "^at [0-9 ]*\|panel [0-9 ]*\|$"'
-    check "layout: and that is in the settings" 'grep -q "^editor-window $((w0 - 200))x$((h0 + 90))$" "$t/config/lopan/settings"'
+    check "place: it opens at the right, as high as the window, and nothing that is read changes it (got: $out)" \
+        'echo "$out" | grep -qE "^at 754 0 546 860\|panel 754 [0-9]*\|$"'
+    small=$(sed -n 's/^mini //p; s/^panels_button //p' "$t/tab-said" | tail -1)
+    check "place: the map's own buttons and cards stand beside it (the corner button: $small)" '[ "${small%% *}" -lt 754 ]'
+    out=$(laid "drag 754 300 654 300; wait 1; $around")
+    check "place: its edge drawn, it is that wide, over pages, tabs and boxes (got: $out)" 'echo "$out" | grep -qE "^at 654 0 646 860\|panel 654 [0-9]*\|$"'
     out=$(laid "wait 1")
-    check "layout: another window has it, too (got: $out)" 'echo "$out" | grep -qE "^at [0-9]+ [0-9]+ $((w0 - 200)) $((h0 + 90))\|"'
-    set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); x1=$1; y1=$2; w1=$3; h1=$4; px=$5; py=$6
+    check "place: and in the next window (got: $out; settings: $(set_down))" 'echo "$out" | grep -q "^at 654 0 646 860|" && [ "$(set_down)" = "editor-size 646 0|" ]'
+    out=$(laid "drag 754 300 5 300; wait 1; drag 654 300 5 300; wait 1")
+    check "place: however far it is drawn, the map keeps some (got: $out)" 'echo "$out" | grep -q "^at 360 0 940 860|"'
+    forget
+    out=$(laid "drag 1000 16 700 800; wait 1; $around")
+    check "place: its title taken down, it is at the foot, as wide as the window (got: $out; settings: $(set_down))" \
+        'echo "$out" | grep -qE "^at 0 499 1300 361\|panel [0-9 ]*\|$" && [ "$(set_down)" = "editor-place foot|" ]'
+    out=$(laid "drag 600 499 600 399; wait 1")
+    check "place: there its upper edge is drawn (got: $out)" 'echo "$out" | grep -q "^at 0 399 1300 461|"'
+    out=$(laid "drag 600 415 1200 100; wait 1")
+    check "place: its title taken up to the right, it is there again (got: $out)" 'echo "$out" | grep -q "^at 754 0 546 860|"'
+    out=$(laid "drag 1000 16 900 300; wait 1")
+    check "place: dragged to nowhere it stays (got: $out)" 'echo "$out" | grep -q "^at 754 0 546 860|"'
+    forget
+    long 820x860 "wait 1" > /dev/null
+    out=$(sed -n 's/^editor_rect //p' "$t/tab-said" | tail -1)
+    check "place: in a narrow window it is at the foot by itself, and nothing is written of that (got: $out)" '[ "$out" = "0 499 820 361" ] && [ -z "$(set_down)" ]'
+    # the box read is in sight in what the map has left, wherever it was; closed, a map that was whole is whole again
+    seen() { sed -n 's/^sel_at //p' "$t/tab-said" | tail -1; }
+    long 1300x860 "state" > /dev/null; now=$(seen)
+    check "place: the box that is read is in sight beside it (its middle: $now)" '[ -n "$now" ] && [ "${now% *}" -gt 0 ] && [ "${now% *}" -lt 754 ]'
+    at_foot
+    set -- $(long 1300x860 "wait 1" > /dev/null; sed -n 's/^editor_rect //p; s/^panel_edge //p' "$t/tab-said" | tr '\n' ' '); x1=$1; y1=$2; w1=$3; h1=$4; px=$5; py=$6
     out=$(laid "drag $((px + 1)) $((py + 80)) $((px - 150)) $((py + 80)); wait 1; $around")
-    check "layout: so does the edge of its panel (was $px; got: $out)" 'echo "$out" | grep -qE "^at $x1 $y1 $w1 $h1\|panel ($((px - 151))|$((px - 150))|$((px - 149))) $py\|$"'
-    out=$(laid "drag $((x1 + 1)) $((y1 + 200)) $((x1 + 101)) $((y1 + 200)); wait 1")
-    check "layout: drawn at its left edge, the right one stays (got: $out)" 'echo "$out" | grep -q "^at $((x1 + 100)) $y1 $((w1 - 100)) $h1|"'
+    check "layout: the edge of its panel stays as it is drawn (was $px; got: $out)" 'echo "$out" | grep -qE "^at $x1 $y1 $w1 $h1\|panel ($((px - 151))|$((px - 150))|$((px - 149))) $py\|$"'
     # the panel is there whatever the cursor is on, until the reader closes it
     long 1300x860 "key up; key up; key up; wait 1" > /dev/null # (of k57 there is nothing to say)
     check "layout: with nothing to say the panel keeps its room" 'grep -q "^panel_close " "$t/tab-said" && ! grep -q "^panel_rows" "$t/tab-said"'
@@ -1669,18 +1693,13 @@ X
     check "layout: closed by its cross it stays closed, from tab to tab and box to box (got: $out)" '[ -z "$out" ] && [ -n "$handle" ] && grep -q "^editor-panel closed$" "$t/config/lopan/settings"'
     out=$(long 1300x860 "click $handle; wait 1; wait 1; state; type \; wait 1; state; type \; wait 1; wait 1")
     check "layout: its strip brings it back, and so does the key that closes it (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c " ")" = 2 ]'
-    # the right edge is held where it is drawn, though the panel is beside it
-    forget
-    out=$(laid "wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); x1=$1; y1=$2; w1=$3; h1=$4
-    out=$(laid "drag $((x1 + w1 - 2)) $((y1 + 200)) $((x1 + w1 - 102)) $((y1 + 200)); wait 1")
-    check "layout: its right edge is drawn from inside, over the panel (was $x1 $y1 $w1 $h1; got: $out)" 'echo "$out" | grep -q "^at $x1 $y1 $((w1 - 100)) $h1|"'
-    forget
+    at_foot
     # the foot's line has its room on a page without cells, too
     long 1300x860 "goto d/b.txt; wait 1; wait 1; page tab yaml; wait 1; state; page 2; wait 1; state; page 1; wait 1" > /dev/null
     out=$(sed -n 's/^page_rect //p' "$t/tab-said" | tail -3 | sort -u | tr '\n' '|')
     check "layout: the page is one size on pages with cells and without (got: $out)" '[ -n "$out" ] && [ "$out" = "${out%%|*}|" ]'
     # a value being typed outlasts the window being drawn
-    long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; drag $((x1 + w1 - 2)) $((y1 + h1 - 2)) $((x1 + w1 - 80)) $((y1 + h1 - 60)); wait 1; type 6; key enter; wait 1" > /dev/null
+    long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; drag 400 $y1 400 $((y1 - 60)); wait 1; type 6; key enter; wait 1" > /dev/null
     check "layout: drawn while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'
     forget
     # lopan's own window made smaller: all of the editor is in sight
@@ -1702,7 +1721,7 @@ X
     # the bar at the foot hangs at the foot, whatever is left of a row in a window of that height
     ways=
     for h in 400 405 410 415; do
-        forget; printf 'editor-window 600x%s\neditor-panel closed\n' "$h" >> "$t/config/lopan/settings"
+        forget; printf 'editor-size 0 %s\neditor-panel closed\n' "$h" >> "$t/config/lopan/settings"
         wide "wait 1" > /dev/null
         ways="$ways$(awk '/^editor_rect/ { foot = $3 + $5 } /^foot_bar page/ { y = $4 } END { print foot - y }' "$t/tab-said") "
     done
@@ -1715,10 +1734,10 @@ X
     printf '#!/bin/sh\nexport FAKE_DEEP=${DEEP:-4} FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/deep-source"; chmod +x "$t/deep-source"
     deep=d/k1/k2/k3/k4/deep.txt
     path() { # SCRIPT: what it says of the title's names, the window and the selection
-        "$app" /x --with "$t/deep-source" --size 900x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
+        "$app" /x --with "$t/deep-source" --size 1100x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
         sed -n 's/^selected \([^ ]*\).*/\1/p' "$t/path-said" | tr '\n' '|'
     }
-    forget; echo "editor-window 560x300" >> "$t/config/lopan/settings"
+    forget; echo "editor-size 540 0" >> "$t/config/lopan/settings"
     path "wait 1" > /dev/null
     in=$(sed -n 's/^path 0 //p' "$t/path-said"); dots=$(sed -n 's/^path -2 //p' "$t/path-said"); self=$(sed -n 's/^path -1 //p' "$t/path-said")
     check "path: the title names the innermost box, and the rest under dots (box: $in; dots: $dots)" '[ -n "$in" ] && [ -n "$dots" ] && [ -n "$self" ]'
@@ -1735,7 +1754,7 @@ X
     check "path: of forty boxes the outermost is reached, too, by a second list (got: $out)" '[ "$out" = "d|" ]'
     out=$(path "key alt+up; wait 1; state; key alt+up; wait 1")
     check "path: Alt and up goes a box out, and another (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|d/k1/k2/k3|" ]'
-    out=$(path "state; drag $in $((${in% *} - 60)) $((${in#* } + 50)); wait 1")
+    out=$(path "state; drag $in $((${in% *} - 60)) 600; wait 1")
     moved=$(sed -n 's/^editor_rect //p' "$t/path-said" | cut -d' ' -f1,2 | tr '\n' '|')
     check "path: held and moved, a name drags the window and leads nowhere (got: $out, at $moved)" \
         '[ "$out" = "$deep|$deep|" ] && [ "$(echo "$moved" | cut -d"|" -f1)" != "$(echo "$moved" | cut -d"|" -f2)" ]'
@@ -1769,14 +1788,15 @@ X
     check "remote: a node's pages, unfolded and turned (got: $pages; asked: $(grep -c '^files d/a.txt [0-9]' "$t/fake-pages"))" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$(grep -c "^files d/a.txt [0-9]" "$t/fake-pages")" = 4 ]'
     at=$(echo "$out" | sed -n 's/^pager_at //p' | head -1)
     px=${at% *}; py=${at#* }
-    moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" 2>/dev/null | sed -n 's/^pager_at //p')
-    want="$((px + 100)) $((py + 100))"
+    moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px - 140)) $((py + 815)); state" 2>/dev/null | sed -n 's/^pager_at //p')
+    want="0 $((860 - 361))"
+    sed -i.bak '/^editor-/d' "$t/config/lopan/settings"
     link=$(echo "$out" | sed -n 's/^pager_link //p' | head -1)
     went=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; click $link; print" 2>/dev/null | tail -1)
     check "remote: a link on a page leads to its node (got: $went, at $link)" '[ -n "$link" ] && [ "$went" = "d/b.txt" ]'
     aimed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; click $link; state" 2>/dev/null | sed -n 's/^pager //p')
     check "remote: the pager follows the link, to its node's first page (got: $aimed)" '[ "$aimed" = "2 1" ]'
-    check "remote: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
+    check "remote: the pager is dragged to the foot by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
     # the pager follows the selection; the button by the box opens it; keys move its cursor cell by cell and turn its pages
     followed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 3; goto d/b.txt; state" 2>/dev/null | sed -n 's/^pager //p')
     check "remote: the pager follows what is selected, from its first page (got: $followed)" '[ "$followed" = "2 1" ]'
@@ -2516,6 +2536,16 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         out=$(in_low "drag $1 $(($2 + 2)) $1 $(($2 + 3));")
         check "app: and a bar taken at its own top stays where it was (got: $(st "$out" info_scroll))" '[ "$(st "$out" info_scroll)" -le $((over / 4)) ]'
     else fail "app: a long panel has a bar (over by: $over)"; fi
+    # every block is clicked, however many there are: the nearest of 3,000
+    many=$t/many-blocks; mkdir -p "$many"
+    for k in $(seq 1 3000); do echo "x" > "$many/f$k.txt"; done
+    printf 'view 3d\n' > "$t/config/lopan/settings"
+    glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
+    out=$("$app" "$many" --size 1200x800 --script "fit; $glide state" 2>/dev/null) || true
+    set -- $(st "$out" block); want=${1:-none}
+    out=$("$app" "$many" --size 1200x800 --script "fit; $glide state; click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
+    check "app: 3D: the nearest of $(st "$out" blocks) blocks is clicked, too (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" blocks | head -1)" -ge 3000 ] && [ "$(echo "$out" | sed -n "s/^selected //p" | tail -1)" = "$want" ]'
+    rm -rf "$many"
     # tilted, what is under the pointer stays under it as the map is dragged
     printf 'view 3d\n' > "$t/config/lopan/settings"
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done

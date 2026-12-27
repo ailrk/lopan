@@ -626,18 +626,46 @@ internal void draw_toast(View *v) {
     }
 }
 
+/* The map has more or less room than it had, as the editor came, went or is
+ * another size. What is looked at stays where it is on the screen; a map
+ * that was fitted is fitted again; and the selection comes into sight, the
+ * shortest way */
+internal void map_room_changed(View *v, b32 was_fitted) {
+    if (was_fitted) {
+        View_Fit(v);
+        return;
+    }
+    if (v->sel.at == NONE || v->flying)
+        return;
+    Box64 b = cur_box(v, v->sel.at);
+    f64 lo[2] = { b.x * v->s + v->ox, b.y * v->s + v->oy }, size[2] = { b.w * v->s, b.h * v->s };
+    f64 room[2] = { v->W, v->H }, by[2] = { 0, 0 }, edge = U(v, 24);
+    for (int k = 0; k < 2; k++) {
+        f64 first = edge - lo[k],
+            last = room[k] - edge - (lo[k] + size[k]); /* what would bring either end to its edge */
+        if (size[k] <= room[k] - 2 * edge)
+            by[k] = first > 0 ? first : last < 0 ? last : 0; /* all of it */
+        else if (lo[k] > room[k] - edge || lo[k] + size[k] < edge)
+            by[k] = lo[k] > room[k] - edge ? first : last; /* too big for that, and out of sight: it fills the room */
+    }
+    if (by[0] != 0 || by[1] != 0)
+        fly_to(v, v->s, (v->W / 2 - v->ox - by[0]) / v->s, (v->H / 2 - v->oy - by[1]) / v->s);
+}
+
 void View_Draw(View *v, Gfx *g, f64 now) {
     v->g = g;
     v->now = now;
-    b32 resized = v->W != g->w || v->H != g->h;
+    b32 resized = v->full_w != g->w || v->full_h != g->h;
+    b32 was_fitted = camera_as_fitted(v);
     f64 cx = 0, cy = 0;
     if (resized && v->fitted && v->W > 0) {
         cx = (v->W / 2 - v->ox) / v->s;
         cy = (v->H / 2 - v->oy) / v->s;
     }
-    f32 old_w = v->W;
-    v->W = g->w;
-    v->H = g->h;
+    f32 old_w = v->W, old_h = v->H;
+    v->full_w = g->w;
+    v->full_h = g->h;
+    editor_map_room(v, &v->W, &v->H);
     v->hot_count = 0;
     v->link_count = 0;
     v->turn_count = 0;
@@ -651,6 +679,8 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         View_Fit(v);
     else if (resized && old_w > 0)
         camera_set(v, v->s, cx, cy);
+    else if (v->W != old_w || v->H != old_h)
+        map_room_changed(v, was_fitted);
 
     if (v->flying) {
         f64 t = ease((now - v->fly_t0) / FLY_SECONDS);
@@ -737,6 +767,10 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_ref_card(v);
     draw_diff_card(v);
     draw_cut_card(v);
+    /* these are over all of the window, the editor too */
+    f32 map_w = v->W, map_h = v->H;
+    v->W = v->full_w;
+    v->H = v->full_h;
     if (v->hist_open || v->pins_open)
         draw_list(v);
     if (v->settings_open)
@@ -747,5 +781,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_grain_menu(v);
     if (v->help)
         draw_help(v);
+    v->W = map_w;
+    v->H = map_h;
     draw_tip_asked(v); /* over everything: a tip is the last word */
 }
