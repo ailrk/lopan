@@ -1925,6 +1925,83 @@ static void test_page_parts(Arena *arena) {
     CHECK(count == all - 3 && rows[4].line == 5 && rows[5].line == 9);
 }
 
+/* the ground cells stand on: one tone a key, wherever it is; another beside it and, where one is left, above it */
+static void test_tones(Arena *arena) {
+    /* four things of 8, 4 and 4 bytes, in rows of 16, the bytes' letters behind them with the same keys */
+    TextSpan spans[4 * 16 * 2];
+    char keys[4 * 3][8];
+    u32 n = 0;
+    for (u32 row = 0; row < 4; row++)
+        for (u32 half = 0; half < 2; half++)
+            for (u32 b = 0; b < 16; b++) {
+                u32 key = row * 3 + (b < 8 ? 0 : b < 12 ? 1 : 2);
+                snprintf(keys[key], sizeof(keys[key]), "f%u", key);
+                spans[n++] = (TextSpan){
+                    .line = row + 1, .col = half ? 50 + b : 1 + b * 3, .len = half ? 1 : 2, .key = Str8C(keys[key])
+                };
+            }
+    char text[4 * 66 + 1];
+    memset(text, 'x', sizeof(text));
+    for (u32 row = 1; row <= 4; row++)
+        text[row * 66 - 1] = '\n';
+    PageAnswer a = { .text = Str8((u8 *)text, 4 * 66), .spans = spans, .span_count = n };
+    Page page;
+    Page_Make(&page, arena, &a);
+    CHECK(page.cell_count == n && Page_Tone(&page, Str8Lit("f0")) == 0); /* nobody asked for them */
+    Page_Tones(&page, arena);
+    CHECK(page.tone_count == 12);
+    for (u32 key = 0; key < 12; key++) {
+        u32 tone = Page_Tone(&page, Str8C(keys[key]));
+        CHECK(tone >= 1 && tone <= PAGE_TONES);
+        CHECK(!key || tone != Page_Tone(&page, Str8C(keys[key - 1])));    /* beside it */
+        CHECK(key < 3 || tone != Page_Tone(&page, Str8C(keys[key - 3]))); /* above it */
+    }
+    CHECK(Page_Tone(&page, Str8Lit("none")) == 0 && Page_Tone(&page, Str8Lit("")) == 0);
+}
+
+/* a table: a heading of three columns or more and what is under it, to an empty line; its heading stays in sight, in the
+ * panel, whose lines are rows, and where the search leaves lines out, too */
+static void test_tables(Arena *arena) {
+    (void)arena;
+    View *v = View_Make();
+    Gfx g = { .mono_advance = one_wide };
+    v->g = &g;
+    v->W = v->full_w = 1300;
+    v->H = v->full_h = 860;
+    TextSpan spans[] = { { .line = 1, .col = 1, .len = 5, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 2, .col = 1, .len = 16, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 7, .col = 6, .len = 13, .has_class = b_true, .cls = Paint_Heading } };
+    PageAnswer a = { .text = Str8Lit(
+                         "parts\nname  size  type\na  1  int\n  b  2  int\nc  3  int\n\n     00 01  08 09\n0000  a0\n"),
+                     .spans = spans,
+                     .span_count = 3 };
+    u32 const of[] = { 0, 2, 2, 2, 2, 0, 0, 0 }; /* a heading alone is none, nor is one of two columns */
+    for (u32 way = 0; way < 3; way++) {
+        EditorText *tx = way == 1 ? &v->editor.panel.text : &v->editor.text;
+        editor_text_make(tx, &a);
+        for (u32 l = 1; l <= 8; l++)
+            CHECK(tx->page.table[l] == of[l - 1]);
+        PageRow left[] = { { .line = 2, .to = 16 }, { .line = 4, .to = 11 }, { .line = 5, .to = 9 } };
+        if (way == 1) {
+            tx->rows = Page_Wrap(&tx->page, tx->arena, 80, 0, &tx->row_count, &tx->rows_widest);
+        } else if (way == 2) {
+            tx->filtered = b_true;
+            tx->rows = left;
+            tx->row_count = 3;
+        }
+        u32 c = way == 2 ? 2 : 4; /* the row of c */
+        CHECK(text_row(tx, c).line == 5 && text_head(tx, c) == 2);
+        tx->head_line = 2;
+        CHECK(head_row(tx).line == 2 && head_row(tx).to == 16);
+        if (way == 1)
+            CHECK(text_head(tx, 1) == 0 && text_head(tx, 5) == 0 && text_head(tx, 7) == 0); /* it itself, and past it */
+        tx->rows = 0;
+        tx->filtered = b_false;
+        editor_drop_page(tx);
+    }
+    v->g = 0;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -1973,6 +2050,8 @@ int main(void) {
     test_held_let_go();
     test_change_signs();
     test_none_left();
+    test_tones(arena);
+    test_tables(arena);
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

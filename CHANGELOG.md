@@ -15,13 +15,15 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
     at its end and follows it.
   - **A panel** beside the page says more about the line you are on, with links to follow and values to change. It can have tabs of its own, and rows
     that open to show what is in them.
+  - A program can have what belongs together stand on a ground of its own, by turns: one sees a struct's fields in its bytes.
   - What belongs together lights together: a field in the panel and its bytes on the page.
   - `e` types a new value where the old one stands. If it is refused, that is said in red, and what you typed stays to be put right.
   - **Search**: `/` or `Ctrl+F` searches the page you are reading, and can show only the lines that match. On the map, `/` is still
     the map's search.
   - Its title says what the box is and which boxes it is in. Click one to go there.
   - If the box goes from the map while you read, the text stays, under a line that says so.
-  - A wide table scrolls sideways, and the names of its columns stay on top.
+  - Every other row of a table stands on a paler ground. A wide one scrolls sideways, and the names of its columns stay on top, in the
+    panel, too.
 
   [docs/keys.md](docs/keys.md) has its keys. Tabs and the panel come from the program that draws the map: [docs/remote.md](docs/remote.md)
   says how. From one that doesn't have them yet, you read its pages, as before.

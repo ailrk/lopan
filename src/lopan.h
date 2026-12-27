@@ -479,10 +479,19 @@ typedef struct {
     u32 line, col;
 } PagePos;
 
+/* the tone the cells of a key stand on, from 1 */
+#define PAGE_TONES 3
+typedef struct {
+    String8 key;
+    u32 tone;
+} KeyTone;
+
 /* A page made to be read: its text copied, its lines found, and its spans
  * taken apart into colours, links and cells. The cells are in line and
  * column order, each with its note (its own; else its key's first; else
- * that of the narrowest wider span over it), and indexed by line */
+ * that of the narrowest wider span over it), and indexed by line. A table is
+ * a heading (CLASS 6 from its first letter) of three columns or more, and the
+ * lines under it up to an empty one or another heading */
 typedef struct {
     String8 text;
     u32 *line_at; /* where each line starts in text; lines + 1 of them */
@@ -494,10 +503,16 @@ typedef struct {
     PageCell *cells;
     u32 cell_count;
     u32 *cells_from; /* line l's cells: cells_from[l] up to cells_from[l + 1] */
+    u32 *table;      /* line l is of the table whose heading is line table[l], it itself, too; 0: of none */
+    KeyTone *tones;  /* by key; none unless Page_Tones was asked for them */
+    u32 tone_count;
 } Page;
 
 void Page_Make(Page *page, Arena *arena, PageAnswer const *answer);
 String8 Page_Line(Page const *page, u32 line); /* without its end; empty past the last */
+/* a tone for each key of the page, so that cells beside or above each other have another; and the one a key has (0: none) */
+void Page_Tones(Page *page, Arena *arena);
+u32 Page_Tone(Page const *page, String8 key);
 /* the cell at a place, or the nearest on that line; NONE if none */
 u32 Page_CellAt(Page const *page, PagePos at);
 u32 Page_CellNear(Page const *page, u32 line, u32 col);
@@ -537,8 +552,7 @@ typedef struct {
     b32 filled; /* something stands under its heading */
 } PagePart;
 u32 Page_Parts(Page const *page, Arena *arena, PagePart **out);
-/* By line: how many of those after it belong to it. In a table, a heading of three columns or more and the lines under
- * it up to an empty one, those that begin further in than it */
+/* By line: how many of those after it belong to it: in a table (Page.table), those that begin further in than it */
 u32 *Page_Inner(Page const *page, Arena *arena);
 u32 Page_PlaceAt(Page const *page, PagePos at);        /* how many stand before that column */
 u32 Page_ColAt(Page const *page, u32 line, u32 place); /* the column of the letter that stands there */
