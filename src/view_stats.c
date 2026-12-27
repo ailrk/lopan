@@ -3,7 +3,7 @@
  * rows (docs/remote.md: stat lines), on a card left of the lines and
  * layers. Its width is fixed, and so is how much of each field fits, as
  * the protocol says: a source fits its rows to it, and says more in a
- * row's tooltip, which may be as wide as it needs.
+ * row's tooltip (tip_ask).
  *
  * Part of view.c: included there, in this place, and not
  * compiled by itself (it uses what comes before it in that file).
@@ -89,27 +89,6 @@ void View_SetStats(View *v, String8 title, String8 lines) {
      * it, if nobody has moved the map since */
     if (card_came && v->ix && camera_as_fitted(v))
         View_Fit(v);
-}
-
-/* a tooltip as wide as its longest line (lines break at \n only), left of `right` */
-internal void draw_stat_tip(View *v, f32 right, f32 cy, String8 text) {
-    if (!text.size)
-        return;
-    Gfx *g = v->g;
-    f32 fs = U(v, 12.5f), pad = U(v, 10), lh = U(v, 17);
-    String8 lines[24];
-    u32 count = 0;
-    for (String8 rest = text; rest.size && count < ArrayCount(lines);)
-        lines[count++] = Str8Eat(&rest, '\n');
-    f32 widest = 0;
-    for (u32 i = 0; i < count; i++)
-        widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
-    f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
-    f32 x = Max(U(v, 8), right - w - U(v, 10)), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
-    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
-    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
-    for (u32 i = 0; i < count; i++)
-        g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
 }
 
 /* the row's last few FILLs, 0 at the bottom and 1 at the top, the newest at the right */
@@ -209,14 +188,16 @@ internal void draw_stats(View *v) {
         u8 nb[STAT_NAME_CHARS * 4 + 4], vb[STAT_VALUE_CHARS * 4 + 4], fb[96];
         String8 name = stat_cut(r->name, STAT_NAME_CHARS, nb, sizeof(nb), &cut);
         String8 value = stat_cut(r->value, STAT_VALUE_CHARS, vb, sizeof(vb), &cut);
-        if (mouse_in(v, x, ty, w, rh)) {
+        f32 seen_y = Max(ty, rows_top),
+            seen_h = Min(ty + rh, rows_bottom) - seen_y; /* a row at an edge, scrolled half out */
+        if (mouse_in(v, x, seen_y, w, seen_h)) {
             g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
             /* the tooltip: what was cut, whole, then what the source says of the row */
             int k = snprintf((char *)tip_buf, sizeof(tip_buf), "%.*s%s%.*s%s%.*s", cut ? (int)r->name.size : 0,
                              (char *)r->name.str, cut ? "  " : "", cut ? (int)r->value.size : 0, (char *)r->value.str,
                              cut && r->tip.size ? "\n" : "", Str8Expand(r->tip));
             tip = Str8(tip_buf, (usize)Clamp(0, k, (int)sizeof(tip_buf) - 1));
-            tip_y = ty + rh / 2;
+            tip_y = ty;
         }
         f32 nx = x + U(v, 12), cx = nx + U(v, STAT_NAME_W) + U(v, 6), vx = x + w - U(v, 12);
         String8 fit;
@@ -226,7 +207,7 @@ internal void draw_stats(View *v) {
             draw_stat_chart(v, r, cx, ty + U(v, 4), U(v, STAT_CHART_W), rh - U(v, 9));
         f32 vw = text_fit(v, Font_Sans, U(v, 13), value, U(v, STAT_VALUE_W), &fit, fb, sizeof(fb));
         g->text(g->ctx, Font_Sans, U(v, 13), vx - vw, ty + rh * 0.7f, fit, v->pal.ink, 0);
-        hot_add(v, x, ty, w, rh, Hot_Stat, i);
+        hot_add(v, x, seen_y, w, seen_h, Hot_Stat, i);
         ty += rh;
     }
     g->unclip(g->ctx);
@@ -236,7 +217,8 @@ internal void draw_stats(View *v) {
         f32 by = rows_top + (track - bar) * (v->stats_scroll / v->stats_over);
         Gfx_Round(g, x + w - U(v, 5), by, U(v, 3), bar, U(v, 1.5f), v->pal.panel_line);
     }
-    draw_stat_tip(v, x, tip_y, tip);
+    if (tip.size)
+        tip_ask(v, x, w, tip_y, rh, tip);
 }
 
 /* ---- the legend of change kinds: what the colours a change lights mean ---- */
@@ -356,7 +338,7 @@ internal void draw_change_legend(View *v) {
         if (mouse_in(v, x, ty, w, rh)) {
             g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
             tip = v->kind_meaning_len[k] ? Str8(v->kind_meaning[k], v->kind_meaning_len[k]) : kind_about(k);
-            tip_y = ty + rh / 2;
+            tip_y = ty;
         }
         f32 bs = U(v, 11), bx = x + U(v, 12), by = ty + (rh - bs) / 2;
         Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->pal.change[k]);
@@ -364,5 +346,6 @@ internal void draw_change_legend(View *v) {
         hot_add(v, x, ty, w, rh, Hot_Kind, k);
         ty += rh;
     }
-    draw_stat_tip(v, x, tip_y, tip);
+    if (tip.size)
+        tip_ask(v, x, w, tip_y, rh, tip);
 }

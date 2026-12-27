@@ -862,6 +862,9 @@ String8 View_State(View *v, Arena *arena) {
         find_state_said(v, &o);
         if (v->trouble_len)
             OutF(&o, "trouble %.*s\n", (int)v->trouble_len, (char *)v->trouble);
+        if (v->tip.lines)
+            OutF(&o, "tip %d %d %d %d %u\n", (int)v->tip.at_x, (int)v->tip.at_y, (int)v->tip.at_w, (int)v->tip.at_h,
+                 v->tip.lines);
         if (v->toast_len) {
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
             u8 cut[sizeof(v->toast) + 4];

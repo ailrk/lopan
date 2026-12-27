@@ -207,30 +207,120 @@ internal String8 type_about(String8 t) {
     return Str8(0, 0);
 }
 
-/* a word on what a row is, beside the panel, while the pointer is on the row */
-internal void draw_tip(View *v, f32 right, f32 cy, String8 text) {
-    if (!text.size)
-        return;
+/* ---- tips ----
+ * A word on what a row of a panel is, while the pointer is on the row. A
+ * panel asks for one (tip_ask); it is drawn when everything else is, over
+ * all of it (draw_tip_asked) */
+
+#define TIP_W     430 /* some 65 letters to a line */
+#define TIP_LINES 8   /* more than that is not said */
+
+/* for the row of height rh, from ry down, of the panel at x, w wide */
+internal void tip_ask(View *v, f32 x, f32 w, f32 ry, f32 rh, String8 text) {
+    v->tip.len = (u32)text_cut(text, sizeof(v->tip.text));
+    MemCopy(v->tip.text, text.str, v->tip.len);
+    v->tip.x = x;
+    v->tip.w = w;
+    v->tip.row_y = ry;
+    v->tip.row_h = rh;
+}
+
+/* how much of a text goes on a line `room` wide: to a space, else behind a
+ * sign that parts it (a path's /), else as many letters as fit */
+internal usize tip_line_end(View *v, f32 fs, String8 text, f32 room) {
     Gfx *g = v->g;
-    f32 fs = U(v, 12.5f), pad = U(v, 10), room = U(v, 300), lh = U(v, 17);
-    /* in lines no wider than the room */
-    String8 lines[6];
-    u32 count = wrap_text(v, Font_Sans, fs, text, room, room, lines, ArrayCount(lines));
-    f32 widest = 0;
-    for (u32 i = 0; i < count; i++)
-        widest = Max(widest, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
+    usize to = 0, space = 0, sign = 0;
+    while (to < text.size) {
+        usize next = to + 1;
+        while (next < text.size && (text.str[next] & 0xc0) == 0x80)
+            next++;
+        if (g->text_width(g->ctx, Font_Sans, fs, Str8Prefix(text, next)) > room)
+            break;
+        if (text.str[to] == ' ')
+            space = to;
+        if (text.str[to] == '/' || text.str[to] == ',' || text.str[to] == '=' || text.str[to] == ':')
+            sign = next;
+        to = next;
+    }
+    if (to == text.size || (to < text.size && text.str[to] == ' '))
+        return to;
+    if (space)
+        return space;
+    return sign ? sign : Max(to, (usize)1);
+}
+
+/* the text in lines no wider than `room`; its last ends in ... if there is more than TIP_LINES. How many */
+internal u32 tip_wrap(View *v, Arena *arena, f32 fs, String8 text, f32 room, String8 *lines, f32 *widest) {
+    Gfx *g = v->g;
+    u32 n = 0;
+    *widest = 0;
+    while (text.size && n < TIP_LINES) {
+        String8 line = Str8Eat(&text, '\n');
+        do {
+            usize to = tip_line_end(v, fs, line, room);
+            String8 piece = Str8Prefix(line, to);
+            line = Str8Skip(line, to);
+            while (line.size && line.str[0] == ' ')
+                line = Str8Skip(line, 1);
+            b32 last = n + 1 == TIP_LINES && (line.size || text.size);
+            if (last) {
+                String8 more = Str8Lit("\xe2\x80\xa6");
+                usize fits = tip_line_end(v, fs, piece, room - g->text_width(g->ctx, Font_Sans, fs, more));
+                piece = Str8Cat2(arena, Str8Prefix(piece, fits), more);
+            }
+            lines[n++] = piece;
+            *widest = Max(*widest, g->text_width(g->ctx, Font_Sans, fs, piece));
+        } while (line.size && n < TIP_LINES);
+    }
+    return n;
+}
+
+/* Beside its panel: at the left, or the right, as there is room; in a window
+ * with too little at both, under its row or over it. Never over the row
+ * itself, nor out of the window */
+internal void draw_tip_asked(View *v) {
+    String8 text = Str8(v->tip.text, v->tip.len);
+    v->tip.len = 0;
+    v->tip.lines = 0;
+    Hot *on = hot_at(v, v->mx, v->my);
+    b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer);
+    if (!text.size || !row || v->down)
+        return; /* (something else is over the row) */
+    Gfx *g = v->g;
+    f32 fs = U(v, 12.5f), pad = U(v, 10), lh = U(v, 17), gap = U(v, 10), edge = U(v, 8);
+    f32 at_left = v->tip.x - gap - edge - pad * 2, at_right = v->W - edge - (v->tip.x + v->tip.w + gap) - pad * 2;
+    f32 most = U(v, TIP_W), least = Min(most, U(v, 180));
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 lines[TIP_LINES];
+    f32 widest;
+    b32 beneath = at_left < least && at_right < least;
+    f32 room = beneath ? Min(most, v->W - edge * 2 - pad * 2) : Min(most, at_left);
+    u32 count = tip_wrap(v, t.arena, fs, text, Max(room, U(v, 40)), lines, &widest);
+    /* it has fewer lines at the right, and there is room for them */
+    b32 right = !beneath && at_left < most && at_right > at_left;
+    if (right)
+        count = tip_wrap(v, t.arena, fs, text, Min(most, at_right), lines, &widest);
     f32 w = widest + pad * 2, h = count * lh + pad * 1.4f;
-    f32 x = right - w - U(v, 10), y = Clamp(U(v, 8), cy - h / 2, v->H - h - U(v, 8));
+    f32 x = right ? v->tip.x + v->tip.w + gap : v->tip.x - gap - w;
+    f32 y = v->tip.row_y + v->tip.row_h / 2 - h / 2;
+    if (beneath) {
+        x = v->tip.x + v->tip.w - w;
+        y = v->tip.row_y + v->tip.row_h + U(v, 4);
+        if (y + h > v->H - edge)
+            y = v->tip.row_y - h - U(v, 4);
+    }
+    x = Clamp(edge, x, Max(edge, v->W - w - edge));
+    y = Clamp(edge, y, Max(edge, v->H - h - edge));
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     for (u32 i = 0; i < count; i++)
         g->text(g->ctx, Font_Sans, fs, x + pad, y + pad * 0.7f + (i + 0.72f) * lh, lines[i], v->pal.ink, 0);
-}
-
-/* the tip a panel asked for this frame, over all the cards */
-internal void draw_tip_asked(View *v) {
-    draw_tip(v, v->tip_right, v->tip_y, v->tip_text);
-    v->tip_text = Str8(0, 0);
+    v->tip.lines = count;
+    v->tip.at_x = x;
+    v->tip.at_y = y;
+    v->tip.at_w = w;
+    v->tip.at_h = h;
+    ScratchRelease(t);
 }
 
 /* What the colours of the layer that is on mean, under the panel: made
@@ -402,7 +492,7 @@ internal void draw_layers(View *v) {
             if (mouse_in(v, x, ry, w, rh)) {
                 g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
                 tip = TR("Every link of the map, not only the selection's (L).");
-                tip_y = ry + rh / 2;
+                tip_y = ry;
             }
             f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
             Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->all_links ? v->pal.ink : v->pal.panel_line);
@@ -419,7 +509,7 @@ internal void draw_layers(View *v) {
         if (mouse_in(v, x, ry, w, rh)) {
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
             tip = hubs ? TR("Names used almost everywhere, hidden.") : type_about(v->types[i]);
-            tip_y = ry + rh / 2;
+            tip_y = ry;
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
         Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), on ? v->pal.turn : v->pal.panel_line);
@@ -444,7 +534,7 @@ internal void draw_layers(View *v) {
         if (mouse_in(v, x, ry, w, rh)) {
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
             tip = Tr(Str8(v->layers[k].about, v->layers[k].about_len));
-            tip_y = ry + rh / 2;
+            tip_y = ry;
         }
         f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
         Color c = v->layers[k].drawing == Draw_Tint   ? v->pal.heat
@@ -460,10 +550,8 @@ internal void draw_layers(View *v) {
         g->text(g->ctx, Font_Sans, U(v, 13), tx, ry + rh * 0.68f, ns, v->pal.ink, 0);
         hot_add(v, x, ry, w, rh, Hot_VLayer, k);
     }
-    /* the tip of the row under the pointer: drawn after every card, or one left of this panel would cover it */
-    v->tip_text = tip;
-    v->tip_right = x;
-    v->tip_y = tip_y;
+    if (tip.size)
+        tip_ask(v, x, w, tip_y, rh, tip);
     draw_legend(v, x, y + h + U(v, 8), w);
 }
 

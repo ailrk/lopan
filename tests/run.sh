@@ -1320,6 +1320,25 @@ X
     folded=$("$app" st:/x --size 1400x800 --script "refresh; state" 2>/dev/null | grep -c '^stat_row' || true)
     check "remote: the stats card starts folded (rows to click: $folded)" '[ "$folded" = 0 ]'
     printf 'stats open\n' >> "$t/config/lopan/settings"
+    # the tip of a row: no wider than one can read, no longer than eight lines, beside its card and not over it, in the
+    # window; and none for a row that the editor covers
+    printf 'remote.tp env FAKE_STAT=1 FAKE_TABS=1\nremote.tp.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    long_tip=$(for n in $(seq 40); do printf '%s' "\\n/a/long/path/to/some/thing/that/no/tip/has/room/for/on/a/line/of/its/own/$n and more"; done)
+    tip_row() { row=$("$app" tp:/x --size "$1" --script "refresh; state" 2>/dev/null | sed -n 's/^stat_row //p'); }
+    tip_of() { # SIZE SCRIPT: x y w h lines of the tip of the second row
+        FAKE_STAT_TIP=$long_tip "$app" tp:/x --size "$1" --script "refresh; $2; move ${row% *} $((${row#* } + 21)); state" 2>/dev/null | sed -n 's/^tip //p'
+    }
+    for size in 1300x860 900x700; do
+        tip_row $size
+        set -- $(tip_of $size "wait 1") 0 0 0 0 0
+        x=$1 y=$2 w=$3 h=$4 n=$5
+        check "tip: long text in a window of $size: wrapped, beside its card (got: $x $y $w $h, $n lines; the row is at $row)" \
+            '[ "$n" = 8 ] && [ "$w" -le 460 ] && [ "$x" -ge 0 ] && [ $((x + w)) -lt $((${row% *} - 100)) ] && [ "$y" -ge 0 ] && [ $((y + h)) -le "${size#*x}" ]'
+    done
+    printf 'editor-window 900x600\n' >> "$t/config/lopan/settings"
+    tip_row 1000x700
+    covered=$(tip_of 1000x700 "goto d/a.txt; unfold; wait 1")
+    check "tip: none for a row the editor covers (got: $covered)" '[ -n "$row" ] && [ -z "$covered" ]'
     printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
     check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
@@ -1676,6 +1695,15 @@ X
     far=$(echo "$out" | cut -d'|' -f2 | cut -d' ' -f1)
     check "wide: a table of 300 columns is dragged to its end, stays there read again and on the next box (bar: $foot; got: $out)" \
         '[ "${far:-0}" -ge 200 ] && [ "$(echo "$out" | cut -d"|" -f3 | cut -d" " -f1)" = "$far" ] && [ "$(echo "$out" | cut -d"|" -f4 | cut -d" " -f1)" = "$far" ]'
+    # the bar at the foot hangs at the foot, whatever is left of a row in a window of that height
+    ways=
+    for h in 400 405 410 415; do
+        forget; printf 'editor-window 600x%s\neditor-panel closed\n' "$h" >> "$t/config/lopan/settings"
+        wide "wait 1" > /dev/null
+        ways="$ways$(awk '/^editor_rect/ { foot = $3 + $5 } /^foot_bar page/ { y = $4 } END { print foot - y }' "$t/tab-said") "
+    done
+    forget
+    check "wide: its bar is always as far from the foot (got: $ways)" 'echo $ways | tr " " "\n" | sort -n | awk "NR == 1 { a = \$1 } { b = \$1 } END { exit !(NR == 4 && b - a <= 1) }"'
     out=$(wide "key home; wait 1; state; key end; wait 1")
     check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
         'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'

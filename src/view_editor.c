@@ -1456,7 +1456,7 @@ internal void draw_editor(View *v) {
     }
     f32 under = editor_has_foot(v) ? 0 : U(v, 4);
     g->clip(g->ctx, x, top - U(v, 4), p.page_w, p.page_bottom - top + U(v, 4) + under);
-    draw_editor_lines(v, &v->editor.text, x, p.page_w, top);
+    draw_editor_lines(v, &v->editor.text, x, p.page_w, top, p.page_bottom);
     g->unclip(g->ctx);
     if (p.panel) {
         /* a line between them, in the colour of who has the keys while the panel has them */
@@ -1468,7 +1468,7 @@ internal void draw_editor(View *v) {
         hot_add(v, p.panel_x, p.panel_top - U(v, 4), p.panel_w, p.bottom - p.panel_top + U(v, 8), Hot_PanelBody, 0);
         g->clip(g->ctx, p.panel_x + 1, p.panel_top - U(v, 4), p.panel_w - 1, p.bottom - p.panel_top + U(v, 4) + under);
         if (v->editor.panel.text.shown) {
-            draw_editor_lines(v, &v->editor.panel.text, p.panel_x, p.panel_w, p.panel_top);
+            draw_editor_lines(v, &v->editor.panel.text, p.panel_x, p.panel_w, p.panel_top, p.bottom);
             /* it is of the tab before, till the answer is here: paler, as it is not of what the cursor is on */
             if (!v->editor.panel.known && !v->editor.gone)
                 g->rect(g->ctx, p.panel_x + 1, p.panel_top - U(v, 4), p.panel_w - 1, p.bottom - p.panel_top + U(v, 8),
@@ -1537,9 +1537,8 @@ internal void editor_state(View *v, Out *o) {
             OutF(o, "bar %s %d %d %d %d\n", k ? "panel" : "page", (int)of->bar_top, (int)of->bar_h, (int)of->thumb_h,
                  (int)of->scroll);
         if (of->shown && of->bar_w > 0)
-            OutF(o, "foot_bar %s %d %d %d %d %d\n", k ? "panel" : "page", (int)of->bar_left,
-                 (int)(of->top + (f32)editor_rows(v, of) * of->line_h + U(v, 7)), (int)of->bar_w, (int)of->thumb_w,
-                 (int)of->shown_across);
+            OutF(o, "foot_bar %s %d %d %d %d %d\n", k ? "panel" : "page", (int)of->bar_left, (int)of->bar_y,
+                 (int)of->bar_w, (int)of->thumb_w, (int)of->shown_across);
         if (of->shown && of->head_line)
             OutF(o, "head_line %s %u\n", k ? "panel" : "page", of->head_line);
     }

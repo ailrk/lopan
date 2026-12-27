@@ -87,6 +87,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   beside its place.
 - On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
   it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
+- The tip of a row in a card lay under other cards, and a long one ran over its own card and out of the window. It lies over
+  everything now, wraps, and stands beside its card.
 
 ## 0.9.0
 
