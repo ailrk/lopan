@@ -20,45 +20,72 @@
 
 /* ---- size ---- */
 
-/* It stands beside the map and not over it: at its right, as high as the
- * window, or at its foot, as wide. In a window too narrow for both side by
- * side it is at the foot, whatever the reader likes in a wider one */
+/* It stands at the foot of the map, as wide as the window, or at its right,
+ * as high: beside it, and the map has the rest. Or it floats over it */
 
-internal b32 editor_at_foot(View *v) {
-    return v->editor.foot || v->full_w < U(v, EDITOR_NARROW);
+/* a side of it: as it was drawn, or `usual`, and of the window (`full`) no more than leaves the map its least */
+internal f32 editor_side(View *v, f32 drawn, f32 usual, f32 least, f32 full, f32 map_least) {
+    f32 most = Max(full * 0.4f, full - U(v, map_least));
+    return floorf(Clamp(Min(U(v, least), most), drawn > 0 ? U(v, drawn) : usual, most));
 }
 
 internal void editor_size(View *v, f32 *w, f32 *h) {
-    b32 foot = editor_at_foot(v);
-    f32 full = foot ? v->full_h : v->full_w;
-    f32 drawn = foot ? v->editor.h : v->editor.w;
-    f32 least = U(v, foot ? EDITOR_LEAST_H : EDITOR_LEAST_W);
-    f32 most = Max(full * 0.4f, full - U(v, foot ? MAP_LEAST_H : MAP_LEAST_W));
-    f32 want = floorf(Clamp(Min(least, most), drawn > 0 ? U(v, drawn) : full * EDITOR_SHARE, most));
-    *w = foot ? v->full_w : want;
-    *h = foot ? want : v->full_h;
+    Editor *e = &v->editor;
+    *w = v->full_w;
+    *h = v->full_h;
+    switch (e->place) {
+    case Place_Foot:
+        *h = editor_side(v, e->foot_h, *h * EDITOR_SHARE, EDITOR_LEAST_H, *h, MAP_LEAST_H);
+        break;
+    case Place_Right:
+        *w = editor_side(v, e->right_w, *w * EDITOR_SHARE, EDITOR_LEAST_W, *w, MAP_LEAST_W);
+        break;
+    default:
+        *w = editor_side(v, e->float_w, U(v, EDITOR_FLOAT_W), EDITOR_LEAST_W, *w, 24);
+        *h = editor_side(v, e->float_h, U(v, EDITOR_FLOAT_H), EDITOR_LEAST_H, *h, 24);
+    }
 }
 
-/* its corner, from its size and lopan's window */
+/* all of a floating one in the window, as far as there is room */
+internal void editor_keep_inside(View *v) {
+    Editor *e = &v->editor;
+    f32 w, h, edge = U(v, 12);
+    editor_size(v, &w, &h);
+    if (!e->placed) { /* right of the middle, where the map's own panels are not */
+        e->float_x = v->full_w * 0.55f - w / 2;
+        e->float_y = (v->full_h - h) / 2;
+        e->placed = b_true;
+    }
+    e->float_x = Max(edge, Min(e->float_x, v->full_w - edge - w));
+    e->float_y = Max(edge, Min(e->float_y, v->full_h - edge - h));
+}
+
+/* its corner now: from its place, its size and lopan's window */
 internal void editor_stand(View *v) {
+    Editor *e = &v->editor;
     f32 w, h;
     editor_size(v, &w, &h);
-    v->editor.x = v->full_w - w;
-    v->editor.y = v->full_h - h;
+    if (e->place != Place_Float) {
+        e->x = v->full_w - w;
+        e->y = v->full_h - h;
+    } else {
+        if (!e->placed || e->in_w != v->full_w || e->in_h != v->full_h)
+            editor_keep_inside(v);
+        /* dragged anywhere, but its title stays in the window */
+        e->x = e->float_x = Clamp(U(v, 40) - w, e->float_x, v->full_w - U(v, 40));
+        e->y = e->float_y = Clamp(0, e->float_y, v->full_h - U(v, EDITOR_HEAD));
+    }
+    e->in_w = v->full_w;
+    e->in_h = v->full_h;
 }
 
 /* what it leaves of the window to the map */
 internal void editor_map_room(View *v, f32 *w, f32 *h) {
-    *w = v->full_w;
-    *h = v->full_h;
-    if (!v->editor.open)
-        return;
     f32 ew, eh;
     editor_size(v, &ew, &eh);
-    if (editor_at_foot(v))
-        *h -= eh;
-    else
-        *w -= ew;
+    b32 open = v->editor.open;
+    *w = v->full_w - (open && v->editor.place == Place_Right ? ew : 0);
+    *h = v->full_h - (open && v->editor.place == Place_Foot ? eh : 0);
 }
 
 /* where its texts stand: the page, and the panel at its right, or beneath it in a window too narrow for both */
@@ -81,7 +108,8 @@ internal EditorParts editor_parts(View *v) {
     p.page_w = p.w;
     p.page_bottom = p.bottom;
     /* the panel has its room on every tab with one, whatever there is to say just now */
-    p.beneath = p.w < U(v, EDITOR_W + 100);
+    p.beneath =
+        p.w < U(v, v->editor.place == Place_Foot ? 560 : EDITOR_W + 100); /* (at the foot there is little height) */
     p.panel = v->editor.tab.panel && !v->editor.panel.closed;
     p.handle = v->editor.tab.panel && v->editor.panel.closed;
     if (p.handle && p.beneath)
@@ -127,14 +155,23 @@ internal b32 editor_bar_foot(View *v, EditorText *tx) {
     return tx->shown && (f32)text_widest(tx) > editor_cols(v, tx);
 }
 
-/* as the settings have it: right or foot; WIDTH HEIGHT, each 0 if never drawn */
+internal char const *place_names[Place_COUNT] = { "foot", "right", "floating" };
+
+/* as the settings have it. size: the width at the right, the height at the foot, both of the floating one; 0 or
+ * nothing: never drawn */
 void View_SetEditorLayout(View *v, String8 place, String8 size, String8 split, String8 panel) {
     if (v->editor.resizing || v->editor.splitting)
         return; /* it is being drawn just now */
-    v->editor.foot = Str8Match(place, Str8Lit("foot"));
-    u64 w = Str8ToU64(Str8Eat(&size, ' '), 10), h = Str8ToU64(size, 10);
-    v->editor.w = (f32)Min(w, (u64)100000);
-    v->editor.h = (f32)Min(h, (u64)100000);
+    v->editor.place = Place_Foot;
+    for (u32 k = 0; k < Place_COUNT; k++) {
+        if (Str8Match(place, Str8C(place_names[k])))
+            v->editor.place = k;
+    }
+    f32 *drawn[] = { &v->editor.right_w, &v->editor.foot_h, &v->editor.float_w, &v->editor.float_h };
+    for (u32 k = 0; k < ArrayCount(drawn); k++) {
+        u64 n = Str8ToU64(Str8Eat(&size, ' '), 10);
+        *drawn[k] = (f32)Min(n, (u64)100000);
+    }
     u32 beside = (u32)Str8ToU64(Str8Eat(&split, ' '), 10), beneath = (u32)Str8ToU64(split, 10);
     v->editor.split = beside ? Clamp(0.2f, (f32)beside / 100, 0.75f) : 0;
     v->editor.split_beneath = beneath ? Clamp(0.15f, (f32)beneath / 100, 0.85f) : 0;
@@ -143,11 +180,12 @@ void View_SetEditorLayout(View *v, String8 place, String8 size, String8 split, S
 
 /* what the reader drew, for the settings */
 internal void editor_layout_keep(View *v) {
-    char t[32];
+    char t[64];
     int n;
-    command(v, VCmd_Setting, Str8Lit("editor-place"), 1, v->editor.foot ? Str8Lit("foot") : Str8(0, 0));
-    if (v->editor.w > 0 || v->editor.h > 0) {
-        n = snprintf(t, sizeof(t), "%d %d", (int)v->editor.w, (int)v->editor.h);
+    Editor *e = &v->editor;
+    command(v, VCmd_Setting, Str8Lit("editor-place"), 1, e->place ? Str8C(place_names[e->place]) : Str8(0, 0));
+    if (e->right_w > 0 || e->foot_h > 0 || e->float_w > 0) {
+        n = snprintf(t, sizeof(t), "%d %d %d %d", (int)e->right_w, (int)e->foot_h, (int)e->float_w, (int)e->float_h);
         command(v, VCmd_Setting, Str8Lit("editor-size"), 1, Str8(t, n));
     }
     if (v->editor.split > 0 || v->editor.split_beneath > 0) {
@@ -157,35 +195,47 @@ internal void editor_layout_keep(View *v) {
     }
 }
 
-/* the edge held is where the pointer is */
+/* the edges held are where the pointer is */
 internal void editor_resize_to(View *v, f32 x, f32 y) {
-    b32 foot = editor_at_foot(v);
-    f32 *drawn = foot ? &v->editor.h : &v->editor.w;
-    *drawn = Max(1.0f, (foot ? v->full_h - y : v->full_w - x) + v->editor.grab) / U(v, 1);
-    f32 w, h;
+    Editor *e = &v->editor;
+    f32 w, h, unit = U(v, 1), right, foot;
+    editor_size(v, &w, &h);
+    right = e->x + w;
+    foot = e->y + h;
+    if (e->resizing & Edge_Right)
+        w = x + e->grab_x - e->x;
+    if (e->resizing & Edge_Left)
+        w = right - (x + e->grab_x);
+    if (e->resizing & Edge_Foot)
+        h = y + e->grab_y - e->y;
+    if (e->resizing & Edge_Top)
+        h = foot - (y + e->grab_y);
+    f32 *to_w = e->place == Place_Right ? &e->right_w : &e->float_w;
+    f32 *to_h = e->place == Place_Foot ? &e->foot_h : &e->float_h;
+    b32 wide = e->place != Place_Foot, high = e->place != Place_Right;
+    if (wide)
+        *to_w = Max(1.0f, w / unit);
+    if (high)
+        *to_h = Max(1.0f, h / unit);
     editor_size(v, &w, &h); /* no further than it can go */
-    *drawn = (foot ? h : w) / U(v, 1);
+    if (wide)
+        *to_w = w / unit;
+    if (high)
+        *to_h = h / unit;
+    if (e->place == Place_Float && (e->resizing & Edge_Left))
+        e->float_x = right - w;
     editor_stand(v);
 }
 
-/* to the other place, for good */
-internal void editor_move_to(View *v, b32 foot) {
-    v->editor.foot = foot;
+/* to another place, for good */
+internal void editor_move_to(View *v, u32 place) {
+    if (place >= Place_COUNT)
+        return;
+    v->editor.place = place;
+    if (place == Place_Float)
+        editor_keep_inside(v);
     editor_stand(v);
     editor_layout_keep(v);
-}
-
-/* The title dragged: where it would go if it was let go here. Down into the
- * lower third, to the foot; up at the right, there; else it stays */
-internal void editor_drag_to(View *v, f32 x, f32 y) {
-    f32 dx = x - v->editor.drag_x, dy = y - v->editor.drag_y;
-    v->editor.dropping = 0;
-    if (dx * dx + dy * dy < U(v, 60) * U(v, 60) || v->full_w < U(v, EDITOR_NARROW))
-        return;
-    if (!v->editor.foot && y > v->full_h * 0.66f)
-        v->editor.dropping = 2;
-    else if (v->editor.foot && x > v->full_w * 0.6f && y < v->full_h * 0.5f)
-        v->editor.dropping = 1;
 }
 
 /* the pointer's shape where an edge can be held, as View_Cursor counts them; 0: no edge */
@@ -195,9 +245,11 @@ internal u32 editor_pointer(View *v) {
     Hot *hot = v->down ? 0 : hot_at(v, v->mx, v->my);
     if (v->editor.splitting || (hot && hot->kind == Hot_EditorSplit))
         return editor_parts(v).beneath ? 5 : 4;
-    if (v->editor.resizing || (hot && hot->kind == Hot_EditorResize))
-        return editor_at_foot(v) ? 5 : 4;
-    return 0;
+    u32 edges = hot && hot->kind == Hot_EditorResize ? hot->arg : v->editor.resizing;
+    b32 across = (edges & (Edge_Left | Edge_Right)) != 0, down = (edges & (Edge_Top | Edge_Foot)) != 0;
+    if (across && down)
+        return edges & Edge_Right ? 6 : 7;
+    return across ? 4 : down ? 5 : 0;
 }
 
 /* ---- which node ---- */
@@ -885,13 +937,16 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     case Hot_TextBar:
         editor_bar_press(v, h->arg, x, y);
         break;
-    case Hot_EditorResize:
+    case Hot_EditorResize: {
+        f32 w, hh;
+        editor_size(v, &w, &hh);
         v->down = b_true;
-        v->editor.resizing = b_true;
-        v->editor.grab = editor_at_foot(v) ? y - v->editor.y : x - v->editor.x;
-        break;
+        v->editor.resizing = h->arg;
+        v->editor.grab_x = v->editor.x + (h->arg & Edge_Right ? w : 0) - x;
+        v->editor.grab_y = v->editor.y + (h->arg & Edge_Foot ? hh : 0) - y;
+    } break;
     case Hot_EditorPlace:
-        editor_move_to(v, !v->editor.foot);
+        editor_move_to(v, h->arg);
         break;
     case Hot_PanelClose:
         panel_set_closed(v, b_true);
@@ -918,9 +973,8 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
         v->editor.path_x = x;
         v->editor.path_y = y;
         v->editor.dragging = b_true;
-        v->editor.drag_x = x;
-        v->editor.drag_y = y;
-        v->editor.dropping = 0;
+        v->editor.grab_x = x - v->editor.x;
+        v->editor.grab_y = y - v->editor.y;
         break;
     case Hot_PagerPrev:
         pager_turn(v, -1, b_false);
@@ -995,7 +1049,10 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
         if (v->editor.path_pressed && fabsf(x - v->editor.path_x) < slack && fabsf(y - v->editor.path_y) < slack)
             return b_true; /* a click, so far */
         v->editor.path_pressed = b_false;
-        editor_drag_to(v, x, y);
+        if (v->editor.place == Place_Float) { /* (beside the map it stands where it stands) */
+            v->editor.float_x = x - v->editor.grab_x;
+            v->editor.float_y = y - v->editor.grab_y;
+        }
         return b_true;
     }
     if (v->editor.barring) {
@@ -1031,8 +1088,7 @@ internal b32 editor_move(View *v, f32 x, f32 y) {
 internal void editor_let_go(View *v) {
     Editor *e = &v->editor;
     e->dragging = e->splitting = e->path_pressed = b_false;
-    e->resizing = b_false;
-    e->barring = e->dropping = 0;
+    e->resizing = e->barring = 0;
     e->text.selecting = e->panel.text.selecting = b_false;
     e->panel.text.held.line = 0;
 }
@@ -1044,7 +1100,7 @@ internal b32 editor_release(View *v) {
         return b_true;
     }
     if (v->editor.resizing || v->editor.splitting) {
-        v->editor.resizing = b_false;
+        v->editor.resizing = 0;
         v->editor.splitting = b_false;
         v->editor.panel.text.held.line = 0;
         editor_layout_keep(v);
@@ -1055,9 +1111,6 @@ internal b32 editor_release(View *v) {
         editor_path_go(v, v->editor.path_which);
         return b_true;
     }
-    if (v->editor.dropping)
-        editor_move_to(v, v->editor.dropping == 2);
-    v->editor.dropping = 0;
     b32 mine = v->editor.dragging || v->editor.text.selecting || v->editor.panel.text.selecting;
     v->editor.dragging = v->editor.text.selecting = v->editor.panel.text.selecting = b_false;
     return mine;
@@ -1309,7 +1362,7 @@ internal void editor_go_out(View *v) {
         go_to(v, up, b_true);
 }
 
-internal f32 draw_editor_place(View *v, f32 right, f32 y, f32 head);
+internal f32 draw_editor_places(View *v, f32 right, f32 y, f32 head);
 
 /* the title bar: what it reads, which page, the way to the others, close */
 internal void draw_editor_title(View *v, f32 x, f32 y, f32 w) {
@@ -1327,7 +1380,7 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w) {
     g->text(g->ctx, Font_Sans, U(v, 15), cx + U(v, 8), y + head * 0.7f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
     hot_add(v, cx, y, bw, head, Hot_EditorClose, 0);
 
-    cx = draw_editor_place(v, cx, y, head);
+    cx = draw_editor_places(v, cx - U(v, 4), y, head);
 
     /* the way to the other pages stands here, or with the tabs if there are any */
     f32 px = v->editor.tab.name_len ? cx : draw_pager(v, cx, y, head);
@@ -1367,46 +1420,59 @@ internal void draw_panel_buttons(View *v, EditorParts const *p) {
     }
 }
 
-/* its edge to the map, held to make it another size: a little in and a little out. And while its title is dragged,
- * where it would go */
+/* its edges, held to make it another size: a little in and a little out. Beside the map the one to it; floating,
+ * three of them and the lower corners */
 internal void draw_editor_edges(View *v, f32 x, f32 y, f32 w, f32 h) {
     Gfx *g = v->g;
-    f32 s = U(v, 7), out = U(v, 3);
-    b32 foot = editor_at_foot(v);
-    f32 ew = foot ? w : s, eh = foot ? s : h, ex = foot ? x : x - out, ey = foot ? y - out : y;
-    if (v->editor.resizing || mouse_in(v, ex, ey, ew, eh))
-        g->rect(g->ctx, foot ? x : x - U(v, 1), foot ? y - U(v, 1) : y, foot ? w : U(v, 3), foot ? U(v, 3) : h,
-                v->pal.in);
-    hot_add(v, ex, ey, ew, eh, Hot_EditorResize, 0);
-    if (!v->editor.dropping)
+    f32 s = U(v, 7), out = U(v, 3), corner = U(v, 14), top = y + U(v, EDITOR_HEAD), side = h - U(v, EDITOR_HEAD);
+    if (v->editor.place != Place_Float) {
+        b32 foot = v->editor.place == Place_Foot;
+        f32 ew = foot ? w : s, eh = foot ? s : h, ex = foot ? x : x - out, ey = foot ? y - out : y;
+        if (v->editor.resizing || mouse_in(v, ex, ey, ew, eh))
+            g->rect(g->ctx, foot ? x : x - U(v, 1), foot ? y - U(v, 1) : y, foot ? w : U(v, 3), foot ? U(v, 3) : h,
+                    v->pal.in);
+        hot_add(v, ex, ey, ew, eh, Hot_EditorResize, foot ? Edge_Top : Edge_Left);
         return;
-    f32 part = EDITOR_SHARE;
-    f32 px = v->editor.dropping == 1 ? v->full_w * (1 - part) : 0,
-        py = v->editor.dropping == 2 ? v->full_h * (1 - part) : 0;
-    g->rect(g->ctx, px, py, v->full_w - px, v->full_h - py, Fade(v->pal.in, 0.22f));
+    }
+    hot_add(v, x - out, top, s, side, Hot_EditorResize, Edge_Left);
+    hot_add(v, x + w + out - s, top, s, side, Hot_EditorResize, Edge_Right);
+    hot_add(v, x, y + h + out - s, w, s, Hot_EditorResize, Edge_Foot);
+    hot_add(v, x - out, y + h + out - corner, corner, corner, Hot_EditorResize, Edge_Left | Edge_Foot);
+    hot_add(v, x + w + out - corner, y + h + out - corner, corner, corner, Hot_EditorResize, Edge_Right | Edge_Foot);
+    /* the right one is marked, as such corners are: three steps of dots */
+    for (u32 k = 0; k < 3; k++) {
+        for (u32 i = 0; i <= k; i++)
+            g->rect(g->ctx, x + w - U(v, 4.0f + 3.5f * (f32)i), y + h - U(v, 4.0f + 3.5f * (f32)(k - i)), U(v, 1.6f),
+                    U(v, 1.6f), v->pal.dim);
+    }
 }
 
-/* the button that takes it to the other place: a window, and in it where it would stand. Its left end */
-internal f32 draw_editor_place(View *v, f32 right, f32 y, f32 head) {
-    if (v->full_w < U(v, EDITOR_NARROW))
-        return right; /* there is one place only */
+/* The three places, side by side: each a small window, and in it where the
+ * editor would stand; the one it is in is marked. Their left end */
+internal f32 draw_editor_places(View *v, f32 right, f32 y, f32 head) {
     Gfx *g = v->g;
-    f32 bw = U(v, 26), bh = head - U(v, 6), x = right - bw, by = y + U(v, 3);
-    b32 over = mouse_in(v, x, by, bw, bh);
-    if (over)
-        Gfx_Round(g, x, by, bw, bh, U(v, CORNER), v->pal.hover);
-    f32 w = U(v, 13), h = U(v, 10), ix = x + (bw - w) / 2, iy = y + (head - h) / 2, t = Max(1.0f, U(v, 1));
-    Color c = over ? v->pal.ink : v->pal.dim;
-    g->rect(g->ctx, ix, iy, w, t, c);
-    g->rect(g->ctx, ix, iy + h - t, w, t, c);
-    g->rect(g->ctx, ix, iy, t, h, c);
-    g->rect(g->ctx, ix + w - t, iy, t, h, c);
-    if (v->editor.foot)
-        g->rect(g->ctx, ix + w * 0.6f, iy, w * 0.4f, h, c);
-    else
-        g->rect(g->ctx, ix, iy + h * 0.55f, w, h * 0.45f, c);
-    hot_add(v, x, y, bw, head, Hot_EditorPlace, 0);
-    return x;
+    char const *say[Place_COUNT] = { TRF("at the foot of the map"), TRF("at the right of the map"),
+                                     TRF("floating over the map") };
+    f32 bw = U(v, 23), bh = head - U(v, 8), by = y + U(v, 4), left = right - Place_COUNT * bw;
+    f32 w = U(v, 13), h = U(v, 10), t = Max(1.0f, floorf(U(v, 1)));
+    for (u32 k = 0; k < Place_COUNT; k++) {
+        f32 x = left + (f32)k * bw, ix = floorf(x + (bw - w) / 2), iy = floorf(y + (head - h) / 2);
+        b32 here = v->editor.place == k, over = mouse_in(v, x, y, bw, head);
+        if (here || over)
+            g->rect(g->ctx, x, by, bw, bh, here ? Fade(v->pal.in, 0.16f) : v->pal.hover);
+        if (over)
+            tip_ask(v, x, bw, y, head, Str8C(say[k]));
+        Color c = here ? v->pal.in : over ? v->pal.ink : v->pal.dim;
+        Gfx_Frame(g, ix, iy, w, h, t, c);
+        if (k == Place_Foot)
+            g->rect(g->ctx, ix, iy + h * 0.55f, w, h * 0.45f, c);
+        else if (k == Place_Right)
+            g->rect(g->ctx, ix + w * 0.58f, iy, w * 0.42f, h, c);
+        else
+            g->rect(g->ctx, ix + w * 0.27f, iy + h * 0.3f, w * 0.46f, h * 0.4f, c);
+        hot_add(v, x, y, bw, head, Hot_EditorPlace, k);
+    }
+    return left - U(v, 4);
 }
 
 internal void draw_editor(View *v) {
@@ -1578,7 +1644,11 @@ internal void editor_state(View *v, Out *o) {
     f32 w, h;
     editor_size(v, &w, &h);
     EditorParts parts = editor_parts(v);
-    OutF(o, "editor_place %s\n", editor_at_foot(v) ? "foot" : "right");
+    OutF(o, "editor_place %s\n", place_names[v->editor.place]);
+    for (u32 k = 0; k < v->hot_count; k++)
+        if (v->hot[k].kind == Hot_EditorPlace)
+            OutF(o, "place_at %s %d %d\n", place_names[v->hot[k].arg], (int)(v->hot[k].x + v->hot[k].w / 2),
+                 (int)(v->hot[k].y + v->hot[k].h / 2));
     OutF(o, "editor_rect %d %d %d %d\npage_rect %d %d\n", (int)v->editor.x, (int)v->editor.y, (int)w, (int)h,
          (int)parts.page_w, (int)(parts.page_bottom - parts.top));
     for (u32 k = 0; k < v->hot_count; k++) {

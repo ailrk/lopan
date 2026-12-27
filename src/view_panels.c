@@ -283,18 +283,21 @@ internal void draw_tip_asked(View *v) {
     v->tip.len = 0;
     v->tip.lines = 0;
     Hot *on = hot_at(v, v->mx, v->my);
-    b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer);
+    b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer ||
+                     on->kind == Hot_EditorPlace);
     if (!text.size || !row || v->down)
         return; /* (something else is over the row) */
     Gfx *g = v->g;
     f32 fs = U(v, 12.5f), pad = U(v, 10), lh = U(v, 17), gap = U(v, 10), edge = U(v, 8);
-    f32 at_left = v->tip.x - gap - edge - pad * 2, at_right = v->W - edge - (v->tip.x + v->tip.w + gap) - pad * 2;
+    b32 in_editor = on->kind == Hot_EditorPlace; /* its row is as wide as the editor: under its button, not beside */
+    f32 W = in_editor ? v->full_w : v->W, H = in_editor ? v->full_h : v->H;
+    f32 at_left = v->tip.x - gap - edge - pad * 2, at_right = W - edge - (v->tip.x + v->tip.w + gap) - pad * 2;
     f32 most = U(v, TIP_W), least = Min(most, U(v, 180));
     ArenaTemp t = ScratchGet(0, 0);
     String8 lines[TIP_LINES];
     f32 widest;
-    b32 beneath = at_left < least && at_right < least;
-    f32 room = beneath ? Min(most, v->W - edge * 2 - pad * 2) : Min(most, at_left);
+    b32 beneath = in_editor || (at_left < least && at_right < least);
+    f32 room = beneath ? Min(most, W - edge * 2 - pad * 2) : Min(most, at_left);
     u32 count = tip_wrap(v, t.arena, fs, text, Max(room, U(v, 40)), lines, &widest);
     /* it has fewer lines at the right, and there is room for them */
     b32 right = !beneath && at_left < most && at_right > at_left;
@@ -306,11 +309,11 @@ internal void draw_tip_asked(View *v) {
     if (beneath) {
         x = v->tip.x + v->tip.w - w;
         y = v->tip.row_y + v->tip.row_h + U(v, 4);
-        if (y + h > v->H - edge)
+        if (y + h > H - edge)
             y = v->tip.row_y - h - U(v, 4);
     }
-    x = Clamp(edge, x, Max(edge, v->W - w - edge));
-    y = Clamp(edge, y, Max(edge, v->H - h - edge));
+    x = Clamp(edge, x, Max(edge, W - w - edge));
+    y = Clamp(edge, y, Max(edge, H - h - edge));
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     for (u32 i = 0; i < count; i++)
@@ -1403,7 +1406,7 @@ internal f32 mini_room(View *v) {
 /* is there a place for the small map at all? Not in a small window, nor
  * where the panels above it leave too little to tell one place from another */
 internal b32 mini_fits(View *v) {
-    if (v->W < U(v, v->editor.open && v->full_w >= U(v, EDITOR_NARROW) ? 520 : 760) || v->H < U(v, 420))
+    if (v->W < U(v, v->editor.open && v->editor.place == Place_Right ? 520 : 760) || v->H < U(v, 420))
         return b_false;
     return mini_room(v) >= U(v, 70);
 }

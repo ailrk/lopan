@@ -315,6 +315,9 @@ gone from the map since %s: this is what was read last	ya no está en el mapa de
 not read before it went	no se leyó antes de que desapareciera
 it is gone from the map: nothing of it can be changed	ya no está en el mapa: no se puede cambiar nada
 it is on the map again	vuelve a estar en el mapa
+at the foot of the map	al pie del mapa
+at the right of the map	a la derecha del mapa
+floating over the map	flotando sobre el mapa
 this page did not come	esta página no ha llegado
 reading…	leyendo…
 not on the map now	no está en el mapa

@@ -315,6 +315,9 @@ gone from the map since %s: this is what was read last	%s からマップにあ�
 not read before it went	なくなる前に読まれていません
 it is gone from the map: nothing of it can be changed	マップにないため、変更できません
 it is on the map again	マップに戻りました
+at the foot of the map	マップの下
+at the right of the map	マップの右
+floating over the map	マップの上に浮かせる
 this page did not come	このページは届きませんでした
 reading…	読み込み中…
 not on the map now	現在マップ上にありません

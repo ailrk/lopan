@@ -410,8 +410,7 @@ card of a node in place of its kind.
 big chunk of memory): an attribute says how many pages there are beyond
 its text, `a ID pages N`, and may change with any delta. Selected, the
 node shows a button by its box to unfold them; the pages are read in a
-window beside the map, the editor, at the size of the screen whatever
-the zoom. While it is open it follows the selection, as a magnifier
+window, the editor, at the size of the screen whatever the zoom. While it is open it follows the selection, as a magnifier
 would. Each page is asked for as it is shown, a line `ID K` of `files` (K
 from 1 to N), and answered with a `t` record that ends in K; the window
 keeps only the page it shows, and the node's own text is left as it was.

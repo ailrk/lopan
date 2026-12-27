@@ -41,7 +41,7 @@ typedef struct {
     String8 inbox_path;
     u64 inbox_at; /* read up to here */
     OS_Watch *inbox_watch;
-    SDL_Cursor *cursors[6]; /* as View_Cursor counts them */
+    SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
     u32 cursor;
     View *view;
     Project *proj;
@@ -1174,6 +1174,8 @@ internal void show_cursor(App *a) {
         a->cursors[3] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
         a->cursors[4] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
         a->cursors[5] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+        a->cursors[6] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
+        a->cursors[7] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NESW_RESIZE);
     }
     u32 want = View_Cursor(a->view);
     if (want >= ArrayCount(a->cursors))

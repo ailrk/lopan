@@ -315,6 +315,9 @@ gone from the map since %s: this is what was read last	自 %s 起已不在地图
 not read before it went	消失前未读取
 it is gone from the map: nothing of it can be changed	它已不在地图上：无法更改
 it is on the map again	它又回到地图上了
+at the foot of the map	在地图下方
+at the right of the map	在地图右侧
+floating over the map	浮在地图上方
 this page did not come	未收到此页
 reading…	读取中…
 not on the map now	当前不在地图上

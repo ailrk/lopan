@@ -197,6 +197,21 @@ enum {
     Hot_PagerPos
 };
 /* the edges of the editor's window that are held to make it another size */
+/* where the editor stands: beside the map, which has the rest, or over it */
+enum {
+    Place_Foot,
+    Place_Right,
+    Place_Float,
+    Place_COUNT
+};
+/* what it is held by, to make it another size */
+enum {
+    Edge_Left = 1 << 0,
+    Edge_Right = 1 << 1,
+    Edge_Top = 1 << 2,
+    Edge_Foot = 1 << 3,
+};
+
 /* a scroll bar: the page's, at its right, or ... */
 enum {
     Bar_Panel = 1 << 0,
@@ -209,8 +224,9 @@ enum {
 #define EDITOR_TABS    28 /* the row of tabs, if there are any */
 #define EDITOR_CODE    12.5f
 #define EDITOR_SHARE   0.42f /* of lopan's window, until its edge is drawn */
-#define EDITOR_NARROW  900   /* in a window less wide than this it stands at the foot, or the map had no room */
-#define MAP_LEAST_W    360   /* what the map keeps at the least, however the edge is drawn */
+#define EDITOR_FLOAT_W 820   /* floating, until it is drawn */
+#define EDITOR_FLOAT_H 460
+#define MAP_LEAST_W    360 /* what the map keeps at the least, however the edge is drawn */
 #define MAP_LEAST_H    160
 #define EDITOR_PAD     36         /* beside a text, both sides together: at its right are the bar and the marks */
 #define EDITOR_BAR     13         /* the bar at a text's foot, where it is wider than its room */
@@ -319,8 +335,9 @@ typedef struct {
     f32 split, split_beneath; /* the panel's part of the window, as the reader drew it; 0: as it comes */
     u8 id[300];               /* the node it reads */
     u32 id_len;
-    f32 x, y; /* where it stands now (editor_stand) */
-    f32 grab; /* where its edge is held */
+    f32 x, y;           /* where it stands now (editor_stand) */
+    f32 grab_x, grab_y; /* where its title or an edge is held, from its corner or that edge */
+    f32 in_w, in_h;     /* lopan's window when it was drawn last: another size, and a floating editor comes inside */
     /* a name in its title, pressed: let go without a drag, the map goes there */
     b32 path_pressed;
     u32 path_which, path_shown; /* how many of the boxes stand in the title */
@@ -336,15 +353,15 @@ typedef struct {
     char gone_at[12]; /* since when, for people */
     u8 text_tab[120]; /* which page the text is: when the node is gone, that is all there is of it */
     u32 text_tab_len, text_k;
-    /* Its place and its size, in UI units, are the reader's, whatever is read: at the right of the map, `w` wide, or
-     * at its foot, `h` high (0: never drawn, a share of the window). Kept in the settings */
-    b32 foot;
-    f32 w, h;
-    f32 drag_x, drag_y; /* the title, held: from where */
-    u32 dropping;       /* let go now, it goes to: 1 the right, 2 the foot */
-    b32 resizing;       /* its edge to the map is held */
-    u32 barring;        /* held by a scroll bar: 1 + Bar_... */
-    f32 bar_grab;       /* where on its handle */
+    /* Its place (Place_...) and its size in each, in UI units, are the reader's, whatever is read, and kept in the
+     * settings. 0: never drawn, as it comes (editor_size) */
+    u32 place;
+    f32 right_w, foot_h, float_w, float_h;
+    b32 placed; /* it floated before: where it was then */
+    f32 float_x, float_y;
+    u32 resizing; /* held by these of its edges (Edge_...) */
+    u32 barring;  /* held by a scroll bar: 1 + Bar_... */
+    f32 bar_grab; /* where on its handle */
     EditorTab tab;
     Pager pager;
     EditorText text;

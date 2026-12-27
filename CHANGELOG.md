@@ -23,9 +23,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   It reads on when the box comes back.
 - The editor's title says the whole name, where the box has only a piece of it, after it what it is, and which boxes it is in. Each is a link:
   a click goes to that box, `Alt+↑` one box out, `Backspace` back.
-- **The editor stands beside the map**, at its right, and no longer over it: the map has the rest, with the box you read in sight. Drag
-  its title down, or press the button in it, and it stands at the foot. Its edge and that of its panel can be drawn. All of that stays
-  over pages, topics, boxes and the next start. In a narrow window (under 900 pixels) it is at the foot by itself.
+- **The editor stands at the foot of the map**, or at its right, or floats over it: three buttons in its title. Beside the map it covers
+  nothing: the map has the rest, with the box you read in sight. Its edges and that of its panel can be drawn. The place, and the size
+  you gave it in each, stay over pages, topics, boxes and the next start.
 - The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it
   back.
 - On the map of a program that draws its own, the card's numbers say what they count: "depends on 2 boxes".
