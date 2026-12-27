@@ -720,7 +720,6 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_info(v);
         draw_search(v);
         draw_trail_bar(v);
-        draw_tip_asked(v); /* over every card: a tip of a row is the last word */
         draw_footer(v);
         if (v->sel.at != NONE)
             draw_arrows(v); /* over the panels: they say where to go */
@@ -748,4 +747,5 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_grain_menu(v);
     if (v->help)
         draw_help(v);
+    draw_tip_asked(v); /* over everything: a tip is the last word */
 }

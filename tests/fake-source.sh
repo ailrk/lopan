@@ -304,7 +304,7 @@ kind${tab}grew${tab}more lines than before"
             if [ "${FAKE_STAT:-}" = 1 ]; then
                 news="$news
 stat${tab}memory${tab}heap${tab}$((moved * 10)) MB${tab}0.$((moved % 10))${tab}d/a.txt
-stat${tab}memory${tab}a name far too long for the panel${tab}1 GB${tab}${tab}${tab}all of it\\nand more
+stat${tab}memory${tab}a name far too long for the panel${tab}1 GB${tab}${tab}${tab}all of it\\nand more${FAKE_STAT_TIP:-}
 stat${tab}threads${tab}main${tab}38%${tab}0.38"
                 if [ "${FAKE_MANYSTATS:-}" = 1 ]; then
                     for n in $(seq 1 30); do news="$news

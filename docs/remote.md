@@ -195,8 +195,9 @@ row's tooltip.
   as a small line chart between the name and the value, 0 at the bottom
   and 1 at the top. A row without FILL has no chart.
 - PLACE: a node id. Clicking the row goes there on the map.
-- TIP: text of any length, shown when the pointer is on the row, as wide
-  as it needs; `\n` breaks a line.
+- TIP: text shown when the pointer is on the row, in lines of some 65
+  letters; `\n` breaks a line. After eight lines it ends in an ellipsis,
+  so what matters most comes first.
 
 An answer with any `stat` lines replaces the whole panel; one with none
 leaves it as it was, and a bare `stat` line takes it away. A row's chart

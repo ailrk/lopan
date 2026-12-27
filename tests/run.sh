@@ -1320,6 +1320,25 @@ X
     folded=$("$app" st:/x --size 1400x800 --script "refresh; state" 2>/dev/null | grep -c '^stat_row' || true)
     check "remote: the stats card starts folded (rows to click: $folded)" '[ "$folded" = 0 ]'
     printf 'stats open\n' >> "$t/config/lopan/settings"
+    # the tip of a row: no wider than one can read, no longer than eight lines, beside its card and not over it, in the
+    # window; and none for a row that the editor covers
+    printf 'remote.tp env FAKE_STAT=1 FAKE_TABS=1\nremote.tp.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    long_tip=$(for n in $(seq 40); do printf '%s' "\\n/a/long/path/to/some/thing/that/no/tip/has/room/for/on/a/line/of/its/own/$n and more"; done)
+    tip_row() { row=$("$app" tp:/x --size "$1" --script "refresh; state" 2>/dev/null | sed -n 's/^stat_row //p'); }
+    tip_of() { # SIZE SCRIPT: x y w h lines of the tip of the second row
+        FAKE_STAT_TIP=$long_tip "$app" tp:/x --size "$1" --script "refresh; $2; move ${row% *} $((${row#* } + 21)); state" 2>/dev/null | sed -n 's/^tip //p'
+    }
+    for size in 1300x860 900x700; do
+        tip_row $size
+        set -- $(tip_of $size "wait 1") 0 0 0 0 0
+        x=$1 y=$2 w=$3 h=$4 n=$5
+        check "tip: long text in a window of $size: wrapped, beside its card (got: $x $y $w $h, $n lines; the row is at $row)" \
+            '[ "$n" = 8 ] && [ "$w" -le 460 ] && [ "$x" -ge 0 ] && [ $((x + w)) -lt $((${row% *} - 100)) ] && [ "$y" -ge 0 ] && [ $((y + h)) -le "${size#*x}" ]'
+    done
+    printf 'editor-window 900x600\n' >> "$t/config/lopan/settings"
+    tip_row 1000x700
+    covered=$(tip_of 1000x700 "goto d/a.txt; unfold; wait 1")
+    check "tip: none for a row the editor covers (got: $covered)" '[ -n "$row" ] && [ -z "$covered" ]'
     printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
     check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'

@@ -522,11 +522,17 @@ struct View {
     /* what is typed into a list that is open (pins, history) narrows it; one row is the one Enter takes */
     u8 list_query[64];
     u32 list_len, list_at;
-    b32 hist_open;              /* the list of places looked at (h) */
-    u32 mini_size;              /* the small map: 0 small, 1 big, 2 put away */
-    b32 panel_folded;           /* the lines and layers are out of the way, under their title */
-    String8 tip_text;           /* a tip to draw this frame, once every card is drawn (draw_tip_asked); empty: none */
-    f32 tip_right, tip_y;       /* ... left of where, and at what height */
+    b32 hist_open;    /* the list of places looked at (h) */
+    u32 mini_size;    /* the small map: 0 small, 1 big, 2 put away */
+    b32 panel_folded; /* the lines and layers are out of the way, under their title */
+    /* a tip to draw this frame, over all else (draw_tip_asked): its text (len 0: none), the panel and the row it is
+     * of; and where the last was drawn, in how many lines */
+    struct {
+        u8 text[2048];
+        u32 len, lines;
+        f32 x, w, row_y, row_h;
+        f32 at_x, at_y, at_w, at_h;
+    } tip;
     f32 layers_bottom;          /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
     b32 info_folded;            /* what the selection depends on and what uses it: one line of counts */
     f32 info_scroll, info_over; /* the lists of the panel, scrolled; how much they are too tall by */
