@@ -42,8 +42,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 - A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
   `0.9.0+a1b2c3d`.
-- **A long text opens at its beginning, at a size you can read**, and the wheel reads on in it. It used to be shown whole, too
-  small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
+- **A long text opens at a size you can read**, at its beginning, or by a double click in the column and at the line you clicked,
+  and the wheel reads on in it. It used to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
 
 ### Fixed
 

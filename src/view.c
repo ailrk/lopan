@@ -495,7 +495,7 @@ struct View {
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
-    /* a text too long for the window, opened at its beginning: the wheel reads on in it (read_wheel) */
+    /* a text too long for the window, opened at its beginning, or in the column clicked on: the wheel reads on in it (read_wheel) */
     struct {
         b32 on, told;  /* told: that Ctrl and the wheel zoom */
         u32 col;       /* the column of the text that is read */
@@ -1645,15 +1645,20 @@ internal Box64 focus_box(View *v, u32 node) {
     return b;
 }
 
-/* to a node, all of it in the window; a text that would be too small to read so: to its beginning (view_map.c) */
-internal void look_at(View *v, u32 node, b32 animate);
+/* to a node, all of it in the window; a text that would be too small to read so: to its beginning, or to the
+ * column and line at a point of the map (x, y; 0: none was aimed at) (view_map.c) */
+internal void look_at(View *v, u32 node, f64 const *spot, b32 animate);
 
-internal void go_to(View *v, u32 node, b32 animate) {
+internal void go_to_spot(View *v, u32 node, f64 const *spot, b32 animate) {
     if (node == NONE)
         return;
     history_push(v);
     select_node(v, node);
-    look_at(v, node, animate);
+    look_at(v, node, spot, animate);
+}
+
+internal void go_to(View *v, u32 node, b32 animate) {
+    go_to_spot(v, node, 0, animate);
 }
 
 /* the place of the history we are at: selected again, and flown to */

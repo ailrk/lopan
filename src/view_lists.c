@@ -284,7 +284,7 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
         return b_false;
     history_push(v);
     select_node(v, at);
-    look_at(v, at, b_true);
+    look_at(v, at, 0, b_true);
     char t[160];
     String8 name = display_name(v, at);
     int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);
@@ -885,6 +885,7 @@ String8 View_State(View *v, Arena *arena) {
             if (v->sel.at != NONE && N(v, v->sel.at)->first_child == NONE && N(v, v->sel.at)->ncol) {
                 TextGeo tg = text_geo(v, v->sel.at, cur_box(v, v->sel.at));
                 OutF(&o, "code %d %d %.2f %.2f\n", (int)(tg.x + 2 * tg.cell), (int)tg.top, tg.cell, tg.lh);
+                OutF(&o, "text_columns %u %.2f %u\n", tg.ncol, (tg.colw + 4) * tg.cell, tg.rows);
             }
         }
         InfoShape f = { 0 }; /* nothing selected: info_shape leaves it as it is */

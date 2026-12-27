@@ -2469,7 +2469,14 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     # a text too long to be read whole opens at its beginning, and the wheel reads on in it, over its columns
     # (code: where its first line is, x and y, then how wide a letter is and how high a line)
     for k in $(seq 1 400); do echo "line $k of a long text"; done > "$vw/LONG.txt"
-    at=$(st "$(in_view "goto LONG.txt; fit; state")" sel_at)
+    # (where the text is on the whole map, how many columns it has, how far apart and how many lines high)
+    set -- $(in_view "goto LONG.txt; fit; state" | awk '$1 == "code" { print $2, $3, $5 } $1 == "text_columns" { print $2, $3, $4 }' | tr '\n' ' ')
+    text_at() { # COLUMN LINE OF THE COLUMN'S SHARE (0 to 1): a point on it, on the whole map
+        echo "$long" | awk -v c="$1" -v part="$2" '{ print int($1 + (c + 0.4) * $5), int($2 + part * $6 * $3) }'
+    }
+    long="$1 $2 $3 $4 $5 $6"
+    cols=$4
+    at=$(text_at 0 0.02)
     code() { in_view "fit; dclick $at; wait 1; $1 wait 1; state" | awk '$1 == "code" { print $2, $3, $5 }' | tail -1; }
     set -- $(code "")
     x=${1:-0} y=${2:-0} lh=${3:-0}
@@ -2486,6 +2493,26 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... and so does the wheel alone once the map was dragged (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
     set -- $(code "wheel 600 400 -2; sh echo more >> $vw/src/hub.c; refresh; wait 1; wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... a file changed elsewhere doesn't end it (got: $a $b $c)" '[ "$a $c" = "$x $lh" ]'
+    # the column clicked on is the one gone to, the line clicked on in sight: how many columns off to the left the
+    # text's first one is, and how high the line clicked on stands
+    went() { # COLUMN PART [SCRIPT]
+        in_view "fit; dclick $(text_at "$1" "$2"); wait 1; ${3:-} wait 1; state" |
+            awk -v x="$x" -v part="$2" '$1 == "code" { a = $2; top = $3; lh = $5 }
+                $1 == "text_columns" { printf "%d %d %d", (x - a) / $3 + 0.5, top + part * $4 * lh, top }'
+    }
+    set -- $(went 1 0.02); col=$1 line=$2 top=$3
+    check "app: a double click on the second column of a long text goes to it, at its head (of $cols, got: $*)" '[ "$cols" -ge 3 ] && [ "$col $top" = "1 $y" ]'
+    set -- $(went $((cols - 1)) 0.02); col=$1 line=$2 top=$3
+    check "app: ... on the last, to the last (got: $*)" '[ "$col $top" = "$((cols - 1)) $y" ]'
+    set -- $(went 1 0.6); col=$1 line=$2 top=$3
+    check "app: ... low in a column, the line clicked on is in sight (got: $*)" '[ "$col" = 1 ] && [ "$line" -gt 60 ] && [ "$line" -lt 640 ] && [ "$top" -lt 0 ]'
+    set -- $(went 1 0.6 "wheel 600 400 -999; wheel 600 400 -1;"); col=$1 line=$2 top=$3
+    check "app: ... and the wheel reads on from there, into the next (got: $*)" '[ "$col $top" = "2 $y" ]'
+    out=$(in_view "goto LONG.txt; fit; zoom 0.36; state" | awk '$1 == "sel_at" { x = $2; y = $3 } $1 == "text_columns" { w = $3 } END { print x, y, w }')
+    set -- $(in_view "fit; zoom 0.36; dclick ${out% *}; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
+    check "app: ... where its columns are too narrow to be aimed at (${out##* } wide), its beginning (got: $a $b)" '[ "$a $b" = "$x $y" ]'
+    set -- $(in_view "goto LONG.txt; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
+    check "app: ... by search it opens at its beginning, as ever (got: $*)" '[ "$a $b" = "$x $y" ]'
     rm "$vw/LONG.txt"
     printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
     # a pin's note: written, there the next time, and gone on with

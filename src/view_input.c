@@ -380,7 +380,12 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
         if (at != NONE) {
-            go_to(v, at, b_true);
+            f64 spot[2]; /* on a text, the column and the line aimed at */
+            f32 fx, fy;
+            tilt_unproject_at(v, x, y, stand_z(v, at), &fx, &fy);
+            spot[0] = (fx - v->ox) / v->s;
+            spot[1] = (fy - v->oy) / v->s;
+            go_to_spot(v, at, spot, b_true);
             v->down = b_false;
         }
     }
@@ -871,7 +876,7 @@ internal void map_key(View *v, u32 key, u32 mods) {
     case VKey_Enter:
         if (v->sel.at != NONE) {
             history_push(v);
-            look_at(v, v->sel.at, b_true);
+            look_at(v, v->sel.at, 0, b_true);
         }
         break;
     case VKey_F5:
