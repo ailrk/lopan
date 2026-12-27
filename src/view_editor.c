@@ -647,6 +647,10 @@ internal b32 editor_value_keep(View *v, EditorText *tx) {
 internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace const *was) {
     EditorText *tx = &v->editor.text;
     editor_text_make(tx, answer);
+    if (v->editor.tab.tint) {
+        Page_Tones(&tx->page, tx->arena);
+        tx->page_end = tx->arena->pos;
+    }
     find_again(v);
     v->editor.pager.waiting = b_false;
 

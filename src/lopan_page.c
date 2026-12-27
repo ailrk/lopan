@@ -169,6 +169,60 @@ internal void notes_from_wider(Page *page, TextSpan const *spans, u32 count) {
     ScratchRelease(t);
 }
 
+/* how many columns a line has: parted by two spaces or more (but for two after a sentence, which some type) */
+internal u32 line_columns(String8 line) {
+    u32 columns = 0;
+    usize gap = 2;
+    for (usize b = 0; b < line.size; b++) {
+        if (line.str[b] == ' ') {
+            gap++;
+            continue;
+        }
+        b32 sentence =
+            gap == 2 && b >= 3 && (line.str[b - 3] == '.' || line.str[b - 3] == '!' || line.str[b - 3] == '?');
+        columns += gap >= 2 && !sentence;
+        gap = 0;
+    }
+    return columns;
+}
+
+/* does line `l` begin as a heading (CLASS 6 from its first letter)? `paint`: where to look on from, line by line;
+ * `whole`: is it one to its last letter? */
+internal b32 heads_line(Page const *page, u32 l, u32 *paint, b32 *whole) {
+    String8 line = Page_Line(page, l);
+    usize letter = 0;
+    while (letter < line.size && line.str[letter] == ' ')
+        letter++;
+    b32 heading = b_false;
+    *whole = b_false;
+    while (line.size && line.str[line.size - 1] == ' ')
+        line.size--;
+    for (; *paint < page->paint_count && page->paints[*paint].line <= l; (*paint)++) {
+        Paint const *p = &page->paints[*paint];
+        b32 its = p->line == l && p->cls == Paint_Heading;
+        heading |= its && p->col == letter + 1;
+        *whole |= its && p->col - 1u < line.size && p->col - 1u + p->len >= line.size;
+    }
+    return heading;
+}
+
+/* Which lines are a table's, and which is its heading: that is one from end to end, the names of the columns. One that
+ * begins as a heading and goes on as text (a chunk's type, its address and size) is over something else */
+internal void find_tables(Page *page, Arena *arena) {
+    page->table = PushArray(arena, u32, page->lines + 2);
+    u32 paint = 0, head = 0;
+    for (u32 l = 1; l <= page->lines; l++) {
+        String8 line = Page_Line(page, l);
+        u32 columns = line_columns(line);
+        b32 whole;
+        if (heads_line(page, l, &paint, &whole))
+            head = whole && columns >= 3 ? l : 0;
+        else if (!columns)
+            head = 0;
+        page->table[l] = head;
+    }
+}
+
 void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     MemZero(page, sizeof(*page));
     page->text = Str8Copy(arena, answer->text);
@@ -214,6 +268,7 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     }
     /* drawn line by line, a wider colour before the narrower ones on it, which then show */
     Sort(page->paints, page->paint_count, sizeof(Paint), cmp_paint_place, 0);
+    find_tables(page, arena);
 
     cells_by_key(page->cells, page->cell_count);
     notes_from_wider(page, answer->spans, count);
@@ -221,6 +276,79 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
         page->cells[c].note = Str8Copy(arena, page->cells[c].note);
     Sort(page->cells, page->cell_count, sizeof(PageCell), cmp_cell_place, 0);
     index_cells(page, arena);
+}
+
+internal int cmp_key_tone(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    return Str8Cmp(((KeyTone const *)a)->key, ((KeyTone const *)b)->key);
+}
+
+/* where the key stands in page->tones, or would */
+internal u32 tone_at(Page const *page, String8 key) {
+    u32 lo = 0, hi = page->tone_count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (Str8Cmp(page->tones[mid].key, key) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+u32 Page_Tone(Page const *page, String8 key) {
+    u32 at = key.size ? tone_at(page, key) : page->tone_count;
+    return at < page->tone_count && Str8Match(page->tones[at].key, key) ? page->tones[at].tone : 0;
+}
+
+/* By turns, in the order they are read, and anew after each heading: like
+ * things below like headings (chunks of one type) have like tones, and the
+ * eye learns which is which. A tone the cell before has, or the one after
+ * already, is not taken; nor, if another is left, one from the line above,
+ * over the cell: fields of the same widths in each row would stand in stripes
+ * else */
+void Page_Tones(Page *page, Arena *arena) {
+    page->tones = PushArray(arena, KeyTone, page->cell_count + 1);
+    for (u32 c = 0; c < page->cell_count; c++)
+        page->tones[c].key = page->cells[c].key;
+    Sort(page->tones, page->cell_count, sizeof(KeyTone), cmp_key_tone, 0);
+    for (u32 c = 0; c < page->cell_count; c++) /* each key once */
+        if (page->tones[c].key.size &&
+            (!page->tone_count || !Str8Match(page->tones[page->tone_count - 1].key, page->tones[c].key)))
+            page->tones[page->tone_count++].key = page->tones[c].key;
+
+    u32 last = PAGE_TONES, line = 0, begins = 0, paint = 0; /* begins: the last heading's line */
+    b32 whole;
+    for (u32 c = 0; c < page->cell_count; c++) {
+        PageCell const *k = &page->cells[c];
+        while (line < k->line)
+            if (heads_line(page, ++line, &paint, &whole)) {
+                begins = line;
+                last = PAGE_TONES;
+            }
+        if (!k->key.size || Page_Tone(page, k->key))
+            continue;
+        u32 against[PAGE_TONES + 1] = { 0 }; /* how much speaks against each */
+        if (c && k[-1].line >= begins)
+            against[Page_Tone(page, k[-1].key)] += 8;
+        u32 next = c + 1;
+        while (next < page->cell_count && Str8Match(page->cells[next].key, k->key))
+            next++;
+        if (next < page->cell_count)
+            against[Page_Tone(page, page->cells[next].key)] += 4;
+        for (u32 a = page->cells_from[k->line - 1]; k->line > begins && a < page->cells_from[k->line]; a++) {
+            PageCell const *up = &page->cells[a];
+            if (up->col < k->col + k->len && k->col < up->col + up->len)
+                against[Page_Tone(page, up->key)] = Max(against[Page_Tone(page, up->key)], 2u);
+        }
+        u32 best = last % PAGE_TONES + 1;
+        for (u32 n = 1; n < PAGE_TONES; n++) {
+            u32 other = (last + n) % PAGE_TONES + 1;
+            if (against[other] < against[best])
+                best = other;
+        }
+        page->tones[tone_at(page, k->key)].tone = last = best;
+    }
 }
 
 String8 Page_Line(Page const *page, u32 line) {
@@ -345,23 +473,6 @@ internal usize wrap_end(String8 line, u32 const *place, usize from, u32 room, u3
             return b - 1;
     }
     return end; /* one long word: a path, an address */
-}
-
-/* how many columns a line has: parted by two spaces or more (but for two after a sentence, which some type) */
-internal u32 line_columns(String8 line) {
-    u32 columns = 0;
-    usize gap = 2;
-    for (usize b = 0; b < line.size; b++) {
-        if (line.str[b] == ' ') {
-            gap++;
-            continue;
-        }
-        b32 sentence =
-            gap == 2 && b >= 3 && (line.str[b - 3] == '.' || line.str[b - 3] == '!' || line.str[b - 3] == '?');
-        columns += gap >= 2 && !sentence;
-        gap = 0;
-    }
-    return columns;
 }
 
 /* is one of the lines that stand together from `l` on (to an empty one) a table's? */

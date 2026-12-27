@@ -126,18 +126,26 @@ internal u32 editor_cur_cell(EditorText *tx) {
 
 /* The heading a row is under, if that is above it: the last line before it
  * that begins as one (CLASS 6). Over a table it says what its columns are,
- * and stays in sight while the reader is further down. Of the page only; 0: none */
+ * and stays in sight while the reader is further down. In the panel, whose
+ * lines are wrapped, only over a table; 0: none */
 internal u32 text_head(EditorText *tx, u32 row) {
-    if (tx->rows && !tx->filtered)
+    if (!tx->shown || row >= text_rows(tx))
         return 0;
-    if (row && tx->filtered)
-        row = text_row(tx, row).line - 1; /* as many lines are above it, in sight or not */
+    u32 line = text_row(tx, row).line;
+    if (tx->rows && !tx->filtered)
+        return tx->page.table[line] != line ? tx->page.table[line] : 0;
+    row = line - 1; /* as many lines are above it, in sight or not */
     u32 head = 0;
     for (u32 k = 0; k < tx->page.paint_count && tx->page.paints[k].line <= row; k++) {
         if (tx->page.paints[k].cls == Paint_Heading && tx->page.paints[k].col == 1)
             head = tx->page.paints[k].line;
     }
     return head;
+}
+
+/* the heading that stands over the first row, as a row: all of its line */
+internal PageRow head_row(EditorText *tx) {
+    return (PageRow){ .line = tx->head_line, .to = (u32)Page_Line(&tx->page, tx->head_line).size };
 }
 
 /* scrolled down or up so that the cursor's row is in sight, and not under a heading that stands there */
@@ -326,9 +334,8 @@ internal PagePos editor_hit(EditorText *tx, f32 x, f32 y) {
     f32 adv = tx->advance > 0 ? tx->advance : 1;
     f32 lh = tx->line_h > 0 ? tx->line_h : 1;
     i64 r = (i64)tx->first_row + (i64)floorf((y - tx->top) / lh);
-    if (tx->head_line && r == (i64)tx->first_row)
-        r = (i64)tx->head_line - 1; /* the heading that stands there */
-    PageRow row = text_row(tx, (u32)Clamp(0, r, (i64)Max(1u, text_rows(tx)) - 1));
+    b32 on_head = tx->head_line && r == (i64)tx->first_row; /* the heading that stands there */
+    PageRow row = on_head ? head_row(tx) : text_row(tx, (u32)Clamp(0, r, (i64)Max(1u, text_rows(tx)) - 1));
     f32 across = Max(0.0f, floorf((x - tx->left) / adv) - (f32)row.indent);
     u32 begins = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.from + 1 });
     PagePos p = { .line = Max(1u, row.line) };
@@ -397,6 +404,8 @@ internal void line_mark(Gfx *g, LineDraw const *d, u32 from, u32 to, Color c) {
 }
 
 internal void draw_find_marks(View *v, LineDraw const *d, u32 line);
+internal void draw_tint(View *v, EditorText *tx, LineDraw const *d, u32 line);
+internal void draw_table_row(View *v, EditorText *tx, u32 line, u32 row, f32 x, f32 w, f32 y, f32 h);
 
 #define LIT_TOGETHER 2 /* places between two cells of one KEY that are still one thing to look at */
 
@@ -418,6 +427,7 @@ internal void line_frame(View *v, LineDraw const *d, u32 from, u32 to) {
 internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
     Gfx *g = v->g;
     Page *page = &tx->page;
+    draw_tint(v, tx, d, li);
     if (tx == &v->editor.text)
         draw_find_marks(v, d, li);
     if (d->sel_from.line && li >= d->sel_from.line && li <= d->sel_to.line) {
@@ -710,7 +720,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         d.base = top + (r - first + 1) * lh - lh * 0.25f;
         /* the heading of what is in sight stands where its first row would */
         b32 head = tx->head_line && r == first;
-        PageRow row = text_row(tx, head ? tx->head_line - 1 : r);
+        PageRow row = head ? head_row(tx) : text_row(tx, r);
         if (r == first + 1 && tx->head_line)
             paint_at = 0; /* (it was further up) */
         if (row.line != li) {
@@ -729,6 +739,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
             field_base = d.base;
             field_w = line_x(&d, Min(from + page->cells[typed].len, Max(row.to, from + 1))) - field_x;
         }
+        draw_table_row(v, tx, li, r, x, w, d.base - lh * 0.75f, lh);
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
