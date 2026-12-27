@@ -398,7 +398,23 @@ internal void line_mark(Gfx *g, LineDraw const *d, u32 from, u32 to, Color c) {
 
 internal void draw_find_marks(View *v, LineDraw const *d, u32 line);
 
-/* under the line: what is looked for, what is selected on it, and the cells the cursor lights */
+#define LIT_TOGETHER 2 /* places between two cells of one KEY that are still one thing to look at */
+
+/* What is under the pointer is seen beside what the cursor lights, and not taken for it: a frame round it, and round
+ * all of it, though its cells stand a place or two apart (a number's bytes) */
+internal void line_frame(View *v, LineDraw const *d, u32 from, u32 to) {
+    from = Max(from, d->from);
+    if (d->to < d->size)
+        to = Min(to, d->to);
+    if (from >= to)
+        return;
+    f32 x = line_x(d, from), line = Max(1.0f, floorf(U(v, 1)));
+    line_mark(v->g, d, from, to, Fade(v->pal.in, 0.16f));
+    Gfx_Frame(v->g, x - line, d->base - d->fs, line_x(d, to) - x + line * 2, d->fs * 1.35f, line,
+              Fade(v->pal.in, 0.75f));
+}
+
+/* under the line: what is looked for, what is selected on it, and the cells the cursor and the pointer light */
 internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
     Gfx *g = v->g;
     Page *page = &tx->page;
@@ -414,14 +430,26 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
     b32 its =
         keys || tx == &v->editor.text; /* (the page's cell stays lit while the panel has the keys: it is about that) */
     String8 cursor = v->editor.lit_cursor, pointer = v->editor.lit_pointer;
+    u32 run_from = 0, run_to = 0; /* the cells of the pointer's KEY that stand together, so far */
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
         b32 cur = its && li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
         b32 same = k->key.size && ((d->key.size && its && Str8Match(k->key, d->key)) || Str8Match(k->key, cursor));
         b32 under = k->key.size && Str8Match(k->key, pointer);
-        if (cur || same || under)
-            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, cur ? 0.40f : same ? 0.24f : 0.13f));
+        if (cur || same)
+            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, cur ? 0.40f : 0.24f));
+        if (!under)
+            continue;
+        if (run_to && k->col - 1 > run_to + LIT_TOGETHER) {
+            line_frame(v, d, run_from, run_to);
+            run_to = 0;
+        }
+        if (!run_to)
+            run_from = k->col - 1;
+        run_to = Max(run_to, k->col - 1 + k->len);
     }
+    if (run_to)
+        line_frame(v, d, run_from, run_to);
     if (keys && !page->cell_count && li == tx->cur.line) /* a plain cursor */
         line_mark(g, d, tx->cur.col - 1, tx->cur.col, Fade(v->pal.in, 0.40f));
 }

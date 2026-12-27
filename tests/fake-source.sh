@@ -414,6 +414,11 @@ $hit" ;;
                                     at=$(printf "$text" | grep -n '^about' | cut -d: -f1)
                                     spans="$at\t1\t$((6 + ${#about}))\t6\n$((at + 1))\t15\t1\t\t\t\td/b.txt\t\t\tevents\t1\n"
                                     spans="$spans$((at + 2))\t7\t2\t3\tv\tits value\t\te:$about\n"
+                                    # (its value has the KEY of what it is about, and there is more after it)
+                                    [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL.keyed" ] && {
+                                        text="$text$(cat "$FAKE_PANEL.keyed")"
+                                        spans=$(echo "$spans" | sed "s/\\\\tv\\\\tits value/\\\\t$about\\\\tits value/")
+                                    }
                                     [ "$about" = k57 ] && { text=""; spans=""; }
                                 fi
                                 out="${out}t${tab}$id${tab}$text${tab}$spans${tab}${tab}$k${tab}$ends

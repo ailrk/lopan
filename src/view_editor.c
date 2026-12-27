@@ -1801,6 +1801,7 @@ internal void editor_state(View *v, Out *o) {
         OutStr(o, Str8Lit("\n"));
         OutF(o, "panel_rows %u %u\npanel_edge %d %d\n", text_rows(tx), (u32)tx->scroll, (int)editor_parts(v).panel_x,
              (int)editor_parts(v).panel_top);
+        OutF(o, "panel_at %u of %u\n", text_row_of(tx, tx->cur) - (u32)tx->scroll, editor_rows(v, tx));
         OutF(o, "panel_cursor %u %u\npanel_text %d %d\n", tx->cur.line, tx->cur.col, (int)(tx->left + tx->advance / 2),
              (int)(tx->top + tx->line_h / 2));
         for (u32 k = 0; k < v->hot_count; k++)
