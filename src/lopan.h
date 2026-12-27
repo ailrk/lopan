@@ -549,8 +549,9 @@ typedef struct {
 PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32 *count, u32 *widest);
 /* A page's titles (Page.title), each beside the line below it, at its right:
  * all in one column, three places right of the widest line under them. How
- * many places wide the page is then; 0: there are none, or no line to stand
- * beside. *out: such an answer, in `arena` */
+ * many places that takes at the least: 24 of the widest title, what it is and
+ * where, though it goes on past the edge; 0: there are none, or no line to
+ * stand beside. *out: such an answer, in `arena` */
 u32 Page_Aside(PageAnswer const *answer, Arena *arena, PageAnswer *out);
 /* The parts a panel is in (docs/remote.md): each begun by a heading without
  * columns, `line`, and going on to `to`, before the next */

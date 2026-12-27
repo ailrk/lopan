@@ -99,6 +99,14 @@ typedef struct {
     f32 bottom;  /* of both; the foot is under it */
 } EditorParts;
 
+/* The panel's part of the width till the reader draws it: a third; half where it is in parts, as those have tables;
+ * something between where the page's titles want room beside it as well */
+internal f32 panel_usual(View *v) {
+    if (!v->editor.tab.parts)
+        return 1 / 3.0f;
+    return v->editor.tab.aside ? 0.37f : 0.5f;
+}
+
 internal EditorParts editor_parts(View *v) {
     EditorParts p = { .x = v->editor.x, .y = v->editor.y };
     editor_size(v, &p.w, &p.h);
@@ -130,7 +138,7 @@ internal EditorParts editor_parts(View *v) {
         p.panel_top = p.page_bottom + U(v, 8);
         p.parts_y = p.page_bottom + U(v, 4) + 1;
     } else {
-        p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : v->editor.tab.parts ? 0.5f : 1 / 3.0f));
+        p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : panel_usual(v)));
         p.page_w = p.w - p.panel_w;
         p.panel_x = p.x + p.page_w;
         p.panel_top = p.top;

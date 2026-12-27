@@ -421,7 +421,7 @@ typedef struct {
     /* the page as the source sent it, where its titles may stand aside: the window makes it so or so, by its width */
     Arena *sent_arena;
     PageAnswer sent, sent_aside;
-    u32 aside_wide; /* how wide it is with them aside; 0: it has none */
+    u32 aside_wide; /* how many places that takes at the least; 0: it has none */
     b32 aside;      /* they are, now */
     /* in this frame: the KEY of the cell the cursor is on, and of the one under the pointer. What has it is one thing,
      * on the page and in the panel, and lights in both */

@@ -358,7 +358,8 @@ void Page_Tones(Page *page, Arena *arena) {
 
 u32 Page_Aside(PageAnswer const *answer, Arena *arena, PageAnswer *out) {
     enum {
-        ASIDE_GAP = 3
+        ASIDE_GAP = 3,
+        ASIDE_LEAST = 24
     };
     ArenaTemp t = ScratchGet(&arena, 1);
     Page page;
@@ -426,7 +427,7 @@ u32 Page_Aside(PageAnswer const *answer, Arena *arena, PageAnswer *out) {
     }
     out->text = Str8(start, (usize)(arena->base + arena->pos - start));
     ScratchRelease(t);
-    return body + ASIDE_GAP + title;
+    return body + ASIDE_GAP + Min(title, (u32)ASIDE_LEAST);
 }
 
 String8 Page_Line(Page const *page, u32 line) {
