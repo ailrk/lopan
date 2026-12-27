@@ -165,14 +165,17 @@ internal void ref_again(Index *ix, NodeRef *r) {
 
     /* fewer of its name than there were, and none has its content: it is the
      * one that went, and its id has passed to another (the first of two f
-     * deleted: the second is called f now) */
-    b32 it_went = namesakes_now < namesakes_before;
+     * deleted: the second is called f now). But an id that is there under
+     * another name has passed to nobody: it isn't made from the name, and
+     * the name says what changes (a count, a size, a state) */
+    b32 same_name = by_id != NONE && Str8Match(Str8Prefix(ix->nodes[by_id].name, NODE_REF_NAME), name);
+    b32 it_went = same_name && namesakes_now < namesakes_before;
     if (by_id == NONE || it_went) {
         r->at = NONE;
         return;
     }
     ref_keep(ix, r, by_id);
-    r->sure = namesakes_before <= 1 && namesakes_now <= 1;
+    r->sure = !same_name || (namesakes_before <= 1 && namesakes_now <= 1);
 }
 
 /* ---- the table ---- */

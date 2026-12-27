@@ -1639,6 +1639,14 @@ X
     rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
     went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
     check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
+    # a box whose name says what changes in it (a count, a size) is still that box, by its id: selected, it stays so
+    printf '#!/bin/sh\nexport FAKE_DELTA=1 FAKE_KINDS=1 FAKE_COUNTS=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/n-counts"; chmod +x "$t/n-counts"
+    out=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; print; refresh; refresh; print; refresh; print" 2>/dev/null | tr '\n' '|') || true
+    check "source: a box whose name and text change stays selected (got: $out)" '[ "$out" = "d/a.txt|d/a.txt|d/a.txt|" ]'
+    # and its open menu goes on being about it, as nothing is unsure there
+    at=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p') || true
+    out=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; rclick $at; refresh; refresh; held; state" 2>/dev/null | sed -n 's/^held menu_node node \([^ ]*\) .*/\1/p') || true
+    check "source: and so does its open menu (at $at; got: $out)" '[ "$out" = d/a.txt ]'
     # the card's numbers: on another program's map they say what they count, as a tab with the same words may stand beside
     printf '#!/bin/sh\nexport FAKE_ALL=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/c-source"; chmod +x "$t/c-source"
     out=$("$app" /x --with "$t/c-source" --script "goto d/a.txt; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true

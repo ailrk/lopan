@@ -83,6 +83,7 @@
 # value now, and so has another edit id (e:w1x).
 # FAKE_DEEP=N: d has a box N boxes down, with pages
 # FAKE_WHAT=1: what d and d/a.txt are, in a word; and of d/b.txt in two lines
+# FAKE_COUNTS=1 (with FAKE_KINDS): d/a.txt's name says a number that is another in each delta.
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 # FAKE_UNPLACED=1: it does not say layout-given: lopan lays its map out, and keeps that.
@@ -480,7 +481,7 @@ $coloured$pushed"
                 from=$version; version=$((version + 1))
                 answer ok "delta $from $version
 node${tab}d/a.txt${tab}grew
-n${tab}d/a.txt${tab}d${tab}file${tab}h2${tab}1${tab}2${tab}a.txt
+n${tab}d/a.txt${tab}d${tab}file${tab}h2${FAKE_COUNTS:+$version}${tab}1${tab}2${tab}a.txt${FAKE_COUNTS:+  $version lines}
 b${tab}d/a.txt${tab}8.00${tab}20.00${tab}24.00${tab}6.00${tab}0.00${tab}1${tab}20
 node${tab}d${tab}busy
 n${tab}d${tab}.${tab}dir${tab}h1${tab}0${tab}0${tab}d
