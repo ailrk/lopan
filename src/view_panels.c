@@ -745,11 +745,24 @@ internal String8 kind_said(View *v, String8 kind) {
     return v->not_code ? kind : Tr(kind);
 }
 
+/* What its source says a node is, in a word for people (`a ID what pod`): a source's boxes are all `dir` and
+ * `file` by kind, as that says how they are drawn. Empty if it says nothing */
+internal String8 node_what(View *v, u32 i) {
+    String8 what = Idx_Attr(v->ix, i, Str8Lit("what"));
+    return one_plain_line(what) ? Str8Prefix(what, text_cut(what, 40)) : Str8(0, 0);
+}
+
+/* what it is, for beside its name: that, else its kind */
+internal String8 node_said(View *v, u32 i) {
+    String8 what = node_what(v, i);
+    return what.size ? what : kind_said(v, N(v, i)->kind);
+}
+
 /* the line over the name: its kind, how many lines, how much inside, what the layers that are on say of it */
 internal int info_meta(View *v, u32 i, char *meta, usize size) {
     Node *n = N(v, i);
     u32 lines = n->line1 ? n->line1 - n->line0 + 1 : 0;
-    String8 kind = kind_said(v, n->kind);
+    String8 kind = node_said(v, i);
     int ml = snprintf(meta, size, "%.*s", (int)text_cut(kind, 40), (char *)kind.str);
     if (lines) {
         ml += snprintf(meta + ml, size - ml, TRF("  ·  %u lines"), lines);
@@ -1086,7 +1099,7 @@ internal void draw_ref_card(View *v) {
         }
     }
     char head[200];
-    String8 wh = where_of(v, r->dst), kind = kind_said(v, d->kind);
+    String8 wh = where_of(v, r->dst), kind = node_said(v, r->dst);
     int hl = snprintf(head, sizeof(head), "%.*s%s%.*s", (int)text_cut(kind, 40), (char *)kind.str,
                       wh.size ? "  \xc2\xb7  " : "", (int)Min(wh.size, 120), (char *)wh.str);
     /* as wide as what it says, up to a limit */

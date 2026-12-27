@@ -81,6 +81,7 @@
 # `gone`: the first word can't be changed any more. `other`: it is another
 # value now, and so has another edit id (e:w1x).
 # FAKE_DEEP=N: d has a box N boxes down, with pages
+# FAKE_WHAT=1: what d and d/a.txt are, in a word; and of d/b.txt in two lines
 # FAKE_DROP=1: it keeps only what is looked at: while the view's selection is
 # d/b.txt, d/a.txt is not in its index; selected anything else, it is back.
 # FAKE_UNPLACED=1: it does not say layout-given: lopan lays its map out, and keeps that.
@@ -166,6 +167,7 @@ index() {
             printf 'b\t%s%s\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$long" "$end" $((8 + 28 * ${end:-0} - dx)) $((40 - dy))
         done
     fi
+    [ "${FAKE_WHAT:-}" = 1 ] && printf 'a\td\twhat\tdeployment\na\td/a.txt\twhat\tpod\na\td/b.txt\twhat\tpo\\nd\n'
     [ "${FAKE_COPY:-}" = 1 ] && printf 'a\td/b.txt\tcopy:path\t/real/b-%s\na\td/b.txt\tcopy:address\tb:80\na\td/b.txt\tcopy:name\tbee\na\td/b.txt\tcopy:two\tls\\nrm x\na\td/b.txt\tcopy:escape\tls\033[2K\na\td/b.txt\tcopy:z1\t1\na\td/b.txt\tcopy:z2\t2\na\td/b.txt\tcopy:z3\t3\na\td/b.txt\tcopy:z4\t4\na\t.\tcopy:path\t/real\n' "$moved"
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     if [ -n "${FAKE_TABS:-}" ]; then

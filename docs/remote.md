@@ -401,6 +401,11 @@ a row *Copy WHAT* in the menu of a right click, the root's too.
 - It goes over the wire for each node: send what can't be made from the
   id.
 
+**What it is.** A node's kind (`dir`, `file`) says how its box is drawn.
+What it is to people is said by an attribute, `a ID what pod`: a word or
+two, up to 40 bytes. The editor's title says it after the name, and the
+card of a node in place of its kind.
+
 **Pages.** A node can have more than its box should hold (a long log, a
 big chunk of memory): an attribute says how many pages there are beyond
 its text, `a ID pages N`, and may change with any delta. Selected, the

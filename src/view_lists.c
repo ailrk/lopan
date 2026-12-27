@@ -953,6 +953,11 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "turn %s %u %d %d\n", v->turn[k].up ? "up" : "down", v->turn[k].line, (int)(lx + w / 2),
                  (int)(ly + h / 2));
         }
+        if (v->sel.at != NONE) {
+            char meta[400];
+            int n = info_meta(v, v->sel.at, meta, sizeof(meta));
+            OutF(&o, "info_meta %.*s\n", n, meta);
+        }
         OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)(v->W - U(v, PANELS_BUTTON * 1.5f + 22)),
              (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)), v->pick_count);
         if (v->pick_count) {

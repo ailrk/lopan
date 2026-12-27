@@ -1207,10 +1207,12 @@ internal u32 keep_text(u8 *to, usize room, String8 s) {
     return (u32)n;
 }
 
-/* What it is, in a word, for beside its name: a pod, a struct. `dir`, `file`
+/* What it is, in a word, for beside its name: a pod, a struct. By kind, `dir`, `file`
  * and `text` say how a box is drawn and nothing about it: no word then */
 internal String8 node_kind(View *v, u32 node) {
-    String8 kind = N(v, node)->kind;
+    String8 kind = N(v, node)->kind, what = node_what(v, node);
+    if (what.size)
+        return what;
     b32 plain = Str8Match(kind, Str8Lit("dir")) || Str8Match(kind, Str8Lit("file")) ||
                 Str8Match(kind, Str8Lit("text")) || Str8Match(kind, Str8Lit("group"));
     return plain || !one_plain_line(kind) ? Str8(0, 0) : kind_said(v, kind);

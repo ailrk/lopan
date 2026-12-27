@@ -9,6 +9,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 ### New
 
 - `lopan --version` says the protocol, too.
+- A program that draws its own map can say what a box is, in a word (`a ID what pod`): the editor's title and the card show it.
 - `lopan sources` lists the programs you open maps with, each with its version, its protocol and whether it fits this lopan.
 - **Tabs.** The window that reads what is selected (`o`) is an editor now: a program that draws its own map can part what a box has
   to say into topics, a log from its events. Each has a tab and pages of its own, and the window stays on a topic from box to box.

@@ -1508,6 +1508,10 @@ X
     out=$("$app" /x --with "$t/c-source" --script "goto d/a.txt; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     code=$("$app" "$np" --script "goto a.c#main; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     check "card: a number says what it counts on a source's map (got: $out), and is as it was on code (got: $code)" '[ "$out" = "info_count depends on  1 box|info_count used by  1 box|" ] && [ "$code" = "info_count depends on  1|" ]'
+    # what a box is, in its source's own word: in the title, and on its card in place of the kind
+    printf '#!/bin/sh\nexport FAKE_WHAT=1 FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/w-source"; chmod +x "$t/w-source"
+    out=$("$app" /x --with "$t/w-source" --script "goto d/a.txt; unfold; wait 1; state; goto d; state; goto d/b.txt; wait 1; state" 2>/dev/null | sed -n 's/^info_meta \([^ ]*\).*/card \1/p; s/^editor_kind //p' | tr '\n' '|') || true
+    check "what: a pod is said to be one, and a word of two lines is none (got: $out)" '[ "$out" = "card pod|pod|card deployment|pod|card file||" ]'
     # the editor's title is the whole name, where the source gives one to copy; else the map's
     printf '#!/bin/sh\nexport FAKE_COPY=1 FAKE_TABS=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/n-source"; chmod +x "$t/n-source"
     out=$("$app" /x --with "$t/n-source" --script "goto d/b.txt; unfold; wait 1; state; goto d/a.txt; wait 1; state" 2>/dev/null | sed -n 's/^editor_title //p' | tr '\n' '|') || true
