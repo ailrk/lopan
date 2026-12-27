@@ -1725,6 +1725,32 @@ X
     check "find: Ctrl+F is the editor's from the map, too (got: $out)" 'echo "$out" | grep -q "find 1 0 60 7 | 6 of 6"'
     out=$(tabbed "type /; type 58; key ctrl+l; key escape; wait 1" > /dev/null; sed -n 's/^pager_cursor //p' "$t/tab-said")
     check "find: put away, all lines are there again and the reader on theirs (got: $out)" '[ "$out" = "58 7" ]'
+    # a panel in parts, as the made-up source gives it (FAKE_PARTS): what the window is tried on is as docs/remote.md has it
+    parted() { # KEY, FILE, =old: the panel about it in d/FILE.txt, its lines, then its spans after a line ----, fields parted by |
+        q=$(printf 'd/%s.txt\t1\trows\tpanel\t%s' "$2" "$1")
+        printf 'files\t%d\n%s\n' $((${#q} + 1)) "$q" | FAKE_PARTS=${3:-1} sh "$here/fake-source.sh" serve | sed 1d |
+            awk -F'\t' '{ n = split($3, l, /\\n/); for (i = 1; i < n; i++) print l[i]; print "----"; n = split($4, l, /\\n/); for (i = 1; i < n; i++) { gsub(/\\t/, "|", l[i]); print l[i] } }'
+    }
+    wrong=$(for k in 1 2 3 4 5 6 8; do for f in a b; do parted k$k $f | awk -F'|' -v of="k$k of $f" '
+        /^----$/ && !spans { spans = 1; next }
+        !spans { line[++n] = $0; next }
+        { what = substr(line[$1], $2, $3); own = $2 == 1 && $3 == length(line[$1]) }
+        length(what) != $3 || what ~ /^ | $/ { print of ": " $0 " is on [" what "]" }
+        $4 == 6 && !own { print of ": a heading is not its whole line: " $0 }
+        $4 == 6 { from = line[$1] ~ /  / ? $1 : 0; next } # a table begins, or a part
+        from && line[$1 - 1] == "" { from = 0 }
+        from && $2 > 1 && !($5 && substr(line[$1], 1, $2 - 1) ~ /^ *$/) && substr(line[from], $2 - 1, 2) !~ /^ [^ ]$/ { print of ": no column begins there: " $0 }
+    '; done; done)
+    check "parts: the made-up panel: each mark is on a word, a heading on its line, a cell under its column's name ($wrong)" '[ -z "$wrong" ]'
+    out=$(for k in k3:a k3:b k5:a k6:a k7:a; do parted ${k%:*} ${k#*:} | awk -F'|' -v k=$k '/^----$/ && !s { s = 1; next } !s { l[++n] = $0; next } $4 == 6 && l[$1] !~ /   */ { p = p " " l[$1] "," } END { print k, n + 0 p }'; done | tr '\n' '|')
+    check "parts: and which there are of which KEY (got: $out)" '[ "$out" = "k3:a 19 fields, read as, source,|k3:b 16 fields, read as,|k5:a 9 read as, source,|k6:a 1|k7:a 0|" ]'
+    out=$(parted k3 a | sed -n '/^name/,/^$/p' | sed -n 's/^\( *\)\([a-z]*\).*/\1\2/p' | tr '\n' '|'); edits=$(parted k3 a | grep -c '|e:k2$')
+    check "parts: its table has rows in a row, and one in one of those, and a value to change (got: $out)" '[ "$out" = "name|title|count|home|  city|  zip|    code|next||" ] && [ "$edits" = 1 ]'
+    check "parts: a source from before them says the same, but for the words of its tabs" \
+        '[ "$(parted k3 a)" = "$(parted k3 a old)" ] && [ "$(for f in 1 old; do printf "index-delta\t1\n0" | FAKE_PARTS=$f sh "$here/fake-source.sh" serve | grep -c "parts\|tint"; done | tr "\n" " ")" = "2 0 " ]'
+    printf 'remote.po env FAKE_PARTS=old\nremote.po.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    out=$("$app" po:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key down; key down; wait 1; state" 2>/dev/null | sed -n 's/^\(panel [0-9]* .*\)/\1/p; s/^editor_tab \([01]\) 1 /tab \1 /p' | tr '\n' '|')
+    check "parts: of such a source the window shows all of the panel, one part under the other (got: $out)" '[ "$out" = "tab 1 rows|tab 0 bytes|panel 19 0 k3 | about k3|" ]'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
