@@ -34,11 +34,54 @@ internal f32 text_fit(View *v, FontId font, f32 size, String8 s, f32 room, Strin
 
 internal String8 chain_name(View *v, u32 i, u8 *buf, usize size);
 
+/* A name as a source writes it may go on after two spaces with what is less
+ * than a name: `Node  x40,000  1.2 MB`. That is parted from it, and drawn as
+ * the label is. Names of code are left whole */
+internal String8 name_part(View *v, String8 whole, String8 *more) {
+    *more = Str8(0, 0);
+    usize at = v->not_code ? Str8FindSubstr(whole, Str8Lit("  ")) : STR8_NOT_FOUND;
+    if (at == STR8_NOT_FOUND || !at)
+        return whole;
+    *more = Str8Trim(Str8Skip(whole, at));
+    return Str8Prefix(whole, at);
+}
+
+/* On a layer's colour the dim of the plain map would hardly be seen: nearer to the ink there */
+internal Color under_name_color(View *v) {
+    return v->heat || v->kind_of ? Fade(v->pal.ink, 0.8f) : v->pal.dim;
+}
+
+/* a text under a box's name, dim, centred on cx, in lines no wider than `room`, `most` of them */
+internal void draw_under_name(View *v, String8 rest, f32 cx, f32 y, f32 fs, f32 room, u32 most, f32 alpha) {
+    Gfx *g = v->g;
+    for (u32 line = 0; line < most && rest.size; line++) {
+        usize cut = 0, best = 0;
+        while (cut < rest.size) {
+            usize next = cut;
+            while (next < rest.size && rest.str[next] != ' ')
+                next++;
+            if (g->text_width(g->ctx, Font_Sans, fs, Str8Prefix(rest, next)) > room && best)
+                break;
+            best = next;
+            cut = next + 1;
+        }
+        String8 part = Str8Prefix(rest, best ? best : rest.size);
+        u8 buf[512];
+        String8 shown;
+        b32 last = line + 1 == most && best < rest.size;
+        f32 pw = text_fit(v, Font_Sans, fs, part, last ? room * 0.9f : room * 1.2f, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs, cx - pw / 2, y, shown, Fade(under_name_color(v), alpha), 0);
+        y += fs * 1.3f;
+        rest = Str8Trim(Str8Skip(rest, Min(rest.size, best + 1)));
+    }
+}
+
 internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b32 with_label) {
     Gfx *g = v->g;
     /* a directory reached through directories that hold nothing else is named with the way to it */
     u8 chain[512];
-    String8 name = v->cls[i] == 0 ? chain_name(v, i, chain, sizeof(chain)) : display_name(v, i);
+    String8 more,
+        name = name_part(v, v->cls[i] == 0 ? chain_name(v, i, chain, sizeof(chain)) : display_name(v, i), &more);
     /* the part of the box that is on screen */
     f32 x0 = Max(x, v->vx0), y0 = Max(y, v->vy0), x1 = Min(x + w, v->vx1), y1 = Min(y + h, v->vy1);
     f32 vw = x1 - x0, vh = y1 - y0;
@@ -58,7 +101,9 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
         fs = U(v, 9.5f);
         String8 shown;
         text_fit(v, Font_Bold, fs, name, vw * 0.9f, &shown, cut_buf, sizeof(cut_buf));
-        if (shown.size < 5)
+        /* a short name that is there whole says enough, once its numbers are parted from it */
+        b32 whole = more.size && shown.size == name.size;
+        if (shown.size < 5 && !whole)
             return;
         name = shown;
     }
@@ -67,34 +112,25 @@ internal void draw_name(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 alpha, b
     String8 label = with_label ? N(v, i)->label : Str8(0, 0);
     f32 fs2 = Clamp(U(v, 10.5f), fs * 0.46f, U(v, 15));
     b32 sub = label.size && vh > fs + fs2 * 3 && vw > U(v, 110);
-    f32 cx = x0 + vw / 2, cy = y0 + vh / 2 - (sub ? fs2 * 0.9f : 0);
+    /* what follows the name has one line, and goes first where there is not room for both */
+    b32 add = more.size && vh > fs + fs2 * 1.9f && vw > U(v, 54);
+    f32 under = add && sub ? 1.6f : add || sub ? 0.9f : 0;
+    f32 cx = x0 + vw / 2, cy = y0 + vh / 2 - under * fs2;
     g->text(g->ctx, Font_Bold, fs, cx - tw / 2, cy + fs * 0.35f, name, Fade(v->pal.ink, alpha), 0);
-    if (sub) {
-        /* up to three lines of the label, wrapped at words */
-        f32 room = vw * 0.84f, ly = cy + fs * 0.75f + fs2;
-        u32 max_lines = (u32)Min(3, (vh / 2 - fs) / (fs2 * 1.3f));
-        String8 rest = label;
-        for (u32 line = 0; line < max_lines && rest.size; line++) {
-            usize cut = 0, best = 0;
-            while (cut < rest.size) {
-                usize next = cut;
-                while (next < rest.size && rest.str[next] != ' ')
-                    next++;
-                if (g->text_width(g->ctx, Font_Sans, fs2, Str8Prefix(rest, next)) > room && best)
-                    break;
-                best = next;
-                cut = next + 1;
-            }
-            String8 part = Str8Prefix(rest, best ? best : rest.size);
-            u8 buf[512];
-            String8 shown;
-            b32 last = line + 1 == max_lines && best < rest.size;
-            f32 pw = text_fit(v, Font_Sans, fs2, part, last ? room * 0.9f : room * 1.2f, &shown, buf, sizeof(buf));
-            g->text(g->ctx, Font_Sans, fs2, cx - pw / 2, ly, shown, Fade(v->pal.dim, alpha), 0);
-            ly += fs2 * 1.3f;
-            rest = Str8Skip(rest, Min(rest.size, best + 1));
-        }
+    f32 room = vw * 0.84f, ly = cy + fs * 0.75f + fs2;
+    u32 lines = (u32)Clamp(0.0f, (vh / 2 - fs) / (fs2 * 1.3f), 3.0f);
+    if (add) {
+        u8 buf[512];
+        String8 shown;
+        f32 pw = text_fit(v, Font_Sans, fs2, more, vw * 0.9f, &shown, buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, fs2, cx - pw / 2, ly, shown, Fade(under_name_color(v), alpha), 0);
+        ly += fs2 * 1.3f;
+        /* the lines that end inside the box */
+        f32 left = y1 - fs2 * 0.4f - ly;
+        lines = left < 0 ? 0 : (u32)Min(2.0f, 1 + left / (fs2 * 1.3f));
     }
+    if (sub)
+        draw_under_name(v, label, cx, ly, fs2, room, lines, alpha);
 }
 
 /* a directory whose only child is a directory is not named on its own:
@@ -116,7 +152,9 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size) {
         return display_name(v, i);
     usize len = 0;
     for (u32 k = depth; k-- > 0;) {
-        String8 name = N(v, path[k])->name;
+        String8 more, name = N(v, path[k])->name;
+        if (k) /* the way is told in names alone: what follows one is of that box, not of this */
+            name = name_part(v, name, &more);
         if (len + name.size + 1 >= size)
             break;
         MemCopy(buf + len, name.str, name.size);
@@ -149,6 +187,7 @@ typedef struct {
     f32 used, room;  /* the width of the text, and what it could have had */
     f32 top, tall;   /* of the place it takes (the strip, or the backing) */
     String8 text;    /* cut to fit */
+    String8 more;    /* what follows the name (name_part) */
     u8 cut_buf[512]; /* what `text` may point into */
     u8 name_buf[512];
 } HeadName;
@@ -184,7 +223,7 @@ internal void head_place(View *v, u32 i, f32 x, f32 y, f32 w, f32 h, f32 hh, Hea
     f32 pad = Max(U(v, 6), fs * 0.6f);
     f32 left = Max(x, v->vx0) + pad;
     f32 right = Min(x + w, v->vx1) - U(v, 8);
-    String8 whole = chain_name(v, i, name->name_buf, sizeof(name->name_buf));
+    String8 whole = name_part(v, chain_name(v, i, name->name_buf, sizeof(name->name_buf)), &name->more);
 
     /* at its corner, then past each name in its way */
     b32 found = b_false;
@@ -230,12 +269,16 @@ internal void draw_head(View *v, u32 i, HeadName *name) {
 
     String8 label = N(v, i)->label;
     f32 left_over = name->room - name->used;
+    ArenaTemp t = ScratchGet(0, 0);
+    if (name->more.size)
+        label = label.size ? Str8F(t.arena, "%.*s   %.*s", Str8Expand(name->more), Str8Expand(label)) : name->more;
     if (!name->cramped && label.size && left_over > U(v, 60)) {
         u8 buf[512];
         String8 shown;
         text_fit(v, Font_Sans, fs * 0.86f, label, left_over - fs * 0.8f, &shown, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs * 0.86f, name->x + name->used + fs * 0.8f, name->base, shown, v->pal.dim, 0);
     }
+    ScratchRelease(t);
 }
 
 /* The room a closed box has for its own name: what of it is below the

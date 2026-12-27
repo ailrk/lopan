@@ -56,6 +56,11 @@ src/base_arena.c#@head             text before the first definition
 src/base_arena.c#@after:ScratchGet text after a definition
 ```
 
+On another program's map a name may go on after two spaces with what is
+less than a name, such as a count or a size: `Node  x40,000  1.2 MB`. The
+map draws that part small below the name, and leaves it out where there
+is room for one line only.
+
 A node's file is its nearest ancestor of kind `file` (or itself).
 
 ### Hashes

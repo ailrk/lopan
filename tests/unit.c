@@ -1912,10 +1912,10 @@ static void test_page_parts(Arena *arena) {
     CHECK_STR(parts[2].name, "read as");
     CHECK(parts[2].line == 14 && parts[2].filled);
     u32 *inner = Page_Inner(&page, arena);
-    u32 held = 0;
+    u32 kept = 0;
     for (u32 l = 1; l <= page.lines; l++)
-        held += inner[l] > 0;
-    CHECK(held == 2 && inner[5] == 3 && inner[7] == 1);
+        kept += inner[l] > 0;
+    CHECK(kept == 2 && inner[5] == 3 && inner[7] == 1);
     /* rows without what is left out */
     u8 *hide = PushArray(arena, u8, page.lines + 2);
     hide[6] = hide[7] = hide[8] = 1;
@@ -2173,6 +2173,85 @@ static void test_row_key(void) {
     v->g = 0;
 }
 
+/* what was drawn, one text after another, and how large */
+static struct {
+    char said[400];
+    f32 size[8];
+    Color color[8];
+    u32 count;
+} g_drawn;
+
+static f32 drawn_width(void *ctx, FontId font, f32 size, String8 s) {
+    (void)ctx, (void)font;
+    return size * 0.6f * (f32)s.size;
+}
+
+static f32 drawn_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    (void)x, (void)y, (void)advance;
+    if (g_drawn.count < ArrayCount(g_drawn.size)) {
+        usize n = strlen(g_drawn.said);
+        snprintf(g_drawn.said + n, sizeof(g_drawn.said) - n, "%s%.*s", n ? "|" : "", Str8Expand(s));
+        g_drawn.color[g_drawn.count] = c;
+        g_drawn.size[g_drawn.count++] = size;
+    }
+    return drawn_width(ctx, font, size, s);
+}
+
+/* what follows two spaces in a source's name is less than its name: small, under it */
+static void test_name_part(void) {
+    View *v = View_Make();
+    Gfx g = { .text = drawn_text, .text_width = drawn_width };
+    v->g = &g;
+    v->vx1 = v->vy1 = 2000;
+    String8 more;
+    v->not_code = b_true;
+    CHECK_STR(name_part(v, Str8Lit("Node  x40,000  1.2 MB"), &more), "Node");
+    CHECK_STR(more, "x40,000  1.2 MB");
+    CHECK_STR(name_part(v, Str8Lit("a name"), &more), "a name");
+    CHECK(!more.size);
+    CHECK_STR(name_part(v, Str8Lit("  begins so"), &more), "  begins so");
+    CHECK(!more.size);
+    CHECK_STR(name_part(v, Str8Lit("ends so  "), &more), "ends so");
+    CHECK(!more.size);
+    v->not_code = b_false;
+    CHECK_STR(name_part(v, Str8Lit("of  code"), &more), "of  code");
+    CHECK(!more.size);
+    v->not_code = b_true;
+
+    Node nodes[] = {
+        { .parent = NONE, .first_child = 1, .child_count = 1, .name = Str8Lit("all") },
+        { .parent = 0, .first_child = 2, .child_count = 1, .name = Str8Lit("heap  15 MB") },
+        { .parent = 1, .first_child = NONE, .name = Str8Lit("Main  1.4 MB"), .label = Str8Lit("its own") }
+    };
+    Index ix = { .nodes = nodes, .node_count = ArrayCount(nodes) };
+    u8 cls[ArrayCount(nodes)] = { 0 }, grp[ArrayCount(nodes)] = { 0 };
+    v->ix = &ix;
+    v->cls = cls;
+    v->grp = grp;
+    /* the way to it in names alone, and the numbers its own */
+    u8 buf[100];
+    CHECK_STR(chain_name(v, 2, buf, sizeof(buf)), "heap/Main  1.4 MB");
+
+#define DRAWN(w, h) (MemZero(&g_drawn, sizeof(g_drawn)), draw_name(v, 2, 0, 0, w, h, 1, b_true), g_drawn.said)
+    CHECK(!strcmp(DRAWN(400, 200), "heap/Main|1.4 MB|its own"));
+    CHECK(g_drawn.size[0] > g_drawn.size[1] * 2);
+    Color plain = g_drawn.color[1];
+    CHECK(!strcmp(DRAWN(100, 40), "heap/Main|1.4 MB")); /* room for two lines: the numbers before the label */
+    CHECK(!strcmp(DRAWN(100, 20), "heap/Main"));        /* for one: the name */
+    f32 heat[ArrayCount(nodes)] = { 0 };
+    v->heat = heat;
+    DRAWN(400, 200);
+    CHECK(memcmp(&plain, &g_drawn.color[1], sizeof(plain)) != 0); /* on a layer's colour nearer to the ink */
+    v->heat = 0;
+    nodes[2].name = Str8Lit("ps  12");
+    nodes[1].child_count = 2;
+    CHECK(!strcmp(DRAWN(100, 20), "ps")); /* a short name that is whole is shown in a low box, too */
+#undef DRAWN
+    v->ix = 0;
+    v->cls = v->grp = 0;
+    v->g = 0;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2226,6 +2305,7 @@ int main(void) {
     test_tables(arena);
     test_tint_contrast();
     test_row_key();
+    test_name_part();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

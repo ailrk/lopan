@@ -43,6 +43,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 - **What changed can be told without its colour**: the box has a sign in its corner, + for new, - for removed, a triangle for a size that
   went up or down, a dot for a change in place. A removed box is dashed. The legend shows the signs.
+- **Another program's map: a box's name is large, and the count and size behind it stand small below it.** From far away the name alone is
+  shown. On a box that a layer has coloured, the small text is darker, on maps of code too.
 - A lopan built between two releases shows the last release and the commit: `0.9.0+a1b2c3d`.
 
 ### Fixed: your files
