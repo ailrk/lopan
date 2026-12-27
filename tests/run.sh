@@ -1802,6 +1802,12 @@ X
     check "find: Ctrl+F is the editor's from the map, too (got: $out)" 'echo "$out" | grep -q "find 1 0 60 7 | 6 of 6"'
     out=$(tabbed "type /; type 58; key ctrl+l; key escape; wait 1" > /dev/null; sed -n 's/^pager_cursor //p' "$t/tab-said")
     check "find: put away, all lines are there again and the reader on theirs (got: $out)" '[ "$out" = "58 7" ]'
+    # the names in the row of tabs stand still, whichever is chosen: a bold one takes no more room
+    places=$(for tab in log events yaml; do
+        tabbed "page tab $tab; wait 1" > /dev/null
+        sed -n 's/^editor_tab_at //p' "$t/tab-said" | tr '\n' '|'; echo
+    done | sort -u)
+    check "tabs: none moves when another is chosen ($(echo "$places" | tr '\n' ' '))" '[ "$(echo "$places" | wc -l)" = 1 ] && echo "$places" | grep -q "log|.*events|.*yaml|"'
     # a tab whose source can look through all of it (its flag `find`): asked when Enter says so, and Esc leads back
     all_of() { # SCRIPT: what was found in all of it, the bar, the cursor and the page, in the last state; then what was asked
         FAKE_FLAGS=find tabbed "$1" > /dev/null
@@ -1867,6 +1873,9 @@ X
     check "parts: the headings are tabs, the first is open, the row that holds others is folded (got: $out)" '[ "$out" = "[fields] read as source -3" ]'
     check "parts: such a panel has half of the width, for its tables" '[ "$(sed -n "s/^panel_edge \([0-9]*\) .*/\1/p" "$t/parts-said" | tail -1)" = 650 ]'
     fold=$(sed -n 's/^fold . \([0-9]* [0-9]*\) .*/\1/p' "$t/parts-said" | tail -1); as=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) read as/\1/p' "$t/parts-said" | tail -1)
+    places() { sed -n 's/^part [01] \([0-9]* [0-9]* .*\)/\1/p' "$t/parts-said" | tail -3 | tr '\n' '|'; } # where each stands
+    before=$(places); in_parts "click $as; wait 1" > /dev/null; after=$(places)
+    check "parts: none moves when another is chosen ($before then $after)" '[ -n "$before" ] && [ "$before" = "$after" ]'
     src=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) source/\1/p' "$t/parts-said" | tail -1)
     out=$(in_parts "key home; wait 1; wait 1; click $fold; wait 1")
     check "parts: its triangle opens it, and what is in it that holds others is folded in turn (got: $out)" '[ "$out" = "[fields] read as source +3-1" ]'

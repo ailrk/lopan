@@ -215,10 +215,17 @@ internal b32 tabs_now(View *v, u32 node) {
 
 /* ---- drawing ---- */
 
-/* a tab's place in the row: its name, and what is said beside it */
-internal f32 tab_width(View *v, Tab const *tab, b32 on) {
+/* The room for a name that is bold while it is the chosen one: as wide either way, so that nothing beside it moves
+ * when another is chosen. The name begins at its left edge, where its first letters stand still */
+internal f32 choice_width(View *v, f32 fs, String8 name) {
     Gfx *g = v->g;
-    f32 w = g->text_width(g->ctx, on ? Font_Bold : Font_Sans, U(v, 12.5f), tab->name) + U(v, 24);
+    return Max(g->text_width(g->ctx, Font_Bold, fs, name), g->text_width(g->ctx, Font_Sans, fs, name));
+}
+
+/* a tab's place in the row: its name, and what is said beside it */
+internal f32 tab_width(View *v, Tab const *tab) {
+    Gfx *g = v->g;
+    f32 w = choice_width(v, U(v, 12.5f), tab->name) + U(v, 24);
     if (tab->says.size)
         w += g->text_width(g->ctx, Font_Sans, U(v, 12), tab->says) + U(v, 6);
     return w;
@@ -238,7 +245,7 @@ internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w
 
     f32 all = 0, open_at = 0, open_w = 0;
     for (u32 i = 0; i < count; i++) {
-        f32 tw = tab_width(v, &tabs[i], i == open);
+        f32 tw = tab_width(v, &tabs[i]);
         if (i == open) {
             open_at = all;
             open_w = tw;
@@ -265,7 +272,7 @@ internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w
     f32 tx = x - moved;
     for (u32 i = 0; i < count; i++) {
         b32 on = i == open;
-        f32 tw = tab_width(v, &tabs[i], on);
+        f32 tw = tab_width(v, &tabs[i]);
         f32 from = Max(tx, x), to = Min(tx + tw, x + room); /* as far as it is in sight */
         if (on) {
             g->rect(g->ctx, tx, y, tw, h + 1, v->pal.panel); /* open towards the page */
@@ -276,8 +283,9 @@ internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w
         }
         f32 base = y + h * 0.67f;
         f32 nx = tx + U(v, 12);
-        nx += g->text(g->ctx, on ? Font_Bold : Font_Sans, U(v, 12.5f), nx, base, tabs[i].name,
-                      on ? v->pal.ink : v->pal.dim, 0);
+        g->text(g->ctx, on ? Font_Bold : Font_Sans, U(v, 12.5f), nx, base, tabs[i].name, on ? v->pal.ink : v->pal.dim,
+                0);
+        nx += choice_width(v, U(v, 12.5f), tabs[i].name);
         if (tabs[i].says.size)
             g->text(g->ctx, Font_Sans, U(v, 12), nx + U(v, 6), base, tabs[i].says, Fade(v->pal.dim, 0.75f), 0);
         if (to > from)

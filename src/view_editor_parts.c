@@ -191,7 +191,7 @@ internal void draw_parts(View *v, f32 x, f32 y, f32 w) {
         if (!p->parts[k].filled)
             continue;
         b32 on = k == shown;
-        f32 fs = U(v, 12.5f), tw = g->text_width(g->ctx, on ? Font_Bold : Font_Sans, fs, p->parts[k].name) + U(v, 24);
+        f32 fs = U(v, 12.5f), tw = choice_width(v, fs, p->parts[k].name) + U(v, 24);
         if (on) {
             g->rect(g->ctx, tx, y, tw, h + 1, v->pal.panel);
             g->rect(g->ctx, tx, y, 1, h, v->pal.panel_line);

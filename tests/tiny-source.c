@@ -54,8 +54,8 @@ static void put_row(Text *text, Text *spans, int line, int row) {
     char s[160];
     snprintf(s, sizeof(s), "row%d  %d\n", row + 1, number[row]);
     put(text, s);
-    snprintf(s, sizeof(s), "%d\t1\t4\t\tn%d\tits name\n%d\t7\t2\t3\tv%d\tit is %d\t\tv%d\n", line, row + 1, line, row + 1,
-             number[row], row + 1);
+    snprintf(s, sizeof(s), "%d\t1\t4\t\tn%d\tits name\n%d\t7\t2\t3\tv%d\tit is %d\t\tv%d\n", line, row + 1, line,
+             row + 1, number[row], row + 1);
     put(spans, s);
 }
 

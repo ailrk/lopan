@@ -391,7 +391,7 @@ internal void draw_trail_bar(View *v) {
     f32 width[TRAIL_MAX];
     for (u32 k = 0; k < t->count; k++) {
         len[k] = trail_bar_word(v, k, text[k], sizeof(text[k]));
-        width[k] = g->text_width(g->ctx, k == t->at ? Font_Bold : Font_Sans, fs, Str8(text[k], len[k]));
+        width[k] = choice_width(v, fs, Str8(text[k], len[k]));
     }
 
     /* which are shown: all, or the first and the last that fit after a gap */

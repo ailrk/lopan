@@ -886,6 +886,7 @@ internal b32 editor_release(View *v);
 internal b32 editor_key(View *v, u32 key, u32 mods);
 internal b32 editor_char(View *v, u8 c);
 internal b32 editor_find_asked(View *v);
+internal f32 choice_width(View *v, f32 fs, String8 name);
 internal b32 editor_find_text(View *v, String8 s);
 internal void find_again(View *v);
 internal void editor_value_drop(View *v);
