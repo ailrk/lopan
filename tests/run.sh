@@ -762,11 +762,13 @@ follows() { # WHAT near.py AND far.py BEGIN WITH AFTER IT, OPERATION...
     check "move: relative imports follow $* (got: $got $said)" '[ "$got" = "$want" ] && diff -r "$rl" "$t/rl-before" > /dev/null'
 }
 follows "from ..core.tools import f|from .tools import f|" rename app/core/util.py '' tools.py
-check "move: ... and who has the old name still is said (got: $said)" '[ "${said##*; }" = "1 file still imports the old name: app/top.py" ]'
+check "move: ... and nobody is left with the old name (got: $said)" '[ "$said" = "3 imports and names rewritten" ]'
 follows "from .util import f|from ..ui.util import f|" move app/core/util.py '' app/ui
 follows "from ..core.util import f|from .core.util import f|" move app/core/near.py '' app
 follows "from ..kernel.util import f|from .util import f|" rename app/core '' kernel
 follows "from .core.util import f|from .util import f|" move app/core '' app/ui
+follows "from .util import f|from ..core.util import f|" move app/core/near.py '' .
+check "move: ... one that no dots reach any more is named (got: $said)" '[ "${said##*: }" = "near.py" ]'
 
 # two files of one name: import model is the one at the top, not one inside a package elsewhere
 al=$t/alike
@@ -778,6 +780,33 @@ echo 'import model' > "$al/app/core.py"; echo 'import model' > "$al/lib/sub/x.py
 check "python: a name is imported from a folder Python looks in, not from inside a package" 'has "$t/al.idx" "^e\timport\tapp/core.py\tmodel.py\t" && has "$t/al.idx" "^e\timport\tlib/sub/x.py\tmodel.py\t" && has "$t/al.idx" "^e\timport\tapp/y.py\tlib/sub/model.py\t"'
 "$lopan" edit "$al" rename lib/sub/model.py '' fresh.py > /dev/null 2>&1
 check "move: ... and an import of the other of that name stays" 'grep -qx "import model" "$al/app/core.py" && grep -qx "from lib.sub.fresh import M" "$al/app/y.py"'
+
+# the module is called something else, and the code goes on calling it what it did: import util2 as util
+as=$t/alias
+mkdir -p "$as/pkg" "$as/sub"; : > "$as/sub/__init__.py"
+printf 'def f():\n    return 1\nutil = 3\n' > "$as/util.py"; printf 'def f():\n    return 2\n' > "$as/pkg/tool.py"; echo 'X = 1' > "$as/pkg/other.py"
+echo 'from . import tool' > "$as/pkg/__init__.py"
+printf 'import os, util  # util\nutil.f()\n' > "$as/a.py"; printf 'import util as u\nu.f()\n' > "$as/b.py"; printf 'from util import f\nf()\n' > "$as/c.py"
+printf 'from pkg import (\n    other,  # tool\n    tool,\n)\n' > "$as/d.py"; printf 'from sub import x\nx.f()\n' > "$as/e.py"; printf 'from sub import x as z, y\n' > "$as/g.py"
+printf 'def f():\n    return 4\n' > "$as/sub/x.py"; echo 'Y = 1' > "$as/sub/y.py"
+cp -r "$as" "$t/as-before"
+"$lopan" edit "$as" rename util.py '' util2.py > "$t/as1" 2>/dev/null
+got=$(cat "$as/a.py" "$as/b.py" "$as/c.py" | tr '\n' '|')
+check "move: import util goes on being util in the file (got: $got)" '[ "$got" = "import os, util2 as util  # util|util.f()|import util2 as u|u.f()|from util2 import f|f()|" ] && cmp -s "$as/util2.py" "$t/as-before/util.py"'
+"$lopan" edit "$as" rename util2.py '' util.py > /dev/null 2>&1
+check "move: ... and called util again, it is import util as before" 'diff -r "$as" "$t/as-before" > /dev/null'
+"$lopan" edit "$as" rename sub/x.py '' z.py > "$t/as2" 2>/dev/null
+got=$(cat "$as/e.py" "$as/g.py" | tr '\n' '|')
+check "move: a module imported out of its package, the same (got: $got)" '[ "$got" = "from sub import z as x|x.f()|from sub import z, y|" ]'
+"$lopan" edit "$as" - < "$t/as2" > /dev/null 2>&1
+said=$("$lopan" edit "$as" rename pkg/tool.py '' kit.py 2>&1 > "$t/as3")
+check "move: a package that gives the module itself is mended, and those who take it there need nothing (got: $said)" '[ "$(cat "$as/pkg/__init__.py")" = "from . import kit as tool" ] && cmp -s "$as/d.py" "$t/as-before/d.py" && [ "$said" = "1 import rewritten" ]'
+"$lopan" edit "$as" - < "$t/as3" > /dev/null 2>&1
+said=$("$lopan" edit "$as" move sub/x.py '' pkg 2>&1 > "$t/as4")
+got=$(cat "$as/e.py" "$as/g.py" | tr '\n' '|')
+check "move: to another package, where one line can say so; else its file is named (got: $got $said)" '[ "$got" = "from pkg import x|x.f()|from sub import x as z, y|" ] && [ "${said##*: }" = "g.py" ]'
+"$lopan" edit "$as" - < "$t/as4" > /dev/null 2>&1
+check "move: undone exactly (names kept)" 'diff -r "$as" "$t/as-before" > /dev/null'
 
 # a new name that the language can't import: the file has it, the imports stay as they are, and who has them is said
 un=$t/unimportable

@@ -470,6 +470,9 @@ typedef struct {
     /* where module names start from: hs/ for hs/App/Types.hs called App.Types; one a file at most */
     String8 *roots;
     u32 root_count;
+    /* files that go on calling a module by its old name (import util2 as util), and that name */
+    Renamed *aliased; /* .file, .old */
+    u32 aliased_count;
 } ImportFix;
 
 internal b32 renamed_has(ImportFix *fx, String8 file) {
@@ -675,6 +678,221 @@ internal String8 relative_fresh(Edit *e, ProjImport *im, String8 importer1, Stri
     return Str8(0, 0);
 }
 
+/* ---- a module under its old name (Python) ----
+ * import util, and util.f() further down: the import alone can't say util2.
+ * import util2 as util changes one line, and what stands below it holds */
+
+internal b32 py_char(u8 c) {
+    return word_char(c) && c != '.' && c != '\'';
+}
+
+/* past spaces, lines that go on (\\), and in brackets line ends and comments */
+internal usize py_skip(String8 text, usize at, b32 brackets) {
+    for (; at < text.size; at++) {
+        u8 c = text.str[at];
+        if (c == '\\' && at + 1 < text.size && (text.str[at + 1] == '\n' || text.str[at + 1] == '\r'))
+            continue;
+        b32 end = c == '\n' || c == '\r';
+        if (end && at && !brackets && text.str[at - 1] != '\\' && text.str[at - 1] != '\r')
+            break;
+        if (c == '#' && brackets)
+            while (at + 1 < text.size && text.str[at + 1] != '\n')
+                at++;
+        else if (c != ' ' && c != '\t' && !end)
+            break;
+    }
+    return at;
+}
+
+/* the word at `at` (with dots: a module's), `end` past it */
+internal String8 py_word(String8 text, usize at, b32 dots, usize *end) {
+    usize to = at;
+    while (to < text.size && (py_char(text.str[to]) || (dots && text.str[to] == '.')))
+        to++;
+    *end = to;
+    return Str8Substr(text, at, to);
+}
+
+/* the name given with `as` after `at`, and where that ends; empty, and `at`, if none is */
+internal String8 py_alias(String8 text, usize at, b32 brackets, usize *end) {
+    usize to;
+    *end = at;
+    if (!Str8Match(py_word(text, py_skip(text, at, brackets), b_false, &to), Str8Lit("as")))
+        return Str8(0, 0);
+    String8 alias = py_word(text, py_skip(text, to, brackets), b_false, &to);
+    if (alias.size)
+        *end = to;
+    return alias;
+}
+
+/* is the module at `at` of a line imported whole (import os, util), not names out of it (from util import f)? */
+internal b32 py_imports_whole(String8 line, usize at) {
+    b32 whole = b_false;
+    for (usize i = 0, end; i < at; i = Max(end, i + 1)) {
+        String8 word = py_word(line, i, b_false, &end);
+        if (Str8Match(word, Str8Lit("import")))
+            whole = b_true;
+        else if (Str8Match(word, Str8Lit("from")))
+            whole = b_false;
+    }
+    return whole;
+}
+
+/* what an import says that gives `fresh` the name the file calls it by */
+internal String8 py_as(Edit *e, String8 fresh, String8 called) {
+    return Str8Match(fresh, called) ? fresh : Str8Cat3(e->arena, fresh, Str8Lit(" as "), called);
+}
+
+/* from PACKAGE import a, b as c: where the package stands, how many names, and the one looked for */
+typedef struct {
+    usize from0, pack0, pack1, name0, name1; /* name1: past its `as` */
+    b32 brackets;
+    u32 count;
+    String8 called; /* what the file calls it; empty: it isn't there */
+} PyFrom;
+
+internal PyFrom py_from(String8 text, usize at, String8 package, String8 name) {
+    PyFrom f = { 0 };
+    usize stop = at, end;
+    while (stop < text.size && text.str[stop] != '\n')
+        stop++;
+    for (; at < stop; at = Max(end, at + 1)) {
+        if (!Str8Match(py_word(text, at, b_false, &end), Str8Lit("from")))
+            continue;
+        f.from0 = at;
+        f.pack0 = py_skip(text, end, b_false);
+        if (Str8Match(py_word(text, f.pack0, b_true, &f.pack1), package))
+            break;
+    }
+    if (at >= stop || !Str8Match(py_word(text, py_skip(text, f.pack1, b_false), b_false, &end), Str8Lit("import")))
+        return f;
+    at = py_skip(text, end, b_false);
+    b32 brackets = f.brackets = at < text.size && text.str[at] == '(';
+    for (at += brackets;; at = end + 1) {
+        at = py_skip(text, at, brackets);
+        String8 one = py_word(text, at, b_false, &end), alias;
+        if (!one.size)
+            break;
+        f.count++;
+        usize one0 = at;
+        alias = py_alias(text, end, brackets, &end);
+        if (Str8Match(one, name) && !f.called.size) {
+            f.name0 = one0;
+            f.name1 = end;
+            f.called = alias.size ? alias : one;
+        }
+        end = py_skip(text, end, brackets);
+        if (end >= text.size || text.str[end] != ',')
+            break;
+    }
+    return f;
+}
+
+/* does an import in this text give that name (from .util import util, from . import core as util)? */
+internal b32 py_import_gives(String8 text, String8 name) {
+    for (usize i = 0, end; i < text.size; i = Max(end, i + 1)) {
+        end = i;
+        if (text.str[i] == '#')
+            while (end < text.size && text.str[end] != '\n')
+                end++;
+        if (!py_char(text.str[i]) || !Str8Match(py_word(text, i, b_false, &end), Str8Lit("import")))
+            continue;
+        usize at = py_skip(text, end, b_false), past;
+        b32 brackets = at < text.size && text.str[at] == '(';
+        for (at += brackets;; at = past + 1) {
+            String8 one = py_word(text, py_skip(text, at, brackets), b_true, &past);
+            String8 alias = one.size ? py_alias(text, past, brackets, &past) : one;
+            if (one.size && Str8Match(alias.size ? alias : one, name))
+                return b_true;
+            past = py_skip(text, past, brackets);
+            if (!one.size || past >= text.size || text.str[past] != ',')
+                break;
+        }
+    }
+    return b_false;
+}
+
+/* Does a package's own text give something that name in another way (util = ...)? Then that may be
+ * what is imported from it */
+internal b32 py_gives(String8 text, String8 name) {
+    for (usize i = 0, end; i + name.size <= text.size; i = Max(end, i + 1)) {
+        u8 c = text.str[i], before = i ? text.str[i - 1] : ' ';
+        end = i;
+        if (c == '#')
+            while (end < text.size && text.str[end] != '\n')
+                end++;
+        if (!py_char(c) || !Str8Match(py_word(text, i, b_false, &end), name))
+            continue;
+        u8 after = end < text.size ? text.str[end] : ' ';
+        usize past;
+        b32 other = py_alias(text, end, b_false, &past).size != 0; /* import util as u gives u */
+        if (before != '.' && before != '"' && before != '\'' && after != '.' && !other)
+            return b_true;
+    }
+    return b_false;
+}
+
+/* from pkg import util, and pkg/util.py is somewhere else or called something else. What can't be written on that one
+ * line is left, and said */
+internal b32 fix_from_package(Edit *e, ImportFix *fx, ProjImport *im, String8 file, String8 from, String8 to) {
+    u32 at_node = Idx_Find(e->ix, from);
+    b32 dir = at_node != NONE && is_kind(&e->ix->nodes[at_node], "dir");
+    String8 name = Str8PathBase(from), name1 = Str8PathBase(to);
+    if (!dir) {
+        name = path_no_ext(name);
+        name1 = path_no_ext(name1);
+    }
+    if (!is_python(im->from) || !Str8Match(path_dir(im->to), path_dir(from)))
+        return b_true;
+    String8 text = text_of(e, file);
+    Lines l = lines_of(e->arena, text);
+    if (!im->line || im->line > l.count)
+        return b_true;
+    usize line_at = (usize)(lines_get(&l, im->line, im->line).str - text.str);
+    PyFrom f = py_from(text, line_at, dotted(e->arena, im->target), name);
+    if (!f.called.size)
+        return b_true;
+
+    /* one that the package makes itself, or imports: there it was mended, and here it holds */
+    b32 own = Str8Match(im->to, im->from);
+    b32 can = name_importable(im->from, name1);
+    if (can && !own && py_import_gives(text_of(e, im->to), name))
+        return b_true;
+
+    String8 package = Str8Substr(text, f.pack0, f.pack1), dir1 = path_dir(to);
+    b32 to_root = !dir1.size && path_dir(from).size && f.count == 1 && !f.brackets;
+    if (can && to_root) { /* out of any package: import util */
+        String8 whole = Str8Cat2(e->arena, Str8Lit("import "), py_as(e, name1, f.called));
+        e->rewrites++;
+        return change(e, file, Str8Cat3(e->arena, Str8Prefix(text, f.from0), whole, Str8Skip(text, f.name1)), b_false,
+                      b_false);
+    }
+    if (!Str8Match(dir1, path_dir(from))) {
+        /* another package: the line can say so if that is all it imports */
+        String8 init1 = Str8Cat2(e->arena, dir1, Str8Lit("/__init__.py")), fresh = { 0 };
+        if (dir1.size && f.count == 1)
+            fresh = im->target.str[0] == '/' ? relative_fresh(e, im, file, init1)
+                                             : import_fresh(e, fx, im, file, init1, b_true, b_true);
+        String8 names = fresh;
+        while (names.size && names.str[0] == '/')
+            names = Str8Skip(names, 1);
+        can = can && fresh.size && name_importable(im->from, names);
+        package = dotted(e->arena, fresh);
+    }
+    if (!can || (!own && py_gives(text_of(e, im->to), name))) {
+        String8 whole =
+            !dir1.size || Str8Match(dir1, path_dir(from)) ? name1 : Str8Cat3(e->arena, dir1, Str8Lit("/"), name1);
+        stale_add(e, file, name_importable(im->from, whole) ? Str8(0, 0) : dotted(e->arena, whole));
+        return b_true;
+    }
+    String8 out = Str8Cat3(e->arena, Str8Prefix(text, f.pack0), package, Str8Substr(text, f.pack1, f.name0));
+    out = Str8Cat3(e->arena, out, py_as(e, name1, f.called), Str8Skip(text, f.name1));
+    if (!change(e, file, out, b_false, b_false))
+        return b_false;
+    e->rewrites++;
+    return b_true;
+}
+
 /* one import, rewritten in its file if the move changes what it should say. False if the file could not be changed */
 internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from, String8 to) {
     String8 importer1 = moved_path(e, im->from, from, to);
@@ -686,16 +904,15 @@ internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from
     if ((!importer_moved && !imported_moved && !package) || !t.size)
         return b_true;
 
+    if (!importer_moved && !imported_moved)
+        return fix_from_package(e, fx, im, importer1, from, to);
+
     /* how it is written on its line */
     String8 text = text_of(e, importer1);
     Lines l = lines_of(e->arena, text);
     if (!im->line || im->line > l.count)
         return b_true;
     String8 line = lines_get(&l, im->line, im->line);
-    if (!importer_moved && !imported_moved) {
-        stale_if_python(e, im, line, from, to);
-        return b_true;
-    }
     String8 written;
     b32 module;
     usize at = import_find(e, line, t, &written, &module);
@@ -707,7 +924,10 @@ internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from
     b32 relative = module && t.str[0] == '/' && is_python(im->from);
     String8 fresh = relative ? relative_fresh(e, im, importer1, imported1)
                              : import_fresh(e, fx, im, importer1, imported1, imported_moved, module);
-    if (!fresh.size)
+    b32 led_there = relative && Str8Match(relative_stem(e, t, im->from), python_stem(im->to));
+    if (!fresh.size && led_there) /* out of its top folder: no dots lead back */
+        stale_add(e, importer1, Str8(0, 0));
+    else if (!fresh.size)
         stale_if_python(e, im, line, from, to);
     if (!fresh.size || Str8Match(fresh, t))
         return b_true;
@@ -724,8 +944,15 @@ internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from
         if (!relative && !renamed_has(fx, imported1))
             renamed_add(fx, imported1, written, fresh);
     }
-    usize off = (usize)(line.str - text.str) + at;
-    String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, off + written.size));
+    usize off = (usize)(line.str - text.str) + at, past = off + written.size;
+    /* import util, not from util import f; and pkg.util is written anew wherever it stands */
+    if (module && !relative && is_python(im->from) && Str8FindByte(written, '.') == STR8_NOT_FOUND &&
+        py_imports_whole(line, at)) {
+        String8 alias = py_alias(text, past, b_false, &past), called = alias.size ? alias : written;
+        fresh = py_as(e, fresh, called);
+        fx->aliased[fx->aliased_count++] = (Renamed){ .file = importer1, .old = written };
+    }
+    String8 out = Str8Cat3(e->arena, Str8Prefix(text, off), fresh, Str8Skip(text, past));
     if (!change(e, importer1, out, b_false, b_false))
         return b_false;
     e->rewrites++;
@@ -825,6 +1052,14 @@ internal b32 rename_everywhere(Edit *e, ImportFix *fx, String8 modules, String8 
             Renamed *r = &fx->renamed[k];
             if (Str8FindByte(r->old, '.') == STR8_NOT_FOUND)
                 continue;
+            b32 under_old = b_false; /* import lib as pkg: there pkg.util is still what it was */
+            for (u32 q = 0; q < fx->aliased_count && !under_old; q++) {
+                Renamed *a = &fx->aliased[q];
+                under_old = Str8Match(a->file, path) && Str8HasPrefix(r->old, a->old) && r->old.size > a->old.size &&
+                            r->old.str[a->old.size] == '.';
+            }
+            if (under_old)
+                continue;
             u32 hits = 0;
             String8 out = replace_words(e->arena, text, r->old, r->fresh, modules, &hits);
             if (hits) {
@@ -835,6 +1070,22 @@ internal b32 rename_everywhere(Edit *e, ImportFix *fx, String8 modules, String8 
         if (total && !change(e, path, text, b_false, b_false))
             return b_false;
         e->rewrites += total;
+    }
+    return b_true;
+}
+
+/* A package that imports out of itself (from . import util, in pkg/__init__.py): no import of another file, so not
+ * among those */
+internal b32 fix_own_package(Edit *e, ImportFix *fx, String8 from, String8 to) {
+    String8 dir = path_dir(from);
+    String8 init = dir.size ? Str8Cat2(e->arena, dir, Str8Lit("/__init__.py")) : Str8Lit("__init__.py");
+    if (Idx_Find(e->ix, init) == NONE)
+        return b_true;
+    u32 count = lines_of(e->arena, text_of(e, init)).count;
+    for (u32 line = 1; line <= count; line++) {
+        ProjImport own = { .from = init, .to = init, .target = Str8Lit("/"), .line = line };
+        if (!fix_from_package(e, fx, &own, init, from, to))
+            return b_false;
     }
     return b_true;
 }
@@ -854,8 +1105,11 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     ImportFix fx = { 0 };
     fx.renamed = PushArrayNoZero(e->arena, Renamed, count + e->ix->node_count + 1);
     fx.roots = PushArrayNoZero(e->arena, String8, count + 1);
-    e->stale = PushArrayNoZero(e->arena, String8, count + 1);
+    e->stale = PushArrayNoZero(e->arena, String8, count + e->ix->node_count + 1);
+    fx.aliased = PushArrayNoZero(e->arena, Renamed, count + 1);
 
+    if (!fix_own_package(e, &fx, from, to))
+        return b_false;
     for (u32 i = 0; i < count; i++)
         if (!fix_one_import(e, &fx, &imps[i], from, to))
             return b_false;
@@ -866,6 +1120,8 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     for (u32 k = 0; k < fx.renamed_count; k++) {
         Renamed *r = &fx.renamed[k];
         u32 n = 0;
+        if (is_python(r->file) && Str8FindByte(r->old, '.') == STR8_NOT_FOUND)
+            continue; /* Python's don't: util there is a name like any other */
         String8 out = replace_words(e->arena, text_of(e, r->file), r->old, r->fresh, modules, &n);
         if (n && !change(e, r->file, out, b_false, b_false))
             return b_false;

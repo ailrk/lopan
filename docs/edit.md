@@ -117,8 +117,13 @@ language.
     separate module.
   - Python's relative imports (`from .util import f`, `from ..core import
     util`) are rewritten from the importer's new location, with as many dots
-    as it takes. A name imported out of a package (`from pkg import util`)
-    stays as it is, and the message names the files that have it.
+    as it takes. One that no dots can reach any more stays as it is, and the
+    message names its file.
+  - In Python the file goes on calling a module what it did: `import util`
+    becomes `import util2 as util`, and `from pkg import util` becomes
+    `from pkg import util2 as util`; back again, the `as` goes. Where one
+    line can't say it (`from pkg import a, util`, and util is in another
+    package now) it stays, and the message names the file.
   - A name the language can't import (`my-util.py`, `class.py`; Python,
     Haskell and Java) is written nowhere: the file is renamed, the imports
     stay as they are, and the message names the files that have them.
