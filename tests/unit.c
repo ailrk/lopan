@@ -2011,11 +2011,12 @@ static void test_tables(Arena *arena) {
             tx->row_count = 3;
         }
         u32 c = way == 2 ? 2 : 4; /* the row of c */
-        CHECK(text_row(tx, c).line == 5 && text_head(tx, c) == 2);
+        CHECK(text_row(tx, c).line == 5 && text_head(v, tx, c) == 2);
         tx->head_line = 2;
         CHECK(head_row(tx).line == 2 && head_row(tx).to == 16);
         if (way == 1)
-            CHECK(text_head(tx, 1) == 0 && text_head(tx, 5) == 0 && text_head(tx, 7) == 0); /* it itself, and past it */
+            CHECK(text_head(v, tx, 1) == 0 && text_head(v, tx, 5) == 0 &&
+                  text_head(v, tx, 7) == 0); /* it itself, and past it */
         tx->rows = 0;
         tx->filtered = b_false;
         editor_drop_page(tx);
