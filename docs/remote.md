@@ -348,7 +348,7 @@ looks, the window says so and lets it go.
 its changes, in a `t` record:
 
 ```
-t  ID  TEXT  SPANS  HUNKS  [K  [TAB  [panel  KEY  [N]]]]
+t  ID  TEXT  SPANS  HUNKS  [K  [TAB  [panel  KEY  [N  [shown]]]]]
 ```
 
 each part escaped as an index field: TEXT the file's bytes, SPANS a line
@@ -368,7 +368,7 @@ trip at all. The window keeps a file until a delta names its node.
 **Spans.** A line of SPANS says something about a piece of the text:
 
 ```
-LINE  COL  LEN  CLASS  [KEY  [NOTE  [DST  [EDIT  [PAGE  [TAB  [K  [AT]]]]]]]]
+LINE  COL  LEN  CLASS  [KEY  [NOTE  [DST  [EDIT  [PAGE  [TAB  [K  [AT  [SHOWN]]]]]]]]]
 ```
 
 LEN bytes at LINE COL, both from 1. The fields after are what is said;
@@ -383,6 +383,7 @@ all but CLASS may be left out from the end, and any may be empty.
 | EDIT | an id the source takes in `edit`: the cell can be changed from the editor (below) |
 | PAGE | with DST: the page of that node to land on, one of its `pages` |
 | TAB, K, AT | with DST: into which of that node's tabs, at which page of it (as the source knows it when it writes the link; empty: where the tab opens), on the cell with which key. If that cell isn't there, on the first |
+| SHOWN | the word `shown`: something is hidden here, and the reader can have it shown (The panel, below) |
 
 A line with only a CLASS is a colour and nothing else: most spans are.
 
@@ -534,6 +535,29 @@ empty one. Lines of it
 that begin further in than the row above belong to that row, and the
 window may fold them away: the source sends them all. A row is known again
 by the KEY of its first cell, or by its first column.
+
+**Showing what is hidden.** A source that hides a value (a password in a
+row) says in the panel that it does. If the reader may see it, the span of
+that word in the panel, or of the cell on the page, has the word `shown` as
+its last field. Enter or a click on it asks for the panel of that cell with
+one field more:
+
+```
+ID  K  NAME  panel  KEY  N  shown
+```
+
+N is empty where no other cell has that KEY. The `t` record ends in the
+same fields, and its TEXT has the value. It is seen in the panel only, never
+on the page. While the cursor stays on that cell, the window asks so again
+as it does for any panel. With the cursor on another cell, or another page,
+tab or box, with Esc or the editor closed, it asks without the word, and
+forgets the text. A source answers a question without it with the value
+hidden, whatever was asked before.
+
+The value may be copied from there, as the reader's own doing. Else neither
+side writes it down: not into a log, a file, or anything kept for the next
+time; and the window doesn't give it to a script or an agent. A window that
+doesn't know the word never asks: there it stays hidden.
 
 If the cursor has gone on, the answer is dropped, and the cell it is on
 now is asked about. So KEY, with N, has to say by itself what the cell
