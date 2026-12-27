@@ -52,6 +52,11 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   too, or some of many. Of several functions of one name, they could refuse, or take another one with the same text.
 - A Python file or folder renamed to something that can't be imported (`my-util.py`, `class.py`) had that name written into the files that
   use it, which then didn't run. lopan leaves those imports alone now, and says which files have them. The same for Haskell and Java.
+- Python: a file with a relative import (`from .util import f`) wasn't updated when `util.py` was renamed or moved, and lopan didn't
+  say so. It is now, and lopan names the files where the old name is left. Imports with two dots or more have their lines on the map.
+- Python: `import util` became `import util2` when `util.py` was renamed, and the code below it, which says `util.f()`, didn't run any more.
+  It is `import util2 as util` now, and `from pkg import util` is mended the same way. With two files of one name, the import of the
+  other one could be changed.
 - When a folder is renamed, moved or removed, files that git ignores stay behind in the old one. lopan says so now.
 - A file or folder couldn't be renamed to a name with a space in it.
 - A folder renamed or moved whose files couldn't be written in the new place left an empty folder there, and lopan said nothing was changed.
@@ -74,6 +79,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - A project that couldn't be opened from the start screen: the window says why now. Before, only the terminal did, or nothing.
 - Hebrew in code was drawn as signs for a missing letter.
 - The small triangles that fold a card were empty boxes on a system with only the Liberation fonts.
+- On a system with few fonts, names and messages could be set in the font for code, too wide for their places.
 - Lists showed "." as the place of a thing at the top of the map.
 - In other languages than English, some words stayed English.
 
