@@ -97,6 +97,12 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - In a wide window the small map lacked its lower part. The map vanished for a moment while the window was resized.
 - Colours stood beside their words after a letter that isn't ASCII, and wide letters (Japanese, emoji) lay over what follows them.
 
+### Fixed: in the browser
+
+- Of a project with more than 6,000 files the page mapped the first 6,000 and didn't say so. It says now what is left out, for as long as the map
+  stands, and leaves out files without text first: pictures, archives, compiled files.
+- The first map somebody opens says what to do with it.
+
 ### Fixed: Windows
 
 - `lopan-app.exe` opened a console window beside its own.

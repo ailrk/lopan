@@ -36,8 +36,8 @@ it, and run `lopan` from the folder. The folder holds the programs, and
 `lopan` from anywhere, link it into your `PATH`. On Linux the window uses
 your system's fonts, found with fontconfig; a desktop system has both.
 
-This page describes the newest source; a release can be a little behind
-it. [CHANGELOG.md](CHANGELOG.md) says what each version has.
+This page describes the newest source. What isn't in the download yet
+stands in [CHANGELOG.md](CHANGELOG.md), under "Unreleased".
 
 | system | archive | notes |
 | --- | --- | --- |
