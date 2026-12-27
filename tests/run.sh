@@ -744,6 +744,30 @@ check "move: the map still has the lines (modules)" 'has "$t/dm.idx" "^e\tcall\t
 for u in 3 2 1; do "$lopan" edit "$dm" - < "$t/du$u" > /dev/null; done
 check "move: undone exactly (modules)" 'diff -r "$dm" "$t/dm-before" > /dev/null'
 
+# Python's relative ones: a dot is the importer's folder, each further one the folder above
+rl=$t/relative
+mkdir -p "$rl/app/core" "$rl/app/ui"
+for d in . core ui; do : > "$rl/app/$d/__init__.py"; done
+printf 'def f():\n    return 1\n' > "$rl/app/core/util.py"
+printf 'from .util import f\nx = f()\n' > "$rl/app/core/near.py"; printf 'from ..core.util import f\ny = f()\n' > "$rl/app/ui/far.py"
+printf 'from app.core import util\nz = util.f()  # util\n' > "$rl/app/top.py"
+cp -r "$rl" "$t/rl-before"
+"$lopan" scan "$rl" > "$t/rl.idx" 2>/dev/null
+check "python: an import with two dots is a line on the map" 'has "$t/rl.idx" "^e\tcall\tapp/ui/far.py#y\tapp/core/util.py#f\t"'
+follows() { # WHAT near.py AND far.py BEGIN WITH AFTER IT, OPERATION...
+    want=$1; shift
+    said=$("$lopan" edit "$rl" "$@" 2>&1 > "$t/rl-undo")
+    got=$(find "$rl" -name near.py -o -name far.py | sort -r | xargs head -qn1 | tr '\n' '|')
+    "$lopan" edit "$rl" - < "$t/rl-undo" > /dev/null 2>&1
+    check "move: relative imports follow $* (got: $got $said)" '[ "$got" = "$want" ] && diff -r "$rl" "$t/rl-before" > /dev/null'
+}
+follows "from ..core.tools import f|from .tools import f|" rename app/core/util.py '' tools.py
+check "move: ... and who has the old name still is said (got: $said)" '[ "${said##*; }" = "1 file still imports the old name: app/top.py" ]'
+follows "from .util import f|from ..ui.util import f|" move app/core/util.py '' app/ui
+follows "from ..core.util import f|from .core.util import f|" move app/core/near.py '' app
+follows "from ..kernel.util import f|from .util import f|" rename app/core '' kernel
+follows "from .core.util import f|from .util import f|" move app/core '' app/ui
+
 # a new name that the language can't import: the file has it, the imports stay as they are, and who has them is said
 un=$t/unimportable
 mkdir -p "$un/pkg" "$un/my-dir" "$un/hs/App" "$un/lua"

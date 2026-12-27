@@ -115,6 +115,10 @@ language.
     list of modules to build (a `.cabal` file), in comments.
     `App.Types.Other` is left alone if that file exists, since it's a
     separate module.
+  - Python's relative imports (`from .util import f`, `from ..core import
+    util`) are rewritten from the importer's new location, with as many dots
+    as it takes. A name imported out of a package (`from pkg import util`)
+    stays as it is, and the message names the files that have it.
   - A name the language can't import (`my-util.py`, `class.py`; Python,
     Haskell and Java) is written nowhere: the file is renamed, the imports
     stay as they are, and the message names the files that have them.

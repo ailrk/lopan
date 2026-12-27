@@ -115,6 +115,20 @@ internal u32 mod_file(Project *p, u32 file, String8 target) {
 
 internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target);
 
+/* Python's from ..core.util import f, its dots slashes by now (//core/util): the first is the importer's folder, each
+ * further one the folder above. As a path: ../core/util */
+internal String8 python_relative(Arena *arena, String8 path, String8 target) {
+    String8 ext = ext_of(path);
+    b32 python = Str8Match(ext, Str8Lit("py")) || Str8Match(ext, Str8Lit("pyi"));
+    if (!python || !target.size || target.str[0] != '/')
+        return target;
+    String8 up = Str8Lit("./");
+    target = Str8Skip(target, 1);
+    for (; target.size && target.str[0] == '/'; target = Str8Skip(target, 1))
+        up = Str8Match(up, Str8Lit("./")) ? Str8Lit("../") : Str8Cat2(arena, up, Str8Lit("../"));
+    return Str8Cat2(arena, up, target);
+}
+
 /* An import, to the file it means: by its path, as most languages write it;
  * else the module a file says it is (defmodule App.U, package app.util),
  * or the module a name is imported from (import app.util.twice). */
@@ -131,6 +145,7 @@ internal u32 resolve_import(Project *p, Arena *arena, GPath *by_base, u32 file, 
 
 internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, String8 target) {
     PFile *f = &p->files[file];
+    target = python_relative(arena, f->path, target);
     b32 relative = Str8HasPrefix(target, Str8Lit("./")) || Str8HasPrefix(target, Str8Lit("../"));
     b32 has_ext = ext_of(target).size != 0;
     String8 near = Str8PathResolve(arena, Str8PathDir(f->path), target);
