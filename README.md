@@ -23,7 +23,8 @@ beside them to see the old lines against the new:
 ![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](web/img/diff.webp)
 
 Select two places and press `w` to see how one reaches the other. Here,
-`main` ends up calling `Pack_Stats` through a table of commands:
+`main` ends up calling `Pack_Stats` through a table of commands. A dashed
+step is no call: there the code only names the next place.
 
 ![the chain of calls between two functions](web/img/way.webp)
 
@@ -215,6 +216,8 @@ log, its events), a search (`/`), and a panel with more about the line you
 are on. Where the program allows it, `e` changes a value and `u` undoes it.
 The editor and `lopan sources` came after 0.9.0, where `o` shows the pages in a
 window over the map.
+
+![a map of a program's memory; in the editor beside it, the bytes of the selected box, coloured by the fields they belong to, and below them the fields with their values](web/img/editor.webp)
 
 ### Messages from other programs
 

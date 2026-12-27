@@ -9,6 +9,7 @@
 # The picture `with` is of a program that draws its own map, and is taken only if these say which:
 #   WITH_PROGRAM   the program        WITH_PLACE    what it shows
 #   WITH_SCRIPT    what to do in the window before the picture (the commands: src/app_script.c)
+# The picture `editor` is of the editor on such a map: EDITOR_PLACE and EDITOR_SCRIPT, with the same WITH_PROGRAM.
 #
 # Needs git, ImageMagick (magick), and a checkout of lopan with its tags (LOPAN_AT). No window is opened, and nothing of yours is read or written.
 set -eu
@@ -99,5 +100,12 @@ if wanted with; then
         take with "$WITH_PLACE" "${WITH_SCRIPT:-fit}" --with "$(realpath "$WITH_PROGRAM")"
     else
         echo "with: left as it is, WITH_PROGRAM and WITH_PLACE are not set" >&2
+    fi
+fi
+if wanted editor; then
+    if [ -n "${WITH_PROGRAM:-}" ] && [ -n "${EDITOR_PLACE:-}" ] && [ -n "${EDITOR_SCRIPT:-}" ]; then
+        take editor "$EDITOR_PLACE" "$EDITOR_SCRIPT" --with "$(realpath "$WITH_PROGRAM")"
+    else
+        echo "editor: left as it is, WITH_PROGRAM, EDITOR_PLACE and EDITOR_SCRIPT are not set" >&2
     fi
 fi
