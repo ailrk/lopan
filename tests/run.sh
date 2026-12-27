@@ -1784,6 +1784,9 @@ X
     check "parts: where it isn't there the first is shown, and it comes back where it is (got: $there)" '[ "$there" = "box d/b.txt fields box d/a.txt source " ]'
     out=$(in_parts "key home; $(down 4) wait 1; wait 1"); none=$(in_parts "key home; $(down 5) wait 1; wait 1")
     check "parts: a cell without the first opens on the next, and one without any has no tabs (got: $out and [$none])" '[ "$out" = "[read as] source " ] && [ -z "$none" ]'
+    sed 's/FAKE_PARTS=1/FAKE_PARTS=bare/' "$t/parts-source" > "$t/bare-source"; chmod +x "$t/bare-source"
+    out=$("$app" /x --with "$t/bare-source" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; key home; $(down 4) wait 1; wait 1; state" 2>/dev/null | sed -n 's/^part 1 [0-9]* [0-9]* //p; s/^head_line panel/over it line/p' | tr '\n' ' ')
+    check "parts: a part's name isn't put over its rows in place of the table's head (got: $out)" '[ "$out" = "read as " ]'
     out=$(in_parts "key home; wait 1; wait 1; key enter; key tab; wait 1; state; key shift+tab; key home; $(down 2) key space; wait 1")
     check "parts: in the panel Tab goes on to the next, and Space opens the row one is on (got: $out)" 'grep -q "^part 1 [0-9]* [0-9]* read as" "$t/parts-said" && [ "$out" = "[fields] read as source +3-1" ]'
     in_parts "key home; key down; wait 1; wait 1; click $fold; wait 1; type e; key enter; wait 1; type e; type 7; key enter; wait 1" > /dev/null

@@ -131,11 +131,12 @@ internal u32 editor_cur_cell(EditorText *tx) {
  * that begins as one (CLASS 6). Over a table it says what its columns are,
  * and stays in sight while the reader is further down. In the panel, whose
  * lines are wrapped, only over a table; 0: none */
-internal u32 text_head(EditorText *tx, u32 row) {
+internal u32 text_head(View *v, EditorText *tx, u32 row) {
     if (!tx->shown || row >= text_rows(tx))
         return 0;
     u32 line = text_row(tx, row).line;
-    if (tx->rows && !tx->filtered)
+    if (tx ==
+        &v->editor.panel.text) /* (also where only one of its parts is shown: a part's name is no head over its rows) */
         return tx->page.table[line] != line ? tx->page.table[line] : 0;
     row = line - 1; /* as many lines are above it, in sight or not */
     u32 head = 0;
@@ -155,7 +156,7 @@ internal PageRow head_row(EditorText *tx) {
 internal void editor_show_row(View *v, EditorText *tx) {
     f32 row = (f32)text_row_of(tx, tx->cur);
     u32 rows = editor_rows(v, tx);
-    f32 under = text_head(tx, (u32)row) && rows > 2 ? 1 : 0;
+    f32 under = text_head(v, tx, (u32)row) && rows > 2 ? 1 : 0;
     if (row - under < tx->scroll)
         tx->scroll = row - under;
     if (row > tx->scroll + rows - 1)
@@ -701,7 +702,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
     tx->line_h = lh;
     tx->advance = adv;
     tx->first_row = first;
-    tx->head_line = rows > 2 ? text_head(tx, first) : 0;
+    tx->head_line = rows > 2 ? text_head(v, tx, first) : 0;
 
     LineDraw d = { .x = left, .fs = cs, .adv = adv };
     u32 cell = editor_cur_cell(tx);

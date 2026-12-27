@@ -82,6 +82,7 @@
 #   (lines, a link to `bytes` of d/b.txt). Of k5 there is no `fields`, of k6 no part, of k7
 #   nothing to say, and k8 has sixty rows more in its `fields`. d/b.txt has no `source`.
 #   =old: the same without the words tint and parts, as a source from before them.
+#   =bare: nothing stands before the first part.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -159,7 +160,7 @@ parts_text() { # ID NAME KEY (no KEY: the page)
             } else if (page && name == "rows") {
                 for (k = 1; k <= 8; k++) { say("k" k "  a line of " id); span(1, 2, "", "k" k, "the note of k" k) }
             } else if (!page && name == "rows" && about != "k7") {
-                say("about " about)
+                if (ENVIRON["FAKE_PARTS"] != "bare") say("about " about)
                 if (about != "k5" && about != "k6") {
                     heading("fields")
                     heading(sprintf("%-14s  %-6s  %-4s  %-8s  %s", "name", "offset", "size", "type", "value"))
