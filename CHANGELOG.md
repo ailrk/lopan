@@ -51,6 +51,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- A log that has a link or a value only near its beginning opened there, and not at its end.
 - On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
   it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
 - In the 3D view a box could be drawn over one that stands in front of it, where they stand side by side. A click on a box's side

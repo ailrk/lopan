@@ -111,7 +111,6 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         return;
     }
     b32 same = p->known && Str8Match(key, Str8(p->key, p->key_len));
-    b32 was_shown = p->text.shown;
     ArenaTemp t = ScratchGet(0, 0);
     ReaderPlace was = editor_place(v, &p->text, t.arena); /* before it goes */
     editor_drop_page(&p->text);
@@ -138,8 +137,6 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         p->text.unsure = p->focused;
     }
     ScratchRelease(t);
-    if (p->text.shown != was_shown)
-        editor_show_cursor(v, &v->editor.text); /* the page has another room now */
 }
 
 /* ---- keys ---- */

@@ -194,6 +194,15 @@ internal void editor_cursor_to(View *v, EditorText *tx, PagePos at) {
     editor_show_row(v, tx);
 }
 
+/* To the end of the page: the cursor on its last cell. Where a tab's end is what
+ * matters (a log), its last line comes in sight, too, though the last cell
+ * may be far above it, a link in the second line */
+internal void editor_to_end(View *v, EditorText *tx) {
+    editor_cursor_to(v, tx, text_home(tx, b_true));
+    if (tx == &v->editor.text && v->editor.tab.end)
+        tx->scroll = Max(0.0f, (f32)text_rows(tx) - (f32)editor_rows(v, tx));
+}
+
 /* a step of the cursor: off the page's end, on to the next page */
 internal void editor_step(View *v, EditorText *tx, i32 across, i32 down) {
     if (!tx->shown)

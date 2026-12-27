@@ -1741,6 +1741,18 @@ X
     # lopan's own window made smaller: all of the editor is in sight
     out=$(laid "size 700 500; wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); right=$(($1 + $3)); foot=$(($2 + $4))
     check "layout: lopan's window made smaller, the editor is in it (got: $out)" '[ "$right" -le 700 ] && [ "$foot" -le 500 ]'
+    # a log is at its end though its only cell is far up, and follows as it grows; read elsewhere, it stays there
+    linked() { # SCRIPT: the first line in sight, from 0, in each state
+        : > "$t/tab-asked"; echo onelink > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
+        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/tab-said" || true
+        sed -n 's/^bar page //p' "$t/tab-said" | cut -d' ' -f4 | tr '\n' '|'
+    }
+    forget
+    out=$(linked "state; key home; wait 1; state; key end; wait 1; state"); last=${out%%|*}
+    grew=$(linked "sh echo 'grown_after=\"61 62 63 64 65\"' > $t/tab-grew; refresh; wait 1")
+    stay=$(linked "key home; wait 1; sh echo 'grown_after=\"61 62 63 64 65\"' > $t/tab-grew; refresh; wait 1")
+    check "log: it opens at its last line though its only link is on the second, and End goes there (got: $out)" '[ "$last" -gt 30 ] && [ "$out" = "$last|1|$last|$last|" ]'
+    check "log: it stays at the end as it grows, and at the link if one reads there (got: $grew and $stay)" '[ "$grew" = "$((last + 5))|" ] && [ "$stay" = "1|" ]'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"

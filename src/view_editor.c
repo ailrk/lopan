@@ -542,7 +542,7 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
     b32 unsure = tx->unsure;
     u32 cell = was->on_cell ? editor_cell_again(v, tx, was) : NONE;
     if (tx == &v->editor.text && v->editor.tab.end && was->at_end) {
-        editor_cursor_to(v, tx, text_home(tx, b_true));
+        editor_to_end(v, tx);
         tx->unsure = unsure || cell == NONE || editor_cur_cell(tx) != cell;
         return;
     }
@@ -623,6 +623,8 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     if (wanted != NONE)
         at = (PagePos){ tx->page.cells[wanted].line, tx->page.cells[wanted].col };
     editor_cursor_to(v, tx, at);
+    if (wanted == NONE && v->editor.pager.cur_from_end)
+        editor_to_end(v, tx);
     if (wanted != NONE)
         editor_show_cursor(v, tx);    /* (else the reader stays as far to the right as they were) */
     if (wanted == NONE && find_on(v)) /* the search stays: on this page, too, one is on a match */
@@ -845,6 +847,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         if (tx->shown)
             editor_cursor_to(v, tx, text_home(tx, key == VKey_End));
         editor_show_cursor(v, tx);
+        if (tx->shown && key == VKey_End)
+            editor_to_end(v, tx);
         return b_true;
     case 'p':
     case 'n': /* Ctrl+P and Ctrl+N turn the page too */
