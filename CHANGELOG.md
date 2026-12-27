@@ -37,6 +37,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   other definitions of that name to choose from), as the window shows them dotted.
 - A program that draws its own map can say what of a place can be copied, each a row in the right-click menu: a path, an
   address, a command (docs/remote.md).
+- `/` or `Ctrl+F` in the editor searches the page you are reading, a log or a table, and can show only the lines that match. It
+  stays when you go to another page, tab or box. On the map `/` is still the map's search.
 
 ### Changed
 

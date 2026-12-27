@@ -407,3 +407,15 @@ theorem	teorema
 type	tipo
 union	unión
 var	variable
+# the search in the editor
+no line on this page matches	ninguna línea de esta página coincide
+none on this page	sin resultados en esta página
+%u on this page	%u en esta página
+%u of %u on this page	%u de %u en esta página
+none	sin resultados
+%u found	resultados: %u
+%u of %u	%u de %u
+only matching lines	solo coincidencias
+find in %.*s	buscar en %.*s
+find in this text	buscar en este texto
+editor: search in it, only matching lines	editor: buscar, solo coincidencias

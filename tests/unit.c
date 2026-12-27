@@ -1778,6 +1778,38 @@ static void test_change_signs(void) {
     v->g = 0;
 }
 
+/* only the matching lines are shown, and none matches: no key goes round for ever for a line to stand on. On a page
+ * without cells a step can stay where it is, at a line's end */
+static void test_none_left(void) {
+    View *v = View_Make();
+    Gfx g = { .mono_advance = one_wide };
+    v->g = &g;
+    v->W = v->full_w = 1300;
+    v->H = v->full_h = 860;
+    EditorText *tx = &v->editor.text;
+    PageAnswer plain = { .text = Str8Lit("one\ntwo\n\nthree") };
+    editor_text_make(tx, &plain);
+    tx->shown = b_true;
+    CHECK(tx->page.cell_count == 0);
+    for (u32 some = 0; some < 2; some++) {
+        PageRow row = { .line = 2, .to = 3 };
+        tx->filtered = b_true;
+        tx->rows = some ? &row : 0; /* none, or `two` alone */
+        tx->row_count = some;
+        for (u32 at = 1; at <= 4; at++)
+            for (u32 way = 0; way < 4; way++)
+                for (u32 n = 0; n < 12; n++) {
+                    tx->cur = n ? tx->cur : (PagePos){ some ? 2 : at, 1 };
+                    editor_step(v, tx, way == 0 ? -1 : way == 1, way == 2 ? -1 : way == 3);
+                    CHECK(!some || tx->cur.line == 2);
+                }
+    }
+    tx->filtered = b_false;
+    tx->rows = 0;
+    tx->row_count = 0;
+    v->g = 0;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -1824,6 +1856,7 @@ int main(void) {
     test_held_lists();
     test_held_let_go();
     test_change_signs();
+    test_none_left();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

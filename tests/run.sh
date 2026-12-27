@@ -1565,6 +1565,29 @@ X
     out=$(tabbed "open $t/other; wait 1; state; open tb:/x; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
     again=$(tabbed "open tb:/x; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
     check "tabs: another project opened, the editor is closed (left open: $out); the same again, it is not (got: $again)" '[ "$out" = 0 ] && [ "$again" = a.txt ]'
+    # a search in the editor: / where it has the keys, and it says what it looks through
+    found() { # SCRIPT: each state's find line (the box has the keys, only matching lines, rows shown, words, which of how many), and the cursor
+        tabbed "$1" > /dev/null
+        sed -n 's/^pager_cursor /at /p; /^find [01]/p' "$t/tab-said" | tail -2 | tr '\n' '|'
+    }
+    out=$(found "type /; type 5")
+    check "find: from a log's end, what was last (got: $out)" '[ "$out" = "at 59 7|find 1 0 60 5 | 16 of 16 on this page|" ]'
+    out=$(found "type /; type entry 5; key shift+enter; key shift+enter; key enter")
+    check "find: Enter the next, Shift+Enter the one before (got: $out)" '[ "$out" = "at 58 1|find 1 0 60 entry 5 | 10 of 11 on this page|" ]'
+    out="$(found "type /; type ENTRY")$(found "type /; type zzz; key ctrl+l; type 1; key backspace")"
+    check "find: a capital finds only itself; no line left is said, and nothing is changed there (got: $out)" '[ "$out" = "at 60 1|find 1 0 60 ENTRY | none on this page|at 60 1|find 1 1 0 zzz | none on this page|" ]'
+    out=$(found "type /; type 5; key ctrl+l; key up; key up; key up")
+    check "find: only matching lines, and the arrows go over the others (got: $out)" '[ "$out" = "at 56 1|find 0 1 15 5 | 13 of 16 on this page|" ]'
+    out=$(found "type /; type 5; key ctrl+l; key end; sh echo 'grown_after=\"66 75\"' > $t/tab-grew; refresh")
+    check "find: it goes on as the log grows, and the reader with it (got: $out)" '[ "$out" = "at 62 1|find 0 1 16 5 | 17 of 17 on this page|" ]'
+    out=$(found "type /; type 7; key tab; wait 1; key shift+tab; wait 1; goto d/b.txt; wait 1; wait 1")
+    check "find: it stays from tab to tab and box to box (got: $out)" 'echo "$out" | grep -q "^at 7 7.find 1 0 60 7 | 1 of 6|$"'
+    out=$(tabbed "type /; type 5; key escape; state; key escape; type /; type b" > /dev/null; sed -n 's/^\(find\) .*/\1/p; s/^pager_focused/keys/p; s/^search_row \([^\t]*\).*/map \1/p' "$t/tab-said" | tr '\n' '|')
+    check "find: Esc ends it, Esc again gives the keys to the map, and / is the map's there (got: $out)" '[ "$out" = "keys 1|map b.txt|keys 0|" ]'
+    out=$(found "key escape; key ctrl+f; type 7")
+    check "find: Ctrl+F is the editor's from the map, too (got: $out)" 'echo "$out" | grep -q "find 1 0 60 7 | 6 of 6"'
+    out=$(tabbed "type /; type 58; key ctrl+l; key escape; wait 1" > /dev/null; sed -n 's/^pager_cursor //p' "$t/tab-said")
+    check "find: put away, all lines are there again and the reader on theirs (got: $out)" '[ "$out" = "58 7" ]'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null

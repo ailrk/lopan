@@ -77,6 +77,8 @@ internal EditorParts editor_parts(View *v) {
     p.top = p.y + U(v, EDITOR_HEAD) + (v->editor.tab.name_len ? U(v, EDITOR_TABS) : 0) + U(v, 8);
     if (v->editor.gone)
         p.top += U(v, EDITOR_WENT);
+    if (v->editor.find.open)
+        p.top += U(v, EDITOR_FIND);
     p.bottom = p.y + p.h - U(v, 8) - (editor_has_foot(v) ? editor_line_h(v) + U(v, 8) : 0);
     p.page_w = p.w;
     p.page_bottom = p.bottom;
@@ -218,6 +220,8 @@ internal void editor_close(View *v) {
         v->editor.selected = b_false;
     v->editor.pager.waiting = v->editor.pager.typing = b_false;
     v->editor.text.selecting = v->editor.cell.typing = b_false;
+    v->editor.find.open = v->editor.find.typing = b_false;
+    find_again(v);
 }
 
 internal void editor_set_id(View *v, String8 id) {
@@ -486,7 +490,7 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
     b32 unsure = tx->unsure;
     u32 cell = was->on_cell ? editor_cell_again(v, tx, was) : NONE;
     if (tx == &v->editor.text && v->editor.tab.end && was->at_end) {
-        editor_cursor_to(v, tx, Page_Home(page, b_true));
+        editor_cursor_to(v, tx, text_home(tx, b_true));
         tx->unsure = unsure || cell == NONE || editor_cur_cell(tx) != cell;
         return;
     }
@@ -546,6 +550,7 @@ internal b32 editor_value_keep(View *v, EditorText *tx) {
 internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace const *was) {
     EditorText *tx = &v->editor.text;
     editor_text_make(tx, answer);
+    find_again(v);
     v->editor.pager.waiting = b_false;
 
     b32 typing = v->editor.cell.typing && !v->editor.cell.in_panel;
@@ -556,16 +561,21 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     if (v->editor.pager.again) {
         v->editor.pager.again = b_false;
         editor_place_back(v, tx, was);
+        if (find_settle(v))
+            tx->unsure = b_true;
         return;
     }
     tx->sel.line = 0;
-    PagePos at = Page_Home(&tx->page, v->editor.pager.cur_from_end);
+    PagePos at = text_home(tx, v->editor.pager.cur_from_end);
     u32 wanted = tx->want_len ? editor_cell_with(tx, Str8(tx->want, tx->want_len), 0) : NONE;
     if (wanted != NONE)
         at = (PagePos){ tx->page.cells[wanted].line, tx->page.cells[wanted].col };
     editor_cursor_to(v, tx, at);
     if (wanted != NONE)
-        editor_show_cursor(v, tx); /* (else the reader stays as far to the right as they were) */
+        editor_show_cursor(v, tx);    /* (else the reader stays as far to the right as they were) */
+    if (wanted == NONE && find_on(v)) /* the search stays: on this page, too, one is on a match */
+        find_go(v, at, v->editor.pager.cur_from_end ? -1 : 0);
+    v->editor.find.start = tx->cur;
     tx->unsure = v->editor.pager.moved_on;
     v->editor.pager.cur_from_end = v->editor.pager.moved_on = b_false;
     tx->want_len = 0;
@@ -744,6 +754,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     }
     if (v->editor.pager.typing && pager_typing_key(v, key))
         return b_true;
+    if (v->editor.find.typing && find_key(v, key, mods))
+        return b_true;
     b32 ctrl = (mods & VMod_Ctrl) != 0;
     EditorText *tx = editor_keys_text(v);
     b32 in_panel = tx == &v->editor.panel.text;
@@ -764,6 +776,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
             tx->sel.line = 0;
         else if (in_panel)
             v->editor.panel.focused = b_false; /* the keys back to the page */
+        else if (v->editor.find.open)
+            find_close(v);
         else
             v->editor.focused = b_false; /* the keys back to the map */
         return b_true;
@@ -777,7 +791,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     case VKey_Home:
     case VKey_End:
         if (tx->shown)
-            editor_cursor_to(v, tx, Page_Home(&tx->page, key == VKey_End));
+            editor_cursor_to(v, tx, text_home(tx, key == VKey_End));
         editor_show_cursor(v, tx);
         return b_true;
     case 'p':
@@ -785,6 +799,13 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         if (!ctrl)
             return b_false;
         pager_turn(v, key == 'p' ? -1 : 1, b_false);
+        return b_true;
+    case 'f':
+        return ctrl && editor_find_asked(v);
+    case 'l': /* only the lines that match */
+        if (!ctrl || !v->editor.find.open)
+            return b_false;
+        find_only(v);
         return b_true;
     case 'c':
         if (!ctrl)
@@ -837,6 +858,14 @@ internal b32 editor_char(View *v, u8 c) {
     if (v->editor.cell.typing) {
         if (c >= 0x20 && v->editor.cell.value_len < sizeof(v->editor.cell.value))
             v->editor.cell.value[v->editor.cell.value_len++] = c;
+        return b_true;
+    }
+    if (c == '/') {
+        find_open(v);
+        return b_true;
+    }
+    if ((c == 'n' || c == 'N') && v->editor.find.open) {
+        find_go(v, v->editor.text.cur, c == 'n' ? 1 : -1);
         return b_true;
     }
     if (c == 'e') {
@@ -906,6 +935,18 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     case Hot_EditorTabStep:
         tab_step(v, h->arg ? 1 : -1);
         break;
+    case Hot_FindBox:
+        find_open(v);
+        break;
+    case Hot_FindOnly:
+        find_only(v);
+        break;
+    case Hot_FindStep:
+        find_go(v, v->editor.text.cur, h->arg ? 1 : -1);
+        break;
+    case Hot_FindClose:
+        find_close(v);
+        break;
     case Hot_PagerPos: /* the page number: type another */
         v->editor.pager.typing = b_true;
         v->editor.pager.typed_len = 0;
@@ -966,6 +1007,10 @@ internal void editor_click_focus(View *v, Hot *on) {
         case Hot_PagerPos:
         case Hot_EditorTab:
         case Hot_EditorTabStep:
+        case Hot_FindBox:
+        case Hot_FindOnly:
+        case Hot_FindStep:
+        case Hot_FindClose:
         case Hot_PanelClose:
         case Hot_PanelOpen:
         case Hot_EditorPlace:
@@ -982,8 +1027,10 @@ internal void editor_click_focus(View *v, Hot *on) {
             break;
         }
     v->editor.focused = mine;
-    v->editor.panel.focused = b_false; /* (its own press says otherwise) */
-    v->editor.cell.typing = b_false;   /* a click anywhere: the value being typed is let go */
+    if (!on || (on->kind != Hot_FindBox && on->kind != Hot_FindOnly && on->kind != Hot_FindStep))
+        v->editor.find.typing = b_false; /* the keys are the text's */
+    v->editor.panel.focused = b_false;   /* (its own press says otherwise) */
+    v->editor.cell.typing = b_false;     /* a click anywhere: the value being typed is let go */
     if (!mine)
         v->editor.pager.typing = b_false;
 }
@@ -1456,6 +1503,8 @@ internal void draw_editor(View *v) {
         g->rect(g->ctx, x, wy, w, wh, v->pal.removed);
         g->text(g->ctx, Font_Bold, U(v, 12.5f), x + U(v, 14), wy + wh * 0.68f, Str8(said, (usize)n), v->pal.panel, 0);
     }
+    if (v->editor.find.open)
+        draw_find(v, x, y + head + (v->editor.tab.name_len ? U(v, EDITOR_TABS) : 0) + 1, w);
     editor_wrap(v);
     f32 top = p.top;
     if (!v->editor.text.shown) {
@@ -1469,7 +1518,11 @@ internal void draw_editor(View *v) {
     }
     f32 under = editor_has_foot(v) ? 0 : U(v, 4);
     g->clip(g->ctx, x, top - U(v, 4), p.page_w, p.page_bottom - top + U(v, 4) + under);
-    draw_editor_lines(v, &v->editor.text, x, p.page_w, top, p.page_bottom);
+    if (v->editor.text.filtered && !v->editor.text.rows)
+        g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), top + U(v, 13), TR("no line on this page matches"),
+                v->pal.dim, 0);
+    else
+        draw_editor_lines(v, &v->editor.text, x, p.page_w, top, p.page_bottom);
     g->unclip(g->ctx);
     if (p.panel) {
         /* a line between them, in the colour of who has the keys while the panel has them */
@@ -1594,6 +1647,14 @@ internal void editor_state(View *v, Out *o) {
          (char *)v->editor.cell.value);
     OutF(o, "pager_text %d %d\n", (int)(v->editor.text.left + v->editor.text.advance / 2),
          (int)(v->editor.text.top + v->editor.text.line_h / 2));
+    if (v->editor.find.open) {
+        char buf[120];
+        OutF(o, "find %d %d %u %.*s | %.*s\n", v->editor.find.typing, v->editor.find.only, text_rows(&v->editor.text),
+             Str8Expand(find_words(v)), Str8Expand(find_count_said(v, buf, sizeof(buf))));
+        for (u32 k = 0; k < v->hot_count; k++)
+            if (v->hot[k].kind == Hot_FindOnly)
+                OutF(o, "find_only_at %d %d\n", (int)(v->hot[k].x + U(v, 10)), (int)(v->hot[k].y + v->hot[k].h / 2));
+    }
     /* the panel: its lines, what it is about, where its keys are, its first letter and link */
     EditorPanel *panel = &v->editor.panel;
     if (panel->text.shown && editor_parts(v).panel) {

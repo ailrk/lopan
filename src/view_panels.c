@@ -283,7 +283,8 @@ internal void draw_tip_asked(View *v) {
     v->tip.len = 0;
     v->tip.lines = 0;
     Hot *on = hot_at(v, v->mx, v->my);
-    b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer);
+    b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer ||
+                     on->kind == Hot_FindOnly);
     if (!text.size || !row || v->down)
         return; /* (something else is over the row) */
     Gfx *g = v->g;
@@ -293,8 +294,11 @@ internal void draw_tip_asked(View *v) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 lines[TIP_LINES];
     f32 widest;
-    b32 beneath = at_left < least && at_right < least;
-    f32 room = beneath ? Min(most, v->W - edge * 2 - pad * 2) : Min(most, at_left);
+    b32 in_editor =
+        on->kind == Hot_FindOnly; /* its row is as wide as the editor: at its button, not far off at its side */
+    f32 W = in_editor ? v->full_w : v->W, H = in_editor ? v->full_h : v->H;
+    b32 beneath = in_editor || (at_left < least && at_right < least);
+    f32 room = beneath ? Min(most, W - edge * 2 - pad * 2) : Min(most, at_left);
     u32 count = tip_wrap(v, t.arena, fs, text, Max(room, U(v, 40)), lines, &widest);
     /* it has fewer lines at the right, and there is room for them */
     b32 right = !beneath && at_left < most && at_right > at_left;
@@ -306,11 +310,11 @@ internal void draw_tip_asked(View *v) {
     if (beneath) {
         x = v->tip.x + v->tip.w - w;
         y = v->tip.row_y + v->tip.row_h + U(v, 4);
-        if (y + h > v->H - edge)
+        if (y + h > H - edge)
             y = v->tip.row_y - h - U(v, 4);
     }
-    x = Clamp(edge, x, Max(edge, v->W - w - edge));
-    y = Clamp(edge, y, Max(edge, v->H - h - edge));
+    x = Clamp(edge, x, Max(edge, W - w - edge));
+    y = Clamp(edge, y, Max(edge, H - h - edge));
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     for (u32 i = 0; i < count; i++)
@@ -1619,6 +1623,7 @@ internal char const *help_lines[] = {
     "\\", "hide panels",
     "o", "editor: more of the selection",
     "Tab", "editor: the next topic",
+    "Ctrl+F   Ctrl+L", "editor: search in it, only matching lines",
     "PgUp   PgDn", "editor: turn the page, or type its number",
     "e   q", "editor: change a value, close it",
     "Esc", "clear",
