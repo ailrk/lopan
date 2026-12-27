@@ -98,6 +98,25 @@ jobs:
           nix build .#lopan -L 2>&1 | tee "$RUNNER_TEMP/build.log" && exit
           grep -aE "FAIL|error:|Error|panic|Abort|Segmentation" "$RUNNER_TEMP/build.log" | tail -8 | cut -c1-600 | sed 's/^/::error::/'
           exit 1
+      # every test's window is a script's, on no screen. This one is as a person opens it, on the system's own driver
+      - name: the window itself
+        shell: bash
+        run: |
+          said="$RUNNER_TEMP/window.log"
+          result/bin/lopan-app "$PWD" > "$said" 2>&1 &
+          window=$!
+          sleep 10
+          if ! kill -TERM $window 2> /dev/null; then
+              echo "::error::the window ended by itself within 10 s: $(head -5 "$said" | tr '\n' ' ' | cut -c1-600)"
+              exit 1
+          fi
+          for n in $(seq 1 50); do kill -0 $window 2> /dev/null || break; sleep 0.1; done
+          if kill -0 $window 2> /dev/null; then
+              kill -KILL $window
+              echo "::error::the window did not close within 5 s of being told to"
+              exit 1
+          fi
+          echo "::notice::the window opened, stayed for 10 s, and closed when it was told to. It said: $(head -5 "$said" | tr '\n' ' ' | cut -c1-600)"
 
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows
