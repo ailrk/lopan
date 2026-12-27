@@ -489,6 +489,19 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
     ScratchRelease(scratch);
 }
 
+/* How a step of a way goes. On another program's map every line is what its source says, and all are plain */
+enum {
+    Way_Plain, /* a call */
+    Way_Named, /* only its name stands there: put into a table, given on, a type that is used */
+    Way_Imported
+};
+
+internal u8 way_kind(View *v, Edge const *e) {
+    if (v->not_code || e->type_id == Edge_Call)
+        return Way_Plain;
+    return e->type_id == Edge_Import ? Way_Imported : Way_Named;
+}
+
 /* The shortest chain from a to b along what is switched on (calls, uses,
  * and, if asked, imports), each step from a place, or from something
  * inside it, to the next. Its places are written to v->way; false if
@@ -528,7 +541,7 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
         if (!usable[i])
             continue;
         for (u32 at = ix->edges[i].src; at != NONE; at = N(v, at)->parent)
-            list[fill[at]++] = ix->edges[i].dst;
+            list[fill[at]++] = i;
     }
     u32 *prev = PushArrayNoZero(arena, u32, n + 1);
     u8 *seen = PushArray(arena, u8, n + 1);
@@ -540,7 +553,7 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
     while (head < tail && goal == NONE) {
         u32 x = queue[head++];
         for (u32 k = first[x]; k < first[x + 1]; k++) {
-            u32 d = list[k];
+            u32 d = ix->edges[list[k]].dst;
             if (seen[d] || inside(v, d, x) || inside(v, x, d))
                 continue;
             seen[d] = 1;
@@ -559,13 +572,27 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
             len++;
         if (len <= ArrayCount(v->way)) {
             v->way_count = len;
-            for (u32 at = goal; at != NONE; at = prev[at])
+            for (u32 at = goal; at != NONE; at = prev[at]) {
                 hold(v, &v->way[--len], at);
+                /* (called and named as well: it is a call) */
+                u32 from = prev[at];
+                v->way_by[len] = from == NONE ? Way_Plain : Way_Imported;
+                for (u32 k = from == NONE ? 0 : first[from]; from != NONE && k < first[from + 1]; k++)
+                    if (ix->edges[list[k]].dst == at)
+                        v->way_by[len] = Min(v->way_by[len], way_kind(v, &ix->edges[list[k]]));
+            }
             found = b_true;
         }
     }
     ScratchRelease(scratch);
     return found;
+}
+
+/* what stands between two places of a way */
+internal char const *way_word(View *v, u32 i) {
+    if (v->way_by[i] == Way_Plain)
+        return "  \xe2\x86\x92  ";
+    return v->way_by[i] == Way_Imported ? TRF("  imports  ") : TRF("  mentions  ");
 }
 
 /* w: from the first place picked to the second, or the other way round */
@@ -600,11 +627,24 @@ internal void show_way(View *v) {
     history_push(v);
     fly_to_box(v, all, 0);
     char msg[240];
-    int len = snprintf(msg, sizeof(msg), v->way_count == 2 ? TRF("%u step:  ") : TRF("%u steps:  "), v->way_count - 1);
-    for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg) - 40; i++) {
+    /* steps that are no call are said to be none: nothing need ever run along them */
+    u32 steps = v->way_count - 1, no_calls = 0;
+    for (u32 i = 1; i < v->way_count; i++)
+        no_calls += v->way_by[i] != Way_Plain;
+    int len = no_calls ? snprintf(msg, sizeof(msg), TRF("steps: %u, not calls: %u  \xc2\xb7  "), steps, no_calls)
+                       : snprintf(msg, sizeof(msg), steps == 1 ? TRF("%u step:  ") : TRF("%u steps:  "), steps);
+    /* (and then it is they that are named, not the whole way) */
+    for (u32 i = 0, named = 0; i < v->way_count && len < (int)sizeof(msg) - 90; i++) {
         String8 name = display_name(v, v->way[i].at);
-        len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? "  \xe2\x86\x92  " : "", (int)text_cut(name, 28),
-                        (char *)name.str);
+        if (!no_calls) {
+            len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? way_word(v, i) : "", (int)text_cut(name, 28),
+                            (char *)name.str);
+        } else if (i && v->way_by[i] != Way_Plain) {
+            String8 from = display_name(v, v->way[i - 1].at);
+            len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s%s%.*s", named++ ? "  \xc2\xb7  " : "",
+                            (int)text_cut(from, 32), (char *)from.str, way_word(v, i), (int)text_cut(name, 32),
+                            (char *)name.str);
+        }
     }
     View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
 }
@@ -623,7 +663,10 @@ internal void draw_way(View *v) {
             /* from the edge of the one before to the edge of this one */
             f32 dx = cx - px, dy = cy - py;
             f32 mx = (px + cx) / 2 - dy * 0.10f, my = (py + cy) / 2 + dx * 0.10f;
-            Gfx_Curve(g, px, py, mx, my, cx, cy, U(v, 3), Fade(v->pal.out, 0.85f));
+            if (v->way_by[i] == Way_Plain)
+                Gfx_Curve(g, px, py, mx, my, cx, cy, U(v, 3), Fade(v->pal.out, 0.85f));
+            else
+                Gfx_CurveDashed(g, px, py, mx, my, cx, cy, U(v, 2), U(v, 7), Fade(v->pal.out, 0.7f));
             Gfx_Disc(g, cx, cy, U(v, 4.5f), v->pal.out);
         }
         b32 end = r == rep(v, v->way[0].at) || r == rep(v, v->way[v->way_count - 1].at);
@@ -638,15 +681,19 @@ internal void draw_way(View *v) {
         Box64 b = cur_box(v, r);
         f32 cx = (f32)((b.x + b.w / 2) * s + v->ox), top = (f32)(b.y * s + v->oy);
         char text[200];
-        int len = snprintf(text, sizeof(text), "%u  ", i + 1);
+        int len = snprintf(text, sizeof(text), "%u%s", i + 1, i && v->way_by[i] != Way_Plain ? way_word(v, i) : "  ");
         u32 k = i;
         for (; k < v->way_count && rep(v, v->way[k].at) == r; k++) {
             String8 name = display_name(v, v->way[k].at);
             if (len < (int)sizeof(text) - 50)
-                len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? "  \xe2\x86\x92  " : "",
+                len += snprintf(text + len, sizeof(text) - len, "%s%.*s", k > i ? way_word(v, k) : "",
                                 (int)text_cut(name, 40), (char *)name.str);
         }
         b32 end = i == 0 || k == v->way_count;
+        /* (all of it in the window, if it fits: a word on a step is in it) */
+        f32 half = g->text_width(g->ctx, Font_Bold, U(v, 12), Str8(text, len)) / 2 + U(v, 10);
+        if (cx > 0 && cx < v->W && half * 2 < v->W)
+            cx = Clamp(half, cx, v->W - half);
         pill(v, Font_Bold, U(v, 12), cx, top - U(v, 12), Str8(text, len), end ? v->pal.sel : v->pal.out);
         i = k;
     }

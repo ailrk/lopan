@@ -893,6 +893,14 @@ if [ -x "$app" ]; then
     check "app: the way between two picked places (got: $out)" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
     out=$("$app" "$m" --script "goto web/lib/util.js#clamp; pick web/main.js#main; type w; way" 2>&1) || true
     check "app: picked the other way round, it is the same way" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
+    # a step where only the name stands (a function put into a table) is said to be no call; one that is called and named is one
+    wt=$t/waytable; mkdir -p "$wt"
+    printf 'int last(void) { return 1; }\nint work(void) { return last(); }\nint (*job)(void);\nvoid setup(void) { job = work; }\nint first(void) { setup(); return 0; }\nint both(void) { job = last; return last(); }\n' > "$wt/a.c"
+    said=""
+    for from in first both; do
+        said="$said$("$app" "$wt" --script "goto a.c#$from; pick a.c#last; type w; state; way" 2>/dev/null | grep '^toast\|^a.c#' | tr '\n' '|')" || true
+    done
+    check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, not calls: 1  ·  setup  mentions  work|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
     # settings: written to the user's configuration, and they say where the cache is
     "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'

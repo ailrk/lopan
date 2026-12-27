@@ -21,6 +21,9 @@ one is inside the other	eines enthält das andere
 no path between them	kein Pfad gefunden
 %u step:  	%u Schritt:  
 %u steps:  	%u Schritte:  
+steps: %u, not calls: %u  ·  	Schritte: %u, davon keine Aufrufe: %u  ·  
+  imports  	  importiert  
+  mentions  	  erwähnt  
 showing %.*s	%.*s wird angezeigt
 FOLLOWING	VERFOLGUNG AKTIV
 waiting for the first change…	wartet auf Änderungen…

@@ -21,6 +21,9 @@ one is inside the other	一方がもう一方に含まれています
 no path between them	経路が見つかりません
 %u step:  	%u ステップ：
 %u steps:  	%u ステップ：
+steps: %u, not calls: %u  ·  	ステップ：%u、呼び出しでないもの：%u  ·  
+  imports  	  インポート  
+  mentions  	  言及  
 showing %.*s	%.*s を表示中
 FOLLOWING	追跡中
 waiting for the first change…	変更を待機中…

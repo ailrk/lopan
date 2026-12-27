@@ -641,7 +641,8 @@ struct View {
     u8 *marked;        /* per node: 1 marked itself, 2 something inside it is */
     NodeRef way[24];   /* the chain of calls and uses from one picked place to another */
     u32 way_count;
-    Trail trail; /* links taken by hand, one after another (view_trail.c) */
+    u8 way_by[24]; /* how each was come to from the one before (Way_*) */
+    Trail trail;   /* links taken by hand, one after another (view_trail.c) */
     /* every link of the map drawn at once (view_all.c) */
     b32 all_links;          /* on now: the source asked for it, or the reader did */
     b32 all_by_reader;      /* the reader pressed L on this map at this grain: their choice holds until another */

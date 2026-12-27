@@ -21,6 +21,9 @@ one is inside the other	l'un contient l'autre
 no path between them	aucun chemin entre les deux
 %u step:  	%u étape :  
 %u steps:  	%u étapes :  
+steps: %u, not calls: %u  ·  	étapes : %u, sans appel : %u  ·  
+  imports  	  importe  
+  mentions  	  mentionne  
 showing %.*s	affichage de %.*s
 FOLLOWING	SUIVI ACTIF
 waiting for the first change…	en attente de modifications…
