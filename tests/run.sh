@@ -237,6 +237,8 @@ if command -v node > /dev/null 2>&1; then
     check "the page: a wide letter has two cells, a tab goes on from there, a mention lies on its word (got: $out)" 'case "$out" in *"2 3 comment 日|2 5 comment 本|"*"2 12 type int|"*"code  b; }|"*"2 35 link b|"*) ;; *) false ;; esac'
     out="$(drawn mini 1300) $(drawn resize | tr '\n' ' ')"
     check "the page: the small map is as high as it should be, and the map is there while the window is resized (got: $out)" 'set -- $out; [ "$1 $2" = "$3 $4" ] && [ "$5" -gt 0 ] && [ "$6" = 0 ]'
+    out="$(drawn name empty.c), $(drawn name a.c#a)"
+    check "the page: an empty file keeps its name when one is near, one with text gives way to it (got: $out)" '[ "$out" = "named, no name" ]'
 fi
 
 # labels

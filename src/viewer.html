@@ -453,7 +453,8 @@ class MapView {
     const lh = 2 * s;
     if (n.ncol && lh >= 1.3) this.drawText(n, x, y, lh);
     if (n.name || n.kind === 'file') {
-      const a = clamp01((TEXT_PX + 1 - lh) / 4);
+      // the name gives way to the text once that can be read; an empty or a binary file has none, and keeps it
+      const f = n.file && n.file.node, a = !n.ncol || !f || !f.text ? 1 : clamp01((TEXT_PX + 1 - lh) / 4);
       if (a > 0.03) this.drawName(n, x, y, w, h, a);
     }
   }
