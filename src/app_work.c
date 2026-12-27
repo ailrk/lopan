@@ -875,7 +875,7 @@ internal void op_done(App *a, Job *j) {
             why = Str8Cat2(j->arena, why, TR("  \xc2\xb7  u to undo"));
             View_PageAgain(a->view);
         }
-        View_Toast(a->view, why.size ? why : TR("that could not be done"), app_now(a));
+        View_Refused(a->view, j->text, why.size ? why : TR("that could not be done"));
         return;
     }
     stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
@@ -938,7 +938,7 @@ internal void undo_done(App *a, Job *j) {
             why = Str8Cat2(j->arena, why, j->flag ? TR("  \xc2\xb7  u to undo") : TR("  \xc2\xb7  u to undo the rest"));
             View_PageAgain(a->view);
         }
-        View_Toast(a->view, why, app_now(a));
+        View_ToastBad(a->view, why, app_now(a));
         return;
     }
     if (j->flag)

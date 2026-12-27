@@ -411,15 +411,16 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
             line_mark(g, d, a - 1, b, Fade(v->pal.in, 0.22f));
     }
     b32 keys = v->editor.focused && tx == editor_keys_text(v);
-    b32 panel = tx == &v->editor.panel.text;
-    if (!keys && (panel || !d->key.size))
-        return; /* (the page's cell stays lit while the panel has the keys: that is what it is about) */
+    b32 its =
+        keys || tx == &v->editor.text; /* (the page's cell stays lit while the panel has the keys: it is about that) */
+    String8 cursor = v->editor.lit_cursor, pointer = v->editor.lit_pointer;
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
-        b32 cur = li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
-        b32 same = d->key.size && Str8Match(k->key, d->key);
-        if (cur || same)
-            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, cur ? 0.40f : 0.20f));
+        b32 cur = its && li == tx->cur.line && tx->cur.col >= k->col && tx->cur.col < k->col + k->len;
+        b32 same = k->key.size && ((d->key.size && its && Str8Match(k->key, d->key)) || Str8Match(k->key, cursor));
+        b32 under = k->key.size && Str8Match(k->key, pointer);
+        if (cur || same || under)
+            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, cur ? 0.40f : same ? 0.24f : 0.13f));
     }
     if (keys && !page->cell_count && li == tx->cur.line) /* a plain cursor */
         line_mark(g, d, tx->cur.col - 1, tx->cur.col, Fade(v->pal.in, 0.40f));
@@ -584,6 +585,38 @@ internal void draw_goes_on(View *v, LineDraw const *d, f32 x, f32 wide, b32 righ
             v->pal.in, 0);
 }
 
+/* the cell under a point of the window; NONE if there is none. By where the text was drawn last */
+internal u32 editor_cell_under(EditorText *tx, f32 x, f32 y) {
+    if (!tx->shown || tx->advance <= 0 || y < tx->top)
+        return NONE;
+    PagePos at = editor_hit(tx, x, y);
+    u32 cell = Page_CellAt(&tx->page, at);
+    if (cell == NONE)
+        return NONE;
+    /* (right of a line's end it would be its last letter) */
+    PageRow row = text_row(tx, text_row_of(tx, at));
+    u32 begins = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.from + 1 });
+    u32 ends = Page_PlaceAt(&tx->page, (PagePos){ row.line, row.to + 1 });
+    f32 place = (x - tx->left) / tx->advance - (f32)row.indent;
+    return place >= 0 && place < (f32)(ends - begins) ? cell : NONE;
+}
+
+/* which KEYs light in this frame, on the page and in the panel */
+internal void editor_light(View *v) {
+    Editor *e = &v->editor;
+    EditorText *keys = editor_keys_text(v);
+    u32 on = keys->shown ? editor_cur_cell(keys) : NONE;
+    e->lit_cursor = on != NONE && e->focused ? keys->page.cells[on].key : Str8(0, 0);
+    e->lit_pointer = Str8(0, 0);
+    if (v->down || v->menu_open || v->help)
+        return;
+    b32 on_panel, on_page = editor_over(v, v->mx, v->my, &on_panel);
+    EditorText *tx = on_panel ? &e->panel.text : on_page ? &e->text : 0;
+    u32 under = tx ? editor_cell_under(tx, v->mx, v->my) : NONE;
+    if (under != NONE)
+        e->lit_pointer = tx->page.cells[under].key;
+}
+
 /* the text's rows, from the first scrolled to, as many as fit between top and bottom */
 internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, f32 room_bottom) {
     Gfx *g = v->g;
@@ -617,6 +650,9 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         d.sel_to = tx->cur;
         Page_Order(&d.sel_from, &d.sel_to);
     }
+    b32 typing = v->editor.cell.typing && v->editor.cell.in_panel == (tx == &v->editor.panel.text);
+    u32 typed = typing ? editor_cell_of(tx, Str8(v->editor.cell.id, v->editor.cell.id_len)) : NONE;
+    f32 field_x = 0, field_base = 0, field_w = 0; /* where its cell stands; w 0: not in sight */
     ArenaTemp t = ScratchGet(0, 0);
     u32 paint_at = 0;
     String8 line = { 0 };
@@ -637,6 +673,13 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         d.from = row.from;
         d.to = row.to;
         d.x = left + ((f32)row.indent - (f32)d.place[row.from]) * adv;
+        if (typed != NONE && page->cells[typed].line == li && page->cells[typed].col - 1 >= row.from &&
+            page->cells[typed].col - 1 < Max(row.to, row.from + 1)) {
+            u32 from = page->cells[typed].col - 1;
+            field_x = line_x(&d, from);
+            field_base = d.base;
+            field_w = line_x(&d, Min(from + page->cells[typed].len, Max(row.to, from + 1))) - field_x;
+        }
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
@@ -647,6 +690,11 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
             draw_goes_on(v, &d, x, U(v, 14), b_false);
         if (head)
             g->rect(g->ctx, x + U(v, 14), d.base + lh * 0.25f, w - U(v, EDITOR_PAD), 1, v->pal.panel_line);
+    }
+    if (field_w > 0) {
+        PageCell *k = &page->cells[typed];
+        draw_value_field(v, Str8Substr(Page_Line(page, k->line), k->col - 1, k->col - 1 + k->len), field_x, field_base,
+                         field_w, adv, x + U(v, 9), x + w - U(v, EDITOR_PAD - 14));
     }
     /* the bars go by the room there is, and not by the last whole row: what is left of one stands between */
     f32 bottom = room_bottom - (editor_bar_foot(v, tx) ? U(v, EDITOR_BAR) : 0);

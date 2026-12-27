@@ -1,6 +1,6 @@
 /*
  * A cell of the editor's page: what it is, said at the foot, and a new
- * value typed for it there (docs/remote.md, a span's NOTE and EDIT).
+ * value typed for it in its place (docs/remote.md, a span's NOTE and EDIT).
  *
  * Part of view.c: included there, in this place, and not
  * compiled by itself (it uses what comes before it in that file).
@@ -15,12 +15,22 @@ internal b32 editor_has_foot(View *v) {
     return (page->shown && page->page.cell_count > 0) || (panel->shown && panel->page.cell_count > 0);
 }
 
-/* the cell under the cursor, if the source says it can be changed; NONE if not */
+/* The cell to change from where the cursor is: the one under it, if the
+ * source says that it can be changed; else the one that can of those with
+ * its KEY, if there is just one (on a field's name, its value). NONE: none */
 internal u32 editor_editable(EditorText *tx) {
-    u32 cell = editor_cur_cell(tx);
-    if (cell == NONE || !tx->page.cells[cell].edit.size)
-        return NONE;
-    return cell;
+    u32 cell = editor_cur_cell(tx), found = NONE;
+    if (cell == NONE || tx->page.cells[cell].edit.size)
+        return cell;
+    String8 key = tx->page.cells[cell].key;
+    for (u32 c = 0; key.size && c < tx->page.cell_count; c++) {
+        if (!tx->page.cells[c].edit.size || !Str8Match(tx->page.cells[c].key, key))
+            continue;
+        if (found != NONE)
+            return NONE; /* which of them, is for the reader to say */
+        found = c;
+    }
+    return found;
 }
 
 /* the cell of the page shown that has this edit id; NONE if none has */
@@ -48,10 +58,10 @@ internal void editor_value_drop(View *v) {
     char msg[260];
     int n = snprintf(msg, sizeof(msg), TRF("that cell changed or is no longer shown; not written: %.*s"),
                      (int)v->editor.cell.value_len, (char *)v->editor.cell.value);
-    View_Toast(v, Str8(msg, n), v->now);
+    View_ToastBad(v, Str8(msg, n), v->now);
 }
 
-/* e: a new value for the cell under the cursor is typed, at the foot */
+/* e: a new value for the cell under the cursor is typed, where it stands */
 internal void editor_value_begin(View *v) {
     if (v->editor.gone) {
         View_Toast(v, TR("it is gone from the map: nothing of it can be changed"), v->now);
@@ -75,7 +85,9 @@ internal void editor_value_begin(View *v) {
     v->editor.cell.typing = b_true;
     v->editor.cell.in_panel = tx == &v->editor.panel.text;
     v->editor.pager.typing = b_false;
-    v->editor.cell.value_len = 0;
+    v->editor.cell.value_len = v->editor.cell.why_len = 0;
+    if (cell != editor_cur_cell(tx))
+        editor_cursor_to(v, tx, (PagePos){ tx->page.cells[cell].line, tx->page.cells[cell].col });
     editor_show_cursor(v, tx); /* the text may have been scrolled away from it: what is changed is seen */
 }
 
@@ -104,6 +116,30 @@ internal void editor_value_send(View *v) {
     ScratchRelease(t);
 }
 
+/* An edit was refused: why, in red. Was it the value typed last, and is the
+ * reader still on its cell, it is typed on, so that `abc` can be put right:
+ * with the reason at the foot. The page is read again, as the reason may be
+ * that the value has changed: then its cell has another id, and it is let go */
+void View_Refused(View *v, String8 op, String8 why) {
+    View_ToastBad(v, why, v->now);
+    Editor *e = &v->editor;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 id = write_id(t.arena, op);
+    EditorText *tx = e->cell.in_panel ? &e->panel.text : &e->text;
+    b32 its = id.size && Str8Match(id, Str8(e->cell.id, e->cell.id_len)) && e->cell.value_len;
+    b32 there = e->open && e->focused && !e->gone && !e->cell.typing && !e->pager.typing && !e->find.typing &&
+                tx == editor_keys_text(v) && tx->shown;
+    if (its && there && editor_cell_of(tx, id) != NONE && editor_cell_of(tx, id) == editor_cur_cell(tx)) {
+        e->cell.typing = b_true;
+        e->cell.why_len = (u32)text_cut(why, sizeof(e->cell.why));
+        MemCopy(e->cell.why, why.str, e->cell.why_len);
+        editor_show_cursor(v, tx);
+    }
+    ScratchRelease(t);
+    if (its)
+        View_PageAgain(v);
+}
+
 /* a key while a value is typed: all of them are its */
 internal void editor_value_key(View *v, u32 key) {
     switch (key) {
@@ -112,10 +148,11 @@ internal void editor_value_key(View *v, u32 key) {
         break;
     case VKey_Escape:
         v->editor.cell.typing = b_false;
+        v->editor.cell.why_len = 0;
         break;
     case VKey_Backspace:
-        if (v->editor.cell.value_len)
-            v->editor.cell.value_len--;
+        v->editor.cell.why_len = 0;
+        text_back(v->editor.cell.value, &v->editor.cell.value_len, b_false);
         break;
     default:
         break;
@@ -123,6 +160,62 @@ internal void editor_value_key(View *v, u32 key) {
 }
 
 /* ---- drawing ---- */
+
+/* what is typed is in the colour of what is written; refused, in red, until it is changed */
+internal Color value_colour(View *v) {
+    return v->editor.cell.why_len ? v->pal.removed : v->pal.change[Change_Written];
+}
+
+/* how many places of the grid a text takes: a wide letter two */
+internal u32 text_places(String8 s) {
+    u32 places = 0;
+    for (usize i = 0; i < s.size;) {
+        usize n = 1;
+        while (i + n < s.size && (s.str[i + n] & 0xc0) == 0x80)
+            n++;
+        places += Utf8Cells(s.str + i, n);
+        i += n;
+    }
+    return places;
+}
+
+/* The field a value is typed in: over its cell, which begins at (x, base)
+ * and is `wide`, and over what stands beside it as far as the value needs;
+ * no further than from `left` to `right`. Until something is typed the old
+ * value stands in it, pale */
+internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, f32 adv, f32 left, f32 right) {
+    Gfx *g = v->g;
+    f32 fs = U(v, EDITOR_CODE), pad = U(v, 5), frame = Max(2.0f, floorf(U(v, 2)));
+    String8 value = Str8(v->editor.cell.value, v->editor.cell.value_len);
+    Color ink = value_colour(v);
+    f32 room = right - left - 2 * pad - adv;
+    /* what is typed last is what is seen, if there is no room for all of it */
+    while (value.size && (f32)text_places(value) * adv > room) {
+        value = Str8Skip(value, 1);
+        while (value.size && (value.str[0] & 0xc0) == 0x80)
+            value = Str8Skip(value, 1);
+    }
+    f32 typed = (f32)text_places(value) * adv;
+    f32 w = Min(Max(wide, typed + adv) + 2 * pad, right - left);
+    f32 fx = Clamp(left, x - pad, right - w), top = base - fs - U(v, 3), h = fs * 1.35f + U(v, 6);
+    g->rect(g->ctx, fx - frame, top - frame, w + 2 * frame, h + 2 * frame, ink);
+    g->rect(g->ctx, fx, top, w, h, v->pal.panel);
+    g->rect(g->ctx, fx, top, w, h, Fade(ink, 0.10f));
+    if (value.size) {
+        g->text(g->ctx, Font_Mono, fs, fx + pad, base, value, v->pal.ink, adv);
+    } else {
+        usize fits = old.size;
+        while (fits && (f32)text_places(Str8Prefix(old, fits)) * adv > w - 2 * pad)
+            do
+                fits--;
+            while (fits && (old.str[fits] & 0xc0) == 0x80);
+        g->text(g->ctx, Font_Mono, fs, fx + pad, base, Str8Prefix(old, fits), Fade(v->pal.dim, 0.55f), adv);
+    }
+    if (fmod(v->now, 1.0) < 0.55) /* (as the other carets) */
+        g->rect(g->ctx, fx + pad + typed, top + U(v, 2), Max(2.0f, U(v, 2)), h - U(v, 4), ink);
+    hot_add(v, fx - frame, top - frame, w + 2 * frame, h + 2 * frame, Hot_ValueField, 0);
+    v->editor.cell.drawn = b_true;
+}
 
 /* the foot: what the cursor is on, as the source says it */
 internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
@@ -134,14 +227,24 @@ internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     f32 base = top + U(v, 8) + editor_line_h(v) * 0.8f;
     f32 left = x + U(v, 14);
     if (v->editor.cell.typing) {
-        /* the value being typed, in place of the note: Enter writes it */
-        char buf[200];
-        int n = snprintf(buf, sizeof(buf), TRF("new value: %.*s_"), (int)v->editor.cell.value_len,
+        /* the keys, and what is changed. The value too, where its field was scrolled out of sight */
+        char buf[400];
+        int n;
+        b32 why = v->editor.cell.why_len > 0, note_only = v->editor.cell.drawn || why;
+        if (why) /* refused: the reason, till the value is changed */
+            note = Str8(v->editor.cell.why, v->editor.cell.why_len);
+        if (note_only)
+            n = snprintf(buf, sizeof(buf), "%.*s", (int)text_cut(note, 300), (char *)note.str);
+        else
+            n = snprintf(buf, sizeof(buf), TRF("new value: %.*s_"), (int)v->editor.cell.value_len,
                          (char *)v->editor.cell.value);
-        g->text(g->ctx, Font_Mono, U(v, 12), left, base, Str8(buf, n), v->pal.removed, 0);
+        u8 fb[400];
+        String8 said;
+        text_fit(v, Font_Mono, U(v, 12), Str8(buf, (usize)n), w - U(v, 190), &said, fb, sizeof(fb));
+        g->text(g->ctx, Font_Mono, U(v, 12), left, base, said, note_only && !why ? v->pal.ink : value_colour(v), 0);
         String8 how = TR("Enter writes it  \xc2\xb7  Esc");
         f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
-        g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);
+        g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, value_colour(v), 0);
         return;
     }
     u8 fb[512];

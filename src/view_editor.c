@@ -135,6 +135,13 @@ internal EditorParts editor_parts(View *v) {
     return p;
 }
 
+/* is a point over its page? or over its panel */
+internal b32 editor_over(View *v, f32 x, f32 y, b32 *panel) {
+    EditorParts p = editor_parts(v);
+    *panel = p.panel && x >= p.panel_x && x < p.panel_x + p.panel_w && y >= p.panel_top && y < p.bottom;
+    return !*panel && x >= p.x && x < p.x + p.page_w && y >= p.top && y < p.page_bottom;
+}
+
 /* how many lines of a text of it fit */
 internal u32 editor_rows(View *v, EditorText *tx) {
     EditorParts p = editor_parts(v);
@@ -954,6 +961,7 @@ internal b32 editor_char(View *v, u8 c) {
     if (!v->editor.open || !v->editor.focused)
         return b_false;
     if (v->editor.cell.typing) {
+        v->editor.cell.why_len = 0;
         if (c >= 0x20 && v->editor.cell.value_len < sizeof(v->editor.cell.value))
             v->editor.cell.value[v->editor.cell.value_len++] = c;
         return b_true;
@@ -1097,7 +1105,8 @@ internal void editor_click_focus(View *v, Hot *on) {
     /* the window or its panel drawn, moved or scrolled while one reads: the keys stay where they were in it, and a
      * value being typed goes on */
     if (on && (on->kind == Hot_EditorTitle || on->kind == Hot_EditorPath || on->kind == Hot_EditorSplit ||
-               on->kind == Hot_EditorResize || on->kind == Hot_EditorPlace || on->kind == Hot_TextBar)) {
+               on->kind == Hot_EditorResize || on->kind == Hot_EditorPlace || on->kind == Hot_TextBar ||
+               on->kind == Hot_ValueField)) {
         v->editor.focused = b_true;
         return;
     }
@@ -1589,10 +1598,10 @@ internal void draw_editor(View *v) {
     editor_stand(v);
     f32 x = v->editor.x;
     f32 y = v->editor.y;
-    /* its border says who has the keys: blue it does, red a value is being typed to write */
+    /* its border says who has the keys: blue it does, orange a value is being typed, red it was refused */
     Color border = v->pal.panel_line;
     if (v->editor.cell.typing)
-        border = v->pal.removed;
+        border = value_colour(v);
     else if (v->editor.focused)
         border = v->pal.in;
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), border);
@@ -1618,6 +1627,8 @@ internal void draw_editor(View *v) {
     if (v->editor.find.open)
         draw_find(v, x, y + head + (v->editor.tab.name_len ? U(v, EDITOR_TABS) : 0) + 1, w);
     editor_wrap(v);
+    editor_light(v);
+    v->editor.cell.drawn = b_false;
     f32 top = p.top;
     if (!v->editor.text.shown) {
         draw_panel_buttons(v, &p);
@@ -1759,6 +1770,13 @@ internal void editor_state(View *v, Out *o) {
     OutF(o, "editor_size %d %d\neditor_across %d\n", (int)w, (int)h, (int)v->editor.text.shown_across);
     OutF(o, "pager_cursor %u %u\npager_note %.*s\npager_focused %d\n", v->editor.text.cur.line, v->editor.text.cur.col,
          (int)note.size, (char *)note.str, v->editor.focused);
+    for (u32 k = 0; k < v->hot_count; k++)
+        if (v->hot[k].kind == Hot_ValueField)
+            OutF(o, "value_field %d %d %d %d\n", (int)v->hot[k].x, (int)v->hot[k].y, (int)v->hot[k].w,
+                 (int)v->hot[k].h);
+    OutF(o, "lit %.*s | %.*s\n", Str8Expand(v->editor.lit_cursor), Str8Expand(v->editor.lit_pointer));
+    if (v->editor.cell.why_len)
+        OutF(o, "value_why %.*s\n", (int)v->editor.cell.why_len, (char *)v->editor.cell.why);
     OutF(o, "pager_editing %d %.*s\n", v->editor.cell.typing, (int)v->editor.cell.value_len,
          (char *)v->editor.cell.value);
     OutF(o, "pager_text %d %d\n", (int)(v->editor.text.left + v->editor.text.advance / 2),

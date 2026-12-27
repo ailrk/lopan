@@ -8,6 +8,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### New
 
+- In the editor a value is typed where it stands, in a frame of its own, and no longer at the foot. If it is refused, it says so in red,
+  and what you typed stays to be put right.
+- In the editor, what belongs together lights together: a field in the panel and its bytes on the page, for the pointer on either.
 - `lopan --version` says the protocol, too.
 - A program that draws its own map can say what a box is, in a word (`a ID what pod`): the editor's title and the card show it.
 - `lopan sources` lists the programs you open maps with, each with its version, its protocol and whether it fits this lopan.

@@ -169,6 +169,8 @@ b32 View_Animating(View *v); /* draw again soon */
 f64 View_NextChange(View *v, f64 now);
 void View_Toast(View *v, String8 text, f64 now);
 void View_ToastNews(View *v, String8 text, f64 now); /* of what happened by itself: gives way to an answer */
+void View_ToastBad(View *v, String8 text, f64 now);  /* something was refused: in red */
+void View_Refused(View *v, String8 op, String8 why); /* an edit was, and why */
 
 void View_MouseMove(View *v, f32 x, f32 y);
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);

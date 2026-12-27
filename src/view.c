@@ -192,6 +192,7 @@ enum {
     Hot_EditorResize,
     Hot_EditorPlace,
     Hot_TextBar,
+    Hot_ValueField, /* the field a value is typed in, over its cell */
     Hot_PanelClose,
     Hot_PanelOpen,
     Hot_OpenTab,
@@ -305,6 +306,9 @@ typedef struct {
 typedef struct {
     b32 typing;
     b32 in_panel; /* it is a cell of the panel, not of the page */
+    u8 why[300];  /* the source refused it: why, until it is changed */
+    u32 why_len;
+    b32 drawn; /* its field stood in the text in this frame: else the foot says what is typed */
     u8 value[120];
     u32 value_len;
     /* the cell the value is for: its edit id as the source gave it when e was
@@ -395,6 +399,9 @@ typedef struct {
     EditorCell cell;
     EditorPanel panel;
     EditorFind find;
+    /* in this frame: the KEY of the cell the cursor is on, and of the one under the pointer. What has it is one thing,
+     * on the page and in the panel, and lights in both */
+    String8 lit_cursor, lit_pointer;
     /* a link followed to a node that isn't on the map yet: where in it, until it comes (View_AskFor) */
     struct {
         b32 on;
@@ -756,6 +763,7 @@ struct View {
     u8 toast[256];
     u32 toast_len;
     f64 toast_t0;
+    b32 toast_bad;  /* something was refused: in red */
     b32 toast_news; /* it tells of what happened by itself, not of what the reader did */
     b32 help;
     b32 grain_menu; /* the picker g opens */
@@ -835,6 +843,11 @@ internal b32 editor_find_asked(View *v);
 internal b32 editor_find_text(View *v, String8 s);
 internal void find_again(View *v);
 internal void editor_value_drop(View *v);
+internal String8 write_id(Arena *arena, String8 op);
+internal Color value_colour(View *v);
+internal u32 editor_cell_of(EditorText *tx, String8 edit_id);
+internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, f32 adv, f32 left, f32 right);
+internal b32 editor_over(View *v, f32 x, f32 y, b32 *panel);
 internal void type_into(u8 *box, u32 *len, u32 cap, String8 s);
 internal void text_back(u8 const *text, u32 *len, b32 all);
 internal void editor_state(View *v, Out *o);
@@ -1187,7 +1200,13 @@ void View_Toast(View *v, String8 text, f64 now) {
     v->toast_len = (u32)Min(text.size, sizeof(v->toast));
     MemCopy(v->toast, text.str, v->toast_len);
     v->toast_t0 = now;
-    v->toast_news = b_false;
+    v->toast_news = v->toast_bad = b_false;
+}
+
+/* what was refused, or could not be done, and why */
+void View_ToastBad(View *v, String8 text, f64 now) {
+    View_Toast(v, text, now);
+    v->toast_bad = b_true;
 }
 
 /* A note of what happened by itself (the map was updated): it does not take
@@ -2684,7 +2703,7 @@ f64 View_NextChange(View *v, f64 now) {
     } while (0)
     if (v->toast_len)
         SOONER(Max(0.0, 3.4 - (now - v->toast_t0)));
-    if (v->searching || v->pins_open || v->hist_open) {
+    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing) {
         /* the caret is on for 0.55 of every second */
         f64 f = fmod(now, 1.0);
         SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);

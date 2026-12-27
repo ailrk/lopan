@@ -1845,6 +1845,16 @@ X
     stay=$(linked "key home; wait 1; sh echo 'grown_after=\"61 62 63 64 65\"' > $t/tab-grew; refresh; wait 1")
     check "log: it opens at its last line though its only link is on the second, and End goes there (got: $out)" '[ "$last" -gt 30 ] && [ "$out" = "$last|1|$last|$last|" ]'
     check "log: it stays at the end as it grows, and at the link if one reads there (got: $grew and $stay)" '[ "$grew" = "$((last + 5))|" ] && [ "$stay" = "1|" ]'
+    # one KEY is one thing on the page and in the panel: under the cursor, and under the pointer
+    at_foot; rm -f "$t/tab-panel"
+    lit() { long 1300x860 "$1" > /dev/null; sed -n 's/^lit //p' "$t/tab-said" | tail -1; }
+    out=$(lit "wait 1")
+    check "light: the cursor's KEY, and none under a pointer elsewhere (got: $out)" '[ "$out" = "k60 | " ]'
+    set -- $(sed -n 's/^editor_rect //p; s/^panel_edge //p' "$t/tab-said" | tr '\n' ' '); ey=$2; px=$5; py=$6
+    out=$(lit "key home; wait 1; move 30 $((ey + 80)); wait 0.1")
+    check "light: the KEY of the cell under the pointer, too (got: $out)" 'echo "$out" | grep -qE "^k1 \| k[1-9]$"'
+    out=$(lit "key home; wait 1; move 700 $((ey + 80)); wait 0.1")
+    check "light: right of a line's end there is none (got: $out)" '[ "$out" = "k1 | " ]'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
@@ -1969,10 +1979,26 @@ X
     wrote=$(echo "$out" | tail -2 | tr '\n' '|')
     check "remote: a cell is changed from the pager (typing: $typing), and u puts it back (got: $wrote)" '[ "$typing" = "1 WXYZ" ] && [ "$wrote" = "WXYZ|page|" ]'
     refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
-    fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
+    fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
     check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
+    # the value is typed in its cell: a frame over it, as wide as it needs; refused, what was typed stays to be put right
+    typed() { # SCRIPT: the field, the value, why it was refused, whether that is in red
+        "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; type e; $1; state" 2>/dev/null | sed -n 's/^value_field /at /p; s/^value_why /why /p; s/^pager_editing /typed /p; s/^refusal 1/red/p' | tr '\n' '|'
+    }
+    one=$(typed "wait 0") many=$(typed "type a_longer_value")
+    w1=$(echo "$one" | sed -n 's/^at [0-9]* [0-9]* \([0-9]*\) .*/\1/p') w2=$(echo "$many" | sed -n 's/^at [0-9]* [0-9]* \([0-9]*\) .*/\1/p')
+    check "value: typed over its cell, and the field grows with it (got: $one then $many)" \
+        '[ "${w1:-0}" -gt 30 ] && [ "${w2:-0}" -gt $((w1 + 60)) ] && [ "${one%% [0-9]* *}" = at ] && [ "$(echo "$one" | cut -d" " -f2,3)" = "$(echo "$many" | cut -d" " -f2,3)" ]'
+    out=$(typed "type toolong; key enter; wait 1")
+    check "value: refused, it says so in red, and what was typed stays with the reason (got: $out)" 'echo "$out" | grep -q "^red|at .*|why four letters, no more and no less|typed 1 toolong|$"'
+    out=$(typed "type toolong; key enter; wait 1; key backspace; key backspace; key backspace; key enter; wait 1")
+    check "value: put right, it is written (got: $out)" '[ "$out" = "typed 0 tool|" ]'
+    check "value: refused and left with Escape, it is let go (got: $(typed "type toolong; key enter; wait 1; key escape"))" 'typed "type toolong; key enter; wait 1; key escape" | grep -q "typed 0 toolong|$"'
+    # e on a cell that can't be changed goes to the one of its KEY that can (a field's name, its value)
+    out=$(typed "key escape; key right; type e; type WXYZ; key enter; wait 1")
+    check "value: from another cell of its KEY it is the same value (got: $out)" 'echo "$out" | grep -q "^typed 0 WXYZ|$"'
     # not done, with an undo: part of it stays done, and u takes back that part; not done, without one: there is nothing to undo
-    halfway() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type $1; key enter; state; key ctrl+c; copied; type u; state; key ctrl+c; copied" 2>/dev/null | sed -n '/^toast /{s///p;d;}; /^[A-Za-z]*$/p' | grep . | tr '\n' '|'; }
+    halfway() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type $1; key enter; state; key escape; key ctrl+c; copied; type u; state; key ctrl+c; copied" 2>/dev/null | sed -n '/^toast /{s///p;d;}; /^[A-Za-z]*$/p' | grep . | tr '\n' '|'; }
     none=$(halfway toolong)
     printf 'remote.pg env FAKE_PAGES=1 FAKE_HALF=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     half=$(halfway HALF)

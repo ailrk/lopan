@@ -866,6 +866,7 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "tip %d %d %d %d %u\n", (int)v->tip.at_x, (int)v->tip.at_y, (int)v->tip.at_w, (int)v->tip.at_h,
                  v->tip.lines);
         if (v->toast_len) {
+            OutF(&o, "refusal %d\n", v->toast_bad);
             OutF(&o, "toast %.*s\n", (int)v->toast_len, v->toast);
             u8 cut[sizeof(v->toast) + 4];
             String8 shown = v->g ? toast_shown(v, cut, sizeof(cut)) : Str8(0, 0);

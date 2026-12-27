@@ -470,7 +470,9 @@ may look the same), and says which, from 0 in the order of SPANS. When a link ha
 reader to a cell (AT), it is asked for at once. The `t` record ends in the
 same fields (N may be left out), and its TEXT and SPANS are the panel: colours, headings, links and values that can be
 changed, by the rules of a page. There a link or a value needs no KEY for
-the cursor to stop at it. It is shown beside the page, or beneath it in a
+the cursor to stop at it. A KEY there that a cell of the page has, too, means
+that cell (a field's name and value, and its bytes): with the cursor or the
+pointer on either, both light. It is shown beside the page, or beneath it in a
 narrow window, its lines wrapped to its width: what follows of a value
 stands under it, where two spaces or more part it from its name. Lines
 of three columns or more, parted so, are a table: they are not wrapped,

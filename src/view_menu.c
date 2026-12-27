@@ -619,7 +619,8 @@ internal void draw_toast(View *v) {
             String8 t = toast_shown(v, cut, sizeof(cut));
             f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14);
             f32 bx = (v->W - tw) / 2 - pad, by = v->H - U(v, 56);
-            Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, CORNER), Fade(v->pal.ink, 0.88f * a));
+            Gfx_Round(g, bx, by, tw + pad * 2, U(v, 32), U(v, CORNER),
+                      v->toast_bad ? Fade(v->pal.removed, a) : Fade(v->pal.ink, 0.88f * a));
             g->text(g->ctx, Font_Sans, ts, bx + pad, by + U(v, 21), t, Fade(v->pal.bg, a), 0);
         } else
             v->toast_len = 0;
