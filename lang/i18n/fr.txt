@@ -410,3 +410,15 @@ theorem	théorème
 type	type
 union	union
 var	variable
+# the search in the editor
+no line on this page matches	aucune ligne de cette page ne correspond
+none on this page	aucun résultat sur cette page
+%u on this page	%u sur cette page
+%u of %u on this page	%u / %u sur cette page
+none	aucun résultat
+%u found	résultats : %u
+%u of %u	%u sur %u
+only matching lines	résultats seulement
+find in %.*s	rechercher dans %.*s
+find in this text	rechercher dans ce texte
+editor: search in it, only matching lines	éditeur : rechercher, résultats seulement

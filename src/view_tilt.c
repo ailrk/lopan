@@ -48,8 +48,8 @@ internal void tilt_project(View *v, f32 x, f32 y, f32 z, f32 *sx, f32 *sy) {
     *sy = v->H / 2 + ty * p;
 }
 
-/* a point seen on the screen, back to the flat screen, on the map itself (height 0) */
-internal void tilt_unproject(View *v, f32 sx, f32 sy, f32 *x, f32 *y) {
+/* a point seen on the screen, back to the flat screen, on what stands `z` high there */
+internal void tilt_unproject_at(View *v, f32 sx, f32 sy, f32 z, f32 *x, f32 *y) {
     if (v->tilt <= 0) {
         *x = sx;
         *y = sy;
@@ -59,10 +59,15 @@ internal void tilt_unproject(View *v, f32 sx, f32 sy, f32 *x, f32 *y) {
     tilt_basis(v, &c, &sn, &d0);
     f32 X = sx - v->W / 2, Y = sy - v->H / 2;
     f32 den = Max(c * d0 + Y * sn, d0 * 0.05f);
-    f32 fy = Y * d0 / den; /* the flat Y that is seen at Y */
-    f32 p = d0 / (d0 - fy * sn);
+    f32 fy = (Y * (d0 - z * c) + z * sn * d0) / den; /* the flat Y that is seen at Y */
+    f32 p = d0 / Max(d0 - fy * sn - z * c, d0 * 0.05f);
     *x = v->W / 2 + X / p;
     *y = v->H / 2 + fy;
+}
+
+/* ... on the map itself (height 0) */
+internal void tilt_unproject(View *v, f32 sx, f32 sy, f32 *x, f32 *y) {
+    tilt_unproject_at(v, sx, sy, 0, x, y);
 }
 
 /* the renderer's hook: what is drawn now stands at v->tilt_z */

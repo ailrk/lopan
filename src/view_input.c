@@ -290,6 +290,10 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_PanelLink:
     case Hot_EditorTab:
     case Hot_EditorTabStep:
+    case Hot_FindBox:
+    case Hot_FindOnly:
+    case Hot_FindStep:
+    case Hot_FindClose:
     case Hot_EditorSplit:
     case Hot_EditorResize:
     case Hot_EditorPlace:
@@ -380,7 +384,12 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
         if (at != NONE) {
-            go_to(v, at, b_true);
+            f64 spot[2]; /* on a text, the column and the line aimed at */
+            f32 fx, fy;
+            tilt_unproject_at(v, x, y, stand_z(v, at), &fx, &fy);
+            spot[0] = (fx - v->ox) / v->s;
+            spot[1] = (fy - v->oy) / v->s;
+            go_to_spot(v, at, spot, b_true);
             v->down = b_false;
         }
     }
@@ -800,8 +809,11 @@ internal void map_ctrl_key(View *v, u32 key, u32 mods) {
         ask(v, VCmd_Redo);
         break;
     case 'p':
-    case 'f':
         search_open(v);
+        break;
+    case 'f': /* where there is an editor, in it */
+        if (!editor_find_asked(v))
+            search_open(v);
         break;
     case 'o':
         ask(v, VCmd_OpenProject);
@@ -871,7 +883,7 @@ internal void map_key(View *v, u32 key, u32 mods) {
     case VKey_Enter:
         if (v->sel.at != NONE) {
             history_push(v);
-            look_at(v, v->sel.at, b_true);
+            look_at(v, v->sel.at, 0, b_true);
         }
         break;
     case VKey_F5:
@@ -1103,6 +1115,8 @@ void View_Text(View *v, String8 s) {
         v->list_at = 0;
         return;
     }
+    if (editor_find_text(v, s))
+        return;
     if (s.size != 1)
         return;
     u8 c = s.str[0];
@@ -1147,7 +1161,8 @@ void View_Paste(View *v, String8 s) {
     String8 line = first_line_with_text(s);
     if (!line.size)
         return;
-    if (!v->searching) {
+    b32 into_editor = v->editor.open && v->editor.focused && v->editor.find.typing;
+    if (!v->searching && !into_editor) {
         if (!map_has_keys(v))
             return;
         search_open(v);

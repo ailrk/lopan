@@ -631,7 +631,9 @@ internal void read_span(View *v, u32 node, f64 s, f64 *cx, f64 *top, f64 *foot) 
     *foot = Max(*top, b.y + rows_h - (v->H / 2 - U(v, 64)) / s);
 }
 
-internal void look_at(View *v, u32 node, b32 animate) {
+#define AIM_PX 16.0 /* a column of text narrower than this can't be aimed at */
+
+internal void look_at(View *v, u32 node, f64 const *spot, b32 animate) {
     Node *n = N(v, node);
     f64 s, cx, cy;
     fit_box(v, focus_box(v, node), reading_scale(v), &s, &cx, &cy);
@@ -643,7 +645,14 @@ internal void look_at(View *v, u32 node, b32 animate) {
         s = Clamp(READ_PX / 2 * v->ui, (v->W - left - right - 2 * U(v, 24)) / (n->colw + 4.0), reading_scale(v));
         v->read.col = 0;
         v->read.told = b_false;
+        Box64 b = v->box[node];
+        TextGeo t = text_geo(v, node, b);
+        b32 aimed = spot && t.ncol > 0 && spot[1] >= b.y && (t.colw + 4.0) * v->s >= AIM_PX * v->ui;
+        if (aimed) /* (between two columns: the nearer) */
+            v->read.col = (u32)Clamp(0.0, floor((spot[0] - b.x) / (t.colw + 4.0)), t.ncol - 1.0);
         read_span(v, node, s, &cx, &cy, &foot);
+        if (aimed) /* the line in the middle, but no further than the column's ends */
+            cy = Clamp(cy, spot[1], foot);
         v->read.s = s;
         v->read.cx = cx;
         v->read.cy = cy;

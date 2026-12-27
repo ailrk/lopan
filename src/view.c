@@ -31,12 +31,14 @@
  *
  *   view_tilt     the map seen at a slant (3D)
  *   view_map      the map: boxes, names, text, at every zoom
+ *   view_change   the marks of a change on a box: colour, frame, sign
  *   view_layers   layers on the map, and how each is painted
  *   view_focus    the selection: its lines, the way between two places
  *   view_panels   search, info, lines and layers, the small map, help, settings
  *   view_stats    a source's stats card
  *   view_editor   the window to read and change what is selected, with
- *                 its tabs (_tabs), its text (_text), its cells (_cell), the
+ *                 its tabs (_tabs), its text (_text), what is looked for in it
+ *                 (_find), its cells (_cell), the
  *                 panel beside it (_panel) and view_pager, which turns its
  *                 pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
@@ -182,6 +184,10 @@ enum {
     Hot_PanelLink,
     Hot_EditorTab,
     Hot_EditorTabStep,
+    Hot_FindBox,
+    Hot_FindOnly,
+    Hot_FindStep,
+    Hot_FindClose,
     Hot_EditorSplit,
     Hot_EditorResize,
     Hot_EditorPlace,
@@ -221,6 +227,7 @@ enum {
 /* the editor's window, in UI units: its size, its title bar, its text */
 #define EDITOR_W       640
 #define EDITOR_HEAD    32
+#define EDITOR_FIND    30 /* the row of its search, while it is open */
 #define EDITOR_TABS    28 /* the row of tabs, if there are any */
 #define EDITOR_CODE    12.5f
 #define EDITOR_SHARE   0.42f /* of lopan's window, until its edge is drawn */
@@ -270,6 +277,7 @@ typedef struct {
     /* the panel's lines are wrapped, in rows of so many places (editor_wrap); without rows each line is one */
     PageRow *rows;
     u32 row_count, row_cols, rows_widest;
+    b32 filtered;   /* the rows are the lines that the search left (view_editor_find.c); rows 0: none */
     usize page_end; /* where in the arena the page ends, and the rows begin */
     PagePos held;   /* what is at its top while an edge is drawn; line 0: none is */
     /* rows down, and places to the right: as far as the reader went. A text that is not so wide is shown from as far
@@ -327,6 +335,22 @@ typedef struct {
     f64 rest_t0;
 } EditorPanel;
 
+/* the search in its page (view_editor_find.c) */
+typedef struct {
+    u32 line, from, to; /* bytes of the line, from 0 */
+} FindMatch;
+typedef struct {
+    b32 open;
+    b32 typing; /* the box has the keys, not the text */
+    b32 only;   /* only the lines that match are shown */
+    u8 words[120];
+    u32 len;
+    PagePos start; /* where the cursor was when one began: other words are looked for from there */
+    Arena *arena;  /* of what was found in the page shown */
+    FindMatch *matches;
+    u32 count;
+} EditorFind;
+
 typedef struct {
     b32 open;
     b32 focused;              /* it has the keys: from opening it or a click on it, till Esc or a click off it */
@@ -367,6 +391,7 @@ typedef struct {
     EditorText text;
     EditorCell cell;
     EditorPanel panel;
+    EditorFind find;
 } Editor;
 
 typedef struct {
@@ -512,7 +537,7 @@ struct View {
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
-    /* a text too long for the window, opened at its beginning: the wheel reads on in it (read_wheel) */
+    /* a text too long for the window, opened at its beginning, or in the column clicked on: the wheel reads on in it (read_wheel) */
     struct {
         b32 on, told;  /* told: that Ctrl and the wheel zoom */
         u32 col;       /* the column of the text that is read */
@@ -797,6 +822,12 @@ internal b32 editor_move(View *v, f32 x, f32 y);
 internal b32 editor_release(View *v);
 internal b32 editor_key(View *v, u32 key, u32 mods);
 internal b32 editor_char(View *v, u8 c);
+internal b32 editor_find_asked(View *v);
+internal b32 editor_find_text(View *v, String8 s);
+internal void find_again(View *v);
+internal void editor_value_drop(View *v);
+internal void type_into(u8 *box, u32 *len, u32 cap, String8 s);
+internal void text_back(u8 const *text, u32 *len, b32 all);
 internal void editor_state(View *v, Out *o);
 internal void editor_index_came(View *v);
 internal void editor_close(View *v);
@@ -1662,15 +1693,20 @@ internal Box64 focus_box(View *v, u32 node) {
     return b;
 }
 
-/* to a node, all of it in the window; a text that would be too small to read so: to its beginning (view_map.c) */
-internal void look_at(View *v, u32 node, b32 animate);
+/* to a node, all of it in the window; a text that would be too small to read so: to its beginning, or to the
+ * column and line at a point of the map (x, y; 0: none was aimed at) (view_map.c) */
+internal void look_at(View *v, u32 node, f64 const *spot, b32 animate);
 
-internal void go_to(View *v, u32 node, b32 animate) {
+internal void go_to_spot(View *v, u32 node, f64 const *spot, b32 animate) {
     if (node == NONE)
         return;
     history_push(v);
     select_node(v, node);
-    look_at(v, node, animate);
+    look_at(v, node, spot, animate);
+}
+
+internal void go_to(View *v, u32 node, b32 animate) {
+    go_to_spot(v, node, 0, animate);
 }
 
 /* the place of the history we are at: selected again, and flown to */
@@ -2812,6 +2848,7 @@ internal void show_all(View *v) {
 
 #include "view_map.c"
 
+#include "view_change.c"
 #include "view_layers.c"
 
 #include "view_focus.c"
@@ -2827,6 +2864,8 @@ internal void show_all(View *v) {
 #include "view_trail.c"
 
 #include "view_editor_text.c"
+
+#include "view_editor_find.c"
 
 #include "view_editor_cell.c"
 

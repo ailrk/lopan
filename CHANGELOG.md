@@ -37,13 +37,17 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   other definitions of that name to choose from), as the window shows them dotted.
 - A program that draws its own map can say what of a place can be copied, each a row in the right-click menu: a path, an
   address, a command (docs/remote.md).
+- `/` or `Ctrl+F` in the editor searches the page you are reading, a log or a table, and can show only the lines that match. It
+  stays when you go to another page, tab or box. On the map `/` is still the map's search.
 
 ### Changed
 
+- **What changed is told apart by more than its colour**: a box has a sign in its corner, + for new, - for removed, a triangle up or
+  down for a size, and a removed one is dashed. The colours are as they were; the legend shows both.
 - A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
   `0.9.0+a1b2c3d`.
-- **A long text opens at its beginning, at a size you can read**, and the wheel reads on in it. It used to be shown whole, too
-  small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
+- **A long text opens at a size you can read**, at its beginning, or by a double click in the column and at the line you clicked,
+  and the wheel reads on in it. It used to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
 
 ### Fixed
 

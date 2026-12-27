@@ -1566,6 +1566,29 @@ X
     out=$(tabbed "open $t/other; wait 1; state; open tb:/x; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
     again=$(tabbed "open tb:/x; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
     check "tabs: another project opened, the editor is closed (left open: $out); the same again, it is not (got: $again)" '[ "$out" = 0 ] && [ "$again" = a.txt ]'
+    # a search in the editor: / where it has the keys, and it says what it looks through
+    found() { # SCRIPT: each state's find line (the box has the keys, only matching lines, rows shown, words, which of how many), and the cursor
+        tabbed "$1" > /dev/null
+        sed -n 's/^pager_cursor /at /p; /^find [01]/p' "$t/tab-said" | tail -2 | tr '\n' '|'
+    }
+    out=$(found "type /; type 5")
+    check "find: from a log's end, what was last (got: $out)" '[ "$out" = "at 59 7|find 1 0 60 5 | 16 of 16 on this page|" ]'
+    out=$(found "type /; type entry 5; key shift+enter; key shift+enter; key enter")
+    check "find: Enter the next, Shift+Enter the one before (got: $out)" '[ "$out" = "at 58 1|find 1 0 60 entry 5 | 10 of 11 on this page|" ]'
+    out="$(found "type /; type ENTRY")$(found "type /; type zzz; key ctrl+l; type 1; key backspace")"
+    check "find: a capital finds only itself; no line left is said, and nothing is changed there (got: $out)" '[ "$out" = "at 60 1|find 1 0 60 ENTRY | none on this page|at 60 1|find 1 1 0 zzz | none on this page|" ]'
+    out=$(found "type /; type 5; key ctrl+l; key up; key up; key up")
+    check "find: only matching lines, and the arrows go over the others (got: $out)" '[ "$out" = "at 56 1|find 0 1 15 5 | 13 of 16 on this page|" ]'
+    out=$(found "type /; type 5; key ctrl+l; key end; sh echo 'grown_after=\"66 75\"' > $t/tab-grew; refresh")
+    check "find: it goes on as the log grows, and the reader with it (got: $out)" '[ "$out" = "at 62 1|find 0 1 16 5 | 17 of 17 on this page|" ]'
+    out=$(found "type /; type 7; key tab; wait 1; key shift+tab; wait 1; goto d/b.txt; wait 1; wait 1")
+    check "find: it stays from tab to tab and box to box (got: $out)" 'echo "$out" | grep -q "^at 7 7.find 1 0 60 7 | 1 of 6|$"'
+    out=$(tabbed "type /; type 5; key escape; state; key escape; type /; type b" > /dev/null; sed -n 's/^\(find\) .*/\1/p; s/^pager_focused/keys/p; s/^search_row \([^\t]*\).*/map \1/p' "$t/tab-said" | tr '\n' '|')
+    check "find: Esc ends it, Esc again gives the keys to the map, and / is the map's there (got: $out)" '[ "$out" = "keys 1|map b.txt|keys 0|" ]'
+    out=$(found "key escape; key ctrl+f; type 7")
+    check "find: Ctrl+F is the editor's from the map, too (got: $out)" 'echo "$out" | grep -q "find 1 0 60 7 | 6 of 6"'
+    out=$(tabbed "type /; type 58; key ctrl+l; key escape; wait 1" > /dev/null; sed -n 's/^pager_cursor //p' "$t/tab-said")
+    check "find: put away, all lines are there again and the reader on theirs (got: $out)" '[ "$out" = "58 7" ]'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
@@ -1682,6 +1705,10 @@ X
     check "place: and at its sides and foot (got: $out; settings: $(set_down))" 'echo "$out" | grep -q "at 355 150 820 560|" && [ "$(set_down)" = "editor-place floating|editor-size 0 0 820 510|" ]'
     out=$(laid "size 700 500; wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); right=$(($1 + $3)); foot=$(($2 + $4))
     check "place: lopan's window made smaller, all of it is inside (got: $out)" '[ "$right" -le 700 ] && [ "$foot" -le 500 ]'
+    forget; long 1300x860 "wait 1" > /dev/null; right=$(to right)
+    long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; click $right; wait 1; type 6; key enter; wait 1" > /dev/null
+    check "place: changed while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'
+    forget
     tip=$(long 1300x860 "wait 1" > /dev/null; to foot); long 1300x860 "move $tip; wait 0.1" > /dev/null
     check "place: each button says where it leads" 'grep -q "^tip " "$t/tab-said"'
     forget
@@ -2484,7 +2511,14 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     # a text too long to be read whole opens at its beginning, and the wheel reads on in it, over its columns
     # (code: where its first line is, x and y, then how wide a letter is and how high a line)
     for k in $(seq 1 400); do echo "line $k of a long text"; done > "$vw/LONG.txt"
-    at=$(st "$(in_view "goto LONG.txt; fit; state")" sel_at)
+    # (where the text is on the whole map, how many columns it has, how far apart and how many lines high)
+    set -- $(in_view "goto LONG.txt; fit; state" | awk '$1 == "code" { print $2, $3, $5 } $1 == "text_columns" { print $2, $3, $4 }' | tr '\n' ' ')
+    text_at() { # COLUMN LINE OF THE COLUMN'S SHARE (0 to 1): a point on it, on the whole map
+        echo "$long" | awk -v c="$1" -v part="$2" '{ print int($1 + (c + 0.4) * $5), int($2 + part * $6 * $3) }'
+    }
+    long="$1 $2 $3 $4 $5 $6"
+    cols=$4
+    at=$(text_at 0 0.02)
     code() { in_view "fit; dclick $at; wait 1; $1 wait 1; state" | awk '$1 == "code" { print $2, $3, $5 }' | tail -1; }
     set -- $(code "")
     x=${1:-0} y=${2:-0} lh=${3:-0}
@@ -2501,6 +2535,26 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... and so does the wheel alone once the map was dragged (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
     set -- $(code "wheel 600 400 -2; sh echo more >> $vw/src/hub.c; refresh; wait 1; wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... a file changed elsewhere doesn't end it (got: $a $b $c)" '[ "$a $c" = "$x $lh" ]'
+    # the column clicked on is the one gone to, the line clicked on in sight: how many columns off to the left the
+    # text's first one is, and how high the line clicked on stands
+    went() { # COLUMN PART [SCRIPT]
+        in_view "fit; dclick $(text_at "$1" "$2"); wait 1; ${3:-} wait 1; state" |
+            awk -v x="$x" -v part="$2" '$1 == "code" { a = $2; top = $3; lh = $5 }
+                $1 == "text_columns" { printf "%d %d %d", (x - a) / $3 + 0.5, top + part * $4 * lh, top }'
+    }
+    set -- $(went 1 0.02); col=$1 line=$2 top=$3
+    check "app: a double click on the second column of a long text goes to it, at its head (of $cols, got: $*)" '[ "$cols" -ge 3 ] && [ "$col $top" = "1 $y" ]'
+    set -- $(went $((cols - 1)) 0.02); col=$1 line=$2 top=$3
+    check "app: ... on the last, to the last (got: $*)" '[ "$col $top" = "$((cols - 1)) $y" ]'
+    set -- $(went 1 0.6); col=$1 line=$2 top=$3
+    check "app: ... low in a column, the line clicked on is in sight (got: $*)" '[ "$col" = 1 ] && [ "$line" -gt 60 ] && [ "$line" -lt 640 ] && [ "$top" -lt 0 ]'
+    set -- $(went 1 0.6 "wheel 600 400 -999; wheel 600 400 -1;"); col=$1 line=$2 top=$3
+    check "app: ... and the wheel reads on from there, into the next (got: $*)" '[ "$col $top" = "2 $y" ]'
+    out=$(in_view "goto LONG.txt; fit; zoom 0.36; state" | awk '$1 == "sel_at" { x = $2; y = $3 } $1 == "text_columns" { w = $3 } END { print x, y, w }')
+    set -- $(in_view "fit; zoom 0.36; dclick ${out% *}; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
+    check "app: ... where its columns are too narrow to be aimed at (${out##* } wide), its beginning (got: $a $b)" '[ "$a $b" = "$x $y" ]'
+    set -- $(in_view "goto LONG.txt; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
+    check "app: ... by search it opens at its beginning, as ever (got: $*)" '[ "$a $b" = "$x $y" ]'
     rm "$vw/LONG.txt"
     printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
     # a pin's note: written, there the next time, and gone on with

@@ -25,6 +25,7 @@ internal void editor_drop_page(EditorText *tx) {
     tx->arena = 0;
     tx->rows = 0;
     tx->row_count = tx->row_cols = 0;
+    tx->filtered = b_false;
     tx->shown = b_false;
     MemZero(&tx->page, sizeof(tx->page));
 }
@@ -34,6 +35,8 @@ internal void editor_drop_page(EditorText *tx) {
  * the panel) the pieces of them. Scrolling goes by rows */
 
 internal u32 text_rows(EditorText *tx) {
+    if (tx->filtered && !tx->rows)
+        return 0;
     return tx->rows ? tx->row_count : tx->page.lines;
 }
 
@@ -66,6 +69,24 @@ internal u32 text_row_of(EditorText *tx, PagePos at) {
     return Min(lo, tx->row_count - 1);
 }
 
+/* is the line shown: all are, but for those a search left out */
+internal b32 text_sees(EditorText *tx, u32 line) {
+    return !tx->filtered || (tx->rows && text_row(tx, text_row_of(tx, (PagePos){ line, 1 })).line == line);
+}
+
+/* the first cell there is, or the last (`end`), of what is shown */
+internal PagePos text_home(EditorText *tx, b32 end) {
+    if (!tx->filtered || !tx->rows)
+        return Page_Home(&tx->page, end);
+    for (u32 k = 0; k < tx->row_count; k++) {
+        u32 line = tx->rows[end ? tx->row_count - 1 - k : k].line;
+        u32 from = tx->page.cells_from[line], to = tx->page.cells_from[line + 1];
+        if (from < to)
+            return (PagePos){ line, tx->page.cells[end ? to - 1 : from].col };
+    }
+    return (PagePos){ tx->rows[end ? tx->row_count - 1 : 0].line, 1 };
+}
+
 /* The panel's lines wrapped to the width it has now. What was at its top
  * stays there, though it may be another row by its number */
 internal void editor_wrap(View *v) {
@@ -95,15 +116,19 @@ internal void editor_wrap(View *v) {
 
 /* the cell the cursor is on; NONE if none (a page without cells: a plain cursor) */
 internal u32 editor_cur_cell(EditorText *tx) {
-    return tx->shown ? Page_CellAt(&tx->page, tx->cur) : NONE;
+    if (!tx->shown || !text_sees(tx, tx->cur.line))
+        return NONE;
+    return Page_CellAt(&tx->page, tx->cur);
 }
 
 /* The heading a row is under, if that is above it: the last line before it
  * that begins as one (CLASS 6). Over a table it says what its columns are,
  * and stays in sight while the reader is further down. Of the page only; 0: none */
 internal u32 text_head(EditorText *tx, u32 row) {
-    if (tx->rows)
+    if (tx->rows && !tx->filtered)
         return 0;
+    if (row && tx->filtered)
+        row = text_row(tx, row).line - 1; /* as many lines are above it, in sight or not */
     u32 head = 0;
     for (u32 k = 0; k < tx->page.paint_count && tx->page.paints[k].line <= row; k++) {
         if (tx->page.paints[k].cls == Paint_Heading && tx->page.paints[k].col == 1)
@@ -157,7 +182,7 @@ internal void editor_show_cursor(View *v, EditorText *tx) {
 internal b32 editor_at_end(View *v, EditorText *tx) {
     if (!tx->shown)
         return b_false;
-    PagePos end = Page_Home(&tx->page, b_true), cur = tx->cur;
+    PagePos end = text_home(tx, b_true), cur = tx->cur;
     f32 below = (f32)text_rows(tx) - tx->scroll - (f32)editor_rows(v, tx);
     return cur.line == end.line && cur.col == end.col && below < 1;
 }
@@ -173,6 +198,19 @@ internal void editor_cursor_to(View *v, EditorText *tx, PagePos at) {
 internal void editor_step(View *v, EditorText *tx, i32 across, i32 down) {
     if (!tx->shown)
         return;
+    if (tx->filtered) {
+        /* over the lines that the search left out; back, if there is none to stand on that way */
+        PagePos was = tx->cur, before;
+        do {
+            before = tx->cur;
+            if (Page_Step(&tx->page, &tx->cur, across, down) ||
+                (tx->cur.line == before.line && tx->cur.col == before.col)) {
+                tx->cur = was;
+                return;
+            }
+        } while (!text_sees(tx, tx->cur.line));
+        return;
+    }
     i32 off = Page_Step(&tx->page, &tx->cur, across, down);
     if (off && tx == &v->editor.text)
         pager_turn(v, off, off < 0);
@@ -216,6 +254,12 @@ internal b32 editor_step_row(EditorText *tx, i32 down) {
             return b_true;
         }
     }
+    i64 next = (i64)at_row + down;
+    if (tx->filtered && !tx->page.cell_count && next >= 0 && next < text_rows(tx)) {
+        tx->cur.line = text_row(tx, (u32)next).line; /* (a page without cells: a line down) */
+        tx->cur = Page_Clamp(&tx->page, tx->cur);
+        return b_true;
+    }
     tx->scroll = Max(0.0f, tx->scroll + (f32)down);
     return b_false;
 }
@@ -240,6 +284,20 @@ internal void editor_leaf(View *v, EditorText *tx, i32 by) {
 /* the text to copy: what is selected, or with nothing selected the cell under the cursor */
 internal String8 editor_copy_text(EditorText *tx, Arena *arena) {
     Page *page = &tx->page;
+    if (tx->sel.line && tx->filtered) { /* what one sees is what is copied */
+        PagePos from = tx->sel, to = tx->cur;
+        Page_Order(&from, &to);
+        String8 out = { 0 };
+        for (u32 l = from.line; l <= to.line && l <= page->lines; l++) {
+            if (!text_sees(tx, l))
+                continue;
+            PagePos a = l == from.line ? from : (PagePos){ l, 1 };
+            PagePos b = l == to.line ? to : (PagePos){ l, Max(1u, (u32)Page_Line(page, l).size) };
+            String8 line = Page_Slice(page, arena, a, b);
+            out = out.size ? Str8Cat3(arena, out, Str8Lit("\n"), line) : line;
+        }
+        return out;
+    }
     if (tx->sel.line)
         return Page_Slice(page, arena, tx->sel, tx->cur);
     u32 cell = editor_cur_cell(tx);
@@ -326,10 +384,14 @@ internal void line_mark(Gfx *g, LineDraw const *d, u32 from, u32 to, Color c) {
         g->rect(g->ctx, line_x(d, from), d->base - d->fs, line_x(d, to) - line_x(d, from), d->fs * 1.35f, c);
 }
 
-/* under the line: what is selected on it, and the cells the cursor lights */
+internal void draw_find_marks(View *v, LineDraw const *d, u32 line);
+
+/* under the line: what is looked for, what is selected on it, and the cells the cursor lights */
 internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
     Gfx *g = v->g;
     Page *page = &tx->page;
+    if (tx == &v->editor.text)
+        draw_find_marks(v, d, li);
     if (d->sel_from.line && li >= d->sel_from.line && li <= d->sel_to.line) {
         u32 a = li == d->sel_from.line ? d->sel_from.col : 1;
         u32 b = li == d->sel_to.line ? d->sel_to.col : (u32)line.size;

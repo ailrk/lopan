@@ -410,3 +410,15 @@ theorem	定理
 type	型
 union	共用体
 var	変数
+# the search in the editor
+no line on this page matches	このページに一致する行はありません
+none on this page	このページに該当なし
+%u on this page	このページに %u 件
+%u of %u on this page	このページ %u / %u 件
+none	該当なし
+%u found	%u 件
+%u of %u	%u / %u 件
+only matching lines	一致する行のみ
+find in %.*s	%.*s 内を検索
+find in this text	このテキスト内を検索
+editor: search in it, only matching lines	エディタ：内容を検索、一致する行のみ

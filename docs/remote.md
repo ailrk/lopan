@@ -257,14 +257,18 @@ A node mark can say what kind of change it was, as a third field: `node
 ID KIND`. The window lights the node in that kind's colour, for that
 kind's time; the log names the kind:
 
-| KIND | means | colour | lit |
-| --- | --- | --- | --- |
-| `new` | something came here | green | 14 s |
-| `removed` | something went away from here | red | 14 s |
-| `written` | changed in place, as a plain change | orange | 14 s |
-| `busy` | busy, with nothing new to see | grey | 2 s after the last delta that says so |
-| `grew` | its size went up | blue | 30 s |
-| `shrank` | its size went down | violet | 30 s |
+| KIND | means | colour | sign | lit |
+| --- | --- | --- | --- | --- |
+| `new` | something came here | green | + | 14 s |
+| `removed` | something went away from here | red, dashed | - | 14 s |
+| `written` | changed in place, as a plain change | orange | a square dot | 14 s |
+| `busy` | busy, with nothing new to see | grey | three dots | 2 s after the last delta that says so |
+| `grew` | its size went up | blue | a triangle up | 30 s |
+| `shrank` | its size went down | violet | a triangle down | 30 s |
+
+The sign stands in the box's corner, for readers who don't see the colours
+apart. A box too small for it is filled instead: `new` whole, `grew` its
+upper half, `shrank` its lower, `removed` not at all.
 
 Without a KIND (or with one the window doesn't know) a mark is a plain
 change, in orange, as a saved file is. A KIND lights the node even when
@@ -273,7 +277,7 @@ records, on each delta while it lasts. Busy is no change for follow mode
 or `c`, and goes in no log. What kind a container had is the source's to
 say; the window works nothing out from its children.
 
-A legend says what the colours mean: a card left of the stats (or of the
+A legend says what the colours and signs mean: a card left of the stats (or of the
 lines and layers, when there are no stats), with a row for each kind that
 lit something in the last minute. The plain change gets a row only beside
 another kind. Clicking a row goes to the nodes lit with that kind, the

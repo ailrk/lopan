@@ -743,7 +743,7 @@ internal void draw_node(View *v, u32 i) {
         } else {
             f32 name_y = y, name_h = h;
             below_heads(v, x, &name_y, w, &name_h);
-            draw_name(v, i, x, name_y, w, name_h, 1, b_true);
+            draw_name(v, i, x, name_y, change_name_w(v, i, w, h), name_h, 1, b_true);
         }
     } else {
         f32 lh = (f32)(2 * s);
@@ -758,7 +758,7 @@ internal void draw_node(View *v, u32 i) {
             if (a > 0.03f) {
                 f32 name_y = y, name_h = h;
                 below_heads(v, x, &name_y, w, &name_h);
-                draw_name(v, i, x, name_y, w, name_h, a, b_false);
+                draw_name(v, i, x, name_y, change_name_w(v, i, w, h), name_h, a, b_false);
             }
         }
     }
@@ -781,8 +781,7 @@ internal void draw_node(View *v, u32 i) {
     f32 a;
     Color lit;
     if (!open && change_lit(v, i, &a, &lit)) {
-        f32 t = Max(2, U(v, 2.5f));
-        Gfx_Frame(g, x - t, y - t, w + 2 * t, h + 2 * t, t, Fade(lit, a));
-        g->rect(g->ctx, x, y, w, h, Fade(lit, a * 0.10f));
+        b32 read = !container && n->ncol && n->line1 && 2 * s >= TEXT_PX * v->ui;
+        draw_change(v, v->change[i], x, y, w, h, read ? (f32)(2 * s) : 0, a, lit);
     }
 }
