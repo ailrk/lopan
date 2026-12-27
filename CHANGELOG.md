@@ -45,6 +45,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
+  it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
 - In the 3D view a box could be drawn over one that stands in front of it, where they stand side by side. A click on a box's side
   picks that box now, and no longer the one hidden behind it.
 - When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
