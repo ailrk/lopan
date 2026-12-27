@@ -95,7 +95,8 @@ typedef struct {
     b32 panel, beneath;
     b32 handle; /* the panel is closed: a strip at its edge brings it back */
     f32 panel_x, panel_top, panel_w;
-    f32 bottom; /* of both; the foot is under it */
+    f32 parts_y; /* the row of its parts, where the tab has them */
+    f32 bottom;  /* of both; the foot is under it */
 } EditorParts;
 
 internal EditorParts editor_parts(View *v) {
@@ -126,12 +127,16 @@ internal EditorParts editor_parts(View *v) {
         p.panel_x = p.x;
         p.panel_w = p.w;
         p.panel_top = p.page_bottom + U(v, 8);
+        p.parts_y = p.page_bottom + U(v, 4) + 1;
     } else {
         p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : 1 / 3.0f));
         p.page_w = p.w - p.panel_w;
         p.panel_x = p.x + p.page_w;
         p.panel_top = p.top;
+        p.parts_y = p.top - U(v, 8) + 1;
     }
+    if (v->editor.tab.parts)
+        p.panel_top = p.parts_y + U(v, EDITOR_TABS + 8);
     return p;
 }
 
@@ -287,6 +292,7 @@ internal void editor_set_id(View *v, String8 id) {
     if (!Str8Match(id, editor_id(v))) {
         panel_drop(v); /* it was about the other */
         v->editor.gone = v->editor.selected = b_false;
+        v->editor.panel.open_count = 0; /* (what was folded open was the other's) */
         v->editor.kept_tabs_len = v->editor.kept_title_len = v->editor.kept_kind_len = v->editor.kept_in_len =
             v->editor.kept_parent_len = 0;
     }
@@ -873,6 +879,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
             return b_false;
         return b_true;
     case VKey_Tab: /* with tabs, the next; else it is the map's */
+        if (in_panel && part_step(v, (mods & VMod_Shift) ? -1 : 1))
+            return b_true; /* (in a panel with parts, those) */
         return tab_step(v, (mods & VMod_Shift) ? -1 : 1);
     case VKey_Escape:
         if (tx->sel.line)
@@ -966,6 +974,8 @@ internal b32 editor_char(View *v, u8 c) {
             v->editor.cell.value[v->editor.cell.value_len++] = c;
         return b_true;
     }
+    if (c == ' ' && v->editor.panel.focused && fold_toggle(v, v->editor.panel.text.cur.line))
+        return b_true;
     if (c == '/') {
         find_open(v);
         return b_true;
@@ -1030,6 +1040,12 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     } break;
     case Hot_EditorPlace:
         editor_move_to(v, h->arg);
+        break;
+    case Hot_PanelPart:
+        part_pick(v, h->arg);
+        break;
+    case Hot_PanelFold:
+        fold_toggle(v, h->arg);
         break;
     case Hot_PanelClose:
         panel_set_closed(v, b_true);
@@ -1120,6 +1136,8 @@ internal void editor_click_focus(View *v, Hot *on) {
         case Hot_FindOnly:
         case Hot_FindStep:
         case Hot_FindClose:
+        case Hot_PanelPart:
+        case Hot_PanelFold:
         case Hot_PanelClose:
         case Hot_PanelOpen:
         case Hot_EditorPlace:
@@ -1506,6 +1524,8 @@ internal void draw_panel_buttons(View *v, EditorParts const *p) {
     Gfx *g = v->g;
     if (p->panel) {
         f32 s = U(v, 18), x = p->panel_x + p->panel_w - s - U(v, 9), y = p->panel_top - U(v, p->beneath ? 3 : 5);
+        if (v->editor.tab.parts) /* in the row of its parts */
+            y = p->parts_y + U(v, 5);
         g->rect(g->ctx, x, y, s, s, mouse_in(v, x, y, s, s) ? v->pal.hover : v->pal.panel);
         g->text(g->ctx, Font_Sans, U(v, 14), x + U(v, 5), y + s * 0.78f, Str8Lit("\xc3\x97"), v->pal.dim, 0);
         hot_add(v, x, y, s, s, Hot_PanelClose, 0);
@@ -1679,6 +1699,8 @@ internal void draw_editor(View *v) {
         }
         hot_add(v, gx, gy, gw, gh, Hot_EditorSplit, 0);
     }
+    if (p.panel && v->editor.tab.parts)
+        draw_parts(v, p.panel_x, p.parts_y, p.panel_w);
     draw_panel_buttons(v, &p);
     if (editor_has_foot(v))
         draw_editor_foot(v, x, w, p.bottom);
@@ -1774,6 +1796,15 @@ internal void editor_state(View *v, Out *o) {
         if (v->hot[k].kind == Hot_ValueField)
             OutF(o, "value_field %d %d %d %d\n", (int)v->hot[k].x, (int)v->hot[k].y, (int)v->hot[k].w,
                  (int)v->hot[k].h);
+    EditorPanel *pn = &v->editor.panel;
+    for (u32 k = 0; k < v->hot_count; k++) {
+        Hot *at = &v->hot[k];
+        int mx = (int)(at->x + at->w / 2), my = (int)(at->y + at->h / 2);
+        if (at->kind == Hot_PanelPart)
+            OutF(o, "part %d %d %d %.*s\n", at->arg == part_shown(pn), mx, my, Str8Expand(pn->parts[at->arg].name));
+        if (at->kind == Hot_PanelFold)
+            OutF(o, "fold %d %d %d %u\n", fold_find(pn, fold_id(pn, at->arg)) != NONE, mx, my, pn->inner[at->arg]);
+    }
     OutF(o, "lit %.*s | %.*s\n", Str8Expand(v->editor.lit_cursor), Str8Expand(v->editor.lit_pointer));
     if (v->editor.cell.why_len)
         OutF(o, "value_why %.*s\n", (int)v->editor.cell.why_len, (char *)v->editor.cell.why);

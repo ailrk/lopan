@@ -69,5 +69,7 @@
 | Shift and the wheel, or a sideways one | move a text that is wider than its room; or drag the bar at its foot |
 | a name in the title | go to that box; `…` lists those there is no room for. `Alt+↑` goes one box out |
 | the three buttons in the title | put the editor at the foot of the map, at its right, or floating; a floating one is dragged by its title. Drag its edges, and the panel's, to size them: they stay so |
+| in the panel: `Tab` · `Shift+Tab` | its next tab, the one before, where it has tabs |
+| in the panel: `Space`, or a click on the triangle | open a row that holds others, or close it |
 | `\` | close the panel, or open it |
 | `o` or `q` | close the editor |

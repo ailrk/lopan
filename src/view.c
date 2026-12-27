@@ -38,7 +38,7 @@
  *   view_stats    a source's stats card
  *   view_editor   the window to read and change what is selected, with
  *                 its tabs (_tabs), its text (_text), what is looked for in it
- *                 (_find), its cells (_cell), the
+ *                 (_find), its cells (_cell), its panel's parts (_parts), the
  *                 panel beside it (_panel) and view_pager, which turns its
  *                 pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
@@ -192,6 +192,8 @@ enum {
     Hot_EditorResize,
     Hot_EditorPlace,
     Hot_TextBar,
+    Hot_PanelPart,
+    Hot_PanelFold,
     Hot_ValueField, /* the field a value is typed in, over its cell */
     Hot_PanelClose,
     Hot_PanelOpen,
@@ -255,6 +257,7 @@ typedef struct {
     u32 name_len;
     b32 end;   /* what is new comes at its end, and the reader who is there stays there */
     b32 panel; /* there is more to say about what is on it */
+    b32 parts; /* and that is in parts (view_editor_parts.c) */
 } EditorTab;
 
 /* which page (view_pager.c) */
@@ -340,6 +343,16 @@ typedef struct {
     u32 rest_nth;
     f64 rest_t0;
     b32 at_once; /* a link has brought the reader to it: asked about without a rest */
+    /* its parts (view_editor_parts.c), in the text's arena, where the tab has them: what each is called, and by line how
+     * many of the next belong to it and whether it is left out */
+    PagePart *parts;
+    u32 part_count;
+    u32 *inner;
+    u8 *hide;
+    u8 part[120]; /* the part the reader chose */
+    u32 part_len;
+    u64 open[64]; /* the rows they opened in this box (fold_id) */
+    u32 open_count;
 } EditorPanel;
 
 /* the search in its page (view_editor_find.c) */
@@ -845,6 +858,16 @@ internal void find_again(View *v);
 internal void editor_value_drop(View *v);
 internal String8 write_id(Arena *arena, String8 op);
 internal Color value_colour(View *v);
+internal void parts_make(View *v);
+internal b32 part_has(EditorPanel *p, u32 line);
+internal void draw_parts(View *v, f32 x, f32 y, f32 w);
+internal void parts_open_to(View *v, u32 line);
+internal b32 part_step(View *v, i32 by);
+internal void part_pick(View *v, u32 which);
+internal b32 fold_toggle(View *v, u32 line);
+internal void parts_hide(View *v);
+typedef struct LineDraw LineDraw;
+internal void draw_fold(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li, u32 from);
 internal u32 editor_cell_of(EditorText *tx, String8 edit_id);
 internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, f32 adv, f32 left, f32 right);
 internal b32 editor_over(View *v, f32 x, f32 y, b32 *panel);
@@ -2912,6 +2935,7 @@ internal void show_all(View *v) {
 
 #include "view_pager.c"
 
+#include "view_editor_parts.c"
 #include "view_editor_panel.c"
 
 #include "view_editor_tabs.c"

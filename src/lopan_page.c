@@ -373,7 +373,68 @@ internal b32 table_from(Page const *page, u32 l) {
     return b_false;
 }
 
-PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *widest) {
+/* by line: is it a heading from its first letter on? In `arena`, lines + 2 of them */
+internal u8 *heading_lines(Page const *page, Arena *arena) {
+    u8 *heading = PushArray(arena, u8, page->lines + 2);
+    for (u32 k = 0; k < page->paint_count; k++) {
+        Paint const *p = &page->paints[k];
+        if (p->cls == Paint_Heading && p->col == 1 && p->line <= page->lines)
+            heading[p->line] = 1;
+    }
+    return heading;
+}
+
+u32 Page_Parts(Page const *page, Arena *arena, PagePart **out) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    u8 *heading = heading_lines(page, t.arena);
+    u32 most = 0, count = 0;
+    for (u32 l = 1; l <= page->lines; l++)
+        most += heading[l];
+    PagePart *parts = *out = PushArray(arena, PagePart, most + 1);
+    for (u32 l = 1; l <= page->lines; l++) {
+        String8 line = Str8Trim(Page_Line(page, l));
+        if (heading[l] && line.size && line_columns(line) < 2) {
+            parts[count++] = (PagePart){ .name = line, .line = l, .to = l };
+        } else if (count) {
+            parts[count - 1].to = l;
+            parts[count - 1].filled |= line.size > 0;
+        }
+    }
+    ScratchRelease(t);
+    return count;
+}
+
+u32 *Page_Inner(Page const *page, Arena *arena) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    u8 *heading = heading_lines(page, t.arena);
+    u32 *inner = PushArray(arena, u32, page->lines + 2);
+    u32 *held = PushArray(t.arena, u32, page->lines + 1); /* the rows that may still go on, the outermost first */
+    u32 *in = PushArray(t.arena, u32, page->lines + 2);   /* how far in each begins */
+    u32 depth = 0;
+    b32 table = b_false;
+    for (u32 l = 1; l <= page->lines; l++) {
+        String8 line = Page_Line(page, l);
+        while (in[l] < line.size && line.str[in[l]] == ' ')
+            in[l]++;
+        b32 blank = in[l] == line.size;
+        if (blank || heading[l]) {
+            table = !blank && line_columns(line) >= 3;
+            depth = 0;
+            continue;
+        }
+        if (!table)
+            continue;
+        while (depth && in[held[depth - 1]] >= in[l])
+            depth--;
+        for (u32 k = 0; k < depth; k++)
+            inner[held[k]] = l - held[k];
+        held[depth++] = l;
+    }
+    ScratchRelease(t);
+    return inner;
+}
+
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32 *count, u32 *widest) {
     cols = Max(cols, 4u);
     /* one after the other in the arena (nothing else is put there meanwhile): a row for each letter would be the
      * most, and to ask for so many is too much for a text of many MB */
@@ -386,6 +447,8 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *wi
         if (!together)
             table = table_from(page, l);
         together = line.size > 0;
+        if (hide && hide[l])
+            continue;
         ArenaTemp t = ScratchGet(&arena, 1);
         u32 *place = Page_Places(t.arena, line);
         u32 indent = line.size ? wrap_indent(line, place, cols, above) : 0;

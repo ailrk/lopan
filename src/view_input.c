@@ -299,6 +299,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_EditorPlace:
     case Hot_TextBar:
     case Hot_ValueField:
+    case Hot_PanelPart:
+    case Hot_PanelFold:
     case Hot_PanelClose:
     case Hot_PanelOpen:
     case Hot_PagerPrev:

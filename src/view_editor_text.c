@@ -109,8 +109,11 @@ internal void editor_wrap(View *v) {
     }
     b32 had = tx->rows != 0;
     ArenaPopTo(tx->arena, tx->page_end);
-    tx->rows = Page_Wrap(&tx->page, tx->arena, cols, &tx->row_count, &tx->rows_widest);
+    tx->rows = Page_Wrap(&tx->page, tx->arena, cols, v->editor.panel.hide, &tx->row_count, &tx->rows_widest);
     tx->row_cols = cols;
+    tx->filtered = v->editor.panel.hide != 0;
+    if (!tx->row_count)
+        tx->rows = 0;
     if (had)
         tx->scroll = (f32)text_row_of(tx, top);
 }
@@ -372,14 +375,14 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
 /* ---- drawing ---- */
 
 /* where a line is drawn, and what lights it */
-typedef struct {
+struct LineDraw {
     f32 x, base, fs, adv;
     String8 key;              /* the cursor's cell's key: the cells with it light too */
     PagePos sel_from, sel_to; /* the selection, in order; line 0: none */
     u32 *place;               /* of the line's bytes, where each stands on the grid (Page_Places) */
     u32 size;                 /* how many bytes it has */
     u32 from, to;             /* the piece of it in this row */
-} LineDraw;
+};
 
 /* where the letter at a byte of the line begins; past its end each byte is a place */
 internal f32 line_x(LineDraw const *d, usize at) {
@@ -732,6 +735,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
+        draw_fold(v, tx, &d, line, li, row.from);
         f32 ends = (f32)row.indent + (f32)d.place[row.to] - (f32)d.place[row.from];
         if (ends > (f32)(u32)tx->shown_across + cols + 0.5f)
             draw_goes_on(v, &d, x + w - U(v, EDITOR_PAD - 14), U(v, EDITOR_PAD - 14), b_true);

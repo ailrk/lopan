@@ -145,7 +145,7 @@ internal void panel_room_after(View *v, EditorText *tx) {
         tx->scroll = (f32)(at + 1 + PANEL_ROOM - rows); /* (drawing holds it to the end) */
 }
 
-/* the panel's first cell with a KEY; to_do: one that leads somewhere or can be changed. NONE: none */
+/* the panel's first cell with a KEY, in the part that is shown; to_do: one that leads somewhere or can be changed. NONE: none */
 internal u32 panel_cell_of(EditorPanel *p, String8 key, b32 to_do) {
     Page *page = &p->text.page;
     for (u32 c = 0; c < page->cell_count; c++) {
@@ -153,7 +153,8 @@ internal u32 panel_cell_of(EditorPanel *p, String8 key, b32 to_do) {
         b32 does = k->edit.size > 0;
         for (u32 l = 0; l < page->link_count && !does; l++)
             does = page->links[l].line == k->line && page->links[l].col == k->col;
-        if (Str8Match(k->key, key) && (does || !to_do))
+        b32 other_part = p->hide && p->part_count && !part_has(p, k->line);
+        if (Str8Match(k->key, key) && (does || !to_do) && !other_part)
             return c;
     }
     return NONE;
@@ -180,6 +181,7 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         PageAnswer stops = *answer;
         stops.stops = b_true;
         editor_text_make(&p->text, &stops);
+        parts_make(v);
         editor_wrap(v);
     } else {
         p->focused = b_false;
@@ -191,10 +193,12 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     } else {
         p->text.sel.line = 0;
         p->text.scroll = 0;
-        p->text.cur = p->text.shown ? Page_Home(&p->text.page, b_false) : (PagePos){ 0 };
+        p->text.cur = p->text.shown ? text_home(&p->text, b_false) : (PagePos){ 0 };
         /* it opens where it speaks of what the page's cursor is on */
         u32 field = p->text.shown && key.size ? panel_cell_of(p, key, b_false) : NONE;
         if (field != NONE) {
+            parts_open_to(v, p->text.page.cells[field].line);
+            editor_wrap(v);
             editor_cursor_to(v, &p->text, (PagePos){ p->text.page.cells[field].line, p->text.page.cells[field].col });
             panel_room_after(v, &p->text);
         }
@@ -231,18 +235,22 @@ internal void panel_enter(View *v) {
     /* to what the page's cursor is on, if the panel has it; else to the first that is a link or a value */
     u32 field = !kept && key.size ? panel_cell_of(p, key, b_true) : NONE;
     if (field != NONE) {
+        parts_open_to(v, page->cells[field].line);
+        editor_wrap(v);
         p->text.cur = (PagePos){ page->cells[field].line, page->cells[field].col };
         editor_show_cursor(v, &p->text);
         return;
     }
     for (u32 c = 0; c < page->cell_count; c++) {
+        if (!text_sees(&p->text, page->cells[c].line))
+            continue;
         p->text.cur = (PagePos){ page->cells[c].line, page->cells[c].col };
         if (page->cells[c].edit.size || editor_cur_link(&p->text) != NONE) {
             editor_show_cursor(v, &p->text);
             return;
         }
     }
-    editor_cursor_to(v, &p->text, Page_Home(page, b_false));
+    editor_cursor_to(v, &p->text, text_home(&p->text, b_false));
 }
 
 /* Enter in the panel: what the cursor is on is followed, or a new value begun for it */

@@ -1491,7 +1491,7 @@ static String8 rows_said(Arena *arena, char const *text, u32 cols) {
     PageAnswer a = { .text = Str8C(text) };
     Page_Make(&page, arena, &a);
     u32 count, widest;
-    PageRow *rows = Page_Wrap(&page, arena, cols, &count, &widest);
+    PageRow *rows = Page_Wrap(&page, arena, cols, 0, &count, &widest);
     Out o = OutMake();
     for (u32 r = 0; r < count; r++) {
         String8 line = Page_Line(&page, rows[r].line);
@@ -1514,7 +1514,7 @@ static void test_page_wrap(Arena *arena) {
     Page big;
     Page_Make(&big, small, &(PageAnswer){ .text = much });
     u32 big_count, big_widest;
-    Page_Wrap(&big, small, 60, &big_count, &big_widest);
+    Page_Wrap(&big, small, 60, 0, &big_count, &big_widest);
     CHECK(big_count == 2 * big.lines - 1); /* (the last is short) */
     ArenaRelease(small);
     CHECK_STR(rows_said(arena, "a short one\n\nend\n", 20), "0:a short one|0:|0:end|");
@@ -1875,6 +1875,56 @@ static void test_none_left(void) {
     v->g = 0;
 }
 
+/* ---- a panel in parts, and rows that hold others ---- */
+
+static void test_page_parts(Arena *arena) {
+    String8 text = Str8Lit("said with each\n"                 /* 1 */
+                           "fields\n"                         /* 2: a part */
+                           "name    size  type\n"             /* 3: its table's head */
+                           "name    16    char\n"             /* 4 */
+                           "home    16    Address\n"          /* 5: holds 6 to 8 */
+                           "  city  12    char\n"             /* 6 */
+                           "  zip   4     Zip\n"              /* 7: holds 8 */
+                           "    no  4     int\n"              /* 8 */
+                           "next    8     int\n"              /* 9 */
+                           "\n"                               /* 10 */
+                           "  not of a table  any more  so\n" /* 11 */
+                           "nothing\n"                        /* 12: a part that says nothing */
+                           "\n"                               /* 13 */
+                           "read as\n"                        /* 14: a part */
+                           "plain\n"                          /* 15 */
+                           "  deeper, but no table\n");       /* 16 */
+    TextSpan spans[5] = { 0 };
+    u32 heads[4] = { 2, 3, 12, 14 };
+    for (u32 k = 0; k < 4; k++)
+        spans[k] = (TextSpan){ .line = heads[k], .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading };
+    spans[4] =
+        (TextSpan){ .line = 15, .col = 2, .len = 2, .has_class = b_true, .cls = Paint_Heading }; /* not at its first */
+    PageAnswer answer = { .text = text, .spans = spans, .span_count = 5 };
+    Page page;
+    Page_Make(&page, arena, &answer);
+    PagePart *parts;
+    CHECK(Page_Parts(&page, arena, &parts) == 3);
+    CHECK_STR(parts[0].name, "fields");
+    CHECK(parts[0].line == 2 && parts[0].to == 11 && parts[0].filled);
+    CHECK_STR(parts[1].name, "nothing");
+    CHECK(parts[1].line == 12 && parts[1].to == 13 && !parts[1].filled);
+    CHECK_STR(parts[2].name, "read as");
+    CHECK(parts[2].line == 14 && parts[2].filled);
+    u32 *inner = Page_Inner(&page, arena);
+    u32 held = 0;
+    for (u32 l = 1; l <= page.lines; l++)
+        held += inner[l] > 0;
+    CHECK(held == 2 && inner[5] == 3 && inner[7] == 1);
+    /* rows without what is left out */
+    u8 *hide = PushArray(arena, u8, page.lines + 2);
+    hide[6] = hide[7] = hide[8] = 1;
+    u32 count, widest, all, wide_all;
+    Page_Wrap(&page, arena, 60, 0, &all, &wide_all);
+    PageRow *rows = Page_Wrap(&page, arena, 60, hide, &count, &widest);
+    CHECK(count == all - 3 && rows[4].line == 5 && rows[5].line == 9);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -1914,6 +1964,7 @@ int main(void) {
     test_page_letters(arena);
     test_page_wrap(arena);
     test_tilt_order();
+    test_page_parts(arena);
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();

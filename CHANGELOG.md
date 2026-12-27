@@ -13,7 +13,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   at the right, or let it float. The place and the size you give it stay.
   - **Tabs**, one for each topic: a log, its events. The editor stays on the tab you are on as you go from box to box. A log opens
     at its end and follows it.
-  - **A panel** beside the page says more about the line you are on, with links to follow and values to change.
+  - **A panel** beside the page says more about the line you are on, with links to follow and values to change. It can have tabs of its own, and rows
+    that open to show what is in them.
   - What belongs together lights together: a field in the panel and its bytes on the page.
   - `e` types a new value where the old one stands. If it is refused, that is said in red, and what you typed stays to be put right.
   - **Search**: `/` or `Ctrl+F` searches the page you are reading, and can show only the lines that match. On the map, `/` is still

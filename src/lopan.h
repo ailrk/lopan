@@ -527,8 +527,19 @@ typedef struct {
  * second column if it has one ("name   value"), else under its beginning.
  * A line of three columns or more is of a table, and with it those next to
  * it that have columns: they are not wrapped, however wide. widest: of the
- * rows, in places */
-PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u32 *count, u32 *widest);
+ * rows, in places. hide: by line, not 0: it is left out (hide 0: none is) */
+PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32 *count, u32 *widest);
+/* The parts a panel is in (docs/remote.md): each begun by a heading without
+ * columns, `line`, and going on to `to`, before the next */
+typedef struct {
+    String8 name;
+    u32 line, to;
+    b32 filled; /* something stands under its heading */
+} PagePart;
+u32 Page_Parts(Page const *page, Arena *arena, PagePart **out);
+/* By line: how many of those after it belong to it. In a table, a heading of three columns or more and the lines under
+ * it up to an empty one, those that begin further in than it */
+u32 *Page_Inner(Page const *page, Arena *arena);
 u32 Page_PlaceAt(Page const *page, PagePos at);        /* how many stand before that column */
 u32 Page_ColAt(Page const *page, u32 line, u32 place); /* the column of the letter that stands there */
 /* a place kept inside its line's text (column 1 on an empty line) */
