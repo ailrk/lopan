@@ -11,7 +11,7 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
-/* The part shown: the one the reader chose, else the first; one that says
+/* The part shown: the one the reader chose, else the one they read (`seen`), else the first; one that says
  * nothing is none. NONE: there are none */
 internal u32 part_shown(EditorPanel *p) {
     u32 first = NONE;
@@ -20,7 +20,7 @@ internal u32 part_shown(EditorPanel *p) {
             continue;
         if (Str8Match(p->parts[k].name, Str8(p->part, p->part_len)))
             return k;
-        if (first == NONE)
+        if (first == NONE || Str8Match(p->parts[k].name, Str8(p->seen, p->seen_len)))
             first = k;
     }
     return first;
@@ -106,6 +106,9 @@ internal void parts_make(View *v) {
     p->hide = PushArray(tx->arena, u8, tx->page.lines + 2);
     tx->page_end = tx->arena->pos; /* (the rows come after it) */
     parts_hide(v);
+    u32 at = part_shown(p);
+    p->seen_len = at != NONE ? (u32)text_cut(p->parts[at].name, sizeof(p->seen)) : 0;
+    MemCopy(p->seen, at != NONE ? p->parts[at].name.str : p->seen, p->seen_len);
 }
 
 /* the rows opened that hold a line, or it could not be seen */
@@ -133,6 +136,8 @@ internal void part_pick(View *v, u32 which) {
     p->text.scroll = p->text.across = 0;
     p->text.sel.line = 0;
     p->text.cur = text_home(&p->text, b_false);
+    p->text.unsure = b_false;
+    p->focused = b_true; /* (the keys are its, as after any click in it) */
 }
 
 /* the next one or the one before, round at the ends; false if there are not two */
@@ -159,11 +164,14 @@ internal b32 fold_toggle(View *v, u32 line) {
     fold_set(p, line, fold_find(p, fold_id(p, line)) == NONE);
     parts_hide(v);
     editor_wrap(v);
-    if (!text_sees(&p->text, p->text.cur.line)) { /* the cursor was on what is folded now */
-        u32 c = p->text.page.cells_from[line];
-        b32 cell = c < p->text.page.cells_from[line + 1];
-        p->text.cur = (PagePos){ line, cell ? p->text.page.cells[c].col : 1 };
-    }
+    /* the reader is on that row, and the keys go on from there */
+    u32 c = p->text.page.cells_from[line];
+    b32 cell = c < p->text.page.cells_from[line + 1];
+    p->text.cur = (PagePos){ line, cell ? p->text.page.cells[c].col : 1 };
+    p->text.sel.line = 0;
+    p->text.unsure = b_false;
+    p->focused = b_true;
+    panel_lead(v);
     return b_true;
 }
 

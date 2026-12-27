@@ -345,6 +345,7 @@ typedef struct {
     u32 rest_nth;
     f64 rest_t0;
     b32 at_once; /* a link has brought the reader to it: asked about without a rest */
+    b32 leads; /* the reader went to another cell in it, and the page's cursor along: the next answer finds them there */
     /* its parts (view_editor_parts.c), in the text's arena, where the tab has them: what each is called, and by line how
      * many of the next belong to it and whether it is left out */
     PagePart *parts;
@@ -353,6 +354,8 @@ typedef struct {
     u8 *hide;
     u8 part[120]; /* the part the reader chose */
     u32 part_len;
+    u8 seen[120]; /* the one shown last. Read again, it stays, though the reader chose none and another is first now */
+    u32 seen_len;
     u64 open[64]; /* the rows they opened in this box (fold_id) */
     u32 open_count;
 } EditorPanel;
@@ -863,6 +866,7 @@ internal void editor_value_drop(View *v);
 internal String8 write_id(Arena *arena, String8 op);
 internal Color value_colour(View *v);
 internal void parts_make(View *v);
+internal void panel_lead(View *v);
 internal b32 part_has(EditorPanel *p, u32 line);
 internal void draw_parts(View *v, f32 x, f32 y, f32 w);
 internal void parts_open_to(View *v, u32 line);

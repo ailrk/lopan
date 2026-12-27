@@ -349,6 +349,16 @@ internal PagePos editor_hit(EditorText *tx, f32 x, f32 y) {
     return p;
 }
 
+/* how many letters a line's first column has, with what stands before it */
+internal u32 first_column(String8 line) {
+    usize end = 0;
+    while (end < line.size && line.str[end] == ' ')
+        end++;
+    while (end < line.size && !(line.str[end] == ' ' && (end + 1 == line.size || line.str[end + 1] == ' ')))
+        end++;
+    return (u32)end;
+}
+
 /* a press on the page: the cursor there (on the cell there, or the nearest
  * on its line); held and moved, a selection; twice, a word */
 internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 clicks) {
@@ -367,6 +377,10 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
         return;
     }
     u32 cell = Page_CellAt(page, at);
+    b32 panel = tx == &v->editor.panel.text;
+    /* a row that holds others, clicked on its name where that is no cell: it opens */
+    if (panel && cell == NONE && at.col <= first_column(Page_Line(page, at.line)) && fold_toggle(v, at.line))
+        return;
     if (cell == NONE)
         cell = Page_CellNear(page, at.line, at.col);
     if (cell != NONE) {
@@ -378,6 +392,8 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
     tx->sel.line = 0; /* a selection only once the mouse moves */
     tx->selecting = b_true;
     v->down = b_true;
+    if (panel)
+        panel_lead(v);
 }
 
 /* ---- drawing ---- */
@@ -444,6 +460,8 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
     b32 its =
         keys || tx == &v->editor.text; /* (the page's cell stays lit while the panel has the keys: it is about that) */
     String8 cursor = v->editor.lit_cursor, pointer = v->editor.lit_pointer;
+    /* the panel has the keys, and is on what the page has not: what the page's cursor is on is not meant now */
+    b32 elsewhere = !keys && its && v->editor.focused && !Str8Match(cursor, d->key);
     u32 run_from = 0, run_to = 0; /* the cells of the pointer's KEY that stand together, so far */
     for (u32 c = page->cells_from[li]; c < page->cells_from[li + 1]; c++) {
         PageCell *k = &page->cells[c];
@@ -451,7 +469,7 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
         b32 same = k->key.size && ((d->key.size && its && Str8Match(k->key, d->key)) || Str8Match(k->key, cursor));
         b32 under = k->key.size && Str8Match(k->key, pointer);
         if (cur || same)
-            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, cur ? 0.40f : 0.24f));
+            line_mark(g, d, k->col - 1, k->col - 1 + k->len, Fade(v->pal.in, elsewhere ? 0.12f : cur ? 0.40f : 0.24f));
         if (!under)
             continue;
         if (run_to && k->col - 1 > run_to + LIT_TOGETHER) {

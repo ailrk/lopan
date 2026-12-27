@@ -964,6 +964,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     else if (!tx->sel.line)
         tx->sel = was;
     editor_show_cursor(v, tx);
+    if (in_panel)
+        panel_lead(v);
     return b_true;
 }
 

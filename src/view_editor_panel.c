@@ -14,7 +14,7 @@
 /* what it says is no longer looked at as its answer, though it stays to be read till the next one is here */
 internal void panel_ask_anew(View *v) {
     EditorPanel *p = &v->editor.panel;
-    p->focused = p->waiting = p->stale = p->known = p->resting = p->at_once = b_false;
+    p->focused = p->waiting = p->stale = p->known = p->resting = p->at_once = p->leads = b_false;
     p->key_len = p->rest_len = 0;
 }
 
@@ -169,7 +169,10 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         p->stale = b_true;
         return;
     }
-    b32 same = panel_about(p, key, nth);
+    b32 same = panel_about(p, key, nth) || (p->leads && p->focused);
+    p->leads = b_false;
+    if (!same)
+        p->seen_len = 0; /* about another thing it begins with the first of its parts */
     ArenaTemp t = ScratchGet(0, 0);
     ReaderPlace was = editor_place(v, &p->text, t.arena); /* before it goes */
     editor_drop_page(&p->text);
@@ -190,6 +193,10 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         editor_value_keep(v, &p->text);
     } else if (same && p->text.shown) {
         editor_place_back(v, &p->text, &was);
+        if (!text_sees(&p->text, p->text.cur.line)) { /* (what they were on isn't shown any more) */
+            p->text.cur = text_home(&p->text, b_false);
+            p->text.unsure = b_true;
+        }
     } else {
         p->text.sel.line = 0;
         p->text.scroll = 0;
@@ -206,6 +213,35 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         p->text.unsure = p->focused;
     }
     ScratchRelease(t);
+}
+
+/* The reader goes to a cell of the panel, by a click or a key: the page's
+ * cursor goes along, to the nearest cell with its KEY, so that there is one
+ * thing the two are about. What the panel says is asked for anew, as it may
+ * say more of that; its part, its open rows and the reader's place in it
+ * stay. A KEY the page has not: its cursor stays, and its light is pale */
+internal void panel_lead(View *v) {
+    EditorPanel *p = &v->editor.panel;
+    EditorText *page = &v->editor.text;
+    u32 on = p->focused ? editor_cur_cell(&p->text) : NONE, now = page->shown ? editor_cur_cell(page) : NONE;
+    if (on == NONE || !page->shown || v->editor.cell.typing || v->editor.gone)
+        return;
+    String8 key = p->text.page.cells[on].key;
+    if (!key.size || (now != NONE && Str8Match(page->page.cells[now].key, key)))
+        return;
+    u32 best = NONE, away = ~0u;
+    for (u32 c = 0; c < page->page.cell_count; c++) {
+        PageCell *k = &page->page.cells[c];
+        u32 d = k->line > page->cur.line ? k->line - page->cur.line : page->cur.line - k->line;
+        if (d < away && Str8Match(k->key, key) && text_sees(page, k->line)) {
+            best = c;
+            away = d;
+        }
+    }
+    if (best == NONE)
+        return;
+    editor_cursor_to(v, page, (PagePos){ page->page.cells[best].line, page->page.cells[best].col });
+    p->leads = b_true;
 }
 
 /* ---- keys ---- */

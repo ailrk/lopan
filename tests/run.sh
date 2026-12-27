@@ -1790,8 +1790,19 @@ X
     check "parts: a part's name isn't put over its rows in place of the table's head (got: $out)" '[ "$out" = "read as " ]'
     out=$(in_parts "key home; wait 1; wait 1; key enter; key tab; wait 1; state; key shift+tab; key home; $(down 2) key space; wait 1")
     check "parts: in the panel Tab goes on to the next, and Space opens the row one is on (got: $out)" 'grep -q "^part 1 [0-9]* [0-9]* read as" "$t/parts-said" && [ "$out" = "[fields] read as source +3-1" ]'
-    in_parts "key home; key down; wait 1; wait 1; click $fold; wait 1; type e; key enter; wait 1; type e; type 7; key enter; wait 1" > /dev/null
-    check "parts: with rows open, e writes to the row it is on (asked: $(grep '^edit' "$t/parts-asked" | tr '\n' ' '))" 'grep "^edit" "$t/parts-asked" | grep -q "e:k2"'
+    # opened by the mouse the keys are the panel's: Down goes into the row, and nothing is typed on the page
+    in_parts "key home; wait 1; wait 1; click $fold; key down; wait 1; wait 1" > /dev/null
+    on=$(sed -n 's/^panel_cursor //p' "$t/parts-said" | tail -1); has=$(sed -n 's/^panel [0-9]* \([01]\) .*/\1/p' "$t/parts-said" | tail -1)
+    out=$(awk '/^part 1/ { p = $5 } /^fold/ { f = f $2 } END { print p, f }' "$t/parts-said")
+    check "parts: a row opened by the mouse, Down goes into it (on line $on, the keys the panel's: $has; $out)" '[ "$has" = 1 ] && [ "$out" = "fields 10" ]'
+    in_parts "key home; wait 1; wait 1; click $as; wait 1; key down; wait 1" > /dev/null
+    check "parts: nor does a click on a tab give the keys to the page" '[ "$(sed -n "s/^panel [0-9]* \([01]\) .*/\1/p" "$t/parts-said" | tail -1)" = 1 ]'
+    # a field gone to in the panel takes the page's cursor along: one thing is lit, and the panel stays as it was
+    in_parts "key home; wait 1; wait 1; click $fold; wait 1; key enter; key home; key down; wait 1; wait 1; wait 1" > /dev/null
+    out=$(sed -n 's/^lit \(.*\) |.*/\1/p' "$t/parts-said" | tail -1); page=$(sed -n 's/^pager_cursor //p' "$t/parts-said" | tail -1)
+    check "parts: on a field in the panel, the page's cursor is on it, too (lit $out, page at $page)" '[ "$out" = "k${page%% *}" ] && [ "$(sed -n "s/^fold \([01]\).*/\1/p" "$t/parts-said" | tail -2 | tr -d "\n")" = 10 ]'
+    in_parts "key home; wait 1; wait 1; click $fold; wait 1; type e; type 9; key escape; key up; wait 1; wait 1; type e; type 7; key enter; wait 1" > /dev/null
+    check "parts: with rows open, e writes to the row it is on (asked: $(grep '^edit' "$t/parts-asked" | tr '\n' ' '))" '[ "$(grep -c "^edit" "$t/parts-asked")" = 1 ] && grep "^edit" "$t/parts-asked" | grep -q "e:k2.*7"'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
