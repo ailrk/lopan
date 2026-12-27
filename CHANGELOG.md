@@ -113,11 +113,6 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - An editor for the terminal, opened with `e`, had no window to be seen in.
 - Without `sh`, no program that draws its own map could be opened, and the message didn't say why.
 
-### Fixed
-
-- On a map that another program draws, a box you selected stays selected when its name changes with what is in it (a size, a count).
-  Before, the selection was gone at the next change.
-
 ## 0.9.0
 
 ### Moving up from 0.7.0
