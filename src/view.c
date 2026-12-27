@@ -273,6 +273,7 @@ typedef struct {
     u32 want_len;
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
+    f32 bar_y; /* the middle of the bar at its foot */
     u32 first_row;
     f32 bar_top, bar_h, thumb_h;  /* its scroll bar, if it has one (bar_h 0: none), and the part of it that is held */
     f32 bar_left, bar_w, thumb_w; /* and the one at its foot */

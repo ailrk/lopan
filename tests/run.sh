@@ -1695,6 +1695,15 @@ X
     far=$(echo "$out" | cut -d'|' -f2 | cut -d' ' -f1)
     check "wide: a table of 300 columns is dragged to its end, stays there read again and on the next box (bar: $foot; got: $out)" \
         '[ "${far:-0}" -ge 200 ] && [ "$(echo "$out" | cut -d"|" -f3 | cut -d" " -f1)" = "$far" ] && [ "$(echo "$out" | cut -d"|" -f4 | cut -d" " -f1)" = "$far" ]'
+    # the bar at the foot hangs at the foot, whatever is left of a row in a window of that height
+    ways=
+    for h in 400 405 410 415; do
+        forget; printf 'editor-window 600x%s\neditor-panel closed\n' "$h" >> "$t/config/lopan/settings"
+        wide "wait 1" > /dev/null
+        ways="$ways$(awk '/^editor_rect/ { foot = $3 + $5 } /^foot_bar page/ { y = $4 } END { print foot - y }' "$t/tab-said") "
+    done
+    forget
+    check "wide: its bar is always as far from the foot (got: $ways)" 'echo $ways | tr " " "\n" | sort -n | awk "NR == 1 { a = \$1 } { b = \$1 } END { exit !(NR == 4 && b - a <= 1) }"'
     out=$(wide "key home; wait 1; state; key end; wait 1")
     check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
         'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'

@@ -450,6 +450,7 @@ internal void draw_foot_bar(View *v, EditorText *tx, f32 x, f32 wide, f32 y) {
     f32 thumb = Min(w, Max(U(v, 28), w * cols / all));
     tx->bar_left = left;
     tx->bar_w = w;
+    tx->bar_y = y + room / 2;
     tx->thumb_w = thumb;
     b32 grabbed = v->editor.barring == 1u + Bar_Foot + (panel ? Bar_Panel : 0);
     b32 over = grabbed || mouse_in(v, left, y, w, room);
@@ -510,14 +511,13 @@ internal void draw_goes_on(View *v, LineDraw const *d, f32 x, f32 wide, b32 righ
 }
 
 /* the text's rows, from the first scrolled to, as many as fit between top and bottom */
-internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top) {
+internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, f32 room_bottom) {
     Gfx *g = v->g;
     Page *page = &tx->page;
     f32 cs = U(v, EDITOR_CODE);
     f32 lh = editor_line_h(v);
     f32 adv = g->mono_advance(g->ctx) * cs;
     u32 rows = editor_rows(v, tx);
-    f32 bottom = top + (f32)rows * lh;
     u32 all = text_rows(tx);
     f32 most = all > rows ? (f32)(all - rows) : 0;
     tx->scroll = Clamp(0, tx->scroll, most);
@@ -574,6 +574,8 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top) 
         if (head)
             g->rect(g->ctx, x + U(v, 14), d.base + lh * 0.25f, w - U(v, EDITOR_PAD), 1, v->pal.panel_line);
     }
+    /* the bars go by the room there is, and not by the last whole row: what is left of one stands between */
+    f32 bottom = room_bottom - (editor_bar_foot(v, tx) ? U(v, EDITOR_BAR) : 0);
     draw_text_bar(v, tx, x + w, top, bottom, rows);
     draw_foot_bar(v, tx, x, w, bottom);
     ScratchRelease(t);
