@@ -1694,6 +1694,14 @@ static void test_tilt_order(void) {
     tall[0].h = 26;
     CHECK(wrongly_drawn(tall, 3, 0) == 0);
     CHECK(wrongly_drawn(tall, 3, 60) == 0);
+    /* touching, their edges a last bit over each other: a row without gaps, of thirds */
+    Box64 close[9];
+    for (u32 i = 0; i < 9; i++)
+        close[i] = (Box64){ i * (1.0 / 3) + 0.1, i % 2 * 0.2, 1.0 / 3, 1 + i % 3 * 0.1 };
+    static u32 order[9];
+    tilt_order(close, 9, -5, order);
+    for (u32 i = 0; i + 1 < 9; i++)
+        CHECK(order[i] == 8 - i); /* the eye is left of them all: the rightmost first */
     /* and any: each pair looked at */
     static Box64 boxes[400];
     u64 seed = 7;

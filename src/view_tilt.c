@@ -169,12 +169,14 @@ internal Color shade(Color c, f32 k) {
  * lower edge, and before each block those that are behind it and would come
  * later. */
 
-/* `a` stands beside `b`, further from the eye at eye_x */
+/* `a` stands beside `b`, further from the eye at eye_x. Two that touch are
+ * apart, though the last bits of their edges say otherwise */
 internal b32 beside_behind(Box64 const *a, Box64 const *b, f64 eye_x) {
-    if (a->y >= b->y + b->h || b->y >= a->y + a->h)
+    f64 hair = 1e-6 * (a->w + b->w), deep = 1e-6 * (a->h + b->h);
+    if (a->y >= b->y + b->h - deep || b->y >= a->y + a->h - deep)
         return b_false; /* apart in depth */
-    b32 right = b->x + b->w > eye_x && a->x >= b->x + b->w;
-    b32 left = b->x < eye_x && a->x + a->w <= b->x;
+    b32 right = b->x + b->w > eye_x + hair && a->x >= b->x + b->w - hair;
+    b32 left = b->x < eye_x - hair && a->x + a->w <= b->x + hair;
     return right || left;
 }
 
@@ -251,11 +253,34 @@ internal void tilt_order(Box64 const *boxes, u32 count, f64 eye_x, u32 *order) {
 
 internal void draw_node(View *v, u32 i);
 
+/* A block as it is seen: its top, its near wall, which always faces the eye,
+ * and of the two others the one toward the middle, if it shows. The corners
+ * of a face, x and y each; how many faces */
+internal u32 block_faces(View *v, u32 i, f32 face[3][8]) {
+    Box64 b = cur_box(v, i);
+    f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
+    f32 z = block_height(v, i);
+    f32 fx[4], fy[4], tx[4], ty[4]; /* at the foot and at the top */
+    f32 cx[4] = { x, x + w, x + w, x }, cy[4] = { y, y, y + h, y + h };
+    for (int k = 0; k < 4; k++) {
+        tilt_project(v, cx[k], cy[k], 0, &fx[k], &fy[k]);
+        tilt_project(v, cx[k], cy[k], z, &tx[k], &ty[k]);
+        face[0][k * 2] = tx[k];
+        face[0][k * 2 + 1] = ty[k];
+    }
+    b32 left = x + w < v->W / 2, sided = left || x > v->W / 2;
+    u32 walls[2][2] = { { 3, 2 }, { left ? 1 : 0, left ? 2 : 3 } };
+    for (u32 k = 0; k < 2; k++) {
+        u32 p = walls[k][0], q = walls[k][1];
+        f32 wall[8] = { fx[p], fy[p], fx[q], fy[q], tx[q], ty[q], tx[p], ty[p] };
+        MemCopy(face[k + 1], wall, sizeof(wall));
+    }
+    return sided ? 3 : 2;
+}
+
 /* one block: the sides that face the eye, then the top, with all a closed box shows on it */
 internal void draw_block(View *v, u32 i) {
     Gfx *g = v->g;
-    Box64 b = cur_box(v, i);
-    f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
     f32 z = block_height(v, i);
     Node *n = N(v, i);
     Color fill = v->cls[i] == 0 || v->grp[i] ? v->pal.dir[n->depth % 3]
@@ -270,24 +295,14 @@ internal void draw_block(View *v, u32 i) {
         fill.g = (u8)(fill.g + (hc.g - fill.g) * a);
         fill.b = (u8)(fill.b + (hc.b - fill.b) * a);
     }
-    /* corners at the foot and at the top, where they are seen */
-    f32 fx[4], fy[4], tx[4], ty[4];
-    f32 cx[4] = { x, x + w, x + w, x }, cy[4] = { y, y, y + h, y + h };
-    for (int k = 0; k < 4; k++) {
-        tilt_project(v, cx[k], cy[k], 0, &fx[k], &fy[k]);
-        tilt_project(v, cx[k], cy[k], z, &tx[k], &ty[k]);
-    }
+    f32 face[3][8];
+    u32 faces = block_faces(v, i, face);
     g->project = 0;
-    /* the near side always faces the eye; of the two others, the one toward the middle */
-    f32 front[8] = { fx[3], fy[3], fx[2], fy[2], tx[2], ty[2], tx[3], ty[3] };
-    g->quad(g->ctx, front, shade(fill, 0.80f));
-    b32 left = x + w < v->W / 2, sided = left || x > v->W / 2;
-    u32 p = left ? 1 : 0, q = left ? 2 : 3; /* the corners of that side */
-    f32 side[8] = { fx[p], fy[p], fx[q], fy[q], tx[q], ty[q], tx[p], ty[p] };
-    if (sided)
-        g->quad(g->ctx, side, shade(fill, 0.89f));
+    g->quad(g->ctx, face[1], shade(fill, 0.80f));
+    if (faces == 3)
+        g->quad(g->ctx, face[2], shade(fill, 0.89f));
     Color edge = Fade(v->pal.ink, 0.25f);
-    Gfx_Line(g, fx[3], fy[3], fx[2], fy[2], 1, edge);
+    Gfx_Line(g, face[1][0], face[1][1], face[1][2], face[1][3], 1, edge);
     /* the top, and on it what the box shows */
     g->project = tilt_hook;
     v->tilt_z = z;
@@ -295,16 +310,7 @@ internal void draw_block(View *v, u32 i) {
     draw_node(v, i);
     v->in_block = b_false;
     v->tilt_z = 0;
-    /* where its top and its walls are seen, for a click */
-    if (v->pick_count < ArrayCount(v->pick)) {
-        f32 top[8] = { tx[0], ty[0], tx[1], ty[1], tx[2], ty[2], tx[3], ty[3] };
-        v->pick[v->pick_count].node = i;
-        v->pick[v->pick_count].faces = sided ? 3 : 2;
-        MemCopy(v->pick[v->pick_count].q[0], top, sizeof(top));
-        MemCopy(v->pick[v->pick_count].q[1], front, sizeof(front));
-        MemCopy(v->pick[v->pick_count].q[2], side, sizeof(side));
-        v->pick_count++;
-    }
+    v->pick[v->pick_count++] = i;
 }
 
 /* after the map's floor: the blocks, far to near */
@@ -340,9 +346,11 @@ internal u32 tilt_pick(View *v, f32 x, f32 y) {
     if (v->tilt <= 0)
         return NONE;
     for (u32 k = v->pick_count; k-- > 0;) {
-        for (u32 f = 0; f < v->pick[k].faces; f++) {
-            if (in_quad(v->pick[k].q[f], x, y))
-                return v->pick[k].node;
+        f32 face[3][8];
+        u32 faces = block_faces(v, v->pick[k], face);
+        for (u32 f = 0; f < faces; f++) {
+            if (in_quad(face[f], x, y))
+                return v->pick[k];
         }
     }
     return NONE;

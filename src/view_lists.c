@@ -964,13 +964,13 @@ String8 View_State(View *v, Arena *arena) {
             /* the selection's block, else the nearest, and the middle of its top: a click there picks it */
             u32 k = v->pick_count - 1;
             for (u32 b = 0; b < v->pick_count; b++) {
-                if (v->pick[b].node == v->sel.at)
+                if (v->pick[b] == v->sel.at)
                     k = b;
             }
-            f32 *q = v->pick[k].q[0];
-            OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k].node)->id),
-                 (int)((q[0] + q[2] + q[4] + q[6]) / 4), (int)((q[1] + q[3] + q[5] + q[7]) / 4));
-            f32 *wall = v->pick[k].q[1];
+            f32 face[3][8], *q = face[0], *wall = face[1];
+            block_faces(v, v->pick[k], face);
+            OutF(&o, "block %.*s %d %d\n", Str8Expand(N(v, v->pick[k])->id), (int)((q[0] + q[2] + q[4] + q[6]) / 4),
+                 (int)((q[1] + q[3] + q[5] + q[7]) / 4));
             OutF(&o, "block_wall %d %d\n", (int)((wall[0] + wall[2] + wall[4] + wall[6]) / 4),
                  (int)((wall[1] + wall[3] + wall[5] + wall[7]) / 4));
         }

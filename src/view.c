@@ -740,11 +740,7 @@ struct View {
     u32 *blocks;
     u32 block_count; /* this frame's blocks, drawn after the floor, far to near */
     b32 in_block;    /* drawing a block's top: draw_node draws it, not puts it off */
-    struct {
-        u32 node;
-        u32 faces;
-        f32 q[3][8]; /* its top, its near wall, and the one beside that, if it shows */
-    } pick[2048];    /* the blocks drawn, where they are seen, for a click */
+    u32 *pick; /* the blocks drawn, far to near: for a click, and as many as there are */
     u32 pick_count;
     u32 grain; /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
     /* what the view asks of the app (View_NextCommand), first in first out.
@@ -2392,6 +2388,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->acc = PushArray(next, u32, n + 1);
     v->acc_near = PushArray(next, u8, n + 1);
     v->blocks = PushArrayNoZero(next, u32, n + 1);
+    v->pick = PushArrayNoZero(next, u32, n + 1);
     v->touched = PushArrayNoZero(next, u32, n + 1);
     v->out = PushArrayNoZero(next, Rel, ix->edge_count + 1);
     v->in = PushArrayNoZero(next, Rel, ix->edge_count + 1);
