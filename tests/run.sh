@@ -742,6 +742,34 @@ check "move: the map still has the lines (modules)" 'has "$t/dm.idx" "^e\tcall\t
 for u in 3 2 1; do "$lopan" edit "$dm" - < "$t/du$u" > /dev/null; done
 check "move: undone exactly (modules)" 'diff -r "$dm" "$t/dm-before" > /dev/null'
 
+# a new name that the language can't import: the file has it, the imports stay as they are, and who has them is said
+un=$t/unimportable
+mkdir -p "$un/pkg" "$un/my-dir" "$un/hs/App" "$un/lua"
+printf 'def f():\n    return 1\n' > "$un/util.py"; cp "$un/util.py" "$un/pkg/util.py"; : > "$un/pkg/__init__.py"; echo 'x = 1' > "$un/my-dir/z.py"
+printf 'import os, util\nprint(util.f())\n' > "$un/a.py"; printf 'from util import f\n' > "$un/b.py"
+printf 'import pkg.util\nprint(pkg.util.f())\n# see pkg.util\n' > "$un/c.py"; printf 'from pkg import util\n' > "$un/d.py"
+printf 'from .util import f\n' > "$un/pkg/e.py"; printf 'from . import util\n' > "$un/pkg/g.py"
+printf 'module App.Types where\nt = 1\n' > "$un/hs/App/Types.hs"; printf 'module Main where\nimport App.Types\nmain = print t\n' > "$un/hs/Main.hs"
+printf 'return 1\n' > "$un/lua/util.lua"; printf 'local u = require "util"\n' > "$un/lua/main.lua"
+cp -r "$un" "$t/un-before"
+left_alone() { # WHO STILL HAS THE OLD NAME, OPERATION...: they are named; no text differs; the undo is exact
+    who=$1; shift
+    said=$("$lopan" edit "$un" "$@" 2>&1 > "$t/un-undo")
+    texts=$(cd "$un" && find . -type f -exec cat {} + | sort | cksum); was=$(cd "$t/un-before" && find . -type f -exec cat {} + | sort | cksum)
+    "$lopan" edit "$un" - < "$t/un-undo" > /dev/null 2>&1
+    check "move: $* leaves the imports, and says whose (got: $said)" '[ "${said##*imported: }" = "$who" ] && [ "$texts" = "$was" ] && diff -r "$un" "$t/un-before" > /dev/null'
+}
+left_alone "a.py, b.py" rename util.py '' my-util.py
+left_alone "a.py, b.py" rename util.py '' class.py
+left_alone "a.py, b.py" rename util.py '' 2util.py
+left_alone "a.py, b.py" rename util.py '' my.util.py
+left_alone "c.py, d.py, pkg/e.py, pkg/g.py" rename pkg/util.py '' my-util.py
+left_alone "c.py, d.py" rename pkg '' my-pkg
+left_alone "a.py, b.py" move util.py '' my-dir
+left_alone "hs/Main.hs" rename hs/App/Types.hs '' My-Types.hs
+"$lopan" edit "$un" rename lua/util.lua '' my-util.lua > "$t/un-undo" 2>/dev/null
+check "move: a language that takes any name gets it" 'grep -q "require \"my-util\"" "$un/lua/main.lua"'
+
 # editing by naming nodes; every operation prints what undoes it
 ed=$t/ed
 cp -r "$m" "$ed"

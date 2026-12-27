@@ -13,8 +13,9 @@
  * it back exactly. So anything that can send a line of text can edit, and
  * everything can be undone.
  *
- * Nothing here knows a language: a definition is the lines its node
- * covers, and a name is where the frontend said it is written. Moving a
+ * Nothing here knows a language, but for what a module may be called
+ * (name_importable): a definition is the lines its node covers, and a name
+ * is where the frontend said it is written. Moving a
  * function does not add the import its new neighbours would need; the map
  * shows what broke.
  */
@@ -55,6 +56,10 @@ typedef struct {
     String8 error;
     String8 now;  /* id of what the operation made or moved, to select */
     u32 rewrites; /* places where an import or a module's name was written again */
+    /* files whose imports still say the old name of what was moved, as its language can't import the new one */
+    String8 *stale;
+    u32 stale_count;
+    String8 unimportable; /* that name */
 } Edit;
 
 internal b32 fail(Edit *e, char const *fmt, String8 a) {
@@ -558,6 +563,68 @@ internal String8 import_fresh(Edit *e, ImportFix *fx, ProjImport *im, String8 im
     return Str8(0, 0);
 }
 
+/* Can a file of the importer's language name the module at this path, without its type (my-util: not in Python)? Where that isn't plain, yes: some
+ * languages take any name (Lua's require "my-util"), some have a way to quote one */
+internal b32 name_importable(String8 importer, String8 path) {
+    static char const *const python_words[] = {
+        "False", "None",     "True",  "and",    "as",   "assert", "async",  "await",    "break",
+        "class", "continue", "def",   "del",    "elif", "else",   "except", "finally",  "for",
+        "from",  "global",   "if",    "import", "in",   "is",     "lambda", "nonlocal", "not",
+        "or",    "pass",     "raise", "return", "try",  "while",  "with",   "yield",
+    };
+    String8 ext = Str8Skip(importer, path_no_ext(importer).size);
+    b32 python = Str8Match(ext, Str8Lit(".py")) || Str8Match(ext, Str8Lit(".pyi"));
+    b32 haskell = Str8Match(ext, Str8Lit(".hs")) || Str8Match(ext, Str8Lit(".lhs"));
+    if (!python && !haskell && !Str8Match(ext, Str8Lit(".java")))
+        return b_true;
+    while (path.size) {
+        String8 part = Str8Eat(&path, '/');
+        if (!part.size || (part.str[0] >= '0' && part.str[0] <= '9') ||
+            (haskell && part.str[0] < 0x80 && !(part.str[0] >= 'A' && part.str[0] <= 'Z')))
+            return b_false;
+        for (usize i = 0; i < part.size; i++)
+            if (!word_char(part.str[i]) || part.str[i] == '.' || (part.str[i] == '\'' && !haskell))
+                return b_false;
+        for (u32 k = 0; python && k < ArrayCount(python_words); k++)
+            if (Str8Match(part, Str8C(python_words[k])))
+                return b_false;
+    }
+    return b_true;
+}
+
+/* an import in `file` still says the old name */
+internal void stale_add(Edit *e, String8 file, String8 unimportable) {
+    e->unimportable = unimportable;
+    for (u32 k = 0; k < e->stale_count; k++)
+        if (Str8Match(e->stale[k], file))
+            return;
+    e->stale[e->stale_count++] = file;
+}
+
+/* does the line say `name`, whole, whatever dots stand beside it (.util, pkg.util)? */
+internal b32 says_name(String8 line, String8 name) {
+    for (usize i = 0; name.size && i + name.size <= line.size; i++) {
+        u8 before = i ? line.str[i - 1] : ' ', after = i + name.size < line.size ? line.str[i + name.size] : ' ';
+        if (Str8Match(Str8Substr(line, i, i + name.size), name) && (before == '.' || !word_char(before)) &&
+            (after == '.' || !word_char(after)))
+            return b_true;
+    }
+    return b_false;
+}
+
+/* An import that isn't rewritten, though the file it means may have gone from under it: in Python one from beside the
+ * importer (from .util import f), or of a name out of a package (from pkg import util) */
+internal void stale_if_python(Edit *e, ProjImport *im, String8 line, String8 from, String8 to) {
+    String8 name = path_no_ext(Str8PathBase(from)), fresh = path_no_ext(Str8PathBase(to));
+    if (Str8Match(name, fresh) || !says_name(line, name))
+        return;
+    b32 it = Str8Match(im->to, from) || Str8HasPrefix(im->to, Str8Cat2(e->arena, from, Str8Lit("/")));
+    b32 its_package = Str8Match(path_no_ext(Str8PathBase(im->to)), Str8Lit("__init__")) &&
+                      Str8Match(path_dir(im->to), path_dir(from));
+    if ((it || its_package) && !name_importable(im->from, fresh))
+        stale_add(e, moved_path(e, im->from, from, to), fresh);
+}
+
 /* one import, rewritten in its file if the move changes what it should say. False if the file could not be changed */
 internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from, String8 to) {
     String8 importer1 = moved_path(e, im->from, from, to);
@@ -565,7 +632,8 @@ internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from
     b32 importer_moved = importer1.str != im->from.str;
     b32 imported_moved = imported1.str != im->to.str;
     String8 t = im->target;
-    if ((!importer_moved && !imported_moved) || !t.size)
+    b32 package = Str8Match(path_no_ext(Str8PathBase(im->to)), Str8Lit("__init__")); /* what is in it may have moved */
+    if ((!importer_moved && !imported_moved && !package) || !t.size)
         return b_true;
 
     /* how it is written on its line */
@@ -574,17 +642,30 @@ internal b32 fix_one_import(Edit *e, ImportFix *fx, ProjImport *im, String8 from
     if (!im->line || im->line > l.count)
         return b_true;
     String8 line = lines_get(&l, im->line, im->line);
+    if (!importer_moved && !imported_moved) {
+        stale_if_python(e, im, line, from, to);
+        return b_true;
+    }
     String8 written;
     b32 module;
     usize at = import_find(e, line, t, &written, &module);
-    if (at == STR8_NOT_FOUND)
+    if (at == STR8_NOT_FOUND) {
+        stale_if_python(e, im, line, from, to);
         return b_true;
+    }
 
     String8 fresh = import_fresh(e, fx, im, importer1, imported1, imported_moved, module);
+    if (!fresh.size)
+        stale_if_python(e, im, line, from, to);
     if (!fresh.size || Str8Match(fresh, t))
         return b_true;
     if (module) {
+        b32 importable = name_importable(im->from, fresh);
         fresh = dotted(e->arena, fresh);
+        if (!importable) {
+            stale_add(e, importer1, fresh);
+            return b_true;
+        }
         if (!renamed_has(fx, imported1))
             renamed_add(fx, imported1, written, fresh);
     }
@@ -639,7 +720,7 @@ internal void rename_unimported(Edit *e, ImportFix *fx, String8 from, String8 to
             continue;
         String8 old = dotted(e->arena, Str8Skip(stem, root.size));
         String8 fresh = dotted(e->arena, Str8Skip(stem1, root.size));
-        if (!Str8Match(old, fresh))
+        if (!Str8Match(old, fresh) && name_importable(file1, Str8Skip(stem1, root.size)))
             renamed_add(fx, file1, old, fresh);
     }
 }
@@ -718,6 +799,7 @@ internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     ImportFix fx = { 0 };
     fx.renamed = PushArrayNoZero(e->arena, Renamed, count + e->ix->node_count + 1);
     fx.roots = PushArrayNoZero(e->arena, String8, count + 1);
+    e->stale = PushArrayNoZero(e->arena, String8, count + 1);
 
     for (u32 i = 0; i < count; i++)
         if (!fix_one_import(e, &fx, &imps[i], from, to))
@@ -1468,9 +1550,16 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
     /* done, and worth a word: what else was written besides what was asked, and what was left */
     if (ok && message && e->rewrites)
         OutStr(message, Str8F(e->arena, "%u import%s rewritten", e->rewrites, e->rewrites == 1 ? "" : "s and names"));
+    if (ok && message && e->stale_count) {
+        OutStr(message, Str8F(e->arena, "%s%u file%s still import%s the old name, as %.*s can't be imported: ",
+                              e->rewrites ? "; " : "", e->stale_count, e->stale_count == 1 ? "" : "s",
+                              e->stale_count == 1 ? "s" : "", Str8Expand(e->unimportable)));
+        for (u32 k = 0; k < e->stale_count; k++)
+            OutStr(message, Str8F(e->arena, "%s%.*s", k ? ", " : "", Str8Expand(e->stale[k])));
+    }
     String8 left = ok && !primitive ? folders_left(e, Proj_Root(p)) : Str8(0, 0);
     if (message && left.size)
-        OutStr(message, Str8F(e->arena, "%s%.*s", e->rewrites ? "; " : "", Str8Expand(left)));
+        OutStr(message, Str8F(e->arena, "%s%.*s", e->rewrites || e->stale_count ? "; " : "", Str8Expand(left)));
     ArenaRelease(e->arena);
     return ok;
 }

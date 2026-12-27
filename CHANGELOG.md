@@ -51,6 +51,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- A Python file or folder renamed to what can't be imported (`my-util.py`, `class.py`) had `import my-util` written into the files
+  that use it, which then didn't run. The imports stay as they are now, and lopan says which files have them. Haskell and Java the
+  same.
 - The exported page: a new `#place` in the address of an open page did nothing until it was loaded again.
 - The exported page: a file without text (empty, or binary) had no name once one was near.
 - The exported page: the small map lacked its lower part in a wide window, and the map vanished for a moment while the window was

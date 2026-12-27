@@ -115,6 +115,9 @@ language.
     list of modules to build (a `.cabal` file), in comments.
     `App.Types.Other` is left alone if that file exists, since it's a
     separate module.
+  - A name the language can't import (`my-util.py`, `class.py`; Python,
+    Haskell and Java) is written nowhere: the file is renamed, the imports
+    stay as they are, and the message names the files that have them.
   - Left untouched: names the index didn't resolve to a project file,
     modules nothing imports, declarations that name the directory rather
     than the file (`package com.x;`), and paths in build files.
