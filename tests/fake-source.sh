@@ -75,6 +75,13 @@
 #   onelink: the log's only cell is on its second line; bytes: rows of bytes); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
+# FAKE_PARTS=1: d/a.txt and d/b.txt have two tabs: `rows` (first panel parts), a line for
+#   each KEY k1 to k8, and `bytes` (tint), rows of bytes, four to a KEY. The panel of `rows`:
+#   a line, then the parts `fields` (a table of five columns; k3 has two rows in it, k3.zip one
+#   more in that; the value of k2 can be changed, e:k2), `read as` (a table of three) and `source`
+#   (lines, a link to `bytes` of d/b.txt). Of k5 there is no `fields`, of k6 no part, of k7
+#   nothing to say, and k8 has sixty rows more in its `fields`. d/b.txt has no `source`.
+#   =old: the same without the words tint and parts, as a source from before them.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
 # at the moment it is asked for, so a test can change it while a value is
 # typed. `before`: a row has come before the first, with a cell of its own
@@ -123,6 +130,65 @@ word1=page # a page's first word: its cell can be changed (edit: write e:w1)
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
 
+# with FAKE_PARTS, TEXT and SPANS of a page (rows, bytes), or of the panel about a KEY: escaped, a tab between them
+parts_text() { # ID NAME KEY (no KEY: the page)
+    awk -v id="$1" -v name="$2" -v about="$3" -v page="$(($# < 3))" '
+        function say(words) { text = text words "\\n"; line++ }
+        function span(col, len, class, key, note, dst, edit) { # its last fields only as far as there is something in them
+            words = line "\\t" col "\\t" len "\\t" class
+            if (key note dst edit != "") words = words "\\t" key "\\t" note
+            if (dst edit != "") words = words "\\t" dst
+            if (edit != "") words = words "\\t" edit
+            spans = spans words "\\n"
+        }
+        function heading(words) { say(words); span(1, length(words), 6) }
+        function row(key, deep, what, at, size, type, value, edit,   words) { # every row as wide as the widest, folded or not
+            words = sprintf("%-14s  %-6s  %-4s  %-8s  %s", sprintf("%" (deep * 2) "s%s", "", what), at, size, type, value)
+            say(words)
+            span(deep * 2 + 1, length(what), "", key, what " of " about)
+            span(31, length(type), 5)
+            span(41, length(value), 3, key, "the value of " what, "", edit)
+        }
+        BEGIN {
+            if (page && name == "bytes") {
+                for (r = 1; r <= 3; r++) {
+                    say("00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f")
+                    for (b = 0; b < 16; b++) span(1 + b * 3 + int(b / 8), 2, "", "r" r "-" int(b / 4))
+                }
+            } else if (page && name == "rows") {
+                for (k = 1; k <= 8; k++) { say("k" k "  a line of " id); span(1, 2, "", "k" k, "the note of k" k) }
+            } else if (!page && name == "rows" && about != "k7") {
+                say("about " about)
+                if (about != "k5" && about != "k6") {
+                    heading("fields")
+                    heading(sprintf("%-14s  %-6s  %-4s  %-8s  %s", "name", "offset", "size", "type", "value"))
+                    row("k1", 0, "title", "0x00", 16, "text", "\"one\"")
+                    row("k2", 0, "count", "0x10", 4, "number", "60", "e:k2")
+                    row("k3", 0, "home", "0x18", 16, "record", "{ two, { 3 } }")
+                    row("k3.city", 1, "city", "0x18", 12, "text", "\"two\"")
+                    row("k3.zip", 1, "zip", "0x24", 4, "record", "{ 3 }")
+                    row("k3.zip.code", 2, "code", "0x24", 4, "number", "3")
+                    row("k4", 0, "next", "0x28", 8, "record", "nothing")
+                    for (n = 1; about == "k8" && n <= 60; n++) row("m" n, 0, "more" n, sprintf("0x%x", 40 + n * 8), 8, "number", n)
+                    say("")
+                }
+                if (about != "k6") {
+                    heading("read as")
+                    heading("type    value  in hex")
+                    say("number  60     0x3c"); span(1, 6, 5); span(9, 2, 3)
+                    say("text    <      0x3c"); span(1, 4, 5); span(9, 1, 2)
+                    say("")
+                }
+                if (about != "k6" && id == "d/a.txt") {
+                    heading("source")
+                    say("a line of its own")
+                    say("first seen in b"); span(15, 1, "", "", "", "d/b.txt", "\\t\\tbytes\\t1")
+                }
+            }
+            printf "%s\t%s", text, spans
+        }'
+}
+
 answer() {
     n=$(printf '%s' "$2" | wc -c)
     printf '%s\t%d\n%s' "$1" $((n)) "$2"
@@ -170,6 +236,10 @@ index() {
     fi
     [ "${FAKE_WHAT:-}" = 1 ] && printf 'a\td\twhat\tdeployment\na\td/a.txt\twhat\tpod\na\td/b.txt\twhat\tpo\\nd\n'
     [ "${FAKE_COPY:-}" = 1 ] && printf 'a\td/b.txt\tcopy:path\t/real/b-%s\na\td/b.txt\tcopy:address\tb:80\na\td/b.txt\tcopy:name\tbee\na\td/b.txt\tcopy:two\tls\\nrm x\na\td/b.txt\tcopy:escape\tls\033[2K\na\td/b.txt\tcopy:z1\t1\na\td/b.txt\tcopy:z2\t2\na\td/b.txt\tcopy:z3\t3\na\td/b.txt\tcopy:z4\t4\na\t.\tcopy:path\t/real\n' "$moved"
+    if [ -n "${FAKE_PARTS:-}" ]; then
+        parts=" parts" tint="tint"; [ "$FAKE_PARTS" = old ] && parts="" tint=""
+        for id in d/a.txt d/b.txt; do printf 'a\t%s\ttabs\trows\\t1\\t\\tfirst panel%s\\nbytes\\t1\\t\\t%s\n' "$id" "$parts" "$tint"; done
+    fi
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
@@ -409,11 +479,16 @@ $hit" ;;
                                     # and to two that aren't on the map: one that comes while it is selected, one that never does
                                     spans="${spans}4\\t1\\t6\\t\\tk3\\tfar\\td/far.txt\\t\\t\\tlog\\t1\\tk40\\n5\\t1\\t6\\t\\tk4\\tlost\\td/lost.txt\\n"
                                 fi
+                                if [ -n "${FAKE_PARTS:-}" ]; then
+                                    if [ "$about" = no ]; then text=$(parts_text "$id" "$name"); else text=$(parts_text "$id" "$name" "$about"); fi
+                                    spans=${text#*"$tab"}; text=${text%%"$tab"*}
+                                fi
                                 [ "$id" = d/a.txt ] && [ "$dropped" = 1 ] && { text=""; spans=""; } # gone: nothing of it
                                 # (one that forgets to say which tab the page is of)
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 ends=$name
-                                if [ "$about" != no ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
+                                [ "$about" != no ] && [ -n "${FAKE_PARTS:-}" ] && ends="$name${tab}panel${tab}$about${nth:+$tab$nth}"
+                                if [ "$about" != no ] && [ -z "${FAKE_PARTS:-}" ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
                                     ends="$name${tab}panel${tab}$about${nth:+$tab$nth}"; which=""
                                     [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL.old" ] && ends="$name${tab}panel${tab}$about" # knows no N
                                     case "$nth" in 0 | "") ;; *) which=" number $nth" ;; esac
