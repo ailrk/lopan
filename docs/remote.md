@@ -447,7 +447,7 @@ once more, as SPANS are.
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
 | PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
-| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, on the page and in its panel (a chunk's bytes, field by field). A word the window doesn't know is passed over |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading, on the page and in its panel (a chunk's bytes, field by field). A word the window doesn't know is passed over |
 
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
@@ -479,16 +479,17 @@ of three columns or more, parted so, are a table: they are not wrapped,
 nor the lines of two columns that stand with them, and the panel scrolls
 sideways. An empty TEXT: nothing to say, which the window says in its place.
 
-On a tab with the flag `parts`, a line of the panel that is a heading
-(CLASS 6 from its first letter) and has no columns begins a part, and the
+On a tab with the flag `parts`, a line of the panel that is all heading
+(CLASS 6, from its first letter to its last) and has no columns begins a part, and the
 window may show the parts as tabs, called by that line. What stands before
 the first is seen with each, and one with nothing under it is left out.
 The window stays on the part the reader chose, by its name, from cell to
 cell and box to box; where there is none of that name it shows the first.
 So what says most about a cell comes first.
 
-There, a table is a heading with columns (three or more, two spaces or
-more between them) and the lines under it up to an empty one. Lines of it
+There, a table is a line that is all heading and has columns (three or
+more, two spaces or more between them), and the lines under it up to an
+empty one. Lines of it
 that begin further in than the row above belong to that row, and the
 window may fold them away: the source sends them all. A row is known again
 by the KEY of its first cell, or by its first column.

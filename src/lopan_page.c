@@ -186,23 +186,39 @@ internal u32 line_columns(String8 line) {
     return columns;
 }
 
-/* which lines are a table's, and which is its heading */
+/* does line `l` begin as a heading (CLASS 6 from its first letter)? `paint`: where to look on from, line by line;
+ * `whole`: is it one to its last letter? */
+internal b32 heads_line(Page const *page, u32 l, u32 *paint, b32 *whole) {
+    String8 line = Page_Line(page, l);
+    usize letter = 0;
+    while (letter < line.size && line.str[letter] == ' ')
+        letter++;
+    b32 heading = b_false;
+    *whole = b_false;
+    while (line.size && line.str[line.size - 1] == ' ')
+        line.size--;
+    for (; *paint < page->paint_count && page->paints[*paint].line <= l; (*paint)++) {
+        Paint const *p = &page->paints[*paint];
+        b32 its = p->line == l && p->cls == Paint_Heading;
+        heading |= its && p->col == letter + 1;
+        *whole |= its && p->col - 1u < line.size && p->col - 1u + p->len >= line.size;
+    }
+    return heading;
+}
+
+/* Which lines are a table's, and which is its heading: that is one from end to end, the names of the columns. One that
+ * begins as a heading and goes on as text (a chunk's type, its address and size) is over something else */
 internal void find_tables(Page *page, Arena *arena) {
     page->table = PushArray(arena, u32, page->lines + 2);
     u32 paint = 0, head = 0;
     for (u32 l = 1; l <= page->lines; l++) {
         String8 line = Page_Line(page, l);
-        usize letter = 0;
-        while (letter < line.size && line.str[letter] == ' ')
-            letter++;
-        b32 heading = b_false;
-        for (; paint < page->paint_count && page->paints[paint].line <= l; paint++)
-            heading |= page->paints[paint].line == l && page->paints[paint].cls == Paint_Heading &&
-                       page->paints[paint].col == letter + 1;
-        if (letter == line.size)
+        u32 columns = line_columns(line);
+        b32 whole;
+        if (heads_line(page, l, &paint, &whole))
+            head = whole && columns >= 3 ? l : 0;
+        else if (!columns)
             head = 0;
-        else if (heading)
-            head = line_columns(line) >= 3 ? l : 0;
         page->table[l] = head;
     }
 }
@@ -285,10 +301,12 @@ u32 Page_Tone(Page const *page, String8 key) {
     return at < page->tone_count && Str8Match(page->tones[at].key, key) ? page->tones[at].tone : 0;
 }
 
-/* By turns, in the order they are read. A tone the cell before has, or the
- * one after already, is not taken; nor, if another is left, one from the line
- * above, over the cell: fields of the same widths in each row would stand in
- * stripes else */
+/* By turns, in the order they are read, and anew after each heading: like
+ * things below like headings (chunks of one type) have like tones, and the
+ * eye learns which is which. A tone the cell before has, or the one after
+ * already, is not taken; nor, if another is left, one from the line above,
+ * over the cell: fields of the same widths in each row would stand in stripes
+ * else */
 void Page_Tones(Page *page, Arena *arena) {
     page->tones = PushArray(arena, KeyTone, page->cell_count + 1);
     for (u32 c = 0; c < page->cell_count; c++)
@@ -299,20 +317,26 @@ void Page_Tones(Page *page, Arena *arena) {
             (!page->tone_count || !Str8Match(page->tones[page->tone_count - 1].key, page->tones[c].key)))
             page->tones[page->tone_count++].key = page->tones[c].key;
 
-    u32 last = PAGE_TONES;
+    u32 last = PAGE_TONES, line = 0, begins = 0, paint = 0; /* begins: the last heading's line */
+    b32 whole;
     for (u32 c = 0; c < page->cell_count; c++) {
         PageCell const *k = &page->cells[c];
+        while (line < k->line)
+            if (heads_line(page, ++line, &paint, &whole)) {
+                begins = line;
+                last = PAGE_TONES;
+            }
         if (!k->key.size || Page_Tone(page, k->key))
             continue;
         u32 against[PAGE_TONES + 1] = { 0 }; /* how much speaks against each */
-        if (c)
+        if (c && k[-1].line >= begins)
             against[Page_Tone(page, k[-1].key)] += 8;
         u32 next = c + 1;
         while (next < page->cell_count && Str8Match(page->cells[next].key, k->key))
             next++;
         if (next < page->cell_count)
             against[Page_Tone(page, page->cells[next].key)] += 4;
-        for (u32 a = page->cells_from[k->line - 1]; a < page->cells_from[k->line]; a++) {
+        for (u32 a = page->cells_from[k->line - 1]; k->line > begins && a < page->cells_from[k->line]; a++) {
             PageCell const *up = &page->cells[a];
             if (up->col < k->col + k->len && k->col < up->col + up->len)
                 against[Page_Tone(page, up->key)] = Max(against[Page_Tone(page, up->key)], 2u);
@@ -460,12 +484,12 @@ internal b32 table_from(Page const *page, u32 l) {
     return b_false;
 }
 
-/* by line: is it a heading from its first letter on? In `arena`, lines + 2 of them */
+/* by line: is all of it a heading? In `arena`, lines + 2 of them */
 internal u8 *heading_lines(Page const *page, Arena *arena) {
     u8 *heading = PushArray(arena, u8, page->lines + 2);
     for (u32 k = 0; k < page->paint_count; k++) {
         Paint const *p = &page->paints[k];
-        if (p->cls == Paint_Heading && p->col == 1 && p->line <= page->lines)
+        if (p->cls == Paint_Heading && p->col == 1 && p->line <= page->lines && p->len >= Page_Line(page, p->line).size)
             heading[p->line] = 1;
     }
     return heading;

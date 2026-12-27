@@ -490,8 +490,8 @@ typedef struct {
  * taken apart into colours, links and cells. The cells are in line and
  * column order, each with its note (its own; else its key's first; else
  * that of the narrowest wider span over it), and indexed by line. A table is
- * a heading (CLASS 6 from its first letter) of three columns or more, and the
- * lines under it up to an empty one or another heading */
+ * a heading (CLASS 6 from its first letter to its last) of three columns or
+ * more, and the lines under it up to an empty one or another heading */
 typedef struct {
     String8 text;
     u32 *line_at; /* where each line starts in text; lines + 1 of them */

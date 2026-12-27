@@ -1897,7 +1897,7 @@ static void test_page_parts(Arena *arena) {
     TextSpan spans[5] = { 0 };
     u32 heads[4] = { 2, 3, 12, 14 };
     for (u32 k = 0; k < 4; k++)
-        spans[k] = (TextSpan){ .line = heads[k], .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading };
+        spans[k] = (TextSpan){ .line = heads[k], .col = 1, .len = 40, .has_class = b_true, .cls = Paint_Heading };
     spans[4] =
         (TextSpan){ .line = 15, .col = 2, .len = 2, .has_class = b_true, .cls = Paint_Heading }; /* not at its first */
     PageAnswer answer = { .text = text, .spans = spans, .span_count = 5 };
@@ -1957,6 +1957,25 @@ static void test_tones(Arena *arena) {
         CHECK(key < 3 || tone != Page_Tone(&page, Str8C(keys[key - 3]))); /* above it */
     }
     CHECK(Page_Tone(&page, Str8Lit("none")) == 0 && Page_Tone(&page, Str8Lit("")) == 0);
+
+    /* two of a kind, each under its heading, the first with one thing more: what they share has one tone in both */
+    TextSpan twice[] = { { .line = 1, .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 2, .col = 1, .len = 2, .key = Str8Lit("a1") },
+                         { .line = 2, .col = 4, .len = 2, .key = Str8Lit("b1") },
+                         { .line = 3, .col = 1, .len = 5, .key = Str8Lit("c1") },
+                         { .line = 4, .col = 1, .len = 5, .key = Str8Lit("d1") },
+                         { .line = 5, .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 6, .col = 1, .len = 2, .key = Str8Lit("a2") },
+                         { .line = 6, .col = 4, .len = 2, .key = Str8Lit("b2") },
+                         { .line = 7, .col = 1, .len = 5, .key = Str8Lit("c2") } };
+    PageAnswer two = { .text = Str8Lit("type\n00 00\n00 00\n00 00\ntype\n00 00\n00 00\n"),
+                       .spans = twice,
+                       .span_count = ArrayCount(twice) };
+    Page_Make(&page, arena, &two);
+    Page_Tones(&page, arena);
+    CHECK(Page_Tone(&page, Str8Lit("a1")) == Page_Tone(&page, Str8Lit("a2")));
+    CHECK(Page_Tone(&page, Str8Lit("b1")) == Page_Tone(&page, Str8Lit("b2")));
+    CHECK(Page_Tone(&page, Str8Lit("c1")) == Page_Tone(&page, Str8Lit("c2")) && Page_Tone(&page, Str8Lit("c2")));
 }
 
 /* a table: a heading of three columns or more and what is under it, to an empty line; its heading stays in sight, in the
@@ -1970,16 +1989,18 @@ static void test_tables(Arena *arena) {
     v->H = v->full_h = 860;
     TextSpan spans[] = { { .line = 1, .col = 1, .len = 5, .has_class = b_true, .cls = Paint_Heading },
                          { .line = 2, .col = 1, .len = 16, .has_class = b_true, .cls = Paint_Heading },
-                         { .line = 7, .col = 6, .len = 13, .has_class = b_true, .cls = Paint_Heading } };
-    PageAnswer a = { .text = Str8Lit(
-                         "parts\nname  size  type\na  1  int\n  b  2  int\nc  3  int\n\n     00 01  08 09\n0000  a0\n"),
+                         { .line = 7, .col = 6, .len = 13, .has_class = b_true, .cls = Paint_Heading },
+                         { .line = 9, .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading } };
+    PageAnswer a = { .text = Str8Lit("parts\nname  size  type\na  1  int\n  b  2  int\nc  3  int\n\n     00 01  08 "
+                                     "09\n0000  a0\nChunk  0x10  48 B\n0000  a0\n"),
                      .spans = spans,
-                     .span_count = 3 };
-    u32 const of[] = { 0, 2, 2, 2, 2, 0, 0, 0 }; /* a heading alone is none, nor is one of two columns */
+                     .span_count = 4 };
+    /* a heading alone is none, nor is one of two columns, nor one that goes on as text */
+    u32 const of[] = { 0, 2, 2, 2, 2, 0, 0, 0, 0, 0 };
     for (u32 way = 0; way < 3; way++) {
         EditorText *tx = way == 1 ? &v->editor.panel.text : &v->editor.text;
         editor_text_make(tx, &a);
-        for (u32 l = 1; l <= 8; l++)
+        for (u32 l = 1; l <= 10; l++)
             CHECK(tx->page.table[l] == of[l - 1]);
         PageRow left[] = { { .line = 2, .to = 16 }, { .line = 4, .to = 11 }, { .line = 5, .to = 9 } };
         if (way == 1) {
