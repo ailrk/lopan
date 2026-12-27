@@ -77,7 +77,7 @@
         <picture><source srcset="img/trail-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/trail.webp" width="1400" height="860" loading="lazy" alt="Four numbered steps: Cmd_Pull, Cmd_Merge, Cmd_Commit and Index_Save, with the lines taken between them"></picture>
       </figure>
       <p>Click one place, Shift+click another and press <kbd>w</kbd> to see how one reaches the
-        other.</p>
+        other. At a dashed step the code only mentions the next name and doesn't call it.</p>
       <figure>
         <picture><source srcset="img/way-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls from main to Pack_Stats"></picture>
       </figure>
@@ -134,6 +134,14 @@
         <picture><source srcset="img/with-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/with.webp" width="1400" height="860" loading="lazy" alt="A binary tree in the heap of a running program, drawn as a tree"></picture>
       </figure>
       <pre><code>lopan ./program --with heappopotamus</code></pre>
+      <p>Select a box and press <kbd>o</kbd> to read what the program knows about it, in an editor
+        beside the map. Here it shows a bank's accounts as bytes, coloured by field. The panel under
+        them has the values, and one account's last payment folded open. <kbd>e</kbd> changes a
+        value, and <kbd>u</kbd> undoes it. The editor isn't in the download yet; it comes with the
+        next release.</p>
+      <figure>
+        <picture><source srcset="img/editor-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/editor.webp" width="1400" height="860" loading="lazy" alt="The heap of a small bank program, and beside it the editor: the bytes of its accounts, and the fields of one of them with their values"></picture>
+      </figure>
       <p>You can write a program like this yourself. lopan talks to it the way it talks to a lopan on
         another machine, and <a href="https://github.com/ailrk/lopan/blob/master/docs/remote.md#what-crosses-the-network">remote.md</a>
         describes how.</p>
