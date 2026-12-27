@@ -23,6 +23,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
     the map's search.
   - Its title says what the box is and which boxes it is in. Click one to go there.
   - If the box goes from the map while you read, the text stays, under a line that says so.
+  - On a box with nothing to read it says so, and brings the text before back with its box.
   - Every other row of a table stands on a paler ground. A wide one scrolls sideways, and the names of its columns stay on top, in the
     panel, too.
 

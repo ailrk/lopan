@@ -228,7 +228,7 @@ internal void find_only(View *v) {
 
 /* / or Ctrl+F when there is an editor to look in; false if there is none */
 internal b32 editor_find_asked(View *v) {
-    if (!v->editor.open)
+    if (!v->editor.open || v->editor.nothing)
         return b_false;
     find_open(v);
     return b_true;

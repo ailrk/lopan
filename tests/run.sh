@@ -1748,6 +1748,16 @@ X
     # Enter on a link of the page, where there is no panel to go into
     out=$(tabbed "key tab; wait 1; key enter; wait 1")
     check "keys: Enter follows a link of a page without a panel, into its tab and to its cell (got: $out)" 'echo "$out" | grep -q "^b.txt|1 log | none|page 1 1|at 40 1|"'
+    # a box with nothing to read says so, and doesn't show another's text; no key goes to what isn't seen, and it is there again with its box
+    shows() { # SCRIPT: what the editor is about in each state: a box without a text, or a tab and where one is in it
+        tabbed "$1" > /dev/null
+        sed -n 's/^editor_nothing /nothing on /p; s/^editor_tab 1 [0-9]* /tab /p; s/^pager_cursor /at /p; s/^find [01] .*/searching/p' "$t/tab-said" | tr '\n' '|'
+    }
+    out=$(shows "key up; key up; wait 1; goto d; wait 1; key down; type e; type 95; key enter; type /; type x; key pageup; state; goto d/a.txt; wait 1")
+    check "nothing to read: said, and the text before it stays as it was (got: $out)" '[ "$out" = "nothing on d|at 58 1|tab log|at 58 1|" ]'
+    check "nothing to read: and nothing was written nor turned meanwhile" '! grep -q "^edit" "$t/tab-asked" && ! grep -q "a.txt.1" "$t/tab-asked"'
+    out=$(shows "goto d; wait 1; state; goto d/b.txt; wait 1")
+    check "nothing to read: a box that has something is read at once (got: $out)" 'case "$out" in "nothing on d|at 60 1|tab log"*) ;; *) false ;; esac'
     # a search in the editor: / where it has the keys, and it says what it looks through
     found() { # SCRIPT: each state's find line (the box has the keys, only matching lines, rows shown, words, which of how many), and the cursor
         tabbed "$1" > /dev/null
@@ -2141,8 +2151,9 @@ X
     kind=$(sed -n 's/^editor_kind //p' "$t/path-said")
     long 1300x860 "wait 1" > /dev/null; plain=$(sed -n 's/^editor_kind //p' "$t/tab-said")
     check "path: what it is stands by the name, where that is more than a file (got: $kind; of a file: $plain)" '[ "$kind" = parcel ] && [ -z "$plain" ]'
-    out=$(path "click $in; wait 1; state; click $self; wait 1; state; key backspace; wait 1")
-    check "path: a click on a box selects it, on its own name brings back, Backspace a step (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|$deep|d/k1/k2/k3/k4|" ]'
+    path "click $in; wait 1" > /dev/null; back=$(sed -n 's/^path -1 //p' "$t/path-said") # (that box has nothing to read)
+    out=$(path "click $in; wait 1; state; click $back; wait 1; state; key backspace; wait 1")
+    check "path: a click on a box selects it, the name beside it brings back, Backspace a step (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|$deep|d/k1/k2/k3/k4|" ]'
     out=$(path "click $dots; wait 1; click ${dots% *} $((${dots#* } + 30)); wait 1")
     check "path: the dots list the outer boxes, the outermost first (got: $out)" '[ "$out" = "d|" ]'
     up=$(seq 1 40 | sed 's/^/k/' | tr '\n' '/')

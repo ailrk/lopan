@@ -320,7 +320,7 @@ internal void editor_close(View *v) {
         v->editor.selected = b_false;
     v->editor.pager.waiting = v->editor.pager.typing = b_false;
     v->editor.text.selecting = v->editor.cell.typing = b_false;
-    v->editor.find.open = v->editor.find.typing = b_false;
+    v->editor.find.open = v->editor.find.typing = v->editor.nothing = b_false;
     find_again(v);
 }
 
@@ -364,7 +364,8 @@ internal b32 editor_aim_tab(View *v, u32 at, String8 name, u32 k, String8 want) 
 
 /* The editor pointed at another node, where it is: the topic it was on, or
  * the one that node opens on; without topics its pages from the first; with
- * none, its own text when that is here. Neither: what it showed stays. */
+ * none, its own text when that is here. Neither: what it showed is kept, but
+ * not seen (editor.nothing) */
 internal void editor_aim(View *v, u32 at) {
     String8 id = N(v, at)->id;
     if (id.size > sizeof(v->editor.id))
@@ -956,6 +957,15 @@ void View_PageAgain(View *v) {
 internal b32 editor_key(View *v, u32 key, u32 mods) {
     if (!v->editor.open || !v->editor.focused)
         return b_false;
+    if (v->editor.nothing) { /* the keys are for a text that isn't seen: only out of here */
+        if (key == VKey_Up && (mods & VMod_Alt))
+            editor_go_out(v);
+        else if (key == VKey_Escape)
+            v->editor.focused = b_false;
+        else
+            return b_false;
+        return b_true;
+    }
     if (v->editor.cell.typing) {
         editor_value_key(v, key);
         return b_true;
@@ -1075,6 +1085,11 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
 internal b32 editor_char(View *v, u8 c) {
     if (!v->editor.open || !v->editor.focused)
         return b_false;
+    if (v->editor.nothing) {
+        if (c == 'q' || c == 'o')
+            editor_close(v);
+        return b_true;
+    }
     if (v->editor.cell.typing) {
         v->editor.cell.why_len = 0;
         if (c >= 0x20 && v->editor.cell.value_len < sizeof(v->editor.cell.value))
@@ -1204,7 +1219,8 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
         editor_close(v);
         break;
     case Hot_EditorBody:
-        editor_press_page(v, &v->editor.text, x, y, clicks);
+        if (!v->editor.nothing)
+            editor_press_page(v, &v->editor.text, x, y, clicks);
         break;
     case Hot_EditorLink:
         editor_follow(v, &v->editor.text, h->arg);
@@ -1360,6 +1376,8 @@ internal b32 editor_wheel(View *v, f32 x, f32 y, f32 dy, b32 across) {
     EditorParts p = editor_parts(v);
     if (x < p.x || y < p.y || x >= p.x + p.w || y >= p.y + p.h)
         return b_false;
+    if (v->editor.nothing)
+        return b_true; /* what is there doesn't move */
     b32 on_panel = p.panel && (p.beneath ? y >= p.page_bottom : x >= p.panel_x);
     EditorText *tx = on_panel ? &v->editor.panel.text : &v->editor.text;
     if (across)
@@ -1611,6 +1629,20 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w) {
 
     cx = draw_editor_places(v, cx - U(v, 4), y, head);
 
+    if (v->editor.nothing) { /* the selected box's name, and beside it the way back to what was read */
+        f32 right = cx - U(v, 8), at = x + U(v, 12), base = y + head * 0.66f;
+        hot_add(v, x, y, cx - x - U(v, 4), head, Hot_EditorTitle, 0);
+        u8 nb[300];
+        String8 name;
+        at +=
+            text_fit(v, Font_Bold, fs, node_title(v, v->sel.at), (right - at) * 0.6f, &name, nb, sizeof(nb)) + U(v, 16);
+        g->text(g->ctx, Font_Bold, fs, x + U(v, 12), base, name, v->pal.ink, 0);
+        at += g->text(g->ctx, Font_Bold, fs, at, base, Str8Lit("\xe2\x80\xb9"), v->pal.dim, 0) + U(v, 5);
+        text_fit(v, Font_Sans, U(v, 12), editor_title(v), right - at, &name, nb, sizeof(nb));
+        draw_path_name(v, Font_Sans, U(v, 12), at, base, name, v->pal.dim, PATH_SELF);
+        return;
+    }
+
     /* the way to the other pages stands here, or with the tabs if there are any */
     f32 px = v->editor.tab.name_len ? cx : draw_pager(v, cx, y, head);
 
@@ -1708,6 +1740,34 @@ internal f32 draw_editor_places(View *v, f32 right, f32 y, f32 head) {
     return left - U(v, 4);
 }
 
+/* The selected box has nothing to read. The text of the one before is not shown as if it were this one's: it is there
+ * again when its box is selected */
+internal void draw_editor_nothing(View *v) {
+    Gfx *g = v->g;
+    v->editor.find.typing = v->editor.pager.typing = b_false; /* (nothing is typed where one can't see it) */
+    v->editor.cell.drawn = b_false;
+    f32 w, h, head = U(v, EDITOR_HEAD);
+    editor_size(v, &w, &h);
+    editor_stand(v);
+    f32 x = v->editor.x, y = v->editor.y;
+    Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->editor.focused ? v->pal.in : v->pal.panel_line);
+    Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
+    hot_add(v, x, y, w, h, Hot_EditorBody, 0);
+    draw_editor_title(v, x, y, w);
+
+    ArenaTemp t = ScratchGet(0, 0);
+    u32 at = v->sel.at;
+    b32 awaited = v->file_of[at] == at && N(v, at)->line1 && !file_text(v, at); /* its own text is on its way */
+    String8 said = awaited ? TR("reading\xe2\x80\xa6")
+                           : Str8F(t.arena, TRF("nothing to read on %.*s"), Str8Expand(node_title(v, at)));
+    u8 cut[600];
+    String8 shown;
+    text_fit(v, Font_Sans, U(v, 13), said, w - U(v, 28), &shown, cut, sizeof(cut));
+    g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 14), y + head + U(v, 26), shown, v->pal.dim, 0);
+    ScratchRelease(t);
+    draw_editor_edges(v, x, y, w, h);
+}
+
 internal void draw_editor(View *v) {
     if (!v->editor.open)
         return;
@@ -1715,6 +1775,11 @@ internal void draw_editor(View *v) {
     /* a magnifier: it shows what is selected, wherever that is */
     if (v->sel.at != NONE && !editor_reads(v, v->sel.at))
         editor_aim(v, v->sel.at);
+    v->editor.nothing = v->sel.at != NONE && !editor_reads(v, v->sel.at);
+    if (v->editor.nothing) {
+        draw_editor_nothing(v);
+        return;
+    }
     /* the node it reads: its page count may have changed with the index */
     u32 at_node = Idx_Find(v->ix, editor_id(v));
     v->editor.selected = v->sel.at != NONE && editor_reads(v, v->sel.at);
@@ -1875,6 +1940,8 @@ internal void editor_state(View *v, Out *o) {
                  (int)(h->x + h->w / 2), (int)(h->y + h->h / 2));
     }
     OutF(o, "editor_kind %.*s\n", (int)v->editor.kept_kind_len, (char *)v->editor.kept_kind);
+    if (v->editor.nothing && v->sel.at != NONE)
+        OutF(o, "editor_nothing %.*s\n", Str8Expand(node_title(v, v->sel.at)));
     OutStr(o, Str8Lit("editor_title "));
     OutStr(o, editor_title(v));
     OutStr(o, Str8Lit("\n"));

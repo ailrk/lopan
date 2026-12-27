@@ -1164,7 +1164,7 @@ void View_Paste(View *v, String8 s) {
     String8 line = first_line_with_text(s);
     if (!line.size)
         return;
-    b32 into_editor = v->editor.open && v->editor.focused && v->editor.find.typing;
+    b32 into_editor = v->editor.open && v->editor.focused && !v->editor.nothing && v->editor.find.typing;
     if (!v->searching && !into_editor) {
         if (!map_has_keys(v))
             return;

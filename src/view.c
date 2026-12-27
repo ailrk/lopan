@@ -426,6 +426,7 @@ typedef struct {
     PageAnswer sent, sent_aside;
     u32 aside_wide; /* how many places that takes at the least; 0: it has none */
     b32 aside;      /* they are, now */
+    b32 nothing; /* the box selected has nothing to read: that is said, and what was read stays kept for its own box */
     /* in this frame: the KEY of the cell the cursor is on, and of the one under the pointer. What has it is one thing,
      * on the page and in the panel, and lights in both */
     String8 lit_cursor, lit_pointer;

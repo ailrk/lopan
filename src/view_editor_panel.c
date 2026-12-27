@@ -49,7 +49,7 @@ internal b32 panel_subject(View *v, String8 *key, u32 *nth) {
     Editor *e = &v->editor;
     *key = Str8(0, 0);
     *nth = NONE;
-    if (!e->open || e->gone || !e->tab.panel || e->panel.closed || !e->text.shown ||
+    if (!e->open || e->nothing || e->gone || !e->tab.panel || e->panel.closed || !e->text.shown ||
         (e->pager.waiting && !e->pager.again))
         return b_false;
     u32 cell = editor_cur_cell(&e->text);
