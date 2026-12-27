@@ -168,9 +168,10 @@ internal String8 system_path(Arena *arena, char const *path) {
 internal void find_fonts(Arena *arena, String8 *paths) {
     char const *env[Font_Count] = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO" };
     char const *file[Font_Count] = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf" };
+    /* (spacing 0: letters of their own widths. Without it a system that has neither may offer one for code) */
     char const *fc[Font_Count][3] = {
-        { "DejaVu Sans:style=Book", "sans-serif", 0 },
-        { "DejaVu Sans:bold", "sans-serif:bold", 0 },
+        { "DejaVu Sans:style=Book:spacing=0", "sans-serif:spacing=0", 0 },
+        { "DejaVu Sans:bold:spacing=0", "sans-serif:bold:spacing=0", 0 },
         { "DejaVu Sans Mono:style=Book", "monospace", 0 },
     };
     String8 home = Lopan_Home(arena);
