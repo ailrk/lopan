@@ -1976,6 +1976,26 @@ static void test_tones(Arena *arena) {
     CHECK(Page_Tone(&page, Str8Lit("a1")) == Page_Tone(&page, Str8Lit("a2")));
     CHECK(Page_Tone(&page, Str8Lit("b1")) == Page_Tone(&page, Str8Lit("b2")));
     CHECK(Page_Tone(&page, Str8Lit("c1")) == Page_Tone(&page, Str8Lit("c2")) && Page_Tone(&page, Str8Lit("c2")));
+
+    /* a key for each byte under one heading: nothing to tell apart, no tone; under the next a field of two bytes, and
+     * there the one of one byte beside it has one, too */
+    TextSpan raw[] = { { .line = 1, .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading },
+                       { .line = 2, .col = 1, .len = 2, .key = Str8Lit("r1") },
+                       { .line = 2, .col = 4, .len = 2, .key = Str8Lit("r2") },
+                       { .line = 2, .col = 8, .len = 1, .key = Str8Lit("r1") },
+                       { .line = 2, .col = 9, .len = 1, .key = Str8Lit("r2") },
+                       { .line = 3, .col = 1, .len = 4, .has_class = b_true, .cls = Paint_Heading },
+                       { .line = 4, .col = 1, .len = 2, .key = Str8Lit("int") },
+                       { .line = 4, .col = 4, .len = 2, .key = Str8Lit("int") },
+                       { .line = 4, .col = 7, .len = 2, .key = Str8Lit("bool") } };
+    PageAnswer bytes = { .text = Str8Lit("heap\n00 00  ..\ntype\n00 00 00\n"),
+                         .spans = raw,
+                         .span_count = ArrayCount(raw) };
+    Page_Make(&page, arena, &bytes);
+    Page_Tones(&page, arena);
+    CHECK(!Page_Tone(&page, Str8Lit("r1")) && !Page_Tone(&page, Str8Lit("r2")));
+    CHECK(Page_Tone(&page, Str8Lit("int")) && Page_Tone(&page, Str8Lit("bool")));
+    CHECK(Page_Tone(&page, Str8Lit("int")) != Page_Tone(&page, Str8Lit("bool")));
 }
 
 /* a table: a heading of three columns or more and what is under it, to an empty line; its heading stays in sight, in the

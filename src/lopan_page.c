@@ -306,12 +306,26 @@ u32 Page_Tone(Page const *page, String8 key) {
     return at < page->tone_count && Str8Match(page->tones[at].key, key) ? page->tones[at].tone : 0;
 }
 
+/* Has what stands under one heading, the cells `c` up to `to`, anything to tell apart: a cell wider than two letters, or
+ * two of a key side by side? A chunk whose type nobody knows has a key for each byte: every one in a tone of its own
+ * would flicker, and say nothing */
+internal b32 tones_say_something(Page const *page, u32 c, u32 to) {
+    for (; c < to; c++) {
+        PageCell const *k = &page->cells[c];
+        if (k->len > 2 || (c + 1 < to && k[1].line == k->line && k[1].col <= k->col + k->len + 2 && k->key.size &&
+                           Str8Match(k[1].key, k->key)))
+            return b_true;
+    }
+    return b_false;
+}
+
 /* By turns, in the order they are read, and anew after each heading: like
  * things below like headings (chunks of one type) have like tones, and the
  * eye learns which is which. A tone the cell before has, or the one after
  * already, is not taken; nor, if another is left, one from the line above,
  * over the cell: fields of the same widths in each row would stand in stripes
- * else */
+ * else. Under a heading where that would say nothing (tones_say_something)
+ * there is none */
 void Page_Tones(Page *page, Arena *arena) {
     page->tones = PushArray(arena, KeyTone, page->cell_count + 1);
     for (u32 c = 0; c < page->cell_count; c++)
@@ -322,15 +336,27 @@ void Page_Tones(Page *page, Arena *arena) {
             (!page->tone_count || !Str8Match(page->tones[page->tone_count - 1].key, page->tones[c].key)))
             page->tones[page->tone_count++].key = page->tones[c].key;
 
-    u32 last = PAGE_TONES, line = 0, begins = 0, paint = 0; /* begins: the last heading's line */
-    b32 whole;
+    u32 *head = PushArrayNoZero(arena, u32, page->cell_count + 1); /* the last heading's line, for each cell */
+    for (u32 c = 0, line = 0, begins = 0, paint = 0; c < page->cell_count; c++) {
+        b32 whole;
+        while (line < page->cells[c].line)
+            if (heads_line(page, ++line, &paint, &whole) || page->begins[line])
+                begins = line;
+        head[c] = begins;
+    }
+    u32 last = PAGE_TONES, under = 0; /* under: the cells of this heading end there */
+    b32 plain = b_false;
     for (u32 c = 0; c < page->cell_count; c++) {
         PageCell const *k = &page->cells[c];
-        while (line < k->line)
-            if (heads_line(page, ++line, &paint, &whole) || page->begins[line]) {
-                begins = line;
-                last = PAGE_TONES;
-            }
+        u32 begins = head[c];
+        if (c == under) {
+            while (under < page->cell_count && head[under] == begins)
+                under++;
+            last = PAGE_TONES;
+            plain = !tones_say_something(page, c, under);
+        }
+        if (plain)
+            continue;
         if (!k->key.size || Page_Tone(page, k->key))
             continue;
         u32 against[PAGE_TONES + 1] = { 0 }; /* how much speaks against each */
