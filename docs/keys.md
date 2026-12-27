@@ -25,9 +25,7 @@
 | `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
 | `F5` | look for changes now. If the program behind the map has ended, or the connection to another machine is gone, start it again |
 | `e` | open the selection in your editor |
-| `o` | on the map of another program (`--with`): open the selection's pages in the editor. A box that has pages shows a button for it. The editor follows the selection; `o` or `q` closes it |
-| in the editor (`o`) | the arrows or `h` `j` `k` `l` move the cursor; Tab and Shift+Tab go to the next topic and the last, where a box has several; where there is more to say about the cell under the cursor, it stands beside the page: Enter goes into it, to its first link or value, Enter there follows the link or changes the value, and Esc comes back; a name in its title is a link to that box, `…` lists those there is no room for, `Alt+↑` goes one box out; Page Up and Page Down turn the page, or type its number and press Enter (in the panel they read it on, as the wheel over it does); Shift and the wheel, or a sideways one, move a text wider than its room, and the bars at its right and foot are dragged; `\` closes the panel and opens it; three buttons in its title put it at the foot of the map, at its right, or floating over it, where its title is dragged; its edges and the panel's are held to draw them, and stay so; a drag or a double click selects text, `Ctrl+C` copies it; `e` changes a value that can be changed |
-| `/` or `Ctrl+F` in the editor | search the page you are reading. Small letters find capitals too (a to z; é finds only é); a capital finds only itself. Enter goes to the next match, Shift+Enter to the one before; in the text `n` and `N` do. `Ctrl+L`, or the switch, shows only the matching lines and their headings. The search stays from page to page, tab to tab and box to box. Esc ends it. From the map, `Ctrl+F` opens it, and `/` is the map's own search |
+| `o` | on the map of another program (`--with`): open the selection's pages in the editor. A box that has pages shows a button for it. The editor follows the selection; see below |
 | `m`, then drag | move something: a function into another file, a file into another directory. Drop it where it already was and only the map changes |
 | Shift+click | select several places; they move and get removed together |
 | `r` · `Delete` · `n` | rename the selection (everywhere it is used) · remove it · new file next to it |
@@ -54,3 +52,22 @@
 | `?` | all shortcuts |
 | `Esc` | let go of the selection |
 | `Ctrl+W` · `Ctrl+Q` | close the project · quit |
+
+## In the editor (`o`)
+
+| | |
+|---|---|
+| arrows, or `h` `j` `k` `l` | move the cursor |
+| `Tab` · `Shift+Tab` | the next tab, the one before |
+| `Page Up` · `Page Down` | turn the page; or type its number and press Enter |
+| `Enter` | go into the panel, to its first link or value; there Enter follows the link or changes the value, and `Esc` comes back |
+| `e` | change a value that can be changed |
+| drag, double click | select text; `Ctrl+C` copies it |
+| `/` or `Ctrl+F` | search the page you are reading. Small letters find capitals too (a to z; é finds only é); a capital finds only itself. Enter goes to the next match, Shift+Enter to the one before. The search stays from page to page, tab to tab and box to box; `Esc` ends it. From the map, `Ctrl+F` opens it |
+| `n` · `N` | in the text: the next match, the one before |
+| `Ctrl+L` | show only the matching lines and their headings |
+| Shift and the wheel, or a sideways one | move a text that is wider than its room; or drag the bar at its foot |
+| a name in the title | go to that box; `…` lists those there is no room for. `Alt+↑` goes one box out |
+| the three buttons in the title | put the editor at the foot of the map, at its right, or floating; a floating one is dragged by its title. Drag its edges, and the panel's, to size them: they stay so |
+| `\` | close the panel, or open it |
+| `o` or `q` | close the editor |

@@ -96,15 +96,13 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - In a folder of more than 3,000 things, one that grew was drawn over its neighbours. They make room now.
 - With many places picked, or very long paths, `Delete` and a move left some out and said "done", or found nothing by a name it
   had cut short.
-- Of several functions of one name, picked together, `Delete` could refuse, or remove another one with the same text.
+- Of several functions of one name, picked together, `Delete` or a move could refuse, or take another one with the same text.
 - In another language than English, some words stayed English: what a place is (function, file), what was done after an edit,
   and two of the settings.
 - On Windows `lopan-app.exe` opened a console window beside its own.
 - On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
 - On a page with accents, Chinese or Japanese in a line, what stood after them was drawn too far to the right, and lit and clicked
   beside its place.
-- On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
-  it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
 - The tip of a row in a card lay under other cards, and a long one ran over its own card and out of the window. It lies over
   everything now, wraps, and stands beside its card.
 

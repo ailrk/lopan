@@ -88,6 +88,7 @@ refuse to talk, and say so.
 | `Space` | pause |
 | `g` | detail level: files, interfaces, definitions or blocks |
 | `e` | open in your editor |
+| `o` | read more about a box, on a map that another program draws |
 | `m`, then drag | move code or files |
 | `r` `n` `Delete` | rename, new file, remove |
 | `u` | undo |
@@ -194,16 +195,24 @@ remote.dev         docker exec -i devbox
 
 A name with no settings is an ssh host, as with scp.
 
-The other end doesn't have to be lopan. Any program that speaks the same
-protocol can put its own map in the window, named by its own name:
+### Maps that other programs draw
+
+Any program that speaks lopan's protocol can put its own map in the window,
+under its own name:
 
 ```sh
-lopan PLACE --with PROGRAM               # PROGRAM shows PLACE, here
+lopan PLACE --with PROGRAM               # PROGRAM shows PLACE
 lopan PLACE --with PROGRAM -- ARG...     # with arguments of its own
+lopan sources                            # the programs you have used, and whether each fits this lopan
 ```
 
-lopan and the program first check that they speak the same protocol, and
-say so plainly when they don't. See [docs/remote.md](docs/remote.md).
+If the two don't speak the same protocol, lopan says so and opens nothing.
+[docs/remote.md](docs/remote.md) describes how to write such a program.
+
+Select a box on such a map and press `o` to read what the program has to say
+about it. That opens in an editor beside the map: a tab for each topic (a
+log, its events), a search (`/`), and a panel with more about the line you
+are on. Where the program allows it, `e` changes a value and `u` undoes it.
 
 ### Messages from other programs
 
