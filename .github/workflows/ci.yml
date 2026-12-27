@@ -148,6 +148,8 @@ jobs:
         run: sh tests/golden.sh dist/lopan
       - name: matching
         run: sh tests/matching.sh dist/lopan
+      - name: the editor
+        run: just cc=clang editor-opens
       - name: properties
         run: just cc=clang props
 
