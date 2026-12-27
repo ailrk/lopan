@@ -8,106 +8,87 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### New
 
-- In the editor a value is typed where it stands, in a frame of its own, and no longer at the foot. If it is refused, it says so in red,
-  and what you typed stays to be put right.
-- In the editor, what belongs together lights together: a field in the panel and its bytes on the page, for the pointer on either.
-- `lopan --version` says the protocol, too.
-- A program that draws its own map can say what a box is, in a word (`a ID what pod`): the editor's title and the card show it.
-- `lopan sources` lists the programs you open maps with, each with its version, its protocol and whether it fits this lopan.
-- **Tabs.** The window that reads what is selected (`o`) is an editor now: a program that draws its own map can part what a box has
-  to say into topics, a log from its events. Each has a tab and pages of its own, and the window stays on a topic from box to box.
-  A log opens at its end, and stays there as it grows. `Tab` goes to the next.
-- Beside a page the editor can show more about what the cursor is on: what a row or an address leads to, with links and values
-  to change. `Enter` goes into it, `Esc` back.
-  Its lines wrap, a value under its value; the wheel or `Page Up` and `Page Down` read on, and its edge can be drawn wider.
-- Where a page or a panel has more than is in sight, a bar at its right and one at its foot say how much. Drag them, or click beside
-  the handle; a sideways wheel or `Shift` and the wheel go across. A table is never wrapped, and the names of its columns stay on top.
-- A link in the editor may lead to what has no box on the map, if the program that draws the map can bring it. The panel knows which
-  of two rows that look the same you are on, and is there at once when a link brings you to a row.
-- When a box goes from the map while you read it, its page, topics and panel stay as they were read last, under a line that says so.
-  It reads on when the box comes back.
-- The editor's title says the whole name, where the box has only a piece of it, after it what it is, and which boxes it is in. Each is a link:
-  a click goes to that box, `Alt+↑` one box out, `Backspace` back.
-- **The editor stands at the foot of the map**, or at its right, or floats over it: three buttons in its title. Beside the map it covers
-  nothing: the map has the rest, with the box you read in sight. Its edges and that of its panel can be drawn. The place, and the size
-  you gave it in each, stay over pages, topics, boxes and the next start.
-- The panel stays where it is, whatever the cursor is on. Its cross or `\` closes it, and the strip at the edge or `\` brings it
-  back.
-- On the map of a program that draws its own, the card's numbers say what they count: "depends on 2 boxes".
-- Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through
-  a macro or a string isn't seen; "used by: no line on this map" on the map of a program that draws its own.
-- A search on code that finds nothing says that names were looked through, not the text in files. For agents, `find` says
-  the same and names the project it looked in, and `describe` says "none found" and what can be missed.
-- For agents: `describe` says which of the places something depends on, or is used by, are a guess (matched by name, with
-  other definitions of that name to choose from), as the window shows them dotted.
-- A program that draws its own map can say what of a place can be copied, each a row in the right-click menu: a path, an
-  address, a command (docs/remote.md).
-- `/` or `Ctrl+F` in the editor searches the page you are reading, a log or a table, and can show only the lines that match. It
-  stays when you go to another page, tab or box. On the map `/` is still the map's search.
+- **An editor for what another program's map has to say.** Select a box and press `o`: what 0.9.0 showed in a window over the map is
+  read beside it now, so you see where you are while you read. It stands at the foot of the map; the buttons in its title put it
+  at the right, or let it float. The place and the size you give it stay.
+  - **Tabs**, one for each topic: a log, its events. The editor stays on the tab you are on as you go from box to box. A log opens
+    at its end and follows it.
+  - **A panel** beside the page says more about the line you are on, with links to follow and values to change.
+  - What belongs together lights together: a field in the panel and its bytes on the page.
+  - `e` types a new value where the old one stands. If it is refused, that is said in red, and what you typed stays to be put right.
+  - **Search**: `/` or `Ctrl+F` searches the page you are reading, and can show only the lines that match. On the map, `/` is still
+    the map's search.
+  - Its title says what the box is and which boxes it is in. Click one to go there.
+  - If the box goes from the map while you read, the text stays, under a line that says so.
+  - A wide table scrolls sideways, and the names of its columns stay on top.
+
+  [docs/keys.md](docs/keys.md) has its keys. Tabs and the panel come from the program that draws the map: [docs/remote.md](docs/remote.md)
+  says how. From one that doesn't have them yet, you read its pages, as before.
+- **A long text opens at a size you can read**, at its beginning, or at the line you double-click, and the wheel reads on in it. It used
+  to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
+- **`lopan sources`** lists the programs you open maps with: the version and the protocol of each, and whether it fits this lopan.
+  `lopan --version` says the protocol, too.
+- Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through a macro or
+  a string isn't seen; "used by: no line on this map" on another program's map. There the card also says what it counts: "depends
+  on 2 boxes".
+- A search on code that finds nothing says that names were looked through, and not the text in files.
+- A program that draws its own map can add rows to the right-click menu for what can be copied: a path, an address, a command.
+- For coding agents: `describe` marks what is a guess, as the window does with a dotted line, and says "none found" and what can be
+  missed. `find` says which project it looked in.
 
 ### Changed
 
-- **What changed is told apart by more than its colour**: a box has a sign in its corner, + for new, - for removed, a triangle up or
-  down for a size, and a removed one is dashed. The colours are as they were; the legend shows both.
-- A lopan built between two releases says so: `--version` and the start screen show the last release and the commit,
-  `0.9.0+a1b2c3d`.
-- **A long text opens at a size you can read**, at its beginning, or by a double click in the column and at the line you clicked,
-  and the wheel reads on in it. It used to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
+- **What changed can be told without its colour**: the box has a sign in its corner, + for new, - for removed, a triangle for a size that
+  went up or down, a dot for a change in place. A removed box is dashed. The legend shows the signs.
+- A lopan built between two releases shows the last release and the commit: `0.9.0+a1b2c3d`.
 
-### Fixed
+### Fixed: your files
 
-- A Python file or folder renamed to what can't be imported (`my-util.py`, `class.py`) had `import my-util` written into the files
-  that use it, which then didn't run. The imports stay as they are now, and lopan says which files have them. Haskell and Java the
-  same.
-- The exported page: a new `#place` in the address of an open page did nothing until it was loaded again.
-- The exported page: a file without text (empty, or binary) had no name once one was near.
-- The exported page: the small map lacked its lower part in a wide window, and the map vanished for a moment while the window was
-  resized.
-- The exported page: colours stood beside their words behind a letter that isn't ASCII, and wide letters (Japanese, emoji) lay on
-  what follows them.
-- A log that has a link or a value only near its beginning opened there, and not at its end.
-- On a page whose rows come and go, `e` could change another row than the one the cursor had been on: a row was added above it, or
-  it was deleted, by another program. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
-- In the 3D view a box could be drawn over one that stands in front of it, where they stand side by side. A click on a box's side
-  picks that box now, and no longer the one hidden behind it; and on a map of thousands the nearest boxes can be clicked, too.
-- When a set of edits, its undo or its redo failed half way and couldn't be taken back, the part that was done couldn't be
-  undone, and the text of a file removed by it was lost.
-- The same when a single edit of several files (a folder removed or renamed) failed half way. `lopan edit` prints the undo of
-  what stays done, too.
-- `Backspace` at the start of a trail went back and forth between its first two steps. It goes on to where you were before the
-  trail.
-- When a folder is renamed, moved or removed, files that git ignores stay in the old one. lopan says so now.
+- When edits to several files, or their undo, failed half way and couldn't be taken back, what was done couldn't be undone, and the text
+  of a removed file was lost. `lopan edit` prints the undo of what stays done, too.
+- On a page whose rows come and go, `e` could change another row than the one the cursor had been on, if another program added or deleted
+  one above it. The cursor stays on its row now, and if that is gone or was changed, `e` says so first.
+- `Delete` and a move left out some of the places you had picked and still said "done": one inside another, a function when a file was picked
+  too, or some of many. Of several functions of one name, they could refuse, or take another one with the same text.
+- A Python file or folder renamed to something that can't be imported (`my-util.py`, `class.py`) had that name written into the files that
+  use it, which then didn't run. lopan leaves those imports alone now, and says which files have them. The same for Haskell and Java.
+- When a folder is renamed, moved or removed, files that git ignores stay behind in the old one. lopan says so now.
 - A file or folder couldn't be renamed to a name with a space in it.
-- The search and other lists said "." for the place of a thing at the top of the map. They say nothing there now.
-- The undo of an edit in a file set the file's permissions back, too, though another program had changed them since.
-- A folder renamed or moved whose files couldn't be written in the new place left an empty new folder behind, and lopan said
-  nothing was changed.
-- A folder lost its sticky or setgid bit when it was renamed, or removed and brought back.
-- On the map of another program, with ids longer than 1024 bytes, the selection could be lost or go to another box when the
-  map changed.
-- A project that couldn't be opened from the start screen: only the terminal said why, or nothing did. The window says it now.
-- A message wider than the window was cut on both sides. Its beginning can be read now.
-- A file written while lopan was still reading other changes, as when a branch is checked out or an agent writes many files,
-  could stay on the map as it was until something else changed.
-- Hebrew in code was drawn as signs for a missing letter, though the same word in a title was drawn right.
+- A folder renamed or moved whose files couldn't be written in the new place left an empty folder there, and lopan said nothing was changed.
+- A folder lost its sticky or setgid bit when it was renamed, or removed and brought back. The undo of an edit set a file's permissions
+  back, too, though another program had changed them since.
+- When many programs wrote to a project's inbox at the moment it was shortened, a few of their messages were lost.
+
+### Fixed: the map
+
+- A file written while lopan was still reading other changes (a branch checked out, an agent writing many files) could stay on the map as it
+  was until something else changed.
 - The search didn't find `write_pack_file` when you typed `write pack`.
-- On Windows without `sh`, no source could be opened, and the message didn't say why. A source that is a program opens now.
+- `Backspace` at the start of a trail went back and forth between its first two steps. It goes on to where you were before.
+- In a folder of more than 3,000 things, one that grew was drawn over its neighbours.
+- In the 3D view a box could be drawn over one in front of it, and a click could pick the one hidden behind.
+- On another program's map with very long ids, the selection could be lost or go to another box when the map changed.
+- On a page with accents, Chinese or Japanese in a line, what followed was drawn too far to the right, and lit and clicked beside its place.
+- The tip of a row in a card lay under other cards, and a long one ran out of the window.
+- A message wider than the window was cut on both sides. You can read its beginning now.
+- A project that couldn't be opened from the start screen: the window says why now. Before, only the terminal did, or nothing.
+- Hebrew in code was drawn as signs for a missing letter.
 - The small triangles that fold a card were empty boxes on a system with only the Liberation fonts.
-- When many programs wrote to a project's inbox at once as it was cut to its newer half, a few of their messages were lost.
-- `Delete` left out some of the places picked: one inside another, or a function when a file was picked, too. It said "done"
-  all the same.
-- In a folder of more than 3,000 things, one that grew was drawn over its neighbours. They make room now.
-- With many places picked, or very long paths, `Delete` and a move left some out and said "done", or found nothing by a name it
-  had cut short.
-- Of several functions of one name, picked together, `Delete` or a move could refuse, or take another one with the same text.
-- In another language than English, some words stayed English: what a place is (function, file), what was done after an edit,
-  and two of the settings.
-- On Windows `lopan-app.exe` opened a console window beside its own.
-- On Windows an editor for the terminal, opened with `e`, had no window to be seen in. It gets a console of its own.
-- On a page with accents, Chinese or Japanese in a line, what stood after them was drawn too far to the right, and lit and clicked
-  beside its place.
-- The tip of a row in a card lay under other cards, and a long one ran over its own card and out of the window. It lies over
-  everything now, wraps, and stands beside its card.
+- Lists showed "." as the place of a thing at the top of the map.
+- In other languages than English, some words stayed English.
+
+### Fixed: the exported page
+
+- A new `#place` in the address of an open page did nothing until it was loaded again.
+- A file without text (empty, or binary) had no name once you were near.
+- In a wide window the small map lacked its lower part. The map vanished for a moment while the window was resized.
+- Colours stood beside their words after a letter that isn't ASCII, and wide letters (Japanese, emoji) lay over what follows them.
+
+### Fixed: Windows
+
+- `lopan-app.exe` opened a console window beside its own.
+- An editor for the terminal, opened with `e`, had no window to be seen in.
+- Without `sh`, no program that draws its own map could be opened, and the message didn't say why.
 
 ## 0.9.0
 
