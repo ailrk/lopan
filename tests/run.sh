@@ -235,6 +235,8 @@ if command -v node > /dev/null 2>&1; then
     check "the page: colours stand on their words behind letters of two bytes (got: $out)" 'case "$out" in *"1 15 code ; |1 17 type int|1 20 code  b = |1 25 number 42|"*) ;; *) false ;; esac'
     out=$(drawn text "a.c#two" | tr '\n' '|')
     check "the page: a wide letter has two cells, a tab goes on from there, a mention lies on its word (got: $out)" 'case "$out" in *"2 3 comment 日|2 5 comment 本|"*"2 12 type int|"*"code  b; }|"*"2 35 link b|"*) ;; *) false ;; esac'
+    out="$(drawn mini 1300) $(drawn resize | tr '\n' ' ')"
+    check "the page: the small map is as high as it should be, and the map is there while the window is resized (got: $out)" 'set -- $out; [ "$1 $2" = "$3 $4" ] && [ "$5" -gt 0 ] && [ "$6" = 0 ]'
 fi
 
 # labels

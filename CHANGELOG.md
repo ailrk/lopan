@@ -51,6 +51,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- The exported page: the small map lacked its lower part in a wide window, and the map vanished for a moment while the window was
+  resized.
 - The exported page: colours stood beside their words behind a letter that isn't ASCII, and wide letters (Japanese, emoji) lay on
   what follows them.
 - A log that has a link or a value only near its beginning opened there, and not at its end.

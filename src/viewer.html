@@ -222,7 +222,7 @@ class MapView {
     this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
     this.ctx.font = '100px ' + MONO;
     this.charW = this.ctx.measureText('MMMMMMMMMM').width / 1000;
-    this.redraw();
+    this.draw(); // now: a new size has emptied the canvas, and this is asked when the frame is about to be shown
   }
   fitOf(n, maxScale) {
     // a place being looked at goes to the right of the panel that describes
@@ -383,7 +383,7 @@ class MapView {
 
   /* ---- drawing ---- */
 
-  redraw() { if (!this.dirty) { this.dirty = true; requestAnimationFrame(() => this.draw()); } }
+  redraw() { if (!this.dirty) { this.dirty = true; this.frame = requestAnimationFrame(() => this.draw()); } }
   isOpen(n) { return n.kids.length > 0 && Math.sqrt(n.w * n.h) * this.s >= OPEN_PX; }
   offScreen(n) { const x = n.x * this.s + this.ox, y = n.y * this.s + this.oy; return x > this.W || y > this.H || x + n.w * this.s < 0 || y + n.h * this.s < 0; }
   nameOf(n) {
@@ -395,6 +395,7 @@ class MapView {
   }
 
   draw() {
+    if (this.dirty) cancelAnimationFrame(this.frame); // it may be called before the frame asked for
     this.dirty = false;
     const ctx = this.ctx, P = this.P;
     if (this.fly) {
@@ -698,7 +699,8 @@ class MapView {
     if (!m || !this.index) return;
     const r = this.index.root, dpr = this.dpr;
     const k = Math.min(Math.min(300, this.W * 0.25) / r.w, Math.min(210, this.H * 0.28) / r.h), w = Math.max(20, r.w * k), h = Math.max(20, r.h * k);
-    if (m.width !== Math.round(w * dpr)) { m.width = Math.round(w * dpr); m.height = Math.round(h * dpr); m.style.width = w + 'px'; m.style.height = h + 'px'; }
+    // (a new canvas is 300 by 150: as wide as wanted, maybe, and not as high)
+    if (m.width !== Math.round(w * dpr) || m.height !== Math.round(h * dpr)) { m.width = Math.round(w * dpr); m.height = Math.round(h * dpr); m.style.width = w + 'px'; m.style.height = h + 'px'; }
     const c = m.getContext('2d'), P = this.P;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
