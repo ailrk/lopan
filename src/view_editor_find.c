@@ -35,8 +35,8 @@ internal b32 words_at(String8 line, usize at, String8 words, b32 exact) {
     return b_true;
 }
 
-/* every match in the page, in order; written to `out` if there is one. How many */
-internal u32 find_scan(Page const *page, String8 words, FindMatch *out) {
+/* every match in the page, in order, onto the arena. How many */
+internal u32 find_scan(Page const *page, String8 words, Arena *arena) {
     b32 exact = b_false;
     for (usize i = 0; i < words.size; i++)
         exact |= words.str[i] >= 'A' && words.str[i] <= 'Z';
@@ -48,8 +48,9 @@ internal u32 find_scan(Page const *page, String8 words, FindMatch *out) {
                 b++;
                 continue;
             }
-            if (out)
-                out[n] = (FindMatch){ l, (u32)b, (u32)(b + words.size) };
+            /* (aligned as it is: they lie behind one another, an array) */
+            *(FindMatch *)ArenaPushAligned(arena, sizeof(FindMatch), _Alignof(FindMatch)) =
+                (FindMatch){ l, (u32)b, (u32)(b + words.size) };
             n++;
             b += words.size;
         }
@@ -112,10 +113,9 @@ internal void find_again(View *v) {
     tx->filtered = b_false;
     if (!find_on(v) || !tx->shown)
         return;
-    f->count = find_scan(&tx->page, find_words(v), 0);
     f->arena = ArenaAlloc(GB(4)); /* reserved, not used */
-    f->matches = PushArrayNoZero(f->arena, FindMatch, f->count + 1);
-    find_scan(&tx->page, find_words(v), f->matches);
+    f->matches = PushArrayNoZero(f->arena, FindMatch, 0);
+    f->count = find_scan(&tx->page, find_words(v), f->arena);
     if (f->only)
         find_leave_only(v);
 }
