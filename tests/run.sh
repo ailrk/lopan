@@ -2980,8 +2980,22 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: the wheel reads on in it, the size the same (got: $a $b $c)" '[ "$a $c" = "$x $lh" ] && [ "$b" -lt "$y" ]'
     set -- $(code "wheel 600 400 -2; wheel 600 400 9;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... and back, no further than its beginning (got: $a $b $c)" '[ "$a $b $c" = "$x $y $lh" ]'
-    set -- $(code "wheel 600 400 -999; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
-    check "app: ... from the foot of a column to the head of the next (got: $a $b $c)" '[ "$a" -lt "$x" ] && [ "$b $c" = "$y $lh" ]'
+    # it stops at the foot, however far one run of turns goes; a new turn, of more than one notch, goes on in the next
+    # column, and then stops at that one's foot; so it is upwards, too
+    set -- $(code "wheel 600 400 -999;"); foot="${1:-0} ${2:-0}"
+    set -- $(code "wheels 600 400 -3 90;"); a="${1:-0} ${2:-0}"
+    check "app: ... it stops at a column's foot, and running over it goes nowhere (got: $a, the foot $foot)" '[ "$a" = "$foot" ] && [ "$a" != "$x $y" ]'
+    set -- $(code "wheels 600 400 -3 90; wheel 600 400 -1;"); a="${1:-0} ${2:-0}"
+    check "app: ... nor does a single notch after a pause (got: $a)" '[ "$a" = "$foot" ]'
+    set -- $(code "wheels 600 400 -3 90; wheels 600 400 -1 2;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... a new turn goes from the foot to the head of the next (got: $a $b $c)" '[ "$a" -lt "$x" ] && [ "$b $c" = "$y $lh" ]'
+    second=$a
+    set -- $(code "wheels 600 400 -3 90; wheels 600 400 -3 90;"); a=${1:-0} b=${2:-0}
+    check "app: ... and stops at the foot of that one (got: $a $b)" '[ "$a" = "$second" ] && [ "$b" -lt "$y" ]'
+    set -- $(code "wheels 600 400 -3 90; wheels 600 400 -1 2; wheels 600 400 0.5 2;"); a=${1:-0} b=${2:-0}
+    check "app: ... a small turn upwards at the head stays there (got: $a $b)" '[ "$a $b" = "$second $y" ]'
+    set -- $(code "wheels 600 400 -3 90; wheels 600 400 -1 2; wheels 600 400 0.5 9;"); a="${1:-0} ${2:-0}"
+    check "app: ... and more of it goes back to the foot of the first, and up from there (got: $a, the foot $foot)" '[ "${a% *}" = "${foot% *}" ] && [ "${a#* }" -gt "${foot#* }" ]'
     set -- $(code "wheel 600 400 -2; cwheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... Ctrl and the wheel zoom there (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
     set -- $(code "drag 600 400 560 380; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
@@ -3001,7 +3015,7 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... on the last, to the last (got: $*)" '[ "$col $top" = "$((cols - 1)) $y" ]'
     set -- $(went 1 0.6); col=$1 line=$2 top=$3
     check "app: ... low in a column, the line clicked on is in sight (got: $*)" '[ "$col" = 1 ] && [ "$line" -gt 60 ] && [ "$line" -lt 640 ] && [ "$top" -lt 0 ]'
-    set -- $(went 1 0.6 "wheel 600 400 -999; wheel 600 400 -1;"); col=$1 line=$2 top=$3
+    set -- $(went 1 0.6 "wheel 600 400 -999; wheel 600 400 -2;"); col=$1 line=$2 top=$3
     check "app: ... and the wheel reads on from there, into the next (got: $*)" '[ "$col $top" = "2 $y" ]'
     out=$(in_view "goto LONG.txt; fit; zoom 0.36; state" | awk '$1 == "sel_at" { x = $2; y = $3 } $1 == "text_columns" { w = $3 } END { print x, y, w }')
     set -- $(in_view "fit; zoom 0.36; dclick ${out% *}; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2

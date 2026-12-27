@@ -16,7 +16,7 @@
 | click a blue name in the code | jump to its definition, as a step of the trail |
 | hover the bar beside changed lines | what was there in the last commit (red) and what is there now (green). Lines not yet committed are tinted green, with a bar in the margin; a thin red line marks where lines were taken out |
 | hover a blue name | a card with its definition, plus the comment above it; every mention of it in view lights up. A faint dotted line under a name means the match is a guess: other definitions share that name |
-| double-click | zoom to it. A text too long to be read whole opens in the column you clicked, with that line in sight; one whose columns are too narrow to aim at, or reached by Enter or a search, opens at its beginning. The wheel then reads on, from one column to the next; Ctrl and the wheel zoom. Once you move the map yourself, the wheel zooms again |
+| double-click | zoom to it. A text too long to be read whole opens in the column you clicked, with that line in sight; one whose columns are too narrow to aim at, or reached by Enter or a search, opens at its beginning. The wheel then reads on. At the end of a column it stops, and a new turn of it goes on in the next; Ctrl and the wheel zoom. Once you move the map yourself, the wheel zooms again |
 | `/` | search. A source that has more than the map shows is asked too, if it can be: what it finds stands under the hits, and Enter brings it onto the map. |
 | `Ctrl+V` | search for what was copied (Cmd+V on a Mac): opens the search with it, or pastes it into the box that is open |
 | `0` | zoom out to the whole map |

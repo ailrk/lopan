@@ -28,8 +28,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
   [docs/keys.md](docs/keys.md) has its keys. Tabs and the panel come from the program that draws the map: [docs/remote.md](docs/remote.md)
   says how. From one that doesn't have them yet, you read its pages, as before.
-- **A long text opens at a size you can read**, at its beginning, or at the line you double-click, and the wheel reads on in it. It used
-  to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
+- **A long text opens at a size you can read**, at its beginning, or at the line you double-click, and the wheel reads on in it. At the
+  end of a column it stops; turn it once more to go on in the next. It used to be shown whole, too small to read. `Ctrl` and the wheel zoom there; once you drag the map, the wheel zooms again.
 - **`lopan sources`** lists the programs you open maps with: the version and the protocol of each, and whether it fits this lopan.
   `lopan --version` says the protocol, too.
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through a macro or

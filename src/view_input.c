@@ -554,7 +554,7 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     select_node(v, at == v->sel.at ? NONE : at);
 }
 
-void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
+void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     if (!v->ix || v->s <= 0)
         return;
     /* over a source's stats, too tall for their room: they scroll */
@@ -583,7 +583,7 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods) {
     Hot *h = hot_at(v, x, y);
     if (h && h->kind != Hot_Mini)
         return;
-    if (!h && !(mods & VMod_Ctrl) && read_wheel(v, dy))
+    if (!h && !(mods & VMod_Ctrl) && read_wheel(v, dy, when))
         return;
     Box64 rb = v->box[v->ix->root];
     f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;

@@ -282,15 +282,24 @@ internal b32 sc_mdrag(ScriptArgs *s) {
     return b_true;
 }
 internal b32 sc_wheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], 0);
+    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
+    return b_true;
+}
+/* wheels X Y DY TIMES: turned so many times in one go, twenty a second (each `wheel` is a second after the last) */
+internal b32 sc_wheels(ScriptArgs *s) {
+    for (u32 k = 0; k < (u32)s->n[3]; k++) {
+        View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
+        draw(s->a);
+        s->a->clock += 0.05;
+    }
     return b_true;
 }
 internal b32 sc_cwheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Ctrl);
+    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Ctrl, app_now(s->a));
     return b_true;
 }
 internal b32 sc_swheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Shift);
+    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Shift, app_now(s->a));
     return b_true;
 }
 internal b32 sc_menu(ScriptArgs *s) {
@@ -457,6 +466,7 @@ internal struct {
     { "rclick", sc_rclick, 0 },
     { "move", sc_move, 0 },
     { "wheel", sc_wheel, 0 },
+    { "wheels", sc_wheels, 0 },
     { "cwheel", sc_cwheel, 0 },
     { "swheel", sc_swheel, 0 },
     { "drag", sc_drag, 0 },

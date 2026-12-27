@@ -175,9 +175,9 @@ void View_Refused(View *v, String8 op, String8 why); /* an edit was, and why */
 void View_MouseMove(View *v, f32 x, f32 y);
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
 void View_MouseUp(View *v, u32 button, f32 x, f32 y);
-void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods);
-void View_WheelAcross(View *v, f32 x, f32 y, f32 dx); /* sideways: only the editor's texts go that way */
-void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);  /* at once, the point (x, y) staying put: a pinch */
+void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when); /* when it was turned, by the clock of the frames */
+void View_WheelAcross(View *v, f32 x, f32 y, f32 dx);               /* sideways: only the editor's texts go that way */
+void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);                /* at once, the point (x, y) staying put: a pinch */
 void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
 void View_Key(View *v, u32 key, u32 mods);

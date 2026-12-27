@@ -1457,7 +1457,9 @@ internal void handle(App *a, SDL_Event *e) {
     case SDL_EVENT_MOUSE_WHEEL:
         if (a->proj) {
             if (e->wheel.y != 0)
-                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now());
+                /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
+                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now(),
+                           (f64)e->wheel.timestamp / 1e9);
             if (e->wheel.x != 0)
                 View_WheelAcross(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
         }

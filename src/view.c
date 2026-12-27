@@ -603,6 +603,9 @@ struct View {
         u32 col;       /* the column of the text that is read */
         f64 s, cx, cy; /* where that put the camera: anywhere else, the reader has moved it, and it is over */
         Box64 box;     /* and where the text was then */
+        f64 wheel_t;   /* the wheel's last turn */
+        f32 past;      /* turned past the column's end since the wheel was still, in notches; < 0: up */
+        b32 may_pass;  /* that turn began at the end: it may go on in the next column */
     } read;
 
     /* selection */

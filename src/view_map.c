@@ -676,7 +676,9 @@ internal void draw_turns(View *v) {
  *
  * A text too long to be read when all of it is in the window is opened at
  * its beginning instead, and the wheel then reads on in it: down its column,
- * and from the foot of one to the head of the next. That lasts while the
+ * and from the foot of one to the head of the next. It stops at the foot:
+ * only a new turn, begun there after the wheel was still, goes on, so that
+ * one that ran too far leaves the reader in the column. That lasts while the
  * camera is where reading put it. Moved by anything else (a drag, a key, a
  * pinch, Ctrl and the wheel), the wheel zooms again. */
 
@@ -761,8 +763,19 @@ internal void read_to(View *v, f64 cx, f64 cy, b32 fly) {
     }
 }
 
+#define WHEEL_STILL 0.3 /* seconds without a turn: the next is a new one, and not what a trackpad runs out */
+
+/* may the wheel leave the column by the end it is at? With a turn begun there, and of more than one notch */
+internal b32 read_passes(View *v, f32 dy) {
+    v->read.past += dy;
+    if (!v->read.may_pass || fabsf(v->read.past) <= 1)
+        return b_false;
+    v->read.may_pass = b_false;
+    return b_true;
+}
+
 /* the wheel while a text is read: three lines a notch; false if none is, and it zooms */
-internal b32 read_wheel(View *v, f32 dy) {
+internal b32 read_wheel(View *v, f32 dy, f64 when) {
     if (!read_goes_on(v)) {
         v->read.on = b_false;
         return b_false;
@@ -776,9 +789,18 @@ internal b32 read_wheel(View *v, f32 dy) {
     read_span(v, node, s, &cx, &top, &foot);
     f64 cy = v->read.cy - dy * 3 * 2.0;
     u32 cols = text_geo(v, node, v->box[node]).ncol;
-    if (cy > foot && v->read.cy >= foot && col + 1 < cols)
+    b32 down = cy > foot && v->read.cy >= foot, up = cy < top && v->read.cy <= top;
+    if (when - v->read.wheel_t >= WHEEL_STILL) {
+        v->read.may_pass = down || up;
+        v->read.past = 0;
+    } else if ((!down && !up) || v->read.past * dy < 0) {
+        v->read.may_pass = b_false; /* (turned back, or on its way to an end) */
+        v->read.past = 0;
+    }
+    v->read.wheel_t = when;
+    if (down && col + 1 < cols && read_passes(v, dy))
         v->read.col++;
-    else if (cy < top && v->read.cy <= top && col)
+    else if (up && col && read_passes(v, dy))
         v->read.col--;
     if (v->read.col != col) {
         /* the head of the next column, or the foot of the one before */
