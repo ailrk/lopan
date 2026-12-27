@@ -422,3 +422,4 @@ only matching lines	solo coincidencias
 find in %.*s	buscar en %.*s
 find in this text	buscar en este texto
 editor: search in it, only matching lines	editor: buscar, solo coincidencias
+some of these have the same name: delete or move them one after the other	algunos tienen el mismo nombre: elimínalos o muévelos uno por uno

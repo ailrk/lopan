@@ -551,15 +551,19 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 all[n++] = node;
         }
 
-    /* each by the id it has now: one that another's going would rename goes before that other. (If each would rename
-     * another, the first goes, and the edit is refused: what was looked at has changed) */
+    /* each by the id it has now: one that another's going would rename goes before that other. If each would rename
+     * another, no order is right */
     Out o = OutMake();
     u32 gone[ArrayCount(v->multi)], gone_count = 0;
     for (; n; n--) {
-        u32 at = 0;
-        for (u32 k = n; k-- > 0;)
-            if (goes_now(v, all[k], gone, gone_count, all, n))
-                at = k; /* the first that may */
+        u32 at = 0; /* the first that may */
+        while (at < n && !goes_now(v, all[at], gone, gone_count, all, n))
+            at++;
+        if (at == n) {
+            View_Toast(v, TR("some of these have the same name: delete or move them one after the other"), v->now);
+            ArenaRelease(o.arena);
+            return;
+        }
         op_line(v, &o, verb, all[at], a, all[at] == lead ? b : Str8(0, 0));
         gone[gone_count++] = all[at];
         for (u32 k = at; k + 1 < n; k++)

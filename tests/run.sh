@@ -1269,6 +1269,11 @@ X
     printf 'int f(void) { return 1; }\nint o(void) { return 2; }\nint f(void) { return 3; }\nint g(void) { return 4; }\n' > "$tw/b.c"
     "$app" "$tw" --script "goto b.c#o; pick b.c#f; pick b.c#g; key delete" > /dev/null 2>&1 || true
     said="$said$(sed -n 's/.*return \([0-9]\).*/\1/p' "$tw/b.c" | tr -d '\n') "
+    # each would give the other's name to another: said, and nothing is done
+    rm -rf "$tw"; mkdir -p "$tw"
+    for n in f h f h; do printf 'int %s(void) { return 7; }\n' "$n"; done > "$tw/a.c"; cp "$tw/a.c" "$t/twins.was"
+    out=$("$app" "$tw" --script "goto a.c#h; pick a.c#f~2; key delete; state" 2>/dev/null | sed -n 's/^toast //p') || true
+    check "app: picks that no order is right for are refused in words (got: $out)" 'cmp -s "$tw/a.c" "$t/twins.was" && case "$out" in *"one after the other"*) ;; *) false ;; esac'
     # moved, too: f and f~2 are one place once o has gone from between them, and no other than the picked one goes
     rm -rf "$tw"; mkdir -p "$tw"
     printf 'int f(void) { return 1; }\nint o(void) { return 2; }\nint f(void) { return 3; }\nint p(void) { return 4; }\nint f(void) { return 5; }\n' > "$tw/a.c"
