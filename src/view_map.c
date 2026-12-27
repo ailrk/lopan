@@ -627,6 +627,10 @@ internal void read_span(View *v, u32 node, f64 s, f64 *cx, f64 *top, f64 *foot) 
     free_span(v, b_true, v->W, &left, &right);
     f64 rows_h = (t.rows + (t.head_only ? 1 : 0)) * 2.0 + 2, x = b.x + v->read.col * (t.colw + 4.0);
     *cx = x + (v->W / 2 - left - U(v, 24)) / s;
+    if (rows_h * s <= v->H - 2 * U(v, 64)) { /* wide, and not long: all of it is in sight, in the middle */
+        *top = *foot = b.y + rows_h / 2;
+        return;
+    }
     *top = b.y + (v->H / 2 - U(v, 64)) / s;
     *foot = Max(*top, b.y + rows_h - (v->H / 2 - U(v, 64)) / s);
 }

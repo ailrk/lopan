@@ -2626,6 +2626,11 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     code() { in_view "fit; dclick $at; wait 1; $1 wait 1; state" | awk '$1 == "code" { print $2, $3, $5 }' | tail -1; }
     set -- $(code "")
     x=${1:-0} y=${2:-0} lh=${3:-0}
+    # wide and not long: it is all in sight, so it stands in the middle and not at the top
+    printf 'a line that is as wide as this one and then some more of it, up to a hundred letters or so, no less\nand a second\n' > "$vw/WIDE.txt"
+    mkdir -p "$t/wide-text"; mv "$vw/WIDE.txt" "$t/wide-text/"; echo 'scale 1.25' > "$t/wide-set"
+    middle=$(LOPAN_SETTINGS="$t/wide-set" "$app" "$t/wide-text" --size 900x800 --script "goto WIDE.txt; wait 1; state" 2>/dev/null | sed -n 's/^sel_at [0-9-]* //p') || true
+    check "app: a wide text of two lines stands in the middle (at $middle of 800)" '[ "${middle:-0}" -gt 350 ] && [ "$middle" -lt 450 ]'
     check "app: a long text opens at its beginning, to be read (got: $*)" '[ "$y" -gt 0 ] && [ "$y" -lt 120 ] && [ "$x" -gt 0 ] && [ "$x" -lt 500 ] && [ "${lh%.*}" -ge 12 ]'
     set -- $(code "wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: the wheel reads on in it, the size the same (got: $a $b $c)" '[ "$a $c" = "$x $lh" ] && [ "$b" -lt "$y" ]'
