@@ -6,10 +6,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
-trap 'rm -rf "$t"' EXIT
-fails=0
-ok()   { printf 'ok    %s\n' "$1"; }
-fail() { printf 'FAIL  %s\n' "$1"; fails=$((fails + 1)); }
+fails=0 last_check="the beginning" suite_ended=0
+# a command that fails outside of a check ends the suite (set -e): said, and after what, or nobody knows what was not tried
+over() {
+    [ "$suite_ended" = 1 ] || printf 'FAIL  the suite stopped before its end; the last check was: %s\n' "$last_check"
+    rm -rf "$t"
+}
+trap over EXIT
+ok()   { printf 'ok    %s\n' "$1"; last_check=$1; }
+fail() { printf 'FAIL  %s\n' "$1"; last_check=$1; fails=$((fails + 1)); }
+skip() { printf 'SKIP  %s\n' "$1"; }                          # what this system can't try, and why
 check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }    # name, shell condition
 has()  { grep -qP "$2" "$1"; }                                 # file, pattern (tabs as \t)
 
@@ -1044,9 +1050,13 @@ X
         long=$(printf 'x'; for k in 1 2 3 4 5 6 7 8 9 10; do printf '漢字漢字'; done)
         echo "{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"$m\",\"tool_name\":\"Grep\",\"tool_input\":{\"pattern\":\"$long\"}}" | "$agent" hook --from cutter
         check "agent: a long pattern is cut where a character ends" 'grep -ah "	cutter	" "$XDG_STATE_HOME"/lopan/inbox/* > "$t/cut-line" && iconv -f UTF-8 -t UTF-8 "$t/cut-line" > /dev/null 2>&1'
-        lt="$t/latin"; mkdir -p "$lt"; echo 'int e;' > "$lt/$(printf 'caf\351.c')"
-        printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inside","arguments":{}}}' | "$agent" mcp "$lt" > "$t/latin-answer"
-        check "agent: an answer is UTF-8 even when a file's name is not" 'grep -aq "caf" "$t/latin-answer" && iconv -f UTF-8 -t UTF-8 "$t/latin-answer" > /dev/null 2>&1'
+        lt="$t/latin"; mkdir -p "$lt"
+        if (echo 'int e;' > "$lt/$(printf 'caf\351.c')") 2> /dev/null; then
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inside","arguments":{}}}' | "$agent" mcp "$lt" > "$t/latin-answer"
+            check "agent: an answer is UTF-8 even when a file's name is not" 'grep -aq "caf" "$t/latin-answer" && iconv -f UTF-8 -t UTF-8 "$t/latin-answer" > /dev/null 2>&1'
+        else
+            skip "agent: a file whose name is not UTF-8 (this system's disk takes no such name)"
+        fi
         mkdir -p "$t/not-open"
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$t/not-open\",\"last_assistant_message\":\"x\"}" | "$agent" hook
         check "agent: where lopan is not open, a hook leaves nothing at all" '! ls "$XDG_STATE_HOME"/lopan/inbox/ | grep -q not-open'
@@ -2863,4 +2873,5 @@ check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /d
 # how names are matched: the same cases in every language
 sh "$here/matching.sh" "$lopan" || fails=$((fails + 1))
 
+suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
