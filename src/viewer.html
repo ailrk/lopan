@@ -100,6 +100,39 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 <script type="application/json" id="data">__LOPAN_DATA__</script>
 <script>
 "use strict";
+/* ---- a line that isn't a letter a cell ---- */
+
+// how many cells a letter takes, as in the window (CodepointCells)
+function cellsOf(c) {
+  return c >= 0x1100 && (c <= 0x115f || (c >= 0x2e80 && c <= 0x303e) || (c >= 0x3041 && c <= 0x33ff) || (c >= 0x3400 && c <= 0x4dbf) ||
+    (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xa000 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+    (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1f64f) ||
+    (c >= 0x1f900 && c <= 0x1f9ff) || (c >= 0x20000 && c <= 0x3fffd)) ? 2 : 1;
+}
+const isPair = (s, i) => s.codePointAt(i) > 0xffff; // one letter, two places in the string
+// A line with tabs, or letters beyond ASCII: its text as drawn, tabs as spaces, four cells wide; the cell each place of
+// that starts at (`at`, and one for the end); where in it each place of the line as written is (`shown`); and where in
+// the line as written each of its bytes in UTF-8 is (`ofByte`)
+function layLine(raw) {
+  let text = '', cell = 0;
+  const at = [], shown = [], ofByte = [];
+  for (let i = 0; i < raw.length;) {
+    const c = raw.codePointAt(i), units = c > 0xffff ? 2 : 1, bytes = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    for (let k = 0; k < units; k++) shown.push(text.length);
+    for (let k = 0; k < bytes; k++) ofByte.push(i);
+    if (c === 9) {
+      for (const end = cell + 4 - cell % 4; cell < end; cell++) { text += ' '; at.push(cell); }
+    } else {
+      for (let k = 0; k < units; k++) at.push(cell);
+      text += raw.substr(i, units);
+      cell += cellsOf(c);
+    }
+    i += units;
+  }
+  at.push(cell); shown.push(text.length); ofByte.push(raw.length);
+  return { text, at, shown, ofByte };
+}
+
 const OPEN_PX = 150, TEXT_PX = 9, FLY_MS = 420;
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -494,17 +527,28 @@ class MapView {
 
   fileLines(f) {
     if (f.lines) return f.lines;
-    const raw = (f.text || '').split('\n');
-    // tabs become spaces, four wide; the column a character lands in is kept for links
-    f.lines = raw.map(l => {
-      if (l.endsWith('\r')) l = l.slice(0, -1);
-      if (l.indexOf('\t') < 0) return l;
-      let o = '';
-      for (const ch of l) o += ch === '\t' ? ' '.repeat(4 - o.length % 4) : ch;
-      return o;
+    f.rawLines = (f.text || '').split('\n').map(l => l.endsWith('\r') ? l.slice(0, -1) : l);
+    f.laid = new Map();
+    f.lines = f.rawLines.map((l, li) => {
+      if (!/[^\x00-\x08\x0a-\x7f]/.test(l)) return l;
+      const laid = layLine(l);
+      f.laid.set(li, laid);
+      return laid.text;
     });
-    f.rawLines = raw;
     return f.lines;
+  }
+  // a piece of a line as it is drawn, in the colour that is set. A wide letter, and what follows it, each starts at
+  // its own cell: the font the browser finds for it may be narrower or wider than two
+  drawPiece(line, laid, from, to, x, base) {
+    const ctx = this.ctx, s = this.s;
+    if (!laid) { ctx.fillText(line.slice(from, to), x + from * s, base); return; }
+    for (let i = from; i < to;) {
+      let j = i;
+      const kind = k => line.charCodeAt(k) < 128 ? 0 : laid.at[k + (isPair(line, k) ? 2 : 1)] - laid.at[k] > 1 ? 2 : 1, first = kind(i);
+      do j += isPair(line, j) ? 2 : 1; while (j < to && first < 2 && kind(j) === first);
+      ctx.fillText(line.slice(i, j), x + laid.at[i] * s, base);
+      i = j;
+    }
   }
   geo(n) {
     const s = this.s, total = n.l1 - n.l0 + 1;
@@ -526,29 +570,34 @@ class MapView {
         if (li > n.l1 - 1 || li >= lines.length) break;
         let line = lines[li];
         if (!line) continue;
+        const laid = f.laid.get(li), cells = laid ? laid.at[line.length] : line.length;
         if (real) {
-          if (line.length > n.colw) line = line.slice(0, n.colw - 1) + '…';
+          if (cells > n.colw) {
+            let cut = n.colw - 1;
+            if (laid) for (cut = 0; laid.at[cut + (isPair(line, cut) ? 2 : 1)] < n.colw;) cut += isPair(line, cut) ? 2 : 1;
+            line = line.slice(0, cut) + '…';
+          }
           const base = g.top + r * lh + lh * 0.74, spans = paint && paint.get(li + 1);
           if (!spans) {
             const t = line.trimStart();
             ctx.fillStyle = !paint && /^(\/\/|\/\*|\*( |\/|$)|--|\{-)/.test(t) ? P.comment : P.code;
-            ctx.fillText(line, cx, base);
+            this.drawPiece(line, laid, 0, line.length, cx, base);
           } else {
             // piece by piece: plain text up to a span, the span in its colour, and on
-            const raw = f.rawLines[li];
-            const shown = k => raw.indexOf('\t') < 0 ? k : this.shownCol(raw, k);
+            // (a span is told in bytes)
+            const shown = k => laid ? laid.shown[laid.ofByte[Math.min(k, laid.ofByte.length - 1)]] : k;
             let at = 0;
             for (let q = 0; q <= spans.length && at < line.length; q++) {
               const sp = spans[q];
               let s0 = sp ? Math.min(shown(sp[0] - 1), line.length) : line.length, s1 = sp ? Math.min(shown(sp[0] - 1 + sp[1]), line.length) : line.length;
               if (s0 < at) { if (s1 <= at) continue; s0 = at; }       // inside the one before
-              if (s0 > at) { ctx.fillStyle = P.code; ctx.fillText(line.slice(at, s0), cx + at * s, base); }
-              if (s1 > s0) { ctx.fillStyle = P.paint[sp[2]] || P.code; ctx.fillText(line.slice(s0, s1), cx + s0 * s, base); }
+              if (s0 > at) { ctx.fillStyle = P.code; this.drawPiece(line, laid, at, s0, cx, base); }
+              if (s1 > s0) { ctx.fillStyle = P.paint[sp[2]] || P.code; this.drawPiece(line, laid, s0, s1, cx, base); }
               at = s1;
             }
           }
         } else {
-          const a = line.length - line.trimStart().length, b = Math.min(line.length, n.colw);
+          const a = line.length - line.trimStart().length, b = Math.min(cells, n.colw);
           if (b > a) ctx.rect(cx + a * s, g.top + r * lh + lh * 0.28, (b - a) * s, Math.max(lh * 0.44, 0.7));
         }
       }
@@ -563,27 +612,20 @@ class MapView {
     for (let k = lo; k < refs.length && refs[k].line <= n.l1; k++) {
       const r = refs[k], rel = r.line - n.l0, c = Math.floor(rel / g.rows), row = rel % g.rows;
       if (row < r0 || row >= r1) continue;
-      const col = this.displayCol(f, r);
-      if (col < 0 || col + r.name.length > n.colw) continue;
-      const rx = x + (2 + c * (n.colw + 4) + col) * s, ry = g.top + row * lh;
-      ctx.fillText(r.name, rx, ry + lh * 0.74);
-      if (r === this.hoverRef) ctx.fillRect(rx, ry + lh * 0.86, r.name.length * s, Math.max(1, lh * 0.06));
+      const [from, to] = this.refCells(f, r);
+      if (from < 0 || to > n.colw) continue;
+      const cx = x + (2 + c * (n.colw + 4)) * s, ry = g.top + row * lh, laid = f.laid.get(r.line - 1);
+      const at = laid ? laid.shown[r.col - 1] : r.col - 1;
+      this.drawPiece(lines[r.line - 1], laid, at, at + r.name.length, cx, ry + lh * 0.74);
+      if (r === this.hoverRef) ctx.fillRect(cx + from * s, ry + lh * 0.86, (to - from) * s, Math.max(1, lh * 0.06));
     }
   }
-  // where the character at index k of a line with tabs is drawn
-  shownCol(raw, k) {
-    let col = 0;
-    for (let i = 0; i < k && i < raw.length; i++) col = raw[i] === '\t' ? (Math.floor(col / 4) + 1) * 4 : col + 1;
-    return col;
-  }
-  // the column a mention is drawn at, tabs counted as they are drawn
-  displayCol(f, r) {
-    const raw = f.rawLines[r.line - 1];
-    if (raw == null || r.col < 1 || r.col - 1 + r.name.length > raw.length) return -1;
-    if (raw.indexOf('\t') < 0) return r.col - 1;
-    let col = 0;
-    for (let i = 0; i < r.col - 1; i++) col = raw[i] === '\t' ? (Math.floor(col / 4) + 1) * 4 : col + 1;
-    return col;
+  // the cells a mention is drawn in, from and up to; -1 if the line isn't as long
+  refCells(f, r) {
+    const raw = f.rawLines[r.line - 1], from = r.col - 1, to = from + r.name.length;
+    if (raw == null || from < 0 || to > raw.length) return [-1, -1];
+    const laid = f.laid.get(r.line - 1);
+    return laid ? [laid.at[laid.shown[from]], laid.at[laid.shown[to]]] : [from, to];
   }
 
   // the box that stands for a node now: its outermost ancestor that is not
@@ -709,8 +751,8 @@ class MapView {
     for (const r of f.refs) {
       if (r.line < line) continue;
       if (r.line > line) break;
-      const dc = this.displayCol(f, r);
-      if (dc >= 0 && col >= dc && col < dc + r.name.length) return r;
+      const [from, to] = this.refCells(f, r);
+      if (from >= 0 && col >= from && col < to) return r;
     }
     return null;
   }

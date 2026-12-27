@@ -224,6 +224,17 @@ if command -v node > /dev/null 2>&1; then
         console.log(JSON.stringify(d.paint));'
     check "the page colours the code" '[ "$(node -e "$paint_of" "$t/c1.html" | grep -o "[0-9]*,[0-9]*,[0-9]*,[0-9]" | wc -l)" -gt 3 ]'
     check "colours from the cache are the same" '[ "$(node -e "$paint_of" "$t/c1.html")" = "$(node -e "$paint_of" "$t/c2.html")" ]'
+    # what the page draws, its script run without a browser (tests/viewer.js)
+    od=$t/odd
+    mkdir -p "$od"
+    printf 'char *a = "\303\251t\303\251"; int b = 42;\n/* \346\227\245\346\234\254 */\tint two(void) { return b; }\n' > "$od/a.c"
+    : > "$od/empty.c"
+    "$lopan" export "$od" -o "$t/odd.html" > /dev/null 2>&1
+    drawn() { node "$here/viewer.js" "$t/odd.html" "$@" 2>&1; }
+    out=$(drawn text "a.c#a" | tr '\n' '|')
+    check "the page: colours stand on their words behind letters of two bytes (got: $out)" 'case "$out" in *"1 15 code ; |1 17 type int|1 20 code  b = |1 25 number 42|"*) ;; *) false ;; esac'
+    out=$(drawn text "a.c#two" | tr '\n' '|')
+    check "the page: a wide letter has two cells, a tab goes on from there, a mention lies on its word (got: $out)" 'case "$out" in *"2 3 comment 日|2 5 comment 本|"*"2 12 type int|"*"code  b; }|"*"2 35 link b|"*) ;; *) false ;; esac'
 fi
 
 # labels
