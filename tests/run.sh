@@ -2480,8 +2480,9 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         check "edit: a folder keeps its sticky and its group bit (undone, renamed, undone: $said, $(modes priv))" '[ "$said, $(modes priv)" = "2770 1777, 2770 1777, 2770 1777" ]'
         chmod 0700 "$ed/priv"; chmod g-s "$ed/priv"; chmod 0750 "$ed/priv/deep"
     fi
+    # (a system may leave out of them what this user may not set: macOS the group's bit, in a folder of another group)
     printf 'mkdir\tsly\t7755\n' | "$lopan" edit "$ed" - > /dev/null
-    check "edit: a folder's mode in an undo has no more than those (got: $(mode_of "$ed/sly"))" 'case "$(mode_of "$ed/sly")" in 3755|755) true ;; *) false ;; esac'
+    check "edit: a folder's mode in an undo has no more than those (got: $(mode_of "$ed/sly"))" 'case "$(mode_of "$ed/sly")" in 3755|2755|1755|755) true ;; *) false ;; esac'
     rmdir "$ed/sly"
     # one that may not be written can't be emptied: the rename above it is refused, and leaves nothing of the new folder
     chmod 555 "$ed/priv/deep"
