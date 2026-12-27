@@ -1294,7 +1294,8 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
  * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB],
  * read here and nowhere else: a page is not the node's text, which stays as
  * it is (docs/remote.md, Pages). The panel is asked for as ID K TAB panel
- * KEY N, and its answer ends in the same; N may be missing there */
+ * KEY [N], N only if other cells have that key, and its answer ends in the
+ * same; N may be missing there */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
@@ -1311,9 +1312,8 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     if (ask->panel) {
         OutStr(&o, Str8Lit("\tpanel\t"));
         OutField(&o, ask->key);
-        OutStr(&o, Str8Lit("\t"));
         if (ask->nth != NODE_NONE)
-            OutF(&o, "%u", ask->nth);
+            OutF(&o, "\t%u", ask->nth);
     }
     OutStr(&o, Str8Lit("\n"));
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));

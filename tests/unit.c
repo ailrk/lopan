@@ -1293,6 +1293,7 @@ static void test_panel(void) {
     of1.panel = of2.panel = b_true;
     of1.key = Str8Lit("k1");
     of2.key = Str8Lit("k2");
+    of1.nth = of2.nth = NODE_NONE; /* the only ones with their keys */
     EditorPanel *p = &v->editor.panel;
 
     View_PanelTick(v, 10);

@@ -372,7 +372,7 @@ $hit" ;;
                         case "$k" in
                             *"$tab"*) # ID K NAME: a page of a tab
                                 name=${k#*"$tab"}; k=${k%%"$tab"*}
-                                about=no; case "$name" in *"${tab}panel${tab}"*) about=${name#*"${tab}panel${tab}"}; name=${name%%"$tab"*}; nth=${about#*"$tab"}; about=${about%%"$tab"*} ;; esac
+                                about=no; case "$name" in *"${tab}panel${tab}"*) about=${name#*"${tab}panel${tab}"}; name=${name%%"$tab"*}; nth=""; case "$about" in *"$tab"*) nth=${about#*"$tab"}; about=${about%%"$tab"*} ;; esac ;; esac
                                 text="$name, page $k of $id\\n"; spans=""
                                 for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
                                 if [ "$name" = yaml ] && [ "$k" = 2 ]; then # a line of 300 letters, a cell at each end
@@ -406,7 +406,7 @@ $hit" ;;
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 ends=$name
                                 if [ "$about" != no ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
-                                    ends="$name${tab}panel${tab}$about${tab}$nth"; which=""
+                                    ends="$name${tab}panel${tab}$about${nth:+$tab$nth}"; which=""
                                     [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL.old" ] && ends="$name${tab}panel${tab}$about" # knows no N
                                     case "$nth" in 0 | "") ;; *) which=" number $nth" ;; esac
                                     text="about $about$which\nfirst seen in b\nvalue 41\n"

@@ -42,7 +42,7 @@ internal b32 panel_about(EditorPanel *p, String8 key, u32 nth) {
 }
 
 /* What the panel is to be about now: the key of the cell under the cursor
- * and which of those with it that is; empty and NONE for the tab as a whole. False if nothing is asked: no such tab, its
+ * and which of those with it that is (PageCell); empty for the tab as a whole. False if nothing is asked: no such tab, its
  * page not here, or another place on it than the value being typed is for */
 internal b32 panel_subject(View *v, String8 *key, u32 *nth) {
     Editor *e = &v->editor;

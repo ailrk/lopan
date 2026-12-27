@@ -61,6 +61,8 @@ internal void cells_by_key(PageCell *cells, u32 count) {
             if (!note.size)
                 note = cells[order[b]].note;
         }
+        if (b - a == 1)
+            cells[order[a]].nth = NODE_NONE;
         for (u32 n = a; n < b; n++)
             if (!cells[order[n]].note.size)
                 cells[order[n]].note = note;

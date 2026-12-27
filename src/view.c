@@ -328,7 +328,7 @@ typedef struct {
     b32 known;
     u8 key[1024];
     u32 key_len;
-    u32 nth; /* and which of the cells with that key (NONE: it is on none) */
+    u32 nth; /* and which of the cells with that key (PageCell) */
     /* the cell the cursor rests on, and since when */
     b32 resting;
     u8 rest[1024];

@@ -422,7 +422,7 @@ typedef struct {
 typedef struct {
     u32 line, col, len;
     String8 key, note, edit;
-    u32 nth; /* which of the cells with its key it is, from 0, in the order the source sent them */
+    u32 nth; /* which of the cells with its key it is, from 0, in the order the source sent them; NODE_NONE: the only one */
 } PageCell;
 
 /* a page as a source answers it: its text, and what is said about pieces of it */
@@ -435,7 +435,7 @@ typedef struct {
 
 /* What is asked of a node: page `k` (from 1), of its tab `tab` (empty: it
  * has none); or, `panel`, what there is to say about the cell `key` on it
- * (empty: about the tab as a whole), the `nth` of those with that key (PageCell; NODE_NONE: on no cell) */
+ * (empty: about the tab as a whole), the `nth` of those with that key (PageCell) */
 typedef struct {
     String8 id, tab;
     u32 k;

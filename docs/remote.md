@@ -461,12 +461,12 @@ cell than its note has room for. When the cursor has rested on one for a
 fifth of a second, the window asks for it in `files` by a line
 
 ```
-ID  K  NAME  panel  KEY  N
+ID  K  NAME  panel  KEY  [N]
 ```
 
-KEY that of the cell, and N which of the cells with that KEY, from 0 in
-the order of SPANS: two rows may look the same. Both are empty where the
-cursor is on no cell: the tab as a whole. When a link has brought the
+KEY that of the cell; empty, where the cursor is on none: the tab as a
+whole. N is there only if several cells of the page have that KEY (two rows
+may look the same), and says which, from 0 in the order of SPANS. When a link has brought the
 reader to a cell (AT), it is asked for at once. The `t` record ends in the
 same fields (N may be left out), and its TEXT and SPANS are the panel: colours, headings, links and values that can be
 changed, by the rules of a page. There a link or a value needs no KEY for
