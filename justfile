@@ -57,12 +57,14 @@ shots *names: build
 
 # The icon as it is used, made again from its drawing (src/icon.png, 64x64): after the drawing changes. Its pixels
 # are never smoothed: every size is the drawing by a whole factor (128 for the window, 256 for a desktop's list,
-# docs/img/logo.png for the README, web/logo.png for the page).
+# docs/img/logo.png for the README, web/logo.png for the page). Made smaller it is a blur, so for small places there
+# is a drawing of its own (src/icon-32.png, 32x32), used as it is.
 # Needs magick, which the build doesn't: the bitmap is kept in the repository.
 icon:
     magick src/icon.png -filter point -resize 128x128 -define bmp:format=bmp4 BMP:src/icon.bmp
     magick src/icon.png -filter point -resize 256x256 PNG32:src/icon-256.png
     cp src/icon-256.png web/logo.png
+    cp src/icon-32.png web/logo-32.png
     magick src/icon.png -filter point -resize 128x128 docs/img/logo.png
 
 # tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in

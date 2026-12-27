@@ -48,7 +48,6 @@ button.quiet:hover { background: var(--panel); border-color: var(--dim); }
 details { margin: 28px 2px 0; color: var(--dim); }
 summary { cursor: pointer; color: var(--ink); }
 details p { margin: 10px 0 0; }
-.word { display: block; transform: translateY(7px); }  /* the name, in pixels as the icon is */
 #token { font: 14px var(--mono); display: block; margin-top: 8px; width: min(340px, 100%); padding: 9px 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); outline: 0; }
 
 /* ---- while it loads ---- */

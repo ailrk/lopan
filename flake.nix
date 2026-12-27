@@ -148,6 +148,7 @@
             # the app among a desktop's applications, with the logo for its icon
             install -Dm644 src/lopan.desktop $out/share/applications/lopan.desktop
             install -Dm644 src/icon-256.png $out/share/icons/hicolor/256x256/apps/lopan.png
+            install -Dm644 src/icon-32.png $out/share/icons/hicolor/32x32/apps/lopan.png
           '';
           meta.mainProgram = "lopan";
         };
@@ -186,7 +187,7 @@
           '';
           installPhase = ''
             mkdir -p $out/lopan
-            cp -r web/index.html web/style.css web/src web/img web/logo.png $out/
+            cp -r web/index.html web/style.css web/src web/img web/logo*.png $out/
             cp dist/wasm/lopan.js dist/wasm/lopan.wasm dist/wasm/lopan.data dist/wasm/lopan.version dist/wasm/frontends $out/lopan/
             cp -r dist/wasm/grammars $out/lopan/
             # Chinese, Japanese, Korean: fetched by the page only for readers of those
