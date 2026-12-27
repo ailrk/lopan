@@ -14,6 +14,7 @@ typedef struct {
     b32 first; /* a window opened on the node opens here */
     b32 end;   /* it opens at its end, and stays there while the reader does */
     b32 panel; /* there is more to say about what is on it */
+    b32 tint;  /* its cells stand on a ground, a tone for each KEY */
 } Tab;
 
 /* a word among FLAGS, which are parted by spaces */
@@ -36,6 +37,7 @@ internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
     tab->first = tab_flag(flags, Str8Lit("first"));
     tab->end = tab_flag(flags, Str8Lit("end"));
     tab->panel = tab_flag(flags, Str8Lit("panel"));
+    tab->tint = tab_flag(flags, Str8Lit("tint"));
     return tab->name.size > 0 && tab->name.size <= sizeof(((EditorTab *)0)->name);
 }
 
@@ -113,6 +115,7 @@ internal void tab_take(View *v, Tab const *tab) {
     v->editor.tab.name_len = (u32)tab->name.size;
     v->editor.tab.end = tab->end;
     v->editor.tab.panel = tab->panel;
+    v->editor.tab.tint = tab->tint;
     if (!tab->panel && v->editor.panel.text.shown && !v->editor.gone) {
         if (v->editor.cell.in_panel)
             editor_value_drop(v);

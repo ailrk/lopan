@@ -38,7 +38,8 @@
  *   view_stats    a source's stats card
  *   view_editor   the window to read and change what is selected, with
  *                 its tabs (_tabs), its text (_text), what is looked for in it
- *                 (_find), its cells (_cell), the
+ *                 (_find), the ground its cells stand on
+ *                 (_tint), its cells (_cell), the
  *                 panel beside it (_panel) and view_pager, which turns its
  *                 pages (a page is lopan_page's)
  *   view_lists    the log of changes, pins, the lists of pins and places
@@ -255,6 +256,7 @@ typedef struct {
     u32 name_len;
     b32 end;   /* what is new comes at its end, and the reader who is there stays there */
     b32 panel; /* there is more to say about what is on it */
+    b32 tint;  /* its cells stand on a ground, a tone for each KEY */
 } EditorTab;
 
 /* which page (view_pager.c) */
@@ -430,6 +432,8 @@ typedef struct {
         added;                  /* lines taken out, and new, since the last commit */
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
     Color heat, mark, kinds[8]; /* what layers paint with */
+    Color table_row;            /* the paler ground of every other row of a table */
+    Color tint[PAGE_TONES];     /* the ground cells stand on, by turns (view_editor_tint.c) */
     Color change[Change_Count]; /* a change's glow, by its kind */
     Color paint[Paint_Count];   /* by Paint_* */
     Color k_fn, k_type, k_enum, k_macro, k_var, k_text, k_inst;
@@ -966,6 +970,11 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Keyword] = Rgb(0x7a3e9d);
         p.paint[Paint_Type] = Rgb(0x1f6f7a);
         p.paint[Paint_Heading] = p.ink;
+        /* quiet, and apart without red or green: blue, sand, grey */
+        p.table_row = Rgb(0xf0f5f2);
+        p.tint[0] = Rgb(0xdfebfb);
+        p.tint[1] = Rgb(0xf7edcc);
+        p.tint[2] = Rgb(0xe7ebe9);
     } else {
         p.bg = Rgb(0x0d1512);
         p.dir[0] = Rgb(0x14201b);
@@ -1016,6 +1025,10 @@ internal Palette palette(b32 dark) {
         p.paint[Paint_Keyword] = Rgb(0xc89bf0);
         p.paint[Paint_Type] = Rgb(0x7fc8d0);
         p.paint[Paint_Heading] = p.ink;
+        p.table_row = Rgb(0x1c2a24);
+        p.tint[0] = Rgb(0x1a2f49);
+        p.tint[1] = Rgb(0x353017);
+        p.tint[2] = Rgb(0x2a3531);
     }
     p.change[Change_Plain] = p.change[Change_Written] = p.glow;
     p.change[Change_New] = p.added;
@@ -2907,6 +2920,7 @@ internal void show_all(View *v) {
 #include "view_editor_text.c"
 
 #include "view_editor_find.c"
+#include "view_editor_tint.c"
 
 #include "view_editor_cell.c"
 
