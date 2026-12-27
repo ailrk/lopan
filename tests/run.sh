@@ -2430,6 +2430,9 @@ X
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    # a script needs no screen, though the environment names one that is not there
+    out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "frontends" 2>&1 | head -1)
+    check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" 'echo "$out" | grep -q "^frontends "'
     # what stands before a colon is a machine's name for ssh, one word whatever is in it: never read by the
     # shell, never an option. A stand-in for ssh writes down what it was given.
     hw=$t/hostwork

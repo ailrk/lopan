@@ -1556,8 +1556,8 @@ internal b32 sdl_failed(void) {
 /* SDL, the window, its renderer and fonts, and the view. A script's window
  * is hidden, on SDL's dummy driver, drawn by the software renderer */
 internal b32 window_open(App *a, int width, int height) {
-    if (a->scripted)
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    if (a->scripted) /* also where the environment names a driver (SDL_VIDEODRIVER): that screen may be asleep */
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     SDL_SetAppMetadata("lopan", LOPAN_VERSION, "lopan");
     if (!SDL_Init(SDL_INIT_VIDEO))
         return sdl_failed();
