@@ -188,7 +188,9 @@ internal void draw_stats(View *v) {
         u8 nb[STAT_NAME_CHARS * 4 + 4], vb[STAT_VALUE_CHARS * 4 + 4], fb[96];
         String8 name = stat_cut(r->name, STAT_NAME_CHARS, nb, sizeof(nb), &cut);
         String8 value = stat_cut(r->value, STAT_VALUE_CHARS, vb, sizeof(vb), &cut);
-        if (mouse_in(v, x, ty, w, rh)) {
+        f32 seen_y = Max(ty, rows_top),
+            seen_h = Min(ty + rh, rows_bottom) - seen_y; /* a row at an edge, scrolled half out */
+        if (mouse_in(v, x, seen_y, w, seen_h)) {
             g->rect(g->ctx, x, ty, w, rh, v->pal.hover);
             /* the tooltip: what was cut, whole, then what the source says of the row */
             int k = snprintf((char *)tip_buf, sizeof(tip_buf), "%.*s%s%.*s%s%.*s", cut ? (int)r->name.size : 0,
@@ -205,7 +207,7 @@ internal void draw_stats(View *v) {
             draw_stat_chart(v, r, cx, ty + U(v, 4), U(v, STAT_CHART_W), rh - U(v, 9));
         f32 vw = text_fit(v, Font_Sans, U(v, 13), value, U(v, STAT_VALUE_W), &fit, fb, sizeof(fb));
         g->text(g->ctx, Font_Sans, U(v, 13), vx - vw, ty + rh * 0.7f, fit, v->pal.ink, 0);
-        hot_add(v, x, ty, w, rh, Hot_Stat, i);
+        hot_add(v, x, seen_y, w, seen_h, Hot_Stat, i);
         ty += rh;
     }
     g->unclip(g->ctx);
