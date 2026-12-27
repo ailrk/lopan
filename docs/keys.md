@@ -57,7 +57,7 @@
 
 | | |
 |---|---|
-| arrows, or `h` `j` `k` `l` | move the cursor |
+| arrows, or `h` `j` `k` `l` | move the cursor. After the wheel they go on from what you see |
 | `Tab` · `Shift+Tab` | the next tab, the one before |
 | `Page Up` · `Page Down` | turn the page; or type its number and press Enter |
 | `Enter` | go into the panel, to its first link or value; there Enter follows the link or changes the value, and `Esc` comes back. Without a panel: follow the link you are on |

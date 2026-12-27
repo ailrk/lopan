@@ -1759,7 +1759,7 @@ internal void draw_editor_nothing(View *v) {
     u32 at = v->sel.at;
     b32 awaited = v->file_of[at] == at && N(v, at)->line1 && !file_text(v, at); /* its own text is on its way */
     String8 said = awaited ? TR("reading\xe2\x80\xa6")
-                           : Str8F(t.arena, TRF("nothing to read on %.*s"), Str8Expand(node_title(v, at)));
+                           : Str8F(t.arena, TRF("nothing to read in %.*s"), Str8Expand(node_title(v, at)));
     u8 cut[600];
     String8 shown;
     text_fit(v, Font_Sans, U(v, 13), said, w - U(v, 28), &shown, cut, sizeof(cut));
