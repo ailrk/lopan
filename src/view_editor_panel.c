@@ -215,6 +215,24 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     ScratchRelease(t);
 }
 
+/* The KEY of what the reader is on in the panel: that of the cell under the
+ * cursor, or on a row that holds others and has none, of the first of them
+ * (a struct is its fields) */
+internal String8 panel_key_meant(EditorPanel *p) {
+    u32 on = p->text.shown ? editor_cur_cell(&p->text) : NONE;
+    Page *page = &p->text.page;
+    if (on != NONE && page->cells[on].key.size)
+        return page->cells[on].key;
+    u32 line = p->text.cur.line;
+    if (!p->text.shown || !p->inner || line < 1 || line > page->lines || !p->inner[line])
+        return Str8(0, 0);
+    for (u32 c = page->cells_from[line]; c < page->cells_from[line + p->inner[line] + 1]; c++) {
+        if (page->cells[c].key.size)
+            return page->cells[c].key;
+    }
+    return Str8(0, 0);
+}
+
 /* The reader goes to a cell of the panel, by a click or a key: the page's
  * cursor goes along, to the nearest cell with its KEY, so that there is one
  * thing the two are about. What the panel says is asked for anew, as it may
@@ -224,9 +242,9 @@ internal void panel_lead(View *v) {
     EditorPanel *p = &v->editor.panel;
     EditorText *page = &v->editor.text;
     u32 on = p->focused ? editor_cur_cell(&p->text) : NONE, now = page->shown ? editor_cur_cell(page) : NONE;
-    if (on == NONE || !page->shown || v->editor.cell.typing || v->editor.gone)
+    if ((on == NONE && !panel_key_meant(p).size) || !page->shown || v->editor.cell.typing || v->editor.gone)
         return;
-    String8 key = p->text.page.cells[on].key;
+    String8 key = panel_key_meant(p);
     if (!key.size || (now != NONE && Str8Match(page->page.cells[now].key, key)))
         return;
     u32 best = NONE, away = ~0u;

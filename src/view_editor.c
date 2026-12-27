@@ -650,15 +650,73 @@ internal b32 editor_value_keep(View *v, EditorText *tx) {
     return b_true;
 }
 
+/* ---- titles beside what they are over (a tab with the flag `aside`) ----
+ * Only the window knows whether there is room. So the page is kept as it was
+ * sent, and made one way or the other, all of its titles alike */
+
+/* a piece of an answer that outlives it */
+internal PageAnswer answer_copy(Arena *arena, PageAnswer const *a) {
+    PageAnswer c = *a;
+    c.text = Str8Copy(arena, a->text);
+    c.spans = PushArrayNoZero(arena, TextSpan, a->span_count + 1);
+    for (u32 k = 0; k < a->span_count; k++) {
+        TextSpan *sp = &c.spans[k];
+        *sp = a->spans[k];
+        String8 *say[] = { &sp->key, &sp->note, &sp->dst, &sp->edit, &sp->tab, &sp->at };
+        for (u32 i = 0; i < ArrayCount(say); i++)
+            *say[i] = Str8Copy(arena, *say[i]);
+    }
+    return c;
+}
+
+/* the page's text made of what was sent; of `answer`, if one has just come */
+internal void page_text_make(View *v, PageAnswer const *answer) {
+    Editor *e = &v->editor;
+    if (answer) {
+        if (e->sent_arena)
+            ArenaRelease(e->sent_arena);
+        e->sent_arena = 0;
+        e->aside_wide = 0;
+        if (e->tab.aside) {
+            e->sent_arena = ArenaAlloc(GB(4)); /* reserved, not used */
+            e->sent = answer_copy(e->sent_arena, answer);
+            e->aside_wide = Page_Aside(&e->sent, e->sent_arena, &e->sent_aside);
+        }
+    }
+    /* (its width does not go by whether there is a text: as it is when that is here) */
+    e->aside = e->aside_wide && (f32)e->aside_wide <= editor_cols(v, &e->text);
+    PageAnswer const *of = e->aside ? &e->sent_aside : e->sent_arena ? &e->sent : answer;
+    editor_text_make(&e->text, of);
+    if (e->tab.tint)
+        Page_Tones(&e->text.page, e->text.arena);
+    e->text.page_end = e->text.arena->pos;
+    find_again(v);
+}
+
+/* The window has another width: the titles go aside, or back over what they
+ * are over. The reader stays on their cell, and that where it was */
+internal void editor_aside(View *v) {
+    Editor *e = &v->editor;
+    b32 room = e->aside_wide && (f32)e->aside_wide <= editor_cols(v, &e->text);
+    if (!e->text.shown || !e->sent_arena || e->gone || room == e->aside)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    ReaderPlace was = editor_place(v, &e->text, t.arena);
+    b32 unsure = e->text.unsure;
+    page_text_make(v, 0);
+    e->text.sel.line = 0;
+    if (e->cell.typing && !e->cell.in_panel)
+        editor_value_keep(v, &e->text);
+    else
+        editor_place_back(v, &e->text, &was);
+    e->text.unsure = unsure; /* (it is the very same page) */
+    ScratchRelease(t);
+}
+
 /* a page that came, shown */
 internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace const *was) {
     EditorText *tx = &v->editor.text;
-    editor_text_make(tx, answer);
-    if (v->editor.tab.tint) {
-        Page_Tones(&tx->page, tx->arena);
-        tx->page_end = tx->arena->pos;
-    }
-    find_again(v);
+    page_text_make(v, answer);
     v->editor.pager.waiting = b_false;
 
     b32 typing = v->editor.cell.typing && !v->editor.cell.in_panel;
@@ -1653,6 +1711,7 @@ internal void draw_editor(View *v) {
     }
     if (v->editor.find.open)
         draw_find(v, x, y + head + (v->editor.tab.name_len ? U(v, EDITOR_TABS) : 0) + 1, w);
+    editor_aside(v);
     editor_wrap(v);
     editor_light(v);
     v->editor.cell.drawn = b_false;
@@ -1812,6 +1871,7 @@ internal void editor_state(View *v, Out *o) {
         if (at->kind == Hot_PanelFold)
             OutF(o, "fold %d %d %d %u\n", fold_find(pn, fold_id(pn, at->arg)) != NONE, mx, my, pn->inner[at->arg]);
     }
+    OutF(o, "aside %d %u\n", v->editor.aside, v->editor.aside_wide);
     OutF(o, "lit %.*s | %.*s\n", Str8Expand(v->editor.lit_cursor), Str8Expand(v->editor.lit_pointer));
     if (v->editor.cell.why_len)
         OutF(o, "value_why %.*s\n", (int)v->editor.cell.why_len, (char *)v->editor.cell.why);

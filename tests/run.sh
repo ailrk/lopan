@@ -2023,6 +2023,24 @@ X
     check "light: nor from one row to the next (got: $out)" '[ "$out" = "r1-0 r2-0 r3-0 " ]'
     out=$(lights 16 180 4 $((ey + 125)) $((ey + 125)) 1)
     check "light: between a table's columns it does, and beside its end (got: $out)" '[ "$out" = "t1 - t2 - " ]'
+    # titles stand beside what they are over where there is room (flag aside), all of them or none; and it is one page
+    printf '#!/bin/sh\nexport FAKE_TABS=1 FAKE_FLAGS=aside FAKE_LOG=%s/aside-asked FAKE_LOG_PAGES=%s/tab-pages\nexec sh %s/fake-source.sh "$@"\n' "$t" "$t" "$here" > "$t/aside-source"; chmod +x "$t/aside-source"
+    beside() { # SIZE SCRIPT: are they aside, the page's cursor, the KEY it is on
+        echo titles > "$t/tab-pages"; printf 'editor-panel closed\n%s\n' "${AT:-}" > "$t/aside-set"; : > "$t/aside-asked"
+        LOPAN_SETTINGS="$t/aside-set" "$app" /x --with "$t/aside-source" --size "$1" --script "goto d/a.txt; unfold; wait 1; wait 1; $2; state" 2>/dev/null > "$t/aside-said" || true
+        sed -n 's/^aside \([01]\) .*/\1/p; s/^pager_cursor //p; s/^lit \(.*\) |.*/\1/p' "$t/aside-said" | tail -3 | tr '\n' '|'
+    }
+    out=$(beside 1300x860 "key home; wait 1")
+    check "aside: with room the titles are beside their first line, and take none (got: $out)" '[ "$out" = "2 5|1|c1-0-0|" ] || [ "$out" = "1|2 5|c1-0-0|" ] || [ "$(echo "$out" | tr "|" "\n" | sort | tr "\n" "|")" = "|1|2 5|c1-0-0|" ]'
+    out=$(beside 1300x860 "key home; key right; key right; key right; key right; wait 1")
+    check "aside: the arrow to the right goes on into the title (got: $out)" 'echo "$out" | grep -q "|to1|\|^to1|"'
+    out=$(beside 1300x860 "key home; key down; key down; wait 1")
+    check "aside: down goes from chunk to chunk, over no title (got: $out)" 'echo "$out" | grep -q "c2-0-0|"'
+    out=$(AT="editor-place right" beside 700x860 "key home; key down; key down; wait 1; state; size 1900 860; wait 1; state; size 700 860; wait 1")
+    how=$(sed -n 's/^aside \([01]\) .*/\1/p' "$t/aside-said" | tr -d '\n'); on=$(sed -n 's/^lit \(.*\) |.*/\1/p' "$t/aside-said" | uniq | tr '\n' ' ')
+    check "aside: too narrow they have lines of their own; drawn wider and back it changes, and the reader stays (aside: $how, on: $on)" '[ "$how" = 010 ] && [ -n "$on" ] && [ "$on" = "${on%% *} " ]'
+    beside 1300x860 "key home; key down; key right; type e; type 7; key enter; wait 1" > /dev/null
+    check "aside: what is typed goes to the byte it stands on (asked: $(grep '^edit' "$t/aside-asked"))" 'grep "^edit" "$t/aside-asked" | grep -q "e:c1-1-1.*7"'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"

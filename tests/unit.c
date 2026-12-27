@@ -2024,6 +2024,46 @@ static void test_tables(Arena *arena) {
     v->g = 0;
 }
 
+/* ---- titles beside what they are over ---- */
+
+static void test_page_aside(Arena *arena) {
+    String8 text = Str8Lit("a longer line before them all, which is under no title\n"
+                           "Ab  0x1\n"
+                           "00 \xc3\xa9\xc3\xa9 02\n"
+                           "03\n"
+                           "Cde  0x2\n"
+                           "04 05\n"
+                           "Last\n");
+    TextSpan spans[] = {
+        { .line = 2, .col = 1, .len = 2, .has_class = b_true, .cls = Paint_Heading },
+        { .line = 2, .col = 5, .len = 3, .key = Str8Lit("t1") },
+        { .line = 3, .col = 4, .len = 4, .key = Str8Lit("b1") },
+        { .line = 5, .col = 1, .len = 3, .has_class = b_true, .cls = Paint_Heading },
+        { .line = 5, .col = 6, .len = 3, .key = Str8Lit("t2") },
+        { .line = 6, .col = 4, .len = 2, .key = Str8Lit("b2") },
+        { .line = 7, .col = 1, .len = 2, .has_class = b_true, .cls = Paint_Heading }, /* a title over nothing */
+    };
+    PageAnswer answer = { .text = text, .spans = spans, .span_count = ArrayCount(spans) }, aside;
+    CHECK(Page_Aside(&answer, arena, &aside) == 8 + 3 + 8);
+    CHECK_STR(aside.text, "a longer line before them all, which is under no title\n"
+                          "00 \xc3\xa9\xc3\xa9 02   Ab  0x1\n"
+                          "03\n"
+                          "04 05      Cde  0x2\n"
+                          "Last\n");
+    Page page;
+    Page_Make(&page, arena, &aside);
+    /* each cell is on the letters it was on */
+    char const *said[] = { "\xc3\xa9\xc3\xa9", "0x1", "05", "0x2" };
+    CHECK(page.cell_count == 4);
+    for (u32 c = 0; c < 4; c++) {
+        PageCell *k = &page.cells[c];
+        CHECK_STR(Str8Substr(Page_Line(&page, k->line), k->col - 1, k->col - 1 + k->len), said[c]);
+    }
+    CHECK(!page.begins[1] && page.begins[2] && !page.begins[3] && page.begins[4] && !page.begins[5]);
+    PageAnswer none = { .text = Str8Lit("a\nb\n") };
+    CHECK(Page_Aside(&none, arena, &aside) == 0);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2064,6 +2104,7 @@ int main(void) {
     test_page_wrap(arena);
     test_tilt_order();
     test_page_parts(arena);
+    test_page_aside(arena);
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();

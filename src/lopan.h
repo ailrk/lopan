@@ -430,7 +430,8 @@ typedef struct {
     String8 text;
     TextSpan *spans;
     u32 span_count;
-    b32 stops; /* a link or a value without a key is a cell, too: the cursor stops at it (the panel) */
+    b32 stops;        /* a link or a value without a key is a cell, too: the cursor stops at it (the panel) */
+    u8 const *begins; /* by line, 0 or Page_Aside's: a title stands beside it, so another thing begins there */
 } PageAnswer;
 
 /* What is asked of a node: page `k` (from 1), of its tab `tab` (empty: it
@@ -504,7 +505,9 @@ typedef struct {
     u32 cell_count;
     u32 *cells_from; /* line l's cells: cells_from[l] up to cells_from[l + 1] */
     u32 *table;      /* line l is of the table whose heading is line table[l], it itself, too; 0: of none */
-    KeyTone *tones;  /* by key; none unless Page_Tones was asked for them */
+    u8 *title; /* by line: it begins as a heading and goes on as text (a chunk's type, its address): over what follows */
+    u8 *begins;     /* by line: another thing begins with it: a title stands beside it (Page_Aside) */
+    KeyTone *tones; /* by key; none unless Page_Tones was asked for them */
     u32 tone_count;
 } Page;
 
@@ -544,6 +547,11 @@ typedef struct {
  * it that have columns: they are not wrapped, however wide. widest: of the
  * rows, in places. hide: by line, not 0: it is left out (hide 0: none is) */
 PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32 *count, u32 *widest);
+/* A page's titles (Page.title), each beside the line below it, at its right:
+ * all in one column, three places right of the widest line under them. How
+ * many places wide the page is then; 0: there are none, or no line to stand
+ * beside. *out: such an answer, in `arena` */
+u32 Page_Aside(PageAnswer const *answer, Arena *arena, PageAnswer *out);
 /* The parts a panel is in (docs/remote.md): each begun by a heading without
  * columns, `line`, and going on to `to`, before the next */
 typedef struct {

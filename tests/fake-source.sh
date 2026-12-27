@@ -72,7 +72,8 @@
 #   file FAKE_LOG_PAGES says (gone: no events; mute: a page of events comes without the tab's
 #   name; read: a refresh says that only what is read changed; away: d/a.txt
 #   is not there; wide: the log is a table of 300 columns;
-#   onelink: the log's only cell is on its second line; bytes: rows of bytes); the file FAKE_GREW, a piece
+#   onelink: the log's only cell is on its second line; bytes: rows of bytes; titles: chunks
+#   of them, each under its title). FAKE_FLAGS=WORDS: more flags for that tab; the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
 # FAKE_PARTS=1: d/a.txt and d/b.txt have two tabs: `rows` (first panel parts), a line for
@@ -246,8 +247,8 @@ index() {
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
         n=2; [ -n "${FAKE_LOG_PAGES:-}" ] && [ -f "$FAKE_LOG_PAGES" ] && n=$(cat "$FAKE_LOG_PAGES")
-        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read | away | wide | onelink | bytes) n=2 ;; esac
-        [ "$dropped" = 0 ] && printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
+        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read | away | wide | onelink | bytes | titles) n=2 ;; esac
+        [ "$dropped" = 0 ] && printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel${FAKE_FLAGS:+ $FAKE_FLAGS}$events\\nyaml\\t1\\tcan't be read"
         row='log\t1\tnone\nevents\t1\nyaml\t3\t\tstrange first'
         if [ "$FAKE_TABS" = many ]; then
             row=""; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do row="$row\\ntopic number $i\\t1"; done
@@ -464,6 +465,17 @@ $hit" ;;
                                             for b in $(seq 0 15); do spans="$spans$i\\t$((1 + b * 3 + b / 8))\\t2\\t\\tr$i-$((b / 4))\\n"; done
                                         done
                                         text="${text}one          two\\n"; spans="${spans}4\\t1\\t3\\t\\tt1\\n4\\t14\\t3\\t\\tt2\\n"
+                                    fi
+                                    if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = titles ]; then # chunks, each under its title
+                                        text="three of them\\n"; spans=""; at=1
+                                        for c in 1 2 3; do
+                                            text="${text}Chunk$c  0x10$c  8 B, made_here\\n"; at=$((at + 1))
+                                            spans="$spans$at\\t1\\t6\\t6\\n$at\\t9\\t5\\t\\tto$c\\tits address\\td/b.txt\\n"
+                                            for r in 0 1; do
+                                                text="${text}+$r  00 01 02 03\\n"; at=$((at + 1))
+                                                for b in 0 1 2 3; do spans="$spans$at\\t$((5 + b * 3))\\t2\\t\\tc$c-$r-$b\\ta byte\\t\\te:c$c-$r-$b\\n"; done
+                                            done
+                                        done
                                     fi
                                     if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = onelink ]; then # its one cell far up
                                         spans="2\\t1\\t5\\t\\tk2\\ta link\\td/b.txt\\n"

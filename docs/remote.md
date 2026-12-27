@@ -447,7 +447,7 @@ once more, as SPANS are.
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
 | PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
-| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading, on the page and in its panel (a chunk's bytes, field by field). A word the window doesn't know is passed over |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). A word the window doesn't know is passed over |
 
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
@@ -455,6 +455,13 @@ asked for before it is opened; while it is open it is asked for again as
 any page is (or by CHANGED `2`, above), and the reader stays on the same cell (by its key), else on
 the same line. A change of PAGES or SAYS is a change of the node, and
 costs one: so not every line of a log is counted, nor every row.
+
+On a tab with the flag `aside`, a title is a line whose first letter is a
+heading (CLASS 6) and that is not all heading: a chunk's type, then its
+address and size. Where the window has room, it may stand at the right of
+the line below it, all of a page's in one column; else each has a line of
+its own, as sent. It isn't kept in sight above what is under it, as other
+headings are.
 
 **The panel.** On a tab with the flag `panel`, more can be said about a
 cell than its note has room for. When the cursor has rested on one for a

@@ -260,6 +260,7 @@ typedef struct {
     b32 panel; /* there is more to say about what is on it */
     b32 parts; /* and that is in parts (view_editor_parts.c) */
     b32 tint;  /* its cells stand on a ground, a tone for each KEY */
+    b32 aside; /* its titles stand beside what they are over, where there is room */
 } EditorTab;
 
 /* which page (view_pager.c) */
@@ -417,6 +418,11 @@ typedef struct {
     EditorCell cell;
     EditorPanel panel;
     EditorFind find;
+    /* the page as the source sent it, where its titles may stand aside: the window makes it so or so, by its width */
+    Arena *sent_arena;
+    PageAnswer sent, sent_aside;
+    u32 aside_wide; /* how wide it is with them aside; 0: it has none */
+    b32 aside;      /* they are, now */
     /* in this frame: the KEY of the cell the cursor is on, and of the one under the pointer. What has it is one thing,
      * on the page and in the panel, and lights in both */
     String8 lit_cursor, lit_pointer;
@@ -867,6 +873,8 @@ internal String8 write_id(Arena *arena, String8 op);
 internal Color value_colour(View *v);
 internal void parts_make(View *v);
 internal void panel_lead(View *v);
+internal String8 panel_key_meant(EditorPanel *p);
+internal u32 first_column(String8 line);
 internal b32 part_has(EditorPanel *p, u32 line);
 internal void draw_parts(View *v, f32 x, f32 y, f32 w);
 internal void parts_open_to(View *v, u32 line);

@@ -141,8 +141,10 @@ internal u32 text_head(View *v, EditorText *tx, u32 row) {
     row = line - 1; /* as many lines are above it, in sight or not */
     u32 head = 0;
     for (u32 k = 0; k < tx->page.paint_count && tx->page.paints[k].line <= row; k++) {
-        if (tx->page.paints[k].cls == Paint_Heading && tx->page.paints[k].col == 1)
-            head = tx->page.paints[k].line;
+        Paint *p = &tx->page.paints[k];
+        /* (on a tab with `aside` a title is over its own lines only, and is not kept in sight) */
+        if (p->cls == Paint_Heading && p->col == 1 && !(v->editor.tab.aside && tx->page.title[p->line]))
+            head = p->line;
     }
     return head;
 }
@@ -456,7 +458,7 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
         if (b >= a)
             line_mark(g, d, a - 1, b, Fade(v->pal.in, 0.22f));
     }
-    b32 keys = v->editor.focused && tx == editor_keys_text(v);
+    b32 keys = v->editor.focused && tx == editor_keys_text(v), panel_text = tx == &v->editor.panel.text;
     b32 its =
         keys || tx == &v->editor.text; /* (the page's cell stays lit while the panel has the keys: it is about that) */
     String8 cursor = v->editor.lit_cursor, pointer = v->editor.lit_pointer;
@@ -482,7 +484,9 @@ internal void editor_line_marks(View *v, EditorText *tx, LineDraw const *d, Stri
     }
     if (run_to)
         line_frame(v, d, run_from, run_to);
-    if (keys && !page->cell_count && li == tx->cur.line) /* a plain cursor */
+    if (keys && panel_text && li == tx->cur.line && !d->from && editor_cur_cell(tx) == NONE && page->cell_count)
+        line_mark(g, d, 0, first_column(line), Fade(v->pal.in, 0.40f)); /* a row that is no cell: its name */
+    if (keys && !page->cell_count && li == tx->cur.line)                /* a plain cursor */
         line_mark(g, d, tx->cur.col - 1, tx->cur.col, Fade(v->pal.in, 0.40f));
 }
 
@@ -688,6 +692,8 @@ internal void editor_light(View *v) {
     EditorText *keys = editor_keys_text(v);
     u32 on = keys->shown ? editor_cur_cell(keys) : NONE;
     e->lit_cursor = on != NONE && e->focused ? keys->page.cells[on].key : Str8(0, 0);
+    if (e->focused && keys == &e->panel.text)
+        e->lit_cursor = panel_key_meant(&e->panel);
     e->lit_pointer = Str8(0, 0);
     if (v->down || v->menu_open || v->help)
         return;
@@ -762,6 +768,8 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
             field_w = line_x(&d, Min(from + page->cells[typed].len, Max(row.to, from + 1))) - field_x;
         }
         draw_table_row(v, tx, li, r, x, w, d.base - lh * 0.75f, lh);
+        if (page->begins[li] && !head && r > first) /* its title is beside it: a thin line says where it begins */
+            g->rect(g->ctx, x + U(v, 14), floorf(d.base - lh * 0.75f), widest * adv, 1, v->pal.panel_line);
         editor_line_marks(v, tx, &d, line, li);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);

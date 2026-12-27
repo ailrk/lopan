@@ -210,14 +210,16 @@ internal b32 heads_line(Page const *page, u32 l, u32 *paint, b32 *whole) {
  * begins as a heading and goes on as text (a chunk's type, its address and size) is over something else */
 internal void find_tables(Page *page, Arena *arena) {
     page->table = PushArray(arena, u32, page->lines + 2);
+    page->title = PushArray(arena, u8, page->lines + 2);
     u32 paint = 0, head = 0;
     for (u32 l = 1; l <= page->lines; l++) {
         String8 line = Page_Line(page, l);
         u32 columns = line_columns(line);
         b32 whole;
-        if (heads_line(page, l, &paint, &whole))
+        if (heads_line(page, l, &paint, &whole)) {
             head = whole && columns >= 3 ? l : 0;
-        else if (!columns)
+            page->title[l] = !whole;
+        } else if (!columns)
             head = 0;
         page->table[l] = head;
     }
@@ -269,6 +271,9 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     /* drawn line by line, a wider colour before the narrower ones on it, which then show */
     Sort(page->paints, page->paint_count, sizeof(Paint), cmp_paint_place, 0);
     find_tables(page, arena);
+    page->begins = PushArray(arena, u8, page->lines + 2);
+    if (answer->begins)
+        MemCopy(page->begins, answer->begins, page->lines + 1);
 
     cells_by_key(page->cells, page->cell_count);
     notes_from_wider(page, answer->spans, count);
@@ -322,7 +327,7 @@ void Page_Tones(Page *page, Arena *arena) {
     for (u32 c = 0; c < page->cell_count; c++) {
         PageCell const *k = &page->cells[c];
         while (line < k->line)
-            if (heads_line(page, ++line, &paint, &whole)) {
+            if (heads_line(page, ++line, &paint, &whole) || page->begins[line]) {
                 begins = line;
                 last = PAGE_TONES;
             }
@@ -349,6 +354,79 @@ void Page_Tones(Page *page, Arena *arena) {
         }
         page->tones[tone_at(page, k->key)].tone = last = best;
     }
+}
+
+u32 Page_Aside(PageAnswer const *answer, Arena *arena, PageAnswer *out) {
+    enum {
+        ASIDE_GAP = 3
+    };
+    ArenaTemp t = ScratchGet(&arena, 1);
+    Page page;
+    Page_Make(&page, t.arena, answer);
+    /* which of them have a line to stand beside, and how wide it all gets */
+    u8 *moves = PushArray(t.arena, u8, page.lines + 3);
+    u32 body = 0, title = 0;
+    b32 under = b_false;
+    for (u32 l = 1; l <= page.lines; l++) {
+        String8 line = Page_Line(&page, l), next = Page_Line(&page, l + 1);
+        u32 wide = Page_PlaceAt(&page, (PagePos){ l, (u32)line.size + 1 });
+        moves[l] = page.title[l] && l < page.lines && Str8Trim(next).size && !page.title[l + 1];
+        if (moves[l])
+            title = Max(title, wide);
+        else if (under)
+            body = Max(body, wide);
+        under |= moves[l];
+    }
+    if (!title) {
+        ScratchRelease(t);
+        return 0;
+    }
+    u32 *line_to =
+        PushArray(t.arena, u32, page.lines + 2); /* where each line is then, and how many bytes in it begins */
+    u32 *in = PushArray(t.arena, u32, page.lines + 2);
+    u8 *begins = PushArray(arena, u8, page.lines + 3);
+    u32 lines = 0;
+    for (u32 l = 1; l <= page.lines; l++) {
+        if (moves[l])
+            continue;
+        line_to[l] = ++lines;
+        if (moves[l - 1]) {
+            String8 line = Page_Line(&page, l);
+            u32 wide = Page_PlaceAt(&page, (PagePos){ l, (u32)line.size + 1 });
+            line_to[l - 1] = lines;
+            in[l - 1] = (u32)line.size + body + ASIDE_GAP - wide;
+            begins[lines] = 1;
+        }
+    }
+    MemZero(out, sizeof(*out));
+    out->stops = answer->stops;
+    out->begins = begins;
+    out->spans = PushArrayNoZero(arena, TextSpan, answer->span_count + 1);
+    for (u32 k = 0; k < answer->span_count; k++) {
+        TextSpan sp = answer->spans[k];
+        if (sp.line >= 1 && sp.line <= page.lines) {
+            sp.col += in[sp.line];
+            sp.line = line_to[sp.line];
+        }
+        out->spans[out->span_count++] = sp;
+    }
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    for (u32 l = 1; l <= page.lines; l++) {
+        if (moves[l])
+            continue;
+        String8 line = Page_Line(&page, l);
+        OutStr(&o, line);
+        if (moves[l - 1]) {
+            for (u32 k = (u32)line.size; k < in[l - 1]; k++)
+                OutStr(&o, Str8Lit(" "));
+            OutStr(&o, Page_Line(&page, l - 1));
+        }
+        OutStr(&o, Str8Lit("\n"));
+    }
+    out->text = Str8(start, (usize)(arena->base + arena->pos - start));
+    ScratchRelease(t);
+    return body + ASIDE_GAP + title;
 }
 
 String8 Page_Line(Page const *page, u32 line) {
