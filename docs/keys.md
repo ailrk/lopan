@@ -43,7 +43,7 @@
 | `s`, `p` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |
 | `[` `]` | back and forward through history |
-| `w` | with two places selected (click one, Shift+click the other): the path from one to the other, along calls. A step that is no call, where only the name stands, is dashed and says "mentions" |
+| `w` | with two places selected (click one, Shift+click the other): the path from one to the other, call by call. A dashed step is no call: there the name only stands in the code, and the step says "mentions" |
 | `g` | detail level: files (each whole, links between files), interfaces (each function as its doc comment and signature), definitions, or blocks inside them |
 | `G` | group: split long files and big flat directories into parts, based on what connects to what (again to remove the groups) |
 | `l` | label files and directories with the labeller |

@@ -651,7 +651,7 @@ internal String8 none_in_said(View *v, Arena *arena, b32 brief) {
         return TR("used by: none found");
     if (v->in_around != NONE) {
         String8 name = display_name(v, v->in_around);
-        return Str8F(arena, brief ? TRF("used by: see %.*s") : TRF("used by: a line leads to %.*s, around it"),
+        return Str8F(arena, brief ? TRF("used by: see %.*s") : TRF("used by: see %.*s, the box around it"),
                      (int)text_cut(name, 60), (char *)name.str);
     }
     return brief ? TR("used by: not known") : TR("used by: not known from this map");

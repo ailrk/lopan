@@ -33,7 +33,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - **`lopan sources`** lists the programs you open maps with: the version and the protocol of each, and whether it fits this lopan.
   `lopan --version` says the protocol, too.
 - Where nothing leads to a place, its card says so: "used by: none found" on code, where names are matched and a use through a macro or
-  a string isn't seen; "used by: not known from this map" on another program's map, or that a line leads to the box around it.
+  a string isn't seen; "used by: not known from this map" on another program's map, or which box around it has the line.
   There the card also says what it counts: "depends on 2 boxes".
 - A search on code that finds nothing says that names were looked through, and not the text in files.
 - A program that draws its own map can add rows to the right-click menu for what can be copied: a path, an address, a command.
@@ -89,6 +89,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - The small triangles that fold a card were empty boxes on a system with only the Liberation fonts.
 - On a system with few fonts, names and messages could be set in the font for code, too wide for their places.
 - Lists showed "." as the place of a thing at the top of the map.
+- `w` showed a long path as if each step were a call, though at one of them the code only named a function and didn't call it. Such a
+  step is dashed now and says "mentions", and the message counts them.
+- A line you went to in a function with very long lines was too small to read. It opens at a size you can read, with the name in sight.
 - In other languages than English, some words stayed English.
 
 ### Fixed: the exported page

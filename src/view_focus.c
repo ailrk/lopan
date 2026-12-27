@@ -631,7 +631,7 @@ internal void show_way(View *v) {
     u32 steps = v->way_count - 1, no_calls = 0;
     for (u32 i = 1; i < v->way_count; i++)
         no_calls += v->way_by[i] != Way_Plain;
-    int len = no_calls ? snprintf(msg, sizeof(msg), TRF("steps: %u, not calls: %u  \xc2\xb7  "), steps, no_calls)
+    int len = no_calls ? snprintf(msg, sizeof(msg), TRF("steps: %u, without a call: %u  \xc2\xb7  "), steps, no_calls)
                        : snprintf(msg, sizeof(msg), steps == 1 ? TRF("%u step:  ") : TRF("%u steps:  "), steps);
     /* (and then it is they that are named, not the whole way) */
     for (u32 i = 0, named = 0; i < v->way_count && len < (int)sizeof(msg) - 90; i++) {

@@ -21,7 +21,7 @@ one is inside the other	eines enthält das andere
 no path between them	kein Pfad gefunden
 %u step:  	%u Schritt:  
 %u steps:  	%u Schritte:  
-steps: %u, not calls: %u  ·  	Schritte: %u, davon keine Aufrufe: %u  ·  
+steps: %u, without a call: %u  ·  	Schritte: %u, davon ohne Aufruf: %u  ·  
   imports  	  importiert  
   mentions  	  erwähnt  
 showing %.*s	%.*s wird angezeigt
@@ -343,7 +343,7 @@ no name like that; the text in files isn't searched	Name nicht gefunden; Dateiin
 used by: none found	verwendet von: nichts gefunden
 used by: not known from this map	verwendet von: auf dieser Karte nicht bekannt
 used by: not known	verwendet von: nicht bekannt
-used by: a line leads to %.*s, around it	verwendet von: eine Verbindung führt zu %.*s, worin es liegt
+used by: see %.*s, the box around it	verwendet von: siehe %.*s, das Feld darum herum
 used by: see %.*s	verwendet von: siehe %.*s
 nothing loaded by that name; zoom in first	Im geladenen Teil nicht gefunden; bitte vergrößern
 asking %.*s…	%.*s wird durchsucht…

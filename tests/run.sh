@@ -900,7 +900,7 @@ if [ -x "$app" ]; then
     for from in first both; do
         said="$said$("$app" "$wt" --script "goto a.c#$from; pick a.c#last; type w; state; way" 2>/dev/null | grep '^toast\|^a.c#' | tr '\n' '|')" || true
     done
-    check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, not calls: 1  ·  setup  mentions  work|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
+    check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, without a call: 1  ·  setup  mentions  work|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
     # settings: written to the user's configuration, and they say where the cache is
     "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'
@@ -1651,7 +1651,7 @@ X
     check "none: on another program's map only that it isn't known (got: $out)" '[ "$out" = "info_said used by: not known from this map|search_said nothing by that name|info_said used by: not known from this map|" ]'
     # a line to the box around it is told apart from none, and a box that uses what is in it is one that uses it
     out=$(FAKE_AROUND=1 "$app" /x --with "$t/b-source" --script "goto d/b.txt; state; goto d/a.txt; state; goto q.txt; state" 2>/dev/null | grep -E '^info_said|^info_count' | tr '\n' '|') || true
-    check "none: what leads to the box around it is said, and the box around it counts (got: $out)" '[ "$out" = "info_said used by: a line leads to d, around it|info_count used by  1 box|info_count depends on  1 box|info_said used by: not known from this map|" ]'
+    check "none: what leads to the box around it is said, and the box around it counts (got: $out)" '[ "$out" = "info_said used by: see d, the box around it|info_count used by  1 box|info_count depends on  1 box|info_said used by: not known from this map|" ]'
     # a source that ended is said over the map, and F5 opens it again; one on another machine by its connection
     printf '#!/bin/sh\n[ -e %s/die-now ] && export FAKE_DIES=refresh\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/a-source"; chmod +x "$t/a-source"
     printf 'remote.gn env\nremote.gn.lopan %s/a-source\n' "$t" > "$t/config/lopan/settings"

@@ -305,10 +305,10 @@ same way, but as no change: no glow, nothing in the follow log, nothing
 for `c`.
 
 **Who uses it.** The card of a selected box counts the lines that lead to
-it. With none it says that this isn't known from the map, and not that nobody
-uses it. So a box that lies in what uses it wants its `e` record too, from
-the box around it: the card counts it, and no line is drawn for it. A line
-to a box further out is named when there is none to the box itself.
+it. If there are none, it says that this isn't known from the map, not
+that nobody uses it. If a line leads to a box further out, the card names
+that one. So send an `e` record also where a box lies inside the one that
+uses it: no line is drawn for it, but the card counts it.
 
 **Finding what is not on the map.** The search box looks through the nodes
 the window has. A source that sends only what is in sight has more than

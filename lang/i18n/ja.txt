@@ -21,7 +21,7 @@ one is inside the other	一方がもう一方に含まれています
 no path between them	経路が見つかりません
 %u step:  	%u ステップ：
 %u steps:  	%u ステップ：
-steps: %u, not calls: %u  ·  	ステップ：%u、呼び出しでないもの：%u  ·  
+steps: %u, without a call: %u  ·  	ステップ：%u、呼び出しでないもの：%u  ·  
   imports  	  インポート  
   mentions  	  言及  
 showing %.*s	%.*s を表示中
@@ -343,7 +343,7 @@ no name like that; the text in files isn't searched	その名前は見つかり�
 used by: none found	依存元：見つかりません
 used by: not known from this map	依存元：このマップではわかりません
 used by: not known	依存元：わかりません
-used by: a line leads to %.*s, around it	依存元：これを含む %.*s へのリンクがあります
+used by: see %.*s, the box around it	依存元：これを含む %.*s を参照
 used by: see %.*s	依存元：%.*s を参照
 nothing loaded by that name; zoom in first	読み込み済みの範囲にはありません。拡大してください
 asking %.*s…	%.*s を検索中…

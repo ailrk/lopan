@@ -21,7 +21,7 @@ one is inside the other	uno contiene al otro
 no path between them	no hay camino entre ellos
 %u step:  	%u paso:  
 %u steps:  	%u pasos:  
-steps: %u, not calls: %u  ·  	pasos: %u, no son llamadas: %u  ·  
+steps: %u, without a call: %u  ·  	pasos: %u, sin llamada: %u  ·  
   imports  	  importa  
   mentions  	  menciona  
 showing %.*s	mostrando %.*s
@@ -343,7 +343,7 @@ no name like that; the text in files isn't searched	nombre no encontrado; el con
 used by: none found	usado por: no se encontró nada
 used by: not known from this map	usado por: no se sabe en este mapa
 used by: not known	usado por: no se sabe
-used by: a line leads to %.*s, around it	usado por: un enlace lleva a %.*s, que lo contiene
+used by: see %.*s, the box around it	usado por: ver %.*s, el cuadro que lo contiene
 used by: see %.*s	usado por: ver %.*s
 nothing loaded by that name; zoom in first	no está en lo cargado; acerca el mapa
 asking %.*s…	buscando en %.*s…

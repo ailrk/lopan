@@ -21,7 +21,7 @@ one is inside the other	其中一个包含另一个
 no path between them	未找到路径
 %u step:  	%u 步：
 %u steps:  	%u 步：
-steps: %u, not calls: %u  ·  	步数：%u，其中非调用：%u  ·  
+steps: %u, without a call: %u  ·  	步数：%u，其中非调用：%u  ·  
   imports  	  导入  
   mentions  	  提及  
 showing %.*s	正在显示 %.*s
@@ -343,7 +343,7 @@ no name like that; the text in files isn't searched	未找到该名称；不搜�
 used by: none found	被引用：未找到
 used by: not known from this map	被引用：此地图上无法得知
 used by: not known	被引用：无法得知
-used by: a line leads to %.*s, around it	被引用：有连线指向包含它的 %.*s
+used by: see %.*s, the box around it	被引用：见包含它的 %.*s
 used by: see %.*s	被引用：见 %.*s
 nothing loaded by that name; zoom in first	已加载内容中未找到，请先放大
 asking %.*s…	正在查询 %.*s…
