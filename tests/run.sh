@@ -1924,6 +1924,13 @@ X
     check "light: the KEY of the cell under the pointer, too (got: $out)" 'echo "$out" | grep -qE "^k1 \| k[1-9]$"'
     out=$(lit "key home; wait 1; move 700 $((ey + 80)); wait 0.1")
     check "light: right of a line's end there is none (got: $out)" '[ "$out" = "k1 | " ]'
+    # a long panel opens at what the cursor is on, with what comes after it in sight, too
+    for n in 1 2 3 4 5 6 7 8 9; do printf '%s' "after$n\\n"; done > "$t/tab-panel.keyed"
+    long 1300x860 "wait 1" > /dev/null
+    out=$(sed -n 's/^panel_at \([0-9]*\) of \([0-9]*\)$/\1 \2/p' "$t/tab-said" | tail -1)
+    rm "$t/tab-panel.keyed"
+    check "panel: it opens at the cell with the cursor's KEY, three rows after it in sight (got row: $out)" \
+        '[ -n "$out" ] && [ "${out% *}" = $((${out#* } - 4)) ]'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"

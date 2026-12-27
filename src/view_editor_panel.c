@@ -8,6 +8,7 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
+#define PANEL_ROOM  3   /* rows in sight after the one it opens at */
 #define PANEL_AFTER 0.2 /* seconds the cursor rests on a cell before it is asked about */
 
 /* what it says is no longer looked at as its answer, though it stays to be read till the next one is here */
@@ -137,6 +138,13 @@ internal f64 panel_next(View *v, f64 now) {
  * and the one it is on is asked about in its turn. But what is shown may
  * have been asked for again by it, and is still the old: that stays to be
  * asked for. No text: nothing to say */
+/* some of what comes after the cursor's row is in sight with it: what is said of a field may go on under it */
+internal void panel_room_after(View *v, EditorText *tx) {
+    u32 rows = editor_rows(v, tx), at = text_row_of(tx, tx->cur);
+    if (rows > PANEL_ROOM * 2 && at + 1 + PANEL_ROOM > (u32)tx->scroll + rows)
+        tx->scroll = (f32)(at + 1 + PANEL_ROOM - rows); /* (drawing holds it to the end) */
+}
+
 /* the panel's first cell with a KEY; to_do: one that leads somewhere or can be changed. NONE: none */
 internal u32 panel_cell_of(EditorPanel *p, String8 key, b32 to_do) {
     Page *page = &p->text.page;
@@ -186,8 +194,10 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         p->text.cur = p->text.shown ? Page_Home(&p->text.page, b_false) : (PagePos){ 0 };
         /* it opens where it speaks of what the page's cursor is on */
         u32 field = p->text.shown && key.size ? panel_cell_of(p, key, b_false) : NONE;
-        if (field != NONE)
+        if (field != NONE) {
             editor_cursor_to(v, &p->text, (PagePos){ p->text.page.cells[field].line, p->text.page.cells[field].col });
+            panel_room_after(v, &p->text);
+        }
         /* the reader is in it, and it is about something else now: what they were on went from the page */
         p->text.unsure = p->focused;
     }
