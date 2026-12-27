@@ -331,7 +331,8 @@ typedef struct {
     u32 kept_parent_len;
     /* What it says of the node, as it was when that was on the map last: what is being read stays, whatever goes */
     u8 kept_tabs[4096], kept_title[400], kept_in[400];
-    u32 kept_tabs_len, kept_title_len, kept_in_len;
+    u8 kept_kind[40];
+    u32 kept_tabs_len, kept_title_len, kept_in_len, kept_kind_len;
     b32 selected;     /* the node was the selection, too, in the last frame */
     b32 gone;         /* it went from the map: nothing is asked for any more */
     char gone_at[12]; /* since when, for people */

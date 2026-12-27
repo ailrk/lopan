@@ -1690,6 +1690,9 @@ X
     path "wait 1" > /dev/null
     in=$(sed -n 's/^path 0 //p' "$t/path-said"); dots=$(sed -n 's/^path -2 //p' "$t/path-said"); self=$(sed -n 's/^path -1 //p' "$t/path-said")
     check "path: the title names the innermost box, and the rest under dots (box: $in; dots: $dots)" '[ -n "$in" ] && [ -n "$dots" ] && [ -n "$self" ]'
+    kind=$(sed -n 's/^editor_kind //p' "$t/path-said")
+    long 1300x860 "wait 1" > /dev/null; plain=$(sed -n 's/^editor_kind //p' "$t/tab-said")
+    check "path: what it is stands by the name, where that is more than a file (got: $kind; of a file: $plain)" '[ "$kind" = parcel ] && [ -z "$plain" ]'
     out=$(path "click $in; wait 1; state; click $self; wait 1; state; key backspace; wait 1")
     check "path: a click on a box selects it, on its own name brings back, Backspace a step (got: $out)" '[ "$out" = "d/k1/k2/k3/k4|$deep|d/k1/k2/k3/k4|" ]'
     out=$(path "click $dots; wait 1; click ${dots% *} $((${dots#* } + 30)); wait 1")

@@ -230,7 +230,8 @@ internal void editor_set_id(View *v, String8 id) {
     if (!Str8Match(id, editor_id(v))) {
         panel_drop(v); /* it was about the other */
         v->editor.gone = v->editor.selected = b_false;
-        v->editor.kept_tabs_len = v->editor.kept_title_len = v->editor.kept_in_len = v->editor.kept_parent_len = 0;
+        v->editor.kept_tabs_len = v->editor.kept_title_len = v->editor.kept_kind_len = v->editor.kept_in_len =
+            v->editor.kept_parent_len = 0;
     }
     MemCopy(v->editor.id, id.str, id.size);
     v->editor.id_len = (u32)id.size;
@@ -1206,6 +1207,15 @@ internal u32 keep_text(u8 *to, usize room, String8 s) {
     return (u32)n;
 }
 
+/* What it is, in a word, for beside its name: a pod, a struct. `dir`, `file`
+ * and `text` say how a box is drawn and nothing about it: no word then */
+internal String8 node_kind(View *v, u32 node) {
+    String8 kind = N(v, node)->kind;
+    b32 plain = Str8Match(kind, Str8Lit("dir")) || Str8Match(kind, Str8Lit("file")) ||
+                Str8Match(kind, Str8Lit("text")) || Str8Match(kind, Str8Lit("group"));
+    return plain || !one_plain_line(kind) ? Str8(0, 0) : kind_said(v, kind);
+}
+
 /* what is said of the node now, for when it is not on the map any more */
 internal void editor_keep(View *v, u32 node) {
     Editor *e = &v->editor;
@@ -1219,6 +1229,7 @@ internal void editor_keep(View *v, u32 node) {
     e->kept_parent_len =
         parent.size <= sizeof(e->kept_parent) ? keep_text(e->kept_parent, sizeof(e->kept_parent), parent) : 0;
     e->kept_in_len = keep_text(e->kept_in, sizeof(e->kept_in), in);
+    e->kept_kind_len = keep_text(e->kept_kind, sizeof(e->kept_kind), node_kind(v, node));
     e->kept_title_len = keep_text(e->kept_title, sizeof(e->kept_title), node_title(v, node));
     String8 tabs = Idx_Attr(v->ix, node, Str8Lit("tabs"));
     e->kept_tabs_len = tabs.size <= sizeof(e->kept_tabs) ? keep_text(e->kept_tabs, sizeof(e->kept_tabs), tabs) : 0;
@@ -1332,7 +1343,11 @@ internal void draw_editor_title(View *v, f32 x, f32 y, f32 w) {
     text_fit(v, Font_Bold, fs, editor_title(v), px - x - U(v, v->editor.kept_parent_len ? 52 : 20), &name, nb,
              sizeof(nb));
     f32 ends = draw_path_name(v, Font_Bold, fs, x + U(v, 12), y + head * 0.66f, name, v->pal.ink, PATH_SELF);
-    draw_editor_in(v, ends + U(v, 12), y + head * 0.66f, px - U(v, 8));
+    f32 in = ends + U(v, 12), right = px - U(v, 8);
+    String8 kind = Str8(v->editor.kept_kind, v->editor.kept_kind_len);
+    if (kind.size && in + g->text_width(g->ctx, Font_Sans, U(v, 12), kind) + U(v, 30) < right)
+        in += g->text(g->ctx, Font_Sans, U(v, 12), in, y + head * 0.66f, kind, v->pal.ink, 0) + U(v, 12);
+    draw_editor_in(v, in, y + head * 0.66f, right);
 }
 
 /* the panel's cross, over its corner; and closed, the strip that brings it back */
@@ -1537,6 +1552,7 @@ internal void editor_state(View *v, Out *o) {
                                              : (i32)h->arg),
                  (int)(h->x + h->w / 2), (int)(h->y + h->h / 2));
     }
+    OutF(o, "editor_kind %.*s\n", (int)v->editor.kept_kind_len, (char *)v->editor.kept_kind);
     OutStr(o, Str8Lit("editor_title "));
     OutStr(o, editor_title(v));
     OutStr(o, Str8Lit("\n"));

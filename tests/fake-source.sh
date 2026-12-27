@@ -154,7 +154,7 @@ index() {
             printf 'b\t%s\t%d.00\t40.00\t%d.00\t%d.00\t0.00\t0\t0\n' "$up/k$k" $((at + k)) $((20 + 2 * (FAKE_DEEP + 1 - k))) $((20 + 2 * (FAKE_DEEP + 1 - k)))
             up=$up/k$k
         done
-        printf 'n\t%s\t%s\tfile\th30\t1\t1\tdeep.txt\na\t%s\tpages\t2\n' "$up/deep.txt" "$up" "$up/deep.txt"
+        printf 'n\t%s\t%s\tparcel\th30\t1\t1\tdeep.txt\na\t%s\tpages\t2\n' "$up/deep.txt" "$up" "$up/deep.txt"
         printf 'b\t%s\t%d.00\t44.00\t10.00\t6.00\t0.00\t0\t0\n' "$up/deep.txt" $((at + FAKE_DEEP + 2))
     fi
     [ "${FAKE_NOBOX:-}" = 1 ] && printf 'n\td/nobox.txt\td\tfile\th8\t1\t1\tnobox.txt\n'
