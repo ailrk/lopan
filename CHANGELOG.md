@@ -69,6 +69,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed: the map
 
+- On a map that another program draws, a box you selected stays selected when its name changes with what is in it (a size, a count).
+  Before, the selection was gone at the next change.
 - A file written while lopan was still reading other changes (a branch checked out, an agent writing many files) could stay on the map as it
   was until something else changed.
 - The search didn't find `write_pack_file` when you typed `write pack`.
@@ -98,6 +100,11 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 - `lopan-app.exe` opened a console window beside its own.
 - An editor for the terminal, opened with `e`, had no window to be seen in.
 - Without `sh`, no program that draws its own map could be opened, and the message didn't say why.
+
+### Fixed
+
+- On a map that another program draws, a box you selected stays selected when its name changes with what is in it (a size, a count).
+  Before, the selection was gone at the next change.
 
 ## 0.9.0
 
