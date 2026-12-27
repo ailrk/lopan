@@ -1802,6 +1802,31 @@ X
     check "find: Ctrl+F is the editor's from the map, too (got: $out)" 'echo "$out" | grep -q "find 1 0 60 7 | 6 of 6"'
     out=$(tabbed "type /; type 58; key ctrl+l; key escape; wait 1" > /dev/null; sed -n 's/^pager_cursor //p' "$t/tab-said")
     check "find: put away, all lines are there again and the reader on theirs (got: $out)" '[ "$out" = "58 7" ]'
+    # a tab whose source can look through all of it (its flag `find`): asked when Enter says so, and Esc leads back
+    all_of() { # SCRIPT: what was found in all of it, the bar, the cursor and the page, in the last state; then what was asked
+        FAKE_FLAGS=find tabbed "$1" > /dev/null
+        sed -n '/^state/d; s/^pager \([0-9]\)/page \1/p; s/^pager_cursor /at /p; /^find_all [0-9]/p; s/^find [01] [01] [0-9]* //p' "$t/tab-said" | tail -${2:-3} | tr '\n' '|'
+        sed -n 's#^files.d/[ab].txt.\([0-9].*find.*\)#\1#p' "$t/tab-asked" | tr '\t\n' ' |' | sed 's/ |/|/g'
+    }
+    out=$(all_of "type /; type person 7")
+    check "find in all: offered, and nothing is asked while one types (got: $out)" '[ "$out" = "page 2 2|at 60 13|person 7 | none on this page|" ] && grep -q "^find_all_at" "$t/tab-said"'
+    out=$(all_of "type /; type person 7; key enter; wait 1" 4)
+    check "find in all: Enter where nothing matches asks the source, and shows its page (got: $out)" '[ "$out" = "page 2 1|at 2 1|find_all 1 2 person 7|person 7 | looked through all|1 log find person 7|" ]'
+    out=$(all_of "type /; type person 7; key enter; wait 1; key down; key pagedown; wait 1; refresh" 4)
+    check "find in all: its pages are turned (got: $out)" 'case "$out" in "page 2 2|at 2 1|find_all 2 2 person 7|person 7 | looked through all|1 log find person 7|2 log find person 7|"*) ;; *) false ;; esac'
+    out=$(all_of "page 1; wait 1; key home; key down; key down; type /; type person 7; key enter; wait 1; key escape; wait 1" 2)
+    check "find in all: Esc leads back to the page and the cell (got: $out)" '[ "$out" = "page 2 1|at 3 1|1 log find person 7|" ] && ! grep -q "^find" "$t/tab-said"'
+    out=$(all_of "type /; type entry 5; key enter; wait 1")
+    check "find in all: with a match on the page Enter goes to the next (got: $out)" 'case "$out" in "page 2 2|at 5"*"|") ;; *) false ;; esac; ! grep -q "find.entry" "$t/tab-asked"'
+    out=$(all_of "type /; type entry 5; key ctrl+enter; wait 1" 4)
+    check "find in all: ... and Ctrl+Enter asks all the same (got: $out)" 'case "$out" in *"find_all 1 2 entry 5|entry 5 | looked through all|1 log find entry 5|") ;; *) false ;; esac'
+    set -- $(all_of "type /; type entry 5" > /dev/null; sed -n 's/^find_all_at //p' "$t/tab-said")
+    out=$(all_of "type /; type entry 5; click ${1:-0} ${2:-0}; wait 1" 1)
+    check "find in all: ... and so does a click on the words (got: $out)" '[ "$out" = "entry 5 | looked through all|1 log find entry 5|" ]'
+    out=$(all_of "type /; type zzz; key enter; wait 1; key tab; wait 1; key shift+tab; wait 1" 2)
+    check "find in all: another tab ends it (got: $out)" '! grep -q "^find_all " "$t/tab-said" && case "$out" in "at 60 1|zzz | none on this page|"*) ;; *) false ;; esac'
+    out=$(tabbed "type /; type person 7; key enter; key ctrl+enter; wait 1")
+    check "find in all: a source that doesn't say it can is never asked (got: $out)" '! grep -q "find" "$t/tab-asked" && ! grep -q "^find_all" "$t/tab-said"'
     # a panel in parts, as the made-up source gives it (FAKE_PARTS): what the window is tried on is as docs/remote.md has it
     parted() { # KEY, FILE, =old: the panel about it in d/FILE.txt, its lines, then its spans after a line ----, fields parted by |
         q=$(printf 'd/%s.txt\t1\trows\tpanel\t%s' "$2" "$1")

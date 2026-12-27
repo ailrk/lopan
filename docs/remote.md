@@ -455,7 +455,7 @@ once more, as SPANS are.
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
 | PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
-| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading and in each row of a table, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). A word the window doesn't know is passed over |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading and in each row of a table, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). `find`: the source can look through all of the topic, not only the page that is here (below). A word the window doesn't know is passed over |
 
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
@@ -470,6 +470,32 @@ address and size. Where the window has room, it may stand at the right of
 the line below it, all of a page's in one column; else each has a line of
 its own, as sent. It isn't kept in sight above what is under it, as other
 headings are.
+
+**Looking through all of a tab.** The editor's search looks through the page
+that is here. On a tab with the flag `find` the reader can have the source
+look through all of it: Enter where nothing on the page matches, Ctrl+Enter
+or a click where something does. The window asks in `files` by a line
+
+```
+ID  K  NAME  find  TEXT
+```
+
+TEXT as it was typed (up to 120 bytes), K from 1. What it means is the source's to say: a
+piece of a line in a log, a key or `column value` in a table. The `t` record
+ends in the same fields, and may have one more, PAGES: how many pages the
+answer has (without it, one). It is a page like any other, with colours, keys,
+links, values that can be changed, and a panel, whose KEYs mean what they mean on the tab's own pages.
+
+The page says itself what it is: what was looked for, how many were found
+and whether that is all of them; that nothing was found; or why the source
+didn't look (it would take too long, or TEXT can't be read), and what can be
+asked instead. It is never empty. A source that is still looking says so on it, and
+CHANGED `2` when there is more. The window asks for it again as for any
+page, with the same TEXT, turns its pages, and goes back to the page and the
+cell the reader came from when they end the search (Esc). To open another tab or
+box, or to follow a link, ends the answer, too.
+TEXT may be private: a source keeps it nowhere. Nobody is asked while the
+words are typed, and a source without the flag never.
 
 **The panel.** On a tab with the flag `panel`, more can be said about a
 cell than its note has room for. When the cursor has rested on one for a

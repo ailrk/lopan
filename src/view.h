@@ -79,7 +79,7 @@ typedef enum {
 typedef struct {
     ViewCmdKind kind;
     String8 path, text;
-    String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk) */
+    String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk). VCmd_Page: what is looked for */
     u32 nth;
     u32 line;
     b32 has_pos;

@@ -16,6 +16,17 @@ internal u32 node_pages(View *v, u32 i) {
     return (u32)Str8ToU64(Idx_Attr(v->ix, i, Str8Lit("pages")), 10);
 }
 
+/* the page the pager is on asked for: the tab's, or of what the source found in all of it */
+internal void pager_ask(View *v) {
+    ViewCmd *c = command(v, VCmd_Page, editor_id(v), v->editor.pager.k, editor_tab(v));
+    c->key = Str8Copy(v->cmd_arena, Str8(v->editor.find.all, v->editor.find.all_len));
+}
+
+/* does the page show what is new, or last, at its end (a log)? What was found in it begins at its beginning */
+internal b32 pager_ends(View *v) {
+    return v->editor.tab.end && !v->editor.find.all_len;
+}
+
 /* page k asked for (the answer comes to View_SetPage); the one shown until then stays */
 internal void pager_go(View *v, u32 k) {
     if (!v->editor.open || k < 1 || (v->editor.pager.pages && k > v->editor.pager.pages))
@@ -28,10 +39,11 @@ internal void pager_go(View *v, u32 k) {
     }
     v->editor.pager.waiting = b_true;
     v->editor.pager.again = v->editor.pager.missing = v->editor.pager.moved_on = b_false;
-    v->editor.pager.cur_from_end = v->editor.tab.end; /* of a log one wants the last words, of an older page too */
-    v->editor.text.scroll = 0;                        /* (sideways the reader stays where they are, on the same tab) */
+    v->editor.pager.cur_from_end = pager_ends(v); /* of a log one wants the last words, of an older page too */
+    v->editor.text.scroll = 0;                    /* (sideways the reader stays where they are, on the same tab) */
     v->editor.text.want_len = 0;
-    command(v, VCmd_Page, editor_id(v), k, editor_tab(v));
+    v->editor.text.want_at.line = 0;
+    pager_ask(v);
 }
 
 /* The page before or after; the cursor lands at its start, or (to_end) at
@@ -43,7 +55,7 @@ internal void pager_turn(View *v, i32 by, b32 to_end) {
         return;
     pager_go(v, (u32)k);
     b32 reads_on = by > 0 && k < v->editor.pager.pages;
-    v->editor.pager.cur_from_end = to_end || (v->editor.tab.end && !reads_on);
+    v->editor.pager.cur_from_end = to_end || (pager_ends(v) && !reads_on);
 }
 
 /* The page shown asked for again, as it is now. Nothing moves for the
@@ -60,7 +72,7 @@ internal void pager_again(View *v) {
         return;
     v->editor.pager.again = b_true;
     v->editor.pager.waiting = b_true;
-    command(v, VCmd_Page, editor_id(v), v->editor.pager.k, editor_tab(v));
+    pager_ask(v);
 }
 
 /* a key while typing a page number; false if it is not one typing takes */

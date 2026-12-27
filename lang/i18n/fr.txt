@@ -427,6 +427,12 @@ none	aucun résultat
 only matching lines	résultats seulement
 find in %.*s	rechercher dans %.*s
 find in this text	rechercher dans ce texte
+look through all	chercher dans tout
+Enter: look through all	Entrée : chercher dans tout
+look through all (Ctrl+Enter)	chercher dans tout (Ctrl+Entrée)
+looking through all…	recherche dans tout…
+looked through all	cherché dans tout
+all	tout
 editor: search in it, only matching lines	éditeur : rechercher, résultats seulement
 some of these have the same name: delete or move them one after the other	certains portent le même nom : supprimez-les ou déplacez-les un par un
 nothing to read in %.*s	rien à lire dans %.*s

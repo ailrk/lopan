@@ -969,7 +969,13 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Page:
         case VCmd_Panel: {
-            PageAsk ask = { c.path, c.text, c.line, c.kind == VCmd_Panel, c.key, c.nth };
+            PageAsk ask = { .id = c.path, .tab = c.text, .k = c.line, .panel = c.kind == VCmd_Panel };
+            if (ask.panel) {
+                ask.key = c.key;
+                ask.nth = c.nth;
+            } else {
+                ask.find = c.key;
+            }
             page_ask(a, &ask);
         } break;
         case VCmd_OpenProject:

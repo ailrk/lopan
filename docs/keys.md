@@ -64,6 +64,7 @@
 | `e` | change a value that can be changed |
 | drag, double click | select text; `Ctrl+C` copies it |
 | `/` or `Ctrl+F` | search the page you are reading. Small letters find capitals too (a to z; é finds only é); a capital finds only itself. Enter goes to the next match, Shift+Enter to the one before. The search stays from page to page, tab to tab and box to box; `Esc` ends it. From the map, `Ctrl+F` opens it |
+| `Enter`, `Ctrl+Enter` | in the search, on a tab its program can look through as a whole: Enter where nothing on the page matches, Ctrl+Enter also where something does, shows what there is in all of it. `Esc` goes back to where you were |
 | `n` · `N` | in the text: the next match, the one before |
 | `Ctrl+L` | show only the matching lines and their headings |
 | Shift and the wheel, or a sideways one | move a text that is wider than its room; or drag the bar at its foot |

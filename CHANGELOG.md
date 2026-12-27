@@ -19,8 +19,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
     that you see a struct's fields in its bytes.
   - `e` types a new value where the old one stands. If it is refused, a line in red says why, and what you typed stays so that you can
     put it right.
-  - **Search**: `/` or `Ctrl+F` searches the page you are reading, and can show only the lines that match. On the map, `/` is still
-    the map's search.
+  - **Search**: `/` or `Ctrl+F` searches the page you are reading, and can show only the lines that match. If the program that draws
+    the map can look through all of a table or a log, Enter does that when the page has no match. On the map, `/` is still the map's
+    search.
   - Its title says what the box is and which boxes it is in. Click one to go there.
   - If the box goes from the map while you read, the text stays, under a line that says so. A box with nothing to read says that, too.
   - In a table every other row is paler. A wide one scrolls sideways, and the names of its columns stay on top.

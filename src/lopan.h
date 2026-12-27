@@ -431,6 +431,7 @@ typedef struct {
     String8 text;
     TextSpan *spans;
     u32 span_count;
+    u32 pages;        /* of what was looked for (PageAsk.find): how many pages there are of it, at least 1 */
     b32 stops;        /* a link or a value without a key is a cell, too: the cursor stops at it (the panel) */
     u8 const *begins; /* by line, 0 or Page_Aside's: a title stands beside it, so another thing begins there */
 } PageAnswer;
@@ -444,6 +445,7 @@ typedef struct {
     b32 panel;
     String8 key;
     u32 nth;
+    String8 find; /* not empty: page k of what the source finds by it in all of the tab */
 } PageAsk;
 
 /* its answer, in `arena`. False if there is none (a project on this disk

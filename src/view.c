@@ -189,6 +189,7 @@ enum {
     Hot_FindOnly,
     Hot_FindStep,
     Hot_FindClose,
+    Hot_FindAll,
     Hot_EditorSplit,
     Hot_EditorResize,
     Hot_EditorPlace,
@@ -263,6 +264,7 @@ typedef struct {
     b32 parts; /* and that is in parts (view_editor_parts.c) */
     b32 tint;  /* its cells stand on a ground, a tone for each KEY */
     b32 aside; /* its titles stand beside what they are over, where there is room */
+    b32 find;  /* the source can look through all of it */
 } EditorTab;
 
 /* which page (view_pager.c) */
@@ -301,6 +303,7 @@ typedef struct {
     b32 unsure;
     u8 want[1024]; /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
     u32 want_len;
+    PagePos want_at; /* or it opens there (a search ended); line 0: none */
     /* where the text was drawn last, for the mouse */
     f32 left, top, line_h, advance;
     f32 bar_y; /* the middle of the bar at its foot */
@@ -377,6 +380,14 @@ typedef struct {
     Arena *arena;  /* of what was found in the page shown */
     FindMatch *matches;
     u32 count;
+    /* What the source found by these words in all of the tab is shown, or asked for (all_len 0: it isn't): its pages,
+     * and where the reader was before, to go back to */
+    u8 all[120];
+    u32 all_len, all_pages;
+    u32 back_k;
+    PagePos back;
+    u8 back_key[1024];
+    u32 back_key_len;
 } EditorFind;
 
 typedef struct {

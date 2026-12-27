@@ -73,7 +73,8 @@
 #   name; read: a refresh says that only what is read changed; away: d/a.txt
 #   is not there; wide: the log is a table of 300 columns;
 #   onelink: the log's only cell is on its second line; bytes: rows of bytes; titles: chunks
-#   of them, each under its title). FAKE_FLAGS=WORDS: more flags for that tab; the file FAKE_GREW, a piece
+#   of them, each under its title). FAKE_FLAGS=WORDS: more flags for that tab (find: what is
+#   looked for in all of it is found on two pages of two lines); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
 # FAKE_PARTS=1: d/a.txt and d/b.txt have two tabs: `rows` (first panel parts), a line for
@@ -451,6 +452,7 @@ $hit" ;;
                             *"$tab"*) # ID K NAME: a page of a tab
                                 name=${k#*"$tab"}; k=${k%%"$tab"*}
                                 about=no; case "$name" in *"${tab}panel${tab}"*) about=${name#*"${tab}panel${tab}"}; name=${name%%"$tab"*}; nth=""; case "$about" in *"$tab"*) nth=${about#*"$tab"}; about=${about%%"$tab"*} ;; esac ;; esac
+                                looked=""; case "$name" in *"${tab}find${tab}"*) looked=${name#*"${tab}find${tab}"}; name=${name%%"$tab"*} ;; esac
                                 text="$name, page $k of $id\\n"; spans=""
                                 for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
                                 if [ "$name" = yaml ] && [ "$k" = 2 ]; then # a line of 300 letters, a cell at each end
@@ -506,6 +508,11 @@ $hit" ;;
                                 # (one that forgets to say which tab the page is of)
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 ends=$name
+                                if [ -n "$looked" ]; then # found in all of the tab: two pages of it
+                                    text="found by $looked: 2, and that is all\\nentry 7 of page 1\\nentry 8 of page 1\\n"
+                                    spans="2\\t1\\t7\\t3\\tk7\\tentry 7\\n3\\t1\\t7\\t3\\tk8\\tentry 8\\n"
+                                    ends="$name${tab}find${tab}$looked${tab}2"
+                                fi
                                 [ "$about" != no ] && [ -n "${FAKE_PARTS:-}" ] && ends="$name${tab}panel${tab}$about${nth:+$tab$nth}"
                                 if [ "$about" != no ] && [ -z "${FAKE_PARTS:-}" ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
                                     ends="$name${tab}panel${tab}$about${nth:+$tab$nth}"; which=""

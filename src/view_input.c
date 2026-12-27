@@ -294,6 +294,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_FindOnly:
     case Hot_FindStep:
     case Hot_FindClose:
+    case Hot_FindAll:
     case Hot_EditorSplit:
     case Hot_EditorResize:
     case Hot_EditorPlace:

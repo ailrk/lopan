@@ -186,11 +186,13 @@ internal b32 sc_search(ScriptArgs *s) {
     return b_true;
 }
 
-/* keys: a name (escape, enter, ...), shift+ before it or not, ctrl+x, or space (which types) */
+/* keys: a name (escape, enter, ...), shift+ or ctrl+ before it or not, ctrl+x, or space (which types) */
 internal b32 sc_key(ScriptArgs *s) {
     String8 r = s->rest;
     if (r.size == 6 && Str8HasPrefix(r, Str8Lit("ctrl+")))
         View_Key(s->a->view, r.str[5], VMod_Ctrl);
+    else if (Str8HasPrefix(r, Str8Lit("ctrl+")))
+        View_Key(s->a->view, key_named(Str8Skip(r, 5)), VMod_Ctrl);
     else if (Str8Match(r, Str8Lit("space")))
         View_Text(s->a->view, Str8Lit(" "));
     else if (Str8HasPrefix(r, Str8Lit("alt+")))

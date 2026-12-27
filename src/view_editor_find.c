@@ -8,6 +8,10 @@
  * lines that have one (tx->rows, as where lines are wrapped). It stays from
  * page to page, tab to tab and box to box, and as a page is read again.
  *
+ * A source that can look through all of a tab says so (its flag `find`,
+ * docs/remote.md): then what it finds is shown in place of the tab's pages,
+ * a page like any other, until the search is ended.
+ *
  * Part of view.c: included there, in this place, and not
  * compiled by itself (it uses what comes before it in that file).
  */
@@ -19,6 +23,17 @@ internal String8 find_words(View *v) {
 /* is it looking for something in the page now */
 internal b32 find_on(View *v) {
     return v->editor.find.open && v->editor.find.len > 0;
+}
+
+/* what the page shows is what the source found by these very words: it knows better than the letters do what matches */
+internal b32 find_shows_all(View *v) {
+    EditorFind *f = &v->editor.find;
+    return f->all_len && Str8Match(Str8(f->all, f->all_len), find_words(v));
+}
+
+/* can the source be asked to look through all of the tab for them */
+internal b32 find_can_all(View *v) {
+    return find_on(v) && v->editor.tab.find && !v->editor.gone && !v->editor.nothing && !find_shows_all(v);
 }
 
 /* does `words` stand at byte `at`? Small letters find capitals, too, unless a capital was typed */
@@ -116,7 +131,7 @@ internal void find_again(View *v) {
     f->arena = ArenaAlloc(GB(4)); /* reserved, not used */
     f->matches = PushArrayNoZero(f->arena, FindMatch, 0);
     f->count = find_scan(&tx->page, find_words(v), f->arena);
-    if (f->only)
+    if (f->only && !find_shows_all(v))
         find_leave_only(v);
 }
 
@@ -201,6 +216,36 @@ internal void find_changed(View *v) {
         editor_show_cursor(v, &v->editor.text);
 }
 
+/* The source asked for all it has of these words. Where the reader began to look is kept, to come back to */
+internal void find_all(View *v) {
+    EditorFind *f = &v->editor.find;
+    EditorText *tx = &v->editor.text;
+    if (!f->all_len) {
+        u32 cell = tx->shown && f->start.line ? Page_CellAt(&tx->page, f->start) : NONE;
+        String8 key = cell != NONE ? tx->page.cells[cell].key : Str8(0, 0);
+        f->back_k = v->editor.pager.k;
+        f->back = f->start;
+        f->back_key_len = key.size <= sizeof(f->back_key) ? (u32)key.size : 0;
+        MemCopy(f->back_key, key.str, f->back_key_len);
+    }
+    MemCopy(f->all, f->words, f->len);
+    f->all_len = f->len;
+    f->all_pages = v->editor.pager.pages = 1; /* till the answer says */
+    pager_go(v, 1);
+}
+
+/* from what was found back to the tab's own page, and there to the cell or the line the reader was on */
+internal void find_leave_all(View *v) {
+    EditorFind *f = &v->editor.find;
+    EditorText *tx = &v->editor.text;
+    f->all_len = 0;
+    v->editor.pager.pages = 0; /* (the tab says it again with the next frame) */
+    pager_go(v, Max(1u, f->back_k));
+    tx->want_at = f->back;
+    tx->want_len = f->back_key_len;
+    MemCopy(tx->want, f->back_key, f->back_key_len);
+}
+
 internal void find_open(View *v) {
     EditorFind *f = &v->editor.find;
     editor_value_drop(v);
@@ -215,6 +260,10 @@ internal void find_open(View *v) {
 /* put away: all lines are there again, and the reader where they are */
 internal void find_close(View *v) {
     v->editor.find.open = v->editor.find.typing = b_false;
+    if (v->editor.find.all_len && !v->editor.gone) { /* (gone from the map: there is only what is here) */
+        find_leave_all(v);
+        return;
+    }
     find_again(v);
     editor_show_cursor(v, &v->editor.text);
 }
@@ -254,6 +303,10 @@ internal b32 find_key(View *v, u32 key, u32 mods) {
         find_close(v);
         return b_true;
     case VKey_Enter:
+        if (find_can_all(v) && (ctrl || !f->count)) {
+            find_all(v);
+            return b_true;
+        }
         find_go(v, v->editor.text.cur, (mods & VMod_Shift) ? -1 : 1);
         f->start = v->editor.text.cur;
         return b_true;
@@ -294,6 +347,11 @@ internal String8 find_count_said(View *v, char *buf, usize cap) {
     int n = 0;
     if (!f->len || !v->editor.text.shown)
         return Str8(0, 0);
+    b32 all = find_shows_all(v);
+    if (all && v->editor.pager.waiting && !v->editor.pager.again)
+        return TR("looking through all\xe2\x80\xa6");
+    if (all)
+        return TR("looked through all");
     if (pages > 1 && !f->count)
         n = snprintf(buf, cap, "%s", TRF("none on this page"));
     else if (pages > 1 && at == NONE)
@@ -359,8 +417,25 @@ internal void draw_find(View *v, f32 x, f32 y, f32 w) {
     String8 said = find_count_said(v, buf, sizeof(buf));
     f32 said_w = g->text_width(g->ctx, Font_Sans, fs, said);
     right -= said_w + pad;
-    g->text(g->ctx, Font_Sans, fs, right, base, said, f->count || !f->len ? v->pal.dim : v->pal.removed, 0);
+    g->text(g->ctx, Font_Sans, fs, right, base, said,
+            f->count || !f->len || find_shows_all(v) ? v->pal.dim : v->pal.removed, 0);
     right -= pad;
+    if (find_can_all(v) && v->editor.text.shown) {
+        String8 offer = f->count ? TR("look through all") : TR("Enter: look through all");
+        f32 offer_w = g->text_width(g->ctx, Font_Sans, fs, offer);
+        if (right - offer_w < x + U(v, 150)) { /* narrow: enough of a box to type in is left */
+            offer = TR("all");
+            offer_w = g->text_width(g->ctx, Font_Sans, fs, offer);
+        }
+        right -= offer_w;
+        if (mouse_in(v, right - U(v, 5), y, offer_w + pad, h)) {
+            g->rect(g->ctx, right - U(v, 5), y, offer_w + pad, h, v->pal.hover);
+            tip_ask(v, x, w, y, h, f->count ? TR("look through all (Ctrl+Enter)") : TR("Enter: look through all"));
+        }
+        g->text(g->ctx, Font_Sans, fs, right, base, offer, v->pal.in, 0);
+        hot_add(v, right - U(v, 5), y, offer_w + pad, h, Hot_FindAll, 0);
+        right -= pad;
+    }
 
     /* from the left: what is looked through, and the box in what is left */
     f32 left = x + U(v, 14);

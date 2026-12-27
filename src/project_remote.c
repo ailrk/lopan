@@ -1295,7 +1295,8 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
  * read here and nowhere else: a page is not the node's text, which stays as
  * it is (docs/remote.md, Pages). The panel is asked for as ID K TAB panel
  * KEY [N], N only if other cells have that key, and its answer ends in the
- * same; N may be missing there */
+ * same; N may be missing there. What the source finds in all of a tab: ID K
+ * TAB find TEXT, and the answer ends in the same and in how many pages it has */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
@@ -1315,6 +1316,10 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
         if (ask->nth != NODE_NONE)
             OutF(&o, "\t%u", ask->nth);
     }
+    if (ask->find.size) {
+        OutStr(&o, Str8Lit("\tfind\t"));
+        OutField(&o, ask->find);
+    }
     OutStr(&o, Str8Lit("\n"));
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     String8 answer;
@@ -1325,14 +1330,17 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8 part[9]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N]]] */
+            String8 part[9]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N] | find TEXT [PAGES]]] */
             wire_fields(t.arena, fields, part, 9);
-            b32 of_panel = Str8Match(part[6], Str8Lit("panel"));
+            String8 what = ask->panel ? Str8Lit("panel") : ask->find.size ? Str8Lit("find") : Str8(0, 0);
+            String8 of = ask->panel ? ask->key : ask->find;
+            b32 as_asked = Str8Match(part[6], what) && Str8Match(part[7], of);
             if (!Str8Match(part[0], ask->id) || Str8ToU64(part[4], 10) != ask->k || !Str8Match(part[5], ask->tab) ||
-                of_panel != ask->panel || !Str8Match(part[7], ask->key))
+                !as_asked)
                 continue; /* not what was asked */
             if (ask->panel && part[8].size && Str8ToU64(part[8], 10) != ask->nth)
                 continue; /* about another with that key */
+            page->pages = ask->find.size ? (u32)Clamp((u64)1, Str8ToU64(part[8], 10), (u64)0xffffffff) : 0;
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);
             got = b_true;

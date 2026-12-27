@@ -325,6 +325,7 @@ internal void editor_close(View *v) {
 }
 
 internal void editor_set_id(View *v, String8 id) {
+    v->editor.find.all_len = 0; /* (found in the other's) */
     if (!Str8Match(id, editor_id(v))) {
         panel_drop(v); /* it was about the other */
         v->editor.gone = v->editor.selected = b_false;
@@ -771,26 +772,41 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     tx->sel.line = 0;
     PagePos at = text_home(tx, v->editor.pager.cur_from_end);
     u32 wanted = tx->want_len ? editor_cell_with(tx, Str8(tx->want, tx->want_len), 0) : NONE;
+    b32 returned = tx->want_at.line > 0; /* from what was found in all of it: to where the reader was */
+    if (returned) {
+        at = (PagePos){ Min(tx->want_at.line, tx->page.lines), tx->want_at.col };
+        u32 there = Page_CellAt(&tx->page, at);
+        if (there != NONE && Str8Match(tx->page.cells[there].key, Str8(tx->want, tx->want_len)))
+            wanted = NONE; /* it stands where it stood (another may have its key) */
+    }
     if (wanted != NONE)
         at = (PagePos){ tx->page.cells[wanted].line, tx->page.cells[wanted].col };
     editor_cursor_to(v, tx, at);
-    if (wanted == NONE && v->editor.pager.cur_from_end)
+    if (wanted == NONE && !returned && v->editor.pager.cur_from_end)
         editor_to_end(v, tx);
-    if (wanted != NONE) {
+    if (wanted != NONE || returned) {
         editor_show_cursor(v, tx); /* (else the reader stays as far to the right as they were) */
         v->editor.panel.at_once = b_true;
     }
-    if (wanted == NONE && find_on(v)) /* the search stays: on this page, too, one is on a match */
+    if (wanted == NONE && !returned && find_on(v) &&
+        !find_shows_all(v)) /* the search stays: on this page, too, one is on a match */
         find_go(v, at, v->editor.pager.cur_from_end ? -1 : 0);
     v->editor.find.start = tx->cur;
     tx->unsure = v->editor.pager.moved_on;
     v->editor.pager.cur_from_end = v->editor.pager.moved_on = b_false;
     tx->want_len = 0;
+    tx->want_at.line = 0;
 }
 
 /* is it of the node and the topic the editor is on now? */
 internal b32 editor_asked(View *v, PageAsk const *of) {
     return v->editor.open && Str8Match(of->id, editor_id(v)) && Str8Match(of->tab, editor_tab(v));
+}
+
+/* and the page it is on: the tab's own, or of what was looked for in all of it */
+internal b32 page_asked(View *v, PageAsk const *of) {
+    EditorFind *f = &v->editor.find;
+    return of->k == v->editor.pager.k && Str8Match(of->find, Str8(f->all, f->all_len));
 }
 
 /* ---- a node that goes while it is read ----
@@ -861,8 +877,10 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
             v->editor.panel.waiting = b_false;
         return;
     }
-    if (!here || of->k != v->editor.pager.k)
+    if (!here || !page_asked(v, of))
         return; /* closed, or another page asked for since */
+    if (of->find.size)
+        v->editor.find.all_pages = v->editor.pager.pages = Max(1u, answer->pages);
     /* nothing, where there was something: what is read stays till there is something new. Of a node that is not
      * on the map either there won't be; the answer may be to what was asked before it went */
     b32 nothing = (v->editor.pager.again || v->editor.gone) && !answer->text.size && v->editor.text.page.text.size;
@@ -896,7 +914,7 @@ void View_NoPage(View *v, PageAsk const *of) {
             v->editor.panel.waiting = b_false;
         return;
     }
-    if (!here || of->k != v->editor.pager.k)
+    if (!here || !page_asked(v, of))
         return;
     b32 again = v->editor.pager.again;
     v->editor.pager.waiting = v->editor.pager.again = b_false;
@@ -1194,6 +1212,9 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     case Hot_FindClose:
         find_close(v);
         break;
+    case Hot_FindAll:
+        find_all(v);
+        break;
     case Hot_PagerPos: /* the page number: type another */
         v->editor.pager.typing = b_true;
         v->editor.pager.typed_len = 0;
@@ -1259,6 +1280,7 @@ internal void editor_click_focus(View *v, Hot *on) {
         case Hot_FindOnly:
         case Hot_FindStep:
         case Hot_FindClose:
+        case Hot_FindAll:
         case Hot_PanelPart:
         case Hot_PanelFold:
         case Hot_PanelClose:
@@ -1277,7 +1299,8 @@ internal void editor_click_focus(View *v, Hot *on) {
             break;
         }
     v->editor.focused = mine;
-    if (!on || (on->kind != Hot_FindBox && on->kind != Hot_FindOnly && on->kind != Hot_FindStep))
+    if (!on ||
+        (on->kind != Hot_FindBox && on->kind != Hot_FindOnly && on->kind != Hot_FindStep && on->kind != Hot_FindAll))
         v->editor.find.typing = b_false; /* the keys are the text's */
     v->editor.panel.focused = b_false;   /* (its own press says otherwise) */
     v->editor.cell.typing = b_false;     /* a click anywhere: the value being typed is let go */
@@ -1984,6 +2007,9 @@ internal void editor_state(View *v, Out *o) {
         if (at->kind == Hot_PanelFold)
             OutF(o, "fold %d %d %d %u\n", fold_find(pn, fold_id(pn, at->arg)) != NONE, mx, my, pn->inner[at->arg]);
     }
+    if (v->editor.find.all_len)
+        OutF(o, "find_all %u %u %.*s\n", v->editor.pager.k, v->editor.find.all_pages, (int)v->editor.find.all_len,
+             (char *)v->editor.find.all);
     OutF(o, "aside %d %u\n", v->editor.aside, v->editor.aside_wide);
     OutF(o, "lit %.*s | %.*s\n", Str8Expand(v->editor.lit_cursor), Str8Expand(v->editor.lit_pointer));
     if (v->editor.cell.why_len)
@@ -1996,9 +2022,13 @@ internal void editor_state(View *v, Out *o) {
         char buf[120];
         OutF(o, "find %d %d %u %.*s | %.*s\n", v->editor.find.typing, v->editor.find.only, text_rows(&v->editor.text),
              Str8Expand(find_words(v)), Str8Expand(find_count_said(v, buf, sizeof(buf))));
-        for (u32 k = 0; k < v->hot_count; k++)
+        for (u32 k = 0; k < v->hot_count; k++) {
+            if (v->hot[k].kind == Hot_FindAll)
+                OutF(o, "find_all_at %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2),
+                     (int)(v->hot[k].y + v->hot[k].h / 2));
             if (v->hot[k].kind == Hot_FindOnly)
                 OutF(o, "find_only_at %d %d\n", (int)(v->hot[k].x + U(v, 10)), (int)(v->hot[k].y + v->hot[k].h / 2));
+        }
     }
     /* the panel: its lines, what it is about, where its keys are, its first letter and link */
     EditorPanel *panel = &v->editor.panel;

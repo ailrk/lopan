@@ -581,6 +581,7 @@ internal void page_ask(App *a, PageAsk const *ask) {
     j->ask.id = Str8Copy(j->arena, ask->id);
     j->ask.tab = Str8Copy(j->arena, ask->tab);
     j->ask.key = Str8Copy(j->arena, ask->key);
+    j->ask.find = Str8Copy(j->arena, ask->find);
     job_start(a, j);
 }
 

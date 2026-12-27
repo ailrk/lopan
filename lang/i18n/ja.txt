@@ -427,6 +427,12 @@ none	該当なし
 only matching lines	一致する行のみ
 find in %.*s	%.*s 内を検索
 find in this text	このテキスト内を検索
+look through all	全体を検索
+Enter: look through all	Enter: 全体を検索
+look through all (Ctrl+Enter)	全体を検索 (Ctrl+Enter)
+looking through all…	全体を検索中…
+looked through all	全体を検索しました
+all	全体
 editor: search in it, only matching lines	エディタ：内容を検索、一致する行のみ
 some of these have the same name: delete or move them one after the other	同じ名前のものが含まれています。一つずつ削除または移動してください
 nothing to read in %.*s	%.*s には読むものがありません

@@ -284,13 +284,13 @@ internal void draw_tip_asked(View *v) {
     v->tip.lines = 0;
     Hot *on = hot_at(v, v->mx, v->my);
     b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer ||
-                     on->kind == Hot_FindOnly || on->kind == Hot_EditorPlace);
+                     on->kind == Hot_FindOnly || on->kind == Hot_FindAll || on->kind == Hot_EditorPlace);
     if (!text.size || !row || v->down)
         return; /* (something else is over the row) */
     Gfx *g = v->g;
     f32 fs = U(v, 12.5f), pad = U(v, 10), lh = U(v, 17), gap = U(v, 10), edge = U(v, 8);
     /* a row of the editor is as wide as that is: under its button, not beside it */
-    b32 in_editor = on->kind == Hot_EditorPlace || on->kind == Hot_FindOnly;
+    b32 in_editor = on->kind == Hot_EditorPlace || on->kind == Hot_FindOnly || on->kind == Hot_FindAll;
     f32 W = in_editor ? v->full_w : v->W, H = in_editor ? v->full_h : v->H;
     f32 at_left = v->tip.x - gap - edge - pad * 2, at_right = W - edge - (v->tip.x + v->tip.w + gap) - pad * 2;
     f32 most = U(v, TIP_W), least = Min(most, U(v, 180));

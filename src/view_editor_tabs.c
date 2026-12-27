@@ -17,6 +17,7 @@ typedef struct {
     b32 parts; /* and that is in parts */
     b32 tint;  /* its cells stand on a ground, a tone for each KEY */
     b32 aside; /* its titles stand beside what they are over, where there is room */
+    b32 find;  /* the source can look through all of it */
 } Tab;
 
 /* a word among FLAGS, which are parted by spaces */
@@ -42,6 +43,7 @@ internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
     tab->parts = tab->panel && tab_flag(flags, Str8Lit("parts"));
     tab->tint = tab_flag(flags, Str8Lit("tint"));
     tab->aside = tab_flag(flags, Str8Lit("aside"));
+    tab->find = tab_flag(flags, Str8Lit("find"));
     return tab->name.size > 0 && tab->name.size <= sizeof(((EditorTab *)0)->name);
 }
 
@@ -122,18 +124,20 @@ internal void tab_take(View *v, Tab const *tab) {
     v->editor.tab.parts = tab->parts;
     v->editor.tab.tint = tab->tint;
     v->editor.tab.aside = tab->aside;
+    v->editor.tab.find = tab->find;
     if (!tab->panel && v->editor.panel.text.shown && !v->editor.gone) {
         if (v->editor.cell.in_panel)
             editor_value_drop(v);
         panel_drop(v);
     }
-    v->editor.pager.pages = tab->pages;
+    v->editor.pager.pages = v->editor.find.all_len ? v->editor.find.all_pages : tab->pages;
 }
 
 /* Tab `tab` of the node the editor is on, opened: at its page k, or where
  * it opens by itself (k 0: its first page, or its end) */
 internal void tab_open(View *v, Tab const *tab, u32 k) {
     editor_value_drop(v); /* another topic: a value being typed was for the one before */
+    v->editor.find.all_len = 0;
     v->editor.pager.typing = b_false;
     if (!Str8Match(tab->name, editor_tab(v))) {
         panel_ask_anew(v);
@@ -189,9 +193,10 @@ internal b32 tabs_now(View *v, u32 node) {
         Pager *pager = &v->editor.pager;
         /* the page shown is the one read, though it may be asked for again just now (a new index does that) */
         b32 settled = !pager->waiting || pager->again;
-        b32 follows = at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
+        b32 own = !v->editor.find.all_len; /* a page of the tab's, not of what was found in it */
+        b32 follows = own && at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
                       settled && editor_at_end(v, &v->editor.text);
-        b32 fewer = at != NONE && pager->k > tabs[at].pages;
+        b32 fewer = own && at != NONE && pager->k > tabs[at].pages;
         if (at != NONE && !follows && !fewer) {
             tab_take(v, &tabs[at]);
         } else {
