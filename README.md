@@ -23,10 +23,9 @@ beside them to see the old lines against the new:
 ![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](web/img/diff.webp)
 
 Select two places and press `w` to see how one reaches the other. Here,
-`main` ends up calling `Pack_Stats` through a table of commands. A dashed
-step is no call: there the code only names the next place.
+`Cmd_Pull` ends up calling `Pack_Put`, through three functions in between:
 
-![the chain of calls between two functions](web/img/way.webp)
+![the path from Cmd_Pull to Pack_Put, each step numbered and named](web/img/way.webp)
 
 ## Install
 

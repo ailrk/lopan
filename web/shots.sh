@@ -59,7 +59,7 @@ if wanted overview; then need_gyt; take overview "$t/gyt" "fit"; fi
 if wanted focus; then need_gyt; take focus "$t/gyt" "goto src/base/base_arena.c#ScratchGet"; fi
 if wanted file; then need_gyt; take file "$t/gyt" "goto src/gyt/gyt_store.c"; fi
 if wanted uses; then need_gyt; take uses "$t/gyt" "goto src/base/base_arena.c#ScratchGet; $rest; type j; $rest; type j"; fi
-if wanted way; then need_gyt; take way "$t/gyt" "goto src/main.c#main; pick src/gyt/gyt_pack.c#Pack_Stats; $rest; type w; $rest; zoom 0.8"; fi
+if wanted way; then need_gyt; take way "$t/gyt" "goto src/gyt/gyt_remote.c#Cmd_Pull; pick src/gyt/gyt_pack.c#Pack_Put; $rest; type w; $rest; zoom 0.95"; fi
 if wanted trail; then
     need_gyt
     take trail "$t/gyt" "goto src/gyt/gyt_remote.c#Cmd_Pull; $rest; step src/gyt/gyt_merge.c#Cmd_Merge; $rest; step src/gyt/gyt_stage.c#Cmd_Commit; $rest; step src/gyt/gyt_index.c#Index_Save; $rest; type T; type w; $rest; zoom 0.85"
