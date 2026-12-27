@@ -19,6 +19,8 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   Its lines wrap, a value under its value; the wheel or `Page Up` and `Page Down` read on, and its edge can be drawn wider.
 - Where a page or a panel has more than is in sight, a bar at its right and one at its foot say how much. Drag them, or click beside
   the handle; a sideways wheel or `Shift` and the wheel go across. A table is never wrapped, and the names of its columns stay on top.
+- A link in the editor may lead to what has no box on the map, if the program that draws the map can bring it. The panel knows which
+  of two rows that look the same you are on, and is there at once when a link brings you to a row.
 - When a box goes from the map while you read it, its page, topics and panel stay as they were read last, under a line that says so.
   It reads on when the box comes back.
 - The editor's title says the whole name, where the box has only a piece of it, after it what it is, and which boxes it is in. Each is a link:

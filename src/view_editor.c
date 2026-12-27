@@ -357,6 +357,50 @@ internal void editor_aim(View *v, u32 at) {
     ScratchRelease(t);
 }
 
+/* The editor to where a link leads, in a node that is on the map */
+internal void editor_land(View *v, u32 at, PageLink const *to) {
+    b32 into_tab = to->tab.size && N(v, at)->id.size <= sizeof(v->editor.id) &&
+                   editor_aim_tab(v, at, to->tab, to->tab_page, to->at);
+    if (into_tab)
+        return;
+    editor_aim(v, at);
+    if (to->page > 1 && !v->editor.tab.name_len && editor_reads(v, at))
+        pager_go(v, to->page); /* the link says where in it */
+}
+
+/* A link to what is not on the map. A source that can bring what a search
+ * finds brings this as well (docs/remote.md, find): it is asked for by its
+ * id, and where in it the link leads is kept till it comes */
+internal void editor_seek(View *v, PageLink const *to) {
+    if (!source_finds(v) || to->tab.size > sizeof(v->editor.sought.tab) || to->at.size > sizeof(v->editor.sought.at) ||
+        !seek_id(v, to->dst)) {
+        View_Toast(v, TR("not on the map now"), v->now);
+        return;
+    }
+    v->editor.sought.on = b_true;
+    MemCopy(v->editor.sought.tab, to->tab.str, to->tab.size);
+    v->editor.sought.tab_len = (u32)to->tab.size;
+    MemCopy(v->editor.sought.at, to->at.str, to->at.size);
+    v->editor.sought.at_len = (u32)to->at.size;
+    v->editor.sought.tab_page = to->tab_page;
+    v->editor.sought.page = to->page;
+    ArenaTemp t = ScratchGet(0, 0);
+    View_Toast(v, Str8F(t.arena, TRF("asking %.*s\xe2\x80\xa6"), Str8Expand(source_name(v, t.arena))), v->now);
+    ScratchRelease(t);
+}
+
+/* it is on the map now, and selected: the editor, if it is still open, goes there too */
+internal void editor_sought_came(View *v) {
+    if (v->editor.sought.on && v->editor.open && v->sel.at != NONE) {
+        PageLink to = { .page = v->editor.sought.page, .tab_page = v->editor.sought.tab_page };
+        to.tab = Str8(v->editor.sought.tab, v->editor.sought.tab_len);
+        to.at = Str8(v->editor.sought.at, v->editor.sought.at_len);
+        v->editor.panel.focused = b_false;
+        editor_land(v, v->sel.at, &to);
+    }
+    v->editor.sought.on = b_false;
+}
+
 /* a link of a text of it taken: to the node it leads to, on the map, and the editor with it */
 internal void editor_follow(View *v, EditorText *tx, u32 link) {
     if (link >= tx->page.link_count)
@@ -364,7 +408,7 @@ internal void editor_follow(View *v, EditorText *tx, u32 link) {
     PageLink to = tx->page.links[link];
     u32 at = Idx_Find(v->ix, to.dst);
     if (at == NONE) {
-        View_Toast(v, TR("not on the map now"), v->now);
+        editor_seek(v, &to);
         return;
     }
     /* what it says is copied: the text it is in goes */
@@ -373,13 +417,7 @@ internal void editor_follow(View *v, EditorText *tx, u32 link) {
     to.at = Str8Copy(t.arena, to.at);
     v->editor.panel.focused = b_false; /* where it leads is a page */
     go_to(v, at, b_true);
-    b32 into_tab =
-        to.tab.size && N(v, at)->id.size <= sizeof(v->editor.id) && editor_aim_tab(v, at, to.tab, to.tab_page, to.at);
-    if (!into_tab) {
-        editor_aim(v, at);
-        if (to.page > 1 && !v->editor.tab.name_len && editor_reads(v, at))
-            pager_go(v, to.page); /* the link says where in it */
-    }
+    editor_land(v, at, &to);
     ScratchRelease(t);
 }
 
@@ -625,8 +663,10 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     editor_cursor_to(v, tx, at);
     if (wanted == NONE && v->editor.pager.cur_from_end)
         editor_to_end(v, tx);
-    if (wanted != NONE)
-        editor_show_cursor(v, tx);    /* (else the reader stays as far to the right as they were) */
+    if (wanted != NONE) {
+        editor_show_cursor(v, tx); /* (else the reader stays as far to the right as they were) */
+        v->editor.panel.at_once = b_true;
+    }
     if (wanted == NONE && find_on(v)) /* the search stays: on this page, too, one is on a match */
         find_go(v, at, v->editor.pager.cur_from_end ? -1 : 0);
     v->editor.find.start = tx->cur;
@@ -721,8 +761,10 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
     }
     ArenaTemp t = ScratchGet(0, 0);
     ReaderPlace was = editor_place(v, &v->editor.text, t.arena); /* before the page goes */
-    editor_drop_page(&v->editor.text);
+    b32 of_cursor = panel_of_cursor(v);
     editor_page_put(v, answer, &was);
+    if (of_cursor)
+        panel_cell_moved(v);
     MemCopy(v->editor.text_tab, of->tab.str, of->tab.size); /* (as long as editor_tab's at the most) */
     v->editor.text_tab_len = (u32)of->tab.size;
     v->editor.text_k = of->k;

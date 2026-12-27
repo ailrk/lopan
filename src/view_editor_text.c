@@ -11,8 +11,11 @@ internal f32 editor_line_h(View *v) {
     return U(v, EDITOR_CODE) * 1.35f;
 }
 
-/* a text made of an answer; the one before was dropped */
+internal void editor_drop_page(EditorText *tx);
+
+/* a text made of an answer, in place of the one before */
 internal void editor_text_make(EditorText *tx, PageAnswer const *answer) {
+    editor_drop_page(tx);
     tx->arena = ArenaAlloc(GB(4)); /* reserved, not used: a source's answer may be a GB, and its rows more */
     Page_Make(&tx->page, tx->arena, answer);
     tx->page_end = tx->arena->pos;

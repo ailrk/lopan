@@ -13,7 +13,7 @@
 /* what it says is no longer looked at as its answer, though it stays to be read till the next one is here */
 internal void panel_ask_anew(View *v) {
     EditorPanel *p = &v->editor.panel;
-    p->focused = p->waiting = p->stale = p->known = p->resting = b_false;
+    p->focused = p->waiting = p->stale = p->known = p->resting = p->at_once = b_false;
     p->key_len = p->rest_len = 0;
 }
 
@@ -36,34 +36,58 @@ internal EditorText *editor_keys_text(View *v) {
     return panel ? &v->editor.panel.text : &v->editor.text;
 }
 
-/* What the panel is to be about now: the key of the cell under the cursor,
- * empty for the tab as a whole. False if nothing is asked: no such tab, its
+/* is it about that cell: the key, and which of those with it? */
+internal b32 panel_about(EditorPanel *p, String8 key, u32 nth) {
+    return p->known && p->nth == nth && Str8Match(key, Str8(p->key, p->key_len));
+}
+
+/* What the panel is to be about now: the key of the cell under the cursor
+ * and which of those with it that is; empty and NONE for the tab as a whole. False if nothing is asked: no such tab, its
  * page not here, or another place on it than the value being typed is for */
-internal b32 panel_subject(View *v, String8 *key) {
+internal b32 panel_subject(View *v, String8 *key, u32 *nth) {
     Editor *e = &v->editor;
     *key = Str8(0, 0);
+    *nth = NONE;
     if (!e->open || e->gone || !e->tab.panel || e->panel.closed || !e->text.shown ||
         (e->pager.waiting && !e->pager.again))
         return b_false;
     u32 cell = editor_cur_cell(&e->text);
-    if (cell != NONE)
+    if (cell != NONE) {
         *key = e->text.page.cells[cell].key;
-    b32 same = e->panel.known && Str8Match(*key, Str8(e->panel.key, e->panel.key_len));
-    return key->size <= sizeof(e->panel.key) && (!e->cell.typing || same);
+        *nth = e->text.page.cells[cell].nth;
+    }
+    return key->size <= sizeof(e->panel.key) && (!e->cell.typing || panel_about(&e->panel, *key, *nth));
 }
 
 /* does the panel say what it has to say about that already? */
-internal b32 panel_has(View *v, String8 key) {
-    EditorPanel *p = &v->editor.panel;
-    return p->known && !p->stale && Str8Match(key, Str8(p->key, p->key_len));
+internal b32 panel_has(View *v, String8 key, u32 nth) {
+    return !v->editor.panel.stale && panel_about(&v->editor.panel, key, nth);
 }
 
-/* seconds until it is due to ask about `key`: at once about what it shows (it changed), else when the cursor has rested */
-internal f64 panel_wait(View *v, String8 key, f64 now) {
+/* is it about the cell the page's cursor is on? */
+internal b32 panel_of_cursor(View *v) {
+    u32 cell = v->editor.text.shown ? editor_cur_cell(&v->editor.text) : NONE;
+    PageCell *c = cell == NONE ? 0 : &v->editor.text.page.cells[cell];
+    return c && panel_about(&v->editor.panel, c->key, c->nth);
+}
+
+/* The page came again, and the reader is on the cell they were on, which the
+ * panel is about. A row that came above with the same key makes another
+ * number of it, and no other cell */
+internal void panel_cell_moved(View *v) {
+    EditorText *tx = &v->editor.text;
+    u32 cell = tx->shown && !tx->unsure ? editor_cur_cell(tx) : NONE;
+    if (cell != NONE && Str8Match(tx->page.cells[cell].key, Str8(v->editor.panel.key, v->editor.panel.key_len)))
+        v->editor.panel.nth = tx->page.cells[cell].nth;
+}
+
+/* seconds until it is due to ask about `key`: at once about what it shows (it changed), or what a link led to, else when
+ * the cursor has rested */
+internal f64 panel_wait(View *v, String8 key, u32 nth, f64 now) {
     EditorPanel *p = &v->editor.panel;
-    if (p->known && Str8Match(key, Str8(p->key, p->key_len)))
+    if (p->at_once || panel_about(p, key, nth))
         return 0;
-    if (!p->resting || !Str8Match(key, Str8(p->rest, p->rest_len)))
+    if (!p->resting || nth != p->rest_nth || !Str8Match(key, Str8(p->rest, p->rest_len)))
         return PANEL_AFTER;
     return Max(0.0, PANEL_AFTER - (now - p->rest_t0));
 }
@@ -71,21 +95,27 @@ internal f64 panel_wait(View *v, String8 key, f64 now) {
 void View_PanelTick(View *v, f64 now) {
     EditorPanel *p = &v->editor.panel;
     String8 key;
-    if (!panel_subject(v, &key)) {
+    u32 nth;
+    if (!panel_subject(v, &key, &nth)) {
         p->resting = b_false;
         return;
     }
-    if (!p->resting || !Str8Match(key, Str8(p->rest, p->rest_len))) {
+    if (!p->resting || nth != p->rest_nth || !Str8Match(key, Str8(p->rest, p->rest_len))) {
         MemCopy(p->rest, key.str, key.size);
         p->rest_len = (u32)key.size;
+        p->rest_nth = nth;
         p->rest_t0 = now;
         p->resting = b_true;
     }
+    if (panel_has(v, key, nth))
+        p->at_once = b_false; /* (it was there already) */
     /* the page first, if that is asked for again: the cell may be gone from it */
-    if (p->waiting || v->editor.pager.waiting || panel_has(v, key) || panel_wait(v, key, now) > 0)
+    if (p->waiting || v->editor.pager.waiting || panel_has(v, key, nth) || panel_wait(v, key, nth, now) > 0)
         return;
     ViewCmd *c = command(v, VCmd_Panel, editor_id(v), v->editor.pager.k, editor_tab(v));
     c->key = Str8Copy(v->cmd_arena, key);
+    c->nth = nth;
+    p->at_once = b_false;
     p->waiting = b_true;
     p->stale = b_false;
 }
@@ -93,9 +123,10 @@ void View_PanelTick(View *v, f64 now) {
 /* seconds until View_PanelTick has something to do; < 0: nothing */
 internal f64 panel_next(View *v, f64 now) {
     String8 key;
-    if (!panel_subject(v, &key) || v->editor.panel.waiting || v->editor.pager.waiting || panel_has(v, key))
+    u32 nth;
+    if (!panel_subject(v, &key, &nth) || v->editor.panel.waiting || v->editor.pager.waiting || panel_has(v, key, nth))
         return -1;
-    return panel_wait(v, key, now);
+    return panel_wait(v, key, nth, now);
 }
 
 /* An answer. About another cell than the cursor is on by now it is dropped,
@@ -106,16 +137,18 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     EditorPanel *p = &v->editor.panel;
     p->waiting = b_false;
     String8 key;
-    if (!panel_subject(v, &key) || !Str8Match(key, of->key)) {
+    u32 nth;
+    if (!panel_subject(v, &key, &nth) || nth != of->nth || !Str8Match(key, of->key)) {
         p->stale = b_true;
         return;
     }
-    b32 same = p->known && Str8Match(key, Str8(p->key, p->key_len));
+    b32 same = panel_about(p, key, nth);
     ArenaTemp t = ScratchGet(0, 0);
     ReaderPlace was = editor_place(v, &p->text, t.arena); /* before it goes */
     editor_drop_page(&p->text);
     MemCopy(p->key, key.str, key.size);
     p->key_len = (u32)key.size;
+    p->nth = nth;
     p->known = b_true;
     if (answer && answer->text.size) {
         PageAnswer stops = *answer;
@@ -156,8 +189,9 @@ internal u32 editor_cur_link(EditorText *tx) {
 internal void panel_enter(View *v) {
     EditorPanel *p = &v->editor.panel;
     String8 key;
+    u32 nth;
     b32 kept = v->editor.gone && p->text.shown; /* no more is asked, and it can still be read */
-    if (!kept && (!p->text.shown || !p->known || !panel_subject(v, &key) || !Str8Match(key, Str8(p->key, p->key_len))))
+    if (!kept && (!p->text.shown || !panel_subject(v, &key, &nth) || !panel_about(p, key, nth)))
         return;
     p->focused = b_true;
     p->text.unsure = b_false;

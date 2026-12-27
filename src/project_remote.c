@@ -1294,7 +1294,7 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
  * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB],
  * read here and nowhere else: a page is not the node's text, which stays as
  * it is (docs/remote.md, Pages). The panel is asked for as ID K TAB panel
- * KEY, and its answer ends in the same four */
+ * KEY N, and its answer ends in the same; N may be missing there */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
     if (!Proj_IsRemote(p))
@@ -1311,6 +1311,9 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     if (ask->panel) {
         OutStr(&o, Str8Lit("\tpanel\t"));
         OutField(&o, ask->key);
+        OutStr(&o, Str8Lit("\t"));
+        if (ask->nth != NODE_NONE)
+            OutF(&o, "%u", ask->nth);
     }
     OutStr(&o, Str8Lit("\n"));
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
@@ -1322,12 +1325,14 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8 part[8]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY]] */
-            wire_fields(t.arena, fields, part, 8);
+            String8 part[9]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N]]] */
+            wire_fields(t.arena, fields, part, 9);
             b32 of_panel = Str8Match(part[6], Str8Lit("panel"));
             if (!Str8Match(part[0], ask->id) || Str8ToU64(part[4], 10) != ask->k || !Str8Match(part[5], ask->tab) ||
                 of_panel != ask->panel || !Str8Match(part[7], ask->key))
                 continue; /* not what was asked */
+            if (ask->panel && part[8].size && Str8ToU64(part[8], 10) != ask->nth)
+                continue; /* about another with that key */
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);
             got = b_true;

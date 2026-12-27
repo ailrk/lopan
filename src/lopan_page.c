@@ -40,9 +40,9 @@ internal int cmp_cell_key(void const *a, void const *b, void *ctx) {
     return Str8Cmp(cells[*(u32 const *)a].key, cells[*(u32 const *)b].key);
 }
 
-/* a cell without a note says what the first of its key with one says (in
+/* Each cell told which it is of those with its key. And a cell without a note says what the first of its key with one says (in
  * the order they came: Sort keeps it), so a field's note is sent once */
-internal void share_notes(PageCell *cells, u32 count) {
+internal void cells_by_key(PageCell *cells, u32 count) {
     ArenaTemp t = ScratchGet(0, 0);
     u32 *order = PushArrayNoZero(t.arena, u32, count + 1);
     for (u32 n = 0; n < count; n++)
@@ -56,9 +56,11 @@ internal void share_notes(PageCell *cells, u32 count) {
         }
         String8 note = Str8(0, 0);
         u32 b = a;
-        for (; b < count && Str8Match(cells[order[b]].key, key); b++)
+        for (; b < count && Str8Match(cells[order[b]].key, key); b++) {
+            cells[order[b]].nth = b - a;
             if (!note.size)
                 note = cells[order[b]].note;
+        }
         for (u32 n = a; n < b; n++)
             if (!cells[order[n]].note.size)
                 cells[order[n]].note = note;
@@ -211,7 +213,7 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     /* drawn line by line, a wider colour before the narrower ones on it, which then show */
     Sort(page->paints, page->paint_count, sizeof(Paint), cmp_paint_place, 0);
 
-    share_notes(page->cells, page->cell_count);
+    cells_by_key(page->cells, page->cell_count);
     notes_from_wider(page, answer->spans, count);
     for (u32 c = 0; c < page->cell_count; c++)
         page->cells[c].note = Str8Copy(arena, page->cells[c].note);

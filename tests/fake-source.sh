@@ -225,6 +225,7 @@ index() {
     if [ "$far" = 1 ]; then
         printf 'n\td/far.txt\td\tfile\th7\t1\t1\tfar.txt\n'
         printf 'b\td/far.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((60 - dx)) $((40 - dy))
+        [ -n "${FAKE_TABS:-}" ] && printf 'a\td/far.txt\ttabs\tlog\\t1\\t\\tpanel\n'
     fi
     if [ "${FAKE_GROWS:-}" = 1 ] && [ "$moved" -ge 2 ]; then
         printf 'n\td/amany.txt\td\tfile\th6\t1\t1\tamany.txt\n'
@@ -371,7 +372,7 @@ $hit" ;;
                         case "$k" in
                             *"$tab"*) # ID K NAME: a page of a tab
                                 name=${k#*"$tab"}; k=${k%%"$tab"*}
-                                about=no; case "$name" in *"${tab}panel${tab}"*) about=${name##*"$tab"}; name=${name%%"$tab"*} ;; esac
+                                about=no; case "$name" in *"${tab}panel${tab}"*) about=${name#*"${tab}panel${tab}"}; name=${name%%"$tab"*}; nth=${about#*"$tab"}; about=${about%%"$tab"*} ;; esac
                                 text="$name, page $k of $id\\n"; spans=""
                                 for i in 1 2 3 4 5 6 7 8 9; do text="${text}line $i\\n"; done
                                 if [ "$name" = yaml ] && [ "$k" = 2 ]; then # a line of 300 letters, a cell at each end
@@ -397,14 +398,18 @@ $hit" ;;
                                 elif [ "$name" = events ]; then # links: into a tab, at a cell; and to one that is not there
                                     spans="2\\t1\\t6\\t\\tk1\\tto b\\td/b.txt\\t\\t2\\tlog\\t1\\tk40\\n"
                                     spans="${spans}3\\t1\\t6\\t\\tk2\\tto b\\td/b.txt\\t\\t\\tno such\\t3\\tk1\\n"
+                                    # and to two that aren't on the map: one that comes while it is selected, one that never does
+                                    spans="${spans}4\\t1\\t6\\t\\tk3\\tfar\\td/far.txt\\t\\t\\tlog\\t1\\tk40\\n5\\t1\\t6\\t\\tk4\\tlost\\td/lost.txt\\n"
                                 fi
                                 [ "$id" = d/a.txt ] && [ "$dropped" = 1 ] && { text=""; spans=""; } # gone: nothing of it
                                 # (one that forgets to say which tab the page is of)
                                 [ "$name" = events ] && [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = mute ] && name=""
                                 ends=$name
                                 if [ "$about" != no ]; then # the panel: a heading, a link, a value; of k57 there is nothing to say
-                                    ends="$name${tab}panel${tab}$about"
-                                    text="about $about\nfirst seen in b\nvalue 41\n"
+                                    ends="$name${tab}panel${tab}$about${tab}$nth"; which=""
+                                    [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL.old" ] && ends="$name${tab}panel${tab}$about" # knows no N
+                                    case "$nth" in 0 | "") ;; *) which=" number $nth" ;; esac
+                                    text="about $about$which\nfirst seen in b\nvalue 41\n"
                                     [ -n "${FAKE_PANEL:-}" ] && [ -f "$FAKE_PANEL" ] && text="$(cat "$FAKE_PANEL")\n$text"
                                     at=$(printf "$text" | grep -n '^about' | cut -d: -f1)
                                     spans="$at\t1\t$((6 + ${#about}))\t6\n$((at + 1))\t15\t1\t\t\t\td/b.txt\t\t\tevents\t1\n"

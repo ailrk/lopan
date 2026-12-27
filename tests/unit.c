@@ -1352,6 +1352,46 @@ static void test_panel(void) {
         View_SetPage(v, &of2, &says);
     }
 
+    /* two rows with one key: which of them is asked, in the order the source sent them, and going to the other asks anew */
+    TextSpan alike[] = { { .line = 3, .col = 1, .len = 3, .key = Str8Lit("k") },
+                         { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k") },
+                         { .line = 2, .col = 1, .len = 3, .key = Str8Lit("other") } };
+    PageAnswer twins = { .text = Str8Lit("one\ntwo\none\n"), .spans = alike, .span_count = 3 };
+    PageAsk of = rows;
+    of.panel = b_true;
+    of.key = Str8Lit("k");
+    while (next_ask(v, VCmd_Panel).kind == VCmd_Panel) {
+    } /* (those of before) */
+    View_PageGo(v, Str8Lit("1"));
+    View_SetPage(v, &rows, &twins);
+    View_PanelTick(v, 32);
+    View_PanelTick(v, 33);
+    c = next_ask(v, VCmd_Panel);
+    CHECK(Str8Match(c.key, Str8Lit("k")) && c.nth == 1);
+    of.nth = 1;
+    View_SetPage(v, &of, &says);
+    CHECK(p->text.shown && p->nth == 1);
+    editor_cursor_to(v, &v->editor.text, (PagePos){ 3, 1 });
+    CHECK(panel_next(v, 33) > 0.1); /* another cell: when the cursor has rested */
+    View_PanelTick(v, 34);
+    View_PanelTick(v, 35);
+    CHECK(next_ask(v, VCmd_Panel).nth == 0);
+    /* its answer comes when the reader is back on the first of the two: it is not about that one */
+    editor_cursor_to(v, &v->editor.text, (PagePos){ 1, 1 });
+    of.nth = 0;
+    View_SetPage(v, &of, &says);
+    CHECK(p->nth == 1 && p->stale);
+
+    /* a link to a cell: asked about without a rest, once */
+    editor_aim_tab(v, Idx_Find(v->ix, Str8Lit("a")), Str8Lit("rows"), 1, Str8Lit("k2"));
+    View_SetPage(v, &rows, &page);
+    CHECK(panel_next(v, 40) == 0);
+    View_PanelTick(v, 40);
+    CHECK(Str8Match(next_ask(v, VCmd_Panel).key, Str8Lit("k2")));
+    View_SetPage(v, &of2, &says);
+    editor_key(v, VKey_Up, 0);
+    CHECK(panel_next(v, 40) > 0.1);
+
     /* closed while an answer is on its way: it changes nothing */
     View_PageAgain(v);
     View_SetPage(v, &rows, &page);

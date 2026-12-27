@@ -963,7 +963,7 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Page:
         case VCmd_Panel: {
-            PageAsk ask = { c.path, c.text, c.line, c.kind == VCmd_Panel, c.key };
+            PageAsk ask = { c.path, c.text, c.line, c.kind == VCmd_Panel, c.key, c.nth };
             page_ask(a, &ask);
         } break;
         case VCmd_OpenProject:

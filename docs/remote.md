@@ -336,7 +336,7 @@ looks, the window says so and lets it go.
 its changes, in a `t` record:
 
 ```
-t  ID  TEXT  SPANS  HUNKS  [K  [TAB  [panel  KEY]]]
+t  ID  TEXT  SPANS  HUNKS  [K  [TAB  [panel  KEY  [N]]]]
 ```
 
 each part escaped as an index field: TEXT the file's bytes, SPANS a line
@@ -367,7 +367,7 @@ all but CLASS may be left out from the end, and any may be empty.
 | CLASS | its colour, a number: 1 comment, 2 string, 3 number, 4 keyword, 5 type, each as the theme paints it in code; 6 a heading, on a page or a panel; on a page the last one that begins a line stays in sight above what is under it, as a table's names of its columns should; empty, or one the window doesn't know: none |
 | KEY | spans with the same key are one thing, a cell: in the editor the cursor goes from one cell to the next, and those of one key light together (a byte's hex digits and its character). On a tab a key is the same from one asking to the next, on every page of it: the reader is kept on a cell by it |
 | NOTE | what it is, shown at the foot of the editor while the cursor is on it |
-| DST | a node's id: clicked, the map goes there and the editor with it |
+| DST | a node's id: clicked, the map goes there and the editor with it. It may be one that isn't on the map: a source with `find` is then asked for it as for what a search found (SEL, above), and TAB, K and AT hold when it has come |
 | EDIT | an id the source takes in `edit`: the cell can be changed from the editor (below) |
 | PAGE | with DST: the page of that node to land on, one of its `pages` |
 | TAB, K, AT | with DST: into which of that node's tabs, at which page of it (as the source knows it when it writes the link; empty: where the tab opens), on the cell with which key. If that cell isn't there, on the first |
@@ -457,12 +457,14 @@ cell than its note has room for. When the cursor has rested on one for a
 fifth of a second, the window asks for it in `files` by a line
 
 ```
-ID  K  NAME  panel  KEY
+ID  K  NAME  panel  KEY  N
 ```
 
-KEY that of the cell; empty, where the cursor is on none: the tab as a
-whole. The `t` record ends in the same four fields, and its TEXT and
-SPANS are the panel: colours, headings, links and values that can be
+KEY that of the cell, and N which of the cells with that KEY, from 0 in
+the order of SPANS: two rows may look the same. Both are empty where the
+cursor is on no cell: the tab as a whole. When a link has brought the
+reader to a cell (AT), it is asked for at once. The `t` record ends in the
+same fields (N may be left out), and its TEXT and SPANS are the panel: colours, headings, links and values that can be
 changed, by the rules of a page. There a link or a value needs no KEY for
 the cursor to stop at it. It is shown beside the page, or beneath it in a
 narrow window, its lines wrapped to its width: what follows of a value
@@ -472,8 +474,8 @@ nor the lines of two columns that stand with them, and the panel scrolls
 sideways. An empty TEXT: nothing to say, which the window says in its place.
 
 If the cursor has gone on, the answer is dropped, and the cell it is on
-now is asked about. So KEY has to say by itself what the cell is,
-whichever page came last. When what is read is asked for again (above),
+now is asked about. So KEY, with N, has to say by itself what the cell
+is, whichever page came last. When what is read is asked for again (above),
 the panel is, too, after the page, and the reader stays where they were
 in it. While a value is typed, no other cell is asked about. A source
 answers at once with what it knows; what takes longer it says is still

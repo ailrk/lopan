@@ -127,14 +127,19 @@ internal void seek_failed(View *v, f64 now) {
     ScratchRelease(t);
 }
 
-internal void seek(View *v, FindHit const *hit) {
-    if (hit->id.size > sizeof(v->asked_id)) { /* too long to be asked for */
-        seek_failed(v, v->now);
-        return;
-    }
-    View_AskFor(v, hit->id);
+/* false: its id is too long to be asked for */
+internal b32 seek_id(View *v, String8 id) {
+    if (id.size > sizeof(v->asked_id))
+        return b_false;
+    View_AskFor(v, id);
     v->asked_looks = 0;
     ask(v, VCmd_Look); /* now, and not at the next look's time */
+    return b_true;
+}
+
+internal void seek(View *v, FindHit const *hit) {
+    if (!seek_id(v, hit->id))
+        seek_failed(v, v->now);
 }
 
 String8 View_Sought(View *v) {
@@ -145,8 +150,12 @@ String8 View_Sought(View *v) {
 void View_Looked(View *v, f64 now) {
     if (!v->asked_id_len || !v->ix || ++v->asked_looks < SEEK_LOOKS)
         return;
+    b32 by_link = v->editor.sought.on; /* (nothing was found by a search then) */
     View_AskedDrop(v);
-    seek_failed(v, now);
+    if (by_link)
+        View_Toast(v, TR("not on the map now"), now);
+    else
+        seek_failed(v, now);
 }
 
 /* ---- the rows under the search box ---- */

@@ -1648,7 +1648,7 @@ X
     paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
         tabbed "$1" > /dev/null
         sed -n '/^selected/h; /^panel /p; s/^panel_cursor /at /p; s/^pager_editing 1 /typing /p' "$t/tab-said" | tail -3 | tr '\n' '|'
-        sed -n 's/^files.d\/a.txt.\([0-9]\).log.panel.\(.*\)/ask \1 \2/p; s/^edit.write.\(e:[a-z0-9]*\)..\(.*\)/write \1 \2/p' "$t/tab-asked" | sed 's/[[:space:]]*$//' | tr '\n' '|'
+        sed -n 's/^files.d\/a.txt.\([0-9]\).log.panel.\(.*\)/ask \1 \2/p; s/^edit.write.\(e:[a-z0-9]*\)..\(.*\)/write \1 \2/p' "$t/tab-asked" | sed 's/[[:space:]]*$//; s/ 0$//' | tr '\n' '|' # (which of those with a key: said if it isn't the first)
     }
     out=$(paneled "wait 1")
     check "panel: what there is to say about the cell the cursor is on (got: $out)" '[ "$out" = "panel 3 0 k60 | about k60|at 2 15|ask 2 k60|" ]'
@@ -1672,6 +1672,31 @@ X
     out=$(paneled "wait 1; key tab; wait 1")
     check "panel: a tab without one has none (got: $out)" '[ "$out" = "ask 2 k60|" ]'
     forget() { sed '/^editor-/d' "$t/config/lopan/settings" > "$t/settings.new"; mv "$t/settings.new" "$t/config/lopan/settings"; }
+    # two rows with one key: the panel is told which of them, and tells them apart
+    twins="sh echo 'grown_before=60' > $t/tab-grew; refresh; wait 1; key end; wait 1"
+    out=$(paneled "$twins; key home; wait 1")
+    check "panel: of two rows with one key it is told which (got: $out)" '[ "$out" = "panel 3 0 k60 | about k60|at 2 15|ask 2 k60 1|ask 2 k60|" ]'
+    : > "$t/tab-panel.old"
+    out=$(paneled "$twins")
+    check "panel: a source that says nothing of which is believed (got: $out)" 'echo "$out" | grep -q "^panel 3 0 k60 | about k60 number 1|"'
+    rm "$t/tab-panel.old"
+    # a link to what is not on the map: a source that can bring it does, and the editor goes on to the row
+    sed 's/FAKE_TABS=1/FAKE_TABS=1 FAKE_FIND=1/; s/^remote.tb/remote.tf/' "$XDG_CONFIG_HOME/lopan/settings" | grep "^remote.tf" > "$t/tf-settings"
+    cat "$t/tf-settings" >> "$XDG_CONFIG_HOME/lopan/settings"
+    link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)
+    linked() { # WHICH, SCRIPT: the link so many lines under the first of the events followed, then where one is, in the map, the editor and the panel
+        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
+        "$app" "${3:-tf}:/x" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key tab; wait 1; click ${link% *} $((${link#* } + $1 * 17)); $2 state" 2>/dev/null |
+            sed -n 's/^selected /on /p; s/^editor_tab 1 1 /tab /p; s/^pager_cursor /at /p; s/^\(panel [0-9]\)/\1/p; s/^toast \(not on.*\)/\1/p; s/^seeking /seeking /p' | tr '\n' '|'
+    }
+    out=$(linked 2 "refresh; wait 0.1;")
+    check "link: to what isn't on the map: it comes, the editor stands on the row, its panel at once (got: $out)" '[ "$out" = "on d/far.txt|tab log|at 40 1|panel 3 0 k40 | about k40|" ]'
+    out=$(linked 3 "refresh; refresh; refresh; refresh;")
+    check "link: what never comes is let go with a word, and one is where one was (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
+    out=$(linked 2 "goto d/b.txt; refresh; wait 1;")
+    check "link: gone elsewhere meanwhile, one stays there (got: $out)" 'echo "$out" | grep -q "^on d/b.txt|" && ! echo "$out" | grep -q "k40"'
+    out=$(linked 2 "refresh; wait 1;" tb)
+    check "link: a source that can't bring it is not asked (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
     # at the foot of the map: wide enough for the panel beside the page
     at_foot() { forget; printf 'editor-size 0 460\n' >> "$t/config/lopan/settings"; }
     at_foot

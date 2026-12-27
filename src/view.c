@@ -328,11 +328,14 @@ typedef struct {
     b32 known;
     u8 key[1024];
     u32 key_len;
+    u32 nth; /* and which of the cells with that key (NONE: it is on none) */
     /* the cell the cursor rests on, and since when */
     b32 resting;
     u8 rest[1024];
     u32 rest_len;
+    u32 rest_nth;
     f64 rest_t0;
+    b32 at_once; /* a link has brought the reader to it: asked about without a rest */
 } EditorPanel;
 
 /* the search in its page (view_editor_find.c) */
@@ -392,6 +395,12 @@ typedef struct {
     EditorCell cell;
     EditorPanel panel;
     EditorFind find;
+    /* a link followed to a node that isn't on the map yet: where in it, until it comes (View_AskFor) */
+    struct {
+        b32 on;
+        u8 tab[120], at[1024];
+        u32 tab_len, at_len, tab_page, page;
+    } sought;
 } Editor;
 
 typedef struct {
@@ -854,6 +863,12 @@ internal void editor_place_back(View *v, EditorText *tx, ReaderPlace const *was)
 internal void editor_text_make(EditorText *tx, PageAnswer const *answer);
 internal b32 editor_value_keep(View *v, EditorText *tx);
 internal void editor_follow(View *v, EditorText *tx, u32 link);
+internal void editor_sought_came(View *v);
+internal b32 panel_of_cursor(View *v);
+internal void panel_cell_moved(View *v);
+internal b32 source_finds(View *v);
+internal String8 source_name(View *v, Arena *arena);
+internal b32 seek_id(View *v, String8 id);
 internal EditorText *editor_keys_text(View *v);
 internal void panel_drop(View *v);
 internal b32 one_plain_line(String8 s); /* view_menu.c */
@@ -2484,13 +2499,15 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     select_node(v, v->sel.at);
     v->way_count = way_steps;
     if (v->asked_came) {
-        searched_add(v, v->sel.at);
+        if (!v->editor.sought.on)
+            searched_add(v, v->sel.at);
         go_to(v, v->sel.at, v->W > 0); /* what was asked for by its id has come: there */
     }
     v->trail_kept = b_false;
     trail_index_came(v);
 
     if (!same_project) {
+        v->editor.sought.on = b_false;
         v->morphing = b_false;
         v->recent_count = 0;
         v->hist_count = v->hist_at = 0;
@@ -2518,6 +2535,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
     v->now = now;
     editor_index_came(v);
+    if (v->asked_came)
+        editor_sought_came(v);
 }
 
 void View_Relaid(View *v, f64 now) {
