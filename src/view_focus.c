@@ -625,28 +625,34 @@ internal void show_way(View *v) {
     }
     Box64 all = { x0, y0, x1 - x0, y1 - y0 };
     history_push(v);
-    fly_to_box(v, all, 0);
-    char msg[240];
+    fly_to_box(v, all, reading_scale(v)); /* (beside the cards: a place under one of them isn't seen) */
     /* steps that are no call are said to be none: nothing need ever run along them */
     u32 steps = v->way_count - 1, no_calls = 0;
     for (u32 i = 1; i < v->way_count; i++)
         no_calls += v->way_by[i] != Way_Plain;
-    int len = no_calls ? snprintf(msg, sizeof(msg), TRF("steps: %u, without a call: %u  \xc2\xb7  "), steps, no_calls)
-                       : snprintf(msg, sizeof(msg), steps == 1 ? TRF("%u step:  ") : TRF("%u steps:  "), steps);
-    /* (and then it is they that are named, not the whole way) */
-    for (u32 i = 0, named = 0; i < v->way_count && len < (int)sizeof(msg) - 90; i++) {
-        String8 name = display_name(v, v->way[i].at);
-        if (!no_calls) {
+    char msg[sizeof(v->toast)];
+    int head = no_calls ? snprintf(msg, sizeof(msg), TRF("steps: %u, without a call: %u  \xc2\xb7  "), steps, no_calls)
+                        : snprintf(msg, sizeof(msg), steps == 1 ? TRF("%u step:  ") : TRF("%u steps:  "), steps);
+    /* every place by its name; of more than there is room for, those in the middle are left out */
+    f32 room = v->W - U(v, 60);
+    for (u32 named = v->way_count; named >= 2; named--) {
+        int len = head;
+        for (u32 i = 0; i < v->way_count && len < (int)sizeof(msg); i++) {
+            if (i >= (named + 1) / 2 && i < v->way_count - named / 2) {
+                if (i == (named + 1) / 2)
+                    len += snprintf(msg + len, sizeof(msg) - len, "  \xe2\x80\xa6");
+                continue;
+            }
+            String8 name = display_name(v, v->way[i].at);
             len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s", i ? way_word(v, i) : "", (int)text_cut(name, 28),
                             (char *)name.str);
-        } else if (i && v->way_by[i] != Way_Plain) {
-            String8 from = display_name(v, v->way[i - 1].at);
-            len += snprintf(msg + len, sizeof(msg) - len, "%s%.*s%s%.*s", named++ ? "  \xc2\xb7  " : "",
-                            (int)text_cut(from, 32), (char *)from.str, way_word(v, i), (int)text_cut(name, 32),
-                            (char *)name.str);
         }
+        String8 said = Str8(msg, Min(len, (int)sizeof(msg) - 1));
+        if (named > 2 && (len >= (int)sizeof(msg) || v->g->text_width(v->g->ctx, Font_Sans, U(v, 13), said) > room))
+            continue;
+        View_Toast(v, said, v->now);
+        break;
     }
-    View_Toast(v, Str8(msg, Min(len, (int)sizeof(msg) - 1)), v->now);
 }
 
 internal void draw_way(View *v) {
@@ -675,7 +681,15 @@ internal void draw_way(View *v) {
         py = cy;
     }
     /* names over the lines, numbered in the order of the way; steps that
-     * fall in one box on screen (it is closed) share one tag */
+     * fall in one box on screen (it is closed) share one tag. One that would
+     * lie over another goes above it */
+    struct {
+        f32 x0, x1, y;
+    } tag[ArrayCount(v->way)];
+    u32 tags = 0;
+    f32 high = U(v, 19);
+    f64 left, right;
+    free_span(v, b_true, v->W, &left, &right);
     for (u32 i = 0; i < v->way_count;) {
         u32 r = rep(v, v->way[i].at);
         Box64 b = cur_box(v, r);
@@ -690,11 +704,24 @@ internal void draw_way(View *v) {
                                 (int)text_cut(name, 40), (char *)name.str);
         }
         b32 end = i == 0 || k == v->way_count;
-        /* (all of it in the window, if it fits: a word on a step is in it) */
+        /* (all of it between the cards, if it fits: a word on a step is in it) */
         f32 half = g->text_width(g->ctx, Font_Bold, U(v, 12), Str8(text, len)) / 2 + U(v, 10);
-        if (cx > 0 && cx < v->W && half * 2 < v->W)
-            cx = Clamp(half, cx, v->W - half);
-        pill(v, Font_Bold, U(v, 12), cx, top - U(v, 12), Str8(text, len), end ? v->pal.sel : v->pal.out);
+        f32 lo = cx > left ? (f32)left : 0, hi = cx < v->W - right ? (f32)(v->W - right) : v->W;
+        if (cx > 0 && cx < v->W && half * 2 < hi - lo)
+            cx = Clamp(lo + half, cx, hi - half);
+        f32 cy = top - U(v, 12);
+        for (u32 q = 0; q < tags;) {
+            if (cx - half < tag[q].x1 && cx + half > tag[q].x0 && fabsf(cy - tag[q].y) < high) {
+                cy = tag[q].y - high;
+                q = 0; /* (and there it may lie over one that was passed) */
+            } else {
+                q++;
+            }
+        }
+        tag[tags].x0 = cx - half;
+        tag[tags].x1 = cx + half;
+        tag[tags++].y = cy;
+        pill(v, Font_Bold, U(v, 12), cx, cy, Str8(text, len), end ? v->pal.sel : v->pal.out);
         i = k;
     }
 }

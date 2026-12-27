@@ -900,7 +900,12 @@ if [ -x "$app" ]; then
     for from in first both; do
         said="$said$("$app" "$wt" --script "goto a.c#$from; pick a.c#last; type w; state; way" 2>/dev/null | grep '^toast\|^a.c#' | tr '\n' '|')" || true
     done
-    check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, without a call: 1  ·  setup  mentions  work|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
+    check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, without a call: 1  ·  first  →  setup  mentions  work  →  last|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
+    # one of many steps in a narrow window: both its ends are named, and what doesn't fit is left out in the middle
+    lw=$t/longway; mkdir -p "$lw"
+    { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 18); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
+    said=$("$app" "$lw" --size 900x700 --script "goto a.c#step_number_18; pick a.c#step_number_1; type w; state" 2>/dev/null | sed -n 's/^toast //p') || true
+    check "app: a way too long for the window is cut in the middle, not at its end (got: $said)" 'echo "$said" | grep -qE "^17 steps:  step_number_18  →  step_number_17 .*  …  →  .*step_number_2  →  step_number_1$"'
     # settings: written to the user's configuration, and they say where the cache is
     "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'

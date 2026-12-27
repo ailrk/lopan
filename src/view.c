@@ -809,7 +809,7 @@ struct View {
     Link links[MAX_LINKS];
     u32 link_count;
 
-    u8 toast[256];
+    u8 toast[512];
     u32 toast_len;
     f64 toast_t0;
     b32 toast_bad;  /* something was refused: in red */
