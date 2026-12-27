@@ -1771,6 +1771,7 @@ X
     down() { seq "$1" | sed 's/.*/key down;/' | tr '\n' ' '; }
     out=$(in_parts "key home; wait 1; wait 1")
     check "parts: the headings are tabs, the first is open, the row that holds others is folded (got: $out)" '[ "$out" = "[fields] read as source -3" ]'
+    check "parts: such a panel has half of the width, for its tables" '[ "$(sed -n "s/^panel_edge \([0-9]*\) .*/\1/p" "$t/parts-said" | tail -1)" = 650 ]'
     fold=$(sed -n 's/^fold . \([0-9]* [0-9]*\) .*/\1/p' "$t/parts-said" | tail -1); as=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) read as/\1/p' "$t/parts-said" | tail -1)
     src=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) source/\1/p' "$t/parts-said" | tail -1)
     out=$(in_parts "key home; wait 1; wait 1; click $fold; wait 1")

@@ -110,7 +110,8 @@ internal EditorParts editor_parts(View *v) {
     p.bottom = p.y + p.h - U(v, 8) - (editor_has_foot(v) ? editor_line_h(v) + U(v, 8) : 0);
     p.page_w = p.w;
     p.page_bottom = p.bottom;
-    /* the panel has its room on every tab with one, whatever there is to say just now */
+    /* The panel has its room on every tab with one, whatever there is to say just now: till the reader draws it, a
+     * third, or half where it is in parts, as those have tables */
     p.beneath =
         p.w < U(v, v->editor.place == Place_Foot ? 560 : EDITOR_W + 100); /* (at the foot there is little height) */
     p.panel = v->editor.tab.panel && !v->editor.panel.closed;
@@ -122,14 +123,14 @@ internal EditorParts editor_parts(View *v) {
     if (!p.panel)
         return p;
     if (p.beneath) {
-        f32 part = v->editor.split_beneath > 0 ? v->editor.split_beneath : 0.4f;
+        f32 part = v->editor.split_beneath > 0 ? v->editor.split_beneath : v->editor.tab.parts ? 0.5f : 0.4f;
         p.page_bottom = p.top + (p.bottom - p.top) * (1 - part);
         p.panel_x = p.x;
         p.panel_w = p.w;
         p.panel_top = p.page_bottom + U(v, 8);
         p.parts_y = p.page_bottom + U(v, 4) + 1;
     } else {
-        p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : 1 / 3.0f));
+        p.panel_w = floorf(p.w * (v->editor.split > 0 ? v->editor.split : v->editor.tab.parts ? 0.5f : 1 / 3.0f));
         p.page_w = p.w - p.panel_w;
         p.panel_x = p.x + p.page_w;
         p.panel_top = p.top;
