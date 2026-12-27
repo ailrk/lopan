@@ -72,7 +72,7 @@
 #   file FAKE_LOG_PAGES says (gone: no events; mute: a page of events comes without the tab's
 #   name; read: a refresh says that only what is read changed; away: d/a.txt
 #   is not there; wide: the log is a table of 300 columns;
-#   onelink: the log's only cell is on its second line); the file FAKE_GREW, a piece
+#   onelink: the log's only cell is on its second line; bytes: rows of bytes); the file FAKE_GREW, a piece
 #   of shell, says what stands before its lines and after (grown_before=,
 #   grown_after=). The log has a panel; the file FAKE_PANEL: lines that stand first in it.
 # FAKE_PAGE_NOW=FILE (with FAKE_PAGES): the word in FILE says how a page is
@@ -174,7 +174,7 @@ index() {
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
         n=2; [ -n "${FAKE_LOG_PAGES:-}" ] && [ -f "$FAKE_LOG_PAGES" ] && n=$(cat "$FAKE_LOG_PAGES")
-        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read | away | wide | onelink) n=2 ;; esac
+        events='\nevents\t1\t3 of them'; [ "$n" = gone ] && { events=""; n=2; }; case "$n" in mute | read | away | wide | onelink | bytes) n=2 ;; esac
         [ "$dropped" = 0 ] && printf 'a\td/a.txt\ttabs\t%s\n' "log\\t$n\\t\\tend panel$events\\nyaml\\t1\\tcan't be read"
         row='log\t1\tnone\nevents\t1\nyaml\t3\t\tstrange first'
         if [ "$FAKE_TABS" = many ]; then
@@ -385,6 +385,14 @@ $hit" ;;
                                         at=$((at + 1)); text="${text}entry $i of page $k\\n"
                                         spans="$spans$at\\t1\\t$((6 + ${#i}))\\t3\\tk$i\\tentry $i\\n"
                                     done
+                                    if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = bytes ]; then # rows of bytes, four to a KEY; and a table
+                                        text=""; spans=""
+                                        for i in 1 2 3; do
+                                            text="${text}00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f\\n"
+                                            for b in $(seq 0 15); do spans="$spans$i\\t$((1 + b * 3 + b / 8))\\t2\\t\\tr$i-$((b / 4))\\n"; done
+                                        done
+                                        text="${text}one          two\\n"; spans="${spans}4\\t1\\t3\\t\\tt1\\n4\\t14\\t3\\t\\tt2\\n"
+                                    fi
                                     if [ -n "${FAKE_LOG_PAGES:-}" ] && [ "$(cat "$FAKE_LOG_PAGES")" = onelink ]; then # its one cell far up
                                         spans="2\\t1\\t5\\t\\tk2\\ta link\\td/b.txt\\n"
                                     fi

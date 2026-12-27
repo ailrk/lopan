@@ -1931,6 +1931,20 @@ X
     rm "$t/tab-panel.keyed"
     check "panel: it opens at the cell with the cursor's KEY, three rows after it in sight (got row: $out)" \
         '[ -n "$out" ] && [ "${out% *}" = $((${out#* } - 4)) ]'
+    # over a row of bytes, letter by letter, the light never goes out, nor from row to row; between a table's columns it may
+    lights() { # X0 X1 STEP Y0 Y1 STEP: the KEYs under the pointer on the way, each once, those with none as "-"
+        steps=""
+        for y in $(seq $4 $6 $5); do for x in $(seq $1 $3 $2); do steps="$steps move $x $y; wait 0.05; state;"; done; done
+        : > "$t/tab-asked"; echo bytes > "$t/tab-pages"; : > "$t/tab-grew"
+        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $steps" 2>/dev/null | sed -n 's/^lit .*| *//p' | sed 's/^$/-/' | uniq | tr '\n' ' '
+    }
+    forget; long 1300x860 "wait 1" > /dev/null; set -- $(sed -n 's/^editor_rect //p' "$t/tab-said"); ey=$2
+    out=$(lights 16 370 4 $((ey + 76)) $((ey + 76)) 1)
+    check "light: along a row of bytes it doesn't go out between two of them (got: $out)" '[ "$out" = "r1-0 r1-1 r1-2 r1-3 " ]'
+    out=$(lights 20 20 1 $((ey + 70)) $((ey + 112)) 2)
+    check "light: nor from one row to the next (got: $out)" '[ "$out" = "r1-0 r2-0 r3-0 " ]'
+    out=$(lights 16 180 4 $((ey + 125)) $((ey + 125)) 1)
+    check "light: between a table's columns it does, and beside its end (got: $out)" '[ "$out" = "t1 - t2 - " ]'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
         : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"

@@ -613,12 +613,33 @@ internal void draw_goes_on(View *v, LineDraw const *d, f32 x, f32 wide, b32 righ
             v->pal.in, 0);
 }
 
+#define CELL_GAP 4 /* letters between two cells of a row that still belong to one of them: a row of bytes */
+
+/* On the blank between two cells that stand close: the nearer, as a click
+ * there takes it. So the light doesn't go out from byte to byte. NONE where
+ * the cells are further apart (a table's columns), or there is none on a side */
+internal u32 cell_over_gap(Page const *page, PagePos at) {
+    if (at.line < 1 || at.line > page->lines)
+        return NONE;
+    u32 left = 0, right = 0; /* the columns where the one before ends and the one after begins; 0: none */
+    for (u32 c = page->cells_from[at.line]; c < page->cells_from[at.line + 1]; c++) {
+        PageCell const *k = &page->cells[c];
+        if (k->col + k->len <= at.col)
+            left = Max(left, k->col + k->len);
+        else if (k->col > at.col && (!right || k->col < right))
+            right = k->col;
+    }
+    return left && right && right - left <= CELL_GAP ? Page_CellNear(page, at.line, at.col) : NONE;
+}
+
 /* the cell under a point of the window; NONE if there is none. By where the text was drawn last */
 internal u32 editor_cell_under(EditorText *tx, f32 x, f32 y) {
     if (!tx->shown || tx->advance <= 0 || y < tx->top)
         return NONE;
     PagePos at = editor_hit(tx, x, y);
     u32 cell = Page_CellAt(&tx->page, at);
+    if (cell == NONE)
+        cell = cell_over_gap(&tx->page, at);
     if (cell == NONE)
         return NONE;
     /* (right of a line's end it would be its last letter) */
