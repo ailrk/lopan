@@ -10,7 +10,8 @@ them all again, light and dark, after a change to how lopan looks. On every push
 master, `.github/workflows/pages.yml` builds `.#web` and publishes it on
 GitHub Pages (the repository's Pages source has to be "GitHub Actions").
 `logo.png` is lopan's icon, made by `just icon` from its drawing,
-`src/icon.png`.
+`src/icon.png`; `logo-32.png` is a drawing of its own for small places
+(the page's foot, a browser's tab).
 
 It's a static site. The page fetches the files, writes them into lopan's
 in-memory file system and starts lopan on that directory, just as the
