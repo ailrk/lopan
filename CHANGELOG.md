@@ -51,6 +51,7 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
 
 ### Fixed
 
+- The exported page: a new `#place` in the address of an open page did nothing until it was loaded again.
 - The exported page: a file without text (empty, or binary) had no name once one was near.
 - The exported page: the small map lacked its lower part in a wide window, and the map vanished for a moment while the window was
   resized.

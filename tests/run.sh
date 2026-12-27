@@ -239,6 +239,8 @@ if command -v node > /dev/null 2>&1; then
     check "the page: the small map is as high as it should be, and the map is there while the window is resized (got: $out)" 'set -- $out; [ "$1 $2" = "$3 $4" ] && [ "$5" -gt 0 ] && [ "$6" = 0 ]'
     out="$(drawn name empty.c), $(drawn name a.c#a)"
     check "the page: an empty file keeps its name when one is near, one with text gives way to it (got: $out)" '[ "$out" = "named, no name" ]'
+    out="$(drawn hash a.c empty.c), $(drawn hash % a.c), $(drawn hash a.c nowhere)"
+    check "the page: it goes to the place its address names, when that is changed, too (got: $out)" '[ "$out" = "a.c empty.c, - a.c, a.c a.c" ]'
 fi
 
 # labels

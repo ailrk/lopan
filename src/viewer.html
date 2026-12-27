@@ -1068,10 +1068,15 @@ addEventListener('keydown', e => {
 });
 $('help').addEventListener('click', () => { $('help').hidden = true; });
 
-if (location.hash.length > 1) {
-  const n = index.byId.get(decodeURIComponent(location.hash.slice(1)));
-  if (n) view.goTo(n, false);
+// the place the address names, now and when it is changed while the page is open
+function goToHash(animate) {
+  let id = location.hash.slice(1);
+  try { id = decodeURIComponent(id); } catch { return; } // a % that is no letter: no place
+  const n = index.byId.get(id);
+  if (n && n !== view.sel) view.goTo(n, animate);
 }
+goToHash(false);
+addEventListener('hashchange', () => goToHash(true));
 </script>
 </body>
 </html>
