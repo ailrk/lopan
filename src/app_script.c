@@ -359,6 +359,15 @@ internal b32 sc_related(ScriptArgs *s) {
     printf("%u %u\n", View_Related(s->a->view, b_false), View_Related(s->a->view, b_true));
     return b_true;
 }
+internal b32 sc_lit(ScriptArgs *s) {
+    printf("%.*s", Str8Expand(View_Lit(s->a->view, s->a->arena)));
+    return b_true;
+}
+/* what g offers: the grain shown first, then the pale ones, each with what would make it possible */
+internal b32 sc_grains(ScriptArgs *s) {
+    printf("%.*s\n%.*s", Str8Expand(s->a->grain), Str8Expand(View_GrainsMissing(s->a->view, s->a->arena)));
+    return b_true;
+}
 internal b32 sc_pins(ScriptArgs *s) {
     printf("%u\n", View_PinCount(s->a->view));
     return b_true;
@@ -489,6 +498,8 @@ internal struct {
     { "state", sc_state, 0 },
     { "way", sc_way, 0 },
     { "related", sc_related, 0 },
+    { "lit", sc_lit, 0 },
+    { "grains", sc_grains, 0 },
     { "pins", sc_pins, 0 },
     { "value", sc_value, 0 },
     { "clipboard", sc_clipboard, 0 },

@@ -233,9 +233,16 @@ void View_SetKindMeaning(View *v, String8 kind, String8 text);
 u32 View_TakeWanted(View *v, Arena *arena, String8 **ids);
 /* a source's own grains, as words, for the picker; empty: lopan's */
 void View_SetGrains(View *v, String8 words);
-b32 View_Pick(View *v, String8 id);     /* as Shift+click on it: one more picked */
-u32 View_Related(View *v, b32 used_by); /* how many places the selection is tied to, one way */
-u32 View_WayCount(View *v);             /* places on the way being shown (w); 0 if none */
+/* those it can't show this time, a line each: the name, a space, what would make it possible */
+void View_SetGrainsMissing(View *v, String8 lines);
+String8 View_GrainsMissing(View *v, Arena *arena); /* those the picker has, as they came */
+/* what was selected before the grain changed, by its id: where it is now is lit until something is selected (view_lit.c) */
+void View_SetChosen(View *v, String8 id);
+String8 View_Chosen(View *v);            /* empty: none, or let go */
+String8 View_Lit(View *v, Arena *arena); /* the nodes lit, a line each: SHARE ID */
+b32 View_Pick(View *v, String8 id);      /* as Shift+click on it: one more picked */
+u32 View_Related(View *v, b32 used_by);  /* how many places the selection is tied to, one way */
+u32 View_WayCount(View *v);              /* places on the way being shown (w); 0 if none */
 String8 View_WayAt(View *v, u32 i);
 
 #endif /* VIEW_H */

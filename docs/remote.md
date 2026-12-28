@@ -686,8 +686,14 @@ what comes and goes. The window outlines those nodes until the reader
 selects something else or presses Esc; the source needn't be told, and
 may leave the lines until the next `grain`.
 
+An id of CHOSEN that the source doesn't know (it was started again, the
+box is gone since) is passed over: `ok`, and nothing marked. Never `no`,
+which would open the map again.
+
 If the new cut has a node with the id CHOSEN, the window selects that,
-and draws no `lit`. And if the reader selected nothing since, the next
+and draws no `lit`. So an id has to mean the same thing in every grain
+that has it: two grains that cut differently give their boxes different
+ids (`owner/main`, `type/main`). And if the reader selected nothing since, the next
 `grain` brings the same CHOSEN again, an id of a cut further back: a
 source keeps what it stood for until a `grain` brings another. A source
 without the flag loses nothing: the map comes with nothing selected, as

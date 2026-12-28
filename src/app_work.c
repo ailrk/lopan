@@ -342,8 +342,10 @@ internal void open_done(App *a, Job *j) {
     Layers *old_layers = a->layers;
     String8 was = old ? opened_as(a) : Str8(0, 0);
     a->proj = j->proj;
-    if (!Str8Match(was, opened_as(a)))
+    if (!Str8Match(was, opened_as(a))) {
+        a->place = real; /* (the same opened again is asked for as its source answered: the reader's words are kept) */
         View_PageGo(a->view, Str8Lit("close")); /* what is read there is of the project that goes */
+    }
     a->layers = j->layers;
     /* what other programs say from now on (what they said before is history) */
     a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
@@ -379,6 +381,8 @@ internal void open_done(App *a, Job *j) {
     /* a source's own grains, if it has them; the one shown is one of them */
     String8 grains = Proj_Grains(a->proj);
     View_SetGrains(a->view, grains);
+    View_SetGrainsMissing(a->view, Proj_GrainsMissing(a->proj));
+    a->grain = Str8Copy(a->arena, j->grain);
     if (grains.size) {
         b32 known = b_false;
         for (String8 rest = grains; rest.size && !known;)
@@ -411,12 +415,12 @@ internal void grain_done(App *a, Job *j) {
 
 /* True if the source cut itself another way on its connection (grain); the
  * map is then made again from it. False: the caller opens it again. */
-internal b32 grain_in_place(App *a, String8 grain, String8 label) {
+internal b32 grain_in_place(App *a, String8 grain, String8 chosen, String8 label) {
     /* with what the window shows now: the selection may be a moment old, and not yet told */
     ProjView view;
     View_Viewport(a->view, &view.x0, &view.y0, &view.x1, &view.y1, &view.scale, &view.open_px);
     view.selection = View_Selection(a->view);
-    if (!Proj_SetGrain(a->proj, grain, &view))
+    if (!Proj_SetGrain(a->proj, grain, chosen, &view))
         return b_false;
     a->grain = grain;
     Job *j = job_new(a, grain_work, grain_done, label);
@@ -425,8 +429,8 @@ internal b32 grain_in_place(App *a, String8 grain, String8 label) {
     return b_true;
 }
 
-/* the old project stays on screen, under the card, until the new one is ready */
-internal void open_project_as(App *a, String8 dir, String8 label) {
+/* the old project stays on screen, under the card, until the new one is ready. A grain nobody just picked: empty */
+internal void open_project_as(App *a, String8 dir, String8 grain, String8 label) {
     /* on another machine: as written (host:path); it is looked at there */
     b32 remote = Proj_PlaceIsRemote(dir, 0, 0, 0);
     String8 real = remote ? Str8Copy(a->arena, dir) : OS_RealPath(a->arena, dir);
@@ -443,12 +447,12 @@ internal void open_project_as(App *a, String8 dir, String8 label) {
     Job *j = job_new(a, open_work, open_done, label);
     j->modal = b_true;
     j->root = Str8Copy(j->arena, real);
-    j->grain = Str8Copy(j->arena, a->grain);
+    j->grain = Str8Copy(j->arena, grain.size ? grain : grain_to_open(a, real));
     job_start(a, j);
 }
 
 internal void open_project(App *a, String8 dir) {
-    open_project_as(a, dir, Str8(0, 0));
+    open_project_as(a, dir, Str8(0, 0), Str8(0, 0));
 }
 
 /* ---- refreshing: what changed on disk ---- */
@@ -717,7 +721,7 @@ internal void rescan(App *a) {
     if (!a->proj)
         return;
     if (Proj_Gone(a->proj)) { /* its source ended: opened again, the map there was stays till it is */
-        open_project(a, opened_as(a));
+        open_project_as(a, opened_as(a), a->grain, Str8(0, 0));
         return;
     }
     Proj_Touch(a->proj);

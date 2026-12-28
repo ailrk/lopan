@@ -263,6 +263,7 @@ internal Held held[] = {
     { "head_spots", Held_Count, HELD_AT(head_spots), 0, 0, Then_Let_Go, b_false, 0, 0 },
     { "touched_count", Held_Count, HELD_AT(touched_count), 0, 0, Then_Let_Go, b_false, 0, 0 },
     { "wanted_count", Held_Count, HELD_AT(wanted_count), 0, 0, Then_Let_Go, b_false, 0, 0 },
+    { "lit_count", Held_Count, HELD_AT(lit_count), 0, 0, Then_Let_Go, b_false, 0, 0 }, /* (found again: view_lit.c) */
     { "hit_count", Held_Count, HELD_AT(hit_count), 0, 0, Then_Let_Go, b_false, 0, 0 }, /* (searched again: view.c) */
 
     /* a place a source found that is not on the map yet: held by its id alone, until the source brings it */

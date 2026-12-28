@@ -544,6 +544,7 @@ typedef struct Remote {
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
     u32 flags;         /* what it says of itself in its answer to open (Source_...) */
     String8 grains;    /* the grains it offers, words; empty: lopan's own */
+    String8 missing;   /* those it can't show this time, a line each: the name, what would make it possible */
 } Remote;
 
 /* ask, and wait for the answer. False if it says no (`answer` says why)
@@ -807,7 +808,8 @@ internal u32 source_flags(String8 words) {
     } const known[] = { { "layout-given", Source_LayoutGiven },
                         { "boxes-relative", Source_BoxesRelative },
                         { "in-sight", Source_InSight },
-                        { "find", Source_Finds } };
+                        { "find", Source_Finds },
+                        { "lit", Source_Lights } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');
@@ -1189,7 +1191,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
      * then arguments for the source, a field each, as the command line gave them) */
     String8 args = dir;
     dir = Str8Eat(&args, '\t');
-    String8 f[4]; /* ROOT NAME [FLAGS [GRAINS]] */
+    String8 f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
     if (opened) {
         String8 ask[2] = { dir, grain };
         Out o = OutMake();
@@ -1201,7 +1203,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         opened = remote_ask(r, arena, "open", OutString(&o), &answer);
         ArenaRelease(o.arena);
         if (opened)
-            wire_fields(arena, answer, f, 4);
+            wire_fields(arena, answer, f, 5);
     }
     if (!opened) {
         opening_over();
@@ -1276,6 +1278,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     r->args = Str8Copy(parena, args);
     r->flags = source_flags(f[2]);
     r->grains = Str8Copy(parena, f[3]);
+    r->missing = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);
     p->root = remote_home(parena, name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
@@ -1760,6 +1763,10 @@ String8 Proj_Grains(Project *p) {
     return Proj_IsRemote(p) ? p->remote->grains : Str8(0, 0);
 }
 
+String8 Proj_GrainsMissing(Project *p) {
+    return Proj_IsRemote(p) ? p->remote->missing : Str8(0, 0);
+}
+
 /* Cut the same project another way on the connection there is (grain): a
  * source with state (an attached process, what it learned) keeps it. False
  * if it does not do that: the window opens it again instead. */
@@ -1769,7 +1776,7 @@ internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v);
  * told what the window shows first, if that changed since it was last told
  * (a refresh, as any other): a source that builds its map around what is
  * looked at would else cut it for a selection a second old. */
-b32 Proj_SetGrain(Project *p, String8 grain, ProjView const *view) {
+b32 Proj_SetGrain(Project *p, String8 grain, String8 chosen, ProjView const *view) {
     if (!Proj_IsRemote(p))
         return b_false;
     Remote *r = p->remote;
@@ -1783,6 +1790,10 @@ b32 Proj_SetGrain(Project *p, String8 grain, ProjView const *view) {
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
     OutField(&o, grain);
+    if (r->flags & Source_Lights) {
+        OutStr(&o, Str8Lit("\t"));
+        OutField(&o, chosen);
+    }
     String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     b32 done = remote_ask(r, t.arena, "grain", body, &answer);
     ScratchRelease(t);

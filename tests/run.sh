@@ -2488,6 +2488,32 @@ X
     FAKE_GRAINS=1 FAKE_LOG="$t/fake-grain" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/b.txt; type g; type 2; print" > /dev/null 2>&1 || true
     out=$(grep -n -E '^refresh .*d/b\.txt|^grain beta' "$t/fake-grain" | cut -d' ' -f1 | cut -d: -f2 | tr '\n' ' ')
     check "grain: the view, with what is selected, reaches the source before the grain does (order: $out)" '[ "$out" = "refresh grain " ]'
+    # the grain picked for a place is the one it opens at the next time; one it can't show is said, and the pick kept
+    tab=$(printf "\t")
+    gr_run() { FAKE_GRAINS=1 FAKE_LIT=1 FAKE_MISSING="$t/fake-missing" FAKE_LOG="$t/fake-grain" "$app" "$1" --with "$t/a-source" --size 1300x860 --script "$2" 2>/dev/null | tr '\n' '|' || true; }
+    rm -f "$t/fake-grain" "$t/fake-missing"
+    out=$(gr_run /x "grains; type g; type 2; close; open --with=$t/a-source${tab}/x${tab}-v; grains; print")
+    check "grain: a place opens at the one picked there last, whatever its arguments (got: $out)" '[ "$out" = "alpha|beta||" ] && [ "$(grep -c "^open.*beta" "$t/fake-grain")" -eq 1 ]'
+    out=$(gr_run /x "type g; type 2; close; open --with=$t/a-source${tab}/y; grains")
+    check "grain: and another place as it comes (got: $out)" '[ "$out" = "alpha|" ]'
+    echo beta > "$t/fake-missing"
+    mkdir -p "$t/gr-state/lopan"
+    printf 'beta\t%s\t:/x\nfile\t%s\n' "$t/a-source" "$(cd "$m" && pwd -P)" > "$t/gr-state/lopan/grains"
+    cp "$t/gr-state/lopan/grains" "$t/gr-before"
+    out=$(XDG_STATE_HOME="$t/gr-state" gr_run /x "grains; key g; type 2; grains")
+    check "grain: one that can't be had is told with what it needs, and can't be picked (got: $out)" '[ "$out" = "alpha|beta start it with more|gamma |alpha|beta start it with more|gamma |" ]'
+    rm -f "$t/fake-missing"
+    out=$(XDG_STATE_HOME="$t/gr-state" gr_run /x "grains")
+    check "grain: and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "beta|" ] && cmp -s "$t/gr-before" "$t/gr-state/lopan/grains"'
+    out=$(XDG_STATE_HOME="$t/gr-state" "$app" "$m" --size 1200x900 --script "grains; open $m; grains" 2>/dev/null | tr '\n' '|')$(XDG_STATE_HOME="$t/gr-state" "$app" "$m" --grain block --size 1200x900 --script "grains; open $m; grains" 2>/dev/null | tr '\n' '|')
+    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "file|file|block|file|" ]'
+    # what was selected is lit in another grain: where its source says, or in code the place around it
+    out=$(gr_run /x "goto d/at-alpha.txt; type g; type 2; print; lit; refresh; lit; key escape; lit")
+    check "lit: what was selected is marked where it is now, until Esc (got: $out)" '[ "$out" = "|0.25 d|1.00 d/a.txt|0.25 d|1.00 d/a.txt|" ]'
+    out=$(gr_run /x "goto d/at-alpha.txt; type g; type 2; type g; type 1; print; lit; type g; type 2; goto d/b.txt; lit; type g; type 1; print")
+    check "lit: selected again where it is a node, and let go for another (got: $out)" '[ "$out" = "d/at-alpha.txt|d/b.txt|" ]'
+    out=$("$app" "$m" --size 1200x900 --script "goto web/main.js#main; type g; type f; print; lit; type g; type b; print; lit" 2>/dev/null | tr '\n' '|')
+    check "lit: a function, at the grain of files, is its file; and itself again (got: $out)" '[ "$out" = "|1.00 web/main.js|web/main.js#main|" ]'
     # an edit and what is on the disk. A small project: other() in a.c, used in three files; e.c by itself
     ed_make() {
         rm -rf "$1"; mkdir -p "$1/d"
@@ -2743,7 +2769,7 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     bare=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    u32 [^;]*(_node|\<sel\>|\<hover\>|\<moving\>|\<drop\>)/ { print } in_view && /^\};/ { exit }' "$here/../src/view.c")
     names=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" { print $2 }' | tr '\n' ' ')
     check "held: every node the View keeps is in the table (kept: $refs; in the table: $tabled), and none is a bare number ($bare)" '[ "$refs" = "$tabled" ] && [ -z "$bare" ]'
-    check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count hit_count asked_id_len " ]'
+    check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count lit_count hit_count asked_id_len " ]'
     # a place asked for by its id, which the map does not have: kept through indexes without it, and
     # selected and gone to by the index that has it
     held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"

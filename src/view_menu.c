@@ -486,7 +486,8 @@ internal void draw_grain_menu(View *v) {
         "b", "blocks",      "plus the blocks inside them: ifs, loops, where clauses",
     };
     u32 count = v->grain_count ? v->grain_count : 4;
-    f32 rh = U(v, 30), w = U(v, 640), h = count * rh + U(v, 52);
+    u32 missing = v->grain_count ? v->missing_count : 0;
+    f32 rh = U(v, 30), w = U(v, 640), h = (count + missing) * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("Detail level"), v->pal.dim, 0);
@@ -504,6 +505,17 @@ internal void draw_grain_menu(View *v) {
             g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8(key, kn), v->pal.ink, 0);
             g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, v->grains[i], v->pal.ink, 0);
             hot_add(v, x, ry, w, rh, Hot_Grain, i);
+        }
+        /* those it can't show this time, pale: no number, no click, and what would make each possible */
+        for (u32 i = 0; i < missing; i++) {
+            f32 base = y + U(v, 38) + (count + i) * rh + rh * 0.66f;
+            f32 nw = g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 46), base, v->missing[i].name, v->pal.dim, 0);
+            f32 needs_x = x + U(v, 58) + nw;
+            String8 needs;
+            u8 buf[256];
+            text_fit(v, Font_Sans, U(v, 12.5f), v->missing[i].needs, x + w - U(v, 18) - needs_x, &needs, buf,
+                     sizeof(buf));
+            g->text(g->ctx, Font_Sans, U(v, 12.5f), needs_x, base, needs, Fade(v->pal.dim, 0.75f), 0);
         }
         return;
     }
@@ -735,6 +747,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     draw_all_links(v); /* under the selection's own, which are the strong ones */
     if (v->sel.at != NONE)
         draw_focus(v);
+    draw_lit(v);
     draw_trail(v);
     if (v->pin_count)
         draw_pins(v);

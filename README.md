@@ -131,7 +131,8 @@ appear, and a Haskell module gets its new name.
 
 ### Detail levels
 
-Press `g` to choose how fine the map is, or start with `--grain`:
+Press `g` to choose how fine the map is, or start with `--grain`. The one you
+pick with `g` is the one the project opens at the next time:
 
 - `file`: each file is one box with its whole text, and lines run between
   files. A long file is set in columns; the arrow at the end of a column
