@@ -546,12 +546,16 @@ one field more:
 ID  K  NAME  panel  KEY  N  shown
 ```
 
+Better mark the word in the panel than the cell on the page: on the page
+the click that only chooses a row would show the value at once.
+
 N is empty where no other cell has that KEY. The `t` record ends in the
 same fields, and its TEXT has the value. It is seen in the panel only, never
 on the page. While the cursor stays on that cell, the window asks so again
 as it does for any panel. With the cursor on another cell, or another page,
 tab or box, with Esc or the editor closed, it asks without the word, and
-forgets the text. A source answers a question without it with the value
+forgets the text. (While something is being typed, the first Esc ends
+that, and the next one hides.) A source answers a question without it with the value
 hidden, whatever was asked before.
 
 The value may be copied from there, as the reader's own doing. Else neither
