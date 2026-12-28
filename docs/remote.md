@@ -556,8 +556,10 @@ hidden, whatever was asked before.
 
 The value may be copied from there, as the reader's own doing. Else neither
 side writes it down: not into a log, a file, or anything kept for the next
-time; and the window doesn't give it to a script or an agent. A window that
-doesn't know the word never asks: there it stays hidden.
+time; and the window doesn't give it to a script or an agent: with
+`--script` its letters are stars, in the state, in a copy and in a
+picture. A window that doesn't know the word never asks: there it stays
+hidden.
 
 If the cursor has gone on, the answer is dropped, and the cell it is on
 now is asked about. So KEY, with N, has to say by itself what the cell

@@ -11,8 +11,27 @@
 #define PANEL_ROOM  3   /* rows in sight after the one it opens at */
 #define PANEL_AFTER 0.2 /* seconds the cursor rests on a cell before it is asked about */
 
+/* ---- what is hidden, shown (docs/remote.md) ----
+ * It is in the panel's text and nowhere else, and goes with that: what a
+ * source shows once can't be told from the rest of its text */
+
+/* it is hidden again: the text that has it goes at once, and the panel is asked for without it */
+internal void panel_hide(View *v) {
+    EditorPanel *p = &v->editor.panel;
+    if (p->holds) {
+        if (v->editor.cell.in_panel)
+            editor_value_drop(v); /* (a value being typed for it: its id may say the old one) */
+        editor_drop_page(&p->text);
+        p->text.sel.line = 0;
+        p->text.selecting = b_false;
+        p->stale = b_true;
+    }
+    p->show = p->holds = b_false;
+}
+
 /* what it says is no longer looked at as its answer, though it stays to be read till the next one is here */
 internal void panel_ask_anew(View *v) {
+    panel_hide(v);
     EditorPanel *p = &v->editor.panel;
     p->focused = p->waiting = p->stale = p->known = p->resting = p->at_once = p->leads = b_false;
     p->key_len = p->rest_len = 0;
@@ -60,6 +79,37 @@ internal b32 panel_subject(View *v, String8 *key, u32 *nth) {
     return key->size <= sizeof(e->panel.key) && (!e->cell.typing || panel_about(&e->panel, *key, *nth));
 }
 
+/* is the reader still on the cell that they had shown? */
+internal void panel_hide_left(View *v) {
+    EditorPanel *p = &v->editor.panel;
+    if (!p->show && !p->holds)
+        return;
+    String8 key;
+    u32 nth;
+    if (!panel_subject(v, &key, &nth) || nth != p->show_nth || !Str8Match(key, Str8(p->show_key, p->show_len)))
+        panel_hide(v);
+}
+
+/* the reader wants to see what is hidden on the cell the page's cursor is on: the panel is asked for with it */
+internal void panel_show(View *v) {
+    EditorPanel *p = &v->editor.panel;
+    String8 key;
+    u32 nth;
+    panel_hide_left(v);
+    if (p->show || !panel_subject(v, &key, &nth))
+        return;
+    MemCopy(p->show_key, key.str, key.size);
+    p->show_len = (u32)key.size;
+    p->show_nth = nth;
+    p->show = p->stale = p->at_once = b_true;
+}
+
+/* is something hidden under a text's cursor, or at a place in it, that isn't shown yet? */
+internal b32 panel_can_show(View *v, EditorText *tx, PagePos at) {
+    return tx->shown && v->editor.tab.panel && !v->editor.panel.closed && !v->editor.gone && !v->editor.panel.show &&
+           Page_HidesAt(&tx->page, at);
+}
+
 /* does the panel say what it has to say about that already? */
 internal b32 panel_has(View *v, String8 key, u32 nth) {
     return !v->editor.panel.stale && panel_about(&v->editor.panel, key, nth);
@@ -79,7 +129,7 @@ internal void panel_cell_moved(View *v) {
     EditorText *tx = &v->editor.text;
     u32 cell = tx->shown && !tx->unsure ? editor_cur_cell(tx) : NONE;
     if (cell != NONE && Str8Match(tx->page.cells[cell].key, Str8(v->editor.panel.key, v->editor.panel.key_len)))
-        v->editor.panel.nth = tx->page.cells[cell].nth;
+        v->editor.panel.nth = v->editor.panel.show_nth = tx->page.cells[cell].nth; /* (shown is only what is on it) */
 }
 
 /* seconds until it is due to ask about `key`: at once about what it shows (it changed), or what a link led to, else when
@@ -97,6 +147,7 @@ void View_PanelTick(View *v, f64 now) {
     if (asked_due(v))
         asked_go(v);
     EditorPanel *p = &v->editor.panel;
+    panel_hide_left(v);
     String8 key;
     u32 nth;
     if (!panel_subject(v, &key, &nth)) {
@@ -118,6 +169,7 @@ void View_PanelTick(View *v, f64 now) {
     ViewCmd *c = command(v, VCmd_Panel, editor_id(v), v->editor.pager.k, editor_tab(v));
     c->key = Str8Copy(v->cmd_arena, key);
     c->nth = nth;
+    c->shown = p->show;
     p->at_once = b_false;
     p->waiting = b_true;
     p->stale = b_false;
@@ -163,9 +215,11 @@ internal u32 panel_cell_of(EditorPanel *p, String8 key, b32 to_do) {
 internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     EditorPanel *p = &v->editor.panel;
     p->waiting = b_false;
+    panel_hide_left(v);
     String8 key;
     u32 nth;
-    if (!panel_subject(v, &key, &nth) || nth != of->nth || !Str8Match(key, of->key)) {
+    b32 unasked = of->shown && !p->show; /* the reader has had it hidden since */
+    if (!panel_subject(v, &key, &nth) || nth != of->nth || !Str8Match(key, of->key) || unasked) {
         p->stale = b_true;
         return;
     }
@@ -180,6 +234,9 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
     p->key_len = (u32)key.size;
     p->nth = nth;
     p->known = b_true;
+    p->holds = of->shown;
+    if (p->show && !of->shown)
+        p->stale = b_true; /* asked for before they wanted to see it */
     if (answer && answer->text.size) {
         PageAnswer stops = *answer;
         stops.stops = b_true;
@@ -313,6 +370,8 @@ internal void panel_take(View *v) {
     u32 link = editor_cur_link(tx);
     if (link != NONE)
         editor_follow(v, tx, link);
+    else if (panel_can_show(v, tx, tx->cur))
+        panel_show(v);
     else if (editor_editable(tx) != NONE)
         editor_value_begin(v);
 }

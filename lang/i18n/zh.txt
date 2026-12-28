@@ -338,6 +338,7 @@ this can't be changed here	此处无法修改
 new value: %.*s_	新值：%.*s_
 Enter writes it  ·  Esc	按 Enter 写入  ·  Esc 取消
 e to change	按 e 修改
+Enter shows it	按 Enter 显示
 only on a map of code	仅支持代码地图
 nothing by that name	未找到该名称
 no name like that; the text in files isn't searched	未找到该名称；不搜索文件内容

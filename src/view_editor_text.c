@@ -433,6 +433,8 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
     v->down = b_true;
     if (panel)
         panel_lead(v);
+    if (panel_can_show(v, tx, at))
+        panel_show(v);
 }
 
 /* ---- drawing ---- */
@@ -608,6 +610,24 @@ internal void editor_line_links(View *v, EditorText *tx, LineDraw const *d, Stri
             g->rect(g->ctx, px, top, pw, tall, v->pal.hover);
         g->rect(g->ctx, px, d->base + d->fs * 0.15f, pw, 1, v->pal.link);
         hot_add(v, px, top, pw, tall, tx == &v->editor.panel.text ? Hot_PanelLink : Hot_EditorLink, k);
+    }
+}
+
+/* what is hidden on the line and can be shown: dots under it, a click away, too */
+internal void editor_line_hidden(View *v, EditorText *tx, LineDraw const *d, String8 line, u32 li) {
+    Gfx *g = v->g;
+    for (u32 k = 0; k < tx->page.hidden_count; k++) {
+        PageHidden *h = &tx->page.hidden[k];
+        if (h->line != li || h->col - 1 >= line.size || !panel_can_show(v, tx, (PagePos){ li, h->col }))
+            continue;
+        u32 from = Max(h->col - 1, d->from), to = Min(h->col - 1 + h->len, d->to);
+        if (from >= to)
+            continue;
+        f32 left = line_x(d, from), right = line_x(d, to), dot = Max(1.0f, floorf(U(v, 1.5f)));
+        if (mouse_in(v, left, d->base - d->fs, right - left, d->fs * 1.35f))
+            g->rect(g->ctx, left, d->base - d->fs, right - left, d->fs * 1.35f, v->pal.hover);
+        for (f32 x = left; x + dot <= right; x += dot * 3)
+            g->rect(g->ctx, x, d->base + d->fs * 0.15f, dot, dot, v->pal.link);
     }
 }
 
@@ -859,6 +879,7 @@ internal void draw_editor_lines(View *v, EditorText *tx, f32 x, f32 w, f32 top, 
             draw_lit_row(v, tx, d.key, li, above, below, b_true, x, w, d.base - lh * 0.75f, lh);
         editor_line_text(v, tx, &d, line, li, &paint_at, t.arena);
         editor_line_links(v, tx, &d, line, li);
+        editor_line_hidden(v, tx, &d, line, li);
         draw_fold(v, tx, &d, line, li, row.from);
         f32 ends = (f32)row.indent + (f32)d.place[row.to] - (f32)d.place[row.from];
         if (ends > (f32)(u32)tx->shown_across + cols + 0.5f)

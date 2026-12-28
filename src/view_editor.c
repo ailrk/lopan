@@ -896,6 +896,8 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
     editor_page_put(v, answer, &was);
     if (of_cursor)
         panel_cell_moved(v);
+    if (v->editor.text.unsure)
+        panel_hide(v);                                      /* it may be another's cell now */
     MemCopy(v->editor.text_tab, of->tab.str, of->tab.size); /* (as long as editor_tab's at the most) */
     v->editor.text_tab_len = (u32)of->tab.size;
     v->editor.text_k = of->k;
@@ -973,6 +975,11 @@ void View_PageAgain(View *v) {
 
 /* a key while the editor has the keys; false if it is not its own (the map takes it) */
 internal b32 editor_key(View *v, u32 key, u32 mods) {
+    b32 typing = v->editor.focused && (v->editor.cell.typing || v->editor.pager.typing || v->editor.find.typing);
+    if (key == VKey_Escape && v->editor.open && v->editor.panel.show && !typing) {
+        panel_hide(v); /* first of all, and whoever has the keys */
+        return b_true;
+    }
     if (!v->editor.open || !v->editor.focused)
         return b_false;
     if (v->editor.nothing) { /* the keys are for a text that isn't seen: only out of here */
@@ -1000,6 +1007,8 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     case VKey_Enter: /* into the panel, and there what it is on; without one it is the map's */
         if (in_panel)
             panel_take(v);
+        else if (panel_can_show(v, tx, tx->cur))
+            panel_show(v);
         else if (v->editor.tab.panel && !v->editor.panel.closed)
             panel_enter(v);
         else if (editor_cur_link(tx) != NONE)
@@ -1799,6 +1808,7 @@ internal void draw_editor(View *v) {
     if (v->sel.at != NONE && !editor_reads(v, v->sel.at))
         editor_aim(v, v->sel.at);
     v->editor.nothing = v->sel.at != NONE && !editor_reads(v, v->sel.at);
+    panel_hide_left(v); /* (before anything is drawn: the reader may have gone on) */
     if (v->editor.nothing) {
         draw_editor_nothing(v);
         return;
@@ -1810,6 +1820,7 @@ internal void draw_editor(View *v) {
         editor_keep(v, at_node);
     if (!tabs_now(v, at_node) && !v->editor.tab.name_len && node_pages(v, at_node))
         v->editor.pager.pages = node_pages(v, at_node);
+    panel_hide_left(v); /* (another tab, if this one went) */
 
     f32 w, h;
     f32 head = U(v, EDITOR_HEAD);
@@ -2034,7 +2045,7 @@ internal void editor_state(View *v, Out *o) {
     EditorPanel *panel = &v->editor.panel;
     if (panel->text.shown && editor_parts(v).panel) {
         EditorText *tx = &panel->text;
-        String8 first = Page_Line(&tx->page, 1);
+        String8 first = panel->holds ? Str8Lit("(shown)") : Page_Line(&tx->page, 1); /* (never what was hidden) */
         OutF(o, "panel %u %d ", tx->page.lines, panel->focused);
         OutStr(o, Str8(panel->key, panel->key_len));
         OutStr(o, Str8Lit(" | "));
@@ -2042,6 +2053,7 @@ internal void editor_state(View *v, Out *o) {
         OutStr(o, Str8Lit("\n"));
         OutF(o, "panel_rows %u %u\npanel_edge %d %d\n", text_rows(tx), (u32)tx->scroll, (int)editor_parts(v).panel_x,
              (int)editor_parts(v).panel_top);
+        OutF(o, "panel_shown %d\n", panel->holds);
         OutF(o, "panel_at %u of %u\n", text_row_of(tx, tx->cur) - (u32)tx->scroll, editor_rows(v, tx));
         OutF(o, "panel_cursor %u %u\npanel_text %d %d\n", tx->cur.line, tx->cur.col, (int)(tx->left + tx->advance / 2),
              (int)(tx->top + tx->line_h / 2));

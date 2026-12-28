@@ -1270,6 +1270,155 @@ static ViewCmd next_ask(View *v, ViewCmdKind kind) {
     return none;
 }
 
+/* a hidden value the reader asked to see: in the panel while the cursor is on it, and nowhere once it isn't */
+static b32 says_secret(View *v) {
+    ArenaTemp t = ScratchGet(0, 0);
+    EditorPanel *p = &v->editor.panel;
+    b32 told = Str8FindSubstr(View_State(v, t.arena), Str8Lit("s3cret")) != STR8_NOT_FOUND;
+    b32 kept = p->text.arena && Str8FindSubstr(p->text.page.text, Str8Lit("s3cret")) != STR8_NOT_FOUND;
+    ScratchRelease(t);
+    CHECK(!told); /* (never, shown or not) */
+    CHECK(kept == p->holds);
+    return kept;
+}
+
+static void test_shown(void) {
+    Gfx g = { .mono_advance = one_wide };
+    enum {
+        Way_Escape,
+        Way_EscapeOnMap,
+        Way_Down,
+        Way_Page,
+        Way_Tab,
+        Way_Closed,
+        Way_PanelClosed,
+        Way_OtherBox,
+        Way_NoBox, /* it has nothing to read */
+        Way_Gone,
+        Way_RowGone,
+        Way_Count
+    };
+    for (u32 way = 0; way < Way_Count; way++) {
+        for (u32 late = 0; late < 2; late++) { /* late: the reader leaves before the answer comes */
+            View *v = View_Make();
+            v->g = &g;
+            v->W = 1300;
+            v->H = 860;
+            char const *map =
+                "lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t3\ta\nn\tb\t.\tfile\th1\t1\t3\tb\n"
+                "n\tc\t.\tfile\th1\t1\t3\tc\na\ta\ttabs\trows\\t2\\t\\tpanel\\nmore\\t1\\t\\tpanel\n"
+                "a\tb\ttabs\trows\\t2\\t\\tpanel\n";
+            Index *ix = Idx_Make();
+            Idx_Parse(ix, Str8C(map), Str8Lit("the test"));
+            Idx_Link(ix);
+            View_SetIndex(v, 0, ix, 1);
+            View_Select(v, Str8Lit("a"));
+            editor_open(v, Idx_Find(v->ix, Str8Lit("a")), Str8(0, 0));
+            TextSpan spans[] = { { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k1") },
+                                 { .line = 2, .col = 1, .len = 3, .key = Str8Lit("k2") } };
+            TextSpan word[] = { { .line = 2, .col = 7, .len = 6, .shown = b_true } };
+            PageAnswer page = { .text = Str8Lit("one\ntwo\n"), .spans = spans, .span_count = 2 };
+            PageAnswer without = page;
+            without.spans++;
+            without.span_count = 1;
+            without.text = Str8Lit("\ntwo\n");
+            PageAnswer hides = { .text = Str8Lit("about one\nkey = hidden\n"), .spans = word, .span_count = 1 };
+            PageAnswer tells = { .text = Str8Lit("about one\nkey = s3cret\n") };
+            PageAsk rows = { .id = Str8Lit("a"), .tab = Str8Lit("rows"), .k = 1 }, of = rows, of_shown;
+            of.panel = b_true;
+            of.key = Str8Lit("k1");
+            of.nth = NODE_NONE;
+            of_shown = of;
+            of_shown.shown = b_true;
+            EditorPanel *p = &v->editor.panel;
+            v->editor.focused = b_true;
+            View_SetPage(v, &rows, &page);
+            View_PanelTick(v, 10);
+            View_PanelTick(v, 11);
+            CHECK(!next_ask(v, VCmd_Panel).shown);
+            View_SetPage(v, &of, &hides);
+            View_SetPage(v, &of_shown, &tells); /* nobody asked */
+            CHECK(!says_secret(v));
+            View_PanelTick(v, 12);
+            View_SetPage(v, &of, &hides);
+
+            /* into the panel, where the cursor stops at the word, and Enter on it */
+            editor_key(v, VKey_Enter, 0);
+            CHECK(p->focused && p->text.cur.line == 2 && p->text.cur.col == 7);
+            next_ask(v, VCmd_Panel);
+            editor_key(v, VKey_Enter, 0);
+            CHECK(panel_next(v, 13) == 0);
+            View_PanelTick(v, 13);
+            ViewCmd c = next_ask(v, VCmd_Panel);
+            CHECK(c.shown && Str8Match(c.key, Str8Lit("k1")));
+            if (!late) {
+                View_SetPage(v, &of_shown, &tells);
+                CHECK(says_secret(v) && p->focused);
+                CHECK(panel_next(v, 14) < 0);
+                /* the page changed, and the reader is still on it: asked so again, and it stays meanwhile */
+                View_PageAgain(v);
+                View_SetPage(v, &rows, &page);
+                CHECK(says_secret(v));
+                View_PanelTick(v, 14);
+                CHECK(next_ask(v, VCmd_Panel).shown);
+                View_SetPage(v, &of_shown, &tells);
+                CHECK(says_secret(v));
+            }
+            switch (way) {
+            case Way_EscapeOnMap:
+                v->editor.focused = b_false;
+                /* fall through */
+            case Way_Escape:
+                CHECK(editor_key(v, VKey_Escape, 0));
+                break;
+            case Way_Down:
+                p->focused = b_false;
+                editor_key(v, VKey_Down, 0);
+                break;
+            case Way_Page:
+                p->focused = b_false;
+                editor_key(v, VKey_PageDown, 0);
+                break;
+            case Way_Tab:
+                p->focused = b_false;
+                editor_key(v, VKey_Tab, 0);
+                break;
+            case Way_Closed:
+                editor_close(v);
+                break;
+            case Way_PanelClosed:
+                panel_set_closed(v, b_true);
+                break;
+            case Way_OtherBox:
+                editor_aim(v, Idx_Find(v->ix, Str8Lit("b")));
+                break;
+            case Way_NoBox:
+                v->editor.nothing = b_true; /* (as the next frame finds it) */
+                break;
+            case Way_Gone:
+                editor_went(v);
+                break;
+            case Way_RowGone:
+                View_PageAgain(v);
+                View_SetPage(v, &rows, &without);
+                break;
+            }
+            if (late)
+                View_SetPage(v, &of_shown, &tells);
+            panel_hide_left(v); /* (a frame) */
+            CHECK(!says_secret(v) && !p->show);
+            View_PanelTick(v, 20);
+            View_PanelTick(v, 21);
+            for (ViewCmd next = next_ask(v, VCmd_Panel); next.kind == VCmd_Panel; next = next_ask(v, VCmd_Panel))
+                CHECK(!next.shown);
+            if (way == Way_Escape) { /* the same cell: said again, hidden */
+                View_SetPage(v, &of, &hides);
+                CHECK(p->text.shown && !p->holds && panel_next(v, 30) < 0);
+            }
+        }
+    }
+}
+
 static void test_panel(void) {
     Gfx g = { .mono_advance = one_wide };
     View *v = View_Make();
@@ -2323,6 +2472,7 @@ int main(void) {
     test_reader_after();
     test_tabs_odd(arena);
     test_panel();
+    test_shown();
     test_went();
     test_held_lists();
     test_held_let_go();

@@ -339,6 +339,11 @@ typedef struct {
     b32 focused;     /* entered: the keys are its own, not the page's */
     b32 waiting;     /* asked, and not answered yet */
     b32 stale;       /* something changed since: to be asked for again */
+    /* What is hidden on a cell is shown while the cursor is on it, as the reader asked (panel_show). holds: the text has
+     * it, and goes as soon as they are elsewhere (panel_hide) */
+    b32 show, holds;
+    u8 show_key[1024];
+    u32 show_len, show_nth;
     /* the cell it is about: an answer for this key is here, if only that there is nothing to say */
     b32 known;
     u8 key[1024];
@@ -968,6 +973,10 @@ internal b32 asked_due(View *v);
 internal void asked_go(View *v);
 internal EditorText *editor_keys_text(View *v);
 internal void panel_drop(View *v);
+internal void panel_hide(View *v);
+internal void panel_hide_left(View *v);
+internal void panel_show(View *v);
+internal b32 panel_can_show(View *v, EditorText *tx, PagePos at);
 internal b32 one_plain_line(String8 s); /* view_menu.c */
 internal void panel_ask_anew(View *v);
 internal void panel_set_closed(View *v, b32 closed);

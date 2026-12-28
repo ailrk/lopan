@@ -1297,8 +1297,8 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
  * ID K [TAB]) and answered with one t record, ID TEXT SPANS HUNKS K [TAB],
  * read here and nowhere else: a page is not the node's text, which stays as
  * it is (docs/remote.md, Pages). The panel is asked for as ID K TAB panel
- * KEY [N], N only if other cells have that key, and its answer ends in the
- * same; N may be missing there. What the source finds in all of a tab: ID K
+ * KEY [N [shown]], N only if other cells have that key, and its answer ends in the
+ * same; N may be missing there. One with what is hidden, unasked for, is dropped. What the source finds in all of a tab: ID K
  * TAB find TEXT, and the answer ends in the same and in how many pages it has */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
@@ -1318,6 +1318,8 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
         OutField(&o, ask->key);
         if (ask->nth != NODE_NONE)
             OutF(&o, "\t%u", ask->nth);
+        if (ask->shown)
+            OutStr(&o, ask->nth != NODE_NONE ? Str8Lit("\tshown") : Str8Lit("\t\tshown"));
     }
     if (ask->find.size) {
         OutStr(&o, Str8Lit("\tfind\t"));
@@ -1333,8 +1335,9 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8 part[9]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N] | find TEXT [PAGES]]] */
-            wire_fields(t.arena, fields, part, 9);
+            String8
+                part[10]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N [shown]] | find TEXT [PAGES]]] */
+            wire_fields(t.arena, fields, part, 10);
             String8 what = ask->panel ? Str8Lit("panel") : ask->find.size ? Str8Lit("find") : Str8(0, 0);
             String8 of = ask->panel ? ask->key : ask->find;
             b32 as_asked = Str8Match(part[6], what) && Str8Match(part[7], of);
@@ -1343,6 +1346,8 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
                 continue; /* not what was asked */
             if (ask->panel && part[8].size && Str8ToU64(part[8], 10) != ask->nth)
                 continue; /* about another with that key */
+            if (ask->panel && part[9].size && !ask->shown)
+                continue; /* it was not asked to show anything */
             page->pages = ask->find.size ? (u32)Clamp((u64)1, Str8ToU64(part[8], 10), (u64)0xffffffff) : 0;
             page->text = Str8Copy(arena, part[1]);
             page->spans = spans_parse(arena, part[2], &page->span_count);
@@ -1616,8 +1621,8 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
         String8 line = Str8Eat(&spans, '\n');
         if (!line.size)
             continue;
-        String8 f[12];
-        wire_fields(arena, line, f, 12);
+        String8 f[13];
+        wire_fields(arena, line, f, 13);
         TextSpan *sp = &out[(*count)++];
         sp->line = (u32)Str8ToU64(f[0], 10);
         sp->col = (u32)Str8ToU64(f[1], 10);
@@ -1632,6 +1637,7 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
         sp->tab = f[9];
         sp->tab_page = (u32)Str8ToU64(f[10], 10);
         sp->at = f[11];
+        sp->shown = Str8Match(f[12], Str8Lit("shown"));
     }
     return out;
 }

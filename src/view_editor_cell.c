@@ -252,8 +252,9 @@ internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
     text_fit(v, Font_Mono, U(v, 12), note, w - U(v, 120), &shown, fb, sizeof(fb));
     g->text(g->ctx, Font_Mono, U(v, 12), left, base, shown, v->pal.ink, 0);
     /* what can be changed says so */
-    if (v->editor.focused && editor_editable(tx) != NONE) {
-        String8 how = TR("e to change");
+    b32 hides = panel_can_show(v, tx, tx->cur);
+    if (v->editor.focused && (hides || editor_editable(tx) != NONE)) {
+        String8 how = hides ? TR("Enter shows it") : TR("e to change");
         f32 hw = g->text_width(g->ctx, Font_Sans, U(v, 11), how);
         g->text(g->ctx, Font_Sans, U(v, 11), x + w - hw - U(v, 14), base, how, v->pal.dim, 0);
     }
