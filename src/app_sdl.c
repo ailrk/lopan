@@ -837,7 +837,8 @@ internal String8 opened_as(App *a) {
 internal void cmd_grain(App *a, String8 grain) {
     String8 next = Str8Copy(a->arena, grain);
     String8 root = opened_as(a);
-    String8 chosen = Str8Copy(a->arena, View_Selection(a->view));
+    b32 back = View_CutFor(a->view).size > 0; /* the reader goes back ([) to what they saw at that grain */
+    String8 chosen = Str8Copy(a->arena, back ? View_CutFor(a->view) : View_Selection(a->view));
     if (!chosen.size) /* nothing since the last grain: still what was selected before that */
         chosen = Str8Copy(a->arena, View_Chosen(a->view));
     grain_keep(a, a->place, root, next);
@@ -847,11 +848,11 @@ internal void cmd_grain(App *a, String8 grain) {
      * else (lopan on disk, a source that does not know grain) it is opened again */
     if (!grain_in_place(a, next, chosen, label))
         open_project_as(a, root, next, label);
-    if (chosen.size && !View_Goto(a->view, chosen))
-        View_SetChosen(a->view, chosen);
     char msg[120];
     int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));
     View_Toast(a->view, Str8(msg, n), app_now(a));
+    if (!View_GrainCame(a->view, chosen) && chosen.size && !back)
+        View_SetChosen(a->view, chosen);
 }
 
 /* a layer on or off, kept for the next index. how: 1 on, and not run yet; 2 on again; 0 off */

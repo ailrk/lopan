@@ -509,6 +509,8 @@ typedef struct {
     u32 id_count;
     u8 name[120]; /* to say which it was */
     u32 name_len;
+    u8 grain[40]; /* how the map was cut */
+    u32 grain_len;
     Camera camera;
     Box64 box;     /* the box, as it was */
     Box64 from;    /* the one the camera is measured from */
@@ -530,6 +532,8 @@ typedef struct {
     Place places[MAX_HISTORY];
     u32 count, at; /* at: the mark, where the reader is */
     u32 to;        /* gone back to, and not on the map: its source was asked for it; NONE: none is */
+    u32 cut_for;   /* gone back to, and of another grain: the map is being cut so; NONE: none is */
+    b32 stays;     /* the project that comes is the same place, opened again (View_SamePlace) */
     b32 off;       /* nothing is selected: the mark is where the reader was before */
     b32 stands_in; /* the box at the mark is gone, and another is shown for it */
     b32 follows;   /* follow mode made the place at the mark: where it goes on to is the same step */
@@ -964,6 +968,8 @@ internal void history_viewed(View *v, Camera was);
 internal void history_selects(View *v, u32 node);
 internal void history_index_came(View *v, b32 had_selection);
 internal void history_came_to(View *v);
+internal void history_begin(View *v);
+internal String8 grain_name(View *v);
 internal void history_follow(View *v, u32 node);
 internal b32 history_asked(View *v, u32 to, b32 came);
 internal void history_page_came(View *v);
@@ -1954,7 +1960,7 @@ internal void go_to(View *v, u32 node, b32 animate) {
 View *View_Make(void) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
-    v->hist.to = NONE;
+    v->hist.to = v->hist.cut_for = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
     v->cmd_arena = ArenaAlloc(GB(1));
@@ -2115,6 +2121,14 @@ internal u32 grain_number(View *v, String8 grain) {
            : Str8Match(grain, Str8Lit("interface")) ? 1
            : Str8Match(grain, Str8Lit("block"))     ? 3
                                                     : 2;
+}
+
+/* the grain the map is cut at, by its name */
+internal String8 grain_name(View *v) {
+    char const *own[] = { "file", "interface", "def", "block" };
+    if (v->grain_count)
+        return v->grain < v->grain_count ? v->grains[v->grain] : Str8(0, 0);
+    return v->grain < ArrayCount(own) ? Str8C(own[v->grain]) : Str8(0, 0);
 }
 
 void View_CutAnew(View *v) {
@@ -2612,7 +2626,11 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     if (v->proj != p)
         View_SetStats(v, Str8(0, 0), Str8(0, 0)); /* another project: none of the last one's stats */
     b32 same_project = old && v->proj == p;
-    if (same_project)
+    b32 same_place = same_project || (old && v->hist.stays);
+    v->hist.stays = b_false;
+    if (v->cut_anew || !same_project)
+        history_begin(v); /* (another grain is a step, though it may be the first) */
+    if (same_place)
         history_keep(v); /* while all of the place is still there */
     b32 had_selection = v->sel.at != NONE;
     u32 went_back_to = v->hist.to; /* (what [ asked for, if that comes with this one) */
@@ -2745,7 +2763,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->editor.sought.on = b_false;
         v->morphing = b_false;
         v->recent_count = 0;
-        history_clear(v);
+        if (same_place)
+            history_index_came(v, had_selection);
+        else
+            history_clear(v);
         v->fitted = b_false;
         v->now = now;
         return;

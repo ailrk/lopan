@@ -12,8 +12,8 @@
  *   A step      what the reader does to get somewhere else: another box
  *               selected by whatever means (select_node says so, nobody has
  *               to remember it), a link followed, a key that takes the view
- *               elsewhere (history_viewed). All that follow mode does by
- *               itself is one
+ *               elsewhere (history_viewed), another grain. All that follow
+ *               mode does by itself is one
  *   No step     a page, a tab, a row, scrolling, zooming by hand: they belong
  *               to the place, and are as they were when one comes back. A new
  *               index. A box that comes after it was asked for: that is the
@@ -226,6 +226,9 @@ internal void history_keep_as(View *v, Camera c) {
     if (!of_it || !camera_same(p->camera, c))
         camera_keep(v, p, c);
     p->read = v->read;
+    String8 grain = grain_name(v);
+    p->grain_len = grain.size <= sizeof(p->grain) ? (u32)grain.size : 0;
+    MemCopy(p->grain, grain.str, p->grain_len);
     p->editor = v->editor.open;
     if (!p->editor)
         return;
@@ -248,7 +251,7 @@ internal void history_keep(View *v) {
 internal void history_clear(View *v) {
     History *h = &v->hist;
     h->count = h->at = 0;
-    h->to = NONE;
+    h->to = h->cut_for = NONE;
     h->off = h->stands_in = h->follows = b_false;
     v->editor.back.page_on = v->editor.back.panel_on = b_false;
 }
@@ -265,7 +268,7 @@ internal void history_add(View *v) {
     MemZero(&h->places[next], sizeof(h->places[next]));
     h->at = next;
     h->count = next + 1;
-    h->to = NONE;
+    h->to = h->cut_for = NONE;
     h->off = h->stands_in = h->follows = b_false;
     v->editor.back.page_on = v->editor.back.panel_on = b_false;
 }
@@ -371,13 +374,17 @@ internal void editor_back(View *v, Place const *p) {
         editor_stand(v);
     }
     u32 node = p->read_len ? Idx_Find(v->ix, Str8((u8 *)p->read_id, p->read_len)) : NONE;
-    if (node == NONE)
-        return; /* there was nothing to read in the box selected: the next frame says so */
+    if (node == NONE) { /* there was nothing to read in the box selected: the next frame says so */
+        if (p->read_len && !p->has_box)
+            editor_close(v); /* or what it read is not on the map: no other in its place */
+        return;
+    }
 
     /* the tab and the page: what is there already isn't asked for anew */
     String8 tab = Str8((u8 *)p->tab, p->tab_len);
     b32 here = editor_reads(v, node) && Str8Match(tab, editor_tab(v)) && !e->find.all_len && !e->gone &&
                e->pager.k == p->page.k && e->text.shown && !e->pager.waiting && !p->page.to_come;
+    e->gone = b_false; /* (it is on the map: asked for as any other) */
     if (!here) {
         ArenaTemp t = ScratchGet(0, 0);
         Tab *tabs;
@@ -432,6 +439,7 @@ internal void history_show(View *v) {
     select_node(v, node);
     h->moves = b_false;
     editor_back(v, p);
+    v->fitted = b_true;
     if (v->full_w > 0) /* (the map's room is another with the editor open or closed, and the view goes by it) */
         editor_map_room(v, &v->W, &v->H);
     Camera c;
@@ -461,7 +469,7 @@ internal void history_stand_in(View *v) {
     h->moves = b_true;
     select_node(v, node);
     h->moves = b_false;
-    h->stands_in = b_true;
+    h->stands_in = v->fitted = b_true;
     look_at(v, node, 0, b_true);
     ArenaTemp t = ScratchGet(0, 0);
     View_Toast(v, Str8F(t.arena, TRF("%.*s is not on the map now: this is what it was in"), (int)p->name_len, p->name),
@@ -469,12 +477,30 @@ internal void history_stand_in(View *v) {
     ScratchRelease(t);
 }
 
-/* to a place of the list: at once if its box is here, else when its source has brought it */
-internal void history_jump(View *v, u32 at) {
+/* is the place of another grain than the map is cut at now, and one it can be cut at? */
+internal b32 cut_otherwise(View *v, Place *p) {
+    String8 grain = Str8(p->grain, p->grain_len);
+    if (!grain.size || Str8Match(grain, grain_name(v)))
+        return b_false;
+    for (u32 i = 0; i < v->grain_count; i++)
+        if (Str8Match(v->grains[i], grain))
+            return b_true;
+    return !v->grain_count;
+}
+
+/* To a place of the list: at once if its box is here, else when its source has brought it, or the map is cut so. The
+ * place that is left has been kept */
+internal void history_to(View *v, u32 at) {
     History *h = &v->hist;
     if (at >= h->count || !v->ix || v->ix->root == NONE)
         return;
-    history_keep(v);
+    h->cut_for = NONE;
+    if (cut_otherwise(v, &h->places[at])) {
+        View_AskedDrop(v);
+        h->cut_for = at;
+        command(v, VCmd_Grain, Str8(0, 0), 0, Str8(h->places[at].grain, h->places[at].grain_len));
+        return; /* on from there when the map is cut so (View_GrainCame) */
+    }
     String8 box = place_box(&h->places[at]);
     b32 here = !box.size ? !h->places[at].has_box : Idx_Find(v->ix, box) != NONE;
     if (!here && box.size && source_finds(v) && seek_id(v, box)) {
@@ -492,10 +518,16 @@ internal void history_jump(View *v, u32 at) {
         history_stand_in(v);
 }
 
+internal void history_jump(View *v, u32 at) {
+    history_keep(v);
+    history_to(v, at);
+}
+
 internal void history_go(View *v, int dir) {
     History *h = &v->hist;
-    u32 from = h->to != NONE ? h->to : h->at; /* (one that is asked for and not here is passed over) */
-    b32 none = h->off && h->to == NONE;       /* nothing is selected: back is the box that was */
+    u32 awaited = h->cut_for != NONE ? h->cut_for : h->to; /* (one that is not here yet is passed over) */
+    u32 from = awaited != NONE ? awaited : h->at;
+    b32 none = h->off && awaited == NONE; /* nothing is selected: back is the box that was */
     b32 can = dir < 0 ? h->count && (from || none) : from + 1 < h->count;
     if (!can) {
         View_Toast(v, dir < 0 ? TR("nothing further back") : TR("nothing further on"), v->now);
@@ -550,6 +582,44 @@ internal void history_follow(View *v, u32 node) {
         h->follows = node != before;
     }
     look_at(v, node, 0, v->W > 0);
+}
+
+/* ---- another grain ----
+ * That is a step, too: [ over it cuts the map as it was. The app does that (VCmd_Grain), on the same connection or by
+ * opening the project again, and says when it is done */
+
+void View_SamePlace(View *v) {
+    v->hist.stays = b_true;
+}
+
+String8 View_CutFor(View *v) {
+    return v->hist.cut_for != NONE ? place_box(&v->hist.places[v->hist.cut_for]) : Str8(0, 0);
+}
+
+b32 View_GrainCame(View *v, String8 chosen) {
+    History *h = &v->hist;
+    if (!v->ix || v->ix->root == NONE)
+        return b_false;
+    u32 back = h->cut_for;
+    h->cut_for = NONE;
+    if (back != NONE) {
+        if (cut_otherwise(v, &h->places[back])) { /* it could not be cut so, and one stays; why was said */
+            return v->sel.at != NONE;
+        }
+        history_to(v, back); /* (what is left was kept before the map was cut) */
+        return b_true;
+    }
+    b32 other = h->count && !Str8Match(Str8(h->places[h->at].grain, h->places[h->at].grain_len), grain_name(v));
+    if (other)
+        history_add(v);
+    u32 node = chosen.size ? Idx_Find(v->ix, chosen) : NONE;
+    if (node == NONE)
+        return b_false;
+    h->moves = other; /* (what was selected is so still: the same step) */
+    go_to(v, node, b_false);
+    h->moves = b_false;
+    v->fitted = b_true;
+    return b_true;
 }
 
 /* for a script: the list, the mark, and what is under way */

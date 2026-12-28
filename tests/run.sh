@@ -1197,6 +1197,9 @@ X
     # g opens a picker: straight to blocks, and straight back
     out=$("$app" "$m" --script "type g; type b; goto web/main.js#main.@if_statement; print; type g; type d; goto web/main.js#main; print" 2>&1) || true
     check "app: the grain is picked, not cycled through (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main.@if_statement" ] && [ "$(echo "$out" | sed -n 2p)" = "web/main.js#main" ]'
+    # and [ goes back over it: the map is cut as it was, and forward again
+    out=$("$app" "$m" --script "goto web/main.js#main; type g; type b; goto web/main.js#main.@if_statement; type [; type [; state; print; type ]; type ]; state; print" 2>/dev/null | grep -v '^toast nothing' | sed -n 's/^toast detail: //p; /^web/p; s/^history //p' | tr '\n' '|') || true
+    check "app: [ goes back over another grain, and ] on again (got: $out)" '[ "$out" = "def|4 1|web/main.js#main|block|4 3|web/main.js#main.@if_statement|" ]'
     # following: a change on disk is gone to without being asked
     out=$("$app" "$m" --script "type f; sh printf '\nfunction followed() { return 2 }\n' >> $m/web/main.js; refresh; print" 2>&1) || true
     check "app: follow goes to what changed (got: $out)" '[ "$out" = "web/main.js#followed" ]'

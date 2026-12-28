@@ -41,7 +41,10 @@ static void way_unclip(void *ctx) {
 
 /* Four folders of six boxes. Each index lays them out anew, and has them as other nodes: `gone` (a bit for each box)
  * are not on it. Boxes 5, 11, ... have nothing to read, the others two tabs, one with a panel in parts */
+static b32 way_fine; /* the finer of two grains: every other box is only on the coarser map */
 static Index *way_index(u32 gone) {
+    if (way_fine)
+        gone |= 0xaaaaaa;
     Index *ix = Idx_Make();
     char id[40], in[40];
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8(0, 0), 0, 0);
@@ -82,10 +85,27 @@ static Index *way_index(u32 gone) {
     return ix;
 }
 
+/* The app's part when the map is cut at another grain: on the same connection, or the project opened again */
+static void way_cut(View *v, Arena *arena, b32 fine) {
+    String8 chosen = Str8Copy(arena, View_CutFor(v).size ? View_CutFor(v) : View_Selection(v));
+    way_fine = fine;
+    if (way_dice(2)) {
+        v->proj = (Project *)v; /* (another than the next: it is only compared) */
+        View_SamePlace(v);
+    } else {
+        View_CutAnew(v);
+    }
+    View_SetIndex(v, 0, way_index(0), v->now);
+    View_SetGrain(v, fine ? Str8Lit("block") : Str8Lit("def"));
+    View_GrainCame(v, chosen);
+}
+
 /* what the editor asks for, answered. Every line has a cell, whose key says where it is */
 static void way_serve(View *v, Arena *arena) {
     while (View_PeekCommand(v) != VCmd_None) {
         ViewCmd c = View_NextCommand(v);
+        if (c.kind == VCmd_Grain)
+            way_cut(v, arena, Str8Match(c.text, Str8Lit("block")));
         if (c.kind != VCmd_Page && c.kind != VCmd_Panel)
             continue;
         u32 heads = c.kind == VCmd_Panel ? 3 : 0;
@@ -142,8 +162,8 @@ static String8 way_said(View *v, Arena *arena) {
     b32 of_it = v->sel.at != NONE && x >= 0 && x <= 1 && y >= 0 && y <= 1 && w >= v->H / 4;
     if (way_moved && !of_it)
         w = x = y = 0;
-    String8 s = Str8F(arena, "%.*s | %.0f wide, at %.0f,%.0f | editor %d", Str8Expand(v->sel_id), w / 5 + 0.21,
-                      100 * x + 0.21, 100 * y + 0.21, e->open);
+    String8 s = Str8F(arena, "%s%.*s | %.0f wide, at %.0f,%.0f | editor %d", way_fine ? "fine " : "",
+                      Str8Expand(v->sel_id), w / 5 + 0.21, 100 * x + 0.21, 100 * y + 0.21, e->open);
     if (!e->open)
         return s;
     if (e->nothing)
@@ -173,8 +193,12 @@ static String8 way_note(View *v, Arena *arena, String8 was) {
 
 /* does it show what it did? A view that wasn't one of the box alone may have become one on another map */
 static b32 way_same(String8 is, String8 was) {
-    if (!Str8Match(Str8Eat(&is, '|'), Str8Eat(&was, '|')))
+    String8 whole = Str8Eat(&was, '|');
+    if (!Str8Match(Str8Eat(&is, '|'), whole))
         return b_false;
+    b32 bare = Str8Match(whole, Str8Lit(" ")) || Str8Match(whole, Str8Lit("fine  "));
+    if (way_moved && bare)
+        return b_true; /* (what the editor read last may be on the map no more) */
     String8 none = Str8Lit(" 0 wide, at 0,0 ");
     if (way_moved && Str8HasPrefix(was, none)) {
         Str8Eat(&is, '|');
@@ -256,11 +280,13 @@ static void way_random(u64 seed, u32 steps, b32 changes) {
               .clip = way_clip,
               .unclip = way_unclip };
     way_moved = changes;
+    way_fine = b_false;
     way_rng = seed * 0x9e3779b97f4a7c15ull + 1;
     f64 now = 1;
     Arena *arena = ArenaAlloc(MB(64));
     View *v = View_Make();
     View_SetIndex(v, 0, way_index(0), now);
+    View_SetGrain(v, Str8Lit("def"));
     way_settle(v, &g, &now);
     String8 *was = PushArray(arena, String8, steps + 2);
     u32 count = 0;
@@ -291,9 +317,14 @@ static void way_random(u64 seed, u32 steps, b32 changes) {
                 count++;
                 none = b_false;
             }
+        } else if (what == 2 && changes) { /* another grain, on a map of another layout as well */
+            way_cut(v, arena, !way_fine);
+            count++;
+            none = b_false;
         } else {
             u32 to = way_box(v);
-            b32 again = none && Str8HasPrefix(was[count - 1], Str8Cat2(arena, N(v, to)->id, Str8Lit(" ")));
+            String8 same = Str8F(arena, "%s%.*s ", way_fine ? "fine " : "", Str8Expand(N(v, to)->id));
+            b32 again = none && Str8HasPrefix(was[count - 1], same);
             go_to(v, to, b_true);
             count += !again;
             none = b_false;
@@ -574,6 +605,6 @@ static void test_way_asked(Arena *arena) {
 
 static void test_way_back(void) {
     test_way_follow();
-    for (u64 seed = 1; seed <= 40; seed++)
+    for (u64 seed = 1; seed <= 60; seed++)
         way_random(seed, seed % 8 ? 25 : 90, seed % 2);
 }

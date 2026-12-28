@@ -345,6 +345,8 @@ internal void open_done(App *a, Job *j) {
     if (!Str8Match(was, opened_as(a))) {
         a->place = real; /* (the same opened again is asked for as its source answered: the reader's words are kept) */
         View_PageGo(a->view, Str8Lit("close")); /* what is read there is of the project that goes */
+    } else {
+        View_SamePlace(a->view);
     }
     a->layers = j->layers;
     /* what other programs say from now on (what they said before is history) */

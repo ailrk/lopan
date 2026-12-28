@@ -161,6 +161,12 @@ void View_SetLeftPans(View *v,
 void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `view 3d`) */
 void View_SetCode(View *v, b32 code); /* is it code that is mapped? Not: no editor, renaming, moving, labels */
 /* the next index is the same project cut another way: its boxes are others, and nothing changed */
+void View_SamePlace(
+    View *v); /* the next index is of another Project, but of the same place: the way back ([) goes on over it */
+/* [ leads to a place of another grain, and the map is cut so for it: the id of its box; empty: it isn't for that */
+String8 View_CutFor(View *v);
+/* the map is cut at another grain (after View_SetGrain): to where [ leads, or else to `chosen`, if that is on it. False: nothing is selected */
+b32 View_GrainCame(View *v, String8 chosen);
 void View_CutAnew(View *v);
 void View_SetGrain(View *v, String8 grain); /* the grain the map is cut at now, for the picker */
 Color View_Background(View *v);
