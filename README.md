@@ -213,8 +213,6 @@ Select a box on such a map and press `o` to read what the program has to say
 about it. That opens in an editor beside the map: a tab for each topic (a
 log, its events), a search (`/`), and a panel with more about the line you
 are on. Where the program allows it, `e` changes a value and `u` undoes it.
-The editor and `lopan sources` came after 0.9.0, where `o` shows the pages in a
-window over the map.
 
 ![a map of a program's memory; in the editor beside it, the bytes of the selected box, coloured by the fields they belong to, and below them the fields with their values](web/img/editor.webp)
 

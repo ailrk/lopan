@@ -4,6 +4,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
+## 0.10.0
+
 Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on other machines, need no update.
 
 ### New
@@ -94,6 +96,9 @@ Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on
   step is dashed now and says "mentions", and the message counts them.
 - A line you went to in a function with very long lines was too small to read. It opens at a size you can read, with the name in sight.
 - In other languages than English, some words stayed English.
+- The map follows every file in projects with more directories than files, as Java and Kotlin ones often have. A change in some of them was
+  missed until you pressed F5.
+- The text in a box stays when you change the detail level of a big project on another machine. It could turn into empty squares.
 
 ### Fixed: the exported page
 
