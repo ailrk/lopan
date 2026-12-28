@@ -156,7 +156,11 @@ internal void ref_again(Index *ix, NodeRef *r) {
 
     u32 parent = r->parent_len ? kept_find(ix, r->parent, r->parent_len, r->parent_size, r->parent_hash) : NONE;
     u32 alike = NONE;
-    u32 namesakes_now = parent != NONE ? namesakes_in(ix, parent, name, hash, &alike) : 0;
+    u32 namesakes_now = 0;
+    if (parent != NONE)
+        namesakes_now = namesakes_in(ix, parent, name, hash, &alike);
+    else if (!r->parent_len && by_id != NONE)
+        namesakes_now = 1; /* the outermost: it is in nothing, and there is one of it */
     if (alike != NONE) {
         ref_keep(ix, r, alike);
         r->sure = b_true;

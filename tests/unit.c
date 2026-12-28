@@ -1224,6 +1224,32 @@ static View *held_view(void) {
     return v;
 }
 
+/* the outermost box is in nothing, so nothing beside it can be taken for it: as long as there is one of its id, it is
+ * that one, whatever changed in it. One of another id is another */
+static Index *root_index(char const *id, char const *hash) {
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8C(id), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8C(hash), 0, 0);
+    Idx_AddNode(ix, Str8Lit("a"), Str8C(id), Str8Lit("file"), Str8Lit("p"), Str8Lit("h"), 1, 2);
+    Idx_Link(ix);
+    return ix;
+}
+
+static void test_held_root(void) {
+    View *v = View_Make();
+    View_SetIndex(v, 0, root_index(".", "h0"), 1);
+    hold(v, &v->sel, v->ix->root);
+    hold(v, &v->menu_node, v->ix->root);
+    v->menu_open = b_true;
+    View_SetIndex(v, 0, root_index(".", "h1"), 2);
+    CHECK(v->sel.at == v->ix->root);
+    CHECK(v->menu_node.at == v->ix->root && v->menu_open);
+    View_SetIndex(v, 0, root_index(".", ""), 3);
+    View_SetIndex(v, 0, root_index(".", ""), 4);
+    CHECK(v->sel.at == v->ix->root);
+    View_SetIndex(v, 0, root_index("other", "h1"), 5);
+    CHECK(v->sel.at == NONE);
+}
+
 /* a source that says its index whole forgets the texts held, and may send others with it: a box still has its own */
 static void test_text_after_full(Arena *arena) {
     Settings_Set("remote.full", Str8Lit("env"));
@@ -2640,6 +2666,7 @@ int main(void) {
     test_untouched();
     test_page_ahead();
     test_went();
+    test_held_root();
     test_held_lists();
     test_held_let_go();
     test_change_signs();
