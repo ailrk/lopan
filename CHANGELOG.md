@@ -15,6 +15,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   shows it while you are on it. `Esc`, or going elsewhere, hides it again.
 - In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
   choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
+- The map follows every file again in projects with more directories than files, as Java and Kotlin ones often have. A change in some of
+  them was missed until you pressed F5.
+- The text in a box stays when you change the detail level of a big project on another machine. It could turn into empty squares.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
