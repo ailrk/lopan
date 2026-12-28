@@ -61,7 +61,8 @@ dist/lopan html --root ~/repo/some-project map.idx map.lay > map.html
 
 ```
 src/         all of lopan's C, one folder; the prefix says the part:
-  base_*       types, arenas, strings, SHA-256 (from gyt), sorting
+  base_*       types, SHA-256 (from gyt), sorting, and what strings have
+               beyond cbelt's (arenas and strings are in third_party/cbelt)
   os_*         everything that talks to the operating system: os_posix.c
                (Linux, macOS), os_windows.c, and os_shared.c for both
   lopan_*      the core: index, project, layout, labels, the HTML page.
@@ -77,7 +78,7 @@ src/         all of lopan's C, one folder; the prefix says the part:
   main.c       the `lopan` command
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per-language query files, the frontend table, translations
-third_party/ stb_truetype.h (glyph rendering)
+third_party/ cbelt (arenas and strings), stb_truetype.h (glyph rendering)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
              grammars.sh builds the grammars from source (lang/grammars) without nix
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests
