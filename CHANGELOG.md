@@ -18,6 +18,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - The map follows every file again in projects with more directories than files, as Java and Kotlin ones often have. A change in some of
   them was missed until you pressed F5.
 - The text in a box stays when you change the detail level of a big project on another machine. It could turn into empty squares.
+- A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
+  line before it, or not be read.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).

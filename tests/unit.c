@@ -772,6 +772,13 @@ static void test_settings_edit(Arena *arena) {
     text = Str8Lit("a 1\r\nb 2\r\n");
     CHECK_STR(EDIT("b", "3"), "a 1\r\nb 3\r\n");
     CHECK_STR(EDIT("c", "4"), "a 1\r\nb 2\r\nc 4\r\n");
+    /* a lone \r at the file's end ends no line: what is added stands on a line of its own; one too many is a space */
+    text = Str8Lit("# a note\r");
+    CHECK_STR(EDIT("c", "4"), "# a note\r\nc 4\n");
+    text = Str8Lit("a 1\r\nb\r\r\n");
+    CHECK_STR(EDIT("b", "3"), "a 1\r\nb 3\r\n");
+    text = Str8Lit("a 1\n\rb 2\n");
+    CHECK_STR(EDIT("b", "3"), "a 1\n\rb 3\n");
     text = Str8Lit("a 1\nb 2");
     CHECK_STR(EDIT("b", "3"), "a 1\nb 3");
     CHECK_STR(EDIT("c", "4"), "a 1\nb 2\nc 4\n");
