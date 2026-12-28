@@ -407,6 +407,7 @@ internal void grain_work(App *a, Job *j) {
 }
 
 internal void grain_done(App *a, Job *j) {
+    View_CutAnew(a->view);
     View_SetIndex(a->view, a->proj, j->ix, app_now(a)); /* the same project: nothing to close */
     View_SetGrain(a->view, a->grain);
     a->undo_count = a->redo_count = 0;

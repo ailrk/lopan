@@ -8,6 +8,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - What you selected stays outlined when you change the detail level: a function's file, or every place it is in on a map a program draws
   itself. Esc ends it.
 - `g` also lists, pale, the levels such a map can't show this time, with what they need.
+- Changing the detail level no longer marks every box as just changed, on another machine's project or a map a program draws itself.
+- The list of recent projects can be read by you alone: a place may have a password in it (`lopan "host=... password=..." --with ...`).
 - `w` between two places too many steps apart says how many there are; it said that there was no path.
 - A value that a program hides, such as a password in a row, can be shown in the panel: it is underlined with dots, and Enter or a click
   shows it while you are on it. `Esc`, or going elsewhere, hides it again.
