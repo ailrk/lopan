@@ -270,6 +270,7 @@ typedef struct {
 /* which page (view_pager.c) */
 typedef struct {
     u32 k, pages;     /* the page shown, from 1 (0: the node's own text), of how many */
+    u32 ahead;        /* a link led to this page of the tab, more than the index knows of yet (tab_open_of) */
     b32 waiting;      /* a page asked for and not here yet; the one shown stays meanwhile */
     b32 missing;      /* the source sent no such page: said in its place, till it is asked for again */
     b32 again;        /* the page asked for is the one shown, as it is now: cursor and scroll stay */
