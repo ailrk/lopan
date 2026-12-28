@@ -301,6 +301,7 @@ typedef struct {
     /* the text came again, and the value the cursor was on is not in it any more: what is under the cursor now may
      * be another's. e says so first, once; a move of the cursor, and it is the reader's choice again */
     b32 unsure;
+    b32 still;     /* opened at its beginning, and nobody has touched it since: there it stays, whatever moves on it */
     u8 want[1024]; /* the key of the cell the page asked for is to open on (a link into it); want_len 0: none */
     u32 want_len;
     PagePos want_at; /* or it opens there (a search ended); line 0: none */
