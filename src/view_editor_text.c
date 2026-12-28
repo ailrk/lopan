@@ -417,9 +417,13 @@ internal void editor_press_page(View *v, EditorText *tx, f32 x, f32 y, u32 click
     }
     u32 cell = Page_CellAt(page, at);
     b32 panel = tx == &v->editor.panel.text;
-    /* a row that holds others, clicked on its name where that is no cell: it opens */
-    if (panel && cell == NONE && at.col <= first_column(Page_Line(page, at.line)) && fold_toggle(v, at.line))
+    /* a row that holds others, clicked anywhere on its words: it opens, but for what a click does something else with */
+    b32 own = cell != NONE && (page->cells[cell].edit.size || Page_HidesAt(page, at));
+    if (panel && !own && at.col <= Page_Line(page, at.line).size && fold_toggle(v, at.line)) {
+        tx->press = Page_Clamp(page, at); /* (held on, the mouse selects from there, as anywhere) */
+        tx->selecting = v->down = b_true;
         return;
+    }
     if (cell == NONE)
         cell = Page_CellNear(page, at.line, at.col);
     if (cell != NONE) {
