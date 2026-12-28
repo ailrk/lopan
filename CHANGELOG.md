@@ -5,14 +5,14 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 ## After 0.10.0
 
 - A project opens at the detail level (`g`) you picked there last.
-- What you selected stays outlined when you change the detail level: a function's file, or every place it is in on another program's map.
-  Esc ends it.
+- What you selected stays outlined when you change the detail level: a function's file, or every place it is in on a map a program draws
+  itself. Esc ends it.
+- `g` also lists, pale, the levels such a map can't show this time, with what they need.
 - `w` between two places too many steps apart says how many there are; it said that there was no path.
 - A value that a program hides, such as a password in a row, can be shown in the panel: it is underlined with dots, and Enter or a click
   shows it while you are on it. `Esc`, or going elsewhere, hides it again.
 - In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
   choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
-- `g` also lists the levels another program's map can't show this time, pale, with what they need.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
