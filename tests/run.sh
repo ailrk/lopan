@@ -1817,6 +1817,11 @@ X
         sed -n 's/^editor_tab_at //p' "$t/tab-said" | tr '\n' '|'; echo
     done | sort -u)
     check "tabs: none moves when another is chosen ($(echo "$places" | tr '\n' ' '))" '[ "$(echo "$places" | wc -l)" = 1 ] && echo "$places" | grep -q "log|.*events|.*yaml|"'
+    # more of them than there is room for: the row moves only for one that isn't wholly in sight
+    printf '#!/bin/sh\nexport FAKE_TABS=many\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/m-source"; chmod +x "$t/m-source"
+    out=$("$app" /x --with "$t/m-source" --size 1000x860 --script "goto d/b.txt; unfold; wait 1; state; page tab topic number 3; wait 1; state; page tab topic number 9; wait 1; state; page tab topic number 8; wait 1; state; page tab topic number 1; wait 1; state" 2>/dev/null | awk '/^selected/ { if (n++) printf "|"; next } /^editor_tab_at/ { if (!($2 in seen)) printf "%s:%s ", $6, $2 }')
+    first=$(echo "$out" | cut -d'|' -f1); later=$(echo "$out" | cut -d'|' -f3)
+    check "tabs: the row stands still while the chosen one is in sight ($out)" '[ -n "$first" ] && [ "$first" = "$(echo "$out" | cut -d"|" -f2)" ] && [ "$first" != "$later" ] && [ "$later" = "$(echo "$out" | cut -d"|" -f4)" ] && [ "$first" = "$(echo "$out" | cut -d"|" -f5)" ]'
     # a tab whose source can look through all of it (its flag `find`): asked when Enter says so, and Esc leads back
     all_of() { # SCRIPT: what was found in all of it, the bar, the cursor and the page, in the last state; then what was asked
         FAKE_FLAGS=find tabbed "$1" > /dev/null
@@ -1888,6 +1893,9 @@ X
     src=$(sed -n 's/^part 0 \([0-9]* [0-9]*\) source/\1/p' "$t/parts-said" | tail -1)
     out=$(in_parts "key home; wait 1; wait 1; click $fold; wait 1")
     check "parts: its triangle opens it, and what is in it that holds others is folded in turn (got: $out)" '[ "$out" = "[fields] read as source +3-1" ]'
+    value="$((${fold% *} + 330)) ${fold#* }"
+    out=$(in_parts "key home; wait 1; wait 1; click $value; wait 1"); again=$(in_parts "key home; wait 1; wait 1; click $value; wait 1; click $value; wait 1")
+    check "parts: so does a click on its value, and another closes it (got: $out, $again)" '[ "$out" = "[fields] read as source +3-1" ] && [ "$again" = "[fields] read as source -3" ]'
     out=$(in_parts "key home; wait 1; wait 1; click $fold; refresh; wait 1; refresh; wait 1; $(down 1) wait 1; wait 1")
     check "parts: opened it stays so, read again and from cell to cell (got: $out)" '[ "$out" = "[fields] read as source +3-1" ]'
     out=$(in_parts "key home; wait 1; wait 1; click $as; $(down 3) wait 1; wait 1; goto d/b.txt; wait 1; wait 1; key home; wait 1; wait 1")
