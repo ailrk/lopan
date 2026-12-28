@@ -45,7 +45,11 @@ typedef struct {
     u32 cursor;
     View *view;
     Project *proj;
-    String8 grain;
+    String8 grain;      /* the map shown is cut at this one */
+    String8 grain_said; /* on the command line, for the first place opened; empty once that is */
+    String8 place;      /* the project shown, as it was asked for (opened_as: as its source answered) */
+    Out grains;         /* a script's own copy of the grains kept (app_grains.c) */
+    b32 grains_read;
     String8 recent[12];
     u32 recent_count;
     f32 density; /* pixels per window unit */
@@ -408,6 +412,7 @@ internal void recent_add(App *a, String8 dir);
 internal String8 opened_as(App *a);
 internal void pins_show(App *a, String8 pins);
 
+#include "app_grains.c"
 #include "app_work.c"
 
 internal void close_project(App *a) {
@@ -827,21 +832,23 @@ internal String8 opened_as(App *a) {
     return Str8Copy(a->arena, Proj_Root(a->proj));
 }
 
-/* the same project, cut at another grain; what was selected stays selected */
+/* The same project, cut at another grain. What was selected stays selected, or
+ * where it is now is lit (view_lit.c); and the grain is kept for the next time. */
 internal void cmd_grain(App *a, String8 grain) {
     String8 next = Str8Copy(a->arena, grain);
     String8 root = opened_as(a);
-    String8 keep = Str8Copy(a->arena, View_Selection(a->view));
+    String8 chosen = Str8Copy(a->arena, View_Selection(a->view));
+    if (!chosen.size) /* nothing since the last grain: still what was selected before that */
+        chosen = Str8Copy(a->arena, View_Chosen(a->view));
+    grain_keep(a, a->place, root, next);
     String8 label = Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(a->arena, root, b_false)),
                           grain_said(a, next));
     /* a source that keeps its state cuts itself another way on its connection;
      * else (lopan on disk, a source that does not know grain) it is opened again */
-    if (!grain_in_place(a, next, label)) {
-        a->grain = next;
-        open_project_as(a, root, label);
-    }
-    if (keep.size)
-        View_Goto(a->view, keep);
+    if (!grain_in_place(a, next, chosen, label))
+        open_project_as(a, root, next, label);
+    if (chosen.size && !View_Goto(a->view, chosen))
+        View_SetChosen(a->view, chosen);
     char msg[120];
     int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));
     View_Toast(a->view, Str8(msg, n), app_now(a));
@@ -1700,7 +1707,7 @@ int main(int argc, char **argv) {
     Settings_Load();
     Tr_Load(Settings_Get("language"));
     a->groups = OutMake();
-    a->grain = args.grain;
+    a->grain_said = args.grain;
     a->scripted = args.script.size != 0;
     if (!window_open(a, args.width, args.height))
         return 1;
@@ -1712,8 +1719,6 @@ int main(int argc, char **argv) {
         a->dark = args.theme;
         View_SetDark(a->view, a->dark);
     }
-    if (!a->grain.size)
-        a->grain = Str8Copy(a->arena, Settings_Get("grain"));
     recent_load(a);
     worker_start(a); /* before anything is opened: the window hears its user meanwhile */
     if (args.dir.size)

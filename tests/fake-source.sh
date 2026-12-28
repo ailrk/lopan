@@ -13,6 +13,10 @@
 # FAKE_GRAINS=1: it has grains of its own, alpha and beta, and changes grain
 # on its connection (a node d/at-GRAIN.txt says which). FAKE_SAY=1: it has
 # a thing to say, once, after a refresh answer.
+# FAKE_MISSING=FILE (with FAKE_GRAINS): while the word in FILE is beta, it has only
+# alpha, and says of beta and gamma that they are missing, and what beta needs.
+# FAKE_LIT=1 (with FAKE_GRAINS): it says so (lit): what was d/at-alpha.txt is, at
+# beta, all of d/a.txt and a quarter of d.
 # FAKE_LONG=1: three more nodes in d whose ids are 1024, 1025 and 1025 bytes,
 # alike but for the last byte of the longer two; each changes at every
 # refresh (its hash), so that only its id says which it is.
@@ -134,6 +138,12 @@ dropped=0 # d/a.txt is out of the index (FAKE_DROP)
 word1=page # a page's first word: its cell can be changed (edit: write e:w1)
 grains=""
 [ "${FAKE_GRAINS:-}" = 1 ] && grains="alpha beta"
+missing=""
+if [ -n "${FAKE_MISSING:-}" ]; then
+    [ "$(cat "$FAKE_MISSING" 2> /dev/null)" = beta ] && grains="alpha" && missing='beta start it with more\ngamma\nalpha is there'
+fi
+[ "${FAKE_LIT:-}" = 1 ] && flags="$flags lit"
+chosen="" # what was selected at the grain before (FAKE_LIT)
 
 # with FAKE_PARTS, TEXT and SPANS of a page (rows, bytes), or of the panel about a KEY: escaped, a tab between them
 parts_text() { # ID NAME KEY (no KEY: the page)
@@ -295,6 +305,7 @@ index() {
     [ "${FAKE_NCOL:-}" = 1 ] && acols=4000000000
     [ "$dropped" = 0 ] && printf 'b\td/a.txt\t%d.00\t%d.00\t24.00\t6.00\t0.00\t%s\t20\n' $((8 - dx)) $((20 - dy)) "$acols"
     printf 'b\td/b.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' $((x - dx)) $((20 - dy))
+    [ "$grain $chosen" = "beta d/at-alpha.txt" ] && printf 'a\td/a.txt\tlit\t1\na\td\tlit\t0.25\n'
     if [ -n "$grains" ]; then
         printf 'n\td/at-%s.txt\td\tfile\th5\t1\t1\tat-%s.txt\n' "$grain" "$grain"
         printf 'b\td/at-%s.txt\t%d.00\t%d.00\t24.00\t4.00\t0.00\t1\t20\n' "$grain" $((40 - dx)) $((40 - dy))
@@ -338,10 +349,12 @@ while IFS= read -r head; do
             given=$(cut -s -f3- "$tmpbody" | tr '\t' '|')
             [ -n "${FAKE_LOG:-}" ] && [ -n "$given" ] && printf 'arguments: %s\n' "$given" >> "$FAKE_LOG"
             [ "${FAKE_CHATTY:-}" = 1 ] && printf 'loading the fake...\n'
-            answer ok "/fake${tab}fake${tab}$flags${tab}$grains" ;;
+            asked=$(cut -f2 "$tmpbody")
+            case " $grains " in *" $asked "*) [ -n "$asked" ] && grain=$asked ;; esac
+            answer ok "/fake${tab}fake${tab}$flags${tab}$grains${tab}$missing" ;;
         grain)
             if [ -n "$grains" ]; then
-                grain=$(cat "$tmpbody"); answer ok ""
+                grain=$(cut -f1 "$tmpbody"); chosen=$(cut -s -f2 "$tmpbody"); answer ok ""
             else
                 answer no "no grains here"
             fi ;;

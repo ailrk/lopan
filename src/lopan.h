@@ -292,6 +292,7 @@ enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
     Source_BoxesRelative = 1 << 2, /* a box's corner is from its parent's */
     Source_InSight = 1 << 3,       /* it builds only what is in sight (the view): Proj_InSight */
+    Source_Lights = 1 << 5,        /* told what is selected, it marks where that is in another grain (lit) */
     Source_Finds = 1 << 4,         /* it can be asked for what is not on the map (find): Proj_Find */
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
@@ -323,8 +324,11 @@ b32 Proj_Held(Project *p, String8 path);
 void Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in one question */
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
 String8 Proj_Grains(Project *p);
-/* the same project cut another way, on the connection there is; false: open it again */
-b32 Proj_SetGrain(Project *p, String8 grain, ProjView const *view);
+/* those it has but can't show this time: a line each, the name, a space, what would make it possible */
+String8 Proj_GrainsMissing(Project *p);
+/* the same project cut another way, on the connection there is; false: open it again. `chosen`: the id of
+ * what is selected, for a source that marks where it is then (Source_Lights) */
+b32 Proj_SetGrain(Project *p, String8 grain, String8 chosen, ProjView const *view);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 String8 Proj_PlaceAgain(Project *p, Arena *arena);  /* the place that opens it again; empty for a local one */
 void Proj_InterruptOpening(void);                   /* the same for one still being opened (Proj_OpenRemote) */

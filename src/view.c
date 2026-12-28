@@ -541,6 +541,12 @@ typedef struct {
     u32 namesakes; /* how many of its name were in there when it was held, itself among them */
 } NodeRef;
 
+/* a node that is, or holds, what was selected before the grain changed (view_lit.c) */
+typedef struct {
+    u32 node;
+    f32 share; /* how much of it: over 0, to 1 */
+} Lit;
+
 /* a search that asks the source: how far it is (view_find.c) */
 typedef enum {
     Ask_None,
@@ -659,17 +665,22 @@ struct View {
     u8 way_by[24]; /* how each was come to from the one before (Way_*) */
     Trail trail;   /* links taken by hand, one after another (view_trail.c) */
     /* every link of the map drawn at once (view_all.c) */
-    b32 all_links;          /* on now: the source asked for it, or the reader did */
-    b32 all_by_reader;      /* the reader pressed L on this map at this grain: their choice holds until another */
-    u64 all_wish;           /* what the root's all-links lines say, as a number; 0: none */
-    b32 all_star;           /* ... for every type */
-    b32 all_type[32];       /* ... for these of v->types */
-    u32 all_pairs;          /* how many lines the last frame drew of them */
-    u32 all_frame;          /* counts the frames that drew them: rep_memo is of this one or not */
-    u32 *rep_memo;          /* per node, what stands for it on screen, as found this frame */
-    u32 *rep_memo_frame;    /* ... and the frame it was found in */
-    u8 asked_id[1024];      /* a place asked of its source by id, not on the map yet (view_kept.c: View_AskFor) */
-    u32 asked_id_len;       /* 0: none */
+    b32 all_links;       /* on now: the source asked for it, or the reader did */
+    b32 all_by_reader;   /* the reader pressed L on this map at this grain: their choice holds until another */
+    u64 all_wish;        /* what the root's all-links lines say, as a number; 0: none */
+    b32 all_star;        /* ... for every type */
+    b32 all_type[32];    /* ... for these of v->types */
+    u32 all_pairs;       /* how many lines the last frame drew of them */
+    u32 all_frame;       /* counts the frames that drew them: rep_memo is of this one or not */
+    u32 *rep_memo;       /* per node, what stands for it on screen, as found this frame */
+    u32 *rep_memo_frame; /* ... and the frame it was found in */
+    u8 asked_id[1024];   /* a place asked of its source by id, not on the map yet (view_kept.c: View_AskFor) */
+    u32 asked_id_len;    /* 0: none */
+    /* what was selected before the grain changed, and where it is now (view_lit.c) */
+    u8 chosen[1024];
+    u32 chosen_len; /* 0: none */
+    Lit *lit;       /* in ix_arena */
+    u32 lit_count;
     u32 asked_looks;        /* answered looks that did not bring it (view_find.c) */
     b32 asked_came;         /* the index that just came has it: it is selected, and to be gone to */
     HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
@@ -833,6 +844,12 @@ struct View {
     /* a source's own grains (View_SetGrains), else lopan's four */
     String8 grains[8];
     u32 grain_count;
+    /* and those it can't show this time (View_SetGrainsMissing), each with what would make it possible */
+    struct {
+        String8 name, needs;
+    } missing[8];
+    u32 missing_count;
+    u8 missing_buf[2048];
     u8 grains_buf[256];
     b32 mid_pan; /* the middle button is held: the map follows the mouse, wherever it is */
     /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
@@ -871,6 +888,7 @@ internal void find_typed(View *v);
 internal f64 find_next(View *v, f64 now);
 internal f64 panel_next(View *v, f64 now);
 internal u32 hits_all(View *v);
+internal void lit_again(View *v);
 internal void hit_pick(View *v, u32 k);
 internal b32 hit_awaited(View *v);
 internal void hit_again(View *v);
@@ -1742,6 +1760,7 @@ internal u32 used_around(View *v, u32 node) {
 internal void select_node(View *v, u32 node) {
     if (!v->trail_kept) { /* (then it is only a new index: nothing the reader did) */
         View_AskedDrop(v);
+        v->chosen_len = v->lit_count = 0;
         /* places picked together are the selection while it is one of them. Gone
          * elsewhere (a search, a step, an agent), they are let go: Delete would
          * else take them, out of sight, and not what is selected */
@@ -2001,6 +2020,35 @@ void View_SetGrains(View *v, String8 words) {
     }
 }
 
+void View_SetGrainsMissing(View *v, String8 lines) {
+    v->missing_count = 0;
+    usize used = 0;
+    while (lines.size && v->missing_count < ArrayCount(v->missing)) {
+        String8 line = Str8Trim(Str8Eat(&lines, '\n'));
+        if (!line.size || used + line.size > sizeof(v->missing_buf))
+            continue;
+        MemCopy(v->missing_buf + used, line.str, line.size);
+        String8 needs = Str8(v->missing_buf + used, line.size);
+        String8 name = Str8Eat(&needs, ' ');
+        b32 there = b_false;
+        for (u32 i = 0; i < v->grain_count; i++)
+            there = there || Str8Match(v->grains[i], name);
+        if (there)
+            continue; /* it can be had after all */
+        v->missing[v->missing_count].name = name;
+        v->missing[v->missing_count++].needs = Str8Trim(needs);
+        used += line.size;
+    }
+}
+
+String8 View_GrainsMissing(View *v, Arena *arena) {
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    for (u32 i = 0; i < v->missing_count; i++)
+        OutF(&o, "%.*s %.*s\n", Str8Expand(v->missing[i].name), Str8Expand(v->missing[i].needs));
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
 void View_SetCode(View *v, b32 code) {
     v->not_code = !code;
 }
@@ -2080,6 +2128,7 @@ void View_Clear(View *v) {
     v->use_at = NONE;
     v->hover_diff = NONE;
     v->sel_id = Str8(v->sel_id_buf, 0);
+    v->chosen_len = v->lit_count = 0;
     v->multi_count = v->way_count = 0;
     v->hist_count = v->hist_at = 0;
     v->feed_count = 0;
@@ -2617,10 +2666,12 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         run_search(v);
 
     if (!same_project) {
+        v->chosen_len = 0;
         v->layer_count = 0;
         v->feed_count = 0;
         v->feed_up = 0;
     }
+    lit_again(v);
     layers_rebuild(v);
     if (!same_project)
         Trail_Clear(&v->trail);
@@ -3003,6 +3054,8 @@ internal void show_all(View *v) {
 #include "view_focus.c"
 
 #include "view_all.c"
+
+#include "view_lit.c"
 
 #include "view_panels.c"
 
