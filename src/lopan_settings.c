@@ -94,12 +94,18 @@ internal SettingLine setting_line_eat(String8 *text) {
         end_at--;
     usize next = len < t.size ? len + 1 : len;
     l.end = Str8Substr(t, end_at, next);
-    String8 body = Str8Prefix(t, end_at);
+    String8 line = Str8Prefix(t, end_at);
     *text = Str8Skip(t, next);
+
+    /* what trails it: as Settings_Load reads it, a \r at either end is a space */
+    usize last = line.size;
+    while (last > 0 && (is_blank(line.str[last - 1]) || line.str[last - 1] == '\r'))
+        last--;
+    String8 body = Str8Prefix(line, last);
 
     /* indent, key, gap, value, tail */
     usize i = 0;
-    while (i < body.size && is_blank(body.str[i]))
+    while (i < body.size && (is_blank(body.str[i]) || body.str[i] == '\r'))
         i++;
     l.indent = Str8Prefix(body, i);
 
@@ -113,11 +119,8 @@ internal SettingLine setting_line_eat(String8 *text) {
         value_at++;
     l.gap = Str8Substr(body, key_end, value_at);
 
-    usize value_end = body.size;
-    while (value_end > value_at && is_blank(body.str[value_end - 1]))
-        value_end--;
-    l.value = Str8Substr(body, value_at, value_end);
-    l.tail = Str8Skip(body, value_end);
+    l.value = Str8Skip(body, value_at);
+    l.tail = Str8Skip(line, last);
 
     l.is_setting = l.key.size && l.key.str[0] != '#';
     return l;
@@ -147,7 +150,7 @@ String8 Settings_Edit(Arena *arena, String8 text, String8 key, String8 value) {
         SettingLine l = setting_line_eat(&rest);
         String8 whole = Str8Prefix(before, before.size - rest.size);
 
-        if (first_line && l.end.size)
+        if (first_line && Str8Match(l.end, Str8Lit("\r\n"))) /* (a lone \r at the file's end ends no line) */
             line_end = l.end;
         first_line = b_false;
 
