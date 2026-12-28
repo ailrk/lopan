@@ -1486,6 +1486,92 @@ static void test_shown(void) {
     }
 }
 
+/* a page as it opened, while its first cell moves under it; and the same once the reader has touched it */
+static void test_untouched(void) {
+    Gfx g = { .mono_advance = one_wide };
+    for (u32 way = 0; way < 4; way++) {
+        View *v = View_Make();
+        v->g = &g;
+        v->W = 1300;
+        v->H = 860;
+        Index *ix = Idx_Make();
+        Idx_Parse(ix, Str8Lit("lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t3\ta\na\ta\ttabs\trows\\t1\n"),
+                  Str8Lit("the test"));
+        Idx_Link(ix);
+        View_SetIndex(v, 0, ix, 1);
+        editor_open(v, Idx_Find(v->ix, Str8Lit("a")), Str8(0, 0));
+        TextSpan spans[] = { { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k1") },
+                             { .line = 2, .col = 1, .len = 3, .key = Str8Lit("k2") } };
+        TextSpan after[] = { { .line = 90, .col = 1, .len = 3, .key = Str8Lit("k1") },
+                             { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k2") } };
+        u8 lines[400];
+        for (u32 k = 0; k < sizeof(lines); k++)
+            lines[k] = k % 4 == 3 ? '\n' : 'x';
+        PageAnswer page = { .text = Str8(lines, sizeof(lines)), .spans = spans, .span_count = 2 };
+        PageAsk rows = { .id = Str8Lit("a"), .tab = Str8Lit("rows"), .k = 1 };
+        EditorText *tx = &v->editor.text;
+        v->editor.focused = b_true;
+        View_SetPage(v, &rows, &page);
+        if (way == 1)
+            CHECK(editor_key(v, VKey_Home, 0)); /* on the same cell, but by choice */
+        if (way == 2)
+            tx->still = b_false; /* (the wheel: editor_wheel, which needs a frame) */
+        if (way == 3)
+            v->editor.focused = b_false; /* the keys are the map's: what is pressed there is no word on this */
+        if (way == 3)
+            editor_key(v, VKey_Down, 0);
+        page.spans = after;
+        View_PageAgain(v);
+        View_SetPage(v, &rows, &page);
+        b32 follows = way == 1 || way == 2;
+        CHECK(tx->cur.line == (follows ? 90 : 1) && (tx->scroll > 0) == follows);
+        CHECK(tx->unsure == !follows); /* what stands first is another: e asks */
+    }
+}
+
+/* a link to a page the index doesn't know of yet */
+static void test_page_ahead(void) {
+    Gfx g = { .mono_advance = one_wide };
+    for (u32 way = 0; way < 4; way++) {
+        View *v = View_Make();
+        v->g = &g;
+        v->W = 1300;
+        v->H = 860;
+        View_SetIndex(v, 0, log_index(11), 1);
+        u32 a = Idx_Find(v->ix, Str8Lit("a"));
+        TextSpan spans[] = { { .line = 1, .col = 1, .len = 3, .key = Str8Lit("k1") },
+                             { .line = 2, .col = 1, .len = 3, .key = Str8Lit("k2") } };
+        PageAnswer page = { .text = Str8Lit("one\ntwo\n"), .spans = spans, .span_count = 2 }, nothing = { 0 };
+        PageAsk p12 = { .id = Str8Lit("a"), .tab = Str8Lit("log"), .k = 12 };
+        editor_open(v, a, Str8(0, 0));
+        next_ask(v, VCmd_Page);
+        editor_aim_tab(v, a, Str8Lit("log"), 12, Str8Lit("k2"));
+        CHECK(next_ask(v, VCmd_Page).line == 12);
+        tabs_now(v, a); /* a frame before the answer */
+        CHECK(v->editor.pager.k == 12 && v->editor.pager.pages == 12);
+        if (way == 1)
+            View_SetPage(v, &p12, &nothing);
+        else if (way == 2)
+            View_NoPage(v, &p12);
+        else
+            View_SetPage(v, &p12, &page);
+        tabs_now(v, a);
+        if (way == 1 || way == 2) { /* there is none: the last there is */
+            CHECK(v->editor.pager.k == 11 && v->editor.pager.pages == 11 && !v->editor.pager.missing);
+            CHECK(next_ask(v, VCmd_Page).line == 11);
+            continue;
+        }
+        CHECK(v->editor.text.cur.line == 2);
+        View_SetIndex(v, 0, log_index(way == 3 ? 13 : 12), 2);
+        a = Idx_Find(v->ix, Str8Lit("a"));
+        tabs_now(v, a);
+        CHECK(!v->editor.pager.ahead && v->editor.pager.k == 12 && v->editor.pager.pages == (way == 3 ? 13 : 12));
+        View_SetIndex(v, 0, log_index(3), 3); /* and it shrinks as ever */
+        tabs_now(v, Idx_Find(v->ix, Str8Lit("a")));
+        CHECK(v->editor.pager.k == 3);
+    }
+}
+
 static void test_panel(void) {
     Gfx g = { .mono_advance = one_wide };
     View *v = View_Make();
@@ -2542,6 +2628,8 @@ int main(void) {
     test_tabs_odd(arena);
     test_panel();
     test_shown();
+    test_untouched();
+    test_page_ahead();
     test_went();
     test_held_lists();
     test_held_let_go();

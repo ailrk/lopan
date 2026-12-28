@@ -130,12 +130,17 @@ internal void tab_take(View *v, Tab const *tab) {
             editor_value_drop(v);
         panel_drop(v);
     }
-    v->editor.pager.pages = v->editor.find.all_len ? v->editor.find.all_pages : tab->pages;
+    if (v->editor.pager.ahead <= tab->pages)
+        v->editor.pager.ahead = 0;
+    v->editor.pager.pages = v->editor.find.all_len ? v->editor.find.all_pages : Max(tab->pages, v->editor.pager.ahead);
 }
 
 /* Tab `tab` of the node the editor is on, opened: at its page k, or where
- * it opens by itself (k 0: its first page, or its end) */
-internal void tab_open(View *v, Tab const *tab, u32 k) {
+ * it opens by itself (k 0: its first page, or its end). `most` 0: as many
+ * pages as the index says it has. A link may know of one that came since:
+ * that is asked for, and it is there if the source sends it. If not, the last
+ * there is is shown (page_not_ahead) */
+internal void tab_open_of(View *v, Tab const *tab, u32 k, u32 most) {
     editor_value_drop(v); /* another topic: a value being typed was for the one before */
     v->editor.find.all_len = 0;
     v->editor.pager.typing = b_false;
@@ -143,10 +148,25 @@ internal void tab_open(View *v, Tab const *tab, u32 k) {
         panel_ask_anew(v);
         v->editor.text.across = 0;
     }
+    v->editor.pager.ahead = most;
     tab_take(v, tab);
     if (!k)
         k = tab->end ? tab->pages : 1;
-    pager_go(v, Min(k, tab->pages));
+    pager_go(v, Min(k, v->editor.pager.pages));
+}
+
+internal void tab_open(View *v, Tab const *tab, u32 k) {
+    tab_open_of(v, tab, k, 0);
+}
+
+/* the page a link led to isn't there: tabs_now goes to the last. False if none was awaited */
+internal b32 page_not_ahead(View *v) {
+    Pager *pager = &v->editor.pager;
+    if (!pager->ahead || pager->k != pager->ahead)
+        return b_false;
+    pager->ahead = 0;
+    pager->waiting = pager->again = b_false;
+    return b_true;
 }
 
 /* the tab `by` places along the row, round at its ends; false if the node has no tabs at all */
@@ -194,9 +214,10 @@ internal b32 tabs_now(View *v, u32 node) {
         /* the page shown is the one read, though it may be asked for again just now (a new index does that) */
         b32 settled = !pager->waiting || pager->again;
         b32 own = !v->editor.find.all_len; /* a page of the tab's, not of what was found in it */
-        b32 follows = own && at != NONE && tabs[at].end && tabs[at].pages > pager->pages && pager->k == pager->pages &&
-                      settled && editor_at_end(v, &v->editor.text);
-        b32 fewer = own && at != NONE && pager->k > tabs[at].pages;
+        /* (not from a page that a link led to before the index had it: the reader wants that one) */
+        b32 follows = own && at != NONE && !pager->ahead && tabs[at].end && tabs[at].pages > pager->pages &&
+                      pager->k == pager->pages && settled && editor_at_end(v, &v->editor.text);
+        b32 fewer = own && at != NONE && pager->k > Max(tabs[at].pages, pager->ahead);
         if (at != NONE && !follows && !fewer) {
             tab_take(v, &tabs[at]);
         } else {

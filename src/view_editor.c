@@ -353,7 +353,7 @@ internal b32 editor_aim_tab(View *v, u32 at, String8 name, u32 k, String8 want) 
         }
         editor_value_drop(v); /* a value being typed was for the place before */
         editor_set_id(v, N(v, at)->id);
-        tab_open(v, &tabs[which], k);
+        tab_open_of(v, &tabs[which], k, k);
         if (want.size && want.size <= sizeof(v->editor.text.want)) {
             MemCopy(v->editor.text.want, want.str, want.size);
             v->editor.text.want_len = (u32)want.size;
@@ -887,6 +887,8 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
     }
     if (!here || !page_asked(v, of))
         return; /* closed, or another page asked for since */
+    if (!answer->text.size && !of->find.size && page_not_ahead(v))
+        return;
     if (of->find.size)
         v->editor.find.all_pages = v->editor.pager.pages = Max(1u, answer->pages);
     /* nothing, where there was something: what is read stays till there is something new. Of a node that is not
@@ -924,7 +926,7 @@ void View_NoPage(View *v, PageAsk const *of) {
             v->editor.panel.waiting = b_false;
         return;
     }
-    if (!here || !page_asked(v, of))
+    if (!here || !page_asked(v, of) || page_not_ahead(v))
         return;
     b32 again = v->editor.pager.again;
     v->editor.pager.waiting = v->editor.pager.again = b_false;
