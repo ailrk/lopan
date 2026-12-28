@@ -280,7 +280,7 @@ internal void recent_add(App *a, String8 dir) {
         kept++;
     }
     OS_MakeDirs(Str8PathDir(path));
-    OS_FileWrite(path, OutString(&o));
+    OS_FileWritePrivate(path, OutString(&o)); /* (a place may be typed with a password in it) */
     ArenaRelease(o.arena);
     recent_load(a);
 }

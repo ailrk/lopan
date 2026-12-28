@@ -243,6 +243,11 @@ b32 OS_FileWrite(String8 path, String8 data) {
     return ok;
 }
 
+/* (what is under the user's own folders, others can't read there anyway) */
+b32 OS_FileWritePrivate(String8 path, String8 data) {
+    return OS_FileWrite(path, data);
+}
+
 OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir) {
     OS_DirEntries result = { 0 };
     WIN32_FIND_DATAW fd;

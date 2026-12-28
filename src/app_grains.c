@@ -4,7 +4,10 @@
  *
  * A file in the state directory, the newest first, a line each:
  *
- *     GRAIN  PLACE          (a tab between them; PLACE may have tabs)
+ *     GRAIN  HASH           (a tab between them; HASH of the place)
+ *
+ * The place itself is not in it: it may be typed with a password in it, and
+ * all that is ever asked is whether it is the same one.
  *
  * Only what the reader picks (g, the menu) is kept, never what a map came
  * at by itself: a pick that a source can't show this time stays kept for
@@ -21,13 +24,13 @@ internal String8 grains_path(Arena *arena) {
     return state.size ? Str8PathJoin(arena, state, Str8Lit("lopan/grains")) : Str8(0, 0);
 }
 
-/* A place as it is kept: without the arguments, and one on this machine by
- * its real path, so that ./a.out in two folders is two places. */
+/* What a place is kept by: it without the arguments, and one on this machine by
+ * its real path, so that ./a.out in two folders is two places; hashed. */
 internal String8 grain_place(Arena *arena, String8 place) {
     String8 with, host, dir;
     if (!Proj_PlaceIsRemote(place, &with, &host, &dir)) {
         String8 real = OS_RealPath(arena, place);
-        return real.size ? real : Str8Copy(arena, place);
+        return HashToHex(arena, HashBytes(real.size ? real : place));
     }
     dir = Str8Eat(&dir, '\t');
     if (!host.size) {
@@ -35,7 +38,8 @@ internal String8 grain_place(Arena *arena, String8 place) {
         if (real.size)
             dir = real;
     }
-    return Str8F(arena, "%.*s\t%.*s:%.*s", Str8Expand(with), Str8Expand(host), Str8Expand(dir));
+    String8 whole = Str8F(arena, "%.*s\t%.*s:%.*s", Str8Expand(with), Str8Expand(host), Str8Expand(dir));
+    return HashToHex(arena, HashBytes(whole));
 }
 
 /* the lines there are now: another window may have written since. A script reads the file once, and never writes it */
@@ -95,7 +99,7 @@ internal void grain_keep(App *a, String8 place, String8 again, String8 grain) {
         OutStr(&a->grains, OutString(&o));
     } else if (path.size) {
         OS_MakeDirs(Str8PathDir(path));
-        OS_FileWrite(path, OutString(&o));
+        OS_FileWritePrivate(path, OutString(&o));
     }
     ArenaRelease(o.arena);
     ScratchRelease(t);

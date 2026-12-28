@@ -835,6 +835,7 @@ struct View {
     b32 toast_news; /* it tells of what happened by itself, not of what the reader did */
     b32 help;
     b32 grain_menu; /* the picker g opens */
+    b32 cut_anew;   /* the index that comes is of another grain (View_CutAnew) */
     /* files the map would draw but whose text is not here yet (a remote):
      * fetched together on the worker (View_TakeWanted); nodes of this index */
     u32 wanted[128];
@@ -2086,6 +2087,10 @@ internal u32 grain_number(View *v, String8 grain) {
                                                     : 2;
 }
 
+void View_CutAnew(View *v) {
+    v->cut_anew = b_true;
+}
+
 void View_SetGrain(View *v, String8 grain) {
     u32 before = v->grain;
     v->grain = grain_number(v, grain);
@@ -2590,6 +2595,9 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     arrival_compare(v, old, ix, same_project, now, &a);
     arrival_kinds(ix, now, &a);
     arrival_shown(ix, &a);
+    for (u32 i = 0; v->cut_anew && i < n; i++)
+        a.changed[i] = 0; /* another grain: no box is news */
+    v->cut_anew = b_false;
     arrival_glow(ix, now, &a);
     if (same_project) {
         arrival_new_from_parents(ix, &a);

@@ -51,8 +51,10 @@ OS_Stat OS_StatPath(String8 path);               /* does not follow symlinks */
 String8 OS_FileRead(Arena *arena, String8 path); /* empty on error */
 String8 OS_ReadAll(Arena *arena, i32 fd);        /* until EOF (stdin, pipes) */
 b32 OS_FileWrite(String8 path, String8 data);    /* tmp + rename */
-b32 OS_SetMode(String8 path, u32 mode);          /* as in OS_Stat; true where the system has none */
-b32 OS_FileAppend(String8 path, String8 data);   /* at its end; made if missing */
+/* the same, for a file that only its owner may read: it may hold a password that somebody typed */
+b32 OS_FileWritePrivate(String8 path, String8 data);
+b32 OS_SetMode(String8 path, u32 mode);        /* as in OS_Stat; true where the system has none */
+b32 OS_FileAppend(String8 path, String8 data); /* at its end; made if missing */
 
 /* Only one holder of a lock at a time, among all programs that take it; `path` is a file for nothing else, made if
  * missing. Waits at most `wait_ms`; -1 if it was not to be had. A program that ends lets go of it. */

@@ -2525,17 +2525,13 @@ X
     check "grain: a place opens at the one picked there last, whatever its arguments (got: $out)" '[ "$out" = "alpha|beta||" ] && [ "$(grep -c "^open.*beta" "$t/fake-grain")" -eq 1 ]'
     out=$(gr_run /x "type g; type 2; close; open --with=$t/a-source${tab}/y; grains")
     check "grain: and another place as it comes (got: $out)" '[ "$out" = "alpha|" ]'
-    echo beta > "$t/fake-missing"
-    mkdir -p "$t/gr-state/lopan"
-    printf 'beta\t%s\t:/x\nfile\t%s\n' "$t/a-source" "$(cd "$m" && pwd -P)" > "$t/gr-state/lopan/grains"
-    cp "$t/gr-state/lopan/grains" "$t/gr-before"
-    out=$(XDG_STATE_HOME="$t/gr-state" gr_run /x "grains; key g; type 2; grains")
-    check "grain: one that can't be had is told with what it needs, and can't be picked (got: $out)" '[ "$out" = "alpha|beta start it with more|gamma |alpha|beta start it with more|gamma |" ]'
-    rm -f "$t/fake-missing"
-    out=$(XDG_STATE_HOME="$t/gr-state" gr_run /x "grains")
-    check "grain: and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "beta|" ] && cmp -s "$t/gr-before" "$t/gr-state/lopan/grains"'
-    out=$(XDG_STATE_HOME="$t/gr-state" "$app" "$m" --size 1200x900 --script "grains; open $m; grains" 2>/dev/null | tr '\n' '|')$(XDG_STATE_HOME="$t/gr-state" "$app" "$m" --grain block --size 1200x900 --script "grains; open $m; grains" 2>/dev/null | tr '\n' '|')
-    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "file|file|block|file|" ]'
+    again="close; open --with=$t/a-source${tab}/x; grains"
+    out=$(gr_run /x "type g; type 2; sh echo beta > $t/fake-missing; $again; key g; type 2; grains; sh echo none > $t/fake-missing; $again")
+    check "grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "alpha|beta start it with more|gamma |alpha|beta start it with more|gamma |beta|" ]'
+    out=$("$app" "$m" --grain block --size 1200x900 --script "grains; close; open $m; grains; type g; type f; close; open $m; grains" 2>/dev/null | tr '\n' '|') || true
+    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block||file|" ]'
+    out=$(gr_run /x "state; type g; type 2; state" | tr '|' '\n' | grep -E '^(feed|recent) ' | uniq | wc -l)
+    check "grain: another one is no change of the map: nothing on the log, nothing for c (states that differ: $out)" '[ "$out" = 1 ]'
     # what was selected is lit in another grain: where its source says, or in code the place around it
     out=$(gr_run /x "goto d/at-alpha.txt; type g; type 2; print; lit; refresh; lit; key escape; lit")
     check "lit: what was selected is marked where it is now, until Esc (got: $out)" '[ "$out" = "|0.25 d|1.00 d/a.txt|0.25 d|1.00 d/a.txt|" ]'

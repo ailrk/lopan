@@ -167,7 +167,7 @@ b32 OS_SetMode(String8 path, u32 mode) {
     return rc == 0;
 }
 
-b32 OS_FileWrite(String8 path, String8 data) {
+internal b32 file_write(String8 path, String8 data, b32 is_private) {
     ArenaTemp scratch = ScratchGet(0, 0);
     /* a link is followed: it is the file it names that is replaced, and the
      * link stays (a file kept elsewhere and linked into place) */
@@ -188,7 +188,7 @@ b32 OS_FileWrite(String8 path, String8 data) {
         ScratchRelease(scratch);
         return b_false;
     }
-    mode_t mode = had ? (old_st.st_mode & 0777) : 0644;
+    mode_t mode = is_private ? 0600 : had ? (old_st.st_mode & 0777) : 0644;
 
     b32 ok = b_false;
     i32 fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
@@ -214,6 +214,14 @@ b32 OS_FileWrite(String8 path, String8 data) {
     }
     ScratchRelease(scratch);
     return ok;
+}
+
+b32 OS_FileWrite(String8 path, String8 data) {
+    return file_write(path, data, b_false);
+}
+
+b32 OS_FileWritePrivate(String8 path, String8 data) {
+    return file_write(path, data, b_true);
 }
 
 OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir) {
