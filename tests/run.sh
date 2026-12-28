@@ -1602,15 +1602,14 @@ X
     "$app" ns:/x --script "type /; type far; wait 1; wait 1; state" > /dev/null 2>&1 || true
     check "find: one letter is not asked for, and a source that doesn't say it can is never asked (got: $out)" '[ -z "$out" ] && ! grep -q "^find" "$t/fake-find" && [ -s "$t/fake-nofind" ] && ! grep -q "^find" "$t/fake-nofind"'
     rm -f "$t/config/lopan/settings"
-    # an answer too many, to any question: it is let go, and the questions after get their own answers. (One that
-    # comes just as the next question is asked is taken for its answer: that update comes with the next. With an
-    # index-delta that is a look later than with a refresh)
+    # an answer too many, to any question: it is let go, and the questions after get their own answers. (It comes with
+    # the first. One that comes only as the next question is asked can't be told from that one's answer)
     printf 'remote.tw env FAKE_PAGES=1 FAKE_TWICE=%s/twice\nremote.tw.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
     look="refresh; goto d/b.txt; state"
     for word in refresh index-delta; do
         rm -f "$t/twice"
         boxes=$("$app" tw:/x --script "$look; sh echo $word > $t/twice; $look; $look; $look" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-        check "remote: $word answered twice, and the map goes on (b.txt at: $boxes)" 'echo "$boxes" | grep -qE "^41.00 4[12].00 4[23].00 44.00 $"'
+        check "remote: $word answered twice, and the map goes on (b.txt at: $boxes)" 'echo "$boxes" | grep -qE "^41.00 42.00 43.00 44.00 $"'
     done
     rm -f "$t/twice"
     ask="goto d/a.txt; sh echo files > $t/twice; unfold; goto d/b.txt; wait 1"
