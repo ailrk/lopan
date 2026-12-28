@@ -163,7 +163,9 @@ static void os_release(void *mem, usize size) {
 #define ARENA_HEADER  64
 #define SCRATCH_COUNT 2
 #ifndef SCRATCH_RESERVE
-#define SCRATCH_RESERVE GB(8) /* reserved, not used: the system backs only what is touched */
+/* Reserved, not used: the system backs only what is touched. Each thread has up to two. More:
+ * build this file with -D'SCRATCH_RESERVE=GB(4)' */
+#define SCRATCH_RESERVE GB(1)
 #endif
 #ifndef ARENA_CUT
 #define ARENA_CUT(cap) (cap)
@@ -318,7 +320,9 @@ static void *arena_push(Arena *arena, usize size, usize align, usize gap) {
     usize pad = AlignUpPow2(at, align) - at;
     usize left = arena->cap - arena->pos;
     if (Unlikely(pad > left || size > left - pad))
-        CbeltDie("arena out of reserve");
+        CbeltDie(arena == g_scratch[0] || arena == g_scratch[1]
+                     ? "scratch is full: build cbelt.c with a larger SCRATCH_RESERVE"
+                     : "arena out of reserve");
     usize start = arena->pos + pad;
     usize end = start + size;
     usize next = end + Min(gap, arena->cap - end);
