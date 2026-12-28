@@ -521,7 +521,12 @@ internal void watch_dirs(Project *p) {
     if (!p->watch)
         return;
     Arena *arena = ArenaAlloc(GB(1));
-    String8 *dirs = PushArrayNoZero(arena, String8, p->file_count + p->repo_count + 34);
+    /* the root, each repository's, and at most all on the way down to each file */
+    usize most = 1 + (usize)p->repo_count;
+    for (u32 i = 0; i < p->file_count; i++)
+        for (usize k = 0; k < p->files[i].path.size; k++)
+            most += p->files[i].path.str[k] == '/';
+    String8 *dirs = PushArrayNoZero(arena, String8, most);
     u32 n = 0;
     dirs[n++] = p->root;
     String8 last = { 0 };
