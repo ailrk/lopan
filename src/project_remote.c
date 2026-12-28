@@ -1335,8 +1335,8 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
             String8 fields;
             if (delta_mark(line, &fields) != Mark_File)
                 continue;
-            String8
-                part[10]; /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N [shown]] | find TEXT [PAGES]]] */
+            /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N [shown]] | find TEXT [PAGES]]] */
+            String8 part[10];
             wire_fields(t.arena, fields, part, 10);
             String8 what = ask->panel ? Str8Lit("panel") : ask->find.size ? Str8Lit("find") : Str8(0, 0);
             String8 of = ask->panel ? ask->key : ask->find;
