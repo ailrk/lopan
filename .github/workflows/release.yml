@@ -43,6 +43,7 @@ jobs:
   unix:
     needs: version
     strategy:
+      fail-fast: false # one system's trouble ends no other's
       matrix:
         include:
           - os: ubuntu-22.04
@@ -97,7 +98,6 @@ jobs:
         run: |
           d="lopan-${{ needs.version.outputs.version }}-${{ matrix.name }}"
           x="$RUNNER_TEMP/x" && mkdir -p "$x" && tar xzf "$d.tar.gz" -C "$x"
-          sh tests/windows-gui.sh "$RUNNER_TEMP/x/$d"
           cd "$RUNNER_TEMP"
           "$x/$d/lopan" --version | grep -E "^lopan ${{ needs.version.outputs.version }} \(protocol [0-9]+\)$"
           "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
@@ -125,6 +125,7 @@ jobs:
           cp -RL result "$d" && chmod -R u+w "$d"
           cp LICENSE README.md CHANGELOG.md "$d/"
           zip -qr "$d.zip" "$d"
+          sh tests/windows-gui.sh "$d"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x86_64
