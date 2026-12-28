@@ -107,11 +107,11 @@ stderr.
 | asked | answered |
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
-| `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags and grains |
+| `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, and the grains that can't be had this time |
 | `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
 | `files` | a line each, a node's id, or its id and a page (and the tab it is of); for each, its text, what is said about pieces of it, and its changes, as a `t` record |
-| `grain NAME` | the same project, cut another way, on this connection: `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
+| `grain NAME [CHOSEN]` | the same project, cut another way, on this connection (CHOSEN: only to a source with the flag `lit`, below): `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
@@ -641,11 +641,57 @@ separated by spaces (a word the window doesn't know is ignored):
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 | `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
+| `lit` | at another grain the source says where what was selected is in the new cut (below) |
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then
 offers those names, by number, instead of lopan's own; empty, it offers
 lopan's (file, interface, def, block).
+
+The window remembers the grain its reader picked for a place, and asks
+for that one in `open` the next time. GRAIN may also be a word the source
+doesn't have: lopan's own (`def`, `file`), one it can't do this time, or
+nothing. Then nobody has picked one it can show: it opens on the grain
+that shows most, and puts that first in GRAINS, which is how the window
+knows. The reader's choice isn't forgotten by this.
+
+The fifth field, MISSING, is for the grains the source has but can't show
+this time: a line each (the field is escaped as any other), the grain's
+name, a space, and what would make it possible, in the source's words:
+
+```
+type build the program with -g
+owner start it as root
+```
+
+`g` lists them pale under the others, with those words, and they can't be
+picked. Keep the words short, 60 characters or so: longer is cut. A name
+that is in GRAINS too is taken as one that can be had.
+
+**What is chosen stays lit.** Something selected in one grain is often in
+many places of another: all of one owner's blocks, by address. To a
+source with the flag `lit`, `grain` brings a second field, CHOSEN: the id
+of what is selected, as the grain before had it, or empty. The source then
+marks where it is in the new cut, with an attribute of each node:
+
+```
+a  ID  lit  SHARE
+```
+
+SHARE says how much of the node it is, from 0 to 1: 1 for a block that is
+all of it, 0.25 for a box a quarter of which is. A box is marked by its
+source, as what is in it may not be on the map yet. The lines
+come with the index and its deltas like any other, so they can follow
+what comes and goes. The window outlines those nodes until the reader
+selects something else or presses Esc; the source needn't be told, and
+may leave the lines until the next `grain`.
+
+If the new cut has a node with the id CHOSEN, the window selects that,
+and draws no `lit`. And if the reader selected nothing since, the next
+`grain` brings the same CHOSEN again, an id of a cut further back: a
+source keeps what it stood for until a `grain` brings another. A source
+without the flag loses nothing: the map comes with nothing selected, as
+before.
 
 **Paused.** Space pauses the window, so the map stays still to be read:
 nothing changes on it, nothing comes into the log, follow mode doesn't
