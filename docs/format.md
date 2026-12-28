@@ -120,6 +120,8 @@ children are steps in source order, to be stacked top to bottom, not
 arranged by their edges), `scope` (`file`: not visible outside its
 file) and `changed` (on the smallest node that holds lines differing from
 the last git commit: `lines`, or `new` for a file git does not know).
+A source can also say `lit`: how much of the node, from 0 to 1, is what was
+selected before the grain changed ([remote.md](remote.md)).
 
 ### Layers
 
