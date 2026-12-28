@@ -177,7 +177,7 @@ internal String8 layer_input(Layers *l, Index *ix, Arena *arena) {
     Out all = OutMake();
     Idx_Write(ix, &all, Idx_Nodes | Idx_Edges | Idx_Attrs);
     String8 text = OutString(&all);
-    u8 *out = (u8 *)ArenaPushAligned(arena, text.size + 1, 1);
+    u8 *out = (u8 *)ArenaPushAlignedNoZero(arena, text.size + 1, 1);
     usize n = 0;
     while (text.size) {
         u8 *start = text.str;

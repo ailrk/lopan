@@ -96,7 +96,7 @@ String8 OS_FileRead(Arena *arena, String8 path) {
     struct stat st;
     if (fstat(fd, &st) == 0) {
         usize size = (usize)st.st_size;
-        u8 *buf = (u8 *)ArenaPushAligned(arena, size + 1, 1);
+        u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, size + 1, 1);
         usize got = 0;
         while (got < size) {
             isize n = read(fd, buf + got, size - got);
@@ -555,7 +555,7 @@ internal void runs_pump(Run *runs, u32 n) {
 
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
     Run r = { .input = input, .arena = arena };
-    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     run_start(&r, argv, argc, cwd, quiet);
     if (!r.pid) {
         *exit_code = 127;
@@ -563,7 +563,7 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
     }
     runs_pump(&r, 1);
     *exit_code = child_wait(r.pid);
-    *(u8 *)ArenaPushAligned(arena, 1, 1) = 0;
+    *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
 }
 

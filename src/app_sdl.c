@@ -345,10 +345,10 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         Layers_List(layers, ix);
         Out one = OutMake();
         for (u32 i = 0; i < a->layers_on_count; i++) {
-            one.arena->pos = 0;
+            ArenaClear(one.arena);
             Layers_Run(layers, p, ix, a->layers_on[i], &one);
             if (OutString(&one).size && msg) {
-                msg->arena->pos = 0;
+                ArenaClear(msg->arena);
                 OutStr(msg, OutString(&one));
             }
         }
@@ -792,7 +792,7 @@ internal void pins_show(App *a, String8 pins) {
         a->pins_was = OutMake();
     ArenaTemp t = ScratchGet(0, 0);
     String8 shown = View_Pins(a->view, t.arena);
-    a->pins_was.arena->pos = 0;
+    ArenaClear(a->pins_was.arena);
     OutStr(&a->pins_was, shown);
     ScratchRelease(t);
 }
@@ -886,7 +886,7 @@ internal void cmd_group(App *a) {
     }
     /* none on the map and none made: those kept are of what is not on the map just now, and stay */
     if (has || made) {
-        a->groups.arena->pos = 0;
+        ArenaClear(a->groups.arena);
         if (made)
             OutStr(&a->groups, OutString(&groups));
         if (saves(a))

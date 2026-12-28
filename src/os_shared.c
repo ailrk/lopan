@@ -11,6 +11,14 @@ void OS_Die(String8 msg) {
     _exit(128);
 }
 
+/* cbelt ends the program where it can't go on (no memory, an arena that is full): as lopan does, in every program */
+internal void die_of(char const *msg) {
+    OS_Die(Str8C(msg));
+}
+__attribute__((constructor)) internal void die_as_lopan(void) {
+    CbeltSetDieHook(die_of);
+}
+
 void OS_EPrintF(char const *fmt, ...) {
     char buf[8192];
     va_list args;
@@ -34,7 +42,7 @@ void OS_DieF(char const *fmt, ...) {
 /* What fd has now, read onto the end of the arena (which then holds it):
  * how many bytes, 0 at its end, below 0 on an error (EINTR: ask again). */
 internal isize read_onto(Arena *arena, i32 fd) {
-    u8 *buf = (u8 *)ArenaPushAligned(arena, 65536, 1);
+    u8 *buf = (u8 *)ArenaPushPackedNoZero(arena, 65536, 1);
     isize n = sys_read(fd, buf, 65536);
     ArenaPopTo(arena, ArenaPos(arena) - 65536 + (n > 0 ? (usize)n : 0));
     return n;
@@ -42,7 +50,7 @@ internal isize read_onto(Arena *arena, i32 fd) {
 
 /* the arena must not be pushed by anyone else meanwhile: the result grows in place */
 String8 OS_ReadAll(Arena *arena, i32 fd) {
-    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     usize got = 0;
     for (;;) {
         isize n = read_onto(arena, fd);
@@ -52,7 +60,7 @@ String8 OS_ReadAll(Arena *arena, i32 fd) {
             break;
         got += (usize)n;
     }
-    *(u8 *)ArenaPushAligned(arena, 1, 1) = 0;
+    *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, got);
 }
 
@@ -78,7 +86,7 @@ b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 
             return b_false;
         sent += (usize)n;
     }
-    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     usize got = 0;
     for (;;) {
         isize n = read_onto(arena, proc->out);

@@ -832,11 +832,11 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
         Proj_Index(p, ix);
         Out one = OutMake(), said = OutMake();
         if (now)
-            now->arena->pos = 0;
+            ArenaClear(now->arena);
         ok = Edit_Apply(p, ix, steps[i].line, &one, &said, now);
         if (message && OutString(&said).size) {
             if (!ok)
-                message->arena->pos = 0; /* why it was refused, not what went well before */
+                ArenaClear(message->arena); /* why it was refused, not what went well before */
             else if (OutString(message).size)
                 OutStr(message, Str8Lit("; "));
             OutStr(message, OutString(&said));

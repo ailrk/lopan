@@ -150,7 +150,7 @@ internal usize cut_at_word(String8 text) {
 /* the first sentence of the comment a text starts with; empty if there is none */
 internal String8 first_sentence(Arena *arena, String8 head) {
     head = Str8Trim(opening_comment(Str8Trim(head)));
-    u8 *buf = (u8 *)ArenaPushAligned(arena, head.size + 1, 1);
+    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, head.size + 1, 1);
     usize n = 0;
     b32 word_start = b_true;
     for (usize i = 0; i < head.size && n < LABEL_MAX; i++) {

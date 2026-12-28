@@ -714,7 +714,7 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32
     cols = Max(cols, 4u);
     /* one after the other in the arena (nothing else is put there meanwhile): a row for each letter would be the
      * most, and to ask for so many is too much for a text of many MB */
-    PageRow *rows = PushArrayNoZero(arena, PageRow, 0);
+    PageRow *rows = GrowFrom(arena, PageRow);
     u32 n = 0, above = 0;
     b32 table = b_false, together = b_false; /* the line before was not empty, and its lines have a table among them */
     *widest = 0;
@@ -734,7 +734,7 @@ PageRow *Page_Wrap(Page const *page, Arena *arena, u32 cols, u8 const *hide, u32
             u32 in = from ? indent : 0;
             usize to = table && line_columns(line) >= 2 ? line.size
                                                         : wrap_end(line, place, from, cols - in, from ? 0 : indent);
-            *PushArrayNoZero(arena, PageRow, 1) = (PageRow){ l, (u32)from, (u32)to, in };
+            *GrowStruct(arena, PageRow) = (PageRow){ l, (u32)from, (u32)to, in };
             n++;
             *widest = Max(*widest, in + place[to] - place[from]);
             while (to < line.size && line.str[to] == ' ')

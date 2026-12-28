@@ -981,7 +981,7 @@ static b32 apply(Project *p, String8 op, Out *undo, Out *message) {
     Index *now = Idx_Make();
     Proj_Index(p, now);
     Out one = OutMake();
-    message->arena->pos = 0;
+    ArenaClear(message->arena);
     b32 ok = Edit_Apply(p, now, op, &one, message, 0);
     if (ok && undo) {
         Out joined = OutMake();
