@@ -1217,6 +1217,35 @@ static View *held_view(void) {
     return v;
 }
 
+/* a source that says its index whole forgets the texts held, and may send others with it: a box still has its own */
+static void test_text_after_full(Arena *arena) {
+    Settings_Set("remote.full", Str8Lit("env"));
+    Settings_Set("remote.full.lopan", Str8Lit("sh tests/full-source.sh"));
+    String8 error, one = Str8Lit("one.txt");
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("full"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    CHECK(p != 0);
+    if (!p)
+        return;
+    View *v = View_Make();
+    for (u32 looks = 0; looks < 3; looks++) {
+        Index *ix = Idx_Make();
+        if (looks)
+            Proj_Refresh(p);
+        else
+            Proj_Fetch(p, &one, 1);
+        Proj_Index(p, ix);
+        View_SetIndex(v, p, ix, looks + 1);
+        FileText *ft = file_text(v, Idx_Find(ix, one));
+        CHECK(ft != 0);
+        if (!ft)
+            break;
+        CHECK_STR(ft->text, "one, line 1\none, line 2\n");
+        CHECK(ft->paint_count == 1 && ft->paints[0].cls == 1);
+    }
+    View_SetIndex(v, 0, held_index(b_true), 9);
+    Proj_Close(p);
+}
+
 /* the editor on a log of `pages` pages, whose reader is at the end of the last */
 static f32 one_wide(void *ctx) {
     (void)ctx;
@@ -2351,6 +2380,7 @@ int main(void) {
     test_inbox_cut(arena);
     test_inbox_huge(arena);
     test_remote_find(arena);
+    test_text_after_full(arena);
     test_place_is_remote();
     test_place_said(arena);
     test_log_moves_on();

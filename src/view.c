@@ -1426,9 +1426,12 @@ internal void file_text_held(View *v, u32 file, FileText *ft) {
     if (!v->proj)
         return;
     String8 id = N(v, file)->id;
-    ft->text = Proj_Text(v->proj, id);
-    ft->paints = Proj_Paint(v->proj, id, &ft->paint_count);
-    /* copied: the project clears its own when it next looks at git */
+    /* copied, all three: the project clears its own when it next looks at git, or when a source says its index whole */
+    ft->text = Str8Copy(v->ix_arena, Proj_Text(v->proj, id));
+    Paint *paints = Proj_Paint(v->proj, id, &ft->paint_count);
+    ft->paints = PushArray(v->ix_arena, Paint, ft->paint_count + 1);
+    if (ft->paint_count)
+        MemCopy(ft->paints, paints, sizeof(Paint) * ft->paint_count);
     ft->hunks = Proj_Hunks(v->proj, v->ix_arena, id, &ft->hunk_count);
 }
 
