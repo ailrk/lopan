@@ -1,5 +1,4 @@
 #include "base_sort.h"
-#include "base_arena.h"
 
 /* one item from src to dst: whole words when its size allows */
 internal void item_copy(u8 *dst, u8 const *src, usize size) {
@@ -56,7 +55,7 @@ void Sort(void *items, usize count, usize size, SortCmp cmp, void *ctx) {
         return;
     }
     ArenaTemp scratch = ScratchGet(0, 0);
-    u8 *hold = (u8 *)ArenaPushAligned(scratch.arena, size, 16);
+    u8 *hold = (u8 *)ArenaPushAlignedNoZero(scratch.arena, size, 16);
     u8 *a = (u8 *)items;
 
     /* first, short runs sorted where they are */
@@ -70,7 +69,7 @@ void Sort(void *items, usize count, usize size, SortCmp cmp, void *ctx) {
     }
 
     /* then runs merged two by two, back and forth between the items and a buffer as long */
-    u8 *b = (u8 *)ArenaPushAligned(scratch.arena, count * size, 16);
+    u8 *b = (u8 *)ArenaPushAlignedNoZero(scratch.arena, count * size, 16);
     u8 *from = a, *to = b;
     for (usize width = SORT_RUN; width < count; width *= 2) {
         for (usize at = 0; at < count; at += 2 * width) {

@@ -1,6 +1,6 @@
 /*
  * The arenas, for the web. The sources are compiled as they are; this file
- * stands around base_arena.c and changes one thing.
+ * stands around cbelt.c and changes one thing.
  *
  * lopan reserves address space generously (ArenaAlloc(GB(64))) and lets
  * the system back only what is touched. A page in a browser has 4 GB of
@@ -20,7 +20,6 @@
  * process.
  */
 #include "../src/base_types.h"
-#include "../src/base_arena.h"
 #include "../src/os.h"
 
 usize Web_ArenaCap(usize cap) {
@@ -34,12 +33,14 @@ usize Web_ArenaCap(usize cap) {
     return cut;
 }
 
-/* the scratch arenas are made inside base_arena.c, past the cut below:
+/* the scratch arenas are made inside cbelt.c, past the cut below:
  * their reservation is given here (8 GB is not a size a page has) */
 #define SCRATCH_RESERVE MB(256)
+/* the cut is made here: cbelt's own would cut a second time */
+#define ARENA_CUT(cap) (cap)
 #define ArenaAlloc   ArenaAlloc_asked
 #define ArenaRelease ArenaRelease_asked
-#include "../src/base_arena.c"
+#include "../third_party/cbelt/cbelt.c"
 #undef ArenaAlloc
 #undef ArenaRelease
 

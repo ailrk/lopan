@@ -51,7 +51,7 @@ internal void cochange_in(Project *p, String8 prefix) {
                         u32 a = Min(files[i], files[j]), b = Max(files[i], files[j]);
                         if (a == b)
                             continue;
-                        *(u64 *)ArenaPush(pair_arena, sizeof(u64)) = (u64)a << 32 | b;
+                        *(u64 *)ArenaPushPackedNoZero(pair_arena, sizeof(u64), 8) = (u64)a << 32 | b;
                         pair_count++;
                     }
             n = 0;
@@ -108,7 +108,7 @@ internal void uncommitted(Project *p) {
         return;
     Arena *arena = ArenaAlloc(GB(2));
     Arena *strings = ArenaAlloc(GB(1));
-    Hunk *list = PushArrayNoZero(arena, Hunk, 1);
+    Hunk *list = GrowStruct(arena, Hunk);
     u32 count = 0;
     for (u32 rp = 0; rp < p->repo_count; rp++) {
         String8 prefix = p->repos[rp];
@@ -168,7 +168,7 @@ internal void uncommitted(Project *p) {
                     String8 nums = Str8Eat(&rest, ' ');
                     String8 start = Str8Eat(&nums, ',');
                     u32 c = (u32)Str8ToU64(start, 10), d = nums.size ? (u32)Str8ToU64(nums, 10) : 1;
-                    Hunk *h = PushStruct(arena, Hunk);
+                    Hunk *h = GrowStruct(arena, Hunk);
                     Unused(h);
                     list[count].path = path;
                     list[count].line0 = d ? c : (c ? c : 1);
@@ -199,7 +199,7 @@ internal void uncommitted(Project *p) {
                 String8 path = Str8Eat(&out, 0);
                 if (!path.size)
                     continue;
-                PushStruct(arena, Hunk);
+                GrowStruct(arena, Hunk);
                 list[count].path = prefix.size ? Str8PathJoin(strings, prefix, path) : Str8Copy(strings, path);
                 list[count].line0 = list[count].line1 = 0;
                 list[count].only_removed = b_false;
@@ -211,7 +211,7 @@ internal void uncommitted(Project *p) {
     }
     /* the array first, then its strings behind it */
     for (u32 i = 0; i < count; i++)
-        *PushStruct(p->hunk_arena, Hunk) = list[i];
+        *GrowStruct(p->hunk_arena, Hunk) = list[i];
     for (u32 i = 0; i < count; i++) {
         p->hunks[i].path = Str8Copy(p->hunk_arena, list[i].path);
         p->hunks[i].old = Str8Copy(p->hunk_arena, list[i].old);

@@ -189,7 +189,7 @@ Hash HashBytes(String8 data) {
 
 String8 HashToHex(Arena *arena, Hash h) {
     static u8 const digits[] = "0123456789abcdef";
-    u8 *buf = (u8 *)ArenaPushAligned(arena, HASH_HEX_LEN + 1, 1);
+    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, HASH_HEX_LEN + 1, 1);
     for (u32 i = 0; i < HASH_HEX_LEN / 2; i++) {
         buf[2 * i] = digits[h.b[i] >> 4];
         buf[2 * i + 1] = digits[h.b[i] & 15];
