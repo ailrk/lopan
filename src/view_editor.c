@@ -764,7 +764,13 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
     }
     if (v->editor.pager.again) {
         v->editor.pager.again = b_false;
-        editor_place_back(v, tx, was);
+        if (tx->still) {
+            b32 same = was->on_cell && editor_cell_again(v, tx, was) == Page_CellAt(&tx->page, text_home(tx, b_false));
+            tx->cur = text_home(tx, b_false);
+            tx->unsure = tx->unsure || !same;
+        } else {
+            editor_place_back(v, tx, was);
+        }
         if (find_settle(v))
             tx->unsure = b_true;
         return;
@@ -792,6 +798,8 @@ internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace con
         !find_shows_all(v)) /* the search stays: on this page, too, one is on a match */
         find_go(v, at, v->editor.pager.cur_from_end ? -1 : 0);
     v->editor.find.start = tx->cur;
+    tx->still =
+        wanted == NONE && !returned && !find_on(v) && !v->editor.pager.cur_from_end && !v->editor.pager.moved_on;
     tx->unsure = v->editor.pager.moved_on;
     v->editor.pager.cur_from_end = v->editor.pager.moved_on = b_false;
     tx->want_len = 0;
@@ -982,6 +990,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
     }
     if (!v->editor.open || !v->editor.focused)
         return b_false;
+    v->editor.text.still = b_false;
     if (v->editor.nothing) { /* the keys are for a text that isn't seen: only out of here */
         if (key == VKey_Up && (mods & VMod_Alt))
             editor_go_out(v);
@@ -1112,6 +1121,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
 internal b32 editor_char(View *v, u8 c) {
     if (!v->editor.open || !v->editor.focused)
         return b_false;
+    v->editor.text.still = b_false;
     if (v->editor.nothing) {
         if (c == 'q' || c == 'o')
             editor_close(v);
@@ -1166,6 +1176,7 @@ internal b32 editor_char(View *v, u8 c) {
 /* ---- the mouse ---- */
 
 internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
+    v->editor.text.still = b_false;
     switch (h->kind) {
     case Hot_Unfold:
         editor_open(v, h->arg, Str8(0, 0));
@@ -1412,6 +1423,7 @@ internal b32 editor_wheel(View *v, f32 x, f32 y, f32 dy, b32 across) {
         return b_true; /* what is there doesn't move */
     b32 on_panel = p.panel && (p.beneath ? y >= p.page_bottom : x >= p.panel_x);
     EditorText *tx = on_panel ? &v->editor.panel.text : &v->editor.text;
+    tx->still = b_false;
     if (across)
         editor_go_across(v, tx, tx->shown_across - dy * 6); /* places */
     else
