@@ -206,11 +206,14 @@ parts_text() { # ID NAME KEY (no KEY: the page)
 
 answer() {
     n=$(printf '%s' "$2" | wc -c)
-    printf '%s\t%d\n%s' "$1" $((n)) "$2"
     if [ -n "${FAKE_TWICE:-}" ] && [ -f "$FAKE_TWICE" ] && [ "$(cat "$FAKE_TWICE")" = "$word" ]; then
         rm -f "$FAKE_TWICE"
-        printf '%s\t%d\n%s' "$1" $((n)) "$2"
+        # both in one write: the second is there before the next question is asked, however slow the machine is
+        printf '%s\t%d\n%s%s\t%d\n%s' "$1" $((n)) "$2" "$1" $((n)) "$2" > "$tmpbody"
+        cat "$tmpbody"
+        return
     fi
+    printf '%s\t%d\n%s' "$1" $((n)) "$2"
 }
 
 index() {
