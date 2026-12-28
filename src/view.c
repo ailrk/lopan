@@ -432,6 +432,7 @@ typedef struct {
     u32 barring;  /* held by a scroll bar: 1 + Bar_... */
     f32 bar_grab; /* where on its handle */
     EditorTab tab;
+    f32 tabs_moved; /* how far the row of tabs is moved, where there is no room for all */
     Pager pager;
     EditorText text;
     EditorCell cell;

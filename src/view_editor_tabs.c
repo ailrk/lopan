@@ -232,8 +232,9 @@ internal f32 tab_width(View *v, Tab const *tab) {
 }
 
 /* The row of tabs, and right of them the pager if the tab has more than a
- * page. More than there is room for: the row is moved so that the open one
- * is in sight, and two arrows at its end go to the one before and after */
+ * page. More than there is room for: the row is moved when the open one isn't
+ * wholly in sight, so far that a piece of its neighbour is, too, and stands
+ * still else. Two arrows at its end go to the one before and after */
 internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     f32 h = U(v, EDITOR_TABS);
@@ -266,7 +267,12 @@ internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w
             hot_add(v, bx, y, bw, h, Hot_EditorTabStep, k);
         }
     }
-    f32 moved = tight ? Clamp(0.0f, open_at + open_w / 2 - room / 2, all - room) : 0;
+    f32 moved = tight ? v->editor.tabs_moved : 0, beside = Min(U(v, 30), Max(0.0f, (room - open_w) / 2));
+    if (open_at < moved)
+        moved = open_at - beside;
+    else if (open_at + open_w > moved + room)
+        moved = open_at + open_w + beside - room;
+    moved = v->editor.tabs_moved = tight ? Clamp(0.0f, moved, all - room) : 0;
 
     g->clip(g->ctx, x, y, room, h + 1);
     f32 tx = x - moved;
