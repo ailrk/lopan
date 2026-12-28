@@ -906,6 +906,10 @@ if [ -x "$app" ]; then
     { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 18); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
     said=$("$app" "$lw" --size 900x700 --script "goto a.c#step_number_18; pick a.c#step_number_1; type w; state" 2>/dev/null | sed -n 's/^toast //p') || true
     check "app: a way too long for the window is cut in the middle, not at its end (got: $said)" 'echo "$said" | grep -qE "^17 steps:  step_number_18  →  step_number_17 .*  …  →  .*step_number_2  →  step_number_1$"'
+    # one with more steps than are kept is said to be that, and not to be none
+    { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 40); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
+    said=$("$app" "$lw" --size 1300x700 --script "goto a.c#step_number_40; pick a.c#step_number_1; type w; state; goto a.c#step_number_24; pick a.c#step_number_1; type w; way" 2>/dev/null | grep "^toast\|^a.c#" | cut -c1-90 | tr '\n' '|') || true
+    check "app: a way of too many steps is said to be too long, one that just fits is shown (got: $said)" 'echo "$said" | grep -q "^toast the path between them has 39 steps: too long to show (23 at most)|a.c#step_number_24 -> "'
     # settings: written to the user's configuration, and they say where the cache is
     "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'

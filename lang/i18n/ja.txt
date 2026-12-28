@@ -19,6 +19,7 @@ it can't go there	そこには移動できません
 Shift+click a second place, then w	もう1か所を Shift+クリックして w
 one is inside the other	一方がもう一方に含まれています
 no path between them	経路が見つかりません
+the path between them has %u steps: too long to show (%u at most)	経路は %u ステップあり、長すぎて表示できません（最大 %u）
 %u step:  	%u ステップ：
 %u steps:  	%u ステップ：
 steps: %u, without a call: %u  ·  	ステップ：%u、呼び出しでないもの：%u  ·  

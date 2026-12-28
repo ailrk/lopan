@@ -19,6 +19,7 @@ it can't go there	dorthin verschieben nicht möglich
 Shift+click a second place, then w	Umschalt+Klick auf eine zweite Stelle, dann w
 one is inside the other	eines enthält das andere
 no path between them	kein Pfad gefunden
+the path between them has %u steps: too long to show (%u at most)	der Pfad hat %u Schritte: zu lang zum Anzeigen (höchstens %u)
 %u step:  	%u Schritt:  
 %u steps:  	%u Schritte:  
 steps: %u, without a call: %u  ·  	Schritte: %u, davon ohne Aufruf: %u  ·  
