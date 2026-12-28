@@ -134,6 +134,10 @@ static void test_strings(Arena *arena) {
 /* ---- arenas ---- */
 
 static void test_arena(void) {
+    /* a file of any size is read whole into scratch: more room than cbelt gives by itself (src/base_cbelt.c) */
+    ArenaTemp big = ScratchGet(0, 0);
+    CHECK(big.arena->cap >= GB(8));
+    ScratchRelease(big);
     Arena *a = ArenaAlloc(MB(64));
     u8 *p = PushArray(a, u8, 1000);
     b32 zero = b_true;
