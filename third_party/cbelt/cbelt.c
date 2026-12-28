@@ -265,8 +265,9 @@ static Arena *arena_make(usize cap) {
     }
     if (!arena) {
         usize mapped = SPARE_MAPPED;
-        while (mapped < total)
+        while (mapped < cap)
             mapped *= 2;
+        mapped += KB(64); /* for the header: with it inside, room for 8 GB would take 16 */
         arena = os_reserve(mapped);
         if (!arena)
             CbeltDie("could not reserve memory for an arena");
