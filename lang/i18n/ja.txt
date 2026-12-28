@@ -325,6 +325,9 @@ floating over the map	マップの上に浮かせる
 this page did not come	このページは届きませんでした
 reading…	読み込み中…
 not on the map now	現在マップ上にありません
+%.*s is not on the map now: this is what it was in	%.*s は現在マップ上にありません。これはそれが入っていた場所です
+nothing further back	これより前はありません
+nothing further on	これより先はありません
 its text	テキスト
 zoom in to read the selection	選択中の項目を拡大して読む
 zoom	ズーム

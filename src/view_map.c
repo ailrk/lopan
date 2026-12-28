@@ -822,13 +822,14 @@ internal void turn_take(View *v, u32 k) {
     Box64 b = v->box[i];
     TextGeo t = text_geo(v, i, b);
     u32 to = v->turn[k].up ? c + 1 : c - 1;
+    Camera was = camera_goal(v);
     if (i == v->sel.at && read_goes_on(v)) {
         /* in a text that is read: the wheel reads on from there */
         f64 x, head, foot;
         v->read.col = to;
         read_span(v, i, v->read.s, &x, &head, &foot);
-        history_push(v);
         read_to(v, x, v->turn[k].up ? head : foot, b_true);
+        history_viewed(v, was);
         return;
     }
     /* where that column is, not where the view is now plus a column: the
@@ -843,7 +844,6 @@ internal void turn_take(View *v, u32 k) {
     f64 cy = v->turn[k].up ? top + margin : end - margin;
     if ((end - top) * s < v->H - 2 * U(v, 70))
         cy = (top + end) / 2; /* all of it fits: in the middle */
-    history_push(v);
     v->zoom_to = 0;
     v->fly_s0 = s;
     v->fly_cx0 = (v->W / 2 - v->ox) / s;
@@ -853,6 +853,7 @@ internal void turn_take(View *v, u32 k) {
     v->fly_cy1 = cy;
     v->fly_t0 = v->now;
     v->flying = b_true;
+    history_viewed(v, was);
 }
 
 internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, String8 text, f32 cx, f32 ly);

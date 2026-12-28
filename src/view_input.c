@@ -548,9 +548,6 @@ void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
         return;
     }
     v->multi_count = 0;
-    /* where the eye was is remembered: [ goes back to it */
-    if (at != NONE && at != v->sel.at && v->sel.at != NONE)
-        history_push(v);
     select_node(v, at == v->sel.at ? NONE : at);
 }
 
@@ -886,8 +883,9 @@ internal void map_key(View *v, u32 key, u32 mods) {
         break;
     case VKey_Enter:
         if (v->sel.at != NONE) {
-            history_push(v);
+            Camera was = camera_goal(v);
             look_at(v, v->sel.at, 0, b_true);
+            history_viewed(v, was);
         }
         break;
     case VKey_F5:

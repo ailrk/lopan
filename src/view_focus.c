@@ -138,16 +138,17 @@ internal void go_to_use(View *v, u32 k) {
         return;
     Ref *r = use_ref(v, k);
     u32 leaf = use_leaf(v, r);
+    Camera was = camera_goal(v);
     if (leaf == NONE) {
         u32 to = use_in(v, k) ? r->src : r->dst;
-        history_push(v);
         fly_to_box(v, focus_box(v, to), reading_scale(v));
+        history_viewed(v, was);
         return;
     }
     f64 name_end;
     Box64 line = use_line_box(v, r, leaf, &name_end);
-    history_push(v);
     fly_to_line(v, line, name_end);
+    history_viewed(v, was);
     v->flash_ref = v->ref_order[v->uses[k]];
     v->flash_t0 = v->now;
 }
@@ -631,8 +632,9 @@ internal void show_way(View *v) {
         y1 = Max(y1, bx.y + bx.h);
     }
     Box64 all = { x0, y0, x1 - x0, y1 - y0 };
-    history_push(v);
+    Camera was = camera_goal(v);
     fly_to_box(v, all, reading_scale(v)); /* (beside the cards: a place under one of them isn't seen) */
+    history_viewed(v, was);
     /* steps that are no call are said to be none: nothing need ever run along them */
     u32 steps = v->way_count - 1, no_calls = 0;
     for (u32 i = 1; i < v->way_count; i++)

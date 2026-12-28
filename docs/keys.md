@@ -42,7 +42,7 @@
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
 | `s`, `p` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |
 | `h` | history: the places you looked at, as a list |
-| `[` `]` | back and forward through history |
+| `[` `]` | back and forward through the places you were at: the box, the view, and what the editor showed of it |
 | `w` | with two places selected (click one, Shift+click the other): the path from one to the other, call by call. A dashed step is no call: there the name only stands in the code, and the step says "mentions" |
 | `g` | detail level: files (each whole, links between files), interfaces (each function as its doc comment and signature), definitions, or blocks inside them. A program that draws its own map has its own; those it can't show this time are pale, with what they need. A project opens at the one you picked there last, and what you selected stays outlined where it is in the new one, until you select something else or press Esc |
 | `G` | group: split long files and big flat directories into parts, based on what connects to what (again to remove the groups) |

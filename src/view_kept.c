@@ -284,6 +284,7 @@ internal Held held[] = {
 
 void View_AskFor(View *v, String8 id) {
     v->editor.sought.on = b_false;
+    v->hist.to = NONE;
     v->asked_id_len = (u32)Min(id.size, sizeof(v->asked_id));
     MemCopy(v->asked_id, id.str, v->asked_id_len);
 }
@@ -294,6 +295,7 @@ String8 View_AskedFor(View *v) {
 
 void View_AskedDrop(View *v) {
     v->editor.sought.on = b_false;
+    v->hist.to = NONE;
     v->asked_id_len = 0;
 }
 

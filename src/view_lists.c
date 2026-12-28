@@ -282,7 +282,6 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     u32 at = place_find(v, place);
     if (at == NONE)
         return b_false;
-    history_push(v);
     select_node(v, at);
     look_at(v, at, 0, b_true);
     char t[160];
@@ -1006,6 +1005,7 @@ String8 View_State(View *v, Arena *arena) {
                     break;
                 }
         }
+        history_state(v, &o);
         editor_state(v, &o);
         if (v->stat_count) {
             /* a source's stats panel: its rows, the first's chart, and where that row is */
@@ -1125,13 +1125,14 @@ internal u32 list_rows(View *v, u32 *rows, u32 cap) {
         }
     } else if (v->hist_open) {
         String8 last = { 0 };
-        for (u32 i = v->hist_count; i-- > 0;) {
-            if (!v->hist[i].sel.size || Str8Match(last, v->hist[i].sel))
+        for (u32 i = v->hist.count; i-- > 0;) {
+            String8 box = place_box(&v->hist.places[i]);
+            if (!box.size || Str8Match(last, box))
                 continue; /* the same place twice in a row is one row */
-            u32 at = Idx_Find(v->ix, v->hist[i].sel);
+            u32 at = Idx_Find(v->ix, box);
             if (at == NONE)
                 continue;
-            last = v->hist[i].sel;
+            last = box;
             i32 sc = list_score(v, display_name(v, at), where_of(v, at));
             if (sc >= 0)
                 rank_in(rows, scores, &count, cap, i, sc, v->list_len > 0);
@@ -1141,6 +1142,8 @@ internal u32 list_rows(View *v, u32 *rows, u32 cap) {
 }
 
 internal void list_open(View *v, b32 pins) {
+    if (!pins)
+        history_keep(v); /* where one is now is in it */
     v->pins_open = pins;
     v->hist_open = !pins;
     v->list_len = 0;
@@ -1212,8 +1215,8 @@ internal void draw_list(View *v) {
                     over ? v->pal.kinds[5] : v->pal.dim, 0);
             hot_add(v, dx, ry, del, U(v, 22), Hot_PinDel, k);
         } else {
-            u32 at = Idx_Find(v->ix, v->hist[k].sel);
-            b32 here = k == v->hist_at || (v->hist_at == v->hist_count && at == v->sel.at);
+            u32 at = Idx_Find(v->ix, place_box(&v->hist.places[k]));
+            b32 here = k == v->hist.at && !v->hist.off;
             if (here)
                 g->rect(g->ctx, rx, ry, U(v, 3), U(v, 22), v->pal.in);
             row(v, rx, ry, rw, display_name(v, at), where_of(v, at), Hot_Hist, k, on);

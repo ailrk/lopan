@@ -325,6 +325,9 @@ floating over the map	schwebend über der Karte
 this page did not come	Diese Seite ist nicht angekommen
 reading…	wird gelesen…
 not on the map now	derzeit nicht auf der Karte
+%.*s is not on the map now: this is what it was in	%.*s ist derzeit nicht auf der Karte: hier war es
+nothing further back	weiter zurück ist nichts
+nothing further on	weiter vor ist nichts
 its text	Text
 zoom in to read the selection	Auswahl zum Lesen vergrößern
 zoom	zoomen

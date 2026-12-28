@@ -1,8 +1,10 @@
 #!/bin/sh
-# full-source.sh serve: a source (docs/remote.md) of two files, one.txt and two.txt, that says its index whole every time
+# full-source.sh [find] serve: a source (docs/remote.md) of two files, one.txt and two.txt, that says its index whole every time
 # (`full`), though nothing changed. From the second one on it sends two.txt's text along.
 tab=$(printf '\t')
 times=0
+finds=""
+[ "$1" = find ] && finds="${tab}find" # and that it can be asked for what is not on the map
 say() { # WORD BODY
     printf '%s\t%s\n%s' "$1" "$(printf '%s' "$2" | wc -c | tr -d ' ')" "$2"
 }
@@ -16,7 +18,7 @@ while IFS="$tab" read -r word size; do
     [ "${size:-0}" -gt 0 ] && body=$(dd bs=1 count="$size" 2> /dev/null)
     case "$word" in
         hello) say ok "3${tab}full" ;;
-        open) say ok "/x${tab}full" ;;
+        open) say ok "/x${tab}full$finds" ;;
         refresh) say ok "1${tab}0${tab}0" ;;
         index-delta)
             times=$((times + 1))

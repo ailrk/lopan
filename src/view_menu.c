@@ -241,7 +241,6 @@ internal void copy_said(View *v, String8 text, String8 said) {
 /* every link of the node shown, the indirect ones too */
 internal void show_reach(View *v, u32 at) {
     if (at != v->sel.at) {
-        history_push(v);
         select_node(v, at);
     }
     if (!v->reach) {
@@ -259,7 +258,9 @@ internal void way_to(View *v, u32 at) {
     hold(v, &v->multi[v->multi_count++], from);
     hold(v, &v->multi[v->multi_count++], at);
     select_node(v, at);
+    v->hist.moves = b_true; /* (that was the step) */
     show_way(v);
+    v->hist.moves = b_false;
 }
 
 /* a row that acts on the node the menu was opened on; false if the row is not one of those. what: of Act_CopyWhat */

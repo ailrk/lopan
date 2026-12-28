@@ -42,6 +42,7 @@
  *                 cells (_cell), its panel's parts (_parts), the
  *                 panel beside it (_panel) and view_pager, which turns its
  *                 pages (a page is lopan_page's)
+ *   view_history  the way back through the places the reader was at
  *   view_lists    the log of changes, pins, the lists of pins and places
  *   view_menu     the right-click menu, and View_Draw: the frame, in order
  *   view_edit     what is under the pointer, moving a place by hand
@@ -125,9 +126,8 @@ typedef struct {
     b32 far;
 } Rel; /* far: reached through others, not directly (the a key) */
 typedef struct {
-    f64 cx, cy, s;
-    String8 sel;
-} Place;
+    f64 s, cx, cy; /* the scale, and what is in the middle of the window */
+} Camera;
 
 enum {
     Feed_Change,
@@ -397,6 +397,32 @@ typedef struct {
     u32 back_key_len;
 } EditorFind;
 
+/* where the reader was in a text, kept for [ and ] (view_history.c) */
+typedef struct {
+    PagePos cur;
+    u32 row;            /* the cursor's */
+    f32 scroll, across; /* how far the text was scrolled */
+    u32 nth, key_len;   /* the cell the cursor was on: which of those with its key; key_len 0: none with one */
+    u8 key[1024];
+} PlaceSpot;
+
+typedef struct {
+    u32 k;
+    b32 to_come; /* it was asked for and not here when it was left: spot.key is the cell it was to open on */
+    b32 at_end;  /* of a log: it opens at its end again, wherever that is */
+    b32 still;
+    PlaceSpot spot;
+} PlacePage;
+
+typedef struct {
+    b32 shown, focused;
+    u8 part[120], seen[120];
+    u32 part_len, seen_len;
+    u64 open[64];
+    u32 open_count;
+    PlaceSpot spot;
+} PlacePanel;
+
 typedef struct {
     b32 open;
     b32 focused;              /* it has the keys: from opening it or a click on it, till Esc or a click off it */
@@ -456,7 +482,59 @@ typedef struct {
         u8 tab[120], at[1024];
         u32 tab_len, at_len, tab_page, page;
     } sought;
+    /* where the reader was, at a place they went back to: until its page is here, and what the panel says */
+    struct {
+        b32 page_on, panel_on;
+        PlacePage page;
+        PlacePanel panel;
+    } back;
 } Editor;
+
+/* a text too long for the window, opened at its beginning, or in the column clicked on: the wheel reads on in it (read_wheel) */
+typedef struct {
+    b32 on, told;  /* told: that Ctrl and the wheel zoom */
+    u32 col;       /* the column of the text that is read */
+    f64 s, cx, cy; /* where that put the camera: anywhere else, the reader has moved it, and it is over */
+    Box64 box;     /* and where the text was then */
+    f64 wheel_t;   /* the wheel's last turn */
+    f32 past;      /* turned past the column's end since the wheel was still, in notches; < 0: up */
+    b32 may_pass;  /* that turn began at the end: it may go on in the next column */
+} Reading;
+
+/* a place the reader was at (view_history.c) */
+typedef struct {
+    b32 has_box;    /* one was selected */
+    u8 ids[4096];   /* its id and those of what it is in, one after another, from the inside out */
+    u32 id_end[16]; /* where each ends */
+    u32 id_count;
+    u8 name[120]; /* to say which it was */
+    u32 name_len;
+    Camera camera;
+    Box64 box;     /* the box, as it was */
+    Box64 from;    /* the one the camera is measured from */
+    u32 camera_of; /* which of the ids that is; NONE: the whole map */
+    Reading read;
+    /* the editor */
+    b32 editor; /* it was open */
+    u8 read_id
+        [300]; /* the box it read: the selected one, or with none selected the last; read_len 0: that had nothing */
+    u32 read_len;
+    b32 focused;
+    u8 tab[120];
+    u32 tab_len;
+    PlacePage page;
+    PlacePanel panel;
+} Place;
+
+typedef struct {
+    Place places[MAX_HISTORY];
+    u32 count, at; /* at: the mark, where the reader is */
+    u32 to;        /* gone back to, and not on the map: its source was asked for it; NONE: none is */
+    b32 off;       /* nothing is selected: the mark is where the reader was before */
+    b32 stands_in; /* the box at the mark is gone, and another is shown for it */
+    b32 follows;   /* follow mode made the place at the mark: where it goes on to is the same step */
+    b32 moves;     /* the selection is being changed by what is no step of the reader's */
+} History;
 
 typedef struct {
     f32 x, y, w, h;
@@ -611,16 +689,7 @@ struct View {
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
-    /* a text too long for the window, opened at its beginning, or in the column clicked on: the wheel reads on in it (read_wheel) */
-    struct {
-        b32 on, told;  /* told: that Ctrl and the wheel zoom */
-        u32 col;       /* the column of the text that is read */
-        f64 s, cx, cy; /* where that put the camera: anywhere else, the reader has moved it, and it is over */
-        Box64 box;     /* and where the text was then */
-        f64 wheel_t;   /* the wheel's last turn */
-        f32 past;      /* turned past the column's end since the wheel was still, in notches; < 0: up */
-        b32 may_pass;  /* that turn began at the end: it may go on in the next column */
-    } read;
+    Reading read;
 
     /* selection */
     NodeRef sel, hover;
@@ -762,9 +831,7 @@ struct View {
     u32 type_count;
 
     /* history */
-    Place hist[MAX_HISTORY];
-    u8 hist_ids[MAX_HISTORY][512];
-    u32 hist_count, hist_at;
+    History hist;
 
     /* search */
     b32 searching;
@@ -886,7 +953,25 @@ struct View {
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
-internal void trail_selected(View *v, u32 node);               /* view_trail.c */
+internal void trail_selected(View *v, u32 node); /* view_trail.c */
+/* view_history.c: what the rest tells it, and asks of it */
+internal void history_clear(View *v);
+internal Camera camera_goal(View *v);
+internal void history_keep(View *v);
+internal void history_step(View *v);
+internal void history_add(View *v);
+internal void history_viewed(View *v, Camera was);
+internal void history_selects(View *v, u32 node);
+internal void history_index_came(View *v, b32 had_selection);
+internal void history_came_to(View *v);
+internal void history_follow(View *v, u32 node);
+internal b32 history_asked(View *v, u32 to, b32 came);
+internal void history_page_came(View *v);
+internal void history_panel_came(View *v);
+internal void history_go(View *v, int dir);
+internal void history_jump(View *v, u32 at);
+internal void history_state(View *v, Out *o);
+internal String8 place_box(Place *p);
 internal b32 trail_alone(View *v);                             /* view_trail.c */
 internal void all_links_index_came(View *v, b32 same_project); /* view_all.c */
 internal void all_links_grain_came(View *v);
@@ -1606,30 +1691,6 @@ internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
     fly_to(v, s, cx, cy);
 }
 
-internal void history_push(View *v) {
-    if (!v->ix || v->s <= 0)
-        return;
-    if (v->hist_at < v->hist_count)
-        v->hist_count = v->hist_at; /* drop the forward part */
-    if (v->hist_count == MAX_HISTORY) {
-        for (u32 i = 1; i < MAX_HISTORY; i++) {
-            v->hist[i - 1] = v->hist[i];
-            MemCopy(v->hist_ids[i - 1], v->hist_ids[i], sizeof(v->hist_ids[0]));
-            v->hist[i - 1].sel.str = v->hist_ids[i - 1];
-        }
-        v->hist_count--;
-    }
-    Place *p = &v->hist[v->hist_count];
-    p->s = v->s;
-    p->cx = (v->W / 2 - v->ox) / v->s;
-    p->cy = (v->H / 2 - v->oy) / v->s;
-    usize n = Min(v->sel_id.size, sizeof(v->hist_ids[0]));
-    MemCopy(v->hist_ids[v->hist_count], v->sel_id.str, n);
-    p->sel = Str8(v->hist_ids[v->hist_count], n);
-    v->hist_count++;
-    v->hist_at = v->hist_count;
-}
-
 /* ---- selection ---- */
 
 internal int cmp_rel(void const *a, void const *b, void *ctx) {
@@ -1770,7 +1831,10 @@ internal u32 used_around(View *v, u32 node) {
     return best;
 }
 
+/* Another box selected than the one that is, or none, is a step of the reader's ([ goes back over it, view_history.c),
+ * but for what sets hist.moves meanwhile */
 internal void select_node(View *v, u32 node) {
+    history_selects(v, node);
     if (!v->trail_kept) { /* (then it is only a new index: nothing the reader did) */
         View_AskedDrop(v);
         v->chosen_len = v->lit_count = 0;
@@ -1877,7 +1941,6 @@ internal void look_at(View *v, u32 node, f64 const *spot, b32 animate);
 internal void go_to_spot(View *v, u32 node, f64 const *spot, b32 animate) {
     if (node == NONE)
         return;
-    history_push(v);
     select_node(v, node);
     look_at(v, node, spot, animate);
 }
@@ -1886,48 +1949,12 @@ internal void go_to(View *v, u32 node, b32 animate) {
     go_to_spot(v, node, 0, animate);
 }
 
-/* the place of the history we are at: selected again, and flown to */
-internal void history_show(View *v) {
-    Place *p = &v->hist[v->hist_at];
-    select_node(v, p->sel.size ? Idx_Find(v->ix, p->sel) : NONE);
-    fly_to(v, p->s, p->cx, p->cy);
-}
-
-/* to a place of the history, by where it is in the list */
-internal void history_jump(View *v, u32 at) {
-    if (at >= v->hist_count)
-        return;
-    if (v->hist_at == v->hist_count) {
-        history_push(v);
-        if (at >= v->hist_count)
-            return;
-    } /* where we are, to come back to */
-    v->hist_at = at;
-    history_show(v);
-}
-
-internal void history_go(View *v, int dir) {
-    if (dir < 0) {
-        if (!v->hist_at)
-            return;
-        if (v->hist_at == v->hist_count) { /* remember where we are, to come forward to */
-            history_push(v);
-            v->hist_at = v->hist_count - 1;
-        }
-        v->hist_at--;
-    } else {
-        if (v->hist_at + 1 >= v->hist_count)
-            return;
-        v->hist_at++;
-    }
-    history_show(v);
-}
-
 /* ---- the view made, and what the app sets on it ---- */
 
 View *View_Make(void) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
+    v->hist.to = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
     v->cmd_arena = ArenaAlloc(GB(1));
@@ -2147,7 +2174,7 @@ void View_Clear(View *v) {
     v->sel_id = Str8(v->sel_id_buf, 0);
     v->chosen_len = v->lit_count = 0;
     v->multi_count = v->way_count = 0;
-    v->hist_count = v->hist_at = 0;
+    history_clear(v);
     v->feed_count = 0;
     v->menu_open = b_false;
     v->searching = b_false;
@@ -2585,6 +2612,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     if (v->proj != p)
         View_SetStats(v, Str8(0, 0), Str8(0, 0)); /* another project: none of the last one's stats */
     b32 same_project = old && v->proj == p;
+    if (same_project)
+        history_keep(v); /* while all of the place is still there */
+    b32 had_selection = v->sel.at != NONE;
+    u32 went_back_to = v->hist.to; /* (what [ asked for, if that comes with this one) */
     Arena *next = ArenaAlloc(GB(16));
     u32 n = ix->node_count;
 
@@ -2699,19 +2730,22 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     u32 way_steps = v->way_count; /* (a selection made ends a path shown; this one is the same selection) */
     select_node(v, v->sel.at);
     v->way_count = way_steps;
-    if (v->asked_came) {
+    if (v->asked_came && !history_asked(v, went_back_to, b_true)) {
         if (!v->editor.sought.on)
             searched_add(v, v->sel.at);
-        go_to(v, v->sel.at, v->W > 0); /* what was asked for by its id has come: there */
+        /* What was asked for by its id has come: there. The place that is left was kept above: here it is gone */
+        history_came_to(v);
+        look_at(v, v->sel.at, 0, v->W > 0);
     }
     v->trail_kept = b_false;
     trail_index_came(v);
+    history_index_came(v, had_selection);
 
     if (!same_project) {
         v->editor.sought.on = b_false;
         v->morphing = b_false;
         v->recent_count = 0;
-        v->hist_count = v->hist_at = 0;
+        history_clear(v);
         v->fitted = b_false;
         v->now = now;
         return;
@@ -2728,7 +2762,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->recent_count = a.recent_count;
         v->recent_at = 0;
         if (v->follow && !v->down) {
-            go_to(v, biggest_of(ix, a.recent, a.recent_count), v->W > 0);
+            history_follow(v, biggest_of(ix, a.recent, a.recent_count));
             v->recent_at = 1;
         }
     } else {
@@ -3060,8 +3094,9 @@ internal void new_file_prompt(View *v, u32 node) {
 
 /* the whole map in sight, from wherever */
 internal void show_all(View *v) {
-    history_push(v);
+    Camera was = camera_goal(v);
     fly_to_box(v, v->box[v->ix->root], 0);
+    history_viewed(v, was);
 }
 
 #include "view_tilt.c"
@@ -3100,6 +3135,8 @@ internal void show_all(View *v) {
 #include "view_editor_tabs.c"
 
 #include "view_editor.c"
+
+#include "view_history.c"
 
 #include "view_lists.c"
 

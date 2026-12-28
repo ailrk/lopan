@@ -151,9 +151,10 @@ internal void trail_index_came(View *v) {
     b32 stood_for_it = v->sel.at == NONE || inside(v, node, v->sel.at);
     if (!stood_for_it)
         return;
-    v->trail_kept = b_true;
+    v->trail_kept = v->hist.moves = b_true;
     select_node(v, node);
-    v->trail_kept = b_false;
+    v->trail_kept = v->hist.moves = b_false;
+    v->hist.off = b_false;
 }
 
 /* one step back; false if there is no trail to go back on */
@@ -168,13 +169,13 @@ internal b32 trail_back(View *v) {
  * walked, and those gone back over, are in the history too: what is on the
  * trail is passed over there, or back would lead onto the trail again. */
 internal void trail_leave(View *v) {
-    u32 before = v->hist_at;
-    while (before && Trail_Find(&v->trail, v->hist[before - 1].sel) != NONE)
-        before--;
-    if (!before)
-        return; /* the trail is where the reader began */
-    v->hist_at = before;
-    history_go(v, -1);
+    history_keep(v);
+    u32 k = v->hist.at;
+    while (k && Trail_Find(&v->trail, place_box(&v->hist.places[k])) != NONE)
+        k--;
+    b32 before = v->hist.count && Trail_Find(&v->trail, place_box(&v->hist.places[k])) == NONE;
+    if (before) /* (else the trail is where the reader began) */
+        history_jump(v, k);
 }
 
 /* A place selected by other means than a link: on the trail, the reader is
@@ -222,8 +223,9 @@ internal b32 trail_fit(View *v) {
     if (x1 < x0)
         return b_false;
     Box64 all = { x0, y0, x1 - x0, y1 - y0 };
-    history_push(v);
+    Camera was = camera_goal(v);
     fly_to_box(v, all, 0);
+    history_viewed(v, was);
     return b_true;
 }
 

@@ -157,7 +157,10 @@ void View_Looked(View *v, f64 now) {
     if (!v->asked_id_len || !v->ix || asked_waits(v) || ++v->asked_looks < SEEK_LOOKS)
         return;
     b32 by_link = v->editor.sought.on; /* (nothing was found by a search then) */
+    u32 back_to = v->hist.to;
     View_AskedDrop(v);
+    if (history_asked(v, back_to, b_false))
+        return;
     if (by_link)
         View_Toast(v, TR("not on the map now"), now);
     else
@@ -172,6 +175,9 @@ internal b32 asked_due(View *v) {
 /* there now, as at the index that brought it */
 internal void asked_go(View *v) {
     u32 node = Idx_Find(v->ix, View_AskedFor(v));
+    history_keep(v);
+    if (history_asked(v, v->hist.to, b_true))
+        return;
     b32 by_link = v->editor.sought.on;
     if (!by_link)
         searched_add(v, node);

@@ -1537,6 +1537,8 @@ static void test_untouched(void) {
 }
 
 /* a link to a page the index doesn't know of yet */
+#include "history.c"
+
 static void test_page_ahead(void) {
     Gfx g = { .mono_advance = one_wide };
     for (u32 way = 0; way < 4; way++) {
@@ -2642,6 +2644,8 @@ int main(void) {
     test_held_let_go();
     test_change_signs();
     test_none_left();
+    test_way_back();
+    test_way_asked(arena);
     test_tones(arena);
     test_tables(arena);
     test_tint_contrast();

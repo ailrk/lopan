@@ -325,6 +325,9 @@ floating over the map	浮在地图上方
 this page did not come	未收到此页
 reading…	读取中…
 not on the map now	当前不在地图上
+%.*s is not on the map now: this is what it was in	%.*s 当前不在地图上：这是它原来所在的位置
+nothing further back	前面没有了
+nothing further on	后面没有了
 its text	文本内容
 zoom in to read the selection	放大后阅读选中内容
 zoom	缩放

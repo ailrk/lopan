@@ -18,6 +18,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - The map follows every file again in projects with more directories than files, as Java and Kotlin ones often have. A change in some of
   them was missed until you pressed F5.
 - The text in a box stays when you change the detail level of a big project on another machine. It could turn into empty squares.
+- `[` and `]` go through the places you were at the same way every time. You get back the box, the view, and the editor with its tab, page,
+  row and panel; a click on a box counts as a place, too. After following a link to a box that first had to be fetched, `[` did not lead
+  back. If a box is gone, you get what it was in, and lopan says so.
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
 

@@ -32,6 +32,7 @@ internal void pager_go(View *v, u32 k) {
     if (!v->editor.open || k < 1 || (v->editor.pager.pages && k > v->editor.pager.pages))
         return;
     v->editor.panel.focused = b_false; /* the keys are the page's */
+    v->editor.back.page_on = v->editor.back.panel_on = b_false;
     v->editor.pager.k = k;
     if (v->editor.gone) { /* nothing more comes of it */
         editor_show_kept(v);

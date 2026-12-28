@@ -316,6 +316,7 @@ internal void editor_close(View *v) {
     editor_value_drop(v);
     editor_drop_page(&v->editor.text);
     panel_drop(v);
+    v->editor.back.page_on = v->editor.back.panel_on = b_false;
     v->editor.open = v->editor.focused = v->editor.dragging = v->editor.path_pressed = v->editor.gone =
         v->editor.selected = b_false;
     v->editor.pager.waiting = v->editor.pager.typing = b_false;
@@ -452,6 +453,15 @@ internal void editor_sought_came(View *v) {
     v->editor.sought.on = b_false;
 }
 
+/* does it lead to where the reader is? */
+internal b32 link_is_here(View *v, u32 at, PageLink const *to) {
+    Editor *e = &v->editor;
+    u32 page = to->tab.size ? to->tab_page : to->page, cell = editor_cur_cell(&e->text);
+    b32 on_page = editor_reads(v, at) && (!to->tab.size || Str8Match(to->tab, editor_tab(v))) &&
+                  Max(page, 1u) == e->pager.k && !e->pager.waiting;
+    return on_page && (!to->at.size || (cell != NONE && Str8Match(e->text.page.cells[cell].key, to->at)));
+}
+
 /* a link of a text of it taken: to the node it leads to, on the map, and the editor with it */
 internal void editor_follow(View *v, EditorText *tx, u32 link) {
     if (link >= tx->page.link_count)
@@ -466,8 +476,10 @@ internal void editor_follow(View *v, EditorText *tx, u32 link) {
     ArenaTemp t = ScratchGet(0, 0);
     to.tab = Str8Copy(t.arena, to.tab);
     to.at = Str8Copy(t.arena, to.at);
-    v->editor.panel.focused = b_false; /* where it leads is a page */
+    if (at == v->sel.at && !link_is_here(v, at, &to))
+        history_step(v); /* to elsewhere in the same box (to another, selecting it is the step) */
     go_to(v, at, b_true);
+    v->editor.panel.focused = b_false; /* where it leads is a page */
     editor_land(v, at, &to);
     ScratchRelease(t);
 }
@@ -754,6 +766,8 @@ internal void editor_aside(View *v) {
 /* a page that came, shown */
 internal void editor_page_put(View *v, PageAnswer const *answer, ReaderPlace const *was) {
     EditorText *tx = &v->editor.text;
+    if (!v->editor.pager.waiting && tx->shown)
+        v->editor.pager.again = b_true; /* asked for twice, and here already: the reader stays where they are */
     page_text_make(v, answer);
     v->editor.pager.waiting = b_false;
 
@@ -904,6 +918,7 @@ void View_SetPage(View *v, PageAsk const *of, PageAnswer const *answer) {
     ReaderPlace was = editor_place(v, &v->editor.text, t.arena); /* before the page goes */
     b32 of_cursor = panel_of_cursor(v);
     editor_page_put(v, answer, &was);
+    history_page_came(v);
     if (of_cursor)
         panel_cell_moved(v);
     if (v->editor.text.unsure)

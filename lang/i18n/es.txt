@@ -325,6 +325,9 @@ floating over the map	flotando sobre el mapa
 this page did not come	esta página no ha llegado
 reading…	leyendo…
 not on the map now	no está en el mapa
+%.*s is not on the map now: this is what it was in	%.*s no está en el mapa ahora: aquí es donde estaba
+nothing further back	no hay nada más atrás
+nothing further on	no hay nada más adelante
 its text	texto
 zoom in to read the selection	ampliar la selección para leerla
 zoom	zoom

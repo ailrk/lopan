@@ -269,6 +269,7 @@ internal void panel_put(View *v, PageAsk const *of, PageAnswer const *answer) {
         /* the reader is in it, and it is about something else now: what they were on went from the page */
         p->text.unsure = p->focused;
     }
+    history_panel_came(v);
     ScratchRelease(t);
 }
 
