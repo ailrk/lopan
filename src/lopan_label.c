@@ -17,13 +17,13 @@
  * current hash. It is printed as a few plain lines the tool can paste into a
  * prompt:
  *
- *     @job src/base_arena.c
+ *     @job src/base_intern.c
  *     hash 5f2c...
  *     kind file
- *     name base_arena.c
- *     head Linear allocator over one big virtual reservation ...
- *     has fn ArenaAlloc
- *     has fn ArenaPush
+ *     name base_intern.c
+ *     head Every name once, and a number for it ...
+ *     has fn Intern_Id
+ *     has fn Intern_Str
  *
  * `has` lines list the children (with their labels when they have one, so
  * a directory can be named from its files' labels). The tool answers with
