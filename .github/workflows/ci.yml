@@ -6,7 +6,8 @@
 #                 the web app
 #   sanitizers    just test: unit tests, end to end and the properties with
 #                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
-#   macos         by hand only (Run workflow): nix build, as on Linux
+#   macos         by hand only (Run workflow): nix build, as on Linux, on
+#                 two versions of macOS
 #   windows       by hand only: MSYS2 (CLANG64): just build, then the
 #                 golden, matching and property tests
 #   deep          weekly, or by hand when asked: the properties searched
@@ -84,9 +85,14 @@ jobs:
 
   macos:
     if: github.event_name == 'workflow_dispatch' && inputs.macos
-    # an image by name: macos-latest moves between images, and while it does
-    # its jobs can wait for a runner that never comes
-    runs-on: macos-15
+    # images by name: macos-latest moves between them, and while it does its
+    # jobs can wait for a runner that never comes. Two, as there are days when
+    # GitHub has no machine for one: that either ran to its end is enough
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
