@@ -317,6 +317,44 @@ static void test_project_watch(Arena *arena) {
         fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* few files, each at the end of a long way of its own, as in Java: more directories than files. A change is seen in each */
+static void test_watch_long_ways(Arena *arena) {
+    enum {
+        FILES = 12
+    };
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    String8 root = Str8C(dir), files[FILES];
+    for (u32 i = 0; i < FILES; i++) {
+        String8 in = Str8F(arena, "part%u/src/main/java/org/example/shop/part%u/store/inner/most", i, i);
+        OS_MakeDirs(Str8PathJoin(arena, root, in));
+        files[i] = Str8PathJoin(arena, Str8PathJoin(arena, root, in), Str8Lit("notes.txt"));
+        OS_FileWrite(files[i], Str8Lit("one\n"));
+    }
+    Project *p = Proj_Open(root, Str8(0, 0), Proj_Quiet | Proj_NoCache);
+    Proj_KeepRunning(p);
+    CHECK(!Proj_Refresh(p));
+    u32 seen = 0;
+    for (u32 i = 0; i < FILES; i++) {
+        OS_FileWrite(files[i], Str8Lit("one\ntwo\n"));
+        for (u32 waits = 0; waits < 50 && !Proj_Changed(p); waits++)
+            nanosleep(&(struct timespec){ 0, 10000000 }, 0); /* (some systems tell of it a moment later) */
+        seen += Proj_Refresh(p) != 0;
+        Proj_Touch(p); /* (one that wasn't seen is not to be found with the next) */
+        Proj_Refresh(p);
+        for (u32 looks = 0; looks < 5 && Proj_Changed(p); looks++)
+            Proj_Refresh(p);
+    }
+    CHECK(seen == FILES);
+    Proj_Close(p);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
 /* ---- what changes while lopan is still reading what changed before ---- */
 
 /* A script stands in for git, and writes another file when it is asked for
@@ -2300,6 +2338,7 @@ int main(void) {
     test_layout();
     test_watch(arena);
     test_project_watch(arena);
+    test_watch_long_ways(arena);
     test_change_while_refreshing(arena);
     test_settings(arena);
     test_inbox(arena);
