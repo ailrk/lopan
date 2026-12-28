@@ -351,11 +351,6 @@ void OS_MemRelease(void *ptr, usize size) {
     VirtualFree(ptr, 0, MEM_RELEASE);
 }
 
-void OS_MemDecommit(void *ptr, usize size) {
-    if (size)
-        VirtualFree(ptr, size, MEM_DECOMMIT);
-}
-
 /* ---- programs ---- */
 
 internal b32 is_file(wchar_t const *p) {

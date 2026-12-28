@@ -296,7 +296,7 @@ u64 OS_DirUsage(String8 dir) {
 /* Reserved without access, and given access as it is committed: a system
  * that counts every writable mapping against its memory (overcommit off,
  * vm.overcommit_memory=2) then counts only what is used, not the gigabytes
- * an arena keeps room for */
+ * there is room for */
 void *OS_MemReserve(usize size) {
     void *mem = mmap(0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (mem == MAP_FAILED)
@@ -322,23 +322,6 @@ void OS_MemCommit(void *ptr, usize size) {
 
 void OS_MemRelease(void *ptr, usize size) {
     munmap(ptr, size);
-}
-
-/* the whole pages inside it only (a page part of it shares with what
- * is still used stays): given back, but still to be read. Their access is
- * not taken: something may still hold a pointer into what was cleared (the
- * window draws a file's text while another thread refreshes the project),
- * and a page read after it was given back reads as zeros, where a page
- * with no access would end the program */
-void OS_MemDecommit(void *ptr, usize size) {
-    usize page = page_size(), from = ((usize)ptr + page - 1) & ~(page - 1), to = ((usize)ptr + size) & ~(page - 1);
-    if (to <= from)
-        return;
-#if defined(__APPLE__)
-    madvise((void *)from, to - from, MADV_FREE); /* MADV_DONTNEED keeps the pages there */
-#else
-    madvise((void *)from, to - from, MADV_DONTNEED);
-#endif
 }
 
 String8 OS_RealPath(Arena *arena, String8 path) {
