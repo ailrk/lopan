@@ -572,7 +572,21 @@ internal void page_work(App *a, Job *j) {
     j->ok = Proj_Page(j->proj, &j->ask, j->arena, &j->page); /* in the job's arena till done */
 }
 
+/* What the reader had shown to them is for nobody else. A script, and an agent that runs one, sees that it came, and how
+ * long it is: neither `state` nor `copied` nor a picture has it */
+internal void page_mask(PageAnswer *page) {
+    for (usize i = 0; i < page->text.size; i++)
+        if (page->text.str[i] > ' ')
+            page->text.str[i] = '*';
+    for (u32 k = 0; k < page->span_count; k++) {
+        TextSpan *sp = &page->spans[k];
+        sp->key = sp->note = sp->dst = sp->edit = sp->tab = sp->at = Str8(0, 0);
+    }
+}
+
 internal void page_done(App *a, Job *j) {
+    if (j->ok && j->ask.shown && a->scripted)
+        page_mask(&j->page);
     if (j->ok)
         View_SetPage(a->view, &j->ask, &j->page);
     else

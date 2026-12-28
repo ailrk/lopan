@@ -2,6 +2,7 @@
 # rows-source.sh: a source of one node, whose page is the file ROWS, a row `ID VALUE` a line. A row can be changed:
 # its edit id has the row's id and the value as it was shown; its key only says which line it is on, as a source's
 # may. With ROWS_TAB=1 it is a tab with a panel, a row's key is its id, and the panel has its value to change, too.
+# With ROWS_HIDDEN=1 the panel hides the value, and shows it when asked to (shown); what is asked of the panel is noted in ROWS.asked.
 # What is written is noted in ROWS.wrote, a line `ID VALUE`. For tests/run.sh.
 tab=$(printf '\t')
 
@@ -22,8 +23,15 @@ page() {
     printf 't\ta\t%s\t%s\t\t%s\n.' "$text" "$spans" "1${ROWS_TAB:+${tab}rows}"
 }
 
-panel() { # KEY: about that row
+panel() { # KEY N SHOWN: about that row
     text="" spans=""
+    if [ "${ROWS_HIDDEN:-}" = 1 ]; then
+        echo "$1|$2|$3" >> "$ROWS.asked"
+        value=$(sed -n "s/^$1 //p" "$ROWS")
+        [ "$3" = shown ] && printf 't\ta\t%s\\n\t1\\t1\\t%s\\t2\\t\\t%s\\n\t\t1\trows\tpanel\t%s\t%s\tshown\n.' "$value" "${#value}" "it is $value" "$1" "$2"
+        [ "$3" = shown ] || printf 't\ta\thidden\\n\t1\\t1\\t6\\t1\\t\\t\\t\\t\\t\\t\\t\\t\\tshown\\n\t\t1\trows\tpanel\t%s\n.' "$1"
+        return
+    fi
     while read -r id value; do
         [ "$id" = "$1" ] && text="value $value\\n" spans="1\\t7\\t${#value}\\t2\\t\\t\\t\\te:$id:$value\\n"
     done < "$ROWS"
@@ -49,7 +57,7 @@ a${tab}a${tab}$opens
 " ;;
         files)
             case "$body" in
-                *"${tab}panel${tab}"*) all=$(panel "$(printf '%s' "$body" | cut -f5)") ;;
+                *"${tab}panel${tab}"*) all=$(panel "$(printf '%s' "$body" | cut -f5)" "$(printf '%s' "$body" | cut -f6)" "$(printf '%s' "$body" | cut -f7)") ;;
                 *) all=$(page) ;;
             esac
             answer ok "${all%.}" ;;

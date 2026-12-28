@@ -81,6 +81,7 @@ typedef struct {
     String8 path, text;
     String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk). VCmd_Page: what is looked for */
     u32 nth;
+    b32 shown; /* VCmd_Panel: with what is hidden in it (PageAsk) */
     u32 line;
     b32 has_pos;
     f64 x, y;

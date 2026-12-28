@@ -980,6 +980,7 @@ internal void run_commands(App *a) {
             if (ask.panel) {
                 ask.key = c.key;
                 ask.nth = c.nth;
+                ask.shown = c.shown;
             } else {
                 ask.find = c.key;
             }

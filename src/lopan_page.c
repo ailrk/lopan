@@ -233,6 +233,7 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
     u32 count = answer->span_count;
     page->paints = PushArray(arena, Paint, count + 1);
     page->links = PushArray(arena, PageLink, count + 1);
+    page->hidden = PushArray(arena, PageHidden, count + 1);
     page->cells = PushArray(arena, PageCell, count + 1);
     for (u32 n = 0; n < count; n++) {
         TextSpan const *sp = &answer->spans[n];
@@ -257,7 +258,9 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
             link->tab_page = sp->tab_page;
             link->at = Str8Copy(arena, sp->at);
         }
-        b32 a_stop = answer->stops && (sp->dst.size || sp->edit.size);
+        if (sp->shown)
+            page->hidden[page->hidden_count++] = (PageHidden){ sp->line, sp->col, sp->len };
+        b32 a_stop = answer->stops && (sp->dst.size || sp->edit.size || sp->shown);
         if (sp->key.size || a_stop) {
             PageCell *cell = &page->cells[page->cell_count++];
             cell->line = sp->line;
@@ -282,6 +285,15 @@ void Page_Make(Page *page, Arena *arena, PageAnswer const *answer) {
         page->cells[c].note = Str8Copy(arena, page->cells[c].note);
     Sort(page->cells, page->cell_count, sizeof(PageCell), cmp_cell_place, 0);
     index_cells(page, arena);
+}
+
+b32 Page_HidesAt(Page const *page, PagePos at) {
+    for (u32 k = 0; k < page->hidden_count; k++) {
+        PageHidden const *h = &page->hidden[k];
+        if (h->line == at.line && at.col >= h->col && at.col - h->col < h->len)
+            return b_true;
+    }
+    return b_false;
 }
 
 internal int cmp_key_tone(void const *a, void const *b, void *ctx) {

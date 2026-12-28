@@ -2387,6 +2387,23 @@ X
     check "edit: a value in the panel (got: $out)" 'echo "$out" | grep -q "^r3 9,"'
     out="$(row_edit "wait 1; $into; sh sed -i /^r3/d $t/rows" "wait 1; $nine" | cut -d' ' -f1)"
     check "edit: the panel goes on to another row than one was in it for: nothing is written (got: $out)" '[ -z "$out" ]'
+    # what is hidden, shown in the panel when the reader asks: asked for with `shown` while the cursor is on it, and no
+    # longer. A script has it from nowhere: not from the state, the copy or a picture, whose letters are stars
+    printf '#!/bin/sh\nexport ROWS=%s/rows ROWS_TAB=1 ROWS_HIDDEN=1\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"
+    printf 'r1 s3cret-one\nr2 s3cret-two\n' > "$t/rows"
+    hidden() { # SCRIPT: what was asked of the panel, and what the window says of it at the end
+        rm -f "$t/rows.asked"
+        "$app" /x --with "$t/r-source" --size 1300x860 --script "goto a; type o; wait 1; wait 1; $1; wait 1; wait 1; copied; state" > "$t/hidden.out" 2>&1 || true
+        echo "$(tr '\n' ' ' < "$t/rows.asked")$(sed -n 's/^panel_shown //p' "$t/hidden.out")"
+    }
+    out=$(hidden "key enter; key enter; wait 1; wait 1; key shift+right; key shift+right; key shift+right; key ctrl+c")
+    check "shown: Enter on what is hidden asks for it (got: $out)" 'echo "$out" | grep -q "^r1|| .*r1||shown 1$"'
+    check "shown: a script doesn't get it" '! grep -q s3cret "$t/hidden.out" && grep -q "^\*\*\*" "$t/hidden.out"'
+    out=$(hidden "key enter; key enter; wait 1; wait 1; key escape")
+    check "shown: Esc hides it again (got: $out)" 'echo "$out" | grep -q "r1||shown r1|| 0$"'
+    out=$(hidden "key enter; key enter; wait 1; wait 1; key escape; key escape; key down")
+    check "shown: another cell is asked about without it (got: $out)" 'echo "$out" | grep -q "r1||shown .*r2|| 0$"'
+    check "shown: it is in no file of the window's" '! grep -rq s3cret "$t/config" "${XDG_STATE_HOME:-$t/state}" "${XDG_CACHE_HOME:-$t/cache}" 2>/dev/null'
     # --with PROGRAM: a source named by its own program, here; its place opens again from the list
     printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/a-source"
     chmod +x "$t/a-source"

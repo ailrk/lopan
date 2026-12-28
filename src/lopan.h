@@ -408,6 +408,7 @@ typedef struct {
     String8 tab;  /* with dst: the tab of that node it leads into ... */
     u32 tab_page; /* ... at this page of it (0: where it opens) ... */
     String8 at;   /* ... on the cell with this key */
+    b32 shown;    /* something is hidden here, and the reader can have it shown (PageAsk.shown) */
 } TextSpan;
 
 /* a link on a page: the text at LINE COL leads to the node DST, to its page
@@ -430,6 +431,11 @@ typedef struct {
     b32 names; /* it leads somewhere and can't be changed: at the head of a table's row it says whose row that is */
 } PageCell;
 
+/* a place where something is hidden that can be shown */
+typedef struct {
+    u32 line, col, len;
+} PageHidden;
+
 /* a page as a source answers it: its text, and what is said about pieces of it */
 typedef struct {
     String8 text;
@@ -450,6 +456,7 @@ typedef struct {
     String8 key;
     u32 nth;
     String8 find; /* not empty: page k of what the source finds by it in all of the tab */
+    b32 shown; /* panel: with what is hidden in it. The answer is for the reader's eyes: nothing of it is written down */
 } PageAsk;
 
 /* its answer, in `arena`. False if there is none (a project on this disk
@@ -508,6 +515,8 @@ typedef struct {
     u32 paint_count;
     PageLink *links;
     u32 link_count;
+    PageHidden *hidden;
+    u32 hidden_count;
     PageCell *cells;
     u32 cell_count;
     u32 *cells_from; /* line l's cells: cells_from[l] up to cells_from[l + 1] */
@@ -526,6 +535,7 @@ u32 Page_Tone(Page const *page, String8 key);
 /* the cell at a place, or the nearest on that line; NONE if none */
 u32 Page_CellAt(Page const *page, PagePos at);
 u32 Page_CellNear(Page const *page, u32 line, u32 col);
+b32 Page_HidesAt(Page const *page, PagePos at); /* is something hidden there that can be shown? */
 /* the first place to be: the first cell, or the last (end); the page's start or end without cells */
 PagePos Page_Home(Page const *page, b32 end);
 /* A step of the cursor: across (by -1 or 1) to the cell before or after,

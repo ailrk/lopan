@@ -338,6 +338,7 @@ this can't be changed here	hier nicht änderbar
 new value: %.*s_	neuer Wert: %.*s_
 Enter writes it  ·  Esc	Enter: übernehmen  ·  Esc: abbrechen
 e to change	e: ändern
+Enter shows it	Enter: anzeigen
 only on a map of code	nur für Code-Karten verfügbar
 nothing by that name	Name nicht gefunden
 no name like that; the text in files isn't searched	Name nicht gefunden; Dateiinhalt nicht durchsucht
