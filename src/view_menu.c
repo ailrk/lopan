@@ -529,8 +529,12 @@ internal void draw_grain_menu(View *v) {
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8C(rows[i * 3]), v->pal.ink, 0);
         f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, Str8C(TrC(rows[i * 3 + 1])),
                          v->pal.ink, 0);
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 58) + nw, ry + rh * 0.66f, Str8C(TrC(rows[i * 3 + 2])),
-                v->pal.dim, 0);
+        f32 about_x = x + U(v, 58) + nw;
+        String8 about;
+        u8 buf[256];
+        text_fit(v, Font_Sans, U(v, 12.5f), Str8C(TrC(rows[i * 3 + 2])), x + w - U(v, 18) - about_x, &about, buf,
+                 sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), about_x, ry + rh * 0.66f, about, v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_Grain, i);
     }
 }

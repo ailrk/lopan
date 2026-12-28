@@ -19,6 +19,7 @@ it can't go there	déplacement impossible à cet endroit
 Shift+click a second place, then w	Maj+clic sur un autre élément, puis w
 one is inside the other	l'un contient l'autre
 no path between them	aucun chemin entre les deux
+the path between them has %u steps: too long to show (%u at most)	le chemin a %u étapes : trop long pour être affiché (%u au plus)
 %u step:  	%u étape :  
 %u steps:  	%u étapes :  
 steps: %u, without a call: %u  ·  	étapes : %u, sans appel : %u  ·  

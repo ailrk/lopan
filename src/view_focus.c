@@ -504,9 +504,10 @@ internal u8 way_kind(View *v, Edge const *e) {
 
 /* The shortest chain from a to b along what is switched on (calls, uses,
  * and, if asked, imports), each step from a place, or from something
- * inside it, to the next. Its places are written to v->way; false if
- * there is none. */
-internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
+ * inside it, to the next. Its places are written to v->way; false if there
+ * is none, or it has more than a way can hold: *too_long is then its steps,
+ * unless a way asked for before was too long already. */
+internal b32 find_way(View *v, u32 a, u32 b, b32 imports, u32 *too_long) {
     Index *ix = v->ix;
     u32 n = ix->node_count;
     ArenaTemp scratch = ScratchGet(0, 0);
@@ -582,6 +583,8 @@ internal b32 find_way(View *v, u32 a, u32 b, b32 imports) {
                         v->way_by[len] = Min(v->way_by[len], way_kind(v, &ix->edges[list[k]]));
             }
             found = b_true;
+        } else if (!*too_long) {
+            *too_long = len - 1;
         }
     }
     ScratchRelease(scratch);
@@ -609,9 +612,13 @@ internal void show_way(View *v) {
     v->way_count = 0;
     /* who calls and uses whom says more than who includes whom: imports
      * are walked only when there is no way without them */
-    if (!find_way(v, a, b, b_false) && !find_way(v, b, a, b_false) && !find_way(v, a, b, b_true) &&
-        !find_way(v, b, a, b_true)) {
-        View_Toast(v, TR("no path between them"), v->now);
+    u32 too_long = 0;
+    if (!find_way(v, a, b, b_false, &too_long) && !find_way(v, b, a, b_false, &too_long) &&
+        !find_way(v, a, b, b_true, &too_long) && !find_way(v, b, a, b_true, &too_long)) {
+        char why[200];
+        int n = snprintf(why, sizeof(why), TRF("the path between them has %u steps: too long to show (%u at most)"),
+                         too_long, (u32)ArrayCount(v->way) - 1);
+        View_Toast(v, too_long ? Str8(why, Min(n, (int)sizeof(why) - 1)) : TR("no path between them"), v->now);
         return;
     }
     /* all of it on screen */

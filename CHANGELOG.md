@@ -7,6 +7,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A project opens at the detail level (`g`) you picked there last.
 - What you selected stays outlined when you change the detail level: a function's file, or every place it is in on another program's map.
   Esc ends it.
+- `w` between two places too many steps apart says how many there are; it said that there was no path.
 - `g` also lists the levels another program's map can't show this time, pale, with what they need.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, and the flag `lit`

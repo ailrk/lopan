@@ -19,6 +19,7 @@ it can't go there	无法移到该处
 Shift+click a second place, then w	Shift+单击另一处，再按 w
 one is inside the other	其中一个包含另一个
 no path between them	未找到路径
+the path between them has %u steps: too long to show (%u at most)	路径有 %u 步，太长无法显示（最多 %u 步）
 %u step:  	%u 步：
 %u steps:  	%u 步：
 steps: %u, without a call: %u  ·  	步数：%u，其中非调用：%u  ·  
