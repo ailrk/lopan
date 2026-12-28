@@ -160,7 +160,7 @@ static String8 way_said(View *v, Arena *arena) {
     Box64 b = v->box[v->sel.at != NONE ? v->sel.at : v->ix->root];
     f64 w = b.w * v->s, x = (v->W / 2 - (b.x * v->s + v->ox)) / w, y = (v->H / 2 - (b.y * v->s + v->oy)) / w;
     b32 of_it = v->sel.at != NONE && x >= 0 && x <= 1 && y >= 0 && y <= 1 && w >= v->H / 4;
-    if (way_moved && !of_it)
+    if (way_moved && (!of_it || v->sel.at == v->ix->root)) /* (the outermost has other proportions on each map) */
         w = x = y = 0;
     String8 s = Str8F(arena, "%s%.*s | %.0f wide, at %.0f,%.0f | editor %d", way_fine ? "fine " : "",
                       Str8Expand(v->sel_id), w / 5 + 0.21, 100 * x + 0.21, 100 * y + 0.21, e->open);
@@ -212,7 +212,8 @@ static u32 way_box(View *v) {
         char id[40];
         u32 k = way_dice(WAY_BOXES);
         snprintf(id, sizeof(id), "d%u/b%u", k / 6, k);
-        u32 at = Idx_Find(v->ix, Str8C(id));
+        /* (the outermost box is one as any other) */
+        u32 at = way_dice(12) ? Idx_Find(v->ix, Str8C(id)) : v->ix->root;
         if (at != NONE && at != v->sel.at)
             return at;
     }
@@ -351,6 +352,10 @@ static void way_random(u64 seed, u32 steps, b32 changes) {
             if (!way_same(is, was[k]) && !wrong++)
                 fprintf(stderr, "seed %llu, back to %u of %u\n  was %.*s\n  is  %.*s\n", (unsigned long long)seed, k,
                         count, Str8Expand(was[k]), Str8Expand(is));
+            if (changes) { /* and the map goes on changing: that holds nobody where they are */
+                View_SetIndex(v, 0, way_index(0), now);
+                way_settle(v, &g, &now);
+            }
         }
         String8 end = way_said(v, arena);
         history_go(v, -1); /* there is no more, and that is said */
@@ -364,6 +369,10 @@ static void way_random(u64 seed, u32 steps, b32 changes) {
             if (!way_same(is, was[k]) && !wrong++)
                 fprintf(stderr, "seed %llu, on to %u of %u\n  was %.*s\n  is  %.*s\n", (unsigned long long)seed, k,
                         count, Str8Expand(was[k]), Str8Expand(is));
+            if (changes) { /* and the map goes on changing: that holds nobody where they are */
+                View_SetIndex(v, 0, way_index(0), now);
+                way_settle(v, &g, &now);
+            }
         }
         history_go(v, 1);
         CHECK(Str8Match(Str8(v->toast, v->toast_len), Str8Lit("nothing further on")));
@@ -588,6 +597,43 @@ static void test_way_follow(void) {
     ScratchRelease(t);
 }
 
+/* A box that a changing map takes away each time it is shown again: the first [ leads to it, the next one on, and never
+ * twice to the same. If the reader let it go, it is where they were */
+static void test_way_taken(void) {
+    Gfx g = way_gfx;
+    way_rng = 80;
+    way_moved = b_true;
+    f64 now = 1;
+    char const *boxes[] = { "d0/b1", "d1/b8", "d2/b13" };
+    u32 taken = WAY_BIT(1) | WAY_BIT(8) | WAY_BIT(13);
+    View *v = View_Make();
+    View_SetIndex(v, 0, way_index(0), now);
+    for (u32 k = 0; k < 3; k++) {
+        go_to(v, way_find(v, boxes[k]), b_true);
+        way_settle(v, &g, &now);
+    }
+    for (u32 k = 3; k--;) {
+        View_SetIndex(v, 0, way_index(taken), now);
+        CHECK(v->sel.at == NONE);
+        View_SetIndex(v, 0, way_index(0), now);
+        way_settle(v, &g, &now);
+        history_go(v, -1);
+        CHECK_STR(v->sel_id, boxes[k]);
+        way_settle(v, &g, &now);
+        if (k == 2)
+            continue;
+        map_escape(v);
+        CHECK(v->sel.at == NONE);
+        history_go(v, -1);
+        CHECK_STR(v->sel_id, boxes[k]);
+    }
+    View_SetIndex(v, 0, way_index(taken), now);
+    View_SetIndex(v, 0, way_index(0), now);
+    history_go(v, 1);
+    CHECK_STR(v->sel_id, boxes[1]);
+    way_settle(v, &g, &now);
+}
+
 static void test_way_asked(Arena *arena) {
     Settings_Set("remote.brings", Str8Lit("env"));
     Settings_Set("remote.brings.lopan", Str8Lit("sh tests/full-source.sh find"));
@@ -605,6 +651,7 @@ static void test_way_asked(Arena *arena) {
 
 static void test_way_back(void) {
     test_way_follow();
+    test_way_taken();
     for (u64 seed = 1; seed <= 60; seed++)
         way_random(seed, seed % 8 ? 25 : 90, seed % 2);
 }

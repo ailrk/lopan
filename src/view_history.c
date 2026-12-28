@@ -19,7 +19,10 @@
  *               index. A box that comes after it was asked for: that is the
  *               end of the step that asked
  *   Nothing     selected (Esc, a click beside every box) is no place: the
- *               first [ from there leads to the box that was (hist.off)
+ *               first [ from there leads to the box that was (hist.off).
+ *               But if [ had led to that box, and a new index took it, the
+ *               next one goes on (hist.taken): on a map that changes all
+ *               the time it would lead there for ever
  *
  * Nothing of an index is held here: a box is its id and the ids of what it
  * is in, the view is measured from a box (camera_keep). One that is not on
@@ -252,7 +255,7 @@ internal void history_clear(View *v) {
     History *h = &v->hist;
     h->count = h->at = 0;
     h->to = h->cut_for = NONE;
-    h->off = h->stands_in = h->follows = b_false;
+    h->off = h->led = h->stands_in = h->follows = b_false;
     v->editor.back.page_on = v->editor.back.panel_on = b_false;
 }
 
@@ -269,7 +272,7 @@ internal void history_add(View *v) {
     h->at = next;
     h->count = next + 1;
     h->to = h->cut_for = NONE;
-    h->off = h->stands_in = h->follows = b_false;
+    h->off = h->led = h->stands_in = h->follows = b_false;
     v->editor.back.page_on = v->editor.back.panel_on = b_false;
 }
 
@@ -312,11 +315,12 @@ internal void history_selects(View *v, u32 node) {
         history_begin(v);
         history_keep(v);
         h->off = b_true;
+        h->taken = b_false;
         return;
     }
     b32 back = h->off && h->count && Str8Match(place_box(&h->places[h->at]), N(v, node)->id);
     if (back)
-        h->off = h->stands_in = b_false; /* the box that was selected last, again: one is there still */
+        h->off = h->led = h->stands_in = b_false; /* the box that was selected last, again: one is there still */
     else
         history_step(v);
 }
@@ -438,6 +442,7 @@ internal void history_show(View *v) {
     h->moves = b_true;
     select_node(v, node);
     h->moves = b_false;
+    h->led = b_true;
     editor_back(v, p);
     v->fitted = b_true;
     if (v->full_w > 0) /* (the map's room is another with the editor open or closed, and the view goes by it) */
@@ -469,7 +474,7 @@ internal void history_stand_in(View *v) {
     h->moves = b_true;
     select_node(v, node);
     h->moves = b_false;
-    h->stands_in = v->fitted = b_true;
+    h->led = h->stands_in = v->fitted = b_true;
     look_at(v, node, 0, b_true);
     ArenaTemp t = ScratchGet(0, 0);
     View_Toast(v, Str8F(t.arena, TRF("%.*s is not on the map now: this is what it was in"), (int)p->name_len, p->name),
@@ -527,7 +532,7 @@ internal void history_go(View *v, int dir) {
     History *h = &v->hist;
     u32 awaited = h->cut_for != NONE ? h->cut_for : h->to; /* (one that is not here yet is passed over) */
     u32 from = awaited != NONE ? awaited : h->at;
-    b32 none = h->off && awaited == NONE; /* nothing is selected: back is the box that was */
+    b32 none = h->off && !h->taken && awaited == NONE; /* nothing is selected: back is the box that was */
     b32 can = dir < 0 ? h->count && (from || none) : from + 1 < h->count;
     if (!can) {
         View_Toast(v, dir < 0 ? TR("nothing further back") : TR("nothing further on"), v->now);
@@ -550,8 +555,11 @@ internal b32 history_asked(View *v, u32 to, b32 came) {
 
 /* A new index has taken the selection away: the place was kept before it came */
 internal void history_index_came(View *v, b32 had_selection) {
-    if (had_selection && v->sel.at == NONE && v->hist.count)
-        v->hist.off = b_true;
+    History *h = &v->hist;
+    if (!had_selection || v->sel.at != NONE || !h->count)
+        return;
+    h->off = b_true;
+    h->taken = h->led;
 }
 
 /* The box that was asked for by a link or a search is here, and is selected already: the reader's step ends */

@@ -535,6 +535,8 @@ typedef struct {
     u32 cut_for;   /* gone back to, and of another grain: the map is being cut so; NONE: none is */
     b32 stays;     /* the project that comes is the same place, opened again (View_SamePlace) */
     b32 off;       /* nothing is selected: the mark is where the reader was before */
+    b32 led;       /* [ or ] led to the mark, and the reader has selected nothing since */
+    b32 taken;     /* off, though the reader let nothing go: an index took what [ or ] had led to */
     b32 stands_in; /* the box at the mark is gone, and another is shown for it */
     b32 follows;   /* follow mode made the place at the mark: where it goes on to is the same step */
     b32 moves;     /* the selection is being changed by what is no step of the reader's */
