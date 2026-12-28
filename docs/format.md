@@ -45,15 +45,15 @@ The nodes form one tree. Exactly one node, the root, has an empty parent.
 Ids as lopan writes them:
 
 ```
-.                           the root
-src/base                    a directory: its path
-src/base_arena.c       a file: its path
-src/base_arena.c#ScratchGet        a definition
-src/base_arena.c#ScratchGet~2      a second one of that name beside it
-src/ui/box.js#Box.area                  a definition inside another
-src/ui/box.js#Box.@if_statement         one without a name: @ and its kind
-src/base_arena.c#@head             text before the first definition
-src/base_arena.c#@after:ScratchGet text after a definition
+.                                   the root
+src/base                            a directory: its path
+src/base_intern.c                   a file: its path
+src/base_intern.c#Intern_Id         a definition
+src/base_intern.c#Intern_Id~2       a second one of that name beside it
+src/ui/box.js#Box.area              a definition inside another
+src/ui/box.js#Box.@if_statement     one without a name: @ and its kind
+src/base_intern.c#@head             text before the first definition
+src/base_intern.c#@after:Intern_Id  text after a definition
 ```
 
 On another program's map a name may go on after two spaces with what is
