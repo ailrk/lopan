@@ -2388,11 +2388,12 @@ X
     printf 'sed -i /^r3/d %s/rows\n' "$t" > "$t/rows.then"
     out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine"); rm -f "$t/rows.then"
     check "edit: and one's own write doesn't hide that the row went (got: $out)" 'echo "$out" | grep -q "^r3 9, "'
-    # a page read again and again gives back what it took (Linux says how much address space the window has)
+    # a page read again and again gives back what it took (Linux says how much address space the window has; the first
+    # few times it may take more: arenas that were released are kept for the next)
     if [ -r /proc/self/status ]; then
         size='sh sed -n s/VmSize://p /proc/$PPID/status'
         again=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do again="$again refresh; wait 0.1;"; done
-        out=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; refresh; wait 0.1; $size; $again $size" 2>/dev/null | grep kB | sort -u | wc -l) || true
+        out=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; refresh; wait 0.1; refresh; wait 0.1; refresh; wait 0.1; $size; $again $size" 2>/dev/null | grep kB | sort -u | wc -l) || true
         check "page: read again a dozen times, the window is no bigger (sizes seen: $out)" '[ "$out" -eq 1 ]'
     fi
     # the same on a tab, whose keys hold: a value that was changed is still that row's; and in the panel
