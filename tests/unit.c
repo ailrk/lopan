@@ -1250,6 +1250,18 @@ static void test_held_root(void) {
     CHECK(v->sel.at == NONE);
 }
 
+/* what stands over the editor has the letters first, though the editor has the focus */
+static void test_menu_over_editor(void) {
+    View *v = held_view();
+    v->editor.open = v->editor.focused = b_true;
+    v->grain_menu = b_true;
+    View_Text(v, Str8Lit("3"));
+    CHECK(!v->grain_menu);
+    v->help = b_true;
+    View_Text(v, Str8Lit("g"));
+    CHECK(!v->help && !v->grain_menu);
+}
+
 /* a source that says its index whole forgets the texts held, and may send others with it: a box still has its own */
 static void test_text_after_full(Arena *arena) {
     Settings_Set("remote.full", Str8Lit("env"));
@@ -2667,6 +2679,7 @@ int main(void) {
     test_page_ahead();
     test_went();
     test_held_root();
+    test_menu_over_editor();
     test_held_lists();
     test_held_let_go();
     test_change_signs();

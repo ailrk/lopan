@@ -1122,8 +1122,7 @@ void View_Text(View *v, String8 s) {
     if (s.size != 1)
         return;
     u8 c = s.str[0];
-    if (editor_char(v, c))
-        return;
+    /* (these are over the editor, too) */
     if (v->help) {
         v->help = b_false;
         return;
@@ -1132,6 +1131,8 @@ void View_Text(View *v, String8 s) {
         grain_menu_char(v, c);
         return;
     }
+    if (editor_char(v, c))
+        return;
     map_char(v, c);
 }
 
