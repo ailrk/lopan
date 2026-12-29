@@ -2756,6 +2756,8 @@ X
                 {
                     w = want($2)
                     if ($0 ~ /OUT-OF-THE-INDEX/) { print $2 " is at a number past the end of the index"; next }
+                    # (the menu went with what it was of: the map is under the pointer again, and that is of the new index)
+                    if (open == "menu" && (what == "gone" || what == "both") && $2 ~ /^hover/ && $2 !~ /ref|diff$/) next
                     if (w == "-") { if ($4 != "-") print $2 " should hold nothing after `" what "`, holds " $4 " at " $5; next }
                     if ($4 == "-") { print $2 " should still be held after `" what "`, holds nothing"; next }
                     # the last node of the entry is f5 (a list has another before it)

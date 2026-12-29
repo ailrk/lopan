@@ -164,6 +164,7 @@ mv "$t/shop.big" "$t/shop"
     printf '7777aaaa\tmended\trests\t1\n' > "$t/of"
     for p in "$t/state/lopan/sessions"/of-*; do cp "$t/of" "$p"; done
     call 6 inside "{\"map\":\"$M\"}"
+    sleep 2 # (it goes on: who has ended isn't in the line any more, and a slow window looks later)
 ) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
 window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; state; desk; state; sh sleep 0.5"
 wait
