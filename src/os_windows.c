@@ -540,9 +540,10 @@ internal HANDLE open_null(void) {
 }
 
 /* Start a program. Only the three handles given to it are inherited, so a
- * run started alongside others does not hold their pipes open. */
+ * run started alongside others does not hold their pipes open. job: it and
+ * all that it starts are in it (0: in none of ours). */
 internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, StdHow out_how, StdHow err_how,
-                         DWORD flags, Child *c) {
+                         DWORD flags, HANDLE job, Child *c) {
     MemZero(c, sizeof(*c));
     if (!argc)
         return b_false;
@@ -607,6 +608,8 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
     si.lpAttributeList = have_attrs ? attrs : 0;
     PROCESS_INFORMATION pi;
     MemZero(&pi, sizeof(pi));
+    if (job)
+        flags |= CREATE_SUSPENDED; /* (it starts nothing before it is in there) */
     if (ok)
         ok = CreateProcessW(0, line, 0, 0, in_how != Std_Console,
                             flags | CREATE_UNICODE_ENVIRONMENT | (have_attrs ? EXTENDED_STARTUPINFO_PRESENT : 0), 0,
@@ -628,6 +631,10 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
                 CloseHandle(mine[i]);
         ScratchRelease(scratch);
         return b_false;
+    }
+    if (job) {
+        AssignProcessToJobObject(job, pi.hProcess);
+        ResumeThread(pi.hThread);
     }
     CloseHandle(pi.hThread);
     c->proc = pi.hProcess;
@@ -683,8 +690,9 @@ internal DWORD WINAPI run_drain(void *arg) {
 }
 
 /* start it, with its stdin fed and its stdout read on threads of their own */
-internal b32 run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet) {
-    if (!child_start(argv, argc, cwd, Std_Pipe, Std_Pipe, quiet ? Std_Null : Std_Ours, CREATE_NO_WINDOW, &r->child))
+internal b32 run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet, HANDLE job) {
+    if (!child_start(argv, argc, cwd, Std_Pipe, Std_Pipe, quiet ? Std_Null : Std_Ours, CREATE_NO_WINDOW, job,
+                     &r->child))
         return b_false;
     r->threads[0] = CreateThread(0, 0, run_feed, r, 0, 0);
     r->threads[1] = CreateThread(0, 0, run_drain, r, 0, 0);
@@ -705,13 +713,26 @@ internal i32 run_finish(Run *r) {
     return child_wait(&r->child);
 }
 
+/* A job that all of a family is in. It ends with its last handle, which is ours: also when we are ended ourselves */
+internal HANDLE family_job(void) {
+    HANDLE job = CreateJobObjectW(0, 0);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION how;
+    MemZero(&how, sizeof(how));
+    how.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (job)
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &how, sizeof(how));
+    return job;
+}
+
 /* over a start and its handle, so that nothing is started after its end; and once it is waited for, the handle is closed */
 internal SRWLOCK g_running_lock = SRWLOCK_INIT;
 
 void OS_RunEnd(OS_Running *who) {
     AcquireSRWLockExclusive(&g_running_lock);
     who->ended = b_true;
-    if (who->sys)
+    if (who->sys && who->family)
+        TerminateJobObject((HANDLE)who->sys, 1);
+    else if (who->sys)
         TerminateProcess((HANDLE)who->sys, 1);
     ReleaseSRWLockExclusive(&g_running_lock);
 }
@@ -756,19 +777,26 @@ String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8
     r.input = input;
     r.arena = arena;
     u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
+    HANDLE job = who->family ? family_job() : 0;
     AcquireSRWLockExclusive(&g_running_lock);
-    b32 started = !who->ended && run_start(&r, argv, argc, cwd, quiet);
+    b32 started = !who->ended && run_start(&r, argv, argc, cwd, quiet, job);
     who->pid = started ? (i32)r.child.pid : 0;
-    who->sys = started ? r.child.proc : 0;
+    who->sys = !started ? 0 : who->family ? job : r.child.proc;
     ReleaseSRWLockExclusive(&g_running_lock);
-    if (!started)
-        return Str8(0, 0);
-    run_drained(&r);
+    if (started)
+        run_drained(&r);
     AcquireSRWLockExclusive(&g_running_lock);
     who->pid = 0;
     who->sys = 0;
     ReleaseSRWLockExclusive(&g_running_lock);
+    if (!started) {
+        if (job)
+            CloseHandle(job);
+        return Str8(0, 0);
+    }
     *exit_code = child_wait(&r.child);
+    if (job)
+        CloseHandle(job); /* (what it left running in the background goes, too) */
     *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
 }
@@ -786,7 +814,7 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
         arenas[i] = ArenaAlloc(GB(4));
         runs[i].arena = arenas[i];
         runs[i].input = inputs[i];
-        started[i] = run_start(&runs[i], argv, argc, cwd, quiet);
+        started[i] = run_start(&runs[i], argv, argc, cwd, quiet, 0);
     }
     u32 ok = 0;
     for (u32 i = 0; i < n; i++) {
@@ -807,7 +835,7 @@ u32 OS_CpuCount(void) {
 OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     OS_Proc proc = { 0 };
     Child c;
-    if (!child_start(argv, argc, cwd, Std_Pipe, Std_Pipe, quiet ? Std_Null : Std_Ours, CREATE_NO_WINDOW, &c))
+    if (!child_start(argv, argc, cwd, Std_Pipe, Std_Pipe, quiet ? Std_Null : Std_Ours, CREATE_NO_WINDOW, 0, &c))
         return proc;
     /* as the C library's descriptors, so asking reads and writes as on the others */
     proc.in = _open_osfhandle((intptr_t)c.in, _O_BINARY | _O_WRONLY);
@@ -912,14 +940,14 @@ b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     ScratchRelease(scratch);
     if (console) {
         /* an editor for the terminal gets one, to be seen and typed in */
-        if (!child_start(argv, argc, cwd, Std_Console, Std_Console, Std_Console, CREATE_NEW_CONSOLE, &c))
+        if (!child_start(argv, argc, cwd, Std_Console, Std_Console, Std_Console, CREATE_NEW_CONSOLE, 0, &c))
             return b_false;
         CloseHandle(c.proc);
         return b_true;
     }
     /* a console nobody sees, and not none: without one, each console program it starts in turn (a .cmd does) would
      * open a window for its own */
-    if (!child_start(argv, argc, cwd, Std_Null, Std_Null, Std_Null, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, &c))
+    if (!child_start(argv, argc, cwd, Std_Null, Std_Null, Std_Null, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, 0, &c))
         return b_false;
     CloseHandle(c.proc);
     return b_true;
@@ -978,7 +1006,7 @@ void OS_PrintToTerminal(void) {
 /* Windows has no exec: run it in this console, and end with its exit code */
 void OS_Exec(String8 *argv, u32 argc) {
     Child c;
-    if (!child_start(argv, argc, Str8(0, 0), Std_Ours, Std_Ours, Std_Ours, 0, &c))
+    if (!child_start(argv, argc, Str8(0, 0), Std_Ours, Std_Ours, Std_Ours, 0, 0, &c))
         return;
     ExitProcess((UINT)child_wait(&c));
 }

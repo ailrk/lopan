@@ -85,8 +85,9 @@ String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code);
  * stdin; `quiet` drops its stderr */
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code);
 /* The same, and another thread can end the program while it runs (OS_RunEnd): what it said until then is returned. `who` is
- * all 0 before, and has to last until OS_RunOf returns */
+ * all 0 before, but for `family`, and has to last until OS_RunOf returns */
 typedef struct {
+    b32 family; /* set before: what the program starts itself is ended with it. Ctrl+C in a terminal doesn't reach it then */
     i32 pid;
     b32 ended; /* before it was started, too: then it never is */
     void *sys;

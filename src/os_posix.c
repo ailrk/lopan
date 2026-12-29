@@ -422,9 +422,10 @@ internal void close_all_above_2(int end) {
 
 /* A program started with a pipe to its stdin (*in, ours to write) and one
  * from its stdout (*out, ours to read), its stderr dropped when `quiet`;
- * it keeps none of our other files open. Its pid, or 0 if it could not be
+ * it keeps none of our other files open. family: it leads a group of its
+ * own, with all that it starts. Its pid, or 0 if it could not be
  * started (one that cannot be run exits with 127). */
-internal pid_t child_start(String8 *argv, u32 argc, String8 cwd, b32 quiet, i32 *in, i32 *out) {
+internal pid_t child_start(String8 *argv, u32 argc, String8 cwd, b32 quiet, b32 family, i32 *in, i32 *out) {
     int to[2], from[2];
     if (!pipe_ours(to))
         return 0;
@@ -440,6 +441,8 @@ internal pid_t child_start(String8 *argv, u32 argc, String8 cwd, b32 quiet, i32 
     int end = descriptors_end();
     pid_t pid = fork_ours();
     if (pid == 0) {
+        if (family)
+            setpgid(0, 0);
         if (dir && chdir(dir) != 0)
             _exit(127);
         dup2(to[0], 0); /* (the copies at 0 and 1 are not marked: those it keeps) */
@@ -461,6 +464,8 @@ internal pid_t child_start(String8 *argv, u32 argc, String8 cwd, b32 quiet, i32 
         close(from[0]);
         return 0;
     }
+    if (family)
+        setpgid(pid, pid); /* (here, too: it may be ended before it came to that itself) */
     *in = to[1];
     *out = from[0];
     return pid;
@@ -483,9 +488,9 @@ typedef struct {
     usize got;
 } Run;
 
-internal void run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet) {
+internal void run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet, b32 family) {
     r->in = r->out = -1;
-    r->pid = child_start(argv, argc, cwd, quiet, &r->in, &r->out);
+    r->pid = child_start(argv, argc, cwd, quiet, family, &r->in, &r->out);
     if (!r->pid)
         return;
     fcntl(r->in, F_SETFL, fcntl(r->in, F_GETFL) | O_NONBLOCK);
@@ -552,7 +557,7 @@ void OS_RunEnd(OS_Running *who) {
     pthread_mutex_lock(&g_running_lock);
     who->ended = b_true;
     if (who->pid)
-        kill(who->pid, SIGTERM);
+        kill(who->family ? -who->pid : who->pid, SIGTERM);
     pthread_mutex_unlock(&g_running_lock);
 }
 
@@ -562,7 +567,7 @@ String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8
     u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     pthread_mutex_lock(&g_running_lock);
     if (!who->ended)
-        run_start(&r, argv, argc, cwd, quiet);
+        run_start(&r, argv, argc, cwd, quiet, who->family);
     who->pid = (i32)r.pid;
     pthread_mutex_unlock(&g_running_lock);
     if (!r.pid) {
@@ -625,7 +630,7 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
     for (u32 i = 0; i < n; i++) {
         arenas[i] = runs[i].arena = ArenaAlloc(GB(4));
         runs[i].input = inputs[i];
-        run_start(&runs[i], argv, argc, cwd, quiet);
+        run_start(&runs[i], argv, argc, cwd, quiet, b_false);
     }
     runs_pump(runs, n);
     u32 ok = 0;
@@ -642,7 +647,7 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
 OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     OS_Proc proc = { 0 };
     i32 in, out;
-    pid_t pid = child_start(argv, argc, cwd, quiet, &in, &out);
+    pid_t pid = child_start(argv, argc, cwd, quiet, b_false, &in, &out);
     if (pid) {
         proc.pid = (i32)pid;
         proc.in = in;
