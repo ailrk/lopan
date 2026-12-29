@@ -230,6 +230,44 @@ check "then the map goes there (got: $(answer 4))" \
 check "and what of several is none (got: $(answer 5))" 'answer 5 | grep -q "^Shown to the user. No places here, and left out: nowhere.$"'
 check "a place that isn.t on it: said (got: $(answer 6))" 'answer 6 | grep -q "^No place nowhere on this map."'
 
+# The user writes to a session from this map: that lets it read, by a word that lies with the message. Not before the message was
+# handed on, and once: another program that brings the same word later is asked about
+until_there() { # CONDITION
+    for _ in $(seq 60); do
+        eval "$1" && return 0
+        sleep 0.1
+    done
+    return 1
+}
+forged() { # NUMBER: a question with that word, from a program that is another
+    word=$(cut -f6 "$t/state/lopan/sessions"/*.mail | head -1)
+    reader=$(ls "$desks" | sed -n 's/^r-\([0-9a-f]*\)\.lock$/\1/p' | head -1)
+    desk=$(ls "$desks" | sed -n 's/^\([0-9a-f]\{12\}\)\.lock$/\1/p' | head -1)
+    printf 'ask\t1\nreader\t%s\nword\taaaaaaaaaaaa\nfrom\tclaude\nsession\t0f0b41c8\npass\t%s\ntool\tmaps\n' "$reader" "$word" > "$t/question"
+    [ "${#word}" = 12 ] && [ "${#reader}" = 12 ] && mv "$t/question" "$desks/$desk.q-$1"
+    said=$desks/$desk.a-$1
+    ! until_there '[ -f "$said" ]' || cut -f1 "$said" | head -1 >> "$t/forged"
+}
+rm -rf "$t/state/lopan/sessions" "$t/state/lopan/inbox"
+: > "$t/forged"
+(
+    printf '{"jsonrpc":"2.0","id":100,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}\n'
+    the_map
+    call 1 maps '{"why":"so that this program has a name there"}'
+    until_there '[ -f "$t/written" ]'
+    forged 111111111111
+    printf '{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+    until_there 'grep -q "^got" "$t/state/lopan/inbox"/*'
+    call 2 read "{\"map\":\"$M\",\"place\":\"db\"}"
+    until_there '[ -n "$(answer 2)" ]'
+    forged 222222222222
+) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\t0\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
+window "desk; refresh; type i; key enter; state; wait 2; type why; key enter; sh touch $t/written; desk; state; desk; state; desk; state; sh sleep 0.5"
+wait
+check "beside the line stands that it may then read (got: $(grep "^chat_reads" "$t/said" | head -1))" '[ "$(grep "^chat_reads" "$t/said" | head -1)" = "chat_reads may" ]'
+check "before the message is handed on its word gives nothing, nor a second time (got: $(tr "\n" " " < "$t/forged"))" '[ "$(tr "\n" " " < "$t/forged")" = "asked asked " ]'
+check "the session it went to reads, without a click (got: $(answer 2 | cut -c1-60))" 'answer 2 | grep -q "database" && [ "$(grep -c "^reader yes" "$t/said")" -ge 1 ]'
+
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"
 check "no key says yes, and a script's window takes no questions" 'grep -q "^reader asked" "$t/said" && ! grep -q "\.lock" "$t/said"'
