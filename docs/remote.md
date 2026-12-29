@@ -432,6 +432,12 @@ would. Each page is asked for as it is shown, a line `ID K` of `files` (K
 from 1 to N), and answered with a `t` record that ends in K; the window
 keeps only the page it shows, and the node's own text is left as it was.
 
+**A page begins with what matters most**, as the source sees it: what is
+wrong, what is largest, what is nearest to its limit. Whoever reads it may
+stop after the first lines. What has a time runs from the oldest to the
+newest instead, and says with the flag `end` (Tabs, below) that the reader
+should begin there.
+
 A page of something live changes, and a source can't always tell which
 pages did. So while the editor is open, every refresh that says something
 changed is followed by the page shown being asked for again, and the
