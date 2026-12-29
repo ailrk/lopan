@@ -26,7 +26,7 @@ lives in `agents/` and can be left out of the build.
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
 | every reply in the timeline | hooks | yes | no: its stop event has no text, so it narrates with `say` | where hooks include it |
 | what it reads, searches and runs, as one quiet line | hooks (after each tool) | yes | yes (CLI) | where hooks include it |
-| what you write in lopan's window reaches the session | MCP, as a Claude Code channel (a preview), and hooks | yes, if it is started for it | no | |
+| what you write in lopan's window reaches the session | Claude Code: MCP, as a channel (a preview), and hooks. Copilot: an extension | yes, if it is started for it | written, not tried (CLI) | with `lopan-agent mailbox` |
 | asked to narrate with `say` and point with `show` | hooks (a line of context with each prompt, while lopan has the project open) | yes | no | |
 
 ## Setup
@@ -48,6 +48,7 @@ them.**
 |---|---|---|
 | the MCP server | `claude mcp add --scope user` (Claude's own command) | `~/.copilot/mcp-config.json` |
 | the hooks | `~/.claude/settings.json` | `~/.copilot/hooks/lopan.json` |
+| the way in for what you write in the window | (the MCP server) | `~/.copilot/extensions/lopan/extension.mjs` |
 
 It adds its entries alongside yours and leaves everything else alone,
 keeping a copy of the original file next to it (`.before-lopan`).
@@ -126,10 +127,24 @@ adds nothing of it.
   busy. After five minutes lopan offers `send anyway`.
 - Without the hooks lopan doesn't know what a session does. It then says
   so, and sends only when you click `send anyway`.
-- GitHub Copilot can't be written to: no way in was found.
 - `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
   an update, start the session again.
 - On Windows this hasn't been tried with Claude Code itself.
+
+**GitHub Copilot CLI: written by its documentation, not tried yet.** Nobody
+has run this with Copilot itself, only with a program in its place. `setup
+copilot` adds an extension of your own, which Copilot CLI starts with each
+session (as of 1.0.108); it hands your messages on as prompts, and tells lopan
+whether the session works, rests or waits for your yes. A message costs you
+what one typed there does. If the extension doesn't run, the session stands
+pale in the list, and nothing else changes. After `/clear` it is another
+session: choose it again.
+
+**Another agent** can be written to if a program can hand it a prompt. Such a
+program starts `lopan-agent mailbox --from NAME --session ID --pid AGENT DIR`,
+gets each message as a line of JSON when the session rests, and tells it, a
+line each, what the session does. `agents/lopan_agent.c` has the lines
+(`mail_event`), and Copilot's extension is an example.
 
 **Who else can write there.** Whoever can write files as you can also write
 to your session this way, as they could in any case. No other user of the
@@ -177,9 +192,9 @@ claude` again: it adds the hook that tells when Claude Code waits for you.
 
 - Without the hooks, `say` and `show` go by the session Claude Code was
   started with. After `/clear` that is the one before.
-- GitHub Copilot's `say` and `show` say no session: nothing was found that
-  tells its MCP servers. By its documentation it tells its hooks and the
-  commands it runs; that has not been tried yet.
+- GitHub Copilot tells its MCP servers no session. `say` and `show` know it
+  from the extension ([above](#writing-to-a-session-from-the-map)), which has
+  not been tried with Copilot yet; without it they say none.
 - On Windows this has been tried under Wine, with another program in Claude
   Code's place.
 

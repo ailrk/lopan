@@ -6,6 +6,8 @@
  *                            the current directory)
  *   lopan-agent hook         an agent's event (its JSON on stdin) to the
  *                            inbox: what you asked, what it answered
+ *   lopan-agent mailbox                hands on what the user writes to a session, for a program that attends it
+ *                                      (what copilot's extension starts)
  *   lopan-agent setup claude|copilot    all of it in the user's own
  *                            configuration: no file in any project
  *
@@ -278,6 +280,9 @@ typedef struct {
     b32 handed;       /* a message was, and the turn it began has not ended yet: */
     u64 rested;       /* the session rested since then as it was */
     b32 ready;        /* the handshake is over: it may be told things */
+    b32 by_lines;     /* this is `lopan-agent mailbox`: no MCP */
+    u32 pid;          /* the agent's process */
+    u64 call_turn;    /* the message that began the turn this call is of, where the agent says so with it; else 0 */
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
     /* what came with the user's messages from other maps: whose map, and the word that shows it was this session */
     struct {
@@ -970,8 +975,8 @@ internal String8 session_path(Arena *arena) {
 
 /* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start, its
  * turn only with a prompt of the user's */
-internal void session_keep(Arena *arena, Session s, b32 says_name, b32 says_turn) {
-    String8 dir = sessions_dir(arena), path = session_path(arena);
+internal void session_keep(Arena *arena, String8 path, Session s, b32 says_name, b32 says_turn) {
+    String8 dir = sessions_dir(arena);
     if (!s.id.size || !path.size)
         return;
     Session was = session_read(arena, path);
@@ -1004,11 +1009,13 @@ internal void session_keep(Arena *arena, Session s, b32 says_name, b32 says_turn
 }
 
 /* the session a server works for now */
-internal Session session_now(Arena *arena) {
+internal Session session_now(Mcp *m, Arena *arena) {
     String8 dir = sessions_dir(arena);
     Session s = { 0 };
     if (dir.size)
-        s = session_read(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), OS_ParentPid()));
+        s = session_read(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), m->pid));
+    if (m->call_turn)
+        s.turn = m->call_turn;
     if (!s.id.size)
         s.id = OS_Env("CLAUDE_CODE_SESSION_ID");
     if (!s.id.size)
@@ -1016,10 +1023,11 @@ internal Session session_now(Arena *arena) {
     return s;
 }
 
-/* the user's message with that number, and so the map it came from; no root: nobody wrote it to this session */
+/* the user's message with that number, and so the map it came from; no root: nobody wrote it to this session. (Its mailbox may
+ * be another program's: `lopan-agent mailbox`) */
 internal UserMsg asked_from(Mcp *m, Arena *arena, u64 number) {
     UserMsg of;
-    Mail_Find(arena, m->box.id, number, &of);
+    Mail_Find(arena, m->takes || !number ? m->box.id : Mailbox_Of(arena, session_now(m, arena).id), number, &of);
     return of;
 }
 
@@ -1067,7 +1075,7 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show, Strin
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
     msg.from = m->from;
-    Session now = session_now(arena);
+    Session now = session_now(m, arena);
     msg.session = now.id;
     msg.place = main_field(args, "place", "path");
     msg.text = show ? j_str(args, "why") : main_field(args, "text", "message");
@@ -1148,7 +1156,7 @@ internal u32 j_number(JVal *args, char const *key) {
 }
 
 internal MapAsk map_ask_of(Mcp *m, Arena *arena, String8 tool, JVal *args) {
-    Session s = session_now(arena);
+    Session s = session_now(m, arena);
     return (MapAsk){ .reader = m->reader.id,
                      .word = m->reader.word,
                      .from = m->from,
@@ -1170,11 +1178,13 @@ internal MapAsk map_ask_of(Mcp *m, Arena *arena, String8 tool, JVal *args) {
 
 /* what shows the window with that desk that the user wrote to this session from it, and lets it read (UserMsg); empty: nothing
  * does. The last one: with each message they say it anew */
-internal String8 map_pass(Mcp *m, String8 desk) {
+internal String8 map_pass(Mcp *m, Arena *arena, String8 desk) {
     for (u32 i = m->given_count; i-- > 0 && m->given_count - i <= ArrayCount(m->given);)
         if (Str8Match(m->given[i % ArrayCount(m->given)].desk, desk))
             return m->given[i % ArrayCount(m->given)].pass;
-    return Str8(0, 0);
+    /* handed on by another program: by the turn that message began */
+    UserMsg of = asked_from(m, arena, session_now(m, arena).turn);
+    return Str8Match(of.desk, desk) ? of.pass : Str8(0, 0);
 }
 
 /* the answers to those of `n` questions that were asked (a number), waited for together. how: empty where none came */
@@ -1224,7 +1234,7 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
             *text = PushArray(arena, String8, count);
     AskPart *parts = PushArray(arena, AskPart, count);
     for (u32 i = 0; i < count; i++) {
-        ask.pass = map_pass(m, desks[i]); /* (each window gets its own alone) */
+        ask.pass = map_pass(m, arena, desks[i]); /* (each window gets its own alone) */
         numbers[i] = Desk_Ask(arena, desks[i], &ask);
     }
     map_wait(arena, desks, numbers, count, how, parts, text);
@@ -1290,7 +1300,7 @@ internal void map_put(Mcp *m, Arena *arena, String8 name, MapAsk ask, Out *o) {
     }
     ask.reader = m->reader.id; /* (it may have begun just now) */
     ask.word = m->reader.word;
-    ask.pass = map_pass(m, desks[at]);
+    ask.pass = map_pass(m, arena, desks[at]);
     String8 number = Desk_Ask(arena, desks[at], &ask), how = { 0 }, text = { 0 };
     AskPart part = { 0 };
     map_wait(arena, &desks[at], &number, 1, &how, &part, &text);
@@ -1500,8 +1510,11 @@ internal void run_hook(String8 dir, String8 from) {
         s.state = state_of_event(ev, event);
         s.since = OS_UnixTime();
         s.turn = prompt ? prompt_number(j_str(ev, "prompt")) : 0;
-        session_keep(arena, s, prompt || start, prompt && prompt_is_yours(ev));
+        session_keep(arena, session_path(arena), s, prompt || start, prompt && prompt_is_yours(ev));
     }
+    /* (what came from the window that program tells which handed it on: it knows of it without hooks, too) */
+    if (Str8Match(from, Str8Lit("copilot")) && prompt_number(j_str(ev, "prompt")))
+        return;
     /* What was asked from another map is answered there: its window hears the prompt, too, by which it knows that the session
      * has it. (What the agent reads and runs meanwhile is told where the code is shown) */
     UserMsg of = { 0 };
@@ -1804,6 +1817,99 @@ internal String8 json_string(Arena *arena, String8 text) {
     return written;
 }
 
+/*
+ * What hands the user's messages to Copilot CLI: an extension of the user's own, which the CLI starts with each session as a
+ * process of its own, and anew after /clear. By the documentation that comes with Copilot CLI 1.0.108 (copilot-sdk/docs); it has
+ * not been tried with Copilot yet. It speaks with `lopan-agent mailbox`, and does nothing else. Its stdout is the CLI's.
+ */
+#define COPILOT_MARK                                                                                                   \
+    "// lopan: hands Copilot CLI what you write in lopan's window. `lopan-agent setup copilot` writes this file.\n"
+internal char const *copilot_extension =
+    "import { spawn } from \"node:child_process\";\n"
+    "import { createInterface } from \"node:readline\";\n"
+    "import { joinSession } from \"@github/copilot-sdk/extension\";\n"
+    "\n"
+    "const session = await joinSession({});\n"
+    "const pid = process.env.COPILOT_EXTENSION_PARENT_PID || String(process.ppid);\n"
+    "const box = spawn(AGENT, [\"mailbox\", \"--from\", \"copilot\", \"--session\", session.sessionId, \"--pid\", pid, "
+    "process.cwd()],\n"
+    "    { stdio: [\"pipe\", \"pipe\", \"ignore\"], windowsHide: true });\n"
+    "box.on(\"error\", () => {}); // lopan-agent isn't there: the session goes on without\n"
+    "box.stdin.on(\"error\", () => {});\n"
+    "const tell = (event, more) => box.stdin.writable && box.stdin.write(JSON.stringify({ event, ...more }) + "
+    "\"\\n\");\n"
+    "\n"
+    "createInterface({ input: box.stdout }).on(\"line\", async (line) => {\n"
+    "    const { turn, prompt, shown } = JSON.parse(line);\n"
+    "    try {\n"
+    "        await session.send({ prompt, displayPrompt: shown, clientTurnId: turn });\n"
+    "        tell(\"has\", { turn });\n"
+    "    } catch {\n"
+    "        tell(\"refused\", { turn }); // lopan says that there is no sign of it\n"
+    "    }\n"
+    "});\n"
+    "\n"
+    "let last = \"\";\n"
+    "session.on((event) => {\n"
+    "    if (event.agentId) return; // an agent of the session's own\n"
+    "    const data = event.data ?? {};\n"
+    "    switch (event.type) {\n"
+    "    case \"user.message\": {\n"
+    "        const own = data.isAutopilotContinuation || (data.source !== undefined && data.source !== \"user\");\n"
+    "        last = \"\";\n"
+    "        tell(\"prompt\", { turn: data.clientTurnId, own: Boolean(own && !data.clientTurnId) });\n"
+    "        break;\n"
+    "    }\n"
+    "    case \"assistant.turn_start\":\n"
+    "    case \"permission.completed\":\n"
+    "        tell(\"works\");\n"
+    "        break;\n"
+    "    case \"permission.requested\":\n"
+    "        tell(\"asks\");\n"
+    "        break;\n"
+    "    case \"assistant.message\":\n"
+    "        last = data.content || last;\n"
+    "        break;\n"
+    "    case \"session.idle\":\n"
+    "        if (last) tell(\"said\", { text: last });\n"
+    "        last = \"\";\n"
+    "        tell(\"rests\");\n"
+    "        break;\n"
+    "    case \"session.title_changed\":\n"
+    "        tell(\"name\", { text: data.title });\n"
+    "        break;\n"
+    "    }\n"
+    "});\n";
+
+/* written, or taken away again; false: it could not be */
+internal b32 copilot_extension_put(Setup *st, String8 path, b32 add) {
+    String8 was = OS_FileRead(st->arena, path);
+    if (was.size && !Str8HasPrefix(was, Str8Lit(COPILOT_MARK))) {
+        fprintf(stderr, "  %.*s isn't lopan's: left as it is\n", Str8Expand(path));
+        return !add;
+    }
+    if (!add && !was.size)
+        return b_true;
+    String8 text = Str8F(st->arena, COPILOT_MARK "const AGENT = %.*s;\n%s",
+                         Str8Expand(json_string(st->arena, st->agent)), copilot_extension);
+    if (st->dry) {
+        printf("  would %s %.*s\n", add ? "write" : "remove", Str8Expand(path));
+        return b_true;
+    }
+    if (!add) {
+        OS_Remove(path);
+        printf("  %.*s: removed\n", Str8Expand(path));
+        return b_true;
+    }
+    OS_MakeDirs(Str8PathDir(path));
+    if (!OS_FileWrite(path, text)) {
+        fprintf(stderr, "  %.*s can't be written\n", Str8Expand(path));
+        return b_false;
+    }
+    printf("  %.*s: hands on what you write in lopan's window (not tried with Copilot yet)\n", Str8Expand(path));
+    return b_true;
+}
+
 /* what an edit of a settings file came to */
 typedef enum {
     Edit_Nothing, /* it is as it should be already */
@@ -2011,6 +2117,7 @@ internal int setup(int argc, char **argv) {
     String8 copilot_home = home_path(st.arena, "COPILOT_HOME", ".copilot");
     String8 copilot_mcp = Str8PathJoin(st.arena, copilot_home, Str8Lit("mcp-config.json"));
     String8 copilot_hooks = Str8PathJoin(st.arena, copilot_home, Str8Lit("hooks/lopan.json"));
+    String8 copilot_mail = Str8PathJoin(st.arena, copilot_home, Str8Lit("extensions/lopan/extension.mjs"));
     if (Str8Match(verb, Str8Lit("status"))) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
         printf("claude:  hooks %s (%.*s)\n", claude_hooks_on(st.arena, cs) ? "on" : "off", Str8Expand(claude_settings));
@@ -2019,6 +2126,8 @@ internal int setup(int argc, char **argv) {
                Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));
         printf("         hooks %s (%.*s)\n", OS_StatPath(copilot_hooks).kind == OS_Kind_File ? "on" : "off",
                Str8Expand(copilot_hooks));
+        printf("         messages from the window %s (%.*s)\n",
+               OS_StatPath(copilot_mail).kind == OS_Kind_File ? "on" : "off", Str8Expand(copilot_mail));
         return 0;
     }
     if (!Str8Match(who, Str8Lit("claude")) && !Str8Match(who, Str8Lit("copilot"))) {
@@ -2073,6 +2182,7 @@ internal int setup(int argc, char **argv) {
                 printf("  %.*s: removed\n", Str8Expand(copilot_hooks));
             }
         }
+        done = copilot_extension_put(&st, copilot_mail, add) && done;
     }
     if (!done) {
         fprintf(stderr, "Not all of it was done: see above.\n");
@@ -2232,7 +2342,7 @@ internal char const *mail_instructions =
 
 /* whose the mailbox is now: said again when the session has another id or name */
 internal void mail_whose(Mcp *m, Arena *arena) {
-    Session s = session_now(arena);
+    Session s = session_now(m, arena);
     if (m->box.lock != -1 && Str8Match(s.id, m->whose.session) && Str8Match(s.name, m->whose.name) &&
         Str8Match(s.state, m->whose.state) && s.since == m->whose.since && Str8Match(m->from, m->whose.from))
         return;
@@ -2246,7 +2356,7 @@ internal void mail_whose(Mcp *m, Arena *arena) {
                                .root = m->root,
                                .started = started,
                                .takes = m->takes,
-                               .pid = OS_ParentPid() };
+                               .pid = m->pid };
     if (m->box.lock != -1)
         Mailbox_Whose(&m->box, &m->whose);
     else {
@@ -2270,6 +2380,65 @@ internal String8 place_for_agent(Mcp *m, Arena *arena, UserMsg const *u) {
  * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
  * began has ended. A session of which nobody says what it does gets none; the window sees that, too. But for one that the
  * user sent all the same */
+/* a message as Claude Code's channel takes it */
+internal void mail_channel(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
+    OutStr(wire, Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
+    OutJson(wire, u->text);
+    OutF(wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)u->number);
+    if (u->place.size) {
+        OutStr(wire, Str8Lit(",\"place\":"));
+        OutJson(wire, place_for_agent(m, arena, u));
+    }
+    if (u->desk.size > 1) {
+        OutStr(wire, Str8Lit(",\"map\":"));
+        OutJson(wire, Str8Prefix(u->desk, MAP_NAME));
+    }
+    OutStr(wire, Str8Lit("}}}\n"));
+}
+
+/* NAME="VALUE" in a tag */
+internal void tag_field(Out *o, char const *name, String8 value) {
+    OutF(o, " %s=\"", name);
+    for (usize i = 0; i < value.size; i++) {
+        u8 c = value.str[i];
+        if (c == '"' || c == '<' || c == '>' || c == '&')
+            OutF(o, "&#%u;", c);
+        else
+            OutStr(o, Str8(&c, 1));
+    }
+    OutStr(o, Str8Lit("\""));
+}
+
+/* a message as the prompt itself: in the wrapping that Claude Code gives it, by which the window knows it again */
+internal String8 mail_prompt(Mcp *m, Arena *arena, UserMsg const *u) {
+    Out o = OutMake();
+    OutF(&o, "<channel source=\"lopan\" number=\"%llu\"", (unsigned long long)u->number);
+    if (u->place.size)
+        tag_field(&o, "place", place_for_agent(m, arena, u));
+    if (u->desk.size > 1)
+        tag_field(&o, "map", Str8Prefix(u->desk, MAP_NAME));
+    OutF(&o, ">\n%.*s\n</channel>", Str8Expand(u->text));
+    String8 prompt = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return prompt;
+}
+
+/* how a turn is named to the agent that a message began: what it says with each of its calls (docs/agents.md) */
+#define TURN_NAME "lopan-"
+internal u64 turn_number(String8 turn) {
+    String8 name = Str8Lit(TURN_NAME);
+    return Str8HasPrefix(turn, name) ? Str8ToU64(Str8Skip(turn, name.size), 10) : 0;
+}
+
+/* the same for a program that reads lines (`lopan-agent mailbox`) */
+internal void mail_line_out(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
+    OutF(wire, "{\"turn\":\"" TURN_NAME "%llu\",\"prompt\":", (unsigned long long)u->number);
+    OutJson(wire, mail_prompt(m, arena, u));
+    OutStr(wire, Str8Lit(",\"shown\":"));
+    OutJson(wire, u->text);
+    OutStr(wire, Str8Lit("}\n"));
+}
+
 internal void mail_deliver(Mcp *m, Arena *arena) {
     mail_whose(m, arena);
     if (!Str8Match(m->whose.state, Str8Lit("rests")))
@@ -2296,24 +2465,117 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
             m->given[at].pass = Str8Copy(m->keep, u->pass);
         }
         Out wire = OutMake();
-        OutStr(&wire,
-               Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
-        OutJson(&wire, u->text);
-        OutF(&wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)u->number);
-        if (u->place.size) {
-            OutStr(&wire, Str8Lit(",\"place\":"));
-            OutJson(&wire, place_for_agent(m, arena, u));
-        }
-        if (u->desk.size > 1) {
-            OutStr(&wire, Str8Lit(",\"map\":"));
-            OutJson(&wire, Str8Prefix(u->desk, MAP_NAME));
-        }
-        OutStr(&wire, Str8Lit("}}}\n"));
+        if (m->by_lines)
+            mail_line_out(m, arena, u, &wire);
+        else
+            mail_channel(m, arena, u, &wire);
         OS_WriteAll(OS_STDOUT, OutString(&wire));
         ArenaRelease(wire.arena);
 
-        Inbox_Append(u->root, said);
+        if (!m->by_lines) /* (there the program says that the agent has it) */
+            Inbox_Append(u->root, said);
     }
+}
+
+/* ---- lopan-agent mailbox ---- */
+
+/*
+ * For a program that attends one session of an agent and can give it a prompt: Copilot CLI's extension (copilot_extension), and
+ * whatever agent comes next. It needs to know nothing of lopan's files. Both ways a line of JSON each.
+ *
+ *   to it     {"turn":T,"prompt":P,"shown":S}   what the user wrote: P is for the agent, S are their words alone. Only when the
+ *                                               session rests, one at a time
+ *   from it   {"event":"has","turn":T}          the agent has taken that one
+ *             {"event":"refused","turn":T}      it would not
+ *             {"event":"prompt","turn":T}       a turn began with it. T is left out if the user typed it elsewhere; with
+ *                                               "own":true the agent began it by itself
+ *             {"event":"works"}, asks, rests    what the session does; asks: it waits for the user's yes
+ *             {"event":"said","text":W}         what it said last in a turn that ends
+ *             {"event":"name","text":N}         what the user calls the session
+ *
+ * It ends when its input does, and with it the mailbox.
+ */
+internal void mail_event(Mcp *m, Arena *arena, String8 line) {
+    JParse j = { arena, line.str, line.str + line.size, b_false };
+    JVal *ev = j_value(&j, 0);
+    if (j.bad || ev->kind != J_Obj)
+        return;
+    String8 event = j_str(ev, "event"), text = j_str(ev, "text"), path;
+    u64 turn = turn_number(j_str(ev, "turn"));
+    path = Str8F(arena, "%.*s/of-%u", Str8Expand(sessions_dir(arena)), m->pid);
+    Session s = { .id = m->whose.session, .since = OS_UnixTime() };
+    InboxMsg said = { .from = m->from, .session = s.id };
+    /* (the times are in seconds: a short turn may begin and end in one) */
+    if (Str8Match(event, Str8Lit("refused")) || Str8Match(event, Str8Lit("prompt")) ||
+        Str8Match(event, Str8Lit("works")))
+        m->handed = b_false;
+    if (Str8Match(event, Str8Lit("has"))) {
+        UserMsg of = asked_from(m, arena, turn);
+        said.kind = Str8Lit("got");
+        said.number = turn;
+        if (of.root.size)
+            Inbox_Append(of.root, said);
+    } else if (Str8Match(event, Str8Lit("prompt"))) {
+        JVal *own = j_get(ev, "own");
+        s.state = Str8Lit("works");
+        s.turn = turn;
+        session_keep(arena, path, s, b_false, !(own && own->kind == J_Bool && own->b));
+        UserMsg of = asked_from(m, arena, turn);
+        said.kind = Str8Lit("prompt");
+        said.from = Str8Lit("you");
+        if (of.root.size) { /* (one that was typed a hook tells) */
+            said.text = mail_prompt(m, arena, &of);
+            Inbox_Append(of.root, said);
+        }
+    } else if (Str8Match(event, Str8Lit("works")) || Str8Match(event, Str8Lit("asks")) ||
+               Str8Match(event, Str8Lit("rests"))) {
+        s.state = event;
+        session_keep(arena, path, s, b_false, b_false);
+    } else if (Str8Match(event, Str8Lit("name"))) {
+        s.name = text;
+        s.state = m->whose.state;
+        session_keep(arena, path, s, b_true, b_false);
+    } else if (Str8Match(event, Str8Lit("said")) && Str8Trim(text).size) {
+        UserMsg of = asked_from(m, arena, session_now(m, arena).turn);
+        String8 to = of.root.size ? of.root : Inbox_Root(arena, m->root);
+        said.kind = Str8Lit("say");
+        said.text = text;
+        if (to.size)
+            Inbox_Append(to, said);
+    }
+    mail_whose(m, arena);
+}
+
+/* The arguments: --from NAME, --session ID, --pid of the agent, and the folder it works in. False: they are not enough */
+internal b32 mailbox_begin(Mcp *m, int argc, char **argv) {
+    String8 dir = Str8Lit("."), session = Str8(0, 0);
+    for (int i = 2; i < argc; i++) {
+        String8 a = Str8C(argv[i]), next = i + 1 < argc ? Str8C(argv[i + 1]) : Str8(0, 0);
+        if (Str8Match(a, Str8Lit("--from")))
+            m->from = next;
+        else if (Str8Match(a, Str8Lit("--session")))
+            session = next;
+        else if (Str8Match(a, Str8Lit("--pid")))
+            m->pid = (u32)Str8ToU64(next, 10);
+        else {
+            dir = a;
+            continue;
+        }
+        i++;
+    }
+    m->root = OS_RealPath(m->keep, dir);
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 at = sessions_dir(t.arena);
+    b32 enough = m->root.size && m->from.size && session.size && m->pid && at.size;
+    if (enough) {
+        /* (an agent starts it when a session begins, and that rests) */
+        Session s = { .id = session, .state = Str8Lit("rests"), .since = OS_UnixTime() };
+        session_keep(t.arena, Str8F(t.arena, "%.*s/of-%u", Str8Expand(at), m->pid), s, b_true, b_true);
+        m->by_lines = m->takes = m->ready = b_true;
+        mail_whose(m, t.arena);
+    }
+    ScratchRelease(t);
+    return enough;
 }
 
 /* versions of the handshake this speaks: the client's is used when it is one of them */
@@ -2361,7 +2623,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
              "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
              "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
              use, m->takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
-        j_put_str(&r, m->takes ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
+        /* (Copilot's extension hands them on, of which this program sees nothing) */
+        b32 told = m->takes || Str8Match(m->from, Str8Lit("copilot"));
+        j_put_str(&r, told ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
         ArenaRelease(r.arena);
@@ -2372,6 +2636,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     } else if (Str8Match(method, Str8Lit("tools/call"))) {
         String8 name = j_str(params, "name");
         JVal *args = j_get(params, "arguments");
+        m->call_turn = turn_number(j_str(j_get(params, "_meta"), "com.github.copilot/turnId"));
         String8 map = Str8Trim(j_str(args, "map"));
         b32 show = Str8Match(name, Str8Lit("show"));
         b32 other = Str8Match(name, Str8Lit("maps")) || Str8Match(name, Str8Lit("read")) || (map.size && !show);
@@ -2453,7 +2718,8 @@ int main(int argc, char **argv) {
     }
     if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status")))
         return setup(argc, argv);
-    if (!Str8Match(cmd, Str8Lit("mcp"))) {
+    b32 mailbox = Str8Match(cmd, Str8Lit("mailbox"));
+    if (!mailbox && !Str8Match(cmd, Str8Lit("mcp"))) {
         fprintf(
             stderr,
             "lopan-agent setup claude|copilot [--dry-run]   add lopan to your user config (no files in any project)\n"
@@ -2461,6 +2727,8 @@ int main(int argc, char **argv) {
             "lopan-agent status                             show what is set up\n"
             "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
             "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
+            "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n"
+            "                                               hand on what the user writes to a session (stdin, stdout)\n"
             "(docs/agents.md)\n");
         return Str8Match(cmd, Str8Lit("-h")) || Str8Match(cmd, Str8Lit("--help")) ? 0 : 2;
     }
@@ -2470,18 +2738,24 @@ int main(int argc, char **argv) {
     m.keep = ArenaAlloc(MB(64));
     m.box.lock = m.reader.lock = -1;
     m.whose_arena = ArenaAlloc(MB(1));
-    m.root = OS_RealPath(m.keep, dir);
+    m.pid = OS_ParentPid();
+    m.root = mailbox ? Str8(0, 0) : OS_RealPath(m.keep, dir);
+    if (mailbox && !mailbox_begin(&m, argc, argv)) {
+        fprintf(stderr, "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n");
+        return 2;
+    }
     if (!m.root.size) {
         fprintf(stderr, "lopan-agent: %s does not exist\n", (char *)Str8CStr(m.keep, dir));
         return 1;
     }
-    m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
+    if (!mailbox)
+        m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
     String8 error;
     if (OS_StatPath(m.root).kind != OS_Kind_Dir)
         error = Str8Lit("is not a directory");
-    else
+    else if (!mailbox)
         m.proj = project_open(&m, &error);
-    if (!m.proj) {
+    if (!m.proj && !mailbox) {
         fprintf(stderr, "lopan-agent: %s: %s\n", (char *)Str8CStr(m.keep, dir), (char *)Str8CStr(m.keep, error));
         return 1;
     }
@@ -2519,7 +2793,10 @@ int main(int argc, char **argv) {
                 continue;
             ArenaClear(arena);
             Out wire = OutMake();
-            handle(&m, arena, line, &wire);
+            if (mailbox)
+                mail_event(&m, arena, line);
+            else
+                handle(&m, arena, line, &wire);
             OS_WriteAll(OS_STDOUT, OutString(&wire));
             ArenaRelease(wire.arena);
         }

@@ -111,7 +111,7 @@ check("claude is offered the way in, and told of it",
       TO.split("/", 1)[1] in json.dumps(a.hello) and "answers" in a.hello["result"]["instructions"])
 C = box("three")
 check("another agent is not; it says that it runs, and has no mail",
-      "channel" not in json.dumps(c.hello) and C and about(C)[8] == "0" and not os.path.exists(C + ".mail"))
+      TO.split("/", 1)[1] not in json.dumps(c.hello["result"]["capabilities"]) and C and about(C)[8] == "0" and not os.path.exists(C + ".mail"))
 check("each says of which process it is", about(box("one"))[8:] == ["1", str(a.p.pid)] and about(C)[9] == str(c.p.pid))
 A, B = box("one"), box("two")
 check("each session has a mailbox of its own", A and B and A != B)

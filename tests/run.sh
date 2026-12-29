@@ -939,6 +939,10 @@ KINDS
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        if command -v node > /dev/null 2>&1; then
+            said=$(python3 -I "$here/agent-copilot.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
+            check "agent: a message to Copilot by its extension, with a stand-in for it ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        fi
         "$lopan" tell "$m" --from tests --session run-3 "from a shell"
         check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
         check "tell: to a file, whose messages nobody would read, it is refused" '! "$lopan" tell "$m/web/main.js" hello 2> "$t/tell-file" && grep -q "is not a directory" "$t/tell-file"'
