@@ -410,6 +410,21 @@ internal void add_files_and_dirs(Project *p, Index *ix, Arena *arena) {
  * name alone: first in its own file, then in the files it imports, then
  * among what is within its reach. */
 
+/* a definition that such mentions could mean: how many, and where the first are */
+enum {
+    UNCLEAR_PLACES = 100
+};
+typedef struct UnclearAt UnclearAt;
+struct UnclearAt {
+    UnclearAt *next;
+    u32 file, line, col;
+};
+typedef struct {
+    u32 count;
+    UnclearAt last; /* the last one counted */
+    UnclearAt *first, **end;
+} UnclearDef;
+
 /* what matching needs of the whole project, worked out once */
 typedef struct {
     Project *p;
@@ -435,6 +450,11 @@ typedef struct {
     u32 *imp_seen;  /* file i sees its names: its unit, and its imports */
     u32 *reached;   /* reached from file i through imports */
     u32 *queue;
+
+    /* mentions that could mean one of several definitions, and nothing says which (say_unclear) */
+    UnclearDef *
+        *unclear; /* by file, then by node (its own, or the file's at the grain of files); 0: none of the file's */
+    Arena *unclear_arena;
 } Matcher;
 
 /* the file whose mentions are being matched */
@@ -603,6 +623,18 @@ internal void unit_add(Matcher *m, u32 i, FileList *unit, u32 x) {
     unit->v[unit->count++] = x;
 }
 
+/* and what those of it from `next` on include as text, all the way down */
+internal void unit_down(Matcher *m, u32 i, FileList *unit, u32 next) {
+    for (; next < unit->count; next++) {
+        PFile *f = &m->p->files[unit->v[next]];
+        for (u32 k = 0; k < f->imp_count; k++) {
+            if (f->imps[k].text) {
+                unit_add(m, i, unit, import_of(m, unit->v[next], k));
+            }
+        }
+    }
+}
+
 /* One unit of text: text included into a file is part of it, both ways.
  *  - down: what the file includes as text, and what that includes (a
  *    static helper in a header is the includer's own);
@@ -621,14 +653,7 @@ internal FileList unit_of(Matcher *m, u32 i) {
             unit_add(m, i, &unit, import_of(m, i, k));
         }
     }
-    for (u32 next = 0; next < unit.count; next++) {
-        u32 at = unit.v[next];
-        for (u32 k = 0; k < p->files[at].imp_count; k++) {
-            if (p->files[at].imps[k].text) {
-                unit_add(m, i, &unit, import_of(m, at, k));
-            }
-        }
-    }
+    unit_down(m, i, &unit, 0);
 
     /* up, while one file alone takes this one in */
     u32 at = i;
@@ -641,11 +666,13 @@ internal FileList unit_of(Matcher *m, u32 i) {
         if (m->unit_seen[whole] == i + 1 && whole != at) {
             break; /* round again */
         }
+        u32 had = unit.count;
         unit_add(m, i, &unit, whole);
-        /* the other parts and headers of the whole, one step down */
+        /* the other parts and headers of the whole, and what those include */
         for (u32 k = 0; k < p->files[whole].imp_count; k++) {
             unit_add(m, i, &unit, import_of(m, whole, k));
         }
+        unit_down(m, i, &unit, had);
         at = whole;
     }
     return unit;
@@ -938,11 +965,73 @@ internal u32 shared_depth(String8 dir, String8 other) {
     return depth;
 }
 
+/* one mention that could mean q or another definition of the name */
+internal void note_unclear(Matcher *m, Matching *mt, Mention *mn, u32 q) {
+    if (Str8Match(mn->type, Str8Lit("declare")))
+        return; /* (that it is declared is no use of it) */
+    PFile *f = &m->p->files[m->names[q].file];
+    UnclearDef **of = &m->unclear[m->names[q].file];
+    if (!*of)
+        *of = PushArray(m->unclear_arena, UnclearDef, f->node_count + 1);
+    UnclearDef *d = *of + (m->p->file_grain ? 0 : m->names[q].node);
+    UnclearAt at = { 0, mt->i, mn->r->line, mn->r->col };
+    b32 again = d->count && d->last.file == at.file && d->last.line == at.line && d->last.col == at.col;
+    if (again)
+        return; /* (it has the name twice, or its file has two of the name) */
+    d->last = at;
+    if (!d->count++)
+        d->end = &d->first;
+    if (d->count > UNCLEAR_PLACES)
+        return;
+    UnclearAt *kept = PushStruct(m->unclear_arena, UnclearAt);
+    *kept = at;
+    *d->end = kept;
+    d->end = &kept->next;
+}
+
+/* `unclear` of each such definition: how many mentions, its language, and a line for each file they are in, with LINE:COL
+ * of each (docs/format.md). No edge: which definition is meant isn't known, and a line on the map would say it is */
+internal void say_unclear(Matcher *m) {
+    Project *p = m->p;
+    for (u32 i = 0; i < p->file_count; i++) {
+        PFile *f = &p->files[i];
+        for (u32 k = 0; m->unclear[i] && k < Max(f->node_count, 1u); k++) {
+            UnclearDef *d = &m->unclear[i][k];
+            if (!d->count)
+                continue;
+            Out o = OutMake();
+            OutF(&o, "%u %.*s", d->count, Str8Expand(f->space));
+            u32 file = NONE;
+            for (UnclearAt *a = d->first; a; a = a->next) {
+                if (a->file != file)
+                    OutF(&o, "\n%.*s\t", Str8Expand(p->files[a->file].path));
+                OutF(&o, "%s%u:%u", a->file == file ? " " : "", a->line, a->col);
+                file = a->file;
+            }
+            Idx_AddAttr(m->ix, place_id(p, f, k), Str8Lit("unclear"), OutString(&o));
+            ArenaRelease(o.arena);
+        }
+    }
+}
+
+/* could the mention mean q, in another file? One within this file's reach (3, 4) */
+internal b32 can_mean(Matcher *m, Matching *mt, Mention *mn, u32 q, String8 dir) {
+    GName *g = &m->names[q];
+    u32 reach = mt->f->reach;
+    if (g->private || g->file == mt->i || !same_space(m, mt, q)) {
+        return b_false;
+    }
+    b32 reachable = reach == Reach_Project || m->reached[g->file] == mt->i + 1 ||
+                    (reach == Reach_Directory && Str8Match(Str8PathDir(m->p->files[g->file].path), dir));
+    return reachable && seen_from_outside(m, mn, q) && held(m, mn, q);
+}
+
 /* 3. the only public one within reach, 4. or in this directory. Within
  * reach: what this file imports, and what those pass on. For a language
  * marked reach=project: any file. Of several, the nearest: the one sharing
  * the deepest directory with this file (its own project, in a folder of
- * many; its own package, in a project). Two as near and it is dropped. */
+ * many; its own package, in a project). Two as near, and all of them are
+ * told of it instead (say_unclear). */
 internal b32 within_reach(Matcher *m, Matching *mt, Mention *mn, Match *out) {
     Project *p = m->p;
     PFile *f = mt->f;
@@ -954,16 +1043,10 @@ internal b32 within_reach(Matcher *m, Matching *mt, Mention *mn, Match *out) {
     u32 best = NONE, best_depth = 0, ties = 0;
     for (u32 q = mn->first; q < mn->end; q++) {
         GName *g = &m->names[q];
-        if (g->private || g->file == mt->i || !same_space(m, mt, q)) {
+        if (!can_mean(m, mt, mn, q, dir)) {
             continue;
         }
-        String8 qdir = Str8PathDir(p->files[g->file].path);
-        b32 reachable = f->reach == Reach_Project || m->reached[g->file] == mt->i + 1 ||
-                        (f->reach == Reach_Directory && Str8Match(qdir, dir));
-        if (!reachable || !seen_from_outside(m, mn, q) || !held(m, mn, q)) {
-            continue;
-        }
-        u32 depth = shared_depth(dir, qdir);
+        u32 depth = shared_depth(dir, Str8PathDir(p->files[g->file].path));
         b32 same_as_best = best != NONE && g->file == m->names[best].file && g->node == m->names[best].node;
         if (same_as_best) {
             continue;
@@ -976,7 +1059,15 @@ internal b32 within_reach(Matcher *m, Matching *mt, Mention *mn, Match *out) {
             ties++;
         }
     }
-    if (best == NONE || ties) {
+    if (best == NONE) {
+        return b_false;
+    }
+    if (ties) {
+        for (u32 q = mn->first; q < mn->end; q++) {
+            if (can_mean(m, mt, mn, q, dir)) {
+                note_unclear(m, mt, mn, q);
+            }
+        }
         return b_false;
     }
     out->file = m->names[best].file;
@@ -1160,10 +1251,14 @@ void Code_Index(Project *p, Index *ix) {
     m.imp_seen = PushArray(arena, u32, p->file_count + 1);
     m.reached = PushArray(arena, u32, p->file_count + 1);
     m.queue = PushArrayNoZero(arena, u32, p->file_count + 1);
+    m.unclear = PushArray(arena, UnclearDef *, p->file_count + 1);
+    m.unclear_arena = ArenaAlloc(GB(8)); /* (the other one is emptied after each file) */
     time_note("matching: imports");
     for (u32 i = 0; i < p->file_count; i++) {
         match_file(&m, i);
     }
+    say_unclear(&m);
+    ArenaRelease(m.unclear_arena);
 
     mark_uncommitted(p, ix);
     add_cochanges(p, ix);

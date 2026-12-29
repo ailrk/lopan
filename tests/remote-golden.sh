@@ -123,7 +123,7 @@ while [ "$i" -le "$questions" ]; do
         printf '<< %s\n' "$(cat "$t/a/$i.word")"
         # the project's path; and what a refresh took (CHANGED MS PARSED)
         if [ "$(cat "$t/q/$i.word")" = hello ]; then # who answers: lopan and its version, which changes
-            sed -e 's/lopan [0-9][^ ]*/lopan VERSION/' "$t/a/$i.body"
+            sed -e 's/lopan-code [0-9][^ ]*/lopan-code VERSION/' "$t/a/$i.body"
         elif [ "$(cat "$t/q/$i.word")" = refresh ]; then
             sed -e 's/^\([01]\)'"$tab"'[0-9][0-9]*'"$tab"'/\1'"$tab"'MS'"$tab"'/' "$t/a/$i.body"
         elif [ -n "$root" ]; then

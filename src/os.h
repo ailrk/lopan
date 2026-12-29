@@ -129,6 +129,10 @@ void OS_PrintToTerminal(void);
 /* Once whoever draws the window has set what Ctrl+C and SIGTERM do (ask it to close): the second of them ends the program,
  * however long its window hasn't listened. On Windows there is nothing to do */
 void OS_SecondSignalEnds(void);
+/* on: a signal that would end this program (SIGTERM, SIGINT, SIGHUP: a logout sends one to all there are) waits until it is said
+ * that it may come again, and then does what it does. For one that writes files, and would leave half of them */
+void OS_EndWaits(b32 on); /* may be said within another: it holds until the last is over */
+b32 OS_EndAsked(void);    /* such a signal came, and waits */
 
 /* who started this program, by its number, and whether a program of such a number runs. 0: not known */
 u32 OS_ParentPid(void);

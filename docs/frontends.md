@@ -201,7 +201,7 @@ language either; each language is two files in the language directory.
 | `@import.module` | the same, with dots turned into slashes |
 | `@import.alias` | in a pattern with one of those: the name the import is given in this file |
 | `@export.path`, `@export.module` | an import that is passed on to whoever imports this file |
-| `@export.name` | the module, or the alias of one, that this file passes on |
+| `@export.name` | the module, or the alias of one, that this file passes on. If it is the one the file says it is (`@module.name`), all it defines is seen from other files |
 | `@doc` | a comment; one directly above a definition becomes part of it |
 | `@paint.CLASS` | how to colour this node: `comment`, `string`, `number`, `keyword`, `type` |
 | `@local` | a name bound here (a parameter, a local variable): mentions of it inside the enclosing `@scope`, or else the enclosing definition, are dropped |

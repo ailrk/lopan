@@ -34,6 +34,7 @@
 typedef struct {
     u64 key, program; /* Desk_Key, Desk_Program */
     u8 id[12];
+    Seen *seen; /* what it has seen of this map; with the job that answers it, while one runs */
 } DeskReader;
 
 typedef struct {
@@ -60,6 +61,8 @@ typedef struct {
     u32 recent_count;
     f32 density; /* pixels per window unit */
     b32 scripted, quit, dark, fullscreen;
+    u64 quit_ms; /* since when it is quitting */
+    b32 let_go;  /* and its source is no longer waited for */
     /* a source said it places every box, and one had none: its layout was
      * given up for lopan's. Which node (the first), to say so once */
     char no_box[200], no_box_said[200];
@@ -1754,9 +1757,7 @@ internal void app_loop(App *a) {
         app_work(a);
         app_frame(a);
     }
-    if (a->job)
-        /* quitting: a question to a source that went quiet is not waited for */
-        Proj_Interrupt(__atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE));
+    job_let_go(a);
     worker_stop(a);
     desk_close(a);
 }

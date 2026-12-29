@@ -227,6 +227,11 @@ internal String8 j_str(JVal *obj, char const *key) {
     JVal *v = j_get(obj, key);
     return v && v->kind == J_Str ? v->str : Str8(0, 0);
 }
+/* also where a model writes it as a string */
+internal b32 j_true(JVal *obj, char const *key) {
+    JVal *v = j_get(obj, key);
+    return v && ((v->kind == J_Bool && v->b) || (v->kind == J_Str && Str8Match(v->str, Str8Lit("true"))));
+}
 internal String8 j_raw(JVal *obj, char const *key) {
     JVal *v = j_get(obj, key);
     return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0);
@@ -284,6 +289,7 @@ typedef struct {
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
     AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
+    Seen *code; /* what it has seen of the project's map */
 } Mcp;
 
 /* (it never shows code) */
@@ -296,6 +302,8 @@ internal void mcp_index(Mcp *m) {
         Idx_Release(m->ix);
     m->ix = Idx_Make();
     Proj_Index(m->proj, m->ix);
+    if (!m->code)
+        m->code = Seen_Make(m->ix, Proj_Grain(m->proj));
 }
 
 internal void mcp_fresh(Mcp *m) {
@@ -450,23 +458,12 @@ internal b32 inside_of(Index *ix, u32 n, u32 anc) {
     return b_false;
 }
 
-/* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
-internal u32 place_arg(Index *ix, JVal *args, Out *o) {
-    String8 place = main_field(args, "place", "path");
-    if (!Str8Trim(place).size) {
-        OutStr(o, Str8Lit("`place` is missing: a node id (src/a.c#main), path:line, or a path."));
-        return NODE_NONE;
-    }
-    u32 at = Idx_Place(ix, place);
-    if (at == NODE_NONE)
-        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
-    return at;
-}
-
 /* the lines between definitions are nodes, too: nobody asks for those */
 internal b32 is_between(Node *n) {
     return n->kind_id == Kind_Text && !n->name.size;
 }
+
+#include "agent_names.c"
 
 internal u32 count_inside(Index *ix, u32 at) {
     u32 count = 0;
@@ -523,6 +520,11 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         for (u32 k = 0; k < cnt; k++)
             guessed += list[k].guesses > 0;
         /* a guess is told as one, as the window draws it dotted: who reads this acts on it */
+        if (side && !cnt && Idx_Unclear(ix, at)) {
+            OutStr(o, Str8Lit("\nused by (not clear: its name, or that of something in it, is written where another "
+                              "definition may be meant; see mentions):\n"));
+            continue;
+        }
         if (side && !cnt) {
             OutStr(o, Str8Lit("\nused by (none found: names are matched, so a use through a macro or a string isn't "
                               "seen):\n"));
@@ -550,7 +552,8 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         Attr *a = &ix->attrs[i];
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
-            Str8Match(a->key, Str8Lit("scope")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
+            Str8Match(a->key, Str8Lit("scope")) || Str8Match(a->key, Str8Lit("unclear")) ||
+            Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
@@ -624,6 +627,7 @@ internal void out_measures_here(Index *ix, Layers *l, Out *o) {
         if (!lines && !asked_own(words) && !Layers_Has(l, name))
             OutF(o, ", %.*s", Str8Expand(name));
     }
+    OutStr(o, Str8Lit(", changes (since you last asked)"));
 }
 
 /* The layer `by`, made if this index hasn't got it. Its drawing; empty, and why in o, if it can't be had. Some go by the index
@@ -717,10 +721,20 @@ internal void inside_values(Index *ix, Arena *arena, u32 *order, String8 by, Ins
     }
 }
 
+internal u32 j_number(JVal *args, char const *key);
+
 internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     String8 place = main_field(args, "place", "path"), by = j_str(args, "by");
     if (Str8Match(by, Str8Lit("lines")))
         by = Str8(0, 0);
+    if (Str8Match(by, Str8Lit("changes"))) {
+        u32 at = place.size ? Idx_Place(m->ix, place) : m->ix->root;
+        if (at == NODE_NONE)
+            OutF(o, "No place %.*s. If it is gone, ask for what held it.", Str8Expand(place));
+        else
+            Seen_Changes(m->code, m->ix, at, Proj_Grain(m->proj), Source_Files, j_number(args, "from"), arena, o);
+        return;
+    }
     InsideOrder how = { 0 };
     if (by.size) { /* (before any node is looked up: it adds to the index) */
         String8 drawing = layer_ready(m, arena, by, o);
@@ -789,6 +803,74 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     OutF(o, "; go on with from=%u\n", k + 1);
 }
 
+#define MENTIONS_MOST 100 /* lines in one answer */
+
+/* The other definitions a mention of this one's name may be of, and what was matched to them. Said whenever there are
+ * any: "nothing mentions it" is true of a function that is called all over, if it is there once for each system. `said`:
+ * how many mentions were told as its own. True if anything was written */
+internal b32 mentions_namesakes(Index *ix, Arena *arena, u32 at, u32 said, Out *o) {
+    Node *n = &ix->nodes[at];
+    String8 unclear = Idx_Attr(ix, at, Str8Lit("unclear")), places = unclear;
+    String8 first = Str8Eat(&places, '\n'), space = first;
+    u64 count = Str8ToU64(Str8Eat(&space, ' '), 10);
+
+    u32 *own_of = PushArray(arena, u32, ix->node_count + 1); /* the mentions matched to each */
+    for (u32 i = 0; i < ix->ref_count; i++)
+        if (ix->refs[i].dst != NODE_NONE && !Str8Match(ix->refs[i].type, Str8Lit("def")))
+            own_of[ix->refs[i].dst]++;
+
+    Out others = OutMake();
+    u32 other_count = 0, told = 0;
+    b32 looks = n->name.size && !n->private && (count || !said); /* (nobody means one that only its file sees) */
+    for (u32 i = 0; i < ix->node_count && looks; i++) {
+        Node *t = &ix->nodes[i];
+        if (i == at || t->private || t->kind_id == Kind_File || t->kind_id == Kind_Dir || !Str8Match(t->name, n->name))
+            continue;
+        String8 its = Idx_Attr(ix, i, Str8Lit("unclear")), its_space = Str8Eat(&its, '\n');
+        Str8Eat(&its_space, ' ');
+        u32 own = own_of[i];
+        /* (all that such a mention could mean have been told of it: one of another language hasn't) */
+        if (count ? !Str8Match(its_space, space) : !own)
+            continue;
+        if (other_count++ >= 10)
+            continue;
+        OutF(&others, "  %.*s%s", Str8Expand(t->id), own ? "" : "\n");
+        if (own)
+            OutF(&others, "  (%u mention%s matched to it)\n", own, own == 1 ? "" : "s");
+    }
+    if (count) {
+        OutF(o, "%s%llu %splace%s write%s %.*s where it isn't clear which definition is meant, this or another:\n",
+             said ? "\n" : "", (unsigned long long)count, said ? "more " : "", count == 1 ? "" : "s",
+             count == 1 ? "s" : "", Str8Expand(n->name));
+        while (places.size) {
+            String8 line = Str8Eat(&places, '\n'), path = Str8Eat(&line, '\t');
+            while (line.size) {
+                String8 where = Str8Eat(&line, ' ');
+                if (said + told++ >= MENTIONS_MOST)
+                    continue;
+                u32 in = Idx_Place(
+                    ix, Str8F(arena, "%.*s:%llu", Str8Expand(path), (unsigned long long)Str8ToU64(where, 10)));
+                OutF(o, "%.*s:%.*s", Str8Expand(path), Str8Expand(where));
+                if (in != NODE_NONE)
+                    OutF(o, "  in %.*s", Str8Expand(ix->nodes[in].name.size ? ix->nodes[in].name : Str8Lit("(lines)")));
+                OutStr(o, Str8Lit("\n"));
+            }
+        }
+        if (count > told || said + told > MENTIONS_MOST)
+            OutF(o, "... %llu in all\n", (unsigned long long)count);
+    }
+    if (other_count) {
+        if (!said && !count)
+            OutF(o, "No mention of %.*s was matched to this one.\n", Str8Expand(n->name));
+        OutF(o, "%.*s is defined %u time%s more:\n%.*s", Str8Expand(n->name), other_count, other_count == 1 ? "" : "s",
+             Str8Expand(OutString(&others)));
+        if (other_count > 10)
+            OutF(o, "  and %u more\n", other_count - 10);
+    }
+    ArenaRelease(others.arena);
+    return count || other_count;
+}
+
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     u32 at = place_arg(ix, args, o);
@@ -802,20 +884,21 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
         u32 f = r->src;
         while (f != NODE_NONE && ix->nodes[f].kind_id != Kind_File)
             f = ix->nodes[f].parent;
-        if (++k > 100)
+        if (++k > MENTIONS_MOST)
             continue;
         OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? Idx_Id(ix, r->src_id) : ix->nodes[f].id),
              r->line, r->col, Str8Expand(r->type),
              Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
-    if (!k)
+    if (k > MENTIONS_MOST)
+        OutF(o, "... %u in all\n", k);
+    if (!mentions_namesakes(ix, arena, at, Min(k, MENTIONS_MOST), o) && !k)
         OutF(o, "Nothing mentions %.*s (that the index could match by name).",
              Str8Expand(main_field(args, "place", "path")));
-    else if (k > 100)
-        OutF(o, "... %u in all\n", k);
-    Unused(arena);
 }
+
+#include "agent_calls.c"
 
 /* A place in the agent's project, as the map that is open names it: the agent
  * may have been started in a folder of what the window shows. One that is no
@@ -969,7 +1052,9 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
 
 /* ---- maps of other things, which a window shows (src/lopan_desk.c) ---- */
 
-#define TAKE_MS   3000 /* a window that hasn't taken a question by then won't: it is stopped, or shows something else */
+/* a window that hasn't taken a question by then won't: it is stopped, or shows something else. (Not less: while its source works at a
+ * refresh it takes none) */
+#define TAKE_MS   10000
 #define ANSWER_MS 25000 /* and its source may have to look for the answer */
 
 /* a number, also where a model writes it as a string */
@@ -1874,6 +1959,32 @@ internal int setup(int argc, char **argv) {
 
 internal char const *tools_json =
     "{\"tools\":["
+    "{\"name\":\"callers\",\"description\":\"Who calls or uses a function, type or file, and who calls those, over "
+    "several levels in "
+    "one answer: each once, with the file and line of the call. For a file or module: which files import it, directly "
+    "and "
+    "through others. With down: what it calls, level by level. Instead of a chain of greps.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"a plain "
+    "name is enough "
+    "(Idx_Release); or a node id, path:line, a path, a module "
+    "(Data.Map)\"},\"depth\":{\"type\":\"integer\",\"description\":\"levels, 2 "
+    "if not said, 8 at most; 1: only the direct ones\"},\"down\":{\"type\":\"boolean\"},\"from\":{\"type\":\"integer\","
+    "\"description\":\"the row to go on at, as an answer said\"}},\"required\":[\"place\"]}},"
+    "{\"name\":\"path_between\",\"description\":\"How one place in the code leads to another: the shortest chain of "
+    "calls from "
+    "`from` to `to`, each function with its file and the line of the next call. If there is none, where the ways to "
+    "`to` begin.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"a plain "
+    "name, node id, path:line or "
+    "path\"},\"to\":{\"type\":\"string\"}},\"required\":[\"from\",\"to\"]}},"
+    "{\"name\":\"unused\",\"description\":\"Functions that nothing in the project calls or names any more, also those "
+    "that only call "
+    "each other: dead code. By name, so each has to be looked at before it goes.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"only those "
+    "in this directory or "
+    "file\"},\"kind\":{\"type\":\"string\",\"description\":\"another kind than functions: macro, struct, type, "
+    "var...\"},\"from\":{\"type\":"
+    "\"integer\"}}}},"
     "{\"name\":\"find\",\"description\":\"Find functions, types, files and directories by name in the project's map "
     "(lopan). Case does not matter; a query with / or # matches paths. Returns kind, name and file:lines.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"a name, "
@@ -1881,8 +1992,8 @@ internal char const *tools_json =
     ",\"kind\":{\"type\":\"string\",\"description\":\"only this kind: fn, type, struct, "
     "class, method, file, dir...\"}},\"required\":[\"query\"]}},"
     "{\"name\":\"describe\",\"description\":\"What a place in the code is and how it connects: what it depends on "
-    "(calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a "
-    "path.\","
+    "(calls, uses, imports) and what uses it, the most first. A place is a plain name, a node id (src/a.c#main), "
+    "path:line, or a path.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}," MAP_ARGUMENT
     "},\"required\":[\"place\"]}},"
     "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds "
@@ -1891,7 +2002,10 @@ internal char const *tools_json =
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}," MAP_ARGUMENT
     ",\"by\":{\"type\":"
     "\"string\",\"description\":\"what to go by instead of lines: churn (commits), age (days since the last change, "
-    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle\"},\"from\":{\"type\":"
+    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle. Or changes: only what is new, "
+    "gone, moved or "
+    "different in it, by anyone, since you last asked for changes (at first: since your first question). For any "
+    "map\"},\"from\":{\"type\":"
     "\"integer\",\"description\":\"the number to begin at, as the last line of an answer said\"}}}},"
     "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: "
     "file:line:column and the place each mention is in. Matched by name, without a compiler.\","
@@ -1931,12 +2045,18 @@ internal char const *tools_json =
     "]}";
 
 internal char const *instructions =
-    "lopan is a map of this project's code. Use find, describe, inside and mentions to see how the code is built "
-    "(what calls what, where something is defined and used) before reading files. The user may be watching your work "
-    "on the map: say tells them, in a sentence, what you are doing and why at the important moments; show points the "
-    "map at a place when they ask to see it or when it helps. The user may also have maps of other things open (a "
-    "running "
-    "program, a cluster, a database): maps asks them whether you may read those.";
+    "lopan knows what this project defines and what calls what, and keeps up as files change. Ask it before grep for: "
+    "who calls or uses "
+    "something, over several levels in one answer (callers); how one place leads to another (path_between); what "
+    "nobody uses any more "
+    "(unused); what one place is tied to (describe); what changed since you last asked, by whomever (inside, by "
+    "changes). A plain name "
+    "is enough. To search text or read code, grep and your file tools are better. "
+    "The user may be watching your work on the map: say tells them, in a sentence, what you are doing and why at the "
+    "important moments; "
+    "show points the map at a place when they ask to see it or when it helps. The user may also have maps of other "
+    "things open (a "
+    "running program, a cluster, a database): maps asks them whether you may read those.";
 
 internal void reply(Out *wire, String8 id, String8 result_json) {
     OutStr(wire, Str8Lit("{\"jsonrpc\":\"2.0\",\"id\":"));
@@ -2117,6 +2237,12 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
             tool_inside(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("mentions")))
             tool_mentions(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("callers")))
+            tool_callers(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("path_between")))
+            tool_path(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("unused")))
+            tool_unused(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("say")))
             tool_say(m, arena, args, &text, b_false);
         else if (Str8Match(name, Str8Lit("show")))

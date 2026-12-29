@@ -421,7 +421,13 @@ void Code_Serve(u32 flags) {
     Wire *in = (Wire *)calloc(1, sizeof(Wire));
     in->fd = OS_STDIN;
     Serving st = { .flags = flags };
+    b32 writes = b_false; /* an edit was asked for a moment ago */
     for (;;) {
+        /* (what was done in the window may be several edits: the next comes at once) */
+        if (writes && in->at == in->len && !OS_ReadWithin(in->fd, 1000)) {
+            OS_EndWaits(b_false);
+            writes = b_false;
+        }
         /* A frontend that stays is ended when nothing was asked for a while: a refresh does that, but a window that is
          * paused, or behind a connection that sleeps, asks for none. Without one this waits as long as it takes */
         while (in->at == in->len && Code_FrontendsRunning(st.p) &&
@@ -433,6 +439,11 @@ void Code_Serve(u32 flags) {
             ScratchRelease(t);
             break;
         }
+        if (Str8Match(word, Str8Lit("edit"))) { /* begun, it is finished, whoever ends this program meanwhile */
+            if (!writes)
+                OS_EndWaits(b_true);
+            writes = b_true;
+        }
         Out o = OutMake();
         String8 answer = serve_one(&st, t.arena, word, body, &o);
         Wire_Write(OS_STDOUT, answer, OutString(&o));
@@ -442,6 +453,8 @@ void Code_Serve(u32 flags) {
     }
     serve_over(&st);
     free(in);
+    if (writes)
+        OS_EndWaits(b_false);
 }
 
 /* ---- the same, by a call ---- */

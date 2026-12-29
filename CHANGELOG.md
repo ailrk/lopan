@@ -29,6 +29,13 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
+- Three new tools for agents, for what takes many searches otherwise: `callers` (who calls something, over several levels), `path_between` (how
+  one place leads to another) and `unused` (what nothing calls or names any more). Every tool takes a plain name now.
+- More links on the map: a C file that is included into another sees the static functions of all headers there, and a Haskell module that
+  exports itself exports all it defines. Their calls were missing.
+- An agent can ask what changed since it last asked: `inside` with `by` `changes`, for the code and for any map you let it read. The answer
+  names the innermost places that are different, new, moved or gone.
+- Asked for a measure on such a map, `inside` shows for a box without a value the first one in it and where that is, as it does for code.
 - On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
   made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
 - A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.
@@ -72,6 +79,11 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
+- A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
+  one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
+  of three uses, and `w` that it doesn't follow such a name.
+- Ctrl+C, or a logout, in the middle of `lopan edit` no longer leaves half of the files changed: the edit is finished, its undo printed, and only
+  then does it end.
 - A file or folder that was closed to others after you renamed or moved it stays closed when you undo that. `u` gave it back the mode it had
   before.
 

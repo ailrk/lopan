@@ -857,6 +857,42 @@ void OS_SecondSignalEnds(void) {
     }
 }
 
+global int const g_end_signals[3] = { SIGTERM, SIGINT, SIGHUP };
+global struct sigaction g_end_before[3];
+global volatile sig_atomic_t g_end_asked;
+
+internal void end_waits(int sig) {
+    g_end_asked = sig;
+}
+
+b32 OS_EndAsked(void) {
+    return g_end_asked != 0;
+}
+
+void OS_EndWaits(b32 on) {
+    static u32 deep;
+    if (on ? deep++ : !deep || --deep)
+        return;
+    for (u32 i = 0; i < ArrayCount(g_end_signals); i++) {
+        if (!on) {
+            sigaction(g_end_signals[i], &g_end_before[i], 0);
+            continue;
+        }
+        struct sigaction now = { 0 };
+        now.sa_handler = end_waits;
+        now.sa_flags = SA_RESTART;
+        sigemptyset(&now.sa_mask);
+        sigaction(g_end_signals[i], 0, &g_end_before[i]);
+        if (g_end_before[i].sa_handler != SIG_IGN)
+            sigaction(g_end_signals[i], &now, 0);
+    }
+    int asked = g_end_asked;
+    if (!on && asked) {
+        g_end_asked = 0;
+        raise(asked);
+    }
+}
+
 void OS_Exec(String8 *argv, u32 argc) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char **v = c_argv(scratch.arena, argv, argc);

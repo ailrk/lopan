@@ -105,7 +105,12 @@ CodeByCall const *Code_InHere;
 internal b32 remote_call(Remote *r, Arena *arena, String8 word, String8 body, String8 *answer) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = OutMake();
+    b32 writes = Str8Match(word, Str8Lit("edit")); /* (begun, it is finished) */
+    if (writes)
+        OS_EndWaits(b_true);
     r->last_word = Code_InHere->ask(r->here, t.arena, word, body, &o); /* `ok` or `no`: words of the program itself */
+    if (writes)
+        OS_EndWaits(b_false);
     *answer = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
     ScratchRelease(t);
@@ -1352,6 +1357,10 @@ void Proj_Interrupt(Project *p) {
         OS_ProcKill(&p->remote->proc);
 }
 
+b32 Proj_WrittenHere(Project *p) {
+    return p && !p->remote->host.size && !p->remote->with.size;
+}
+
 b32 Proj_Gone(Project *p) {
     return p->remote->dead;
 }
@@ -1751,6 +1760,10 @@ b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *pai
 
 b32 Proj_Fetch(Project *p, String8 *paths, u32 count) {
     return !count || remote_files_fetch(p->remote, paths, count);
+}
+
+String8 Proj_Grain(Project *p) {
+    return p->grain;
 }
 
 /* the grains the source offers, as words ("" for lopan's own) */

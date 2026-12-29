@@ -465,6 +465,7 @@ internal int cmd_edit(int argc, char **argv) {
             continue;
         }
         ArenaClear(undo.arena);
+        OS_EndWaits(b_true); /* (Ctrl+C: this one is finished, and its undo printed) */
         if (!Edit_Apply(p, line, &undo, &msg, 0)) {
             /* say what to run to take back what was done before the failure, and what stays done of this one */
             print(&undo);
@@ -481,6 +482,9 @@ internal int cmd_edit(int argc, char **argv) {
         OutStr(&joined, OutString(&all_undo));
         ArenaRelease(all_undo.arena);
         all_undo = joined;
+        if (OS_EndAsked())
+            print(&all_undo);
+        OS_EndWaits(b_false);
         Proj_Refresh(p);
     }
     print(&all_undo);

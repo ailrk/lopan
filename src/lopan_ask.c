@@ -45,8 +45,10 @@ internal void out_node(Out *o, Node *n) {
     out_line(o, n->kind, 60);
     OutStr(o, Str8Lit("  "));
     out_line(o, name_of(n), 160);
-    if (!Str8Match(name_of(n), n->id))
-        OutF(o, "  id %.*s", Str8Expand(n->id));
+    if (!Str8Match(name_of(n), n->id)) {
+        OutStr(o, Str8Lit("  id "));
+        out_line(o, n->id, n->id.size); /* (whole, as it is what one asks by; and on this line) */
+    }
 }
 
 /* `row` put with the rest, if there is room; one there is always, or nobody would get any further */
@@ -57,6 +59,8 @@ internal b32 out_row(Out *o, Out *row, b32 first) {
     ArenaRelease(row->arena);
     return fits;
 }
+
+#include "ask_changes.c"
 
 /* the node a question is about; NODE_NONE, said in o, if there is none such */
 internal u32 ask_node(Index *ix, MapAsk const *ask, Out *o) {
@@ -95,6 +99,7 @@ typedef struct {
     b32 has;
     f64 value; /* by which they are put in order */
     String8 word;
+    u32 of; /* whose value it is: its own, or that of something in it */
 } AskRow;
 
 internal int cmp_row(void const *a, void const *b, void *ctx) {
@@ -116,18 +121,46 @@ internal void out_measures(Index *ix, Out *o) {
             continue;
         OutF(o, "%s%.*s", count++ ? ", " : "", Str8Expand(Str8Skip(a->key, 6)));
     }
-    if (!count)
-        OutStr(o, Str8Lit("none"));
+    OutF(o, "%schanges (since you last asked)", count ? ", " : "");
 }
 
 internal String8 drawing_of(Index *ix, Arena *arena, String8 layer) {
     return ix->root == NODE_NONE ? Str8(0, 0) : Idx_Attr(ix, ix->root, Str8Cat2(arena, Str8Lit("layer:"), layer));
 }
 
-internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *part, Out *o) {
+/* Each node's value; and where values are numbers, of one without the first in this order that is in it, and whose that is: what
+ * holds others often has none, and who asks is led down to the place */
+internal AskRow *values_of(Index *ix, Arena *arena, String8 by, b32 numbers, b32 lowest) {
+    AskRow *all = PushArray(arena, AskRow, ix->node_count + 1);
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (a->node == NODE_NONE || !a->value.size || !Str8Match(a->key, by))
+            continue;
+        all[a->node] = (AskRow){ .has = b_true, .of = a->node, .word = a->value };
+        all[a->node].value = strtod(Str8CStr(arena, a->value), 0);
+    }
+    u32 *order = Idx_PreOrder(ix, arena);
+    for (u32 i = ix->node_count; numbers && i-- > 0;) {
+        AskRow *r = &all[order[i]];
+        u32 parent = ix->nodes[order[i]].parent;
+        if (!r->has || parent == NODE_NONE)
+            continue;
+        AskRow *up = &all[parent];
+        b32 own = up->has && up->of == parent;
+        if (!own && (!up->has || (lowest ? r->value < up->value : r->value > up->value)))
+            *up = *r;
+    }
+    return all;
+}
+
+internal void ask_inside(Project *p, Index *ix, MapAsk const *ask, Seen *seen, Arena *arena, AskPart *part, Out *o) {
     u32 at = ask->place.size ? ask_node(ix, ask, o) : ix->root;
     if (at == NODE_NONE)
         return;
+    if (Str8Match(ask->by, Str8Lit("changes"))) {
+        Seen_Changes(seen, ix, at, Proj_Grain(p), Proj_Source(p), ask->line, arena, o);
+        return;
+    }
     String8 drawing = ask->by.size ? drawing_of(ix, arena, ask->by) : Str8(0, 0);
     if (ask->by.size && (!drawing.size || Str8Match(drawing, Str8Lit("lines")))) {
         OutF(o, "Nothing is measured by %.*s on this map. There is: ", Str8Expand(ask->by));
@@ -136,22 +169,22 @@ internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *pa
         return;
     }
     Node *n = &ix->nodes[at];
+    b32 lowest = Str8Match(drawing, Str8Lit("fade"));
+    b32 numbers = lowest || Str8Match(drawing, Str8Lit("tint")) || Str8Match(drawing, Str8Lit("scale"));
+    AskRow *all_rows = ask->by.size ? values_of(ix, arena, ask->by, numbers, lowest) : 0;
     AskRow *rows = PushArray(arena, AskRow, n->child_count + 1);
     u32 count = 0;
     for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
         Node *child = &ix->nodes[c];
         AskRow *r = &rows[count++];
+        if (all_rows)
+            *r = all_rows[c];
         r->node = c;
-        if (ask->by.size) {
-            r->word = Idx_Attr(ix, c, ask->by);
-            r->has = r->word.size > 0;
-            r->value = r->has ? strtod(Str8CStr(arena, r->word), 0) : 0;
-        } else if (child->has_box) {
+        if (!all_rows && child->has_box) {
             r->has = b_true;
             r->value = child->w * child->h;
         }
     }
-    b32 lowest = Str8Match(drawing, Str8Lit("fade"));
     Sort(rows, count, sizeof(AskRow), cmp_row, &lowest);
     Out all = OutMake();
     for (u32 i = 0; i < count; i++)
@@ -165,6 +198,15 @@ internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *pa
         OutF(o, "; %s %.*s first", lowest ? "lowest" : "highest", Str8Expand(ask->by));
     else if (count > 1)
         OutStr(o, Str8Lit("; the largest box first"));
+    /* what the numbers are: only the map's own words say their unit */
+    String8 about = Str8(0, 0);
+    if (ask->by.size && ix->root != NODE_NONE)
+        about = Idx_Attr(ix, ix->root, Str8Cat2(arena, Str8Lit("layer-about:"), ask->by));
+    if (count && about.size) {
+        OutF(o, " (%.*s: ", Str8Expand(ask->by));
+        out_line(o, about, 200);
+        OutStr(o, Str8Lit(")"));
+    }
     OutStr(o, Str8Lit("\n"));
     u32 k = ask->line > 1 ? Min(ask->line - 1, count) : 0, first = k;
     if (k == count && count)
@@ -179,6 +221,11 @@ internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *pa
         else if (ask->by.size) {
             OutF(&row, "  %.*s ", Str8Expand(ask->by));
             out_line(&row, rows[k].word, 80);
+            if (rows[k].of != rows[k].node) {
+                OutStr(&row, Str8Lit(" (in it: "));
+                out_node(&row, &ix->nodes[rows[k].of]);
+                OutStr(&row, Str8Lit(")"));
+            }
         }
         if (child->label.size) {
             OutStr(&row, Str8Lit("  "));
@@ -401,8 +448,8 @@ internal void ask_find(Project *p, Index *ix, MapAsk const *ask, Arena *arena, O
     FindAnswer answer;
     Proj_Find(p, q, ASK_ROWS / 2, arena, &answer);
     if (answer.result == Find_Refused) {
-        OutStr(o, Str8Lit("Its program didn't look: "));
-        out_line(o, answer.refusal.size ? answer.refusal : Str8Lit("it gave no answer"), 300);
+        OutStr(o, answer.refusal.size ? Str8Lit("Its program says: ") : Str8Lit("Its program gave no answer."));
+        out_line(o, answer.refusal, 300);
         OutStr(o, Str8Lit("\n"));
         return;
     }
@@ -422,7 +469,8 @@ internal void ask_find(Project *p, Index *ix, MapAsk const *ask, Arena *arena, O
             OutStr(&row, Str8Lit("  "));
             out_line(&row, hit->where, 160);
         }
-        OutF(&row, "  -> %.*s", Str8Expand(hit->id));
+        OutStr(&row, Str8Lit("  -> "));
+        out_line(&row, hit->id, hit->id.size);
         if (hit->tab.size)
             OutF(&row, " tab=%.*s", Str8Expand(hit->tab));
         if (hit->tab_page)
@@ -792,10 +840,12 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
         OutStr(o, Str8Lit("Something here is hidden. Only the user can have it shown, in lopan.\n"));
 }
 
-AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
+AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Seen **seen, Arena *arena, Out *o) {
     AskPart part = { 0 };
+    if (!*seen)
+        *seen = Seen_Make(ix, Proj_Grain(p));
     if (Str8Match(ask->tool, Str8Lit("inside")))
-        ask_inside(ix, ask, arena, &part, o);
+        ask_inside(p, ix, ask, *seen, arena, &part, o);
     else if (Str8Match(ask->tool, Str8Lit("describe")))
         ask_describe(p, ix, ask, arena, o);
     else if (Str8Match(ask->tool, Str8Lit("find")))

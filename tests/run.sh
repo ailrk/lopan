@@ -431,6 +431,19 @@ check "a name is matched within its language" 'has $i "^e\tcall\tweb/lib/util.js
 check "and never across languages" '! grep -P "^e\t(call|use)\t(web/[^\t]*\ths/|hs/[^\t]*\tweb/)" $i'
 check "hs: E.name is looked for in the module imported as E" 'has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#twice\t" && has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#area\t"'
 check "hs: a bare name does not reach a qualified import" '! has $i "\ths/Main.hs#notQualified\ths/App/Extra.hs#twice\t"'
+# a part of a unity build sees the headers of its whole, and what those include in turn: a static helper there is its own
+mkdir -p "$t/parts"
+printf 'static inline int fade(int x) { return x; }\n' > "$t/parts/g.h"; printf '#include "g.h"\n' > "$t/parts/v.h"
+printf '#include "v.h"\n#include "part.c"\n' > "$t/parts/whole.c"; printf 'int part(void) { return fade(2); }\n' > "$t/parts/part.c"
+"$lopan" scan "$t/parts" > "$t/parts.idx"
+check "c: a part of a whole sees the headers in the whole's headers" 'has "$t/parts.idx" "^e\tcall\tpart.c#part\tg.h#fade\t"'
+# a module that exports itself exports all it defines, whatever else stands in the list
+mkdir -p "$t/hself/A"
+printf 'module A.Own(module A.Own, get) where\nimport A.Far\nown :: Int -> Int\nown x = x\n' > "$t/hself/A/Own.hs"
+printf 'module A.Far(get) where\nget :: Int\nget = 1\nhidden :: Int\nhidden = 2\n' > "$t/hself/A/Far.hs"
+printf 'module Main where\nimport A.Own\nimport A.Far\nmain = own hidden\n' > "$t/hself/Main.hs"
+"$lopan" scan "$t/hself" > "$t/hself.idx"
+check "hs: a module that exports itself exports all it defines, another only what it lists" 'has "$t/hself.idx" "^e\tcall\tMain.hs#main\tA/Own.hs#own\t" && ! has "$t/hself.idx" "\tMain.hs#main\tA/Far.hs#hidden\t"'
 check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
 
 # more languages: each a grammar and a query file; a few of them end to end
@@ -1291,6 +1304,8 @@ KINDS
         check "agent: find that finds nothing says where it looked, and in what (got: $(echo "$none" | grep '"id":2,' | cut -c60-200))" \
             'echo "$none" | grep "\"id\":2," | grep -q "Nothing called zzzq in guessp. Only names are searched, not the text in files."'
         check "agent: describe says none found, and what it can miss" 'echo "$none" | grep "\"id\":3," | grep -q "used by (none found: names are matched, so a use through a macro or a string isn.t seen)"'
+        said=$(python3 "$here/agent-namesakes.py" "$agent" "$t/namesakes" 2>&1) || true
+        check "agent: mentions of a name with several definitions are told, and not as nothing (wrong: $said)" '[ -z "$said" ]'
         check "agent: say writes the inbox, as claude" 'grep -q "^say	[0-9]*	claude	web/lib/util.js	tidying clamp$" "$XDG_STATE_HOME"/lopan/inbox/*'
         check "agent: an unknown method is refused (a client then uses the handshake)" 'echo "$answers" | grep "\"id\":6," | grep -q "\"code\":-32601"'
         echo "{\"hook_event_name\":\"Stop\",\"cwd\":\"$m/web\",\"last_assistant_message\":\"done with clamp\"}" | "$agent" hook --from claude
@@ -1304,6 +1319,10 @@ KINDS
         check "agent: each message says which session it is of, after /clear too ($said)" '[ -z "$said" ]'
         said=$(python3 "$here/agent-inside.py" "$agent" "$t/insides" 2>&1) || true
         check "agent: inside tells the largest first, is short, and says what is missing ($said)" '[ -z "$said" ]'
+        said=$(python3 "$here/agent-changes.py" "$agent" "$t/changes" 2>&1) || true
+        check "agent: what changed since it last asked, the innermost places only, each told once ($said)" '[ -z "$said" ]'
+        said=$(python3 "$here/agent-calls.py" "$agent" "$t/calls" 2>&1) || true
+        check "agent: callers over several levels, the way between two places, what nobody uses, plain names ($said)" '[ -z "$said" ]'
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
@@ -1946,6 +1965,16 @@ X
     printf 'int lone(int x) { return x; }\nint used(int x) { return x; }\nint main(void) { return used(1); }\n' > "$np/a.c"
     out=$("$app" "$np" --script "goto a.c#lone; state; goto a.c#used; state; goto .; state; type T; goto a.c#lone; state" 2>/dev/null | grep '^info_said' | tr '\n' '|') || true
     check "none: nothing leads to it, said on the card; not of what is used, nor of the whole project (got: $out)" '[ "$out" = "info_said used by: none found|info_said used by: none found|" ]'
+    # called, but which of two definitions is meant isn't known: no line, and not "none"
+    np2=$t/nonep2; mkdir -p "$np2"
+    printf 'int stop(void) { return 1; }\n' > "$np2/a.c"; printf 'int stop(void) { return 2; }\n' > "$np2/b.c"; printf 'int go(void) { return stop(); }\n' > "$np2/c.c"
+    out=$("$app" "$np2" --script "goto a.c#stop; state; goto b.c; state; goto c.c#go; state; pick a.c#stop; type w; state" 2>/dev/null | grep '^info_said\|^toast' | tr '\n' '|') || true
+    check "none: a name with two definitions: not clear, on the card and for w (got: $out)" 'echo "$out" | grep -q "^info_said used by: not clear, as there are several definitions of one name|info_said used by: not clear, as there are several definitions of one name|info_said used by: none found|toast no path found (a name with several definitions isn.t followed)|info_said used by: not clear, as there are several definitions of one name|"'
+    # some uses are known, more may be there: a + behind the number. What is called only from inside a folder doesn't count for the folder
+    mkdir -p "$np2/far" "$np2/in"; printf 'int stop(void) { return 3; }\nint near(void) { return stop(); }\n' > "$np2/far/w.c"
+    printf 'int twin(void) { return 1; }\n' > "$np2/in/x.c"; printf 'int twin(void) { return 2; }\n' > "$np2/in/y.c"; printf 'int ask(void) { return twin(); }\n' > "$np2/in/z.c"
+    out=$("$app" "$np2" --script "goto far/w.c#stop; state; goto far/w.c#near; state; goto in; state" 2>/dev/null | grep '^info_said\|^info_count used' | tr '\n' '|') || true
+    check "none: more uses than are known for sure are said to be possible (got: $out)" '[ "$out" = "info_count used by  1+|info_said used by: none found|info_said used by: none found|" ]'
     out=$("$app" "$np" --script "search zzzq; wait 1; state" 2>/dev/null | grep '^search_said' | tr '\n' '|') || true
     check "none: the search on code says it looked through names only (got: $out)" 'echo "$out" | grep -q "^search_said no name like that; the text in files isn.t searched|$"'
     out=$(on "$t/given.map" --script "goto two; state; search zzzq; wait 1; state" 2>/dev/null | grep -E '^info_said|^search_said' | tr '\n' '|') || true
@@ -3942,6 +3971,9 @@ sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
 
 # a project somebody was given is looked at, and none of its commands runs
 sh "$here/given.sh" "$lopan" || fails=$((fails + 1))
+# a signal in the middle of an edit leaves no half of it
+said=$(python3 "$here/edit-ends.py" "$lopan" "$t/edit-ends" 2>&1) || true
+check "edit: a signal that ends lopan waits until what was begun is written ($said)" '[ -z "$said" ]'
 
 # what lets a release out, with a made-up GitHub
 sh "$here/release.sh" || fails=$((fails + 1))
