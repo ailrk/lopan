@@ -162,9 +162,12 @@ find: Enter the next, Shift+Enter the one before
 find: Esc ends it, Esc again gives the keys to the map, and / is the map's there
 find: a capital finds only itself; no line left is said, and nothing is changed there
 find: a hit whose box is on the map is listed, and gone to at once
+find: a source's row with the words whole stands above names that only have their letters
 find: a tab that isn't there: the one the box opens on
+find: and Enter takes that row, if none was chosen
 find: and asks for that page alone
 find: and so on a row of the window's own
+find: but a row that was chosen stays the one it takes
 find: from a log's end, what was last
 find: going elsewhere meanwhile lets it go
 find: in a box that isn't on the map: it comes, and the editor opens on the row

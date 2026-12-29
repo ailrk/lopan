@@ -42,10 +42,54 @@ internal b32 find_overdue(View *v) {
     return v->find_out && v->now - v->find_asked >= FIND_WAIT;
 }
 
+/* are they the same letter, small or not? A space typed is any sign between two words, as in fuzzy() */
+internal b32 letter_typed(u8 typed, u8 c) {
+    u8 small = c >= 'A' && c <= 'Z' ? c + 32 : c;
+    if (typed == ' ')
+        return c < 0x80 && !(small >= 'a' && small <= 'z') && !(c >= '0' && c <= '9');
+    return small == (typed >= 'A' && typed <= 'Z' ? typed + 32 : typed);
+}
+
+/* do the words stand in it as they were typed, and not their letters alone? */
+internal b32 stands_whole(String8 words, String8 s) {
+    for (usize at = 0; words.size && at + words.size <= s.size; at++) {
+        usize n = 0;
+        while (n < words.size && letter_typed(words.str[n], s.str[at + n]))
+            n++;
+        if (n == words.size)
+            return b_true;
+    }
+    return b_false;
+}
+
+/* The view's own hits stand above the source's rows. But where one of those has the words whole, only the hits that have
+ * them whole, too: the others, which have no more than their letters, go below */
+internal void hits_part(View *v) {
+    String8 words = Str8(v->query, v->query_len);
+    b32 whole = b_false;
+    for (u32 i = 0; i < v->find_row_count && !whole; i++) {
+        FindHit const *hit = &v->found.hits[v->find_rows[i]];
+        whole = stands_whole(words, hit->name) || stands_whole(words, hit->where);
+    }
+    v->hits_above = v->hit_count;
+    if (!whole)
+        return;
+    u32 below[MAX_HITS], below_count = 0;
+    v->hits_above = 0;
+    for (u32 k = 0; k < v->hit_count; k++) {
+        if (stands_whole(words, searched_in(N(v, v->hits[k]), words)))
+            v->hits[v->hits_above++] = v->hits[k];
+        else
+            below[below_count++] = v->hits[k];
+    }
+    MemCopy(v->hits + v->hits_above, below, below_count * sizeof(below[0]));
+}
+
 /* The ones the view has not listed itself. That may be one that is on the map: the source knows more of it than its
  * name, or the view's list was full before it came to it. A row on a page is never in the view's list */
 internal void find_rows_again(View *v) {
     v->find_row_count = 0;
+    v->hits_above = v->hit_count;
     if (v->find_state != Ask_Answered)
         return;
     for (u32 i = 0; i < v->found.count && i < FIND_MAX; i++) {
@@ -56,6 +100,7 @@ internal void find_rows_again(View *v) {
         if (!listed)
             v->find_rows[v->find_row_count++] = i;
     }
+    hits_part(v);
 }
 
 /* the words in the box were typed, or looked for again in a new index */
@@ -125,6 +170,8 @@ void View_SetFound(View *v, String8 words, FindAnswer const *answer) {
     }
     v->find_state = Ask_Answered;
     find_rows_again(v);
+    if (!v->hit_at && v->hits_above < v->hit_count)
+        v->hit_key = 0; /* nobody has chosen a row yet: the first is another now */
     hit_again(v);
 }
 
@@ -199,19 +246,25 @@ internal void asked_go(View *v) {
 
 /* ---- the rows under the search box ---- */
 
-/* how many there are to pick from: the view's own hits, then the source's */
+/* how many there are to pick from: the view's own hits, and the source's among them (hits_part) */
 internal u32 hits_all(View *v) {
     return v->hit_count + v->find_row_count;
 }
 
 /* the source's hit in that row; 0: the row is one of the view's own */
 internal FindHit const *hit_found(View *v, u32 k) {
-    return k < v->hit_count ? 0 : &v->found.hits[v->find_rows[k - v->hit_count]];
+    u32 above = Min(v->hits_above, v->hit_count);
+    return k < above || k - above >= v->find_row_count ? 0 : &v->found.hits[v->find_rows[k - above]];
+}
+
+/* ... and the node of one of the view's own */
+internal u32 hit_node(View *v, u32 k) {
+    return v->hits[k < v->hits_above ? k : k - v->find_row_count];
 }
 
 internal String8 hit_id(View *v, u32 k) {
     FindHit const *hit = hit_found(v, k);
-    return hit ? hit->id : N(v, v->hits[k])->id;
+    return hit ? hit->id : N(v, hit_node(v, k))->id;
 }
 
 /* what the row is, as a number: of two rows of one page the ids are the same */
@@ -319,15 +372,27 @@ internal String8 no_hit_said(View *v) {
 internal f32 find_rows_h(View *v) {
     if (v->find_state == Ask_None)
         return 0;
-    return (1 + v->find_row_count) * U(v, 22) + U(v, 6);
+    f32 rule = v->hits_above < v->hit_count ? U(v, 6) : 0; /* and under them, if any stand there */
+    return (1 + v->find_row_count) * U(v, 22) + U(v, 6) + rule;
 }
 
-internal void draw_find_rows(View *v, f32 x, f32 y, f32 w) {
+/* those of the view's own from the k-th row to the one before `end`; where the next one goes */
+internal f32 draw_own_rows(View *v, f32 x, f32 y, f32 w, u32 k, u32 end) {
+    for (; k < end; k++) {
+        u32 node = hit_node(v, k);
+        y = row(v, x, y, w, display_name(v, node), where_of(v, node), Hot_Hit, k, k == v->hit_at);
+    }
+    return y;
+}
+
+/* all of them, in the order of hit_found() */
+internal void draw_hits(View *v, f32 x, f32 y, f32 w) {
+    y = draw_own_rows(v, x, y, w, 0, v->hits_above);
     if (v->find_state == Ask_None)
         return;
     Gfx *g = v->g;
     f32 rh = U(v, 22), pad = U(v, 12), fs = U(v, 12);
-    if (v->hit_count)
+    if (v->hits_above)
         g->rect(g->ctx, x + pad, y + U(v, 2), w - pad * 2, 1, v->pal.panel_line);
 
     ArenaTemp t = ScratchGet(0, 0);
@@ -338,18 +403,26 @@ internal void draw_find_rows(View *v, f32 x, f32 y, f32 w) {
     y += rh;
     for (u32 i = 0; i < v->find_row_count; i++) {
         FindHit const *hit = &v->found.hits[v->find_rows[i]];
-        u32 k = v->hit_count + i;
+        u32 k = v->hits_above + i;
         y = row(v, x, y, w, hit->name, hit->where, Hot_Hit, k, k == v->hit_at);
+    }
+    if (v->hits_above < v->hit_count) {
+        g->rect(g->ctx, x + pad, y + U(v, 2), w - pad * 2, 1, v->pal.panel_line);
+        draw_own_rows(v, x, y + U(v, 6), w, v->hits_above + v->find_row_count, hits_all(v));
     }
     ScratchRelease(t);
 }
 
-/* for a script (state) */
-internal void find_state_said(View *v, Out *o) {
-    for (u32 i = 0; v->searching && v->prompt == Prompt_Search && i < v->hit_count; i++) {
-        String8 name = display_name(v, v->hits[i]), where = where_of(v, v->hits[i]);
+internal void own_rows_said(View *v, Out *o, u32 k, u32 end) {
+    for (; v->searching && v->prompt == Prompt_Search && k < end; k++) {
+        String8 name = display_name(v, hit_node(v, k)), where = where_of(v, hit_node(v, k));
         OutF(o, "search_row %.*s\t%.*s\n", Str8Expand(name), Str8Expand(where));
     }
+}
+
+/* for a script (state) */
+internal void find_state_said(View *v, Out *o) {
+    own_rows_said(v, o, 0, v->hits_above);
     if (v->asked_id_len)
         OutF(o, "seeking %.*s\n", Str8Expand(View_AskedFor(v)));
     if (v->find_state == Ask_None)
@@ -363,5 +436,6 @@ internal void find_state_said(View *v, Out *o) {
             OutF(o, " %.*s %u %.*s", Str8Expand(hit->tab), hit->tab_page, Str8Expand(hit->at));
         OutStr(o, Str8Lit("\n"));
     }
+    own_rows_said(v, o, v->hits_above + v->find_row_count, hits_all(v));
     ScratchRelease(t);
 }

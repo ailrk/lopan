@@ -1174,6 +1174,7 @@ struct View {
     Arena *find_arena; /* what is in found */
     FindAnswer found;
     u32 find_rows[FIND_MAX], find_row_count; /* those of found that are not on the map */
+    u32 hits_above;                          /* of the view's own hits, those that stand above them (hits_part) */
 
     /* changed places, newest first */
     u32 recent[64], recent_count, recent_at;
@@ -1378,7 +1379,7 @@ internal void hit_again(View *v);
 internal void hit_step(View *v, b32 down);
 internal String8 no_hit_said(View *v);
 internal f32 find_rows_h(View *v);
-internal void draw_find_rows(View *v, f32 x, f32 y, f32 w);
+internal void draw_hits(View *v, f32 x, f32 y, f32 w);
 internal void find_state_said(View *v, Out *o);
 internal void trail_index_came(View *v);
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg);
@@ -3471,6 +3472,12 @@ internal i32 whole_name(String8 typed, String8 lower, String8 s) {
     return WHOLE_BUT_CASE;
 }
 
+/* what of a node is looked through: its name, or its id for words with a path's signs */
+internal String8 searched_in(Node *n, String8 words) {
+    b32 by_path = Str8FindByte(words, '/') != STR8_NOT_FOUND || Str8FindByte(words, '#') != STR8_NOT_FOUND;
+    return by_path ? n->id : n->name;
+}
+
 /* a place was gone to from the search: it is the newest of those remembered */
 internal void searched_add(View *v, u32 node) {
     String8 id = N(v, node)->id;
@@ -3532,13 +3539,12 @@ internal void search_index(View *v) {
         lower[i] = c >= 'A' && c <= 'Z' ? c + 32 : c;
     }
     String8 q = Str8(lower, v->query_len);
-    b32 by_path = Str8FindByte(q, '/') != STR8_NOT_FOUND || Str8FindByte(q, '#') != STR8_NOT_FOUND;
     i32 scores[MAX_HITS];
     for (u32 i = 0; i < v->ix->node_count; i++) {
         Node *n = N(v, i);
         if (!n->name.size)
             continue;
-        String8 in = by_path ? n->id : n->name;
+        String8 in = searched_in(n, q);
         i32 sc = fuzzy(q, in);
         if (sc < 0)
             continue;

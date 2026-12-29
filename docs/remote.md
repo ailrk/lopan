@@ -403,8 +403,9 @@ say. MORE is `1` when there are more than these, `0` when these are all,
 ID, its NAME, its KIND, and WHERE it is, for people to read. The window
 shows them under its own hits, without those that are among these: one
 that is on the map counts as well, as a source may look through more than
-names. A source that
-can't look now answers `no` and why.
+names. If a NAME or a WHERE has the words as they were typed, the window's
+own hits that only have their letters go below the source's rows. A source
+that can't look now answers `no` and why.
 
 **A row on a page.** What a source knows need not have a box: a service
 that failed is a line in the machine's overview. Such a hit says after

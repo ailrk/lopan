@@ -30,6 +30,7 @@ If you open folders that others gave you, take this one: opening one could run c
   shows it while you are on it. `Esc`, or going elsewhere, hides it again.
 - A search can find a row on a page, if the program that draws the map looks there: Enter opens the page on that row
   ([docs/remote.md](docs/remote.md)).
+- On a map that a program draws, what the program found by your very words stands above names that only have their letters.
 - On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
   made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
 - A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started

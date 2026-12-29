@@ -209,10 +209,7 @@ internal void draw_search(View *v) {
                     x + w - U(v, 12) - g->text_width(g->ctx, Font_Sans, U(v, 12), TR("recent")), y + bh * 0.64f,
                     TR("recent"), v->pal.dim, 0);
         if (finding)
-            for (u32 i = 0; i < v->hit_count; i++)
-                ry = row(v, x, ry, w, display_name(v, v->hits[i]), where_of(v, v->hits[i]), Hot_Hit, i, i == v->hit_at);
-        if (finding)
-            draw_find_rows(v, x, ry, w);
+            draw_hits(v, x, ry, w);
         if (no_match) {
             u8 cut[300];
             String8 shown;

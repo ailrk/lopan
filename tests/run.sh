@@ -1515,6 +1515,16 @@ X
     room "n|amany|.|file||1|1|amany\n$finds"; mv "$t/room.map" "$t/room-grown.map"
     out=$(found "type /; type many; wait 1; key down; sh cp $t/room-grown.map $t/room.map; refresh; state; key enter; state" | grep -E '^seeking|^search_none|^search_row' | tr '\n' '|') || true
     check "find: what came above the chosen row is not what Enter takes (got: $out)" 'echo "$out" | grep -q "amany" && echo "$out" | grep -q "|seeking many-2|$"'
+    # where a row of the source's has the words whole, the window's own that have only their letters go below it, and Enter
+    # takes what is first now; where none has (near), all of its own stay above
+    own='n|farm|.|file||1|1|farm\nn|scattered|.|file||1|1|fan-ear\nn|others|.|file||1|1|nine-bars\n'
+    out=$(found "type /; type far; wait 1; state; key escape; type /; type near; wait 1; state" "$own" | grep -E '^(search|find)_row' | cut -f1 | tr '\n' '|') || true
+    check "find: a source's row with the words whole stands above names that only have their letters (got: $out)" \
+        '[ "$out" = "search_row farm|find_row box/far|find_row lid|search_row fan-ear|search_row fan-ear|search_row nine-bars|find_row lid|" ]'
+    out=$(found "type /; type far; wait 1; key enter; state" 'n|scattered|.|file||1|1|fan-ear\n' | grep -E '^(seeking|search_row)' | tr '\n' '|') || true
+    check "find: and Enter takes that row, if none was chosen (got: $out)" '[ "$out" = "seeking box/far|" ]'
+    out=$(found "type /; type far; key down; wait 1; key enter; print" 'n|one|.|file||1|1|fan-ear\nn|two|.|file||1|1|fan-ears\n' | tr '\n' '|') || true
+    check "find: but a row that was chosen stays the one it takes (got: $out)" '[ "$out" = "two|" ]'
     out=$(found "type /; type f; wait 1; state" | grep '^find' | tr '\n' '|')$(grep -c '^find' "$t/room.map.asked") || true
     out=$out$(flags=in-sight; found "type /; type far; wait 1; wait 1; state" | grep '^find' | tr '\n' '|')$(grep -c '^find' "$t/room.map.asked") || true
     check "find: one letter is not asked for, and a source that doesn't say it can is never asked (got: $out)" '[ "$out" = 00 ] && [ -s "$t/room.map.asked" ]'
