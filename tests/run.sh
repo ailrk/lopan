@@ -3120,6 +3120,29 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     done
     want="remove: gone gone, 700 750, 700 750; rename: 700 750, 700 750, 700 750; move: 700 750, 700 750, 700 750; remove: 700 gone, 700 750, 700 750; "
     check "edit: a folder keeps its mode (done, undone, done and undone again: $said)" '[ "$said" = "$want" ]'
+    # closed to others by somebody after a rename or a move, it stays closed when that is undone; and after the undo, when it is done again
+    said=
+    for op in "rename open.txt '' other.txt" "move open.txt '' d" "rename shop '' shut"; do
+        case "$op" in *shut) was=shop at=shut close=700 ;; *d) was=open.txt at=d/open.txt close=600 ;; *) was=open.txt at=other.txt close=600 ;; esac
+        for first in done undone; do
+            rm -rf "$ed/open.txt" "$ed/other.txt" "$ed/d/open.txt" "$ed/shop" "$ed/shut"
+            mkdir -p "$ed/shop/deep"; echo o > "$ed/open.txt"; echo s > "$ed/shop/deep/s.txt"
+            chmod 644 "$ed/open.txt" "$ed/shop/deep/s.txt"; chmod 755 "$ed/shop" "$ed/shop/deep"
+            eval "\"$lopan\" edit \"$ed\" $op" > "$t/ed-u9"
+            [ $first = undone ] || chmod $close "$ed/$at"
+            "$lopan" edit "$ed" - < "$t/ed-u9" > "$t/ed-redo"
+            [ $first = done ] || chmod $close "$ed/$was"
+            [ $first = done ] || "$lopan" edit "$ed" - < "$t/ed-redo" > /dev/null
+            [ $first = done ] && said="$said$(mode_of "$ed/$was") " || said="$said$(mode_of "$ed/$at"), "
+        done
+    done
+    check "edit: closed to others since, it isn't opened by an undo, nor by doing it again (a file renamed, moved, a folder: $said)" '[ "$said" = "600 600, 600 600, 700 700, " ]'
+    # (a folder that went with its last file has nothing of the one that was there for the file already)
+    mkdir "$ed/one" "$ed/shutin"; echo 1 > "$ed/one/1.txt"; echo 2 > "$ed/shutin/2.txt"; chmod 755 "$ed/one"; chmod 700 "$ed/shutin"
+    "$lopan" edit "$ed" move one/1.txt '' shutin > "$t/ed-u9"
+    "$lopan" edit "$ed" - < "$t/ed-u9" > /dev/null
+    check "edit: a folder that comes back with its file has its own mode (got: $(mode_of "$ed/one"))" '[ "$(mode_of "$ed/one") $(mode_of "$ed/shutin")" = "755 700" ]'
+    rm -rf "$ed/open.txt" "$ed/other.txt" "$ed/d/open.txt" "$ed/shop" "$ed/shut" "$ed/one" "$ed/shutin"
     # with what else a folder's mode says: only the owner of a file removes it (1000), new files are of its group (2000)
     if chmod 2770 "$ed/priv" 2>/dev/null && [ "$(mode_of "$ed/priv")" = 2770 ]; then
         chmod 1777 "$ed/priv/deep"

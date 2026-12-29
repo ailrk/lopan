@@ -86,7 +86,7 @@ open_as() {
     asked)  LOPAN_ASKS=call "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     page)   LOPAN_ASKS=page "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     begun)  LOPAN_ASKS=serve "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
-    here)   "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
+    here)   LOPAN_ASKS=no "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     served) "$app" "$p" --with "$t/served" --size 1300x860 --script "$script" "$@" ;;
     far)    "$app" "own:$p" --size 1300x860 --script "$script" "$@" ;;
     esac 2>&1 || echo "it failed"
@@ -178,6 +178,8 @@ same "a rename in every file that has the name" '^import \{ clampX \}'
 
 run "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.c; key delete; wait 1; state; type u; wait 1; type u; wait 1; state"
 same "a rename and a removal, both undone" '^toast undone'
+run "goto README.md; key f2; type X; key enter; wait 1; sh chmod 600 $p/README.mdX; type u; wait 1; sh sh -c 'ls -l $p/README.md | cut -c1-10'; state"
+same "a file renamed, closed to others, and the rename undone" '^-rw-------'
 for way in here asked page begun served far; do
     fresh $way
     open_as $way "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.c; key delete; wait 1; type u; wait 1; type u; wait 1" > /dev/null

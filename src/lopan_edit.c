@@ -29,6 +29,7 @@ typedef struct {
     String8 expect; /* put, del: what must be there now for it to be done: a hash of its bytes, or `-` for nothing */
     u32 mode;       /* who may read, write and run the file written (0755); 0: as the file there has it, or the usual */
     String8 from; /* the file it is written in the place of (moved, renamed): the folders made for it are as its are */
+    String8 to;   /* removed: the file written in its place */
 
     /* what was there before, read just before writing: for the undo, and to put back if the writing fails */
     OS_Kind was;    /* OS_Kind_None: nothing was there */
@@ -130,6 +131,8 @@ internal b32 change_moved(Edit *e, String8 from, String8 to, String8 text) {
             c->mode = was.mode;
             c->from = Str8Copy(e->arena, from);
         }
+        if (Str8Match(c->path, from) && c->remove && !c->is_dir)
+            c->to = Str8Copy(e->arena, to);
     }
     return b_true;
 }
@@ -1451,9 +1454,10 @@ internal String8 left_there(Edit *e, Change *c) {
     return HashToHex(e->arena, HashBytes(c->text));
 }
 
-/* put PATH TEXT MODE NOW: a file as it was, with who may read, write and
- * run it (octal, the nine bits), if what is there is still NOW */
-internal void emit_put(Out *o, String8 path, String8 text, u32 mode, String8 now) {
+/* put PATH TEXT MODE NOW [OTHER]: a file as it was, with who may read, write and
+ * run it (octal, the nine bits), if what is there is still NOW. OTHER: the file in whose
+ * place it comes back, if that was moved: whoever may read, write and run that by then */
+internal void emit_put(Out *o, String8 path, String8 text, u32 mode, String8 now, String8 other) {
     OutStr(o, Str8Lit("put\t"));
     OutField(o, path);
     OutStr(o, Str8Lit("\t"));
@@ -1463,6 +1467,21 @@ internal void emit_put(Out *o, String8 path, String8 text, u32 mode, String8 now
         OutF(o, "%o", mode & 0777);
     OutStr(o, Str8Lit("\t"));
     OutField(o, now);
+    if (other.size) {
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, other);
+    }
+    OutStr(o, Str8Lit("\n"));
+}
+
+/* op A B [OTHER] */
+internal void emit_other(Out *o, char const *op, String8 a, String8 b, String8 other) {
+    String8 fields[] = { Str8C(op), a, b, other };
+    for (u32 i = 0; i < (other.size ? 4u : 3u); i++) {
+        if (i)
+            OutStr(o, Str8Lit("\t"));
+        OutField(o, fields[i]);
+    }
     OutStr(o, Str8Lit("\n"));
 }
 
@@ -1521,11 +1540,33 @@ internal DirWas *dirs_before(Edit *e, String8 root, u32 *count) {
     return dirs;
 }
 
-/* mkdir PATH MODE for each of them that is gone now: what makes them again as they were */
-internal void emit_dirs_gone(Edit *e, Out *o, String8 root, DirWas const *dirs, u32 count) {
+/* The folder that has taken the place of one that is gone: a file of it was written as the same file of another, new
+ * one. (In a folder that was there before, it only came to others.) Empty if there is none. */
+internal String8 dir_became(Edit *e, String8 root, String8 dir, b32 primitive) {
+    for (u32 i = 0; i < e->change_count; i++) {
+        Change *c = &e->changes[i];
+        if (!c->remove || c->to.size < c->path.size - dir.size || c->path.size <= dir.size ||
+            !Str8Match(Str8Prefix(c->path, dir.size), dir) || c->path.str[dir.size] != '/')
+            continue;
+        String8 in = Str8Skip(c->path, dir.size), became = Str8Chop(c->to, in.size);
+        if (!became.size || !Str8Match(Str8Skip(c->to, became.size), in))
+            continue;
+        String8 full = Str8PathJoin(e->arena, root, became);
+        b32 made = primitive; /* (an undo makes its folders with a line of their own, before) */
+        for (MadeDir *d = e->made; d && !made; d = d->next)
+            made = Str8Match(d->full, full);
+        if (made)
+            return became;
+    }
+    return Str8(0, 0);
+}
+
+/* mkdir PATH MODE [OTHER] for each of them that is gone now: what makes them again as they were */
+internal void emit_dirs_gone(Edit *e, Out *o, String8 root, DirWas const *dirs, u32 count, b32 primitive) {
     for (u32 i = 0; i < count; i++) {
         if (OS_StatPath(Str8PathJoin(e->arena, root, dirs[i].path)).kind == OS_Kind_None)
-            emit(o, "mkdir", dirs[i].path, Str8F(e->arena, "%o", dirs[i].mode), b_true);
+            emit_other(o, "mkdir", dirs[i].path, Str8F(e->arena, "%o", dirs[i].mode),
+                       dir_became(e, root, dirs[i].path, primitive));
     }
 }
 
@@ -1650,7 +1691,7 @@ internal void changes_put_back(Edit *e, String8 root, Out *undo) {
         if (c->is_dir)
             emit(&dirs_back, "mkdir", c->path, Str8F(e->arena, "%o", c->was_mode), b_true);
         else if (c->was == OS_Kind_File)
-            emit_put(&files_back, c->path, c->before, c->was_mode, left_there(e, c));
+            emit_put(&files_back, c->path, c->before, c->was_mode, left_there(e, c), Str8(0, 0));
         else
             emit(&rm_back, "del", c->path, left_there(e, c), b_true);
     }
@@ -1701,6 +1742,14 @@ internal String8 folders_left(Edit *e, String8 root) {
     return Str8F(e->arena, "the empty folder %.*s could not be removed", Str8Expand(outermost));
 }
 
+/* what a line of an undo brings its file or folder back in the place of, as it is now: somebody may have closed it to
+ * others since */
+internal OS_Stat other_now(Edit *e, String8 other) {
+    if (!other.size || !good_path(other))
+        return (OS_Stat){ 0 };
+    return OS_StatPath(Str8PathJoin(e->arena, Proj_Root(e->p), other));
+}
+
 b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     if (Proj_IsRemote(p))
         return Proj_RemoteEdit(p, op, undo, message, now); /* made where the files are */
@@ -1745,22 +1794,31 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         ok = good_path(f[1]) ? change(e, f[1], f[2], b_false, b_false)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
         if (ok) {
-            Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW]] */
-            put->mode = mode_read(f[3], 0777);
+            Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW [OTHER]]] */
+            OS_Stat other = other_now(e, f[5]);
+            put->mode = other.kind == OS_Kind_File ? other.mode & 0777 : mode_read(f[3], 0777);
             put->expect = f[4];
+            put->from = good_path(f[5]) ? f[5] : Str8(0, 0);
         }
     } else if (Str8Match(verb, Str8Lit("del")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_false)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok)
-            e->changes[e->change_count - 1].expect = f[2]; /* del PATH [NOW] */
+        if (ok) {
+            Change *del = &e->changes[e->change_count - 1]; /* del PATH [NOW [OTHER]] */
+            del->expect = f[2];
+            del->to = good_path(f[3]) ? f[3] : Str8(0, 0);
+        }
     } else if (Str8Match(verb, Str8Lit("mkdir")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
                              : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok)
-            e->changes[e->change_count - 1].mode = mode_read(f[2], 03777); /* mkdir PATH [MODE] */
+        if (ok) { /* mkdir PATH [MODE [OTHER]] */
+            OS_Stat other = other_now(e, f[3]);
+            u32 mode = mode_read(f[2], 03777);
+            e->changes[e->change_count - 1].mode =
+                other.kind == OS_Kind_Dir && (mode & other.mode) ? mode & other.mode : mode;
+        }
     } else if (Str8Match(verb, Str8Lit("rmdir")) && nf >= 2) {
         primitive = b_true;
         ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_true)
@@ -1832,9 +1890,9 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
             } else if (st.kind == OS_Kind_File) {
                 /* its mode only if this takes it away: one that stays keeps what somebody may give it meanwhile */
                 b32 mode_goes = c->remove || (c->mode && c->mode != c->was_mode);
-                emit_put(&files_back, c->path, c->before, mode_goes ? c->was_mode : 0, left_there(e, c));
+                emit_put(&files_back, c->path, c->before, mode_goes ? c->was_mode : 0, left_there(e, c), c->to);
             } else if (st.kind == OS_Kind_None) {
-                emit(&rm_back, "del", c->path, left_there(e, c), b_true); /* del PATH NOW */
+                emit_other(&rm_back, "del", c->path, left_there(e, c), c->from); /* del PATH NOW [OTHER] */
             } else {
                 ok = fail(e, "%.*s is not a plain file", c->path);
             }
@@ -1845,7 +1903,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
                 changes_put_back(e, root, undo);
         }
         if (ok && undo) {
-            emit_dirs_gone(e, &dirs_back, root, dirs, dir_count);
+            emit_dirs_gone(e, &dirs_back, root, dirs, dir_count, primitive);
             OutStr(undo, OutString(&dirs_back));
             OutStr(undo, OutString(&files_back));
             OutStr(undo, OutString(&rm_back));

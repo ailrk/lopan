@@ -68,6 +68,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
+- A file or folder that was closed to others after you renamed or moved it stays closed when you undo that. `u` gave it back the mode it had
+  before.
 
 ## 0.10.1
 
