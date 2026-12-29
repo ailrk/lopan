@@ -35,6 +35,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
+- When the connection to another machine's project was lost, `u` still undoes what you changed before, once `F5` has connected again. It said that
+  there was nothing to undo. What was written to a file meanwhile is not written over: lopan says so.
 
 - A program that draws its own map can say what may be done with it: open files in your editor, rename, move, remove, make new
   ([docs/remote.md](docs/remote.md), `files` and the `edit-` words). Only that is offered. Alt+drag no longer tries to move a box where

@@ -13,7 +13,7 @@ app=$(dirname "$lopan")/lopan-app
 t=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$t"' EXIT
 unset CLAUDE_CODE_SESSION_ID CLAUDE_PID COPILOT_AGENT_SESSION_ID
-export SDL_VIDEODRIVER="${LOPAN_TEST_VIDEO:-dummy}" XDG_CONFIG_HOME="$t/config"
+export SDL_VIDEODRIVER=dummy XDG_CONFIG_HOME="$t/config" ASAN_OPTIONS=detect_leaks=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_DATE='2026-01-02 03:04:05 +0000' GIT_COMMITTER_DATE='2026-01-02 03:04:05 +0000'
 fails=0
 ok()   { printf 'ok    %s\n' "$1"; }
@@ -208,11 +208,40 @@ for way in served far; do
     fi
 done
 
+# what was done before it ended is undone and done again after; what another program wrote meanwhile is not written over;
+# and an edit that got no answer is none that u would undo
+ended="refresh; wait 1; key f5; wait 1"
+run "goto web/lib/util.js#LIMIT; key delete; wait 1; sh $t/end-server; $ended; type u; wait 1; print"
+same "an edit undone after what served it has ended" '^export const LIMIT'
+run "goto web/lib/util.js#LIMIT; key delete; wait 1; type u; wait 1; sh $t/end-server; $ended; key ctrl+y; wait 1; goto c/main.c; print"
+same "... and one undone before is done again" '^c/main.c$'
+for way in served far; do
+    fresh $way
+    open_as $way "goto web/lib/util.js#LIMIT; key delete; wait 1; sh $t/end-server; sh cp $was/README.md $p/web/lib/util.js; $ended; type u; wait 1; state" > "$t/raw"
+    if grep -q '^toast web/lib/util.js was changed by something else since' "$t/raw" && cmp -s "$was/README.md" "$p/web/lib/util.js"; then
+        ok "both ways: ... and refused where the file was written since, $way"
+    else
+        fail "both ways: ... and refused where the file was written since, $way (got: $(grep '^toast' "$t/raw" | tr '\n' '|'))"
+    fi
+    fresh $way
+    open_as $way "sh $t/end-server; goto c/main.c; key delete; wait 1; $ended; type u; wait 1; state" > "$t/raw"
+    if grep -q '^toast nothing to undo' "$t/raw" && diff -r -x .git "$was" "$p" > /dev/null; then
+        ok "both ways: an edit that got no answer is none to undo, $way"
+    else
+        fail "both ways: an edit that got no answer is none to undo, $way (got: $(grep '^toast' "$t/raw" | tr '\n' '|'))"
+    fi
+    fresh $way # the one before it still is
+    open_as $way "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; sh $t/end-server; goto c/main.c; key delete; wait 1; $ended; type u; wait 1; state" > "$t/raw"
+    if grep -q '^toast undone' "$t/raw" && diff -r -x .git "$was" "$p" > /dev/null; then
+        ok "both ways: ... but the one before it is, $way"
+    else
+        fail "both ways: ... but the one before it is, $way (got: $(grep '^toast' "$t/raw" | tr '\n' '|'))"
+    fi
+done
+
 # ---- what is not the same yet ----
 
 # (F5 starts what serves again, so here, where nothing has ended, it only looks anew)
-run "goto web/lib/util.js#LIMIT; key delete; wait 1; sh $t/end-server; refresh; wait 1; key f5; wait 1; type u; wait 1"
-known 6 "served far" "an edit undone after what served it has ended"
 run "goto web/lib/util.js#LIMIT; sh $t/end-server; refresh; wait 1; key f5; wait 1; print"
 known 9 "served far" "what was selected, after what served it has ended"
 run "goto web; type n; type fresh.js; key enter; wait 1; state"

@@ -342,7 +342,8 @@ internal void open_done(App *a, Job *j) {
     Layers *old_layers = a->layers;
     String8 was = old ? opened_as(a) : Str8(0, 0);
     a->proj = j->proj;
-    if (!Str8Match(was, opened_as(a))) {
+    b32 same = Str8Match(was, opened_as(a));
+    if (!same) {
         a->place = real; /* (the same opened again is asked for as its source answered: the reader's words are kept) */
         View_PageGo(a->view, Str8Lit("close")); /* what is read there is of the project that goes */
     } else {
@@ -372,7 +373,10 @@ internal void open_done(App *a, Job *j) {
         Proj_Close(old);
     if (old_layers)
         Layers_Release(old_layers);
-    a->undo_count = a->redo_count = 0;
+    /* F5 after what served it had ended: what was done to its files can still be undone (each is held against what the
+     * file is by then). Not of a source of anything else: a program that runs again is another one */
+    if (!same || !Str8Match(a->grain, j->grain) || !(Proj_Can(a->proj) & Source_Files))
+        a->undo_count = a->redo_count = 0;
     recent_add(a, real);
     if (a->window) {
         ArenaTemp scratch = ScratchGet(0, 0);
