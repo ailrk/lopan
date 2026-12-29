@@ -171,4 +171,16 @@ jobs:
       - name: the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "lopan ${{ needs.version.outputs.version }}" --notes-file notes.md
+        # A tag that was deleted or moved while this was built is a release taken back: gh would make a missing one anew.
+        # (Tried by itself, with a tag that is there, moved, gone, and not to be asked for; as a whole only a release tries it)
+        run: |
+          # a tag with a text of its own has its commit in the second, which comes last
+          if ! tag=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              "refs/tags/$GITHUB_REF_NAME" "refs/tags/$GITHUB_REF_NAME^{}"); then
+            echo "::error::not released: where the tag $GITHUB_REF_NAME is could not be asked"; exit 1
+          fi
+          at=$(tail -n 1 <<< "$tag" | cut -f 1)
+          if [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::not released: the tag $GITHUB_REF_NAME is ${at:-gone}, not $GITHUB_SHA"; exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "lopan ${{ needs.version.outputs.version }}" --notes-file notes.md
