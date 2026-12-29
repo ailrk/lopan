@@ -268,14 +268,17 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
         return;
     }
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
-    if (Str8Match(kind, Str8Lit("got")))
-        return; /* its program passed it on; that the session has it is seen by what follows */
-    u64 number = chat_unwrap(&text);
+    b32 dropped = Str8Match(kind, Str8Lit("dropped"));
+    if (dropped || Str8Match(kind, Str8Lit("got"))) {
+        chat_mail_said(v, answers, dropped, now); /* that the session has it is seen by what follows */
+        return;
+    }
+    /* (what only claims to be the user's, a `say`, is shown as it came) */
+    u64 number = prompt ? chat_unwrap(&text) : 0;
     if (number) {
         /* the user's words, whoever the hook takes them for: the session has them. Not from this window: from another's */
         if (chat_taken(v, number, of, now))
             return;
-        prompt = b_true;
         from = TR("you");
     } else if (!prompt) {
         chat_taken(v, answers, of, now); /* no hook said so: the answer does */
@@ -302,7 +305,8 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 
 b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     u32 at = place_find(v, place);
-    if (at == NONE)
+    /* while the user writes, nobody else changes what goes along with it */
+    if (at == NONE || v->chat.typing || v->chat.text_len)
         return b_false;
     select_node(v, at);
     look_at(v, at, 0, b_true);
@@ -523,7 +527,7 @@ internal void feed_draw_act(View *v, u32 q, f32 x, f32 w, f32 tx, f32 ry) {
     f32 afs = U(v, 12.5f) * 0.94f;
     u8 buf[160];
     String8 cut;
-    f32 name_w = text_fit(v, Font_Sans, afs, feed_name(e), U(v, 100), &cut, buf, sizeof(buf));
+    f32 name_w = text_fit(v, Font_Sans, afs, chat_says(v, e), U(v, 100), &cut, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, afs, tx, baseline, cut, v->pal.dim, 0);
 
     f32 at = tx + name_w + U(v, 8);

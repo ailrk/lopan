@@ -636,7 +636,15 @@ typedef struct {
     u64 number;
     u8 box[12], text[2000], place[300];
     u32 box_len, text_len, place_len;
-    f64 sent; /* when it was written to the session; 0: it is still here, and can be taken back */
+    b32 sent;    /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
+    f64 sent_at; /* that, or when it was handed on */
+    b32 got;     /* handed on: it can't be taken back any more */
+    b32 failed;  /* it couldn't be written there */
+    enum {
+        Back_No,
+        Back_Away, /* it is to be taken back */
+        Back_Line  /* ... and its words into the line */
+    } back;
 } ChatMsg;
 
 typedef struct {
@@ -646,7 +654,7 @@ typedef struct {
     b32 ended;      /* that one has */
     ChatMsg waits[8];
     u32 wait_count;
-    u64 unix_now, last_number;
+    u64 unix_now, next_number, last_number;
     /* who writes here and can't be written to: other agents, a session without lopan's tools */
     struct {
         u8 name[64];
@@ -1036,6 +1044,7 @@ internal b32 chat_hides(View *v, FeedEntry const *e);
 internal String8 chat_says(View *v, FeedEntry *e);
 internal b32 chat_taken(View *v, u64 number, u64 session, f64 now);
 internal u64 chat_unwrap(String8 *text);
+internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now);
 internal b32 chat_same_turn(View *v, u64 session, String8 text);
 internal void chat_heard(View *v, String8 from, u64 session, String8 text);
 internal void chat_draw_head(View *v, f32 x, f32 y, f32 right, b32 note_taken);

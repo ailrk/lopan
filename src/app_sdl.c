@@ -60,6 +60,7 @@ typedef struct {
     b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
+    u64 window_number; /* its own, for what is written to a session */
     u64 next_sessions; /* when to look which agents' sessions there are */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
@@ -480,14 +481,25 @@ internal void read_sessions(App *a, b32 look) {
     ArenaTemp t = ScratchGet(0, 0);
     AgentSession *all;
     u32 n = Sessions_List(t.arena, Proj_Root(a->proj), &all);
-    View_SetSessions(a->view, all, n, OS_UnixTime());
+    /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
+     * differs from one window to the next, also where two are opened at the same moment) */
+    if (!a->window_number)
+        a->window_number = Str8Hash(Str8F(t.arena, "%p %llu %llu", (void *)a, (unsigned long long)OS_UnixTime(),
+                                          (unsigned long long)OS_NowMs())) %
+                           CHAT_WINDOW_DIGITS;
+    u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
+    View_SetSessions(a->view, all, n, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number);
     ScratchRelease(t);
 }
 
 internal void session_write(App *a, ViewCmd *c) {
-    UserMsg m = {
-        .number = c->number, .root = Proj_Root(a->proj), .place = c->key, .text = c->text, .now = c->line == 1
-    };
+    UserMsg m = { .number = c->number,
+                  .root = Proj_Root(a->proj),
+                  .place = c->key,
+                  .text = c->text,
+                  .kind = c->line == 1   ? Mail_Now
+                          : c->line == 2 ? Mail_Drop
+                                         : Mail_Write };
     if (!Session_Write(c->path, m))
         View_NotWritten(a->view, c->number);
 }

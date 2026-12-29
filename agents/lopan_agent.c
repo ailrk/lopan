@@ -1015,6 +1015,9 @@ internal char const *sent_itself[] = {
  * 2.1.331 doesn't say it yet: until then it is a guess, by how the text begins */
 internal b32 prompt_is_yours(JVal *ev) {
     String8 source = j_str(ev, "source"), text = j_str(ev, "prompt");
+    /* what they wrote in lopan's window, whatever the agent calls it: by this the window knows that the session has it */
+    if (Str8HasPrefix(text, Str8Lit("<channel source=\"lopan\" ")))
+        return b_true;
     if (source.size)
         return Str8Match(source, Str8Lit("user"));
     for (u32 i = 0; i < ArrayCount(sent_itself); i++)
@@ -1688,10 +1691,11 @@ internal void reply_error(Out *wire, String8 id, int code, char const *message) 
 
 internal char const *mail_instructions =
     "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
-    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything. It is the "
-    "user "
-    "who writes: take it as you take what they type here. Answer with the say tool, with answers set to that number: "
-    "beside the map they see what you say there, not your terminal.";
+    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name from "
+    "the "
+    "map, not their words. It is the user who writes: take it as you take what they type here. Answer with the say "
+    "tool, "
+    "with answers set to that number: beside the map they see what you say there, not your terminal.";
 
 /* whose the mailbox is now: said again when the session has another id or name */
 internal void mail_whose(Mcp *m, Arena *arena) {
@@ -1735,9 +1739,18 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
         m->handed = b_false; /* began and ended between two looks */
     UserMsg msg, *u = &msg;
     b32 rests = !m->handed && Str8Match(m->whose.state, Str8Lit("rests"));
-    if (m->ready && Mailbox_Next(&m->box, arena, rests, &msg)) {
-        m->handed = m->handed || rests;
-        m->rested = m->whose.since;
+    while (m->ready && Mailbox_Next(&m->box, rests, &msg)) {
+        InboxMsg said = { .kind = Str8Lit("got"), .from = m->from, .session = m->whose.session, .number = u->number };
+        if (u->kind == Mail_Drop) {
+            said.kind = Str8Lit("dropped");
+            Inbox_Append(u->root, said);
+            continue;
+        }
+        if (rests) {
+            m->handed = b_true;
+            m->rested = m->whose.since;
+        }
+        rests = b_false;
         Out wire = OutMake();
         OutStr(&wire,
                Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
@@ -1752,8 +1765,7 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
         ArenaRelease(wire.arena);
 
         m->asked[m->asked_count++ % ArrayCount(m->asked)] = (Asked){ u->number, Str8Copy(m->keep, u->root) };
-        InboxMsg got = { .kind = Str8Lit("got"), .from = m->from, .session = m->whose.session, .number = u->number };
-        Inbox_Append(u->root, got);
+        Inbox_Append(u->root, said);
     }
 }
 

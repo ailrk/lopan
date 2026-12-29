@@ -74,7 +74,7 @@ typedef enum {
     VCmd_Look,  /* look for changes now: something is awaited */
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
-                 * be held till the session rests */
+                 * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
 } ViewCmdKind;
 
@@ -160,9 +160,11 @@ String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` li
 /* answers: the number of the user's message this is the answer to; 0: none */
 void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answers, String8 place, String8 text,
                   f64 now);
-/* the agents' sessions that can be written to (Sessions_List), and the time: seconds since 1970 */
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now);
-void View_NotWritten(View *v, u64 number); /* VCmd_Write: that session has ended */
+/* the agents' sessions that can be written to (Sessions_List); the time, seconds since 1970; and the least number the
+ * next message may have, which no other window gives (its last CHAT_WINDOW_DIGITS are this window's own) */
+#define CHAT_WINDOW_DIGITS 100000
+void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now, u64 number);
+void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
 b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, f64 now);

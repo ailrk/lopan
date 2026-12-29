@@ -71,8 +71,8 @@ def about(at):
     return open(at + ".about").read().rstrip("\n").split("\t")
 
 
-def write(at, number, place, text, root=code):
-    open(at + ".mail", "a").write(f"write\t{int(time.time())}\t{number}\t{root}\t{place}\t{text}\n")
+def write(at, number, place, text, root=code, kind="write"):
+    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{number}\t{root}\t{place}\t{text}\t.\n")
 
 
 def inbox(root):
@@ -126,6 +126,26 @@ b.does("rests", 20, "two")
 write(B, 4, "", 'two\\nlines, a "quote" and ü')
 check("what is for the second goes to it, whole", came(b.get()) == (TO, 'two\nlines, a "quote" and ü', {"number": "4"}))
 check("and not to the first", a.get(1) is None)
+
+a.does("works", 16)
+time.sleep(0.5)
+write(A, 7, "", "drop the table")
+write(A, 8, "", "stop")
+a.get(0.5)
+write(A, 7, "", "", kind="drop")
+write(A, 8, "", "", kind="now")
+check("one that is held can be sent all the same", came(a.get()) == (TO, "stop", {"number": "8"}))
+a.does("rests", 17)
+check("one that was taken back is not handed on, and the window hears it",
+      a.get(1) is None and ("dropped", "one", "7", "claude", "", "") in inbox(code))
+hook = {"hook_event_name": "UserPromptSubmit", "cwd": code, "session_id": "one", "source": "system",
+        "prompt": '<channel source="lopan" number="8">\nstop\n</channel>'}
+subprocess.run([agent, "hook", "--from", "claude"], input=json.dumps(hook), text=True, capture_output=True,
+               env=dict(env, CLAUDE_PID=str(a.p.pid)), check=True)
+check("the hook tells it as the user's, whatever the agent calls it",
+      ("prompt", "one", "you", "", hook["prompt"].replace("\n", "\\n")) in inbox(code))
+a.does("works", 18)
+time.sleep(0.5)
 
 said = a.ask("tools/call", {"name": "say", "arguments": {"text": "so that it ends", "answers": "1", "place": "src/a.c"}})
 check("an answer has the number of its message", said["result"]["content"][0]["text"] == "Said."

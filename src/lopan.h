@@ -713,7 +713,11 @@ typedef struct {
 typedef struct {
     u64 number, time; /* time 0 when writing: now */
     String8 root, place, text;
-    b32 now; /* the user won't wait till the session rests, or nobody says what it does */
+    enum {
+        Mail_Write, /* to be handed on when the session rests */
+        Mail_Now,   /* at once: the user won't wait, or nobody says what it does. Also of one that is held already */
+        Mail_Drop   /* taken back, if it wasn't handed on yet: the number alone counts */
+    } kind;
 } UserMsg;
 
 /* for the agent's program: the mailbox that it alone reads, as long as it runs */
@@ -721,16 +725,19 @@ typedef struct {
     String8 id, mail;
     u64 at; /* read up to here */
     isize lock;
+    Arena *arena;
+    struct MailHeld *held; /* read, and not handed on: the first one first */
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
 b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
-/* the first one not read yet; false: none, or it waits till the session rests and that doesn't */
-b32 Mailbox_Next(Mailbox *box, Arena *arena, b32 rests, UserMsg *out);
+/* what is to be done next: hand on a message, or say that one was taken back (Mail_Drop). False: nothing, or what there
+ * is waits till the session rests */
+b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out);
 void Mailbox_Close(Mailbox *box);
 
 /* for the window: the sessions on that project, in it or around it, the last one started first */
 u32 Sessions_List(Arena *arena, String8 root, AgentSession **out);
-b32 Session_Write(String8 id, UserMsg m); /* false: it has ended */
+b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
 
 /* ---- settings (lopan_settings.c) ---- */
 

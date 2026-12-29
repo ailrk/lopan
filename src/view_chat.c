@@ -60,7 +60,7 @@ internal b32 chat_hides(View *v, FeedEntry const *e) {
 
 /* the session's own name for what it says, when it is the one written to */
 internal String8 chat_says(View *v, FeedEntry *e) {
-    b32 its = chat_on(v) && e->kind == Feed_Say && e->session == v->chat.to.hash;
+    b32 its = chat_on(v) && (e->kind == Feed_Say || e->kind == Feed_Act) && e->session == v->chat.to.hash;
     return its ? chat_name(&v->chat.to) : feed_name(e);
 }
 
@@ -122,8 +122,13 @@ internal b32 chat_same_turn(View *v, u64 session, String8 text) {
             return b_false;
         if (!e->number)
             continue;
-        if (e->text_len + 2 >= sizeof(e->text))
-            return b_true;
+        ArenaTemp t = ScratchGet(0, 0);
+        u8 *plain = PushArray(t.arena, u8, 2 * sizeof(e->text));
+        u32 n = md_plain(text, plain, plain + sizeof(e->text), sizeof(e->text));
+        b32 again = Str8Match(Str8Trim(Str8(plain, n)), Str8Trim(feed_text(e)));
+        ScratchRelease(t);
+        if (again || e->text_len + 2 >= sizeof(e->text))
+            return b_true; /* the same words, or no room for more */
         if (!e->first_len)
             e->first_len = e->text_len;
         MemSet(e->text + e->text_len, '\n', 2);
@@ -176,11 +181,14 @@ internal b32 chat_free(ChatSession const *s) {
     return s->does == Chat_Rests && !s->handed;
 }
 
-internal void chat_give(View *v, ChatMsg *m, b32 now) {
-    ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), now, Str8(m->text, m->text_len));
+/* line: as VCmd_Write has it */
+internal void chat_give(View *v, ChatMsg *m, u32 line) {
+    ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
     c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
-    m->sent = v->now;
+    if (!m->sent)
+        m->sent_at = v->now;
+    m->sent = b_true;
 }
 
 /* the first that waits for a session goes when that is free, the next when that one has been taken */
@@ -192,19 +200,20 @@ internal void chat_give_next(View *v) {
         for (u32 j = 0; j < k; j++)
             first &= !(c->waits[j].box_len == m->box_len && MemMatch(c->waits[j].box, m->box, m->box_len));
         ChatSession *s = chat_find(v, m->box, m->box_len);
-        if (!first || m->sent > 0 || !s || !chat_free(s))
+        if (!first || m->sent || m->failed || !s || !chat_free(s))
             continue;
         s->handed = b_true;
         s->handed_at = s->since;
-        chat_give(v, m, b_false);
+        chat_give(v, m, 0);
     }
 }
 
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now) {
+void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now, u64 number) {
     Chat *c = &v->chat;
     if (!v->ix)
         return;
     c->unix_now = unix_now;
+    c->next_number = number;
     ArenaTemp t = ScratchGet(0, 0);
     ChatSession *was = PushArray(t.arena, ChatSession, ArrayCount(c->all));
     u32 was_count = c->count;
@@ -252,10 +261,74 @@ void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now)
     chat_give_next(v);
 }
 
-void View_NotWritten(View *v, u64 number) {
-    for (u32 k = 0; k < v->chat.wait_count; k++)
+internal ChatMsg *chat_msg(View *v, u64 number) {
+    for (u32 k = 0; number && k < v->chat.wait_count; k++)
         if (v->chat.waits[k].number == number)
-            v->chat.waits[k].sent = 0; /* it waits again, and the session is gone from the list */
+            return &v->chat.waits[k];
+    return 0;
+}
+
+void View_NotWritten(View *v, u64 number) {
+    ChatMsg *m = chat_msg(v, number);
+    if (!m)
+        return;
+    ChatSession *s = chat_find(v, m->box, m->box_len);
+    if (s)
+        s->handed = b_false; /* it was given nothing */
+    m->sent = b_false;
+    m->failed = b_true;
+    m->back = Back_No;
+}
+
+/* its words into the line again, before what stands there */
+internal b32 chat_words_back(View *v, ChatMsg const *m) {
+    Chat *c = &v->chat;
+    u32 more = m->text_len + (c->text_len ? 1 : 0);
+    if (c->text_len + more > sizeof(c->text))
+        return b_false;
+    MemMove(c->text + more, c->text, c->text_len);
+    if (c->text_len)
+        c->text[m->text_len] = '\n';
+    MemCopy(c->text, m->text, m->text_len);
+    c->text_len += more;
+    return b_true;
+}
+
+/* what the session's program says of a message: it handed it on, or dropped it as the user asked */
+internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now) {
+    ChatMsg *m = chat_msg(v, number);
+    if (!m)
+        return;
+    if (!dropped) {
+        m->got = b_true;
+        m->sent_at = now;
+        m->back = Back_No; /* too late */
+        return;
+    }
+    ChatSession *s = chat_find(v, m->box, m->box_len);
+    if (s)
+        s->handed = b_false;
+    if (m->back == Back_Line && !chat_words_back(v, m)) {
+        m->sent = b_false; /* no room for them: they stay here */
+        m->failed = b_true;
+        m->back = Back_No;
+        return;
+    }
+    chat_wait_drop(v, (u32)(m - v->chat.waits));
+}
+
+/* The user takes one back. What lies in the mailbox may be handed on at any
+ * moment: it is taken back when the session's program says so */
+internal void chat_take_back(View *v, u32 k, b32 into_line) {
+    ChatMsg *m = &v->chat.waits[k];
+    if (m->sent && !m->got && chat_find(v, m->box, m->box_len)) {
+        m->back = into_line ? Back_Line : Back_Away;
+        chat_give(v, m, 2);
+        return;
+    }
+    if (into_line && !chat_words_back(v, m))
+        return;
+    chat_wait_drop(v, k);
 }
 
 b32 View_ChatWaits(View *v) {
@@ -333,7 +406,7 @@ internal void chat_send(View *v) {
     }
     ChatMsg *m = &c->waits[c->wait_count++];
     MemZero(m, sizeof(*m));
-    c->last_number = Max(c->last_number + 1, c->unix_now * 1000);
+    c->last_number = Max(c->last_number + CHAT_WINDOW_DIGITS, c->next_number);
     m->number = c->last_number;
     m->box_len = c->to.id_len;
     MemCopy(m->box, c->to.id, m->box_len);
@@ -427,20 +500,18 @@ internal b32 chat_click(View *v, Hot *h) {
             c->no_place = Str8Hash(N(v, v->sel.at)->id);
         return b_true;
     case Hot_ChatBack:
-        if (h->arg < c->wait_count && !c->text_len) {
-            c->text_len = c->waits[h->arg].text_len;
-            MemCopy(c->text, c->waits[h->arg].text, c->text_len);
-            chat_wait_drop(v, h->arg);
+        if (h->arg < c->wait_count) {
+            chat_take_back(v, h->arg, b_true);
             chat_begin(v);
         }
         return b_true;
     case Hot_ChatDrop:
         if (h->arg < c->wait_count)
-            chat_wait_drop(v, h->arg);
+            chat_take_back(v, h->arg, b_false);
         return b_true;
     case Hot_ChatNow:
-        if (h->arg < c->wait_count && !(c->waits[h->arg].sent > 0))
-            chat_give(v, &c->waits[h->arg], b_true);
+        if (h->arg < c->wait_count && !c->waits[h->arg].got)
+            chat_give(v, &c->waits[h->arg], 1);
         return b_true;
     default:
         return b_false;
@@ -563,14 +634,25 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
     ChatMsg *m = &c->waits[k];
     ChatSession *s = chat_find(v, m->box, m->box_len);
     *may = *bad = b_false;
+    b32 long_ago = m->sent && v->now - m->sent_at > CHAT_SIGN_SECONDS && !v->paused;
     if (!s) {
         *bad = b_true;
-        return m->sent > 0 ? TR("its session ended, and gave no sign that it has this")
-                           : TR("not sent: its session has ended");
+        return m->got ? TR("its session ended, and gave no sign that it has this")
+                      : TR("not sent: its session has ended");
     }
-    if (m->sent > 0) {
-        *bad = v->now - m->sent > CHAT_SIGN_SECONDS && !v->paused;
+    if (m->failed) {
+        *bad = b_true;
+        return TR("not sent: it could not be written");
+    }
+    if (m->back)
+        return TR("being taken back");
+    if (m->got) {
+        *bad = long_ago;
         return *bad ? TR("no sign that it has this: was it started so that lopan can write to it?") : TR("on its way");
+    }
+    if (m->sent && s->does == Chat_Rests) {
+        *bad = long_ago;
+        return *bad ? TR("not taken: its lopan-agent does not answer") : TR("on its way");
     }
     for (u32 j = 0; j < k; j++)
         if (c->waits[j].box_len == m->box_len && MemMatch(c->waits[j].box, m->box, m->box_len))
@@ -599,15 +681,13 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
     String8 why = chat_wait_said(v, t.arena, k, &may, &bad), cut;
     u8 buf[400];
     f32 fs = U(v, 12.5f), ss = U(v, 11.5f), tx = x + U(v, 12), right = x + w - U(v, 12);
-    b32 here = !(m->sent > 0) || bad; /* on its way it can't be taken back */
+    b32 here = !m->back && (!m->got || bad); /* once handed on it can't be taken back */
     if (here) {
         f32 bs = U(v, 20), bx = x + w - bs - U(v, 6);
         b32 over = mouse_in(v, bx, y, bs, bs);
-        if (!v->chat.text_len) {
-            if (!over && mouse_in(v, x, y, w, U(v, 20)))
-                g->rect(g->ctx, x, y, w, U(v, 20), v->pal.hover);
-            hot_add(v, x, y, w, U(v, 20), Hot_ChatBack, k);
-        }
+        if (!over && mouse_in(v, x, y, w, U(v, 20)))
+            g->rect(g->ctx, x, y, w, U(v, 20), v->pal.hover);
+        hot_add(v, x, y, w, U(v, 20), Hot_ChatBack, k);
         g->text(g->ctx, Font_Sans, U(v, 14), bx + bs * 0.28f, y + bs * 0.72f, Str8Lit("\xc3\x97"),
                 over ? v->pal.out : v->pal.dim, 0);
         hot_add(v, bx, y, bs, bs, Hot_ChatDrop, k);
@@ -689,6 +769,11 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     ScratchRelease(t);
 }
 
+/* one that has said nothing yet has one line */
+internal f32 chat_row_h(View *v, ChatSession const *s) {
+    return U(v, s->last_len ? 40 : 26);
+}
+
 /* the sessions open on this project, over the log */
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
     Gfx *g = v->g;
@@ -698,8 +783,10 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
     u32 rows = c->count + (chat_on(v) ? 1 : 0);
     if (c->menu_at >= rows)
         c->menu_at = 0;
-    f32 rh = U(v, 40), ss = U(v, 11.5f), fs = U(v, 12.5f), lh = U(v, 20);
-    f32 h = U(v, 30) + rh * (f32)c->count + (chat_on(v) ? U(v, 28) : 0) + lh * (f32)c->other_count;
+    f32 ss = U(v, 11.5f), fs = U(v, 12.5f), lh = U(v, 20);
+    f32 h = U(v, 30) + (chat_on(v) ? U(v, 28) : 0) + lh * (f32)c->other_count;
+    for (u32 k = 0; k < c->count; k++)
+        h += chat_row_h(v, &c->all[k]);
     h = Min(h, Max(room, U(v, 70)));
     ArenaTemp t = ScratchGet(0, 0);
     panel(v, x, y, w, h);
@@ -710,9 +797,12 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
              w - U(v, 24), &cut, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, ss, x + U(v, 12), y + U(v, 18), cut, v->pal.dim, 0);
     f32 ry = y + U(v, 26);
-    c->menu_y = ry + rh / 2;
-    for (u32 k = 0; k < c->count && ry + rh <= y + h; k++, ry += rh) {
+    c->menu_y = ry + U(v, 13);
+    for (u32 k = 0; k < c->count; k++) {
         ChatSession *s = &c->all[k];
+        f32 rh = chat_row_h(v, s);
+        if (ry + rh > y + h)
+            break;
         if (k == c->menu_at || mouse_in(v, x, ry, w, rh))
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         chat_dot(v, x + U(v, 12), ry + U(v, 13), s->does, b_false);
@@ -725,6 +815,7 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
         text_fit(v, Font_Sans, ss, Str8(s->last, s->last_len), w - U(v, 40), &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, ss, x + U(v, 28), ry + U(v, 33), cut, v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_ChatPick, k);
+        ry += rh;
     }
     for (u32 k = 0; k < c->other_count && ry + lh <= y + h; k++, ry += lh) {
         String8 said = Str8F(t.arena, TRF("%.*s: can't be written to from here"),
