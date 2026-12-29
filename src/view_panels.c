@@ -1071,7 +1071,7 @@ internal void draw_info(View *v) {
     f32 h = f.h;
 
     /* where it goes: up from the bottom, in what the log above leaves */
-    f32 left = left_room(v) - (v->feed_w > 0 ? v->feed_h + U(v, LEFT_GAP) : 0);
+    f32 left = left_room(v) - (v->log.w > 0 ? v->log.h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     v->info_over = 0;
     if (h > left) {
@@ -1079,7 +1079,7 @@ internal void draw_info(View *v) {
         v->info_over = h - left;
         h = left;
         y = v->H - h - U(v, 12);
-    } else if (f.sel && v->feed_w > 0 && !v->info_folded) {
+    } else if (f.sel && v->log.w > 0 && !v->info_folded) {
         /* beside the log, a selection's panel that is open has all the rest,
          * whatever it holds: neither moves when the other changes */
         h = left;

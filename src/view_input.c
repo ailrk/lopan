@@ -40,15 +40,6 @@ internal void bar_move(View *v, f32 y) {
     v->info_scroll = Clamp(0, (y - v->bar_grab - v->bar_top) / room * v->info_over, v->info_over);
 }
 
-/* the log's scroll bar, held: at the top the oldest, at the bottom the newest */
-internal void fbar_move(View *v, f32 y) {
-    f32 room = v->fbar_track - v->fbar_h;
-    if (room <= 0 || !v->fbar_back)
-        return;
-    f32 pos = Clamp(0, (y - v->fbar_grab - v->fbar_top) / room, 1);
-    v->feed_up = (u32)((1 - pos) * v->fbar_back + 0.5f);
-}
-
 internal void mini_move(View *v, f32 x, f32 y) {
     f32 mx, my, mw, mh;
     f64 k;
@@ -87,8 +78,8 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             bar_move(v, y);
             return;
         }
-        if (v->fbar_drag) {
-            fbar_move(v, y);
+        if (v->log.bar_drag) {
+            log_bar_to(v, y);
             return;
         }
         if (editor_move(v, x, y))
@@ -139,7 +130,10 @@ void View_MouseMove(View *v, f32 x, f32 y) {
 /* what of the map is under the pointer, if nothing lies over it there */
 internal void hover_again(View *v) {
     f32 x = v->mx, y = v->my;
-    if (hot_at(v, x, y)) {
+    Hot *on = hot_at(v, x, y);
+    if (on && on->kind == Hot_ChatPick)
+        v->chat.menu_at = on->arg; /* one row is lit, by the pointer or the arrows, whichever moved last */
+    if (on) {
         hold(v, &v->hover, NONE);
         v->hover_ref = NONE;
         v->hover_diff = NONE;
@@ -153,66 +147,9 @@ internal void hover_again(View *v) {
     hold(v, &v->hover_cut, v->hover.at);
 }
 
-/* a click on the timeline: an agent's steps open or fold; anything else goes to its place */
-internal void click_feed(View *v, u32 q) {
-    if (q >= v->feed_count) {
-        return;
-    }
-    FeedEntry *e = &v->feed[q];
-    if (e->kind == Feed_Act) {
-        e->open = !e->open;
-        return;
-    }
-    u32 at = place_find(v, Str8(e->id, e->id_len));
-    if (at != NONE) {
-        go_to(v, at, b_true);
-    }
-}
-
-/* a name in a message that is a place on the map (q << 12 | where in its text) */
-internal void click_feed_link(View *v, u32 arg) {
-    u32 q = arg >> 12, a = arg & 0xfff;
-    if (q >= v->feed_count || a >= v->feed[q].text_len || v->feed[q].style[a] != Md_Link)
-        return;
-    FeedEntry *e = &v->feed[q];
-    u32 b = a;
-    while (a && e->style[a - 1] == Md_Link)
-        a--;
-    while (b < e->text_len && e->style[b] == Md_Link)
-        b++;
-    u32 at = place_named(v, Str8(e->text + a, b - a));
-    if (at != NONE)
-        go_to(v, at, b_true);
-}
-
-/* one step of an opened line of what an agent did (q << 8 | k): to its place */
-internal void click_step(View *v, u32 arg) {
-    u32 q = arg >> 8, k = arg & 0xff;
-    if (q >= v->feed_count) {
-        return;
-    }
-    String8 rest = Str8(v->feed[q].places, v->feed[q].places_len), place = { 0 };
-    for (u32 j = 0; j <= k && rest.size; j++) {
-        place = Str8Eat(&rest, '\n');
-    }
-    u32 at = place.size ? place_find(v, place) : NONE;
-    if (at != NONE) {
-        go_to(v, at, b_true);
-    }
-}
-
 /* a scroll bar taken at y: where it is held, or on its track, by its middle */
 internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h) {
     return y >= bar_y && y < bar_y + bar_h ? y - bar_y : bar_h / 2;
-}
-
-internal void grab_feed_bar(View *v, f32 y) {
-    f32 at_back = v->fbar_back ? 1 - (f32)v->feed_up / (f32)v->fbar_back : 1;
-    f32 by = v->fbar_top + (v->fbar_track - v->fbar_h) * at_back;
-    v->fbar_grab = bar_grab_at(y, by, v->fbar_h);
-    v->down = b_true;
-    v->fbar_drag = b_true;
-    fbar_move(v, y);
 }
 
 internal void grab_info_bar(View *v, f32 y) {
@@ -275,11 +212,11 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Tilt:
         tilt_toggle(v);
         break;
-    case Hot_Feed:
-        click_feed(v, h->arg);
+    case Hot_Log:
+        log_click(v, h->arg);
         break;
-    case Hot_Step:
-        click_step(v, h->arg);
+    case Hot_LogStep:
+        log_click_step(v, h->arg);
         break;
     case Hot_Pin: {
         v->pins_open = b_false;
@@ -290,16 +227,18 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_More:
         v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
         break;
-    case Hot_FeedLink:
-        click_feed_link(v, h->arg);
+    case Hot_LogLink:
+        log_click_link(v, h->arg);
         break;
-    case Hot_FeedMore:
-        if (h->arg < v->feed_count)
-            v->feed[h->arg].open = !v->feed[h->arg].open;
+    case Hot_LogMore:
+        log_click_more(v, h->arg);
         break;
-    case Hot_FeedFold:
-        v->feed_folded = !v->feed_folded;
-        command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
+    case Hot_LogNewest:
+        log_click_newest(v);
+        break;
+    case Hot_LogFold:
+        v->log.folded = !v->log.folded;
+        command(v, VCmd_Setting, Str8Lit("log"), 1, v->log.folded ? Str8Lit("folded") : Str8(0, 0));
         break;
     case Hot_InfoFold:
         v->info_folded = !v->info_folded;
@@ -375,8 +314,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Panels:
         panels_toggle(v);
         break;
-    case Hot_FeedBar:
-        grab_feed_bar(v, y);
+    case Hot_LogBar:
+        log_grab_bar(v, y);
         break;
     case Hot_InfoBar:
         grab_info_bar(v, y);
@@ -467,7 +406,8 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
         return; /* (whatever else is open stays as it is) */
     v->down_clicks = clicks;
     editor_click_focus(v, hot_at(v, x, y)); /* the editor keeps the keys while it is what is clicked */
-    if (v->editor.open && v->editor.focused)
+    /* the line keeps the keys while the chat is what is clicked; elsewhere they are the map's again, and the words stay */
+    if ((v->editor.open && v->editor.focused) || surface_at(v, x, y) != v->surface.log)
         chat_line_leave(v);
     if (v->chat.menu) {
         Hot *on = hot_at(v, x, y);
@@ -532,8 +472,8 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
         v->bar_drag = b_false;
         return;
     }
-    if (v->fbar_drag) {
-        v->fbar_drag = b_false;
+    if (v->log.bar_drag) {
+        v->log.bar_drag = b_false;
         return;
     }
     if (v->split_drag) {
@@ -605,11 +545,12 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     if (editor_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
         return;
     /* over the log of changes the wheel reads back through it */
-    if (top == v->surface.log && v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w &&
-        y >= v->feed_y && y < v->feed_y + v->feed_h) {
-        i32 step = dy > 0 ? 2 : -2;
-        i32 up = (i32)v->feed_up + step;
-        v->feed_up = up < 0 ? 0 : (u32)up; /* the top is held to in drawing */
+    if (log_under(v, x, y)) {
+        log_wheel(v, dy);
+        return;
+    }
+    if (chat_menu_under(v, x, y)) {
+        chat_menu_scroll(v, -dy * U(v, 40));
         return;
     }
     /* over the panel of the selection, too tall for the window: its lists scroll */
@@ -634,6 +575,13 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     v->flying = b_false;
 }
 
+b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px) {
+    if (!v->ix || !log_under(v, x, y))
+        return b_false;
+    log_scroll_by(v, -px);
+    return b_true;
+}
+
 void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
     if (!v->ix || v->s <= 0 || factor <= 0)
         return;
@@ -654,12 +602,13 @@ void View_PanBy(View *v, f32 dx, f32 dy) {
 }
 
 void View_MouseCancel(View *v) {
+    v->surface.held.spot = b_false;
     v->down = b_false;
     v->dragged = b_false;
     v->mini_drag = b_false;
     v->bar_drag = b_false;
     v->split_drag = b_false;
-    v->fbar_drag = b_false;
+    v->log.bar_drag = b_false;
     editor_let_go(v);
     hold(v, &v->moving, NONE);
 }
@@ -1236,12 +1185,15 @@ internal void user_selects(View *v, u32 was) {
 
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     u32 was = v->sel.at;
+    Hot *on = button == VButton_Left ? hot_at(v, x, y) : 0;
+    v->surface.held = on ? *on : (Hot){ 0 };
     take_mousedown(v, button, x, y, clicks, mods);
     user_selects(v, was);
 }
 
 void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
     u32 was = v->sel.at;
+    v->surface.held.spot = b_false;
     take_mouseup(v, button, x, y);
     user_selects(v, was);
 }

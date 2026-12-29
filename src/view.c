@@ -130,10 +130,10 @@ typedef struct {
 } Camera;
 
 enum {
-    Feed_Change,
-    Feed_Say,
-    Feed_Prompt,
-    Feed_Act
+    Log_Change,
+    Log_Say,
+    Log_Prompt,
+    Log_Act
 }; /* Act: what an agent is doing (reading, searching, running), one line */
 enum {
     Prompt_Search,
@@ -160,13 +160,13 @@ enum {
     Hot_Hist,
     Hot_Pin,
     Hot_PinDel,
-    Hot_Feed,
+    Hot_Log,
     Hot_Use,
     Hot_Arrow,
     Hot_InfoFold,
-    Hot_FeedFold,
-    Hot_FeedMore,     /* a long message, or what else was said with it: shown whole, or no more */
-    Hot_FeedLink,     /* a name in a message that is a place on the map */
+    Hot_LogFold,
+    Hot_LogMore,      /* a long message, or what else was said with it: shown whole, or no more */
+    Hot_LogLink,      /* a name in a message that is a place on the map */
     Hot_ChatMenu,     /* the name over the log: which session to write to */
     Hot_ChatPick,     /* one of them; past the last: none */
     Hot_ChatLine,     /* the line to write in */
@@ -179,8 +179,9 @@ enum {
     Hot_More,
     Hot_InfoBar,
     Hot_Split,
-    Hot_Step,
-    Hot_FeedBar,
+    Hot_LogStep,
+    Hot_LogBar,
+    Hot_LogNewest, /* over its lower edge: the way to the newest */
     Hot_Panels,
     Hot_Turn,
     Hot_Tilt,
@@ -557,7 +558,14 @@ typedef struct {
 typedef struct {
     f32 x, y, w, h;
     u32 kind, arg;
+    b32 spot; /* what is drawn there goes by it (spot, in view_log.c) */
 } Hot;
+/* when the ground of something to point at is lit */
+typedef enum {
+    Spot_Pointer, /* under the pointer */
+    Spot_Yes,     /* the keyboard has chosen it */
+    Spot_No       /* it has chosen another */
+} SpotLit;
 typedef struct {
     f32 ax, ay, cx, cy, bx, by;
     u32 node;
@@ -595,25 +603,90 @@ typedef struct {
     u32 about_len, low_len, high_len;
 } ViewLayer;
 
-/* an entry of the timeline of follow mode: a change, or a message from
- * another program (the inbox). An agent's steps (Feed_Act) are one a line in
- * text, their places one a line in places; open, they are shown step by step. */
+/* ---- the log: what changed, what was said, what agents do (view_log.c) ---- */
+
+typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: none */
+
+#define LOG_ROOM      2048  /* so many entries at most; the one numbered N has its things at N % LOG_ROOM */
+#define LOG_TEXT_MOST MB(8) /* and so much text, its styles counted, too. Past either the oldest go */
+
 typedef struct {
-    u8 id[300], name[64], where[64];
-    u32 id_len, name_len, where_len;
+    LogNo no;
     f64 at;
-    b32 fresh;
-    u8 change;                  /* a change's kind (ChangeKind) */
-    u8 kind;                    /* Feed_Change, Feed_Say, Feed_Prompt, Feed_Act */
-    u8 text[3000], style[3000]; /* style: Md_* per byte of text */
-    u32 text_len;
-    u32 first_len; /* an answer, when the session ended its turn with more words on it: how much is the answer; 0: all */
-    u64 number;    /* of the user's message it answers, or is; 0: neither */
-    u8 places[900];
-    u32 places_len;
-    u64 session; /* whose it is: its sender's session, hashed; 0: not known */
+    u8 kind;        /* Log_Change, Log_Say, Log_Prompt, Log_Act */
+    u8 change;      /* a change's kind (ChangeKind) */
+    b32 fresh;      /* ... of something new */
+    u64 session;    /* whose it is: its sender's session, hashed; 0: not known */
+    u64 number;     /* of the user's message it answers, or is; 0: neither */
+    String8 who;    /* who says it, or what changed */
+    String8 where;  /* a change: in what */
+    String8 places; /* where it leads, a line each; an agent's steps: the place of each */
+    String8 text;   /* an agent's steps are one a line in it */
+    u8 *style;      /* Md_* per byte of the text; 0: plain */
+    usize first;    /* an answer, when the session ended its turn with more words: how much is the answer; 0: all */
+    u32 steps;
+} LogEntry;
+
+/* a line of an entry, as it was broken: where in its text */
+typedef struct {
+    u32 at, size;
+} LogLine;
+
+/* how an entry is laid out; and what that was made of, to see when it has to be made anew */
+typedef struct {
+    LogNo no;
+    f32 w, fs, name_w;
+    usize size;
     b32 open;
-} FeedEntry;
+    LogLine *lines;
+    u32 count;
+    b32 more; /* under them stands `more`, or `less` */
+    f32 h;
+} LogLaid;
+
+/* where an entry that is shown stands, in pixels from the oldest */
+typedef struct {
+    LogNo no;
+    f32 y, h;
+} LogRow;
+
+/* where the reader is */
+typedef struct {
+    b32 away;     /* not at the foot, where it stays with the newest */
+    b32 holds;    /* something was opened: it stays until the reader moves, though it be at the foot */
+    LogNo at;     /* the entry that stays where it is, */
+    f32 off;      /* this far below the upper edge; negative: so far into it */
+    f32 w, fs, h; /* for what width and letters that was, and how tall it was */
+} LogPlace;
+
+typedef struct {
+    LogEntry all[LOG_ROOM];
+    LogNo first, next; /* those from first up to next are there */
+    Arena *arena;      /* their texts, and what is left of those that went */
+    usize live;
+    LogNo opened[LOG_ROOM]; /* what the reader opened: its number, or 0 */
+
+    Arena *lines;
+    LogLaid laid[LOG_ROOM];
+    LogRow rows[LOG_ROOM]; /* those shown, the oldest first */
+    u32 count;
+    f32 lay_w, room, total, top; /* laid out for what width and height; how tall all is; what is at the upper edge */
+
+    LogPlace place;
+    struct {
+        b32 used;
+        u64 of;
+        LogPlace place;
+    } kept[17];      /* where the reader was in each session's */
+    f32 glide;       /* so far it has still to go */
+    b32 glide_began; /* and has not gone yet */
+
+    b32 folded;     /* up to its title */
+    f32 x, y, w, h; /* where the panel was drawn; w 0: it wasn't */
+    f32 view_y;     /* ... and what is under its title */
+    b32 bar_drag;
+    f32 bar_grab, bar_top, bar_track, bar_h; /* its bar: where it was taken; as drawn, h 0: none */
+} Log;
 
 /* ---- the chat: the log with a line to write to one agent's session in (view_chat.c) ---- */
 
@@ -672,7 +745,10 @@ typedef struct {
     u32 text_len;
     b32 typing, menu;
     u32 menu_at;
-    u8 place[300]; /* what goes along with it: settled when its first letter is written */
+    f32 menu_top, menu_over; /* the list of sessions, scrolled so far; how much of it there is no room for */
+    u32 menu_surface;
+    b32 menu_keyed; /* the arrows chose the row: it is brought into sight */
+    u8 place[300];  /* what goes along with it: settled when its first letter is written */
     u32 place_len;
     u64 no_place; /* the x was clicked while this was to go along (its id, hashed): it doesn't */
     /* where things were drawn, for a script */
@@ -958,14 +1034,9 @@ struct View {
     /* changed places, newest first */
     u32 recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
-    /* the timeline of follow mode: changes, and messages from other programs (the inbox) */
-    FeedEntry feed[240];
-    u32 feed_count;
-    u32 feed_up;                        /* rows scrolled back from the newest; 0: the newest is in sight */
-    f32 feed_x, feed_y, feed_w, feed_h; /* where the log was drawn, for the wheel */
-    b32 follow;                         /* go to each change as it arrives */
-    b32 paused;                         /* space: the map stays as it is, nothing new comes (View_Paused) */
-    b32 feed_folded;                    /* the log is folded up to its title */
+    Log log;
+    b32 follow; /* go to each change as it arrives */
+    b32 paused; /* space: the map stays as it is, nothing new comes (View_Paused) */
     Chat chat;
     b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
@@ -977,11 +1048,8 @@ struct View {
     /* mouse */
     f32 mx, my, down_x, down_y;
     b32 down, dragged, mini_drag;
-    b32 bar_drag;   /* the scroll bar of the panel is held */
-    b32 split_drag; /* the gap between the log and the panel of the selection is held */
-    b32 fbar_drag;  /* the scroll bar of the log is held */
-    f32 fbar_grab, fbar_top, fbar_track, fbar_h;
-    u32 fbar_back;                           /* where; its track as drawn; how far back the log goes */
+    b32 bar_drag;                            /* the scroll bar of the panel is held */
+    b32 split_drag;                          /* the gap between the log and the panel of the selection is held */
     f32 split;                               /* the log's share of the left side, 0.15 to 0.85 */
     f32 bar_grab, bar_top, bar_track, bar_h; /* where it was taken; its track and length, as drawn */
     u32 down_mods;
@@ -999,6 +1067,7 @@ struct View {
         u32 now;                      /* the one being drawn, counted (hot_is_surface) */
         Hot pointed;                  /* the uppermost that the pointer is on; none: the map */
         b32 reached;                  /* that one is being drawn, or was */
+        Hot on, held;                 /* what the pointer is on; what the button went down on, while it is down */
         u32 stats, editor, log, info; /* those that the wheel scrolls */
     } surface;
     Link links[MAX_LINKS];
@@ -1076,14 +1145,23 @@ internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
 internal b32 chat_any(View *v);
 internal b32 chat_on(View *v);
-internal b32 chat_hides(View *v, FeedEntry const *e);
-internal String8 chat_says(View *v, FeedEntry *e);
+internal b32 chat_writes(View *v);
+internal b32 chat_menu_under(View *v, f32 x, f32 y);
+internal void chat_menu_scroll(View *v, f32 px);
+/* view_log.c */
+internal u32 log_count(View *v);
+internal void log_clear(View *v);
+internal void log_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now);
+internal b32 spot(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg, SpotLit lit);
+internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h); /* view_input.c */
+internal b32 chat_hides(View *v, LogEntry const *e);
+internal String8 chat_says(View *v, LogEntry *e);
 internal b32 chat_taken(View *v, u64 number, u64 session, f64 now);
 internal u64 chat_unwrap(String8 *text);
 internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now);
 internal b32 chat_same_turn(View *v, u64 session, String8 text);
 internal void chat_heard(View *v, String8 from, u64 session, String8 text);
-internal void chat_draw_head(View *v, f32 x, f32 y, f32 right, b32 note_taken);
+internal void chat_draw_head(View *v, f32 x, f32 y, f32 right);
 internal f32 chat_foot_h(View *v, f32 w);
 internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w);
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room);
@@ -1432,6 +1510,10 @@ internal f64 clamp01(f64 x) {
 internal f64 ease(f64 t) {
     t = clamp01(t);
     return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+}
+/* What the wheel sets going glides to its end: which part of what is left it goes in dt seconds. Most of it in a tenth */
+internal f64 glide_part(f64 dt) {
+    return 1.0 - exp(-dt * 22.0);
 }
 internal f32 U(View *v, f32 px) {
     return px * v->ui;
@@ -2191,7 +2273,7 @@ void View_SetStatsFolded(View *v, b32 folded) {
     v->stats_folded = folded;
 }
 void View_SetFeedFolded(View *v, b32 folded) {
-    v->feed_folded = folded;
+    v->log.folded = folded;
 }
 void View_SetPanelsHidden(View *v, b32 hidden) {
     v->panels_hidden = hidden;
@@ -2369,7 +2451,7 @@ void View_Clear(View *v) {
     v->chosen_len = v->lit_count = 0;
     v->multi_count = v->way_count = 0;
     history_clear(v);
-    v->feed_count = 0;
+    log_clear(v);
     chat_clear(v);
     v->menu_open = b_false;
     v->searching = b_false;
@@ -2701,50 +2783,6 @@ internal void order_mentions(View *v, Index *ix) {
     }
 }
 
-/* a change goes on the log of what happened, the oldest dropped when it is full */
-internal void feed_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now) {
-    Node *nd = N(v, at);
-    if (!nd->id.size || nd->id.size > sizeof(v->feed[0].id)) {
-        return;
-    }
-    if (v->feed_count == ArrayCount(v->feed)) {
-        for (u32 k = 1; k < v->feed_count; k++) {
-            v->feed[k - 1] = v->feed[k];
-        }
-        v->feed_count--;
-    }
-    if (v->feed_up) {
-        v->feed_up++; /* reading further back: stay on the same lines */
-    }
-
-    /* a piece of text between definitions has no name of its own: it is told by its file and line */
-    String8 name = display_name(v, at);
-    u32 f = v->file_of[at];
-    String8 where = Str8(0, 0);
-    if (nd->name.size) {
-        if (f != NONE && f != at) {
-            where = N(v, f)->name;
-        } else if (nd->parent != NONE) {
-            where = N(v, nd->parent)->id;
-        }
-    }
-
-    FeedEntry *e = &v->feed[v->feed_count++];
-    MemCopy(e->id, nd->id.str, nd->id.size);
-    e->id_len = (u32)nd->id.size;
-    e->name_len = (u32)Min(name.size, sizeof(e->name));
-    MemCopy(e->name, name.str, e->name_len);
-    if (Str8Match(where, Str8Lit(".")))
-        where.size = 0; /* in the project's own folder: that says nothing */
-    e->where_len = (u32)Min(where.size, sizeof(e->where));
-    MemCopy(e->where, where.str, e->where_len);
-    e->at = now;
-    e->fresh = fresh;
-    e->change = change;
-    e->kind = Feed_Change;
-    e->text_len = 0;
-}
-
 /* of what changed, the biggest: one place to look at */
 internal u32 biggest_of(Index *ix, u32 *nodes, u32 count) {
     u32 best = nodes[0];
@@ -2935,8 +2973,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     if (!same_project) {
         v->chosen_len = 0;
         v->layer_count = 0;
-        v->feed_count = 0;
-        v->feed_up = 0;
+        log_clear(v);
         chat_clear(v);
     }
     lit_again(v);
@@ -2975,7 +3012,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     v->morphing = a.any_moved;
     v->morph_t0 = now;
     for (u32 q = 0; q < a.recent_count; q++) {
-        feed_add_change(v, a.recent[q], a.recent_new[q], a.change[a.recent[q]], now);
+        log_add_change(v, a.recent[q], a.recent_new[q], a.change[a.recent[q]], now);
     }
     if (a.recent_count) {
         MemCopy(v->recent, a.recent, sizeof(u32) * a.recent_count);
@@ -3078,8 +3115,10 @@ u32 View_Cursor(View *v) {
     if (v->down && v->dragged)
         return 0;
     Hot *h = hot_at(v, v->mx, v->my);
+    if (h && h->kind == Hot_ChatLine && chat_writes(v))
+        return 3;
     if (h)
-        return h->kind == Hot_Panel ? 0 : 1;
+        return h->kind == Hot_Panel || h->kind == Hot_LogBar ? 0 : 1;
     if (v->sel.at != NONE && v->way_count < 2 && link_at(v, v->mx, v->my))
         return 1;
     if (v->tsel_drag)
@@ -3109,7 +3148,7 @@ void View_Zoom(View *v, f64 factor) {
 }
 
 b32 View_Animating(View *v) {
-    if (v->flying || v->morphing || v->zoom_to > 0)
+    if (v->flying || v->morphing || v->zoom_to > 0 || v->log.glide != 0)
         return b_true;
     if (v->tilt != (v->tilt_on && !tilt_reading(v) ? 1.0f : 0.0f))
         return b_true; /* tilting or flattening */
@@ -3146,7 +3185,7 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
     SOONER(reader_next(v, now));
-    if ((v->follow && v->feed_count) || v->chat.to.id_len)
+    if ((v->follow && log_count(v)) || v->chat.to.id_len)
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
 #undef SOONER
     return next;
@@ -3361,6 +3400,8 @@ internal void show_all(View *v) {
 #include "view_editor.c"
 
 #include "view_history.c"
+
+#include "view_log.c"
 
 #include "view_lists.c"
 

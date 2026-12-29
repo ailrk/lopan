@@ -212,8 +212,10 @@ void View_MouseMove(View *v, f32 x, f32 y);
 void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
 void View_MouseUp(View *v, u32 button, f32 x, f32 y);
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when); /* when it was turned, by the clock of the frames */
-void View_WheelAcross(View *v, f32 x, f32 y, f32 dx);               /* sideways: only the editor's texts go that way */
-void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);                /* at once, the point (x, y) staying put: a pinch */
+/* fingers on a pad moved it by so many pixels: where it scrolls one to one (the log); else false, and it is a wheel */
+b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px);
+void View_WheelAcross(View *v, f32 x, f32 y, f32 dx); /* sideways: only the editor's texts go that way */
+void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);  /* at once, the point (x, y) staying put: a pinch */
 void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
 void View_Key(View *v, u32 key, u32 mods);

@@ -681,7 +681,7 @@ internal void draw_all(View *v) {
         draw_layers(v);
         draw_stats(v);
         draw_change_legend(v);
-        draw_feed(v); /* before the panel of the selection: it takes what the log leaves */
+        draw_log(v); /* before the panel of the selection: it takes what the log leaves */
         draw_info(v);
         draw_search(v);
         draw_trail_bar(v);
@@ -690,7 +690,7 @@ internal void draw_all(View *v) {
             draw_arrows(v); /* over the panels: they say where to go */
     } else {
         /* put away: nothing of them answers the wheel or a click either */
-        v->feed_w = 0;
+        v->log.w = 0;
         v->info_over = 0;
         v->arrow_count = 0;
     }
@@ -775,7 +775,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         /* most of the way in a tenth of a second, the point under the pointer staying put */
         f64 dt = Clamp(0.0, now - v->last_draw, 0.1);
         f64 left = log(v->zoom_to / v->s);
-        f64 step = fabs(left) < 0.004 || v->flying ? 1.0 : 1.0 - exp(-dt * 22.0);
+        f64 step = fabs(left) < 0.004 || v->flying ? 1.0 : glide_part(dt);
         if (v->flying)
             v->zoom_to = 0;
         else {
@@ -793,17 +793,21 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             hold(v, &v->hover_cut, v->hover.at);
         }
     }
+    log_glide_step(v, Clamp(0.0, now - v->last_draw, 0.1));
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
     v->last_draw = now;
 
     draw_all(v);
     /* something else is under the pointer now, as when a menu opened there: drawn anew, by what this drawing found. Once
      * at the most: a thing that comes and goes with the pointer on it would never end */
-    Hot pointed = surface_pointed(v);
-    if (!hot_same(&pointed, &v->surface.pointed)) {
-        v->surface.pointed = pointed;
-        if (!v->down)
-            hover_again(v);
+    Hot pointed = surface_pointed(v), *at = hot_at(v, v->mx, v->my), on = at ? *at : (Hot){ 0 };
+    b32 other = !hot_same(&pointed, &v->surface.pointed);
+    b32 lit = (on.spot || v->surface.on.spot) && (on.kind != v->surface.on.kind || on.arg != v->surface.on.arg);
+    v->surface.pointed = pointed;
+    v->surface.on = on;
+    if (other && !v->down)
+        hover_again(v);
+    if (other || lit) {
         g->rect(g->ctx, 0, 0, g->w, g->h, View_Background(v));
         draw_all(v);
     }

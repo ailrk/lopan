@@ -1531,7 +1531,11 @@ internal void handle(App *a, SDL_Event *e) {
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (a->proj) {
-            if (e->wheel.y != 0)
+            /* SDL tells what fingers move in tenths of a point, and a wheel in notches, or in eighths of one */
+            f32 eighths = e->wheel.y * 8;
+            b32 on_pad = fabsf(eighths - roundf(eighths)) > 0.001f;
+            if (e->wheel.y != 0 &&
+                !(on_pad && View_WheelFinger(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y * 10 * d)))
                 /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
                 View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_held(a),
                            (f64)e->wheel.timestamp / 1e9);

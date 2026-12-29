@@ -1553,7 +1553,7 @@ static void test_feed_sessions(void) {
     for (u32 i = 0; i < ArrayCount(sessions); i++)
         View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[i]), 0, Str8(0, 0), Str8Lit("reading"),
                      1 + i);
-    CHECK(v->feed_count == 4);
+    CHECK(log_count(v) == 4);
 }
 
 /* the messages of the user the session was given, in the order they went */
@@ -1584,7 +1584,7 @@ internal void test_chat(void) {
     View_Text(v, Str8Lit("i"));
     CHECK(v->chat.menu && !v->chat.typing); /* nobody is chosen but by the user */
     View_Key(v, VKey_Enter, 0);
-    CHECK(v->chat.typing && v->chat.to.id_len == 12 && chat_hides(v, &v->feed[0]));
+    CHECK(v->chat.typing && v->chat.to.id_len == 12 && chat_hides(v, log_entry(v, v->log.first)));
 
     u64 given[8];
     b32 now = b_false;
@@ -1606,24 +1606,24 @@ internal void test_chat(void) {
     String8 back = Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\" place=\"a\">\nwhy?\n</channel>",
                          (unsigned long long)given[0]);
     View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), back, 1);
-    u32 q = v->feed_count - 1;
-    CHECK(v->chat.wait_count == 1 && v->feed[q].kind == Feed_Prompt); /* now it has it */
-    CHECK_STR(feed_text(&v->feed[q]), "why?");
+    LogNo q = v->log.next - 1;
+    CHECK(v->chat.wait_count == 1 && log_entry(v, q)->kind == Log_Prompt); /* now it has it */
+    CHECK_STR(log_entry(v, q)->text, "why?");
     View_SetSessions(v, s, 2, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
     CHECK(!chat_given(v, given + 1, &now)); /* its turn hasn't been seen to begin */
     chat_says_to(v, "one", given[0], "so that it ends");
     chat_says_to(v, "one", 0, "so that it **ends**"); /* the same again */
-    CHECK(!v->feed[v->feed_count - 1].first_len);
+    CHECK(!log_newest(v)->first);
     chat_says_to(v, "one", 0, "It is so that it **ends**.");
-    q = v->feed_count - 1;
-    CHECK(v->feed[q].number == given[0] && v->feed[q].first_len == 15 &&
-          v->feed[q].text_len > 30); /* once, with the rest */
+    q = v->log.next - 1;
+    CHECK(log_entry(v, q)->number == given[0] && log_entry(v, q)->first == 15 &&
+          log_entry(v, q)->text.size > 30); /* once, with the rest */
     s[0].since = 1005;
     View_SetSessions(v, s, 2, 1005, 1 + (1005) * CHAT_WINDOW_DIGITS);
     CHECK(chat_given(v, given + 1, &now) == 1 && given[1] > given[0]);
     chat_says_to(v, "one", given[1], "both"); /* no hook said so: the answer does */
-    CHECK(!v->chat.wait_count && v->feed_count == q + 3);
-    CHECK_STR(feed_text(&v->feed[q + 1]), "two\nlines");
+    CHECK(!v->chat.wait_count && v->log.next == q + 3);
+    CHECK_STR(log_entry(v, q + 1)->text, "two\nlines");
 
     /* busy for so long that it may have been stopped: the user may send it all the same */
     s[0].state = Str8Lit("works");
@@ -1662,7 +1662,7 @@ internal void test_chat(void) {
     v->chat.text_len = 0;
     /* a `say` in the user's wrapping is no word of theirs */
     chat_says_to(v, "one", 0, "<channel source=\"lopan\" number=\"5\">\nyes\n</channel>");
-    CHECK(v->feed[v->feed_count - 1].kind == Feed_Say);
+    CHECK(log_newest(v)->kind == Log_Say);
     /* no other window has this number */
     CHECK(v->chat.waits[0].number % CHAT_WINDOW_DIGITS == 1);
 
@@ -1722,6 +1722,212 @@ static b32 click_reader(View *v, u32 kind, u32 arg) {
 }
 
 /* an agent wants to read the map: a click on a button that has stood still allows it, and nothing else does */
+/* ---- the log's layout and place, by themselves (src/view_log.c) ---- */
+
+static Gfx measured(f32 w, f32 h) {
+    Gfx g = { .w = w,
+              .h = h,
+              .rect = no_rect,
+              .quad = no_quad,
+              .text = no_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    return g;
+}
+
+/* every byte of an opened message is on a line, but for what a line ends with */
+static b32 log_text_whole(View *v, LogNo no) {
+    LogEntry *e = log_entry(v, no);
+    LogLaid *laid = &v->log.laid[log_slot(no)];
+    usize at = 0;
+    for (u32 k = 0; k < laid->count; k++) {
+        for (; at < laid->lines[k].at; at++)
+            if (e->text.str[at] != ' ' && e->text.str[at] != '\n')
+                return b_false;
+        at += laid->lines[k].size;
+    }
+    return at == e->text.size;
+}
+
+/* what is laid out holds together: one under another, both ends to be reached, nothing empty below the newest */
+static b32 log_sound(View *v) {
+    Log *l = &v->log;
+    f32 y = 0;
+    for (u32 k = 0; k < l->count; k++) {
+        if (l->rows[k].y != y || l->rows[k].h <= 0 || (k && l->rows[k].no <= l->rows[k - 1].no))
+            return b_false;
+        if (l->laid[log_slot(l->rows[k].no)].size != log_entry(v, l->rows[k].no)->text.size)
+            return b_false; /* of a text that has grown since */
+        y += l->rows[k].h;
+    }
+    return y == l->total && l->top >= 0 && l->top <= Max(0, l->total - l->room);
+}
+
+static f32 log_seen_at(View *v, LogNo no) {
+    LogRow *r = log_row_of(v, no);
+    return r && r->no == no ? r->y - v->log.top : -1e9f;
+}
+
+/* Entries come, go, open and fold, the width changes, the reader turns the wheel, and goes to other sessions. What they look
+ * at stays where it is unless they move, and only a click opens or folds */
+static void test_log(void) {
+    char text[6000];
+    char const *sessions[] = { "one", "two", "" };
+    for (u32 seed = 1; seed <= 60; seed++) {
+        View *v = held_view();
+        Gfx g = measured(1200, 800);
+        v->g = &g;
+        u64 x = seed * 0x9e3779b97f4a7c15ull;
+#define DICE(n) (x ^= x << 13, x ^= x >> 7, x ^= x << 17, (u32)((x >> 11) % (n)))
+        static b32 open[4000];
+        MemZero(open, sizeof(open));
+        f32 w = 320, room = 300;
+        for (u32 step = 0; step < 400; step++) {
+            log_layout(v, w, room);
+            /* the entry they look at: the first that begins in sight */
+            LogNo eye = 0;
+            for (u32 k = 0; k < v->log.count && !eye; k++)
+                if (v->log.rows[k].y >= v->log.top && v->log.rows[k].y < v->log.top + room)
+                    eye = v->log.rows[k].no;
+            f32 at = eye ? log_seen_at(v, eye) : 0;
+            b32 away = v->log.place.away, moved = b_false;
+            LogEntry *last = log_newest(v);
+            if (last && last->style && !DICE(6))
+                log_text_add(v, last, Str8Lit("and more of it, said later")); /* (chat_same_turn) */
+            switch (DICE(9)) {
+            case 0:
+            case 1:
+            case 2: {
+                u32 n = DICE(5) ? DICE(300) : DICE(sizeof(text) - 1);
+                for (u32 k = 0; k < n; k++)
+                    text[k] = " \nabcdefghijk`*"[DICE(15)];
+                text[n] = 0;
+                text[0] = 'x';
+                View_Message(v, DICE(4) ? Str8Lit("say") : Str8Lit("prompt"), Str8Lit("claude"),
+                             Str8C(sessions[DICE(3)]), 0, Str8(0, 0), Str8Lit("x"), step);
+                log_text_add(v, log_newest(v), Str8(text, n + !n));
+            } break;
+            case 3:
+                View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[DICE(3)]), 0, Str8Lit("m.c"),
+                             Str8Lit("reading m.c"), step);
+                break;
+            case 4:
+                log_scroll_by(v, (f32)DICE(400) - 200);
+                moved = b_true;
+                break;
+            case 5:
+                log_wheel(v, (f32)DICE(5) - 2);
+                while (v->log.glide != 0)
+                    log_glide_step(v, 0.016);
+                moved = b_true;
+                break;
+            case 6:
+                if (v->log.count) { /* one that is seen is opened, or folded */
+                    LogRow *r = &v->log.rows[DICE(v->log.count)];
+                    LogNo no = r->no;
+                    f32 was = log_seen_at(v, no);
+                    if (was + r->h < 0 || was > room || no >= ArrayCount(open))
+                        break;
+                    log_fold(v, no);
+                    open[no] = !open[no];
+                    log_layout(v, w, room);
+                    f32 is = log_seen_at(v, no);
+                    /* opened, its first line stays; folded, that is in sight. But at the ends there is no room beyond */
+                    f32 want = open[no] ? was : Max(0, was);
+                    b32 end = v->log.top == 0 || v->log.top == log_over(v);
+                    CHECK(is == want || end);
+                    CHECK(!open[no] || log_text_whole(v, no) || log_entry(v, no)->kind == Log_Act);
+                    if (open[no]) { /* what comes meanwhile takes it nowhere */
+                        View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit(""), 0, Str8(0, 0), Str8Lit("and?"),
+                                     step);
+                        log_layout(v, w, room);
+                        CHECK(log_seen_at(v, no) == is);
+                    }
+                    moved = b_true;
+                }
+                break;
+            case 7:
+                w = 200 + (f32)DICE(400);
+                room = 60 + (f32)DICE(500);
+                moved = b_true;
+                break;
+            case 8: {
+                u64 to[] = { 0, Str8Hash(Str8Lit("one")), Str8Hash(Str8Lit("two")) };
+                u32 k = DICE(3);
+                LogPlace was = v->log.place;
+                u64 from = v->chat.to.hash;
+                log_reads(v, from, to[k]);
+                v->chat.to.hash = to[k];
+                v->chat.to.id_len = k ? 3 : 0;
+                log_layout(v, w, room);
+                log_reads(v, to[k], from); /* and back: where they were */
+                v->chat.to.hash = from;
+                v->chat.to.id_len = from ? 3 : 0;
+                CHECK(v->log.place.at == was.at && v->log.place.off == was.off && v->log.place.away == was.away);
+                if (DICE(2)) {
+                    log_reads(v, from, to[k]);
+                    v->chat.to.hash = to[k];
+                    v->chat.to.id_len = k ? 3 : 0;
+                    moved = b_true;
+                }
+            } break;
+            }
+            log_layout(v, w, room);
+            CHECK(log_sound(v));
+            if (!moved && away && eye)
+                CHECK(log_seen_at(v, eye) == at);
+            if (!moved && !away)
+                CHECK(v->log.top == log_over(v)); /* at the foot it stays with the newest */
+            for (LogNo no = v->log.first; no < v->log.next && no < ArrayCount(open); no++)
+                if (log_open(v, no) != open[no]) {
+                    CHECK(!"only a click opens or folds");
+                    break;
+                }
+        }
+        log_scroll_by(v, -1e7f);
+        CHECK(v->log.top == 0);
+        log_scroll_by(v, 1e7f);
+        CHECK(v->log.top == log_over(v) && !v->log.place.away);
+#undef DICE
+        v->g = 0;
+    }
+}
+
+/* full, the oldest go, and the reader stays with what they read; it is all in as much memory as it says */
+static void test_log_full(void) {
+    View *v = held_view();
+    Gfx g = measured(1200, 800);
+    v->g = &g;
+    static u8 big[40000];
+    MemSet(big, 'b', sizeof(big));
+    for (u32 i = 0; i < LOG_ROOM + 500; i++) {
+        View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), Str8Lit("a word or two"), i);
+        if (i == LOG_ROOM + 300) {
+            log_layout(v, 300, 400);
+            log_scroll_by(v, -3000);
+        }
+        if (i > LOG_ROOM + 300) {
+            LogNo eye = v->log.place.at;
+            f32 at = log_seen_at(v, eye);
+            log_layout(v, 300, 400);
+            CHECK(log_seen_at(v, eye) == at && log_sound(v));
+        }
+    }
+    CHECK(log_count(v) == LOG_ROOM && v->log.next == LOG_ROOM + 501);
+    for (u32 i = 0; i < 600; i++)
+        View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), Str8(big, sizeof(big)), i);
+    log_layout(v, 300, 400);
+    CHECK(log_sound(v) && v->log.live <= LOG_TEXT_MOST && log_count(v) < 110);
+    CHECK(ArenaPos(v->log.arena) < 3 * LOG_TEXT_MOST);
+    usize live = 0;
+    for (LogNo no = v->log.first; no < v->log.next; no++)
+        live += log_bytes(log_entry(v, no));
+    CHECK(live == v->log.live);
+    v->g = 0;
+}
+
 /* what was drawn, shape by shape and word by word, to hold two drawings against each other */
 typedef struct {
     f32 x, y, w, h;
@@ -3557,6 +3763,8 @@ int main(void) {
     test_chat();
     test_reader();
     test_surfaces();
+    test_log();
+    test_log_full();
     test_round();
     test_dashes();
     test_hash(arena);
