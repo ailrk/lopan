@@ -1611,22 +1611,38 @@ static void test_menu_over_editor(void) {
 
 /* a source that says its index whole forgets the texts held, and may send others with it: a box still has its own */
 static void test_text_after_full(Arena *arena) {
-    Settings_Set("remote.full", Str8Lit("env"));
-    Settings_Set("remote.full.lopan", Str8Lit("sh tests/full-source.sh"));
-    String8 error, one = Str8Lit("one.txt");
-    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("full"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+#define TWO_FILES(ROOT)                                                                                                \
+    "n\t.\t\tdir\th\t0\t0\t" ROOT                                                                                      \
+    "\nn\tone.txt\t.\tfile\thone\t1\t2\tone.txt\nn\ttwo.txt\t.\tfile\thtwo\t1\t2\ttwo.txt\n"
+#define TEXT_ONE "t\tone.txt\tone, line 1\\none, line 2\\n\t1\\t1\\t3\\t1\\n\t\n"
+#define TEXT_TWO "t\ttwo.txt\ttwo, line 1\\ntwo, line 2\\n\t1\\t1\\t3\\t2\\n\t\n"
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX", cmd[64];
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    if (!dir)
+        return;
+    String8 one = Str8Lit("one.txt"), at = Str8PathJoin(arena, Str8C(dir), Str8Lit("full"));
+    String8 answer = Str8PathJoin(arena, Str8C(dir), Str8Lit("full.answer"));
+    Project *p = open_made_up(arena, dir, "full", "\twhole", Str8Lit(TWO_FILES("0") TEXT_ONE TEXT_TWO));
     CHECK(p != 0);
     if (!p)
         return;
     View *v = View_Make();
     for (u32 looks = 0; looks < 3; looks++) {
         Index *ix = Idx_Make();
-        if (looks)
+        if (looks) { /* another name for the root, and two.txt's text along with the index */
+            OS_FileWrite(at, looks == 1 ? Str8Lit(TWO_FILES("1") TEXT_ONE TEXT_TWO)
+                                        : Str8Lit(TWO_FILES("2") TEXT_ONE TEXT_TWO));
             Proj_Refresh(p);
-        else
+            OS_FileWrite(answer, looks == 1 ? Str8Lit("index-delta ok\nfull 2\nlopan\t1\n" TWO_FILES("1") TEXT_TWO)
+                                            : Str8Lit("index-delta ok\nfull 3\nlopan\t1\n" TWO_FILES("2") TEXT_TWO));
+        } else {
             Proj_Fetch(p, &one, 1);
+        }
         Proj_Index(p, ix);
         View_SetIndex(v, p, ix, looks + 1);
+        char root[2] = { (char)('0' + looks), 0 };
+        CHECK_STR(ix->nodes[Idx_Find(ix, Str8Lit("."))].name, root); /* (it did come) */
         FileText *ft = file_text(v, Idx_Find(ix, one));
         CHECK(ft != 0);
         if (!ft)
@@ -1636,6 +1652,11 @@ static void test_text_after_full(Arena *arena) {
     }
     View_SetIndex(v, 0, held_index(b_true), 9);
     Proj_Close(p);
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    CHECK(system(cmd) == 0);
+#undef TWO_FILES
+#undef TEXT_ONE
+#undef TEXT_TWO
 }
 
 /* the editor on a log of `pages` pages, whose reader is at the end of the last */

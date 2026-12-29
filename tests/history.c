@@ -635,10 +635,10 @@ static void test_way_taken(void) {
 }
 
 static void test_way_asked(Arena *arena) {
-    Settings_Set("remote.brings", Str8Lit("env"));
-    Settings_Set("remote.brings.lopan", Str8Lit("sh tests/full-source.sh find"));
-    String8 error;
-    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("brings"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX", cmd[64];
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    Project *p = dir ? open_made_up(arena, dir, "brings", "\tflags=find", Str8Lit("n\t.\t\tdir\th\t0\t0\tx\n")) : 0;
     CHECK(p != 0);
     way_gone(0, b_false);
     if (!p)
@@ -647,6 +647,8 @@ static void test_way_asked(Arena *arena) {
     way_gone(p, b_true);
     way_link(p);
     Proj_Close(p);
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    CHECK(system(cmd) == 0);
 }
 
 static void test_way_back(void) {
