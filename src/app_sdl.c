@@ -192,10 +192,11 @@ internal String8 system_path(Arena *arena, char const *path) {
 internal void find_fonts(Arena *arena, String8 *paths) {
     char const *env[Font_Count] = { "LOPAN_FONT_SANS", "LOPAN_FONT_BOLD", "LOPAN_FONT_MONO", "LOPAN_FONT_MONO_BOLD" };
     char const *file[Font_Count] = { "fonts/sans.ttf", "fonts/bold.ttf", "fonts/mono.ttf", "fonts/mono-bold.ttf" };
-    /* (spacing 0: letters of their own widths. Without it a system that has neither may offer one for code) */
+    /* (spacing 0: letters of their own widths. Without it a system that has neither may offer one for code. charset: the
+     * plain letters, as fontconfig always offers something, perhaps a font for another script alone) */
     char const *fc[Font_Count][3] = {
-        { "DejaVu Sans:style=Book:spacing=0", "sans-serif:spacing=0", 0 },
-        { "DejaVu Sans:bold:spacing=0", "sans-serif:bold:spacing=0", 0 },
+        { "DejaVu Sans:style=Book:spacing=0:charset=20-7e", "sans-serif:spacing=0", 0 },
+        { "DejaVu Sans:bold:spacing=0:charset=20-7e", "sans-serif:bold:spacing=0", 0 },
         { "DejaVu Sans Mono:style=Book", "monospace", 0 },
         { "DejaVu Sans Mono:bold", "monospace:bold", 0 },
     };
