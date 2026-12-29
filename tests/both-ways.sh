@@ -1,8 +1,9 @@
 #!/bin/sh
-# both-ways.sh LOPAN: one project opened in three ways has one map. Here, the code part is in the window's own program;
-# served, `lopan serve` answers it as any source would (--with); far, as on another machine (remote.NAME). Each check
-# runs one script in all three, on a fresh copy of the project at the same path, with a state folder of its own, and
-# compares what the script printed, the page it wrote (nodes, places, texts, colours) and the files as it left them.
+# both-ways.sh LOPAN: one project opened in four ways has one map. Here, the code part is in the window's own program;
+# asked, it still is, but the window asks it the questions of docs/remote.md, by a call (LOPAN_ASKS); served, `lopan
+# serve` answers as any source would (--with); far, as on another machine (remote.NAME). Each check runs one script in
+# all four, on a fresh copy of the project at the same path, with a state folder of its own, and compares what the
+# script printed, the page it wrote (nodes, places, texts, colours) and the files as it left them.
 #
 # What is not the same yet is written `known N WAYS NAME`: N the commit of the split (lopan-code, docs/split.md) that is
 # to end it. It passes as long as they differ, and fails once they don't: then it is to be made a `same`.
@@ -19,7 +20,7 @@ fails=0
 ok()   { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; fails=$((fails + 1)); }
 
-# ---- the project, and the three ways to open it ----
+# ---- the project, and the four ways to open it ----
 
 p=$t/p
 was=$t/was
@@ -75,6 +76,7 @@ open_as() {
     way=$1 script=$2; shift 2
     export XDG_STATE_HOME="$t/state.$way" XDG_CACHE_HOME="$t/cache.$way"
     case $way in
+    asked)  LOPAN_ASKS=1 "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     here)   "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     served) "$app" "$p" --with "$t/served" --size 1300x860 --script "$script" "$@" ;;
     far)    "$app" "own:$p" --size 1300x860 --script "$script" "$@" ;;
@@ -102,7 +104,7 @@ even() {
 
 # SCRIPT: it is run in each way; what they gave is in $t/said.WAY
 run() {
-    for way in here served far; do
+    for way in here asked served far; do
         fresh $way
         open_as $way "$1" > "$t/raw"
         left_by $way >> "$t/raw"
@@ -115,7 +117,7 @@ first_difference() { diff "$t/said.here" "$t/said.$1" | grep '^[<>]' | cut -c1-1
 # NAME [WHAT]: as they are in $t/said.*, each way is as it is here; WHAT is a pattern that has to be there, so that no
 # two that did nothing are taken for the same
 same() {
-    for way in served far; do is_same "$way" "$1" "${2-}"; done
+    for way in asked served far; do is_same "$way" "$1" "${2-}"; done
 }
 is_same() {
     if [ -n "$3" ] && ! grep -qE "$3" "$t/said.here"; then
@@ -167,7 +169,7 @@ same "a rename in every file that has the name" '^import \{ clampX \}'
 
 run "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.c; key delete; wait 1; state; type u; wait 1; type u; wait 1; state"
 same "a rename and a removal, both undone" '^toast undone'
-for way in here served far; do
+for way in here asked served far; do
     fresh $way
     open_as $way "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.c; key delete; wait 1; type u; wait 1; type u; wait 1" > /dev/null
     diff -r -x .git "$was" "$p" > "$t/not-back" && ok "both ways: undone, every byte is back, $way" ||
@@ -245,9 +247,9 @@ done
 run "goto web/lib/util.js#LIMIT; sh $t/end-server; refresh; wait 1; key f5; wait 1; print"
 same "what was selected, after what served it has ended"
 run "goto web; type n; type fresh.js; key enter; wait 1; state"
-known 10 "served far" "a new file is marked as changed before the next look"
+known 10 "asked served far" "a new file is marked as changed before the next look"
 run "goto web/main.js#main; type g; type b; wait 1; goto web/main.js#main.@if_statement; type g; type f; wait 1; state"
-known 10 "served far" "the view stays at a grain that hasn't got what was selected"
+known 10 "asked served far" "the view stays at a grain that hasn't got what was selected"
 
 mkdir "$was/.lopan"
 printf 'size tint "Lines." low="short" high="long" .lopan/size.sh\n' > "$was/.lopan/layers"
@@ -255,17 +257,17 @@ printf '#!/bin/sh\nprintf "a\\tc/main.c\\tsize\\t5\\na\\tREADME.md\\tsize\\t9\\n
 chmod +x "$was/.lopan/size.sh"
 run "wait 1; layer size; wait 1; refresh; wait 1; goto README.md; value size; state"
 # (here the window sees its own .lopan/layout come and says so; on another machine it writes none there)
-for way in here served; do sed -i.bak '/^refusal 0$/d; /^toast updated in /d' "$t/said.$way"; done
-is_same served "a layer of the project's own" "^layer_range "
+for way in here asked served; do sed -i.bak '/^refusal 0$/d; /^toast updated in /d' "$t/said.$way"; done
+for way in asked served; do is_same $way "a layer of the project's own" "^layer_range "; done
 rm -r "$was/.lopan"
 
 # The rest is only of a project on this machine that is served: one on another keeps its own places and messages, and
 # says itself with what its files are opened.
 run "sh \"$lopan\" tell $p --from tester --focus web/lib/util.js#clamp look; wait 1; refresh; state"
-is_same served "what an agent says arrives" "^toast tester: "
+for way in asked served; do is_same $way "what an agent says arrives" "^toast tester: "; done
 printf 'editor true\n' >> "$t/config/lopan/settings"
 run "goto c/main.c#main; type e; wait 1; state"
-is_same served "e opens the file in the reader's editor" "^selected c/main.c#main$"
+for way in asked served; do is_same $way "e opens the file in the reader's editor" "^selected c/main.c#main$"; done
 
 # the places that were kept for a project when it was opened here: thirty files more, and it still looks as it did
 mkdir "$was/.lopan"
@@ -275,7 +277,7 @@ cp "$p/.lopan/layout" "$was/.lopan/layout"
 mkdir "$was/aa"
 for k in $(seq 30); do cp "$was/c/shape.c" "$was/aa/f$k.c"; done
 run "goto c/main.c; wait 1; state"
-is_same served "the places kept for a project" "^sel_box "
+for way in asked served; do is_same $way "the places kept for a project" "^sel_box "; done
 kept=$(sed -n 's/^sel_box //p' "$t/said.here")
 rm "$was/.lopan/layout"
 fresh here

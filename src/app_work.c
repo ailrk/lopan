@@ -322,6 +322,9 @@ internal void open_work(App *a, Job *j) {
     if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
         p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
+    } else if (OS_Env("LOPAN_ASKS").size) {
+        /* the same questions as of a project elsewhere, answered in this program: tried before it is the only way */
+        p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
         p = Proj_Open(j->root, j->grain, Proj_Quiet);
     }
