@@ -5,17 +5,165 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
+/* ---- git, asked ---- */
+
+/* Every question to git goes through here. A repository's own configuration names commands that git runs by itself, and it
+ * comes along with a project somebody was given (an archive, a shared folder): to look at a project must run none of them.
+ * What is said with -c goes before what the repository says. (Filters have names of their own: filters_taken.) */
+String8 Git_Ask(Arena *arena, String8 dir, String8 const *args, u32 count, String8 input, i32 *code) {
+    char const *const first[] = {
+        "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false",
+        /* a clone without all of its past fetches what it lacks, by a program that its address may name */
+        "-c", "protocol.allow=never", "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "-c",
+        "protocol.file.allow=never", "-c", "protocol.git.allow=never", "-c", "protocol.ssh.allow=never", "-c",
+        "protocol.http.allow=never", "-c", "protocol.https.allow=never", "-c", "protocol.ftp.allow=never", "-c",
+        "protocol.ftps.allow=never", "-c", "core.quotepath=off"
+    };
+    /* (a submodule is compared by its commit: to look into it, git would run what its configuration says) */
+    char const *const of_diffs[] = { "--no-ext-diff", "--no-textconv", "--submodule=short",
+                                     "--ignore-submodules=dirty" };
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 *argv = PushArray(t.arena, String8, 3 + ArrayCount(first) + count + ArrayCount(of_diffs));
+    u32 n = 0;
+    argv[n++] = Str8Lit("git");
+    argv[n++] = Str8Lit("-C");
+    argv[n++] = dir;
+    for (u32 i = 0; i < ArrayCount(first); i++)
+        argv[n++] = Str8C(first[i]);
+    b32 told = b_false; /* the command: the first that is no -c with its value */
+    for (u32 i = 0; i < count; i++) {
+        argv[n++] = args[i];
+        if (told)
+            continue;
+        if (Str8Match(args[i], Str8Lit("-c")) && i + 1 < count) {
+            argv[n++] = args[++i];
+            continue;
+        }
+        told = b_true;
+        b32 compares = Str8Match(args[i], Str8Lit("diff")) || Str8Match(args[i], Str8Lit("log"));
+        for (u32 k = 0; compares && k < ArrayCount(of_diffs); k++)
+            argv[n++] = Str8C(of_diffs[k]);
+    }
+    String8 answer = OS_Run(arena, argv, n, Str8(0, 0), input, b_true, code);
+    ScratchRelease(t);
+    return answer;
+}
+
+/* The filters (.gitattributes: filter=NAME) that `git diff` may not use, as the project itself says what they run, and not the
+ * user's own configuration; and what takes them away, to be said before `diff`. unsure: not all can be taken away, so
+ * nothing may be compared */
+#define FILTERS_MOST 64
+typedef struct {
+    String8 names[FILTERS_MOST];
+    u32 count;
+    String8 args[FILTERS_MOST * 6];
+    u32 arg_count;
+    b32 unsure;
+} FiltersTaken;
+
+typedef struct {
+    b32 own; /* the user's: their configuration, or the system's */
+    String8 key, value;
+} GitSaid;
+
+internal void filter_take(FiltersTaken *f, Arena *arena, String8 name) {
+    for (u32 i = 0; i < f->count; i++)
+        if (Str8Match(f->names[i], name))
+            return;
+    /* (`-c filter.a=b.clean=` would say something of `filter.a`) */
+    if (f->count == FILTERS_MOST || Str8FindByte(name, '=') != STR8_NOT_FOUND) {
+        f->unsure = b_true;
+        return;
+    }
+    f->names[f->count++] = name;
+    char const *const nothing[] = { "clean=", "process=", "required=false" };
+    for (u32 i = 0; i < ArrayCount(nothing); i++) {
+        f->args[f->arg_count++] = Str8Lit("-c");
+        f->args[f->arg_count++] = Str8F(arena, "filter.%.*s.%s", Str8Expand(name), nothing[i]);
+    }
+}
+
+internal FiltersTaken filters_taken(Arena *arena, String8 where) {
+    FiltersTaken f = { 0 };
+    String8 ask[] = { Str8Lit("config"),       Str8Lit("-z"),           Str8Lit("--includes"),
+                      Str8Lit("--show-scope"), Str8Lit("--get-regexp"), Str8Lit("^(filter|lfs\\.extension)\\.") };
+    i32 code;
+    String8 said = Git_Ask(arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
+    b32 scopes = code != 129;
+    if (!scopes) { /* a git before 2.26 doesn't say whose they are: all are taken for the project's */
+        ask[3] = ask[2];
+        said = Git_Ask(arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
+    }
+    f.unsure = code != 0 && code != 1; /* (1: there are none) */
+
+    /* SCOPE \0 KEY \n VALUE \0, for each */
+    u32 most = 1, count = 0;
+    for (usize i = 0; i < said.size; i++)
+        most += said.str[i] == 0;
+    GitSaid *all = PushArray(arena, GitSaid, most);
+    while (said.size) {
+        String8 scope = scopes ? Str8Eat(&said, 0) : Str8(0, 0), value = Str8Eat(&said, 0), key = Str8Eat(&value, '\n');
+        b32 own = Str8Match(scope, Str8Lit("system")) || Str8Match(scope, Str8Lit("global"));
+        all[count++] = (GitSaid){ own, key, value };
+    }
+    String8 filter = Str8Lit("filter.");
+    for (u32 i = 0; i < count; i++) {
+        GitSaid *g = &all[i];
+        b32 known = g->own; /* or the same is said by the user */
+        for (u32 k = 0; k < count && !known; k++)
+            known = all[k].own && Str8Match(all[k].key, g->key) && Str8Match(all[k].value, g->value);
+        if (known)
+            continue;
+        if (!Str8HasPrefix(g->key, filter)) {
+            filter_take(&f, arena, Str8Lit("lfs")); /* git-lfs runs what lfs.extension.NAME.clean says */
+            continue;
+        }
+        usize last = Str8FindByteRev(g->key, '.');
+        String8 what = Str8Skip(g->key, last + 1);
+        b32 runs = Str8Match(what, Str8Lit("clean")) || Str8Match(what, Str8Lit("process"));
+        if (runs && last > filter.size)
+            filter_take(&f, arena, Str8Skip(Str8Prefix(g->key, last), filter.size));
+    }
+    return f;
+}
+
+/* Of the files compared without their filter nothing is known: how they are kept is not how they lie there. The hunks of
+ * such files, from list[from] on, are taken out; so many are left */
+internal u32 hunks_unfiltered(FiltersTaken const *f, String8 where, String8 prefix, Hunk *list, u32 from, u32 count) {
+    if (!f->count || from == count)
+        return count;
+    Arena *arena = ArenaAlloc(GB(1));
+    Out paths = OutMake();
+    for (u32 i = from; i < count; i++) {
+        String8 path = prefix.size ? Str8Skip(list[i].path, prefix.size + 1) : list[i].path;
+        OutStr(&paths, path);
+        OutStr(&paths, Str8("\0", 1));
+    }
+    String8 ask[] = { Str8Lit("check-attr"), Str8Lit("-z"), Str8Lit("--stdin"), Str8Lit("filter") };
+    i32 code;
+    String8 said = Git_Ask(arena, where, ask, ArrayCount(ask), OutString(&paths), &code);
+    u32 kept = from;
+    for (u32 i = from; i < count; i++) {
+        Str8Eat(&said, 0); /* PATH \0 filter \0 VALUE \0, in the order asked */
+        Str8Eat(&said, 0);
+        String8 value = Str8Eat(&said, 0);
+        b32 taken = code != 0;
+        for (u32 k = 0; k < f->count && !taken; k++)
+            taken = Str8Match(f->names[k], value);
+        if (!taken)
+            list[kept++] = list[i];
+    }
+    ArenaRelease(paths.arena);
+    ArenaRelease(arena);
+    return kept;
+}
+
 /* ---- git: which files changed together ---- */
 
 internal void cochange_in(Project *p, String8 prefix) {
     Arena *arena = p->arena;
     String8 where = prefix.size ? Str8PathJoin(arena, p->root, prefix) : p->root;
-    String8 argv[] = {
-        Str8Lit("git"),
-        Str8Lit("-C"),
-        where,
-        Str8Lit("-c"),
-        Str8Lit("core.quotepath=off"),
+    String8 ask[] = {
         Str8Lit("log"),
         Str8Lit("--no-merges"),
         Str8Lit("--name-only"),
@@ -29,7 +177,7 @@ internal void cochange_in(Project *p, String8 prefix) {
     };
     i32 code;
     Arena *log_arena = ArenaAlloc(GB(4));
-    String8 log = OS_RunCapture(log_arena, argv, ArrayCount(argv), &code);
+    String8 log = Git_Ask(log_arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
     if (code != 0) {
         ArenaRelease(log_arena);
         return;
@@ -114,24 +262,24 @@ internal void uncommitted(Project *p) {
         String8 prefix = p->repos[rp];
         String8 where = prefix.size ? Str8PathJoin(strings, p->root, prefix) : p->root;
         {
-            String8 argv[] = {
-                Str8Lit("git"),
-                Str8Lit("-C"),
-                where,
-                Str8Lit("-c"),
-                Str8Lit("core.quotepath=off"),
-                Str8Lit("diff"),
-                Str8Lit("-U0"),
-                Str8Lit("--no-color"),
-                Str8Lit("--no-ext-diff"),
-                Str8Lit("--relative"),
-                Str8Lit("HEAD"),
-                Str8Lit("--"),
-                Str8Lit(".")
+            FiltersTaken *filters = PushStruct(strings, FiltersTaken);
+            *filters = filters_taken(strings, where);
+            String8 diff[] = {
+                Str8Lit("diff"), Str8Lit("-U0"), Str8Lit("--no-color"), Str8Lit("--relative"),
+                Str8Lit("HEAD"), Str8Lit("--"),  Str8Lit(".")
             }; /* (. : git looks at this directory only, not the whole repository around it) */
-            i32 code;
+            String8 ask[ArrayCount(filters->args) + ArrayCount(diff)];
+            u32 n = 0;
+            for (u32 i = 0; i < filters->arg_count; i++)
+                ask[n++] = filters->args[i];
+            for (u32 i = 0; i < ArrayCount(diff); i++)
+                ask[n++] = diff[i];
+            i32 code = 1;
+            u32 first = count;
             Arena *out_arena = ArenaAlloc(GB(2));
-            String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
+            String8 out = { 0 };
+            if (!filters->unsure)
+                out = Git_Ask(out_arena, where, ask, n, Str8(0, 0), &code);
             String8 path = { 0 };
             /* the lines each hunk removed, gathered as they come: "-" lines after its @@ */
             Out old = OutMake();
@@ -183,18 +331,13 @@ internal void uncommitted(Project *p) {
 #undef OLD_END
             ArenaRelease(old.arena);
             ArenaRelease(out_arena);
+            count = hunks_unfiltered(filters, where, prefix, list, first, count);
         }
         {
-            String8 argv[] = { Str8Lit("git"),
-                               Str8Lit("-C"),
-                               where,
-                               Str8Lit("ls-files"),
-                               Str8Lit("-z"),
-                               Str8Lit("--others"),
-                               Str8Lit("--exclude-standard") };
+            String8 ask[] = { Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--others"), Str8Lit("--exclude-standard") };
             i32 code;
             Arena *out_arena = ArenaAlloc(GB(1));
-            String8 out = OS_RunCapture(out_arena, argv, ArrayCount(argv), &code);
+            String8 out = Git_Ask(out_arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
             while (code == 0 && out.size) {
                 String8 path = Str8Eat(&out, 0);
                 if (!path.size)

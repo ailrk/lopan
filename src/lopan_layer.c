@@ -422,9 +422,9 @@ internal History history(Index *ix, Arena *arena) {
     String8 repos[256];
     u32 repo_count = 0;
     {
-        String8 argv[] = { Str8Lit("git"), Str8Lit("rev-parse"), Str8Lit("--is-inside-work-tree") };
+        String8 ask[] = { Str8Lit("rev-parse"), Str8Lit("--is-inside-work-tree") };
         i32 code;
-        OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        Git_Ask(arena, Str8Lit("."), ask, ArrayCount(ask), Str8(0, 0), &code);
         if (code == 0)
             repos[repo_count++] = Str8(0, 0);
     }
@@ -445,31 +445,21 @@ internal History history(Index *ix, Arena *arena) {
     }
     u32 touch_cap = 0, commit_cap = 0;
     for (u32 r = 0; r < repo_count; r++) {
-        String8 argv[] = {
-            Str8Lit("git"),
-            Str8Lit("-C"),
-            repos[r].size ? repos[r] : Str8Lit("."),
-            Str8Lit("-c"),
-            Str8Lit("core.quotepath=off"),
-            Str8Lit("log"),
-            Str8Lit("--no-merges"),
-            Str8Lit("--name-only"),
-            Str8Lit("--format=%x01%ct%x09%an"),
-            Str8Lit("-n"),
-            Str8Lit("5000"),
-            Str8Lit("--relative"),
-            Str8Lit("--"),
+        String8 where = repos[r].size ? repos[r] : Str8Lit(".");
+        String8 ask[] = {
+            Str8Lit("log"), Str8Lit("--no-merges"), Str8Lit("--name-only"), Str8Lit("--format=%x01%ct%x09%an"),
+            Str8Lit("-n"),  Str8Lit("5000"),        Str8Lit("--relative"),  Str8Lit("--"),
             Str8Lit("."),
         };
         i32 code;
-        String8 log = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        String8 log = Git_Ask(arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
         if (code != 0)
             continue;
         {
-            String8 sv[] = { Str8Lit("git"), Str8Lit("-C"), repos[r].size ? repos[r] : Str8Lit("."),
-                             Str8Lit("rev-parse"), Str8Lit("--is-shallow-repository") };
+            String8 shallow[] = { Str8Lit("rev-parse"), Str8Lit("--is-shallow-repository") };
             i32 sc;
-            if (Str8HasPrefix(Str8Trim(OS_RunCapture(arena, sv, ArrayCount(sv), &sc)), Str8Lit("true")))
+            if (Str8HasPrefix(Str8Trim(Git_Ask(arena, where, shallow, ArrayCount(shallow), Str8(0, 0), &sc)),
+                              Str8Lit("true")))
                 h.shallow = b_true;
         }
         while (log.size) {
