@@ -290,8 +290,13 @@ internal b32 chat_words_back(View *v, ChatMsg const *m) {
     if (c->text_len + more > sizeof(c->text))
         return b_false;
     MemMove(c->text + more, c->text, c->text_len);
-    if (c->text_len)
+    if (c->text_len) {
         c->text[m->text_len] = '\n';
+    } else {
+        c->place_len = m->place_len; /* and what they were about */
+        MemCopy(c->place, m->place, m->place_len);
+        c->no_place = 0;
+    }
     MemCopy(c->text, m->text, m->text_len);
     c->text_len += more;
     return b_true;
@@ -340,12 +345,25 @@ b32 View_ChatWaits(View *v) {
 
 /* ---- the line ---- */
 
-/* what goes along: the selection, unless the user took it out */
+/* What goes along: what was selected when the first letter was written, and
+ * after that only what the user selects. The selection moves by itself, too
+ * (follow mode, an agent's `show`), and may go; the words are of what it was */
 internal String8 chat_about(View *v) {
-    if (v->sel.at == NONE || N(v, v->sel.at)->parent == NONE)
-        return Str8(0, 0);
-    String8 id = N(v, v->sel.at)->id;
-    return Str8Hash(id) == v->chat.no_place ? Str8(0, 0) : id;
+    Chat *c = &v->chat;
+    String8 id = { 0 };
+    if (c->text_len)
+        id = Str8(c->place, c->place_len);
+    else if (v->sel.at != NONE && N(v, v->sel.at)->parent != NONE)
+        id = N(v, v->sel.at)->id;
+    return id.size && Str8Hash(id) == c->no_place ? Str8(0, 0) : id;
+}
+
+/* the selection is what the line is about, now that its first letter is written or the user selected something */
+internal void chat_place_settle(View *v) {
+    Chat *c = &v->chat;
+    String8 id = v->sel.at != NONE && N(v, v->sel.at)->parent != NONE ? N(v, v->sel.at)->id : Str8(0, 0);
+    c->place_len = id.size <= sizeof(c->place) ? (u32)id.size : 0;
+    MemCopy(c->place, id.str, c->place_len);
 }
 
 internal void chat_line_leave(View *v) {
@@ -477,6 +495,8 @@ internal b32 chat_text(View *v, String8 s) {
         return b_true;
     if (!c->typing)
         return b_false;
+    if (!c->text_len)
+        chat_place_settle(v);
     while (s.size) {
         type_into(c->text, &c->text_len, sizeof(c->text), Str8Eat(&s, '\n'));
         if (s.size && c->text_len < sizeof(c->text))
@@ -499,8 +519,7 @@ internal b32 chat_click(View *v, Hot *h) {
         chat_begin(v);
         return b_true;
     case Hot_ChatAbout:
-        if (v->sel.at != NONE)
-            c->no_place = Str8Hash(N(v, v->sel.at)->id);
+        c->no_place = Str8Hash(chat_about(v));
         return b_true;
     case Hot_ChatBack:
         if (h->arg < c->wait_count) {
@@ -739,8 +758,10 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     if (about.size) {
         f32 bs = U(v, 18), bx = x + w - bs - U(v, 6), ss = U(v, 11.5f);
         f32 at = tx + g->text(g->ctx, Font_Sans, ss, tx, y + U(v, 12), TR("about "), v->pal.dim, 0);
-        text_fit(v, Font_Sans, ss, display_name(v, v->sel.at), bx - at - U(v, 6), &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, ss, at, y + U(v, 12), cut, v->pal.ink, 0);
+        u32 node = Idx_Find(v->ix, about); /* it may have gone meanwhile: then its whole id says what it was */
+        text_fit(v, Font_Sans, ss, node != NONE ? display_name(v, node) : about, bx - at - U(v, 6), &cut, buf,
+                 sizeof(buf));
+        g->text(g->ctx, Font_Sans, ss, at, y + U(v, 12), cut, node != NONE ? v->pal.ink : v->pal.dim, 0);
         g->text(g->ctx, Font_Sans, U(v, 14), bx + bs * 0.28f, y + bs * 0.72f, Str8Lit("\xc3\x97"),
                 mouse_in(v, bx, y, bs, bs) ? v->pal.out : v->pal.dim, 0);
         hot_add(v, bx, y, bs, bs, Hot_ChatAbout, 0);

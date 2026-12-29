@@ -667,7 +667,9 @@ typedef struct {
     u32 text_len;
     b32 typing, menu;
     u32 menu_at;
-    u64 no_place; /* the x was clicked while this was selected (its id, hashed): it doesn't go along */
+    u8 place[300]; /* what goes along with it: settled when its first letter is written */
+    u32 place_len;
+    u64 no_place; /* the x was clicked while this was to go along (its id, hashed): it doesn't */
     /* where things were drawn, for a script */
     f32 head_y, line_y, about_y, menu_y;
 } Chat;
@@ -1038,6 +1040,7 @@ internal void trail_selected(View *v, u32 node); /* view_trail.c */
 internal void panels_toggle(View *v);
 internal void chat_clear(View *v);
 internal void chat_line_leave(View *v);
+internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
 internal b32 chat_any(View *v);
 internal b32 chat_on(View *v);
@@ -2889,8 +2892,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
     v->now = now;
     editor_index_came(v);
-    if (v->asked_came)
+    if (v->asked_came) {
+        chat_place_settle(v); /* the user asked for it */
         editor_sought_came(v);
+    }
 }
 
 void View_Relaid(View *v, f64 now) {

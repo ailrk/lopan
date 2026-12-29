@@ -504,10 +504,12 @@ static void test_sessions(Arena *arena) {
     CHECK(!Mailbox_Next(&a, b_true, &got));
     OS_FileAppend(a.mail, Str8Lit("lf\t.\nsay\t1\tclaude\t\tno mail\t.\n"));
     CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
-    CHECK(!Mailbox_Next(&a, b_true, &got));                            /* that one was no mail */
+    CHECK(!Mailbox_Next(&a, b_true, &got)); /* that one was no mail */
+    m.number = 9;
     CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_false, &got)); /* it waits while the session works */
-    CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 7 && got.kind == Mail_Write);
+    CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 9 && got.kind == Mail_Write);
     m.kind = Mail_Now;
+    m.number = 10;
     CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_false, &got) && got.kind == Mail_Now); /* this one doesn't */
 
     /* one that is held is taken back, and that is said; another sent all the same after all, before the first */
@@ -525,11 +527,14 @@ static void test_sessions(Arena *arena) {
     CHECK(!Mailbox_Next(&a, b_false, &got) && Mailbox_Next(&a, b_true, &got) && got.number == 20);
     m.kind = Mail_Drop;
     CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got)); /* handed on already */
+    m.kind = Mail_Now;                                                /* clicked just as it was: not twice */
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got));
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got));
     m.kind = Mail_Write;
-    m.number = 7;
+    m.number = 31;
     /* what a full disk cut short is no message, and no part of the next */
     OS_FileAppend(a.mail, Str8Lit("write\t1\t30\t/some\t\tplease do not dele"));
-    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got) && got.number == 7);
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got) && got.number == 31);
     CHECK_STR(got.text, "why\nis this\there?");
     CHECK(!Mailbox_Next(&a, b_true, &got));
     /* a lopan-agent of another version, that reads its mail otherwise, isn't written to */
@@ -549,6 +554,7 @@ static void test_sessions(Arena *arena) {
     one.session = Str8Lit("s-2");
     one.state = Str8Lit("rests");
     one.since = 40;
+    m.number = 32;
     CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got));
     n = Sessions_List(arena, Str8Lit("/some/project"), &all);
     CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
@@ -1511,6 +1517,17 @@ internal void test_chat(void) {
     CHECK(v->feed[v->feed_count - 1].kind == Feed_Say);
     /* no other window has this number */
     CHECK(v->chat.waits[0].number % CHAT_WINDOW_DIGITS == 1);
+
+    /* what goes along is settled with the first letter, whatever moves the selection then; but for the user */
+    u32 file = Idx_Find(v->ix, Str8Lit("m.c")), other = Idx_Find(v->ix, Str8Lit("m.c#a"));
+    CHECK(file != NONE && other != NONE);
+    select_node(v, file);
+    View_Text(v, Str8Lit("this"));
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), 1) && v->sel.at == other);
+    CHECK_STR(chat_about(v), "m.c");
+    user_selects(v, NONE);
+    CHECK_STR(chat_about(v), "m.c#a");
+    View_Key(v, VKey_Backspace, VMod_Ctrl);
 
     /* ended: its words stay, and nobody else gets them */
     s[1].state = Str8Lit("rests");

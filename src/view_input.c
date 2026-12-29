@@ -425,7 +425,7 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
     }
 }
 
-void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
+internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     v->mx = x;
     v->my = y;
     v->fling_vx = v->fling_vy = 0; /* a touch stops a gliding map */
@@ -499,7 +499,7 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
     press_map(v, x, y, clicks, mods);
 }
 
-void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
+internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
     if (button == VButton_Middle) {
         v->mid_pan = b_false;
         return;
@@ -930,7 +930,7 @@ internal void map_key(View *v, u32 key, u32 mods) {
 
 /* A key goes to whoever has the keys: the editor when it has focus and
  * nothing else is open, then what is open over the map, then the map */
-void View_Key(View *v, u32 key, u32 mods) {
+internal void take_key(View *v, u32 key, u32 mods) {
     if (!v->ix)
         return;
     b32 other =
@@ -1140,7 +1140,7 @@ internal void map_char(View *v, u8 c) {
 
 /* Typed text goes to the box being typed into, if one is; else, a letter
  * at a time, to whoever has the keys (as View_Key) */
-void View_Text(View *v, String8 s) {
+internal void take_text(View *v, String8 s) {
     if (!v->ix)
         return;
     if (v->searching) {
@@ -1222,4 +1222,37 @@ void View_Paste(View *v, String8 s) {
 
 String8 View_Typed(View *v) {
     return v->searching ? Str8(v->query, v->query_len) : Str8(0, 0);
+}
+
+/* ---- what the user does, told by the application ----
+ * Each of these may select something: then that is what goes along with the
+ * words in the chat's line, if there are any (chat_about) */
+
+internal void user_selects(View *v, u32 was) {
+    if (v->ix && v->sel.at != was)
+        chat_place_settle(v);
+}
+
+void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
+    u32 was = v->sel.at;
+    take_mousedown(v, button, x, y, clicks, mods);
+    user_selects(v, was);
+}
+
+void View_MouseUp(View *v, u32 button, f32 x, f32 y) {
+    u32 was = v->sel.at;
+    take_mouseup(v, button, x, y);
+    user_selects(v, was);
+}
+
+void View_Key(View *v, u32 key, u32 mods) {
+    u32 was = v->sel.at;
+    take_key(v, key, mods);
+    user_selects(v, was);
+}
+
+void View_Text(View *v, String8 s) {
+    u32 was = v->sel.at;
+    take_text(v, s);
+    user_selects(v, was);
 }

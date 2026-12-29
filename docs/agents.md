@@ -125,8 +125,8 @@ by you alone, until the session ends. Nothing that comes in through the
 - `follow`: only while you're in follow mode;
 - `show`: never; the timeline shows what it wanted to point at, a click away.
 
-While you are writing to a session, nobody moves your selection: it goes
-along with your message.
+What goes along with a message you are writing doesn't change with it: that
+is settled with your first letter, until you select something else yourself.
 
 ## What stands as `you`
 

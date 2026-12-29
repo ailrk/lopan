@@ -347,8 +347,7 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 
 b32 View_Show(View *v, String8 place, String8 from, f64 now) {
     u32 at = place_find(v, place);
-    /* while the user writes, nobody else changes what goes along with it */
-    if (at == NONE || v->chat.typing || v->chat.text_len)
+    if (at == NONE)
         return b_false;
     select_node(v, at);
     look_at(v, at, 0, b_true);
