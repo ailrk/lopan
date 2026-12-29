@@ -274,9 +274,12 @@ The sign stands in the box's corner, for readers who don't see the colours
 apart. A box too small for it is filled instead: `new` whole, `grew` its
 upper half, `shrank` its lower, `removed` not at all.
 
-Without a KIND (or with one the window doesn't know) a mark is a plain
-change, in orange, as a saved file is. A KIND lights the node even when
-its records didn't change: a source says `node ID busy`, with the same
+Without a KIND the node's hash decides: another one than before is a plain
+change, in orange, as a saved file is; with the same hash, or none, the node
+gets its new records and isn't lit. So a source may send a node again
+without calling it a change, and one that sends no hashes says a KIND. A
+KIND the window doesn't know is a plain change. A KIND lights the node even
+when its records didn't change: a source says `node ID busy`, with the same
 records, on each delta while it lasts. Busy is no change for follow mode
 or `c`, and goes in no log. What kind a container had is the source's to
 say; the window works nothing out from its children.
