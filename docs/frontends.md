@@ -237,7 +237,7 @@ its own, so a keyword one grammar version lacks costs only itself.
    (Java, OCaml), `reach=project` when names are global or the frontend
    cannot follow the imports (C, Go, Rust).
 4. `echo some/file | lopan-ts LANG` shows what it finds.
-5. Add the language to `tests/matching.sh`: the same small project every
+5. Add the language to `code/tests/matching.sh`: the same small project every
    language has (an import, a name local to a function, a parameter, a
    private definition, a name defined twice) and the same checks. A check
    that fails says which rule the language still needs.

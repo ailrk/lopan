@@ -16,7 +16,7 @@
 # A language that fails one of these needs a rule (lang/LANG.scm, or the
 # core when it is true of every language); see docs/frontends.md.
 set -eu
-lopan=$(realpath "$1")
+code=$(realpath "$1")
 t=$(mktemp -d)
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
 trap '[ -n "${KEEP:-}" ] && { cp "$t/m.idx" "$KEEP.idx"; rm -rf "$KEEP.tree"; cp -r "$m" "$KEEP.tree"; }; rm -rf "$t"' EXIT
@@ -858,7 +858,7 @@ f wat/m.wat <<'X'
     (local.get $twice)))
 X
 
-"$lopan" scan "$m" --refs > "$t/m.idx"
+"$code" scan "$m" > "$t/m.idx"
 i=$t/m.idx
 
 # lang  main  util  private?  twice  outer  area  shadow  secret  dup
@@ -911,7 +911,7 @@ check "wat: a parameter hides a function of the same name" '! has "$i" "^e\t[^\t
 check "wat: what the module exports is public, the rest private" 'has "$i" "^a\twat/m.wat#\\\$area\tscope\tfile$" && ! has "$i" "^a\twat/m.wat#\\\$twice\tscope\t"'
 
 # interfaces: in every language, a function's prototype ends before its body
-"$lopan" scan --grain interface "$m" > "$t/mi.idx" 2>/dev/null
+"$code" scan --grain interface "$m" > "$t/mi.idx" 2>/dev/null
 bad=$(python3 - "$t/mi.idx" "$m" <<'PY'
 import sys
 idx = open(sys.argv[1]).read().split('\n'); root = sys.argv[2]

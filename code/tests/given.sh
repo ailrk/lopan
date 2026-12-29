@@ -1,10 +1,10 @@
 #!/bin/sh
-# given.sh LOPAN: a project somebody was given is looked at, and none of its commands runs. git runs what a repository's own
+# given.sh LOPAN-CODE: a project somebody was given is looked at, and none of its commands runs. git runs what a repository's own
 # configuration names (.git/config comes along with an archive or a shared folder): one project here names all of
 # them, another is a clone that would fetch what is missing. Called by run.sh.
 set -eu
-lopan=$(realpath "$1")
-near=$(dirname "$lopan")
+code=$(realpath "$1")
+near=$(dirname "$code")
 command -v git > /dev/null 2>&1 || { echo "SKIP  given: there is no git"; exit 0; }
 t=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$t"' EXIT
@@ -13,6 +13,8 @@ export GIT_CONFIG_GLOBAL="$t/global" GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_CODE_SESSION_ID CLAUDE_PID COPILOT_AGENT_SESSION_ID
 fails=0
 check() { if eval "$2"; then echo "ok    given: $1"; else echo "FAIL  given: $1"; fails=$((fails + 1)); fi; }
+here=$(cd "$(dirname "$0")" && pwd)
+layers() { python3 "$here/layers.py" "$code" "$@"; }
 ran() { sort -u "$t/ran" 2> /dev/null | tr '\n' ' '; }
 
 # NAME WHAT: a command that says that it ran, and then does WHAT
@@ -70,7 +72,7 @@ each() { # NAME, WHAT GIT DOES, WHERE, SETTING
     git -C "$p" $2 > /dev/null 2>&1 || true
     by_git=$(ran) want="$1 "
     older
-    "$lopan" scan "$p" --layer churn > "$t/idx" 2> "$t/err" || true
+    layers "$p" --layer churn > "$t/idx" 2> "$t/err" || true
     check "$4 (git: $by_git; lopan: $(ran))" '[ "$by_git" = "$want" ] && [ ! -e "$t/ran" ] && grep -q "^a	n	churn	3" "$t/idx"'
     git -C "$3" config --unset "$4"
 }
@@ -93,7 +95,7 @@ named() { # WHAT
     by_git=$(ran)
     [ -n "$by_git" ] || { echo "SKIP  given: this git runs no hook that is $1"; return 0; }
     older
-    "$lopan" scan "$p" --layer churn > "$t/idx" 2> "$t/err" || true
+    layers "$p" --layer churn > "$t/idx" 2> "$t/err" || true
     check "a hook that is $1 (git: $by_git; lopan: $(ran))" '[ ! -e "$t/ran" ] && grep -q "^a	c.c.*	changed	" "$t/idx"'
 }
 set_in "$p" hook.x.command "$t/named-hook"
@@ -121,7 +123,7 @@ set_in "$p" include.path more
 set_in "$p" core.fsmonitor "$t/fsmonitor"
 older; rm -f "$t/theirs"
 
-"$lopan" scan "$p" --layer churn --layer age --layer owner > "$t/idx" 2> "$t/err" || true
+layers "$p" --layer churn --layer age --layer owner > "$t/idx" 2> "$t/err" || true
 check "lopan scan and the layers that read git run nothing of the project's (ran: $(ran))" '[ ! -e "$t/ran" ]'
 marked() { grep "^a	$1.*	changed	" "$t/idx" | wc -l | tr -d ' '; }
 check "and git is asked all the same: what is not committed is marked, and what the log says is there" \
@@ -151,7 +153,7 @@ echo 'x = 2' > "$o/b.py"; rm -f "$t/ran"
 git -C "$o" diff > /dev/null 2>&1 || true
 check "(git by itself runs it: $(ran))" '[ -e "$t/ran" ]'
 rm -f "$t/ran"
-"$lopan" scan "$o" > "$t/idx" 2> "$t/err" || true
+"$code" scan "$o" > "$t/idx" 2> "$t/err" || true
 check "a filter with = in its name runs neither (ran: $(ran))" '[ ! -e "$t/ran" ] && grep -q "^n	b.py	" "$t/idx"'
 
 # ---- a clone without its past's folders: git would fetch them, by the command its address names ----
@@ -164,7 +166,7 @@ if git clone -q --filter=tree:0 "file://$t/whole" "$t/part" 2> /dev/null; then
     set_in "$t/part" remote.origin.url "ext::$t/fetch"
     set_in "$t/part" protocol.ext.allow always
     rm -f "$t/ran"
-    "$lopan" scan "$t/part" --layer churn > "$t/idx" 2> "$t/err" || true
+    layers "$t/part" --layer churn > "$t/idx" 2> "$t/err" || true
     check "a clone that lacks something fetches nothing (ran: $(ran))" '[ ! -e "$t/ran" ] && grep -q "^n	d/n	" "$t/idx"'
 fi
 exit $fails

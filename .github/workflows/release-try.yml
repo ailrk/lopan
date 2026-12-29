@@ -38,7 +38,7 @@ jobs:
         run: |
           x="$RUNNER_TEMP/x/lopan-$VERSION-linux-x86_64"
           mkdir "$RUNNER_TEMP/x" && tar xzf "out/lopan-$VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/x"
-          project="$PWD/tests/golden/project"
+          project="$PWD/code/tests/golden/project"
           cd "$RUNNER_TEMP"
           "$x/lopan" --version | grep -F "lopan $VERSION (protocol "
           "$x/lopan" scan "$project" > scan.idx
