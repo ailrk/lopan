@@ -3,6 +3,7 @@
 # release, with the commit it will be made of. What Linux can find of macOS is found before (`just mac-check`):
 #   git push origin COMMIT:refs/heads/ci-systems
 # The commit is on master by then: there Linux has it checked, and is not asked again.
+# A push to the branch ci-windows runs the Windows job alone, as often as it is of use.
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -16,7 +17,7 @@
 #                 tag then puts out these very files
 #   no-mac        only when GitHub had no Mac: says so, as the run then counts
 #                 as failed. mac-retry.yml starts the job again
-#   windows       as macos: MSYS2 (CLANG64): just build, then the
+#   windows       as macos, and on ci-windows: MSYS2 (CLANG64): just build, then the
 #                 golden, matching and property tests
 #   deep          weekly, or by hand when asked: the properties searched
 #                 twenty times as long
@@ -53,7 +54,7 @@ concurrency:
 
 jobs:
   format:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -63,7 +64,7 @@ jobs:
         run: nix develop -c just fmt-check
 
   linux:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -81,7 +82,7 @@ jobs:
         run: nix build .#web -L
 
   sanitizers:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -154,7 +155,7 @@ jobs:
             | "::warning::\(.name): GitHub had no Mac. This says nothing of the commit"'
 
   windows:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/ci-systems') || (github.event_name == 'workflow_dispatch' && inputs.windows)
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/ci-systems' || github.ref == 'refs/heads/ci-windows')) || (github.event_name == 'workflow_dispatch' && inputs.windows)
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
