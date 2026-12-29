@@ -552,12 +552,14 @@ a	agda/A/D.agda	cols	28
 a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
 a	agda/A/D.agda#@head	cols	28
 a	agda/A/D.agda#dup	cols	16
+a	agda/A/D.agda#dup	named	unsure
 a	agda/A/D.agda#dup	sig	1 0 0
 a	agda/B/D.agda	bytes	75
 a	agda/B/D.agda	cols	28
 a	agda/B/D.agda	head	module B.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
 a	agda/B/D.agda#@head	cols	28
 a	agda/B/D.agda#dup	cols	16
+a	agda/B/D.agda#dup	named	unsure
 a	agda/B/D.agda#dup	sig	1 0 0
 a	agda/Main.agda	bytes	173
 a	agda/Main.agda	cols	45
@@ -606,6 +608,7 @@ a	c/u.c#secret	cols	38
 a	c/u.c#secret	scope	file
 a	c/u.c#secret	sig	1 1 24
 a	c/u.c#twice	cols	34
+a	c/u.c#twice	named	unsure
 a	c/u.c#twice	sig	1 1 16
 a	c/u.h	bytes	36
 a	c/u.h	cols	17
@@ -673,6 +676,7 @@ a	cpp/u.cpp#secret	cols	38
 a	cpp/u.cpp#secret	scope	file
 a	cpp/u.cpp#secret	sig	1 1 24
 a	cpp/u.cpp#twice	cols	34
+a	cpp/u.cpp#twice	named	unsure
 a	cpp/u.cpp#twice	sig	1 1 16
 a	cpp/u.hpp	bytes	36
 a	cpp/u.hpp	cols	17
@@ -712,6 +716,7 @@ a	cs/Util/U.cs#U.@head	cols	27
 a	cs/Util/U.cs#U.Outer	cols	42
 a	cs/Util/U.cs#U.Outer	sig	1 1 38
 a	cs/Util/U.cs#U.Secret	cols	54
+a	cs/Util/U.cs#U.Secret	named	unsure
 a	cs/Util/U.cs#U.Secret	scope	file
 a	cs/Util/U.cs#U.Secret	sig	1 1 40
 a	cs/Util/U.cs#U.Twice	cols	56
@@ -724,6 +729,7 @@ a	ex/a/d.ex#A.D	flow	seq
 a	ex/a/d.ex#A.D.@after:dup	cols	3
 a	ex/a/d.ex#A.D.@head	cols	16
 a	ex/a/d.ex#A.D.dup	cols	19
+a	ex/a/d.ex#A.D.dup	named	unsure
 a	ex/a/d.ex#A.D.dup	sig	1 1 12
 a	ex/b/d.ex	bytes	41
 a	ex/b/d.ex	cols	19
@@ -733,6 +739,7 @@ a	ex/b/d.ex#B.D	flow	seq
 a	ex/b/d.ex#B.D.@after:dup	cols	3
 a	ex/b/d.ex#B.D.@head	cols	16
 a	ex/b/d.ex#B.D.dup	cols	19
+a	ex/b/d.ex#B.D.dup	named	unsure
 a	ex/b/d.ex#B.D.dup	sig	1 1 12
 a	ex/main.ex	bytes	138
 a	ex/main.ex	cols	59
@@ -755,6 +762,7 @@ a	ex/u.ex#App.U.@head	cols	18
 a	ex/u.ex#App.U.outer	cols	25
 a	ex/u.ex#App.U.outer	sig	1 1 14
 a	ex/u.ex#App.U.secret	cols	23
+a	ex/u.ex#App.U.secret	named	unsure
 a	ex/u.ex#App.U.secret	scope	file
 a	ex/u.ex#App.U.secret	sig	1 1 16
 a	ex/u.ex#App.U.twice	cols	25
@@ -802,12 +810,14 @@ a	hs/A/D.hs	cols	17
 a	hs/A/D.hs	head	module A.D where dup :: Int -> Int dup x = x
 a	hs/A/D.hs#@head	cols	16
 a	hs/A/D.hs#dup	cols	17
+a	hs/A/D.hs#dup	named	unsure
 a	hs/A/D.hs#dup	sig	1 0 0
 a	hs/B/D.hs	bytes	46
 a	hs/B/D.hs	cols	17
 a	hs/B/D.hs	head	module B.D where dup :: Int -> Int dup x = x
 a	hs/B/D.hs#@head	cols	16
 a	hs/B/D.hs#dup	cols	17
+a	hs/B/D.hs#dup	named	unsure
 a	hs/B/D.hs#dup	sig	1 0 0
 a	hs/Main.hs	bytes	141
 a	hs/Main.hs	cols	45
@@ -833,6 +843,7 @@ a	java/a/D.java	cols	61
 a	java/a/D.java	head	package a; public class D { public static int dup(int x) { return x; } }
 a	java/a/D.java#@head	cols	10
 a	java/a/D.java#D	cols	61
+a	java/a/D.java#D	named	unsure
 a	java/app/Main.java	bytes	190
 a	java/app/Main.java	cols	80
 a	java/app/Main.java	head	package app; import app.util.U; public class Main { static int area(int n) { return U.twice(n) + inner + U.secret(n) + dup(n); } static int shadow(int twice) { return twice + 1; } }
@@ -856,6 +867,7 @@ a	java/app/util/U.java#U.@head	cols	16
 a	java/app/util/U.java#U.outer	cols	36
 a	java/app/util/U.java#U.outer	sig	1 1 34
 a	java/app/util/U.java#U.secret	cols	50
+a	java/app/util/U.java#U.secret	named	unsure
 a	java/app/util/U.java#U.secret	scope	file
 a	java/app/util/U.java#U.secret	sig	1 1 36
 a	java/app/util/U.java#U.twice	cols	52
@@ -865,15 +877,18 @@ a	java/b/D.java	cols	61
 a	java/b/D.java	head	package b; public class D { public static int dup(int x) { return x; } }
 a	java/b/D.java#@head	cols	10
 a	java/b/D.java#D	cols	61
+a	java/b/D.java#D	named	unsure
 a	js/a/d.js	bytes	37
 a	js/a/d.js	cols	36
 a	js/a/d.js	head	export function dup(x) { return x; }
 a	js/a/d.js#dup	cols	36
+a	js/a/d.js#dup	named	unsure
 a	js/a/d.js#dup	sig	1 1 22
 a	js/b/d.js	bytes	37
 a	js/b/d.js	cols	36
 a	js/b/d.js	head	export function dup(x) { return x; }
 a	js/b/d.js#dup	cols	36
+a	js/b/d.js#dup	named	unsure
 a	js/b/d.js#dup	sig	1 1 22
 a	js/main.js	bytes	161
 a	js/main.js	cols	76
@@ -892,6 +907,7 @@ a	js/u.js#outer	sig	1 1 24
 a	js/u.js#outer.@after:inner	cols	18
 a	js/u.js#outer.@head	cols	26
 a	js/u.js#outer.inner	cols	33
+a	js/u.js#outer.inner	named	unsure
 a	js/u.js#outer.inner	sig	1 1 19
 a	js/u.js#secret	cols	32
 a	js/u.js#secret	scope	file
@@ -911,12 +927,14 @@ a	kt/a/D.kt	cols	24
 a	kt/a/D.kt	head	package a fun dup(x: Int): Int = x
 a	kt/a/D.kt#@head	cols	9
 a	kt/a/D.kt#dup	cols	24
+a	kt/a/D.kt#dup	named	unsure
 a	kt/a/D.kt#dup	sig	1 1 20
 a	kt/b/D.kt	bytes	35
 a	kt/b/D.kt	cols	24
 a	kt/b/D.kt	head	package b fun dup(x: Int): Int = x
 a	kt/b/D.kt#@head	cols	9
 a	kt/b/D.kt#dup	cols	24
+a	kt/b/D.kt#dup	named	unsure
 a	kt/b/D.kt#dup	sig	1 1 20
 a	kt/util/U.kt	bytes	165
 a	kt/util/U.kt	cols	35
@@ -928,6 +946,7 @@ a	kt/util/U.kt#outer	sig	1 1 22
 a	kt/util/U.kt#outer.@after:inner	cols	19
 a	kt/util/U.kt#outer.@head	cols	24
 a	kt/util/U.kt#outer.inner	cols	30
+a	kt/util/U.kt#outer.inner	named	unsure
 a	kt/util/U.kt#outer.inner	sig	1 1 26
 a	kt/util/U.kt#secret	cols	35
 a	kt/util/U.kt#secret	scope	file
@@ -938,11 +957,13 @@ a	lean/A/D.lean	bytes	29
 a	lean/A/D.lean	cols	28
 a	lean/A/D.lean	head	def dup (x : Nat) : Nat := x
 a	lean/A/D.lean#dup	cols	28
+a	lean/A/D.lean#dup	named	unsure
 a	lean/A/D.lean#dup	sig	1 1 23
 a	lean/B/D.lean	bytes	29
 a	lean/B/D.lean	cols	28
 a	lean/B/D.lean	head	def dup (x : Nat) : Nat := x
 a	lean/B/D.lean#dup	cols	28
+a	lean/B/D.lean#dup	named	unsure
 a	lean/B/D.lean#dup	sig	1 1 23
 a	lean/Lib/U.lean	bytes	135
 a	lean/Lib/U.lean	cols	39
@@ -993,10 +1014,12 @@ a	lua/a/d.lua	bytes	29
 a	lua/a/d.lua	cols	28
 a	lua/a/d.lua	head	function dup(x) return x end
 a	lua/a/d.lua#dup	cols	28
+a	lua/a/d.lua#dup	named	unsure
 a	lua/b/d.lua	bytes	29
 a	lua/b/d.lua	cols	28
 a	lua/b/d.lua	head	function dup(x) return x end
 a	lua/b/d.lua#dup	cols	28
+a	lua/b/d.lua#dup	named	unsure
 a	lua/main.lua	bytes	156
 a	lua/main.lua	cols	51
 a	lua/main.lua	head	local u = require("u") local function area(n) return u.twice(n) + inner(n) + secret(n) + dup(n) end local function shadow(twice) return twice + 1 end
@@ -1026,11 +1049,13 @@ a	ml/a/d.ml	bytes	14
 a	ml/a/d.ml	cols	13
 a	ml/a/d.ml	head	let dup x = x
 a	ml/a/d.ml#dup	cols	13
+a	ml/a/d.ml#dup	named	unsure
 a	ml/a/d.ml#dup	sig	1 1 9
 a	ml/b/d.ml	bytes	14
 a	ml/b/d.ml	cols	13
 a	ml/b/d.ml	head	let dup x = x
 a	ml/b/d.ml#dup	cols	13
+a	ml/b/d.ml#dup	named	unsure
 a	ml/b/d.ml#dup	sig	1 1 9
 a	ml/main.ml	bytes	84
 a	ml/main.ml	cols	53
@@ -1057,10 +1082,12 @@ a	nix/a/d.nix	bytes	16
 a	nix/a/d.nix	cols	15
 a	nix/a/d.nix	head	{ dup = x: x; }
 a	nix/a/d.nix#dup	cols	15
+a	nix/a/d.nix#dup	named	unsure
 a	nix/b/d.nix	bytes	16
 a	nix/b/d.nix	cols	15
 a	nix/b/d.nix	head	{ dup = x: x; }
 a	nix/b/d.nix#dup	cols	15
+a	nix/b/d.nix#dup	named	unsure
 a	nix/main.nix	bytes	101
 a	nix/main.nix	cols	38
 a	nix/main.nix	head	let u = import ./u.nix; in { area = n: u.twice n + inner + dup n; shadow = twice: twice + 1; }
@@ -1080,6 +1107,7 @@ a	nix/u.nix#outer	flow	seq
 a	nix/u.nix#outer.@after:inner	cols	17
 a	nix/u.nix#outer.@head	cols	12
 a	nix/u.nix#outer.inner	cols	18
+a	nix/u.nix#outer.inner	named	unsure
 a	nix/u.nix#twice	cols	19
 a	php/a/d.php	bytes	38
 a	php/a/d.php	cols	31
@@ -1115,11 +1143,13 @@ a	py/a/d.py	bytes	25
 a	py/a/d.py	cols	12
 a	py/a/d.py	head	def dup(x): return x
 a	py/a/d.py#dup	cols	12
+a	py/a/d.py#dup	named	unsure
 a	py/a/d.py#dup	sig	1 1 10
 a	py/b/d.py	bytes	25
 a	py/b/d.py	cols	12
 a	py/b/d.py	head	def dup(x): return x
 a	py/b/d.py#dup	cols	12
+a	py/b/d.py#dup	named	unsure
 a	py/b/d.py#dup	sig	1 1 10
 a	py/main.py	bytes	130
 a	py/main.py	cols	52
@@ -1171,12 +1201,14 @@ a	rkt/a/d.rkt	cols	18
 a	rkt/a/d.rkt	head	#lang racket (provide dup) (define (dup x) x)
 a	rkt/a/d.rkt#@head	cols	13
 a	rkt/a/d.rkt#dup	cols	18
+a	rkt/a/d.rkt#dup	named	unsure
 a	rkt/a/d.rkt#dup	sig	1 1 15
 a	rkt/b/d.rkt	bytes	46
 a	rkt/b/d.rkt	cols	18
 a	rkt/b/d.rkt	head	#lang racket (provide dup) (define (dup x) x)
 a	rkt/b/d.rkt#@head	cols	13
 a	rkt/b/d.rkt#dup	cols	18
+a	rkt/b/d.rkt#dup	named	unsure
 a	rkt/b/d.rkt#dup	sig	1 1 15
 a	rkt/main.rkt	bytes	128
 a	rkt/main.rkt	cols	60
@@ -1258,6 +1290,7 @@ a	rs/u.rs#outer	sig	1 1 27
 a	rs/u.rs#outer.@after:inner	cols	12
 a	rs/u.rs#outer.@head	cols	29
 a	rs/u.rs#outer.inner	cols	33
+a	rs/u.rs#outer.inner	named	unsure
 a	rs/u.rs#outer.inner	sig	1 1 27
 a	rs/u.rs#secret	cols	30
 a	rs/u.rs#secret	scope	file
@@ -1302,8 +1335,10 @@ a	scala/util/U.scala#U.outer	sig	1 1 24
 a	scala/util/U.scala#U.outer.@after:inner	cols	12
 a	scala/util/U.scala#U.outer.@head	cols	28
 a	scala/util/U.scala#U.outer.inner	cols	30
+a	scala/util/U.scala#U.outer.inner	named	unsure
 a	scala/util/U.scala#U.outer.inner	sig	1 1 26
 a	scala/util/U.scala#U.secret	cols	37
+a	scala/util/U.scala#U.secret	named	unsure
 a	scala/util/U.scala#U.secret	scope	file
 a	scala/util/U.scala#U.secret	sig	1 1 33
 a	scala/util/U.scala#U.twice	cols	32
@@ -1312,11 +1347,13 @@ a	scm/a/d.scm	bytes	19
 a	scm/a/d.scm	cols	18
 a	scm/a/d.scm	head	(define (dup x) x)
 a	scm/a/d.scm#dup	cols	18
+a	scm/a/d.scm#dup	named	unsure
 a	scm/a/d.scm#dup	sig	1 1 15
 a	scm/b/d.scm	bytes	19
 a	scm/b/d.scm	cols	18
 a	scm/b/d.scm	head	(define (dup x) x)
 a	scm/b/d.scm#dup	cols	18
+a	scm/b/d.scm#dup	named	unsure
 a	scm/b/d.scm#dup	sig	1 1 15
 a	scm/main.scm	bytes	101
 a	scm/main.scm	cols	49
@@ -1337,11 +1374,13 @@ a	sh/a/d.sh	bytes	21
 a	sh/a/d.sh	cols	20
 a	sh/a/d.sh	head	dup() { echo "$1"; }
 a	sh/a/d.sh#dup	cols	20
+a	sh/a/d.sh#dup	named	unsure
 a	sh/a/d.sh#dup	sig	1 1 5
 a	sh/b/d.sh	bytes	21
 a	sh/b/d.sh	cols	20
 a	sh/b/d.sh	head	dup() { echo "$1"; }
 a	sh/b/d.sh#dup	cols	20
+a	sh/b/d.sh#dup	named	unsure
 a	sh/b/d.sh#dup	sig	1 1 5
 a	sh/main.sh	bytes	88
 a	sh/main.sh	cols	42
@@ -1360,6 +1399,7 @@ a	sh/u.sh#outer	sig	1 1 7
 a	sh/u.sh#outer.@after:inner	cols	12
 a	sh/u.sh#outer.@head	cols	9
 a	sh/u.sh#outer.inner	cols	24
+a	sh/u.sh#outer.inner	named	unsure
 a	sh/u.sh#outer.inner	sig	1 1 9
 a	sh/u.sh#twice	cols	31
 a	sh/u.sh#twice	sig	1 1 7
@@ -1395,6 +1435,7 @@ a	sml/u.sml#U.outer	sig	1 1 13
 a	sml/u.sml#U.outer.@after:inner	cols	18
 a	sml/u.sml#U.outer.@head	cols	15
 a	sml/u.sml#U.outer.inner	cols	23
+a	sml/u.sml#U.outer.inner	named	unsure
 a	sml/u.sml#U.outer.inner	sig	1 1 19
 a	sml/u.sml#U.secret	cols	18
 a	sml/u.sml#U.secret	sig	1 1 14
@@ -1409,6 +1450,7 @@ a	swift/U.swift#outer	sig	1 1 27
 a	swift/U.swift#outer.@after:inner	cols	19
 a	swift/U.swift#outer.@head	cols	29
 a	swift/U.swift#outer.inner	cols	44
+a	swift/U.swift#outer.inner	named	unsure
 a	swift/U.swift#outer.inner	sig	1 1 31
 a	swift/U.swift#secret	cols	49
 a	swift/U.swift#secret	scope	file
@@ -1438,11 +1480,13 @@ a	ts/a/d.ts	bytes	53
 a	ts/a/d.ts	cols	52
 a	ts/a/d.ts	head	export function dup(x: number): number { return x; }
 a	ts/a/d.ts#dup	cols	52
+a	ts/a/d.ts#dup	named	unsure
 a	ts/a/d.ts#dup	sig	1 1 38
 a	ts/b/d.ts	bytes	53
 a	ts/b/d.ts	cols	52
 a	ts/b/d.ts	head	export function dup(x: number): number { return x; }
 a	ts/b/d.ts#dup	cols	52
+a	ts/b/d.ts#dup	named	unsure
 a	ts/b/d.ts#dup	sig	1 1 38
 a	ts/main.ts	bytes	190
 a	ts/main.ts	cols	92
@@ -1461,6 +1505,7 @@ a	ts/u.ts#outer	sig	1 1 40
 a	ts/u.ts#outer.@after:inner	cols	18
 a	ts/u.ts#outer.@head	cols	42
 a	ts/u.ts#outer.inner	cols	49
+a	ts/u.ts#outer.inner	named	unsure
 a	ts/u.ts#outer.inner	sig	1 1 35
 a	ts/u.ts#secret	cols	48
 a	ts/u.ts#secret	scope	file
@@ -1483,11 +1528,13 @@ a	zig/a/d.zig	bytes	41
 a	zig/a/d.zig	cols	24
 a	zig/a/d.zig	head	pub fn dup(x: i32) i32 { return x; }
 a	zig/a/d.zig#dup	cols	24
+a	zig/a/d.zig#dup	named	unsure
 a	zig/a/d.zig#dup	sig	1 1 22
 a	zig/b/d.zig	bytes	41
 a	zig/b/d.zig	cols	24
 a	zig/b/d.zig	head	pub fn dup(x: i32) i32 { return x; }
 a	zig/b/d.zig#dup	cols	24
+a	zig/b/d.zig#dup	named	unsure
 a	zig/b/d.zig#dup	sig	1 1 22
 a	zig/main.zig	bytes	160
 a	zig/main.zig	cols	53

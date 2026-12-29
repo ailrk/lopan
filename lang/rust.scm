@@ -97,3 +97,7 @@
 
 ; privacy: what is pub is seen from other modules; a file that has some keeps the rest
 (_ (visibility_modifier)) @public
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(impl_item trait: (_) body: (declaration_list (function_item) @entry))

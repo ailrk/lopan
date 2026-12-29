@@ -539,7 +539,8 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
             Str8Match(a->key, Str8Lit("scope")) || Str8Match(a->key, Str8Lit("unclear")) ||
-            Str8Match(a->key, Str8Lit("itself")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
+            Str8Match(a->key, Str8Lit("itself")) || Str8Match(a->key, Str8Lit("named")) ||
+            Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }

@@ -211,7 +211,7 @@ window that shows the map; the program behind it isn't started a second time.
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
 | `callers` | `place`, `depth` (2), `down`, `from` | who calls or uses it, and who calls those, level by level, each once, with the line of the call; and whether it calls itself. Several names, with commas between them, are answered at once, in 40 rows for all. Of a file or module: which files import it, directly and through others. `down`: what it calls instead, what is near the caller first |
 | `path_between` | `from`, `to` | the shortest chain of calls from one to the other, with the line of each next call. If there is none: the nearest place that leads to both (in the directory that holds both, if there is one), or where what leads to `to` begins |
-| `unused` | `place`, `kind` (functions), `from` | what nothing in the project calls or names, also what only such functions name. Not what is known to be called from outside the code, such as a C constructor or a Rust test |
+| `unused` | `place`, `kind` (functions), `from` | what nothing in the project calls or names, also what only such functions name. Not what the language, a library or a test runner may call, such as `__init__`; and what may be meant somewhere, as in `x.draw()`, is only counted |
 | `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `maps` | `why` | the maps of other things you have open and allow it to read (above) |
 | `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |

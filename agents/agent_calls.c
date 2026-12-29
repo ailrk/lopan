@@ -12,9 +12,14 @@
 
 /* ---- the links ---- */
 
-/* the attribute of what is called from outside the code: at the start, by a test runner (docs/format.md) */
+/* the attribute of what may be called from outside the code: by the language, a library, a test runner (docs/format.md) */
 internal b32 is_outside(Attr const *a) {
     return a->node != NODE_NONE && Str8Match(a->key, Str8Lit("called")) && Str8Match(a->value, Str8Lit("outside"));
+}
+
+/* the attribute of one whose name is mentioned where it isn't known what is meant, as in x.draw() */
+internal b32 is_unsure(Attr const *a) {
+    return a->node != NODE_NONE && Str8Match(a->key, Str8Lit("named")) && Str8Match(a->value, Str8Lit("unsure"));
 }
 
 internal b32 is_function(Node const *n) {
@@ -279,7 +284,7 @@ typedef struct {
 } CallersAsk;
 
 /* What else there is to know before the callers (docs/format.md): that it calls itself, as whoever changes its arguments changes that,
- * too; and that something outside the code calls it */
+ * too; and that something outside the code may call it */
 internal void out_other_calls(Index *ix, Names const *names, Out *o) {
     for (u32 n = 0; n < names->count; n++) {
         u32 at = names->at[n];
@@ -298,7 +303,8 @@ internal void out_other_calls(Index *ix, Names const *names, Out *o) {
             }
             if (is_outside(a))
                 OutF(o,
-                     "%.*s in %.*s is called from outside the code, as at the program's start or by a test runner.\n",
+                     "%.*s in %.*s may be called from outside the code: by the language itself, a library or a test "
+                     "runner.\n",
                      Str8Expand(name), Str8Expand(file));
         }
     }
@@ -616,6 +622,36 @@ internal int cmp_unused(void const *a, void const *b, void *ctx) {
     return lx != ly ? (lx > ly ? -1 : 1) : (x > y) - (x < y);
 }
 
+internal int cmp_twins(void const *a, void const *b, void *ctx) {
+    Index const *ix = ctx;
+    u32 x = *(u32 const *)a, y = *(u32 const *)b;
+    Node const *nx = &ix->nodes[x], *ny = &ix->nodes[y];
+    if (nx->parent != ny->parent)
+        return nx->parent > ny->parent ? 1 : -1;
+    int names = Str8Cmp(nx->name, ny->name);
+    return names ? names : (x > y) - (x < y);
+}
+
+/* Definitions of one name in one place (under #if and under #else): a use of the name leads to one of them, and may mean any. For
+ * each the next, and after the last the first; one that is alone leads to itself */
+internal u32 *twins_of(Index *ix, Arena *arena) {
+    u32 *twin = PushArray(arena, u32, ix->node_count + 1), *order = PushArray(arena, u32, ix->node_count + 1);
+    for (u32 i = 0; i < ix->node_count; i++)
+        order[i] = i;
+    Sort(order, ix->node_count, sizeof(u32), cmp_twins, ix);
+    for (u32 i = 0, end; i < ix->node_count; i = end) {
+        Node *n = &ix->nodes[order[i]];
+        for (end = i + 1; end < ix->node_count && n->name.size; end++) {
+            Node *other = &ix->nodes[order[end]];
+            if (other->parent != n->parent || !Str8Match(other->name, n->name))
+                break;
+        }
+        for (u32 k = i; k < end; k++)
+            twin[order[k]] = order[k + 1 < end ? k + 1 : i];
+    }
+    return twin;
+}
+
 internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     String8 place = main_field(args, "place", "path"), kind = j_str(args, "kind");
@@ -632,6 +668,7 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
         PushArray(arena, b32, ix->node_count + 1); /* something else has its name, though maybe nothing that is used */
     u32 *found = PushArray(arena, u32, ix->node_count + 1), count = 0;
     Links links = links_of(ix, arena, b_false, b_false, Links_Uses);
+    u32 *twin = twins_of(ix, arena);
     u32 *queue = PushArray(arena, u32, ix->node_count + 1), head = 0, tail = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
@@ -641,13 +678,18 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
     for (u32 i = 0; i < ix->attr_count; i++)
         if (is_outside(&ix->attrs[i]))
             asked[ix->attrs[i].node] = b_false;
+    /* (what may be meant somewhere isn't said to be unused, and then what it calls isn't either) */
+    b32 *unsure = PushArray(arena, b32, ix->node_count + 1);
+    for (u32 i = 0; i < ix->attr_count; i++)
+        if (is_unsure(&ix->attrs[i]))
+            unsure[ix->attrs[i].node] = b_true;
     /* (what lies in one that is asked about lives with it) */
     b32 *within = PushArray(arena, b32, ix->node_count + 1);
     u32 *order = Idx_PreOrder(ix, arena);
     for (u32 i = 0; i < ix->node_count; i++) {
         u32 n = order[i], parent = ix->nodes[n].parent;
         within[n] = asked[n] || (parent != NODE_NONE && within[parent]);
-        if (!within[n]) {
+        if (!within[n] || unsure[n]) {
             used[n] = b_true;
             queue[tail++] = n;
         }
@@ -657,6 +699,9 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
         for (u32 at = e.dst; link_is(&links, e, Links_Uses) && at != NODE_NONE; at = ix->nodes[at].parent)
             named[at] |= !inside_of(ix, e.src, at);
     }
+    for (u32 i = 0; i < ix->node_count; i++)
+        for (u32 at = twin[i]; named[i] && !named[at]; at = twin[at])
+            named[at] = b_true;
     while (head < tail) {
         u32 n = queue[head++];
         for (u32 k = links.first[n]; k < links.first[n + 1]; k++) {
@@ -673,21 +718,32 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
                     queue[tail++] = at;
                 }
         }
+        for (u32 at = twin[n]; asked[n] && !used[at]; at = twin[at]) {
+            used[at] = b_true;
+            queue[tail++] = at;
+        }
         for (u32 c = ix->nodes[n].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
             if (!used[c] && !asked[c]) {
                 used[c] = b_true;
                 queue[tail++] = c;
             }
     }
-    u32 all = 0;
+    u32 all = 0, maybe = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         b32 here = b_false;
         for (u32 k = 0; k < in.count && !here; k++)
             here = inside_of(ix, i, in.at[k]);
         all += here && asked[i];
+        maybe += here && asked[i] && unsure[i] && !named[i];
         if (here && asked[i] && !used[i])
             found[count++] = i;
     }
+    String8 maybes =
+        maybe ? Str8F(arena,
+                      "%u more are named only where it isn't known what is meant, as in x.draw(): they may be "
+                      "used, and aren't listed.\n",
+                      maybe)
+              : Str8(0, 0);
     UnusedOrder how = { ix, named };
     Sort(found, count, sizeof(u32), cmp_unused, &how);
     u32 nobodys = 0;
@@ -695,7 +751,11 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
         nobodys++;
     char *of = kind.size ? Str8CStr(arena, kind) : "functions";
     if (!count) {
-        OutF(o, "Each of the %u %s is called or named somewhere here.\n", all, of);
+        if (maybe)
+            OutF(o, "Of %u %s none is known to be unused. ", all, of);
+        else
+            OutF(o, "Each of the %u %s is called or named somewhere here.\n", all, of);
+        OutStr(o, maybes);
         return;
     }
     OutF(o, "Of %u %s nothing here calls or names %u", all, of, nobodys);
@@ -710,6 +770,7 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
                         n->line1 == n->line0 ? "" : "s", named[found[i]] ? "  (named only by others of these)" : "");
     }
     out_rows(rows, count, j_number(args, "from"), INSIDE_ROWS, INSIDE_BYTES, Str8(0, 0), o);
+    OutStr(o, maybes);
     OutStr(o, Str8Lit("Matched by name, comments left out. Look at each before it goes: a name built by a macro, one "
                       "in a string or "
                       "a script, and what is there for others to call aren't seen as uses.\n"));

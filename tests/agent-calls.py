@@ -87,6 +87,41 @@ write("checks/check.c", "void put_it(void);\nvoid take_it(void);\nvoid check_all
 write("a_lib/lib.c", "void lib_fn(void) { }\n")
 write("near/own.c", "void near_fn(void) { }\n")
 write("near/main.c", "void lib_fn(void);\nvoid near_fn(void);\nvoid calls_all(void) { lib_fn(); near_fn(); }\n")
+# one function defined twice in a file, for two systems, and one that nobody calls
+write("two.c", """#if A
+static void either(void) { }
+static void neither(void) { }
+#else
+static void only_there(void) { }
+static void either(void) { only_there(); }
+static void neither(void) { }
+#endif
+void calls_either(void) { either(); }
+""")
+# whose draw is called isn't known: neither is unused, nor what they call
+write("shown/a.py", """class Tab:
+    def __init__(self):
+        self.x = 1
+    def draw(self):
+        rows()
+    def never(self):
+        pass
+
+class Page:
+    def draw(self):
+        pass
+
+def rows():
+    pass
+
+class Serve(Library):
+    def do_get(self):
+        answer()
+
+def answer():
+    pass
+""")
+write("shown/b.py", "def show(it):\n    it.draw()\n\nshow(None)\n")
 write("hs/Data/Bag.hs", "module Data.Bag where\nbag = 1\n")
 write("hs/Uses.hs", "module Uses where\nimport Data.Bag\nuses = bag\n")
 write("hs/Far.hs", "module Far where\nimport Uses\nfar = uses\n")
@@ -104,7 +139,7 @@ got = ask("callers", place="again")
 expect("it calls itself: said, but not as a caller", [got[0]] + rows(got), ["again calls itself at own.c:8 x2", "1 uses_again own.c:10"])
 expect("a table without a name, in the file that defines it", rows(ask("callers", place="in_table")), ["1 (at the file's top) own.c:4"])
 expect("called from outside, and by nothing here", [l.split(" by its name")[0] for l in ask("callers", place="at_start")], [
-    "at_start in own.c is called from outside the code, as at the program's start or by a test runner.",
+    "at_start in own.c may be called from outside the code: by the language itself, a library or a test runner.",
     "Nothing else here calls, uses or imports at_start"])
 expect("what it calls, what is near it first", rows(ask("callers", place="calls_all", down=True)), ["1 near_fn near/main.c:3", "1 lib_fn near/main.c:3"])
 got = ask("callers", place="top, alone other,nobody", depth=1)
@@ -145,6 +180,15 @@ expect("what nobody uses, also what only calls each other; not main, not what a 
     "os_stop os_a.c:1 1 line (named only by others of these)", "os_stop os_b.c:1 1 line (named only by others of these)"])
 expect("... nor what a table without a name has, nor what is called from outside", [l for l in got if re.search(r"in_table|at_start|at_end|holds", l)], [])
 expect("... but the function beside the test", [l for l in got if "no_test" in l], ["no_test rs/lib.rs:3 1 line"])
+expect("... nor one of two definitions in a file, as either may be meant; both if neither is used", [l for l in got if re.search(r" two\.c:", l)], [
+    "calls_either two.c:9 1 line", "neither two.c:3 1 line", "neither two.c:7 1 line", "either two.c:2 1 line (named only by others of these)",
+    "either two.c:6 1 line (named only by others of these)", "only_there two.c:5 1 line (named only by others of these)"])
+write("uses_two.c", "void calls_either(void);\nint main(void) { calls_either(); return 0; }\n")
+expect("... used once somebody calls it", [l for l in ask("unused", place="two.c") if "two.c:" in l], ["neither two.c:3 1 line", "neither two.c:7 1 line"])
+got = ask("unused", place="shown")
+expect("whose method is called isn't known: they are counted, and what they call is used; nor what the language calls", [got[0].split(";")[0]] + got[1:3], [
+    "Of 6 functions nothing here calls or names 1", "never shown/a.py:6-7 2 lines",
+    "2 more are named only where it isn't known what is meant, as in x.draw(): they may be used, and aren't listed."])
 expect("... in one file", ask("unused", place="top.c"), ["Each of the 1 functions is called or named somewhere here."])
 
 write("many.c", "void often(void) { }\nvoid seldom(void) { }\n" + "".join(f"void m{i}(void) {{ often(); }}\n" for i in range(60)) + "void s1(void) { seldom(); }\n")

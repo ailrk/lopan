@@ -191,3 +191,7 @@
 "explicit" @paint.keyword
 "noexcept" @paint.keyword
 "nullptr" @paint.keyword
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(function_definition declarator: (function_declarator declarator: (destructor_name))) @entry

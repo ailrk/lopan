@@ -101,3 +101,11 @@
 (function_definition name: (identifier) @_n (#match? @_n "^_[^_]")) @private
 (class_definition name: (identifier) @_n (#match? @_n "^_[^_]")) @private
 (decorated_definition definition: (function_definition name: (identifier) @_n (#match? @_n "^_[^_]"))) @private
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(function_definition name: (identifier) @_n (#match? @_n "^__.+__$")) @entry
+(decorated_definition definition: (function_definition name: (identifier) @_n (#match? @_n "^__.+__$"))) @entry
+; a method of a class made from another: that one may call it (do_GET)
+(class_definition superclasses: (argument_list (_)) body: (block (function_definition) @entry))
+(class_definition superclasses: (argument_list (_)) body: (block (decorated_definition) @entry))
