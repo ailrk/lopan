@@ -1740,6 +1740,46 @@ static void test_text_after_full(Arena *arena) {
 #undef TEXT_TWO
 }
 
+/* a record that can't be read is told with the index it came with, and not again with the next; a part without a record
+ * that says there is more is the end of the asking */
+static void test_index_troubles(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX", cmd[64];
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    if (!dir)
+        return;
+    String8 answer = Str8PathJoin(arena, Str8C(dir), Str8Lit("bad.answer"));
+    String8 map = Str8Lit("n\t.\t\tdir\th\t0\t0\tbad\n");
+    OS_FileWrite(Str8PathJoin(arena, Str8C(dir), Str8Lit("bad.asked")), Str8Lit("\n"));
+    Project *p = open_made_up(arena, dir, "bad", "\tflags=index-parts", map);
+    CHECK(p != 0);
+    if (!p)
+        return;
+    String8 const says[4] = { Str8Lit(""), Str8Lit("index-delta ok\ndelta 1 2\nnode\tx\nn\tx\n"),
+                              Str8Lit("index-delta ok\ndelta 2 3\nnode\ty\nn\ty\t.\tfile\th\t1\t2\ty\n"),
+                              Str8Lit("index-delta ok\nfull 4 more\nlopan\t1\n") };
+    for (u32 looks = 0; looks < 4; looks++) {
+        Index *ix = Idx_Make();
+        if (looks) {
+            OS_FileWrite(Str8PathJoin(arena, Str8C(dir), Str8Lit("bad")),
+                         Str8F(arena, "n\t.\t\tdir\th\t0\t0\tbad %u\n", looks)); /* (what is there has changed) */
+            Proj_Refresh(p);
+            OS_FileWrite(answer, says[looks]);
+        }
+        Proj_Index(p, ix);
+        CHECK((Idx_Error(ix).size > 0) == (looks == 1));
+        CHECK(Proj_IndexCame(p) == (looks != 3));
+        CHECK((Idx_Find(ix, Str8Lit("y")) != NONE) == (looks >= 2)); /* (what was held stays) */
+        Idx_Release(ix);
+    }
+    String8 asked = OS_FileRead(arena, Str8PathJoin(arena, Str8C(dir), Str8Lit("bad.asked")));
+    CHECK(Str8FindSubstr(asked, Str8Lit("index-delta")) != STR8_NOT_FOUND);
+    CHECK(Str8FindSubstr(asked, Str8Lit("index-part\t")) == STR8_NOT_FOUND);
+    Proj_Close(p);
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    CHECK(system(cmd) == 0);
+}
+
 /* the editor on a log of `pages` pages, whose reader is at the end of the last */
 static f32 one_wide(void *ctx) {
     (void)ctx;
@@ -3176,6 +3216,7 @@ int main(void) {
     test_inbox_huge(arena);
     test_remote_find(arena);
     test_text_after_full(arena);
+    test_index_troubles(arena);
     test_place_is_remote();
     test_place_said(arena);
     test_log_moves_on();

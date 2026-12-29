@@ -1662,6 +1662,7 @@ internal void remote_index(Project *p, Index *ix) {
     ix->open_edges = (r->flags & Source_InSight) != 0;
     if (r->held) {
         Idx_Copy(ix, r->held);
+        Idx_ClearError(r->held); /* told once: the record may be put right, and a later one has its own */
         Idx_Link(ix);
         if (r->flags & Source_BoxesRelative)
             boxes_absolute(ix);
