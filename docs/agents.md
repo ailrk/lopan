@@ -82,9 +82,14 @@ without being asked.
 Two Claude Code sessions on one project both write as `claude`. Each
 message also says which session it is of ([inbox.md](inbox.md)): the
 hooks are told by the agent, `say` and `show` ask what the hooks were told
-last. For that a hook leaves the session's id and name in
-`~/.local/state/lopan/sessions/`, readable by you alone, and deletes those
-of agents that have ended.
+last. For that a hook leaves the session's id and name, and whether it
+works, rests or waits for your yes, in `~/.local/state/lopan/sessions/`,
+readable by you alone, and deletes those of agents that have ended.
+
+Whether it works is what the agent said last, not certain: when you stop
+Claude Code with Esc, no hook is run, and it seems to go on until your next
+prompt. If you set lopan up with 0.10 or before, run `lopan-agent setup
+claude` again: it adds the hook that tells when Claude Code waits for you.
 
 - Without the hooks, `say` and `show` go by the session Claude Code was
   started with. After `/clear` that is the one before.

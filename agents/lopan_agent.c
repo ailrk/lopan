@@ -750,15 +750,29 @@ internal String8 place_on_map(Mcp *m, Arena *arena, String8 open, String8 place)
     return Str8PathJoin(arena, folder, place);
 }
 
+internal JVal *j_parse_text(Arena *arena, String8 text);
+
 /* ---- which of an agent's sessions this is ---- */
 
 /* The agent says it to its hooks with each event. A server it started hears of it only once, by a variable, and lives on
  * when the session is cleared and another begins in the same window. Both are started by the agent's own process: by its
  * number the hook leaves word here, and the server looks it up when it says something.
  *
- *   <state>/lopan/sessions/of-<pid>:   <id> TAB <name> */
+ *   <state>/lopan/sessions/of-<pid>:   <id> TAB <name> TAB <state> TAB <since>
+ *
+ * What the state is, and which of the agent's events tells it:
+ *
+ *   works    a prompt has come (typed, or from a job of its own that ended); a tool has run
+ *   rests    its answer has ended; or it says so by itself, a minute later
+ *   asks     it waits for the user's yes, in its own window. A yes isn't told: it is over when the tool has run
+ *   (empty)  not known
+ *
+ * When the user stops it with Esc, it runs no hook: it then `works`, or `asks`, until the next prompt. So whoever shows the state
+ * says since when, and does not take it for certain. */
 typedef struct {
     String8 id, name; /* empty: not known; it has none */
+    String8 state;
+    u64 since; /* seconds since 1970 */
 } Session;
 
 internal String8 sessions_dir(Arena *arena) {
@@ -766,7 +780,18 @@ internal String8 sessions_dir(Arena *arena) {
     return state.size ? Str8Cat2(arena, state, Str8Lit("/lopan/sessions")) : Str8(0, 0);
 }
 
-internal void session_keep(Arena *arena, Session s, b32 watched) {
+internal Session session_read(Arena *arena, String8 path) {
+    String8 text = OS_FileRead(arena, path), line = Str8Eat(&text, '\n');
+    Session s = { 0 };
+    s.id = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.state = Str8Eat(&line, '\t');
+    s.since = Str8ToU64(line, 10);
+    return s;
+}
+
+/* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start */
+internal void session_keep(Arena *arena, Session s, b32 says_name, b32 watched) {
     String8 dir = sessions_dir(arena);
     /* (a hook may be run by a shell in between: then the agent says its own number) */
     String8 said = OS_Env("CLAUDE_PID");
@@ -776,6 +801,15 @@ internal void session_keep(Arena *arena, Session s, b32 watched) {
     String8 path = Str8F(arena, "%.*s/of-%u", Str8Expand(dir), pid);
     if (!watched && OS_StatPath(path).kind == OS_Kind_None)
         return; /* nobody has its project open, nor had: nothing is written */
+    Session was = session_read(arena, path);
+    if (Str8Match(was.id, s.id)) {
+        if (!says_name)
+            s.name = was.name;
+        if (!s.state.size || (Str8Match(s.state, was.state) && !says_name)) {
+            s.state = was.state;
+            s.since = was.since;
+        }
+    }
     OS_MakeDirPrivate(dir);
     /* those of agents that have ended: their numbers come again */
     OS_DirEntries all = OS_DirListKinds(arena, dir);
@@ -788,7 +822,7 @@ internal void session_keep(Arena *arena, Session s, b32 watched) {
     OutField(&o, s.id);
     OutStr(&o, Str8Lit("\t"));
     OutField(&o, s.name);
-    OutStr(&o, Str8Lit("\n"));
+    OutF(&o, "\t%.*s\t%llu\n", Str8Expand(s.state), (unsigned long long)s.since);
     if (!Str8Match(OS_FileRead(arena, path), OutString(&o)))
         OS_FileWritePrivate(path, OutString(&o));
     ArenaRelease(o.arena);
@@ -796,13 +830,10 @@ internal void session_keep(Arena *arena, Session s, b32 watched) {
 
 /* the session a server works for now */
 internal Session session_now(Arena *arena) {
-    Session s = { 0 };
     String8 dir = sessions_dir(arena);
-    String8 line =
-        dir.size ? OS_FileRead(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), OS_ParentPid())) : Str8(0, 0);
-    line = Str8Eat(&line, '\n');
-    s.id = Str8Unescape(arena, Str8Eat(&line, '\t'));
-    s.name = Str8Unescape(arena, line);
+    Session s = { 0 };
+    if (dir.size)
+        s = session_read(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), OS_ParentPid()));
     if (!s.id.size)
         s.id = OS_Env("CLAUDE_CODE_SESSION_ID");
     if (!s.id.size)
@@ -845,8 +876,6 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
  * no event name in its own format), subagentStop (response), notification
  * (message); its agentStop carries no text. Whatever is not recognised is
  * left alone. Always quiet, always exit 0: a hook must never get in the way. */
-internal JVal *j_parse_text(Arena *arena, String8 text);
-
 /* a path the agent gave (from `cwd` if it is not whole), as the project names it: from its root when inside it */
 internal String8 hook_rel(Arena *arena, String8 root, String8 cwd, String8 path) {
     if (path.size && !OS_IsAbsolute(path)) {
@@ -924,6 +953,25 @@ internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JV
         m->kind = Str8Lit("act");
 }
 
+/* what an event of the agent's says of its session's state (above); empty: nothing */
+internal String8 state_of_event(JVal *ev, String8 event) {
+    if (Str8Match(event, Str8Lit("UserPromptSubmit")) || Str8Match(event, Str8Lit("PostToolUse")))
+        return Str8Lit("works");
+    if (Str8Match(event, Str8Lit("Stop")))
+        return Str8Lit("rests");
+    /* (its context is also made shorter while it works, and that is a start, too) */
+    if (Str8Match(event, Str8Lit("SessionStart")) && !Str8Match(j_str(ev, "source"), Str8Lit("compact")))
+        return Str8Lit("rests");
+    if (Str8Match(event, Str8Lit("Notification"))) {
+        String8 type = j_str(ev, "notification_type");
+        if (Str8Match(type, Str8Lit("idle_prompt")))
+            return Str8Lit("rests");
+        if (Str8Match(type, Str8Lit("permission_prompt")) || Str8Match(type, Str8Lit("elicitation_dialog")))
+            return Str8Lit("asks");
+    }
+    return Str8(0, 0);
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -941,15 +989,21 @@ internal void run_hook(String8 dir, String8 from) {
         where = Str8Lit(".");
     String8 cwd = OS_RealPath(arena, where);
     String8 root = Inbox_Root(arena, cwd);
-    Session s = { j_str(ev, "session_id"), j_str(ev, "session_title") };
+    Session s = { 0 };
+    s.id = j_str(ev, "session_id");
+    s.name = j_str(ev, "session_title");
     if (!s.id.size)
         s.id = j_str(ev, "sessionId");
     for (usize i = 0; i < s.id.size; i++) /* (it is put into a command below) */
         if (!strchr("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_", s.id.str[i]))
             s.id = Str8(0, 0);
-    /* (only these events say the session's name: at the others it would be taken for none) */
-    if (Str8Match(event, Str8Lit("UserPromptSubmit")) || Str8Match(event, Str8Lit("SessionStart")))
-        session_keep(arena, s, root.size != 0);
+    b32 prompt = Str8Match(event, Str8Lit("UserPromptSubmit")), start = Str8Match(event, Str8Lit("SessionStart"));
+    /* (what an agent of its own does says nothing of the session: that may be at rest meanwhile) */
+    if (event.size && !j_str(ev, "agent_id").size) {
+        s.state = state_of_event(ev, event);
+        s.since = OS_UnixTime();
+        session_keep(arena, s, prompt || start, root.size != 0);
+    }
     if (!root.size)
         return;
     InboxMsg m = { 0 };
@@ -976,6 +1030,8 @@ internal void run_hook(String8 dir, String8 from) {
     } else if (!event.size && j_get(ev, "response") && j_get(ev, "agentName")) {
         m.kind = Str8Lit("say");
         m.text = j_str(ev, "response");
+    } else if (state_of_event(ev, event).size && Str8Match(event, Str8Lit("Notification"))) {
+        return; /* its state, and no news */
     } else if (Str8Match(event, Str8Lit("Notification")) || (!event.size && j_get(ev, "notification_type"))) {
         m.kind = Str8Lit("say");
         m.text = j_str(ev, "message");
@@ -1137,6 +1193,19 @@ internal b32 has_our_hook(JVal *entries, String8 exactly) {
             if (is_our_hook(command) && (!exactly.size || Str8Match(command, exactly)))
                 return b_true;
         }
+    }
+    return b_false;
+}
+
+/* one of ours that lopan 0.10 set up: it came after some tools alone, and a yes to any other was not heard of */
+internal b32 has_narrow_hook(JVal *entries) {
+    for (JVal *entry = entries->first; entry; entry = entry->next) {
+        JVal *hooks = j_get(entry, "hooks");
+        if (!Str8Match(j_str(entry, "matcher"), Str8Lit("Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch")))
+            continue;
+        for (JVal *hook = hooks && hooks->kind == J_Arr ? hooks->first : 0; hook; hook = hook->next)
+            if (is_our_hook(j_str(hook, "command")))
+                return b_true;
     }
     return b_false;
 }
@@ -1318,7 +1387,7 @@ internal b32 claude_hooks_on(Arena *arena, String8 settings) {
     return b_false;
 }
 internal EditResult claude_hooks_add(Setup *st, JVal *root) {
-    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
+    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse", "Notification" };
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     if (hooks->kind != J_Obj)
         return Edit_Refused;
@@ -1332,13 +1401,11 @@ internal EditResult claude_hooks_add(Setup *st, JVal *root) {
     b32 changed = b_false;
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (has_our_hook(list, command))
+        if (has_our_hook(list, command) && !has_narrow_hook(list))
             continue;
-        drop_our_hooks(list); /* one from before, of a lopan-agent that was elsewhere */
-        /* after a tool: only those that say what it is looking at or running */
-        char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
-        String8 entry = Str8F(st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
-                              matcher, Str8Expand(json_string(st->arena, command)));
+        drop_our_hooks(list); /* one from before: of a lopan-agent that was elsewhere, or for some tools alone */
+        String8 entry = Str8F(st->arena, "{\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
+                              Str8Expand(json_string(st->arena, command)));
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
@@ -1460,9 +1527,10 @@ internal int setup(int argc, char **argv) {
                                                              Str8Expand(st.agent_word))));
         else
             run_claude(&st, "mcp remove --scope user lopan");
-        done =
-            edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
-                      add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
+        done = edit_json(
+            &st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
+            add ? "hooks for your prompts, Claude's replies, what it reads and runs, and whether it waits for you"
+                : "hooks removed");
     } else {
         done = edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
                          add ? "the MCP server" : "MCP server removed");

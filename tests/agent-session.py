@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """agent-session.py AGENT PROJECT: each message in the inbox says which of an agent's sessions it is of. This program is the agent: it runs
 hooks and a server, clears its session, and begins another, while the server lives on. Prints what is wrong."""
-import json, os, stat, subprocess, sys
+import json, os, stat, subprocess, sys, time
 
 agent, project = sys.argv[1:3]
 state = os.environ["XDG_STATE_HOME"] + "/lopan"
@@ -62,6 +62,36 @@ subprocess.run([agent, "hook", "--from", "copilot"], input=said, env=env, captur
 expect("an agent that writes it sessionId", last("five"), "other-5")
 sessions = state + "/sessions"
 expect("for its owner alone", [stat.S_IMODE(os.stat(p).st_mode) for p in (sessions, f"{sessions}/of-{os.getpid()}")], [0o700, 0o600])
+
+
+def kept():
+    """what is kept of the session: its id, name and state; the time is checked here"""
+    at, of = open(f"{sessions}/of-{os.getpid()}").read().rstrip("\n").rsplit("\t", 1)
+    if abs(int(of) - time.time()) > 60:
+        wrong.append(f"since when: {of}")
+    return at.split("\t")
+
+
+hook("UserPromptSubmit", "third-3", prompt="six", session_title="its name")
+expect("with a prompt it works", kept(), ["third-3", "its name", "works"])
+hook("Notification", "third-3", notification_type="permission_prompt", message="Claude needs your permission")
+expect("it waits for a yes", kept(), ["third-3", "its name", "asks"])
+hook("PostToolUse", "third-3", tool_name="Edit", tool_input={})
+expect("... which it had, when the tool has run", kept(), ["third-3", "its name", "works"])
+hook("Stop", "third-3", last_assistant_message="seven")
+expect("at the end of its answer it rests", kept(), ["third-3", "its name", "rests"])
+hook("PostToolUse", "third-3", tool_name="Bash", tool_input={}, agent_id="a1", agent_type="general-purpose")
+hook("SubagentStop", "third-3", agent_id="a1", agent_type="")
+expect("... whatever an agent of its own does", kept()[2], "rests")
+hook("UserPromptSubmit", "third-3", prompt="eight", session_title="its name")
+hook("SubagentStop", "third-3", agent_id="a1", agent_type="")
+hook("SessionStart", "third-3", source="compact", session_title="its name")
+expect("it works on when an agent of its own has ended, and when its context is made shorter", kept()[2], "works")
+hook("Notification", "third-3", notification_type="idle_prompt", message="Claude is waiting for your input")
+expect("it says that it waits for a prompt", kept()[2], "rests")
+expect("... which is no news in the timeline", last("Claude is waiting for your input"), "no such line")
+hook("SessionStart", "fourth-4", source="clear")
+expect("cleared, it rests, and has no name", kept(), ["fourth-4", "", "rests"])
 open(sessions + "/of-4194999", "w").write("gone\t\n")
 hook("UserPromptSubmit", "second-2", prompt="four")
 expect("those of agents that have ended go", sorted(os.listdir(sessions)), [f"of-{os.getpid()}"])

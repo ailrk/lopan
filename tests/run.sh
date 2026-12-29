@@ -1112,7 +1112,12 @@ KINDS
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
-        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 3 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 4 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        # what lopan 0.10 set up came after some tools alone: setup, run again, widens it
+        fn="$t/agent-narrow"; mkdir -p "$fn/.claude"
+        echo "{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\",\"hooks\":[{\"type\":\"command\",\"command\":\"$agent hook --from claude\"}]},{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"command\":\"mine\"}]}]}}" > "$fn/.claude/settings.json"
+        HOME="$fn" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > /dev/null
+        check "agent: setup again widens its older hook, and leaves yours" '[ "$(grep -c "lopan-agent hook" "$fn/.claude/settings.json")" = 4 ] && ! grep -q "Read|Grep" "$fn/.claude/settings.json" && grep -q "\"mine\"" "$fn/.claude/settings.json"'
         HOME="$fh" COPILOT_HOME= "$agent" setup copilot >/dev/null
         check "agent: setup for copilot, in the home directory only" '[ -f "$fh/.copilot/hooks/lopan.json" ] && grep -q "\"lopan\"" "$fh/.copilot/mcp-config.json"'
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" CLAUDE_CONFIG_DIR= "$agent" remove claude >/dev/null
@@ -1123,10 +1128,10 @@ KINDS
         agent_for() { HOME="$1" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$2" claude; }
         echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"date >> ~/lopan-agent.log"}]}]}}' > "$fo/.claude/settings.json"
         agent_for "$fo" setup > /dev/null
-        check "agent: a hook of yours with lopan-agent in it is not taken for lopan's" '[ "$(grep -c "lopan-agent hook" "$fo/.claude/settings.json")" = 3 ]'
+        check "agent: a hook of yours with lopan-agent in it is not taken for lopan's" '[ "$(grep -c "lopan-agent hook" "$fo/.claude/settings.json")" = 4 ]'
         sed -i 's/"command": "[^"]*lopan-agent hook --from claude"/"command": "own-notify" }, { &/' "$fo/.claude/settings.json"
         agent_for "$fo" remove > /dev/null
-        check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 3 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
+        check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 4 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
         # two commands of yours in a row, the first and the last word quoted: no path of ours has a bare quote in it
         python3 - > "$fo/.claude/settings.json" <<'X'
 import json
