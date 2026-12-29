@@ -331,7 +331,7 @@ A source that builds only what is in sight can say that a node did not
 change but only came into sight, or went out of it, as a kind of its
 mark: `node ID shown`, `drop ID hidden`. The window adds or drops it the
 same way, but as no change: no glow, nothing in the follow log, nothing
-for `c`.
+for `c`, and no note that the map was updated.
 
 **Who uses it.** The card of a selected box counts the lines that lead to
 it. If there are none, it says that this isn't known from the map, not

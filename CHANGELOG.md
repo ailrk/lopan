@@ -108,6 +108,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
   one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
   of three uses, and `w` that it doesn't follow such a name.
+- On a map that a program draws, "updated … c to see what changed" comes up only when something changed. It came, too, when boxes only opened
+  or closed as you zoomed.
 - The outermost box stays selected when the map changes. On a map a program draws itself, its selection could be lost at each update.
 - Changing the detail level no longer marks every box as just changed, on another machine's project or a map a program draws itself.
 - A closed box is coloured by all that is in it, on a map that a program draws, too. Something was left out if its id sorted before the box's.

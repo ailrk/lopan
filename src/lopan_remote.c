@@ -40,7 +40,7 @@ typedef struct Remote {
     usize held_packed; /* what its strings took when it was last made anew */
     u64 version;
     b32 index_stale, ask_whole;
-    b32 only_shown;   /* the last delta named nodes only to show them another way or bring them into sight: no change */
+    b32 only_shown; /* the last delta named nodes only to show them another way, or bring them into sight or out of it: no change */
     b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown); and the
@@ -293,7 +293,7 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 *gone = PushArrayNoZero(t.arena, String8, Wire_Lines(delta));
     String8 *only_shown = PushArrayNoZero(t.arena, String8, Wire_Lines(delta));
-    u32 gone_count = 0, only_shown_count = 0;
+    u32 gone_count = 0, only_shown_count = 0, hidden_count = 0;
     Out shown = OutMake(), kinds = OutMake(), named = OutMake();
     for (String8 rest = delta; rest.size;) {
         String8 after, line = Str8Eat(&rest, '\n');
@@ -311,6 +311,7 @@ internal void remote_index_apply(Remote *r, String8 delta) {
             only_shown[only_shown_count++] = raw;
         else
             remote_forget_file(r, raw); /* its text is asked again */
+        hidden_count += mark == Mark_Drop && Str8Match(kind, Str8Lit("hidden"));
         if (mark != Mark_Node)
             continue;
         OutF(&named, "%.*s\n", Str8Expand(raw));
@@ -328,7 +329,7 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaRelease(shown.arena);
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
-    r->only_shown = gone_count == only_shown_count;
+    r->only_shown = gone_count == only_shown_count + hidden_count;
     if (only_shown_count)
         remote_keep_texts(r, delta, only_shown, only_shown_count);
     Idx_Drop(r->held, gone, gone_count);

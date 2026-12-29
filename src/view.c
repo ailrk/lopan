@@ -777,6 +777,7 @@ typedef struct {
     u32 name_len, session_len, title_len, why_len;
     u64 of; /* its session, as ChatSession.hash */
     ReadMay may;
+    b32 again;    /* asked again after a `no`: only a click on Allow lets it, and no message */
     f64 no_since; /* a `no`: since when its sign stands */
 } Reader;
 

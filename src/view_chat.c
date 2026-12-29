@@ -197,6 +197,7 @@ internal b32 chat_free(ChatSession const *s) {
 /* view_reader.c */
 internal b32 chat_reads_said(View *v);
 internal b32 chat_reads_no(View *v);
+internal b32 chat_reads_asked(View *v);
 internal void chat_reads_shown(View *v);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
@@ -689,10 +690,7 @@ internal u32 chat_line_wrap(View *v, f32 w, String8 *lines, String8 **from) {
 
 /* On a map of something else than code here: what a message to that session lets it do. Whole, however narrow the log is,
  * as it is a yes; only a very long name is cut in its middle */
-internal u32 chat_reads_wrap(View *v, Arena *arena, f32 w, String8 *lines, u32 most) {
-    ChatRead may = View_ChatMayRead(v);
-    if (may == ChatRead_Nothing)
-        return 0;
+internal u32 chat_reads_wrap(View *v, Arena *arena, ChatRead may, f32 w, String8 *lines, u32 most) {
     f32 ss = U(v, 11.5f), room = w - U(v, 24 + 15);
     String8 name = middle_cut(v, arena, Font_Sans, ss, chat_name(&v->chat.to), room);
     String8 says =
@@ -701,6 +699,18 @@ internal u32 chat_reads_wrap(View *v, Arena *arena, f32 w, String8 *lines, u32 m
                                   : TRF("%.*s may not read this map"),
               Str8Expand(name));
     return wrap_text(v, Font_Sans, ss, says, room, room, lines, most);
+}
+
+/* the lines it has room for: as many as the longer of the two sentences, so that a click moves nothing under the pointer */
+internal u32 chat_reads_rows(View *v, f32 w) {
+    if (View_ChatMayRead(v) == ChatRead_Nothing)
+        return 0;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 lines[CHAT_READS_LINES];
+    u32 may = chat_reads_wrap(v, t.arena, ChatRead_May, w, lines, ArrayCount(lines));
+    u32 not = chat_reads_wrap(v, t.arena, ChatRead_MayNot, w, lines, ArrayCount(lines));
+    ScratchRelease(t);
+    return Max(may, not);
 }
 
 internal f32 chat_foot_h(View *v, f32 w) {
@@ -713,10 +723,7 @@ internal f32 chat_foot_h(View *v, f32 w) {
     for (u32 k = 0; k < v->chat.wait_count; k++)
         if (chat_wait_shown(v, k))
             h += U(v, 43);
-    ArenaTemp t = ScratchGet(0, 0);
-    String8 reads[CHAT_READS_LINES];
-    u32 n = chat_reads_wrap(v, t.arena, w, reads, ArrayCount(reads));
-    ScratchRelease(t);
+    u32 n = chat_reads_rows(v, w);
     return h + (n ? U(v, 16) * (f32)n + U(v, 8) : 0);
 }
 
@@ -814,31 +821,33 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
 /* The sentence, with a dot as the signs of those who read have it: in its colour, it may. A click takes that out, or
  * puts it back. How high it is */
 internal f32 chat_draw_reads(View *v, f32 x, f32 y, f32 w) {
+    u32 rows = chat_reads_rows(v, w);
+    if (!rows)
+        return 0;
     Gfx *g = v->g;
     Chat *c = &v->chat;
     ArenaTemp t = ScratchGet(0, 0);
     String8 lines[CHAT_READS_LINES];
-    u32 n = chat_reads_wrap(v, t.arena, w, lines, ArrayCount(lines));
-    f32 lh = U(v, 16), h = lh * (f32)n + U(v, 4), dot = U(v, 7);
-    if (n) {
-        b32 may = View_ChatMayRead(v) == ChatRead_May;
-        c->reads_x = x + U(v, 4);
-        c->reads_y = y - U(v, 2);
-        c->reads_w = w - U(v, 8);
-        c->reads_h = h;
-        c->reads_hot = v->hot_count;
-        if (!chat_reads_no(v) &&
-            spot(v, c->reads_x, c->reads_y, c->reads_w, c->reads_h, Hot_ChatReads, 0, Spot_Pointer))
-            tip_ask(v, x, w, y, h,
-                    may ? TR("Click to take that out: it then gets your message, and not the map.")
-                        : TR("Click to let it read this map, with your next message."));
-        Gfx_Round(g, x + U(v, 12), y + (lh - dot) / 2, dot, dot, dot / 2, may ? v->pal.in : v->pal.dim);
-        for (u32 k = 0; k < n; k++)
-            g->text(g->ctx, Font_Sans, U(v, 11.5f), x + U(v, 12 + 15), y + lh * ((f32)k + 0.75f), lines[k], v->pal.dim,
-                    0);
-    }
+    ChatRead may = View_ChatMayRead(v);
+    u32 n = chat_reads_wrap(v, t.arena, may, w, lines, ArrayCount(lines));
+    f32 lh = U(v, 16), h = lh * (f32)rows + U(v, 4), dot = U(v, 7);
+    c->reads_x = x + U(v, 4);
+    c->reads_y = y - U(v, 2);
+    c->reads_w = w - U(v, 8);
+    c->reads_h = h;
+    c->reads_hot = v->hot_count;
+    if (!chat_reads_asked(v) && spot(v, c->reads_x, c->reads_y, c->reads_w, c->reads_h, Hot_ChatReads, 0, Spot_Pointer))
+        tip_ask(v, x, w, y, h,
+                may == ChatRead_May ? TR("Click to take that out: it then gets your message, and not the map.")
+                : chat_reads_no(v)  ? TR("Click to be asked again.")
+                                    : TR("Click to let it read this map, with your next message."));
+    f32 top = y + lh * (f32)(rows - n) / 2; /* (the shorter one stands in the middle) */
+    Gfx_Round(g, x + U(v, 12), top + (lh - dot) / 2, dot, dot, dot / 2, may == ChatRead_May ? v->pal.in : v->pal.dim);
+    for (u32 k = 0; k < n; k++)
+        g->text(g->ctx, Font_Sans, U(v, 11.5f), x + U(v, 12 + 15), top + lh * ((f32)k + 0.75f), lines[k], v->pal.dim,
+                0);
     ScratchRelease(t);
-    return n ? h + U(v, 4) : 0;
+    return h + U(v, 4);
 }
 
 /* When all is drawn: does the sentence stand there whole, with nothing over it? Else it is as if it had not been said */

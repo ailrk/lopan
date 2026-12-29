@@ -190,7 +190,7 @@ void View_SetAsked(View *v, b32 can);
 typedef enum {
     ChatRead_Nothing, /* there is nothing to say: a map here, or that session reads it already */
     ChatRead_May,     /* it may then read this map; a click takes that out */
-    ChatRead_MayNot   /* the user took it out, which a click puts back; or said No, which only its sign changes */
+    ChatRead_MayNot /* the user took it out, which a click puts back; or said No: then it brings the question up again */
 } ChatRead;
 ChatRead View_ChatMayRead(View *v);
 void View_ReadersGone(View *v); /* another map, or another connection to its source */

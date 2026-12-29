@@ -3362,17 +3362,33 @@ static void test_chat_reads_drawn(void) {
     View_Draw(v, &g, 130);
     View_Draw(v, &g, 132);
 
-    /* out by a click, in again by another; a No has its sign for that, and no click here */
+    /* out by a click, in again by another in the same spot, as nothing moves */
     Hot click = { .kind = Hot_ChatReads };
+    f32 was_y = c->reads_y, was_h = c->reads_h;
     CHECK(reader_press(v, &click));
     View_Draw(v, &g, 134);
+    CHECK(c->reads_y == was_y && c->reads_h == was_h);
     CHECK(c->reads_h > 0 && View_ChatMayRead(v) == ChatRead_MayNot && !chat_reads_said(v));
     CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_May);
     CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
     v->readers[0].may = Read_No;
-    View_Draw(v, &g, 136);
-    Hot *h = hot_at(v, c->reads_x + c->reads_w / 2, c->reads_y + c->reads_h / 2);
-    CHECK(c->reads_h > 0 && (!h || h->kind != Hot_ChatReads));
+    View_Draw(v, &g, 300); /* (its sign has long gone) */
+    f32 x = c->reads_x + c->reads_w / 2, y = c->reads_y + c->reads_h / 2;
+    Hot *h = hot_at(v, x, y);
+    CHECK(h && h->kind == Hot_ChatReads && reader_press(v, h));
+
+    /* the question is up again, and that click has given nothing: no message does, nor another click there */
+    CHECK(reader_asked(v) == 0 && View_ChatMayRead(v) == ChatRead_MayNot && !View_ReaderGiven(v, 8));
+    View_Draw(v, &g, 302);
+    View_Draw(v, &g, 304);
+    h = hot_at(v, x, y);
+    CHECK(c->reads_h > 0 && (!h || h->kind != Hot_ChatReads) && !chat_reads_said(v));
+    CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_MayNot);
+    Hot no = { .kind = Hot_ReaderAnswer, .arg = Read_No }, allow = { .kind = Hot_ReaderAnswer, .arg = Read_Yes };
+    CHECK(reader_press(v, &no) && View_ReaderMay(v, 8) == Read_No && reader_press(v, &click));
+    View_Draw(v, &g, 306);
+    View_Draw(v, &g, 308);
+    CHECK(reader_press(v, &allow) && View_ReaderMay(v, 8) == Read_Yes && View_ChatMayRead(v) == ChatRead_Nothing);
 }
 
 static void test_reader_after(void) {

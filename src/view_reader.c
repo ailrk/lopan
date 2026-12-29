@@ -124,7 +124,8 @@ ReadMay View_ReaderMay(View *v, u64 word) {
 /* did the user say No to that session, or take the leave out? */
 internal b32 reads_refused(View *v, u64 session) {
     for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_No && v->readers[k].of == session)
+        if (v->readers[k].of == session &&
+            (v->readers[k].may == Read_No || (v->readers[k].may == Read_Asked && v->readers[k].again)))
             return b_true;
     for (u32 k = 0; k < v->chat.count; k++)
         if (v->chat.all[k].no_read && v->chat.all[k].hash == session)
@@ -132,7 +133,22 @@ internal b32 reads_refused(View *v, u64 session) {
     return b_false;
 }
 
-/* the user said No to the one written to: its sign alone changes that */
+/* The user said No, and wants to be asked again (by the sign, or the sentence beside the chat's line). That gives nothing:
+ * only Allow does now, and no message (reads_refused) */
+internal void reader_again(Reader *r) {
+    r->may = Read_Asked;
+    r->again = b_true;
+}
+
+/* the question about the one written to is up again: that is where it is answered */
+internal b32 chat_reads_asked(View *v) {
+    for (u32 k = 0; k < v->reader_count; k++)
+        if (v->readers[k].may == Read_Asked && v->readers[k].again && v->readers[k].of == v->chat.to.hash)
+            return b_true;
+    return b_false;
+}
+
+/* the user said No to the one written to */
 internal b32 chat_reads_no(View *v) {
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_No && v->readers[k].of == v->chat.to.hash)
@@ -156,12 +172,10 @@ ChatRead View_ChatMayRead(View *v) {
     ChatSession const *to = &v->chat.to;
     if (!v->chat.asked || !chat_writes(v))
         return ChatRead_Nothing;
-    if (reads_refused(v, to->hash))
-        return ChatRead_MayNot;
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_Yes && v->readers[k].of == to->hash)
             return ChatRead_Nothing;
-    return ChatRead_May;
+    return reads_refused(v, to->hash) ? ChatRead_MayNot : ChatRead_May;
 }
 
 /* Whoever draws the sentence that it may says so with each frame: a leave that nobody could read is none */
@@ -181,11 +195,17 @@ internal b32 chat_reads_said(View *v) {
            v->now - c->reads_since >= READER_STILL;
 }
 
-/* a click on the sentence: out, or in again. A No isn't changed here */
+/* a click on the sentence: out, or in again; after a No, the question comes up again */
 internal void chat_reads_click(View *v) {
     ChatSession *s = chat_find(v, v->chat.to.id, v->chat.to.id_len);
-    if (!s || View_ChatMayRead(v) == ChatRead_Nothing)
+    if (!s || View_ChatMayRead(v) == ChatRead_Nothing || chat_reads_asked(v))
         return;
+    if (chat_reads_no(v)) {
+        for (u32 k = 0; k < v->reader_count; k++)
+            if (v->readers[k].may == Read_No && v->readers[k].of == s->hash)
+                reader_again(&v->readers[k]);
+        return;
+    }
     s->no_read = !s->no_read;
     v->chat.to.no_read = s->no_read;
     v->chat.reads_of = 0;
@@ -402,7 +422,10 @@ internal b32 reader_press(View *v, Hot *h) {
     if (h->kind == Hot_ReaderSign) {
         Reader *r = h->arg < v->reader_count ? &v->readers[h->arg] : 0;
         if (r && r->may != Read_Asked) {
-            r->may = r->may == Read_Yes ? Read_No : Read_Asked;
+            if (r->may == Read_No)
+                reader_again(r);
+            else
+                r->may = Read_No;
             r->no_since = v->now;
         }
         return b_true;

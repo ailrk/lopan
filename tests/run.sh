@@ -733,7 +733,7 @@ KINDS
     check "source: a node that a delta drops is gone, from the search too (got: $out; asked: $(grep -c "^index-delta	1$" "$t/room.map.asked"))" '[ "$out" = "box/jug|search_none|" ] && grep -q "^index-delta	1$" "$t/room.map.asked"'
     rm -f "$t/room.map.asked"
     room ""; { grep -v '	box/jug	' "$t/room.map"; printf 'drop\tbox/jug\thidden\n'; } > "$t/room-2.map"
-    out=$(on "$t/room.map" --script "sh mv $t/room-2.map $t/room.map; refresh; state; search jug; state" 2>/dev/null | grep '^search_none\|^feed \|^legend ' | tr '\n' '|')
+    out=$(on "$t/room.map" --script "sh mv $t/room-2.map $t/room.map; refresh; state; search jug; state" 2>/dev/null | grep '^search_none\|^feed \|^legend \|^toast' | tr '\n' '|')
     check "source: one that only goes out of sight is gone, and is no change (got: $out)" '[ "$out" = "feed 0|search_none|feed 0|" ]'
     # its stats: they stay when an answer has none, go with a bare line, and a row's chart begins anew under another name; 60 at the most
     stats() { sed -n 's/^\(stats\|stat_history\) //p' | tr '\n' ' '; }

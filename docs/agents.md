@@ -223,8 +223,9 @@ comes up in that window:
   leave holds as if you had clicked Allow, and for the session you wrote to
   alone: lopan sends a word along that nobody else is told. It is given when
   the session gets the message, and only if the sentence had stood there for
-  a second. After a No, or when you have stopped it, writing gives nothing
-  until you click the sign.
+  a second. After a No, or when you have stopped it, writing gives nothing:
+  the sentence says that the session may not read the map. A click on it
+  brings the question up again, and only Allow lets the session read.
 - **Allow** holds for that session, this map and this window, until you close
   it, open something else, or the agent ends. After `/clear` it is another
   session, and you are asked anew. (Without the hooks lopan doesn't hear of
@@ -232,7 +233,7 @@ comes up in that window:
   disk. A sign at the foot of the window says who may read; a click on it
   ends that.
 - **No** holds as long. A sign says so for a minute; click it if you want to
-  be asked again.
+  be asked again. After that the sentence beside the line does the same.
 - Each question it asks then stands in the log as one quiet line.
 
 The map is named as you opened it, not as its program calls itself. What the
