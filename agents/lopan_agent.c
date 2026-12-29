@@ -2222,6 +2222,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         JVal *args = j_get(params, "arguments");
         String8 map = Str8Trim(j_str(args, "map"));
         b32 other = Str8Match(name, Str8Lit("maps")) || Str8Match(name, Str8Lit("read")) || map.size;
+        /* asked what changed: it looks for itself, as a Mac's file watch tells only a moment later, and "nothing" would be wrong */
+        if (!other && Str8Match(j_str(args, "by"), Str8Lit("changes")))
+            Proj_Touch(m->proj);
         if (!other)
             mcp_fresh(m);
         Out text = OutMake();

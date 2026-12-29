@@ -34,6 +34,10 @@ if [ ! -x "$(dirname "$lopan")/lopan-code" ]; then
     set +eu # (what a check that is passed over needs isn't made)
 fi
 has()  { grep -qP "$2" "$1"; }                                 # file, pattern (tabs as \t)
+# a program as on a Mac, where a file watch tells late (LATE_WATCH=MS; mac/like.c). "$like" is empty where this can't be tried
+like=""
+if [ "$(uname)" = Linux ] && ${CC:-cc} -shared -fPIC -o "$t/like.so" "$here/mac/like.c" -ldl 2>/dev/null; then like=$t/like.so; fi
+as_mac() { LD_PRELOAD="$like" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" "$@"; }
 
 p=$t/proj
 mkdir -p "$p/src/util" "$p/docs"
@@ -920,6 +924,10 @@ KINDS
         check "agent: inside tells the largest first, is short, and says what is missing ($said)" '[ -z "$said" ]'
         said=$(python3 "$here/agent-changes.py" "$agent" "$t/changes" 2>&1) || true
         check "agent: what changed since it last asked, the innermost places only, each told once ($said)" '[ -z "$said" ]'
+        if [ -n "$like" ]; then
+            said=$(LATE_WATCH=1000000 as_mac python3 "$here/agent-changes.py" "$agent" "$t/changes-late" 2>&1) || true
+            check "agent: ... and what the file watch has not told yet ($said)" '[ -z "$said" ]'
+        fi
         said=$(python3 "$here/agent-calls.py" "$agent" "$t/calls" 2>&1) || true
         check "agent: callers over several levels, the way between two places, what nobody uses, plain names ($said)" '[ -z "$said" ]'
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
@@ -1071,10 +1079,7 @@ X
     "$app" "$rn" --script "goto web/lib/util.js#clamp; key f2; key backspace; key backspace; key backspace; key backspace; key backspace; type limit; key enter" > /dev/null 2>&1 || true
     now=$(grep -P "^b\tweb/lib/util.js#limit\t" "$rn/.lopan/layout" | cut -f3-6)
     check "app: a renamed function keeps its place ($was -> $now)" '[ -n "$was" ] && [ "$was" = "$now" ]'
-    # a file watch that tells late, or here never, as a Mac's does: a script's refresh looks for itself (tests/mac/like.c)
-    like=""
-    if [ "$(uname)" = Linux ] && ${CC:-cc} -shared -fPIC -o "$t/like.so" "$here/mac/like.c" -ldl 2>/dev/null; then like=$t/like.so; fi
-    as_mac() { LD_PRELOAD="$like" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" "$@"; }
+    # a file watch that tells late, or here never: a script's refresh looks for itself
     if [ -n "$like" ]; then
         slow="$t/late-watch"; mkdir -p "$slow"; echo 'int one(void) { return 1; }' > "$slow/a.c"; echo 'int followed(void) { return 2; }' > "$t/late-more"
         out=$(LATE_WATCH=1000000 as_mac "$app" "$slow" --script "goto a.c#one; refresh; sh cat $t/late-more >> $slow/a.c; refresh; goto a.c#followed; print; goto a.c#one; sh \"$lopan\" tell $slow --from tester --focus a.c#followed; refresh; print" 2>/dev/null | tr '\n' '|') || true
