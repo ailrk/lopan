@@ -1396,19 +1396,6 @@ X
     "$app" "$rn" --script "goto web/lib/util.js#clamp; key f2; key backspace; key backspace; key backspace; key backspace; key backspace; type limit; key enter" > /dev/null 2>&1 || true
     now=$(grep -P "^b\tweb/lib/util.js#limit\t" "$rn/.lopan/layout" | cut -f3-6)
     check "app: a renamed function keeps its place ($was -> $now)" '[ -n "$was" ] && [ "$was" = "$now" ]'
-    # several places picked are removed together, and come back together
-    cp -r "$ed" "$ae.3"
-    "$app" "$ae.3" --script "goto web/main.js#main; pick web/main.js#shout; key delete" > /dev/null 2>&1 || true
-    check "app: two picked places are removed at once" '! grep -q "function main\|const shout" "$ae.3/web/main.js" && grep -q "^import" "$ae.3/web/main.js"'
-    # gone elsewhere since, it is the place selected that Delete takes, and not the two out of sight
-    for way in "type /; type clamp; key enter" "goto web/lib/util.js#clamp"; do
-        rm -rf "$ae.5"; cp -r "$ed" "$ae.5"
-        "$app" "$ae.5" --script "goto web/main.js#main; pick web/main.js#shout; $way; key delete" > /dev/null 2>&1 || true
-        check "app: Delete takes what is selected, not what was picked before ($way)" 'cmp -s "$ed/web/main.js" "$ae.5/web/main.js" && ! grep -q "function clamp" "$ae.5/web/lib/util.js"'
-    done
-    cp -r "$ed" "$ae.4"
-    "$app" "$ae.4" --script "goto web/main.js#main; pick web/main.js#shout; key delete; type u" > /dev/null 2>&1 || true
-    check "app: and one undo brings both back" '[ "$before" = "$(cd "$ae.4" && find . -type f | sort | xargs md5sum)" ]'
     # one of a set refused, and what was done before it can't be taken back (a folder stands where its text is written
     # first): the undo of that part is kept, and gives the text back once it can
     if [ "$(id -u)" != 0 ]; then
@@ -2807,6 +2794,68 @@ X
     asked=$(sed -n 's/^edit	//p' "$t/room.map.asked" | tr '\t\n' '|/')
     check "remote: a lopan that says no word for it can do it all, as before (asked: $asked)" 'echo "$asked" | grep -q "^remove|lid|"'
     rm -f "$t/room.map.asked"
+    # ---- changing a map, the window's side of it: what it asks, and what it does with the answer. What an edit does to files
+    # is tested above, with files. Two sheds, a hoe in each, alike to the hash
+    yard() { # NAME, what the shed has, what the barn has, more
+        { printf 'n|.||dir||0|0|yard\nn|shed|.|file||1|9|shed\n%bn|barn|.|file||1|9|barn\n%b%b' "$2" "$3" "${4-}"; } | map "$t/$1"
+    }
+    rake='n|rake|shed|fn|h1|1|3|rake\n' hoe='n|hoe|shed|fn|h2|5|7|hoe\n' barn='n|cart|barn|fn|h3|1|3|cart\nn|barn.hoe|barn|fn|h2|5|7|hoe\n'
+    answers() { printf 'edit|%s|%s|%s\\n' "$1" "$2" "$3"; } # EDIT, DONE UNDO MESSAGE NOW, the map from then on: as tests/test-source.c has it
+    in_yard() { : > "$t/yard.map.asked"; on "$t/yard.map" --size 1200x800 --script "$1" -- "flags=edit-move edit-rename edit-remove edit-new" 2>/dev/null; }
+    edits() { sed -n 's/^edit	//p' "$t/yard.map.asked" | tr '\t\n' '|/'; }
+    said() { sed -n 's/^\(selected\|toast\) //p' | tr '\n' '/'; }
+    # the undo goes back as the source gave it, and so does what the undo answers
+    yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tput back\\\\trake\\\\n\\tand its handle\\t' bare)"
+    yard yard.map.bare "$hoe" "$barn" "$(answers 'put back\\trake' '1\\ttake again\\\\n\\t\\t' full)"
+    yard yard.map.full "$rake$hoe" "$barn" "$(answers 'take again' '1\\tput back\\\\trake\\\\n\\t\\t' bare)"
+    out=$(in_yard "goto rake; key delete; wait 1; state; type u; wait 1; state; key ctrl+y; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: removed, undone and done again (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/put back|rake/take again/" ] && [ "$(echo "$out" | sed "s/[^a-z/]*//g")" = "removedoneanditshandleutoundo/undone/redone/" ]'
+    # two picked are asked for one after the other, each on the map as the one before it left it; one u is for both, the last first
+    yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tback rake\\\\n\\t\\t' one)"
+    yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '1\\tback hoe\\\\n\\t\\t' none)"
+    yard yard.map.none "" "$barn" "$(answers 'back hoe' '1\\tx\\\\n\\t\\t' one-back)"
+    yard yard.map.one-back "$hoe" "$barn" "$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
+    out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: two picked are removed by one Delete, and come back by one u (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/" ] && case "$out" in "remove done"*"/undone/nothing to undo/") ;; *) false ;; esac'
+    # if the second is refused the first is taken back: all of it or nothing
+    yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '0\\t\\tthe hoe is in use\\t' one)$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
+    out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: one of two refused, the other is taken back, and why is said (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/" ] && [ "$out" = "the hoe is in use/nothing to undo/" ]'
+    # and if that is refused as well, u has it
+    yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '0\\t\\tthe hoe is in use\\t' one)$(answers 'back rake' '0\\t\\tits hook is taken\\t' two)"
+    yard yard.map.two "$hoe" "$barn" "$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
+    out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: ... or stays to be undone, if it can't be (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/back rake/" ] && case "$out" in "the hoe is in use; "*"u to undo/undone/") ;; *) false ;; esac'
+    # an edit whose answer never came may have been done: that is said, and it is nothing to undo
+    yard yard.map "$rake$hoe" "$barn"; printf 'edit gone\n' > "$t/yard.map.answer"
+    out=$(in_yard "goto rake; key delete; wait 1; state; key f5; wait 1; type u; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: without an answer it may have been done, and u has nothing (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/" ] && echo "$out" | grep -q "^the connection ended before the answer came.*/nothing to undo/$"'
+    # gone elsewhere since, it is the place selected that Delete takes, and not the two out of sight
+    for way in "type /; type cart; key enter" "goto cart"; do
+        in_yard "goto rake; pick hoe; $way; key delete; wait 1" > /dev/null || true
+        check "edit, on a map: Delete takes what is selected, not what was picked before ($way; asked: $(edits))" '[ "$(edits)" = "remove|cart|h3|/" ]'
+    done
+    # what an edit made or moved is selected, by the id that the answer has for it
+    yard yard.map "$rake$hoe" "$barn" "$(answers 'new\\tfile\\tbox' '1\\tx\\\\n\\t\\tbox' new)$(answers 'move\\trake\\th1\\tbarn\\tbarn.hoe' '1\\tx\\\\n\\t\\tbarn.rake' moved)"
+    yard yard.map.new "$rake$hoe" "$barn" 'n|box|.|file||1|1|box\n'
+    yard yard.map.moved "$hoe" "$barn" 'n|barn.rake|barn|fn|h1|9|9|rake\n'
+    out=$(in_yard "goto barn; type n; type box; key enter; wait 1; state" | said) || true
+    check "edit, on a map: a new one is selected (asked: $(edits); said: $out)" '[ "$(edits)" = "new|file|box/" ] && case "$out" in "box/new file done"*) ;; *) false ;; esac'
+    stands() { in_yard "goto .; fit; wait 1; pick $1; state" | sed -n 's/^sel_at //p' | tail -1; }
+    from=$(stands rake) into=$(stands barn)
+    out=$(in_yard "goto .; fit; wait 1; click $from; type m; drag $from $into; wait 1; state" | said) || true
+    check "edit, on a map: one moved by hand is selected where it is now (asked: $(edits); said: $out)" '[ "$(edits)" = "move|rake|h1|barn|barn.hoe/" ] && case "$out" in "barn.rake/move done"*) ;; *) false ;; esac'
+    # a rename typed in the box is of the place it was opened on, though the map is another by then: its nodes have other
+    # numbers, and there is one that is alike
+    changed_yard="sh cp $t/late.map $t/yard.map.new; sh mv $t/yard.map.new $t/yard.map; refresh; wait 1"
+    yard yard.map "$rake$hoe" "$barn"; yard late.map "n|new|shed|fn|h9|1|1|new\n$rake$hoe" "$barn"
+    in_yard "goto barn.hoe; type r; type shut; $changed_yard; key enter; wait 1" > /dev/null || true
+    check "edit, on a map: a rename typed while it changed is of what was selected, not of its double (asked: $(edits))" '[ "$(edits)" = "rename|barn.hoe|h2|hoeshut/" ]'
+    # if that one is gone, the box typed into is closed, not turned to the other
+    yard yard.map "$rake$hoe" "$barn"; yard late.map "$rake" "$barn"
+    out=$(in_yard "goto hoe; type r; hold multi hoe; $changed_yard; held; key enter; wait 1" | awk '$1 == "held" && ($2 == "sel" || $2 == "multi" || $2 == "prompt_node") { printf "%s %s|", $2, $4 }') || true
+    check "edit, on a map: ... and of nothing when that is gone, though its double is there (got: $out; asked: $(edits))" '[ "$out" = "sel -|multi -|prompt_node -|" ] && [ -z "$(edits)" ]'
+    # ---- a source's own counts and places again
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
     { cat "$t/given.map"; for n in $(seq 33); do printf 'stat\tclasses\tClass%s\t%s KB\t0.5\n' $n $n; done; } > "$t/counted.map"
     at=$(on "$t/counted.map" --size 1300x860 --script "set stats open; refresh; goto one; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
@@ -3031,14 +3080,6 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "edit: refused in the new place, no new folder stays (left by: $left)" '[ -z "$left" ]'
     printf 'put\tsly.sh\techo\\n\t4755\n' | "$lopan" edit "$ed" - > /dev/null
     check "edit: a mode in an undo is its nine bits, no more (got: $(mode_of "$ed/sly.sh"))" '[ "$(mode_of "$ed/sly.sh")" = 755 ]'
-    # a rename typed in the box is of the place it was opened on, though a new index came meanwhile and
-    # its nodes have other numbers (a function added above, in another program)
-    rn=$t/rename-late
-    mkdir -p "$rn"
-    printf 'int zed(void) {\n    return 1;\n}\n\nint yak(void) {\n    return 2;\n}\n' > "$rn/m.c"
-    { printf 'int abc(void) {\n    return 0;\n}\n\n'; cat "$rn/m.c"; } > "$t/rename-late.new"
-    "$app" "$rn" --size 1000x700 --script "goto m.c#yak; type r; type gnu; sh cp $t/rename-late.new $rn/m.c; refresh; wait 1; key enter; wait 1" > /dev/null 2>&1 || true
-    check "rename: typed while the file changed elsewhere, it is still of what was selected (now: $(grep -o 'int [a-z]*' "$rn/m.c" | tr '\n' ' '))" 'grep -q "int abc" "$rn/m.c" && grep -q "int yakgnu" "$rn/m.c"'
     # an undo is held against what its edit left: another program wrote the file since, and u is refused,
     # their line stays, and the undo is still there to try (twice the same word)
     ed_make "$ed"
@@ -3151,20 +3192,6 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         done
     done
     check "held: each thing the view holds is at the same thing after the project changed, or holds nothing (wrong:$held_bad)" '[ -z "$held_bad" ]'
-    # two classes with one and the same method: each is its own, and a rename typed for the one in A is A's,
-    # whatever changes in the file meanwhile (they are alike to the byte: only where they are tells them apart)
-    tw=$t/twins
-    mkdir -p "$tw"
-    printf 'class A {\n  open() { this.x = 1; }\n  close() { this.x = 0; }\n}\n\nclass B {\n  open() { this.x = 2; }\n  close() { this.x = 0; }\n}\n' > "$tw/m.js"
-    { cat "$tw/m.js"; printf '// a comment at the end\n'; } > "$t/twins.new"
-    "$app" "$tw" --size 1000x700 --script "goto m.js#A.close; type r; type shut; sh cp $t/twins.new $tw/m.js; refresh; wait 1; key enter; wait 1" > /dev/null 2>&1 || true
-    check "held: of two methods alike in two classes, the one a rename was typed for is renamed (now: $(grep -n 'close' "$tw/m.js" | tr '\n' ' '))" '[ "$(grep -n "closeshut" "$tw/m.js" | cut -d: -f1)" = 3 ] && [ "$(grep -c "  close()" "$tw/m.js")" = 1 ]'
-    # of two functions of one name, the first is held and is deleted: what is left is the other one, and
-    # the box typed into is closed, not turned to it
-    printf 'int f(void) {\n    return 1;\n}\n\nint g(void) {\n    return 0;\n}\n\nint f(void) {\n    return 2;\n}\n' > "$tw/n.c"
-    printf 'int g(void) {\n    return 0;\n}\n\nint f(void) {\n    return 2;\n}\n' > "$t/twins-n.new"
-    out=$("$app" "$tw" --size 1000x700 --script "goto n.c#f; type r; hold multi n.c#f; sh cp $t/twins-n.new $tw/n.c; refresh; wait 1; held" 2>/dev/null | awk '$1 == "held" && ($2 == "sel" || $2 == "multi" || $2 == "prompt_node") { printf "%s %s|", $2, $4 }')
-    check "held: the first of two of one name, deleted, is gone and not taken for the second (got: $out)" '[ "$out" = "sel -|multi -|prompt_node -|" ]'
     # the table is the whole of it: every NodeRef in the View is in it, no node is kept as a bare number,
     # and it has the entries it had (one taken out is a test failing here)
     refs=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    NodeRef / { gsub(/\[[0-9]*\]/, ""); gsub(/[;,]/, " "); for (i = 2; i <= NF; i++) { if ($i ~ /^\/\*/) break; print $i } } in_view && /^\};/ { exit }' "$here/../src/view.c" | sort | tr '\n' ' ')
