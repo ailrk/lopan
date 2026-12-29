@@ -240,6 +240,9 @@ lit: selected again where it is a node, and let go for another
 lit: what was selected is marked where it is now, until Esc
 log: it opens at its last line though its only link is on the second, and End goes there
 log: it stays at the end as it grows, and at the link if one reads there
+lopan-code: ... and there but broken, with how it ended
+lopan-code: not there, it is said
+lopan-code: there but may not be run, it isn't said to be missing
 names: a name of two-column letters is clicked on its own columns, and what follows it is not it
 none: on another program's map only that it isn't known
 none: what leads to the box around it is said, and the box around it counts

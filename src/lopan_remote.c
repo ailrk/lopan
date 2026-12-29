@@ -1133,6 +1133,17 @@ internal String8 code_program(Arena *arena) {
     return OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-code");
 }
 
+/* why there is no lopan-code to ask. code: how it ended, 127 if it could not be run */
+internal String8 code_program_why(Arena *arena, String8 program, i32 code) {
+    b32 beside = !Str8Match(program, Str8Lit("lopan-code"));
+    if (!beside && code == 127)
+        return Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
+    return Str8F(arena,
+                 "`%.*s`, which reads a folder of code, is there but gave no answer (exit %d). Take the one of this "
+                 "lopan, " LOPAN_VERSION ", made for this system",
+                 Str8Expand(program), code);
+}
+
 /* the way to whoever reads a directory of this machine: a lopan-code started for it. 0 if there is none; *error says why */
 internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
     if (Code_InHere)
@@ -1145,7 +1156,7 @@ internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
         argv[argc++] = Str8Lit("--no-colours");
     OS_Proc proc = OS_ProcStart(argv, argc, Str8(0, 0), b_false);
     if (!proc.pid) {
-        *error = Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
+        *error = code_program_why(arena, argv[0], 127);
         return 0;
     }
     Remote *r = remote_make();
@@ -1156,8 +1167,10 @@ internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
     if (remote_hello(r, arena, argv[0], argv[0], Str8(0, 0), error))
         return r;
     opening_over();
+    i32 code = OS_ProcStop(&r->proc);
+    r->dead = b_true;
     if (!error->size)
-        *error = Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
+        *error = code_program_why(arena, argv[0], code);
     remote_close(r);
     return 0;
 }

@@ -503,6 +503,16 @@ check "a layout with an enormous gap is laid out at once" 'timeout 20 "$lopan" l
 ed=$t/ed
 cp -r "$m" "$ed"
 
+# what reads a folder of code is a program beside this one: words that fit when it isn't there, or is and doesn't work
+mkdir -p "$t/odd"; cp "$lopan" "$t/odd/lopan"
+odd() { PATH="$t/odd" "$t/odd/lopan" scan "$here" 2>&1 > /dev/null | head -1; }
+out=$(odd)
+check "lopan-code: not there, it is said (got: $out)" 'case "$out" in *"lopan-code"*"not beside this program and not on the PATH"*) ;; *) false ;; esac'
+printf '#!/bin/sh\nexit 5\n' > "$t/odd/lopan-code"; out=$(odd)
+check "lopan-code: there but may not be run, it isn't said to be missing (got: $out)" 'case "$out" in *"odd/lopan-code"*"is there but gave no answer (exit 127)"*) ;; *) false ;; esac'
+chmod +x "$t/odd/lopan-code"; out=$(odd)
+check "lopan-code: ... and there but broken, with how it ended (got: $out)" 'case "$out" in *"odd/lopan-code"*"is there but gave no answer (exit 5)"*) ;; *) false ;; esac'
+
 # the window, without a screen
 app=$(dirname "$lopan")/lopan-app
 app_itself=$app # for a check that sends it a signal: `timeout` hands that on twice, and the second ends a window at once
