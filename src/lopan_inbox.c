@@ -9,7 +9,8 @@
  *   <kind> TAB <time> TAB <from> TAB <place> TAB <text>
  *
  *   kind    say (a message), prompt (what someone asked), focus (show the place),
- *           act (what an agent is doing: reading, searching, running; one quiet line)
+ *           act (what an agent is doing: reading, searching, running; one quiet line),
+ *           got (what the user wrote to a session was handed to it, lopan_session.c)
  *   time    seconds since 1970; then, a space before each, the sender's
  *           session (- if not known) and the number of the message this
  *           one answers. A reader that knows of the time alone stops there
@@ -194,7 +195,7 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), from = Str8Eat(&line, '\t'),
                 place = Str8Eat(&line, '\t');
         if (!Str8Match(kind, Str8Lit("say")) && !Str8Match(kind, Str8Lit("prompt")) &&
-            !Str8Match(kind, Str8Lit("focus")) && !Str8Match(kind, Str8Lit("act")))
+            !Str8Match(kind, Str8Lit("focus")) && !Str8Match(kind, Str8Lit("act")) && !Str8Match(kind, Str8Lit("got")))
             continue;
         InboxMsg *m = &msgs[n++];
         m->kind = Str8Copy(arena, kind);

@@ -1,0 +1,159 @@
+"""What the user writes in the window to one of two sessions that are open at once: this script plays both and the window.
+
+    python3 -I tests/agent-chat.py dist/lopan-agent dist/lopan
+"""
+import glob, json, os, select, shutil, stat, subprocess, sys, tempfile, time
+
+agent, lopan = map(os.path.abspath, sys.argv[1:3])
+top = os.path.realpath(tempfile.mkdtemp(prefix="lopan-chat-"))
+work, code = top + "/work", top + "/work/code"
+os.makedirs(code + "/src")
+open(code + "/src/a.c", "w").write("int main(void) {\n    return 0;\n}\n")
+env = dict(os.environ, XDG_STATE_HOME=top + "/s", XDG_CACHE_HOME=top + "/c", XDG_CONFIG_HOME=top + "/k")
+env.pop("LOPAN_FROM", None)
+sessions, failed = top + "/s/lopan/sessions", 0
+
+
+def check(what, right):
+    global failed
+    failed += not right
+    print("ok   " if right else "FAIL ", what, flush=True)
+
+
+class Agent:
+    """a shell stands for the agent's process: the server's parent, by whose number the hook says what the session does"""
+
+    def __init__(self, session, client="claude-code", place=code):
+        self.p = subprocess.Popen(["sh", "-c", '"$0" mcp "$1"; :', agent, place], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, env=dict(env, CLAUDE_CODE_SESSION_ID=session))
+        self.read, self.number = b"", 1
+        self.hello = self.ask("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": client}})
+
+    def put(self, m):
+        self.p.stdin.write((json.dumps(dict(m, jsonrpc="2.0")) + "\n").encode())
+        self.p.stdin.flush()
+
+    def get(self, wait=2.0):
+        end = time.time() + wait
+        while b"\n" not in self.read:
+            if not select.select([self.p.stdout], [], [], max(0, end - time.time()))[0]:
+                return None
+            more = os.read(self.p.stdout.fileno(), 65536)
+            if not more:
+                return None
+            self.read += more
+        line, self.read = self.read.split(b"\n", 1)
+        return json.loads(line)
+
+    def ask(self, method, params):
+        self.number += 1
+        self.put({"id": self.number, "method": method, "params": params})
+        return self.get(20)
+
+    def does(self, state, since, session="one", name=""):
+        os.makedirs(sessions, 0o700, exist_ok=True)
+        path = f"{sessions}/of-{self.p.pid}"
+        open(path + ".new", "w").write(f"{session}\t{name}\t{state}\t{since}\n")
+        os.rename(path + ".new", path)
+
+    def end(self):
+        self.p.stdin.close()
+        self.p.wait(10)
+
+
+def box(session):
+    for f in glob.glob(sessions + "/*.about"):
+        if open(f).read().split("\t")[0] == session:
+            return f[:-6]
+
+
+def about(at):
+    return open(at + ".about").read().rstrip("\n").split("\t")
+
+
+def write(at, number, place, text, root=code):
+    open(at + ".mail", "a").write(f"write\t{int(time.time())}\t{number}\t{root}\t{place}\t{text}\n")
+
+
+def inbox(root):
+    """its lines, but for the time"""
+    out = []
+    for f in glob.glob(f"{top}/s/lopan/inbox/{os.path.basename(root)}-*"):
+        for line in open(f):
+            kind, when, rest = line.rstrip("\n").split("\t", 2)
+            out.append((kind, *when.split(" ")[1:], *rest.split("\t")))
+    return out
+
+
+def came(m):
+    return m and (m.get("method"), m["params"]["content"], m["params"]["meta"])
+
+
+TO = "notifications/claude/channel"
+# the windows that are open: one on the code, one on the folder it is in
+for root in (code, work):
+    subprocess.run([lopan, "tell", root, "a line, for the inbox to be there"], env=env, check=True)
+a, b, c = Agent("one"), Agent("two"), Agent("three", "copilot")
+check("claude is offered the way in, and told of it",
+      TO.split("/", 1)[1] in json.dumps(a.hello) and "answers" in a.hello["result"]["instructions"])
+check("another agent is not, and has no mailbox", "channel" not in json.dumps(c.hello) and not box("three"))
+A, B = box("one"), box("two")
+check("each session has a mailbox of its own", A and B and A != B)
+for s in (a, b):
+    s.put({"method": "notifications/initialized"})
+
+write(A, 1, "src/a.c#main", "why?")
+check("nothing is handed on while nobody says what the session does", a.get(1) is None and about(A)[4] == "")
+a.does("works", 10)
+check("nor while it works", a.get(1) is None and about(A)[4:6] == ["works", "10"])
+a.does("asks", 11)
+check("nor while it waits for a yes", a.get(1) is None and about(A)[4] == "asks")
+a.does("rests", 12)
+check("it is when the session rests, with its place and its number",
+      came(a.get()) == (TO, "why?", {"number": "1", "place": "src/a.c#main"}))
+check("the window hears that it was", ("got", "one", "1", "claude", "", "") in inbox(code))
+write(A, 2, "", "and this?")
+check("the next waits till that turn has ended", a.get(1) is None)
+a.does("works", 13)
+time.sleep(0.5)
+a.does("rests", 14)
+check("and then comes", came(a.get()) == (TO, "and this?", {"number": "2"}))
+write(A, 3, "", "quick")
+a.does("rests", 15)
+check("also when it ended between two looks", came(a.get()) == (TO, "quick", {"number": "3"}))
+
+b.does("rests", 20, "two")
+write(B, 4, "", 'two\\nlines, a "quote" and ü')
+check("what is for the second goes to it, whole", came(b.get()) == (TO, 'two\nlines, a "quote" and ü', {"number": "4"}))
+check("and not to the first", a.get(1) is None)
+
+said = a.ask("tools/call", {"name": "say", "arguments": {"text": "so that it ends", "answers": "1", "place": "src/a.c"}})
+check("an answer has the number of its message", said["result"]["content"][0]["text"] == "Said."
+      and ("say", "one", "1", "claude", "src/a.c", "so that it ends") in inbox(code))
+b.ask("tools/call", {"name": "say", "arguments": {"text": "not mine", "answers": 1}})
+check("a number nobody gave this session is no answer", ("say", "two", "claude", "", "not mine") in inbox(code))
+
+# from the window on the folder around: it names places from there, and hears the answer
+a.does("rests", 30)
+write(A, 5, "code/src/a.c#main", "from outside", work)
+check("a place of another window's map is said as the session knows it",
+      came(a.get()) == (TO, "from outside", {"number": "5", "place": "src/a.c#main"}))
+a.ask("tools/call", {"name": "say", "arguments": {"text": "heard", "answers": "5", "place": "src/a.c"}})
+check("the answer goes to the window that asked, with the place as that names it",
+      ("say", "one", "5", "claude", "code/src/a.c", "heard") in inbox(work) and not any("heard" in m for m in inbox(code)))
+
+a.does("rests", 40, "one-cleared", "the inbox")
+time.sleep(0.8)
+check("after a /clear the mailbox is the same, under the new id and its name", about(A)[:2] == ["one-cleared", "the inbox"])
+write(A, 6, "", "still you?")
+check("and still leads there", came(a.get()) == (TO, "still you?", {"number": "6"}))
+check("it goes on answering meanwhile", a.ask("ping", {})["result"] == {})
+if os.name == "posix":
+    check("all of it for the user's eyes alone", stat.S_IMODE(os.stat(sessions).st_mode) == 0o700
+          and all(stat.S_IMODE(os.stat(f).st_mode) == 0o600 for f in glob.glob(sessions + "/*.about") + glob.glob(sessions + "/*.mail")))
+a.end()
+check("a session that ends takes its mailbox along", not glob.glob(A + "*"))
+b.end()
+c.end()
+shutil.rmtree(top)
+sys.exit(failed != 0)

@@ -702,12 +702,17 @@ typedef struct {
     String8 from;    /* who the agent is: "claude" */
     String8 root;    /* where it works */
     u64 started;     /* seconds since 1970 */
-} Session;
+    /* what it does, as its hooks said last: works, rests, or asks (it waits for the user's yes in its terminal); empty: not
+     * known, as without lopan's hooks. And since when */
+    String8 state;
+    u64 since;
+} AgentSession;
 
-/* what the user wrote to it. `number`: the window's own, by which it knows the answer again */
+/* what the user wrote to it. `number`: the window's own, by which it knows the answer again; `root`: the project it shows,
+ * to whose inbox the answer goes, and which the place is of */
 typedef struct {
     u64 number, time; /* time 0 when writing: now */
-    String8 place, text;
+    String8 root, place, text;
 } UserMsg;
 
 /* for the agent's program: the mailbox that it alone reads, as long as it runs */
@@ -716,13 +721,13 @@ typedef struct {
     u64 at; /* read up to here */
     isize lock;
 } Mailbox;
-b32 Mailbox_Open(Mailbox *box, Arena *arena, Session const *whose); /* what it names lives in `arena` */
-b32 Mailbox_Whose(Mailbox *box, Session const *whose);              /* the session has another id or name now */
-u32 Mailbox_Read(Mailbox *box, Arena *arena, UserMsg **out);        /* what came since the last time */
+b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
+b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
+b32 Mailbox_Next(Mailbox *box, Arena *arena, UserMsg *out); /* the first one not read yet; false: none */
 void Mailbox_Close(Mailbox *box);
 
 /* for the window: the sessions on that project, in it or around it, the last one started first */
-u32 Sessions_List(Arena *arena, String8 root, Session **out);
+u32 Sessions_List(Arena *arena, String8 root, AgentSession **out);
 b32 Session_Write(String8 id, UserMsg m); /* false: it has ended */
 
 /* ---- settings (lopan_settings.c) ---- */

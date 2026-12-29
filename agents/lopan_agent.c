@@ -256,6 +256,12 @@ internal void j_put_str(Out *o, String8 s) {
 
 /* ---- the project, kept up to date ---- */
 
+/* a message of the user's, and the project whose window it came from: the answer goes there */
+typedef struct {
+    u64 number;
+    String8 root;
+} Asked;
+
 typedef struct {
     Project *proj;
     Index *ix;
@@ -263,7 +269,13 @@ typedef struct {
     String8 from; /* who the agent is, for the user's timeline */
     Arena *keep;  /* what lives as long as the session */
     Mailbox box;  /* what the user writes to this session in the window; lock -1: the agent takes nothing that way */
-    b32 ready;    /* the handshake is over: it may be told things */
+    AgentSession whose;
+    Arena *whose_arena;
+    b32 handed; /* a message was, and the turn it began has not ended yet: */
+    u64 rested; /* the session rested since then as it was */
+    b32 ready;  /* the handshake is over: it may be told things */
+    Asked asked[64];
+    u32 asked_count;
 } Mcp;
 
 internal void mcp_fresh(Mcp *m) {
@@ -842,6 +854,14 @@ internal Session session_now(Arena *arena) {
     return s;
 }
 
+/* the project whose window asked that; empty: nobody did, or long ago */
+internal String8 asked_from(Mcp *m, u64 number) {
+    for (u32 i = 0; number && i < ArrayCount(m->asked); i++)
+        if (m->asked[i].number == number)
+            return m->asked[i].root;
+    return Str8(0, 0);
+}
+
 internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
@@ -857,13 +877,19 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
         OutStr(o, Str8Lit("Nothing to say (text)."));
         return;
     }
-    String8 open = Inbox_Root(arena, m->root);
+    String8 answers = j_str(args, "answers");
+    msg.number = Str8ToU64(answers.size ? answers : j_raw(args, "answers"), 10);
+    String8 open = asked_from(m, msg.number);
+    if (!open.size) {
+        msg.number = 0; /* (nobody asked that) */
+        open = Inbox_Root(arena, m->root);
+    }
     if (!open.size) {
         OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
         return;
     }
     msg.place = place_on_map(m, arena, open, msg.place);
-    if (!Inbox_Append(m->root, msg)) {
+    if (!Inbox_Append(open, msg)) {
         OutStr(o, Str8Lit("The message could not be written."));
         return;
     }
@@ -1627,7 +1653,9 @@ internal char const *tools_json =
     "they happen (when they follow your work there). Say what you are doing and why at milestones, not every step. "
     "place: what it is about (a click takes them there).\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"place\":{\"type\":"
-    "\"string\"}},\"required\":[\"text\"]}},"
+    "\"string\"},\"answers\":{\"type\":\"string\",\"description\":\"the number of the user's message this answers, if "
+    "it is "
+    "one they wrote to you in lopan\"}},\"required\":[\"text\"]}},"
     "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it. Use it "
     "when the user asks to see something, or to point at what you are talking about. The user's settings may only "
     "allow a pointer in the timeline.\","
@@ -1662,31 +1690,68 @@ internal char const *mail_instructions =
     "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
     "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything. It is the "
     "user "
-    "who writes: take it as you take what they type here.";
+    "who writes: take it as you take what they type here. Answer with the say tool, with answers set to that number: "
+    "beside the map they see what you say there, not your terminal.";
 
-internal b32 mail_open(Mcp *m) {
-    Session whose = {
-        .session = OS_Env("CLAUDE_CODE_SESSION_ID"), .from = m->from, .root = m->root, .started = OS_UnixTime()
-    };
-    return Mailbox_Open(&m->box, m->keep, &whose);
+/* whose the mailbox is now: said again when the session has another id or name */
+internal void mail_whose(Mcp *m, Arena *arena) {
+    Session s = session_now(arena);
+    if (m->box.lock != -1 && Str8Match(s.id, m->whose.session) && Str8Match(s.name, m->whose.name) &&
+        Str8Match(s.state, m->whose.state) && s.since == m->whose.since)
+        return;
+    u64 started = m->box.lock != -1 ? m->whose.started : OS_UnixTime();
+    ArenaClear(m->whose_arena);
+    m->whose = (AgentSession){ .session = Str8Copy(m->whose_arena, s.id),
+                               .name = Str8Copy(m->whose_arena, s.name),
+                               .state = Str8Copy(m->whose_arena, s.state),
+                               .since = s.since,
+                               .from = m->from,
+                               .root = m->root,
+                               .started = started };
+    if (m->box.lock != -1)
+        Mailbox_Whose(&m->box, &m->whose);
+    else
+        Mailbox_Open(&m->box, m->keep, &m->whose);
 }
 
-/* what has come since the last time, handed on */
-internal void mail_deliver(Mcp *m, Arena *arena, Out *wire) {
-    if (!m->ready)
-        return;
-    UserMsg *msgs;
-    u32 n = Mailbox_Read(&m->box, arena, &msgs);
-    for (u32 i = 0; i < n; i++) {
-        OutStr(wire,
+/* a place as the map of `root` names it, as the agent does: in its own project, or by its whole path */
+internal String8 place_for_agent(Mcp *m, Arena *arena, String8 root, String8 place) {
+    if (!place.size || Str8Match(root, m->root))
+        return place;
+    String8 whole = Str8PathJoin(arena, root, place);
+    b32 inside = Str8HasPrefix(whole, m->root) && whole.size > m->root.size && whole.str[m->root.size] == '/';
+    return inside ? Str8Skip(whole, m->root.size + 1) : whole;
+}
+
+/* The next message handed on, and that said to the window. Only to a session that rests: what comes in the midst of other
+ * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
+ * began has ended. A session of which nobody says what it does gets none; the window sees that, too */
+internal void mail_deliver(Mcp *m, Arena *arena) {
+    mail_whose(m, arena);
+    if (!Str8Match(m->whose.state, Str8Lit("rests")))
+        m->handed = b_false; /* its turn began: when it rests again, that is over */
+    else if (m->handed && m->whose.since != m->rested)
+        m->handed = b_false; /* began and ended between two looks */
+    UserMsg msg, *u = &msg;
+    if (m->ready && !m->handed && Str8Match(m->whose.state, Str8Lit("rests")) && Mailbox_Next(&m->box, arena, &msg)) {
+        m->handed = b_true;
+        m->rested = m->whose.since;
+        Out wire = OutMake();
+        OutStr(&wire,
                Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
-        OutJson(wire, msgs[i].text);
-        OutF(wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)msgs[i].number);
-        if (msgs[i].place.size) {
-            OutStr(wire, Str8Lit(",\"place\":"));
-            OutJson(wire, msgs[i].place);
+        OutJson(&wire, u->text);
+        OutF(&wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)u->number);
+        if (u->place.size) {
+            OutStr(&wire, Str8Lit(",\"place\":"));
+            OutJson(&wire, place_for_agent(m, arena, u->root, u->place));
         }
-        OutStr(wire, Str8Lit("}}}\n"));
+        OutStr(&wire, Str8Lit("}}}\n"));
+        OS_WriteAll(OS_STDOUT, OutString(&wire));
+        ArenaRelease(wire.arena);
+
+        m->asked[m->asked_count++ % ArrayCount(m->asked)] = (Asked){ u->number, Str8Copy(m->keep, u->root) };
+        InboxMsg got = { .kind = Str8Lit("got"), .from = m->from, .session = m->whose.session, .number = u->number };
+        Inbox_Append(u->root, got);
     }
 }
 
@@ -1727,7 +1792,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
                 m->from = Str8Copy(m->keep, client);
         }
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
-        b32 takes = Str8Match(m->from, Str8Lit("claude")) && (m->box.lock != -1 || mail_open(m));
+        if (Str8Match(m->from, Str8Lit("claude")))
+            mail_whose(m, arena);
+        b32 takes = m->box.lock != -1;
         Out r = OutMake();
         OutF(&r,
              "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
@@ -1819,6 +1886,7 @@ int main(int argc, char **argv) {
     Mcp m = { 0 };
     m.keep = ArenaAlloc(MB(64));
     m.box.lock = -1;
+    m.whose_arena = ArenaAlloc(MB(1));
     m.root = OS_RealPath(m.keep, dir);
     if (!m.root.size) {
         fprintf(stderr, "lopan-agent: %s does not exist\n", (char *)Str8CStr(m.keep, dir));
@@ -1835,7 +1903,8 @@ int main(int argc, char **argv) {
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));
     usize have = 0;
-    u64 looked = OS_NowMs();              /* for frontends to end */
+    u64 looked = OS_NowMs(); /* for frontends to end */
+
     u8 *buf = (u8 *)OS_MemReserve(GB(1)); /* what has come in and is not yet a whole line */
     for (;;) {
         if (have + 65536 > GB(1))
@@ -1847,10 +1916,7 @@ int main(int argc, char **argv) {
         if (!OS_ReadWithin(OS_STDIN, mail ? MAIL_MS : IDLE_MS)) {
             if (mail) {
                 ArenaClear(arena);
-                Out wire = OutMake();
-                mail_deliver(&m, arena, &wire);
-                OS_WriteAll(OS_STDOUT, OutString(&wire));
-                ArenaRelease(wire.arena);
+                mail_deliver(&m, arena);
             }
             if (OS_NowMs() - looked >= IDLE_MS) {
                 Proj_EndIdle(m.proj);

@@ -465,16 +465,16 @@ static void test_sessions(Arena *arena) {
     if (!dir)
         return;
     Settings_Set("state", Str8C(dir));
-    Session one = { .session = Str8Lit("s-1"),
-                    .name = Str8Lit("the inbox\tand more"),
-                    .from = Str8Lit("claude"),
-                    .root = Str8Lit("/some/project"),
-                    .started = 10 };
-    Session two = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20 };
-    Session else_where = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30 };
+    AgentSession one = { .session = Str8Lit("s-1"),
+                         .name = Str8Lit("the inbox\tand more"),
+                         .from = Str8Lit("claude"),
+                         .root = Str8Lit("/some/project"),
+                         .started = 10 };
+    AgentSession two = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20 };
+    AgentSession else_where = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30 };
     Mailbox a, b, c;
     CHECK(Mailbox_Open(&a, arena, &one) && Mailbox_Open(&b, arena, &two) && Mailbox_Open(&c, arena, &else_where));
-    Session *all;
+    AgentSession *all;
     u32 n = Sessions_List(arena, Str8Lit("/some/project"), &all);
     CHECK(n == 2); /* a project whose name begins the same is another */
     if (n == 2) {
@@ -485,29 +485,35 @@ static void test_sessions(Arena *arena) {
     }
     CHECK(Sessions_List(arena, Str8Lit("/some/project/src/deep"), &all) == 2); /* they work around it */
 
-    UserMsg m = { .number = 7, .place = Str8Lit("src/a.c#main"), .text = Str8Lit("why\nis this\there?") };
+    UserMsg m = {
+        .number = 7, .root = Str8Lit("/some"), .place = Str8Lit("src/a.c#main"), .text = Str8Lit("why\nis this\there?")
+    };
     CHECK(Session_Write(a.id, m));
-    UserMsg *got;
-    CHECK(Mailbox_Read(&b, arena, &got) == 0 && Mailbox_Read(&c, arena, &got) == 0);
-    n = Mailbox_Read(&a, arena, &got);
-    CHECK(n == 1);
-    if (n == 1) {
-        CHECK(got[0].number == 7 && got[0].time > 1700000000);
-        CHECK_STR(got[0].place, "src/a.c#main");
-        CHECK_STR(got[0].text, "why\nis this\there?");
+    UserMsg got;
+    CHECK(!Mailbox_Next(&b, arena, &got) && !Mailbox_Next(&c, arena, &got));
+    b32 came = Mailbox_Next(&a, arena, &got);
+    CHECK(came);
+    if (came) {
+        CHECK(got.number == 7 && got.time > 1700000000);
+        CHECK_STR(got.root, "/some");
+        CHECK_STR(got.place, "src/a.c#main");
+        CHECK_STR(got.text, "why\nis this\there?");
     }
-    CHECK(Mailbox_Read(&a, arena, &got) == 0);           /* once */
-    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t\tha")); /* half a line waits for its end */
-    CHECK(Mailbox_Read(&a, arena, &got) == 0);
+    CHECK(!Mailbox_Next(&a, arena, &got));                      /* once */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\tha")); /* half a line waits for its end */
+    CHECK(!Mailbox_Next(&a, arena, &got));
     OS_FileAppend(a.mail, Str8Lit("lf\nsay\t1\tclaude\t\tno mail\n"));
-    n = Mailbox_Read(&a, arena, &got);
-    CHECK(n == 1 && got[0].number == 8 && Str8Match(got[0].text, Str8Lit("half")));
+    CHECK(Mailbox_Next(&a, arena, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
+    CHECK(!Mailbox_Next(&a, arena, &got)); /* that one was no mail */
 
     /* another id, as after /clear: the mailbox is the same */
     one.session = Str8Lit("s-2");
-    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Read(&a, arena, &got) == 1);
+    one.state = Str8Lit("rests");
+    one.since = 40;
+    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, arena, &got));
     n = Sessions_List(arena, Str8Lit("/some/project"), &all);
-    CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")));
+    CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
+          all[1].since == 40 && Str8Match(all[1].root, Str8Lit("/some/project")) && !all[0].state.size);
 #if !defined(_WIN32)
     CHECK(OS_StatPath(a.mail).mode == 0600 && OS_StatPath(Str8PathDir(a.mail)).mode == 0700);
 #endif

@@ -1105,6 +1105,9 @@ KINDS
         check "agent: each message says which session it is of, after /clear too ($said)" '[ -z "$said" ]'
         said=$(python3 "$here/agent-inside.py" "$agent" "$t/insides" 2>&1) || true
         check "agent: inside tells the largest first, is short, and says what is missing ($said)" '[ -z "$said" ]'
+        # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
+        said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
+        check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         "$lopan" tell "$m" --from tests --session run-3 "from a shell"
         check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"

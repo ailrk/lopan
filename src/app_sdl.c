@@ -453,6 +453,8 @@ internal void read_inbox(App *a, b32 look) {
     String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
     for (u32 i = 0; i < n; i++) {
         InboxMsg *m = &msgs[i];
+        if (Str8Match(m->kind, Str8Lit("got")))
+            continue;
         if (Str8Match(m->kind, Str8Lit("focus"))) {
             b32 may =
                 !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));

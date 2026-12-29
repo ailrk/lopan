@@ -6,8 +6,10 @@
  * Each `lopan-agent mcp` that can hand on what the user writes has a mailbox: three files under a name of its own in the
  * user's state directory, sessions/.
  *
- *   ID.about   whose it is, a line: <session> TAB <name> TAB <from> TAB <started> TAB <root>
- *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <place> TAB <text>
+ *   ID.about   whose it is, a line: <session> TAB <name> TAB <from> TAB <started> TAB <state> TAB
+ *              <since> TAB <root>
+ *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <place> TAB
+ *              <text>. root: the project the window shows, to whose inbox the answer goes
  *   ID.lock    held as long as that program runs. (Its own file: on Windows nobody else can read a file that is held)
  *
  * Only that program reads the mailbox, so a message reaches one session and never two. What lies in it speaks with the
@@ -51,7 +53,7 @@ internal b32 box_lives(Arena *arena, String8 id) {
     return b_false;
 }
 
-internal String8 about_line(Arena *arena, Session const *s) {
+internal String8 about_line(Arena *arena, AgentSession const *s) {
     Out o = OutMake();
     OutField(&o, s->session);
     OutStr(&o, Str8Lit("\t"));
@@ -59,6 +61,8 @@ internal String8 about_line(Arena *arena, Session const *s) {
     OutStr(&o, Str8Lit("\t"));
     OutField(&o, s->from);
     OutF(&o, "\t%llu\t", (unsigned long long)s->started);
+    OutField(&o, s->state);
+    OutF(&o, "\t%llu\t", (unsigned long long)s->since);
     OutField(&o, s->root);
     OutStr(&o, Str8Lit("\n"));
     String8 line = Str8Copy(arena, OutString(&o));
@@ -66,10 +70,10 @@ internal String8 about_line(Arena *arena, Session const *s) {
     return line;
 }
 
-b32 Mailbox_Open(Mailbox *box, Arena *arena, Session const *whose) {
+b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose) {
     *box = (Mailbox){ .lock = -1 };
     String8 dir = sessions_dir(arena);
-    if (!dir.size || !OS_MakeDirs(dir) || !OS_SetMode(dir, 0700))
+    if (!dir.size || !OS_MakeDirPrivate(dir))
         return b_false;
     /* where this is in memory differs from one program to the next, also where two begin at the same moment */
     String8 seed = Str8F(arena, "%.*s %.*s %llu %llu %p", Str8Expand(whose->root), Str8Expand(whose->session),
@@ -91,41 +95,34 @@ b32 Mailbox_Open(Mailbox *box, Arena *arena, Session const *whose) {
     return b_true;
 }
 
-b32 Mailbox_Whose(Mailbox *box, Session const *whose) {
+b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose) {
     ArenaTemp t = ScratchGet(0, 0);
     b32 ok = OS_FileWritePrivate(box_file(t.arena, box->id, ABOUT), about_line(t.arena, whose));
     ScratchRelease(t);
     return ok;
 }
 
-u32 Mailbox_Read(Mailbox *box, Arena *arena, UserMsg **out) {
-    *out = 0;
+b32 Mailbox_Next(Mailbox *box, Arena *arena, UserMsg *out) {
     if (box->lock == -1 || OS_StatPath(box->mail).size <= box->at)
-        return 0;
+        return b_false;
     String8 rest = Str8Skip(OS_FileRead(arena, box->mail), (usize)box->at);
-    /* only whole lines: the window may be half way through one */
-    usize last = Str8FindByteRev(rest, '\n');
-    if (last == STR8_NOT_FOUND)
-        return 0;
-    rest = Str8Prefix(rest, last + 1);
-    box->at += rest.size;
-    u32 cap = 0, n = 0;
-    for (usize i = 0; i < rest.size; i++)
-        cap += rest.str[i] == '\n';
-    UserMsg *msgs = PushArray(arena, UserMsg, cap);
-    while (rest.size) {
-        String8 line = Str8Eat(&rest, '\n');
-        String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), number = Str8Eat(&line, '\t'),
-                place = Str8Eat(&line, '\t');
-        if (!Str8Match(kind, Str8Lit("write")))
+    for (;;) {
+        /* only whole lines: the window may be half way through one */
+        usize end = Str8FindByte(rest, '\n');
+        if (end == STR8_NOT_FOUND)
+            return b_false;
+        String8 line = Str8Prefix(rest, end);
+        rest = Str8Skip(rest, end + 1);
+        box->at += end + 1;
+        if (!Str8Match(Str8Eat(&line, '\t'), Str8Lit("write")))
             continue;
-        msgs[n++] = (UserMsg){ .time = Str8ToU64(time, 10),
-                               .number = Str8ToU64(number, 10),
-                               .place = Str8Unescape(arena, place),
-                               .text = Str8Unescape(arena, line) };
+        out->time = Str8ToU64(Str8Eat(&line, '\t'), 10);
+        out->number = Str8ToU64(Str8Eat(&line, '\t'), 10);
+        out->root = Str8Unescape(arena, Str8Eat(&line, '\t'));
+        out->place = Str8Unescape(arena, Str8Eat(&line, '\t'));
+        out->text = Str8Unescape(arena, line);
+        return b_true;
     }
-    *out = msgs;
-    return n;
 }
 
 void Mailbox_Close(Mailbox *box) {
@@ -147,19 +144,19 @@ internal b32 on_one_project(String8 a, String8 b) {
 
 internal int cmp_session(void const *a, void const *b, void *ctx) {
     (void)ctx;
-    Session const *x = (Session const *)a, *y = (Session const *)b;
+    AgentSession const *x = (AgentSession const *)a, *y = (AgentSession const *)b;
     if (x->started != y->started)
         return x->started > y->started ? -1 : 1;
     return Str8Cmp(x->id, y->id);
 }
 
-u32 Sessions_List(Arena *arena, String8 root, Session **out) {
+u32 Sessions_List(Arena *arena, String8 root, AgentSession **out) {
     *out = 0;
     String8 dir = sessions_dir(arena);
     if (!dir.size)
         return 0;
     OS_DirEntries files = OS_DirListKinds(arena, dir);
-    Session *all = PushArray(arena, Session, files.count + 1);
+    AgentSession *all = PushArray(arena, AgentSession, files.count + 1);
     u32 n = 0;
     for (u32 i = 0; i < files.count; i++) {
         String8 name = files.names[i], end = Str8Lit(ABOUT);
@@ -169,16 +166,18 @@ u32 Sessions_List(Arena *arena, String8 root, Session **out) {
             continue;
         String8 line = OS_FileRead(arena, Str8PathJoin(arena, dir, name));
         line = Str8Eat(&line, '\n');
-        Session s = { .id = id };
+        AgentSession s = { .id = id };
         s.session = Str8Unescape(arena, Str8Eat(&line, '\t'));
         s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
         s.from = Str8Unescape(arena, Str8Eat(&line, '\t'));
         s.started = Str8ToU64(Str8Eat(&line, '\t'), 10);
+        s.state = Str8Unescape(arena, Str8Eat(&line, '\t'));
+        s.since = Str8ToU64(Str8Eat(&line, '\t'), 10);
         s.root = Str8Unescape(arena, line);
         if (s.root.size && on_one_project(s.root, root))
             all[n++] = s;
     }
-    Sort(all, n, sizeof(Session), cmp_session, 0);
+    Sort(all, n, sizeof(AgentSession), cmp_session, 0);
     *out = all;
     return n;
 }
@@ -194,6 +193,8 @@ b32 Session_Write(String8 id, UserMsg m) {
         Out o = OutMake();
         OutF(&o, "write\t%llu\t%llu\t", (unsigned long long)(m.time ? m.time : OS_UnixTime()),
              (unsigned long long)m.number);
+        OutField(&o, m.root);
+        OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.place);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.text);
