@@ -215,3 +215,25 @@ b32 Settings_Set(char const *key, String8 value) {
     Settings_Load(); /* as the file says now */
     return ok;
 }
+
+/* ---- where things are ---- */
+
+String8 Lopan_Home(Arena *arena) {
+    String8 env = OS_Env("LOPAN_HOME");
+    if (env.size)
+        return Str8Copy(arena, env);
+    String8 dir = Str8PathDir(OS_ExePath(arena));
+    String8 a = Str8PathJoin(arena, dir, Str8Lit("lang"));
+    if (OS_StatPath(a).kind == OS_Kind_Dir)
+        return a;
+    String8 b = OS_RealPath(arena, Str8PathJoin(arena, dir, Str8Lit("../share/lopan")));
+    return b;
+}
+
+String8 Lopan_CachePath(Arena *arena, String8 root, String8 name, String8 grain, char const *file) {
+    String8 cache = OS_UserDir(arena, OS_Dir_Cache);
+    if (!cache.size)
+        return Str8(0, 0);
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, root, Str8Lit("\n"), grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(name), 12, (char *)key.str, file);
+}

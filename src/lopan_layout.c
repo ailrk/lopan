@@ -1189,3 +1189,7 @@ void Lay_Run(Index *ix, Index *prev, LongLines lines) {
     }
     ScratchRelease(scratch);
 }
+
+LongLines Lines_Parse(String8 s) {
+    return Str8Match(s, Str8Lit("wrap")) ? Lines_Wrap : Str8Match(s, Str8Lit("cut")) ? Lines_Cut : Lines_Full;
+}

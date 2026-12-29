@@ -16,119 +16,6 @@
  * index format. The window asks, lopan there answers `ok` or `no` (and
  * why); one question at a time. */
 
-/* the most a message may say it brings: more is not one of ours, and the
- * connection ends rather than the program (a whole index of a big project is
- * a few hundred MB at most) */
-#define WIRE_MAX_MESSAGE GB(1)
-
-/* one end of the conversation: reading is buffered, writing is not */
-typedef struct {
-    i32 fd;
-    usize at, len;
-    u64 until; /* no reading waits longer than to here (OS_NowMs); 0: as long as it takes */
-    u64 most;  /* no message is longer than this; 0: WIRE_MAX_MESSAGE */
-    u8 buf[1 << 16];
-} Wire;
-
-/* wait for something to read, or its end; false if the time was up before */
-internal b32 wire_wait(Wire *w) {
-    if (!w->until)
-        return b_true;
-    u64 now = OS_NowMs();
-    return OS_ReadWithin(w->fd, now < w->until ? (u32)(w->until - now) : 0);
-}
-
-internal b32 wire_fill(Wire *w) {
-    if (w->at < w->len)
-        return b_true;
-    if (!wire_wait(w))
-        return b_false;
-    isize n = OS_ReadSome(w->fd, w->buf, sizeof(w->buf));
-    if (n <= 0)
-        return b_false;
-    w->at = 0;
-    w->len = (usize)n;
-    return b_true;
-}
-
-/* is there something to read already? It does not wait */
-internal b32 wire_waiting(Wire *w) {
-    return w->at < w->len || OS_ReadWaits(w->fd);
-}
-
-/* the next message: its word and what goes with it (in `arena`) */
-internal b32 wire_read(Wire *w, Arena *arena, String8 *word, String8 *body) {
-    /* the header: WORD \t SIZE \n */
-    char head[256];
-    usize n = 0;
-    for (;;) {
-        if (!wire_fill(w))
-            return b_false;
-        u8 c = w->buf[w->at++];
-        if (c == '\n')
-            break;
-        if (n + 1 >= sizeof(head))
-            return b_false; /* not one of ours */
-        head[n++] = (char)c;
-    }
-    String8 line = Str8(head, n);
-    String8 got_word = Str8Eat(&line, '\t');
-    u64 size = Str8ToU64(line, 10);
-    if (size > (w->most ? w->most : WIRE_MAX_MESSAGE))
-        return b_false;
-
-    /* what goes with it: what is buffered first, then straight from the pipe */
-    u8 *bytes = PushArrayNoZero(arena, u8, size + 1);
-    u64 have = 0;
-    while (have < size) {
-        if (w->at < w->len) {
-            usize take = (usize)Min((u64)(w->len - w->at), size - have);
-            MemCopy(bytes + have, w->buf + w->at, take);
-            w->at += take;
-            have += take;
-            continue;
-        }
-        if (!wire_wait(w))
-            return b_false;
-        isize got = OS_ReadSome(w->fd, bytes + have, (usize)Min(size - have, (u64)1 << 30));
-        if (got <= 0)
-            return b_false;
-        have += (u64)got;
-    }
-    bytes[size] = 0;
-    *word = Str8Copy(arena, got_word);
-    *body = Str8(bytes, size);
-    return b_true;
-}
-
-internal void wire_write(i32 fd, String8 word, String8 body) {
-    char head[96];
-    int n = snprintf(head, sizeof(head), "%.*s\t%llu\n", Str8Expand(word), (unsigned long long)body.size);
-    OS_WriteAll(fd, Str8(head, n));
-    OS_WriteAll(fd, body);
-}
-
-/* the fields of a body (unescaped, in `arena`); how many there were */
-internal u32 wire_fields(Arena *arena, String8 body, String8 *out, u32 max) {
-    u32 n = 0;
-    while (n < max && (body.size || n == 0)) {
-        out[n++] = Str8Unescape(arena, Str8Eat(&body, '\t'));
-        if (!body.size)
-            break;
-    }
-    for (u32 i = n; i < max; i++)
-        out[i] = Str8(0, 0);
-    return n;
-}
-
-internal void out_fields(Out *o, String8 *fields, u32 count) {
-    for (u32 i = 0; i < count; i++) {
-        if (i)
-            OutStr(o, Str8Lit("\t"));
-        OutField(o, fields[i]);
-    }
-}
-
 /* ---- what changed, node by node (index-delta) ----
  *
  * Every record of an index belongs to one node: n, a, b and l to the node
@@ -136,13 +23,6 @@ internal void out_fields(Out *o, String8 *fields, u32 count) {
  * records changed (`node ID`) or are gone (`drop ID`), then the records
  * of the changed ones; the window drops those nodes' old records, adds the
  * new ones, and has the index as it is now. */
-
-internal u32 count_lines(String8 text) {
-    u32 n = 0;
-    for (usize i = 0; i < text.size; i++)
-        n += text.str[i] == '\n';
-    return n + 1;
-}
 
 #define FNV_START 1469598103934665603ull
 
@@ -386,7 +266,7 @@ internal void serve_greeting(Project *p, Arena *arena, Out *o) {
  * comes with a later index. Among WORDS `user`: a person asked for it; those not known here are passed over */
 internal b32 serve_layer(Serving *st, Arena *arena, String8 body, Out *o) {
     String8 f[3];
-    wire_fields(arena, body, f, 3);
+    Wire_Fields(arena, body, f, 3);
     return Served_Want(st->layers, f[0], Str8Match(f[1], Str8Lit("1")), refresh_flag(f[2], "user"), o);
 }
 
@@ -399,12 +279,12 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     if (Str8Match(word, Str8Lit("hello"))) {
         /* hello N: the protocol spoken here, and who says so. Whether N is it is the asker's to judge */
         String8 answer[2] = { Str8F(arena, "%u", REMOTE_PROTOCOL), Str8Lit("lopan " LOPAN_VERSION) };
-        out_fields(o, answer, 2);
+        Wire_Put(o, answer, 2);
         return Str8Lit("ok");
     }
     if (Str8Match(word, Str8Lit("open"))) {
         /* open DIR GRAIN: ok ROOT NAME FLAGS GRAINS */
-        wire_fields(arena, body, f, 2);
+        Wire_Fields(arena, body, f, 2);
         serve_rest_over(st);
         Served_Release(st->layers);
         st->layers = 0;
@@ -427,7 +307,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         String8 grains = known ? Str8Lit("file interface def block") : Str8Lit("def file interface block");
         String8 answer[4] = { p->root, p->name, Str8Lit("index-parts files edit-move edit-rename edit-remove edit-new"),
                               grains };
-        out_fields(o, answer, 4);
+        Wire_Put(o, answer, 4);
         return Str8Lit("ok");
     }
     if (!p) {
@@ -464,7 +344,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         st->greeted = b_true;
     } else if (Str8Match(word, Str8Lit("grain"))) {
         /* grain NAME: the same project, cut another way, on this connection */
-        wire_fields(arena, body, f, 1);
+        Wire_Fields(arena, body, f, 1);
         Project *q = Proj_Open(p->root, f[0], st->flags);
         if (!q) {
             OutStr(o, Str8Lit("the project could not be opened again"));
@@ -499,7 +379,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
                 String8 page_k = Str8Eat(&of_page, '\t');
                 String8 none[5] = { path, Str8(0, 0), Str8(0, 0), Str8(0, 0), page_k };
                 OutStr(o, Str8Lit("t\t"));
-                out_fields(o, none, 5);
+                Wire_Put(o, none, 5);
                 OutStr(o, Str8Lit("\n"));
                 continue;
             }
@@ -511,7 +391,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             String8 record[4] = { path, Proj_Text(p, path), Str8Prefix(OutString(&more), paints),
                                   Str8Skip(OutString(&more), paints) };
             OutStr(o, Str8Lit("t\t"));
-            out_fields(o, record, 4);
+            Wire_Put(o, record, 4);
             OutStr(o, Str8Lit("\n"));
         }
         ArenaRelease(more_arena);
@@ -532,7 +412,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         }
         String8 answer[4] = { done ? Str8Lit("1") : Str8Lit("0"), OutString(&undo), OutString(&message),
                               OutString(&now) };
-        out_fields(o, answer, 4);
+        Wire_Put(o, answer, 4);
         ArenaRelease(undo.arena);
         ArenaRelease(message.arena);
         ArenaRelease(now.arena);
@@ -568,13 +448,13 @@ void Proj_Serve(void) {
             Proj_EndIdle(st.p);
         ArenaTemp t = ScratchGet(0, 0);
         String8 word, body;
-        if (!wire_read(in, t.arena, &word, &body) || Str8Match(word, Str8Lit("quit"))) {
+        if (!Wire_Read(in, t.arena, &word, &body) || Str8Match(word, Str8Lit("quit"))) {
             ScratchRelease(t);
             break;
         }
         Out o = OutMake();
         String8 answer = serve_one(&st, t.arena, word, body, &o);
-        wire_write(OS_STDOUT, answer, OutString(&o));
+        Wire_Write(OS_STDOUT, answer, OutString(&o));
         ArenaRelease(o.arena);
         ScratchRelease(t);
         serve_ahead(&st);
@@ -666,19 +546,19 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
      * source gave one too many to the last. Taken for this one's, every answer
      * from here on would be of the question before. (Before the first question
      * it is no answer at all, and that is told: a source printing.) */
-    b32 one_too_many = r->last_word.size && wire_waiting(&r->wire);
+    b32 one_too_many = r->last_word.size && Wire_Waiting(&r->wire);
 
     __atomic_store_n(&r->asked_ms, OS_NowMs(), __ATOMIC_RELAXED);
-    wire_write(r->proc.in, Str8C(word), body);
+    Wire_Write(r->proc.in, Str8C(word), body);
     String8 got;
     b32 came = b_true;
     if (one_too_many) {
         ArenaTemp t = ScratchGet(&arena, 1);
         String8 dropped;
-        came = wire_read(&r->wire, t.arena, &got, &dropped);
+        came = Wire_Read(&r->wire, t.arena, &got, &dropped);
         ScratchRelease(t);
     }
-    came = came && wire_read(&r->wire, arena, &got, answer);
+    came = came && Wire_Read(&r->wire, arena, &got, answer);
     __atomic_store_n(&r->asked_ms, 0, __ATOMIC_RELAXED);
     if (!came) {
         r->dead = b_true;
@@ -845,8 +725,8 @@ internal void remote_keep_texts(Remote *r, String8 delta, String8 *shown, u32 co
 /* a delta on the index: the old records of the nodes it names go, its own come */
 internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaTemp t = ScratchGet(0, 0);
-    String8 *gone = PushArrayNoZero(t.arena, String8, count_lines(delta));
-    String8 *only_shown = PushArrayNoZero(t.arena, String8, count_lines(delta));
+    String8 *gone = PushArrayNoZero(t.arena, String8, Wire_Lines(delta));
+    String8 *only_shown = PushArrayNoZero(t.arena, String8, Wire_Lines(delta));
     u32 gone_count = 0, only_shown_count = 0;
     Out shown = OutMake(), kinds = OutMake(), named = OutMake();
     for (String8 rest = delta; rest.size;) {
@@ -1009,7 +889,7 @@ internal b32 layer_want(Project *p, String8 name, b32 on, b32 by_user, Arena *ar
     ArenaTemp t = ScratchGet(&arena, 1);
     String8 body[3] = { name, on ? Str8Lit("1") : Str8Lit("0"), Str8Lit("user") };
     Out o = OutMake();
-    out_fields(&o, body, on && by_user ? 3 : 2);
+    Wire_Put(&o, body, on && by_user ? 3 : 2);
     String8 answer;
     b32 done = remote_ask(p->remote, t.arena, "layer", OutString(&o), &answer);
     *why = Str8Copy(arena, answer);
@@ -1303,7 +1183,7 @@ internal b32 remote_hello(Remote *r, Arena *arena, String8 with, String8 program
         return b_false;
     }
     String8 f[2]; /* PROTOCOL [WHO] */
-    wire_fields(arena, answer, f, 2);
+    Wire_Fields(arena, answer, f, 2);
     u64 theirs = Str8ToU64(f[0], 10);
     if (f[0].size && theirs == REMOTE_PROTOCOL)
         return b_true;
@@ -1379,7 +1259,7 @@ SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
         b32 yes = remote_ask(r, arena, "hello", Str8F(arena, "%u", REMOTE_PROTOCOL), &answer);
         b32 late = r->dead && OS_NowMs() >= r->wire.until;
         if (yes)
-            wire_fields(arena, answer, f, 2);
+            Wire_Fields(arena, answer, f, 2);
         if (late)
             OS_ProcKill(&r->proc);
         i32 code = OS_ProcStop(&r->proc);
@@ -1445,7 +1325,7 @@ internal void remote_close(Remote *r) {
         free(r->here);
     } else {
         if (!r->dead)
-            wire_write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
+            Wire_Write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
         OS_ProcStop(&r->proc);
     }
     ArenaRelease(r->kept);
@@ -1572,7 +1452,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     if (opened) {
         String8 ask[2] = { dir, grain };
         Out o = OutMake();
-        out_fields(&o, ask, 2);
+        Wire_Put(&o, ask, 2);
         if (args.size) {
             OutStr(&o, Str8Lit("\t"));
             OutStr(&o, args); /* fields already */
@@ -1580,7 +1460,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         opened = remote_ask(r, arena, "open", OutString(&o), &answer);
         ArenaRelease(o.arena);
         if (opened)
-            wire_fields(arena, answer, f, 5);
+            Wire_Fields(arena, answer, f, 5);
     }
     if (!opened) {
         opening_over();
@@ -1654,14 +1534,14 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
 internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, String8 *f, String8 *error) {
     Out ask = OutMake();
     String8 asked[2] = { dir, grain }, answer;
-    out_fields(&ask, asked, 2);
+    Wire_Put(&ask, asked, 2);
     b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer);
     ArenaRelease(ask.arena);
     if (!opened) {
         *error = Str8Copy(arena, answer);
         return b_false;
     }
-    wire_fields(arena, answer, f, 5); /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    Wire_Fields(arena, answer, f, 5); /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
     r->flags = source_flags(f[2]);
     r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
     return b_true;
@@ -1826,7 +1706,7 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
                 continue;
             /* ID (the one asked) TEXT SPANS HUNKS K [TAB [panel KEY [N [shown]] | find TEXT [PAGES]]] */
             String8 part[10];
-            wire_fields(t.arena, fields, part, 10);
+            Wire_Fields(t.arena, fields, part, 10);
             String8 what = ask->panel ? Str8Lit("panel") : ask->find.size ? Str8Lit("find") : Str8(0, 0);
             String8 of = ask->panel ? ask->key : ask->find;
             b32 as_asked = Str8Match(part[6], what) && Str8Match(part[7], of);
@@ -1872,7 +1752,7 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
     found->hits = PushArray(arena, FindHit, max);
     while (answer.size) {
         String8 field[7], line = Str8Eat(&answer, '\n');
-        wire_fields(arena, line, field, 7);
+        Wire_Fields(arena, line, field, 7);
         if (!field[0].size)
             continue; /* nothing to go to */
         if (found->count == max) {
@@ -1998,7 +1878,7 @@ internal b32 remote_refresh_view(Project *p, String8 view) {
         body = Str8F(t.arena, "%.*s\n%.*s", Str8Expand(flags), Str8Expand(view));
     if (remote_ask(r, t.arena, "refresh", body, &answer)) {
         String8 first = Str8Eat(&answer, '\n');
-        wire_fields(t.arena, first, f, 3);
+        Wire_Fields(t.arena, first, f, 3);
         /* 2: the map is as it was, but not what is being read of it */
         changed = Str8Match(f[0], Str8Lit("1"));
         r->read_changed = Str8Match(f[0], Str8Lit("2"));
@@ -2131,7 +2011,7 @@ Index *Proj_TakeIndex(Project *p, b32 layers) {
 /* The colours among a text's spans (LINE COL LEN CLASS ...): what a node's
  * own text shows of them. What else a span says is for pages (spans_parse) */
 internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
-    Paint *paints = PushArray(arena, Paint, count_lines(spans) + 1);
+    Paint *paints = PushArray(arena, Paint, Wire_Lines(spans) + 1);
     *count = 0;
     while (spans.size) {
         String8 line = Str8Eat(&spans, '\n');
@@ -2155,14 +2035,14 @@ internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
  * [EDIT [PAGE [TAB [K [AT]]]]]]]], each field escaped as an index field (`spans` is the
  * t record's field, already unescaped once). In `arena` */
 internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count) {
-    TextSpan *out = PushArray(arena, TextSpan, count_lines(spans) + 1);
+    TextSpan *out = PushArray(arena, TextSpan, Wire_Lines(spans) + 1);
     *count = 0;
     while (spans.size) {
         String8 line = Str8Eat(&spans, '\n');
         if (!line.size)
             continue;
         String8 f[13];
-        wire_fields(arena, line, f, 13);
+        Wire_Fields(arena, line, f, 13);
         TextSpan *sp = &out[(*count)++];
         sp->line = (u32)Str8ToU64(f[0], 10);
         sp->col = (u32)Str8ToU64(f[1], 10);
@@ -2245,7 +2125,7 @@ internal String8 remote_take_files(Remote *r, Arena *arena, String8 text) {
             continue;
         }
         String8 part[5]; /* ID TEXT SPANS HUNKS [K] */
-        wire_fields(t.arena, fields, part, 5);
+        Wire_Fields(t.arena, fields, part, 5);
         if (part[4].size)
             continue; /* a page: not the node's text */
         remote_file_set(r, remote_file(r, part[0]), part[1], part[2], part[3]);
@@ -2276,7 +2156,7 @@ internal Paint *remote_paint(Project *p, String8 path, u32 *count) {
 
 internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     String8 answer = remote_held(p, path)->hunks;
-    ProjHunk *hunks = PushArray(arena, ProjHunk, count_lines(answer) + 1);
+    ProjHunk *hunks = PushArray(arena, ProjHunk, Wire_Lines(answer) + 1);
     *count = 0;
     while (answer.size) {
         String8 line = Str8Eat(&answer, '\n');
@@ -2406,7 +2286,7 @@ b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now) {
     b32 done = b_false;
     b32 was_there = !r->dead;
     if (remote_ask(r, t.arena, "edit", op, &answer)) {
-        wire_fields(t.arena, answer, f, 4);
+        Wire_Fields(t.arena, answer, f, 4);
         done = Str8Match(f[0], Str8Lit("1"));
         OutStr(undo, f[1]);
         OutStr(message, f[2]);

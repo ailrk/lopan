@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "lopan.h"
+#include "lopan_wire.h"
 
 #include <stdlib.h>
 
@@ -243,10 +244,6 @@ u32 Scan_TextWraps(String8 text, u32 width) {
             col += i < text.size ? Utf8Cells(text.str + i, text.size - i) : 1;
     }
     return extra;
-}
-
-LongLines Lines_Parse(String8 s) {
-    return Str8Match(s, Str8Lit("wrap")) ? Lines_Wrap : Str8Match(s, Str8Lit("cut")) ? Lines_Cut : Lines_Full;
 }
 
 internal int cmp_str(void const *a, void const *b, void *ctx) {

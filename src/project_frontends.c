@@ -7,18 +7,6 @@
 
 /* ---- the frontends table ---- */
 
-String8 Lopan_Home(Arena *arena) {
-    String8 env = OS_Env("LOPAN_HOME");
-    if (env.size)
-        return Str8Copy(arena, env);
-    String8 dir = Str8PathDir(OS_ExePath(arena));
-    String8 a = Str8PathJoin(arena, dir, Str8Lit("lang"));
-    if (OS_StatPath(a).kind == OS_Kind_Dir)
-        return a;
-    String8 b = OS_RealPath(arena, Str8PathJoin(arena, dir, Str8Lit("../share/lopan")));
-    return b;
-}
-
 /* a frontend that stays, started: it answers for a few files at a time (--serve) */
 internal void front_serve(Project *p, FrontCmd *fc) {
     String8 argv[40];

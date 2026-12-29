@@ -1206,11 +1206,7 @@ String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
  * goes to the user's cache, never into the project: deleting it costs
  * time and nothing else. */
 String8 Proj_CachePath(Project *p, Arena *arena, char const *name) {
-    String8 cache = OS_UserDir(arena, OS_Dir_Cache);
-    if (!cache.size)
-        return Str8(0, 0);
-    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
-    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(p->name), 12, (char *)key.str, name);
+    return Lopan_CachePath(arena, p->root, p->name, p->grain, name);
 }
 
 /* The index is linked already (as Proj_Index leaves it): linked again

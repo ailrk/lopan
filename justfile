@@ -21,6 +21,7 @@ osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
 base   := "src/base_cbelt.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
 core   := base + " src/lopan_index.c \
+           src/lopan_wire.c \
            src/lopan_project.c \
            src/lopan_edit.c \
            src/lopan_group.c \
