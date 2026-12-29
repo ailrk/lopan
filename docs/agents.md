@@ -20,6 +20,7 @@ lives in `agents/` and can be left out of the build.
 | | how | Claude Code | GitHub Copilot | others |
 |---|---|---|---|---|
 | file changes in the timeline | lopan watches the files | yes | yes | yes |
+| reading other maps you have open, once you allow it | MCP | yes | not tried | not tried |
 | querying the map; `say`, `show` | MCP (`lopan-agent mcp`) | yes | yes (VS Code, CLI) | any with MCP |
 | the same without MCP | `lopan tell` from a shell | yes | yes | any that runs commands |
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
@@ -161,6 +162,47 @@ claude` again: it adds the hook that tells when Claude Code waits for you.
 - On Windows this has been tried under Wine, with another program in Claude
   Code's place.
 
+## Letting an agent read a map of something else
+
+A window can show more than this project's code: a running program, a
+cluster, a database ([remote.md](remote.md)), or a project on another machine.
+An agent gets nothing of such a map until you allow it. When it asks, a line
+comes up in that window:
+
+    claude 0f0b "mend the cart" wants to read this map: prod:shop
+    opened with my-source
+    It says: "to see why the shop is slow"               [Allow]  [No]
+
+- **Only a click answers**, and only once the line has stood still for a
+  second. No key does, no setting, and nothing an agent writes. Until then
+  the agent is told that you were asked, not what the map is of.
+- **Allow** holds for that session, this map and this window, until you close
+  it, open something else, or the agent ends. After `/clear` it is another
+  session, and you are asked anew. (Without the hooks lopan doesn't hear of
+  `/clear`; the sign then goes on naming the session before.) Nothing of it is kept on
+  disk. A sign at the foot of the window says who may read; a click on it
+  ends that.
+- **No** holds as long. A sign says so for a minute; click it if you want to
+  be asked again.
+- Each question it asks then stands in the log as one quiet line.
+
+The map is named as you opened it, not as its program calls itself. What the
+agent says of itself is in its own words: any program could call itself
+`claude`.
+
+What it reads goes where everything it reads goes: to its maker's servers.
+What you take back is what comes next, not what it has read. A value the
+map's program hides stays hidden from an agent, also after you had it shown
+to you.
+
+**This is no wall around what the map shows.** An agent that may run commands
+as you can start the same programs itself and read your files. The question
+keeps lopan from being the way in.
+
+The questions and answers lie in `~/.local/state/lopan/maps/`, readable by you
+alone, each until it is read, ten seconds at the most. A question goes to the
+window that shows the map; the program behind it isn't started a second time.
+
 ## Tools
 
 | tool | arguments | returns |
@@ -168,6 +210,8 @@ claude` again: it adds the hook that tells when Claude Code waits for you.
 | `find` | `query`, `kind` | places by name or path: kind, name, file:lines, id |
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
 | `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
+| `maps` | `why` | the maps of other things you have open and allow it to read (above) |
+| `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |
 | `mentions` | `place` | every place its name appears: file:line:column |
 | `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
@@ -185,6 +229,17 @@ what is missing, and the number to go on `from`:
     and 20 more, together 1925 of the 33865 lines; go on with from=41
 
 A project's own layers run commands, so an agent can't ask for them.
+
+With `map`, as `maps` names it, `find`, `describe` and `inside` ask that map
+instead of the code. A place is then an id on it, and `by` a layer it has;
+without `by` the largest box comes first. `read` gives a page as its program
+wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
+that key the agent gets what the panel beside the page shows you. It names
+lines by key, since a live page may have moved by the next question, and is
+told when what it goes on with has changed since the part before. `find` in
+`read` looks through a whole tab, if the map's program can do that, and says
+that it finds by nothing it hides (`find-seen`, [remote.md](remote.md)):
+else an agent could try guesses at a hidden value.
 
 ## Other agents
 

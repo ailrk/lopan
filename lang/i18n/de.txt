@@ -478,3 +478,14 @@ attached	verbunden
 ▾  less	▾  weniger
 ▸  more	▸  mehr
 write to an agent's session	einer Agentensitzung schreiben
+%.*s wants to read this map:	%.*s möchte diese Karte lesen:
+opened with %.*s	geöffnet mit %.*s
+It says: \"%.*s\"	Der Agent sagt: \"%.*s\"
+What it reads may be sent to the agent's maker.	Was er liest, kann an den Hersteller des Agenten gesendet werden.
+Allow holds until you stop it or close this window.	Erlauben gilt, bis du es beendest oder dieses Fenster schließt.
+Allow	Erlauben
+No	Nein
+%.*s reads this map	%.*s liest diese Karte
+%.*s may not read this map	%.*s darf diese Karte nicht lesen
+Click to stop it. What it has read already can't be taken back.	Klicken, um es zu beenden. Was schon gelesen wurde, lässt sich nicht zurücknehmen.
+Click to be asked again.	Klicken, um wieder gefragt zu werden.

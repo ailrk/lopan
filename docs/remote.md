@@ -498,7 +498,7 @@ once more, as SPANS are.
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
 | PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
-| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading and in each row of a table, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). `find`: the source can look through all of the topic, not only the page that is here (below). A word the window doesn't know is passed over |
+| FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading and in each row of a table, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). `find`: the source can look through all of the topic, not only the page that is here (below). `find-seen`, with `find`: it finds by nothing but what the pages show, so that nobody learns there what is hidden (below). A word the window doesn't know is passed over |
 
 A page of a tab is asked for by a line `ID K NAME` of `files`, K from 1
 to PAGES, and its `t` record ends in K and NAME. Nothing of a tab is
@@ -537,6 +537,13 @@ CHANGED `2` when there is more. The window asks for it again as for any
 page, with the same TEXT, turns its pages, and goes back to the page and the
 cell the reader came from when they end the search (Esc). To open another tab or
 box, or to follow a link, ends the answer, too.
+If a tab hides something, whoever searches could try guesses at it: `column
+value` that finds a row says that the value is right. The person at the window
+may; an agent that the user lets read the map may not. So lopan passes
+an agent's search on only where the tab has the flag `find-seen`: there
+the source looks at nothing but what its pages show, and what is hidden is not
+found, whatever TEXT is. Without the flag the agent is told to read the pages.
+
 TEXT may be private: a source keeps it nowhere. Nobody is asked while the
 words are typed, and a source without the flag never.
 

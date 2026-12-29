@@ -165,15 +165,17 @@ enum {
     Hot_Arrow,
     Hot_InfoFold,
     Hot_FeedFold,
-    Hot_FeedMore,  /* a long message, or what else was said with it: shown whole, or no more */
-    Hot_FeedLink,  /* a name in a message that is a place on the map */
-    Hot_ChatMenu,  /* the name over the log: which session to write to */
-    Hot_ChatPick,  /* one of them; past the last: none */
-    Hot_ChatLine,  /* the line to write in */
-    Hot_ChatAbout, /* the x by what goes along */
-    Hot_ChatDrop,  /* a message that waits: taken back */
-    Hot_ChatBack,  /* ... its words put back into the line */
-    Hot_ChatNow,   /* ... sent all the same */
+    Hot_FeedMore,     /* a long message, or what else was said with it: shown whole, or no more */
+    Hot_FeedLink,     /* a name in a message that is a place on the map */
+    Hot_ChatMenu,     /* the name over the log: which session to write to */
+    Hot_ChatPick,     /* one of them; past the last: none */
+    Hot_ChatLine,     /* the line to write in */
+    Hot_ChatAbout,    /* the x by what goes along */
+    Hot_ChatDrop,     /* a message that waits: taken back */
+    Hot_ChatBack,     /* ... its words put back into the line */
+    Hot_ChatNow,      /* ... sent all the same */
+    Hot_ReaderAnswer, /* may an agent read this map: Allow, No */
+    Hot_ReaderSign,   /* one that may, or may not: ended, or asked about again */
     Hot_More,
     Hot_InfoBar,
     Hot_Split,
@@ -266,7 +268,7 @@ enum {
 
 /* which topic (view_editor_tabs.c). name_len 0: the node has none, only pages */
 typedef struct {
-    u8 name[120];
+    u8 name[TAB_NAME_MAX];
     u32 name_len;
     b32 end;   /* what is new comes at its end, and the reader who is there stays there */
     b32 panel; /* there is more to say about what is on it */
@@ -677,6 +679,15 @@ typedef struct {
     f32 head_y, line_y, about_y, menu_y;
 } Chat;
 
+/* an agent's program that wants to read this map (view_reader.c), and what the user said */
+typedef struct {
+    u64 word;
+    u8 name[100], session[16], title[160], why[400];
+    u32 name_len, session_len, title_len, why_len;
+    ReadMay may;
+    f64 no_since; /* a `no`: since when its sign stands */
+} Reader;
+
 /* A row of a source's stats panel (docs/remote.md: stat lines), and what it
  * was the last few times it came: a small line chart of FILL */
 #define STAT_HISTORY 60
@@ -925,6 +936,13 @@ struct View {
     u64 hits_of; /* the words the list is of */
     /* and what a source has that is not on the map (view_find.c) */
     AskState find_state;
+    Reader readers[8];
+    u32 reader_count;
+    u64 reader_line;  /* the line that stands: about whom, and where; 0: none */
+    f64 reader_since; /* ... since when it has stood there */
+    f32 reader_h;     /* what it takes of the top */
+    u8 place[1100], program[300];
+    u32 place_len, program_len;
     u8 trouble[200]; /* what is wrong with the source (View_SetTrouble) */
     u32 trouble_len;
     b32 find_out;   /* a question is on its way */
@@ -1060,6 +1078,12 @@ internal f32 chat_foot_h(View *v, f32 w);
 internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w);
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room);
 internal void chat_state(View *v, Out *o);
+/* view_reader.c */
+internal void reader_state(View *v, Out *o);
+internal f64 reader_next(View *v, f64 now);
+internal void draw_reader_line(View *v);
+internal void draw_reader_signs(View *v);
+internal b32 reader_press(View *v, Hot *h);
 internal void history_clear(View *v);
 internal Camera camera_goal(View *v);
 internal void history_keep(View *v);
@@ -2772,8 +2796,10 @@ internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *n
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
     v->wanted_count = 0; /* nodes of the index before */
-    if (v->proj != p)
+    if (v->proj != p) {
         View_SetStats(v, Str8(0, 0), Str8(0, 0)); /* another project: none of the last one's stats */
+        View_ReadersGone(v);                      /* and a yes was for that one */
+    }
     b32 same_project = old && v->proj == p;
     b32 same_place = same_project || (old && v->hist.stays);
     v->hist.stays = b_false;
@@ -3096,6 +3122,7 @@ f64 View_NextChange(View *v, f64 now) {
     }
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
+    SOONER(reader_next(v, now));
     if ((v->follow && v->feed_count) || v->chat.to.id_len)
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
 #undef SOONER
@@ -3315,6 +3342,8 @@ internal void show_all(View *v) {
 #include "view_lists.c"
 
 #include "view_chat.c"
+
+#include "view_reader.c"
 
 #include "view_menu.c"
 

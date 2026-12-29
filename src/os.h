@@ -162,6 +162,7 @@ void OS_WatchFree(OS_Watch *w);                           /* done with it (0: no
 /* the user said where (a setting): that directory from now on; empty: the system's again */
 void OS_SetUserDir(OS_DirKind kind, String8 path);
 void OS_SetEnv(char const *name, String8 value);
+void OS_SleepMs(u32 ms);
 u64 OS_NowMs(void);    /* a clock that only goes forward */
 u64 OS_UnixTime(void); /* seconds since 1970: the calendar's, not a stopwatch's */
 

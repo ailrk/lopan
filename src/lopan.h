@@ -485,6 +485,24 @@ typedef struct {
     b32 shown; /* panel: with what is hidden in it. The answer is for the reader's eyes: nothing of it is written down */
 } PageAsk;
 
+/* A topic a node can be read by (attribute `tabs`), with pages of its own */
+#define TAB_NAME_MAX 120
+typedef struct {
+    String8 name, says; /* says: a few letters beside the name */
+    u32 pages;
+    b32 first;     /* a window opened on the node opens here */
+    b32 end;       /* it opens at its end, and stays there while the reader does */
+    b32 panel;     /* there is more to say about what is on it */
+    b32 parts;     /* and that is in parts */
+    b32 tint;      /* its cells stand on a ground, a tone for each KEY */
+    b32 aside;     /* its titles stand beside what they are over, where there is room */
+    b32 find;      /* the source can look through all of it */
+    b32 find_seen; /* and finds only by what its pages show: an agent may have it look, too */
+} Tab;
+/* a node's tabs, from its attribute, in `arena`, in the order of their row; how many: 0 if it has none */
+u32 Tabs_Read(String8 lines, Arena *arena, Tab **out);
+u32 Tab_Named(Tab const *tabs, u32 count, String8 name); /* which has that name; NODE_NONE: none */
+
 /* its answer, in `arena`. False if there is none (a project on this disk
  * has no pages). It waits on the network */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page);
@@ -768,6 +786,74 @@ void Mailbox_Close(Mailbox *box);
 /* for the window: the sessions on that project, in it or around it, the last one started first */
 u32 Sessions_List(Arena *arena, String8 root, AgentSession **out);
 b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
+
+/* ---- an agent's question for a map that a window shows (lopan_desk.c, lopan_ask.c) ---- */
+
+/* What is asked, and by whom. What isn't said is empty, or 0 */
+typedef struct {
+    String8 number;       /* the question's own */
+    String8 reader, word; /* the agent's program (MapReader): its id, and what only it knows */
+    String8 from;         /* what the agent calls itself */
+    String8 session, title;
+    String8 why;  /* its reason, for the user */
+    String8 tool; /* maps, read, find, describe, inside */
+    String8 place, tab, key, part, words, by;
+    u32 page, nth, line; /* each from 1. nth: which of several cells with that key; line: where to go on, or the row */
+} MapAsk;
+
+/* What an answer is a part of, as checksums: which page or list, and all that it says now. The next part may be of another
+ * state of it, and the two together would say what never was. 0 0: it is no part of anything */
+typedef struct {
+    u64 what, says;
+} AskPart;
+
+/* the window's: where questions for its map arrive */
+typedef struct {
+    u8 number[12];
+    u64 key, ms; /* whose it is, and when it was written */
+    b32 says;    /* it has something of the map in it */
+} DeskAnswer;
+typedef struct {
+    Arena *arena; /* 0: it has none */
+    String8 id;
+    isize lock;
+    DeskAnswer answers[32]; /* written, and maybe not fetched yet; the oldest first */
+    u32 answer_count;
+} Desk;
+b32 Desk_Open(Desk *d);
+void Desk_Close(Desk *d);
+String8 Desk_Dir(Arena *arena);                    /* the folder where they arrive, to be watched */
+b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask); /* one that waits, taken away; false: there is none */
+/* who asks, as a number: the agent's program, and that in its session of now, to which a yes is given. Never 0 */
+u64 Desk_Program(MapAsk const *ask);
+u64 Desk_Key(MapAsk const *ask);
+/* how: ok (the text is what was asked for), asked (the user has not answered), no, full (no room to ask them) */
+b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, AskPart part, String8 text);
+/* answers nobody fetched are taken away: those that are old; with a key, all that say something of the map to that asker */
+void Desk_Sweep(Desk *d, u64 key);
+b32 Reader_Runs(String8 id); /* does the program run that asked? */
+
+/* the agent's program: who it is, as long as it runs */
+typedef struct {
+    String8 id, word;
+    isize lock;
+} MapReader;
+b32 Reader_Open(MapReader *r, Arena *arena);
+void Reader_Close(MapReader *r);
+String8 *Desks_List(Arena *arena, String8 own, u32 *count); /* the desks of windows that run. own: this program's id */
+/* the question's number; empty: it could not be asked */
+String8 Desk_Ask(Arena *arena, String8 desk, MapAsk const *ask);
+b32 Desk_Took(String8 desk, String8 number); /* the window has taken it */
+b32 Desk_Fetch(Arena *arena, String8 desk, String8 number, String8 *how, AskPart *part,
+               String8 *text); /* false: not there yet */
+void Desk_Withdraw(String8 desk, String8 number);
+
+/* What a map says to such a question, as text: from the index as it is shown, and from the source's own pages (it may wait on
+ * the network). Never more than ASK_BYTES and a last line, which says what is missing and how to go on. What the source hides
+ * stays hidden */
+#define ASK_BYTES 4096
+#define ASK_ROWS  40
+AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o);
 
 /* ---- settings (lopan_settings.c) ---- */
 

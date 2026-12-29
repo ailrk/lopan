@@ -1088,3 +1088,8 @@ i32 OS_WatchPoll(OS_Watch *w) {
     return -1;
 }
 #endif
+
+void OS_SleepMs(u32 ms) {
+    struct timespec moment = { ms / 1000, (long)(ms % 1000) * 1000000 };
+    nanosleep(&moment, 0);
+}

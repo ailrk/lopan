@@ -44,6 +44,8 @@ struct Job {
     PageAnswer page;  /* ... and its answer */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
+    MapAsk map_ask;   /* an agent's question (ask_start) */
+    AskPart part;     /* and what its answer is a part of */
     Out undo, msg, now;
     Out rest; /* of a set that failed half way: what is not done */
 };
@@ -349,6 +351,18 @@ internal void open_done(App *a, Job *j) {
     } else {
         View_SamePlace(a->view);
     }
+    {
+        /* how the map is named to the user when an agent asks to read it: as they opened it */
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 with = Str8(0, 0), place = Str8Copy(t.arena, a->place);
+        if (Proj_PlaceIsRemote(place, &with, 0, 0) && with.size)
+            Str8Eat(&place, '\t');
+        for (usize i = 0; i < place.size; i++) /* (between them the arguments for the source) */
+            if (place.str[i] == '\t')
+                place.str[i] = ' ';
+        View_SetPlace(a->view, place, with);
+        ScratchRelease(t);
+    }
     a->layers = j->layers;
     /* what other programs say from now on (what they said before is history) */
     a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
@@ -400,6 +414,8 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     View_SetCan(a->view, Proj_Can(a->proj));
+    if (!a->scripted)
+        desk_open(a);
     if (!Proj_IsRemote(a->proj))
         frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;

@@ -384,6 +384,22 @@ internal b32 sc_clipboard(ScriptArgs *s) {
     ScratchRelease(t);
     return b_true;
 }
+/* reader NAME|SESSION|TITLE|WHY: as if an agent asked to read this map. (No agent reaches a script's window: nobody could say
+ * yes there but the script) */
+internal b32 sc_reader(ScriptArgs *s) {
+    String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|'), title = Str8Eat(&rest, '|');
+    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, rest);
+}
+/* desk: agents' questions are taken here, as in a window nobody drives; one is waited for, a while */
+internal b32 sc_desk(ScriptArgs *s) {
+    App *a = s->a;
+    if (!a->desk.arena)
+        desk_open(a);
+    desk_tidy(a);
+    for (u64 end = OS_NowMs() + 4000; !desk_serve(a) && OS_NowMs() < end;)
+        SDL_Delay(5);
+    return b_true;
+}
 /* the look a window takes by itself at once, as something is awaited (VCmd_Look); none was asked for: no look */
 internal b32 sc_due(ScriptArgs *s) {
     App *a = s->a;
@@ -464,6 +480,8 @@ enum {
  *   way            the way between two places      related        how many lines each way
  *   pins           how many pins                   value NAME     a layer's value at the selection
  *   clipboard TEXT as if TEXT (\n, \t) were copied elsewhere   typed   what is in the box at the top
+ *   reader NAME|SESSION|TITLE|WHY   as if an agent asked to read this map: the line stands there, and no agent hears of it
+ *   desk           an agent's question for this map, taken and answered as a window does; waited for up to 4 seconds
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  */
@@ -515,6 +533,8 @@ internal struct {
     { "pins", sc_pins, 0 },
     { "value", sc_value, 0 },
     { "clipboard", sc_clipboard, 0 },
+    { "reader", sc_reader, Sc_OwnClock },
+    { "desk", sc_desk, Sc_OwnClock },
     { "copied", sc_copied, 0 },
     { "typed", sc_typed, 0 },
     { "time", sc_time, 0 },

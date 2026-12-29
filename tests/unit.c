@@ -548,6 +548,127 @@ static void test_inbox(Arena *arena) {
 
 /* ---- the mailbox: what the window writes reaches one session, and only it ---- */
 
+/* what is printed comes whole, however long: at the buffer's size, one before and one after, and far beyond it */
+static void test_out_long(Arena *arena) {
+    u8 *a = PushArrayNoZero(arena, u8, 100000);
+    memset(a, 'a', 100000);
+    u32 sizes[] = { 0, 509, 510, 511, 512, 513, 100000 };
+    for (u32 i = 0; i < ArrayCount(sizes); i++) {
+        Out o = OutMake();
+        OutF(&o, "%.*s|", (int)sizes[i], (char *)a);
+        String8 s = OutString(&o);
+        CHECK(s.size == sizes[i] + 1 && s.str[sizes[i]] == '|');
+        ArenaRelease(o.arena);
+    }
+}
+
+/* an agent's question on its way to a window and back, and what must not come through */
+static void test_desk(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    Settings_Set("state", Str8C(dir));
+    Desk one, two;
+    MapReader me, other;
+    CHECK(Desk_Open(&one) && Desk_Open(&two) && Reader_Open(&me, arena) && Reader_Open(&other, arena));
+    CHECK(!Str8Match(one.id, two.id) && !Str8Match(me.id, other.id) && !Str8Match(me.word, other.word));
+    CHECK((OS_StatPath(Desk_Dir(arena)).mode & 077) == 0);
+    u32 count;
+    Desks_List(arena, me.id, &count);
+    CHECK(count == 2);
+
+    /* it comes whole, to the window it was for, once */
+    MapAsk ask = { .reader = me.id,
+                   .word = me.word,
+                   .from = Str8Lit("claude"),
+                   .tool = Str8Lit("read"),
+                   .place = Str8Lit("a\tb\nc"),
+                   .key = Str8Lit("k\\"),
+                   .page = 3 };
+    MapAsk got;
+    String8 how = { 0 }, text = { 0 };
+    AskPart part = { 0xfedcba9876543210, 7 };
+    CHECK(!Desk_Next(&one, arena, &got));
+    String8 number = Desk_Ask(arena, one.id, &ask);
+    CHECK(number.size && !Desk_Took(one.id, number) && !Desk_Next(&two, arena, &got));
+    CHECK(Desk_Next(&one, arena, &got) && Desk_Took(one.id, number) && !Desk_Next(&one, arena, &ask));
+    CHECK_STR(got.place, "a\tb\nc");
+    CHECK_STR(got.key, "k\\");
+    CHECK(got.page == 3 && got.line == 0 && Str8Match(got.number, number) && !got.why.size);
+    CHECK(!Desk_Fetch(arena, one.id, number, &how, &part, &text));
+    CHECK(Desk_Answer(&one, &got, "ok", part, Str8Lit("two\nlines")));
+    CHECK(!Desk_Fetch(arena, two.id, number, &how, &part, &text));
+    part = (AskPart){ 0 };
+    CHECK(Desk_Fetch(arena, one.id, number, &how, &part, &text) &&
+          !Desk_Fetch(arena, one.id, number, &how, &part, &text));
+
+    CHECK(part.what == 0xfedcba9876543210 && part.says == 7);
+
+    /* another's word, or another's id, is somebody else: nobody's yes is for them */
+    ask = got;
+    u64 mine = Desk_Key(&ask);
+    ask.word = other.word;
+    CHECK(Desk_Key(&ask) != mine);
+    ask = got;
+    ask.reader = other.id;
+    CHECK(Desk_Key(&ask) != mine);
+    /* nor is it for another session of the same program (/clear), which the window knows to be the same program */
+    ask = got;
+    ask.session = Str8Lit("another");
+    CHECK(Desk_Key(&ask) != mine && Desk_Program(&ask) == Desk_Program(&got));
+
+    /* a yes taken back takes the answers with it that were not fetched: his that had it, and only what says something */
+    ask = got;
+    MapAsk his = got;
+    his.reader = other.id;
+    his.word = other.word;
+    his.number = Desk_Ask(arena, one.id, &his);
+    ask.number = Desk_Ask(arena, one.id, &ask);
+    MapAsk refused = got;
+    refused.number = Desk_Ask(arena, one.id, &refused);
+    Desk_Answer(&one, &ask, "ok", part, Str8Lit("secret"));
+    Desk_Answer(&one, &his, "ok", part, Str8Lit("his"));
+    Desk_Answer(&one, &refused, "no", part, Str8(0, 0));
+    Desk_Sweep(&one, 0); /* none is old */
+    CHECK(one.answer_count == 4);
+    Desk_Sweep(&one, mine);
+    CHECK(!Desk_Fetch(arena, one.id, ask.number, &how, &part, &text));
+    CHECK(Desk_Fetch(arena, one.id, refused.number, &how, &part, &text) && Str8Match(how, Str8Lit("no")));
+    CHECK(Desk_Fetch(arena, one.id, his.number, &how, &part, &text) && Str8Match(text, Str8Lit("his")));
+
+    /* what is no question, or is of a program that doesn't run, is taken away and not answered */
+    String8 stray = Str8F(arena, "%.*s/%.*s.q-0123456789ab", Str8Expand(Desk_Dir(arena)), Str8Expand(two.id));
+    char const *bad[] = { "", "ask\t1\n", "ask\t2\ntool\tmaps\n",
+                          "ask\t1\nreader\t../../../../x\nword\t0123456789ab\ntool\tmaps\n",
+                          "ask\t1\nreader\t0123456789ab\nword\t0123456789ab\ntool\tmaps\n" };
+    for (u32 i = 0; i < ArrayCount(bad); i++) {
+        CHECK(OS_FileWritePrivate(stray, Str8C(bad[i])) && !Desk_Next(&two, arena, &got));
+        CHECK(OS_StatPath(stray).kind == OS_Kind_None);
+    }
+    CHECK(!Desk_Ask(arena, Str8Lit("../inbox"), &ask).size);
+
+    /* the agent's program ends, and so does what was allowed to it (the window asks this) */
+    CHECK(Reader_Runs(me.id));
+    Reader_Close(&me);
+    CHECK(!Reader_Runs(me.id) && Reader_Runs(other.id));
+
+    /* a window killed with an answer and a question unread: whoever looks next takes them away */
+    ask = his;
+    Desk_Ask(arena, one.id, &ask);
+    ask.number = Str8Lit("aaaaaaaaaaaa");
+    Desk_Answer(&one, &ask, "ok", part, Str8Lit("left behind"));
+    OS_LockDrop(one.lock);
+    String8 *ids = Desks_List(arena, other.id, &count);
+    CHECK(count == 1 && Str8Match(ids[0], two.id));
+    Desk_Close(&two);
+    Desk_Close(&two); /* twice is once */
+    Reader_Close(&other);
+    CHECK(OS_DirListKinds(arena, Desk_Dir(arena)).count == 0);
+    ArenaRelease(one.arena);
+    Settings_Set("state", Str8(0, 0));
+}
+
 static void test_sessions(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -1676,6 +1797,136 @@ internal void test_chat(void) {
     View_SetSessions(v, s + 1, 1, 1500, 1 + (1500) * CHAT_WINDOW_DIGITS);
     CHECK(v->chat.ended && v->chat.wait_count == 1 && !chat_given(v, given, &now));
     ScratchRelease(t);
+}
+
+static f32 one_wide(void *ctx);
+
+/* a surface that draws nothing: for what a frame leaves behind (hot places, times) */
+static void no_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h, (void)c;
+}
+static void no_quad(void *ctx, f32 const *xy8, Color c) {
+    (void)ctx, (void)xy8, (void)c;
+}
+static f32 even_width(void *ctx, FontId font, f32 size, String8 s) {
+    (void)ctx, (void)font;
+    return (f32)s.size * size * 0.5f;
+}
+static f32 no_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    (void)x, (void)y, (void)c;
+    return advance > 0 ? (f32)s.size * advance : even_width(ctx, font, size, s);
+}
+static void no_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h;
+}
+static void no_unclip(void *ctx) {
+    (void)ctx;
+}
+
+/* a hot place of that kind and argument, clicked in its middle; false: there is none */
+static b32 click_reader(View *v, u32 kind, u32 arg) {
+    for (u32 i = v->hot_count; i-- > 0;) {
+        Hot h = v->hot[i];
+        if (h.kind == kind && h.arg == arg) {
+            View_MouseDown(v, VButton_Left, h.x + h.w / 2, h.y + h.h / 2, 1, 0);
+            View_MouseUp(v, VButton_Left, h.x + h.w / 2, h.y + h.h / 2);
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* an agent wants to read the map: a click on a button that has stood still allows it, and nothing else does */
+static void test_reader(void) {
+    View *v = held_view();
+    Gfx g = { .w = 1200,
+              .h = 800,
+              .rect = no_rect,
+              .quad = no_quad,
+              .text = no_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    View_SetPlace(v, Str8Lit("prod:shop"), Str8Lit("lopan-kubernetes"));
+    CHECK(View_ReaderAsks(v, 7, Str8Lit("claude"), Str8Lit("0f0b41c8"), Str8Lit("cart"), Str8Lit("why")));
+    CHECK(View_ReaderMay(v, 7) == Read_Asked && View_ReaderMay(v, 8) == Read_Asked);
+
+    /* too soon; and the time begins anew when the button is elsewhere, or the line is about another */
+    View_Draw(v, &g, 10);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+    View_Draw(v, &g, 10.9);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+    CHECK(View_NextChange(v, 10.9) >= 0 && View_NextChange(v, 10.9) < 0.11);
+    g.w = 1300;
+    View_Draw(v, &g, 11.5);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+
+    /* no key, however long it stands; nor what an agent or anybody else writes */
+    View_Draw(v, &g, 20);
+    View_Key(v, VKey_Enter, 0);
+    View_Key(v, VKey_Tab, 0);
+    View_Key(v, VKey_Enter, 0);
+    View_Text(v, Str8Lit("y"));
+    View_Text(v, Str8Lit(" "));
+    View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8Lit("0f0b"), 7, Str8(0, 0), Str8Lit("Allow"), 20);
+    CHECK(View_ReaderMay(v, 7) == Read_Asked);
+
+    View_Draw(v, &g, 21);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Yes);
+    CHECK(View_ReaderMay(v, 8) == Read_Asked); /* that one alone */
+    View_Draw(v, &g, 22);
+    CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes)); /* the line is gone */
+
+    /* the second line has to stand still by itself, though the first stood at the same place */
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
+    View_Draw(v, &g, 30);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_Asked);
+    View_Draw(v, &g, 32);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_No) && View_ReaderMay(v, 8) == Read_No);
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0),
+                          Str8(0, 0))); /* asked again: no second line */
+    View_Draw(v, &g, 34);
+    CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_No);
+    /* the sign of a `no` goes after a minute, and is there for another when the agent asks again; that of a yes stays */
+    View_Draw(v, &g, 34 + 61);
+    CHECK(!click_reader(v, Hot_ReaderSign, 1) && click_reader(v, Hot_ReaderSign, 0));
+    v->readers[0].may = Read_Yes;
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
+    View_Draw(v, &g, 34 + 62);
+
+    /* taken back by its sign; a `no` is asked about again by its own */
+    CHECK(click_reader(v, Hot_ReaderSign, 0) && View_ReaderMay(v, 7) == Read_No);
+    View_Draw(v, &g, 97);
+    CHECK(click_reader(v, Hot_ReaderSign, 1) && View_ReaderMay(v, 8) == Read_Asked);
+    View_ReaderGone(v, 8);
+    CHECK(reader_asked(v) == NONE && v->reader_count == 1);
+
+    /* what it says of itself can't turn the line around, or end its quote */
+    CHECK(View_ReaderAsks(v, 9,
+                          Str8Lit("clau\xe2\x80\xae"
+                                  "de\n"),
+                          Str8Lit("1"), Str8(0, 0),
+                          Str8Lit("a\" b\t\x01\xe2\x80\x8b"
+                                  "c")));
+    Reader *r = reader_find(v, 9);
+    CHECK_STR(Str8(r->name, r->name_len), "claude ");
+    CHECK_STR(Str8(r->why, r->why_len), "a' b c");
+    v->reader_count = 0;
+    CHECK(View_ReaderAsks(v, 10, Str8Lit("x"), Str8Lit("1"), Str8(0, 0),
+                          Str8Lit("ok\xe2\x80\x9d \xc2\xab"
+                                  "b\xef\xbc\x82")));
+    CHECK_STR(Str8(v->readers[0].why, v->readers[0].why_len), "ok' 'b'");
+    for (u64 k = 11; k < 18; k++)
+        CHECK(View_ReaderAsks(v, k, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0)));
+    CHECK(!View_ReaderAsks(v, 18, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0))); /* no room: said, not hidden */
+    v->reader_count = 0;
+
+    /* another map, or the same from a new connection: nobody has a yes for that */
+    v->readers[0].may = Read_Yes;
+    v->proj = (Project *)&g; /* (only held against the next) */
+    View_SetIndex(v, 0, held_index(b_true), 40);
+    CHECK(!v->reader_count && View_ReaderMay(v, 7) == Read_Asked);
 }
 
 /* what stands over the editor has the letters first, though the editor has the focus */
@@ -3211,6 +3462,7 @@ int main(void) {
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
     test_chat();
+    test_reader();
     test_round();
     test_dashes();
     test_hash(arena);
@@ -3226,6 +3478,8 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_sessions(arena);
+    test_desk(arena);
+    test_out_long(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);

@@ -8,76 +8,9 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
-typedef struct {
-    String8 name, says; /* says: a few letters beside the name */
-    u32 pages;
-    b32 first; /* a window opened on the node opens here */
-    b32 end;   /* it opens at its end, and stays there while the reader does */
-    b32 panel; /* there is more to say about what is on it */
-    b32 parts; /* and that is in parts */
-    b32 tint;  /* its cells stand on a ground, a tone for each KEY */
-    b32 aside; /* its titles stand beside what they are over, where there is room */
-    b32 find;  /* the source can look through all of it */
-} Tab;
-
-/* a word among FLAGS, which are parted by spaces */
-internal b32 tab_flag(String8 flags, String8 word) {
-    while (flags.size) {
-        if (Str8Match(Str8Eat(&flags, ' '), word))
-            return b_true;
-    }
-    return b_false;
-}
-
-/* a line of `tabs`: NAME PAGES [SAYS [FLAGS]]. The fields unescaped in `arena`; false if it names nothing */
-internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
-    MemZero(tab, sizeof(*tab));
-    tab->name = Str8Unescape(arena, Str8Eat(&line, '\t'));
-    u64 pages = Str8ToU64(Str8Eat(&line, '\t'), 10);
-    tab->pages = (u32)Clamp((u64)1, pages, (u64)0xffffffff);
-    tab->says = Str8Unescape(arena, Str8Eat(&line, '\t'));
-    String8 flags = Str8Unescape(arena, Str8Eat(&line, '\t'));
-    tab->first = tab_flag(flags, Str8Lit("first"));
-    tab->end = tab_flag(flags, Str8Lit("end"));
-    tab->panel = tab_flag(flags, Str8Lit("panel"));
-    tab->parts = tab->panel && tab_flag(flags, Str8Lit("parts"));
-    tab->tint = tab_flag(flags, Str8Lit("tint"));
-    tab->aside = tab_flag(flags, Str8Lit("aside"));
-    tab->find = tab_flag(flags, Str8Lit("find"));
-    return tab->name.size > 0 && tab->name.size <= sizeof(((EditorTab *)0)->name);
-}
-
-internal u32 tab_named(Tab const *tabs, u32 count, String8 name) {
-    for (u32 i = 0; i < count; i++) {
-        if (Str8Match(tabs[i].name, name))
-            return i;
-    }
-    return NONE;
-}
-
-/* a node's tabs, in `arena`, in the order of their row; how many: 0 if it has none */
-internal u32 tabs_read(String8 lines, Arena *arena, Tab **out) {
-    *out = 0;
-    if (!lines.size)
-        return 0;
-    u32 most = 1;
-    for (usize i = 0; i < lines.size; i++)
-        most += lines.str[i] == '\n';
-    Tab *tabs = PushArray(arena, Tab, most);
-    u32 count = 0;
-    while (lines.size) {
-        Tab tab;
-        /* a name that was there already is no other topic: it could not be asked for */
-        if (tab_read(arena, Str8Eat(&lines, '\n'), &tab) && tab_named(tabs, count, tab.name) == NONE)
-            tabs[count++] = tab;
-    }
-    *out = tabs;
-    return count;
-}
-
 internal u32 node_tabs(View *v, u32 node, Arena *arena, Tab **out) {
     b32 there = v->ix && node != NONE;
-    return tabs_read(there ? Idx_Attr(v->ix, node, Str8Lit("tabs")) : Str8(0, 0), arena, out);
+    return Tabs_Read(there ? Idx_Attr(v->ix, node, Str8Lit("tabs")) : Str8(0, 0), arena, out);
 }
 
 /* the tabs of the node the editor is on; gone from the map, those it had */
@@ -85,7 +18,7 @@ internal u32 editor_tabs(View *v, Arena *arena, Tab **out) {
     u32 node = Idx_Find(v->ix, editor_id(v));
     if (node != NONE)
         return node_tabs(v, node, arena, out);
-    return tabs_read(Str8(v->editor.kept_tabs, v->editor.kept_tabs_len), arena, out);
+    return Tabs_Read(Str8(v->editor.kept_tabs, v->editor.kept_tabs_len), arena, out);
 }
 
 /* the tab a window opened on the node opens on */
@@ -174,7 +107,7 @@ internal b32 tab_step(View *v, i32 by) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
     u32 count = editor_tabs(v, t.arena, &tabs);
-    u32 at = tab_named(tabs, count, editor_tab(v));
+    u32 at = Tab_Named(tabs, count, editor_tab(v));
     if (count > 1 && at != NONE)
         tab_open(v, &tabs[(at + count + (u32)by) % count], 0);
     ScratchRelease(t);
@@ -186,7 +119,7 @@ internal void tab_go(View *v, String8 name) {
     ArenaTemp t = ScratchGet(0, 0);
     Tab *tabs;
     u32 count = editor_tabs(v, t.arena, &tabs);
-    u32 at = tab_named(tabs, count, name);
+    u32 at = Tab_Named(tabs, count, name);
     if (at != NONE && !Str8Match(name, editor_tab(v)))
         tab_open(v, &tabs[at], 0);
     ScratchRelease(t);
@@ -209,7 +142,7 @@ internal b32 tabs_now(View *v, u32 node) {
     Tab *tabs;
     u32 count = node_tabs(v, node, t.arena, &tabs);
     if (count) {
-        u32 at = tab_named(tabs, count, editor_tab(v));
+        u32 at = Tab_Named(tabs, count, editor_tab(v));
         Pager *pager = &v->editor.pager;
         /* the page shown is the one read, though it may be asked for again just now (a new index does that) */
         b32 settled = !pager->waiting || pager->again;
@@ -259,7 +192,7 @@ internal f32 tab_width(View *v, Tab const *tab) {
 internal void draw_tabs(View *v, Tab const *tabs, u32 count, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     f32 h = U(v, EDITOR_TABS);
-    u32 open = tab_named(tabs, count, editor_tab(v));
+    u32 open = Tab_Named(tabs, count, editor_tab(v));
     g->rect(g->ctx, x, y, w, h, Fade(v->pal.panel_line, 0.18f));
     f32 right = x + w - U(v, 8);
     if (v->editor.pager.pages > 1)

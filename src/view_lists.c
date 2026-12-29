@@ -1027,6 +1027,7 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "info_bar %d %d %d\n", (int)(v->info_x + v->info_w - U(v, 7)), (int)v->bar_top,
                  (int)(v->bar_top + v->bar_track));
         chat_state(v, &o);
+        reader_state(v, &o);
         OutF(&o, "feed %u\nfeed_folded %d\nfeed_up %u\nsplit %.2f\n", v->feed_count, v->feed_folded, v->feed_up,
              v->split);
         if (v->feed_w > 0 && !v->feed_folded) {

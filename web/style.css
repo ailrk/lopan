@@ -23,8 +23,11 @@ kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 /* the first picture, under where a map starts: what one looks like, on the first screen */
 .hero .first { margin: 44px 0 0; }
 .hero .first img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--panel); cursor: zoom-in; }
-.hero h1 { font-size: 52px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 16px; }
-.hero h1 img { width: 64px; height: 64px; image-rendering: pixelated; }   /* the logo is drawn in pixels: kept sharp */
+.hero h1 { font-size: 72px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 20px; }
+/* The logo is drawn on 64 pixels: at 96 each of them is three screen pixels where a screen is
+ * twice as fine, and is kept sharp there; on a coarse screen it is smoothed, or its lines would come out uneven. */
+.hero h1 img { width: 96px; height: 96px; }
+@media (min-resolution: 2dppx) { .hero h1 img { image-rendering: pixelated; } }
 .lead { font-size: 20px; color: var(--dim); margin: 0 0 30px; max-width: 30em; }
 /* the address and its button: one panel, as the app draws its search box */
 #open { display: flex; align-items: center; background: var(--panel);
@@ -109,8 +112,7 @@ dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: aut
 .docs footer img { image-rendering: pixelated; }
 
 @media (max-width: 600px) {
-  .hero h1 { font-size: 40px; }
-  .hero h1 img { width: 48px; height: 48px; }
+  .hero h1 { font-size: 56px; gap: 16px; }
   .docs h2 { font-size: 25px; }
   .docs section { margin-top: 64px; }
 }
