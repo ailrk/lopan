@@ -915,7 +915,7 @@ KINDS
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         "$lopan" tell "$m" --from tests --session run-3 "from a shell"
         check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
-        check "tell: to a file, whose messages nobody would read, it is refused" '! "$lopan" tell "$m/README.md" hello 2> "$t/tell-file" && grep -q "is not a directory" "$t/tell-file"'
+        check "tell: to a file, whose messages nobody would read, it is refused" '! "$lopan" tell "$m/web/main.js" hello 2> "$t/tell-file" && grep -q "is not a directory" "$t/tell-file"'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"
         echo '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$fh/.claude/settings.json"
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"
@@ -1086,11 +1086,11 @@ X
             : > "$t/refuse"
             case "$way" in
                 undo*) refuse="sh printf 'write a/one.txt\nremove z/one.txt\n' > $t/refuse; type u" ;;
-                *) refuse="type u; sh printf 'remove z/one.txt\nwrite a/one.txt\n' > $t/refuse; key ctrl+y" ;;
+                *) refuse="type u; sh printf 'remove a/one.txt\nwrite z/one.txt\n' > $t/refuse; key ctrl+y" ;;
             esac
             out=$(REFUSE="$t/refuse" LD_PRELOAD="$t/refuse.so" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
                 "$app" "$half" --script "goto a/one.txt; pick z/one.txt; key delete; $refuse; state; sh : > $t/refuse; ${way#*; }; state" 2>&1 | grep '^toast' | tr '\n' '|') || true
-            check "ui: every text comes back, though it failed half way: $way (got: $out)" 'echo "$out" | grep -q "could not be taken back" && [ "$(cat "$half/a/one.txt" "$half/z/one.txt" "$half/two.txt" 2>&1 | tr "\n" " ")" = "first last keep " ]'
+            check "ui: every text comes back, though it failed half way: $way (got: $out)" 'echo "$out" | grep -q "could not be put back as they were" && [ "$(cat "$half/a/one.txt" "$half/z/one.txt" "$half/two.txt" 2>&1 | tr "\n" " ")" = "first last keep " ]'
         done
         # one operation of many files, refused in the middle, and what it did by then can't be put back: `u` has that too,
         # here, on another machine (its answer brings the undo) and on the command line

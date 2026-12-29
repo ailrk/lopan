@@ -892,6 +892,28 @@ internal b32 take_back(Project *p, String8 undo_ops, Out *left) {
     return all_back;
 }
 
+/* What of a step that was refused is to be tried again. Several file operations in one (step_eat) may have stopped half way with
+ * a part that could not be put back: its undo names the paths of these, and they are done */
+internal void step_rest(String8 lines, String8 undo, Out *rest) {
+    ArenaTemp t = ScratchGet(&rest->arena, 1);
+    Str8HashMap done = { .arena = t.arena };
+    while (undo.size) {
+        String8 line = Str8Eat(&undo, '\n');
+        Str8Eat(&line, '\t');
+        *Str8HashMapAdd(&done, Str8Eat(&line, '\t'), 0) = 1;
+    }
+    b32 several = Str8FindByte(lines, '\n') != STR8_NOT_FOUND;
+    while (lines.size) {
+        String8 line = Str8Eat(&lines, '\n'), path = line;
+        Str8Eat(&path, '\t');
+        if (several && Str8HashMapFind(&done, Str8Eat(&path, '\t')))
+            continue;
+        OutStr(rest, line);
+        OutStr(rest, Str8Lit("\n"));
+    }
+    ScratchRelease(t);
+}
+
 /* one operation of a set */
 typedef struct {
     String8 line; /* as it was asked */
@@ -958,8 +980,7 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
         for (u32 i = 0; i < count; i++) {
             if (steps[i].done)
                 continue;
-            OutStr(rest, steps[i].line);
-            OutStr(rest, Str8Lit("\n"));
+            step_rest(steps[i].line, steps[i].undo, rest);
         }
         if (message && !all_back)
             OutStr(message, Str8Lit("; and part of it was done already and could not be taken back"));
