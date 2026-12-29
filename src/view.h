@@ -231,6 +231,8 @@ void View_Looked(View *v, f64 now); /* a look was answered (its index, if any, i
 String8 View_Typed(View *v);        /* what is in the box being typed into; empty if none is open */
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
+b32 View_TakeCommand(
+    View *v, ViewCmdKind kind); /* those of a kind that wait are taken out, whatever is before them; was there any? */
 ViewCmdKind View_PeekCommand(View *v); /* the kind of the next one, left where it is */
 void View_SetBusy(View *v, b32 busy);  /* the project is being worked on elsewhere: read nothing new from it */
 

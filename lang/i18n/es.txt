@@ -296,6 +296,7 @@ paused  ·  space to go on	en pausa  ·  espacio para continuar
 %.*s has ended  ·  F5 starts it again	%.*s ha terminado  ·  F5 para reiniciar
 the connection to %.*s is gone  ·  F5 connects again	conexión con %.*s perdida  ·  F5 para reconectar
 %.*s is not answering	%.*s no responde
+%.*s is not answering  ·  F5 again ends it, and what it runs	%.*s no responde  ·  F5 otra vez lo termina, y lo que ejecuta
 pause changes and following	pausar actualizaciones y seguimiento
 look for changes now	buscar cambios ahora
 grew 	aumentó 

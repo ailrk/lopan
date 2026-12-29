@@ -1515,6 +1515,18 @@ internal void ask(View *v, ViewCmdKind kind) {
 ViewCmdKind View_PeekCommand(View *v) {
     return v->cmd_count ? v->cmds[v->cmd_head].kind : VCmd_None;
 }
+b32 View_TakeCommand(View *v, ViewCmdKind kind) {
+    u32 kept = 0, cap = ArrayCount(v->cmds);
+    for (u32 i = 0; i < v->cmd_count; i++) {
+        ViewCmd c = v->cmds[(v->cmd_head + i) % cap];
+        if (c.kind != kind)
+            v->cmds[(v->cmd_head + kept++) % cap] = c;
+    }
+    b32 any = kept < v->cmd_count;
+    v->cmd_count = kept;
+    return any;
+}
+
 void View_SetBusy(View *v, b32 busy) {
     v->proj_busy = busy;
 }

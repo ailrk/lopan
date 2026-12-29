@@ -906,9 +906,15 @@ lopan had opened it itself, so what was kept for it before is found.
 - The map, code with its colours, git changes, refresh when files change
   there, and every edit (move, rename, remove, new file) with its undo.
 - The saved layout, labels and pins, kept here.
+- A source that has ended, or a connection that is gone, is said over the
+  map, and `F5` opens it again. One that owes an answer for over five
+  seconds may only be slow: that is said, a first `F5` says what a second
+  one does, and the second ends it (SIGTERM; on Windows at once), with
+  what it runs, and opens it again. While an edit is under way it can't be
+  ended so.
 
 Tested two ways. `code/tests/remote-golden.sh` keeps the protocol itself as it
-is spoken. A property (`tests/props.c`) opens random projects through a
+is spoken. A property (`tests/ways.c`) opens random projects through a
 stand-in transport (`env` in place of ssh) and checks that the index,
 texts and colours are what a local reading gives, and that edits made
 through it and their undo leave every byte as it was.

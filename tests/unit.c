@@ -1795,6 +1795,21 @@ static void test_reader(void) {
     CHECK(!v->reader_count && View_ReaderMay(v, 7) == Read_Asked);
 }
 
+/* a command is taken out from among those that wait, and they stay as they were */
+static void test_take_command(void) {
+    View *v = held_view();
+    while (View_NextCommand(v).kind != VCmd_None) {
+    }
+    ask(v, VCmd_Op);
+    ask(v, VCmd_Rescan);
+    ask(v, VCmd_Layer);
+    ask(v, VCmd_Rescan);
+    CHECK(View_TakeCommand(v, VCmd_Rescan) && !View_TakeCommand(v, VCmd_Rescan));
+    CHECK(View_NextCommand(v).kind == VCmd_Op);
+    CHECK(View_NextCommand(v).kind == VCmd_Layer);
+    CHECK(View_NextCommand(v).kind == VCmd_None);
+}
+
 /* what stands over the editor has the letters first, though the editor has the focus */
 static void test_menu_over_editor(void) {
     View *v = held_view();
@@ -3371,6 +3386,7 @@ int main(void) {
     test_page_ahead();
     test_went();
     test_held_root();
+    test_take_command();
     test_menu_over_editor();
     test_feed_sessions();
     test_held_lists();

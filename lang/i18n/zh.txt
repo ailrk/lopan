@@ -296,6 +296,7 @@ paused  ·  space to go on	已暂停  ·  按空格继续
 %.*s has ended  ·  F5 starts it again	%.*s 已退出  ·  按 F5 重新启动
 the connection to %.*s is gone  ·  F5 connects again	与 %.*s 的连接已断开  ·  按 F5 重新连接
 %.*s is not answering	%.*s 无响应
+%.*s is not answering  ·  F5 again ends it, and what it runs	%.*s 无响应  ·  再按一次 F5 将结束它及其运行的程序
 pause changes and following	暂停更新和跟随
 look for changes now	立即检查改动
 grew 	增长 

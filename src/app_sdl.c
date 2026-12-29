@@ -120,6 +120,8 @@ typedef struct {
     i32 job_done;    /* the worker is done: written with release, read with acquire */
     u8 trouble[256]; /* what was last said to be wrong with the source (source_trouble) */
     u32 trouble_len;
+    b32 end_asked,
+        end_said; /* F5 on a source that owes an answer: once, and it is said what a second does; and that it was done */
     Out pins_was;           /* the pins as this window last had them from the file (pins_show) */
     char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
     SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */

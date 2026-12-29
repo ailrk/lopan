@@ -296,6 +296,7 @@ paused  ·  space to go on	一時停止中  ·  スペースで再開
 %.*s has ended  ·  F5 starts it again	%.*s は終了しました  ·  F5 で再起動
 the connection to %.*s is gone  ·  F5 connects again	%.*s との接続が切れました  ·  F5 で再接続
 %.*s is not answering	%.*s から応答がありません
+%.*s is not answering  ·  F5 again ends it, and what it runs	%.*s から応答がありません  ·  もう一度 F5 で終了します（実行中のものも終了）
 pause changes and following	更新と追跡を一時停止
 look for changes now	変更を今すぐ確認
 grew 	増加 

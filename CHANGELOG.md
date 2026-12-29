@@ -76,6 +76,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   folder on your machine as for one on another. It lies beside `lopan` in every package; if you copy `lopan` to another machine by hand, copy
   `lopan-code` along. If that ends, the window stays, and `F5` starts it again. A big project takes about a fifth longer to open and to update
   after a save, and a third more memory; one of 46,000 files needs 9 GB, where it was 6.4.
+- A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
+  again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span

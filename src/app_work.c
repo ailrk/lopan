@@ -757,22 +757,43 @@ internal void refresh(App *a) {
 #define QUIET_MS 5000 /* an answer that takes longer is said to be missing */
 
 /* A source that has ended, or owes an answer too long: said over the map for
- * as long as it is so, as the map is then what it was and not what is */
+ * as long as it is so, as the map is then what it was and not what is.
+ * One that owes an answer may only be slow, and may run a program of the user's,
+ * here or on the other machine, that ends with it: so F5 doesn't end it at once
+ * but says so, and a second F5 does. An edit is never ended: half of it may be done.
+ * The word goes when the answer comes. */
+internal void rescan(App *a);
+
 internal void source_trouble(App *a) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 said = { 0 };
     b32 gone = !a->job && Proj_Gone(a->proj); /* (the worker may be at it: seen when it is done) */
-    /* (Nothing is offered for one that is quiet: it may only be slow, and may run a program of the user's,
-     * here or on the other machine, that would end with it. The word goes when the answer comes.) */
     b32 quiet = !gone && Proj_WaitedMs(a->proj) >= QUIET_MS;
-    if (gone || quiet) {
+    b32 may_end = quiet && !Proj_WrittenHere(a->proj) && a->job && !a->job->undo.arena;
+    if (may_end && !a->end_said && View_TakeCommand(a->view, VCmd_Rescan)) {
+        if (a->end_asked)
+            Proj_Interrupt(a->proj);
+        a->end_said = a->end_asked;
+        a->end_asked = b_true;
+    }
+    if (gone && a->end_said) { /* it is ended: the same place anew */
+        a->end_asked = a->end_said = b_false;
+        rescan(a);
+    } else if (gone || quiet) {
         String8 place = Proj_RemotePlace(a->proj, t.arena);
         String8 name = Str8Eat(&place, '\t');
-        char const *words = quiet ? TRF("%.*s is not answering")
-                            : Proj_RemoteHost(a->proj).size
-                                ? TRF("the connection to %.*s is gone  \xc2\xb7  F5 connects again")
-                                : TRF("%.*s has ended  \xc2\xb7  F5 starts it again");
-        said = Str8F(t.arena, words, Str8Expand(name));
+        if (quiet && Proj_WrittenHere(a->proj)) {
+            said = TR("updating"); /* (a big project takes its time) */
+        } else {
+            char const *words =
+                may_end && a->end_asked ? TRF("%.*s is not answering  \xc2\xb7  F5 again ends it, and what it runs")
+                : quiet                 ? TRF("%.*s is not answering")
+                : Proj_RemoteHost(a->proj).size ? TRF("the connection to %.*s is gone  \xc2\xb7  F5 connects again")
+                                                : TRF("%.*s has ended  \xc2\xb7  F5 starts it again");
+            said = Str8F(t.arena, words, Str8Expand(name));
+        }
+    } else if (!a->job) {
+        a->end_asked = a->end_said = b_false;
     }
     b32 other = !Str8Match(said, Str8(a->trouble, a->trouble_len));
     if (other && (said.size || !a->job)) {
