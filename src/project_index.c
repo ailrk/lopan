@@ -627,6 +627,18 @@ internal void unit_add(Matcher *m, u32 i, FileList *unit, u32 x) {
     unit->v[unit->count++] = x;
 }
 
+/* and what those of it from `next` on include as text, all the way down */
+internal void unit_down(Matcher *m, u32 i, FileList *unit, u32 next) {
+    for (; next < unit->count; next++) {
+        PFile *f = &m->p->files[unit->v[next]];
+        for (u32 k = 0; k < f->imp_count; k++) {
+            if (f->imps[k].text) {
+                unit_add(m, i, unit, import_of(m, unit->v[next], k));
+            }
+        }
+    }
+}
+
 /* One unit of text: text included into a file is part of it, both ways.
  *  - down: what the file includes as text, and what that includes (a
  *    static helper in a header is the includer's own);
@@ -645,14 +657,7 @@ internal FileList unit_of(Matcher *m, u32 i) {
             unit_add(m, i, &unit, import_of(m, i, k));
         }
     }
-    for (u32 next = 0; next < unit.count; next++) {
-        u32 at = unit.v[next];
-        for (u32 k = 0; k < p->files[at].imp_count; k++) {
-            if (p->files[at].imps[k].text) {
-                unit_add(m, i, &unit, import_of(m, at, k));
-            }
-        }
-    }
+    unit_down(m, i, &unit, 0);
 
     /* up, while one file alone takes this one in */
     u32 at = i;
@@ -665,11 +670,13 @@ internal FileList unit_of(Matcher *m, u32 i) {
         if (m->unit_seen[whole] == i + 1 && whole != at) {
             break; /* round again */
         }
+        u32 had = unit.count;
         unit_add(m, i, &unit, whole);
-        /* the other parts and headers of the whole, one step down */
+        /* the other parts and headers of the whole, and what those include */
         for (u32 k = 0; k < p->files[whole].imp_count; k++) {
             unit_add(m, i, &unit, import_of(m, whole, k));
         }
+        unit_down(m, i, &unit, had);
         at = whole;
     }
     return unit;
@@ -964,6 +971,8 @@ internal u32 shared_depth(String8 dir, String8 other) {
 
 /* one mention that could mean q or another definition of the name */
 internal void note_unclear(Matcher *m, Matching *mt, Mention *mn, u32 q) {
+    if (Str8Match(mn->type, Str8Lit("declare")))
+        return; /* (that it is declared is no use of it) */
     PFile *f = &m->p->files[m->names[q].file];
     UnclearDef **of = &m->unclear[m->names[q].file];
     if (!*of)
