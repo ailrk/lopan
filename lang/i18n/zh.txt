@@ -478,3 +478,14 @@ attached	已连接
 ▾  less	▾  收起
 ▸  more	▸  更多
 write to an agent's session	写给智能体会话
+%.*s wants to read this map:	%.*s 想读取此地图：
+opened with %.*s	用 %.*s 打开
+It says: \"%.*s\"	它说：\"%.*s\"
+What it reads may be sent to the agent's maker.	它读取的内容可能会发送给智能体的提供商。
+Allow holds until you stop it or close this window.	允许后一直有效，直到你停止它或关闭此窗口。
+Allow	允许
+No	不允许
+%.*s reads this map	%.*s 正在读取此地图
+%.*s may not read this map	%.*s 不能读取此地图
+Click to stop it. What it has read already can't be taken back.	单击即可停止。已读取的内容无法收回。
+Click to be asked again.	单击可重新询问。
