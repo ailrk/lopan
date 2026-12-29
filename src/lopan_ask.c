@@ -71,6 +71,9 @@ internal u32 ask_node(Index *ix, MapAsk const *ask, Out *o) {
     u32 at = Idx_Find(ix, ask->place);
     if (at == NODE_NONE)
         at = Idx_Find(ix, Str8Trim(ask->place));
+    /* the map's root has its name in every answer, and an id that nobody would guess */
+    if (at == NODE_NONE && ix->node_count && Str8Match(ix->nodes[0].name, Str8Trim(ask->place)))
+        at = 0;
     if (at == NODE_NONE)
         OutF(o, "%.*s is not on this map now. It may have gone since: use find to look for it.",
              Str8Expand(ask->place));

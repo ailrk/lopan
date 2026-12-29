@@ -225,7 +225,10 @@ internal void ask_show(App *a, MapAsk const *ask) {
     String8 none = Str8(0, 0), answer;
     for (String8 rest = ask->place; rest.size;) {
         String8 place = Str8Eat(&rest, '\n');
-        b32 there = Idx_Place(View_Index(a->view), place) != NODE_NONE;
+        Index *ix = View_Index(a->view);
+        if (Idx_Place(ix, place) == NODE_NONE && ix->node_count && Str8Match(ix->nodes[0].name, place))
+            place = ix->nodes[0].id; /* the root by its name, as ask_node has it */
+        b32 there = Idx_Place(ix, place) != NODE_NONE;
         String8 *to = there ? &m.place : &none;
         *to = to->size ? Str8Cat3(t.arena, *to, there ? Str8Lit("\n") : Str8Lit(", "), place) : place;
     }

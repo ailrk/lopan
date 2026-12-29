@@ -291,6 +291,9 @@ typedef struct {
         String8 desk, pass;
     } given[8];
     u32 given_count;
+    struct {
+        String8 desk, of;
+    } called[32];     /* the maps that maps told of, and what each is of */
     AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
     Seen *code; /* what it has seen of the project's map */
@@ -1232,6 +1235,26 @@ internal u32 map_desks(Mcp *m, Arena *arena, String8 **desks, Out *o) {
 
 #define MAP_NAME 6 /* so many letters of a desk's id name the map: enough to tell the windows of one user apart */
 
+/* what a map is of, kept: a model names it by that as well. Two of the same are told apart only by their words */
+internal void map_called(Mcp *m, String8 desk, String8 text) {
+    String8 of = Str8Eat(&text, '\n'); /* NAME, detail level GRAIN, N things */
+    of = Str8Prefix(of, Min(of.size, Str8FindByteRev(of, ',')));
+    of = Str8Prefix(of, Min(of.size, Str8FindSubstr(of, Str8Lit(", detail level "))));
+    u32 free = ArrayCount(m->called);
+    for (u32 k = 0; k < ArrayCount(m->called); k++) {
+        if (Str8Match(m->called[k].desk, desk))
+            return;
+        if (Str8Match(m->called[k].of, of))
+            m->called[k].of = of = Str8(0, 0);
+        if (!m->called[k].desk.size && free == ArrayCount(m->called))
+            free = k;
+    }
+    if (free < ArrayCount(m->called)) {
+        m->called[free].desk = Str8Copy(m->keep, desk);
+        m->called[free].of = Str8Copy(m->keep, of);
+    }
+}
+
 internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
     String8 *desks;
     u32 count = map_desks(m, arena, &desks, o);
@@ -1248,9 +1271,10 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
     map_wait(arena, desks, numbers, count, how, parts, text);
     u32 asked = 0, no = 0, full = 0, quiet = 0;
     for (u32 i = 0; i < count; i++) {
-        if (Str8Match(how[i], Str8Lit("ok")))
+        if (Str8Match(how[i], Str8Lit("ok"))) {
             OutF(o, "map %.*s: %.*s", Str8Expand(Str8Prefix(desks[i], MAP_NAME)), Str8Expand(text[i]));
-        else if (Str8Match(how[i], Str8Lit("asked")))
+            map_called(m, desks[i], text[i]);
+        } else if (Str8Match(how[i], Str8Lit("asked")))
             asked++;
         else if (Str8Match(how[i], Str8Lit("full")))
             full++;
@@ -1306,6 +1330,10 @@ internal void map_put(Mcp *m, Arena *arena, String8 name, MapAsk ask, Out *o) {
         return;
     while (at < count && !(name.size >= MAP_NAME && Str8HasPrefix(desks[at], name)))
         at++;
+    for (u32 k = 0; at == count && k < ArrayCount(m->called); k++) /* by what the map is of, as maps told it */
+        if (m->called[k].of.size && Str8Match(m->called[k].of, name))
+            for (at = 0; at < count && !Str8Match(desks[at], m->called[k].desk);)
+                at++;
     if (at == count) {
         OutF(o, "There is no map %.*s now: its window was closed, or shows something else. Call maps again.",
              Str8Expand(name));
@@ -2352,7 +2380,9 @@ internal char const *mail_instructions =
     "running program, a cluster, a database): place is an id on that map, and maps, read, find, describe, inside and "
     "show "
     "take that name as map, once the user allows it. That name is for your tools alone: the user has never seen it. To "
-    "them speak of the map by what it shows, as maps tells you, or just of this map.";
+    "them speak of the map by what it shows, as maps tells you, or just of this map. When they ask to be shown "
+    "something, call show with all the places it is about, besides your answer: they look at the map, and words alone "
+    "show them nothing.";
 /* where the answer goes: the end of the turn comes to the window by a hook, or it doesn't */
 internal char const *mail_answer_by_itself =
     "What you write at the end of your turn comes to their window by itself: just answer there, once. Don't send the "

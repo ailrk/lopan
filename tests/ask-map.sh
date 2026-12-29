@@ -212,6 +212,14 @@ check "and a list with another value (got: $(answer 6 | cut -c1-60))" '! answer 
 check "what changed on it since it first asked, told once (got: $(answer 7))" \
     '[ "$(answer 7 | sed "s/map, [0-9]* seconds* ago/map/" | tr -s " ")" = "Since you first looked at this map: 1 new, 1 different.| new service table id db/new| different service worker a! id q/a|" ] && answer 8 | grep -q "nothing changed"'
 
+until_there() { # CONDITION
+    for _ in $(seq 60); do
+        eval "$1" && return 0
+        sleep 0.1
+    done
+    return 1
+}
+root=shop
 # show with a map: before the yes nothing, not even whether there is such a place; then the window moves, and says what is none
 (
     the_map
@@ -221,25 +229,23 @@ check "what changed on it since it first asked, told once (got: $(answer 7))" \
     call 4 show "{\"map\":\"$M\",\"place\":\"q/a\",\"why\":\"this one idles\"}"
     call 5 show "{\"map\":\"$M\",\"places\":[\"web\",\"nowhere\"]}"
     call 6 show "{\"map\":\"$M\",\"place\":\"nowhere\"}"
+    until_there '[ -n "$(answer 3)" ]'
+    call 8 inside "{\"map\":\"$(answer 3 | sed -n 's/^map [^:]*: \(.*\), [0-9]* things.*/\1/p' | head -1)\",\"place\":\"$root\"}"
+    call 9 show "{\"map\":\"$M\",\"place\":\"$root\"}"
 ) | "$agent" mcp "$t/code" > "$t/out" 2>/dev/null &
-window "desk; desk; state; wait 2; click $allow; desk; desk; state; desk; desk; sh sleep 0.5"
+window "desk; desk; state; wait 2; click $allow; desk; desk; state; desk; desk; desk; desk; sh sleep 0.5"
 wait
 check "show gets nothing before the yes (got: $(answer 1); $(answer 2))" \
     'answer 1 | grep -q "^You may not read this map yet" && [ "$(answer 1)" = "$(answer 2)" ]'
 check "then the map goes there (got: $(answer 4))" \
     '[ "$(answer 4)" = "Shown to the user." ] && [ "$(grep "^selected" "$t/said" | tail -1)" = "selected q/a" ]'
+check "the map by what it is of, and its root by its name (got: $(answer 8 | head -1); $(answer 9))" \
+    'answer 8 | grep -q "^dir  shop.*inside" && [ "$(answer 9)" = "Shown to the user." ]'
 check "and what of several is none (got: $(answer 5))" 'answer 5 | grep -q "^Shown to the user. No places here, and left out: nowhere.$"'
 check "a place that isn.t on it: said (got: $(answer 6))" 'answer 6 | grep -q "^No place nowhere on this map."'
 
 # The user writes to a session from this map: that lets it read, by a word that lies with the message. Not before the message was
 # handed on, and once: another program that brings the same word later is asked about
-until_there() { # CONDITION
-    for _ in $(seq 60); do
-        eval "$1" && return 0
-        sleep 0.1
-    done
-    return 1
-}
 forged() { # NUMBER: a question with that word, from a program that is another
     word=$(cut -f6 "$t/state/lopan/sessions"/*.mail | head -1)
     reader=$(ls "$desks" | sed -n 's/^r-\([0-9a-f]*\)\.lock$/\1/p' | head -1)
