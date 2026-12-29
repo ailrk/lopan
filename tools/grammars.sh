@@ -13,6 +13,9 @@ case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) pic="" ;;
     *) pic="-fPIC" ;;
 esac
+# git sets GIT_DIR and the like in its hooks, and heeds them before -C: the checkout below would be made in the repository around
+# shellcheck disable=SC2046 # names of variables
+unset $(git rev-parse --local-env-vars)
 want=" $* "
 built=0 failed=""
 cr=$(printf '\r')
