@@ -20,14 +20,6 @@
  * index format. The window asks, lopan there answers `ok` or `no` (and
  * why); one question at a time. */
 
-#define FNV_START 1469598103934665603ull
-
-internal u64 fnv_line(u64 h, String8 line) {
-    for (usize i = 0; i < line.size; i++)
-        h = (h ^ line.str[i]) * 1099511628211ull;
-    return (h ^ '\n') * 1099511628211ull;
-}
-
 /* ---- here: the window's side ---- */
 
 typedef struct Remote {
@@ -74,10 +66,7 @@ typedef struct Remote {
         b32 lost; /* held empty, as no answer came: the source ended, or refused */
     } *files;
     u32 file_cap;
-    /* each file's number + 1, by its path's hash (open addressing; 0: empty):
-     * a delta can bring thousands, and the map asks for some every frame */
-    u32 *file_slots;
-    u32 slot_cap;
+    Str8HashMap by_path; /* its place in `files`: a delta can bring thousands, and the map asks for some every frame */
     b32 dead;
     u64 asked_ms;      /* since when an answer is waited for (OS_NowMs), 0: none is; read from the window's thread */
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
@@ -169,20 +158,10 @@ internal String8 one_field(Arena *arena, String8 s) {
     return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 
-/* the slot where `path` is, or the empty one where it would go */
-internal u32 remote_file_slot(Remote *r, String8 path) {
-    u32 mask = r->slot_cap - 1, at = (u32)fnv_line(FNV_START, path) & mask;
-    while (r->file_slots[at] && !Str8Match(r->files[r->file_slots[at] - 1].path, path))
-        at = (at + 1) & mask;
-    return at;
-}
-
 /* what was asked of a file before; 0 if nothing */
 internal struct RemoteFile *remote_file_find(Remote *r, String8 path) {
-    if (!r->slot_cap)
-        return 0;
-    u32 got = r->file_slots[remote_file_slot(r, path)];
-    return got ? &r->files[got - 1] : 0;
+    u64 *at = Str8HashMapFind(&r->by_path, path);
+    return at ? &r->files[*at] : 0;
 }
 
 /* what was asked of a file before (made if not) */
@@ -197,16 +176,12 @@ internal struct RemoteFile *remote_file(Remote *r, String8 path) {
             MemCopy(files, r->files, sizeof(*files) * r->file_count);
         r->files = files;
         r->file_cap = cap;
-        /* the slots, twice as many as files can be: put again */
-        r->slot_cap = cap * 2;
-        r->file_slots = PushArray(r->kept, u32, r->slot_cap);
-        for (u32 i = 0; i < r->file_count; i++)
-            r->file_slots[remote_file_slot(r, r->files[i].path)] = i + 1;
     }
-    struct RemoteFile *f = &r->files[r->file_count++];
+    struct RemoteFile *f = &r->files[r->file_count];
     MemZero(f, sizeof(*f));
     f->path = Str8Copy(r->kept, path);
-    r->file_slots[remote_file_slot(r, f->path)] = r->file_count;
+    r->by_path.arena = r->kept;
+    *Str8HashMapAdd(&r->by_path, f->path, 0) = r->file_count++;
     return f;
 }
 
@@ -215,8 +190,7 @@ internal void remote_forget(Remote *r) {
     ArenaClear(r->kept);
     r->files = 0;
     r->file_count = r->file_cap = 0;
-    r->file_slots = 0;
-    r->slot_cap = 0;
+    r->by_path = (Str8HashMap){ 0 };
 }
 
 /* one file's text and colours are out of date (its node's records changed) */
