@@ -512,6 +512,11 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         for (u32 k = 0; k < cnt; k++)
             guessed += list[k].guesses > 0;
         /* a guess is told as one, as the window draws it dotted: who reads this acts on it */
+        if (side && !cnt && Idx_Unclear(ix, at)) {
+            OutStr(o, Str8Lit("\nused by (not clear: its name, or that of something in it, is written where another "
+                              "definition may be meant; see mentions):\n"));
+            continue;
+        }
         if (side && !cnt) {
             OutStr(o, Str8Lit("\nused by (none found: names are matched, so a use through a macro or a string isn't "
                               "seen):\n"));
@@ -539,7 +544,8 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         Attr *a = &ix->attrs[i];
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
-            Str8Match(a->key, Str8Lit("scope")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
+            Str8Match(a->key, Str8Lit("scope")) || Str8Match(a->key, Str8Lit("unclear")) ||
+            Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
@@ -789,6 +795,74 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     OutF(o, "; go on with from=%u\n", k + 1);
 }
 
+#define MENTIONS_MOST 100 /* lines in one answer */
+
+/* The other definitions a mention of this one's name may be of, and what was matched to them. Said whenever there are
+ * any: "nothing mentions it" is true of a function that is called all over, if it is there once for each system. `said`:
+ * how many mentions were told as its own. True if anything was written */
+internal b32 mentions_namesakes(Index *ix, Arena *arena, u32 at, u32 said, Out *o) {
+    Node *n = &ix->nodes[at];
+    String8 unclear = Idx_Attr(ix, at, Str8Lit("unclear")), places = unclear;
+    String8 first = Str8Eat(&places, '\n'), space = first;
+    u64 count = Str8ToU64(Str8Eat(&space, ' '), 10);
+
+    u32 *own_of = PushArray(arena, u32, ix->node_count + 1); /* the mentions matched to each */
+    for (u32 i = 0; i < ix->ref_count; i++)
+        if (ix->refs[i].dst != NODE_NONE && !Str8Match(ix->refs[i].type, Str8Lit("def")))
+            own_of[ix->refs[i].dst]++;
+
+    Out others = OutMake();
+    u32 other_count = 0, told = 0;
+    b32 looks = n->name.size && !n->private && (count || !said); /* (nobody means one that only its file sees) */
+    for (u32 i = 0; i < ix->node_count && looks; i++) {
+        Node *t = &ix->nodes[i];
+        if (i == at || t->private || t->kind_id == Kind_File || t->kind_id == Kind_Dir || !Str8Match(t->name, n->name))
+            continue;
+        String8 its = Idx_Attr(ix, i, Str8Lit("unclear")), its_space = Str8Eat(&its, '\n');
+        Str8Eat(&its_space, ' ');
+        u32 own = own_of[i];
+        /* (all that such a mention could mean have been told of it: one of another language hasn't) */
+        if (count ? !Str8Match(its_space, space) : !own)
+            continue;
+        if (other_count++ >= 10)
+            continue;
+        OutF(&others, "  %.*s%s", Str8Expand(t->id), own ? "" : "\n");
+        if (own)
+            OutF(&others, "  (%u mention%s matched to it)\n", own, own == 1 ? "" : "s");
+    }
+    if (count) {
+        OutF(o, "%s%llu %splace%s write%s %.*s where it isn't clear which definition is meant, this or another:\n",
+             said ? "\n" : "", (unsigned long long)count, said ? "more " : "", count == 1 ? "" : "s",
+             count == 1 ? "s" : "", Str8Expand(n->name));
+        while (places.size) {
+            String8 line = Str8Eat(&places, '\n'), path = Str8Eat(&line, '\t');
+            while (line.size) {
+                String8 where = Str8Eat(&line, ' ');
+                if (said + told++ >= MENTIONS_MOST)
+                    continue;
+                u32 in = Idx_Place(
+                    ix, Str8F(arena, "%.*s:%llu", Str8Expand(path), (unsigned long long)Str8ToU64(where, 10)));
+                OutF(o, "%.*s:%.*s", Str8Expand(path), Str8Expand(where));
+                if (in != NODE_NONE)
+                    OutF(o, "  in %.*s", Str8Expand(ix->nodes[in].name.size ? ix->nodes[in].name : Str8Lit("(lines)")));
+                OutStr(o, Str8Lit("\n"));
+            }
+        }
+        if (count > told || said + told > MENTIONS_MOST)
+            OutF(o, "... %llu in all\n", (unsigned long long)count);
+    }
+    if (other_count) {
+        if (!said && !count)
+            OutF(o, "No mention of %.*s was matched to this one.\n", Str8Expand(n->name));
+        OutF(o, "%.*s is defined %u time%s more:\n%.*s", Str8Expand(n->name), other_count, other_count == 1 ? "" : "s",
+             Str8Expand(OutString(&others)));
+        if (other_count > 10)
+            OutF(o, "  and %u more\n", other_count - 10);
+    }
+    ArenaRelease(others.arena);
+    return count || other_count;
+}
+
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     u32 at = place_arg(ix, args, o);
@@ -802,19 +876,18 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
         u32 f = r->src;
         while (f != NODE_NONE && ix->nodes[f].kind_id != Kind_File)
             f = ix->nodes[f].parent;
-        if (++k > 100)
+        if (++k > MENTIONS_MOST)
             continue;
         OutF(o, "%.*s:%u:%u  %.*s  in %.*s%s\n", Str8Expand(f == NODE_NONE ? Idx_Id(ix, r->src_id) : ix->nodes[f].id),
              r->line, r->col, Str8Expand(r->type),
              Str8Expand(ix->nodes[r->src].name.size ? ix->nodes[r->src].name : Str8Lit("(lines)")),
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
-    if (!k)
+    if (k > MENTIONS_MOST)
+        OutF(o, "... %u in all\n", k);
+    if (!mentions_namesakes(ix, arena, at, Min(k, MENTIONS_MOST), o) && !k)
         OutF(o, "Nothing mentions %.*s (that the index could match by name).",
              Str8Expand(main_field(args, "place", "path")));
-    else if (k > 100)
-        OutF(o, "... %u in all\n", k);
-    Unused(arena);
 }
 
 /* A place in the agent's project, as the map that is open names it: the agent

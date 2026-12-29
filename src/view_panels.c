@@ -660,7 +660,9 @@ internal b32 none_leads_in(View *v, u32 node) {
 /* That, in words; `brief`: where there is little room */
 internal String8 none_in_said(View *v, Arena *arena, b32 brief) {
     if (of_files(v))
-        return TR("used by: none found");
+        return !v->in_unclear ? TR("used by: none found")
+               : brief        ? TR("used by: not clear")
+                              : TR("used by: not clear, as there are several definitions of one name");
     if (v->in_around != NONE) {
         String8 name = display_name(v, v->in_around);
         return Str8F(arena, brief ? TRF("used by: see %.*s") : TRF("used by: see %.*s, the box around it"),

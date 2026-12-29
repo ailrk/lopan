@@ -1061,6 +1061,17 @@ String8 Idx_Attr(Index *ix, u32 node, String8 key) {
     return Str8(0, 0);
 }
 
+b32 Idx_Unclear(Index *ix, u32 node) {
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        if (!Str8Match(ix->attrs[i].key, Str8Lit("unclear")))
+            continue;
+        for (u32 at = ix->attrs[i].node; at != NODE_NONE; at = ix->nodes[at].parent)
+            if (at == node)
+                return b_true;
+    }
+    return b_false;
+}
+
 b32 Idx_IsLayer(Index *ix, String8 name) {
     if (ix->root == NODE_NONE || name.size > 100)
         return b_false;

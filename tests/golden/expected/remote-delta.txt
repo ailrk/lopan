@@ -590,10 +590,12 @@ a	c/a/d.c	bytes	29
 a	c/a/d.c	cols	28
 a	c/a/d.c	head	int dup(int x) { return x; }
 a	c/a/d.c#dup	cols	28
+a	c/a/d.c#dup	unclear	2 c\nc/main.c\t2:57\ncpp/main.cpp\t2:57
 a	c/b/d.c	bytes	29
 a	c/b/d.c	cols	28
 a	c/b/d.c	head	int dup(int x) { return x; }
 a	c/b/d.c#dup	cols	28
+a	c/b/d.c#dup	unclear	2 c\nc/main.c\t2:57\ncpp/main.cpp\t2:57
 a	c/main.c	bytes	125
 a	c/main.c	cols	65
 a	c/main.c	head	#include "u.h" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -616,6 +618,7 @@ a	clj/a/d.clj	cols	16
 a	clj/a/d.clj	head	(ns a.d) (defn dup [x] x)
 a	clj/a/d.clj#@head	cols	8
 a	clj/a/d.clj#dup	cols	16
+a	clj/a/d.clj#dup	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	clj/app/main.clj	bytes	143
 a	clj/app/main.clj	cols	58
 a	clj/app/main.clj	head	(ns app.main (:require [app.u :refer [twice]])) (defn area [n] (+ (twice n) (inner n) (secret n) (dup n))) (defn shadow [twice] (+ twice 1))
@@ -635,14 +638,17 @@ a	clj/b/d.clj	cols	16
 a	clj/b/d.clj	head	(ns b.d) (defn dup [x] x)
 a	clj/b/d.clj#@head	cols	8
 a	clj/b/d.clj#dup	cols	16
+a	clj/b/d.clj#dup	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	cpp/a/d.cpp	bytes	29
 a	cpp/a/d.cpp	cols	28
 a	cpp/a/d.cpp	head	int dup(int x) { return x; }
 a	cpp/a/d.cpp#dup	cols	28
+a	cpp/a/d.cpp#dup	unclear	2 c\nc/main.c\t2:57\ncpp/main.cpp\t2:57
 a	cpp/b/d.cpp	bytes	29
 a	cpp/b/d.cpp	cols	28
 a	cpp/b/d.cpp	head	int dup(int x) { return x; }
 a	cpp/b/d.cpp#dup	cols	28
+a	cpp/b/d.cpp#dup	unclear	2 c\nc/main.c\t2:57\ncpp/main.cpp\t2:57
 a	cpp/main.cpp	bytes	127
 a	cpp/main.cpp	cols	65
 a	cpp/main.cpp	head	#include "u.hpp" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -664,10 +670,12 @@ a	cs/A/D.cs	bytes	85
 a	cs/A/D.cs	cols	84
 a	cs/A/D.cs	head	namespace A { public static class D { public static int Dup(int x) { return x; } } }
 a	cs/A/D.cs#D	cols	84
+a	cs/A/D.cs#D	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/B/D.cs	bytes	85
 a	cs/B/D.cs	cols	84
 a	cs/B/D.cs	head	namespace B { public static class D { public static int Dup(int x) { return x; } } }
 a	cs/B/D.cs#D	cols	84
+a	cs/B/D.cs#D	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/Main.cs	bytes	232
 a	cs/Main.cs	cols	94
 a	cs/Main.cs	head	using App.Util; namespace App { public static class Main { public static int Area(int n) { return U.Twice(n) + Inner(n) + U.Secret(n) + Dup(n); } public static int Shadow(int Twice) { return Twice + 1; } } }
@@ -733,11 +741,13 @@ a	go/a/d.go	cols	32
 a	go/a/d.go	head	package a func Dup(x int) int { return x }
 a	go/a/d.go#@head	cols	9
 a	go/a/d.go#Dup	cols	32
+a	go/a/d.go#Dup	unclear	1 go\ngo/main.go\t5:67
 a	go/b/d.go	bytes	44
 a	go/b/d.go	cols	32
 a	go/b/d.go	head	package b func Dup(x int) int { return x }
 a	go/b/d.go#@head	cols	9
 a	go/b/d.go#Dup	cols	32
+a	go/b/d.go#Dup	unclear	1 go\ngo/main.go\t5:67
 a	go/go.mod	bytes	21
 a	go/go.mod	cols	20
 a	go/go.mod	head	module example.com/m
@@ -891,10 +901,12 @@ a	lisp/a/d.lisp	bytes	18
 a	lisp/a/d.lisp	cols	17
 a	lisp/a/d.lisp	head	(defun dup (x) x)
 a	lisp/a/d.lisp#dup	cols	17
+a	lisp/a/d.lisp#dup	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/b/d.lisp	bytes	18
 a	lisp/b/d.lisp	cols	17
 a	lisp/b/d.lisp	head	(defun dup (x) x)
 a	lisp/b/d.lisp#dup	cols	17
+a	lisp/b/d.lisp#dup	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/main.lisp	bytes	100
 a	lisp/main.lisp	cols	48
 a	lisp/main.lisp	head	(load "u.lisp") (defun area (n) (+ (twice n) (inner n) (dup n))) (defun shadow (twice) (+ twice 1))
@@ -993,11 +1005,13 @@ a	php/a/d.php	cols	31
 a	php/a/d.php	head	<?php function dup($x) { return $x; }
 a	php/a/d.php#@head	cols	5
 a	php/a/d.php#dup	cols	31
+a	php/a/d.php#dup	unclear	1 php\nphp/main.php\t3:52
 a	php/b/d.php	bytes	38
 a	php/b/d.php	cols	31
 a	php/b/d.php	head	<?php function dup($x) { return $x; }
 a	php/b/d.php#@head	cols	5
 a	php/b/d.php#dup	cols	31
+a	php/b/d.php#dup	unclear	1 php\nphp/main.php\t3:52
 a	php/main.php	bytes	137
 a	php/main.php	cols	61
 a	php/main.php	head	<?php require_once "u.php"; function area($n) { return twice($n) + inner($n) + dup($n); } function shadow($twice) { return $twice + 1; }
@@ -1035,10 +1049,12 @@ a	rb/a/d.rb	bytes	19
 a	rb/a/d.rb	cols	10
 a	rb/a/d.rb	head	def dup(x) x end
 a	rb/a/d.rb#dup	cols	10
+a	rb/a/d.rb#dup	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/b/d.rb	bytes	19
 a	rb/b/d.rb	cols	10
 a	rb/b/d.rb	head	def dup(x) x end
 a	rb/b/d.rb#dup	cols	10
+a	rb/b/d.rb#dup	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/main.rb	bytes	104
 a	rb/main.rb	cols	30
 a	rb/main.rb	head	require_relative 'u' def area(n) twice(n) + inner(n) + dup(n) end def shadow(twice) twice + 1 end
@@ -1078,10 +1094,12 @@ a	rocq/A/D.v	bytes	37
 a	rocq/A/D.v	cols	36
 a	rocq/A/D.v	head	Definition dup (x : nat) : nat := x.
 a	rocq/A/D.v#dup	cols	36
+a	rocq/A/D.v#dup	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/B/D.v	bytes	37
 a	rocq/B/D.v	cols	36
 a	rocq/B/D.v	head	Definition dup (x : nat) : nat := x.
 a	rocq/B/D.v#dup	cols	36
+a	rocq/B/D.v#dup	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/Main.v	bytes	143
 a	rocq/Main.v	cols	70
 a	rocq/Main.v	head	Require Import U. Definition area (n : nat) : nat := twice n + inner + secret n + dup n. Definition shadow (twice : nat) : nat := twice + 1.
@@ -1099,10 +1117,12 @@ a	rs/a.rs	bytes	32
 a	rs/a.rs	cols	31
 a	rs/a.rs	head	pub fn dup(x: i32) -> i32 { x }
 a	rs/a.rs#dup	cols	31
+a	rs/a.rs#dup	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/b.rs	bytes	32
 a	rs/b.rs	cols	31
 a	rs/b.rs	head	pub fn dup(x: i32) -> i32 { x }
 a	rs/b.rs#dup	cols	31
+a	rs/b.rs#dup	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/main.rs	bytes	183
 a	rs/main.rs	cols	67
 a	rs/main.rs	head	mod u; mod a; mod b; use u::twice; fn area(n: i32) -> i32 { twice(n) + inner(n) + secret(n) + dup(n) } fn shadow(twice: i32) -> i32 { twice + 1 } fn main() { area(1); shadow(1); }
@@ -1136,11 +1156,13 @@ a	scala/a/D.scala	cols	37
 a	scala/a/D.scala	head	package a object D { def dup(x: Int): Int = x }
 a	scala/a/D.scala#@head	cols	9
 a	scala/a/D.scala#D	cols	37
+a	scala/a/D.scala#D	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/b/D.scala	bytes	48
 a	scala/b/D.scala	cols	37
 a	scala/b/D.scala	head	package b object D { def dup(x: Int): Int = x }
 a	scala/b/D.scala#@head	cols	9
 a	scala/b/D.scala#D	cols	37
+a	scala/b/D.scala#D	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/util/U.scala	bytes	179
 a	scala/util/U.scala	cols	37
 a	scala/util/U.scala	head	package app.util object U { def twice(x: Int): Int = x * 2 def outer(x: Int): Int = { def inner(y: Int): Int = y inner(x) } private def secret(x: Int): Int = x }
@@ -1203,10 +1225,12 @@ a	sml/a/d.sml	bytes	14
 a	sml/a/d.sml	cols	13
 a	sml/a/d.sml	head	fun dup x = x
 a	sml/a/d.sml#dup	cols	13
+a	sml/a/d.sml#dup	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/b/d.sml	bytes	14
 a	sml/b/d.sml	cols	13
 a	sml/b/d.sml	head	fun dup x = x
 a	sml/b/d.sml#dup	cols	13
+a	sml/b/d.sml#dup	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/main.sml	bytes	71
 a	sml/main.sml	cols	40
 a	sml/main.sml	head	fun area n = U.twice n + inner n + dup n fun shadow twice = twice + 1
@@ -1241,10 +1265,12 @@ a	swift/a/D.swift	bytes	39
 a	swift/a/D.swift	cols	38
 a	swift/a/D.swift	head	func dup(_ x: Int) -> Int { return x }
 a	swift/a/D.swift#dup	cols	38
+a	swift/a/D.swift#dup	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/b/D.swift	bytes	39
 a	swift/b/D.swift	cols	38
 a	swift/b/D.swift	head	func dup(_ x: Int) -> Int { return x }
 a	swift/b/D.swift#dup	cols	38
+a	swift/b/D.swift#dup	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/main.swift	bytes	134
 a	swift/main.swift	cols	78
 a	swift/main.swift	head	func area(_ n: Int) -> Int { return twice(n) + inner(n) + secret(n) + dup(n) } func shadow(_ twice: Int) -> Int { return twice + 1 }
@@ -1738,12 +1764,20 @@ delta 1 2
 drop	c/main.c#area
 node	.
 node	c
+node	c/a/d.c#dup
+node	c/b/d.c#dup
 node	c/main.c
 node	c/main.c#surface
+node	cpp/a/d.cpp#dup
+node	cpp/b/d.cpp#dup
 n	.		dir	a185f58b8f94638e7c4b4a57c26e9435	0	0	remote-delta-project
 n	c	.	dir	0995ecb02e4b21264b4d99c0852539bc	0	0	c
+n	c/a/d.c#dup	c/a/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	c/b/d.c#dup	c/b/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
 n	c/main.c	c	file	2249768c3ba3ce13eda86d5c688f1e9d	1	3	main.c
 n	c/main.c#surface	c/main.c	fn	93c055b3620fd174335727949d36de55	2	2	surface
+n	cpp/a/d.cpp#dup	cpp/a/d.cpp	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	cpp/b/d.cpp#dup	cpp/b/d.cpp	fn	c796e6af68089c0a600173561960adc5	1	1	dup
 a	.	layer-about:age	Days since each file last changed.
 a	.	layer-about:churn	Commits that touched each file.
 a	.	layer-about:owner	Who changed each file most.
@@ -1754,13 +1788,25 @@ a	.	layer-high:age	long untouched
 a	.	layer-high:churn	changed often
 a	.	layer-low:age	just changed
 a	.	layer-low:churn	rarely changed
+a	c/a/d.c#dup	cols	28
+a	c/a/d.c#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
+a	c/b/d.c#dup	cols	28
+a	c/b/d.c#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	c/main.c	bytes	128
 a	c/main.c	cols	68
 a	c/main.c	head	#include "u.h" int surface(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
 a	c/main.c#surface	cols	68
+a	cpp/a/d.cpp#dup	cols	28
+a	cpp/a/d.cpp#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
+a	cpp/b/d.cpp#dup	cols	28
+a	cpp/b/d.cpp#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 e	call	c/main.c#surface	c/u.c#twice	1	name
+r	def	c/a/d.c#dup	1	5	dup	c/a/d.c#dup
+r	def	c/b/d.c#dup	1	5	dup	c/b/d.c#dup
 r	def	c/main.c#surface	2	5	surface	c/main.c#surface
 r	call	c/main.c#surface	2	29	twice	c/u.c#twice	g
+r	def	cpp/a/d.cpp#dup	1	5	dup	cpp/a/d.cpp#dup
+r	def	cpp/b/d.cpp#dup	1	5	dup	cpp/b/d.cpp#dup
 
 >> index-delta 9
 << ok
@@ -2350,10 +2396,12 @@ a	c/a/d.c	bytes	29
 a	c/a/d.c	cols	28
 a	c/a/d.c	head	int dup(int x) { return x; }
 a	c/a/d.c#dup	cols	28
+a	c/a/d.c#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	c/b/d.c	bytes	29
 a	c/b/d.c	cols	28
 a	c/b/d.c	head	int dup(int x) { return x; }
 a	c/b/d.c#dup	cols	28
+a	c/b/d.c#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	c/main.c	bytes	128
 a	c/main.c	cols	68
 a	c/main.c	head	#include "u.h" int surface(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -2376,6 +2424,7 @@ a	clj/a/d.clj	cols	16
 a	clj/a/d.clj	head	(ns a.d) (defn dup [x] x)
 a	clj/a/d.clj#@head	cols	8
 a	clj/a/d.clj#dup	cols	16
+a	clj/a/d.clj#dup	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	clj/app/main.clj	bytes	143
 a	clj/app/main.clj	cols	58
 a	clj/app/main.clj	head	(ns app.main (:require [app.u :refer [twice]])) (defn area [n] (+ (twice n) (inner n) (secret n) (dup n))) (defn shadow [twice] (+ twice 1))
@@ -2395,14 +2444,17 @@ a	clj/b/d.clj	cols	16
 a	clj/b/d.clj	head	(ns b.d) (defn dup [x] x)
 a	clj/b/d.clj#@head	cols	8
 a	clj/b/d.clj#dup	cols	16
+a	clj/b/d.clj#dup	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	cpp/a/d.cpp	bytes	29
 a	cpp/a/d.cpp	cols	28
 a	cpp/a/d.cpp	head	int dup(int x) { return x; }
 a	cpp/a/d.cpp#dup	cols	28
+a	cpp/a/d.cpp#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	cpp/b/d.cpp	bytes	29
 a	cpp/b/d.cpp	cols	28
 a	cpp/b/d.cpp	head	int dup(int x) { return x; }
 a	cpp/b/d.cpp#dup	cols	28
+a	cpp/b/d.cpp#dup	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	cpp/main.cpp	bytes	127
 a	cpp/main.cpp	cols	65
 a	cpp/main.cpp	head	#include "u.hpp" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -2424,10 +2476,12 @@ a	cs/A/D.cs	bytes	85
 a	cs/A/D.cs	cols	84
 a	cs/A/D.cs	head	namespace A { public static class D { public static int Dup(int x) { return x; } } }
 a	cs/A/D.cs#D	cols	84
+a	cs/A/D.cs#D	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/B/D.cs	bytes	85
 a	cs/B/D.cs	cols	84
 a	cs/B/D.cs	head	namespace B { public static class D { public static int Dup(int x) { return x; } } }
 a	cs/B/D.cs#D	cols	84
+a	cs/B/D.cs#D	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/Main.cs	bytes	232
 a	cs/Main.cs	cols	94
 a	cs/Main.cs	head	using App.Util; namespace App { public static class Main { public static int Area(int n) { return U.Twice(n) + Inner(n) + U.Secret(n) + Dup(n); } public static int Shadow(int Twice) { return Twice + 1; } } }
@@ -2493,11 +2547,13 @@ a	go/a/d.go	cols	32
 a	go/a/d.go	head	package a func Dup(x int) int { return x }
 a	go/a/d.go#@head	cols	9
 a	go/a/d.go#Dup	cols	32
+a	go/a/d.go#Dup	unclear	1 go\ngo/main.go\t5:67
 a	go/b/d.go	bytes	44
 a	go/b/d.go	cols	32
 a	go/b/d.go	head	package b func Dup(x int) int { return x }
 a	go/b/d.go#@head	cols	9
 a	go/b/d.go#Dup	cols	32
+a	go/b/d.go#Dup	unclear	1 go\ngo/main.go\t5:67
 a	go/go.mod	bytes	21
 a	go/go.mod	cols	20
 a	go/go.mod	head	module example.com/m
@@ -2651,10 +2707,12 @@ a	lisp/a/d.lisp	bytes	18
 a	lisp/a/d.lisp	cols	17
 a	lisp/a/d.lisp	head	(defun dup (x) x)
 a	lisp/a/d.lisp#dup	cols	17
+a	lisp/a/d.lisp#dup	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/b/d.lisp	bytes	18
 a	lisp/b/d.lisp	cols	17
 a	lisp/b/d.lisp	head	(defun dup (x) x)
 a	lisp/b/d.lisp#dup	cols	17
+a	lisp/b/d.lisp#dup	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/main.lisp	bytes	100
 a	lisp/main.lisp	cols	48
 a	lisp/main.lisp	head	(load "u.lisp") (defun area (n) (+ (twice n) (inner n) (dup n))) (defun shadow (twice) (+ twice 1))
@@ -2753,11 +2811,13 @@ a	php/a/d.php	cols	31
 a	php/a/d.php	head	<?php function dup($x) { return $x; }
 a	php/a/d.php#@head	cols	5
 a	php/a/d.php#dup	cols	31
+a	php/a/d.php#dup	unclear	1 php\nphp/main.php\t3:52
 a	php/b/d.php	bytes	38
 a	php/b/d.php	cols	31
 a	php/b/d.php	head	<?php function dup($x) { return $x; }
 a	php/b/d.php#@head	cols	5
 a	php/b/d.php#dup	cols	31
+a	php/b/d.php#dup	unclear	1 php\nphp/main.php\t3:52
 a	php/main.php	bytes	137
 a	php/main.php	cols	61
 a	php/main.php	head	<?php require_once "u.php"; function area($n) { return twice($n) + inner($n) + dup($n); } function shadow($twice) { return $twice + 1; }
@@ -2795,10 +2855,12 @@ a	rb/a/d.rb	bytes	19
 a	rb/a/d.rb	cols	10
 a	rb/a/d.rb	head	def dup(x) x end
 a	rb/a/d.rb#dup	cols	10
+a	rb/a/d.rb#dup	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/b/d.rb	bytes	19
 a	rb/b/d.rb	cols	10
 a	rb/b/d.rb	head	def dup(x) x end
 a	rb/b/d.rb#dup	cols	10
+a	rb/b/d.rb#dup	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/main.rb	bytes	104
 a	rb/main.rb	cols	30
 a	rb/main.rb	head	require_relative 'u' def area(n) twice(n) + inner(n) + dup(n) end def shadow(twice) twice + 1 end
@@ -2838,10 +2900,12 @@ a	rocq/A/D.v	bytes	37
 a	rocq/A/D.v	cols	36
 a	rocq/A/D.v	head	Definition dup (x : nat) : nat := x.
 a	rocq/A/D.v#dup	cols	36
+a	rocq/A/D.v#dup	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/B/D.v	bytes	37
 a	rocq/B/D.v	cols	36
 a	rocq/B/D.v	head	Definition dup (x : nat) : nat := x.
 a	rocq/B/D.v#dup	cols	36
+a	rocq/B/D.v#dup	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/Main.v	bytes	143
 a	rocq/Main.v	cols	70
 a	rocq/Main.v	head	Require Import U. Definition area (n : nat) : nat := twice n + inner + secret n + dup n. Definition shadow (twice : nat) : nat := twice + 1.
@@ -2859,10 +2923,12 @@ a	rs/a.rs	bytes	32
 a	rs/a.rs	cols	31
 a	rs/a.rs	head	pub fn dup(x: i32) -> i32 { x }
 a	rs/a.rs#dup	cols	31
+a	rs/a.rs#dup	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/b.rs	bytes	32
 a	rs/b.rs	cols	31
 a	rs/b.rs	head	pub fn dup(x: i32) -> i32 { x }
 a	rs/b.rs#dup	cols	31
+a	rs/b.rs#dup	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/main.rs	bytes	183
 a	rs/main.rs	cols	67
 a	rs/main.rs	head	mod u; mod a; mod b; use u::twice; fn area(n: i32) -> i32 { twice(n) + inner(n) + secret(n) + dup(n) } fn shadow(twice: i32) -> i32 { twice + 1 } fn main() { area(1); shadow(1); }
@@ -2896,11 +2962,13 @@ a	scala/a/D.scala	cols	37
 a	scala/a/D.scala	head	package a object D { def dup(x: Int): Int = x }
 a	scala/a/D.scala#@head	cols	9
 a	scala/a/D.scala#D	cols	37
+a	scala/a/D.scala#D	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/b/D.scala	bytes	48
 a	scala/b/D.scala	cols	37
 a	scala/b/D.scala	head	package b object D { def dup(x: Int): Int = x }
 a	scala/b/D.scala#@head	cols	9
 a	scala/b/D.scala#D	cols	37
+a	scala/b/D.scala#D	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/util/U.scala	bytes	179
 a	scala/util/U.scala	cols	37
 a	scala/util/U.scala	head	package app.util object U { def twice(x: Int): Int = x * 2 def outer(x: Int): Int = { def inner(y: Int): Int = y inner(x) } private def secret(x: Int): Int = x }
@@ -2963,10 +3031,12 @@ a	sml/a/d.sml	bytes	14
 a	sml/a/d.sml	cols	13
 a	sml/a/d.sml	head	fun dup x = x
 a	sml/a/d.sml#dup	cols	13
+a	sml/a/d.sml#dup	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/b/d.sml	bytes	14
 a	sml/b/d.sml	cols	13
 a	sml/b/d.sml	head	fun dup x = x
 a	sml/b/d.sml#dup	cols	13
+a	sml/b/d.sml#dup	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/main.sml	bytes	71
 a	sml/main.sml	cols	40
 a	sml/main.sml	head	fun area n = U.twice n + inner n + dup n fun shadow twice = twice + 1
@@ -3001,10 +3071,12 @@ a	swift/a/D.swift	bytes	39
 a	swift/a/D.swift	cols	38
 a	swift/a/D.swift	head	func dup(_ x: Int) -> Int { return x }
 a	swift/a/D.swift#dup	cols	38
+a	swift/a/D.swift#dup	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/b/D.swift	bytes	39
 a	swift/b/D.swift	cols	38
 a	swift/b/D.swift	head	func dup(_ x: Int) -> Int { return x }
 a	swift/b/D.swift#dup	cols	38
+a	swift/b/D.swift#dup	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/main.swift	bytes	134
 a	swift/main.swift	cols	78
 a	swift/main.swift	head	func area(_ n: Int) -> Int { return twice(n) + inner(n) + secret(n) + dup(n) } func shadow(_ twice: Int) -> Int { return twice + 1 }
@@ -3781,9 +3853,11 @@ a	agda/U.agda	head	module U where open import Agda.Builtin.Nat twice : Nat -> Na
 a	c/a/d.c	bytes	29
 a	c/a/d.c	cols	28
 a	c/a/d.c	head	int dup(int x) { return x; }
+a	c/a/d.c	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	c/b/d.c	bytes	29
 a	c/b/d.c	cols	28
 a	c/b/d.c	head	int dup(int x) { return x; }
+a	c/b/d.c	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	c/main.c	bytes	128
 a	c/main.c	cols	68
 a	c/main.c	head	#include "u.h" int surface(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -3796,6 +3870,7 @@ a	c/u.h	head	int twice(int x); int outer(int x);
 a	clj/a/d.clj	bytes	26
 a	clj/a/d.clj	cols	16
 a	clj/a/d.clj	head	(ns a.d) (defn dup [x] x)
+a	clj/a/d.clj	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	clj/app/main.clj	bytes	143
 a	clj/app/main.clj	cols	58
 a	clj/app/main.clj	head	(ns app.main (:require [app.u :refer [twice]])) (defn area [n] (+ (twice n) (inner n) (secret n) (dup n))) (defn shadow [twice] (+ twice 1))
@@ -3805,12 +3880,15 @@ a	clj/app/u.clj	head	(ns app.u) (defn twice [x] (* x 2)) (defn outer [x] (letfn 
 a	clj/b/d.clj	bytes	26
 a	clj/b/d.clj	cols	16
 a	clj/b/d.clj	head	(ns b.d) (defn dup [x] x)
+a	clj/b/d.clj	unclear	1 clojure\nclj/app/main.clj\t3:51
 a	cpp/a/d.cpp	bytes	29
 a	cpp/a/d.cpp	cols	28
 a	cpp/a/d.cpp	head	int dup(int x) { return x; }
+a	cpp/a/d.cpp	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	cpp/b/d.cpp	bytes	29
 a	cpp/b/d.cpp	cols	28
 a	cpp/b/d.cpp	head	int dup(int x) { return x; }
+a	cpp/b/d.cpp	unclear	2 c\nc/main.c\t2:60\ncpp/main.cpp\t2:57
 a	cpp/main.cpp	bytes	127
 a	cpp/main.cpp	cols	65
 a	cpp/main.cpp	head	#include "u.hpp" int area(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -3823,9 +3901,11 @@ a	cpp/u.hpp	head	int twice(int x); int outer(int x);
 a	cs/A/D.cs	bytes	85
 a	cs/A/D.cs	cols	84
 a	cs/A/D.cs	head	namespace A { public static class D { public static int Dup(int x) { return x; } } }
+a	cs/A/D.cs	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/B/D.cs	bytes	85
 a	cs/B/D.cs	cols	84
 a	cs/B/D.cs	head	namespace B { public static class D { public static int Dup(int x) { return x; } } }
+a	cs/B/D.cs	unclear	1 c_sharp\ncs/Main.cs\t4:86
 a	cs/Main.cs	bytes	232
 a	cs/Main.cs	cols	94
 a	cs/Main.cs	head	using App.Util; namespace App { public static class Main { public static int Area(int n) { return U.Twice(n) + Inner(n) + U.Secret(n) + Dup(n); } public static int Shadow(int Twice) { return Twice + 1; } } }
@@ -3847,9 +3927,11 @@ a	ex/u.ex	head	defmodule App.U do def twice(x), do: x * 2 def outer(x) do inner 
 a	go/a/d.go	bytes	44
 a	go/a/d.go	cols	32
 a	go/a/d.go	head	package a func Dup(x int) int { return x }
+a	go/a/d.go	unclear	1 go\ngo/main.go\t5:67
 a	go/b/d.go	bytes	44
 a	go/b/d.go	cols	32
 a	go/b/d.go	head	package b func Dup(x int) int { return x }
+a	go/b/d.go	unclear	1 go\ngo/main.go\t5:67
 a	go/go.mod	bytes	21
 a	go/go.mod	cols	20
 a	go/go.mod	head	module example.com/m
@@ -3922,9 +4004,11 @@ a	lean/Main.lean	head	import Lib.U def area (n : Nat) : Nat := twice n + inner +
 a	lisp/a/d.lisp	bytes	18
 a	lisp/a/d.lisp	cols	17
 a	lisp/a/d.lisp	head	(defun dup (x) x)
+a	lisp/a/d.lisp	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/b/d.lisp	bytes	18
 a	lisp/b/d.lisp	cols	17
 a	lisp/b/d.lisp	head	(defun dup (x) x)
+a	lisp/b/d.lisp	unclear	1 commonlisp\nlisp/main.lisp\t2:41
 a	lisp/main.lisp	bytes	100
 a	lisp/main.lisp	cols	48
 a	lisp/main.lisp	head	(load "u.lisp") (defun area (n) (+ (twice n) (inner n) (dup n))) (defun shadow (twice) (+ twice 1))
@@ -3973,9 +4057,11 @@ a	nix/u.nix	head	{ twice = x: x * 2; outer = x: let inner = 3; in x + inner; }
 a	php/a/d.php	bytes	38
 a	php/a/d.php	cols	31
 a	php/a/d.php	head	<?php function dup($x) { return $x; }
+a	php/a/d.php	unclear	1 php\nphp/main.php\t3:52
 a	php/b/d.php	bytes	38
 a	php/b/d.php	cols	31
 a	php/b/d.php	head	<?php function dup($x) { return $x; }
+a	php/b/d.php	unclear	1 php\nphp/main.php\t3:52
 a	php/main.php	bytes	137
 a	php/main.php	cols	61
 a	php/main.php	head	<?php require_once "u.php"; function area($n) { return twice($n) + inner($n) + dup($n); } function shadow($twice) { return $twice + 1; }
@@ -3997,9 +4083,11 @@ a	py/u.py	head	def twice(x): return x * 2 def outer(x): def inner(y): return y r
 a	rb/a/d.rb	bytes	19
 a	rb/a/d.rb	cols	10
 a	rb/a/d.rb	head	def dup(x) x end
+a	rb/a/d.rb	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/b/d.rb	bytes	19
 a	rb/b/d.rb	cols	10
 a	rb/b/d.rb	head	def dup(x) x end
+a	rb/b/d.rb	unclear	1 ruby\nrb/main.rb\t4:25
 a	rb/main.rb	bytes	104
 a	rb/main.rb	cols	30
 a	rb/main.rb	head	require_relative 'u' def area(n) twice(n) + inner(n) + dup(n) end def shadow(twice) twice + 1 end
@@ -4021,9 +4109,11 @@ a	rkt/u.rkt	head	#lang racket (provide twice outer) (define (twice x) (* x 2)) (
 a	rocq/A/D.v	bytes	37
 a	rocq/A/D.v	cols	36
 a	rocq/A/D.v	head	Definition dup (x : nat) : nat := x.
+a	rocq/A/D.v	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/B/D.v	bytes	37
 a	rocq/B/D.v	cols	36
 a	rocq/B/D.v	head	Definition dup (x : nat) : nat := x.
+a	rocq/B/D.v	unclear	1 rocq\nrocq/Main.v\t3:65
 a	rocq/Main.v	bytes	143
 a	rocq/Main.v	cols	70
 a	rocq/Main.v	head	Require Import U. Definition area (n : nat) : nat := twice n + inner + secret n + dup n. Definition shadow (twice : nat) : nat := twice + 1.
@@ -4033,9 +4123,11 @@ a	rocq/U.v	head	Definition twice (x : nat) : nat := x * 2. Definition outer (x :
 a	rs/a.rs	bytes	32
 a	rs/a.rs	cols	31
 a	rs/a.rs	head	pub fn dup(x: i32) -> i32 { x }
+a	rs/a.rs	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/b.rs	bytes	32
 a	rs/b.rs	cols	31
 a	rs/b.rs	head	pub fn dup(x: i32) -> i32 { x }
+a	rs/b.rs	unclear	1 rust\nrs/main.rs\t6:60
 a	rs/main.rs	bytes	183
 a	rs/main.rs	cols	67
 a	rs/main.rs	head	mod u; mod a; mod b; use u::twice; fn area(n: i32) -> i32 { twice(n) + inner(n) + secret(n) + dup(n) } fn shadow(twice: i32) -> i32 { twice + 1 } fn main() { area(1); shadow(1); }
@@ -4048,9 +4140,11 @@ a	scala/Main.scala	head	package app import app.util.U object Main { def area(n: 
 a	scala/a/D.scala	bytes	48
 a	scala/a/D.scala	cols	37
 a	scala/a/D.scala	head	package a object D { def dup(x: Int): Int = x }
+a	scala/a/D.scala	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/b/D.scala	bytes	48
 a	scala/b/D.scala	cols	37
 a	scala/b/D.scala	head	package b object D { def dup(x: Int): Int = x }
+a	scala/b/D.scala	unclear	1 scala\nscala/Main.scala\t6:65
 a	scala/util/U.scala	bytes	179
 a	scala/util/U.scala	cols	37
 a	scala/util/U.scala	head	package app.util object U { def twice(x: Int): Int = x * 2 def outer(x: Int): Int = { def inner(y: Int): Int = y inner(x) } private def secret(x: Int): Int = x }
@@ -4081,9 +4175,11 @@ a	sh/u.sh	head	twice() { echo $(( $1 * 2 )); } outer() { inner() { echo "$1"; } 
 a	sml/a/d.sml	bytes	14
 a	sml/a/d.sml	cols	13
 a	sml/a/d.sml	head	fun dup x = x
+a	sml/a/d.sml	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/b/d.sml	bytes	14
 a	sml/b/d.sml	cols	13
 a	sml/b/d.sml	head	fun dup x = x
+a	sml/b/d.sml	unclear	1 sml\nsml/main.sml\t1:36
 a	sml/main.sml	bytes	71
 a	sml/main.sml	cols	40
 a	sml/main.sml	head	fun area n = U.twice n + inner n + dup n fun shadow twice = twice + 1
@@ -4096,9 +4192,11 @@ a	swift/U.swift	head	func twice(_ x: Int) -> Int { return x * 2 } func outer(_ x
 a	swift/a/D.swift	bytes	39
 a	swift/a/D.swift	cols	38
 a	swift/a/D.swift	head	func dup(_ x: Int) -> Int { return x }
+a	swift/a/D.swift	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/b/D.swift	bytes	39
 a	swift/b/D.swift	cols	38
 a	swift/b/D.swift	head	func dup(_ x: Int) -> Int { return x }
+a	swift/b/D.swift	unclear	1 swift\nswift/main.swift\t1:71
 a	swift/main.swift	bytes	134
 a	swift/main.swift	cols	78
 a	swift/main.swift	head	func area(_ n: Int) -> Int { return twice(n) + inner(n) + secret(n) + dup(n) } func shadow(_ twice: Int) -> Int { return twice + 1 }

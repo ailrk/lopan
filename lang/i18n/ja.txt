@@ -19,6 +19,7 @@ it can't go there	そこには移動できません
 Shift+click a second place, then w	もう1か所を Shift+クリックして w
 one is inside the other	一方がもう一方に含まれています
 no path between them	経路が見つかりません
+no path found (a name with several definitions isn't followed)	経路が見つかりません（定義が複数ある名前はたどりません）
 the path between them has %u steps: too long to show (%u at most)	経路は %u ステップあり、長すぎて表示できません（最大 %u）
 %u step:  	%u ステップ：
 %u steps:  	%u ステップ：
@@ -351,6 +352,8 @@ this map doesn't offer that	このマップではその操作はできません
 nothing by that name	その名前は見つかりません
 no name like that; the text in files isn't searched	その名前は見つかりません（本文は検索対象外）
 used by: none found	依存元：見つかりません
+used by: not clear	依存元：不明確
+used by: not clear, as there are several definitions of one name	依存元：不明確（同じ名前の定義が複数あります）
 used by: not known from this map	依存元：このマップではわかりません
 used by: not known	依存元：わかりません
 used by: see %.*s, the box around it	依存元：これを含む %.*s を参照

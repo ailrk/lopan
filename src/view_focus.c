@@ -619,7 +619,12 @@ internal void show_way(View *v) {
         char why[200];
         int n = snprintf(why, sizeof(why), TRF("the path between them has %u steps: too long to show (%u at most)"),
                          too_long, (u32)ArrayCount(v->way) - 1);
-        View_Toast(v, too_long ? Str8(why, Min(n, (int)sizeof(why) - 1)) : TR("no path between them"), v->now);
+        View_Toast(v,
+                   too_long ? Str8(why, Min(n, (int)sizeof(why) - 1))
+                   : of_files(v) && Idx_Unclear(v->ix, v->ix->root)
+                       ? TR("no path found (a name with several definitions isn't followed)")
+                       : TR("no path between them"),
+                   v->now);
         return;
     }
     /* all of it on screen */

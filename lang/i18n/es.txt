@@ -19,6 +19,7 @@ it can't go there	no se puede mover ahí
 Shift+click a second place, then w	Mayús+clic en otro elemento y luego w
 one is inside the other	uno contiene al otro
 no path between them	no hay camino entre ellos
+no path found (a name with several definitions isn't followed)	no se encontró camino (no se siguen los nombres con varias definiciones)
 the path between them has %u steps: too long to show (%u at most)	el camino tiene %u pasos: demasiado largo para mostrarlo (%u como máximo)
 %u step:  	%u paso:  
 %u steps:  	%u pasos:  
@@ -351,6 +352,8 @@ this map doesn't offer that	este mapa no ofrece eso
 nothing by that name	nombre no encontrado
 no name like that; the text in files isn't searched	nombre no encontrado; el contenido no se busca
 used by: none found	usado por: no se encontró nada
+used by: not clear	usado por: no está claro
+used by: not clear, as there are several definitions of one name	usado por: no está claro, hay varias definiciones con un mismo nombre
 used by: not known from this map	usado por: no se sabe en este mapa
 used by: not known	usado por: no se sabe
 used by: see %.*s, the box around it	usado por: ver %.*s, el cuadro que lo contiene

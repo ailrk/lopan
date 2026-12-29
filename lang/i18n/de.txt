@@ -19,6 +19,7 @@ it can't go there	dorthin verschieben nicht möglich
 Shift+click a second place, then w	Umschalt+Klick auf eine zweite Stelle, dann w
 one is inside the other	eines enthält das andere
 no path between them	kein Pfad gefunden
+no path found (a name with several definitions isn't followed)	kein Pfad gefunden (Namen mit mehreren Definitionen werden nicht verfolgt)
 the path between them has %u steps: too long to show (%u at most)	der Pfad hat %u Schritte: zu lang zum Anzeigen (höchstens %u)
 %u step:  	%u Schritt:  
 %u steps:  	%u Schritte:  
@@ -351,6 +352,8 @@ this map doesn't offer that	diese Karte bietet das nicht an
 nothing by that name	Name nicht gefunden
 no name like that; the text in files isn't searched	Name nicht gefunden; Dateiinhalt nicht durchsucht
 used by: none found	verwendet von: nichts gefunden
+used by: not clear	verwendet von: unklar
+used by: not clear, as there are several definitions of one name	verwendet von: unklar, da ein Name mehrere Definitionen hat
 used by: not known from this map	verwendet von: auf dieser Karte nicht bekannt
 used by: not known	verwendet von: nicht bekannt
 used by: see %.*s, the box around it	verwendet von: siehe %.*s, das Feld darum herum
