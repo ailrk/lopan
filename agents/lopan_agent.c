@@ -284,6 +284,7 @@ typedef struct {
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
     AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
+    Seen *code; /* what it has seen of the project's map */
 } Mcp;
 
 internal void mcp_index(Mcp *m) {
@@ -291,6 +292,8 @@ internal void mcp_index(Mcp *m) {
         Idx_Release(m->ix);
     m->ix = Idx_Make();
     Proj_Index(m->proj, m->ix);
+    if (!m->code)
+        m->code = Seen_Make(m->ix, Proj_Grain(m->proj));
 }
 
 internal void mcp_fresh(Mcp *m) {
@@ -610,6 +613,7 @@ internal void out_measures_here(Index *ix, Layers *l, Out *o) {
         if (!lines && !asked_own(words) && !Layers_Has(l, name))
             OutF(o, ", %.*s", Str8Expand(name));
     }
+    OutStr(o, Str8Lit(", changes (since you last asked)"));
 }
 
 /* The layer `by`, made if this index hasn't got it. Its drawing; empty, and why in o, if it can't be had. Some go by the index
@@ -703,10 +707,20 @@ internal void inside_values(Index *ix, Arena *arena, u32 *order, String8 by, Ins
     }
 }
 
+internal u32 j_number(JVal *args, char const *key);
+
 internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
     String8 place = main_field(args, "place", "path"), by = j_str(args, "by");
     if (Str8Match(by, Str8Lit("lines")))
         by = Str8(0, 0);
+    if (Str8Match(by, Str8Lit("changes"))) {
+        u32 at = place.size ? Idx_Place(m->ix, place) : m->ix->root;
+        if (at == NODE_NONE)
+            OutF(o, "No place %.*s. If it is gone, ask for what held it.", Str8Expand(place));
+        else
+            Seen_Changes(m->code, m->ix, at, Proj_Grain(m->proj), b_false, j_number(args, "from"), arena, o);
+        return;
+    }
     InsideOrder how = { 0 };
     if (by.size) { /* (before any node is looked up: it adds to the index) */
         String8 drawing = layer_ready(m, arena, by, o);
@@ -1877,7 +1891,10 @@ internal char const *tools_json =
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}," MAP_ARGUMENT
     ",\"by\":{\"type\":"
     "\"string\",\"description\":\"what to go by instead of lines: churn (commits), age (days since the last change, "
-    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle\"},\"from\":{\"type\":"
+    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle. Or changes: only what is new, "
+    "gone, moved or "
+    "different in it, by anyone, since you last asked for changes (at first: since your first question). For any "
+    "map\"},\"from\":{\"type\":"
     "\"integer\",\"description\":\"the number to begin at, as the last line of an answer said\"}}}},"
     "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: "
     "file:line:column and the place each mention is in. Matched by name, without a compiler.\","

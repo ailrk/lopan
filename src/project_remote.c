@@ -2273,6 +2273,10 @@ b32 Proj_Fetch(Project *p, String8 *paths, u32 count) {
 }
 
 /* the grains the source offers, as words ("" for lopan's own) */
+String8 Proj_Grain(Project *p) {
+    return p->grain;
+}
+
 String8 Proj_Grains(Project *p) {
     return Proj_IsRemote(p) ? p->remote->grains : Str8(0, 0);
 }

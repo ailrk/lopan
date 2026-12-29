@@ -230,9 +230,26 @@ what is missing, and the number to go on `from`:
 
 A project's own layers run commands, so an agent can't ask for them.
 
+With `by` `changes` it says only what is different, new, moved or gone in
+the place since the agent last asked for that, whoever changed it; the first
+time, since its first question of any kind. With `map` it does the same for
+any other map.
+
+    Since you last asked, 3 minutes ago: 1 new, 2 different.
+      different  fn  main  id src/a.c#main  lines 10-31
+      new  dir  net  (12 inside)
+      different  fn  twice  id src/b.c#twice  lines 4-9
+
+Of a changed file it names the functions in it that differ, and the file only
+where none does. A new directory is one row. A function that merely slid
+down hasn't changed. On a map that holds only what you look at, what comes
+into sight and goes out of it isn't told. lopan forgets it when the
+agent's program or your window ends.
+
 With `map`, as `maps` names it, `find`, `describe` and `inside` ask that map
 instead of the code. A place is then an id on it, and `by` a layer it has;
-without `by` the largest box comes first. `read` gives a page as its program
+without `by` the largest box comes first. A box without a value of its own
+shows the first one in it here, too. `read` gives a page as its program
 wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
 that key the agent gets what the panel beside the page shows you. It names
 lines by key, since a live page may have moved by the next question, and is

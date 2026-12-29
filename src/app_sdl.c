@@ -34,6 +34,7 @@
 typedef struct {
     u64 key, program; /* Desk_Key, Desk_Program */
     u8 id[12];
+    Seen *seen; /* what it has seen of this map; with the job that answers it, while one runs */
 } DeskReader;
 
 typedef struct {

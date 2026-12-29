@@ -45,6 +45,8 @@ struct Job {
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     MapAsk map_ask;   /* an agent's question (ask_start) */
+    Seen *seen;       /* what who asks has seen of the map */
+    String8 desk;     /* and the desk they asked at */
     AskPart part;     /* and what its answer is a part of */
     Out undo, msg, now;
     Out rest; /* of a set that failed half way: what is not done */

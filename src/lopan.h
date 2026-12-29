@@ -357,6 +357,7 @@ b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news, Str
 b32 Proj_Held(Project *p, String8 path);
 b32 Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in one question; false: not all came */
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
+String8 Proj_Grain(Project *p); /* the one it is cut in now */
 String8 Proj_Grains(Project *p);
 /* those it has but can't show this time: a line each, the name, a space, what would make it possible */
 String8 Proj_GrainsMissing(Project *p);
@@ -875,7 +876,15 @@ void Desk_Withdraw(String8 desk, String8 number);
  * stays hidden */
 #define ASK_BYTES 4096
 #define ASK_ROWS  40
-AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o);
+/* What an agent has seen of a map, to say what changed since it last asked (inside, by changes; ask_changes.c) */
+typedef struct Seen Seen;
+Seen *Seen_Make(Index *ix, String8 grain);
+void Seen_Release(Seen *s);
+/* The answer for the place `at`, which counts as seen from then on. in_sight: the map holds only what the user looks at. from:
+ * 0, or the row to go on at in the last answer */
+void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, b32 in_sight, u32 from, Arena *arena, Out *o);
+/* seen: what the one who asks has seen before; made here if it is their first question */
+AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Seen **seen, Arena *arena, Out *o);
 
 /* ---- settings (lopan_settings.c) ---- */
 

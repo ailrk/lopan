@@ -29,6 +29,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
+- An agent can ask what changed since it last asked: `inside` with `by` `changes`, for the code and for any map you let it read. The answer
+  names the innermost places that are different, new, moved or gone.
+- Asked for a measure on such a map, `inside` shows for a box without a value the first one in it and where that is, as it does for code.
 - On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
   made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
 - A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.

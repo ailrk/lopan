@@ -17,6 +17,8 @@
 
 internal void desk_close(App *a) {
     Desk_Close(&a->desk);
+    for (u32 k = 0; k < a->desk_reader_count; k++)
+        Seen_Release(a->desk_readers[k].seen);
     a->desk_reader_count = 0;
 }
 
@@ -37,6 +39,7 @@ internal void desk_open(App *a) {
 internal void desk_reader_gone(App *a, u32 k) {
     Desk_Sweep(&a->desk, a->desk_readers[k].key);
     View_ReaderGone(a->view, a->desk_readers[k].key);
+    Seen_Release(a->desk_readers[k].seen);
     a->desk_readers[k] = a->desk_readers[--a->desk_reader_count];
     a->dirty = b_true;
 }
@@ -56,6 +59,7 @@ internal void desk_reader(App *a, MapAsk const *ask, u64 key) {
     DeskReader *r = &a->desk_readers[a->desk_reader_count++];
     r->key = key;
     r->program = program;
+    r->seen = 0;
     MemCopy(r->id, ask->reader.str, sizeof(r->id));
 }
 
@@ -81,7 +85,7 @@ internal void ask_maps(Job *j) {
     if (j->grain.size)
         OutF(o, ", detail level %.*s", Str8Expand(j->grain));
     OutF(o, ", %u things\n", j->old->node_count);
-    Ask_Map(j->proj, j->old, &top, j->arena, o);
+    Ask_Map(j->proj, j->old, &top, &j->seen, j->arena, o);
 }
 
 internal void ask_work(App *a, Job *j) {
@@ -89,10 +93,23 @@ internal void ask_work(App *a, Job *j) {
     if (Str8Match(j->map_ask.tool, Str8Lit("maps")))
         ask_maps(j);
     else
-        j->part = Ask_Map(j->proj, j->old, &j->map_ask, j->arena, &j->msg);
+        j->part = Ask_Map(j->proj, j->old, &j->map_ask, &j->seen, j->arena, &j->msg);
+}
+
+/* the reader of that key, of the desk that is open; 0: it is gone */
+internal DeskReader *reader_of(App *a, u64 key) {
+    for (u32 k = 0; k < a->desk_reader_count; k++)
+        if (a->desk_readers[k].key == key)
+            return &a->desk_readers[k];
+    return 0;
 }
 
 internal void ask_done(App *a, Job *j) {
+    DeskReader *r = a->desk.arena && Str8Match(a->desk.id, j->desk) ? reader_of(a, Desk_Key(&j->map_ask)) : 0;
+    if (r && !r->seen)
+        r->seen = j->seen;
+    else
+        Seen_Release(j->seen);
     b32 may = View_ReaderMay(a->view, Desk_Key(&j->map_ask)) == Read_Yes;
     Desk_Answer(&a->desk, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
                 may ? OutString(&j->msg) : Str8(0, 0));
@@ -108,6 +125,12 @@ internal void ask_start(App *a, MapAsk const *ask) {
         *fields[i] = Str8Copy(j->arena, *fields[i]);
     j->grain = Str8Copy(j->arena, a->grain);
     j->name = Str8Copy(j->arena, View_Place(a->view));
+    j->desk = Str8Copy(j->arena, a->desk.id);
+    DeskReader *r = reader_of(a, Desk_Key(ask));
+    if (r) {
+        j->seen = r->seen;
+        r->seen = 0;
+    }
     job_start(a, j);
 }
 
