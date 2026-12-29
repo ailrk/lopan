@@ -381,9 +381,9 @@ void Proj_Index(Project *p, Index *ix);
 b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why);
 /* false: a source's newest index was asked for and did not come; what Proj_Index gives is the one before */
 b32 Proj_IndexCame(Project *p);
+/* the index is another, but only by what is shown of it: a layer's values, what came into sight */
+b32 Proj_OnlyShown(Project *p);
 /* the last look found the map as it was, but a source says that what is being read of it (a page) changed */
-b32 Proj_OnlyShown(
-    Project *p); /* the index is another, but by what is shown of it: a layer's values, what came into sight */
 b32 Proj_ReadChanged(Project *p);
 String8 Proj_Root(Project *p);
 /* where what lopan keeps about this project is: .lopan/ in it if that
@@ -903,9 +903,9 @@ b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why);
 void Served_Stale(Served *s);                                /* all are made again at the next look */
 b32 Served_Look(Served *s, Project *p, b32 project_changed); /* is there something new to send? */
 void Served_Take(Served *s, Project *p, Index *ix); /* an index that was sent, to make them of; released later */
-String8 Served_Warning(Served *s, String8 *name);   /* what is to be said of them, one at a time */
-void Served_Into(Served *s, Index *ix);             /* which there are, and what those say that were asked for */
-b32 Served_Owns(Served *s, String8 name);           /* is it the name of one that was asked for? */
+String8 Served_Warning(Served *s, Arena *arena, String8 *name); /* what is to be said of them, one at a time */
+void Served_Into(Served *s, Index *ix);   /* which there are, and what those say that were asked for */
+b32 Served_Owns(Served *s, String8 name); /* is it the name of one that was asked for? */
 /* the layers that come with lopan: `lopan layer NAME`. False if NAME is not one. */
 b32 Layer_Builtin(String8 name, Index *ix, Out *out);
 

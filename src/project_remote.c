@@ -158,8 +158,8 @@ internal u64 fnv_line(u64 h, String8 line) {
 typedef struct {
     String8 *ids;
     u64 *sums;
-    u64 *
-        layers; /* of what layers say of it, a number of its own: when only this is another, nothing of the project changed */
+    /* of what layers say of it, a number of its own: when only this is another, nothing of the project changed */
+    u64 *layers;
     u32 count;
 } Sums;
 
@@ -451,7 +451,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         st->edited_parsed = 0;
         changed |= Served_Look(st->layers, p, changed);
         OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), parsed);
-        String8 name, said = st->greeted ? Served_Warning(st->layers, &name) : Str8(0, 0);
+        String8 name, said = st->greeted ? Served_Warning(st->layers, arena, &name) : Str8(0, 0);
         if (!st->greeted)
             serve_greeting(p, arena, o);
         else if (said.size) {

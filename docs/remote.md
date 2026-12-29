@@ -368,7 +368,10 @@ and not empty. While the layer is wanted, the source makes it anew
 whenever the project changed; until that has come, the values before it stay. After
 `layer NAME 0` the root has `layer-ask:NAME` again, and the values go, in one delta.
 A layer that failed, or has something to say, is a `warn` line of a refresh:
-a phrase, and the layer's name as its ARG (`layer %.*s failed`).
+a phrase, and the layer's name as its ARG (`layer %.*s failed`). One that failed
+without ever having had values is not wanted any more: it isn't run again until somebody asks
+again. One that had values keeps them, is tried again with the next change,
+and its failure is said once.
 
 `user` in the third field says that a person asked. A layer with the word
 `own` is made only then; without it the answer is `no`. The window

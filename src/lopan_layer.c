@@ -469,7 +469,8 @@ typedef struct {
     Arena *arena; /* its name, and what it said */
     String8 name, answer;
     Making *making;
-    b32 has, stale;         /* an answer; one that is to be made again */
+    b32 has, stale; /* an answer; one that is to be made again */
+    b32 failed; /* the last time. Without an answer from before it is over then: not wanted any more once that is said */
     String8 warn, warn_arg; /* to be said to the window, once */
 } Wanted;
 
@@ -511,6 +512,7 @@ internal void making_start(Wanted *w, Project *p, Index *ix) {
     m->l = Layers_Load(p);
     m->d = layer_def(m->l, w->name);
     m->root = Str8Copy(arena, Proj_Root(p));
+    m->who.family = b_true; /* (a script of the project's may start others) */
     w->stale = b_false;
     if (!m->d) { /* (its line in .lopan/layers is gone by now) */
         if (ix)
@@ -553,6 +555,14 @@ void Served_Stale(Served *s) {
         s->v[i].stale = b_true;
 }
 
+internal void wanted_drop(Served *s, u32 at) {
+    Wanted w = s->v[at];
+    s->changed |= w.has;
+    making_drop(w.making);
+    ArenaRelease(w.arena);
+    s->v[at] = s->v[--s->count];
+}
+
 /* A layer is wanted from now on, or not any more. by_user: a person asked for it, and no program of its own accord. False,
  * and why, if it can't be had */
 b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why) {
@@ -576,12 +586,11 @@ b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why) {
         }
         Arena *arena = ArenaAlloc(GB(4));
         s->v[s->count++] = (Wanted){ .arena = arena, .name = Str8Copy(arena, name), .stale = b_true };
+    } else if (on && s->v[at].failed) {
+        s->v[at].failed = b_false; /* asked for again: tried again */
+        s->v[at].stale = b_true;
     } else if (!on && at < s->count) {
-        Wanted w = s->v[at];
-        s->changed |= w.has;
-        making_drop(w.making);
-        ArenaRelease(w.arena);
-        s->v[at] = s->v[--s->count];
+        wanted_drop(s, at);
     }
     return b_true;
 }
@@ -606,7 +615,7 @@ internal String8 answer_note(Arena *arena, String8 answer) {
 b32 Served_Look(Served *s, Project *p, b32 project_changed) {
     for (u32 i = 0; i < s->count; i++) {
         Wanted *w = &s->v[i];
-        w->stale |= project_changed;
+        w->stale |= project_changed && (w->has || !w->failed);
         Making *m = w->making;
         if (m && __atomic_load_n(&m->state, __ATOMIC_ACQUIRE) == Making_Done) {
             String8 name = Str8Copy(m->arena, w->name);
@@ -617,9 +626,11 @@ b32 Served_Look(Served *s, Project *p, b32 project_changed) {
                 w->answer = Str8Copy(w->arena, m->answer);
                 w->warn = answer_note(w->arena, w->answer);
                 w->has = s->changed = b_true;
-            } else if (!m->ok) {
-                w->warn = Str8Lit("layer %.*s failed");
+            } else if (!m->ok && !w->failed) {
+                w->warn = Str8Lit("layer %.*s failed"); /* (once, and not with every change of the project) */
             }
+            w->failed = !m->ok;
+            w->stale &= w->has || !w->failed;
             making_free(m);
             w->making = 0;
         }
@@ -642,14 +653,19 @@ void Served_Take(Served *s, Project *p, Index *ix) {
     Idx_Release(ix);
 }
 
-/* the next thing to be said of them (a phrase, for the layer's name): one at a time, as the window shows one. Empty: nothing */
-String8 Served_Warning(Served *s, String8 *name) {
+/* the next thing to be said of them (a phrase, for the layer's name): one at a time, as the window shows one. Empty: nothing.
+ * One that failed and has nothing from before is not wanted any more from here on */
+String8 Served_Warning(Served *s, Arena *arena, String8 *name) {
     for (u32 i = 0; i < s->count; i++) {
-        String8 said = s->v[i].warn;
-        s->v[i].warn = Str8(0, 0);
-        *name = s->v[i].name;
-        if (said.size)
-            return said;
+        Wanted *w = &s->v[i];
+        if (!w->warn.size)
+            continue;
+        String8 said = Str8Copy(arena, w->warn);
+        *name = Str8Copy(arena, w->name);
+        w->warn = Str8(0, 0);
+        if (w->failed && !w->has)
+            wanted_drop(s, i);
+        return said;
     }
     return Str8(0, 0);
 }

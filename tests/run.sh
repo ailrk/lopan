@@ -637,10 +637,11 @@ EOF
     fi
     # the same project as if on another machine: what needs its files is made there, when it is asked for
     printf '#!/bin/sh\necho ran >> .lopan/ran\nexec .lopan/size.sh\n' > "$ly/.lopan/told.sh"
-    printf '#!/bin/sh\necho $$ > .lopan/slow-is\nexec sleep 600\n' > "$ly/.lopan/slow.sh"
-    chmod +x "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh"
+    printf '#!/bin/sh\nsleep 600 &\necho $$ $! > .lopan/slow-is\nwait\n' > "$ly/.lopan/slow.sh"
+    printf '#!/bin/sh\necho tried >> .lopan/tried\nexit 1\n' > "$ly/.lopan/bad.sh"
+    chmod +x "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/bad.sh"
     cp "$ly/.lopan/layers" "$t/layers.was"
-    printf 'size tint "Lines in each file." low="short" high="long" .lopan/told.sh\nbad tint false\nslow tint .lopan/slow.sh\n' > "$ly/.lopan/layers"
+    printf 'size tint "Lines in each file." low="short" high="long" .lopan/told.sh\nbad tint .lopan/bad.sh\nslow tint .lopan/slow.sh\n' > "$ly/.lopan/layers"
     asks() { for q in "$@"; do printf "${q%%|*}\\t%d\\n%b" "$(printf '%b' "${q#*|}" | wc -c)" "${q#*|}"; done; }
     { asks "open|$ly\\t" "refresh|" "layer|size\\t1" "layer|size\\t1\\tsoon" "layer|level\\t1" "refresh|" "index-delta|"; } | "$lopan" serve > "$t/served" 2>&1
     check "layers there: one is offered with how it is drawn, not as one that is here; the project's own is told apart" \
@@ -649,8 +650,9 @@ EOF
         '[ "$(grep -c "only the user can ask for it" "$t/served")" = 2 ] && [ ! -e "$ly/.lopan/ran" ]'
     { asks "open|$ly\\t" "layer|slow\\t1\\tuser" "refresh|"; for n in 1 2 3 4 5 6 7 8 9 10; do [ -s "$ly/.lopan/slow-is" ] || sleep 0.3; done; } | "$lopan" serve > /dev/null 2>&1
     out=$(cat "$ly/.lopan/slow-is" 2> /dev/null) || true
-    for n in 1 2 3 4 5 6 7 8 9 10; do ! kill -0 "${out:-0}" 2> /dev/null || sleep 0.2; done
-    check "layers there: a command that never ends goes when lopan serve does" '[ -n "$out" ] && ! kill -0 "$out" 2> /dev/null'
+    still() { for pid in $out; do ! kill -0 "$pid" 2> /dev/null || return 0; done; return 1; }
+    for n in 1 2 3 4 5 6 7 8 9 10; do ! still || sleep 0.2; done
+    check "layers there: a command that never ends goes when lopan serve does, and so does what it started ($out)" '[ "$(echo $out | wc -w)" = 2 ] && ! still'
     if [ -x "$lapp" ]; then
         printf 'remote.ly env\nremote.ly.lopan %s\n' "$lopan" > "$t/ly-settings"
         there() { LOPAN_SETTINGS="$t/ly-settings" "$lapp" "ly:$ly" --script "$1" 2> /dev/null | tr '\n' '|'; }
@@ -660,11 +662,13 @@ EOF
         out=$(there "goto src/c.js; layer size; value size; sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; refresh; value size; layer size; refresh; value size") || true
         (cd "$ly" && git checkout -q src/c.js)
         check "layers there: the user's click runs the project's own, it is kept right while it is on, and goes (got: $out)" '[ "$out" = "3|4||" ] && [ -e "$ly/.lopan/ran" ]'
-        out=$(there "layer bad; state" | tr '|' '\n' | grep '^toast') || true
-        check "layers there: one that fails is told (got: $out)" '[ "$out" = "toast layer bad failed" ]'
+        again="sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; state"
+        out=$(there "layer bad; state; wait 9; $again; $again; layer bad; state" | tr '|' '\n' | grep '^toast' | sed 's/updated in.*/updated/; s/^toast //' | tr '\n' '|') || true
+        (cd "$ly" && git checkout -q src/c.js)
+        check "layers there: one that fails is told once, and not run again before somebody asks (got: $out)" '[ "$out" = "layer bad failed|updated|updated|layer bad failed|" ] && [ "$(wc -l < "$ly/.lopan/tried")" = 2 ]'
     fi
     mv "$t/layers.was" "$ly/.lopan/layers"
-    rm -f "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/ran" "$ly/.lopan/slow-is"
+    rm -f "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/bad.sh" "$ly/.lopan/ran" "$ly/.lopan/tried" "$ly/.lopan/slow-is"
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer steps | grep -qP "^a\tsrc/top.js\tsteps\t2$"'
 fi
 
