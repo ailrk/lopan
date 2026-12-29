@@ -89,8 +89,8 @@ Under the search box, the log of follow mode has a line to write in. Press
 **Which sessions there are.** The list has every session that runs with
 `lopan-agent`, whatever folder it works in, so you can write from any map: of
 code, a running program, a cluster, a database. First come those that work in
-the folder the map is of, then the one you last wrote to from this map, then
-the newest. That is only their order: lopan never chooses one for you. Those
+the folder the map is of (or one that its program names, [remote.md](remote.md)),
+then the one you last wrote to from this map, then the newest. That is only their order: lopan never chooses one for you. Those
 that can't be written to are pale, and say why. One that isn't there runs
 without lopan's MCP server, or with one of before 0.11: start it again.
 

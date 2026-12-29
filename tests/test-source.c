@@ -19,6 +19,7 @@
  *   flags=WORDS     flags in the answer to `open`, beside layout-given, which it says if the map has boxes (b)
  *   grains=A,B      its grains. MAP.A is the map at grain A, if there is such a file
  *   missing=LINE    a grain that can't be had, and what it needs; one word for each
+ *   folder=PATH     a folder its map belongs to; one word for each
  *   whole           the index is whole each time (full), and says no changes
  *   --ANYTHING      nothing: it is there to be seen in MAP.asked
  *   push            a node's text comes with the index, not when it is asked for
@@ -72,7 +73,7 @@ typedef struct {
 } Nodes;
 
 static char place[4096], flags[1024], grains[1024], grain[64], next[64]; /* next: of MAP.NEXT, after an edit */
-static Text missing;
+static Text missing, folders;
 static int whole, push, paused;
 static Map now, sent, told; /* as the file is; as the index was sent last; as a refresh saw it last */
 static unsigned long long version;
@@ -352,6 +353,9 @@ static int take_word(char *word) {
     } else if (!strncmp(word, "missing=", 8)) {
         put(&missing, missing.size ? "\\n" : "");
         put(&missing, word + 8);
+    } else if (!strncmp(word, "folder=", 7)) {
+        put(&folders, folders.size ? "\\n" : "");
+        put(&folders, word + 7);
     } else if (!strcmp(word, "whole")) {
         whole = 1;
     } else if (!strcmp(word, "push")) {
@@ -404,6 +408,8 @@ static void open_map(Piece body) {
     put(&out, grains);
     put(&out, "\t");
     put_piece(&out, (Piece){ missing.at, missing.size });
+    put(&out, folders.size ? "\t" : "");
+    put_piece(&out, (Piece){ folders.at, folders.size });
     answer("ok", out);
 }
 

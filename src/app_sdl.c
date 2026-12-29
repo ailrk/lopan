@@ -540,9 +540,8 @@ internal void read_sessions(App *a, b32 look) {
         return;
     a->next_sessions = OS_NowMs() + (View_ChatWaits(a->view) ? 200 : 1000);
     ArenaTemp t = ScratchGet(0, 0);
-    /* A map whose files aren't here has a root that is lopan's own folder, or one on another machine, which may be called as
-     * one here: no session belongs to it by that */
-    SessionsOf map = { .folders = Proj_FilesHere(a->proj) ? Proj_Root(a->proj) : Str8(0, 0), .last = a->last_session };
+    /* (not its root: elsewhere that is lopan's own folder, or one on another machine, which may be called as one here) */
+    SessionsOf map = { .folders = Proj_Folders(a->proj), .last = a->last_session };
     AgentSession *all;
     u32 left_out, n = Sessions_List(t.arena, &map, &all, &left_out);
     for (u32 i = 0; i < n; i++) {

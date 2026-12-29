@@ -268,6 +268,30 @@ check "beside the line stands that it may then read (got: $(grep "^chat_reads" "
 check "before the message is handed on its word gives nothing, nor a second time (got: $(tr "\n" " " < "$t/forged"))" '[ "$(tr "\n" " " < "$t/forged")" = "asked asked " ]'
 check "the session it went to reads, without a click (got: $(answer 2 | cut -c1-60))" 'answer 2 | grep -q "database" && [ "$(grep -c "^reader yes" "$t/said")" -ge 1 ]'
 
+# the sessions that work in a folder the source names stand first; what one on another machine says of folders is meant for there
+rm -rf "$t/state/lopan/sessions"
+mkdir -p "$t/state/lopan/sessions" "$t/code2"
+running() { # NAME FOLDER: a session of that name, for 12 s or until $t/enough is there
+    (
+        printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}\n'
+        for _ in $(seq 120); do [ -f "$t/enough" ] || sleep 0.1; done
+    ) | sh -c 'printf "%s\\t%s\\trests\\t1\\t0\\n" "$3" "$3" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$4"; :' sh "$t" "$agent" "$1" "$2" > /dev/null 2>&1 &
+}
+first() { # LOCATION WORD...: whom the first row of the list is
+    at=$1
+    shift
+    LOPAN_SETTINGS="$t/box" "$app" "$at" --with "$source" --size 1300x860 --script "refresh; type i; key enter; state" -- flags=find "$@" 2> "$t/err" | sed -n 's/^chat_to //p'
+}
+printf 'remote.box env\n' > "$t/box"
+running older "$t/code"
+sleep 1.2 # (which is the newer is told by the second)
+running newer "$t/code2"
+until_there '[ "$(ls "$t/state/lopan/sessions" | grep -c "\.about$")" = 2 ]' || true
+got="$(first "$t/shop") $(first "$t/shop" "folder=$t/none" "folder=$t/code/") $(first "$t/shop" folder=/ folder=code) $(first "box:$t/shop" "folder=$t/code")"
+touch "$t/enough"
+wait
+check "a folder the source names puts its sessions first, if it is one here (got: $got)" '[ "$got" = "newer older newer newer" ]'
+
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"
 check "no key says yes, and a script's window takes no questions" 'grep -q "^reader asked" "$t/said" && ! grep -q "\.lock" "$t/said"'

@@ -78,9 +78,10 @@ struct Project {
     Arena *arena;
     String8 root, name, grain;
     b32 quiet;
-    b32 hinted;     /* the next refresh looks at everything (Proj_Touch) */
-    b32 files_here; /* its files are in `root`, a directory of this machine */
-    u64 last_ms;    /* what the last refresh cost */
+    b32 hinted;      /* the next refresh looks at everything (Proj_Touch) */
+    b32 files_here;  /* its files are in `root`, a directory of this machine */
+    String8 folders; /* Proj_Folders */
+    u64 last_ms;     /* what the last refresh cost */
     u32 last_parsed;
     Remote *remote;
 };
@@ -554,6 +555,10 @@ b32 Proj_FilesHere(Project *p) {
     return p && p->files_here;
 }
 
+String8 Proj_Folders(Project *p) {
+    return p->folders;
+}
+
 u32 Proj_Can(Project *p) {
     u32 all = Source_Files | Source_Edits;
     /* (`lopan serve` of before 0.11 says none of it, and can do it all) */
@@ -900,7 +905,23 @@ internal void remote_close(Remote *r) {
     ArenaRelease(r->own);
 }
 
-/* the project of a source that has answered `open` (f: ROOT NAME [FLAGS [GRAINS [MISSING]]]) and sent its first map. What
+#define OPEN_FIELDS 6 /* of its answer to `open` */
+
+/* The folders here that a source says its map belongs to (a line each), as far as they are any. That only orders the agents'
+ * sessions (Sessions_List). `/` would be around them all, and what a source on another machine says is meant for there */
+internal String8 folders_here(Arena *arena, String8 folders) {
+    String8 all = Str8(0, 0);
+    for (u32 n = 0; folders.size && n < 16; n++) {
+        String8 folder = Str8Trim(Str8Eat(&folders, '\n'));
+        while (folder.size > 1 && folder.str[folder.size - 1] == '/')
+            folder.size--;
+        if (folder.size > 1 && OS_IsAbsolute(folder) && OS_StatPath(folder).kind == OS_Kind_Dir)
+            all = all.size ? Str8Cat3(arena, all, Str8Lit("\n"), folder) : Str8Copy(arena, folder);
+    }
+    return all;
+}
+
+/* the project of a source that has answered `open` (f: ROOT NAME [FLAGS [GRAINS [MISSING [FOLDERS]]]]) and sent its first map. What
  * `r` says of the way there is copied */
 internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags) {
     Arena *parena = ArenaAlloc(MB(16)); /* (some names: what is big is kept in `r`) */
@@ -921,6 +942,7 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
     b32 files_here = !r->host.size && (r->flags & Source_Files) && OS_StatPath(r->dir).kind == OS_Kind_Dir;
     p->files_here = files_here;
     p->root = files_here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
+    p->folders = files_here ? p->root : r->host.size ? Str8(0, 0) : folders_here(parena, f[5]);
     p->grain = Str8Copy(parena, grain);
     p->quiet = (flags & Proj_Quiet) != 0;
     return p;
@@ -1006,7 +1028,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
      * then arguments for the source, a field each, as the command line gave them) */
     String8 args = dir;
     dir = Str8Eat(&args, '\t');
-    String8 f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    String8 f[OPEN_FIELDS]; /* ROOT NAME [FLAGS [GRAINS [MISSING [FOLDERS]]]] */
     if (opened) {
         String8 ask[2] = { dir, grain };
         Out o = OutMake();
@@ -1018,7 +1040,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         opened = remote_ask(r, arena, "open", OutString(&o), &answer);
         ArenaRelease(o.arena);
         if (opened)
-            Wire_Fields(arena, answer, f, 5);
+            Wire_Fields(arena, answer, f, OPEN_FIELDS);
     }
     if (!opened) {
         opening_over();
@@ -1099,7 +1121,7 @@ internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, S
         *error = Str8Copy(arena, answer);
         return b_false;
     }
-    Wire_Fields(arena, answer, f, 5); /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    Wire_Fields(arena, answer, f, OPEN_FIELDS); /* ROOT NAME [FLAGS [GRAINS [MISSING [FOLDERS]]]] */
     r->flags = source_flags(f[2]);
     r->name = r->here ? f[1] : Str8Lit("lopan-code"); /* what is said to have ended, if it does */
     return b_true;
@@ -1107,7 +1129,7 @@ internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, S
 
 /* and with its map: `r` goes to the project, or is let go of */
 internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
-    String8 f[5];
+    String8 f[OPEN_FIELDS];
     b32 opened = remote_opens(r, dir, grain, arena, f, error);
     b32 map_came = opened && remote_index_fetch(r, 0);
     opening_over();
@@ -1207,7 +1229,7 @@ internal void part_print(String8 part, u32 what, Out *o) {
 /* The index of a directory here, written as it comes, a part at a time: it is never read. False, and why, if it did not
  * come whole */
 b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error) {
-    String8 f[5];
+    String8 f[OPEN_FIELDS];
     *error = Str8(0, 0);
     Remote *r = remote_here(0, arena, error);
     if (!r)

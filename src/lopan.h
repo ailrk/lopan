@@ -80,6 +80,8 @@ typedef struct {
 SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena);
 String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
 b32 Proj_FilesHere(Project *p); /* its files are under Proj_Root on this machine, whoever answers for them */
+/* the folders of this machine that it belongs to, a line each: its own, or those its source names (docs/remote.md) */
+String8 Proj_Folders(Project *p);
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */

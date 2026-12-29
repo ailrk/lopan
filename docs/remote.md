@@ -109,7 +109,7 @@ stderr.
 | asked | answered |
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
-| `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, and the grains that can't be had this time |
+| `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, the grains that can't be had this time, and folders it belongs to |
 | `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE [MOST]` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`). MOST: only to a source with the flag `index-parts` (below) |
 | `index-part V` | the next part of the whole index V (`V more`, or `V` with the last): only asked of a source that has just said `more` (below) |
@@ -807,6 +807,16 @@ owner start it as root
 `g` lists them pale under the others, with those words, and they can't be
 picked. Keep the words short, 60 characters or so: longer is cut. A name
 that is in GRAINS too is taken as one that can be had.
+
+The sixth field, FOLDERS, names the folders of this machine that the map
+belongs to: whole paths, a line each, 16 at most. A running program's could
+be where its code is, a cluster's where its configuration is. The user can
+write to any agent's session from any map ([agents.md](agents.md)), and
+those that work in such a folder, or around it, stand first in the list.
+That is all it does: it chooses nobody. Leave it out if you know none;
+`/`, what is no folder here, and all that a source on another machine says
+are passed over. A window before 0.11 doesn't read the field. It is not
+kept in the map, so an exported page doesn't have it.
 
 **What is chosen stays lit.** Something selected in one grain is often in
 many places of another: all of one owner's blocks, by address. To a
