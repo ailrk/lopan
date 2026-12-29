@@ -73,9 +73,9 @@ The first connection may ask for a password. ssh asks on the terminal
 lopan was started from; if there isn't one (lopan started from a desktop
 menu), use a key or an agent.
 
-The test of the protocol is `tests/remote-golden.sh`: a fixed list of
+The test of the protocol is `code/tests/remote-golden.sh`: a fixed list of
 questions to `lopan serve` and what comes back, kept in
-`tests/golden/expected/remote.txt`.
+`code/tests/golden/expected/remote.txt`.
 
 ## What crosses the network
 
@@ -907,7 +907,7 @@ lopan had opened it itself, so what was kept for it before is found.
   there, and every edit (move, rename, remove, new file) with its undo.
 - The saved layout, labels and pins, kept here.
 
-Tested two ways. `tests/remote-golden.sh` keeps the protocol itself as it
+Tested two ways. `code/tests/remote-golden.sh` keeps the protocol itself as it
 is spoken. A property (`tests/props.c`) opens random projects through a
 stand-in transport (`env` in place of ssh) and checks that the index,
 texts and colours are what a local reading gives, and that edits made

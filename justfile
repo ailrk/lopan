@@ -153,11 +153,14 @@ code-unit:
 # optimized one, on a disk like a Mac's where there can be one, then lopan's whole output against what it was (tests/golden.sh)
 test: unit code-unit debug
     sh tests/run.sh dist/lopan
+    sh code/tests/run.sh dist/lopan-code
     just ask-map
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/mac/disk.sh sh tests/run.sh dist/lopan
+    sh tests/mac/disk.sh sh code/tests/run.sh dist/lopan-code
     sh tests/golden.sh dist/lopan
+    sh code/tests/golden.sh dist/lopan-code
     just editor-opens
     just waits
 
@@ -202,6 +205,8 @@ fmt-check:
 
 # after a change meant to change lopan's output: the golden files written again (read the diff first)
 golden: build
+    sh code/tests/golden.sh dist/lopan-code update
+    cp code/tests/golden/expected/scan-def.idx tests/golden/expected/
     sh tests/golden.sh dist/lopan update
 
 # open the map of a project in a window

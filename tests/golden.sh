@@ -1,16 +1,11 @@
 #!/bin/sh
-# golden.sh LOPAN [update]: lopan's whole output on a fixed project, byte for
-# byte, against what it was (tests/golden/expected/): the index at every
-# grain, the layout, the stats, and the remote protocol (remote.txt, and
-# remote-delta.txt for what changed since a version of the index; and
-# remote-window.txt for the window's side, what it asks of a source). The other tests check
-# that things are right; this one that nothing changed that was not meant to:
-# a line found or lost, a box moved by a hundredth.
+# golden.sh LOPAN [update]: what lopan makes of a fixed index, byte for byte, against what it was (tests/golden/expected/):
+# the layout, the stats, and the window's side of the remote protocol (remote-window.txt: what it asks of a source). The other
+# tests check that things are right; this one that nothing changed that was not meant to: a box moved by a hundredth.
 #
-# The project (tests/golden/project/) has a few small files in every language
-# lopan reads (it is the one tests/matching.sh builds). After a change that is
-# meant to change the output, `just golden` writes the expected files again;
-# look at what the diff says before committing them.
+# The index (scan-def.idx) is what the code part says of its own fixed project (code/tests/golden.sh): the same bytes there and
+# here, and read and written again it is the same. After a change that is meant to change the output, `just golden` writes
+# the expected files again; look at what the diff says before committing them.
 set -eu
 lopan=$(realpath "$1")
 mode=${2:-check}
@@ -20,21 +15,11 @@ t=$(mktemp -d)
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
 trap 'rm -rf "$t"' EXIT
 
-# outside any git repository: no history (changed together), nothing uncommitted
-cp -r "$here/golden/project" "$t/project"
 cd "$t"
 mkdir out
-for grain in def block file interface; do
-    "$lopan" scan --refs --grain "$grain" project > "out/scan-$grain.idx" 2>/dev/null
-done
+"$lopan" cat "$expected/scan-def.idx" > out/scan-def.idx
 "$lopan" layout out/scan-def.idx > out/layout.idx 2>/dev/null
 "$lopan" stats out/scan-def.idx 2> out/stats.txt > /dev/null
-# the remote protocol, question by question (tests/remote-golden.sh), on a
-# copy of its own: it edits a file
-cp -r "$here/golden/project" "$t/remote-project"
-sh "$here/remote-golden.sh" "$lopan" "$t/remote-project" > out/remote.txt
-cp -r "$here/golden/project" "$t/remote-delta-project"
-sh "$here/remote-golden.sh" "$lopan" "$t/remote-delta-project" delta > out/remote-delta.txt
 # the window's side, where there is a window to run (lopan-app beside lopan);
 # not on Windows, where a source's settings (env, sh) don't run as here
 app=$(dirname "$lopan")/lopan-app

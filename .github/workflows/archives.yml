@@ -103,10 +103,10 @@ jobs:
           x="$RUNNER_TEMP/x" && mkdir -p "$x" && tar xzf "$d.tar.gz" -C "$x"
           cd "$RUNNER_TEMP"
           "$x/$d/lopan" --version | grep -E "^lopan $VERSION_RE \(protocol [0-9]+\)$"
-          "$x/$d/lopan" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
+          "$x/$d/lopan" scan "$GITHUB_WORKSPACE/code/tests/golden/project" > scan.idx
           grep -q "c/main.c#area" scan.idx   # the grammars were found and used
           # a script runs on SDL's dummy video driver by itself: no screen, no OpenGL
-          "$x/$d/lopan-app" "$GITHUB_WORKSPACE/tests/golden/project" --script "fit; state" > state.txt
+          "$x/$d/lopan-app" "$GITHUB_WORKSPACE/code/tests/golden/project" --script "fit; state" > state.txt
           grep -q "^camera" state.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -156,7 +156,7 @@ jobs:
           7z x -bd -o"$RUNNER_TEMP/x" "$d.zip" > /dev/null   # Git Bash there has no unzip; 7-Zip comes with the runner
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/x/$d/lopan.exe" --version | tr -d '\r' | grep -E "^lopan $VERSION_RE \(protocol [0-9]+\)$"
-          "$RUNNER_TEMP/x/$d/lopan.exe" scan "$GITHUB_WORKSPACE/tests/golden/project" > scan.idx
+          "$RUNNER_TEMP/x/$d/lopan.exe" scan "$GITHUB_WORKSPACE/code/tests/golden/project" > scan.idx
           grep -q "c/main.c#area" scan.idx
 
   # what a release checks before it takes them: which commit they are of, and that they are whole

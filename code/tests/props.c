@@ -362,7 +362,7 @@ int main(void) {
     }
 
     String8 table = OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("frontends")));
-    find_sources(arena, OS_RealPath(arena, Str8Lit("tests/golden/project")), table);
+    find_sources(arena, OS_RealPath(arena, Str8Lit("code/tests/golden/project")), table);
     String8 here = Str8PathDir(OS_ExePath(arena));
     g_ts = Str8PathJoin(arena, here, Str8Lit("lopan-ts"));
     if (OS_StatPath(g_ts).kind != OS_Kind_File) {

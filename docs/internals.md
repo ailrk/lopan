@@ -21,7 +21,7 @@
   includes it. Edges found this way are marked as such (`name` in their
   last field): no compiler was involved. When several definitions share a
   name and the nearest was taken, the mention is marked a guess.
-  `tests/matching.sh` holds every language to the same cases: an import,
+  `code/tests/matching.sh` holds every language to the same cases: an import,
   a local name, a parameter, a private definition, a name defined twice.
 - **Layout.** A piece of code is as big as its text. A container is laid
   out from its children alone: the one the others depend on most goes in

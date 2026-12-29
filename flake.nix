@@ -140,7 +140,7 @@
             runHook postBuild
           '';
           doCheck = true;
-          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh code/tests/run.sh dist/lopan-code && sh tests/golden.sh dist/lopan && sh code/tests/golden.sh dist/lopan-code && just cc=$CC props";
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-code $out/bin/lopan-code
