@@ -988,22 +988,11 @@ X
     check "trail: back past its start leads to before it (got: $out; without a trail: $plain)" '[ "$plain" = "front/till front/desk front/shout " ] && [ "$(echo "$out" | cut -d" " -f1-3) " = "$plain" ] && [ "$(echo "$out" | cut -d" " -f4)" != "front/desk" ]'
     out=$(on "$post" --script "goto front/desk; step front/till; step back/sort; $back; $back; $back; $back; state" 2>/dev/null | grep -v '^trail_\|^[a-z_]* ' | tr '\n' ' ') || true
     check "trail: with nothing before it, back ends there (got: $out)" '[ "$(echo "$out" | cut -d" " -f1-2)" = "front/till front/desk" ] && ! echo "$out" | cut -d" " -f3- | grep -q till'
-    # the ends of a tint's legend are written as a person writes a number: 2000000, not 2e+06
-    big=$t/bignumber
-    mkdir -p "$big/.lopan"
-    printf 'one\n' > "$big/a.txt"; printf 'two\n' > "$big/b.txt"
-    printf '#!/bin/sh\nprintf "a\\ta.txt\\tweight\\t5\\na\\tb.txt\\tweight\\t2000000\\n"\n' > "$big/.lopan/weight.sh"
-    chmod +x "$big/.lopan/weight.sh"
-    printf 'weight tint "How heavy each file is." low="light" high="heavy" .lopan/weight.sh\n' > "$big/.lopan/layers"
-    out=$("$app" "$big" --size 1200x800 --script "wait 1; layer weight; wait 1; state" 2>/dev/null | sed -n 's/^layer_range //p')
-    check "layers: a big number in a legend is written in full (got: $out)" '[ "$out" = "5 2000000" ]'
-    # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
-    # also one that is two boxes down among many of another; a box whose files agree has the one
+    # a layer's command says the place and the colour of its words, for its own layer and on the root only
     ks=$t/kinds
-    mkdir -p "$ks/.lopan" "$ks/shop/web/deep/deeper" "$ks/tools"
-    for k in 1 2 3 4 5 6 7 8 9; do printf 'line\n' > "$ks/shop/web/w$k.txt"; done
-    printf 'gone\n' > "$ks/shop/web/deep/deeper/old.txt"
-    printf 'tool\n' > "$ks/tools/t.txt"
+    mkdir -p "$ks/.lopan" "$ks/shop"
+    printf 'gone\n' > "$ks/shop/old.txt"
+    printf 'tool\n' > "$ks/tool.txt"
     cat > "$ks/.lopan/plan.sh" <<'KINDS'
 #!/bin/sh
 awk -F'\t' '$1 == "n" && $4 == "file" { printf "a\t%s\tplan\t%s\n", $2, ($2 ~ /old\.txt$/ ? "destroy" : "create") }'
@@ -1012,9 +1001,6 @@ printf 'a\t.\tlayer-colour:other:create\t1 blue\na\tshop\tlayer-colour:plan:crea
 KINDS
     chmod +x "$ks/.lopan/plan.sh"
     printf 'plan kind "What happens to each file." .lopan/plan.sh\n' > "$ks/.lopan/layers"
-    out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; goto shop; state; goto tools; state" 2>/dev/null | grep '^sel_kinds' | tr '\n' '|') || true
-    check "layers: a closed box keeps every word in it, one deep inside too (got: $out)" '[ "$out" = "sel_kinds destroy create|sel_kinds create|" ]'
-    # a layer's command says the place and the colour of its words, for its own layer and on the root only
     out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |') || true
     check "layers: a layer's command gives its words their places and colours (got: $out)" '[ "$out" = "kind destroy red|kind create green|" ]'
     # a long name in the trail's list is cut in its middle, where characters end: what is shown is whole characters
@@ -1101,6 +1087,62 @@ KINDS
     room ""; out=$(then_said "set language zh" '^toast' 'warn||something else\nwarn||no grammar installed for: %%.*s  (shown as text)|fakelang\n')
     sed -i.bak '/^language /d; /^stats /d' "$t/config/lopan/settings"
     check "source: of its warnings the last is a note on the map, in the window's language, with what it names put in (got: $out)" '[ "$out" = "toast 未安装以下语言的语法：fakelang  （按纯文本显示）|" ]'
+    # layers of its own, one of each drawing; one that never ran can't be turned on; 32 at the most, their names no longer than 47 bytes
+    out=""
+    for how in tint fade scale kind mark lines; do
+        room "a|.|layer:heavy|$how\na|.|layer-ran:heavy|2\na|.|layer-about:heavy|how heavy it is\na|box/cup|heavy|5\na|lid|heavy|2000000\n"
+        out="$out$how $(on "$t/room.map" --size 1200x800 --script "wait 1; layer heavy; wait 1; state" 2>/dev/null | grep '^layer_range\|^kind\|^toast' | tr '\t\n' '  ')|"
+    done
+    check "layers: a source's own are drawn as it says, and a big number is written in full (got: $out)" '[ "$out" = "tint layer_range 5 2000000 |fade layer_range 5 2000000 |scale layer_range 5 2000000 |kind kind 5 blue kind 2000000 amber |mark |lines |" ]'
+    # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
+    # also one that is two boxes down among many of another; a box whose files agree has the one
+    room "a|.|layer:plan|kind\na|.|layer-ran:plan|11\na|.|layer-colour:plan:create|2 green\na|.|layer-colour:plan:destroy|1 red\nn|shop|.|dir||0|0|shop\nn|shop/in|shop|dir||0|0|in\nn|shop/in/deep|shop/in|dir||0|0|deep\nn|shop/in/deep/old|shop/in/deep|file||1|1|old\na|shop/in/deep/old|plan|destroy\na|box/cup|plan|create\n$(for n in 1 2 3 4 5 6 7 8 9; do printf 'n|w%s|shop/in|file||1|1|w%s\\na|w%s|plan|create\\n' $n $n $n; done)"
+    out=$(on "$t/room.map" --size 1200x800 --script "wait 1; layer plan; wait 1; goto shop; state; goto box; state" 2>/dev/null | grep '^sel_kinds' | tr '\n' '|') || true
+    check "layers: a closed box keeps every word in it, one deep inside too (got: $out)" '[ "$out" = "sel_kinds destroy create|sel_kinds create|" ]'
+    room 'a|.|layer:never|tint\na|lid|never|5\n'
+    out=$(on "$t/room.map" --script "wait 1; layer never; state" 2>/dev/null | grep '^toast') || true
+    check "layers: one that a source never ran can't be turned on (got: $out)" '[ "$out" = "toast no layer called never" ]'
+    offered() { on "$t/room.map" --script "wait 1; state" 2>/dev/null | sed -n 's/^layers_offered //p'; }
+    room "$(for n in $(seq 1 40); do printf 'a|.|layer:l%s|tint\\na|.|layer-ran:l%s|1\\n' "$n" "$n"; done)"; out=$(offered)
+    room "$(for n in 47 48; do printf "a|.|layer:%0${n}d|tint\\\\na|.|layer-ran:%0${n}d|1\\\\n" 0 0; done)"; out="$out $(offered)"
+    check "layers: 32 of a source at the most, and none with a name of more than 47 bytes (got: $out)" '[ "$out" = "32 1" ]'
+    # the words it has for a node: as long as they may be, and longer
+    room "$(printf 'a|lid|copy:%s|fits\\na|lid|copy:%s|too long\\na|lid|what|%s\\n' 123456789012345678901234 1234567890123456789012345 12345678901234567890123456789012345678901)"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; rclick 650 430; menu Copy 123456789012345678901234; copied; state; rclick 650 430; menu Copy 1234567890123456789012345" 2>&1 | grep '^fits\|^info_meta\|no such row' | cut -c1-60 | tr '\n' '|') || true
+    check "source: a word of 24 bytes can be copied by, one of 25 not; what a node is has 40 (got: $out)" 'echo "$out" | grep -q "fits|info_meta 1234567890123456789012345678901234567890  · " && echo "$out" | grep -q "no such row in the menu"'
+    # a field more at the end of its lines, as a later lopan may know: passed over
+    room 'n|new|.|file||1|1|new|more\ne|call|new|lid|1|name|more\nstat|g|heap|1|0.5|lid|a tip|more\nt|new|its text\\n|||\n'
+    out=$(on "$t/room.map" --size 1300x860 --script "set stats open; refresh; search new; key enter; print; state" 2>/dev/null | grep '^new$\|^info_count\|^stats ' | tr '\n' '|')
+    check "source: a field more at a line's end is passed over (got: $out)" '[ "$out" = "new|info_count depends on  1 box|stats 1|" ]'
+    sed -i.bak '/^stats /d' "$t/config/lopan/settings"
+    # paused: it says nothing, whatever there is; and says it when one goes on
+    room ""; cp "$t/room.map" "$t/room-1.map"; room 'n|new|.|file||1|1|new\nsay|lid|psst\n'; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
+    out=$(on "$t/room.map" --size 1300x860 --script "key space; sh mv $t/room-2.map $t/room.map; refresh; state; goto new; print; key space; refresh; wait 1; state; goto new; print" -- flags=in-sight 2>/dev/null | grep '^feed \|^toast test\|^new$' | tr '\n' '|')
+    check "source: nothing is said in a pause, and all of it after (got: $out)" '[ "$out" = "feed 0|toast test-source: psst|feed 2|new|" ]'
+    # what is chosen is told with the grain; a source that says no to it is opened again at its own root, and what it doesn't know of it is no matter
+    room ""; : > "$t/room.map.asked"
+    out=$(on "$t/room.map" --script "goto box/cup; type g; type 2; wait 1; print" -- grains=near,far flags=lit 2>/dev/null)
+    check "grain: what is chosen goes with it, and stays chosen where it is still there (got: $out; asked: $(grep '^grain' "$t/room.map.asked"))" '[ "$out" = "box/cup" ] && grep -q "^grain	far	box/cup$" "$t/room.map.asked"'
+    : > "$t/room.map.asked"; printf 'grain no\nnot now\n' > "$t/room.map.answer"
+    on "$t/room.map" --script "type g; type 2; wait 1" -- grains=near,far > /dev/null 2>&1 || true
+    check "grain: refused, the same place is opened again at that grain (asked: $(grep '^open' "$t/room.map.asked" | sed "s#$t/##" | tr '\n' '|'))" '[ "$(grep "^open" "$t/room.map.asked" | sed "s#$t/##" | tr "\n" "|")" = "open	room.map		grains=near,far|open	room.map	far	grains=near,far|" ]'
+    # its texts and pages: the changes of a text, a page more with a delta, tabs of one name, and what an edit made is selected
+    room 't|lid|a new line\\nand an old one\\n||1\\t1\\t0\\tas it was\\\\n\\n\n'
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; wait 1; state" 2>/dev/null | grep '^hunks\|^old ' | tr '\n' '|')
+    check "source: what changed in a text is marked beside it (got: $out)" 'echo "$out" | grep -q "^hunks 1|old [1-9]"'
+    room 'a|lid|pages|2\n'; cp "$t/room.map" "$t/room-1.map"; room 'a|lid|pages|3\n'; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; unfold; wait 1; state; sh mv $t/room-2.map $t/room.map; refresh; wait 1; state" 2>/dev/null | grep '^pager ' | tr '\n' '|')
+    check "source: a page that comes with a delta is one more to turn to (got: $out)" '[ "$out" = "pager 2 1|pager 3 1|" ]'
+    room 'a|lid|tabs|log\\t1\\nlog\\t2\\n\\t1\\nyaml\\t1\\n%s\\t1\n' "$(printf '%0121d' 0)"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; type o; wait 1; state" 2>/dev/null | sed -n 's/^editor_tab [01] //p' | tr '\n' '|')
+    check "tabs: the second of one name, one without and one with too long a name are left out (got: $out)" '[ "$out" = "1 log|1 yaml|" ]'
+    room ""; { cat "$t/room.map"; printf 't\tlid\tread this\t\t\t2\n'; } > "$t/room-2.map"; : > "$t/room.map.asked"
+    out=$(on "$t/room.map" --script "refresh; sh mv $t/room-2.map $t/room.map; refresh; state" 2>/dev/null | grep '^feed ')
+    check "source: only what is read changed, and nothing is open: nothing is asked for (got: $out; asked: $(cut -f1 "$t/room.map.asked" | tr '\n' ' '))" '[ "$out" = "feed 0" ] && [ "$(grep -c "^index-delta" "$t/room.map.asked")" = 1 ] && [ "$(grep -c "^files" "$t/room.map.asked")" = 1 ]'
+    room 'a|lid|pages|1\nt|lid|word\\n|1\\t1\\t4\\t\\tk\\tnote\\t\\te1\\n||1\n'; printf 'edit ok\n1\twrite\\te1\\t\\tword\tdone\tbox/jug' > "$t/room.map.answer"; : > "$t/room.map.asked"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; unfold; wait 1; type e; type new; key enter; wait 1; print" 2>/dev/null)
+    check "source: what it says that an edit made is selected (got: $out; asked: $(grep '^edit' "$t/room.map.asked"))" '[ "$out" = "box/jug" ] && grep -q "^edit	write	e1		new$" "$t/room.map.asked"'
+    rm -f "$t/room.map.asked"
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'
