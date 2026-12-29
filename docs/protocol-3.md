@@ -237,7 +237,7 @@ line would only be in the log.
 
 ## What each side would do
 
-**lopan, the window** (`src/project_remote.c`, the view):
+**lopan, the window** (`src/lopan_remote.c`, the view):
 - ask and read as above; one reader for spans, used for files and pages
 - `Page` (`src/lopan_page.c`) made from spans: cells, links and colours
   from one list

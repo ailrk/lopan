@@ -27,6 +27,8 @@ mkdir -p "$sdl"
 warn="-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Werror -Isrc -Idist -O2"
 core=$(just --evaluate core)
 gui=$(just --evaluate gui)
+common=$(just --evaluate common)
+code=$(just --evaluate code)
 own_ts=$(just --evaluate ts)
 ts=$TREE_SITTER_SRC/lib
 mac() { # OUT FILES...
@@ -40,6 +42,7 @@ mac() { # OUT FILES...
 # shellcheck disable=SC2086
 {
     mac lopan $core src/main.c
+    mac lopan-code -Icode $common $code code/main.c
     mac lopan-agent $core agents/lopan_agent.c
     mac lopan-app $core $gui -isystem "$SDL3_DEV/include" -F "$out" -framework SDL3
     # (tree-sitter's own file first, without our warnings: it is not ours)
@@ -48,6 +51,9 @@ mac() { # OUT FILES...
     # the tests' own programs: their warnings are for who builds them, a mistake is one here, too
     mac unit $core tests/unit.c -w
     mac props $core tests/props.c -w
+    mac code-unit -Icode $common $code code/tests/unit.c -w
+    mac code-props -Icode $common $code code/tests/props.c -w
+    mac ways -Icode $core $code tests/ways.c -w
     mac waits $core tests/waits.c -w
     mac test-source tests/test-source.c -w
 }

@@ -8,7 +8,8 @@ ssh, tssh, a container or WSL. The window runs here. A second lopan runs
 there, next to the files, and does the work there: listing, parsing,
 matching names, git, edits. The two talk through any program that joins a
 stdin and a stdout to that machine. A folder of this machine is read the
-same way, by a `lopan serve` that the window starts beside itself.
+same way, by the `lopan-code` that the window starts beside itself. It is
+what `lopan serve` hands over to, so it has to be there beside `lopan`, too.
 
 ```sh
 lopan me@build-box:/home/me/src/app      # through ssh

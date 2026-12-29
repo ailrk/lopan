@@ -91,7 +91,7 @@ jobs:
         run: |
           d="lopan-${{ needs.version.outputs.version }}-${{ matrix.name }}"
           mkdir "$d"
-          cp dist/lopan dist/lopan-app dist/lopan-ts dist/lopan-agent "$d/"
+          cp dist/lopan dist/lopan-code dist/lopan-app dist/lopan-ts dist/lopan-agent "$d/"
           cp -RL dist/lang "$d/lang"
           cp LICENSE README.md CHANGELOG.md "$d/"
           tar czf "$d.tar.gz" "$d"

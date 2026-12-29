@@ -85,8 +85,11 @@
           W="-std=c11 -O2 -w -Isrc -Idist -DLOPAN_VERSION=\"${version}\" -D__USE_MINGW_ANSI_STDIO=1"
           core=$(just --set os_src src/os_windows.c --evaluate core)
           gui=$(just --evaluate gui)
+          common=$(just --set os_src src/os_windows.c --evaluate common)
+          code=$(just --evaluate code)
           ts=$TREE_SITTER_SRC/lib
           $CC $W $core src/main.c -static -o out/lopan.exe
+          $CC $W -Icode $common $code code/main.c -static -o out/lopan-code.exe
           $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
           $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base_cbelt.c src/base_string.c src/base_sort.c src/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
           $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -mwindows -o out/lopan-app.exe
@@ -137,9 +140,10 @@
             runHook postBuild
           '';
           doCheck = true;
-          checkPhase = "sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
+            install -Dm755 dist/lopan-code $out/bin/lopan-code
             install -Dm755 dist/lopan-ts $out/bin/lopan-ts
             install -Dm755 dist/lopan-app $out/bin/lopan-app
             if [ -f dist/lopan-agent ]; then install -Dm755 dist/lopan-agent $out/bin/lopan-agent; fi

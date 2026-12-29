@@ -60,15 +60,14 @@ dist/lopan html --root ~/repo/some-project map.idx map.lay > map.html
 ## Code
 
 ```
-src/         all of lopan's C, one folder; the prefix says the part:
+src/         lopan's C, one folder; the prefix says the part:
   base_*       types, SHA-256 (from gyt), sorting, and what strings have
                beyond cbelt's (arenas and strings are in third_party/cbelt)
   os_*         everything that talks to the operating system: os_posix.c
                (Linux, macOS), os_windows.c, and os_shared.c for both
-  lopan_*      the core: index, project, layout, labels, the HTML page.
-               libc only. lopan.h gives an overview
-  project_*    the parts lopan_project.c includes: frontends, git, the
-               index, a project on another machine (remote)
+  lopan_*      the core: index, asking for a project (lopan_remote),
+               layout, labels, the HTML page. libc only. lopan.h gives an
+               overview
   gfx*         what the view needs from a screen (gfx.h), with SDL3 behind it
   view*        the map on screen: camera, drawing, selection, search. No SDL.
                view.c is the module; view_*.c are its parts (map, layers,
@@ -76,12 +75,18 @@ src/         all of lopan's C, one folder; the prefix says the part:
                that reads and changes what is selected), included by it
   app_*        the window: lopan-app
   main.c       the `lopan` command
+code/        lopan-code: reads a folder of code and answers what it is asked of
+             it. Files, frontends, git, matching names, edits; code.h gives
+             an overview. Of src/ it uses what both have in common and
+             nothing else: base_*, os_*, lopan_index, lopan_wire,
+             lopan_table and lopan_settings
 plugins/ts/  lopan-ts, the tree-sitter frontend
 lang/        per-language query files, the frontend table, translations
 third_party/ cbelt (arenas and strings), stb_truetype.h (glyph rendering)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
              grammars.sh builds the grammars from source (lang/grammars) without nix
-tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests
+tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests; props.c: random ones.
+             code/tests/ has those of lopan-code; ways.c and both-ways.sh need both
 tests/mac/   what Linux can find of macOS. build.sh compiles and links everything for it (just mac-check);
              disk.sh COMMAND runs a command on a disk like a Mac's, where `A` and `a` are one file and a
              name that isn't UTF-8 is refused: `just test` runs the tests there the second time.
@@ -91,15 +96,15 @@ wasm/        lopan compiled to WebAssembly: the same sources, plus what a browse
 web/         the web app: paste a repository, lopan (from wasm/) draws its map
 ```
 
-The window doesn't read a project itself. For a folder of this machine it
-starts the `lopan` beside it as `lopan serve` and asks it what it would ask
-of one on another machine ([remote.md](remote.md)), so there is one way to a
-project. In a browser, which starts no program, the same questions are
-answered in the same program, by a call (Proj_OpenHere); the commands and
-lopan-agent do that, too. `tests/both-ways.sh` holds all the ways against
-each other, and `LOPAN_ASKS` picks one by hand (open_folder in app_work.c).
+lopan doesn't read a project itself. For a folder of this machine the
+window, the commands and lopan-agent start the `lopan-code` beside them and
+ask it what they would ask of one on another machine
+([remote.md](remote.md)), so there is one way to a project. In a browser,
+which starts no program, both are linked into one and the same questions are
+answered by a call (`code/in_here.c`; `just one` builds a window like that
+for tests). `tests/both-ways.sh` holds all the ways against each other.
 
-Three programs come out of the build. `lopan` needs only libc. `lopan-ts`
-needs tree-sitter and the grammars. `lopan-app` needs SDL3 and two fonts
+Four programs come out of the build. `lopan` and `lopan-code` need only
+libc. `lopan-ts` needs tree-sitter and the grammars. `lopan-app` needs SDL3 and two fonts
 (`$LOPAN_FONT_SANS`, `$LOPAN_FONT_MONO`, else `fonts/` next to lopan,
 else whatever fontconfig finds, else the system's own).

@@ -284,7 +284,7 @@ program).
 
 ```sh
 nix develop            # needs flakes turned on; or: direnv allow
-just build             # -> dist/lopan, dist/lopan-app, dist/lopan-ts
+just build             # -> dist/lopan, dist/lopan-app, dist/lopan-code, dist/lopan-ts
 just test
 just all               # everything: the programs and the web app
 
