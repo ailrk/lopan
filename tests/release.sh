@@ -22,8 +22,8 @@ X
 chmod +x "$t/bin/gh"
 all="linux-x86_64 macos-arm64 windows-x86_64 sums"
 ready() { # RUN FILES
-    out=$(RUN=$1 FILES=$2 PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://host GITHUB_SHA=c0ffee \
-        sh "$root/tools/release-ready.sh" 2> "$t/said") && echo "goes on:$out" || echo "stops:$out"
+    out=$(RUN=$1 FILES=$2 PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://host \
+        sh "$root/tools/release-ready.sh" c0ffee 2> "$t/said") && echo "goes on:$out" || echo "stops:$out"
 }
 check "a good run of this commit: its files are taken" "goes on:run=77" "$(ready "77 completed success" "$all")"
 check "never a run of this commit stops it" "stops:" "$(ready "" "")"

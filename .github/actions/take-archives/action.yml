@@ -1,0 +1,43 @@
+# The archives that ci-systems built and tried of a commit, taken from that run into out/, with their checksums, and
+# checked. A release takes them so (release.yml), and a rehearsal of it after each such run (release-try.yml).
+# The commit is checked out already; the job may read actions.
+name: take the archives
+description: The archives that the branch ci-systems built of a commit, into out/, checked
+
+inputs:
+  commit:
+    description: the commit, in full
+    required: true
+  version:
+    description: what the programs in them call themselves
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: ready
+      name: the run that has them
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ inputs.commit }}
+      run: sh tools/release-ready.sh "$COMMIT" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@v4
+      with:
+        path: out
+        pattern: "{linux,macos,windows}-*"
+        merge-multiple: true
+        run-id: ${{ steps.ready.outputs.run }}
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@v4
+      with:
+        path: sums
+        name: sums
+        run-id: ${{ steps.ready.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: they are this commit's, whole, and all there
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+        VERSION: ${{ inputs.version }}
+      run: sh tools/release-check.sh out sums "$VERSION" "$COMMIT"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # release-check.sh FILES SUMS VERSION COMMIT: are the archives in FILES what a release may put out? Those of the three
 # systems and no other, of this version and commit, with the checksums they had when they were made. Then the checksums
-# go beside them. (.github/workflows/release.yml)
+# go beside them. (.github/actions/take-archives)
 set -eu
 files=$1 sums=$2 version=$3 commit=$4
 no() {

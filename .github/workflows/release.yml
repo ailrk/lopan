@@ -4,6 +4,7 @@
 # They are the ones the branch ci-systems built and tried of this very commit (ci.yml, archives.yml). Nothing is built
 # here, and no Mac is asked for. If there was no such run, or it is red, still going, or so old that GitHub has thrown
 # its files away, nothing is released, and it says why.
+# release-try.yml has taken them the same way already, when that run ended.
 name: release
 
 on:
@@ -32,48 +33,18 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-  # the run of ci-systems whose archives are taken
-  ready:
-    needs: version
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      run: ${{ steps.ready.outputs.run }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: ready
-        name: the archives of this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: sh tools/release-ready.sh >> "$GITHUB_OUTPUT"
-
   publish:
-    needs: [version, ready]
+    needs: version
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/take-archives
         with:
-          path: out
-          pattern: "{linux,macos,windows}-*"
-          merge-multiple: true
-          run-id: ${{ needs.ready.outputs.run }}
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          path: sums
-          name: sums
-          run-id: ${{ needs.ready.outputs.run }}
-          github-token: ${{ github.token }}
-      - name: they are this commit's, whole, and all there
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: sh tools/release-check.sh out sums "$VERSION" "$GITHUB_SHA"
+          commit: ${{ github.sha }}
+          version: ${{ needs.version.outputs.version }}
       - name: notes
         run: |
           # this version's section of CHANGELOG.md

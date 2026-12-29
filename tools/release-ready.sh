@@ -1,16 +1,17 @@
 #!/bin/sh
-# release-ready.sh: `run=NUMBER`, the run of the branch ci-systems whose archives a release of $GITHUB_SHA takes.
-# Fails, and says why, if there is none that can be taken. (.github/workflows/release.yml)
+# release-ready.sh COMMIT: `run=NUMBER`, the run of the branch ci-systems whose archives a release of COMMIT takes.
+# Fails, and says why, if there is none that can be taken. (.github/actions/take-archives)
 set -eu
+commit=$1
 api=repos/$GITHUB_REPOSITORY/actions
 say() { echo "::$1::$2" >&2; }
 no() {
     say error "not released: $1"
     exit 1
 }
-run=$(gh api -X GET "$api/workflows/ci.yml/runs" -f branch=ci-systems -f event=push -f head_sha="$GITHUB_SHA" -F per_page=1 \
+run=$(gh api -X GET "$api/workflows/ci.yml/runs" -f branch=ci-systems -f event=push -f head_sha="$commit" -F per_page=1 \
     --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion)"') || no "GitHub could not be asked for the run of ci-systems"
-[ -n "$run" ] || no "ci-systems had no run of $GITHUB_SHA. Push it there first (git push origin COMMIT:refs/heads/ci-systems), then start this job again"
+[ -n "$run" ] || no "ci-systems had no run of $commit. Push it there first (git push origin $commit:refs/heads/ci-systems), then start this job again"
 # shellcheck disable=SC2086 # three words
 set -- $run
 where="run $1 of ci-systems ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$1)"
