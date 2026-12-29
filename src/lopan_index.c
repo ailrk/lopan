@@ -22,7 +22,7 @@ void OutFlush(Out *o) {
 void OutStr(Out *o, String8 s) {
     if (!s.size)
         return;
-    MemCopy(ArenaPushAligned(o->arena, s.size, 1), s.str, s.size);
+    MemCopy(ArenaPushPackedNoZero(o->arena, s.size, 1), s.str, s.size);
     /* written out as it goes: an index of a big project is gigabytes of text */
     if (o->to && o->arena->pos >= MB(8))
         OutFlush(o);
@@ -167,7 +167,7 @@ void Idx_Release(Index *ix) {
 }
 
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
-    Ref *r = PushStruct(ix->ref_arena, Ref);
+    Ref *r = GrowStruct(ix->ref_arena, Ref);
     r->type = Intern_Keep(&ix->strings, type);
     r->src_id = Intern_Id(&ix->strings, src);
     r->name = Intern_Keep(&ix->strings, name);
@@ -213,7 +213,7 @@ internal EdgeType type_of(String8 type) {
 
 void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name, String8 hash, u32 line0,
                  u32 line1) {
-    Node *n = PushStruct(ix->node_arena, Node);
+    Node *n = GrowStruct(ix->node_arena, Node);
     n->id = Intern_Keep(&ix->strings, id);
     n->parent_id = Intern_Keep(&ix->strings, parent);
     n->kind = Intern_Keep(&ix->strings, kind);
@@ -226,7 +226,7 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
 }
 
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
-    Edge *e = PushStruct(ix->edge_arena, Edge);
+    Edge *e = GrowStruct(ix->edge_arena, Edge);
     e->type = Intern_Keep(&ix->strings, type);
     e->type_id = (u8)type_of(type);
     e->src_id = Intern_Id(&ix->strings, src);
@@ -237,7 +237,7 @@ void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, S
 }
 
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
-    Attr *a = PushStruct(ix->attr_arena, Attr);
+    Attr *a = GrowStruct(ix->attr_arena, Attr);
     a->id = Intern_Id(&ix->strings, id);
     a->key = Intern_Keep(&ix->strings, key);
     a->value = Intern_Keep(&ix->strings, value);
@@ -245,7 +245,7 @@ void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
 }
 
 void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
-    Label *l = PushStruct(ix->label_arena, Label);
+    Label *l = GrowStruct(ix->label_arena, Label);
     l->id = Intern_Keep(&ix->strings, id);
     l->hash = Str8Copy(ix->arena, hash);
     l->text = Str8Copy(ix->arena, text);
@@ -347,7 +347,7 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             /* nan and inf are no place: one would spread to all that is laid out beside it, and be saved with them */
             if (!numbers)
                 continue;
-            Box *b = PushStruct(ix->box_arena, Box);
+            Box *b = GrowStruct(ix->box_arena, Box);
             b->id = Intern_Keep(&ix->strings, f[1]);
             b->x = at[0];
             b->y = at[1];
@@ -500,8 +500,8 @@ internal void index_nodes(Index *ix) {
         ix->nodes[kept++] = ix->nodes[i];
     }
     ix->node_count = kept;
-    ix->node_arena->pos =
-        (usize)ix->node_count * sizeof(Node); /* what is added after this goes where the array now ends */
+    ArenaPopTo(ix->node_arena,
+               (usize)ix->node_count * sizeof(Node)); /* what is added after this goes where the array now ends */
 
     ix->table_size = 16;
     while (ix->table_size < ix->node_count * 2)
@@ -617,8 +617,8 @@ void Idx_LinkAttrs(Index *ix) {
             ix->interface = Str8Match(a.value, Str8Lit("interface"));
     }
     ix->attr_count = out;
-    ix->attr_arena->pos =
-        (usize)ix->attr_count * sizeof(Attr); /* what is added after this goes where the array now ends */
+    ArenaPopTo(ix->attr_arena,
+               (usize)ix->attr_count * sizeof(Attr)); /* what is added after this goes where the array now ends */
 }
 
 /* each node's children, from the parents given (in id order) */
@@ -812,8 +812,8 @@ void Idx_Link(Index *ix) {
         ix->edges[out++] = ix->edges[i];
     }
     ix->edge_count = out;
-    ix->edge_arena->pos =
-        (usize)ix->edge_count * sizeof(Edge); /* what is added after this goes where the array now ends */
+    ArenaPopTo(ix->edge_arena,
+               (usize)ix->edge_count * sizeof(Edge)); /* what is added after this goes where the array now ends */
 
     /* mentions: by the file position they are written at */
     kept = 0;
@@ -826,8 +826,8 @@ void Idx_Link(Index *ix) {
         ix->refs[kept++] = r;
     }
     ix->ref_count = kept;
-    ix->ref_arena->pos =
-        (usize)ix->ref_count * sizeof(Ref); /* what is added after this goes where the array now ends */
+    ArenaPopTo(ix->ref_arena,
+               (usize)ix->ref_count * sizeof(Ref)); /* what is added after this goes where the array now ends */
     Sort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref, 0);
 
     Idx_LinkAttrs(ix);
@@ -852,7 +852,7 @@ void Idx_Link(Index *ix) {
     }
     /* given to the nodes, the records are done with: linking again must not put back a box the layout has since moved */
     ix->box_count = 0;
-    ix->box_arena->pos = 0;
+    ArenaClear(ix->box_arena);
 }
 
 u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b) {

@@ -2,7 +2,6 @@
 #define OS_H
 
 #include "base_types.h"
-#include "base_arena.h"
 #include "base_string.h"
 #include "base_sort.h"
 
@@ -77,8 +76,6 @@ u64 OS_DirUsage(String8 dir);
 void *OS_MemReserve(usize size);
 void OS_MemCommit(void *ptr, usize size);
 void OS_MemRelease(void *ptr, usize size);
-/* the pages are not needed for now: the system may take them back (they read as zero after) */
-void OS_MemDecommit(void *ptr, usize size);
 
 /* run argv (argv[0] looked up in PATH), stdin closed, stderr dropped;
  * returns its stdout. *exit_code is 127 if it could not be run. */

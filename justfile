@@ -19,7 +19,7 @@ pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
-base   := "src/base_arena.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
+base   := "src/base_cbelt.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
 core   := base + " src/lopan_index.c \
            src/lopan_project.c \
            src/lopan_edit.c \
@@ -36,7 +36,7 @@ core   := base + " src/lopan_index.c \
            src/lopan_html.c"
 srcs   := core + " src/main.c"
 gui    := "src/gfx.c src/gfx_sdl.c src/view.c src/app_sdl.c"
-ts     := "src/base_arena.c src/base_string.c src/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
+ts     := "src/base_cbelt.c src/base_string.c src/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
 
 # on Windows the recipes run in sh too (MSYS2, or Git for Windows)
 set windows-shell := ["sh", "-cu"]
@@ -192,7 +192,7 @@ web-test: web
 
 # what the browser build is made of, as one number: `just serve` holds it against the one the build was made from
 web-sources:
-    @find src wasm plugins lang VERSION -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
+    @find src third_party wasm plugins lang VERSION -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
 
 # The web site on http://localhost:8000, as this tree has it: the browser build is made again first if it is
 # of other sources (it needs emcc: taken from `nix develop` if it is not at hand). Only this machine can read

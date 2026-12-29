@@ -1,5 +1,4 @@
 #include "gfx_sdl.h"
-#include "base_arena.h"
 #include "os.h"
 
 #include <math.h>
@@ -435,7 +434,7 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     GfxSdl *s = PushStruct(arena, GfxSdl);
     s->arena = arena;
     s->renderer = renderer;
-    s->pixels = (u8 *)ArenaPush(arena, (usize)ATLAS * ATLAS * 4);
+    s->pixels = (u8 *)ArenaPushNoZero(arena, (usize)ATLAS * ATLAS * 4);
     s->glyphs = PushArray(arena, Glyph, GLYPH_SLOTS);
     s->verts = PushArrayNoZero(arena, SDL_Vertex, MAX_VERTS);
     s->indices = PushArrayNoZero(arena, int, MAX_VERTS / 4 * 6);

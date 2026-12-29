@@ -2676,14 +2676,16 @@ X
     echo '/^r3/d' > "$t/rows.then"
     out=$(row_edit "wait 1" "$(nine r3); refresh; wait 1; $(nine r4)"); rm -f "$t/rows.then"
     check "edit: and one's own write doesn't hide that the row went (got: $out)" 'echo "$out" | grep -q "^r3 9, "'
-    # a page read again and again gives back what it took (Linux says how much address space the window has)
+    # a page read again and again gives back what it took (Linux says how much address space the window has; the first
+    # few times it may take more: arenas that were released are kept for the next)
     if [ -r /proc/self/status ]; then
         size='sh sed -n s/VmSize://p /proc/$PPID/status'
         again=""; for n in 10 11 12 13 14 15 16 17 18 19 20 21; do again="$again $rows 's/^r5 .*/r5 a$n/'; refresh; wait 0.1;"; done
+        warm=""; for n in 07 08 09; do warm="$warm $rows 's/^r5 .*/r5 a$n/'; refresh; wait 0.1;"; done
         printf 'r1 one\nr2 two\nr3 three\nr4 four\nr5 five\n' > "$t/rows"; sh "$t/r.sh" ""; : > "$t/r.map.asked"
-        out=$(on "$t/r.map" --script "goto a; unfold; wait 1; $rows 's/^r5 .*/r5 a09/'; refresh; wait 0.1; $size; $again $size" -- whole 2>/dev/null | grep kB | sort -u | wc -l) || true
+        out=$(on "$t/r.map" --script "goto a; unfold; wait 1; $warm $size; $again $size" -- whole 2>/dev/null | grep kB | sort -u | wc -l) || true
         asked=$(grep -c "^files${tab}a${tab}1" "$t/r.map.asked") || true
-        check "page: read again a dozen times, the window is no bigger (sizes seen: $out; read: $asked)" '[ "$out" -eq 1 ] && [ "$asked" -ge 13 ]'
+        check "page: read again a dozen times, the window is no bigger (sizes seen: $out; read: $asked)" '[ "$out" -eq 1 ] && [ "$asked" -ge 15 ]'
     fi
     # the same on a tab, whose keys hold: a value that was changed is still that row's; and in the panel
     echo tab > "$t/rows.as"

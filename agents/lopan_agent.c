@@ -1968,7 +1968,7 @@ int main(int argc, char **argv) {
             used = (usize)(nl - buf) + 1;
             if (!line.size)
                 continue;
-            arena->pos = 0;
+            ArenaClear(arena);
             Out wire = OutMake();
             handle(&m, arena, line, &wire);
             OS_WriteAll(OS_STDOUT, OutString(&wire));

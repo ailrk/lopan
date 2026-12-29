@@ -88,7 +88,7 @@
           ts=$TREE_SITTER_SRC/lib
           $CC $W $core src/main.c -static -o out/lopan.exe
           $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
-          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base_arena.c src/base_string.c src/base_sort.c src/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
+          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base_cbelt.c src/base_string.c src/base_sort.c src/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
           $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -mwindows -o out/lopan-app.exe
           sh tests/windows-gui.sh out
           cp $SDL3_DLL $MCF_DLL out/

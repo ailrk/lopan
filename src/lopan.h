@@ -34,7 +34,6 @@
  */
 
 #include "base_types.h"
-#include "base_arena.h"
 #include "base_string.h"
 #include "base_hash.h"
 #include "base_intern.h"

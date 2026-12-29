@@ -251,7 +251,7 @@ internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, St
     }
     /* a module written Util may be the file util.* (OCaml) */
     if (best == NONE && base.size && base.str[0] >= 'A' && base.str[0] <= 'Z') {
-        u8 *lower = (u8 *)ArenaPushAligned(arena, target.size + 1, 1);
+        u8 *lower = (u8 *)ArenaPushAlignedNoZero(arena, target.size + 1, 1);
         MemCopy(lower, target.str, target.size);
         usize at = target.size - base.size;
         lower[at] = (u8)(lower[at] + 32);

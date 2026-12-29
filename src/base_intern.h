@@ -2,7 +2,6 @@
 #define BASE_INTERN_H
 
 #include "base_types.h"
-#include "base_arena.h"
 #include "base_string.h"
 
 /* Strings kept once. Code says the same few names over and over (a

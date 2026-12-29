@@ -45,7 +45,7 @@ internal b32 save_png(SDL_Surface *shot, String8 path) {
     Out raw = OutMake(), z = OutMake(), png = OutMake();
     for (u32 y = 0; y < h; y++) { /* each row: filter byte 0, then RGB */
         u8 *row = (u8 *)rgba->pixels + (usize)y * rgba->pitch;
-        u8 *dst = (u8 *)ArenaPushAligned(raw.arena, 1 + (usize)w * 3, 1);
+        u8 *dst = (u8 *)ArenaPushPackedNoZero(raw.arena, 1 + (usize)w * 3, 1);
         *dst++ = 0;
         for (u32 x = 0; x < w; x++) {
             *dst++ = row[x * 4];

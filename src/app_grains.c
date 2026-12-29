@@ -95,7 +95,7 @@ internal void grain_keep(App *a, String8 place, String8 again, String8 grain) {
 
     String8 path = grains_path(t.arena);
     if (a->scripted) {
-        a->grains.arena->pos = 0;
+        ArenaClear(a->grains.arena);
         OutStr(&a->grains, OutString(&o));
     } else if (path.size) {
         OS_MakeDirs(Str8PathDir(path));

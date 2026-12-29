@@ -367,7 +367,7 @@ internal String8 head_of(Arena *arena, String8 text) {
     usize n = Min(text.size, 400);
     while (n < text.size && n > 0 && (text.str[n] & 0xc0) == 0x80)
         n--; /* not inside a character */
-    u8 *buf = (u8 *)ArenaPushAligned(arena, n + 1, 1);
+    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, n + 1, 1);
     usize len = 0;
     for (usize i = 0; i < n; i++) {
         u8 c = text.str[i];
@@ -897,7 +897,7 @@ internal b32 files_update(Project *p, StrList *all) {
         PFile *was = old < p->file_count && Str8Match(p->files[old].path, path) ? &p->files[old] : 0;
         if (was)
             old++;
-        PFile *f = PushStruct(next_arena, PFile);
+        PFile *f = GrowStruct(next_arena, PFile);
         next_count++;
         if (was && was->size == st.size && was->mtime == st.mtime) {
             *f = *was;

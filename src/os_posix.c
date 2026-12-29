@@ -96,7 +96,7 @@ String8 OS_FileRead(Arena *arena, String8 path) {
     struct stat st;
     if (fstat(fd, &st) == 0) {
         usize size = (usize)st.st_size;
-        u8 *buf = (u8 *)ArenaPushAligned(arena, size + 1, 1);
+        u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, size + 1, 1);
         usize got = 0;
         while (got < size) {
             isize n = read(fd, buf + got, size - got);
@@ -304,7 +304,7 @@ u64 OS_DirUsage(String8 dir) {
 /* Reserved without access, and given access as it is committed: a system
  * that counts every writable mapping against its memory (overcommit off,
  * vm.overcommit_memory=2) then counts only what is used, not the gigabytes
- * an arena keeps room for */
+ * there is room for */
 void *OS_MemReserve(usize size) {
     void *mem = mmap(0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (mem == MAP_FAILED)
@@ -330,23 +330,6 @@ void OS_MemCommit(void *ptr, usize size) {
 
 void OS_MemRelease(void *ptr, usize size) {
     munmap(ptr, size);
-}
-
-/* the whole pages inside it only (a page part of it shares with what
- * is still used stays): given back, but still to be read. Their access is
- * not taken: something may still hold a pointer into what was cleared (the
- * window draws a file's text while another thread refreshes the project),
- * and a page read after it was given back reads as zeros, where a page
- * with no access would end the program */
-void OS_MemDecommit(void *ptr, usize size) {
-    usize page = page_size(), from = ((usize)ptr + page - 1) & ~(page - 1), to = ((usize)ptr + size) & ~(page - 1);
-    if (to <= from)
-        return;
-#if defined(__APPLE__)
-    madvise((void *)from, to - from, MADV_FREE); /* MADV_DONTNEED keeps the pages there */
-#else
-    madvise((void *)from, to - from, MADV_DONTNEED);
-#endif
 }
 
 String8 OS_RealPath(Arena *arena, String8 path) {
@@ -563,7 +546,7 @@ internal void runs_pump(Run *runs, u32 n) {
 
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
     Run r = { .input = input, .arena = arena };
-    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     run_start(&r, argv, argc, cwd, quiet);
     if (!r.pid) {
         *exit_code = 127;
@@ -571,7 +554,7 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
     }
     runs_pump(&r, 1);
     *exit_code = child_wait(r.pid);
-    *(u8 *)ArenaPushAligned(arena, 1, 1) = 0;
+    *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
 }
 

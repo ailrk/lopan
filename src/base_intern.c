@@ -13,7 +13,7 @@ u32 Intern_Id(Intern *t, String8 s) {
         t->text = ArenaAlloc(GB(2));
         t->list = ArenaAlloc(GB(1));
         t->slot_arena = ArenaAlloc(GB(1));
-        *PushStruct(t->list, String8) = Str8(0, 0);
+        *GrowStruct(t->list, String8) = Str8(0, 0);
         t->count = 1;
     }
     /* grown at half full, so a free slot is always near; made again from the list */
@@ -39,7 +39,7 @@ u32 Intern_Id(Intern *t, String8 s) {
             return a;
         at = (at + 1) & (t->slot_count - 1);
     }
-    *PushStruct(t->list, String8) = Str8Copy(t->text, s);
+    *GrowStruct(t->list, String8) = Str8Copy(t->text, s);
     t->slots[at] = t->count;
     return t->count++;
 }

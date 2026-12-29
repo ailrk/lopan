@@ -15,7 +15,6 @@
  */
 
 #include "../../src/base_types.h"
-#include "../../src/base_arena.h"
 #include "../../src/base_string.h"
 #include "../../src/os.h"
 
@@ -91,7 +90,7 @@ typedef struct {
 
 internal void vec_grow(Arena *arena, void **v, u32 *cap, usize size) {
     u32 ncap = *cap ? *cap * 2 : 64;
-    void *grown = ArenaPush(arena, size * ncap);
+    void *grown = ArenaPushNoZero(arena, size * ncap);
     if (*cap)
         MemCopy(grown, *v, size * *cap);
     *v = grown;
@@ -238,7 +237,7 @@ internal Lang load_lang(Arena *arena, String8 name) {
             at = forms[count].end;
             count++;
         }
-        u8 *kept = (u8 *)ArenaPushAligned(arena, src.size + count + 16, 1);
+        u8 *kept = (u8 *)ArenaPushAlignedNoZero(arena, src.size + count + 16, 1);
         usize *where = PushArray(arena, usize, count + 1); /* each form's place in what is compiled */
         for (u32 tries = 0; tries <= count && !l.query; tries++) {
             usize kept_n = 0;
@@ -646,8 +645,8 @@ internal void line_table(Arena *arena, String8 text) {
     for (usize i = 0; i < text.size; i++)
         if (text.str[i] == '\n')
             n++;
-    g_line_first = (u32 *)ArenaPush(arena, sizeof(u32) * (n + 1));
-    g_line_last = (u32 *)ArenaPush(arena, sizeof(u32) * (n + 1));
+    g_line_first = (u32 *)ArenaPushNoZero(arena, sizeof(u32) * (n + 1));
+    g_line_last = (u32 *)ArenaPushNoZero(arena, sizeof(u32) * (n + 1));
     g_line_count = n;
     u32 line = 0;
     usize at = 0;
@@ -788,7 +787,7 @@ internal void lines_add(Arena *arena, LineRanges *lines, TSNode n) {
 
 /* a.b.c as a path: a/b/c */
 internal String8 dots_to_slashes(Arena *arena, String8 s) {
-    u8 *buf = (u8 *)ArenaPushAligned(arena, s.size + 1, 1);
+    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, s.size + 1, 1);
     for (usize k = 0; k < s.size; k++) {
         buf[k] = s.str[k] == '.' ? '/' : s.str[k];
     }
@@ -1262,7 +1261,7 @@ internal void extend_open_defs(Scan *s) {
 /* each top-level definition's parent: the nearest one around it */
 internal void find_parents(Scan *s) {
     Defs *defs = &s->defs;
-    s->parent = (u32 *)ArenaPush(s->arena, sizeof(u32) * (s->top_count + 1));
+    s->parent = (u32 *)ArenaPushNoZero(s->arena, sizeof(u32) * (s->top_count + 1));
     u32 *stack = PushArrayNoZero(s->arena, u32, s->top_count + 1), depth = 0;
     for (u32 k = 0; k < s->top_count; k++) {
         while (depth && defs->v[stack[depth - 1]].byte1 <= defs->v[k].byte0) {
@@ -1329,7 +1328,7 @@ internal void place_locals(Scan *s) {
 
 /* where the names of definitions and aliases are written (they are caught as mentions too) */
 internal void own_names(Scan *s) {
-    s->own = (u32 *)ArenaPush(s->arena, sizeof(u32) * (s->top_count + s->aliases.count + 1));
+    s->own = (u32 *)ArenaPushNoZero(s->arena, sizeof(u32) * (s->top_count + s->aliases.count + 1));
     s->own_count = 0;
     for (u32 k = 0; k < s->top_count; k++) {
         if (s->defs.v[k].name_byte != NOWHERE) {

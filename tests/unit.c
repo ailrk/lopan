@@ -134,6 +134,10 @@ static void test_strings(Arena *arena) {
 /* ---- arenas ---- */
 
 static void test_arena(void) {
+    /* a file of any size is read whole into scratch: more room than cbelt gives by itself (src/base_cbelt.c) */
+    ArenaTemp big = ScratchGet(0, 0);
+    CHECK(big.arena->cap >= GB(8));
+    ScratchRelease(big);
     Arena *a = ArenaAlloc(MB(64));
     u8 *p = PushArray(a, u8, 1000);
     b32 zero = b_true;
@@ -735,7 +739,7 @@ static PagePos pos(u32 line, u32 col) {
     return p;
 }
 
-#define S8(s)              { (u8 *)(s), sizeof(s) - 1 } /* a String8 in a static initializer */
+#define S8(s)              { .size = sizeof(s) - 1, .str = (u8 *)(s) } /* a String8 in a static initializer */
 #define CHECK_POS(p, l, c) CHECK((p).line == (l) && (p).col == (c))
 
 /* a hex page, as a source of memory might send one: a header with no cells, two rows
@@ -1185,7 +1189,7 @@ static void test_inbox_huge(Arena *arena) {
     u64 at = Inbox_End(path);
 
     /* characters of three bytes, so that a cut by bytes alone would break one */
-    String8 huge = { PushArrayNoZero(arena, u8, MB(66)), MB(66) };
+    String8 huge = Str8(PushArrayNoZero(arena, u8, MB(66)), MB(66));
     for (usize i = 0; i + 3 <= huge.size; i += 3)
         MemCopy(huge.str + i, "\xe6\xbc\xa2", 3);
     CHECK(Inbox_Append(root, (InboxMsg){ Str8Lit("say"), 0, Str8Lit("tests"), Str8(0, 0), huge }));
@@ -2224,7 +2228,7 @@ static String8 rows_said(Arena *arena, char const *text, u32 cols) {
 static void test_page_wrap(Arena *arena) {
     /* what it takes goes by the rows there are, not by one for each letter: a text of 8 MB in a quarter of what that is */
     Arena *small = ArenaAlloc(MB(32));
-    String8 much = { PushArrayNoZero(small, u8, MB(8)), MB(8) };
+    String8 much = Str8(PushArrayNoZero(small, u8, MB(8)), MB(8));
     MemSet(much.str, 'x', much.size);
     for (usize i = 99; i < much.size; i += 100)
         much.str[i] = '\n';

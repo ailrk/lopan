@@ -17,13 +17,13 @@
  * current hash. It is printed as a few plain lines the tool can paste into a
  * prompt:
  *
- *     @job src/base_arena.c
+ *     @job src/base_intern.c
  *     hash 5f2c...
  *     kind file
- *     name base_arena.c
- *     head Linear allocator over one big virtual reservation ...
- *     has fn ArenaAlloc
- *     has fn ArenaPush
+ *     name base_intern.c
+ *     head Every name once, and a number for it ...
+ *     has fn Intern_Id
+ *     has fn Intern_Str
  *
  * `has` lines list the children (with their labels when they have one, so
  * a directory can be named from its files' labels). The tool answers with
@@ -150,7 +150,7 @@ internal usize cut_at_word(String8 text) {
 /* the first sentence of the comment a text starts with; empty if there is none */
 internal String8 first_sentence(Arena *arena, String8 head) {
     head = Str8Trim(opening_comment(Str8Trim(head)));
-    u8 *buf = (u8 *)ArenaPushAligned(arena, head.size + 1, 1);
+    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, head.size + 1, 1);
     usize n = 0;
     b32 word_start = b_true;
     for (usize i = 0; i < head.size && n < LABEL_MAX; i++) {

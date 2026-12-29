@@ -93,7 +93,7 @@ internal void add_layers(Project *p, Index *ix, String8 *want, u32 want_count, b
     Layers_List(l, ix);
     Out msg = OutMake();
     for (u32 i = 0; i < (all ? Layers_Count(l) : want_count); i++) {
-        msg.arena->pos = 0;
+        ArenaClear(msg.arena);
         if (!Layers_Run(l, p, ix, all ? Layers_Name(l, i) : want[i], &msg)) {
             if (all)
                 OS_EPrintF("warning: %.*s\n", Str8Expand(OutString(&msg)));
@@ -425,7 +425,7 @@ internal int cmd_edit(int argc, char **argv) {
         Index *now = Idx_Make();
         Proj_Index(p, now);
         stop_if_wrong(now);
-        undo.arena->pos = 0;
+        ArenaClear(undo.arena);
         if (!Edit_Apply(p, now, line, &undo, &msg, 0)) {
             /* say what to run to take back what was done before the failure, and what stays done of this one */
             print(&undo);
@@ -434,7 +434,7 @@ internal int cmd_edit(int argc, char **argv) {
         }
         if (OutString(&msg).size) {
             OS_EPrintF("%.*s\n", Str8Expand(OutString(&msg)));
-            msg.arena->pos = 0;
+            ArenaClear(msg.arena);
         }
         /* undo runs backwards: the last operation's first */
         Out joined = OutMake();
@@ -617,7 +617,7 @@ internal usize plain_letter(String8 s, usize i) {
 
 /* a text from a program, as a terminal can be given it: one line, eighty bytes at the most, spaces for what is no letter */
 internal String8 plain_line(Arena *arena, String8 s) {
-    String8 out = { PushArrayNoZero(arena, u8, 80), 0 };
+    String8 out = Str8(PushArrayNoZero(arena, u8, 80), 0);
     for (usize i = 0; i < s.size;) {
         usize n = plain_letter(s, i);
         if (out.size + Max(n, (usize)1) > 80)

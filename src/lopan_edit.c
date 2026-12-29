@@ -328,7 +328,7 @@ internal String8 path_between(Arena *arena, String8 dir, String8 to) {
                 ups++;
     }
     String8 rest = same < to.size ? Str8Skip(to, same ? same + 1 : 0) : Str8(0, 0);
-    u8 *out = (u8 *)ArenaPushAligned(arena, ups * 3 + rest.size + 1, 1);
+    u8 *out = (u8 *)ArenaPushAlignedNoZero(arena, ups * 3 + rest.size + 1, 1);
     usize n = 0;
     for (u32 k = 0; k < ups; k++) {
         out[n++] = '.';

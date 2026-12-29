@@ -161,7 +161,7 @@ String8 OS_FileRead(Arena *arena, String8 path) {
     LARGE_INTEGER size;
     if (GetFileSizeEx(h, &size)) {
         usize n = (usize)size.QuadPart, got = 0;
-        u8 *buf = (u8 *)ArenaPushAligned(arena, n + 1, 1);
+        u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, n + 1, 1);
         while (got < n) {
             DWORD want = (DWORD)Min(n - got, (usize)1 << 30), read = 0;
             if (!ReadFile(h, buf + got, want, &read, 0) || !read)
@@ -355,11 +355,6 @@ void OS_MemCommit(void *ptr, usize size) {
 void OS_MemRelease(void *ptr, usize size) {
     (void)size;
     VirtualFree(ptr, 0, MEM_RELEASE);
-}
-
-void OS_MemDecommit(void *ptr, usize size) {
-    if (size)
-        VirtualFree(ptr, size, MEM_DECOMMIT);
 }
 
 /* ---- programs ---- */
@@ -597,7 +592,7 @@ internal b32 child_start(String8 *argv, u32 argc, String8 cwd, StdHow in_how, St
     }
     SIZE_T attr_size = 0;
     InitializeProcThreadAttributeList(0, 1, 0, &attr_size);
-    LPPROC_THREAD_ATTRIBUTE_LIST attrs = (LPPROC_THREAD_ATTRIBUTE_LIST)ArenaPushZero(arena, attr_size);
+    LPPROC_THREAD_ATTRIBUTE_LIST attrs = (LPPROC_THREAD_ATTRIBUTE_LIST)ArenaPush(arena, attr_size);
     b32 have_attrs =
         ok && nlist && InitializeProcThreadAttributeList(attrs, 1, 0, &attr_size) &&
         UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, list, nlist * sizeof(HANDLE), 0, 0);
@@ -673,7 +668,7 @@ internal DWORD WINAPI run_feed(void *arg) {
 internal DWORD WINAPI run_drain(void *arg) {
     Run *r = (Run *)arg;
     for (;;) {
-        u8 *buf = (u8 *)ArenaPushAligned(r->arena, 65536, 1);
+        u8 *buf = (u8 *)ArenaPushPackedNoZero(r->arena, 65536, 1);
         DWORD n = 0;
         if (!ReadFile(r->child.out, buf, 65536, &n, 0) || !n) {
             ArenaPopTo(r->arena, ArenaPos(r->arena) - 65536);
@@ -711,11 +706,11 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
     MemZero(&r, sizeof(r));
     r.input = input;
     r.arena = arena;
-    u8 *base = (u8 *)ArenaPushAligned(arena, 0, 1);
+    u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
     if (!run_start(&r, argv, argc, cwd, quiet))
         return Str8(0, 0);
     *exit_code = run_finish(&r);
-    *(u8 *)ArenaPushAligned(arena, 1, 1) = 0;
+    *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
 }
 
