@@ -86,6 +86,7 @@ typedef struct {
     b32 shown; /* VCmd_Panel: with what is hidden in it (PageAsk) */
     u64 number;
     u32 line;
+    b32 may_read; /* VCmd_Write: the user lets that session read this map (View_ChatMayRead) */
     b32 has_pos;
     f64 x, y;
 } ViewCmd;
@@ -170,7 +171,8 @@ String8 View_Said(Arena *arena, String8 s);
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
 b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
- * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. A click of the user's alone changes what it may */
+ * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. What it may, only the user
+ * changes: by a click, or by a message to it under the sentence that says so (View_ChatMayRead) */
 typedef enum {
     Read_Asked,
     Read_Yes,
@@ -179,7 +181,19 @@ typedef enum {
 b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why);
 ReadMay View_ReaderMay(View *v, u64 word); /* one that hasn't asked: Read_Asked */
 void View_ReaderGone(View *v, u64 word);   /* its program has ended */
-void View_ReadersGone(View *v);            /* another map, or another connection to its source */
+/* That one has shown that it is the session a message was written to which lets it read (VCmd_Write, may_read). False: the
+ * user has said No to it, or took the leave back since */
+b32 View_ReaderGiven(View *v, u64 word);
+/* agents can ask this window for its map (a map of something else than code here): what is written to a session can let it */
+void View_SetAsked(View *v, b32 can);
+/* what a message to the session that is written to now does, as the line says it */
+typedef enum {
+    ChatRead_Nothing, /* there is nothing to say: a map here, or that session reads it already */
+    ChatRead_May,     /* it may then read this map; a click takes that out */
+    ChatRead_MayNot   /* the user took it out, which a click puts back; or said No, which only its sign changes */
+} ChatRead;
+ChatRead View_ChatMayRead(View *v);
+void View_ReadersGone(View *v); /* another map, or another connection to its source */
 /* what the user opened, in their words, and the program that shows it (empty: lopan itself): the line names the map so */
 void View_SetPlace(View *v, String8 place, String8 program);
 String8 View_Place(View *v);

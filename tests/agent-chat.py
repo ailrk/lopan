@@ -71,8 +71,8 @@ def about(at):
     return open(at + ".about").read().rstrip("\n").split("\t")
 
 
-def write(at, number, place, text, root=code, kind="write", desk=""):
-    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{number}\t{root}\t{desk}\t{place}\t{text}\t.\n")
+def write(at, number, place, text, root=code, kind="write", desk="", pas=""):
+    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{number}\t{root}\t{desk}\t{pas}\t{place}\t{text}\t.\n")
 
 
 def hooked(who, event, **more):

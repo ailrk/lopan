@@ -37,6 +37,14 @@ typedef struct {
     Seen *seen; /* what it has seen of this map; with the job that answers it, while one runs */
 } DeskReader;
 
+/* The user wrote to a session and let it read this map: the word that lay with the message. The first program that brings it
+ * gets the yes, once the message was handed on */
+typedef struct {
+    u64 number, session; /* the message's; the session's number, hashed */
+    u8 word[12];
+    b32 got;
+} DeskPass;
+
 typedef struct {
     Arena *arena;
     SDL_Window *window;
@@ -78,6 +86,8 @@ typedef struct {
     OS_Watch *desk_watch;
     DeskReader desk_readers[16];
     u32 desk_reader_count;
+    DeskPass passes[16];
+    u32 pass_count;
     u64 desk_look, desk_tidy;
     b32 desk_waits; /* there may be questions */
     /* edits done here, as what undoes them (and what redoes them) */
@@ -440,6 +450,7 @@ internal void pins_show(App *a, String8 pins);
 #include "app_grains.c"
 internal void desk_open(App *a);                     /* app_reader.c, which needs the jobs of app_work.c */
 internal b32 agent_shows(App *a, InboxMsg const *m); /* here, for app_reader.c */
+internal void read_inbox(App *a, b32 look);
 #include "app_work.c"
 #include "app_reader.c"
 
@@ -505,6 +516,7 @@ internal void read_inbox(App *a, b32 look) {
     u32 n = Inbox_Read(t.arena, a->inbox_path, &a->inbox_at, &msgs);
     for (u32 i = 0; i < n; i++) {
         InboxMsg *m = &msgs[i];
+        pass_said(a, m);
         if (Str8Match(m->kind, Str8Lit("focus")))
             agent_shows(a, m);
         else
@@ -565,12 +577,15 @@ internal void session_write(App *a, ViewCmd *c) {
                   .kind = c->line == 1   ? Mail_Now
                           : c->line == 2 ? Mail_Drop
                                          : Mail_Write };
+    String8 session = Session_Number(a->arena, c->path);
+    if (c->may_read && m.kind != Mail_Drop)
+        m.pass = pass_make(a, c->number, session);
     if (!Session_Write(c->path, m)) {
+        pass_drop(a, c->number);
         View_NotWritten(a->view, c->number);
         return;
     }
     /* the next time this map is open it stands high in the list */
-    String8 session = Session_Number(a->arena, c->path);
     if (session.size && !Str8Match(session, a->last_session)) {
         a->last_session = session;
         if (saves(a))

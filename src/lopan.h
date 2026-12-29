@@ -523,6 +523,9 @@ typedef struct {
     /* for a map whose files are not in a folder here: the desk of the window that shows it, by which the agent can ask it
      * (lopan_desk.c); "-" if it has none. Empty: `root` is the folder, and places are places in it */
     String8 desk;
+    /* The user lets the session it is written to read that map: with this the agent shows that it is that session. The
+     * window made it up (Desk_Word), for this message alone. Empty: they don't */
+    String8 pass;
     enum {
         Mail_Write, /* to be handed on when the session rests */
         Mail_Now,   /* at once: the user won't wait, or nobody says what it does. Also of one that is held already */
@@ -575,6 +578,7 @@ typedef struct {
     String8 reader, word; /* the agent's program (MapReader): its id, and what only it knows */
     String8 from;         /* what the agent calls itself */
     String8 session, title;
+    String8 pass; /* of a message it was given from that map (UserMsg) */
     String8 why;  /* its reason, for the user */
     String8 tool; /* maps, read, find, describe, inside */
     String8 place, tab, key, part, words, by;
@@ -603,6 +607,7 @@ typedef struct {
 b32 Desk_Open(Desk *d);
 void Desk_Close(Desk *d);
 String8 Desk_Dir(Arena *arena);                    /* the folder where they arrive, to be watched */
+String8 Desk_Word(Arena *arena);                   /* a word made up, another one each time */
 b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask); /* one that waits, taken away; false: there is none */
 /* who asks, as a number: the agent's program, and that in its session of now, to which a yes is given. Never 0 */
 u64 Desk_Program(MapAsk const *ask);

@@ -98,8 +98,8 @@ without lopan's MCP server, or with one of before 0.11: start it again.
 another folder: the prompt, what it says, and the end of its turn. What it reads
 and runs meanwhile stands where the code is open. The next thing you type in
 its terminal ends that. With a message from a map of something else than code
-here, the agent is told the map's name, to ask it with its tools once you allow
-that ([below](#letting-an-agent-read-a-map-of-something-else)). Two windows
+here, the agent is told the map's name, to ask it with its tools if you let it
+([below](#letting-an-agent-read-a-map-of-something-else)). Two windows
 can write to one session: it gets one message at a time, and each window its
 own answers. What you write stays in that session's own record of the
 conversation, wherever it works.
@@ -194,9 +194,17 @@ comes up in that window:
     opened with my-source
     It says: "to see why the shop is slow"               [Allow]  [No]
 
-- **Only a click answers**, and only once the line has stood still for a
-  second. No key does, no setting, and nothing an agent writes. Until then
+- **The line is answered by a click**, and only once it has stood still for a
+  second. No key does it, no setting, and nothing an agent writes. Until then
   the agent is told that you were asked, not what the map is of.
+- **Writing to a session from such a map lets it read the map, too.** Beside
+  the line you write in stands that it may then, and a click on that takes it
+  out: then only your words go, and the name of what they are about. The
+  leave holds as if you had clicked Allow, and for the session you wrote to
+  alone: lopan sends a word along that nobody else is told. It is given when
+  the session gets the message, and only if the sentence had stood there for
+  a second. After a No, or when you have stopped it, writing gives nothing
+  until you click the sign.
 - **Allow** holds for that session, this map and this window, until you close
   it, open something else, or the agent ends. After `/clear` it is another
   session, and you are asked anew. (Without the hooks lopan doesn't hear of

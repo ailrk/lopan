@@ -19,7 +19,9 @@ internal void desk_close(App *a) {
     Desk_Close(&a->desk);
     for (u32 k = 0; k < a->desk_reader_count; k++)
         Seen_Release(a->desk_readers[k].seen);
-    a->desk_reader_count = 0;
+    a->desk_reader_count = a->pass_count = 0;
+    if (a->view)
+        View_SetAsked(a->view, b_false);
 }
 
 /* anew for each project: what was allowed for the last one is not for this */
@@ -27,6 +29,7 @@ internal void desk_open(App *a) {
     desk_close(a);
     if (!a->proj || Proj_FilesHere(a->proj) || !Desk_Open(&a->desk)) /* (code here needs no yes) */
         return;
+    View_SetAsked(a->view, b_true);
     ArenaTemp t = ScratchGet(0, 0);
     String8 dir = Desk_Dir(t.arena);
     if (!a->desk_watch)
@@ -34,6 +37,60 @@ internal void desk_open(App *a) {
     if (a->desk_watch)
         OS_WatchDirs(a->desk_watch, &dir, 1);
     ScratchRelease(t);
+}
+
+/* ---- the yes that goes along with a message (view_reader.c) ---- */
+
+internal void pass_drop(App *a, u64 number) {
+    for (u32 k = a->pass_count; k-- > 0;)
+        if (a->passes[k].number == number)
+            a->passes[k] = a->passes[--a->pass_count];
+}
+
+/* the word for that message; the same again when it is sent once more */
+internal String8 pass_make(App *a, u64 number, String8 session) {
+    if (!a->desk.arena)
+        return Str8(0, 0);
+    for (u32 k = 0; k < a->pass_count; k++)
+        if (a->passes[k].number == number)
+            return Str8(a->passes[k].word, sizeof(a->passes[k].word));
+    if (a->pass_count == ArrayCount(a->passes)) {
+        u32 oldest = 0;
+        for (u32 k = 1; k < a->pass_count; k++)
+            if (a->passes[k].number < a->passes[oldest].number)
+                oldest = k;
+        pass_drop(a, a->passes[oldest].number);
+    }
+    ArenaTemp t = ScratchGet(0, 0);
+    DeskPass *p = &a->passes[a->pass_count++];
+    *p = (DeskPass){ .number = number, .session = Str8Hash(session) };
+    MemCopy(p->word, Desk_Word(t.arena).str, sizeof(p->word));
+    ScratchRelease(t);
+    return Str8(p->word, sizeof(p->word));
+}
+
+/* what the session's program says of a message: only one that was handed on gives anything */
+internal void pass_said(App *a, InboxMsg const *m) {
+    if (Str8Match(m->kind, Str8Lit("dropped")))
+        pass_drop(a, m->number);
+    for (u32 k = 0; k < a->pass_count; k++)
+        if (Str8Match(m->kind, Str8Lit("got")) && a->passes[k].number == m->number)
+            a->passes[k].got = b_true;
+}
+
+/* does the question come from the session that a message was for, with its word? That word is then used up */
+internal b32 pass_shown(App *a, MapAsk const *ask) {
+    if (!ask->pass.size)
+        return b_false;
+    read_inbox(a, b_true); /* (that it was handed on is said there, just before) */
+    for (u32 k = 0; k < a->pass_count; k++) {
+        DeskPass *p = &a->passes[k];
+        if (p->got && Str8Match(ask->pass, Str8(p->word, sizeof(p->word))) && p->session == Str8Hash(ask->session)) {
+            pass_drop(a, p->number);
+            return b_true;
+        }
+    }
+    return b_false;
 }
 
 internal void desk_reader_gone(App *a, u32 k) {
@@ -191,6 +248,8 @@ internal b32 desk_serve(App *a) {
         a->dirty = b_true;
         desk_reader(a, &ask, key);
         b32 known = View_ReaderAsks(a->view, key, ask.from, ask.session, ask.title, ask.why);
+        if (known && pass_shown(a, &ask))
+            View_ReaderGiven(a->view, key);
         ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
         if (may != Read_Yes)
             Desk_Answer(&a->desk, &ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));

@@ -102,10 +102,10 @@ typedef struct {
 #define TEXT_FIELD(name)   { #name, offsetof(MapAsk, name), b_false }
 #define NUMBER_FIELD(name) { #name, offsetof(MapAsk, name), b_true }
 internal AskField const ask_fields[] = {
-    TEXT_FIELD(reader), TEXT_FIELD(word),   TEXT_FIELD(from),  TEXT_FIELD(session),
-    TEXT_FIELD(title),  TEXT_FIELD(why),    TEXT_FIELD(tool),  TEXT_FIELD(place),
-    TEXT_FIELD(tab),    TEXT_FIELD(key),    TEXT_FIELD(part),  TEXT_FIELD(words),
-    TEXT_FIELD(by),     NUMBER_FIELD(page), NUMBER_FIELD(nth), NUMBER_FIELD(line),
+    TEXT_FIELD(reader), TEXT_FIELD(word),   TEXT_FIELD(from),  TEXT_FIELD(session), TEXT_FIELD(title),
+    TEXT_FIELD(why),    TEXT_FIELD(tool),   TEXT_FIELD(place), TEXT_FIELD(tab),     TEXT_FIELD(key),
+    TEXT_FIELD(part),   TEXT_FIELD(words),  TEXT_FIELD(by),    TEXT_FIELD(pass),    NUMBER_FIELD(page),
+    NUMBER_FIELD(nth),  NUMBER_FIELD(line),
 };
 
 internal String8 ask_write(Arena *arena, MapAsk const *ask) {
@@ -174,6 +174,10 @@ void Desk_Close(Desk *d) {
 
 String8 Desk_Dir(Arena *arena) {
     return maps_dir(arena);
+}
+
+String8 Desk_Word(Arena *arena) {
+    return random_name(arena);
 }
 
 u64 Desk_Program(MapAsk const *ask) {

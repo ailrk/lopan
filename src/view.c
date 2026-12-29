@@ -171,6 +171,7 @@ enum {
     Hot_ChatPick,     /* one of them; past the last: none */
     Hot_ChatLine,     /* the line to write in */
     Hot_ChatAbout,    /* the x by what goes along */
+    Hot_ChatReads,    /* whether that session may read this map */
     Hot_ChatDrop,     /* a message that waits: taken back */
     Hot_ChatBack,     /* ... its words put back into the line */
     Hot_ChatNow,      /* ... sent all the same */
@@ -711,6 +712,7 @@ typedef struct {
     b32 belongs;             /* it works on this map */
     b32 handed;              /* it was given a message, and has not begun a turn since */
     u64 handed_at;           /* its `since` then */
+    b32 no_read;             /* the user took it out that a message lets it read this map */
 } ChatSession;
 
 #define CHAT_TEXT KB(32) /* the longest message: more is refused whole, and that is said */
@@ -724,6 +726,7 @@ typedef struct {
     f64 sent_at; /* that, or when it was handed on */
     b32 got;     /* handed on: it can't be taken back any more */
     b32 failed;  /* it couldn't be written there */
+    b32 reads;   /* it lets the session read this map: that was said when it was written */
     enum {
         Back_No,
         Back_Away, /* it is to be taken back */
@@ -757,7 +760,10 @@ typedef struct {
     b32 menu_pointed; /* the pointer is on a row of it */
     u8 place[300];    /* what goes along with it: settled when its first letter is written */
     u32 place_len;
-    u64 no_place; /* the x was clicked while this was to go along (its id, hashed): it doesn't */
+    u64 no_place;    /* the x was clicked while this was to go along (its id, hashed): it doesn't */
+    b32 asked;       /* agents can ask for this map (View_SetAsked) */
+    u64 reads_of;    /* the session (its mailbox) for which it was last said that it may read, */
+    f64 reads_since; /* and since when */
     /* where things were drawn, for a script */
     f32 head_y, line_y, about_y, menu_y;
 } Chat;
@@ -767,6 +773,7 @@ typedef struct {
     u64 word;
     u8 name[100], session[16], title[160], why[400];
     u32 name_len, session_len, title_len, why_len;
+    u64 of; /* its session, as ChatSession.hash */
     ReadMay may;
     f64 no_since; /* a `no`: since when its sign stands */
 } Reader;

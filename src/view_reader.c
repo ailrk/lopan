@@ -7,9 +7,14 @@
  *   Read_No      refused, or taken back. However often the agent asks, the line doesn't come back by itself: only the
  *                sign, for a minute. A click on that brings the line back, for a `no` that was a slip
  *
- * Only a click answers, and only one on a button that has stood still in the window for READER_STILL: a line that comes
- * while the user types, or under a click meant for what was there before, answers nothing. No key, no word of a message
- * and no setting does, and nothing of it is written down.
+ * The line is answered only by a click, and only one on a button that has stood still in the window for READER_STILL: a line
+ * that comes while the user types, or under a click meant for what was there before, answers nothing. No key does, no
+ * setting, and nothing an agent writes; and nothing of it is written down.
+ *
+ * There is one other way to a yes: the user writes to a session from this map, and beside the line they write in it stands
+ * that it may then read it, as long before they send (chat_reads_shown). A click takes that out. The session's program shows
+ * by a word that lay with the message that it is the one (app_reader.c), and gets the yes that a click would give. It is never
+ * given over a No.
  *
  * The map is named as the user opened it (View_SetPlace), never as its source calls itself. What the agent says of
  * itself is shown as its words: in quotes, on one line, with nothing in it that could turn or hide what stands beside it.
@@ -91,6 +96,7 @@ b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 ti
     r->session_len = reader_words(session, r->session, sizeof(r->session), 4);
     r->title_len = reader_words(title, r->title, sizeof(r->title), 40);
     r->why_len = reader_words(why, r->why, sizeof(r->why), 100);
+    r->of = session.size ? Str8Hash(session) : 0;
     return b_true;
 }
 
@@ -111,6 +117,70 @@ void View_ReadersGone(View *v) {
 ReadMay View_ReaderMay(View *v, u64 word) {
     Reader *r = reader_find(v, word);
     return r ? r->may : Read_Asked;
+}
+
+/* ---- the yes that goes along with a message ---- */
+
+/* did the user say No to that session, or take the leave out? */
+internal b32 reads_refused(View *v, u64 session) {
+    for (u32 k = 0; k < v->reader_count; k++)
+        if (v->readers[k].may == Read_No && v->readers[k].of == session)
+            return b_true;
+    for (u32 k = 0; k < v->chat.count; k++)
+        if (v->chat.all[k].no_read && v->chat.all[k].hash == session)
+            return b_true;
+    return b_false;
+}
+
+b32 View_ReaderGiven(View *v, u64 word) {
+    Reader *r = reader_find(v, word);
+    if (!r || r->may != Read_Asked || reads_refused(v, r->of))
+        return b_false;
+    r->may = Read_Yes;
+    return b_true;
+}
+
+void View_SetAsked(View *v, b32 can) {
+    v->chat.asked = can;
+}
+
+ChatRead View_ChatMayRead(View *v) {
+    ChatSession const *to = &v->chat.to;
+    if (!v->chat.asked || !chat_writes(v))
+        return ChatRead_Nothing;
+    if (reads_refused(v, to->hash))
+        return ChatRead_MayNot;
+    for (u32 k = 0; k < v->reader_count; k++)
+        if (v->readers[k].may == Read_Yes && v->readers[k].of == to->hash)
+            return ChatRead_Nothing;
+    return ChatRead_May;
+}
+
+/* Whoever draws the sentence that it may says so with each frame: a leave that nobody could read is none */
+internal void chat_reads_shown(View *v) {
+    Chat *c = &v->chat;
+    u64 of = Str8Hash(Str8(c->to.id, c->to.id_len)) | 1;
+    if (c->reads_of == of)
+        return;
+    c->reads_of = of;
+    c->reads_since = v->now;
+}
+
+/* the message sent now lets its session read: the sentence stands, and has long enough */
+internal b32 chat_reads_said(View *v) {
+    Chat *c = &v->chat;
+    return View_ChatMayRead(v) == ChatRead_May && c->reads_of == (Str8Hash(Str8(c->to.id, c->to.id_len)) | 1) &&
+           v->now - c->reads_since >= READER_STILL;
+}
+
+/* a click on the sentence: out, or in again. A No isn't changed here */
+internal void chat_reads_click(View *v) {
+    ChatSession *s = chat_find(v, v->chat.to.id, v->chat.to.id_len);
+    if (!s || View_ChatMayRead(v) == ChatRead_Nothing)
+        return;
+    s->no_read = !s->no_read;
+    v->chat.to.no_read = s->no_read;
+    v->chat.reads_of = 0;
 }
 
 void View_SetPlace(View *v, String8 place, String8 program) {
@@ -317,6 +387,10 @@ internal b32 reader_press(View *v, Hot *h) {
         }
         return b_true;
     }
+    if (h->kind == Hot_ChatReads) {
+        chat_reads_click(v);
+        return b_true;
+    }
     if (h->kind == Hot_ReaderSign) {
         Reader *r = h->arg < v->reader_count ? &v->readers[h->arg] : 0;
         if (r && r->may != Read_Asked) {
@@ -330,7 +404,9 @@ internal b32 reader_press(View *v, Hot *h) {
 
 /* for a script (state) */
 internal void reader_state(View *v, Out *o) {
-    char const *may[] = { "asked", "yes", "no" };
+    char const *may[] = { "asked", "yes", "no" }, *chat[] = { "nothing", "may", "may not" };
+    if (v->chat.asked)
+        OutF(o, "chat_reads %s\n", chat[View_ChatMayRead(v)]);
     ArenaTemp t = ScratchGet(&o->arena, 1);
     for (u32 k = 0; k < v->reader_count; k++)
         OutF(o, "reader %s %.*s\n", may[v->readers[k].may], Str8Expand(reader_name(t.arena, &v->readers[k])));

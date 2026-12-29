@@ -451,6 +451,7 @@ static void test_desk(Arena *arena) {
                    .tool = Str8Lit("read"),
                    .place = Str8Lit("a\tb\nc"),
                    .key = Str8Lit("k\\"),
+                   .pass = Str8Lit("ba9876543210"),
                    .page = 3 };
     MapAsk got;
     String8 how = { 0 }, text = { 0 };
@@ -461,6 +462,7 @@ static void test_desk(Arena *arena) {
     CHECK(Desk_Next(&one, arena, &got) && Desk_Took(one.id, number) && !Desk_Next(&one, arena, &ask));
     CHECK_STR(got.place, "a\tb\nc");
     CHECK_STR(got.key, "k\\");
+    CHECK_STR(got.pass, "ba9876543210");
     CHECK(got.page == 3 && got.line == 0 && Str8Match(got.number, number) && !got.why.size);
     CHECK(!Desk_Fetch(arena, one.id, number, &how, &part, &text));
     CHECK(Desk_Answer(&one, &got, "ok", part, Str8Lit("two\nlines")));
@@ -623,8 +625,8 @@ static void test_sessions(Arena *arena) {
           Str8Match(found.root, Str8Lit("/some"))); /* handed on, it is still known */
     CHECK(!Mail_Find(arena, a.id, 6, &found) && !found.root.size && !Mail_Find(arena, b.id, 7, &found) &&
           !Mail_Find(arena, a.id, 0, &found) && !Mail_Find(arena, Str8Lit("../../../etc"), 7, &found));
-    CHECK(!Mailbox_Next(&a, b_true, &got));                       /* once */
-    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\t\tha")); /* half a line waits for its end */
+    CHECK(!Mailbox_Next(&a, b_true, &got));                         /* once */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\t\t\tha")); /* half a line waits for its end */
     CHECK(!Mailbox_Next(&a, b_true, &got));
     OS_FileAppend(a.mail, Str8Lit("lf\t.\nsay\t1\tclaude\t\tno mail\t.\n"));
     CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
@@ -682,8 +684,10 @@ static void test_sessions(Arena *arena) {
     one.since = 40;
     m.number = 32;
     m.desk = Str8Lit("0123456789ab");
+    m.pass = Str8Lit("ba9876543210");
     CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got));
     CHECK_STR(got.desk, "0123456789ab");
+    CHECK_STR(got.pass, "ba9876543210");
     CHECK(Mail_Find(arena, a.id, 32, &found) && Str8Match(found.desk, m.desk));
     n = Sessions_List(arena, &map, &all, &left_out);
     CHECK(n == 3 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
@@ -3172,6 +3176,71 @@ static i32 reader_after(View *v, EditorText *tx, char const *(*first)[2], u32 fi
 #define AFTER(first, on, then) reader_after(v, tx, first, ArrayCount(first), on, then, ArrayCount(then))
 
 /* a text comes again and the reader stays on the cell they were on; where that can't be said for sure, e asks */
+/* one message is written, and what it lets the session do */
+static b32 chat_lets_read(View *v, char const *text) {
+    View_Text(v, Str8C(text));
+    View_Key(v, VKey_Enter, 0);
+    b32 reads = v->chat.wait_count && v->chat.waits[v->chat.wait_count - 1].reads;
+    while (v->chat.wait_count)
+        chat_wait_drop(v, 0);
+    return reads;
+}
+
+/* a message from a map of something else lets its session read that map: only where that was said, long enough, and never
+ * over a No */
+static void test_chat_reads(void) {
+    View *v = held_view();
+    AgentSession s[2] = { { .id = Str8Lit("0123456789ab"),
+                            .session = Str8Lit("one"),
+                            .name = Str8Lit("first"),
+                            .state = Str8Lit("works") },
+                          { .id = Str8Lit("ba9876543210"),
+                            .session = Str8Lit("two"),
+                            .name = Str8Lit("other"),
+                            .state = Str8Lit("works") } };
+    View_SetSessions(v, s, 2, 0, 1000, 1);
+    v->now = 10;
+    chat_attach(v, 0);
+    CHECK(View_ChatMayRead(v) == ChatRead_Nothing && !chat_lets_read(v, "code here")); /* nothing to be asked about */
+    View_SetAsked(v, b_true);
+    CHECK(View_ChatMayRead(v) == ChatRead_May && !chat_lets_read(v, "it was not drawn"));
+    chat_reads_shown(v);
+    v->now = 10.9;
+    CHECK(!chat_lets_read(v, "too soon"));
+    chat_reads_shown(v);
+    v->now = 11.1;
+    CHECK(chat_lets_read(v, "it stood"));
+    chat_attach(v, 1); /* another session: said anew */
+    chat_reads_shown(v);
+    CHECK(!chat_lets_read(v, "too soon for that one"));
+    v->now = 20;
+    CHECK(chat_lets_read(v, "now"));
+
+    /* taken out: for that session, whichever is written to meanwhile; and a word given before is worth nothing then */
+    Hot click = { .kind = Hot_ChatReads };
+    CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_MayNot && !chat_lets_read(v, "out"));
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+    CHECK(!View_ReaderGiven(v, 8) && View_ReaderMay(v, 8) == Read_Asked);
+    chat_attach(v, 0);
+    CHECK(View_ChatMayRead(v) == ChatRead_May);
+    View_SetSessions(v, s, 2, 0, 1001, 1);
+    chat_attach(v, 1);
+    CHECK(View_ChatMayRead(v) == ChatRead_MayNot);
+    CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_May);
+    chat_reads_shown(v);
+    CHECK(!chat_lets_read(v, "in again, too soon"));
+
+    /* given: that program alone reads, and there is nothing more to say. Taken back by its sign, no message gives it again */
+    CHECK(!View_ReaderGiven(v, 9) && View_ReaderGiven(v, 8) && View_ReaderMay(v, 8) == Read_Yes);
+    CHECK(View_ChatMayRead(v) == ChatRead_Nothing);
+    Hot sign = { .kind = Hot_ReaderSign, .arg = 0 };
+    CHECK(reader_press(v, &sign) && View_ReaderMay(v, 8) == Read_No && View_ChatMayRead(v) == ChatRead_MayNot);
+    v->now = 40;
+    CHECK(!chat_lets_read(v, "after a No") && !View_ReaderGiven(v, 8));
+    CHECK(View_ReaderAsks(v, 10, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)) &&
+          !View_ReaderGiven(v, 10));
+}
+
 static void test_reader_after(void) {
     View *v = View_Make();
     Gfx g = { .mono_advance = one_wide };
@@ -4017,6 +4086,7 @@ int main(void) {
     test_page_parts(arena);
     test_page_aside(arena);
     test_reader_after();
+    test_chat_reads();
     test_tabs_odd(arena);
     test_panel();
     test_shown();

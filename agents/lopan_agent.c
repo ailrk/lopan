@@ -279,6 +279,11 @@ typedef struct {
     u64 rested;       /* the session rested since then as it was */
     b32 ready;        /* the handshake is over: it may be told things */
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
+    /* what came with the user's messages from other maps: whose map, and the word that shows it was this session */
+    struct {
+        String8 desk, pass;
+    } given[8];
+    u32 given_count;
     AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
     Seen *code; /* what it has seen of the project's map */
@@ -1163,6 +1168,15 @@ internal MapAsk map_ask_of(Mcp *m, Arena *arena, String8 tool, JVal *args) {
                      .line = j_number(args, "from") };
 }
 
+/* what shows the window with that desk that the user wrote to this session from it, and lets it read (UserMsg); empty: nothing
+ * does. The last one: with each message they say it anew */
+internal String8 map_pass(Mcp *m, String8 desk) {
+    for (u32 i = m->given_count; i-- > 0 && m->given_count - i <= ArrayCount(m->given);)
+        if (Str8Match(m->given[i % ArrayCount(m->given)].desk, desk))
+            return m->given[i % ArrayCount(m->given)].pass;
+    return Str8(0, 0);
+}
+
 /* the answers to those of `n` questions that were asked (a number), waited for together. how: empty where none came */
 internal void map_wait(Arena *arena, String8 *desks, String8 *numbers, u32 n, String8 *how, AskPart *parts,
                        String8 *text) {
@@ -1209,8 +1223,10 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
     String8 *numbers = PushArray(arena, String8, count), *how = PushArray(arena, String8, count),
             *text = PushArray(arena, String8, count);
     AskPart *parts = PushArray(arena, AskPart, count);
-    for (u32 i = 0; i < count; i++)
+    for (u32 i = 0; i < count; i++) {
+        ask.pass = map_pass(m, desks[i]); /* (each window gets its own alone) */
         numbers[i] = Desk_Ask(arena, desks[i], &ask);
+    }
     map_wait(arena, desks, numbers, count, how, parts, text);
     u32 asked = 0, no = 0, full = 0, quiet = 0;
     for (u32 i = 0; i < count; i++) {
@@ -1274,6 +1290,7 @@ internal void map_put(Mcp *m, Arena *arena, String8 name, MapAsk ask, Out *o) {
     }
     ask.reader = m->reader.id; /* (it may have begun just now) */
     ask.word = m->reader.word;
+    ask.pass = map_pass(m, desks[at]);
     String8 number = Desk_Ask(arena, desks[at], &ask), how = { 0 }, text = { 0 };
     AskPart part = { 0 };
     map_wait(arena, &desks[at], &number, 1, &how, &part, &text);
@@ -2273,6 +2290,11 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
             m->rested = m->whose.since;
         }
         rests = b_false;
+        if (u->pass.size) {
+            u32 at = m->given_count++ % ArrayCount(m->given);
+            m->given[at].desk = Str8Copy(m->keep, u->desk);
+            m->given[at].pass = Str8Copy(m->keep, u->pass);
+        }
         Out wire = OutMake();
         OutStr(&wire,
                Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));

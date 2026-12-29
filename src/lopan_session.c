@@ -10,9 +10,9 @@
  *              <since> TAB <root> TAB <format> TAB <takes> TAB <pid>. The format: how it reads its mail (FORMAT).
  *              A window that writes another way leaves it alone. takes: 1, or 0 if nothing can be written to it (it
  *              has no ID.mail then). pid: the agent's process, which may have started two of these
- *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <desk> TAB <place> TAB
- *              <text> TAB . (the dot: a line without it was cut short, and counts for nothing). root: the project
- *              the window shows, to whose inbox the answer goes. desk: UserMsg has it. `now` in the place of `write`: not
+ *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <desk> TAB <pass> TAB
+ *              <place> TAB <text> TAB . (the dot: a line without it was cut short, and counts for nothing). root: the project
+ *              the window shows, to whose inbox the answer goes. desk, pass: UserMsg has them. `now` in the place of `write`: not
  *              held till the session rests. `drop`: the one of that number is taken back, if it is still held; that it
  *              was, or that one was handed on, that program says in the inbox (dropped, got). The lines stay as long as
  *              the session: by its number a hook finds from which map a message came (Mail_Find)
@@ -130,6 +130,7 @@ internal b32 mail_line(String8 line, UserMsg *m) {
     m->kind = Str8Match(kind, Str8Lit("now")) ? Mail_Now : Str8Match(kind, Str8Lit("drop")) ? Mail_Drop : Mail_Write;
     m->root = Str8Eat(&line, '\t');
     m->desk = Str8Eat(&line, '\t');
+    m->pass = Str8Eat(&line, '\t');
     m->place = Str8Eat(&line, '\t');
     m->text = line;
     return m->kind != Mail_Write || Str8Match(kind, Str8Lit("write"));
@@ -139,6 +140,7 @@ internal b32 mail_line(String8 line, UserMsg *m) {
 internal void mail_unescape(Arena *arena, UserMsg *m) {
     m->root = Str8Unescape(arena, m->root);
     m->desk = Str8Unescape(arena, m->desk);
+    m->pass = Str8Unescape(arena, m->pass);
     m->place = Str8Unescape(arena, m->place);
     m->text = Str8Unescape(arena, m->text);
 }
@@ -369,6 +371,8 @@ b32 Session_Write(String8 id, UserMsg m) {
         OutField(&o, m.root);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.desk);
+        OutStr(&o, Str8Lit("\t"));
+        OutField(&o, m.pass);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.place);
         OutStr(&o, Str8Lit("\t"));

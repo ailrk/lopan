@@ -37,7 +37,9 @@ internal b32 log_shown(View *v) {
 }
 
 internal void chat_clear(View *v) {
+    b32 asked = v->chat.asked; /* (said before the map's index comes) */
     MemZero(&v->chat, sizeof(v->chat));
+    v->chat.asked = asked;
 }
 
 /* as the user named it; else who it is, and the beginning of its number */
@@ -191,11 +193,14 @@ internal b32 chat_free(ChatSession const *s) {
     return s->does == Chat_Rests && !s->handed;
 }
 
+internal b32 chat_reads_said(View *v); /* view_reader.c */
+
 /* line: as VCmd_Write has it */
 internal void chat_give(View *v, ChatMsg *m, u32 line) {
     ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
     c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
+    c->may_read = m->reads;
     if (!m->sent)
         m->sent_at = v->now;
     m->sent = b_true;
@@ -448,6 +453,7 @@ internal void chat_send(View *v) {
     MemCopy(m->box, c->to.id, m->box_len);
     m->text_len = (u32)text.size;
     MemCopy(m->text, text.str, text.size);
+    m->reads = chat_reads_said(v);
     String8 place = chat_about(v);
     if (place.size <= sizeof(m->place)) {
         m->place_len = (u32)place.size;
