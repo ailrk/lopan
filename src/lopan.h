@@ -266,11 +266,14 @@ String8 Lopan_Home(Arena *arena);
 /* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time
  * does not parse them. Proj_NoCache: neither read nor write it.
- * Proj_NoColours: keep no colours (a program that never shows code: the agent). */
+ * Proj_NoColours: keep no colours (a program that never shows code: the agent).
+ * Proj_Lean, of one opened by a call: the index goes to whoever asks (Proj_IndexNew) and isn't held beside it. A tenth of
+ * what a page in a browser may have, for asking twice at each change. */
 enum {
     Proj_Quiet = 1,
     Proj_NoCache = 2,
-    Proj_NoColours = 4
+    Proj_NoColours = 4,
+    Proj_Lean = 8
 };
 Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a directory */
 /* A project on another machine (docs/remote.md): lopan runs there
@@ -387,6 +390,7 @@ void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says 
  * are read and given to their plugin. */
 b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
+Index *Proj_IndexNew(Project *p); /* a new index with Proj_Index in it */
 void Proj_Index(Project *p, Index *ix);
 /* the same for who wants it once: given away, not copied. layers: it says which there are. To be released */
 Index *Proj_TakeIndex(Project *p, b32 layers);

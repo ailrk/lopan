@@ -62,19 +62,26 @@ internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Jo
     j->proj = a->proj;
     j->layers = a->layers;
     j->old = View_Index(a->view);
-    j->undo = OutMake();
-    j->rest = OutMake();
     j->msg = OutMake();
-    j->now = OutMake();
     j->t0 = OS_NowMs();
     return j;
 }
 
+/* one that changes files says more: only it has what that is written into, as a page pays for each */
+internal Job *job_edits(Job *j) {
+    j->undo = OutMake();
+    j->rest = OutMake();
+    j->now = OutMake();
+    return j;
+}
+
 internal void job_free(Job *j) {
-    ArenaRelease(j->undo.arena);
-    ArenaRelease(j->rest.arena);
+    if (j->undo.arena) {
+        ArenaRelease(j->undo.arena);
+        ArenaRelease(j->rest.arena);
+        ArenaRelease(j->now.arena);
+    }
     ArenaRelease(j->msg.arena);
-    ArenaRelease(j->now.arena);
     ArenaRelease(j->arena);
 }
 
@@ -317,19 +324,22 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
-/* who reads a folder of this machine: this program, as it always did; or it is asked for as one elsewhere is, by a call
- * (in a browser, which starts no program) or of a `lopan serve` started for it. LOPAN_ASKS: call, serve */
+/* A folder of this machine is asked for as one elsewhere is, of a `lopan serve` started for it; in a browser, which starts no
+ * program, by a call. LOPAN_ASKS, for tests: call and page (by a call, the second as in a browser), no (this program reads
+ * it itself, as it did before there was anybody to ask) */
 internal Project *open_folder(Job *j) {
 #ifdef __EMSCRIPTEN__
-    String8 asks = Str8Lit("call");
+    String8 asks = Str8Lit("page");
 #else
     String8 asks = OS_Env("LOPAN_ASKS");
 #endif
     if (Str8Match(asks, Str8Lit("call")))
         return Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
-    if (Str8Match(asks, Str8Lit("serve")))
-        return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
-    return Proj_Open(j->root, j->grain, Proj_Quiet);
+    if (Str8Match(asks, Str8Lit("page")))
+        return Proj_OpenHere(j->root, j->grain, Proj_Quiet | Proj_Lean, j->arena, &j->answer);
+    if (Str8Match(asks, Str8Lit("no")))
+        return Proj_Open(j->root, j->grain, Proj_Quiet);
+    return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
 }
 
 internal void open_work(App *a, Job *j) {
@@ -977,7 +987,7 @@ internal void op_done(App *a, Job *j) {
 }
 
 internal void do_op(App *a, ViewCmd *c) {
-    Job *j = job_new(a, op_work, op_done, TR("changing the files"));
+    Job *j = job_edits(job_new(a, op_work, op_done, TR("changing the files")));
     j->text = Str8Copy(j->arena, c->text);
     j->flag = c->has_pos;
     j->wx = c->x;
@@ -1033,7 +1043,7 @@ internal void do_undo(App *a, b32 redo) {
         View_Toast(a->view, redo ? TR("nothing to redo") : TR("nothing to undo"), app_now(a));
         return;
     }
-    Job *j = job_new(a, undo_work, undo_done, redo ? TR("redoing") : TR("undoing"));
+    Job *j = job_edits(job_new(a, undo_work, undo_done, redo ? TR("redoing") : TR("undoing")));
     j->text = Str8Copy(j->arena, from[--*from_n]);
     j->flag = redo;
     job_start(a, j);

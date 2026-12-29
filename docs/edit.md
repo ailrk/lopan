@@ -64,9 +64,9 @@ The undo uses four low-level operations, which you can also send
 directly:
 
 ```
-put    <path>  <text>  [<mode>  [<now>]]   a file with exactly this content
-del    <path>  [<now>]                     remove the file (a directory left empty goes too)
-mkdir  <path>  [<mode>]                    a directory, if it isn't there
+put    <path>  <text>  [<mode>  [<now>  [<other>]]]   a file with exactly this content
+del    <path>  [<now>  [<other>]]                     remove the file (a directory left empty goes too)
+mkdir  <path>  [<mode>  [<other>]]                    a directory, if it isn't there
 rmdir  <path>
 ```
 
@@ -85,6 +85,11 @@ undo an operation answers with carries it, as what that operation left
 there: so an undo is not done over what another program wrote since,
 and neither is the redo after it. Without it (an undo saved from an
 older lopan, or written by hand) nothing is checked.
+
+`<other>` is in the undo of a move or a rename: the file or directory that this one
+comes back from, or goes back to. If you closed it to others since, it
+stays closed: a file gets the mode the other has at that moment, a directory
+no more than both allow.
 
 The lines of one undo belong together. The window does all of them or
 none: if one is refused, those done before it are taken back. A refused

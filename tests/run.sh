@@ -611,8 +611,9 @@ EOF
     out="$was $(covered)"
     check "layers: a project's own is asked again when only what it reads changed, the project opened anew (got: $out)" '[ "$out" = "20 90" ]'
     if [ -x "$lapp" ]; then
-        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered; sh echo 55 > $ly/coverage.info; sh echo // >> $ly/src/top.js; refresh; value covered" 2>/dev/null | tr '\n' ' ') || true
+        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered; sh echo 55 > $ly/coverage.info; sh echo // >> $ly/src/top.js; refresh; sh sleep 1; refresh; value covered" 2>/dev/null | tr '\n' ' ') || true
         (cd "$ly" && git checkout -q src/top.js)
+        # (it is made beside the map: what it says now comes with a later look)
         check "app: and while it is on, when the project changes too (got: $out)" '[ "$out" = "90 55 " ]'
         out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered" 2>/dev/null) || true
         check "app: and in a window opened anew (got: $out)" '[ "$out" = 55 ]'
@@ -1484,7 +1485,8 @@ X
     if [ "$(id -u)" != 0 ]; then
         half="$t/half-set"; mkdir -p "$half/a" "$half/z"; echo first > "$half/a/one.txt"; echo keep > "$half/a/two.txt"; echo last > "$half/z/one.txt"
         chmod 555 "$half/z"
-        out=$("$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
+        # (by a call, so that the program that writes is the one this script is a child of)
+        out=$(LOPAN_ASKS=call "$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
         chmod 755 "$half/z"
         check "ui: what is left of a set that failed half way can be undone (got: $(echo "$out" | grep -E '^toast|gone' | tr '\n' '|'))" 'echo "$out" | grep -q "it is gone" && echo "$out" | grep -q "^toast .*could not be taken back" && [ "$(cat "$half/a/one.txt" 2>&1)" = first ] && [ "$(cat "$half/z/one.txt")" = last ]'
     fi
@@ -3003,7 +3005,8 @@ X
     # was not asked for the idle time (a project of many languages is not many programs waiting)
     fr=$t/fronts
     cp -r "$m" "$fr"
-    out=$(LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
+    # (by a call: they are counted where they are started)
+    out=$(LOPAN_ASKS=call LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
     check "frontends: none stays at open, one from a change in its language, none after the idle time (got: $out)" '[ "$out" = "0 1 0 " ]'
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
     out=$(changing "wait 1; press 300 300; move 400 300; state; change; wait 1; move 500 300; state; move 600 300; release 600 300; state" | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
@@ -3041,7 +3044,7 @@ X
     out=$(gr_run "type g; type 2; $(opens "$here_map" "$one"); grains; key g; type 2; grains; $(opens "$here_map" "$both"); grains")
     check "grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "near|far start it with more|beyond |near|far start it with more|beyond |far|" ]'
     out=$("$app" "$m" --grain block --size 1200x900 --script "grains; close; open $m; grains; type g; type f; close; open $m; grains" 2>/dev/null | tr '\n' '|') || true
-    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block||file|" ]'
+    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block|def|file|" ]'
     out=$(gr_run "state; type g; type 2; state" | tr '|' '\n' | grep -E '^(feed|recent) ' | uniq | wc -l)
     check "grain: another one is no change of the map: nothing on the log, nothing for c (states that differ: $out)" '[ "$out" = 1 ]'
     # what was selected is lit in another grain: where its source says, or in code the place around it
@@ -3149,6 +3152,29 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     done
     want="remove: gone gone, 700 750, 700 750; rename: 700 750, 700 750, 700 750; move: 700 750, 700 750, 700 750; remove: 700 gone, 700 750, 700 750; "
     check "edit: a folder keeps its mode (done, undone, done and undone again: $said)" '[ "$said" = "$want" ]'
+    # closed to others by somebody after a rename or a move, it stays closed when that is undone; and after the undo, when it is done again
+    said=
+    for op in "rename open.txt '' other.txt" "move open.txt '' d" "rename shop '' shut"; do
+        case "$op" in *shut) was=shop at=shut close=700 ;; *d) was=open.txt at=d/open.txt close=600 ;; *) was=open.txt at=other.txt close=600 ;; esac
+        for first in done undone; do
+            rm -rf "$ed/open.txt" "$ed/other.txt" "$ed/d/open.txt" "$ed/shop" "$ed/shut"
+            mkdir -p "$ed/shop/deep"; echo o > "$ed/open.txt"; echo s > "$ed/shop/deep/s.txt"
+            chmod 644 "$ed/open.txt" "$ed/shop/deep/s.txt"; chmod 755 "$ed/shop" "$ed/shop/deep"
+            eval "\"$lopan\" edit \"$ed\" $op" > "$t/ed-u9"
+            [ $first = undone ] || chmod $close "$ed/$at"
+            "$lopan" edit "$ed" - < "$t/ed-u9" > "$t/ed-redo"
+            [ $first = done ] || chmod $close "$ed/$was"
+            [ $first = done ] || "$lopan" edit "$ed" - < "$t/ed-redo" > /dev/null
+            [ $first = done ] && said="$said$(mode_of "$ed/$was") " || said="$said$(mode_of "$ed/$at"), "
+        done
+    done
+    check "edit: closed to others since, it isn't opened by an undo, nor by doing it again (a file renamed, moved, a folder: $said)" '[ "$said" = "600 600, 600 600, 700 700, " ]'
+    # (a folder that went with its last file has nothing of the one that was there for the file already)
+    mkdir "$ed/one" "$ed/shutin"; echo 1 > "$ed/one/1.txt"; echo 2 > "$ed/shutin/2.txt"; chmod 755 "$ed/one"; chmod 700 "$ed/shutin"
+    "$lopan" edit "$ed" move one/1.txt '' shutin > "$t/ed-u9"
+    "$lopan" edit "$ed" - < "$t/ed-u9" > /dev/null
+    check "edit: a folder that comes back with its file has its own mode (got: $(mode_of "$ed/one"))" '[ "$(mode_of "$ed/one") $(mode_of "$ed/shutin")" = "755 700" ]'
+    rm -rf "$ed/open.txt" "$ed/other.txt" "$ed/d/open.txt" "$ed/shop" "$ed/shut" "$ed/one" "$ed/shutin"
     # with what else a folder's mode says: only the owner of a file removes it (1000), new files are of its group (2000)
     if chmod 2770 "$ed/priv" 2>/dev/null && [ "$(mode_of "$ed/priv")" = 2770 ]; then
         chmod 1777 "$ed/priv/deep"
@@ -3162,8 +3188,9 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         chmod 0700 "$ed/priv"; chmod g-s "$ed/priv"; chmod 0750 "$ed/priv/deep"
     fi
     # ... where the group's bit can't be set, as in a Mac's folder of another group: all else of its mode stays (tests/mac/like.c)
-    if [ -n "${like:-}" ]; then
-        chmod 3770 "$ed/priv"; chmod 1750 "$ed/priv/deep"
+    # (nix lets nobody set it while it builds: there is nothing to try there)
+    if [ -n "${like:-}" ] && chmod 3770 "$ed/priv" 2> /dev/null; then
+        chmod 1750 "$ed/priv/deep"
         OTHER_GROUP=1 as_mac "$lopan" edit "$ed" remove priv > "$t/ed-u8"
         OTHER_GROUP=1 as_mac "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
         check "edit: a folder that can't have its group's bit back has the rest (got: $(modes priv))" '[ "$(modes priv)" = "1770 1750" ]'

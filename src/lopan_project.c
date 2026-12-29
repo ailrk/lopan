@@ -428,7 +428,7 @@ internal u64 front_idle_ms(void) {
 /* ---- open, refresh ---- */
 
 Project *Proj_Open(String8 root, String8 grain, u32 flags) {
-    Arena *arena = ArenaAlloc(GB(64));
+    Arena *arena = ArenaAlloc(GB(32));
     Project *p = PushStruct(arena, Project);
     p->arena = arena;
     p->file_arena = ArenaAlloc(GB(4));

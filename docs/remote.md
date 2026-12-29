@@ -7,7 +7,8 @@ lopan can show a project that lives on another machine, one you reach over
 ssh, tssh, a container or WSL. The window runs here. A second lopan runs
 there, next to the files, and does the work there: listing, parsing,
 matching names, git, edits. The two talk through any program that joins a
-stdin and a stdout to that machine.
+stdin and a stdout to that machine. A folder of this machine is read the
+same way, by a `lopan serve` that the window starts beside itself.
 
 ```sh
 lopan me@build-box:/home/me/src/app      # through ssh
