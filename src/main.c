@@ -65,18 +65,24 @@ internal void open_app(int argc, char **argv, int from) {
         Str8Lit("cannot start lopan-app (the window). Use `lopan export DIR` to get the map as an HTML page instead."));
 }
 
-/* the layers asked for (or all), added to an index of the project */
 /* what reading or linking found wrong in the index: the command ends with it */
 internal void stop_if_wrong(Index *ix) {
     if (Idx_Error(ix).size)
         OS_Die(Idx_Error(ix));
 }
 
-/* the project at dir, or the command ends */
-internal Project *open_project(String8 dir, String8 grain) {
-    Project *p = Proj_Open(dir, grain, 0);
-    if (!p)
+internal void stop_if_no_directory(String8 dir) {
+    if (OS_StatPath(dir).kind != OS_Kind_Dir)
         OS_DieF("%.*s is not a directory", Str8Expand(dir));
+}
+
+/* The project at dir, or the command ends. It is asked as the window asks one, by the questions of docs/remote.md */
+internal Project *open_project(String8 dir, String8 grain) {
+    stop_if_no_directory(dir);
+    String8 error;
+    Project *p = Proj_OpenHere(dir, grain, 0, ArenaAlloc(MB(64)), &error);
+    if (!p)
+        OS_DieF("%.*s: %.*s", Str8Expand(dir), Str8Expand(error));
     return p;
 }
 
@@ -86,23 +92,51 @@ internal void link(Index *ix) {
     stop_if_wrong(ix);
 }
 
-internal void add_layers(Project *p, Index *ix, String8 *want, u32 want_count, b32 all) {
-    if (!want_count && !all)
-        return;
+/* --layer NAME (again for more) and --layers (all of them) */
+typedef struct {
+    String8 want[32];
+    u32 count;
+    b32 all;
+} LayerArgs;
+
+/* what a layer had to say, if it is there; else why not: the command ends with it, unless it wanted all there are */
+internal void layer_said(b32 there, Out *message, b32 all) {
+    String8 said = OutString(message);
+    if (!there && !all)
+        OS_DieF("%.*s", Str8Expand(said));
+    if (!there)
+        OS_EPrintF("warning: %.*s\n", Str8Expand(said));
+    ArenaClear(message->arena);
+}
+
+/* The project's index, to keep, with the layers asked for (or all). Those that need its files are made by whoever has them
+ * (docs/remote.md, layer), the others here */
+internal Index *index_with(Project *p, LayerArgs *layers) {
     Layers *l = Layers_Load(p);
-    Layers_List(l, ix);
-    Out msg = OutMake();
-    for (u32 i = 0; i < (all ? Layers_Count(l) : want_count); i++) {
-        ArenaClear(msg.arena);
-        if (!Layers_Run(l, p, ix, all ? Layers_Name(l, i) : want[i], &msg)) {
-            if (all)
-                OS_EPrintF("warning: %.*s\n", Str8Expand(OutString(&msg)));
-            else
-                OS_DieF("%.*s", Str8Expand(OutString(&msg)));
-        }
+    Out message = OutMake();
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 asked = layers->all ? Proj_LayersAsked(p, scratch.arena) : Str8(0, 0);
+    while (asked.size)
+        layer_said(Proj_LayerGet(p, Str8Eat(&asked, '\n'), b_true, &message), &message, b_true);
+    for (u32 i = 0; i < layers->count && !layers->all; i++)
+        if (!Layers_Has(l, layers->want[i]))
+            layer_said(Proj_LayerGet(p, layers->want[i], b_true, &message), &message, b_false);
+
+    Index *ix = Proj_TakeIndex(p, layers->count || layers->all);
+    stop_if_wrong(ix);
+    if (layers->count || layers->all)
+        Layers_List(l, ix);
+    for (u32 i = 0; i < (layers->all ? Layers_Count(l) : layers->count); i++) {
+        String8 name = layers->all ? Layers_Name(l, i) : layers->want[i];
+        if (Layers_Has(l, name))
+            layer_said(Layers_Run(l, p, ix, name, &message), &message, layers->all);
     }
-    link(ix);
+    if (layers->count || layers->all)
+        link(ix);
+    ArenaRelease(message.arena);
     Layers_Release(l);
+    ScratchRelease(scratch);
+    return ix;
 }
 
 internal void read_into(Index *ix, String8 path) {
@@ -171,13 +205,6 @@ internal void stats(Index *ix) {
     tally_print(&types);
     OS_EPrintF("\n%u labels\n", labelled);
 }
-
-/* --layer NAME (again for more) and --layers (all of them) */
-typedef struct {
-    String8 want[32];
-    u32 count;
-    b32 all;
-} LayerArgs;
 
 /* argument i, when it is one of those: taken (with its value), and true */
 internal b32 layer_arg(int argc, char **argv, int *i, LayerArgs *l) {
@@ -309,7 +336,8 @@ internal int cmd_layer(int argc, char **argv) {
 
 /* lopan export DIR [-o FILE] [-l FILE] [--grain G] [--layer NAME] [--layers] */
 internal int cmd_export(int argc, char **argv) {
-    Index *ix = Idx_Make();
+    String8 *more = PushArray(ArenaAlloc(MB(1)), String8, argc);
+    u32 more_count = 0;
     String8 dir = { 0 }, dest = Str8Lit("map.html"), grain = { 0 };
     LayerArgs layers = { 0 };
     for (int i = 2; i < argc; i++) {
@@ -317,7 +345,7 @@ internal int cmd_export(int argc, char **argv) {
         if (option(argc, argv, i, "-o")) {
             dest = Str8C(argv[++i]);
         } else if (option(argc, argv, i, "-l")) {
-            read_into(ix, Str8C(argv[++i]));
+            more[more_count++] = Str8C(argv[++i]);
         } else if (option(argc, argv, i, "--grain")) {
             grain = Str8C(argv[++i]);
         } else if (layer_arg(argc, argv, &i, &layers)) {
@@ -333,9 +361,11 @@ internal int cmd_export(int argc, char **argv) {
     }
 
     Project *p = open_project(dir, grain);
-    Proj_Index(p, ix);
-    stop_if_wrong(ix);
-    add_layers(p, ix, layers.want, layers.count, layers.all);
+    Index *ix = index_with(p, &layers);
+    for (u32 i = 0; i < more_count; i++)
+        read_into(ix, more[i]);
+    if (more_count)
+        link(ix);
     Proj_LoadSaved(p, ix, b_true); /* the layout, labels and groups the window has for it */
 
     /* the page draws lines cut or whole, not wrapped: wrapped is laid out cut */
@@ -353,7 +383,6 @@ internal int cmd_export(int argc, char **argv) {
 
 /* lopan scan DIR [--grain G] [--refs] [--layer NAME] [--layers]: the index, on stdout */
 internal int cmd_scan(int argc, char **argv) {
-    Index *ix = Idx_Make();
     String8 dir = { 0 }, grain = { 0 };
     u32 what = Idx_Nodes | Idx_Attrs | Idx_Edges;
     LayerArgs layers = { 0 };
@@ -375,19 +404,18 @@ internal int cmd_scan(int argc, char **argv) {
         OS_Die(Str8Lit("scan: which directory?"));
     }
 
-    if (layers.count || layers.all) {
-        Project *p = open_project(dir, grain);
-        Proj_Index(p, ix);
-        stop_if_wrong(ix);
-        add_layers(p, ix, layers.want, layers.count, layers.all);
-    } else {
-        Scan_Run(ix, dir, grain);
-        stop_if_wrong(ix);
-    }
-
     Out out = OutMake();
     out.to = OS_STDOUT; /* streamed: not the whole index in memory at once */
-    Idx_Write(ix, &out, what);
+    if (layers.count || layers.all) {
+        Project *p = open_project(dir, grain);
+        Index *ix = index_with(p, &layers);
+        Idx_Write(ix, &out, what);
+    } else {
+        stop_if_no_directory(dir);
+        String8 error;
+        if (!Proj_Print(dir, grain, what, &out, ArenaAlloc(MB(64)), &error))
+            OS_DieF("%.*s: %.*s", Str8Expand(dir), Str8Expand(error));
+    }
     OutFlush(&out);
     return 0;
 }
@@ -422,11 +450,8 @@ internal int cmd_edit(int argc, char **argv) {
         if (!line.size) {
             continue;
         }
-        Index *now = Idx_Make();
-        Proj_Index(p, now);
-        stop_if_wrong(now);
         ArenaClear(undo.arena);
-        if (!Edit_Apply(p, now, line, &undo, &msg, 0)) {
+        if (!Edit_Apply(p, 0, line, &undo, &msg, 0)) {
             /* say what to run to take back what was done before the failure, and what stays done of this one */
             print(&undo);
             print(&all_undo);
@@ -442,7 +467,6 @@ internal int cmd_edit(int argc, char **argv) {
         OutStr(&joined, OutString(&all_undo));
         ArenaRelease(all_undo.arena);
         all_undo = joined;
-        Idx_Release(now);
         Proj_Refresh(p);
     }
     print(&all_undo);
@@ -480,8 +504,7 @@ internal int cmd_group(int argc, char **argv) {
         OS_EPrintF("groups cleared\n");
         return 0;
     }
-    Index *ix = Idx_Make();
-    Proj_Index(p, ix);
+    Index *ix = Proj_TakeIndex(p, b_false);
     stop_if_wrong(ix);
     Out out = OutMake();
     OutStr(&out, Str8Lit("lopan\t1\n"));
@@ -520,8 +543,7 @@ internal int cmd_label(int argc, char **argv) {
     }
 
     Project *p = open_project(dir, grain);
-    Index *ix = Idx_Make();
-    Proj_Index(p, ix);
+    Index *ix = Proj_TakeIndex(p, b_false);
     stop_if_wrong(ix);
     Proj_LoadSaved(p, ix, b_true);
     u32 added = Label_Run(ix, with, Proj_Root(p), b_false);

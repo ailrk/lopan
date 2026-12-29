@@ -4,9 +4,10 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
-- Opening a project no longer runs commands that its own `.git/config` names. A clone never has such a file from elsewhere, but an unpacked
-  archive or a shared folder brings it along, and git runs filters, `core.fsmonitor`, `textconv` and others from it by itself. Filters in your
-  own git configuration are used as before. A file that only the project's own filter could compare is not marked as changed.
+- Opening a project no longer runs commands that its own `.git/config` names. An unpacked archive or a shared
+  folder brings that file along, and a clone can, in a folder that is a repository by itself. git runs filters, hooks, `core.fsmonitor`,
+  `textconv` and others from it unasked. Filters in your own git configuration are used as before. A file that only
+  the project's own filter could compare is not marked as changed.
 - A project opens at the detail level (`g`) you picked there last.
 - What you selected stays outlined when you change the detail level: a function's file, or every place it is in on a map a program draws
   itself. Esc ends it.

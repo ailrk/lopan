@@ -282,6 +282,8 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
 /* a directory of this machine through the same questions, answered in this program: what a window sees of it is what it
  * sees of one elsewhere */
 Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
+/* its index, those records of it that `what` names (Idx_Nodes and so on), written into o as it comes */
+b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error);
 /* and answered by the `lopan serve` beside this program, started for it */
 Project *Proj_OpenServed(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
 /* `name:path` (`host:path`, `user@host:path`): true, with the name and the
@@ -346,9 +348,9 @@ typedef struct ProjView {
     String8 selection;
 } ProjView;
 /* a look for changes, refreshed if there are any (true then). A source
- * elsewhere is told the view; what it has to say comes in *news (say lines)
- * and its stats panel in *stats (stat lines; empty: as it was). It waits on
- * the network */
+ * elsewhere is told the view (0: nobody looks); what it has to say comes in
+ * *news (say lines) and its stats panel in *stats (stat lines; empty: as it
+ * was). It waits on the network */
 b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news, String8 *stats);
 /* is the file's text here? Always, on this disk; elsewhere, once fetched.
  * Asking for a text not held waits on the network: Proj_Fetch them first */
@@ -384,9 +386,16 @@ b32 Proj_Refresh(Project *p);
 void Proj_IndexFetch(
     Project *p); /* of a source elsewhere: asked now for what changed. Proj_Index does it, if this didn't */
 void Proj_Index(Project *p, Index *ix);
+/* the same for who wants it once: given away, not copied. layers: it says which there are. To be released */
+Index *Proj_TakeIndex(Project *p, b32 layers);
 /* a layer that a source says can be asked for (layer-ask:NAME) is wanted from now on, by the user, or not any more: what it
  * says comes with a later look. False, and why, if it is refused */
 b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why);
+/* the names of the layers it would make, a line each */
+String8 Proj_LayersAsked(Project *p, Arena *arena);
+/* The same, and waited for: true once the next index has it. by_user: a person asked for it; only then a project's own is
+ * run. What there is to say of it goes into message */
+b32 Proj_LayerGet(Project *p, String8 name, b32 by_user, Out *message);
 /* false: a source's newest index was asked for and did not come; what Proj_Index gives is the one before */
 b32 Proj_IndexCame(Project *p);
 /* the index is another, but only by what is shown of it: a layer's values, what came into sight */
@@ -705,7 +714,6 @@ u64 Proj_LastMs(Project *p);                    /* what the last refresh cost */
 u32 Proj_LastParsed(Project *p);                /* and how many files went to a plugin */
 u32 Proj_FrontendCount(Project *p);
 
-void Scan_Run(Index *ix, String8 root, String8 grain);
 /* lines and widest line of a text (tabs are 4 wide) */
 void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
 u32 Scan_TextWraps(String8 text, u32 width); /* rows more, its lines wrapped at `width` columns */
@@ -905,8 +913,8 @@ b32 Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message
 b32 Layers_Has(Layers *l, String8 name);
 /* Layers made for a window on another machine, beside its questions (lopan serve; docs/remote.md, layer) */
 typedef struct Served Served;
-Served *Served_Make(Project *p);
-void Served_Release(Served *s); /* what is still running is ended */
+Served *Served_Make(Project *p, b32 quiet); /* not quiet: for a command in a terminal */
+void Served_Release(Served *s);             /* what is still running is ended */
 b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why);
 void Served_Stale(Served *s);                                /* all are made again at the next look */
 b32 Served_Look(Served *s, Project *p, b32 project_changed); /* is there something new to send? */

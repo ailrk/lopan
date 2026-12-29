@@ -1,7 +1,7 @@
 #!/bin/sh
 # given.sh LOPAN: a project somebody was given is looked at, and none of its commands runs. git runs what a repository's own
-# configuration names (.git/config comes along with an archive or a shared folder, though never with a clone): one project
-# here names all of them, another is a clone that would fetch what is missing. Called by run.sh.
+# configuration names (.git/config comes along with an archive or a shared folder): one project here names all of
+# them, another is a clone that would fetch what is missing. Called by run.sh.
 set -eu
 lopan=$(realpath "$1")
 near=$(dirname "$lopan")
@@ -24,6 +24,7 @@ command_of clean cat
 command_of process 'exit 1'
 command_of odd-clean cat
 command_of lfs-extension cat
+command_of named-hook cat
 for name in external driver gpg fetch hook; do command_of $name 'exit 1'; done
 # the user's own filters: one of theirs, and one that runs what the repository's configuration says, as git-lfs does
 printf '#!/bin/sh\necho mine >> "%s/theirs"\ntr a-z A-Z\n' "$t" > "$t/mine"
@@ -55,17 +56,20 @@ mkdir "$t/hooks"; for h in post-index-change reference-transaction post-checkout
     printf 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n AAAA\n -----END PGP SIGNATURE-----\n\nsigned\n'
 } > "$t/commit"
 git -C "$p" reset -q --soft "$(git -C "$p" hash-object -t commit -w "$t/commit")"
+# the files get another time than git knows, as in an unpacked archive: it then writes its index, and a hook may run
+minute=10
+older() { minute=$((minute + 1)); touch -t 2020010101$minute "$p/a.js" "$p/c.c" "$p/x.big" "$p/n"; rm -f "$t/ran"; }
 set_in() { git -C "$1" config "$2" "$3"; }
 
 # ---- each by itself: git runs it, lopan doesn't ----
 each() { # NAME, WHAT GIT DOES, WHERE, SETTING
     if [ "$1" = hook ]; then value=$t/hooks; else value=$t/$1; fi
     set_in "$3" "$4" "$value"
-    touch "$p/a.js" "$p/c.c" "$p/x.big" "$p/n"; rm -f "$t/ran"
+    older
     # shellcheck disable=SC2086 # words
     git -C "$p" $2 > /dev/null 2>&1 || true
     by_git=$(ran) want="$1 "
-    touch "$p/a.js" "$p/c.c" "$p/x.big" "$p/n"; rm -f "$t/ran"
+    older
     "$lopan" scan "$p" --layer churn > "$t/idx" 2> "$t/err" || true
     check "$4 (git: $by_git; lopan: $(ran))" '[ "$by_git" = "$want" ] && [ ! -e "$t/ran" ] && grep -q "^a	n	churn	3" "$t/idx"'
     git -C "$3" config --unset "$4"
@@ -82,6 +86,26 @@ each in-submodule diff "$p/sub" core.fsmonitor
 set_in "$p" log.showSignature true
 each gpg log "$p" gpg.program
 
+# ---- hooks that the configuration names (git 2.54 and later) ----
+named() { # WHAT
+    older
+    git -C "$p" diff HEAD > /dev/null 2>&1 || true
+    by_git=$(ran)
+    [ -n "$by_git" ] || { echo "SKIP  given: this git runs no hook that is $1"; return 0; }
+    older
+    "$lopan" scan "$p" --layer churn > "$t/idx" 2> "$t/err" || true
+    check "a hook that is $1 (git: $by_git; lopan: $(ran))" '[ ! -e "$t/ran" ] && grep -q "^a	c.c.*	changed	" "$t/idx"'
+}
+set_in "$p" hook.x.command "$t/named-hook"
+set_in "$p" hook.x.event post-index-change
+named "named in the configuration"
+set_in "$p" hook.x.enabled true
+set_in "$p" hook.post-index-change.enabled true
+named "switched on there, too"
+set_in "$p" hook.post-index-change.command "$t/named-hook"
+named "beside one with the event's name"
+git -C "$p" config --remove-section hook.post-index-change
+
 # ---- and all at once ----
 set_in "$p" core.hooksPath "$t/hooks"
 set_in "$p" diff.evil.textconv "$t/textconv"
@@ -95,7 +119,7 @@ set_in "$p/sub" core.fsmonitor "$t/in-submodule"
 printf '[filter "evil"]\n\tclean = %s\n\tprocess = %s\n\trequired = true\n' "$t/clean" "$t/process" > "$p/.git/more"
 set_in "$p" include.path more
 set_in "$p" core.fsmonitor "$t/fsmonitor"
-rm -f "$t/ran" "$t/theirs"
+older; rm -f "$t/theirs"
 
 "$lopan" scan "$p" --layer churn --layer age --layer owner > "$t/idx" 2> "$t/err" || true
 check "lopan scan and the layers that read git run nothing of the project's (ran: $(ran))" '[ ! -e "$t/ran" ]'
@@ -106,10 +130,12 @@ check "a filter of the user's own is used: a file that is as it was is not marke
     '[ -s "$t/theirs" ] && [ "$(marked same.txt)" = 0 ] && [ "$(marked other.txt)" -ge 1 ]'
 check "of a file that only the project's filter could compare nothing is said" '[ "$(marked a.js)$(marked x.big)" = 00 ]'
 if [ -x "$near/lopan-app" ]; then
+    older
     "$near/lopan-app" "$p" --script "wait 1; goto a.js; print; type o; wait 1; goto c.c#plain; type o; refresh; wait 1; state" > /dev/null 2>&1 || true
     check "nor does the window (ran: $(ran))" '[ ! -e "$t/ran" ]'
 fi
 if [ -x "$near/lopan-agent" ]; then
+    older
     echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inside","arguments":{"by":"churn"}}}' |
         "$near/lopan-agent" mcp "$p" > "$t/agent" 2> /dev/null || true
     check "nor an agent's first question (ran: $(ran))" '[ ! -e "$t/ran" ] && grep -q churn "$t/agent"'

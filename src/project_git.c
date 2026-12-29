@@ -8,8 +8,9 @@
 /* ---- git, asked ---- */
 
 /* Every question to git goes through here. A repository's own configuration names commands that git runs by itself, and it
- * comes along with a project somebody was given (an archive, a shared folder): to look at a project must run none of them.
- * What is said with -c goes before what the repository says. (Filters have names of their own: filters_taken.) */
+ * comes along with a project somebody was given (an archive, a shared folder, a folder in a clone that is a repository by
+ * itself): to look at a project must run none of them. What is said with -c goes before what the repository says. (Filters
+ * and hooks have names of their own: filters_taken.) */
 String8 Git_Ask(Arena *arena, String8 dir, String8 const *args, u32 count, String8 input, i32 *code) {
     char const *const first[] = {
         "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false",
@@ -51,14 +52,16 @@ String8 Git_Ask(Arena *arena, String8 dir, String8 const *args, u32 count, Strin
 
 /* The filters (.gitattributes: filter=NAME) that `git diff` may not use, as the project itself says what they run, and not the
  * user's own configuration; and what takes them away, to be said before `diff`. unsure: not all can be taken away, so
- * nothing may be compared */
+ * nothing may be compared. hooks: it names hooks, too. `diff` runs one when it writes down the times of the files it has
+ * compared, so it is told not to. (To switch them off, hook.EVENT.enabled=false, isn't enough: git 2.54 doesn't know it, and a
+ * later one passes over it if a hook has the event's name.) */
 #define FILTERS_MOST 64
 typedef struct {
     String8 names[FILTERS_MOST];
     u32 count;
-    String8 args[FILTERS_MOST * 6];
+    String8 args[FILTERS_MOST * 6 + 2];
     u32 arg_count;
-    b32 unsure;
+    b32 unsure, hooks;
 } FiltersTaken;
 
 typedef struct {
@@ -86,7 +89,7 @@ internal void filter_take(FiltersTaken *f, Arena *arena, String8 name) {
 internal FiltersTaken filters_taken(Arena *arena, String8 where) {
     FiltersTaken f = { 0 };
     String8 ask[] = { Str8Lit("config"),       Str8Lit("-z"),           Str8Lit("--includes"),
-                      Str8Lit("--show-scope"), Str8Lit("--get-regexp"), Str8Lit("^(filter|lfs\\.extension)\\.") };
+                      Str8Lit("--show-scope"), Str8Lit("--get-regexp"), Str8Lit("^(filter|lfs\\.extension|hook)\\.") };
     i32 code;
     String8 said = Git_Ask(arena, where, ask, ArrayCount(ask), Str8(0, 0), &code);
     b32 scopes = code != 129;
@@ -114,6 +117,10 @@ internal FiltersTaken filters_taken(Arena *arena, String8 where) {
             known = all[k].own && Str8Match(all[k].key, g->key) && Str8Match(all[k].value, g->value);
         if (known)
             continue;
+        if (Str8HasPrefix(g->key, Str8Lit("hook."))) {
+            f.hooks = b_true;
+            continue;
+        }
         if (!Str8HasPrefix(g->key, filter)) {
             filter_take(&f, arena, Str8Lit("lfs")); /* git-lfs runs what lfs.extension.NAME.clean says */
             continue;
@@ -123,6 +130,10 @@ internal FiltersTaken filters_taken(Arena *arena, String8 where) {
         b32 runs = Str8Match(what, Str8Lit("clean")) || Str8Match(what, Str8Lit("process"));
         if (runs && last > filter.size)
             filter_take(&f, arena, Str8Skip(Str8Prefix(g->key, last), filter.size));
+    }
+    if (f.hooks) {
+        f.args[f.arg_count++] = Str8Lit("-c");
+        f.args[f.arg_count++] = Str8Lit("diff.autoRefreshIndex=false");
     }
     return f;
 }
