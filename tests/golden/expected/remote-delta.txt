@@ -1,7 +1,7 @@
-11 questions, 10 answers
+16 questions, 15 answers
 >> open .	
 << ok
-ROOT	remote-delta-project
+ROOT	remote-delta-project	index-parts
 >> index-delta
 << ok
 full 1
@@ -3456,10 +3456,57 @@ r	def	zig/u.zig#twice	1	8	twice	zig/u.zig#twice
 << ok
 t	c/main.c	#include "u.h"\nint surface(int n) { return twice(n) + inner + secret(n) + dup(n); }\nint shadow(int twice) { return twice + 1; }\n	1\t1\t8\t4\n1\t10\t5\t2\n2\t1\t3\t5\n2\t13\t3\t5\n2\t22\t6\t4\n3\t1\t3\t5\n3\t12\t3\t5\n3\t25\t6\t4\n3\t40\t1\t3\n	
 
+>> index-delta 3	900
+<< ok
+delta 3 3
+
+>> index-delta 	900
+<< ok
+full 4 more
+lopan	1
+n	.		dir	a185f58b8f94638e7c4b4a57c26e9435	0	0	remote-delta-project
+n	agda	.	dir	d09b6c4684e7a27bf9ed60fa85174226	0	0	agda
+n	agda/A	agda	dir	d87d8e86df917bb43107f55e1d062bba	0	0	A
+n	agda/A/D.agda	agda/A	file	ef0c5ceec1148fdf2329e383ff401215	1	6	D.agda
+n	agda/A/D.agda#@head	agda/A/D.agda	text	d43d0f538ec14e56c10a07b2e2dafa2c	1	3	
+n	agda/A/D.agda#dup	agda/A/D.agda	fn	c614cf2c35336a1f0052c9eb8845280f	5	6	dup
+n	agda/B	agda	dir	5d88cf271a7a207e84f00c46015ac57a	0	0	B
+n	agda/B/D.agda	agda/B	file	a0453405062d656349504921e6a619a8	1	6	D.agda
+n	agda/B/D.agda#@head	agda/B/D.agda	text	6048ef5d58f35ee2944747e8fc827c02	1	3	
+n	agda/B/D.agda#dup	agda/B/D.agda	fn	c614cf2c35336a1f0052c9eb8845280f	5	6	dup
+n	agda/Main.agda	agda	file	85bd5698418d56053466b0dac0bc33c8	1	10	Main.agda
+n	agda/Main.agda#@head	agda/Main.agda	text	bf10edef5ea13bb990d9e40022b77daf	1	4	
+n	agda/Main.agda#area	agda/Main.agda	fn	32a09dda5ac64769ed871aaebd386c18	6	7	area
+
+>> index-part 4
+<< ok
+4 more
+lopan	1
+n	agda/Main.agda#shadow	agda/Main.agda	fn	22b3593c0b1546ae6d004a6f0a4d4ea5	9	10	shadow
+n	agda/U.agda	agda	file	0b2a3886149fa7f74446a2514ecc761e	1	16	U.agda
+n	agda/U.agda#@after:outer	agda/U.agda	text	fe783cd3004b67652e07b454e25e9142	14	16	
+n	agda/U.agda#@head	agda/U.agda	text	3288e3a82bf24305191465a83ca4110a	1	3	
+n	agda/U.agda#outer	agda/U.agda	fn	714d5b7c9bfbf7f1104005219a514a0f	8	13	outer
+n	agda/U.agda#twice	agda/U.agda	fn	a6292ae93a6e79791dc7bd954aac9b62	5	6	twice
+n	c	.	dir	0995ecb02e4b21264b4d99c0852539bc	0	0	c
+n	c/a	c	dir	514a997dcdc21bc0df030456627d1f99	0	0	a
+n	c/a/d.c	c/a	file	c796e6af68089c0a600173561960adc5	1	1	d.c
+n	c/a/d.c#dup	c/a/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	c/b	c	dir	514a997dcdc21bc0df030456627d1f99	0	0	b
+n	c/b/d.c	c/b	file	c796e6af68089c0a600173561960adc5	1	1	d.c
+n	c/b/d.c#dup	c/b/d.c	fn	c796e6af68089c0a600173561960adc5	1	1	dup
+n	c/main.c	c	file	2249768c3ba3ce13eda86d5c688f1e9d	1	3	main.c
+
+>> index-part 3
+<< no
+no part of that index is left
 >> grain file
 << ok
 
->> index-delta 3
+>> index-part 4
+<< no
+no part of that index is left
+>> index-delta 4
 << ok
 full 1
 lopan	1

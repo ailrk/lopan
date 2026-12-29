@@ -7,7 +7,7 @@ no project open (ask `open` first)
 3	lopan VERSION
 >> open .	
 << ok
-ROOT	remote-project
+ROOT	remote-project	index-parts
 >> index-delta
 << ok
 full 1

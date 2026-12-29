@@ -1717,6 +1717,17 @@ X
     XDG_STATE_HOME="$t/state-export" "$app" "xp:$xp" --script "type x" > "$t/export-said" 2>&1 || true
     texts "$t"/state-export/lopan/remote/*/map.html > "$t/texts-there" 2>&1 || true
     check "remote: a page of a project elsewhere has the texts of its files ($(cat "$t/export-said"))" 'grep -q "int f70;" "$t/texts-here" && cmp -s "$t/texts-here" "$t/texts-there" && ! grep -q "changed since" "$t/export-said"'
+    # the same page when the index comes in parts of a few hundred bytes, before and after a change
+    printf '#!/bin/sh\ntee -a "%s" | "%s" "$@"\n' "$t/parts-asked" "$lopan" > "$t/parts-lopan"; chmod +x "$t/parts-lopan"
+    printf 'remote.xp env\nremote.xp.lopan %s\n' "$t/parts-lopan" > "$t/config/lopan/settings"
+    printf 'int f1;\nint f1_again;\n' > "$t/f1-later.c"
+    for part in 0 400; do
+        : > "$t/parts-asked"; echo "int f1;" > "$xp/many/f1.c";
+        LOPAN_PART=$part XDG_STATE_HOME="$t/state-parts-$part" "$app" "xp:$xp" --script "sh cp $t/f1-later.c $xp/many/f1.c; refresh; type x" > /dev/null 2>&1 || true
+        cp "$t"/state-parts-$part/lopan/remote/*/map.html "$t/page-$part" 2>/dev/null || true
+        eval "parts_$part=\$(grep -o index-part \"$t/parts-asked\" | wc -l)"
+    done
+    check "remote: an index that comes in parts is the same one (asked for more: $parts_0 and $parts_400 times)" 'grep -q f1_again "$t/page-0" && cmp -s "$t/page-0" "$t/page-400" && [ "$parts_0" = 0 ] && [ "$parts_400" -gt 4 ]'
     # when the texts don't come, as the source ends or refuses, no page is written, the one that was there stays, and it is said
     # (200 texts: too small to be drawn, so none is here before the page asks)
     { printf 'n|.||dir||0|0|xp\n'; for k in $(seq 1 200); do printf 'n|f%s|.|file||1|1|f%s\nt|f%s|its text\\n||\n' $k $k $k; done; } | map "$t/xp.map"

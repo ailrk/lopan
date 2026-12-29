@@ -167,6 +167,10 @@ typedef struct {
     Arena *sent_arena; /* what the index as last sent was */
     Sums sent;
     u64 version; /* of the index as last sent; 0: none sent */
+    /* an index too long for one answer, of which parts are still to be asked for (index-part); 0: none */
+    Index *rest;
+    IdxAt rest_at;
+    u64 rest_most;
     b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
     u32 edited_parsed; /* ... and how many files that look read, said with it */
     b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
@@ -213,59 +217,96 @@ internal Sums index_sums(Index *ix, Arena *arena) {
     return s;
 }
 
-/* index-delta HAVE: the index, whole (`full V`) or, when the window has
- * version HAVE of it, what changed since (`delta HAVE V`) */
-internal void serve_index_delta(Serving *st, String8 have, Out *o) {
-    u32 const what = Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs;
+enum {
+    SENT_OF_INDEX = Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs
+};
+
+internal void serve_rest_over(Serving *st) {
+    if (st->rest)
+        Idx_Release(st->rest);
+    st->rest = 0;
+}
+
+/* the next part of the whole index: its version, and ` more` if it isn't the last */
+internal void serve_part(Serving *st, Out *o) {
+    Out part = OutMake();
+    b32 last = Idx_WritePart(st->rest, &part, SENT_OF_INDEX, 0, &st->rest_at, st->rest_most);
+    OutF(o, "%llu%s\n", (unsigned long long)st->version, last ? "" : " more");
+    OutStr(o, OutString(&part));
+    ArenaRelease(part.arena);
+    if (last)
+        serve_rest_over(st);
+}
+
+/* what changed since the index sent last (`now` is what this one is), as a delta's lines; false if they come to more than
+ * `most` bytes (0: no limit) */
+internal b32 serve_changes(Serving *st, Index *ix, Sums now, u64 most, Out *o) {
+    /* those gone, then those that changed or are new: both lists are in the order of the ids */
+    ArenaTemp t = ScratchGet(&o->arena, 1);
+    Sums was = st->sent;
+    u8 *changed = PushArray(t.arena, u8, now.count + 1);
+    Out nodes = OutMake();
+    for (u32 a = 0, b = 0; a < was.count || b < now.count;) {
+        int c = a == was.count ? 1 : b == now.count ? -1 : Str8Cmp(was.ids[a], now.ids[b]);
+        if (c < 0) {
+            OutStr(o, Str8Lit("drop\t"));
+            OutField(o, was.ids[a]);
+            OutStr(o, Str8Lit("\n"));
+        } else if (c > 0 || was.sums[a] != now.sums[b]) {
+            changed[b] = 1;
+            OutStr(&nodes, Str8Lit("node\t"));
+            OutField(&nodes, now.ids[b]);
+            OutStr(&nodes, Str8Lit("\n"));
+        }
+        a += c <= 0;
+        b += c >= 0;
+    }
+    OutStr(o, OutString(&nodes));
+    ArenaRelease(nodes.arena);
+    b32 all = b_true;
+    if (OutString(o).size) {
+        Out records = OutMake();
+        IdxAt at = { 0 };
+        all = Idx_WritePart(ix, &records, SENT_OF_INDEX, changed, &at, most);
+        String8 text = OutString(&records);
+        Str8Eat(&text, '\n'); /* (not its first line, which says what it is) */
+        if (all)
+            OutStr(o, text);
+        ArenaRelease(records.arena);
+    }
+    ScratchRelease(t);
+    return all && (!most || OutString(o).size <= most);
+}
+
+/* index-delta HAVE [MOST]: the index, whole (`full V`) or, when the window has
+ * version HAVE of it, what changed since (`delta HAVE V`). An answer of
+ * more than some MOST bytes is given in parts (`full V more`, index-part) */
+internal void serve_index_delta(Serving *st, String8 body, Out *o) {
+    String8 most_said = body, have = Str8Eat(&most_said, '\t');
+    u64 most = Str8ToU64(Str8Eat(&most_said, '\t'), 10);
+    serve_rest_over(st);
     Index *ix = Idx_Make();
     Proj_Index(st->p, ix);
     Arena *next = ArenaAlloc(GB(1));
-    Sums now = index_sums(ix, next), was = st->sent;
+    Sums now = index_sums(ix, next);
 
-    if (!st->version || !have.size || Str8ToU64(have, 10) != st->version) {
-        st->version++;
-        OutF(o, "full %llu\n", (unsigned long long)st->version);
-        Idx_Write(ix, o, what);
-    } else {
-        /* those gone, then those that changed or are new: both lists are in the order of the ids */
-        ArenaTemp t = ScratchGet(&next, 1);
-        u8 *changed = PushArray(t.arena, u8, now.count + 1);
-        Out drops = OutMake(), nodes = OutMake();
-        for (u32 a = 0, b = 0; a < was.count || b < now.count;) {
-            int c = a == was.count ? 1 : b == now.count ? -1 : Str8Cmp(was.ids[a], now.ids[b]);
-            if (c < 0) {
-                OutStr(&drops, Str8Lit("drop\t"));
-                OutField(&drops, was.ids[a]);
-                OutStr(&drops, Str8Lit("\n"));
-            } else if (c > 0 || was.sums[a] != now.sums[b]) {
-                changed[b] = 1;
-                OutStr(&nodes, Str8Lit("node\t"));
-                OutField(&nodes, now.ids[b]);
-                OutStr(&nodes, Str8Lit("\n"));
-            }
-            a += c <= 0;
-            b += c >= 0;
-        }
-        b32 any = OutString(&drops).size || OutString(&nodes).size;
+    Out changes = OutMake();
+    if (st->version && have.size && Str8ToU64(have, 10) == st->version && serve_changes(st, ix, now, most, &changes)) {
         u64 from = st->version;
-        if (any)
+        if (OutString(&changes).size)
             st->version++;
         OutF(o, "delta %llu %llu\n", (unsigned long long)from, (unsigned long long)st->version);
-        OutStr(o, OutString(&drops));
-        OutStr(o, OutString(&nodes));
-        if (any) {
-            Out records = OutMake();
-            Idx_WriteOf(ix, &records, what, changed);
-            String8 text = OutString(&records);
-            Str8Eat(&text, '\n'); /* (not its first line, which says what it is) */
-            OutStr(o, text);
-            ArenaRelease(records.arena);
-        }
-        ArenaRelease(drops.arena);
-        ArenaRelease(nodes.arena);
-        ScratchRelease(t);
+        OutStr(o, OutString(&changes));
+        Idx_Release(ix);
+    } else {
+        st->version++;
+        st->rest = ix;
+        st->rest_at = (IdxAt){ 0 };
+        st->rest_most = most;
+        OutStr(o, Str8Lit("full "));
+        serve_part(st, o);
     }
-    Idx_Release(ix);
+    ArenaRelease(changes.arena);
     if (st->sent_arena)
         ArenaRelease(st->sent_arena);
     st->sent_arena = next;
@@ -327,8 +368,9 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         return Str8Lit("ok");
     }
     if (Str8Match(word, Str8Lit("open"))) {
-        /* open DIR GRAIN: ok ROOT NAME (no flags, lopan's own grains) */
+        /* open DIR GRAIN: ok ROOT NAME FLAGS (lopan's own grains) */
         wire_fields(arena, body, f, 2);
+        serve_rest_over(st);
         if (p)
             Proj_Close(p);
         *pp = p = Proj_Open(f[0], f[1], Proj_Quiet);
@@ -339,8 +381,8 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        String8 answer[2] = { p->root, p->name };
-        out_fields(o, answer, 2);
+        String8 answer[3] = { p->root, p->name, Str8Lit("index-parts") };
+        out_fields(o, answer, 3);
         return Str8Lit("ok");
     }
     if (!p) {
@@ -376,11 +418,18 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(q);
+        serve_rest_over(st);
         Proj_Close(p);
         *pp = q;
         st->version = 0; /* another index: the next is whole */
     } else if (Str8Match(word, Str8Lit("index-delta"))) {
         serve_index_delta(st, body, o);
+    } else if (Str8Match(word, Str8Lit("index-part"))) {
+        if (!st->rest || Str8ToU64(body, 10) != st->version) {
+            OutStr(o, Str8Lit("no part of that index is left"));
+            return Str8Lit("no");
+        }
+        serve_part(st, o);
     } else if (Str8Match(word, Str8Lit("files"))) {
         /* files, a line each ID or ID K: a t record each (t ID TEXT SPANS HUNKS
          * [K]), as a delta has them. lopan's files have no pages: asked for
@@ -462,6 +511,7 @@ void Proj_Serve(void) {
         ArenaRelease(o.arena);
         ScratchRelease(t);
     }
+    serve_rest_over(&st);
     Proj_Close(st.p);
     if (st.sent_arena)
         ArenaRelease(st.sent_arena);
@@ -624,16 +674,11 @@ internal usize held_strings(Index *ix) {
     return Intern_Bytes(&ix->strings) + ix->arena->pos;
 }
 
-/* the index, whole, as it is now */
-internal void remote_index_set(Remote *r, String8 text) {
-    if (r->held)
-        Idx_Release(r->held);
-    r->held = 0;
-    if (!text.size)
-        return;
-    r->held = Idx_Make();
-    Idx_Parse(r->held, text, Str8Lit("the remote project"));
-    r->held_packed = held_strings(r->held);
+/* the most of an index that is asked for at once, in bytes: it takes a big project's in parts, which are read as they
+ * come, so neither end holds the whole of its text. LOPAN_PART: another size, for the tests */
+internal u64 index_part_size(void) {
+    u64 said = Str8ToU64(OS_Env("LOPAN_PART"), 10);
+    return said ? said : MB(64);
 }
 
 /* a line of a delta that is not a record: a node named (node, drop, shown,
@@ -720,6 +765,40 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
 
 internal String8 remote_take_files(Remote *r, Arena *arena, String8 text);
 
+/* the whole index, version r->version, whose first part has come: the parts after it are asked for, each read before the
+ * next takes its place in `t`. False if one didn't come: the index held stays then */
+internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) {
+    Index *next = Idx_Make();
+    b32 any = b_false, came = b_true;
+    remote_forget(r);
+    for (;;) {
+        String8 records = remote_take_files(r, t.arena, part);
+        if (records.size)
+            Idx_Parse(next, records, Str8Lit("the remote project"));
+        any = any || records.size;
+        if (!more)
+            break;
+        ArenaPopTo(t.arena, t.pos);
+        String8 answer, version = Str8F(t.arena, "%llu", (unsigned long long)r->version);
+        came = remote_ask(r, t.arena, "index-part", version, &answer);
+        String8 head = Str8Eat(&answer, '\n');
+        came = came && Str8ToU64(Str8Eat(&head, ' '), 10) == r->version;
+        if (!came)
+            break;
+        part = answer;
+        more = Str8Match(head, Str8Lit("more"));
+    }
+    if (came) {
+        if (r->held)
+            Idx_Release(r->held);
+        r->held = any ? next : 0; /* (nothing in it: none is held) */
+        r->held_packed = held_strings(next);
+    }
+    if (!came || !any)
+        Idx_Release(next);
+    return came;
+}
+
 /* the index as it is now: what changed since the version held (index-delta);
  * `arena` keeps what only came into sight (shown). False if it did not come:
  * the connection ended, the source refused, or it told what changed since a
@@ -734,14 +813,17 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
         b32 whole = r->ask_whole || !r->held;
         String8 have = whole ? Str8(0, 0) : Str8F(t.arena, "%llu", (unsigned long long)r->version);
         String8 answer;
+        if (r->flags & Source_Parts)
+            have = Str8F(t.arena, "%.*s\t%llu", Str8Expand(have), (unsigned long long)index_part_size());
         if (!remote_ask(r, t.arena, "index-delta", have, &answer))
             break;
         String8 rest = answer, head = Str8Eat(&rest, '\n');
         String8 kind = Str8Eat(&head, ' ');
         if (Str8Match(kind, Str8Lit("full"))) {
-            r->version = Str8ToU64(head, 10);
-            remote_forget(r);
-            remote_index_set(r, remote_take_files(r, t.arena, rest));
+            r->version = Str8ToU64(Str8Eat(&head, ' '), 10);
+            r->ask_whole = b_true; /* until all of it is here */
+            if (!remote_index_whole(r, t, rest, Str8Match(head, Str8Lit("more"))))
+                break;
             r->ask_whole = b_false;
             r->index_stale = b_false;
         } else if (Str8Match(kind, Str8Lit("delta"))) {
@@ -789,11 +871,9 @@ internal u32 source_flags(String8 words) {
     static struct {
         char const *word;
         u32 flag;
-    } const known[] = { { "layout-given", Source_LayoutGiven },
-                        { "boxes-relative", Source_BoxesRelative },
-                        { "in-sight", Source_InSight },
-                        { "find", Source_Finds },
-                        { "lit", Source_Lights } };
+    } const known[] = { { "layout-given", Source_LayoutGiven }, { "boxes-relative", Source_BoxesRelative },
+                        { "in-sight", Source_InSight },         { "find", Source_Finds },
+                        { "index-parts", Source_Parts },        { "lit", Source_Lights } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');
@@ -1231,6 +1311,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     }
     /* The map itself, before the project is taken for open: one that does not
      * come is a project that could not be opened, and no empty map */
+    r->flags = source_flags(f[2]);
     b32 map_came = remote_index_fetch(r, arena);
     opening_over();
     if (!map_came) {
@@ -1260,7 +1341,6 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     r->via = Str8Copy(parena, via);
     r->dir = Str8Copy(parena, f[0]);
     r->args = Str8Copy(parena, args);
-    r->flags = source_flags(f[2]);
     r->grains = Str8Copy(parena, f[3]);
     r->missing = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);

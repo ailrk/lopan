@@ -109,7 +109,8 @@ stderr.
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
 | `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, and the grains that can't be had this time |
 | `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
-| `index-delta HAVE` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`) |
+| `index-delta HAVE [MOST]` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`). MOST: only to a source with the flag `index-parts` (below) |
+| `index-part V` | the next part of the whole index V (`V more`, or `V` with the last): only asked of a source that has just said `more` (below) |
 | `files` | a line each, a node's id, or its id and a page (and the tab it is of); for each, its text, what is said about pieces of it, and its changes, as a `t` record |
 | `grain NAME [CHOSEN]` | the same project, cut another way, on this connection (CHOSEN: only to a source with the flag `lit`, below): `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
@@ -251,6 +252,28 @@ delta 1 2
 node\tb\twritten
 n\tb\t.\tfile\t\t0\t0\tnew.txt
 ```
+
+**An index in parts.** The index of a big project is gigabytes of text, and
+the window takes no answer over 1 GB. A source with the flag
+`index-parts` is asked `index-delta HAVE\tMOST`: no answer should be much
+longer than MOST bytes. If the index is, the source answers `full 7 more`
+with as many records as fit, and the window asks `index-part 7` until an
+answer says `7` without `more`:
+
+```
+full 7 more            the first part of version 7 follows
+7 more                 answers index-part 7: a part, and it isn't the last
+7                      the last one
+```
+
+Each part is a file of the index format, with that format's own first line,
+and ends at the end of a record. The records may come in any order, those of a node
+in different parts, too. The parts are all of the index as it was when
+`index-delta` was asked: what changes in between is for the next one. If
+a part is refused or doesn't come, the window keeps the map it has and
+asks for the whole index again. A delta longer than MOST is better
+answered as a whole index in parts. `index-delta`, `open` or `grain` ends
+an index of which parts are still left.
 
 An index that doesn't come is not an empty one. If the first is missing
 (the connection ended, or the answer was not `ok`), the project isn't
@@ -691,6 +714,7 @@ separated by spaces (a word the window doesn't know is ignored):
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 | `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
 | `lit` | at another grain the source says where what was selected is in the new cut (below) |
+| `index-parts` | an index too long for one answer can be had in parts (above). `lopan serve` says it |
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then

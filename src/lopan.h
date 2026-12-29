@@ -236,6 +236,12 @@ void Idx_Write(Index *ix, Out *o, u32 what);
 /* only the records of the nodes marked in `of`, a byte each (0: of all): its own, and the edges, mentions and attributes
  * it is the source of. For an index that is linked; labels are always all written */
 void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of);
+/* the same a part at a time: some `most` bytes (0: all there is), from *at on, which begins as zeros and is moved on.
+ * Each part is an index by itself, with its first line. True once the last is written */
+typedef struct {
+    u32 list, row;
+} IdxAt;
+b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most);
 /* nodes in depth-first order, parents before children */
 u32 *Idx_PreOrder(Index *ix, Arena *arena);
 /* where the ancestries of a and b part ways: the box holding both, and in
@@ -305,6 +311,7 @@ enum {
     Source_InSight = 1 << 3,       /* it builds only what is in sight (the view): Proj_InSight */
     Source_Lights = 1 << 5,        /* told what is selected, it marks where that is in another grain (lit) */
     Source_Finds = 1 << 4,         /* it can be asked for what is not on the map (find): Proj_Find */
+    Source_Parts = 1 << 6,         /* a big index can be had in parts (index-part) */
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
 /* what kind of project it is, for what the window may leave out: paused,

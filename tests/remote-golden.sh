@@ -35,8 +35,13 @@ if [ "$mode" = delta ]; then
         ask index-delta "1"                          # what the rename changed, version 2
         ask index-delta "9"                          # a version never sent: whole again
         ask files "c/main.c"                         # text, colours and changes at once
+        ask index-delta "3${tab}900"                 # nothing changed: a delta, however little may come at once
+        ask index-delta "${tab}900"                  # whole, in answers of some 900 bytes: the first part
+        ask index-part "4"                           # and the second
+        ask index-part "3"                           # not the index whose parts are asked for: refused
         ask grain "file"                             # another grain, on this connection
-        ask index-delta "3"                          # another index: whole, version 1 of it
+        ask index-part "4"                           # its parts went with the grain: refused
+        ask index-delta "4"                          # another index: whole, version 1 of it
         ask quit ""
     } > "$t/asked"
 else

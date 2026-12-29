@@ -256,12 +256,26 @@ static void test_index_held(Arena *arena) {
     Idx_Copy(packed, held);
     CHECK(Str8Match(linked_text(arena, packed), want));
 
+    /* written in parts of a few records, each an index by itself: read one after the other they are the same again */
+    IdxAt at = { 0 };
+    u32 parts = 0;
+    Index *joined = Idx_Make();
+    for (b32 last = b_false; !last; parts++) {
+        Out part = OutMake();
+        last = Idx_WritePart(after, &part, Idx_All, 0, &at, 40);
+        CHECK(Str8HasPrefix(OutString(&part), Str8Lit("lopan\t1\n")));
+        Idx_Parse(joined, OutString(&part), Str8Lit("test"));
+        ArenaRelease(part.arena);
+    }
+    CHECK(parts > 3 && !Idx_Error(joined).size);
+    CHECK(Str8Match(linked_text(arena, joined), want));
+
     /* with nothing left in it */
     String8 all[] = { Str8Lit("."), Str8Lit("a"), Str8Lit("b\tc"), Str8Lit("new") };
     Idx_Drop(held, all, ArrayCount(all));
     CHECK(!held->node_count && !held->edge_count && !held->ref_count && !held->attr_count && !held->label_count &&
           !held->box_count);
-    Index *each[] = { held, whole, from_text, copy, after, packed };
+    Index *each[] = { held, whole, from_text, copy, after, packed, joined };
     for (u32 i = 0; i < ArrayCount(each); i++)
         Idx_Release(each[i]);
 }

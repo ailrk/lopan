@@ -1062,99 +1062,129 @@ b32 Idx_IsLayer(Index *ix, String8 name) {
 
 /* ---- writing ---- */
 
-void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of) {
+/* the lists of an index in the order they are written: how far a writing in parts has come is one of these and a row */
+enum {
+    Part_Nodes,
+    Part_Attrs,
+    Part_Edges,
+    Part_Refs,
+    Part_Labels,
+    Part_Boxes,
+    Part_End,
+};
+
+/* is the next row of this list to be written now? The one after the last begins the next list */
+internal b32 part_row(IdxAt *at, u32 list, u32 count, Out *o, u64 end) {
+    if (at->list != list)
+        return b_false;
+    if (at->row >= count) {
+        at->list++;
+        at->row = 0;
+        return b_false;
+    }
+    return o->arena->pos < end;
+}
+
+b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most) {
+    u64 end = most ? o->arena->pos + most : ~(u64)0;
     OutStr(o, Str8Lit("lopan\t1\n"));
-    if (what & Idx_Nodes)
-        for (u32 i = 0; i < ix->node_count; i++) {
-            Node *n = &ix->nodes[i];
-            if (of && !of[i])
-                continue;
-            OutStr(o, Str8Lit("n\t"));
-            OutField(o, n->id);
+    for (; part_row(at, Part_Nodes, what & Idx_Nodes ? ix->node_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Node *n = &ix->nodes[i];
+        if (of && !of[i])
+            continue;
+        OutStr(o, Str8Lit("n\t"));
+        OutField(o, n->id);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, n->parent_id);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, n->kind);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, n->hash);
+        OutF(o, "\t%u\t%u\t", n->line0, n->line1);
+        OutField(o, n->name);
+        OutStr(o, Str8Lit("\n"));
+    }
+    for (; part_row(at, Part_Attrs, what & Idx_Attrs ? ix->attr_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Attr *a = &ix->attrs[i];
+        if (of && !of[a->node])
+            continue;
+        OutStr(o, Str8Lit("a\t"));
+        OutField(o, Idx_Id(ix, a->id));
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, a->key);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, a->value);
+        OutStr(o, Str8Lit("\n"));
+    }
+    for (; part_row(at, Part_Edges, what & Idx_Edges ? ix->edge_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Edge *e = &ix->edges[i];
+        if (of && !of[e->src])
+            continue;
+        OutStr(o, Str8Lit("e\t"));
+        OutField(o, e->type);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, Idx_Id(ix, e->src_id));
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, Idx_Id(ix, e->dst_id));
+        OutF(o, "\t%u\t", e->count);
+        OutField(o, e->how);
+        OutStr(o, Str8Lit("\n"));
+    }
+    for (; part_row(at, Part_Refs, what & Idx_Refs ? ix->ref_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Ref *r = &ix->refs[i];
+        if (of && !of[r->src])
+            continue;
+        OutStr(o, Str8Lit("r\t"));
+        OutField(o, r->type);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, Idx_Id(ix, r->src_id));
+        OutF(o, "\t%u\t%u\t", r->line, r->col);
+        OutField(o, r->name);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, Idx_Id(ix, r->dst_id));
+        if (r->guess)
+            OutStr(o, Str8Lit("\tg"));
+        OutStr(o, Str8Lit("\n"));
+    }
+    for (; part_row(at, Part_Labels, what & Idx_Labels ? ix->label_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Label *l = &ix->labels[i];
+        OutStr(o, Str8Lit("l\t"));
+        OutField(o, l->id);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, l->hash);
+        OutStr(o, Str8Lit("\t"));
+        OutField(o, l->text);
+        OutStr(o, Str8Lit("\n"));
+    }
+    for (; part_row(at, Part_Boxes, what & Idx_Boxes ? ix->node_count : 0, o, end); at->row++) {
+        u32 i = at->row;
+        Node *n = &ix->nodes[i];
+        if (!n->has_box || (of && !of[i]))
+            continue;
+        OutStr(o, Str8Lit("b\t"));
+        OutField(o, n->id);
+        f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
+        for (u32 k = 0; k < 5; k++) {
             OutStr(o, Str8Lit("\t"));
-            OutField(o, n->parent_id);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, n->kind);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, n->hash);
-            OutF(o, "\t%u\t%u\t", n->line0, n->line1);
-            OutField(o, n->name);
-            OutStr(o, Str8Lit("\n"));
+            OutF2(o, v[k]);
         }
-    if (what & Idx_Attrs)
-        for (u32 i = 0; i < ix->attr_count; i++) {
-            Attr *a = &ix->attrs[i];
-            if (of && !of[a->node])
-                continue;
-            OutStr(o, Str8Lit("a\t"));
-            OutField(o, Idx_Id(ix, a->id));
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, a->key);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, a->value);
-            OutStr(o, Str8Lit("\n"));
-        }
-    if (what & Idx_Edges)
-        for (u32 i = 0; i < ix->edge_count; i++) {
-            Edge *e = &ix->edges[i];
-            if (of && !of[e->src])
-                continue;
-            OutStr(o, Str8Lit("e\t"));
-            OutField(o, e->type);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, Idx_Id(ix, e->src_id));
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, Idx_Id(ix, e->dst_id));
-            OutF(o, "\t%u\t", e->count);
-            OutField(o, e->how);
-            OutStr(o, Str8Lit("\n"));
-        }
-    if (what & Idx_Refs)
-        for (u32 i = 0; i < ix->ref_count; i++) {
-            Ref *r = &ix->refs[i];
-            if (of && !of[r->src])
-                continue;
-            OutStr(o, Str8Lit("r\t"));
-            OutField(o, r->type);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, Idx_Id(ix, r->src_id));
-            OutF(o, "\t%u\t%u\t", r->line, r->col);
-            OutField(o, r->name);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, Idx_Id(ix, r->dst_id));
-            if (r->guess)
-                OutStr(o, Str8Lit("\tg"));
-            OutStr(o, Str8Lit("\n"));
-        }
-    if (what & Idx_Labels)
-        for (u32 i = 0; i < ix->label_count; i++) {
-            Label *l = &ix->labels[i];
-            OutStr(o, Str8Lit("l\t"));
-            OutField(o, l->id);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, l->hash);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, l->text);
-            OutStr(o, Str8Lit("\n"));
-        }
-    if (what & Idx_Boxes)
-        for (u32 i = 0; i < ix->node_count; i++) {
-            Node *n = &ix->nodes[i];
-            if (!n->has_box || (of && !of[i]))
-                continue;
-            OutStr(o, Str8Lit("b\t"));
-            OutField(o, n->id);
-            f64 v[5] = { n->x, n->y, n->w, n->h, n->head };
-            for (u32 k = 0; k < 5; k++) {
-                OutStr(o, Str8Lit("\t"));
-                OutF2(o, v[k]);
-            }
-            OutStr(o, Str8Lit("\t"));
-            OutU32(o, n->ncol);
-            OutStr(o, Str8Lit("\t"));
-            OutU32(o, n->colw);
-            OutStr(o, Str8Lit("\n"));
-        }
+        OutStr(o, Str8Lit("\t"));
+        OutU32(o, n->ncol);
+        OutStr(o, Str8Lit("\t"));
+        OutU32(o, n->colw);
+        OutStr(o, Str8Lit("\n"));
+    }
+    return at->list == Part_End;
+}
+
+void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of) {
+    IdxAt at = { 0 };
+    Idx_WritePart(ix, o, what, of, &at, 0);
 }
 
 void Idx_Write(Index *ix, Out *o, u32 what) {
