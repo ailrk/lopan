@@ -113,7 +113,8 @@ typedef struct {
         f32 x, y;
     } fingers[2];
     u32 finger_count;
-    b32 pinching; /* since the second finger came, until the last one goes: no mouse from touch */
+    WheelKind wheel; /* a touchpad or a wheel */
+    b32 pinching;    /* since the second finger came, until the last one goes: no mouse from touch */
     /* one finger: where and when it came down, how far it went, how fast it last moved (a flick) */
     struct {
         u64 t0, last;
@@ -1593,9 +1594,8 @@ internal void handle(App *a, SDL_Event *e) {
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (a->proj) {
-            /* SDL tells what fingers move in tenths of a point, and a wheel in notches, or in eighths of one */
-            f32 eighths = e->wheel.y * 8;
-            b32 on_pad = fabsf(eighths - roundf(eighths)) > 0.001f;
+            b32 on_pad =
+                View_WheelIsPad(&a->wheel, e->wheel.which, e->wheel.x, e->wheel.y, (f64)e->wheel.timestamp / 1e9);
             if (e->wheel.y != 0 &&
                 !(on_pad && View_WheelFinger(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y * 10 * d)))
                 /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */

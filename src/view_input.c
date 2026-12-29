@@ -579,6 +579,31 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     v->flying = b_false;
 }
 
+#define WHEEL_APART  0.4 /* seconds: fingers that were lifted may come back as another hand on the wheel */
+#define WHEEL_UNSURE 16  /* a wheel in eighths, after fingers: so many steps, two notches, tell it */
+
+internal b32 wheel_step_is_whole(f32 d) {
+    f32 eighths = d * 8;
+    return fabsf(eighths - roundf(eighths)) <= 0.001f;
+}
+
+b32 View_WheelIsPad(WheelKind *k, u32 device, f32 dx, f32 dy, f64 when) {
+    b32 apart = when - k->when > WHEEL_APART;
+    if (device != k->device)
+        *k = (WheelKind){ .device = device };
+    k->when = when;
+    if (!wheel_step_is_whole(dx) || !wheel_step_is_whole(dy)) {
+        k->pad = b_true;
+        k->unsure = 0;
+    } else if (k->pad) {
+        /* a whole notch after a pause is a wheel's: fingers begin slower */
+        f32 most = Max(fabsf(dx), fabsf(dy));
+        if (++k->unsure >= WHEEL_UNSURE || (apart && most >= 1 && most == roundf(most)))
+            k->pad = b_false;
+    }
+    return k->pad;
+}
+
 b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px) {
     if (!v->ix || !log_under(v, x, y))
         return b_false;

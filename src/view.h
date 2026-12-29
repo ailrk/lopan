@@ -231,6 +231,16 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods);
 void View_MouseUp(View *v, u32 button, f32 x, f32 y);
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when); /* when it was turned, by the clock of the frames */
 /* fingers on a pad moved it by so many pixels: where it scrolls one to one (the log); else false, and it is a wheel */
+/* What turned the wheel, fingers on a touchpad or a wheel? SDL doesn't say: it tells what fingers move in tenths of a point,
+ * and a wheel in notches, or in eighths of one. So a step like 0.3 is of fingers; one of 5 or 10 points could be of either,
+ * and is what the steps around it are. `when`: in seconds */
+typedef struct {
+    b32 pad;
+    u32 device;
+    u32 unsure; /* steps in a row that could be a wheel's */
+    f64 when;
+} WheelKind;
+b32 View_WheelIsPad(WheelKind *k, u32 device, f32 dx, f32 dy, f64 when);
 b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px);
 void View_WheelAcross(View *v, f32 x, f32 y, f32 dx); /* sideways: only the editor's texts go that way */
 void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);  /* at once, the point (x, y) staying put: a pinch */
