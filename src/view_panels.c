@@ -378,9 +378,12 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     if (d == Draw_Tint && one) {
         f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
         g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
-        g->rect(g->ctx, x + pad, by, bs, bs,
-                v->heat_style == 2 ? Fade(v->pal.kinds[5], 0.08f) : Fade(v->pal.heat, 0.05f));
         Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
+        /* as its boxes are painted, from afar and near: so pale a fill alone looks like none */
+        Color c = v->heat_style == 2 ? v->pal.kinds[5] : v->pal.heat;
+        f32 alpha = v->heat_style == 2 ? 0.08f : 0.05f;
+        layer_wash(v, x + pad, by, bs, bs, c, alpha, 0);
+        layer_wash(v, x + pad, by, bs, bs, c, alpha, 1);
         g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, Str8C(v->layers[k].lo), v->pal.ink, 0);
     } else if (d == Draw_Tint) {
         /* the colours from the lowest to the highest, as they are painted */

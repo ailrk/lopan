@@ -41,8 +41,9 @@ That line is all it takes to get the standard interface:
   description, and what its colours mean. For a tint, fade or scale,
   that's the colour range from the lowest to the highest value present,
   with the `low` and `high` words at each end (`0 foundations`,
-  `100 entry points`). For a kind, it's every word with its colour. Keep
-  the description short.
+  `100 entry points`). If every value is the same, the boxes are pale
+  and the legend says the value once. For a kind, it's every word with
+  its colour. Keep the description short.
 
 Only one layer is shown at a time; turning one on turns the other off.
 The code's own lines (calls, imports…) keep whatever state you set.
