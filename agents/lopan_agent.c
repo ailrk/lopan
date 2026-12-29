@@ -27,7 +27,6 @@
 #if defined(_WIN32)
 #include <io.h> /* read */
 #else
-#include <poll.h>
 #include <unistd.h>
 #endif
 #include <stdlib.h>
@@ -263,6 +262,8 @@ typedef struct {
     String8 root;
     String8 from; /* who the agent is, for the user's timeline */
     Arena *keep;  /* what lives as long as the session */
+    Mailbox box;  /* what the user writes to this session in the window; lock -1: the agent takes nothing that way */
+    b32 ready;    /* the handshake is over: it may be told things */
 } Mcp;
 
 internal void mcp_fresh(Mcp *m) {
@@ -1655,6 +1656,40 @@ internal void reply_error(Out *wire, String8 id, int code, char const *message) 
     OutStr(wire, Str8Lit("}}\n"));
 }
 
+/* ---- what the user writes to this session in the window (lopan_session.c) ---- */
+
+internal char const *mail_instructions =
+    "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
+    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything. It is the "
+    "user "
+    "who writes: take it as you take what they type here.";
+
+internal b32 mail_open(Mcp *m) {
+    Session whose = {
+        .session = OS_Env("CLAUDE_CODE_SESSION_ID"), .from = m->from, .root = m->root, .started = OS_UnixTime()
+    };
+    return Mailbox_Open(&m->box, m->keep, &whose);
+}
+
+/* what has come since the last time, handed on */
+internal void mail_deliver(Mcp *m, Arena *arena, Out *wire) {
+    if (!m->ready)
+        return;
+    UserMsg *msgs;
+    u32 n = Mailbox_Read(&m->box, arena, &msgs);
+    for (u32 i = 0; i < n; i++) {
+        OutStr(wire,
+               Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
+        OutJson(wire, msgs[i].text);
+        OutF(wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)msgs[i].number);
+        if (msgs[i].place.size) {
+            OutStr(wire, Str8Lit(",\"place\":"));
+            OutJson(wire, msgs[i].place);
+        }
+        OutStr(wire, Str8Lit("}}}\n"));
+    }
+}
+
 /* versions of the handshake this speaks: the client's is used when it is one of them */
 internal char const *versions[] = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 
@@ -1669,8 +1704,11 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     JVal *idv = j_get(msg, "id");
     String8 id = idv ? idv->raw : Str8(0, 0);
     JVal *params = j_get(msg, "params");
-    if (!idv)
+    if (!idv) {
+        if (Str8Match(method, Str8Lit("notifications/initialized")))
+            m->ready = b_true;
         return; /* a notification (initialized, cancelled): nothing to answer */
+    }
     if (Str8Match(method, Str8Lit("initialize"))) {
         String8 asked = j_str(params, "protocolVersion");
         char const *use = versions[0];
@@ -1688,12 +1726,14 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
             else
                 m->from = Str8Copy(m->keep, client);
         }
+        /* Claude Code takes messages between its steps, by a way of its own ("channels") */
+        b32 takes = Str8Match(m->from, Str8Lit("claude")) && (m->box.lock != -1 || mail_open(m));
         Out r = OutMake();
         OutF(&r,
-             "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
+             "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
              "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
-             use);
-        j_put_str(&r, Str8C(instructions));
+             use, takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
+        j_put_str(&r, takes ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
         ArenaRelease(r.arena);
@@ -1738,6 +1778,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     }
 }
 
+#define IDLE_MS 30000 /* how often frontends are looked after */
+#define MAIL_MS 300   /* and the mailbox */
+
 int main(int argc, char **argv) {
     Settings_Load();
     String8 cmd = argc > 1 ? Str8C(argv[1]) : Str8(0, 0);
@@ -1775,6 +1818,7 @@ int main(int argc, char **argv) {
         dir = Str8Lit(".");
     Mcp m = { 0 };
     m.keep = ArenaAlloc(MB(64));
+    m.box.lock = -1;
     m.root = OS_RealPath(m.keep, dir);
     if (!m.root.size) {
         fprintf(stderr, "lopan-agent: %s does not exist\n", (char *)Str8CStr(m.keep, dir));
@@ -1791,21 +1835,29 @@ int main(int argc, char **argv) {
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));
     usize have = 0;
+    u64 looked = OS_NowMs();              /* for frontends to end */
     u8 *buf = (u8 *)OS_MemReserve(GB(1)); /* what has come in and is not yet a whole line */
     for (;;) {
         if (have + 65536 > GB(1))
             have = 0; /* a line of a gigabyte is no message */
         OS_MemCommit(buf + have, 65536);
-#if !defined(_WIN32)
-        /* while no question comes: now and then, frontends long unasked are ended.
-         * (An agent can be quiet for days; what it started should not wait with it.) */
-        struct pollfd in = { 0, POLLIN, 0 };
-        int ready = poll(&in, 1, 30 * 1000);
-        if (ready == 0) {
-            Proj_EndIdle(m.proj);
+        /* while no question comes: what the user wrote is handed on; and now and then, frontends long unasked are
+         * ended. (An agent can be quiet for days; what it started should not wait with it.) */
+        b32 mail = m.box.lock != -1;
+        if (!OS_ReadWithin(OS_STDIN, mail ? MAIL_MS : IDLE_MS)) {
+            if (mail) {
+                ArenaClear(arena);
+                Out wire = OutMake();
+                mail_deliver(&m, arena, &wire);
+                OS_WriteAll(OS_STDOUT, OutString(&wire));
+                ArenaRelease(wire.arena);
+            }
+            if (OS_NowMs() - looked >= IDLE_MS) {
+                Proj_EndIdle(m.proj);
+                looked = OS_NowMs();
+            }
             continue;
         }
-#endif
         isize n = read(0, buf + have, 65536);
         if (n <= 0)
             break; /* the agent closed it: done */
@@ -1831,5 +1883,6 @@ int main(int argc, char **argv) {
             have -= used;
         }
     }
+    Mailbox_Close(&m.box);
     return 0;
 }
