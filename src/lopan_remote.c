@@ -40,8 +40,6 @@ typedef struct Remote {
     usize held_packed; /* what its strings took when it was last made anew */
     u64 version;
     b32 index_stale, ask_whole;
-    b32 lean;         /* the index goes to the window as it came, and isn't held beside it (Proj_Lean) */
-    b32 told;         /* what changed in the index being fetched is known by name already */
     b32 only_shown;   /* the last delta named nodes only to show them another way or bring them into sight: no change */
     b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
     /* the nodes the last delta brought into sight (shown): not changes. Their
@@ -330,15 +328,8 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
     r->only_shown = gone_count == only_shown_count;
-    if (only_shown_count && !r->held) {
-        for (u32 i = 0; i < only_shown_count; i++)
-            remote_forget_file(r, only_shown[i]);
-    } else if (only_shown_count)
+    if (only_shown_count)
         remote_keep_texts(r, delta, only_shown, only_shown_count);
-    if (!r->held) {
-        ScratchRelease(t);
-        return; /* (what they are now comes with the whole index: Proj_Lean) */
-    }
     Idx_Drop(r->held, gone, gone_count);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
@@ -366,8 +357,7 @@ internal String8 remote_take_files(Remote *r, Arena *arena, String8 text);
 internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) {
     Index *next = Idx_Make();
     b32 any = b_false, came = b_true;
-    if (!r->told) /* (else those that changed are forgotten already) */
-        remote_forget(r);
+    remote_forget(r);
     for (;;) {
         String8 records = remote_take_files(r, t.arena, part);
         if (records.size)
@@ -401,21 +391,31 @@ internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) 
     return came;
 }
 
+/* The index whoever asks has (`now`) is a source's with something added, and none is held beside it (Proj_IndexNew). Is it that of
+ * the version the source tells the changes since? */
+internal b32 is_held(Remote *r, Index *now) {
+    return r->held || (now && now->version && now->version == r->version);
+}
+
+/* here it is again as it came, to put changes into */
+internal void held_again(Remote *r, Index *now) {
+    if (!r->held && is_held(r, now))
+        r->held = Idx_Bare(now);
+}
+
 /* the index as it is now: what changed since the version held (index-delta);
  * what only came into sight is told once, to the next index made (remote_index). False if it did not come:
  * the connection ended, the source refused, or it told what changed since a
  * version not held. The index held then stays, out of date (index_stale). */
-internal b32 remote_index_fetch(Remote *r) {
+internal b32 remote_index_fetch(Remote *r, Index *now) {
     ArenaTemp t = ScratchGet(0, 0);
     if (r->kept->pos > Min((usize)MB(512), r->kept->cap / 2)) /* (a page's arenas are smaller) */
         remote_forget(r);                                     /* texts asked again and again: start over */
     r->shown = r->kinds = r->named = Str8(0, 0);
-    r->only_shown = r->told = b_false;
+    r->only_shown = b_false;
     r->index_stale = b_true;
-    /* the version the window has isn't held here (Proj_Lean): what changed since is asked for its names, then all of it */
-    b32 names = r->lean && !r->held && r->version && !r->ask_whole;
     for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
-        b32 whole = !names && (r->ask_whole || !r->held);
+        b32 whole = r->ask_whole || !is_held(r, now);
         String8 have = whole ? Str8(0, 0) : Str8F(t.arena, "%llu", (unsigned long long)r->version);
         String8 answer;
         if (r->flags & Source_Parts)
@@ -437,16 +437,14 @@ internal b32 remote_index_fetch(Remote *r) {
                 r->ask_whole = b_true; /* not the version held */
                 continue;
             }
+            held_again(r, now);          /* (after the answer: whoever made it needs the most memory while it does) */
             remote_index_apply(r, rest); /* forgets the texts of the nodes it names */
             remote_take_files(r, t.arena, rest);
             r->version = Str8ToU64(head, 10);
-            r->index_stale = r->told = names;
-            if (names)
-                tries--;
+            r->index_stale = b_false;
         } else {
             break; /* no answer the protocol has */
         }
-        names = b_false;
     }
     ScratchRelease(t);
     return !r->index_stale;
@@ -509,13 +507,14 @@ internal b32 layer_news(String8 news, String8 name, Arena *arena, Out *message) 
     return b_true;
 }
 
-b32 Proj_LayerGet(Project *p, String8 name, b32 by_user, Out *message) {
+b32 Proj_LayerGet(Project *p, Index *now, String8 name, b32 by_user, Out *message) {
     Remote *r = p->remote;
+    held_again(r, now);
     Arena *arena = ArenaAlloc(GB(1));
     String8 ran = Str8Cat2(arena, Str8Lit("layer-ran:"), name), why, news, stats;
     if (Proj_Look(p, 0, arena, &news,
                   &stats)) /* (what it has to say of itself comes first: not taken for the layer's) */
-        remote_index_fetch(r);
+        remote_index_fetch(r, 0);
     b32 here = held_root_says(r, ran).size != 0, ok = here || layer_want(p, name, b_true, by_user, arena, &why);
     if (!ok)
         OutStr(message, why);
@@ -524,7 +523,7 @@ b32 Proj_LayerGet(Project *p, String8 name, b32 by_user, Out *message) {
         b32 changed = Proj_Look(p, 0, arena, &news, &stats);
         ok = layer_news(news, name, arena, message);
         if (ok && changed) {
-            remote_index_fetch(r);
+            remote_index_fetch(r, 0);
             here = held_root_says(r, ran).size != 0;
         }
         if (ok && r->dead) {
@@ -1060,7 +1059,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     /* The map itself, before the project is taken for open: one that does not
      * come is a project that could not be opened, and no empty map */
     r->flags = source_flags(f[2]);
-    b32 map_came = remote_index_fetch(r);
+    b32 map_came = remote_index_fetch(r, 0);
     opening_over();
     if (!map_came) {
         if (r->dead)
@@ -1106,7 +1105,7 @@ internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, S
 internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
     String8 f[5];
     b32 opened = remote_opens(r, dir, grain, arena, f, error);
-    b32 map_came = opened && remote_index_fetch(r);
+    b32 map_came = opened && remote_index_fetch(r, 0);
     opening_over();
     if (map_came)
         return remote_project(r, f, grain, flags);
@@ -1121,7 +1120,6 @@ internal Remote *remote_by_call(u32 flags) {
     Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));
     r->here = Code_InHere->make(flags);
-    r->lean = (flags & Proj_Lean) != 0;
     return r;
 }
 
@@ -1480,9 +1478,9 @@ internal void boxes_absolute(Index *ix) {
     ScratchRelease(t);
 }
 
-internal void index_fetch_due(Remote *r) {
-    if (r->index_stale || !r->held)
-        remote_index_fetch(r);
+internal void index_fetch_due(Remote *r, Index *now) {
+    if (r->index_stale || !is_held(r, now))
+        remote_index_fetch(r, now);
 }
 
 /* what was said of the changes it came with is for this index alone */
@@ -1495,7 +1493,7 @@ internal void index_told(Remote *r, Index *ix) {
 
 void Proj_Index(Project *p, Index *ix) {
     Remote *r = p->remote;
-    index_fetch_due(r);
+    index_fetch_due(r, 0);
     index_told(r, ix);
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;
@@ -1530,15 +1528,27 @@ internal void layers_not_asked(Index *ix, b32 listed) {
     ix->attr_count = kept;
 }
 
-Index *Proj_IndexNew(Project *p) {
+/* A lopan sends its index linked, with nothing in it that is missing its other end: it goes to whoever asks and is the only one
+ * there is. Another source's is held beside the map's: what doesn't fit now may fit later (open_edges), and its boxes are moved */
+Index *Proj_IndexNew(Project *p, Index *now) {
     Remote *r = p->remote;
-    if (r && r->lean)
-        index_fetch_due(r);
-    if (r && r->lean && r->held) {
+    b32 of_lopan = !r->with.size && (Proj_Can(p) & Source_Files) != 0;
+    u64 version = 0; /* 0: the one just told */
+    if (of_lopan) {
+        index_fetch_due(r, now);
+        held_again(r, now);
+        if (r->index_stale && !r->held && now) { /* it broke off on the way: what there was stays */
+            r->held = Idx_Bare(now);
+            version = now->version;
+        }
+    }
+    if (of_lopan && r->held) {
         Index *ix = r->held;
         r->held = 0;
         index_told(r, ix);
         Idx_Link(ix);
+        ix->version = version ? version : r->version;
+        ix->adding = b_true;
         return ix;
     }
     Index *ix = Idx_Make();

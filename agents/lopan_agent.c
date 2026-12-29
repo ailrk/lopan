@@ -298,10 +298,10 @@ internal Project *project_open(Mcp *m, String8 *error) {
 }
 
 internal void mcp_index(Mcp *m) {
-    if (m->ix)
-        Idx_Release(m->ix);
-    m->ix = Idx_Make();
-    Proj_Index(m->proj, m->ix);
+    Index *was = m->ix;
+    m->ix = Proj_IndexNew(m->proj, was);
+    if (was)
+        Idx_Release(was);
     if (!m->code)
         m->code = Seen_Make(m->ix, Proj_Grain(m->proj));
 }
@@ -658,7 +658,7 @@ internal String8 layer_ready(Mcp *m, Arena *arena, String8 by, Out *o) {
     } else if (!ran && here) {
         fits = Layers_Run(l, m->ix, by, &said);
     } else if (!ran) {
-        fits = Proj_LayerGet(m->proj, by, b_false, &said);
+        fits = Proj_LayerGet(m->proj, m->ix, by, b_false, &said);
         mcp_index(m); /* (with it; or with what else changed meanwhile) */
     }
     if (OutString(&said).size) {

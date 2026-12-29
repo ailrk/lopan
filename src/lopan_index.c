@@ -232,6 +232,7 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
     n->hash = Str8Copy(ix->arena, hash);
     n->line0 = line0;
     n->line1 = line1;
+    n->added = ix->adding != 0;
     ix->node_count++;
 }
 
@@ -243,6 +244,7 @@ void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, S
     e->dst_id = Intern_Id(&ix->strings, dst);
     e->how = Intern_Keep(&ix->strings, how);
     e->count = count;
+    e->added = ix->adding != 0;
     ix->edge_count++;
 }
 
@@ -251,6 +253,7 @@ void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
     a->id = Intern_Id(&ix->strings, id);
     a->key = Intern_Keep(&ix->strings, key);
     a->value = Intern_Keep(&ix->strings, value);
+    a->added = ix->adding != 0;
     ix->attr_count++;
 }
 
@@ -485,6 +488,50 @@ void Idx_Copy(Index *ix, Index *from) {
     }
     for (u32 i = 0; i < ix->box_count; i++)
         ix->boxes[i].id = moved(ix->boxes[i].id, once, once_now);
+}
+
+Index *Idx_Bare(Index *from) {
+    Index *ix = Idx_Make();
+    Idx_Copy(ix, from);
+    ix->error = Str8(0, 0); /* told once */
+    u32 kept = 0;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node n = ix->nodes[i], as_came = { 0 };
+        if (n.added)
+            continue;
+        as_came.id = n.id;
+        as_came.kind = n.kind;
+        as_came.kind_id = n.kind_id;
+        as_came.name = n.name;
+        as_came.hash = n.hash;
+        as_came.line0 = n.line0;
+        as_came.line1 = n.line1;
+        /* one shown inside a group is in what the group is in (apply_groups) */
+        u32 up = n.parent;
+        while (up != NODE_NONE && from->nodes[up].added)
+            up = from->nodes[up].parent;
+        as_came.parent_id = up == n.parent || up == NODE_NONE
+                                ? n.parent_id
+                                : moved(from->nodes[up].id, from->strings.text->base, ix->strings.text->base);
+        ix->nodes[kept++] = as_came;
+    }
+    ix->node_count = kept;
+    ArenaPopTo(ix->node_arena, kept * sizeof(Node));
+    kept = 0;
+    for (u32 i = 0; i < ix->edge_count; i++)
+        if (!ix->edges[i].added)
+            ix->edges[kept++] = ix->edges[i];
+    ix->edge_count = kept;
+    ArenaPopTo(ix->edge_arena, kept * sizeof(Edge));
+    kept = 0;
+    for (u32 i = 0; i < ix->attr_count; i++)
+        if (!ix->attrs[i].added)
+            ix->attrs[kept++] = ix->attrs[i];
+    ix->attr_count = kept;
+    ArenaPopTo(ix->attr_arena, kept * sizeof(Attr));
+    ix->label_count = 0;
+    ArenaPopTo(ix->label_arena, 0);
+    return ix;
 }
 
 Index *Idx_Repack(Index *ix) {

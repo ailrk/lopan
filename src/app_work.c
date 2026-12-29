@@ -340,18 +340,6 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
-/* A folder of this machine is asked for as one elsewhere is, of a lopan-code started for it; in a browser, which starts no
- * program, by a call (Code_InHere), and with the index held once */
-internal Project *open_folder(Job *j) {
-#ifdef __EMSCRIPTEN__
-    u32 flags = Proj_Quiet | Proj_Lean;
-#else
-    u32 flags =
-        Proj_Quiet | (Str8Match(OS_Env("LOPAN_ASKS"), Str8Lit("page")) ? Proj_Lean : 0); /* (a test, as in a browser) */
-#endif
-    return Proj_OpenHere(j->root, j->grain, flags, j->arena, &j->answer);
-}
-
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     String8 with, host, dir;
@@ -360,7 +348,8 @@ internal void open_work(App *a, Job *j) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
         p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
-        p = open_folder(j);
+        /* asked for as one elsewhere is, of a lopan-code started for it, or by a call where that is linked in */
+        p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     }
     /* the window reads it meanwhile, if it is closed now (job_wait) */
     __atomic_store_n(&j->proj, p, __ATOMIC_RELEASE);

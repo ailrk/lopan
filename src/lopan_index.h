@@ -73,6 +73,7 @@ typedef struct {
     /* the `n` record */
     String8 id, parent_id, kind, name, hash;
     u8 kind_id;       /* NodeKind */
+    u8 added;         /* (Index.adding) */
     u32 line0, line1; /* 1-based, inclusive, in the node's file; 0 0 = no text */
 
     /* links (Idx_Link) */
@@ -102,6 +103,7 @@ typedef struct {
 typedef struct {
     String8 type, how;
     u8 type_id;         /* EdgeType */
+    u8 added;           /* (Index.adding) */
     u32 src_id, dst_id; /* the ends' ids, as numbers in the index's strings (Idx_Id): until Idx_Link finds the nodes */
     u32 src, dst, count;
     u32 type_rank; /* (Idx_Link: where its type stands among the types, by name) */
@@ -117,7 +119,8 @@ typedef struct {
 } Ref;
 typedef struct {
     String8 key, value;
-    u32 id, node;
+    u32 id : 31, added : 1; /* (Index.adding) */
+    u32 node;
 } Attr; /* id: the node's, as a number (Idx_Id), until linked into node */
 typedef struct {
     String8 id, hash, text;
@@ -132,7 +135,9 @@ typedef struct {
     Arena *arena;   /* strings made here (group ids, the table below) */
     Intern strings; /* ids, kinds, names, types: each kept once */
     b32 interface;  /* the grain of interfaces (root's view = interface): functions as their heads alone */
-    String8 error;  /* the first thing wrong in what was read or linked (Idx_Error) */
+    b32 adding;  /* what is added from now on is lopan's own and not its source's (layers, groups, labels): Idx_Bare */
+    u64 version; /* of its source's index (Proj_IndexNew); 0: not known */
+    String8 error; /* the first thing wrong in what was read or linked (Idx_Error) */
     u32 *node_of_id;
     u32 node_of_id_count; /* a node by the number of its id in strings (Idx_FindId) */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
@@ -192,6 +197,8 @@ void Idx_Parse(Index *ix, String8 text, String8 where);
 void Idx_Drop(Index *ix, String8 const *ids,
               u32 count);              /* all records of these nodes: their own, and what they are the source of */
 void Idx_Copy(Index *ix, Index *from); /* its records into ix, which has none yet */
+Index *Idx_Bare(
+    Index *from); /* a new one with the records as they came, without what was added; not linked. `from` is linked */
 Index *Idx_Repack(Index *ix); /* the same records without the strings that none of them has any more; ix is released */
 String8 Idx_Error(Index *ix); /* empty: nothing went wrong */
 void Idx_ClearError(Index *ix);

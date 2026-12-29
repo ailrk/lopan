@@ -196,6 +196,97 @@ static b32 remote_missing_holds(Rng *r, u32 size, Why *why) {
     return ok;
 }
 
+/* what a window adds to its index: groups, labels, a layer's values and lines, in part or whole */
+static void add_own(Rng *r, Index *ix) {
+    char name[32];
+    ArenaTemp t = ScratchGet(0, 0);
+    for (u32 n = rng_below(r, 12); n-- > 0;) {
+        u32 a = rng_below(r, ix->node_count), b = rng_below(r, ix->node_count);
+        String8 id = Str8Copy(t.arena, ix->nodes[a].id), other = Str8Copy(t.arena, ix->nodes[b].id);
+        snprintf(name, sizeof(name), "own%u", rng_below(r, 3));
+        switch (rng_below(r, 4)) {
+        case 0:
+            if (a != ix->root)
+                Idx_AddAttr(ix, id, Str8Lit("group"), Str8C(name));
+            break;
+        case 1:
+            Idx_AddLabel(ix, id, ix->nodes[a].hash, Str8Lit("what it is"));
+            break;
+        case 2:
+            Idx_AddAttr(ix, id, Str8Lit("steps"), Str8C(name));
+            break;
+        default:
+            Idx_AddEdge(ix, Str8Lit("coupling"), id, other, 1, Str8Lit("layer"));
+        }
+        if (rng_chance(r, 30))
+            Idx_Link(ix);
+    }
+    Idx_Link(ix);
+    ScratchRelease(t);
+}
+
+static String8 text_of(Arena *arena, Index *ix) {
+    Out all = OutMake(), o = OutMake();
+    Idx_Write(ix, &all, Idx_All);
+    for (String8 rest = OutString(&all); rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!Str8HasPrefix(line, Str8Lit("a\t.\tlayer")))
+            OutF(&o, "%.*s\n", Str8Expand(line));
+    }
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(all.arena);
+    ArenaRelease(o.arena);
+    return text;
+}
+
+/* Each index is made from the last one, in which a window has put things of its own: none of that is in the next, and it is
+ * what a fresh reading says, however the project changed */
+static b32 again_holds(Rng *r, u32 size, Why *why) {
+    Arena *arena = ArenaAlloc(GB(1));
+    remove_tree(Str8PathJoin(arena, g_tmp, Str8Lit("again")));
+    String8 dir = Str8PathJoin(arena, g_tmp, Str8Lit("again/proj")), error;
+    Shape s;
+    random_shape(r, size, &s);
+    write_shape(dir, &s, b_false);
+    Code_InHere = &Code_ByCall;
+    Project *p = Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    if (!p) {
+        WHY(why, "could not open it: %.*s", Str8Expand(error));
+        ArenaRelease(arena);
+        Code_InHere = 0;
+        return b_false;
+    }
+    Index *now = 0;
+    b32 ok = b_true;
+    for (u32 step = 0; step < 6 && ok; step++) {
+        Index *next = Proj_IndexNew(p, rng_chance(r, 90) ? now : 0);
+        if (now)
+            Idx_Release(now);
+        now = next;
+        Project *fresh = Code_Open(dir, Str8(0, 0), Proj_Quiet);
+        String8 a = text_of(arena, now), b = code_index_text(arena, fresh);
+        Code_Close(fresh);
+        ok = was_read(b, why);
+        if (ok && !Str8Match(a, b)) {
+            first_difference(a, b, why, "the index made from the last one and a fresh reading differ");
+            ok = b_false;
+        }
+        add_own(r, now);
+        if (rng_chance(r, 80)) {
+            change_shape(r, &s);
+            write_shape(dir, &s, b_false);
+            remove_extra(dir, &s);
+            Proj_Touch(p);
+            Proj_Refresh(p);
+        }
+    }
+    Idx_Release(now);
+    Proj_Close(p);
+    Code_InHere = 0;
+    ArenaRelease(arena);
+    return ok;
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(MB(64));
     made_begin(arena);
@@ -217,6 +308,8 @@ int main(void) {
 
     prop_run("remote: through lopan serve and by a call, what a reading here says; edits and undo too", 20, 8,
              remote_holds);
+    prop_run("remote: each index is made from the last, and has nothing left in it of what was added", 40, 8,
+             again_holds);
     prop_run("remote: a lopan that is not there is named in the error", 1, 1, remote_missing_holds);
     return made_end();
 }

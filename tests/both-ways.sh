@@ -1,14 +1,14 @@
 #!/bin/sh
 # both-ways.sh LOPAN: one folder of code opened in every way there is has one map. Here, the window starts a lopan-code and
-# asks it (docs/remote.md); asked, both are one program and it is a call (dist/lopan-one, `just one`; without it these two
-# are left out), and page is that as a browser does it, the index held once; served, `lopan serve` answers as any source
-# would (--with); far, as on another machine (remote.NAME). Each check runs one script in all of them, on a fresh copy of
-# the project at the same path, with a state folder of its own, and compares what the script printed, the page it wrote
-# (nodes, places, texts, colours) and the files as it left them.
+# asks it (docs/remote.md); asked, both are one program and it is a call, as in a browser (dist/lopan-one, `just one`;
+# without it this one is left out); served, `lopan serve` answers as any source would (--with); far, as on another machine
+# (remote.NAME). Each check runs one script in all of them, on a fresh copy of the project at the same path, with a state
+# folder of its own, and compares what the script printed, the page it wrote (nodes, places, texts, colours) and the files
+# as it left them.
 set -eu
 lopan=$(realpath "$1")
 app=$(dirname "$lopan")/lopan-app one=$(dirname "$lopan")/lopan-one in_one=
-[ ! -x "$one" ] || in_one="asked page"
+[ ! -x "$one" ] || in_one=asked
 [ -x "$app" ] || { echo "SKIP  the same project here and served: there is no lopan-app"; exit 0; }
 t=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$t"' EXIT
@@ -81,7 +81,6 @@ open_as() {
     export XDG_STATE_HOME="$t/state.$way" XDG_CACHE_HOME="$t/cache.$way"
     case $way in
     asked)  "$one" "$p" --size 1300x860 --script "$script" "$@" ;;
-    page)   LOPAN_ASKS=page "$one" "$p" --size 1300x860 --script "$script" "$@" ;;
     here)   "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     served) "$app" "$p" --with "$t/served" --size 1300x860 --script "$script" "$@" ;;
     far)    "$app" "own:$p" --size 1300x860 --script "$script" "$@" ;;

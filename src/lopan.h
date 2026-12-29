@@ -152,7 +152,8 @@ void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says 
  * are read and given to their plugin. */
 b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
-Index *Proj_IndexNew(Project *p); /* a new index with Proj_Index in it */
+/* a new index with Proj_Index in it. now: the last one it gave, if it is still there: only what changed since is asked for */
+Index *Proj_IndexNew(Project *p, Index *now);
 void Proj_Index(Project *p, Index *ix);
 /* the same for who wants it once: given away, not copied. layers: it says which there are. To be released */
 Index *Proj_TakeIndex(Project *p, b32 layers);
@@ -162,8 +163,8 @@ b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why)
 /* the names of the layers it would make, a line each */
 String8 Proj_LayersAsked(Project *p, Arena *arena);
 /* The same, and waited for: true once the next index has it. by_user: a person asked for it; only then a project's own is
- * run. What there is to say of it goes into message */
-b32 Proj_LayerGet(Project *p, String8 name, b32 by_user, Out *message);
+ * run. What there is to say of it goes into message. now: as for Proj_IndexNew, or 0 */
+b32 Proj_LayerGet(Project *p, Index *now, String8 name, b32 by_user, Out *message);
 /* false: a source's newest index was asked for and did not come; what Proj_Index gives is the one before */
 b32 Proj_IndexCame(Project *p);
 /* the index is another, but only by what is shown of it: a layer's values, what came into sight */

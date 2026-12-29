@@ -38,14 +38,11 @@ u32 Wire_Lines(String8 text);                            /* its lines, and one m
 /* What the frontends say is kept in the user's cache (Proj_CachePath) and
  * used again for files that have not changed, so opening a second time
  * does not parse them. Proj_NoCache: neither read nor write it.
- * Proj_NoColours: keep no colours (a program that never shows code: the agent).
- * Proj_Lean, of one opened by a call: the index goes to whoever asks (Proj_IndexNew) and isn't held beside it. A tenth of
- * what a page in a browser may have, for asking twice at each change. */
+ * Proj_NoColours: keep no colours (a program that never shows code: the agent). */
 enum {
     Proj_Quiet = 1,
     Proj_NoCache = 2,
-    Proj_NoColours = 4,
-    Proj_Lean = 8
+    Proj_NoColours = 4
 };
 
 /* ---- questions answered in the same program ---- */

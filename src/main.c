@@ -126,10 +126,10 @@ internal Index *index_with(Project *p, LayerArgs *layers) {
     ArenaTemp scratch = ScratchGet(0, 0);
     String8 asked = layers->all ? Proj_LayersAsked(p, scratch.arena) : Str8(0, 0);
     while (asked.size)
-        layer_said(Proj_LayerGet(p, Str8Eat(&asked, '\n'), b_true, &message), &message, b_true);
+        layer_said(Proj_LayerGet(p, 0, Str8Eat(&asked, '\n'), b_true, &message), &message, b_true);
     for (u32 i = 0; i < layers->count && !layers->all; i++)
         if (!Layers_Has(l, layers->want[i]))
-            layer_said(Proj_LayerGet(p, layers->want[i], b_true, &message), &message, b_false);
+            layer_said(Proj_LayerGet(p, 0, layers->want[i], b_true, &message), &message, b_false);
 
     Index *ix = Proj_TakeIndex(p, layers->count || layers->all);
     stop_if_wrong(ix);
