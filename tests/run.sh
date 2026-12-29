@@ -1528,7 +1528,8 @@ X
         kill -TERM $window 2> /dev/null || slow_close="$slow_close $word:had-ended($(head -2 "$t/quiet-said" | tr '\n' ' '))"
         for n in $(seq 1 30); do kill -0 $window 2> /dev/null && sleep 0.1; done
         if kill -0 $window 2> /dev/null; then slow_close="$slow_close $word"; kill -KILL $window; fi
-        wait $window 2> /dev/null || true
+        rc=0; wait $window 2> /dev/null || rc=$?
+        [ $rc -lt 128 ] || slow_close="$slow_close $word:killed-by-$((rc - 128))" # (gone, but by a crash)
         [ ! -e "$as" ] || slow_close="$slow_close $word:never-asked"; rm -f "$as"
     done
     check "source: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'

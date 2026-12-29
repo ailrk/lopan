@@ -1334,7 +1334,7 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
 /* the connection ended now, from any thread: a question waiting on it
  * returns (the window quits while the network has gone quiet) */
 void Proj_Interrupt(Project *p) {
-    if (!p->remote->here)
+    if (p && !p->remote->here) /* (0: it is still being opened) */
         OS_ProcKill(&p->remote->proc);
 }
 
