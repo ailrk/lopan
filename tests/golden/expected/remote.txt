@@ -7,7 +7,7 @@ no project open (ask `open` first)
 3	lopan VERSION
 >> open .	
 << ok
-ROOT	remote-project	index-parts
+ROOT	remote-project	index-parts files edit-move edit-rename edit-remove edit-new
 >> index-delta
 << ok
 full 1

@@ -768,7 +768,7 @@ struct View {
     f64 s, ox, oy;
     b32 flying;
     f64 fly_t0, fly_s0, fly_s1, fly_cx0, fly_cy0, fly_cx1, fly_cy1;
-    b32 not_code; /* what is mapped is not files of code: nothing that is only for code is offered */
+    u32 cannot; /* what this map does not offer, of Source_Files and Source_Edits: no key, no menu has it */
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
@@ -1532,6 +1532,16 @@ void View_ToastNews(View *v, String8 text, f64 now) {
     v->toast_news = b_true;
 }
 
+/* does the map offer it: Source_Files, or one of Source_Edits? */
+internal b32 map_can(View *v, u32 what) {
+    return !(v->cannot & what);
+}
+
+/* are its nodes files, and what is in them? Else its words and numbers are its source's, and nothing is known of them */
+internal b32 of_files(View *v) {
+    return map_can(v, Source_Files);
+}
+
 #include "view_kept.c"
 
 /* ---- text broken into lines ---- */
@@ -2000,7 +2010,7 @@ internal void select_node(View *v, u32 node) {
             r->far = b_false;
         }
     }
-    if (v->not_code && !v->in_count)
+    if (!of_files(v) && !v->in_count)
         v->in_around = used_around(v, node);
     /* where, in the code, the selection is named by what uses it, and
      * names what it uses: the exact places its lines stand for */
@@ -2197,16 +2207,17 @@ String8 View_GrainsMissing(View *v, Arena *arena) {
     return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 
-void View_SetCode(View *v, b32 code) {
-    v->not_code = !code;
+void View_SetCan(View *v, u32 can) {
+    v->cannot = ~can & (Source_Files | Source_Edits);
+    if (v->cannot & Source_Move)
+        v->edit_mode = b_false;
 }
 
-/* before something that is only for a map of code: can it be done here?
- * Where not, it says so */
-internal b32 code_only(View *v) {
-    if (!v->not_code)
+/* before something that not every map offers: does this one? Where not, it says so */
+internal b32 can_here(View *v, u32 what) {
+    if (map_can(v, what))
         return b_true;
-    View_Toast(v, TR("only on a map of code"), v->now);
+    View_Toast(v, TR("this map doesn't offer that"), v->now);
     return b_false;
 }
 

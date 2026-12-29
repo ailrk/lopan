@@ -658,7 +658,7 @@ internal b32 none_leads_in(View *v, u32 node) {
 
 /* That, in words; `brief`: where there is little room */
 internal String8 none_in_said(View *v, Arena *arena, b32 brief) {
-    if (!v->not_code)
+    if (of_files(v))
         return TR("used by: none found");
     if (v->in_around != NONE) {
         String8 name = display_name(v, v->in_around);
@@ -745,7 +745,7 @@ internal int side_title(View *v, u32 side, u32 distinct, u32 lt, char *buf, usiz
     n = Min(n, (int)size - 1);
     /* On another program's map the number says what it counts, the boxes that lines lead to: a tab of the
      * editor may stand beside it with the same words, and count what its source counts */
-    char const *count = !v->not_code ? "%u" : distinct == 1 ? TRF("%u box") : TRF("%u boxes");
+    char const *count = of_files(v) ? "%u" : distinct == 1 ? TRF("%u box") : TRF("%u boxes");
     return n + snprintf(buf + n, size - n, count, distinct);
 }
 
@@ -767,7 +767,7 @@ internal void info_fold_button(View *v, f32 x, f32 y, f32 w, b32 folded) {
 
 /* what a node is, in the reader's language. A source's kinds are its own words, and stay */
 internal String8 kind_said(View *v, String8 kind) {
-    return v->not_code ? kind : Tr(kind);
+    return !of_files(v) ? kind : Tr(kind);
 }
 
 /* What its source says a node is, in a word for people (`a ID what pod`): a source's boxes are all `dir` and
@@ -1666,18 +1666,25 @@ internal char const *help_lines[] = {
 };
 /* clang-format on */
 
-/* the keys of help_lines that do something only on a map of code */
-internal char const *help_code_only[] = { "e", "m", "r   n   Delete", "l", "G" };
+/* the keys of help_lines that not every map offers, and what it has to offer for them: one of it is enough */
+internal struct {
+    char const *keys;
+    u32 what;
+} const help_if[] = { { "e", Source_Files },
+                      { "m", Source_Move },
+                      { "r   n   Delete", Source_Rename | Source_New | Source_Remove },
+                      { "l", Source_Files },
+                      { "G", Source_Files } };
 
 /* the shortcuts there are on this map: their places in help_lines */
 internal u32 help_shown(View *v, u32 *shown) {
     u32 n = 0;
     for (u32 i = 0; i < ArrayCount(help_lines) / 2; i++) {
-        b32 for_code = b_false;
-        for (u32 k = 0; k < ArrayCount(help_code_only); k++)
-            if (!strcmp(help_lines[i * 2], help_code_only[k]))
-                for_code = b_true;
-        if (for_code && v->not_code)
+        b32 offered = b_true;
+        for (u32 k = 0; k < ArrayCount(help_if); k++)
+            if (!strcmp(help_lines[i * 2], help_if[k].keys))
+                offered = (v->cannot & help_if[k].what) != help_if[k].what;
+        if (!offered)
             continue;
         shown[n++] = i;
     }

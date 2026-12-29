@@ -3012,7 +3012,9 @@ static void test_name_part(void) {
     v->g = &g;
     v->vx1 = v->vy1 = 2000;
     String8 more;
-    v->not_code = b_true;
+    View_SetCan(v, 0);
+    View_Key(v, VKey_Tab, 0);
+    CHECK(!v->edit_mode); /* nothing can be moved here: no moving mode either */
     CHECK_STR(name_part(v, Str8Lit("Node  x40,000  1.2 MB"), &more), "Node");
     CHECK_STR(more, "x40,000  1.2 MB");
     CHECK_STR(name_part(v, Str8Lit("a name"), &more), "a name");
@@ -3021,10 +3023,10 @@ static void test_name_part(void) {
     CHECK(!more.size);
     CHECK_STR(name_part(v, Str8Lit("ends so  "), &more), "ends so");
     CHECK(!more.size);
-    v->not_code = b_false;
+    View_SetCan(v, Source_Files | Source_Edits);
     CHECK_STR(name_part(v, Str8Lit("of  code"), &more), "of  code");
     CHECK(!more.size);
-    v->not_code = b_true;
+    View_SetCan(v, 0);
 
     Node nodes[] = {
         { .parent = NONE, .first_child = 1, .child_count = 1, .name = Str8Lit("all") },

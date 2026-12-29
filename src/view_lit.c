@@ -54,7 +54,7 @@ internal void lit_again(View *v) {
             v->lit[v->lit_count++] = (Lit){ a->node, Min(share, 1) };
     }
     ScratchRelease(t);
-    if (v->lit_count || v->not_code)
+    if (v->lit_count || !of_files(v))
         return;
     u32 around = lit_around(v, View_Chosen(v));
     if (around != NONE)
@@ -88,7 +88,7 @@ internal void draw_lit(View *v) {
     for (u32 i = 0; i < v->lit_count; i++) {
         u32 node = v->lit[i].node;
         u32 seen = rep(v, node);
-        if (seen == NONE || (seen != node && v->not_code))
+        if (seen == NONE || (seen != node && !of_files(v)))
             continue;
         Box64 b = cur_box(v, seen);
         f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy);

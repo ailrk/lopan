@@ -2792,7 +2792,21 @@ X
     # what is only for code is not offered on a source's map: lopan's own layers, renaming, the editor
     room ""
     out=$(on "$t/room.map" --size 1300x860 --script "goto lid; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
-    check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast only on a map of code")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'
+    check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast this map doesn.t offer that")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'
+    # and what a source says that it can do is offered, that and no more: here renaming, but not removing, moving or an editor
+    : > "$t/room.map.asked"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; type m; state; key delete; state; type e; state; type r; type cap; key enter; wait 1; rclick 650 430; menu Remove" -- flags=edit-rename 2>&1) || true
+    asked=$(sed -n 's/^edit	//p' "$t/room.map.asked" | tr '\t\n' '|/')
+    check "source: edit-rename offers renaming alone (asked: $asked; got: $(echo "$out" | grep -E '^toast|no such row' | tr '\n' '|'))" 'echo "$asked" | grep -q "^rename|lid|[^/]*cap[^/]*/$" && [ "$(echo "$out" | grep -c "^toast this map doesn.t offer that")" = 3 ] && echo "$out" | grep -q "no such row in the menu"'
+    out=$(on "$t/room.map" --size 1300x860 --script "rclick 650 430; menu Rename" -- flags=edit-rename 2>&1) || true
+    check "source: and in the menu, too (got: $out)" '! echo "$out" | grep -q "no such row"'
+    # one that is opened as a machine's own lopan, and says none of the words, is an older lopan: all of it is offered
+    printf 'remote.own env\nremote.own.lopan %s\n' "$made" > "$t/config/lopan/settings"
+    : > "$t/room.map.asked"
+    out=$("$app" "own:$t/room.map" --size 1300x860 --script "goto lid; key delete; wait 1; state" 2>&1) || true
+    asked=$(sed -n 's/^edit	//p' "$t/room.map.asked" | tr '\t\n' '|/')
+    check "remote: a lopan that says no word for it can do it all, as before (asked: $asked)" 'echo "$asked" | grep -q "^remove|lid|"'
+    rm -f "$t/room.map.asked"
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
     { cat "$t/given.map"; for n in $(seq 33); do printf 'stat\tclasses\tClass%s\t%s KB\t0.5\n' $n $n; done; } > "$t/counted.map"
     at=$(on "$t/counted.map" --size 1300x860 --script "set stats open; refresh; goto one; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')

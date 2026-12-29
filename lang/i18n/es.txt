@@ -342,7 +342,7 @@ new value: %.*s_	nuevo valor: %.*s_
 Enter writes it  ·  Esc	Intro: aplicar  ·  Esc: cancelar
 e to change	e: cambiar
 Enter shows it	Enter: mostrar
-only on a map of code	solo disponible en mapas de código
+this map doesn't offer that	este mapa no ofrece eso
 nothing by that name	nombre no encontrado
 no name like that; the text in files isn't searched	nombre no encontrado; el contenido no se busca
 used by: none found	usado por: no se encontró nada

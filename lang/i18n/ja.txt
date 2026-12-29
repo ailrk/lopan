@@ -342,7 +342,7 @@ new value: %.*s_	新しい値：%.*s_
 Enter writes it  ·  Esc	Enter：書き込む  ·  Esc：キャンセル
 e to change	e で変更
 Enter shows it	Enter で表示
-only on a map of code	コードのマップでのみ使用できます
+this map doesn't offer that	このマップではその操作はできません
 nothing by that name	その名前は見つかりません
 no name like that; the text in files isn't searched	その名前は見つかりません（本文は検索対象外）
 used by: none found	依存元：見つかりません

@@ -715,6 +715,12 @@ separated by spaces (a word the window doesn't know is ignored):
 | `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
 | `lit` | at another grain the source says where what was selected is in the new cut (below) |
 | `index-parts` | an index too long for one answer can be had in parts (above). `lopan serve` says it |
+| `files` | the map is of files: a node of kind `file` is one, its id is the path under ROOT, and its hash that of its text. The window then opens it in the reader's own editor (`e`; on another machine by `remote.NAME.editor`), copies locations as `path:line`, offers labels (`l`), groups (`G`) and lopan's own layers, and says how many files a look has read (PARSED) |
+| `edit-move` `edit-rename` `edit-remove` `edit-new` | the reader may change the map by these operations of docs/edit.md, each by its own word. The window offers the key and the row in the menu only for those that are there. A value on a page (`write`) needs none of them: its span says that it can be changed. The undo is what `edit` answered, and needs no word either |
+
+`lopan serve` says `files` and all four `edit-` words. Before 0.11 it said
+none of them, so a map opened without `--with` that doesn't say `files` is
+taken to offer them all.
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then

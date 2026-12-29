@@ -111,7 +111,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             }
             return;
         }
-        b32 armed = v->edit_mode || (v->down_mods & VMod_Alt);
+        b32 armed = v->edit_mode || ((v->down_mods & VMod_Alt) && map_can(v, Source_Move));
         if (v->dragged && armed && v->moving.at == NONE && v->down_node.at != NONE &&
             N(v, v->down_node.at)->parent != NONE) {
             hold(v, &v->moving, v->down_node.at);
@@ -656,7 +656,7 @@ void View_MouseCancel(View *v) {
 }
 
 internal void edit_selection(View *v) {
-    if (!code_only(v))
+    if (!can_here(v, Source_Files))
         return;
     u32 i = v->sel.at != NONE ? v->sel.at : v->hover.at;
     if (i == NONE)
@@ -670,7 +670,7 @@ internal void edit_selection(View *v) {
 }
 
 internal void start_rename(View *v) {
-    if (!code_only(v))
+    if (!can_here(v, Source_Rename))
         return;
     u32 i = v->sel.at;
     if (i == NONE) {
@@ -816,7 +816,7 @@ internal void map_escape(View *v) {
 }
 
 internal void remove_selection(View *v) {
-    if (!code_only(v))
+    if (!can_here(v, Source_Remove))
         return;
     if (v->sel.at == NONE)
         View_Toast(v, TR("select something to remove first"), v->now);
@@ -882,7 +882,8 @@ internal void map_key(View *v, u32 key, u32 mods) {
         start_rename(v);
         break;
     case VKey_Tab:
-        v->edit_mode = !v->edit_mode;
+        if (can_here(v, Source_Move))
+            v->edit_mode = !v->edit_mode;
         break;
     case VKey_Backspace: {
         /* on a trail, a step back along it, and from its start to before it; else back in the history */
@@ -1024,14 +1025,14 @@ internal void map_char(View *v, u8 c) {
         search_open(v);
         break;
     case 'm':
-        if (code_only(v))
+        if (can_here(v, Source_Move))
             v->edit_mode = !v->edit_mode;
         break;
     case 'r':
         start_rename(v);
         break;
     case 'n':
-        if (code_only(v))
+        if (can_here(v, Source_New))
             new_file_prompt(v, v->sel.at != NONE ? v->sel.at : v->ix->root);
         break;
     case 'u':
@@ -1044,11 +1045,11 @@ internal void map_char(View *v, u8 c) {
         v->grain_menu = b_true;
         break;
     case 'G':
-        if (code_only(v))
+        if (can_here(v, Source_Files))
             ask(v, VCmd_Group);
         break;
     case 'l':
-        if (code_only(v))
+        if (can_here(v, Source_Files))
             ask(v, VCmd_Label);
         break;
     case '0':

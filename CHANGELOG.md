@@ -36,6 +36,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
 
+- A program that draws its own map can say what may be done with it: open files in your editor, rename, move, remove, make new
+  ([docs/remote.md](docs/remote.md), `files` and the `edit-` words). Only that is offered. Alt+drag no longer tries to move a box where
+  nothing can be moved.
 - You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
   comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
   has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).

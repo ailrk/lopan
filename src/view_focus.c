@@ -498,7 +498,7 @@ enum {
 };
 
 internal u8 way_kind(View *v, Edge const *e) {
-    if (v->not_code || e->type_id == Edge_Call)
+    if (!of_files(v) || e->type_id == Edge_Call)
         return Way_Plain;
     return e->type_id == Edge_Import ? Way_Imported : Way_Named;
 }

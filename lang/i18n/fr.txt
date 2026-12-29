@@ -342,7 +342,7 @@ new value: %.*s_	nouvelle valeur : %.*s_
 Enter writes it  ·  Esc	Entrée : appliquer  ·  Échap : annuler
 e to change	e : modifier
 Enter shows it	Entrée : afficher
-only on a map of code	disponible uniquement pour les cartes de code
+this map doesn't offer that	cette carte ne propose pas cela
 nothing by that name	nom introuvable
 no name like that; the text in files isn't searched	nom introuvable ; contenu des fichiers ignoré
 used by: none found	utilisé par : rien trouvé

@@ -303,7 +303,6 @@ typedef struct {
 SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena);
 String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
 b32 Proj_IsRemote(Project *p);
-b32 Proj_IsCode(Project *p); /* files read by lopan, here or elsewhere; not what a program of its own serves */
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
@@ -312,8 +311,17 @@ enum {
     Source_Lights = 1 << 5,        /* told what is selected, it marks where that is in another grain (lit) */
     Source_Finds = 1 << 4,         /* it can be asked for what is not on the map (find): Proj_Find */
     Source_Parts = 1 << 6,         /* a big index can be had in parts (index-part) */
+    Source_Files = 1 << 7,         /* its nodes of kind `file` are files under the root, their ids the paths */
+    /* what may be changed on it, by the operations of docs/edit.md */
+    Source_Move = 1 << 8,
+    Source_Rename = 1 << 9,
+    Source_Remove = 1 << 10,
+    Source_New = 1 << 11,
+    Source_Edits = Source_Move | Source_Rename | Source_Remove | Source_New,
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
+/* what can be done with its map: Source_Files and Source_Edits of it. Lopan asks this, and never what the map is of */
+u32 Proj_Can(Project *p);
 /* what kind of project it is, for what the window may leave out: paused,
  * the first two need no looks at all, the third must still be told the view */
 typedef enum {

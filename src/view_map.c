@@ -39,7 +39,7 @@ internal String8 chain_name(View *v, u32 i, u8 *buf, usize size);
  * the label is. Names of code are left whole */
 internal String8 name_part(View *v, String8 whole, String8 *more) {
     *more = Str8(0, 0);
-    usize at = v->not_code ? Str8FindSubstr(whole, Str8Lit("  ")) : STR8_NOT_FOUND;
+    usize at = !of_files(v) ? Str8FindSubstr(whole, Str8Lit("  ")) : STR8_NOT_FOUND;
     if (at == STR8_NOT_FOUND || !at)
         return whole;
     *more = Str8Trim(Str8Skip(whole, at));

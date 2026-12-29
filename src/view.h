@@ -171,7 +171,8 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now);
 void View_SetLeftPans(View *v,
                       b32 pans); /* a left drag always pans (the default), else (`left select`) on code it picks text */
 void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `view 3d`) */
-void View_SetCode(View *v, b32 code); /* is it code that is mapped? Not: no editor, renaming, moving, labels */
+/* what can be done with the map (Proj_Can); the rest isn't offered. Before this is said, all of it */
+void View_SetCan(View *v, u32 can);
 /* the next index is the same project cut another way: its boxes are others, and nothing changed */
 void View_SamePlace(
     View *v); /* the next index is of another Project, but of the same place: the way back ([) goes on over it */

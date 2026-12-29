@@ -381,7 +381,8 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        String8 answer[3] = { p->root, p->name, Str8Lit("index-parts") };
+        String8 answer[3] = { p->root, p->name,
+                              Str8Lit("index-parts files edit-move edit-rename edit-remove edit-new") };
         out_fields(o, answer, 3);
         return Str8Lit("ok");
     }
@@ -856,14 +857,14 @@ b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }
 
-/* Is it code that is mapped: files in directories, read by lopan itself,
- * here or on another machine? What a program of its own serves (--with) is
- * whatever that program says it is, and what is only for code (an editor,
- * renaming, the layers that read git) is not offered on it. */
-b32 Proj_IsCode(Project *p) {
+u32 Proj_Can(Project *p) {
+    u32 all = Source_Files | Source_Edits;
     if (!Proj_IsRemote(p))
-        return b_true;
-    return p->remote->with.size == 0;
+        return all;
+    /* (`lopan serve` of before 0.11 says none of it, and can do it all) */
+    if (!p->remote->with.size && !(p->remote->flags & Source_Files))
+        return all;
+    return p->remote->flags & all;
 }
 
 /* what a source elsewhere says of itself: the words of the flags in its answer to open */
@@ -871,9 +872,17 @@ internal u32 source_flags(String8 words) {
     static struct {
         char const *word;
         u32 flag;
-    } const known[] = { { "layout-given", Source_LayoutGiven }, { "boxes-relative", Source_BoxesRelative },
-                        { "in-sight", Source_InSight },         { "find", Source_Finds },
-                        { "index-parts", Source_Parts },        { "lit", Source_Lights } };
+    } const known[] = { { "layout-given", Source_LayoutGiven },
+                        { "boxes-relative", Source_BoxesRelative },
+                        { "in-sight", Source_InSight },
+                        { "find", Source_Finds },
+                        { "index-parts", Source_Parts },
+                        { "lit", Source_Lights },
+                        { "files", Source_Files },
+                        { "edit-move", Source_Move },
+                        { "edit-rename", Source_Rename },
+                        { "edit-remove", Source_Remove },
+                        { "edit-new", Source_New } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');

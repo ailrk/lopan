@@ -395,7 +395,7 @@ internal void open_done(App *a, Job *j) {
         }
     }
     View_SetGrain(a->view, a->grain);
-    View_SetCode(a->view, Proj_IsCode(a->proj));
+    View_SetCan(a->view, Proj_Can(a->proj));
     if (!Proj_IsRemote(a->proj))
         frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
@@ -486,8 +486,8 @@ internal void refresh_done(App *a, Job *j) {
     char text[200];
     u32 read = Proj_LastParsed(a->proj);
     int n;
-    if (!Proj_IsCode(a->proj)) {
-        /* a source's map is not of files: how many were read says nothing there (a heap, a cluster, a plan) */
+    if (!(Proj_Can(a->proj) & Source_Files)) {
+        /* a map that is not of files: how many were read says nothing there (a heap, a cluster, a plan) */
         n = snprintf(text, sizeof(text), TRF("updated in %llu ms  \xc2\xb7  c to see what changed"),
                      (unsigned long long)took);
     } else {

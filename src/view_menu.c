@@ -125,7 +125,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         String8 name = display_name(v, l->node);
         menu_add(v, Act_LinkEnd, "Go to %.*s", (int)text_cut(name, 40), (char *)name.str);
         menu_add(v, Act_Way, "Path from the selection to it");
-        if (!v->not_code)
+        if (of_files(v))
             menu_add(v, Act_CopyPos, "Copy location  (file:line)");
         return;
     }
@@ -147,13 +147,13 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         }
         menu_rule(v);
         menu_add(v, Act_GoTo, "Go there");
-        if (in_file && !v->not_code)
+        if (in_file && of_files(v))
             menu_add(v, Act_Edit, "Open in editor");
         if (v->sel.at != NONE && v->sel.at != at && !inside(v, at, v->sel.at) && !inside(v, v->sel.at, at))
             menu_add(v, Act_Way, "Path from the selection to here");
         menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
-        if (!v->not_code)
+        if (of_files(v))
             menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
         if (!menu_add_copies(v, at) && n->name.size)
             menu_add(v, Act_CopyName, "Copy name");
@@ -164,14 +164,16 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_rule(v);
         menu_add(v, Act_Pin, pin_find(v, at) != NONE ? "Unpin" : "Pin");
         menu_add(v, Act_PinNote, pin_find(v, at) != NONE ? "Edit note\xe2\x80\xa6" : "Pin with a note\xe2\x80\xa6");
-        if (v->not_code)
-            return; /* what follows changes files of code */
-        menu_rule(v);
-        if (n->name.size)
+        if ((v->cannot & Source_Edits) != Source_Edits)
+            menu_rule(v);
+        if (n->name.size && map_can(v, Source_Rename))
             menu_add(v, Act_Rename, "Rename\xe2\x80\xa6");
-        menu_add(v, Act_Move, "Move  (then drag)");
-        menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
-        menu_add(v, Act_Remove, "Remove");
+        if (map_can(v, Source_Move))
+            menu_add(v, Act_Move, "Move  (then drag)");
+        if (map_can(v, Source_New))
+            menu_add(v, Act_NewFile, "New file here\xe2\x80\xa6");
+        if (map_can(v, Source_Remove))
+            menu_add(v, Act_Remove, "Remove");
         return;
     }
     if (at != NONE) { /* the root is the map itself; what its source says of it can be copied all the same */
