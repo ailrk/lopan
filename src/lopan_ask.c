@@ -45,8 +45,10 @@ internal void out_node(Out *o, Node *n) {
     out_line(o, n->kind, 60);
     OutStr(o, Str8Lit("  "));
     out_line(o, name_of(n), 160);
-    if (!Str8Match(name_of(n), n->id))
-        OutF(o, "  id %.*s", Str8Expand(n->id));
+    if (!Str8Match(name_of(n), n->id)) {
+        OutStr(o, Str8Lit("  id "));
+        out_line(o, n->id, n->id.size); /* (whole, as it is what one asks by; and on this line) */
+    }
 }
 
 /* `row` put with the rest, if there is room; one there is always, or nobody would get any further */
@@ -156,7 +158,7 @@ internal void ask_inside(Project *p, Index *ix, MapAsk const *ask, Seen *seen, A
     if (at == NODE_NONE)
         return;
     if (Str8Match(ask->by, Str8Lit("changes"))) {
-        Seen_Changes(seen, ix, at, Proj_Grain(p), (Proj_Source(p) & Source_InSight) != 0, ask->line, arena, o);
+        Seen_Changes(seen, ix, at, Proj_Grain(p), Proj_Source(p), ask->line, arena, o);
         return;
     }
     String8 drawing = ask->by.size ? drawing_of(ix, arena, ask->by) : Str8(0, 0);
@@ -467,7 +469,8 @@ internal void ask_find(Project *p, Index *ix, MapAsk const *ask, Arena *arena, O
             OutStr(&row, Str8Lit("  "));
             out_line(&row, hit->where, 160);
         }
-        OutF(&row, "  -> %.*s", Str8Expand(hit->id));
+        OutStr(&row, Str8Lit("  -> "));
+        out_line(&row, hit->id, hit->id.size);
         if (hit->tab.size)
             OutF(&row, " tab=%.*s", Str8Expand(hit->tab));
         if (hit->tab_page)

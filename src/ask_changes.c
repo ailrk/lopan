@@ -11,6 +11,7 @@ typedef struct {
     u64 key, parent; /* checksums of ids; parent 0: it is the root */
     u64 says, text;  /* of all that counts as a change, and of its hash alone (0: it has none) */
     String8 id, kind, name;
+    b32 way; /* it was not seen: it holds a place that was, and is kept to know where that was */
 } SeenNode;
 
 struct Seen {
@@ -190,8 +191,10 @@ internal void out_change(Index *ix, ChangeRow const *r, Out *o) {
         out_node(o, n);
         if (n->line0 && in_file(ix, n->parent))
             OutF(o, "  lines %u-%u", n->line0, n->line1);
-        if (Str8Match(Str8C(r->what), Str8Lit("moved")))
-            OutF(o, "  was %.*s", Str8Expand(r->was->id));
+        if (Str8Match(Str8C(r->what), Str8Lit("moved"))) {
+            OutStr(o, Str8Lit("  was "));
+            out_line(o, r->was->id, r->was->id.size);
+        }
         if (n->label.size) {
             OutStr(o, Str8Lit("  "));
             out_line(o, n->label, 100);
@@ -203,9 +206,12 @@ internal void out_change(Index *ix, ChangeRow const *r, Out *o) {
 }
 
 /* what is told of a place, worked out into the rows of the last answer; and from now on it counts as seen */
-internal void seen_compare(Seen *s, Index *ix, u32 at, b32 in_sight, Arena *arena) {
+internal void seen_compare(Seen *s, Index *ix, u32 at, u32 source, Arena *arena) {
+    b32 in_sight = (source & Source_InSight) != 0;
     u32 *order = Idx_PreOrder(ix, arena);
     b32 *within = PushArray(arena, b32, ix->node_count + 1), *told = PushArray(arena, b32, ix->node_count + 1);
+    /* new; but what was only on the way to a place that was seen is so if something in it is */
+    b32 *is_new = PushArray(arena, b32, ix->node_count + 1), *holds_new = PushArray(arena, b32, ix->node_count + 1);
     SeenNode *now = PushArray(arena, SeenNode, ix->node_count + s->count + 1); /* what will have been seen */
     SeenNode const **was = PushArray(arena, SeenNode const *, ix->node_count + 1);
     ChangeRow *rows = PushArray(arena, ChangeRow, ix->node_count + s->count + 1);
@@ -216,22 +222,32 @@ internal void seen_compare(Seen *s, Index *ix, u32 at, b32 in_sight, Arena *aren
         u32 n = order[i], parent = ix->nodes[n].parent;
         within[n] = n == at || (parent != NODE_NONE && within[parent]);
         SeenNode is = seen_node(ix, n);
-        was[n] = seen_find(s, is.key);
+        SeenNode const *there = seen_find(s, is.key);
+        was[n] = there && !there->way ? there : 0;
         if (within[n])
             now[kept++] = is;
-        else if (was[n])
-            now[kept++] = *was[n];
+        else if (there)
+            now[kept++] = *there;
     }
+    for (u32 up = ix->nodes[at].parent; up != NODE_NONE; up = ix->nodes[up].parent)
+        if (!seen_find(s, id_key(ix->nodes[up].id))) {
+            now[kept] = seen_node(ix, up);
+            now[kept++].way = b_true;
+        }
     /* gone: the outermost, and what held it is told by that */
     for (u32 i = 0; i < s->count; i++) {
         SeenNode const *n = &s->nodes[i];
         if (Idx_Find(ix, n->id) != NODE_NONE)
             continue;
-        if (in_sight || !seen_within(s, n, place)) {
+        if (in_sight || (at != ix->root && !seen_within(s, n, place))) {
             now[kept++] = *n;
             continue;
         }
+        if (n->way)
+            continue;
         SeenNode const *up = n->parent ? seen_find(s, n->parent) : 0;
+        while (up && up->way && Idx_Find(ix, up->id) == NODE_NONE)
+            up = up->parent ? seen_find(s, up->parent) : 0;
         u32 held_by = up ? Idx_Find(ix, up->id) : NODE_NONE;
         if (up && held_by == NODE_NONE)
             continue;
@@ -240,16 +256,23 @@ internal void seen_compare(Seen *s, Index *ix, u32 at, b32 in_sight, Arena *aren
             told[held_by] = b_true;
     }
     u32 gone = count;
+    for (u32 i = ix->node_count; i-- > 0;) {
+        u32 n = order[i], parent = ix->nodes[n].parent;
+        is_new[n] = !was[n] && (holds_new[n] || !seen_find(s, id_key(ix->nodes[n].id)));
+        if (parent != NODE_NONE)
+            holds_new[parent] |= is_new[n];
+    }
     /* from the inside out: the last of the order first */
     for (u32 i = ix->node_count; i-- > 0;) {
         u32 n = order[i], parent = ix->nodes[n].parent;
         if (!within[n])
             continue;
-        b32 is_new = !was[n];
-        b32 tells = is_new ? !in_sight && (parent == NODE_NONE || was[parent])
-                           : !told[n] && seen_node(ix, n).says != was[n]->says;
+        /* (a directory's hash is of what is in it, and that may have been told when it was asked for by itself) */
+        b32 sum = (source & Source_Files) && ix->nodes[n].kind_id == Kind_Dir;
+        b32 tells = is_new[n] ? !in_sight && (n == at || parent == NODE_NONE || !is_new[parent])
+                              : was[n] && !told[n] && !sum && seen_node(ix, n).says != was[n]->says;
         if (tells)
-            rows[count++] = (ChangeRow){ .node = n, .was = was[n], .what = is_new ? "new" : "different" };
+            rows[count++] = (ChangeRow){ .node = n, .was = was[n], .what = is_new[n] ? "new" : "different" };
         if ((tells || told[n]) && parent != NODE_NONE)
             told[parent] = b_true;
     }
@@ -303,7 +326,7 @@ internal void seen_compare(Seen *s, Index *ix, u32 at, b32 in_sight, Arena *aren
     s->asked = b_true;
 }
 
-void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, b32 in_sight, u32 from, Arena *arena, Out *o) {
+void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, u32 source, u32 from, Arena *arena, Out *o) {
     if (!Str8Match(grain, s->grain)) {
         OutStr(o, Str8Lit("The user changed the map's detail level since: its places have other names now, so nothing "
                           "can be compared. From now on it can.\n"));
@@ -319,7 +342,7 @@ void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, b32 in_sight, u32 f
         return;
     }
     if (from <= 1)
-        seen_compare(s, ix, at, in_sight, arena);
+        seen_compare(s, ix, at, source, arena);
     OutStr(o, s->head);
     u32 k = from > 1 ? Min(from - 1, s->row_count) : 0, first = k;
     if (from > 1 && k == s->row_count)

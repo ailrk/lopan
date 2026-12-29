@@ -61,6 +61,15 @@ write("doc/note.txt", "b\n")
 expect("asked for a place, only that", changes(place="net"), ["Since you last asked: 1 different in net.", "different fn y id net/y.c#y lines 1-1"])
 expect("... and the rest is still to be told", changes()[1:], ["different file note.txt id doc/note.txt"])
 
+write("new/deep/a.txt", "a\n")
+expect("a new place in a new one, asked for by itself", changes(place="new/deep"), ["Since you last asked: 1 new in new/deep.", "new dir deep id new/deep (1 inside)"])
+os.remove(project + "/new/deep/a.txt")
+expect("... and what goes from it then", changes(), ["Since you last asked: 1 gone.", "gone dir deep id new/deep"])
+write("new/deep/b.txt", "b\n")
+changes(place="new/deep")
+write("new/c.txt", "c\n")
+expect("... what held it is still new to who asks for all", changes(), ["Since you last asked: 1 new.", "new dir new (2 inside)"])
+
 for i in range(100):
     write(f"many/f{i:03}.txt", f"{i}\n")
 changes()

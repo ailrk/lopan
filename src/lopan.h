@@ -880,9 +880,10 @@ void Desk_Withdraw(String8 desk, String8 number);
 typedef struct Seen Seen;
 Seen *Seen_Make(Index *ix, String8 grain);
 void Seen_Release(Seen *s);
-/* The answer for the place `at`, which counts as seen from then on. in_sight: the map holds only what the user looks at. from:
- * 0, or the row to go on at in the last answer */
-void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, b32 in_sight, u32 from, Arena *arena, Out *o);
+/* The answer for the place `at`, which counts as seen from then on. source: what the map says of itself (Source_InSight, of
+ * which only what the user looks at is there; Source_Files, whose directories have nothing of their own). from: 0, or the row
+ * to go on at in the last answer */
+void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, u32 source, u32 from, Arena *arena, Out *o);
 /* seen: what the one who asks has seen before; made here if it is their first question */
 AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Seen **seen, Arena *arena, Out *o);
 

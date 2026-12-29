@@ -718,7 +718,7 @@ internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
         if (at == NODE_NONE)
             OutF(o, "No place %.*s. If it is gone, ask for what held it.", Str8Expand(place));
         else
-            Seen_Changes(m->code, m->ix, at, Proj_Grain(m->proj), b_false, j_number(args, "from"), arena, o);
+            Seen_Changes(m->code, m->ix, at, Proj_Grain(m->proj), Source_Files, j_number(args, "from"), arena, o);
         return;
     }
     InsideOrder how = { 0 };
@@ -969,7 +969,9 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
 
 /* ---- maps of other things, which a window shows (src/lopan_desk.c) ---- */
 
-#define TAKE_MS   3000 /* a window that hasn't taken a question by then won't: it is stopped, or shows something else */
+/* a window that hasn't taken a question by then won't: it is stopped, or shows something else. (Not less: while its source works at a
+ * refresh it takes none) */
+#define TAKE_MS   10000
 #define ANSWER_MS 25000 /* and its source may have to look for the answer */
 
 /* a number, also where a model writes it as a string */
