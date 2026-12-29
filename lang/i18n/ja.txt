@@ -441,3 +441,39 @@ all	全体
 editor: search in it, only matching lines	エディタ：内容を検索、一致する行のみ
 some of these have the same name: delete or move them one after the other	同じ名前のものが含まれています。一つずつ削除または移動してください
 nothing to read in %.*s	%.*s には読むものがありません
+no agent's session is open here that can be written to	ここには書き込めるエージェントのセッションが開いていません
+that many wait already: take one back, or wait until it's done	待機中のメッセージが多すぎます：一つ取り消すか、終わるまで待ってください
+ended	終了
+asked for your yes %u min ago	%u分前に許可を求めました
+asks for your yes	許可を求めています
+busy for %u min	%u分前から作業中
+what it does is not known	状態は不明です
+1 other	他に1件
+%u others	他に%u件
+%.*s · %u new	%.*s · 新着 %u件
+1 session open	セッション1件
+%u sessions open	セッション%u件
+Not attached	未接続
+its session ended, and gave no sign that it has this	セッションは終了し、受け取った形跡がありません
+not sent: its session has ended	未送信：セッションは終了しました
+not sent: it could not be written	未送信：書き込めませんでした
+being taken back	取り消し中
+no sign that it has this: was it started so that lopan can write to it?	受け取った形跡がありません：lopan から書き込める形で起動しましたか？
+on its way	送信中
+not taken: its lopan-agent does not answer	未受信：lopan-agent が応答しません
+waits for the one before it	前のメッセージを待っています
+not sent: nobody says if it is busy	未送信：作業中かどうか不明です
+looks busy for %u min	%u分前から作業中のようです
+waits: it asked for your yes in its terminal	待機中：ターミナルで許可を求めています
+waits until it's done	終わるまで待機します
+send anyway	それでも送信
+about 	対象：
+Choose a session to write to   i	書き込むセッションを選択   i
+Write to %.*s   i	%.*s に書く   i
+Sessions open on this project	このプロジェクトで開いているセッション
+No session here can be written to	書き込めるセッションはありません
+attached	接続中
+%.*s: can't be written to from here	%.*s：ここからは書き込めません
+▾  less	▾  折りたたむ
+▸  more	▸  続き
+write to an agent's session	エージェントのセッションに書く

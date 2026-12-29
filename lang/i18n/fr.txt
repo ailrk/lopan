@@ -441,3 +441,39 @@ all	tout
 editor: search in it, only matching lines	éditeur : rechercher, résultats seulement
 some of these have the same name: delete or move them one after the other	certains portent le même nom : supprimez-les ou déplacez-les un par un
 nothing to read in %.*s	rien à lire dans %.*s
+no agent's session is open here that can be written to	aucune session d'agent à laquelle écrire n'est ouverte ici
+that many wait already: take one back, or wait until it's done	trop de messages en attente : reprenez-en un, ou attendez qu'elle ait fini
+ended	terminée
+asked for your yes %u min ago	attend votre accord depuis %u min
+asks for your yes	demande votre accord
+busy for %u min	occupée depuis %u min
+what it does is not known	on ne sait pas ce qu'elle fait
+1 other	1 autre
+%u others	%u autres
+%.*s · %u new	%.*s · %u nouveaux
+1 session open	1 session ouverte
+%u sessions open	%u sessions ouvertes
+Not attached	Non reliée
+its session ended, and gave no sign that it has this	sa session s'est terminée sans signe de réception
+not sent: its session has ended	non envoyé : sa session est terminée
+not sent: it could not be written	non envoyé : écriture impossible
+being taken back	reprise en cours
+no sign that it has this: was it started so that lopan can write to it?	aucun signe de réception : a-t-elle été lancée de façon que lopan puisse lui écrire ?
+on its way	en route
+not taken: its lopan-agent does not answer	non pris : son lopan-agent ne répond pas
+waits for the one before it	attend le précédent
+not sent: nobody says if it is busy	non envoyé : on ne sait pas si elle est occupée
+looks busy for %u min	semble occupée depuis %u min
+waits: it asked for your yes in its terminal	attend : elle demande votre accord dans son terminal
+waits until it's done	attend qu'elle ait fini
+send anyway	envoyer quand même
+about 	sur 
+Choose a session to write to   i	Choisir une session à qui écrire   i
+Write to %.*s   i	Écrire à %.*s   i
+Sessions open on this project	Sessions ouvertes sur ce projet
+No session here can be written to	Aucune session ici ne peut recevoir de message
+attached	reliée
+%.*s: can't be written to from here	%.*s : impossible de lui écrire d'ici
+▾  less	▾  moins
+▸  more	▸  plus
+write to an agent's session	écrire à la session d'un agent
