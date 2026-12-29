@@ -21,7 +21,7 @@
 | `Ctrl+V` | search for what was copied (Cmd+V on a Mac): opens the search with it, or pastes it into the box that is open |
 | `0` | zoom out to the whole map |
 | `c` | next changed place: since the map opened, or else since the last commit |
-| `i` | write to a Claude Code session, under the log ([agents.md](agents.md#writing-to-a-session-from-the-map)) |
+| `i` | write to a Claude Code session, under the log ([agents.md](agents.md#writing-to-a-session-from-the-map)). While you write, `Page Up` and `Page Down` scroll the log |
 | `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |
 | `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
 | `F5` | look for changes now. If the program behind the map has ended, or the connection to another machine is gone, start it again |
@@ -38,7 +38,7 @@
 | `,` then `lines` | long lines: shown whole (the default: the box as wide as the longest line, up to 300 columns; longer lines, like minified JSON, wrap at 300), cut at 100 (a `›` at the edge; hover there for the whole line), or wrapped at 100 |
 | on a touch screen | drag to pan, and flick to let it glide; pinch to zoom; tap to select; tap with two fingers to zoom out; hold a finger still for the menu |
 | the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |
-| the ▴ on the follow log | fold it up to its title (remembered). While following, the log and the selection's panel keep fixed heights and scroll inside (the wheel, or drag the bar on the right); drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
+| the ▴ on the follow log | fold it up to its title (remembered). The log scrolls with the wheel, or by its bar. Away from its end it stays where you read, and says at its lower edge how much is new; a click there goes to the newest. While following, the log and the selection's panel keep fixed heights and scroll inside (the wheel, or drag the bar on the right); drag the gap between them to change the split (remembered). A folded one leaves the other the whole height |
 | click an agent's grey line in the log | open it: every step it took (reading, searching, running), each a click from its place |
 | `,` | settings: theme, detail level, editor, interface scale, where the cache and state live |
 | `s`, `p` | pin the selection (again to unpin); list all pins. A pin can carry a note (right click, "Pin with a note"). Pins show at every zoom level and on the minimap, and are saved with the project |

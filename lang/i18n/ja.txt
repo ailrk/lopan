@@ -509,3 +509,6 @@ No	いいえ
 %.*s may not read this map	%.*s はこのマップを読めません
 Click to stop it. What it has read already can't be taken back.	クリックで取り消します。すでに読まれた内容は取り戻せません。
 Click to be asked again.	クリックすると、もう一度確認します。
+%.*s may then read this map. What it reads may be sent to its maker.	送信すると、%.*s はこのマップを読めます。読んだ内容は提供元に送信されることがあります。
+Click to take that out: it then gets your message, and not the map.	クリックで取り消します。メッセージだけが届き、マップは読まれません。
+Click to let it read this map, with your next message.	クリックすると、次のメッセージでこのマップを読めるようになります。

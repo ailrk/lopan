@@ -1785,7 +1785,7 @@ internal void test_chat(void) {
     CHECK(file != NONE && other != NONE);
     select_node(v, file);
     View_Text(v, Str8Lit("this"));
-    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), 1) && v->sel.at == other);
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), Str8Lit("one"), 1) && v->sel.at == other);
     CHECK_STR(chat_about(v), "m.c");
     user_selects(v, NONE);
     CHECK_STR(chat_about(v), "m.c#a");
@@ -3241,6 +3241,140 @@ static void test_chat_reads(void) {
           !View_ReaderGiven(v, 10));
 }
 
+/* a place shown is in the log under its session's name; and what another moved the map to isn't hidden */
+static void test_show_signed(void) {
+    View *v = held_view();
+    AgentSession s = { .id = Str8Lit("0123456789ab"), .session = Str8Lit("two"), .name = Str8Lit("second") };
+    View_SetSessions(v, &s, 1, 0, 1000, 1);
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), Str8Lit("one"), 1));
+    CHECK(log_newest(v)->session == Str8Hash(Str8Lit("one")));
+    chat_attach(v, 0);
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), Str8Lit("one"), 2) && !chat_hides(v, log_newest(v)));
+    CHECK_STR(chat_says(v, log_newest(v)), "claude");
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), Str8Lit("two"), 3));
+    CHECK_STR(chat_says(v, log_newest(v)), "second");
+}
+
+/* the whole map lies beside the log, not under it: from the start, and when the log comes to a map nobody has moved */
+static void test_fit_beside_log(void) {
+    Gfx g = { .w = 1300,
+              .h = 800,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    g.ctx = &g;
+    for (u32 k = 0; k < 3; k++) { /* there at the start; coming later; coming to a map that was moved */
+        View *v = placed_view();
+        AgentSession s = { .id = Str8Lit("0123456789ab"), .session = Str8Lit("one"), .name = Str8Lit("first") };
+        View_SetSessions(v, &s, 1, 0, 1000, 1);
+        if (!k)
+            chat_attach(v, 0);
+        View_Draw(v, &g, 10);
+        f64 whole = v->ox;
+        if (k) {
+            if (k == 2) {
+                View_PanBy(v, 30, 0);
+                whole = v->ox;
+            }
+            chat_attach(v, 0);
+            for (u32 i = 0; i < 100; i++)
+                View_Draw(v, &g, 20 + i / 60.0);
+        }
+        Box64 b = v->box[v->ix->root];
+        f64 left = b.x * v->s + v->ox;
+        if (k == 2) {
+            CHECK(v->ox == whole);
+            continue;
+        }
+        CHECK(left >= v->log.x + v->log.w && left + b.w * v->s <= g.w && camera_as_fitted(v));
+        chat_attach(v, NONE); /* none: the map has the room again */
+        for (u32 i = 0; i < 100; i++)
+            View_Draw(v, &g, 30 + i / 60.0);
+        CHECK(!k || fabs(v->ox - whole) < 1e-6);
+    }
+}
+
+/* the sentence counts only while all of it is there to be read, in any width, and a click on it is on nothing else */
+static void test_chat_reads_drawn(void) {
+    View *v = placed_view();
+    Gfx g = { .w = 900,
+              .h = 700,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    g.ctx = &g;
+    AgentSession s = { .id = Str8Lit("0123456789ab"),
+                       .session = Str8Lit("one"),
+                       .name = Str8Lit("a session with quite a long name, so that it has to be cut somewhere in it"),
+                       .state = Str8Lit("works") };
+    Chat *c = &v->chat;
+    View_SetSessions(v, &s, 1, 0, 1000, 1);
+    View_SetAsked(v, b_true);
+    v->follow = b_true;
+    View_Draw(v, &g, 10);
+    CHECK(!c->reads_h && !c->reads_of); /* nobody is written to */
+    chat_attach(v, 0);
+    f32 widths[] = { 1400, 900, 500, 320 };
+    for (u32 i = 0; i < ArrayCount(widths); i++) {
+        g.w = widths[i];
+        View_Draw(v, &g, 20 + 10 * i);
+        CHECK(c->reads_h > 0 && c->reads_of && c->reads_x >= 0 && c->reads_x + c->reads_w <= g.w);
+        View_Draw(v, &g, 22 + 10 * i);
+        CHECK(chat_reads_said(v));
+        Hot *h = hot_at(v, c->reads_x + c->reads_w / 2, c->reads_y + c->reads_h / 2);
+        CHECK(h && h->kind == Hot_ChatReads);
+    }
+    g.w = 900;
+    View_Draw(v, &g, 70);
+
+    /* something over it, the log folded, the panels away: and it has to stand anew afterwards */
+    for (u32 k = 0; k < 4; k++) {
+        b32 *what[] = { &v->log.folded, &v->panels_hidden, &v->settings_open, &c->menu };
+        f64 now = 80 + 10 * k;
+        *what[k] = b_true;
+        View_Draw(v, &g, now);
+        View_Draw(v, &g, now + 2);
+        b32 over = b_false;
+        for (u32 i = c->reads_hot; c->reads_h > 0 && i < v->hot_count; i++) {
+            Hot *h = &v->hot[i];
+            over |= h->kind != Hot_ChatReads && h->x < c->reads_x + c->reads_w && c->reads_x < h->x + h->w &&
+                    h->y < c->reads_y + c->reads_h && c->reads_y < h->y + h->h;
+        }
+        CHECK(chat_reads_said(v) == (c->reads_h > 0 && !over));
+        CHECK(k > 1 || !chat_reads_said(v));
+        *what[k] = b_false;
+        View_Draw(v, &g, now + 3);
+        CHECK(k > 1 || !chat_reads_said(v));
+        View_Draw(v, &g, now + 5);
+        CHECK(chat_reads_said(v));
+    }
+    hot_add(v, c->reads_x + c->reads_w - 1, c->reads_y, 50, 50, Hot_Panel, 0); /* its last letter covered */
+    chat_reads_look(v);
+    CHECK(!chat_reads_said(v));
+    View_Draw(v, &g, 130);
+    View_Draw(v, &g, 132);
+
+    /* out by a click, in again by another; a No has its sign for that, and no click here */
+    Hot click = { .kind = Hot_ChatReads };
+    CHECK(reader_press(v, &click));
+    View_Draw(v, &g, 134);
+    CHECK(c->reads_h > 0 && View_ChatMayRead(v) == ChatRead_MayNot && !chat_reads_said(v));
+    CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_May);
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
+    v->readers[0].may = Read_No;
+    View_Draw(v, &g, 136);
+    Hot *h = hot_at(v, c->reads_x + c->reads_w / 2, c->reads_y + c->reads_h / 2);
+    CHECK(c->reads_h > 0 && (!h || h->kind != Hot_ChatReads));
+}
+
 static void test_reader_after(void) {
     View *v = View_Make();
     Gfx g = { .mono_advance = one_wide };
@@ -4087,6 +4221,9 @@ int main(void) {
     test_page_aside(arena);
     test_reader_after();
     test_chat_reads();
+    test_chat_reads_drawn();
+    test_fit_beside_log();
+    test_show_signed();
     test_tabs_odd(arena);
     test_panel();
     test_shown();

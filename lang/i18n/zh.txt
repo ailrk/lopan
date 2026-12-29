@@ -509,3 +509,6 @@ No	不允许
 %.*s may not read this map	%.*s 不能读取此地图
 Click to stop it. What it has read already can't be taken back.	单击即可停止。已读取的内容无法收回。
 Click to be asked again.	单击可重新询问。
+%.*s may then read this map. What it reads may be sent to its maker.	发送后，%.*s 可以读取此地图。它读取的内容可能会发送给其提供商。
+Click to take that out: it then gets your message, and not the map.	单击可取消：它只会收到您的消息，读不到地图。
+Click to let it read this map, with your next message.	单击后，它可随您的下一条消息读取此地图。

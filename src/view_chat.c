@@ -17,6 +17,7 @@
 #define CHAT_SIGN_SECONDS 10  /* given to a session, and no sign of it for so long: that is said */
 #define CHAT_BUSY_SECONDS 300 /* it may have been stopped (Esc), of which nobody hears: it can be sent all the same */
 #define CHAT_LINES        5   /* the line to write in grows to so many */
+#define CHAT_READS_LINES  12  /* the sentence that it may read the map: more than it ever has */
 
 internal b32 chat_on(View *v) {
     return v->chat.to.id_len != 0;
@@ -193,7 +194,11 @@ internal b32 chat_free(ChatSession const *s) {
     return s->does == Chat_Rests && !s->handed;
 }
 
-internal b32 chat_reads_said(View *v); /* view_reader.c */
+/* view_reader.c */
+internal b32 chat_reads_said(View *v);
+internal b32 chat_reads_no(View *v);
+internal void chat_reads_shown(View *v);
+internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
 /* line: as VCmd_Write has it */
 internal void chat_give(View *v, ChatMsg *m, u32 line) {
@@ -590,9 +595,9 @@ internal void chat_dot(View *v, f32 x, f32 cy, ChatDoes does, b32 ended) {
         Gfx_Round(v->g, x + U(v, 1.5f), cy - d / 2 + U(v, 1.5f), d - U(v, 3), d - U(v, 3), d / 2, v->pal.panel);
 }
 
-/* what it does, in words: busy for 2 min */
-internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32 ended) {
-    u64 min = v->chat.unix_now > s->since ? (v->chat.unix_now - s->since) / 60 : 0;
+/* what it does, in words: busy for 2 min; in a narrow row (`since` false) without the time */
+internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32 ended, b32 since) {
+    u64 min = since && v->chat.unix_now > s->since ? (v->chat.unix_now - s->since) / 60 : 0;
     if (ended)
         return TR("ended");
     if (s->does == Chat_Asks)
@@ -645,7 +650,9 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
         tx += text_fit(v, Font_Bold, fs, chat_name(&c->to), room - U(v, 16), &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Bold, fs, x + U(v, 28), base, cut, v->pal.in, 0);
         tx += g->text(g->ctx, Font_Sans, ss, tx, base, Str8Lit(" \xe2\x96\xbe"), v->pal.in, 0) + U(v, 8);
-        String8 does = chat_does_said(v, t.arena, &c->to, c->ended);
+        String8 does = chat_does_said(v, t.arena, &c->to, c->ended, b_true);
+        if (g->text_width(g->ctx, Font_Sans, ss, does) > right - nw - U(v, 14) - tx)
+            does = chat_does_said(v, t.arena, &c->to, c->ended, b_false);
         if (does.size && right - nw - U(v, 14) - tx > U(v, 30)) {
             text_fit(v, Font_Sans, ss, does, right - nw - U(v, 14) - tx, &cut, buf, sizeof(buf));
             g->text(g->ctx, Font_Sans, ss, tx, base, cut,
@@ -680,6 +687,22 @@ internal u32 chat_line_wrap(View *v, f32 w, String8 *lines, String8 **from) {
     return shown;
 }
 
+/* On a map of something else than code here: what a message to that session lets it do. Whole, however narrow the log is,
+ * as it is a yes; only a very long name is cut in its middle */
+internal u32 chat_reads_wrap(View *v, Arena *arena, f32 w, String8 *lines, u32 most) {
+    ChatRead may = View_ChatMayRead(v);
+    if (may == ChatRead_Nothing)
+        return 0;
+    f32 ss = U(v, 11.5f), room = w - U(v, 24 + 15);
+    String8 name = middle_cut(v, arena, Font_Sans, ss, chat_name(&v->chat.to), room);
+    String8 says =
+        Str8F(arena,
+              may == ChatRead_May ? TRF("%.*s may then read this map. What it reads may be sent to its maker.")
+                                  : TRF("%.*s may not read this map"),
+              Str8Expand(name));
+    return wrap_text(v, Font_Sans, ss, says, room, room, lines, most);
+}
+
 internal f32 chat_foot_h(View *v, f32 w) {
     if (!chat_any(v))
         return 0;
@@ -690,7 +713,11 @@ internal f32 chat_foot_h(View *v, f32 w) {
     for (u32 k = 0; k < v->chat.wait_count; k++)
         if (chat_wait_shown(v, k))
             h += U(v, 43);
-    return h;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 reads[CHAT_READS_LINES];
+    u32 n = chat_reads_wrap(v, t.arena, w, reads, ArrayCount(reads));
+    ScratchRelease(t);
+    return h + (n ? U(v, 16) * (f32)n + U(v, 8) : 0);
 }
 
 /* why a message isn't with the session yet; `may`: it can be sent all the same; `bad`: something is wrong */
@@ -729,7 +756,7 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
     u64 busy = c->unix_now > s->since ? c->unix_now - s->since : 0;
     if (s->does != Chat_Rests && busy >= CHAT_BUSY_SECONDS) {
         *may = b_true;
-        return s->does == Chat_Asks ? chat_does_said(v, arena, s, b_false)
+        return s->does == Chat_Asks ? chat_does_said(v, arena, s, b_false, b_true)
                                     : Str8F(arena, TRF("looks busy for %u min"), (u32)(busy / 60));
     }
     if (s->does == Chat_Asks)
@@ -784,7 +811,54 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
     ScratchRelease(t);
 }
 
-/* under the log: what waits, what goes along, and the line */
+/* The sentence, with a dot as the signs of those who read have it: in its colour, it may. A click takes that out, or
+ * puts it back. How high it is */
+internal f32 chat_draw_reads(View *v, f32 x, f32 y, f32 w) {
+    Gfx *g = v->g;
+    Chat *c = &v->chat;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 lines[CHAT_READS_LINES];
+    u32 n = chat_reads_wrap(v, t.arena, w, lines, ArrayCount(lines));
+    f32 lh = U(v, 16), h = lh * (f32)n + U(v, 4), dot = U(v, 7);
+    if (n) {
+        b32 may = View_ChatMayRead(v) == ChatRead_May;
+        c->reads_x = x + U(v, 4);
+        c->reads_y = y - U(v, 2);
+        c->reads_w = w - U(v, 8);
+        c->reads_h = h;
+        c->reads_hot = v->hot_count;
+        if (!chat_reads_no(v) &&
+            spot(v, c->reads_x, c->reads_y, c->reads_w, c->reads_h, Hot_ChatReads, 0, Spot_Pointer))
+            tip_ask(v, x, w, y, h,
+                    may ? TR("Click to take that out: it then gets your message, and not the map.")
+                        : TR("Click to let it read this map, with your next message."));
+        Gfx_Round(g, x + U(v, 12), y + (lh - dot) / 2, dot, dot, dot / 2, may ? v->pal.in : v->pal.dim);
+        for (u32 k = 0; k < n; k++)
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), x + U(v, 12 + 15), y + lh * ((f32)k + 0.75f), lines[k], v->pal.dim,
+                    0);
+    }
+    ScratchRelease(t);
+    return n ? h + U(v, 4) : 0;
+}
+
+/* When all is drawn: does the sentence stand there whole, with nothing over it? Else it is as if it had not been said */
+internal void chat_reads_look(View *v) {
+    Chat *c = &v->chat;
+    f32 x = c->reads_x, y = c->reads_y, w = c->reads_w, h = c->reads_h;
+    b32 seen = h > 0 && x >= 0 && y >= 0 && x + w <= v->W && y + h <= v->H && v->hot_count < MAX_HOT;
+    for (u32 k = c->reads_hot; seen && k < v->hot_count; k++) {
+        Hot *over = &v->hot[k];
+        if (over->kind != Hot_ChatReads && over->x < x + w && x < over->x + over->w && over->y < y + h &&
+            y < over->y + over->h)
+            seen = b_false;
+    }
+    if (seen)
+        chat_reads_shown(v);
+    else
+        c->reads_of = 0;
+}
+
+/* under the log: what waits, what goes along, whether it may read the map, and the line */
 internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     Chat *c = &v->chat;
@@ -813,6 +887,7 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
         c->about_y = y + bs / 2;
         y += U(v, 19);
     }
+    y += chat_draw_reads(v, x, y, w);
     /* the line stands in a frame, which says who has the keys as the editor's does: in this colour it has */
     u32 n = 1;
     String8 lines[128], *from = 0;
@@ -938,7 +1013,11 @@ internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f3
     u8 buf[400];
     String8 cut;
     chat_dot(v, x + U(v, 12), y + U(v, 13), pale ? Chat_Unknown : s->does, b_false);
-    String8 does = here ? TR("attached") : pale ? Str8(0, 0) : chat_does_said(v, arena, s, b_false);
+    String8 does = here ? TR("attached") : pale ? Str8(0, 0) : chat_does_said(v, arena, s, b_false, b_true);
+    /* (the name goes first: the time is left out where they don't both fit) */
+    f32 name_w = g->text_width(g->ctx, Font_Bold, fs, chat_name(s));
+    if (!here && !pale && name_w + U(v, 10) + g->text_width(g->ctx, Font_Sans, ss, does) > right - tx)
+        does = chat_does_said(v, arena, s, b_false, b_false);
     f32 dw = text_fit(v, Font_Sans, ss, does, (right - tx) * 0.5f, &cut, buf, sizeof(buf));
     g->text(g->ctx, Font_Sans, ss, right - dw, y + U(v, 17), cut,
             s->does == Chat_Asks && !here ? v->pal.out : v->pal.dim, 0);
@@ -1042,4 +1121,6 @@ internal void chat_state(View *v, Out *o) {
     if (v->log.w > 0 && !v->log.folded && chat_any(v))
         OutF(o, "chat_at %d %d %d %d %d\n", (int)(v->log.x + U(v, 40)), (int)c->head_y, (int)c->line_y, (int)c->about_y,
              (int)(c->menu ? c->menu_y : 0));
+    if (c->reads_h > 0)
+        OutF(o, "reads_at %d %d\n", (int)(c->reads_x + c->reads_w / 2), (int)(c->reads_y + c->reads_h / 2));
 }

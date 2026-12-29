@@ -198,7 +198,7 @@ void View_ReadersGone(View *v); /* another map, or another connection to its sou
 void View_SetPlace(View *v, String8 place, String8 program);
 String8 View_Place(View *v);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
-b32 View_Show(View *v, String8 place, String8 from, f64 now);
+b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now);
 void View_SetLeftPans(View *v,
                       b32 pans); /* a left drag always pans (the default), else (`left select`) on code it picks text */
 void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `view 3d`) */

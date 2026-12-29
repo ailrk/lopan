@@ -132,6 +132,14 @@ internal b32 reads_refused(View *v, u64 session) {
     return b_false;
 }
 
+/* the user said No to the one written to: its sign alone changes that */
+internal b32 chat_reads_no(View *v) {
+    for (u32 k = 0; k < v->reader_count; k++)
+        if (v->readers[k].may == Read_No && v->readers[k].of == v->chat.to.hash)
+            return b_true;
+    return b_false;
+}
+
 b32 View_ReaderGiven(View *v, u64 word) {
     Reader *r = reader_find(v, word);
     if (!r || r->may != Read_Asked || reads_refused(v, r->of))

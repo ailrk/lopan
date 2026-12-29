@@ -492,7 +492,7 @@ internal String8 wants_to_show(Arena *arena, String8 place) {
 internal b32 agent_shows(App *a, InboxMsg const *m) {
     String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
     b32 may = !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
-    b32 moved = may && View_Show(a->view, m->place, m->from, app_now(a));
+    b32 moved = may && View_Show(a->view, m->place, m->from, m->session, app_now(a));
     ArenaTemp t = ScratchGet(0, 0);
     if (m->text.size || !moved)
         View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,

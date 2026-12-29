@@ -659,6 +659,7 @@ internal void draw_all(View *v) {
     v->hot_count = v->surface.now = 0;
     v->surface.reached = b_false;
     v->link_count = 0;
+    v->chat.reads_h = 0;
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
@@ -718,6 +719,7 @@ internal void draw_all(View *v) {
         draw_help(v);
     draw_reader_line(v); /* over all else: nothing hides who asks */
     draw_reader_signs(v);
+    chat_reads_look(v);
     v->W = map_w;
     v->H = map_h;
     draw_tip_asked(v); /* over everything: a tip is the last word */
@@ -750,13 +752,18 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         camera_set(v, v->s, cx, cy);
     else if (v->W != old_w || v->H != old_h)
         map_room_changed(v, was_fitted);
+    else if (was_fitted && has_log(v) != v->had_log)
+        fit_glide(v); /* the log came or went, by the user's hand: nobody has moved the map since it was fitted */
+    v->had_log = has_log(v);
 
     if (v->flying) {
         f64 t = ease((now - v->fly_t0) / FLY_SECONDS);
         f64 s = exp(log(v->fly_s0) + (log(v->fly_s1) - log(v->fly_s0)) * t);
         camera_set(v, s, v->fly_cx0 + (v->fly_cx1 - v->fly_cx0) * t, v->fly_cy0 + (v->fly_cy1 - v->fly_cy0) * t);
-        if (now - v->fly_t0 >= FLY_SECONDS)
+        if (now - v->fly_t0 >= FLY_SECONDS) {
+            camera_set(v, v->fly_s1, v->fly_cx1, v->fly_cy1); /* (to the last digit) */
             v->flying = b_false;
+        }
     }
     if (v->morphing && now - v->morph_t0 >= 0.35)
         v->morphing = b_false;

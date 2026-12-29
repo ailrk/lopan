@@ -16,6 +16,10 @@ If you open folders that others gave you, take this one: opening one could run c
 - You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
   comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
   has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
+- It can be any session that runs on your machine, whatever folder it works in, and from any map. From a map of something else than code,
+  a message also lets the session read that map. A sentence beside the line says so, and a click on it takes that out.
+- An agent can show you several places at once: the map goes to where all of them are in view and outlines them. `Esc` ends it, and a click
+  on its line in the timeline brings them back. `lopan tell --focus` does it, too, with more than one `--at`.
 - An agent can read a map of something else than code that you have open, such as a running program or a cluster, once you click Allow
   in its window. You see who asks, for what and why; a click on the sign at the foot of the window ends it. Without your yes the agent isn't
   told what the map is of ([docs/agents.md](docs/agents.md)). New tools: `maps` and `read`; `find`, `describe` and `inside` take a `map`.
@@ -64,7 +68,12 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
 - In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
   choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
+- The timeline scrolls evenly, by where you are in it and not from message to message. What you opened stays open, and what you read stays
+  where it is while new messages come in below; their number stands at the lower edge, and a click on it goes there. While you write,
+  `Page Up` and `Page Down` scroll, too.
 - A long message in the timeline opens with a click on `more`; it was cut at six lines. A name in it that is one place on the map is a link.
+  Tables, lists and code in it are set as such.
+- With a menu or a list open, only what lies on top lights up under the pointer, not what is behind it.
 - What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
   run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
 - A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.

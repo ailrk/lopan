@@ -509,3 +509,6 @@ No	Non
 %.*s may not read this map	%.*s n'a pas le droit de lire cette carte
 Click to stop it. What it has read already can't be taken back.	Cliquez pour l'arrêter. Ce qui a déjà été lu ne peut pas être repris.
 Click to be asked again.	Cliquez pour que la question soit posée de nouveau.
+%.*s may then read this map. What it reads may be sent to its maker.	%.*s pourra alors lire cette carte. Ce qui est lu peut être envoyé à son éditeur.
+Click to take that out: it then gets your message, and not the map.	Cliquez pour retirer cela : votre message sera reçu, mais pas la carte.
+Click to let it read this map, with your next message.	Cliquez pour permettre la lecture de cette carte avec votre prochain message.

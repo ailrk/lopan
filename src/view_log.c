@@ -474,7 +474,7 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 }
 
 /* place: one, or several, a line each */
-b32 View_Show(View *v, String8 place, String8 from, f64 now) {
+b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now) {
     char t[160];
     int n;
     if (Str8FindByte(place, '\n') != STR8_NOT_FOUND) {
@@ -494,7 +494,9 @@ b32 View_Show(View *v, String8 place, String8 from, f64 now) {
         String8 name = display_name(v, at);
         n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);
     }
-    log_push(v, Log_Say, from, 0, place, Str8(t, n), now);
+    /* whose it is; but one that isn't written to moved the map as well, and that is not hidden with its words (chat_hides) */
+    u64 of = session.size ? Str8Hash(session) : 0;
+    log_push(v, Log_Say, from, chat_on(v) && of != v->chat.to.hash ? 0 : of, place, Str8(t, n), now);
     return b_true;
 }
 

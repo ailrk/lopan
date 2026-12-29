@@ -766,6 +766,8 @@ typedef struct {
     f64 reads_since; /* and since when */
     /* where things were drawn, for a script */
     f32 head_y, line_y, about_y, menu_y;
+    f32 reads_x, reads_y, reads_w, reads_h; /* where the sentence stands that it may read; h 0: it doesn't */
+    u32 reads_hot;                          /* what takes a click from this one on lies over it, or is it */
 } Chat;
 
 /* an agent's program that wants to read this map (view_reader.c), and what the user said */
@@ -872,6 +874,7 @@ struct View {
     u32 cannot; /* what this map does not offer, of Source_Files and Source_Edits: no key, no menu has it */
     b32 fitted;
     f64 fit_s, fit_ox, fit_oy; /* the camera as the fit of the whole map left it: still there, nobody moved it */
+    b32 had_log;               /* in the frame before: the whole map makes room for it as it comes */
     f64 zoom_to, zoom_x, zoom_y, last_draw; /* the wheel sets a scale to glide to, about a point */
     Reading read;
 
@@ -1884,15 +1887,19 @@ internal b32 has_layers_card(View *v) {
  * not by how tall they stand now: a card that folds or grows moves nothing.
  *
  *   beside_panel   a place is being looked at: the panel that describes it
- *                  is on the left
+ *                  is on the left. The log takes the same room, if there is one
  */
+internal b32 has_log(View *v) {
+    return v->follow || v->chat.to.id_len;
+}
+
 internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
     *left = 0;
     *right = 0;
     if (v->panels_hidden || W <= 900 * v->ui)
         return; /* a narrow window: the cards are over the map anyway */
 
-    if (beside_panel)
+    if (beside_panel || has_log(v))
         *left = (LEFT_W + 24) * v->ui;
 
     /* the cards of the top row, from the right edge: the lines and layers,
@@ -3088,6 +3095,17 @@ void View_Fit(View *v) {
     v->fit_s = v->s;
     v->fit_ox = v->ox;
     v->fit_oy = v->oy;
+}
+
+/* the same, but it glides there, and is as fitted when it has arrived */
+internal void fit_glide(View *v) {
+    f64 from = v->s, ox = v->ox, oy = v->oy, s, cx, cy;
+    fit_box(v, v->box[v->ix->root], 0, &s, &cx, &cy);
+    View_Fit(v);
+    v->s = from;
+    v->ox = ox;
+    v->oy = oy;
+    fly_to(v, s, cx, cy);
 }
 
 /* is the camera still where the fit of the whole map left it? */

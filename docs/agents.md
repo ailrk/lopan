@@ -86,6 +86,9 @@ Under the search box, the log of follow mode has a line to write in. Press
 - The answer stands under your message. What Claude says at the end of its
   turn is behind `more`. A name in an answer that is one place on the map
   is a link to it.
+- The wheel scrolls the log, and so do **Page Up** and **Page Down** while
+  you write. What comes in meanwhile doesn't move what you read: its number
+  stands at the lower edge, and a click on it goes to the newest.
 
 **Which sessions there are.** The list has every session that runs with
 `lopan-agent`, whatever folder it works in, so you can write from any map: of
