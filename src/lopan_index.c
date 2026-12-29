@@ -34,7 +34,17 @@ void OutF(Out *o, char const *fmt, ...) {
     va_start(args, fmt);
     int n = vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    OutStr(o, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
+    if (n < (int)sizeof(buf)) {
+        OutStr(o, Str8(buf, Max(n, 0)));
+        return;
+    }
+    ArenaTemp t = ScratchGet(&o->arena, 1);
+    char *all = PushArrayNoZero(t.arena, char, (usize)n + 1);
+    va_start(args, fmt);
+    vsnprintf(all, (usize)n + 1, fmt, args);
+    va_end(args);
+    OutStr(o, Str8(all, n));
+    ScratchRelease(t);
 }
 
 /* Without printf for what layouts hold, numbers within a rounding of a

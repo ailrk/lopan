@@ -471,6 +471,20 @@ static void test_inbox(Arena *arena) {
 
 /* ---- the mailbox: what the window writes reaches one session, and only it ---- */
 
+/* what is printed comes whole, however long: at the buffer's size, one before and one after, and far beyond it */
+static void test_out_long(Arena *arena) {
+    u8 *a = PushArrayNoZero(arena, u8, 100000);
+    memset(a, 'a', 100000);
+    u32 sizes[] = { 0, 509, 510, 511, 512, 513, 100000 };
+    for (u32 i = 0; i < ArrayCount(sizes); i++) {
+        Out o = OutMake();
+        OutF(&o, "%.*s|", (int)sizes[i], (char *)a);
+        String8 s = OutString(&o);
+        CHECK(s.size == sizes[i] + 1 && s.str[sizes[i]] == '|');
+        ArenaRelease(o.arena);
+    }
+}
+
 /* an agent's question on its way to a window and back, and what must not come through */
 static void test_desk(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
@@ -522,6 +536,10 @@ static void test_desk(Arena *arena) {
     ask = got;
     ask.reader = other.id;
     CHECK(Desk_Key(&ask) != mine);
+    /* nor is it for another session of the same program (/clear), which the window knows to be the same program */
+    ask = got;
+    ask.session = Str8Lit("another");
+    CHECK(Desk_Key(&ask) != mine && Desk_Program(&ask) == Desk_Program(&got));
 
     /* a yes taken back takes the answers with it that were not fetched: his that had it, and only what says something */
     ask = got;
@@ -1817,6 +1835,15 @@ static void test_reader(void) {
     Reader *r = reader_find(v, 9);
     CHECK_STR(Str8(r->name, r->name_len), "claude ");
     CHECK_STR(Str8(r->why, r->why_len), "a' b c");
+    v->reader_count = 0;
+    CHECK(View_ReaderAsks(v, 10, Str8Lit("x"), Str8Lit("1"), Str8(0, 0),
+                          Str8Lit("ok\xe2\x80\x9d \xc2\xab"
+                                  "b\xef\xbc\x82")));
+    CHECK_STR(Str8(v->readers[0].why, v->readers[0].why_len), "ok' 'b'");
+    for (u64 k = 11; k < 18; k++)
+        CHECK(View_ReaderAsks(v, k, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0)));
+    CHECK(!View_ReaderAsks(v, 18, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0))); /* no room: said, not hidden */
+    v->reader_count = 0;
 
     /* another map, or the same from a new connection: nobody has a yes for that */
     v->readers[0].may = Read_Yes;
@@ -3311,6 +3338,7 @@ int main(void) {
     test_inbox(arena);
     test_sessions(arena);
     test_desk(arena);
+    test_out_long(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);

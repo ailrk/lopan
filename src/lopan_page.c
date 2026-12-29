@@ -891,6 +891,7 @@ internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
     tab->tint = tab_flag(flags, Str8Lit("tint"));
     tab->aside = tab_flag(flags, Str8Lit("aside"));
     tab->find = tab_flag(flags, Str8Lit("find"));
+    tab->find_seen = tab->find && tab_flag(flags, Str8Lit("find-seen"));
     return tab->name.size > 0 && tab->name.size <= TAB_NAME_MAX;
 }
 

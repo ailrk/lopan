@@ -22,7 +22,7 @@ check() { # WHAT, CONDITION
     printf 'n\t.\t\tdir\th0\t0\t0\tshop\nn\tweb\t.\tservice\th1\t0\t0\tweb front\nn\tdb\t.\tservice\th2\t0\t0\tdatabase\n'
     printf 'n\tq\t.\tgroup\th3\t0\t0\tqueue\nn\tq/a\tq\tservice\th4\t1\t2\tworker a\n'
     printf 'e\ttalks\tweb\tdb\t7\na\t.\tlayer:load\ttint\na\tweb\tload\t70\na\tdb\tload\t95\n'
-    printf 'a\tweb\ttabs\tevents\\t2\\t12\\tpanel parts find end\\nabout\\t1\n'
+    printf 'a\tweb\ttabs\tevents\\t2\\t12\\tpanel parts find find-seen end\\nabout\\t1\\t\\tfind\n'
     printf 'b\t.\t0\t0\t100\t60\t6\t0\t0\nb\tweb\t4\t10\t40\t20\t0\t0\t0\nb\tdb\t50\t10\t45\t20\t0\t0\t0\n'
     printf 'b\tq\t4\t35\t40\t20\t4\t0\t0\nb\tq/a\t6\t42\t10\t8\t0\t0\t0\nt\tq/a\tstate  idle\\nsince  noon\\n\n'
     awk 'BEGIN { t = "NAME  WHEN  WHAT\\n"; s = "1\\t1\\t16\\t6\\n"
@@ -33,6 +33,8 @@ check() { # WHAT, CONDITION
         printf "t\tweb\t%s\t%s\t\t2\tevents\n", t, s }'
     printf 't\tweb\tkind  web\\nbacked by database\\n\t2\\t11\\t8\\t\\t\\t\\tdb\\n\t\t1\tabout\n'
     printf 't\tweb\tk90 failed\\nWhy\\nno room\\nWhere\\nhost 3\\npassword ****\\n\t2\\t1\\t3\\t6\\n4\\t1\\t5\\t6\\n6\\t11\\t4\\t1\\t\\t\\t\\t\\t\\t\\t\\t\\tshown\\n\t\t2\tevents\tpanel\tk90\n'
+    printf 't\tweb\tk90 failed\\nWhy\\nno room\\n\t2\\t1\\t3\\t6\\n\t\t1\tevents\tpanel\tk90\n'
+    printf 't\tweb\tfound 1\\ne90  gone wrong\\n\t2\\t1\\t3\\t\\tk90\\tan event\\n\t\t1\tevents\tfind\twrong\n'
     printf 'find\tlost\t0\nfind\tlost\tweb\tlost event\tevent\tin web front\tevents\t2\tk90\n'
 } > "$t/shop"
 mkdir "$t/code"
@@ -101,7 +103,7 @@ check "a tab whose end matters is read from the end" 'answer 6 | grep -q "NAME  
 check "and from its beginning when asked, 4 KB, with how to go on" 'answer 7 | grep -q "|e1  12:01 .*\[k1\]|.*go on with from=[0-9]*|$" && [ "$(answer 7 | wc -c)" -lt 4500 ]'
 check "a key: its line, and the first part of what there is to say (got: $(answer 8))" 'answer 8 | grep -q "line 91: e90 .*|k90 failed|Why|no room|other parts (part=...): Where (2 lines)|"'
 check "another part; what is hidden stays hidden (got: $(answer 9))" 'answer 9 | grep -q "Where|host 3|password \*\*\*\*|.*Only the user can have it shown" && ! grep -q "shown" "$t/shop.asked"'
-check "a key that is gone gives no other's panel (got: $(answer 10))" 'answer 10 | grep -q "it may have moved to another page, or gone"'
+check "a key that is gone: said, and no other's panel (got: $(answer 10))" 'answer 10 | grep -q "The key gone isn.t on this page" && ! grep -q "panel	gone" "$t/shop.asked"'
 check "find says where in a thing it is (got: $(answer 11))" 'answer 11 | grep -q -- "-> web tab=events page=2 key=k90|"'
 check "a link says where it leads (got: $(answer 12))" 'answer 12 | grep -q "backed by database  -> db|"'
 check "taken back, it gets nothing more (got: $(answer 13))" '[ "$(answer 13)" = "Not allowed." ] && grep -q "^reader no claude" "$t/said"'
@@ -127,6 +129,43 @@ wait
 told=$(grep '^asked\|^ok\|^reader' "$t/said" | cut -f1 | sort | tr '\n' ' ') # (what sh prints comes before what lopan had said)
 check "with another's id and no word of theirs one is asked about anew, and told nothing (got: $told)" \
     '[ "$told" = "asked reader asked claude reader yes claude 0f0b reader yes claude 0f0b " ]'
+
+# what is found in all of a tab, and then its key, also on a page that doesn't have it; a map of many boxes named whole;
+# and after /clear, another session in the same program, the yes is over
+{
+    cat "$t/shop"
+    i=0
+    while [ $i -lt 30 ]; do printf 'n\tbox/%s\t.\tservice\th%s\t0\t0\ta box with a rather long name, number %s\n' $i $i $i; i=$((i + 1)); done
+} > "$t/shop.big"
+cp "$t/shop" "$t/shop.was"
+mv "$t/shop.big" "$t/shop"
+(
+    the_map
+    call 1 maps '{"why":"a"}'
+    call 2 maps '{"why":"a"}'
+    call 3 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"find\":\"wrong\"}"
+    call 4 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"find\":\"wrong\",\"key\":\"k90\"}"
+    call 5 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"page\":1,\"key\":\"k90\"}"
+    call 7 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"about\",\"find\":\"password=12\"}"
+    sleep 1
+    # (what the hook leaves when a session begins, under the number of who started both: this shell)
+    printf '7777aaaa\tmended\trests\t1\n' > "$t/of"
+    for p in "$t/state/lopan/sessions"/of-*; do cp "$t/of" "$p"; done
+    call 6 inside "{\"map\":\"$M\"}"
+) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
+window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; state; desk; state; sh sleep 0.5"
+wait
+rm -rf "$t/state/lopan/sessions"
+mv "$t/shop.was" "$t/shop"
+check "maps comes whole, however long (it has $(answer 2 | wc -c) bytes)" '[ "$(answer 2 | tr "|" "\n" | grep -c "a box with a rather long name, number [0-9]*  id box/[0-9]*$")" = 30 ]'
+check "what is found in all of a tab has its keys (got: $(answer 3))" 'answer 3 | grep -q "of what was found for wrong.*e90  gone wrong  \[k90\]"'
+check "and by its key there is more (got: $(answer 4))" 'answer 4 | grep -q "line 2: e90  gone wrong.*k90 failed|Why|no room"'
+check "its key on a page without it: the source isn't asked (got: $(answer 5))" 'answer 5 | grep -q "Name the page, or the find, where it stood"'
+check "a tab that may find by what it hides: an agent's guess never reaches the source (got: $(answer 7))" \
+    'answer 7 | grep -q "An agent can.t look through all of this tab" && ! grep -q "password" "$t/shop.asked"'
+asked=$(answer 6)
+check "after /clear the yes is over, and the line names the session of now (got: $asked; $(grep '^reader' "$t/said" | tr '\n' ' '))" \
+    'echo "$asked" | grep -q "^You may not read this map yet" && [ "$(grep "^reader" "$t/said" | tail -1)" = "reader asked claude 7777 \"mended\"" ]'
 
 # a page that changed between two parts of it, as long as before; and a list whose values did
 (

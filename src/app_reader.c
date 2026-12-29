@@ -34,15 +34,28 @@ internal void desk_open(App *a) {
     ScratchRelease(t);
 }
 
-/* the agent's program, to notice when it ends */
+internal void desk_reader_gone(App *a, u32 k) {
+    Desk_Sweep(&a->desk, a->desk_readers[k].key);
+    View_ReaderGone(a->view, a->desk_readers[k].key);
+    a->desk_readers[k] = a->desk_readers[--a->desk_reader_count];
+    a->dirty = b_true;
+}
+
+/* The agent's program, to notice when it ends. In another session now, it is no longer who was asked about: that line, that
+ * yes or no and its sign go */
 internal void desk_reader(App *a, MapAsk const *ask, u64 key) {
-    for (u32 k = 0; k < a->desk_reader_count; k++)
+    u64 program = Desk_Program(ask);
+    for (u32 k = a->desk_reader_count; k-- > 0;) {
         if (a->desk_readers[k].key == key)
             return;
+        if (a->desk_readers[k].program == program)
+            desk_reader_gone(a, k);
+    }
     if (a->desk_reader_count == ArrayCount(a->desk_readers))
         return;
     DeskReader *r = &a->desk_readers[a->desk_reader_count++];
     r->key = key;
+    r->program = program;
     MemCopy(r->id, ask->reader.str, sizeof(r->id));
 }
 
@@ -51,14 +64,10 @@ internal void desk_tidy(App *a) {
     Desk_Sweep(&a->desk, 0);
     for (u32 k = a->desk_reader_count; k-- > 0;) {
         DeskReader *r = &a->desk_readers[k];
-        b32 runs = Reader_Runs(Str8(r->id, sizeof(r->id)));
-        if (!runs || View_ReaderMay(a->view, r->key) != Read_Yes)
+        if (!Reader_Runs(Str8(r->id, sizeof(r->id))))
+            desk_reader_gone(a, k);
+        else if (View_ReaderMay(a->view, r->key) != Read_Yes)
             Desk_Sweep(&a->desk, r->key);
-        if (runs)
-            continue;
-        View_ReaderGone(a->view, r->key);
-        *r = a->desk_readers[--a->desk_reader_count];
-        a->dirty = b_true;
     }
 }
 
@@ -132,11 +141,10 @@ internal b32 desk_serve(App *a) {
         u64 key = Desk_Key(&ask);
         a->dirty = b_true;
         desk_reader(a, &ask, key);
-        /* (without room for another there is no line, and no answer but no) */
         b32 known = View_ReaderAsks(a->view, key, ask.from, ask.session, ask.title, ask.why);
         ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
         if (may != Read_Yes)
-            Desk_Answer(&a->desk, &ask, may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
+            Desk_Answer(&a->desk, &ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
         else if (View_Index(a->view) && !Proj_Gone(a->proj)) {
             ask_told(a, &ask);
             ask_start(a, &ask);

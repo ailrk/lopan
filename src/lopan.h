@@ -466,13 +466,14 @@ typedef struct {
 typedef struct {
     String8 name, says; /* says: a few letters beside the name */
     u32 pages;
-    b32 first; /* a window opened on the node opens here */
-    b32 end;   /* it opens at its end, and stays there while the reader does */
-    b32 panel; /* there is more to say about what is on it */
-    b32 parts; /* and that is in parts */
-    b32 tint;  /* its cells stand on a ground, a tone for each KEY */
-    b32 aside; /* its titles stand beside what they are over, where there is room */
-    b32 find;  /* the source can look through all of it */
+    b32 first;     /* a window opened on the node opens here */
+    b32 end;       /* it opens at its end, and stays there while the reader does */
+    b32 panel;     /* there is more to say about what is on it */
+    b32 parts;     /* and that is in parts */
+    b32 tint;      /* its cells stand on a ground, a tone for each KEY */
+    b32 aside;     /* its titles stand beside what they are over, where there is room */
+    b32 find;      /* the source can look through all of it */
+    b32 find_seen; /* and finds only by what its pages show: an agent may have it look, too */
 } Tab;
 /* a node's tabs, from its attribute, in `arena`, in the order of their row; how many: 0 if it has none */
 u32 Tabs_Read(String8 lines, Arena *arena, Tab **out);
@@ -799,8 +800,10 @@ b32 Desk_Open(Desk *d);
 void Desk_Close(Desk *d);
 String8 Desk_Dir(Arena *arena);                    /* the folder where they arrive, to be watched */
 b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask); /* one that waits, taken away; false: there is none */
-u64 Desk_Key(MapAsk const *ask);                   /* who asks, as a number: what a yes is given to; never 0 */
-/* how: ok (the text is what was asked for), asked (the user has not answered), no */
+/* who asks, as a number: the agent's program, and that in its session of now, to which a yes is given. Never 0 */
+u64 Desk_Program(MapAsk const *ask);
+u64 Desk_Key(MapAsk const *ask);
+/* how: ok (the text is what was asked for), asked (the user has not answered), no, full (no room to ask them) */
 b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, AskPart part, String8 text);
 /* answers nobody fetched are taken away: those that are old; with a key, all that say something of the map to that asker */
 void Desk_Sweep(Desk *d, u64 key);

@@ -74,10 +74,11 @@ internal u32 ask_node(Index *ix, MapAsk const *ask, Out *o) {
 }
 
 /* which page or list an answer is a part of */
-internal u64 part_of(char const *tool, String8 id, String8 tab, u32 k, MapAsk ask) {
+internal u64 part_of(char const *tool, String8 id, String8 tab, u32 k, MapAsk const *ask) {
     Out o = OutMake();
-    OutF(&o, "%s\t%u\t%u\t", tool, k, ask.nth);
-    String8 fields[] = { id, tab, ask.key, ask.part, ask.words };
+    OutF(&o, "%s\t%u\t%u\t", tool, k, ask ? ask->nth : 0);
+    String8 none = { 0 };
+    String8 fields[] = { id, tab, ask ? ask->key : none, ask ? ask->part : none, ask ? ask->words : none };
     for (u32 i = 0; i < ArrayCount(fields); i++) {
         OutField(&o, fields[i]);
         OutStr(&o, Str8Lit("\t"));
@@ -155,7 +156,7 @@ internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *pa
     Out all = OutMake();
     for (u32 i = 0; i < count; i++)
         OutF(&all, "%.*s\t%.*s\n", Str8Expand(ix->nodes[rows[i].node].id), Str8Expand(rows[i].word));
-    *part = (AskPart){ part_of("inside", n->id, ask->by, 0, (MapAsk){ 0 }), Str8Hash(OutString(&all)) };
+    *part = (AskPart){ part_of("inside", n->id, ask->by, 0, 0), Str8Hash(OutString(&all)) };
     ArenaRelease(all.arena);
 
     out_node(o, n);
@@ -596,10 +597,14 @@ internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *ta
             cell = c;
     }
     if (!cell) {
-        OutF(o,
-             with_key ? "There are only %u with the key %.*s on this page.\n"
-                      : "%u cells on this page have the key %.*s: it may have moved to another page, or gone.\n",
-             with_key, Str8Expand(ask->key));
+        /* Nor is its program asked about a key that isn't here: a key may say something of the row, and one that was guessed
+         * would be answered */
+        if (with_key)
+            OutF(o, "There are only %u with the key %.*s on this page.\n", with_key, Str8Expand(ask->key));
+        else
+            OutF(o,
+                 "The key %.*s isn't on this page. Name the page, or the find, where it stood; or it has gone since.\n",
+                 Str8Expand(ask->key));
         return;
     }
     OutF(o, "line %u: ", cell->line);
@@ -607,6 +612,7 @@ internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *ta
     of.panel = b_true;
     of.key = ask->key;
     of.nth = cell->nth;
+    of.find = Str8(0, 0); /* (its keys mean what they mean on the tab's own pages) */
     PageAnswer answer;
     if (!Proj_Page(p, &of, arena, &answer)) {
         OutStr(o, Str8Lit("Its program gave no answer about this key.\n"));
@@ -674,8 +680,9 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
         OutStr(o, Str8Lit("\nIt has no pages: describe shows its text and its links.\n"));
         return;
     }
-    if (ask->words.size && !(tab && tab->find)) {
-        OutStr(o, Str8Lit("This tab can't be looked through as a whole: read its pages.\n"));
+    /* (without the word the source may find by what it hides: whether a guess is right would be the answer) */
+    if (ask->words.size && !(tab && tab->find_seen)) {
+        OutStr(o, Str8Lit("An agent can't look through all of this tab: read its pages.\n"));
         return;
     }
     PageAsk of = {
@@ -694,7 +701,7 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
     }
     if (of.find.size)
         pages = answer.pages;
-    *part = (AskPart){ part_of("read", of.id, of.tab, of.k, *ask), Str8Hash(answer.text) };
+    *part = (AskPart){ part_of("read", of.id, of.tab, of.k, ask), Str8Hash(answer.text) };
     AskPage page;
     page_make(&page, &answer, tab && tab->panel, arena);
 

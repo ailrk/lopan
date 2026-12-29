@@ -998,12 +998,14 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
     for (u32 i = 0; i < count; i++)
         numbers[i] = Desk_Ask(arena, desks[i], &ask);
     map_wait(arena, desks, numbers, count, how, parts, text);
-    u32 asked = 0, no = 0, quiet = 0;
+    u32 asked = 0, no = 0, full = 0, quiet = 0;
     for (u32 i = 0; i < count; i++) {
         if (Str8Match(how[i], Str8Lit("ok")))
             OutF(o, "map %.*s: %.*s", Str8Expand(Str8Prefix(desks[i], MAP_NAME)), Str8Expand(text[i]));
         else if (Str8Match(how[i], Str8Lit("asked")))
             asked++;
+        else if (Str8Match(how[i], Str8Lit("full")))
+            full++;
         else if (how[i].size)
             no++;
         else
@@ -1018,6 +1020,9 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
              asked, asked == 1 ? " is" : "s are");
     if (no)
         OutF(o, "%u map%s open that the user doesn't allow you to read.\n", no, no == 1 ? " is" : "s are");
+    if (full)
+        OutF(o, "%u map%s open where so many agents have asked that the user can't be asked for you.\n", full,
+             full == 1 ? " is" : "s are");
     if (quiet)
         OutF(o, "%u window%s didn't answer.\n", quiet, quiet == 1 ? "" : "s");
 }
@@ -1070,6 +1075,8 @@ internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
             Str8Lit(
                 "You may not read this map yet. The user is being asked in lopan's window and hasn't answered. Go on "
                 "with other work, or tell them."));
+    else if (Str8Match(how, Str8Lit("full")))
+        OutStr(o, Str8Lit("So many agents have asked there that the user can't be asked for you."));
     else if (how.size)
         OutStr(o, Str8Lit("Not allowed."));
     else

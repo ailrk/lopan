@@ -25,6 +25,12 @@ internal b32 hides_or_turns(u32 cp) {
            (cp >= 0xe0000 && cp < 0xe0080);
 }
 
+/* a double quote, of whatever shape: the line's own must be the only ones */
+internal b32 is_quote(u32 cp) {
+    return cp == '"' || cp == 0xab || cp == 0xbb || (cp >= 0x201c && cp <= 0x201f) || cp == 0x2033 || cp == 0x2036 ||
+           (cp >= 0x275d && cp <= 0x275e) || (cp >= 0x301d && cp <= 0x301f) || cp == 0xff02;
+}
+
 /* what another program says, for the line: at most `letters` of it, a quote of its own made single */
 internal u32 reader_words(String8 s, u8 *out, u32 cap, u32 letters) {
     u32 n = 0;
@@ -35,7 +41,7 @@ internal u32 reader_words(String8 s, u8 *out, u32 cap, u32 letters) {
             continue;
         if (n + len > cap)
             break;
-        if (space || cp == '"')
+        if (space || is_quote(cp))
             out[n++] = space ? ' ' : '\'';
         else {
             MemCopy(out + n, s.str + i, len);
@@ -65,6 +71,8 @@ b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 ti
     Reader *r = reader_find(v, word);
     if (r) { /* asked already, or answered: no second line */
         r->no_since = v->now;
+        if (r->may != Read_Asked) /* the user may have named the session since. Under a line that waits nothing moves */
+            r->title_len = reader_words(title, r->title, sizeof(r->title), 40);
         return b_true;
     }
     if (!word || v->reader_count == ArrayCount(v->readers))

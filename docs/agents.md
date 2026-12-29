@@ -176,8 +176,10 @@ comes up in that window:
 - **Only a click answers**, and only once the line has stood still for a
   second. No key does, no setting, and nothing an agent writes. Until then
   the agent is told that you were asked, not what the map is of.
-- **Allow** holds for that agent, this map and this window, until you close
-  it, open something else, or the agent ends. Nothing of it is kept on
+- **Allow** holds for that session, this map and this window, until you close
+  it, open something else, or the agent ends. After `/clear` it is another
+  session, and you are asked anew. (Without the hooks lopan doesn't hear of
+  `/clear`; the sign then goes on naming the session before.) Nothing of it is kept on
   disk. A sign at the foot of the window says who may read; a click on it
   ends that.
 - **No** holds as long. A sign says so for a minute; click it if you want to
@@ -235,7 +237,9 @@ wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
 that key the agent gets what the panel beside the page shows you. It names
 lines by key, since a live page may have moved by the next question, and is
 told when what it goes on with has changed since the part before. `find` in
-`read` looks through a whole tab, if the map's program can do that.
+`read` looks through a whole tab, if the map's program can do that, and says
+that it finds by nothing it hides (`find-seen`, [remote.md](remote.md)):
+else an agent could try guesses at a hidden value.
 
 ## Other agents
 

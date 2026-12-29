@@ -13,8 +13,9 @@
  *                window does
  *   r-ID.lock    held as long as the agent's program (one `lopan-agent mcp`) runs
  *
- * Each question has the reader's id and a word that it made up when it began: by the two together the window knows who has
- * the user's yes (Desk_Key). A yes is not written down here, nor anywhere.
+ * Each question has the reader's id and a word that it made up when it began, and the agent's session, which may change while
+ * the program goes on (/clear): by the three the window knows who has the user's yes (Desk_Key). A yes is not written down
+ * here, nor anywhere.
  *
  * The folder and the files are for the user's eyes alone. Another program that runs as the same user could read a word there,
  * as it could start the program behind the map itself: the question keeps lopan from being the way in, no more.
@@ -175,11 +176,16 @@ String8 Desk_Dir(Arena *arena) {
     return maps_dir(arena);
 }
 
-u64 Desk_Key(MapAsk const *ask) {
+u64 Desk_Program(MapAsk const *ask) {
     u8 both[24];
     MemCopy(both, ask->reader.str, 12); /* (each is 12 long: ask_read) */
     MemCopy(both + 12, ask->word.str, 12);
     return Str8Hash(Str8(both, sizeof(both))) | 1;
+}
+
+u64 Desk_Key(MapAsk const *ask) {
+    u64 both[] = { Desk_Program(ask), Str8Hash(ask->session) };
+    return Str8Hash(Str8((u8 *)both, sizeof(both))) | 1;
 }
 
 b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask) {
