@@ -1516,10 +1516,6 @@ X
     # a project with a .lopan directory keeps its layout and labels there
     "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
     check "app: the layout is kept with the project" '[ "$(grep -c "^b" "$lb/.lopan/layout")" -ge 5 ]'
-    cp "$lb/.lopan/layout" "$t/lay1"
-    echo 'int more(void) { return 3; }' >> "$lb/src/count.c"
-    "$app" "$lb" --script "fit" > /dev/null 2>&1 || true
-    check "app: opened again, what was there is where it was" '[ "$(grep -P "^b\tsrc/plain.c\t" "$t/lay1")" = "$(grep -P "^b\tsrc/plain.c\t" "$lb/.lopan/layout")" ]'
     cp -r "$ed" "$ae.2"
     "$app" "$ae.2" --script "goto web/lib/util.js#clamp; key f2; type X; key enter; goto hs/Main.hs; key delete; type u; type u" > /dev/null 2>&1 || true
     check "app: undo twice gives back every byte" '[ "$before" = "$(cd "$ae.2" && find . -type f | sort | xargs md5sum)" ]'
@@ -1560,24 +1556,54 @@ X
     # what the selection depends on and what uses it: folded until opened
     out=$(on "$views" --script "goto mid; state" 2>/dev/null) || true
     check "app: the selection's lists start folded" '[ "$(st "$out" info_folded)" = 1 ]'
+    # the layout lopan makes for a source's map is kept (by a script only in a folder .lopan of the map's own: `kept_for` makes it)
+    kept_for() { # NAME: what the map $t/NAME.map is kept in; NAME is its root's name, too
+        on "$t/$1.map" --script "print" > /dev/null 2>&1 || true
+        kept=$(echo "$XDG_STATE_HOME/lopan/remote/$1"-*)/.lopan
+        mkdir -p "$kept"
+    }
+    map "$t/shelf.map" <<'X'
+n|.||dir||0|0|shelf
+n|up|.|dir||0|0|up
+n|up/tin|up|file||1|1|tin
+n|up/box|up|file||1|1|box
+n|low|.|file||1|1|low
+e|call|low|up/tin|1|name
+X
+    kept_for shelf
+    on "$t/shelf.map" --script "fit" > /dev/null 2>&1 || true
+    cp "$kept/layout" "$t/good-layout"
+    { cat "$t/shelf.map"; printf 'n\tnew\t.\tfile\t\t1\t1\tnew\n'; } > "$t/shelf-2.map"; mv "$t/shelf-2.map" "$t/shelf.map"
+    on "$t/shelf.map" --script "fit" > /dev/null 2>&1 || true
+    check "app: opened again, what was there is where it was" 'has "$kept/layout" "^b\tnew\t" && [ "$(grep -P "^b\t(up|low)" "$t/good-layout")" = "$(grep -P "^b\t(up|low)" "$kept/layout")" ]'
     # a broken line in what was saved costs that line, not the window
-    bl=$t/broken
-    cp -r "$m" "$bl" && rm -rf "$bl/.lopan" && mkdir -p "$bl/.lopan" && printf 'lopan\t1\nb\tbroken\n' > "$bl/.lopan/layout"
-    if out=$("$app" "$bl" --script "fit; state" 2>/dev/null); then opened=1; else opened=0; fi
+    printf 'lopan\t1\nb\tbroken\n' > "$kept/layout"
+    if out=$(on "$t/shelf.map" --script "fit; state" 2>/dev/null); then opened=1; else opened=0; fi
     check "app: a broken line in the saved layout does not stop the window" '[ "$opened" = 1 ] && [ -n "$(st "$out" camera)" ]'
     # a place that is no number (a project may come with its layout) is none: that thing is placed anew, the rest stay
-    "$app" "$bl" --script "fit" > /dev/null 2>&1 || true
-    cp "$bl/.lopan/layout" "$t/good-layout"
+    cp "$kept/layout" "$t/good-layout"
     for odd in nan inf 1e999; do
         for field in 3 5 7; do
-            awk -F'\t' -v OFS='\t' -v odd=$odd -v k=$field '$1 == "b" && $2 == "web/main.js" { $k = odd } { print }' "$t/good-layout" > "$bl/.lopan/layout"
-            grep -q "$odd" "$bl/.lopan/layout" || echo "$odd in field $field: not written"
-            "$app" "$bl" --script "fit" > /dev/null 2>&1 || echo "$odd in field $field: did not open"
-            grep -qiE "nan|inf([^a-z]|$)" "$bl/.lopan/layout" && echo "$odd in field $field: kept"
-            [ "$(grep -P "^b\tweb/lib/util.js\t" "$t/good-layout")" = "$(grep -P "^b\tweb/lib/util.js\t" "$bl/.lopan/layout")" ] || echo "$odd in field $field: others moved"
+            awk -F'\t' -v OFS='\t' -v odd=$odd -v k=$field '$1 == "b" && $2 == "low" { $k = odd } { print }' "$t/good-layout" > "$kept/layout"
+            grep -q "$odd" "$kept/layout" || echo "$odd in field $field: not written"
+            on "$t/shelf.map" --script "fit" > /dev/null 2>&1 || echo "$odd in field $field: did not open"
+            grep -qiE "nan|inf([^a-z]|$)" "$kept/layout" && echo "$odd in field $field: kept"
+            [ "$(grep -P "^b\tup/tin\t" "$t/good-layout")" = "$(grep -P "^b\tup/tin\t" "$kept/layout")" ] || echo "$odd in field $field: others moved"
         done
     done > "$t/odd-boxes"
     check "app: a saved box that is no number is placed anew, and the others stay ($(tr '\n' ';' < "$t/odd-boxes"))" '[ ! -s "$t/odd-boxes" ]'
+    # of a map with boxes of its own nothing is kept, whatever is moved: they come with it
+    map "$t/given.map" <<'X'
+n|.||dir||0|0|given
+n|one|.|file||1|1|one
+n|two|.|file||1|1|two
+b|.|0|0|60|30|4|0|0
+b|one|4|8|24|4|0|1|20
+b|two|32|8|24|4|0|1|20
+X
+    kept_for given
+    on "$t/given.map" --script "fit; goto two; refresh; wait 1; fit" > /dev/null 2>&1 || true
+    check "app: of a map with boxes of its own no layout is kept (there: $(ls "$kept" | tr '\n' ' '))" '[ ! -e "$kept/layout" ]'
     # a source on the other end of the remote protocol that places every box itself
     # (layout-given, tests/fake-source.sh): its boxes as they come, and after a refresh, where it moved them
     # (a remote is asked whether anything changed at most every half second: the sleep)
