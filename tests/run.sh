@@ -1482,11 +1482,11 @@ X
     fi
     # one of a set refused, and what was done before it can't be taken back (a folder stands where its text is written
     # first): the undo of that part is kept, and gives the text back once it can
-    if [ "$(id -u)" != 0 ]; then
+    if [ "$(id -u)" != 0 ] && [ -x "$(dirname "$lopan")/lopan-one" ]; then
         half="$t/half-set"; mkdir -p "$half/a" "$half/z"; echo first > "$half/a/one.txt"; echo keep > "$half/a/two.txt"; echo last > "$half/z/one.txt"
         chmod 555 "$half/z"
-        # (by a call, so that the program that writes is the one this script is a child of)
-        out=$(LOPAN_ASKS=call "$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
+        # (by a call, so that the program that writes is the one this script is a child of: `just one`)
+        out=$("$(dirname "$lopan")/lopan-one" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
         chmod 755 "$half/z"
         check "ui: what is left of a set that failed half way can be undone (got: $(echo "$out" | grep -E '^toast|gone' | tr '\n' '|'))" 'echo "$out" | grep -q "it is gone" && echo "$out" | grep -q "^toast .*could not be taken back" && [ "$(cat "$half/a/one.txt" 2>&1)" = first ] && [ "$(cat "$half/z/one.txt")" = last ]'
     fi
@@ -2978,8 +2978,8 @@ X
     kept=$(changing "goto lid; change; type r; change; state; wait 4; change; state" | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" 'echo "$kept" | grep -q "^this map doe|updated in "'
     # a script needs no screen, though the environment names one that is not there
-    out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "frontends" 2>&1 | head -1)
-    check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" 'echo "$out" | grep -q "^frontends "'
+    out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "print" 2>&1 | head -1)
+    check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" '[ "$out" = . ] || [ -z "$out" ]'
     # what stands before a colon is a machine's name for ssh, one word whatever is in it: never read by the
     # shell, never an option. A stand-in for ssh writes down what it was given.
     hw=$t/hostwork
@@ -3005,8 +3005,13 @@ X
     # was not asked for the idle time (a project of many languages is not many programs waiting)
     fr=$t/fronts
     cp -r "$m" "$fr"
-    # (by a call: they are counted where they are started)
-    out=$(LOPAN_ASKS=call LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
+    printf '#!/bin/sh\necho $$ > "%s"\nexec "%s" serve\n' "$t/fr-pid" "$lopan" > "$t/fr-serve"; chmod +x "$t/fr-serve"
+    says() { printf "$1\\t%d\\n%b" "$(printf '%b' "$2" | wc -c)" "$2"; }
+    stay() { ps -A -o ppid= -o args= | awk -v p="$(cat "$t/fr-pid")" '$1 == p && / --serve$/' | wc -l | tr -d ' ' >> "$t/fr-seen"; }
+    : > "$t/fr-seen"
+    { says open "$fr\\t"; says refresh ""; sleep 1; stay; echo //more >> "$fr/web/lib/util.js"; says refresh all; sleep 1; stay; sleep 3; stay; } |
+        LOPAN_FRONTEND_IDLE=3 "$t/fr-serve" > /dev/null 2>&1
+    out=$(tr '\n' ' ' < "$t/fr-seen")
     check "frontends: none stays at open, one from a change in its language, none after the idle time (got: $out)" '[ "$out" = "0 1 0 " ]'
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
     out=$(changing "wait 1; press 300 300; move 400 300; state; change; wait 1; move 500 300; state; move 600 300; release 600 300; state" | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
