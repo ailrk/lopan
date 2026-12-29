@@ -368,7 +368,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
             }
         }
         ArenaRelease(one.arena);
-        Idx_Link(ix);
+        Idx_LinkAttrs(ix); /* (a layer with lines has linked them itself: Layers_Take) */
     }
     if (saves_for(a, p))
         Proj_LoadSaved(p, ix, first && !given); /* the layout of last time (first), labels, groups */
