@@ -135,13 +135,13 @@ unit: viewer
 
 # unit tests, then end to end and the properties on the sanitizer build
 # (lopan-ts fuzzed with AddressSanitizer on), then end to end on the
-# optimized one, then lopan's whole output against what it was (tests/golden.sh)
+# optimized one, on a disk like a Mac's where there can be one, then lopan's whole output against what it was (tests/golden.sh)
 test: unit debug
     sh tests/run.sh dist/lopan
     just ask-map
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
-    sh tests/run.sh dist/lopan
+    sh tests/mac/disk.sh sh tests/run.sh dist/lopan
     sh tests/golden.sh dist/lopan
     just editor-opens
     just waits

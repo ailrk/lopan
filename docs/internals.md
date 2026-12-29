@@ -84,7 +84,8 @@ tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C arr
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests
 tests/mac/   what Linux can find of macOS. build.sh compiles and links everything for it (just mac-check);
              disk.sh COMMAND runs a command on a disk like a Mac's, where `A` and `a` are one file and a
-             name that isn't UTF-8 is refused: tests/mac/disk.sh sh tests/run.sh dist/lopan
+             name that isn't UTF-8 is refused: `just test` runs the tests there the second time.
+             like.c is preloaded into lopan: a file watch that tells late, a folder of another group
 agents/      lopan-agent: MCP tools and hooks for coding agents (optional; docs/agents.md)
 wasm/        lopan compiled to WebAssembly: the same sources, plus what a browser lacks
 web/         the web app: paste a repository, lopan (from wasm/) draws its map
