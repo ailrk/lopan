@@ -141,6 +141,12 @@ test: unit debug
     sh tests/run.sh dist/lopan
     sh tests/golden.sh dist/lopan
     just editor-opens
+    just waits
+
+# how a program waits for another's words, on any system (tests/waits.c)
+waits: viewer
+    {{cc}} {{warn}} -O1 -g {{core}} tests/waits.c {{libs}} -o dist/waits{{exe}}
+    ./dist/waits{{exe}}
 
 # the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
 editor-opens:

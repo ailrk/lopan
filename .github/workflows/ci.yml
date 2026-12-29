@@ -177,6 +177,8 @@ jobs:
         run: sh tests/matching.sh dist/lopan
       - name: the editor
         run: just cc=clang editor-opens
+      - name: waiting for another program
+        run: just cc=clang waits
       - name: properties
         run: just cc=clang props
 

@@ -758,17 +758,44 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     return proc;
 }
 
+/* is there something to read, or is the other end closed (then this fails)? */
+internal b32 pipe_ready(HANDLE pipe) {
+    DWORD waiting = 0;
+    return !PeekNamedPipe(pipe, 0, 0, 0, &waiting, 0) || waiting > 0;
+}
+
+/* reading nothing takes nothing out of a pipe, but comes back only when there is something, or its end */
+internal DWORD WINAPI pipe_wait(void *pipe) {
+    u8 none;
+    DWORD n = 0;
+    ReadFile((HANDLE)pipe, &none, 0, &n, 0);
+    return 0;
+}
+
+/* A pipe made for plain reading can't be waited for with a time limit. So a thread reads, and this waits for the thread.
+ * When the time is up its reading is ended: while one is under way, no other thread can as much as close the pipe. */
 b32 OS_ReadWithin(i32 fd, u32 ms) {
     u64 until = OS_NowMs() + ms;
     HANDLE pipe = (HANDLE)_get_osfhandle(fd);
-    DWORD waiting = 0;
-    /* (it fails when the other end is closed: that can be read, too) */
-    while (PeekNamedPipe(pipe, 0, 0, 0, &waiting, 0) && !waiting) {
-        if (OS_NowMs() >= until)
+    for (;;) {
+        if (pipe_ready(pipe))
+            return b_true;
+        u64 now = OS_NowMs();
+        if (now >= until)
             return b_false;
-        Sleep(5);
+        HANDLE reads = CreateThread(0, 65536, pipe_wait, pipe, STACK_SIZE_PARAM_IS_A_RESERVATION, 0);
+        if (reads) {
+            WaitForSingleObject(reads, (DWORD)(until - now));
+            /* (again and again: it may not have begun to read when it is told to stop) */
+            while (WaitForSingleObject(reads, 0) == WAIT_TIMEOUT) {
+                CancelSynchronousIo(reads);
+                WaitForSingleObject(reads, 1);
+            }
+            CloseHandle(reads);
+        }
+        if (OS_NowMs() < until && !pipe_ready(pipe))
+            Sleep(5); /* no thread, or it came back for nothing: then by asking again and again */
     }
-    return b_true;
 }
 
 b32 OS_ReadWaits(i32 fd) {
