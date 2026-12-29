@@ -3178,6 +3178,11 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     set -- ${now:-none 0 0} $to
     check "app: 3D: a drag keeps what is under the pointer under it (now: $2 $3, wanted: $4 $5)" '[ $(('"$2 - $4"')) -ge -4 ] && [ $(('"$2 - $4"')) -le 4 ] && [ $(('"$3 - $5"')) -ge -4 ] && [ $(('"$3 - $5"')) -le 4 ]'
     rm -f "$t/config/lopan/settings"
+    # a message to an agent's session, written in the window, and its answer
+    if command -v python3 >/dev/null 2>&1; then
+        said=$(python3 -I "$here/chat-window.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
+        check "app: what is written under the log reaches the session, and its answer comes back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+    fi
     # an agent's steps past what one line of the log has room for: the oldest go, and each that is left still leads to its own place
     long=$(printf 'x%.0s' $(seq 1 190))
     for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tsrc/far.c#far%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
