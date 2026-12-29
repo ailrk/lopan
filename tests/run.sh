@@ -1716,52 +1716,44 @@ X
         check "remote: $how: no page is written, and that is said, a second time too (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c "^toast could not write map.html")" = 2 ] && ! echo "$out" | grep -q wrote && [ "$before" = "$(cksum < "$page")" ]'
     done
     rm -f "$t/config/lopan/settings"
-    # the layout kept for a project elsewhere outlives a map that never came. (A script saves one
-    # only in a .lopan folder: here in the folder lopan keeps for the project)
-    printf 'remote.kp env FAKE_UNPLACED=1 FAKE_INDEX_NOW=%s/index-now\nremote.kp.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    open_kept() { XDG_STATE_HOME="$t/state-kept" "$app" kp:/x --script "$1" > /dev/null 2>&1 || true; }
-    rm -f "$t/index-now"
-    open_kept "fit"
-    home=$(echo "$t"/state-kept/lopan/remote/fake-*)
-    mkdir -p "$home/.lopan"
-    open_kept "fit"
-    cp "$home/.lopan/layout" "$t/kept-layout"
-    check "remote: the layout lopan made for a source is kept" 'has "$t/kept-layout" "^b\td/a.txt\t"'
-    echo cut > "$t/index-now"
-    out=$(XDG_STATE_HOME="$t/state-kept" "$app" kp:/x --script "fit; print" 2>&1) || true
-    check "remote: a connection cut before the first index is said, and is no empty map (got: $(echo "$out" | head -1))" 'echo "$out" | grep -q "the connection ended before the map came"'
-    check "remote: a connection cut before the first index leaves the kept layout alone" 'cmp -s "$t/kept-layout" "$home/.lopan/layout"'
-    echo empty > "$t/index-now"
-    open_kept "fit"
-    check "remote: and so does a source with nothing to show" 'cmp -s "$t/kept-layout" "$home/.lopan/layout"'
+    # the layout kept for a map outlives one that never came
+    kept_for shelf
+    on "$t/shelf.map" --script "fit" > /dev/null 2>&1 || true
+    cp "$kept/layout" "$t/kept-layout"
+    printf 'index-delta gone\n' > "$t/shelf.map.answer"
+    out=$(on "$t/shelf.map" --script "fit; print" 2>&1) || true
+    check "source: a connection cut before the first index is said, and is no empty map (got: $(echo "$out" | head -1))" 'echo "$out" | grep -q "the connection ended before the map came"'
+    check "source: and it leaves the kept layout alone" '[ -s "$t/kept-layout" ] && cmp -s "$t/kept-layout" "$kept/layout"'
+    cp "$t/shelf.map" "$t/shelf-1.map"; grep '^n	\.	' "$t/shelf-1.map" > "$t/shelf.map"
+    on "$t/shelf.map" --script "fit" > /dev/null 2>&1 || true
+    check "source: and so does one with nothing to show" 'cmp -s "$t/kept-layout" "$kept/layout"'
+    mv "$t/shelf-1.map" "$t/shelf.map"
     # cut while it changes its grain: the map still held is the other grain's, and is not kept as this one's
-    printf 'remote.kg env FAKE_UNPLACED=1 FAKE_GRAINS=1 FAKE_INDEX_NOW=%s/index-now\nremote.kg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    rm -rf "$t/index-now" "$t/state-kept"
-    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit" > /dev/null 2>&1 || true
-    home=$(echo "$t"/state-kept/lopan/remote/fake-*)
-    mkdir -p "$home/.lopan"
-    change="sh rm -f $home/.lopan/layout; type g; type 2; sh ls $home/.lopan > $t/kept-files"
-    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit; $change" > /dev/null 2>&1 || true
-    check "remote: another grain's layout is kept (got: $(cat "$t/kept-files"))" 'grep -qx layout "$t/kept-files"'
-    XDG_STATE_HOME="$t/state-kept" "$app" kg:/x --script "fit; sh echo cut > $t/index-now; $change" > /dev/null 2>&1 || true
-    check "remote: but not when the connection was cut before its map came (got: $(cat "$t/kept-files"))" '! grep -qx layout "$t/kept-files"'
-    # and what changed since a version the window doesn't have: the map there was stays, and the whole is
-    # asked for at the next look, whether or not something changed since
-    printf 'remote.st env FAKE_INDEX_NOW=%s/index-now\nremote.st.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/index-now"
-    boxes=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; goto d/b.txt; state; sh echo quiet > $t/index-now; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-    check "remote: an index that did not come leaves the map there was, and is asked for again (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    change="sh rm -f $kept/layout; type g; type 2; sh ls $kept > $t/kept-files"
+    on "$t/shelf.map" --script "fit; $change" -- grains=near,far > /dev/null 2>&1 || true
+    check "grain: another one's layout is kept (got: $(cat "$t/kept-files"))" 'grep -qx layout "$t/kept-files"'
+    on "$t/shelf.map" --script "fit; sh echo index-delta gone > $t/shelf.map.answer; $change" -- grains=near,far > /dev/null 2>&1 || true
+    check "grain: but not when the connection was cut before its map came (got: $(cat "$t/kept-files"))" '! grep -qx layout "$t/kept-files"'
+    # an index refused: the map there was stays, and it is asked for at the next look, whether or not something changed
+    # since. What changed since a version the window doesn't have is no use to it: it asks for the whole at once
+    moves() { # SCRIPT, WHAT LINES OF THE STATE: the map given, and beside it the one where `two` has moved
+        cp "$t/given.map" "$t/given-1.map"; sed 's/^b	two	32	/b	two	33	/' "$t/given.map" > "$t/given-2.map"
+        printf 'index-delta ok\ndelta 900 901\n' > "$t/stray"; printf 'index-delta no\nnot now' > "$t/refused"; printf 'index-delta gone\n' > "$t/cut"; printf 'refresh ok\n0\t0\t0' > "$t/quiet"
+        on "$t/given.map" --script "$1" 2>/dev/null | grep -E "$2" | cut -d' ' -f2 | tr '\n' ' '
+        mv "$t/given-1.map" "$t/given.map"; rm -f "$t/given.map.answer"
+    }
+    then="sh mv $t/given-2.map $t/given.map" as="$t/given.map.answer"
+    out=$(moves "$then; sh cp $t/refused $as; refresh; goto two; state; sh cp $t/quiet $as; refresh; goto two; state" '^sel_box')
+    check "source: an index that did not come leaves the map there was, and is asked for again (its box at: $out)" '[ "$out" = "32.00 33.00 " ]'
+    : > "$t/given.map.asked"; out=$(moves "$then; sh cp $t/stray $as; refresh; goto two; state" '^sel_box')
+    check "source: changes since a version the window never had: the whole is asked for (its box at: $out; asked: $(grep '^index-delta' "$t/given.map.asked" | tr '\t\n' ' |'))" \
+        '[ "$out" = "33.00 " ] && [ "$(grep "^index-delta" "$t/given.map.asked" | cut -f2 | tr "\n" "|")" = "|1||" ]'
+    rm -f "$t/given.map.asked"
     # nor is it told as an update; the next that comes is
-    said=""
-    for word in there stray cut; do
-        rm -f "$t/index-now"
-        out=$("$app" st:/x --script "wait 5; sh echo $word > $t/index-now; refresh; state" 2>/dev/null | grep -c '^toast updated in') || true
-        said="$said$word $out "
-    done
-    rm -f "$t/index-now"
-    out=$("$app" st:/x --script "sh echo stray > $t/index-now; refresh; wait 5; sh echo there > $t/index-now; refresh; state" 2>/dev/null | grep -c '^toast updated in') || true
-    check "remote: an update that did not come is not said to be one (got: ${said}then $out)" '[ "${said}then $out" = "there 1 stray 0 cut 0 then 1" ]'
-    rm -f "$t/index-now" "$t/config/lopan/settings"
+    out="there $(moves "wait 5; $then; refresh; state" '^toast updated in')"
+    for how in refused cut; do out="$out$how $(moves "wait 5; $then; sh cp $t/$how $as; refresh; state" '^toast updated in')"; done
+    out="${out}then $(moves "$then; sh cp $t/refused $as; refresh; wait 5; refresh; state" '^toast updated in')"
+    check "source: an update that did not come is not said to be one (got: $out)" '[ "$out" = "there updated refused cut then updated " ]'
     # a search asks a source that says it can: what is not on the map stands under the hits, and Enter goes there
     printf 'remote.fi env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_LOG=%s/fake-find\nremote.fi.lopan sh %s/fake-source.sh\nremote.ns env FAKE_INSIGHT=1 FAKE_LOG=%s/fake-nofind\nremote.ns.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     found() { "$app" fi:/x --size 1200x800 --script "$1" 2>/dev/null; }
