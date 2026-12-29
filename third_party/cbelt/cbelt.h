@@ -259,6 +259,15 @@ void ScratchThreadFree(void); /* before a worker thread exits */
         if (cbelt_count < (count_field))                                                                               \
             (count_field) = (__typeof__(count_field))cbelt_count;                                                      \
     } while (0)
+/* the same for a pair that PushCountedInPlace filled, and the arena has the room again */
+#define CutCountedInPlace(only, pointer, count_field, n)                                                               \
+    do {                                                                                                               \
+        Arena *cbelt_only = (only);                                                                                    \
+        CutCounted(pointer, count_field, n);                                                                           \
+        if (!CbeltCutBack(cbelt_only, (pointer), (usize)(count_field) * sizeof(*(pointer)),                            \
+                          (pointer) ? ArenaPos(cbelt_only) : 0))                                                       \
+            CbeltDie("an array that is cut in place shares its arena");                                                \
+    } while (0)
 /* Several arrays with one count in common, all made at once and zeroed:
  *     struct { u32 nodes; Box *box COUNTED(nodes); u8 *changed COUNTED(nodes); } v;
  *     MakeTables(v.nodes, n) {
@@ -320,6 +329,8 @@ void ScratchThreadFree(void); /* before a worker thread exits */
 #endif
 /* room for one more behind the `count` there are, where they are: they begin the arena */
 void *CbeltGrow(Arena *only, void *v, usize count, usize size);
+/* If the arena ends with the `room` bytes at v, only the first `used` of them stay */
+b32 CbeltCutBack(Arena *only, void *v, usize used, usize room);
 /* a u32 count_field can't hold every usize */
 usize CbeltFits(usize count, usize as_field);
 
@@ -360,6 +371,8 @@ void CbeltSort(void *v, usize count, usize size, CbeltOrder *order);
     /* One more, zeroed, and none ever moves: pointers to them stay good. For                                           \
      * this the arena must be the array's alone, or the program ends */ \
     __attribute__((unused)) static inline T *Name##PushInPlace(Arena *only, Name *a) {                                    \
+        if (a->count != a->cap) /* it was cut: go on where it ends now */                                                 \
+            CbeltCutBack(only, a->v, a->count * sizeof(T), a->cap * sizeof(T));                                           \
         T *next = (T *)ArenaPushPackedNoZero(only, sizeof(T), _Alignof(T));                                               \
         if (a->count && next != a->v + a->count)                                                                          \
             CbeltDie("an array that grows in place shares its arena");                                                    \
@@ -374,6 +387,13 @@ void CbeltSort(void *v, usize count, usize size, CbeltOrder *order);
     __attribute__((unused)) static inline void Name##Cut(Name *a, usize count) {                                          \
         if (count < a->count)                                                                                             \
             a->count = count;                                                                                             \
+    }                                                                                                                     \
+    /* the same for one that PushInPlace filled, and the arena has the room again */                                      \
+    __attribute__((unused)) static inline void Name##CutInPlace(Arena *only, Name *a, usize count) {                      \
+        Name##Cut(a, count);                                                                                              \
+        if (!CbeltCutBack(only, a->v, a->count * sizeof(T), a->cap * sizeof(T)))                                          \
+            CbeltDie("an array that is cut in place shares its arena");                                                   \
+        a->cap = a->count;                                                                                                \
     }                                                                                                                     \
     __attribute__((unused)) static inline ItsSlice Name##View(Name a) {                                                   \
         return (ItsSlice){ .count = a.count, .v = a.v };                                                                  \

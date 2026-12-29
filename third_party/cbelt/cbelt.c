@@ -763,6 +763,16 @@ void *CbeltGrow(Arena *only, void *v, usize count, usize size) {
     return only->base;
 }
 
+b32 CbeltCutBack(Arena *only, void *v, usize used, usize room) {
+    usize pos = ArenaPos(only);
+    if (!v || used == room) /* nothing to give back */
+        return 1;
+    if (used > room || room > pos || (u8 *)v != only->base + (pos - room))
+        return 0;
+    ArenaPopTo(only, pos - room + used);
+    return 1;
+}
+
 usize CbeltFits(usize count, usize as_field) {
     if (count != as_field)
         CbeltDie("a count too big for its field");
