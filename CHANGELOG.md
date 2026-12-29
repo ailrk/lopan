@@ -4,99 +4,122 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
-- Opening a project no longer runs commands that its own `.git/config` names. An unpacked archive or a shared
-  folder brings that file along, and a clone can, in a folder that is a repository by itself. git runs filters, hooks, `core.fsmonitor`,
-  `textconv` and others from it unasked. Filters in your own git configuration are used as before. A file that only
-  the project's own filter could compare is not marked as changed.
-- A project opens at the detail level (`g`) you picked there last.
-- What you selected stays outlined when you change the detail level: a function's file, or every place it is in on a map a program draws
-  itself. Esc ends it.
-- `g` also lists, pale, the levels such a map can't show this time, with what they need.
-- Changing the detail level no longer marks every box as just changed, on another machine's project or a map a program draws itself.
-- The list of recent projects can be read by you alone.
-- `w` between two places too many steps apart says how many there are; it said that there was no path.
-- A value that a program hides, such as a password in a row, can be shown in the panel: it is underlined with dots, and Enter or a click
-  shows it while you are on it. `Esc`, or going elsewhere, hides it again.
-- In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
-  choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
-- `[` and `]` go through the places you were at the same way every time. You get back the box, the view, and the editor with its tab, page,
-  row and panel; a click on a box counts as a place, too. After following a link to a box that first had to be fetched, `[` did not lead
-  back. If a box is gone, you get what it was in, and lopan says so. Going back over a change of the detail level changes that back, too.
-- The outermost box stays selected when the map changes. On a map a program draws itself, its selection could be lost at each update.
-- With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
-- `lopan-agent setup claude` adds hooks that tell when Claude Code starts and when it waits for you, and its hook after a tool now comes after any tool.
-  Run it again if you set lopan up before.
-- A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
-- An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
-  line says what is missing and how to go on. It got 200 rows in the map's order.
-- Three new tools for agents, for what takes many searches otherwise: `callers` (who calls something, over several levels), `path_between` (how
-  one place leads to another) and `unused` (what nothing calls or names any more). Every tool takes a plain name now,
-  and `callers` several at once.
-- More links on the map: a C file that is included into another sees the static functions of all headers there, and a Haskell module that
-  exports itself exports all it defines. Their calls were missing.
-- An agent can ask what changed since it last asked: `inside` with `by` `changes`, for the code and for any map you let it read. The answer
-  names the innermost places that are different, new, moved or gone.
-- Asked for a measure on such a map, `inside` shows for a box without a value the first one in it and where that is, as it does for code.
-- On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
-  made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
-- A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.
-- A closed box is coloured by all that is in it, on a map that a program draws, too. Something was left out if its id sorted before the box's.
-- The text in a box is asked for again whenever its program says that the box changed. It could stay the old one, if the program gave the box no
-  hash or the same one.
-- A search can find a row on a page, if the program that draws the map looks there: Enter opens the page on that row
-  ([docs/remote.md](docs/remote.md)).
-- After a search, `o` pressed right away opens the tab with what was found. For up to a second it could open another one and stay there.
-- A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.
-- On a system with a font for code and one for another script alone, such as Thai, names and buttons were rows of empty boxes. They are
-  set in the font for code.
-- A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
-  line before it, or not be read.
-- When the connection to another machine's project was lost, `u` still undoes what you changed before, once `F5` has connected again. It said that
-  there was nothing to undo. What was written to a file meanwhile is not written over: lopan says so. What was selected stays selected, too.
+## 0.11.0
 
-- A program that draws its own map can say what may be done with it: open files in your editor, rename, move, remove, make new
-  ([docs/remote.md](docs/remote.md), `files` and the `edit-` words). Only that is offered. Alt+drag no longer tries to move a box where
-  nothing can be moved.
-- An agent can read a map of something else than code that you have open, such as a running program or a cluster, once you click Allow
-  in its window. You see who asks, for what and why; a click on the sign at the foot of the window ends it. Without your yes the agent isn't
-  told what the map is of ([docs/agents.md](docs/agents.md)). New tools: `maps` and `read`; `find`, `describe` and `inside` take a `map`.
+Speaks protocol 3, as 0.10.0 does: programs that draw their own map need no update. lopan has a second program beside it now,
+`lopan-code`: if you copy lopan by hand, to another machine too, copy the whole folder.
+
+If you open folders that others gave you, take this one: opening one could run commands that its `.git/config` names.
+
+### New
+
 - You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
   comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
   has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
-- A long message in the timeline opens with a click on `more`; it was cut at six lines. A name in it that is one place on the map is a link.
-- The line with an agent's steps is cut at its end, no longer in the middle of its first word.
-- What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
-  run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
-- Fix: a map exported (`x`) from a project on another machine, or from a map a program draws itself, has the texts of its files. They
-  were empty.
-- A saved file in a big project on another machine is on the map sooner, after about half the time with 12,000 files, and lopan needs
-  less memory, there and here.
-- A very big project on another machine opens; tried with 46,000 files of C. The connection ended before the map came.
+- An agent can read a map of something else than code that you have open, such as a running program or a cluster, once you click Allow
+  in its window. You see who asks, for what and why; a click on the sign at the foot of the window ends it. Without your yes the agent isn't
+  told what the map is of ([docs/agents.md](docs/agents.md)). New tools: `maps` and `read`; `find`, `describe` and `inside` take a `map`.
+- A program that draws its own map can say what may be done with it: open files in your editor, rename, move, remove, make new
+  ([docs/remote.md](docs/remote.md), `files` and the `edit-` words). Only that is offered. Alt+drag no longer tries to move a box where
+  nothing can be moved.
+- A value that a program hides, such as a password in a row, can be shown in the panel: it is underlined with dots, and Enter or a click
+  shows it while you are on it. `Esc`, or going elsewhere, hides it again.
+- A search can find a row on a page, if the program that draws the map looks there: Enter opens the page on that row
+  ([docs/remote.md](docs/remote.md)).
+- On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
+  made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
+- A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
+  again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
+
+For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
+([docs/remote.md](docs/remote.md)).
+
+### New: for coding agents
+
+- Three new tools for agents, for what takes many searches otherwise: `callers` (who calls something, over several levels), `path_between` (how
+  one place leads to another) and `unused` (what nothing calls or names any more). Every tool takes a plain name now,
+  and `callers` several at once.
+- An agent can ask what changed since it last asked: `inside` with `by` `changes`, for the code and for any map you let it read. The answer
+  names the innermost places that are different, new, moved or gone.
+- An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
+  line says what is missing and how to go on. It got 200 rows in the map's order.
+- Asked for a measure on such a map, `inside` shows for a box without a value the first one in it and where that is, as it does for code.
+- `lopan-agent setup claude` adds hooks that tell when Claude Code starts and when it waits for you, and its hook after a tool now comes after any tool.
+  Run it again if you set lopan up before.
+
+### Changed
+
 - What reads a folder of code is a program of its own now, `lopan-code`. The window, the commands and `lopan-agent` start it and ask it, for
   a folder on your machine as for one on another. It lies beside `lopan` in every package; if you copy lopan to another machine by hand,
   copy the whole folder: without `lopan-code` no folder of code opens, and `lopan-ts` and `lang/` read the languages. If `lopan-code` ends,
   the window stays, and `F5` starts it again. A big project takes about a fifth longer to open and to update after a save, and about as much
   memory as before: one of 46,000 files 6.5 GB to open and 10 GB at a save.
-- A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
-  again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
+- `[` and `]` go through the places you were at the same way every time. You get back the box, the view, and the editor with its tab, page,
+  row and panel; a click on a box counts as a place, too. After following a link to a box that first had to be fetched, `[` did not lead
+  back. If a box is gone, you get what it was in, and lopan says so. Going back over a change of the detail level changes that back, too.
+- A project opens at the detail level (`g`) you picked there last.
+- What you selected stays outlined when you change the detail level: a function's file, or every place it is in on a map a program draws
+  itself. Esc ends it.
+- `g` also lists, pale, the levels such a map can't show this time, with what they need.
+- With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
+- In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
+  choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
+- A long message in the timeline opens with a click on `more`; it was cut at six lines. A name in it that is one place on the map is a link.
+- What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
+  run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
+- A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.
+- A saved file in a big project on another machine is on the map sooner, after about half the time with 12,000 files, and lopan needs
+  less memory, there and here.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
-For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
-([docs/remote.md](docs/remote.md)).
-- A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
-  one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
-  of three uses, and `w` that it doesn't follow such a name.
+### Fixed: your files
+
+- Opening a project no longer runs commands that its own `.git/config` names. An unpacked archive or a shared
+  folder brings that file along, and a clone can, in a folder that is a repository by itself. git runs filters, hooks, `core.fsmonitor`,
+  `textconv` and others from it unasked. Filters in your own git configuration are used as before. A file that only
+  the project's own filter could compare is not marked as changed.
 - Ctrl+C, or a logout, in the middle of `lopan edit` no longer leaves half of the files changed: the edit is finished, its undo printed, and only
   then does it end.
 - A file or folder that was closed to others after you renamed or moved it stays closed when you undo that. `u` gave it back the mode it had
   before.
-- Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
-  edit of many files was lost.
-- What you did can still be undone after you change the detail level (`g`).
-- `lopan tell` says so when the place is not a directory; the message went nowhere.
 - Undoing an edit of many files takes about as long as the edit: half a second for 1,500 files, where it was 19. A logout in the middle of it
   could leave part of them undone.
+- What you did can still be undone after you change the detail level (`g`).
+- When the connection to another machine's project was lost, `u` still undoes what you changed before, once `F5` has connected again. It said that
+  there was nothing to undo. What was written to a file meanwhile is not written over: lopan says so. What was selected stays selected, too.
+- A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
+  line before it, or not be read.
+- The list of recent projects can be read by you alone.
+
+### Fixed: the map
+
+- A very big project on another machine opens; tried with 46,000 files of C. The connection ended before the map came.
+- More links on the map: a C file that is included into another sees the static functions of all headers there, and a Haskell module that
+  exports itself exports all it defines. Their calls were missing.
+- A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
+  one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
+  of three uses, and `w` that it doesn't follow such a name.
+- The outermost box stays selected when the map changes. On a map a program draws itself, its selection could be lost at each update.
+- Changing the detail level no longer marks every box as just changed, on another machine's project or a map a program draws itself.
+- A closed box is coloured by all that is in it, on a map that a program draws, too. Something was left out if its id sorted before the box's.
+- The text in a box is asked for again whenever its program says that the box changed. It could stay the old one, if the program gave the box no
+  hash or the same one.
+- A map exported (`x`) from a project on another machine, or from a map a program draws itself, has the texts of its files. They
+  were empty.
+- After a search, `o` pressed right away opens the tab with what was found. For up to a second it could open another one and stay there.
+- `w` between two places too many steps apart says how many there are; it said that there was no path.
+
+### Fixed: the window and the commands
+
+- Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
+  edit of many files was lost.
+- A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.
 - A window told to close in its first moments closes, also if the program that draws its map says nothing. It could stay open for good.
+- On a system with a font for code and one for another script alone, such as Thai, names and buttons were rows of empty boxes. They are
+  set in the font for code.
+- A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
+- The line with an agent's steps is cut at its end, no longer in the middle of its first word.
+- `lopan tell` says so when the place is not a directory; the message went nowhere.
 
 ## 0.10.1
 

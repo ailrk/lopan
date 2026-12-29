@@ -186,8 +186,9 @@ map lies flat again; zoom out and it tilts back.
 `lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,
 in a container, in WSL. lopan runs there too (`lopan serve`) and does the
 work next to the files; the window here asks for the map and the files
-you open, and sends your edits. Nothing else needs to run there. Each remote is a name in the settings
-file:
+you open, and sends your edits. If you copy lopan there by hand, copy its
+whole folder: what reads the code lies beside it. Each remote is a name in
+the settings file:
 
 ```
 remote.box         ssh me@box
