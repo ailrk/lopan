@@ -80,7 +80,8 @@ internal b32 chat_taken(View *v, u64 number, u64 session, f64 now) {
         ChatMsg *m = &c->waits[k];
         if (m->number != number)
             continue;
-        feed_push(v, Feed_Prompt, TR("you"), session, Str8(m->place, m->place_len), Str8(m->text, m->text_len), now);
+        feed_push(v, Feed_Prompt, Str8Lit("you"), session, Str8(m->place, m->place_len), Str8(m->text, m->text_len),
+                  now);
         v->feed[v->feed_count - 1].number = number;
         chat_wait_drop(v, k);
         return b_true;
@@ -134,7 +135,9 @@ internal b32 chat_same_turn(View *v, u64 session, String8 text) {
         MemSet(e->text + e->text_len, '\n', 2);
         MemZero(e->style + e->text_len, 2);
         e->text_len += 2;
+        u32 was = e->text_len;
         e->text_len += md_plain(text, e->text + e->text_len, e->style + e->text_len, sizeof(e->text) - e->text_len);
+        feed_links(v, e, was);
         return b_true;
     }
     return b_false;
@@ -693,7 +696,7 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
         hot_add(v, bx, y, bs, bs, Hot_ChatDrop, k);
         right = bx - U(v, 4);
     }
-    f32 at = tx + g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 14), TR("you"), v->pal.out, 0) + U(v, 8);
+    f32 at = tx + g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 14), Str8Lit("you"), v->pal.out, 0) + U(v, 8);
     String8 words = Str8Copy(t.arena, Str8(m->text, m->text_len));
     for (usize i = 0; i < words.size; i++)
         if (words.str[i] == '\n')
@@ -703,7 +706,7 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
 
     f32 end = x + w - U(v, 12);
     if (may) {
-        String8 all = TR("send all the same");
+        String8 all = TR("send anyway");
         f32 aw = g->text_width(g->ctx, Font_Bold, ss, all);
         end -= aw;
         if (mouse_in(v, end - U(v, 4), y + U(v, 19), aw + U(v, 8), U(v, 18)))

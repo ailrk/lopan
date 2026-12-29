@@ -19,7 +19,8 @@ enum {
     Md_Plain,
     Md_Bold,
     Md_Code,
-    Md_Em
+    Md_Em,
+    Md_Link /* code that names one place on the map */
 };
 
 internal b32 md_word(u8 c) {
@@ -158,18 +159,52 @@ internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
     return n;
 }
 
+/* A place as an agent writes it in a sentence: what place_find knows, or a
+ * name that only one place on the map has, also with () behind it */
+internal u32 place_named(View *v, String8 name) {
+    if (name.size > 2 && Str8Match(Str8Skip(name, name.size - 2), Str8Lit("()")))
+        name.size -= 2;
+    u32 at = place_find(v, name);
+    if (at != NONE || !v->ix || name.size < 2)
+        return at;
+    for (u32 i = 0; i < v->ix->node_count; i++) {
+        if (N(v, i)->name.size != name.size || !Str8Match(N(v, i)->name, name))
+            continue;
+        if (at != NONE)
+            return NONE; /* which of them is meant isn't known */
+        at = i;
+    }
+    return at;
+}
+
+/* what a message has as `code` and is a place on the map is a link there */
+internal void feed_links(View *v, FeedEntry *e, u32 from) {
+    for (u32 a = from, runs = 0; a < e->text_len && runs < 40; a++) {
+        if (e->style[a] != Md_Code)
+            continue;
+        u32 b = a;
+        while (b < e->text_len && e->style[b] == Md_Code)
+            b++;
+        if (place_named(v, Str8(e->text + a, b - a)) != NONE)
+            MemSet(e->style + a, Md_Link, b - a);
+        a = b;
+        runs++;
+    }
+}
+
 /* a line of a message, run by run in the style of each piece; cut with an
- * ellipsis at `right` */
-internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line, u8 const *style, Color ink) {
+ * ellipsis at `right`. `where`: the line's own place for its links, as Hot_FeedLink has it */
+internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line, u8 const *style, Color ink,
+                      u32 where) {
     Gfx *g = v->g;
     for (usize a = 0; a < line.size && x < right;) {
         usize b = a;
         while (b < line.size && style[b] == style[a])
             b++;
         u8 st = style[a];
-        FontId font = st == Md_Bold ? Font_Bold : st == Md_Code ? Font_Mono : Font_Sans;
-        f32 size = st == Md_Code ? fs * 0.92f : fs;
-        Color c = st == Md_Em ? v->pal.dim : st == Md_Code ? v->pal.code : ink;
+        FontId font = st == Md_Bold ? Font_Bold : st == Md_Code || st == Md_Link ? Font_Mono : Font_Sans;
+        f32 size = st == Md_Code || st == Md_Link ? fs * 0.92f : fs;
+        Color c = st == Md_Em ? v->pal.dim : st == Md_Code ? v->pal.code : st == Md_Link ? v->pal.link : ink;
         u8 buf[400];
         String8 shown;
         f32 tw = text_fit(v, font, size, Str8Substr(line, a, b), right - x, &shown, buf, sizeof(buf));
@@ -177,6 +212,11 @@ internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line,
             Gfx_Round(g, x - size * 0.15f, base - size * 0.95f, tw + size * 0.3f, size * 1.3f, size * 0.25f,
                       Fade(v->pal.dim, 0.15f));
         g->text(g->ctx, font, size, x, base, shown, c, 0);
+        if (st == Md_Link) {
+            f32 h = mouse_in(v, x, base - size, tw, size * 1.4f) ? 2 : 1;
+            g->rect(g->ctx, x, base + size * 0.32f, tw, Max(1, U(v, h)), c);
+            hot_add(v, x, base - size, tw, size * 1.4f, Hot_FeedLink, where + (u32)a);
+        }
         if (shown.size < b - a)
             break; /* cut: nothing fits after it */
         x += tw;
@@ -212,6 +252,8 @@ internal void feed_push(View *v, u8 kind, String8 from, u64 session, String8 pla
     if (v->feed_up && !chat_hides(v, &v->feed[k]))
         v->feed_up++; /* reading further back: stay on the same lines */
     v->feed[k].text_len = md_plain(text, v->feed[k].text, v->feed[k].style, sizeof(v->feed[k].text));
+    if (kind == Feed_Say)
+        feed_links(v, &v->feed[k], 0);
 }
 
 void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answers, String8 place, String8 text,
@@ -237,8 +279,8 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
         for (u32 k = 0; k < text.size; k++)
             if (text.str[k] == '\n')
                 text.size = k;
-        while (e->text_len &&
-               (e->text_len + text.size + 1 > sizeof(e->text) || e->places_len + place.size + 1 > sizeof(e->places))) {
+        while (e->text_len && (e->text_len + text.size + 1 > sizeof(e->places) ||
+                               e->places_len + place.size + 1 > sizeof(e->places))) {
             usize t1 = 0, p1 = 0;
             while (t1 < e->text_len && e->text[t1] != '\n')
                 t1++;
@@ -279,7 +321,7 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
         /* the user's words, whoever the hook takes them for: the session has them. Not from this window: from another's */
         if (chat_taken(v, number, of, now))
             return;
-        from = TR("you");
+        from = Str8Lit("you");
     } else if (!prompt) {
         chat_taken(v, answers, of, now); /* no hook said so: the answer does */
         chat_heard(v, from, of, text);
@@ -440,11 +482,6 @@ internal void feed_draw_steps_folded(View *v, FeedEntry *e, f32 at, f32 baseline
     Gfx *g = v->g;
     f32 afs = U(v, 12.5f) * 0.94f;
     String8 all = feed_text(e);
-    /* the newest, from a step's beginning: more has no room on a line */
-    if (all.size > 1000) {
-        all = Str8Skip(all, all.size - 1000);
-        Str8Eat(&all, '\n');
-    }
 
     u8 joined[1400];
     usize n = 0;
@@ -560,7 +597,8 @@ internal void feed_draw_message(View *v, u32 q, f32 x, f32 w, f32 tx, f32 ry) {
     for (u32 i = 0; i < n; i++) {
         f32 lx = i == 0 ? tx + who_w + U(v, 8) : tx;
         usize offset = (usize)(lines[i].str - e->text);
-        md_line(v, fs, lx, first_y + lh * (f32)i, x + w - U(v, 12), lines[i], e->style + offset, v->pal.ink);
+        md_line(v, fs, lx, first_y + lh * (f32)i, x + w - U(v, 12), lines[i], e->style + offset, v->pal.ink,
+                (q << 12) + (u32)offset);
     }
     if (more)
         g->text(g->ctx, Font_Sans, U(v, 11.5f), tx, first_y + lh * (f32)n,
@@ -600,6 +638,10 @@ internal void feed_draw_entry(View *v, u32 q, f32 x, f32 w, f32 ry, f32 hq) {
     age_text(age, when, sizeof(when));
     g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), ry + rh * 0.68f, Str8C(when), v->pal.dim, 0);
 
+    /* open steps are clicked one by one; anything else as a whole, but for what lies on it */
+    if (!(e->kind == Feed_Act && e->open))
+        hot_add(v, x, ry, w, hq, Hot_Feed, q);
+
     f32 tx = x + U(v, 48);
     if (e->kind == Feed_Change) {
         feed_draw_change(v, e, x, w, tx, ry + rh * 0.68f);
@@ -607,11 +649,6 @@ internal void feed_draw_entry(View *v, u32 q, f32 x, f32 w, f32 ry, f32 hq) {
         feed_draw_act(v, q, x, w, tx, ry);
     } else {
         feed_draw_message(v, q, x, w, tx, ry);
-    }
-
-    /* open steps are clicked one by one; anything else as a whole */
-    if (!(e->kind == Feed_Act && e->open)) {
-        hot_add(v, x, ry, w, hq, Hot_Feed, q);
         if (feed_is_cut(v, q, w))
             hot_add(v, x, ry + hq - U(v, 21), w, U(v, 21), Hot_FeedMore, q);
     }

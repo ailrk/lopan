@@ -166,6 +166,7 @@ enum {
     Hot_InfoFold,
     Hot_FeedFold,
     Hot_FeedMore,  /* a long message, or what else was said with it: shown whole, or no more */
+    Hot_FeedLink,  /* a name in a message that is a place on the map */
     Hot_ChatMenu,  /* the name over the log: which session to write to */
     Hot_ChatPick,  /* one of them; past the last: none */
     Hot_ChatLine,  /* the line to write in */

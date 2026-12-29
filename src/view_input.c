@@ -163,6 +163,22 @@ internal void click_feed(View *v, u32 q) {
     }
 }
 
+/* a name in a message that is a place on the map (q << 12 | where in its text) */
+internal void click_feed_link(View *v, u32 arg) {
+    u32 q = arg >> 12, a = arg & 0xfff;
+    if (q >= v->feed_count || a >= v->feed[q].text_len || v->feed[q].style[a] != Md_Link)
+        return;
+    FeedEntry *e = &v->feed[q];
+    u32 b = a;
+    while (a && e->style[a - 1] == Md_Link)
+        a--;
+    while (b < e->text_len && e->style[b] == Md_Link)
+        b++;
+    u32 at = place_named(v, Str8(e->text + a, b - a));
+    if (at != NONE)
+        go_to(v, at, b_true);
+}
+
 /* one step of an opened line of what an agent did (q << 8 | k): to its place */
 internal void click_step(View *v, u32 arg) {
     u32 q = arg >> 8, k = arg & 0xff;
@@ -267,6 +283,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     } break;
     case Hot_More:
         v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
+        break;
+    case Hot_FeedLink:
+        click_feed_link(v, h->arg);
         break;
     case Hot_FeedMore:
         if (h->arg < v->feed_count)
