@@ -420,6 +420,14 @@ internal String8 no_ext(String8 path) {
 
 #include "project_git.c"
 
+/* how long a frontend that stays may go unasked, in milliseconds */
+internal u64 front_idle_ms(void) {
+    String8 seconds = OS_Env("LOPAN_FRONTEND_IDLE"); /* for a test, or a machine short of memory */
+    if (seconds.size)
+        return Str8ToU64(seconds, 10) * 1000;
+    return 5 * 60 * 1000;
+}
+
 #include "project_remote.c"
 
 /* ---- open, refresh ---- */
@@ -579,14 +587,6 @@ void Proj_KeepRunning(Project *p) {
     /* no frontend is started here: one stays from the first change of a
      * file in its language (front_read), and not for ever (Proj_EndIdle).
      * A project of thirty languages is not thirty programs waiting. */
-}
-
-/* how long a frontend that stays may go unasked, in milliseconds */
-internal u64 front_idle_ms(void) {
-    String8 seconds = OS_Env("LOPAN_FRONTEND_IDLE"); /* for a test, or a machine short of memory */
-    if (seconds.size)
-        return Str8ToU64(seconds, 10) * 1000;
-    return 5 * 60 * 1000;
 }
 
 /* Frontends that stay and were not asked for a while are ended; the next

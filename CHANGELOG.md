@@ -45,6 +45,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
 - Fix: a map exported (`x`) from a project on another machine, or from a map a program draws itself, has the texts of its files. They
   were empty.
+- On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).

@@ -478,6 +478,11 @@ void Proj_Serve(void) {
     in->fd = OS_STDIN;
     Serving st = { 0 };
     for (;;) {
+        /* A frontend that stays is ended when nothing was asked for a while: a refresh does that, but a window that is
+         * paused, or behind a connection that sleeps, asks for none. Without one this waits as long as it takes */
+        while (in->at == in->len && Proj_FrontendsRunning(st.p) &&
+               !OS_ReadWithin(in->fd, (u32)Min(front_idle_ms(), 60 * 60 * 1000)))
+            Proj_EndIdle(st.p);
         ArenaTemp t = ScratchGet(0, 0);
         String8 word, body;
         if (!wire_read(in, t.arena, &word, &body) || Str8Match(word, Str8Lit("quit"))) {

@@ -3032,6 +3032,27 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     ask() { printf '%s\t%d\n%s' "$1" "${#2}" "$2"; }
     { ask hello 3; ask open "$ed	def"; ask refresh ""; ask index-delta ""; ask edit "remove	a.c#keep	"; ask edit "remove	a.c#other	"; ask quit ""; } | "$lopan" serve > /dev/null 2>&1 || true
     check "serve: two edits one after the other are both done (functions left in a.c: $(grep -c "^int " "$ed/a.c"))" '! grep -q "^int " "$ed/a.c"'
+    # a frontend that stays there ends when nobody asks for anything: a window that is paused doesn't
+    if [ -r /proc/self/status ]; then
+        ed_make "$ed"
+        mkfifo "$t/serve-in"
+        LOPAN_FRONTEND_IDLE=1 "$lopan" serve < "$t/serve-in" > /dev/null 2>&1 &
+        server=$!
+        exec 8> "$t/serve-in"
+        fronts() { cat /proc/[0-9]*/status 2>/dev/null | awk -v p="$server" '/^PPid:/ && $2 == p { n++ } END { print n + 0 }'; }
+        until_fronts() { for i in $(seq 1 50); do [ "$(fronts)" = "$1" ] && break; sleep 0.1; done; fronts; }
+        { ask hello 3; ask open "$ed	def"; ask refresh ""; } >&8
+        sleep 0.5
+        echo '//more' >> "$ed/a.c"
+        ask refresh all >&8
+        out="$(until_fronts 1) $(until_fronts 0)"
+        echo '//more' >> "$ed/a.c"
+        ask refresh all >&8
+        out="$out $(until_fronts 1)"
+        exec 8>&-
+        wait "$server" || out="$out and it failed"
+        check "serve: a frontend stays from a change, ends when nothing is asked, and starts again (got: $out)" '[ "$out" = "1 0 1" ]'
+    fi
     # the pointer rests on the end of a line that is cut; then the project changes: the cut line under the
     # pointer was a node of the map before, and is let go (it used to be read by its old number, and could crash)
     { printf 'n\t.\t\tdir\t\t0\t0\tcut\nn\tz\t.\tfile\t\t1\t3\tz\na\tz\tcols\t620\nt\tz\tbefore it\\n'; for n in $(seq 1 60); do printf 'long line '; done; printf '\\nafter it\\n\t\t\n'; } > "$t/cut-2.map"
