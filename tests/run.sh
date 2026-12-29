@@ -1130,6 +1130,9 @@ KINDS
     room 't|lid|a new line\\nand an old one\\n||1\\t1\\t0\\tas it was\\\\n\\n\n'
     out=$(on "$t/room.map" --size 1300x860 --script "goto lid; wait 1; state" 2>/dev/null | grep '^hunks\|^old ' | tr '\n' '|')
     check "source: what changed in a text is marked beside it (got: $out)" 'echo "$out" | grep -q "^hunks 1|old [1-9]"'
+    at=$(on "$t/room.map" --size 1300x860 --script "goto lid; wait 1; state" 2>/dev/null | sed -n 's/^gutter //p')
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; wait 1; move $at; state" 2>/dev/null | grep '^hover_diff')
+    check "app: its mark, under the pointer, opens the old lines (the mark at: $at)" '[ "$out" = "hover_diff 1" ]'
     room 'a|lid|pages|2\n'; cp "$t/room.map" "$t/room-1.map"; room 'a|lid|pages|3\n'; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
     out=$(on "$t/room.map" --size 1300x860 --script "goto lid; unfold; wait 1; state; sh mv $t/room-2.map $t/room.map; refresh; wait 1; state" 2>/dev/null | grep '^pager ' | tr '\n' '|')
     check "source: a page that comes with a delta is one more to turn to (got: $out)" '[ "$out" = "pager 2 1|pager 3 1|" ]'
@@ -2913,12 +2916,10 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "serve: two edits one after the other are both done (functions left in a.c: $(grep -c "^int " "$ed/a.c"))" '! grep -q "^int " "$ed/a.c"'
     # the pointer rests on the end of a line that is cut; then the project changes: the cut line under the
     # pointer was a node of the map before, and is let go (it used to be read by its old number, and could crash)
-    hc=$t/hovercut
-    mkdir -p "$hc"
-    awk 'BEGIN { printf "char const *zed(void)\n{\n    return \""; for (i = 0; i < 60; i++) printf "long line "; printf "\";\n}\n" }' > "$hc/z.c"
-    awk 'BEGIN { for (i = 0; i < 300; i++) printf "int f%d(void){return %d;}\n", i, i }' > "$hc/a.c"
-    at=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; state" 2>/dev/null | awk '/^sel_box/ { w = $4 } /^code/ { printf "%d %d", $2 + (2 + w - 4 - 6) * $4 - 1100, $3 + 2.5 * $5 }')
-    out=$("$app" "$hc" --size 1300x860 --script "goto z.c#zed; zoom 3; wait 1; mdrag 1250 780 150 780; wait 1; move $at; wait 1; state; sh rm $hc/a.c; refresh; state" 2>/dev/null | sed -n 's/^hover_cut //p' | tr '\n' ' ')
+    { printf 'n\t.\t\tdir\t\t0\t0\tcut\nn\tz\t.\tfile\t\t1\t3\tz\na\tz\tcols\t620\nt\tz\tbefore it\\n'; for n in $(seq 1 60); do printf 'long line '; done; printf '\\nafter it\\n\t\t\n'; } > "$t/cut-2.map"
+    { cat "$t/cut-2.map"; for n in $(seq 1 300); do printf 'n\ta%s\t.\tfile\t\t1\t1\ta%s\n' "$n" "$n"; done; } > "$t/cut.map"
+    at=$(on "$t/cut.map" --size 1300x860 --script "goto z; zoom 3; wait 1; state" 2>/dev/null | awk '/^sel_box/ { w = $4 } /^code/ { printf "%d %d", $2 + (2 + w - 4 - 6) * $4 - 1100, $3 + 1.5 * $5 }')
+    out=$(on "$t/cut.map" --size 1300x860 --script "goto z; zoom 3; wait 1; mdrag 1250 780 150 780; wait 1; move $at; wait 1; state; sh mv $t/cut-2.map $t/cut.map; refresh; state" 2>/dev/null | sed -n 's/^hover_cut //p' | tr '\n' ' ')
     check "hover: a cut line under the pointer is let go when the map changes (its line, before and after: $out; pointer at $at)" 'set -- $out; [ "$1" -gt 0 ] && [ "$2" = 0 ]'
     # ---- what the view holds of an index, across a new one (src/view_kept.c) ----
     # Every entry of its table is made to hold something, then the project changes in one of six ways, and
@@ -3003,51 +3004,63 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     # the table is the whole of it: every NodeRef in the View is in it, no node is kept as a bare number,
     # and it has the entries it had (one taken out is a test failing here)
     refs=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    NodeRef / { gsub(/\[[0-9]*\]/, ""); gsub(/[;,]/, " "); for (i = 2; i <= NF; i++) { if ($i ~ /^\/\*/) break; print $i } } in_view && /^\};/ { exit }' "$here/../src/view.c" | sort | tr '\n' ' ')
-    tabled=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" && ($3 == "node" || $3 == "nodes") { print $2 }' | sort | tr '\n' ' ')
+    tabled=$(on "$views" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" && ($3 == "node" || $3 == "nodes") { print $2 }' | sort | tr '\n' ' ')
     bare=$(awk '/^struct View \{/ { in_view = 1 } in_view && /^    u32 [^;]*(_node|\<sel\>|\<hover\>|\<moving\>|\<drop\>)/ { print } in_view && /^\};/ { exit }' "$here/../src/view.c")
-    names=$("$app" "$hd/p" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" { print $2 }' | tr '\n' ' ')
+    names=$(on "$views" --size 1000x700 --script "held" 2>/dev/null | awk '$1 == "held" { print $2 }' | tr '\n' ' ')
     check "held: every node the View keeps is in the table (kept: $refs; in the table: $tabled), and none is a bare number ($bare)" '[ "$refs" = "$tabled" ] && [ -z "$bare" ]'
     check "held: the table has all its entries (got: $names)" '[ "$names" = "sel multi way down_node prompt_node menu_node moving drop tsel_node hover hover_cut hover_diff_node hover_ref hover_diff flash_ref use_at hot_count link_count arrow_count turn_count spot_count pick_count block_count head_spots touched_count wanted_count lit_count hit_count asked_id_len " ]'
     # a place asked for by its id, which the map does not have: kept through indexes without it, and
     # selected and gone to by the index that has it
-    held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
-    out=$("$app" "$hd/p" --size 1000x700 --script "goto m.c#f5; hold asked_id_len m.c#came_above; sh cp $hd/other.c.other $hd/p/other.c; refresh; wait 1; held; print; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; held; print" 2>/dev/null | awk '$1 == "held" && $2 == "asked_id_len" { printf "asked %s|", $4 } /^m\.c#/ { printf "%s|", $0 }')
-    check "held: a place asked for by id waits for the index that has it, and is then selected (got: $out)" '[ "$out" = "asked m.c#came_above|m.c#f5|asked -|m.c#came_above|" ]'
+    rows_of() { printf 'n\t.\t\tdir\t\t0\t0\trows\n'; for n in "$@"; do printf 'n\t%s\t.\tfile\t\t1\t1\t%s\n' "$n" "$n"; done; }
+    rows_of f1 f2 f5 f7 > "$t/asked.map"; rows_of f1 f2 f5 f7 other > "$t/asked-2.map"; rows_of above f1 f2 f5 f7 other > "$t/asked-3.map"
+    out=$(on "$t/asked.map" --size 1000x700 --script "goto f5; hold asked_id_len above; sh mv $t/asked-2.map $t/asked.map; refresh; wait 1; held; print; sh mv $t/asked-3.map $t/asked.map; refresh; wait 1; held; print" 2>/dev/null | awk '$1 == "held" && $2 == "asked_id_len" { printf "asked %s|", $4 } /^(f[0-9]|above)$/ { printf "%s|", $0 }')
+    check "held: a place asked for by id waits for the index that has it, and is then selected (got: $out)" '[ "$out" = "asked above|f5|asked -|above|" ]'
     # a search being typed stays a search when the map changes: its list is made again, and Enter goes there
-    held_files start; rm -rf "$hd/p"; mkdir -p "$hd/p"; cp "$hd/m.c.start" "$hd/p/m.c"; cp "$hd/other.c.start" "$hd/p/other.c"
-    out=$("$app" "$hd/p" --size 1000x700 --script "search f7; sh cp $hd/m.c.above $hd/p/m.c; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^m\.c' | tr '\n' '|')
-    check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "m.c#f7|" ]'
+    rows_of f1 f2 f5 f7 > "$t/asked.map"; rows_of above f1 f2 f5 f7 > "$t/asked-2.map"
+    out=$(on "$t/asked.map" --size 1000x700 --script "search f7; sh mv $t/asked-2.map $t/asked.map; refresh; wait 1; state; key enter; print" 2>/dev/null | grep -E '^search_none|^f[0-9]$' | tr '\n' '|')
+    check "search: typed while the map changed, it still finds, and Enter goes there (got: $out)" '[ "$out" = "f7|" ]'
     # a letter the monospace font lacks is taken from another of lopan's own fonts: Hebrew in code is drawn as it
-    # is in a title, not as U+FFFD. Told by pictures of two projects alike but for four letters: Hebrew in the
-    # one, U+FFFD in the other; once in the file's name (a title), once in its code. Where the titles are alike
+    # is in a title, not as U+FFFD. Told by pictures of two maps alike but for four letters: Hebrew in the
+    # one, U+FFFD in the other; once in a name (a title), once in a text. Where the titles are alike
     # the fonts here have no Hebrew at all, and there is nothing to show
-    he=$t/hebrew; mkdir -p "$he/name-a" "$he/name-b" "$he/code-a" "$he/code-b"
+    he=$t/hebrew; mkdir -p "$he"
     letters=$(printf '\327\251\327\234\327\225\327\235'); missing=$(printf '\357\277\275\357\277\275\357\277\275\357\277\275')
-    printf 'x = 1\n' > "$he/name-a/$letters.py"; printf 'x = 1\n' > "$he/name-b/$missing.py"
-    printf 'def f():\n    return "%s"\n' "$letters" > "$he/code-a/a.py"; printf 'def f():\n    return "%s"\n' "$missing" > "$he/code-b/a.py"
     for d in a b; do
-        "$app" "$he/name-$d" --size 900x600 --script "fit; shot $he/name-$d.bmp" > /dev/null 2>&1 || true
-        "$app" "$he/code-$d" --size 900x600 --script "goto a.py#f; zoom 3; shot $he/code-$d.bmp" > /dev/null 2>&1 || true
+        [ $d = a ] && word=$letters || word=$missing
+        printf 'n|.||dir||0|0|name\nn|x|.|file||1|1|%s\n' "$word" | map "$he/name-$d.map"
+        printf 'n|.||dir||0|0|code\nn|x|.|file||1|2|x\na|x|cols|20\nt|x|first line\\nsays "%s"\\n||\n' "$word" | map "$he/code-$d.map"
+        on "$he/name-$d.map" --size 900x600 --script "fit; shot $he/name-$d.bmp" > /dev/null 2>&1 || true
+        on "$he/code-$d.map" --size 900x600 --script "goto x; zoom 3; wait 1; shot $he/code-$d.bmp" > /dev/null 2>&1 || true
     done
     titles=$(cmp -l "$he/name-a.bmp" "$he/name-b.bmp" 2>/dev/null | wc -l)
     code=$(cmp -l "$he/code-a.bmp" "$he/code-b.bmp" 2>/dev/null | wc -l)
     check "fonts: Hebrew in code is drawn where a title can draw it, not as the sign for a missing letter (bytes of the pictures that differ: titles $titles, code $code)" '[ "$titles" -lt 200 ] || [ "$code" -gt 200 ]'
     # a name's width is its columns, not its bytes: a Chinese letter is three bytes and two columns. A click on
     # the name goes to what it names; a click on what follows it does not (it did, as far as the bytes went)
-    cj=$t/cjk; mkdir -p "$cj"
-    printf 'def 拆分(行):\n    return 行\n\n\ndef caller():\n    return 拆分("你好")\n\n\ndef plain(x):\n    return x\n\n\ndef other():\n    return plain("ab")\n' > "$cj/a.py"
+    map "$t/cjk.map" <<'X'
+n|.||dir||0|0|cjk
+n|split|.|file||1|1|拆分
+n|plain|.|file||1|1|plain
+n|one|.|file||1|2|one
+n|two|.|file||1|2|two
+e|call|one|split|1|name
+e|call|two|plain|1|name
+r|call|one|2|12|拆分|split
+r|call|two|2|12|plain|plain
+t|one|def caller():\n    return 拆分("你好")\n||
+t|two|def other():\n    return plain("ab")\n||
+X
     name_click() { # ID COLUMN: where a click on that column of the second line of its text leads
-        set -- "$1" "$2" $("$app" "$cj" --size 1200x800 --script "goto $1; zoom 3; state" 2>/dev/null | sed -n 's/^code //p')
-        "$app" "$cj" --size 1200x800 --script "goto $1; zoom 3; click $(echo "$3 $5 $2" | awk '{ printf "%d", $1 + ($3 + 0.5) * $2 }') $(echo "$4 $6" | awk '{ printf "%d", $1 + 1.5 * $2 }'); print" 2>/dev/null | tail -1
+        set -- "$1" "$2" $(on "$t/cjk.map" --size 1200x800 --script "goto $1; zoom 3; state" 2>/dev/null | sed -n 's/^code //p')
+        on "$t/cjk.map" --size 1200x800 --script "goto $1; zoom 3; click $(echo "$3 $5 $2" | awk '{ printf "%d", $1 + ($3 + 0.5) * $2 }') $(echo "$4 $6" | awk '{ printf "%d", $1 + 1.5 * $2 }'); print" 2>/dev/null | tail -1
     }
-    got="$(name_click 'a.py#caller' 11)|$(name_click 'a.py#caller' 13)|$(name_click 'a.py#caller' 15)|$(name_click 'a.py#caller' 16)|$(name_click 'a.py#other' 11)|$(name_click 'a.py#other' 16)"
-    check "names: a name of two-column letters is clicked on its own columns, and what follows it is not it (got: $got)" '[ "$got" = "a.py#拆分|a.py#拆分|||a.py#plain|" ]'
+    got="$(name_click 'one' 11)|$(name_click 'one' 13)|$(name_click 'one' 15)|$(name_click 'one' 16)|$(name_click 'two' 11)|$(name_click 'two' 16)"
+    check "names: a name of two-column letters is clicked on its own columns, and what follows it is not it (got: $got)" '[ "$got" = "split|split|||plain|" ]'
     # a file that is as it was keeps its text through a new index (it is taken over, not made again from
     # nothing): with a question out at that moment, as the pager's is, every box stood empty until it came
-    tx=$t/texts
-    mkdir -p "$tx"
-    printf 'int a(void) {\n    return 1;\n}\n' > "$tx/a.c"; printf 'int b(void) {\n    return 2;\n}\n' > "$tx/b.c"
-    out=$("$app" "$tx" --size 1000x700 --script "fit; wait 1; state; sh sh -c 'echo //x >> $tx/b.c'; refresh; state; sh sh -c 'echo //y >> $tx/a.c'; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
+    { printf 'n\t.\t\tdir\t\t0\t0\ttexts\nn\ta\t.\tfile\ta1\t1\t2\ta\nn\tb\t.\tfile\tb1\t1\t2\tb\n'; printf 't\ta\tone\\ntwo\\n\t\t\nt\tb\tone\\ntwo\\n\t\t\n'; } > "$t/texts.map"
+    sed '/^t	b/s/two/more/; s/	b1	/	b2	/' "$t/texts.map" > "$t/texts-2.map"; sed '/^t	a/s/two/more/; s/	a1	/	a2	/' "$t/texts-2.map" > "$t/texts-3.map"
+    out=$(on "$t/texts.map" --size 1000x700 --script "fit; wait 1; state; sh mv $t/texts-2.map $t/texts.map; refresh; state; wait 1; sh mv $t/texts-3.map $t/texts.map; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
     check "texts: of two files in sight, the one that did not change keeps its text through each new index, and the one that did stands as it was until its new text is there (unchanged and old: $out)" '[ "$out" = "0 0|1 1|1 1|" ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
@@ -3437,7 +3450,7 @@ for name, n, lines in (("wrap", 12, 121), ("full", 40, 221)):
     done > "$t/steps.short"
     rm -f "$t/config/lopan/settings" "$ll/steps.c"
     check "long lines: a step's box holds the rows they wrap onto ($(tr '\n' ';' < "$t/steps.short"))" '[ ! -s "$t/steps.short" ]'
-    # what is not committed shows as a diff, and its mark gives the old lines
+    # what is not committed shows as a diff
     if command -v git > /dev/null; then
         dg=$t/diffy
         cp -r "$m" "$dg" && rm -rf "$dg/.lopan"
@@ -3445,9 +3458,6 @@ for name, n, lines in (("wrap", 12, 121), ("full", 40, 221)):
         sed -i 's/  return Math.min(hi, Math.max(lo, v));/  const r = Math.max(lo, v);\n  return Math.min(hi, r);/' "$dg/web/lib/util.js"
         out=$("$app" "$dg" --size 1200x800 --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
         check "app: a change not committed is marked in the code (got: $(st "$out" hunks) hunks)" '[ "$(st "$out" hunks)" -ge 1 ] && [ "$(st "$out" old)" -gt 0 ]'
-        g=$(st "$out" gutter)
-        out=$("$app" "$dg" --size 1200x800 --script "goto web/lib/util.js#clamp; move $g; state" 2>/dev/null) || true
-        check "app: its mark, under the pointer, opens the old lines" '[ "$(st "$out" hover_diff)" = 1 ]'
     fi
 fi
 
