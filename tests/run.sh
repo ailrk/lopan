@@ -6,6 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
+# nor is it an agent's that runs them: its session would stand in the messages
+unset CLAUDE_CODE_SESSION_ID CLAUDE_PID COPILOT_AGENT_SESSION_ID
 fails=0 last_check="the beginning" suite_ended=0
 # a command that fails outside of a check ends the suite (set -e): said, and after what, or nobody knows what was not tried
 over() {
@@ -1098,6 +1100,11 @@ KINDS
         check "agent: a tool it runs becomes a line of what it is doing" 'grep -q "^act	[0-9]*	claude	web/lib/util.js:3	reading util.js$" "$XDG_STATE_HOME"/lopan/inbox/*'
         ctx=$(echo "{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"$m\",\"prompt\":\"hi\"}" | "$agent" hook --from claude)
         check "agent: with a prompt, it is asked to narrate on the map" 'echo "$ctx" | grep -q "say tool"'
+        # which of its sessions each message is of: also from a server that has lived through a /clear
+        said=$(python3 "$here/agent-session.py" "$agent" "$m" 2>&1) || true
+        check "agent: each message says which session it is of, after /clear too ($said)" '[ -z "$said" ]'
+        "$lopan" tell "$m" --from tests --session run-3 "from a shell"
+        check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"
         echo '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$fh/.claude/settings.json"
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"

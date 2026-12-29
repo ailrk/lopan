@@ -53,7 +53,8 @@ String8 OS_ReadAll(Arena *arena, i32 fd);        /* until EOF (stdin, pipes) */
 b32 OS_FileWrite(String8 path, String8 data);    /* tmp + rename */
 /* the same, for a file that only its owner may read: it may hold a password that somebody typed */
 b32 OS_FileWritePrivate(String8 path, String8 data);
-b32 OS_SetMode(String8 path, u32 mode);        /* as in OS_Stat; true where the system has none */
+b32 OS_MakeDirPrivate(String8 path);    /* and those it is in; nobody else may look into it, also if it was there */
+b32 OS_SetMode(String8 path, u32 mode); /* as in OS_Stat; true where the system has none */
 b32 OS_FileAppend(String8 path, String8 data); /* at its end; made if missing */
 
 /* Only one holder of a lock at a time, among all programs that take it; `path` is a file for nothing else, made if
@@ -117,6 +118,10 @@ void OS_PrintToTerminal(void);
 /* Once whoever draws the window has set what Ctrl+C and SIGTERM do (ask it to close): the second of them ends the program,
  * however long its window hasn't listened. On Windows there is nothing to do */
 void OS_SecondSignalEnds(void);
+
+/* who started this program, by its number, and whether a program of such a number runs. 0: not known, as on Windows */
+u32 OS_ParentPid(void);
+b32 OS_PidRuns(u32 pid);
 
 /* become it; returns only if it could not be started */
 void OS_Exec(String8 *argv, u32 argc);

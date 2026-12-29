@@ -213,17 +213,19 @@ internal void feed_push(View *v, u8 kind, String8 from, String8 place, String8 t
     v->feed[k].text_len = md_plain(text, v->feed[k].text, v->feed[k].style, sizeof(v->feed[k].text));
 }
 
-void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now) {
+void View_Message(View *v, String8 kind, String8 from, String8 session, String8 place, String8 text, f64 now) {
     if (!v->ix)
         return;
+    u64 of = session.size ? Str8Hash(session) : 0;
     /* what an agent is doing: one line, the newest few steps of the same agent
      * in a row (reading pack.c · searching Pack_Stats · running just test) */
     if (Str8Match(kind, Str8Lit("act"))) {
         u32 last = v->feed_count ? v->feed_count - 1 : NONE;
         if (!(last != NONE && v->feed[last].kind == Feed_Act && now - v->feed[last].at < 120 &&
-              Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from))) {
+              v->feed[last].session == of && Str8Match(Str8(v->feed[last].name, v->feed[last].name_len), from))) {
             feed_push(v, Feed_Act, from, place, Str8(0, 0), now);
             last = v->feed_count - 1;
+            v->feed[last].session = of;
         }
         /* one step more: its words and its place, a line each; the oldest go
          * when there is no room (the line shows the newest) */
@@ -265,6 +267,7 @@ void View_Message(View *v, String8 kind, String8 from, String8 place, String8 te
     }
     b32 prompt = Str8Match(kind, Str8Lit("prompt"));
     feed_push(v, prompt ? Feed_Prompt : Feed_Say, from, place, text, now);
+    v->feed[v->feed_count - 1].session = of;
     text = Str8(v->feed[v->feed_count - 1].text, v->feed[v->feed_count - 1].text_len); /* without its markdown */
     /* not following: the log is not on screen, so it is said once */
     if (!v->follow && text.size) {

@@ -597,6 +597,7 @@ typedef struct {
     u32 text_len;
     u8 places[900];
     u32 places_len;
+    u64 session; /* whose it is: its sender's session, hashed; 0: not known */
     b32 open;
 } FeedEntry;
 

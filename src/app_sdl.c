@@ -458,13 +458,13 @@ internal void read_inbox(App *a, b32 look) {
                 !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
             if (may && View_Show(a->view, m->place, m->from, app_now(a))) {
                 if (m->text.size)
-                    View_Message(a->view, Str8Lit("say"), m->from, m->place, m->text, app_now(a));
+                    View_Message(a->view, Str8Lit("say"), m->from, m->session, m->place, m->text, app_now(a));
             } else
-                View_Message(a->view, Str8Lit("say"), m->from, m->place,
+                View_Message(a->view, Str8Lit("say"), m->from, m->session, m->place,
                              m->text.size ? m->text : Str8F(t.arena, TRF("wants to show %.*s"), Str8Expand(m->place)),
                              app_now(a));
         } else
-            View_Message(a->view, m->kind, m->from, m->place, m->text, app_now(a));
+            View_Message(a->view, m->kind, m->from, m->session, m->place, m->text, app_now(a));
         a->dirty = b_true;
     }
     ScratchRelease(t);

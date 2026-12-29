@@ -24,6 +24,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
 
+- What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
+  run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
+
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
 

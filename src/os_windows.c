@@ -244,6 +244,11 @@ b32 OS_FileWrite(String8 path, String8 data) {
 }
 
 /* (what is under the user's own folders, others can't read there anyway) */
+b32 OS_MakeDirPrivate(String8 path) {
+    OS_MakeDirs(path); /* (in the user's own folder, which is theirs alone) */
+    return OS_StatPath(path).kind == OS_Kind_Dir;
+}
+
 b32 OS_FileWritePrivate(String8 path, String8 data) {
     return OS_FileWrite(path, data);
 }
@@ -855,6 +860,15 @@ internal void std_open(FILE *f, int fd, DWORD which, char const *name) {
 }
 
 void OS_SecondSignalEnds(void) {
+}
+
+u32 OS_ParentPid(void) {
+    return 0;
+}
+
+b32 OS_PidRuns(u32 pid) {
+    Unused(pid);
+    return b_false;
 }
 
 void OS_PrintToTerminal(void) {

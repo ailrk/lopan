@@ -153,7 +153,8 @@ String8 View_Pins(View *v, Arena *arena);
 u32 View_PinCount(View *v);
 String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` lines (the script's state) */
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */
-void View_Message(View *v, String8 kind, String8 from, String8 place, String8 text, f64 now);
+/* session: which of the sender's it is of, by its id; empty: not known */
+void View_Message(View *v, String8 kind, String8 from, String8 session, String8 place, String8 text, f64 now);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, f64 now);
 void View_SetLeftPans(View *v,

@@ -948,6 +948,39 @@ static void test_children(Arena *arena) {
     close(left_open);
 }
 
+/* the sender's session and the number answered stand beside the time: a reader of before reads the time as ever, and a line
+ * of before has none */
+static void test_inbox_session(Arena *arena) {
+    String8 root = Str8F(arena, "%s/inbox-session", g_home);
+    String8 path = Inbox_Path(arena, root);
+    Inbox_Open(path);
+    u64 at = Inbox_End(path);
+    struct {
+        char const *session, *read;
+        u64 number;
+    } is[] = { { "0f0b41c8-720b", "0f0b41c8-720b", 0 }, { "", "", 0 },          { "", "", 7 },
+               { "0f0b41c8-720b", "0f0b41c8-720b", 7 }, { "two words", "", 0 }, { "a\tb", "", 9 } };
+    for (u32 i = 0; i < ArrayCount(is); i++)
+        CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8Lit("say"),
+                                             .time = 1798502094,
+                                             .from = Str8Lit("claude"),
+                                             .text = Str8Lit("hello"),
+                                             .session = Str8C(is[i].session),
+                                             .number = is[i].number }));
+    String8 lines = OS_FileRead(arena, path);
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094 0f0b41c8-720b\tclaude\t\thello");
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094\tclaude\t\thello");
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094 - 7\tclaude\t\thello");
+    CHECK(Str8ToU64(Str8Lit("1798502094 0f0b41c8-720b 7"), 10) == 1798502094); /* (0.9.0 and 0.10 read it so) */
+    InboxMsg *got;
+    CHECK(Inbox_Read(arena, path, &at, &got) == ArrayCount(is));
+    for (u32 i = 0; i < ArrayCount(is); i++) {
+        CHECK(got[i].time == 1798502094 && got[i].number == is[i].number);
+        CHECK_STR(got[i].session, is[i].read);
+        CHECK_STR(got[i].text, "hello");
+    }
+}
+
 /* the inbox is cut to its newer half as it grows: whoever reads along still
  * gets each message once, and one who comes later gets none of the old */
 static void test_inbox_cut(Arena *arena) {
@@ -1251,6 +1284,15 @@ static void test_held_root(void) {
     CHECK(v->sel.at == v->ix->root);
     View_SetIndex(v, 0, root_index("other", "h1"), 5);
     CHECK(v->sel.at == NONE);
+}
+
+/* what one agent does stands in one line, but two sessions of it have a line each */
+static void test_feed_sessions(void) {
+    View *v = held_view();
+    char const *sessions[] = { "a", "a", "b", "b", "a", "", "" };
+    for (u32 i = 0; i < ArrayCount(sessions); i++)
+        View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[i]), Str8(0, 0), Str8Lit("reading"), 1 + i);
+    CHECK(v->feed_count == 4);
 }
 
 /* what stands over the editor has the letters first, though the editor has the focus */
@@ -2720,6 +2762,7 @@ int main(void) {
     test_settings_edit(arena);
     test_trail();
     test_children(arena);
+    test_inbox_session(arena);
     test_inbox_cut(arena);
     test_inbox_huge(arena);
     test_remote_find(arena);
@@ -2741,6 +2784,7 @@ int main(void) {
     test_went();
     test_held_root();
     test_menu_over_editor();
+    test_feed_sessions();
     test_held_lists();
     test_held_let_go();
     test_change_signs();

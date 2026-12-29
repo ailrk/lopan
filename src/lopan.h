@@ -669,6 +669,8 @@ typedef struct {
     String8 kind;              /* say, prompt or focus */
     u64 time;                  /* seconds since 1970; 0 when appending: now */
     String8 from, place, text; /* place: a node id, path:line or path; may be empty */
+    String8 session;           /* of which of the sender's sessions, by its id; empty: not known */
+    u64 number;                /* of the message that this one answers; 0: none */
 } InboxMsg;
 String8 Inbox_Path(Arena *arena, String8 root); /* root: the project's real path */
 /* ---- the interface in the user's language (lopan_i18n.c, lang/i18n/) ---- */

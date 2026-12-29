@@ -77,6 +77,23 @@ without being asked.
 - `follow`: only while you're in follow mode;
 - `show`: never; the timeline shows what it wanted to point at, a click away.
 
+## Several sessions at once
+
+Two Claude Code sessions on one project both write as `claude`. Each
+message also says which session it is of ([inbox.md](inbox.md)): the
+hooks are told by the agent, `say` and `show` ask what the hooks were told
+last. For that a hook leaves the session's id and name in
+`~/.local/state/lopan/sessions/`, readable by you alone, and deletes those
+of agents that have ended.
+
+- Without the hooks, `say` and `show` go by the session Claude Code was
+  started with. After `/clear` that is the one before.
+- GitHub Copilot's `say` and `show` say no session: nothing was found that
+  tells its MCP servers. By its documentation it tells its hooks and the
+  commands it runs; that has not been tried yet.
+- On Windows `say` and `show` go by the session Claude Code was started
+  with, as without the hooks.
+
 ## Tools
 
 | tool | arguments | returns |
