@@ -139,7 +139,7 @@ known() {
 
 # ---- what is the same ----
 
-run "fit; type x; goto c/shape.c#area; wait 1; state; print; grains"
+run "fit; type x; goto c/shape.c#area; wait 1; state; print"
 same "a map, its places, texts, colours and what changed since the last commit" '^    return w \* h;'
 
 run "search clamp; wait 1; state; key enter; print; related; way; goto web/lib/util.js#clamp; type j; print; state"
