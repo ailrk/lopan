@@ -115,6 +115,7 @@ stderr.
 | `grain NAME [CHOSEN]` | the same project, cut another way, on this connection (CHOSEN: only to a source with the flag `lit`, below): `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
+| `layer NAME 1 [WORDS]`, `layer NAME 0` | `ok`, or `no` and why: a layer is wanted from now on, or not any more. Only asked for one that the root says can be asked for (`layer-ask`, below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 
 **Being ended.** `quit` is the usual way, but not the only one: a window
@@ -335,6 +336,49 @@ it. If there are none, it says that this isn't known from the map, not
 that nobody uses it. If a line leads to a box further out, the card names
 that one. So send an `e` record also where a box lies inside the one that
 uses it: no line is drawn for it, but the card counts it.
+
+**Layers made when they are asked for.** A source with values at hand sends its
+[layers](layers.md) in the index (`layer:NAME`, `layer-ran:NAME`). One that
+would first have to work them out, from a git log or by running a command, says
+that they can be asked for, with an attribute of the root:
+
+```
+a  .  layer-ask:churn     tint
+a  .  layer-ask:coverage  tint own
+```
+
+The value is the drawing, as for `layer:NAME`, and then words. `own`: it runs
+a command that came with the project. A word that isn't known is passed over.
+`layer-about`, `layer-low` and `layer-high` go with it as with any layer. There
+is no `layer:NAME` yet: that one always means that the values are here.
+
+```
+layer  churn     1               fields, escaped as in the index
+layer  coverage  1  user
+layer  churn     0
+```
+
+The answer `ok` comes at once and says only that it was heard. When the layer is
+made, a `refresh` says that something changed, and in the delta the root has
+`layer:NAME` and `layer-ran:NAME` instead of `layer-ask:NAME`, and the nodes
+their values. The nodes that changed in nothing else are marked `shown`: the
+window lights none of them, says nothing of a change, and keeps their texts. A
+text is kept if its node is marked `shown` and its hash is the same as before
+and not empty. While the layer is wanted, the source makes it anew
+whenever the project changed; until that has come, the values before it stay. After
+`layer NAME 0` the root has `layer-ask:NAME` again, and the values go, in one delta.
+A layer that failed, or has something to say, is a `warn` line of a refresh:
+a phrase, and the layer's name as its ARG (`layer %.*s failed`).
+
+`user` in the third field says that a person asked. A layer with the word
+`own` is made only then; without it the answer is `no`. The window
+sends the word when somebody turns the layer on there, or a script of theirs
+does. It may send it again by itself for one that was turned on in that window and is still on, after
+another grain say, but never for one it only knows from something written down:
+opening a project runs none of its commands. lopan-agent never sends it, and
+refuses such a layer before asking. It is a statement and no lock: a program that
+speaks the protocol by itself can say `user`, but it could run the command
+just as well.
 
 **Finding what is not on the map.** The search box looks through the nodes
 the window has. A source that sends only what is in sight has more than
@@ -865,9 +909,6 @@ through it and their undo leave every byte as it was.
 - **Getting lopan there.** It has to be installed on the other machine.
   A `lopan remote install HOST` could copy a static build for that
   machine's system and processor to `~/.local/bin`.
-- **Layers that need git** (churn, age, owner) run here, in the local
-  directory, and find nothing. They should run there. The other layers
-  read only the index, so they work.
 - **The labeller** reads files here. It should ask for the text, or run there.
 - **Agents.** An agent on the other machine writes to the inbox there; the
   window reads the one here. `lopan serve` could pass the inbox on.

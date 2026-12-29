@@ -553,6 +553,16 @@ n	zig/u.zig	zig	file	a086d2b3a57fac18018b7e0b59c10e38	1	12	u.zig
 n	zig/u.zig#outer	zig/u.zig	fn	2d8a6e1b2a80b4688d381d842409fc38	5	8	outer
 n	zig/u.zig#secret	zig/u.zig	fn	9bc5e218070dd74fa47d20fdc470585d	10	12	secret
 n	zig/u.zig#twice	zig/u.zig	fn	88b7b8f4091cb21d6984fef591e91ddb	1	3	twice
+a	.	layer-about:age	Days since each file last changed.
+a	.	layer-about:churn	Commits that touched each file.
+a	.	layer-about:owner	Who changed each file most.
+a	.	layer-ask:age	fade
+a	.	layer-ask:churn	tint
+a	.	layer-ask:owner	kind
+a	.	layer-high:age	long untouched
+a	.	layer-high:churn	changed often
+a	.	layer-low:age	just changed
+a	.	layer-low:churn	rarely changed
 a	agda/A/D.agda	bytes	75
 a	agda/A/D.agda	cols	28
 a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
@@ -1734,6 +1744,16 @@ n	.		dir	a185f58b8f94638e7c4b4a57c26e9435	0	0	remote-delta-project
 n	c	.	dir	0995ecb02e4b21264b4d99c0852539bc	0	0	c
 n	c/main.c	c	file	2249768c3ba3ce13eda86d5c688f1e9d	1	3	main.c
 n	c/main.c#surface	c/main.c	fn	93c055b3620fd174335727949d36de55	2	2	surface
+a	.	layer-about:age	Days since each file last changed.
+a	.	layer-about:churn	Commits that touched each file.
+a	.	layer-about:owner	Who changed each file most.
+a	.	layer-ask:age	fade
+a	.	layer-ask:churn	tint
+a	.	layer-ask:owner	kind
+a	.	layer-high:age	long untouched
+a	.	layer-high:churn	changed often
+a	.	layer-low:age	just changed
+a	.	layer-low:churn	rarely changed
 a	c/main.c	bytes	128
 a	c/main.c	cols	68
 a	c/main.c	head	#include "u.h" int surface(int n) { return twice(n) + inner + secret(n) + dup(n); } int shadow(int twice) { return twice + 1; }
@@ -2293,6 +2313,16 @@ n	zig/u.zig	zig	file	a086d2b3a57fac18018b7e0b59c10e38	1	12	u.zig
 n	zig/u.zig#outer	zig/u.zig	fn	2d8a6e1b2a80b4688d381d842409fc38	5	8	outer
 n	zig/u.zig#secret	zig/u.zig	fn	9bc5e218070dd74fa47d20fdc470585d	10	12	secret
 n	zig/u.zig#twice	zig/u.zig	fn	88b7b8f4091cb21d6984fef591e91ddb	1	3	twice
+a	.	layer-about:age	Days since each file last changed.
+a	.	layer-about:churn	Commits that touched each file.
+a	.	layer-about:owner	Who changed each file most.
+a	.	layer-ask:age	fade
+a	.	layer-ask:churn	tint
+a	.	layer-ask:owner	kind
+a	.	layer-high:age	long untouched
+a	.	layer-high:churn	changed often
+a	.	layer-low:age	just changed
+a	.	layer-low:churn	rarely changed
 a	agda/A/D.agda	bytes	75
 a	agda/A/D.agda	cols	28
 a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x
@@ -3726,6 +3756,16 @@ n	zig/b	zig	dir	4e26fe86b2254fce9c814e9ccee4fe0a	0	0	b
 n	zig/b/d.zig	zig/b	file	adbf817517b22fe55e48b9f6855377a0	1	3	d.zig
 n	zig/main.zig	zig	file	266a3a27c1e60c440fd38350f4f54428	1	9	main.zig
 n	zig/u.zig	zig	file	a086d2b3a57fac18018b7e0b59c10e38	1	12	u.zig
+a	.	layer-about:age	Days since each file last changed.
+a	.	layer-about:churn	Commits that touched each file.
+a	.	layer-about:owner	Who changed each file most.
+a	.	layer-ask:age	fade
+a	.	layer-ask:churn	tint
+a	.	layer-ask:owner	kind
+a	.	layer-high:age	long untouched
+a	.	layer-high:churn	changed often
+a	.	layer-low:age	just changed
+a	.	layer-low:churn	rarely changed
 a	agda/A/D.agda	bytes	75
 a	agda/A/D.agda	cols	28
 a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x

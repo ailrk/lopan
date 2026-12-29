@@ -175,6 +175,11 @@ undoing	正在撤销
 laying out the map	正在布局
 writing map.html	正在写入 map.html
 layer %.*s	图层 %.*s
+layer %.*s failed	图层 %.*s 失败
+%.*s: nothing to show here	%.*s：这里没有可显示的内容
+%.*s: no git history here	%.*s：这里没有 git 历史
+%.*s: too little git history to go by	%.*s：git 历史太少，无法判断
+%.*s: the repository was cloned without its history: nothing to go by. `git fetch --unshallow` brings it	%.*s：仓库克隆时没有带历史，无从判断。`git fetch --unshallow` 可以取回
 grouping	正在分组
 drag  ·  wheel	拖动  ·  滚轮
 click	单击

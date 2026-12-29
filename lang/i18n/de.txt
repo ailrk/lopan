@@ -175,6 +175,11 @@ undoing	wird rückgängig gemacht
 laying out the map	Karte wird angeordnet
 writing map.html	map.html wird geschrieben
 layer %.*s	Ebene %.*s
+layer %.*s failed	Ebene %.*s ist fehlgeschlagen
+%.*s: nothing to show here	%.*s: hier gibt es nichts zu zeigen
+%.*s: no git history here	%.*s: hier gibt es keine Git-Historie
+%.*s: too little git history to go by	%.*s: zu wenig Git-Historie für eine Aussage
+%.*s: the repository was cloned without its history: nothing to go by. `git fetch --unshallow` brings it	%.*s: Das Repository wurde ohne seine Historie geklont, es gibt also keine Grundlage. `git fetch --unshallow` holt sie
 grouping	wird gruppiert
 drag  ·  wheel	ziehen  ·  Mausrad
 click	Klick

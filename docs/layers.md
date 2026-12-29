@@ -79,6 +79,11 @@ in your cache directory (`~/.cache/lopan/…`), keyed by the index, the
 command and the state of the repository, so reopening a project doesn't
 run them again.
 
+On a project on another machine, `churn`, `age`, `owner` and the project's own
+layers are made there, where the files are, and so is their cache. The others
+go by the index and are made here. The map can be used meanwhile
+([remote.md](remote.md)). lopan has to be 0.11 or newer on both ends for that.
+
 A project's own layer isn't cached: it may read what lopan doesn't know
 of, such as a `coverage.info` that git ignores. An open window keeps what
 it said until the project changes or is opened again, so after only such

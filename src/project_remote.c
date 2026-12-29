@@ -154,10 +154,12 @@ internal u64 fnv_line(u64 h, String8 line) {
 
 /* ---- there: lopan serve ---- */
 
-/* the nodes of an index, in the order of their ids, each with a number made from its records */
+/* the nodes of an index, in the order of their ids, each with numbers made from its records */
 typedef struct {
     String8 *ids;
     u64 *sums;
+    u64 *
+        layers; /* of what layers say of it, a number of its own: when only this is another, nothing of the project changed */
     u32 count;
 } Sums;
 
@@ -176,6 +178,7 @@ typedef struct {
     b32 ahead_made, ahead_last;
     b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
     u32 edited_parsed; /* ... and how many files that look read, said with it */
+    Served *layers;    /* those asked for */
     b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
 } Serving;
 
@@ -186,9 +189,9 @@ internal u64 sum_with(u64 h, u64 v) {
 
 /* each node's records as one number, from the index in memory: its text is hundreds of MB in a big project, and nearly
  * none of it is new. The index is linked, so its nodes are in the order of their ids */
-internal Sums index_sums(Index *ix, Arena *arena) {
+internal Sums index_sums(Index *ix, Served *layers, Arena *arena) {
     Sums s = { PushArrayNoZero(arena, String8, ix->node_count + 1), PushArrayNoZero(arena, u64, ix->node_count + 1),
-               ix->node_count };
+               PushArray(arena, u64, ix->node_count + 1), ix->node_count };
     /* the ids that edges and mentions lead to: each hashed once, not each time it is named */
     ArenaTemp t = ScratchGet(&arena, 1);
     u64 *ids = PushArrayNoZero(t.arena, u64, ix->node_count + 1);
@@ -203,12 +206,15 @@ internal Sums index_sums(Index *ix, Arena *arena) {
     }
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr *a = &ix->attrs[i];
-        s.sums[a->node] = sum_with(sum_with(s.sums[a->node], Str8Hash(a->key)), Str8Hash(a->value));
+        b32 of_layer = Served_Owns(layers, a->key) || (a->node == ix->root && Str8HasPrefix(a->key, Str8Lit("layer")));
+        u64 *sum = of_layer ? &s.layers[a->node] : &s.sums[a->node];
+        *sum = sum_with(sum_with(*sum, Str8Hash(a->key)), Str8Hash(a->value));
     }
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge *e = &ix->edges[i];
-        u64 h = sum_with(sum_with(s.sums[e->src], Str8Hash(e->type)), ids[e->dst]);
-        s.sums[e->src] = sum_with(sum_with(h, e->count), Str8Hash(e->how));
+        u64 *sum = Served_Owns(layers, e->type) ? &s.layers[e->src] : &s.sums[e->src];
+        u64 h = sum_with(sum_with(*sum, Str8Hash(e->type)), ids[e->dst]);
+        *sum = sum_with(sum_with(h, e->count), Str8Hash(e->how));
     }
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref *r = &ix->refs[i];
@@ -270,11 +276,12 @@ internal b32 serve_changes(Serving *st, Index *ix, Sums now, u64 most, Out *o) {
             OutStr(o, Str8Lit("drop\t"));
             OutField(o, was.ids[a]);
             OutStr(o, Str8Lit("\n"));
-        } else if (c > 0 || was.sums[a] != now.sums[b]) {
+        } else if (c > 0 || was.sums[a] != now.sums[b] || was.layers[a] != now.layers[b]) {
+            b32 only_layers = c == 0 && was.sums[a] == now.sums[b]; /* what is said of it, and not what it is */
             changed[b] = 1;
             OutStr(&nodes, Str8Lit("node\t"));
             OutField(&nodes, now.ids[b]);
-            OutStr(&nodes, Str8Lit("\n"));
+            OutStr(&nodes, only_layers ? Str8Lit("\tshown\n") : Str8Lit("\n"));
         }
         a += c <= 0;
         b += c >= 0;
@@ -305,8 +312,9 @@ internal void serve_index_delta(Serving *st, String8 body, Out *o) {
     serve_rest_over(st);
     Index *ix = Idx_Make();
     Proj_Index(st->p, ix);
+    Served_Into(st->layers, ix);
     Arena *next = ArenaAlloc(GB(1));
-    Sums now = index_sums(ix, next);
+    Sums now = index_sums(ix, st->layers, next);
 
     Out changes = OutMake();
     if (st->version && have.size && Str8ToU64(have, 10) == st->version && serve_changes(st, ix, now, most, &changes)) {
@@ -315,7 +323,7 @@ internal void serve_index_delta(Serving *st, String8 body, Out *o) {
             st->version++;
         OutF(o, "delta %llu %llu\n", (unsigned long long)from, (unsigned long long)st->version);
         OutStr(o, OutString(&changes));
-        Idx_Release(ix);
+        Served_Take(st->layers, st->p, ix);
     } else {
         st->version++;
         st->rest = ix;
@@ -373,6 +381,14 @@ internal void serve_greeting(Project *p, Arena *arena, Out *o) {
     }
 }
 
+/* layer NAME 1 [WORDS], layer NAME 0: a layer that needs the files is made here from now on, or not any more. What it says
+ * comes with a later index. Among WORDS `user`: a person asked for it; those not known here are passed over */
+internal b32 serve_layer(Serving *st, Arena *arena, String8 body, Out *o) {
+    String8 f[3];
+    wire_fields(arena, body, f, 3);
+    return Served_Want(st->layers, f[0], Str8Match(f[1], Str8Lit("1")), refresh_flag(f[2], "user"), o);
+}
+
 /* one question answered: into `o`, and the word to answer with */
 internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body, Out *o) {
     Project **pp = &st->p;
@@ -389,6 +405,8 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         /* open DIR GRAIN: ok ROOT NAME FLAGS GRAINS */
         wire_fields(arena, body, f, 2);
         serve_rest_over(st);
+        Served_Release(st->layers);
+        st->layers = 0;
         if (p)
             Proj_Close(p);
         *pp = p = Proj_Open(f[0], f[1], Proj_Quiet);
@@ -399,6 +417,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
+        st->layers = Served_Make(p);
         /* its grains. For one that isn't among them the map is cut by `def`, and says so by putting that first */
         char const *const own[] = { "file", "interface", "def", "block" };
         b32 known = b_false;
@@ -430,9 +449,17 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         }
         st->edited = b_false;
         st->edited_parsed = 0;
+        changed |= Served_Look(st->layers, p, changed);
         OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), parsed);
+        String8 name, said = st->greeted ? Served_Warning(st->layers, &name) : Str8(0, 0);
         if (!st->greeted)
             serve_greeting(p, arena, o);
+        else if (said.size) {
+            OutStr(o, Str8Lit("\nwarn\t\t"));
+            OutField(o, said);
+            OutStr(o, Str8Lit("\t"));
+            OutField(o, name);
+        }
         st->greeted = b_true;
     } else if (Str8Match(word, Str8Lit("grain"))) {
         /* grain NAME: the same project, cut another way, on this connection */
@@ -446,6 +473,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         serve_rest_over(st);
         Proj_Close(p);
         *pp = q;
+        Served_Stale(st->layers);
         st->version = 0; /* another index: the next is whole */
     } else if (Str8Match(word, Str8Lit("index-delta"))) {
         serve_index_delta(st, body, o);
@@ -505,6 +533,8 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         ArenaRelease(message.arena);
         ArenaRelease(now.arena);
         Idx_Release(ix);
+    } else if (Str8Match(word, Str8Lit("layer"))) {
+        return serve_layer(st, arena, body, o) ? Str8Lit("ok") : Str8Lit("no");
     } else {
         OutF(o, "lopan here does not know `%.*s` (protocol %u)", Str8Expand(word), REMOTE_PROTOCOL);
         return Str8Lit("no");
@@ -514,6 +544,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
 
 internal void serve_over(Serving *st) {
     serve_rest_over(st);
+    Served_Release(st->layers);
     Proj_Close(st->p);
     if (st->sent_arena)
         ArenaRelease(st->sent_arena);
@@ -567,6 +598,7 @@ typedef struct Remote {
     usize held_packed; /* what its strings took when it was last made anew */
     u64 version;
     b32 index_stale, ask_whole;
+    b32 only_shown;   /* the last delta named nodes only to show them another way or bring them into sight: no change */
     b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown); and the
@@ -715,6 +747,27 @@ internal void remote_forget_file(Remote *r, String8 path) {
         f->held = b_false; /* asked again; what it was stays till then (Proj_Stale) */
 }
 
+internal int cmp_ids(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+}
+
+/* where `id` is among sorted ids; `count` if it isn't */
+internal u32 id_among(String8 *ids, u32 count, String8 id) {
+    u32 lo = 0, hi = count;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        int c = Str8Cmp(ids[mid], id);
+        if (c == 0)
+            return mid;
+        if (c < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return count;
+}
+
 /* what an index's strings take: those of the nodes that changed stay in it until it is packed again */
 internal usize held_strings(Index *ix) {
     return Intern_Bytes(&ix->strings) + ix->arena->pos;
@@ -753,11 +806,42 @@ internal DeltaMark delta_mark(String8 line, String8 *id) {
     return Mark_None;
 }
 
+/* A node that is only shown another way (a layer was turned on): its text is the one held, if its hash is the same as
+ * before, and it has one. `shown`: the ids of such nodes; the texts of the others among them are asked for again */
+internal void remote_keep_texts(Remote *r, String8 delta, String8 *shown, u32 count) {
+    ArenaTemp t = ScratchGet(0, 0);
+    Sort(shown, count, sizeof(String8), cmp_ids, 0);
+    String8 *was = PushArray(t.arena, String8, count + 1);
+    u8 *same = PushArray(t.arena, u8, count + 1);
+    for (u32 i = 0; i < r->held->node_count; i++) {
+        u32 at = id_among(shown, count, r->held->nodes[i].id);
+        if (at < count)
+            was[at] = r->held->nodes[i].hash;
+    }
+    for (String8 rest = delta; rest.size;) {
+        /* n ID PARENT KIND HASH ... */
+        String8 line = Str8Eat(&rest, '\n');
+        if (!Str8Match(Str8Eat(&line, '\t'), Str8Lit("n")))
+            continue;
+        u32 at = id_among(shown, count, Str8Unescape(t.arena, Str8Eat(&line, '\t')));
+        Str8Eat(&line, '\t');
+        Str8Eat(&line, '\t');
+        String8 hash = Str8Eat(&line, '\t');
+        if (at < count)
+            same[at] = hash.size && Str8Match(hash, was[at]);
+    }
+    for (u32 i = 0; i < count; i++)
+        if (!same[i])
+            remote_forget_file(r, shown[i]);
+    ScratchRelease(t);
+}
+
 /* a delta on the index: the old records of the nodes it names go, its own come */
 internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaTemp t = ScratchGet(&arena, 1);
     String8 *gone = PushArrayNoZero(t.arena, String8, count_lines(delta));
-    u32 gone_count = 0;
+    String8 *only_shown = PushArrayNoZero(t.arena, String8, count_lines(delta));
+    u32 gone_count = 0, only_shown_count = 0;
     Out shown = OutMake(), kinds = OutMake(), named = OutMake();
     for (String8 rest = delta; rest.size;) {
         String8 after, line = Str8Eat(&rest, '\n');
@@ -771,7 +855,10 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
             continue;
         String8 raw = Str8Unescape(t.arena, id);
         gone[gone_count++] = raw;
-        remote_forget_file(r, raw); /* its text is asked again */
+        if (mark == Mark_Node && Str8Match(kind, Str8Lit("shown")))
+            only_shown[only_shown_count++] = raw;
+        else
+            remote_forget_file(r, raw); /* its text is asked again */
         if (mark != Mark_Node)
             continue;
         OutF(&named, "%.*s\n", Str8Expand(raw));
@@ -789,6 +876,9 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaRelease(shown.arena);
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
+    r->only_shown = gone_count == only_shown_count;
+    if (only_shown_count)
+        remote_keep_texts(r, delta, only_shown, only_shown_count);
     Idx_Drop(r->held, gone, gone_count);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
@@ -859,6 +949,7 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     if (r->kept->pos > MB(512))
         remote_forget(r); /* texts asked again and again: start over */
     r->shown = r->kinds = r->named = Str8(0, 0);
+    r->only_shown = b_false;
     r->index_stale = b_true;
     for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
         b32 whole = r->ask_whole || !r->held;
@@ -895,8 +986,25 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     return !r->index_stale;
 }
 
+b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 body[3] = { name, on ? Str8Lit("1") : Str8Lit("0"), Str8Lit("user") };
+    Out o = OutMake();
+    out_fields(&o, body, on ? 3 : 2);
+    String8 answer;
+    b32 done = remote_ask(p->remote, t.arena, "layer", OutString(&o), &answer);
+    *why = Str8Copy(arena, answer);
+    ArenaRelease(o.arena);
+    ScratchRelease(t);
+    return done;
+}
+
 b32 Proj_IndexCame(Project *p) {
     return !p->remote || !p->remote->index_stale;
+}
+
+b32 Proj_OnlyShown(Project *p) {
+    return p->remote && p->remote->only_shown;
 }
 
 b32 Proj_ReadChanged(Project *p) {

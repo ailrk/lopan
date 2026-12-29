@@ -132,13 +132,15 @@ has layers of its own sends them in its index.
 | key | value |
 |---|---|
 | `layer:<name>` | how it is drawn: `tint`, `fade`, `scale`, `kind`, `mark` or `lines` |
+| `layer-ask:<name>` | the source makes it when it is asked to ([remote.md](remote.md)): how it is drawn, then words, `own` among them if it runs a command that came with the project. It has no `layer:<name>` until it was made |
 | `layer-ran:<name>` | it has run: how many records it gave. A layer without it can't be turned on |
 | `layer-about:<name>` | a line on what it shows, for the legend |
 | `layer-low:<name>`, `layer-high:<name>` | what the two ends of a tint's colours mean |
 | `layer-colour:<name>:<word>` | for a `kind`: the place and the colour of one word, `[<place> ]<colour>` |
 
 The window takes 32 layers at most, and leaves out one whose name is longer
-than 47 bytes.
+than 47 bytes. A name said twice is one layer, and
+`layer:` goes before `layer-ask:`.
 
 A reader that doesn't know one of these keys leaves it alone.
 

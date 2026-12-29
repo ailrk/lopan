@@ -175,6 +175,11 @@ undoing	deshaciendo
 laying out the map	organizando el mapa
 writing map.html	escribiendo map.html
 layer %.*s	capa %.*s
+layer %.*s failed	la capa %.*s ha fallado
+%.*s: nothing to show here	%.*s: nada que mostrar aquí
+%.*s: no git history here	%.*s: aquí no hay historial de git
+%.*s: too little git history to go by	%.*s: muy poco historial de git para decir algo
+%.*s: the repository was cloned without its history: nothing to go by. `git fetch --unshallow` brings it	%.*s: el repositorio se clonó sin su historial y no hay en qué basarse. `git fetch --unshallow` lo trae
 grouping	agrupando
 drag  ·  wheel	arrastrar  ·  rueda
 click	clic

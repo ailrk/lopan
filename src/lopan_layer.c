@@ -20,6 +20,11 @@
  * else. What a project's own reads is not known (a coverage.info git
  * ignores, a program's answer), so it is run each time it is asked for.
  *
+ * Where the files are is where a command is run. A project on another
+ * machine has its layers made there (Served, in the middle of this file),
+ * but for those that go by the index alone: these are made here, on any
+ * map of code.
+ *
  * The layers that come with lopan are commands like any other:
  * `lopan layer churn`, and so on (the second half of this file).
  */
@@ -123,6 +128,17 @@ internal void layers_read(Layers *l, String8 text, String8 exe_dir, u32 kept, b3
     }
 }
 
+/* one of lopan's own that reads nothing but the index: made wherever the map is */
+internal b32 by_index(LayerDef *d) {
+    String8 const names[] = { Str8Lit("level"), Str8Lit("steps"), Str8Lit("cycle"), Str8Lit("coupling") };
+    b32 of_lopan = d->own && d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) &&
+                   Str8Match(Str8PathBase(d->argv[0]), Str8Lit("lopan" OS_EXE));
+    for (u32 i = 0; i < ArrayCount(names) && of_lopan; i++)
+        if (Str8Match(d->argv[2], names[i]))
+            return b_true;
+    return b_false;
+}
+
 Layers *Layers_Load(Project *p) {
     Arena *arena = ArenaAlloc(MB(16));
     Layers *l = PushStruct(arena, Layers);
@@ -133,6 +149,15 @@ Layers *Layers_Load(Project *p) {
     if (Proj_Can(p) & Source_Files)
         layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Lopan_Home(arena), Str8Lit("layers"))), exe_dir, 0,
                     b_true);
+    if (Proj_IsRemote(p)) {
+        /* the files are elsewhere: whoever has them says which other layers there are, and makes them */
+        u32 kept = 0;
+        for (u32 i = 0; i < l->count; i++)
+            if (by_index(&l->v[i]))
+                l->v[kept++] = l->v[i];
+        l->count = kept;
+        return l;
+    }
     layers_read(l, OS_FileRead(arena, Str8PathJoin(arena, Proj_Root(p), Str8Lit(".lopan/layers"))), exe_dir, l->count,
                 b_false);
     return l;
@@ -152,20 +177,33 @@ b32 Layers_Own(Layers *l, u32 i) {
     return i < l->count && l->v[i].own;
 }
 
+internal void root_says(Index *ix, char const *what, String8 name, String8 value) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8C(what), name), value);
+    ScratchRelease(scratch);
+}
+
+/* a layer, as attributes of the root. asked: its values aren't here, but can be asked for */
+internal void layer_list(LayerDef *d, Index *ix, b32 asked) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    if (asked)
+        root_says(ix, "layer-ask:", d->name,
+                  d->own ? d->drawing : Str8Cat2(scratch.arena, d->drawing, Str8Lit(" own")));
+    else
+        root_says(ix, "layer:", d->name, d->drawing);
+    if (d->about.size)
+        root_says(ix, "layer-about:", d->name, d->about);
+    if (d->low.size)
+        root_says(ix, "layer-low:", d->name, d->low);
+    if (d->high.size)
+        root_says(ix, "layer-high:", d->name, d->high);
+    ScratchRelease(scratch);
+}
+
 /* the index says which layers there are, so whoever draws it can offer them */
 void Layers_List(Layers *l, Index *ix) {
-    ArenaTemp scratch = ScratchGet(0, 0);
-    for (u32 i = 0; i < l->count; i++) {
-        Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer:"), l->v[i].name), l->v[i].drawing);
-        if (l->v[i].about.size)
-            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-about:"), l->v[i].name),
-                        l->v[i].about);
-        if (l->v[i].low.size)
-            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-low:"), l->v[i].name), l->v[i].low);
-        if (l->v[i].high.size)
-            Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Lit("layer-high:"), l->v[i].name), l->v[i].high);
-    }
-    ScratchRelease(scratch);
+    for (u32 i = 0; i < l->count; i++)
+        layer_list(&l->v[i], ix, b_false);
 }
 
 internal b32 is_layer(Layers *l, String8 name) {
@@ -290,6 +328,20 @@ internal LayerDef *layer_def(Layers *l, String8 name) {
     return 0;
 }
 
+b32 Layers_Has(Layers *l, String8 name) {
+    return layer_def(l, name) != 0;
+}
+
+/* where what a layer says is kept; empty for a project's own: neither read nor kept */
+internal String8 layer_kept_at(LayerDef *d, Project *p, Arena *arena) {
+    char file[96];
+    snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char *)d->name.str);
+    return d->own ? Proj_CachePath(p, arena, file) : Str8(0, 0);
+}
+
+internal b32 layer_fetch(Layers *l, LayerDef *d, Index *ix, String8 root, String8 path, OS_Running *who, Arena *arena,
+                         String8 *out, Out *message);
+
 /* What a layer says, in `arena`: the slow part (it may run a program),
  * and it only reads the index, so it can be done beside a window that
  * shows it. Layers_Take puts the answer into the index. */
@@ -301,13 +353,18 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
             OutF(message, "no layer called %.*s", Str8Expand(name));
         return b_false;
     }
+    OS_SetEnv("LOPAN_HOME", Lopan_Home(arena));
+    OS_Running who = { 0 };
+    return layer_fetch(l, d, ix, Proj_Root(p), layer_kept_at(d, p, arena), &who, arena, out, message);
+}
+
+/* the same, of a project whose directory is `root`, with what was kept in `path`; the program it runs is `who` meanwhile */
+internal b32 layer_fetch(Layers *l, LayerDef *d, Index *ix, String8 root, String8 path, OS_Running *who, Arena *arena,
+                         String8 *out, Out *message) {
     /* The ones of lopan's own that read nothing but the index are run here,
      * on the index as it is: writing it out for another process to read
      * back costs more than they do. */
-    if (d->argc == 3 && Str8Match(d->argv[1], Str8Lit("layer")) &&
-        Str8Match(Str8PathBase(d->argv[0]), Str8Lit("lopan")) &&
-        (Str8Match(d->argv[2], Str8Lit("level")) || Str8Match(d->argv[2], Str8Lit("steps")) ||
-         Str8Match(d->argv[2], Str8Lit("cycle")) || Str8Match(d->argv[2], Str8Lit("coupling")))) {
+    if (by_index(d)) {
         Out o = OutMake();
         Layer_Builtin(d->argv[2], ix, &o);
         *out = Str8Copy(arena, OutString(&o));
@@ -320,10 +377,7 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
     String8 root_hash = ix->root != NONE ? ix->nodes[ix->root].hash : Str8(0, 0);
     String8 key =
         HashToHex(arena, HashBytes(Str8F(arena, "%.*s\n%.*s\n%llu\n%.*s", Str8Expand(root_hash), Str8Expand(d->line),
-                                         (unsigned long long)repo_stamp(arena, Proj_Root(p)), Str8Expand(d->drawing))));
-    char file[96];
-    snprintf(file, sizeof(file), "layer-%.*s", (int)Min(d->name.size, 60), (char *)d->name.str);
-    String8 path = d->own ? Proj_CachePath(p, arena, file) : Str8(0, 0); /* none: neither read nor kept */
+                                         (unsigned long long)repo_stamp(arena, root), Str8Expand(d->drawing))));
     String8 answer = { 0 };
     b32 have = b_false;
     if (path.size) {
@@ -339,8 +393,7 @@ b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, S
     if (!have) {
         i32 code = 0;
         String8 input = layer_input(l, ix, arena);
-        OS_SetEnv("LOPAN_HOME", Lopan_Home(arena));
-        answer = OS_Run(arena, d->argv, d->argc, Proj_Root(p), input, b_true, &code);
+        answer = OS_RunOf(who, arena, d->argv, d->argc, root, input, b_true, &code);
         if (code != 0) {
             ok = b_false;
             if (message)
@@ -381,6 +434,249 @@ b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message) {
 
 void Layers_Release(Layers *l) {
     ArenaRelease(l->arena);
+}
+
+/* ---- layers made for a window elsewhere (lopan serve; docs/remote.md, layer) ----
+ *
+ * The window asks for a layer, and later for it to end. Until then it is
+ * kept right: made again each time the project changed. That is done on a
+ * thread, on an index of its own, as a git log of some seconds or a command
+ * of the project's must not hold up the next question. What it said goes
+ * into every index sent from then on; what it said before stays in there
+ * until the new answer has come.
+ */
+
+/* one layer being made. It belongs to its thread and to the layer it is for: the second to let go of it releases it */
+typedef struct {
+    Arena *arena;
+    Layers *l;
+    LayerDef *d;
+    Index *ix;
+    String8 root, path, answer;
+    OS_Running who;
+    b32 ok;
+    u32 state; /* Making_... */
+} Making;
+
+enum {
+    Making_On,
+    Making_Done,
+    Making_Unwanted
+};
+
+/* one that was asked for */
+typedef struct {
+    Arena *arena; /* its name, and what it said */
+    String8 name, answer;
+    Making *making;
+    b32 has, stale;         /* an answer; one that is to be made again */
+    String8 warn, warn_arg; /* to be said to the window, once */
+} Wanted;
+
+struct Served {
+    Layers *l;
+    String8 root;
+    Arena *arena;
+    Wanted v[32];
+    u32 count;
+    b32 changed; /* what is sent of them is another than when last asked (Served_Look) */
+};
+
+internal void making_free(Making *m) {
+    Layers_Release(m->l);
+    ArenaRelease(m->arena);
+}
+
+internal void making_work(void *arg) {
+    Making *m = arg;
+    m->ok = layer_fetch(m->l, m->d, m->ix, m->root, m->path, &m->who, m->arena, &m->answer, 0);
+    Idx_Release(m->ix);
+    if (__atomic_exchange_n(&m->state, Making_Done, __ATOMIC_ACQ_REL) == Making_Unwanted)
+        making_free(m);
+}
+
+internal void making_drop(Making *m) {
+    if (!m)
+        return;
+    OS_RunEnd(&m->who); /* (a command may never end by itself) */
+    if (__atomic_exchange_n(&m->state, Making_Unwanted, __ATOMIC_ACQ_REL) == Making_Done)
+        making_free(m);
+}
+
+/* ix: the project's index, which goes to it; 0: it makes one */
+internal void making_start(Wanted *w, Project *p, Index *ix) {
+    Arena *arena = ArenaAlloc(GB(4));
+    Making *m = PushStruct(arena, Making);
+    m->arena = arena;
+    m->l = Layers_Load(p);
+    m->d = layer_def(m->l, w->name);
+    m->root = Str8Copy(arena, Proj_Root(p));
+    w->stale = b_false;
+    if (!m->d) { /* (its line in .lopan/layers is gone by now) */
+        if (ix)
+            Idx_Release(ix);
+        making_free(m);
+        return;
+    }
+    m->path = layer_kept_at(m->d, p, arena);
+    m->ix = ix ? ix : Idx_Make();
+    if (!ix)
+        Proj_Index(p, m->ix);
+    w->making = m;
+    if (!OS_ThreadStart(making_work, m))
+        making_work(m);
+}
+
+Served *Served_Make(Project *p) {
+    Arena *arena = ArenaAlloc(MB(1));
+    Served *s = PushStruct(arena, Served);
+    s->arena = arena;
+    s->l = Layers_Load(p);
+    OS_SetEnv("LOPAN_HOME", Lopan_Home(arena)); /* (for the commands: before there is a thread that reads it) */
+    return s;
+}
+
+void Served_Release(Served *s) {
+    if (!s)
+        return;
+    for (u32 i = 0; i < s->count; i++) {
+        making_drop(s->v[i].making);
+        ArenaRelease(s->v[i].arena);
+    }
+    Layers_Release(s->l);
+    ArenaRelease(s->arena);
+}
+
+/* The project is cut another way: what is asked for stays so, and is made again */
+void Served_Stale(Served *s) {
+    for (u32 i = 0; i < s->count; i++)
+        s->v[i].stale = b_true;
+}
+
+/* A layer is wanted from now on, or not any more. by_user: a person asked for it, and no program of its own accord. False,
+ * and why, if it can't be had */
+b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why) {
+    LayerDef *d = layer_def(s->l, name);
+    if (!d || by_index(d)) {
+        OutF(why, "no layer called %.*s", Str8Expand(name));
+        return b_false;
+    }
+    if (on && !d->own && !by_user) {
+        OutF(why, "%.*s is a layer of the project's own. It runs a command, so only the user can ask for it",
+             Str8Expand(name));
+        return b_false;
+    }
+    u32 at = 0;
+    while (at < s->count && !Str8Match(s->v[at].name, name))
+        at++;
+    if (on && at == s->count) {
+        if (s->count == ArrayCount(s->v)) {
+            OutStr(why, Str8Lit("too many layers are on"));
+            return b_false;
+        }
+        Arena *arena = ArenaAlloc(GB(4));
+        s->v[s->count++] = (Wanted){ .arena = arena, .name = Str8Copy(arena, name), .stale = b_true };
+    } else if (!on && at < s->count) {
+        Wanted w = s->v[at];
+        s->changed |= w.has;
+        making_drop(w.making);
+        ArenaRelease(w.arena);
+        s->v[at] = s->v[--s->count];
+    }
+    return b_true;
+}
+
+/* what an answer has to say to whoever asked for it: the text of its first `!` line, or that there is nothing in it. A phrase
+ * the window can have in its own language, for a layer's name (warn) */
+internal String8 answer_note(Arena *arena, String8 answer) {
+    b32 any = b_false;
+    while (answer.size) {
+        String8 line = Str8Eat(&answer, '\n');
+        if (line.size > 2 && line.str[0] == '!' && (line.str[1] == '\t' || line.str[1] == ' ')) {
+            String8 note = Str8Trim(Str8Skip(line, 2));
+            return Str8Cat2(arena, Str8Lit("%.*s: "), Str8Prefix(note, Min(note.size, 200)));
+        }
+        any = any || (line.size > 2 && line.str[1] == '\t' && (line.str[0] == 'a' || line.str[0] == 'e'));
+    }
+    return any ? Str8(0, 0) : Str8Lit("%.*s: nothing to show here");
+}
+
+/* Has any of them something new to send? project_changed: they are made again, but not begun yet: the window asks for the
+ * index now, and that one can be had (Served_Take) */
+b32 Served_Look(Served *s, Project *p, b32 project_changed) {
+    for (u32 i = 0; i < s->count; i++) {
+        Wanted *w = &s->v[i];
+        w->stale |= project_changed;
+        Making *m = w->making;
+        if (m && __atomic_load_n(&m->state, __ATOMIC_ACQUIRE) == Making_Done) {
+            String8 name = Str8Copy(m->arena, w->name);
+            b32 same = m->ok && w->has && Str8Match(m->answer, w->answer);
+            if (m->ok && !same) {
+                ArenaClear(w->arena);
+                w->name = Str8Copy(w->arena, name);
+                w->answer = Str8Copy(w->arena, m->answer);
+                w->warn = answer_note(w->arena, w->answer);
+                w->has = s->changed = b_true;
+            } else if (!m->ok) {
+                w->warn = Str8Lit("layer %.*s failed");
+            }
+            making_free(m);
+            w->making = 0;
+        }
+        if (w->stale && !w->making && !project_changed)
+            making_start(w, p, 0);
+    }
+    b32 changed = s->changed;
+    s->changed = b_false;
+    return changed;
+}
+
+/* An index that was sent isn't needed any more: one that is to be made again is made of it, which saves making another.
+ * (It has what they say themselves in it: none is given that) */
+void Served_Take(Served *s, Project *p, Index *ix) {
+    for (u32 i = 0; i < s->count; i++)
+        if (s->v[i].stale && !s->v[i].making) {
+            making_start(&s->v[i], p, ix);
+            return;
+        }
+    Idx_Release(ix);
+}
+
+/* the next thing to be said of them (a phrase, for the layer's name): one at a time, as the window shows one. Empty: nothing */
+String8 Served_Warning(Served *s, String8 *name) {
+    for (u32 i = 0; i < s->count; i++) {
+        String8 said = s->v[i].warn;
+        s->v[i].warn = Str8(0, 0);
+        *name = s->v[i].name;
+        if (said.size)
+            return said;
+    }
+    return Str8(0, 0);
+}
+
+/* into an index to be sent: which layers can be asked for, and what those say that were */
+void Served_Into(Served *s, Index *ix) {
+    for (u32 i = 0; i < s->l->count; i++) {
+        LayerDef *d = &s->l->v[i];
+        if (by_index(d))
+            continue;
+        Wanted *w = 0;
+        for (u32 k = 0; k < s->count; k++)
+            if (s->v[k].has && Str8Match(s->v[k].name, d->name))
+                w = &s->v[k];
+        layer_list(d, ix, !w);
+        if (w)
+            Layers_Take(s->l, ix, d->name, w->answer, 0);
+    }
+    Idx_LinkAttrs(ix);
+}
+
+/* is an attribute of this name, or an edge of this type, one of theirs? */
+b32 Served_Owns(Served *s, String8 name) {
+    for (u32 i = 0; i < s->count; i++)
+        if (Str8Match(s->v[i].name, name))
+            return b_true;
+    return b_false;
 }
 
 /* ---- the layers that come with lopan ---- */
@@ -520,15 +816,13 @@ internal b32 history_thin(History *h, Out *out) {
     if (h->commit_count >= 3)
         return b_false;
     if (h->shallow)
-        OutF(out,
-             "!\tthe repository was cloned without its history (%u commit%s): nothing to go by. `git fetch "
-             "--unshallow` brings it\n",
-             h->commit_count, h->commit_count == 1 ? "" : "s");
+        OutStr(out,
+               Str8Lit("!\tthe repository was cloned without its history: nothing to go by. `git fetch --unshallow` "
+                       "brings it\n"));
     else if (!h->commit_count)
         OutStr(out, Str8Lit("!\tno git history here\n"));
     else
-        OutF(out, "!\tonly %u commit%s: too little history to go by\n", h->commit_count,
-             h->commit_count == 1 ? "" : "s");
+        OutStr(out, Str8Lit("!\ttoo little git history to go by\n"));
     return b_true;
 }
 
@@ -702,7 +996,7 @@ internal void layer_coupling(Index *ix, Out *out) {
         found++;
     }
     if (!together)
-        OutStr(out, Str8Lit("!\tno files here changed together often enough to tell (too little git history?)\n"));
+        OutStr(out, Str8Lit("!\tno files here changed together often enough to tell\n"));
     else if (!found)
         OutStr(out, Str8Lit("!\tall that changes together is tied in the code: no hidden coupling found\n"));
     ArenaRelease(arena);

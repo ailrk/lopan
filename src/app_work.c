@@ -466,7 +466,8 @@ internal void open_project_as(App *a, String8 dir, String8 grain, String8 label)
         job_wait(a);
     if (!label.size)
         label = Str8F(a->arena, TRF("opening %.*s"), Str8Expand(Proj_PlaceSaid(a->arena, real, b_false)));
-    a->layers_on_count = 0;
+    a->layers_on_count = a->layers_there_count = 0;
+    a->layer_awaited = Str8(0, 0);
     Job *j = job_new(a, open_work, open_done, label);
     j->modal = b_true;
     j->root = Str8Copy(j->arena, real);
@@ -503,6 +504,8 @@ internal void refresh_done(App *a, Job *j) {
                    Proj_LastParsed(a->proj), (unsigned long long)took);
     if (!j->ok)
         return; /* what changed at the source did not come: the map is the one from before, and no update */
+    if (Proj_OnlyShown(a->proj))
+        return; /* (a layer turned on: nothing was changed) */
     char text[200];
     u32 read = Proj_LastParsed(a->proj);
     int n;
@@ -552,6 +555,8 @@ internal void layout_given_up_notice(App *a) {
     View_Toast(a->view, Str8(msg, n), app_now(a));
 }
 
+internal void layer_awaited_look(App *a);
+
 internal void look_done(App *a, Job *j) {
     /* what the source has to say (says): in the log, from it */
     ArenaTemp t = ScratchGet(0, 0);
@@ -567,6 +572,8 @@ internal void look_done(App *a, Job *j) {
         String8 text = Str8Unescape(t.arena, Str8Eat(&line, '\t'));
         String8 arg = Str8Unescape(t.arena, line);
         if (Str8Match(kind, Str8Lit("warn"))) {
+            if (Str8Match(text, Str8Lit("layer %.*s failed")) && Str8Match(arg, a->layer_awaited))
+                a->layer_awaited = Str8(0, 0);
             warning = text; /* said after the note of the refresh itself, which would take its place */
             warning_arg = arg;
             continue;
@@ -581,6 +588,8 @@ internal void look_done(App *a, Job *j) {
     if (j->text.size)
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     refresh_done(a, j);
+    if (j->changed)
+        layer_awaited_look(a);
     layout_given_up_notice(a);
     if (warning.size)
         source_warning(a, t.arena, warning, warning_arg);
@@ -1084,6 +1093,83 @@ internal void layer_done(App *a, Job *j) {
         OS_EPrintF("layer %.*s %llu ms\n", Str8Expand(j->name), (unsigned long long)(OS_NowMs() - j->t0));
     if (OutString(&j->msg).size)
         View_Toast(a->view, OutString(&j->msg), app_now(a));
+}
+
+/* ---- a layer that is made where the files are: asked for there, it comes with a later look ---- */
+
+/* is it one its source makes when asked? */
+internal b32 layer_is_there(App *a, String8 name) {
+    Index *ix = View_Index(a->view);
+    if (!ix || !Proj_IsRemote(a->proj) || Layers_Has(a->layers, name))
+        return b_false;
+    for (u32 i = 0; i < a->layers_there_count; i++)
+        if (Str8Match(a->layers_there[i], name))
+            return b_true; /* asked for before: its values may be here, and then it isn't said that it can be */
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 can = Idx_Attr(ix, ix->root, Str8Cat2(t.arena, Str8Lit("layer-ask:"), name)).size != 0;
+    ScratchRelease(t);
+    return can;
+}
+
+internal void layer_there_work(App *a, Job *j) {
+    Unused(a);
+    j->ok = Proj_LayerWant(j->proj, j->name, j->flag, j->arena, &j->answer);
+}
+
+internal void layer_there_done(App *a, Job *j) {
+    a->next_refresh = 0; /* one of lopan's own that is kept is there at once */
+    if (j->ok)
+        return;
+    a->layer_awaited = Str8(0, 0);
+    if (j->flag)
+        View_Toast(a->view, j->answer, app_now(a));
+}
+
+internal void layer_there(App *a, String8 name, b32 on) {
+    Job *j = job_new(a, layer_there_work, layer_there_done, Str8F(a->arena, TRF("layer %.*s"), Str8Expand(name)));
+    j->name = Str8Copy(j->arena, name);
+    j->flag = on;
+    job_start(a, j);
+}
+
+/* on (asked for by a person, or a script of theirs) or off */
+internal void layer_there_set(App *a, String8 name, b32 on) {
+    u32 at = 0;
+    while (at < a->layers_there_count && !Str8Match(a->layers_there[at], name))
+        at++;
+    b32 awaited = Str8Match(a->layer_awaited, name);
+    if (on && a->layer_awaited.size && !awaited)
+        layer_there(a, a->layer_awaited,
+                    b_false); /* one at a time: the one that hasn't come yet isn't wanted any more */
+    if (on && at == a->layers_there_count && at < ArrayCount(a->layers_there))
+        a->layers_there[a->layers_there_count++] = Str8Copy(a->arena, name);
+    if (on)
+        a->layer_awaited = Str8Copy(a->arena, name);
+    else if (awaited)
+        a->layer_awaited = Str8(0, 0);
+    layer_there(a, name, on);
+    /* a script goes on when it is there */
+    for (u64 until = OS_NowMs() + 60000; a->scripted && a->layer_awaited.size && OS_NowMs() < until;) {
+        refresh(a);
+        if (Proj_Gone(a->proj) || View_Paused(a->view))
+            break;
+        if (a->layer_awaited.size)
+            SDL_Delay(10);
+    }
+}
+
+/* the one that is waited for may have come with this look */
+internal void layer_awaited_look(App *a) {
+    Index *ix = View_Index(a->view);
+    if (!a->layer_awaited.size || !ix)
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    if (Idx_Attr(ix, ix->root, Str8Cat2(t.arena, Str8Lit("layer-ran:"), a->layer_awaited)).size) {
+        String8 name = a->layer_awaited;
+        a->layer_awaited = Str8(0, 0);
+        View_LayersChanged(a->view, name);
+    }
+    ScratchRelease(t);
 }
 
 internal void layer_on(App *a, String8 name) {

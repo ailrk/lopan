@@ -276,9 +276,16 @@ static void write_shape(String8 dir, Shape *s, b32 backwards) {
 static String8 index_text(Arena *arena, Project *p) {
     Index *ix = Idx_Make();
     Proj_Index(p, ix);
-    Out o = OutMake();
-    Idx_Write(ix, &o, Idx_Nodes | Idx_Attrs | Idx_Edges | Idx_Refs);
+    Out all = OutMake(), o = OutMake();
+    Idx_Write(ix, &all, Idx_Nodes | Idx_Attrs | Idx_Edges | Idx_Refs);
+    /* (but for which layers there are: only one that is served says so, with its index) */
+    for (String8 rest = OutString(&all); rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        if (!Str8HasPrefix(line, Str8Lit("a\t.\tlayer")))
+            OutF(&o, "%.*s\n", Str8Expand(line));
+    }
     String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(all.arena);
     ArenaRelease(o.arena);
     Idx_Release(ix);
     return text;

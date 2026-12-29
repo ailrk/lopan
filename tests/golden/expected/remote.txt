@@ -559,6 +559,16 @@ n	zig/u.zig	zig	file	a086d2b3a57fac18018b7e0b59c10e38	1	12	u.zig
 n	zig/u.zig#outer	zig/u.zig	fn	2d8a6e1b2a80b4688d381d842409fc38	5	8	outer
 n	zig/u.zig#secret	zig/u.zig	fn	9bc5e218070dd74fa47d20fdc470585d	10	12	secret
 n	zig/u.zig#twice	zig/u.zig	fn	88b7b8f4091cb21d6984fef591e91ddb	1	3	twice
+a	.	layer-about:age	Days since each file last changed.
+a	.	layer-about:churn	Commits that touched each file.
+a	.	layer-about:owner	Who changed each file most.
+a	.	layer-ask:age	fade
+a	.	layer-ask:churn	tint
+a	.	layer-ask:owner	kind
+a	.	layer-high:age	long untouched
+a	.	layer-high:churn	changed often
+a	.	layer-low:age	just changed
+a	.	layer-low:churn	rarely changed
 a	agda/A/D.agda	bytes	75
 a	agda/A/D.agda	cols	28
 a	agda/A/D.agda	head	module A.D where open import Agda.Builtin.Nat dup : Nat -> Nat dup x = x

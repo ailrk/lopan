@@ -57,7 +57,15 @@ internal void layer_drawing(ViewLayer *l, String8 how) {
     }
 }
 
-/* the layers the index lists (layer:NAME on the root); one that was on stays on, if it ran */
+internal int cmp_layers(void const *a, void const *b, void *ctx) {
+    (void)ctx;
+    ViewLayer const *x = a, *y = b;
+    return Str8Cmp(Str8((u8 *)x->name, x->name_len), Str8((u8 *)y->name, y->name_len));
+}
+
+/* The layers the index lists, attributes of the root: `layer:NAME DRAWING`, then `layer-ask:NAME DRAWING [WORDS]`, whose
+ * values can be asked for. Of two with one name the first counts, and one that is here before one that isn't. By name, so
+ * that a row stays where it is when its values come. One that was on stays on, if it ran */
 internal void layers_read(View *v) {
     Index *ix = v->ix;
     ViewLayer was[32];
@@ -65,21 +73,25 @@ internal void layers_read(View *v) {
     MemCopy(was, v->layers, sizeof(ViewLayer) * was_count);
 
     v->layer_count = 0;
-    for (u32 i = 0; i < ix->attr_count; i++) {
-        Attr *a = &ix->attrs[i];
-        b32 a_layer = a->node == ix->root && Str8HasPrefix(a->key, Str8Lit("layer:"));
-        if (!a_layer || v->layer_count == ArrayCount(v->layers)) {
+    for (u32 at = 0; at < 2 * ix->attr_count; at++) {
+        Attr *a = &ix->attrs[at % ix->attr_count];
+        String8 lead = at < ix->attr_count ? Str8Lit("layer:") : Str8Lit("layer-ask:");
+        String8 name = a->node == ix->root && Str8HasPrefix(a->key, lead) ? Str8Skip(a->key, lead.size) : Str8(0, 0);
+        if (!name.size || name.size > 47 || v->layer_count == ArrayCount(v->layers)) {
             continue;
         }
-        String8 name = Str8Skip(a->key, 6);
-        if (!name.size || name.size > 47) {
+        u32 twice = 0;
+        while (twice < v->layer_count && !Str8Match(layer_name(v, twice), name))
+            twice++;
+        if (twice < v->layer_count) {
             continue;
         }
         ViewLayer *l = &v->layers[v->layer_count++];
         MemZero(l, sizeof(*l));
         MemCopy(l->name, name.str, name.size);
         l->name_len = (u32)name.size;
-        layer_drawing(l, a->value);
+        String8 how = a->value;
+        layer_drawing(l, Str8Eat(&how, ' '));
 
         ArenaTemp scratch = ScratchGet(0, 0);
         l->ran = layer_attr(ix, scratch.arena, "layer-ran:", name).size != 0;
@@ -96,6 +108,7 @@ internal void layers_read(View *v) {
             }
         }
     }
+    Sort(v->layers, v->layer_count, sizeof(ViewLayer), cmp_layers, 0);
 }
 
 /* the numbers a layer gives, sorted, each once */

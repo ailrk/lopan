@@ -80,6 +80,9 @@ typedef struct {
     Layers *layers;        /* the layers this project can show */
     String8 layers_on[32]; /* the ones switched on: run again whenever the index changes */
     u32 layers_on_count;
+    String8 layers_there[32]; /* those asked of the source, which makes them (layer-ask): not run here */
+    u32 layers_there_count;
+    String8 layer_awaited; /* the one of these that is shown when it comes; empty: none */
     String8 undo[64], redo[64];
     u32 undo_count, redo_count;
     char *pending_dir; /* picked in the folder dialog, to open on the main thread */
@@ -441,7 +444,8 @@ internal void close_project(App *a) {
     if (a->layers)
         Layers_Release(a->layers);
     a->layers = 0;
-    a->layers_on_count = 0;
+    a->layers_on_count = a->layers_there_count = 0;
+    a->layer_awaited = Str8(0, 0);
     a->inbox_path = Str8(0, 0);
     desk_close(a);
     a->undo_count = a->redo_count = 0;
@@ -907,6 +911,10 @@ internal void cmd_grain(App *a, String8 grain) {
 
 /* a layer on or off, kept for the next index. how: 1 on, and not run yet; 2 on again; 0 off */
 internal void cmd_layer(App *a, String8 name, u32 how) {
+    if (layer_is_there(a, name)) {
+        layer_there_set(a, name, how != 0);
+        return;
+    }
     u32 at = 0;
     while (at < a->layers_on_count && !Str8Match(a->layers_on[at], name))
         at++;

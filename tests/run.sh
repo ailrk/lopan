@@ -635,6 +635,36 @@ EOF
         out=$("$lapp" "$hb" --script "goto t.h#Engine; related; type a; related" 2>&1 | tail -2 | tr '\n' '|') || true
         check "app: all the way from a name used everywhere, no fewer than use it directly (direct|all: $out)" '[ "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" -ge 8 ] && [ "$(echo "$out" | cut -d"|" -f2 | cut -d" " -f2)" -ge "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" ]'
     fi
+    # the same project as if on another machine: what needs its files is made there, when it is asked for
+    printf '#!/bin/sh\necho ran >> .lopan/ran\nexec .lopan/size.sh\n' > "$ly/.lopan/told.sh"
+    printf '#!/bin/sh\necho $$ > .lopan/slow-is\nexec sleep 600\n' > "$ly/.lopan/slow.sh"
+    chmod +x "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh"
+    cp "$ly/.lopan/layers" "$t/layers.was"
+    printf 'size tint "Lines in each file." low="short" high="long" .lopan/told.sh\nbad tint false\nslow tint .lopan/slow.sh\n' > "$ly/.lopan/layers"
+    asks() { for q in "$@"; do printf "${q%%|*}\\t%d\\n%b" "$(printf '%b' "${q#*|}" | wc -c)" "${q#*|}"; done; }
+    { asks "open|$ly\\t" "refresh|" "layer|size\\t1" "layer|size\\t1\\tsoon" "layer|level\\t1" "refresh|" "index-delta|"; } | "$lopan" serve > "$t/served" 2>&1
+    check "layers there: one is offered with how it is drawn, not as one that is here; the project's own is told apart" \
+        'has "$t/served" "^a\t\.\tlayer-ask:churn\ttint$" && has "$t/served" "^a\t\.\tlayer-ask:size\ttint own$" && ! has "$t/served" "^a\t\.\tlayer:" && ! has "$t/served" "layer-ask:level"'
+    check "layers there: a command of the project's is refused without the word that the user asked, and does not run" \
+        '[ "$(grep -c "only the user can ask for it" "$t/served")" = 2 ] && [ ! -e "$ly/.lopan/ran" ]'
+    { asks "open|$ly\\t" "layer|slow\\t1\\tuser" "refresh|"; for n in 1 2 3 4 5 6 7 8 9 10; do [ -s "$ly/.lopan/slow-is" ] || sleep 0.3; done; } | "$lopan" serve > /dev/null 2>&1
+    out=$(cat "$ly/.lopan/slow-is" 2> /dev/null) || true
+    for n in 1 2 3 4 5 6 7 8 9 10; do ! kill -0 "${out:-0}" 2> /dev/null || sleep 0.2; done
+    check "layers there: a command that never ends goes when lopan serve does" '[ -n "$out" ] && ! kill -0 "$out" 2> /dev/null'
+    if [ -x "$lapp" ]; then
+        printf 'remote.ly env\nremote.ly.lopan %s\n' "$lopan" > "$t/ly-settings"
+        there() { LOPAN_SETTINGS="$t/ly-settings" "$lapp" "ly:$ly" --script "$1" 2> /dev/null | tr '\n' '|'; }
+        out=$(there "goto src/c.js; value churn; layer churn; value churn; layer level; value level; state" | grep -oE '^.*\|uses|toast[^|]*|layers_offered [0-9]*' | sed 's/uses$//' | tr '\n' ' ') || true
+        check "layers there: churn is asked for, and level made here; nothing is said to have changed (got: $out)" '[ "$out" = "|3|0| layers_offered 10 " ]'
+        check "layers there: opening a project runs none of its commands" '[ ! -e "$ly/.lopan/ran" ]'
+        out=$(there "goto src/c.js; layer size; value size; sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; refresh; value size; layer size; refresh; value size") || true
+        (cd "$ly" && git checkout -q src/c.js)
+        check "layers there: the user's click runs the project's own, it is kept right while it is on, and goes (got: $out)" '[ "$out" = "3|4||" ] && [ -e "$ly/.lopan/ran" ]'
+        out=$(there "layer bad; state" | tr '|' '\n' | grep '^toast') || true
+        check "layers there: one that fails is told (got: $out)" '[ "$out" = "toast layer bad failed" ]'
+    fi
+    mv "$t/layers.was" "$ly/.lopan/layers"
+    rm -f "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/ran" "$ly/.lopan/slow-is"
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer steps | grep -qP "^a\tsrc/top.js\tsteps\t2$"'
 fi
 
@@ -1118,7 +1148,22 @@ KINDS
     offered() { on "$t/room.map" --script "wait 1; state" 2>/dev/null | sed -n 's/^layers_offered //p'; }
     room "$(for n in $(seq 1 40); do printf 'a|.|layer:l%s|tint\\na|.|layer-ran:l%s|1\\n' "$n" "$n"; done)"; out=$(offered)
     room "$(for n in 47 48; do printf "a|.|layer:%0${n}d|tint\\\\na|.|layer-ran:%0${n}d|1\\\\n" 0 0; done)"; out="$out $(offered)"
+    room 'a|.|layer-ask:heavy|kind own\na|.|layer:heavy|tint\na|.|layer-ran:heavy|1\na|lid|heavy|5\n'
+    said=$(on "$t/room.map" --script "wait 1; layer heavy; wait 1; state" 2>/dev/null | grep '^layers_offered\|^kind\|^layer_range' | tr '\n' ' ')
+    check "layers: one that is here and can be asked for as well is one row, and shown (got: $said)" '[ "$said" = "layers_offered 1 layer_range 5 " ]'
     check "layers: 32 of a source at the most, and none with a name of more than 47 bytes (got: $out)" '[ "$out" = "32 1" ]'
+    # a node that is only shown another way keeps its text, if its hash is the same and it has one; else it is asked for again
+    asked=""
+    for hashes in "h1 h1" "h1 h2" " "; do
+        room "n|pot|.|file|${hashes% *}|1|1|pot\nt|pot|one\n"
+        mv "$t/room.map" "$t/room-1.map"
+        room "n|pot|.|file|${hashes#* }|1|1|pot\na|pot|heavy|5\nt|pot|one\nnode|pot|shown\n"
+        mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"; : > "$t/room.map.asked"
+        on "$t/room.map" --size 1300x860 --script "goto pot; wait 1; sh mv $t/room-2.map $t/room.map; refresh; wait 1; state" > /dev/null 2>&1 || true
+        asked="$asked$(grep '^files' "$t/room.map.asked" | tr '|' '\n' | grep -c 'pot') "
+        rm -f "$t/room.map.asked"
+    done
+    check "source: the text of a node only shown another way is kept if its hash is the same, and asked for again if not, or if it has none (asked: $asked)" '[ "$asked" = "1 2 2 " ]'
     # the words it has for a node: as long as they may be, and longer
     room "$(printf 'a|lid|copy:%s|fits\\na|lid|copy:%s|too long\\na|lid|what|%s\\n' 123456789012345678901234 1234567890123456789012345 12345678901234567890123456789012345678901)"
     out=$(on "$t/room.map" --size 1300x860 --script "goto lid; rclick 650 430; menu Copy 123456789012345678901234; copied; state; rclick 650 430; menu Copy 1234567890123456789012345" 2>&1 | grep '^fits\|^info_meta\|no such row' | cut -c1-60 | tr '\n' '|') || true

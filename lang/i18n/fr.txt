@@ -175,6 +175,11 @@ undoing	annulation en cours
 laying out the map	disposition de la carte
 writing map.html	écriture de map.html
 layer %.*s	calque %.*s
+layer %.*s failed	le calque %.*s a échoué
+%.*s: nothing to show here	%.*s : rien à montrer ici
+%.*s: no git history here	%.*s : pas d’historique git ici
+%.*s: too little git history to go by	%.*s : historique git trop court pour en dire quelque chose
+%.*s: the repository was cloned without its history: nothing to go by. `git fetch --unshallow` brings it	%.*s : le dépôt a été cloné sans son historique, il n’y a rien sur quoi s’appuyer. `git fetch --unshallow` le récupère
 grouping	regroupement
 drag  ·  wheel	glisser  ·  molette
 click	clic

@@ -175,6 +175,11 @@ undoing	元に戻しています
 laying out the map	レイアウト中
 writing map.html	map.html を書き出し中
 layer %.*s	レイヤー %.*s
+layer %.*s failed	レイヤー %.*s は失敗しました
+%.*s: nothing to show here	%.*s：ここに表示するものはありません
+%.*s: no git history here	%.*s：ここに git の履歴はありません
+%.*s: too little git history to go by	%.*s：git の履歴が少なすぎて判断できません
+%.*s: the repository was cloned without its history: nothing to go by. `git fetch --unshallow` brings it	%.*s：リポジトリは履歴なしでクローンされているため判断できません。`git fetch --unshallow` で取得できます
 grouping	グループ化中
 drag  ·  wheel	ドラッグ  ·  ホイール
 click	クリック

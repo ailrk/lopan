@@ -25,6 +25,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
+- On a project on another machine, the layers `churn`, `age` and `owner` work, and so do those the project brings in `.lopan/layers`. They are
+  made there, while you go on using the map. The first three found nothing, as lopan looked for the files here. It has to be 0.11 on both ends.
 - A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.
 - A closed box is coloured by all that is in it, on a map that a program draws, too. Something was left out if its id sorted before the box's.
 - The text in a box is asked for again whenever its program says that the box changed. It could stay the old one, if the program gave the box no
