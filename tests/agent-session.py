@@ -129,6 +129,13 @@ hook("UserPromptSubmit", "fourth-4", prompt="Another Claude session sent a messa
 expect("a first line alone is no such beginning", who("Another Claude session sent a message: is that so?"), ("prompt", "you"))
 hook("UserPromptSubmit", "fourth-4", prompt=begins[0] + " pasted", source="user")
 expect("where the source is said, it alone decides", who(begins[0].replace("\n", "\\n") + " pasted"), ("prompt", "you"))
+never = project + "-never-open"
+os.makedirs(never, exist_ok=True)
+said = json.dumps(dict(hook_event_name="SessionStart", source="startup", cwd=never, session_id="fifth-5"))
+os.remove(f"{sessions}/of-{os.getpid()}")
+subprocess.run([agent, "hook", "--from", "claude"], input=said, env=dict(env, CLAUDE_PID=str(os.getpid())), capture_output=True, text=True)
+expect("where lopan was never open, what a session does is kept all the same", kept(), ["fifth-5", "", "rests"])
+expect("... and nothing is passed on", [n for n in os.listdir(state + "/inbox") if "never-open" in n], [])
 server.stdin.close()
 server.wait(10)
 print("\n".join(wrong), end="")

@@ -804,7 +804,7 @@ internal Session session_read(Arena *arena, String8 path) {
 }
 
 /* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start */
-internal void session_keep(Arena *arena, Session s, b32 says_name, b32 watched) {
+internal void session_keep(Arena *arena, Session s, b32 says_name) {
     String8 dir = sessions_dir(arena);
     /* (a hook may be run by a shell in between: then the agent says its own number) */
     String8 said = OS_Env("CLAUDE_PID");
@@ -812,8 +812,6 @@ internal void session_keep(Arena *arena, Session s, b32 says_name, b32 watched) 
     if (!s.id.size || !dir.size || !pid)
         return;
     String8 path = Str8F(arena, "%.*s/of-%u", Str8Expand(dir), pid);
-    if (!watched && OS_StatPath(path).kind == OS_Kind_None)
-        return; /* nobody has its project open, nor had: nothing is written */
     Session was = session_read(arena, path);
     if (Str8Match(was.id, s.id)) {
         if (!says_name)
@@ -1056,7 +1054,7 @@ internal void run_hook(String8 dir, String8 from) {
     if (event.size && !j_str(ev, "agent_id").size) {
         s.state = state_of_event(ev, event);
         s.since = OS_UnixTime();
-        session_keep(arena, s, prompt || start, root.size != 0);
+        session_keep(arena, s, prompt || start);
     }
     if (!root.size)
         return;

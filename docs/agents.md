@@ -54,8 +54,9 @@ keeping a copy of the original file next to it (`.before-lopan`).
 `setup` added.
 
 Nothing is written to any project, and nothing happens in a project lopan
-doesn't have open: the hooks exit without doing anything, and `say` and
-`show` tell the agent nobody is watching. Messages are stored in your
+doesn't have open: the hooks pass nothing on, and `say` and `show` tell the
+agent nobody is watching. All they keep is which session is open and whether
+it works, so that lopan knows if you open it later ([below](#several-sessions-at-once)). Messages are stored in your
 state directory ([inbox.md](inbox.md)), never in the project.
 
 You don't need an `AGENTS.md` either. Just ask the agent to use lopan when
