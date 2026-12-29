@@ -75,7 +75,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - What reads a folder of code is a program of its own now, `lopan-code`. The window, the commands and `lopan-agent` start it and ask it, for a
   folder on your machine as for one on another. It lies beside `lopan` in every package; if you copy `lopan` to another machine by hand, copy
   `lopan-code` along. If that ends, the window stays, and `F5` starts it again. A big project takes about a fifth longer to open and to update
-  after a save, and about as much memory as before.
+  after a save, and about as much memory as before: one of 46,000 files 6.5 GB to open and 10 GB at a save.
 - A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
   again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
