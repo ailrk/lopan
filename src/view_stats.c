@@ -153,6 +153,7 @@ internal void draw_stats(View *v) {
     v->stats_w = w;
     v->stats_h = h;
     panel(v, x, y, w, h);
+    v->surface.stats = v->surface.now;
     if (mouse_in(v, x, y, w, head))
         g->rect(g->ctx, x, y, w, head, v->pal.hover);
     u8 tb[160];

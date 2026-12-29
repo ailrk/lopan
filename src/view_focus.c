@@ -352,7 +352,7 @@ internal void draw_arrows(View *v) {
         Gfx_Line(g, hx + a->dx * tip, hy + a->dy * tip, hx - a->dx * back - px * wing, hy - a->dy * back - py * wing,
                  U(v, 3), c);
 
-        b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
+        b32 over = mouse_in(v, lx, ly, w, h);
         Gfx_Round(g, lx, ly, w, h, fs * 0.4f, Fade(over ? v->pal.sel : v->pal.panel, over ? 0.25f : 0.92f));
         g->text(g->ctx, Font_Bold, fs, lx + fs * 0.45f, ly + h / 2 + fs * 0.35f, Str8(text, len), c, 0);
         hot_add(v, lx, ly, w, h, Hot_Arrow, i);
@@ -784,7 +784,7 @@ internal void draw_focus(View *v) {
         draw_links(v, v->out, v->out_count, layered ? v->pal.mark : v->pal.out, -0.12f, b_false);
     }
     /* the line under the pointer says it can be clicked: it leads to its other end */
-    if (!v->down && !hot_at(v, v->mx, v->my)) {
+    if (!v->down && !mouse_covered(v)) {
         Link *l = link_at(v, v->mx, v->my);
         if (l) {
             /* (its points are where it is seen already: not tilted again) */

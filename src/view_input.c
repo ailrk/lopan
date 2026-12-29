@@ -133,6 +133,12 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         }
         return;
     }
+    hover_again(v);
+}
+
+/* what of the map is under the pointer, if nothing lies over it there */
+internal void hover_again(View *v) {
+    f32 x = v->mx, y = v->my;
     if (hot_at(v, x, y)) {
         hold(v, &v->hover, NONE);
         v->hover_ref = NONE;
@@ -588,9 +594,10 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     if (!v->ix || v->s <= 0)
         return;
+    u32 top = surface_at(v, x, y); /* the wheel is for what lies uppermost: an open menu, and not what is under it */
     /* over a source's stats, too tall for their room: they scroll */
-    if (v->stat_count && v->stats_over > 0 && x >= v->stats_x && x < v->stats_x + v->stats_w && y >= v->stats_y &&
-        y < v->stats_y + v->stats_h) {
+    if (top == v->surface.stats && v->stat_count && v->stats_over > 0 && x >= v->stats_x &&
+        x < v->stats_x + v->stats_w && y >= v->stats_y && y < v->stats_y + v->stats_h) {
         v->stats_scroll = Clamp(0, v->stats_scroll - dy * U(v, 21) * 2, v->stats_over);
         return;
     }
@@ -598,15 +605,15 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     if (editor_wheel(v, x, y, dy, (mods & VMod_Shift) != 0))
         return;
     /* over the log of changes the wheel reads back through it */
-    if (v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w && y >= v->feed_y &&
-        y < v->feed_y + v->feed_h) {
+    if (top == v->surface.log && v->feed_w > 0 && !v->feed_folded && x >= v->feed_x && x < v->feed_x + v->feed_w &&
+        y >= v->feed_y && y < v->feed_y + v->feed_h) {
         i32 step = dy > 0 ? 2 : -2;
         i32 up = (i32)v->feed_up + step;
         v->feed_up = up < 0 ? 0 : (u32)up; /* the top is held to in drawing */
         return;
     }
     /* over the panel of the selection, too tall for the window: its lists scroll */
-    if (v->info_over > 0 && x >= v->info_x && x < v->info_x + v->info_w && y >= v->info_y &&
+    if (top == v->surface.info && v->info_over > 0 && x >= v->info_x && x < v->info_x + v->info_w && y >= v->info_y &&
         y < v->info_y + v->info_h) {
         v->info_scroll = Clamp(0, v->info_scroll - dy * U(v, 44), v->info_over);
         return;

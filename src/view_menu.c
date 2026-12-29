@@ -654,80 +654,12 @@ internal void map_room_changed(View *v, b32 was_fitted) {
         fly_to(v, v->s, (v->W / 2 - v->ox - by[0]) / v->s, (v->H / 2 - v->oy - by[1]) / v->s);
 }
 
-void View_Draw(View *v, Gfx *g, f64 now) {
-    v->g = g;
-    v->now = now;
-    b32 resized = v->full_w != g->w || v->full_h != g->h;
-    b32 was_fitted = camera_as_fitted(v);
-    f64 cx = 0, cy = 0;
-    if (resized && v->fitted && v->W > 0) {
-        cx = (v->W / 2 - v->ox) / v->s;
-        cy = (v->H / 2 - v->oy) / v->s;
-    }
-    f32 old_w = v->W, old_h = v->H;
-    v->full_w = g->w;
-    v->full_h = g->h;
-    editor_map_room(v, &v->W, &v->H);
-    v->hot_count = 0;
+/* all there is, over the window's plain ground */
+internal void draw_all(View *v) {
+    v->hot_count = v->surface.now = 0;
+    v->surface.reached = b_false;
     v->link_count = 0;
     v->turn_count = 0;
-    if (!v->ix || v->ix->root == NONE) {
-        String8 msg = TR("no project");
-        f32 w = g->text_width(g->ctx, Font_Sans, U(v, 16), msg);
-        g->text(g->ctx, Font_Sans, U(v, 16), (v->W - w) / 2, v->H / 2, msg, v->pal.dim, 0);
-        return;
-    }
-    if (!v->fitted)
-        View_Fit(v);
-    else if (resized && old_w > 0)
-        camera_set(v, v->s, cx, cy);
-    else if (v->W != old_w || v->H != old_h)
-        map_room_changed(v, was_fitted);
-
-    if (v->flying) {
-        f64 t = ease((now - v->fly_t0) / FLY_SECONDS);
-        f64 s = exp(log(v->fly_s0) + (log(v->fly_s1) - log(v->fly_s0)) * t);
-        camera_set(v, s, v->fly_cx0 + (v->fly_cx1 - v->fly_cx0) * t, v->fly_cy0 + (v->fly_cy1 - v->fly_cy0) * t);
-        if (now - v->fly_t0 >= FLY_SECONDS)
-            v->flying = b_false;
-    }
-    if (v->morphing && now - v->morph_t0 >= 0.35)
-        v->morphing = b_false;
-    /* flicked: the map glides on, slowing, until it is all but still */
-    if (v->fling_vx != 0 || v->fling_vy != 0) {
-        f64 dt = Clamp(0.0, now - v->last_draw, 0.05);
-        v->ox += v->fling_vx * dt;
-        v->oy += v->fling_vy * dt;
-        f32 keep = (f32)exp(-dt * 4.5);
-        v->fling_vx *= keep;
-        v->fling_vy *= keep;
-        if (v->fling_vx * v->fling_vx + v->fling_vy * v->fling_vy < U(v, 15) * U(v, 15))
-            v->fling_vx = v->fling_vy = 0;
-    }
-    if (v->zoom_to > 0) {
-        /* most of the way in a tenth of a second, the point under the pointer staying put */
-        f64 dt = Clamp(0.0, now - v->last_draw, 0.1);
-        f64 left = log(v->zoom_to / v->s);
-        f64 step = fabs(left) < 0.004 || v->flying ? 1.0 : 1.0 - exp(-dt * 22.0);
-        if (v->flying)
-            v->zoom_to = 0;
-        else {
-            f64 ns = step >= 1.0 ? v->zoom_to : v->s * exp(left * step), k = ns / v->s;
-            v->ox = v->zoom_x - (v->zoom_x - v->ox) * k;
-            v->oy = v->zoom_y - (v->zoom_y - v->oy) * k;
-            v->s = ns;
-            if (step >= 1.0)
-                v->zoom_to = 0;
-            hold(v, &v->hover, node_at(v, v->mx, v->my));
-            v->hover_ref = ref_at(v, v->hover.at, v->mx, v->my);
-            v->hover_diff = diff_at(v, v->hover.at, v->mx, v->my);
-            hold(v, &v->hover_diff_node, v->hover.at);
-            v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover.at, v->mx, v->my) : 0;
-            hold(v, &v->hover_cut, v->hover.at);
-        }
-    }
-    tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
-    v->last_draw = now;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
     tilt_begin(v);
@@ -789,4 +721,90 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     v->W = map_w;
     v->H = map_h;
     draw_tip_asked(v); /* over everything: a tip is the last word */
+}
+
+void View_Draw(View *v, Gfx *g, f64 now) {
+    v->g = g;
+    v->now = now;
+    b32 resized = v->full_w != g->w || v->full_h != g->h;
+    b32 was_fitted = camera_as_fitted(v);
+    f64 cx = 0, cy = 0;
+    if (resized && v->fitted && v->W > 0) {
+        cx = (v->W / 2 - v->ox) / v->s;
+        cy = (v->H / 2 - v->oy) / v->s;
+    }
+    f32 old_w = v->W, old_h = v->H;
+    v->full_w = g->w;
+    v->full_h = g->h;
+    editor_map_room(v, &v->W, &v->H);
+    v->hot_count = 0; /* (without a map nothing is there to click) */
+    if (!v->ix || v->ix->root == NONE) {
+        String8 msg = TR("no project");
+        f32 w = g->text_width(g->ctx, Font_Sans, U(v, 16), msg);
+        g->text(g->ctx, Font_Sans, U(v, 16), (v->W - w) / 2, v->H / 2, msg, v->pal.dim, 0);
+        return;
+    }
+    if (!v->fitted)
+        View_Fit(v);
+    else if (resized && old_w > 0)
+        camera_set(v, v->s, cx, cy);
+    else if (v->W != old_w || v->H != old_h)
+        map_room_changed(v, was_fitted);
+
+    if (v->flying) {
+        f64 t = ease((now - v->fly_t0) / FLY_SECONDS);
+        f64 s = exp(log(v->fly_s0) + (log(v->fly_s1) - log(v->fly_s0)) * t);
+        camera_set(v, s, v->fly_cx0 + (v->fly_cx1 - v->fly_cx0) * t, v->fly_cy0 + (v->fly_cy1 - v->fly_cy0) * t);
+        if (now - v->fly_t0 >= FLY_SECONDS)
+            v->flying = b_false;
+    }
+    if (v->morphing && now - v->morph_t0 >= 0.35)
+        v->morphing = b_false;
+    /* flicked: the map glides on, slowing, until it is all but still */
+    if (v->fling_vx != 0 || v->fling_vy != 0) {
+        f64 dt = Clamp(0.0, now - v->last_draw, 0.05);
+        v->ox += v->fling_vx * dt;
+        v->oy += v->fling_vy * dt;
+        f32 keep = (f32)exp(-dt * 4.5);
+        v->fling_vx *= keep;
+        v->fling_vy *= keep;
+        if (v->fling_vx * v->fling_vx + v->fling_vy * v->fling_vy < U(v, 15) * U(v, 15))
+            v->fling_vx = v->fling_vy = 0;
+    }
+    if (v->zoom_to > 0) {
+        /* most of the way in a tenth of a second, the point under the pointer staying put */
+        f64 dt = Clamp(0.0, now - v->last_draw, 0.1);
+        f64 left = log(v->zoom_to / v->s);
+        f64 step = fabs(left) < 0.004 || v->flying ? 1.0 : 1.0 - exp(-dt * 22.0);
+        if (v->flying)
+            v->zoom_to = 0;
+        else {
+            f64 ns = step >= 1.0 ? v->zoom_to : v->s * exp(left * step), k = ns / v->s;
+            v->ox = v->zoom_x - (v->zoom_x - v->ox) * k;
+            v->oy = v->zoom_y - (v->zoom_y - v->oy) * k;
+            v->s = ns;
+            if (step >= 1.0)
+                v->zoom_to = 0;
+            hold(v, &v->hover, node_at(v, v->mx, v->my));
+            v->hover_ref = ref_at(v, v->hover.at, v->mx, v->my);
+            v->hover_diff = diff_at(v, v->hover.at, v->mx, v->my);
+            hold(v, &v->hover_diff_node, v->hover.at);
+            v->hover_cut_line = v->hover_ref == NONE ? cut_at(v, v->hover.at, v->mx, v->my) : 0;
+            hold(v, &v->hover_cut, v->hover.at);
+        }
+    }
+    tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
+    v->last_draw = now;
+
+    draw_all(v);
+    /* something else is under the pointer now, as when a menu opened there: drawn anew, by what this drawing found. Once
+     * at the most: a thing that comes and goes with the pointer on it would never end */
+    Hot pointed = surface_pointed(v);
+    if (!hot_same(&pointed, &v->surface.pointed)) {
+        v->surface.pointed = pointed;
+        if (!v->down)
+            hover_again(v);
+        g->rect(g->ctx, 0, 0, g->w, g->h, View_Background(v));
+        draw_all(v);
+    }
 }

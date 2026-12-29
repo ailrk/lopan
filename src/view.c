@@ -995,6 +995,12 @@ struct View {
 
     Hot hot[MAX_HOT];
     u32 hot_count;
+    struct {
+        u32 now;                      /* the one being drawn, counted (hot_is_surface) */
+        Hot pointed;                  /* the uppermost that the pointer is on; none: the map */
+        b32 reached;                  /* that one is being drawn, or was */
+        u32 stats, editor, log, info; /* those that the wheel scrolls */
+    } surface;
     Link links[MAX_LINKS];
     u32 link_count;
 
@@ -1056,6 +1062,9 @@ struct View {
 };
 
 internal Hot *hot_at(View *v, f32 x, f32 y);
+internal void hover_again(View *v);  /* view_input.c */
+internal b32 mouse_covered(View *v); /* view_panels.c */
+internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
 /* view_history.c: what the rest tells it, and asks of it */

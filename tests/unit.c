@@ -1722,6 +1722,199 @@ static b32 click_reader(View *v, u32 kind, u32 arg) {
 }
 
 /* an agent wants to read the map: a click on a button that has stood still allows it, and nothing else does */
+/* what was drawn, shape by shape and word by word, to hold two drawings against each other */
+typedef struct {
+    f32 x, y, w, h;
+    Color c;
+} Drawn;
+static struct {
+    Drawn all[60000];
+    u32 count;
+} g_picture;
+static void drawn_add(f32 x, f32 y, f32 w, f32 h, Color c) {
+    if (g_picture.count < ArrayCount(g_picture.all))
+        g_picture.all[g_picture.count++] = (Drawn){ x, y, w, h, c };
+}
+static void kept_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    if (w >= ((Gfx *)ctx)->w && c.a == 255)
+        g_picture.count = 0; /* the whole window anew: what was there is gone */
+    else
+        drawn_add(x, y, w, h, c);
+}
+static void kept_quad(void *ctx, f32 const *xy8, Color c) {
+    (void)ctx;
+    drawn_add(xy8[0], xy8[1], xy8[4] - xy8[0], xy8[5] - xy8[1], c);
+}
+static f32 kept_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    f32 w = no_text(ctx, font, size, x, y, s, c, advance);
+    drawn_add(x, y - size, w, size, c);
+    return w;
+}
+
+/* is every shape of one drawing in the other, but for those within the room given? */
+static b32 drawn_alike(Drawn const *a, u32 n, Drawn const *b, u32 m, Hot room) {
+    u32 at = 0;
+    for (u32 i = 0; i < n; i++) {
+        Drawn d = a[i];
+        if (d.x >= room.x - 2 && d.y >= room.y - 2 && d.x + d.w <= room.x + room.w + 2 &&
+            d.y + d.h <= room.y + room.h + 2)
+            continue;
+        u32 k = 0;
+        while (k < m && !MemMatch(&b[(at + k) % m], &d, sizeof(d)))
+            k++;
+        if (k == m)
+            return b_false;
+        at = (at + k + 1) % m;
+    }
+    return b_true;
+}
+
+/* the index above, each thing with a place on the map */
+static View *placed_view(void) {
+    Index *ix = Idx_Make();
+    Idx_Parse(ix,
+              Str8Lit("lopan\t1\nn\t.\t\tdir\th0\t0\t0\tp\nn\tm.c\t.\tfile\th1\t1\t9\tm.c\n"
+                      "n\tm.c#a\tm.c\tfn\th2\t1\t3\ta\nn\tm.c#b\tm.c\tfn\th3\t4\t6\tb\n"),
+              Str8Lit("the test"));
+    Idx_AddAttr(ix, Str8Lit("m.c"), Str8Lit("tabs"), Str8Lit("log\t3\t\tend"));
+    Idx_Link(ix);
+    f32 const boxes[][4] = { { 0, 0, 400, 300 }, { 20, 30, 360, 250 }, { 30, 50, 150, 200 }, { 200, 50, 150, 200 } };
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        n->x = boxes[i][0];
+        n->y = boxes[i][1];
+        n->w = boxes[i][2];
+        n->h = boxes[i][3];
+    }
+    View *v = View_Make();
+    View_SetIndex(v, 0, ix, 1);
+    return v;
+}
+
+/* with a menu open and the pointer on it, nothing that lies under it is lit */
+static void test_surfaces(void) {
+    char const *what[] = { "the levels", "a box's menu",  "places looked at", "pins",
+                           "settings",   "what is found", "the sessions",     "the editor's place" };
+    static Drawn away[ArrayCount(g_picture.all)];
+    for (u32 k = 0; k < ArrayCount(what); k++) {
+        View *v = placed_view();
+        Gfx g = { .w = 900,
+                  .h = 700,
+                  .rect = kept_rect,
+                  .quad = kept_quad,
+                  .text = kept_text,
+                  .text_width = even_width,
+                  .mono_advance = one_wide,
+                  .clip = no_clip,
+                  .unclip = no_unclip };
+        g.ctx = &g;
+        AgentSession s[3] = {
+            { .id = Str8Lit("0123456789ab"), .session = Str8Lit("one"), .name = Str8Lit("first") },
+            { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .name = Str8Lit("second") },
+            { .id = Str8Lit("aaaaaaaaaaaa"), .session = Str8Lit("three"), .name = Str8Lit("third") }
+        };
+        View_SetSessions(v, s, ArrayCount(s), 1000, 1);
+        View_SetGrains(v, Str8Lit("file function"));
+        ViewSetting rows[4] = { { .key = Str8Lit("a") }, { .key = Str8Lit("b") }, { .key = Str8Lit("c") } };
+        View_Settings(v, rows, 3);
+        v->follow = b_true;
+        View_MouseMove(v, -50, -50);
+        for (u32 i = 0; i < 12; i++)
+            View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8Lit("one"), 0, Str8Lit("m.c"), Str8Lit("a word"), 2);
+        select_node(v, Idx_Find(v->ix, Str8Lit("m.c")));
+        View_Draw(v, &g, 50);
+        switch (k) {
+        case 0:
+            v->grain_menu = b_true;
+            break;
+        case 1:
+            menu_open_at(v, 200, 160);
+            break;
+        case 2:
+            v->hist_open = b_true;
+            break;
+        case 3:
+            pin_set(v, v->sel.at, Str8Lit("note"), b_false);
+            v->pins_open = b_true;
+            break;
+        case 4:
+            v->settings_open = b_true;
+            break;
+        case 5:
+            chat_attach(v, 0); /* (the log goes while one searches, but not a session's) */
+            chat_line_leave(v);
+            View_Text(v, Str8Lit("/"));
+            View_Text(v, Str8Lit("m"));
+            break;
+        case 6:
+            v->chat.menu = b_true;
+            break;
+        case 7:
+            v->editor.place = Place_Float;
+            v->editor.x = 20;
+            v->editor.y = 80;
+            editor_open(v, v->sel.at, Str8(0, 0));
+            break;
+        }
+        View_Draw(v, &g, 60);
+        u32 was = g_picture.count, tried = 0, lit = 0;
+        MemCopy(away, g_picture.all, sizeof(Drawn) * was);
+        for (f32 y = 20; y < g.h; y += 11)
+            for (f32 x = 20; x < g.w; x += 60) {
+                /* the shape that is uppermost here, and lies over another */
+                u32 over = surface_at(v, x, y), n = 0, under = 0;
+                Hot room = { 0 };
+                for (u32 i = 0; i < v->hot_count; i++) {
+                    Hot *h = &v->hot[i];
+                    n += hot_is_surface(h->kind);
+                    if (!hot_is_surface(h->kind))
+                        continue;
+                    b32 in = x >= h->x && y >= h->y && x < h->x + h->w && y < h->y + h->h;
+                    if (n == over)
+                        room = *h;
+                    else
+                        under += in;
+                }
+                if (!under || !room.w)
+                    continue;
+                View_MouseMove(v, x, y);
+                View_Draw(v, &g, 60);
+                tried++;
+                lit += !drawn_alike(g_picture.all, g_picture.count, away, was, room);
+                View_MouseMove(v, -50, -50);
+                View_Draw(v, &g, 60);
+            }
+        if (lit || !tried)
+            printf("  %s: %u places tried, at %u something under it was lit\n", what[k], tried, lit);
+        CHECK(tried && !lit);
+    }
+
+    /* it opens and closes under a pointer that lies still: right in the very frame that shows it */
+    View *v = placed_view();
+    Gfx g = { .w = 900,
+              .h = 700,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    g.ctx = &g;
+    View_Draw(v, &g, 50);
+    u32 box = Idx_Find(v->ix, Str8Lit("m.c"));
+    Box64 b = cur_box(v, box);
+    f32 x = (f32)((b.x + b.w / 2) * v->s + v->ox), y = (f32)((b.y + b.h / 2) * v->s + v->oy);
+    View_MouseMove(v, x, y);
+    CHECK(v->hover.at != NONE);
+    menu_open_at(v, x - 5, y - 5);
+    View_Draw(v, &g, 50);
+    CHECK(v->hover.at == NONE && mouse_in(v, x - 1, y - 1, 2, 2));
+    v->menu_open = b_false;
+    View_Draw(v, &g, 50);
+    CHECK(v->hover.at != NONE && !v->surface.pointed.w);
+}
+
 static void test_reader(void) {
     View *v = held_view();
     Gfx g = { .w = 1200,
@@ -3363,6 +3556,7 @@ int main(void) {
     Settings_Load();
     test_chat();
     test_reader();
+    test_surfaces();
     test_round();
     test_dashes();
     test_hash(arena);

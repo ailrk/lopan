@@ -1472,7 +1472,7 @@ internal b32 editor_wheel(View *v, f32 x, f32 y, f32 dy, b32 across) {
     if (!v->editor.open)
         return b_false;
     EditorParts p = editor_parts(v);
-    if (x < p.x || y < p.y || x >= p.x + p.w || y >= p.y + p.h)
+    if (x < p.x || y < p.y || x >= p.x + p.w || y >= p.y + p.h || surface_at(v, x, y) != v->surface.editor)
         return b_false;
     if (v->editor.nothing)
         return b_true; /* what is there doesn't move */
@@ -1852,6 +1852,7 @@ internal void draw_editor_nothing(View *v) {
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->editor.focused ? v->pal.in : v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_EditorBody, 0);
+    v->surface.editor = v->surface.now;
     draw_editor_title(v, x, y, w);
 
     ArenaTemp t = ScratchGet(0, 0);
@@ -1904,6 +1905,7 @@ internal void draw_editor(View *v) {
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), border);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_EditorBody, 0);
+    v->surface.editor = v->surface.now;
     draw_editor_title(v, x, y, w);
     if (v->editor.tab.name_len) {
         ArenaTemp t = ScratchGet(0, 0);

@@ -757,6 +757,7 @@ internal void draw_feed(View *v) {
     u32 shown = end - first;
 
     panel(v, x, y, w, h);
+    v->surface.log = v->surface.now;
     v->feed_x = x;
     v->feed_y = y;
     v->feed_w = w;

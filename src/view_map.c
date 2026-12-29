@@ -657,7 +657,7 @@ internal void draw_turns(View *v) {
         turn_rect(v, k, &lx, &ly, &w, &h, text, &len);
         if (lx + w < 0 || lx > v->W || ly + h < 0 || ly > v->H)
             continue;
-        b32 over = v->mx >= lx && v->mx < lx + w && v->my >= ly && v->my < ly + h;
+        b32 over = mouse_in(v, lx, ly, w, h);
         Gfx_Round(g, lx, ly, w, h, h * 0.4f, over ? Fade(col, 0.18f) : v->pal.panel);
         Gfx_Frame(g, lx, ly, w, h, Max(1, U(v, 1)), col);
         /* the arrow at the pill's left, the way the text goes: up and right to

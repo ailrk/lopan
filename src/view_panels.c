@@ -7,6 +7,18 @@
 
 /* ---- drawing: panels ---- */
 
+/* What is under the pointer is decided once for a frame, and by the shapes that take the click. Each panel, menu and
+ * editor is a surface, drawn one over another, the map under them all. What lies in one lights up only if none that is
+ * drawn later has the pointer, too. Which has it is known when all is drawn: so a frame is drawn by what the last one
+ * found, and once more, before it is shown, if that has changed (View_Draw) */
+internal b32 hot_is_surface(u32 kind) {
+    return kind == Hot_Panel || kind == Hot_EditorBody;
+}
+
+internal b32 hot_same(Hot const *a, Hot const *b) {
+    return a->kind == b->kind && a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h;
+}
+
 internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg) {
     if (v->hot_count == MAX_HOT)
         return 0;
@@ -17,18 +29,54 @@ internal Hot *hot_add(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg) {
     hot->h = h;
     hot->kind = kind;
     hot->arg = arg;
+    if (hot_is_surface(kind)) {
+        v->surface.now++;
+        v->surface.reached |= hot_same(hot, &v->surface.pointed);
+    }
     return hot;
 }
 
-internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h) {
-    return v->mx >= x && v->my >= y && v->mx < x + w && v->my < y + h;
+/* something lies over what is being drawn, where the pointer is: the surface that has it comes later */
+internal b32 mouse_covered(View *v) {
+    return v->surface.pointed.w > 0 && !v->surface.reached;
 }
 
-internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
+/* the uppermost surface with something at x, y, of those just drawn, by its number; 0: the map */
+internal u32 surface_at(View *v, f32 x, f32 y) {
+    u32 over = 0, k = 0;
+    for (u32 i = 0; i < v->hot_count; i++) {
+        Hot *h = &v->hot[i];
+        k += hot_is_surface(h->kind);
+        if (x >= h->x && y >= h->y && x < h->x + h->w && y < h->y + h->h)
+            over = k;
+    }
+    return over;
+}
+
+/* the same, by its shape: its number may be another when it is drawn again, as others come and go */
+internal Hot surface_pointed(View *v) {
+    u32 over = surface_at(v, v->mx, v->my);
+    for (u32 i = 0, k = 0; over && i < v->hot_count; i++) {
+        k += hot_is_surface(v->hot[i].kind);
+        if (k == over)
+            return v->hot[i];
+    }
+    return (Hot){ 0 };
+}
+
+internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h) {
+    return v->mx >= x && v->my >= y && v->mx < x + w && v->my < y + h && !mouse_covered(v);
+}
+
+internal void panel_ground(View *v, f32 x, f32 y, f32 w, f32 h) {
     Gfx *g = v->g;
     f32 r = U(v, CORNER);
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, r, v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, r, v->pal.panel);
+}
+
+internal void panel(View *v, f32 x, f32 y, f32 w, f32 h) {
+    panel_ground(v, x, y, w, h);
     hot_add(v, x, y, w, h, Hot_Panel, 0);
 }
 
@@ -1043,6 +1091,7 @@ internal void draw_info(View *v) {
     v->info_w = w;
     v->info_h = h;
     panel(v, x, y, w, h);
+    v->surface.info = v->surface.now;
     g->clip(g->ctx, x, y, w, h);
     if (f.foldable) {
         info_fold_button(v, x, y, w, f.folded);
@@ -1169,7 +1218,7 @@ internal void draw_ref_card(View *v) {
             (r->guess ? lh : 0);
     f32 x, y;
     card_by_mouse(v, w, h, U(v, 14), U(v, 22), U(v, 14), &x, &y);
-    panel(v, x, y, w, h);
+    panel_ground(v, x, y, w, h); /* (it follows the pointer, which is never on it) */
     g->clip(g->ctx, x, y, w, h);
     u8 buf[640];
     String8 shown;
@@ -1320,7 +1369,7 @@ internal void draw_diff_card(View *v) {
 
     f32 x, y;
     card_by_mouse(v, w, h, U(v, 16), U(v, 18), U(v, 12), &x, &y);
-    panel(v, x, y, w, h);
+    panel_ground(v, x, y, w, h); /* (it follows the pointer, which is never on it) */
     g->clip(g->ctx, x, y, w, h);
     u8 buf[640];
     String8 shown;
@@ -1406,7 +1455,7 @@ internal void draw_cut_card(View *v) {
     f32 h = pad * 2 + U(v, 16) + count * lh + (left ? lh : 0);
     f32 x, y;
     card_by_mouse(v, w, h, U(v, 16), U(v, 18), U(v, 12), &x, &y);
-    panel(v, x, y, w, h);
+    panel_ground(v, x, y, w, h); /* (it follows the pointer, which is never on it) */
     g->clip(g->ctx, x, y, w, h);
     f32 ty = y + pad + U(v, 10);
     g->text(g->ctx, Font_Sans, U(v, 11.5f), x + pad, ty, Str8(head, hl), v->pal.dim, 0);
