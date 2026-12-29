@@ -1020,9 +1020,10 @@ internal void arrange(App *a, b32 afresh) {
 internal void export_work(App *a, Job *j) {
     Unused(a);
     Out o = OutMake();
-    Html_Write(j->old, Proj_Root(j->proj), j->proj, &o);
+    b32 whole = Html_Write(j->old, Proj_Root(j->proj), j->proj, &o);
     j->text = Str8PathJoin(j->arena, Proj_Root(j->proj), Str8Lit("map.html"));
-    j->ok = OS_FileWrite(j->text, OutString(&o));
+    /* without all its texts it is no page: the one that may be there stays */
+    j->ok = whole && OS_FileWrite(j->text, OutString(&o));
     ArenaRelease(o.arena);
 }
 

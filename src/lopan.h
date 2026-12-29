@@ -321,7 +321,7 @@ b32 Proj_Look(Project *p, ProjView const *view, Arena *arena, String8 *news, Str
 /* is the file's text here? Always, on this disk; elsewhere, once fetched.
  * Asking for a text not held waits on the network: Proj_Fetch them first */
 b32 Proj_Held(Project *p, String8 path);
-void Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in one question */
+b32 Proj_Fetch(Project *p, String8 *paths, u32 count); /* those not held, in one question; false: not all came */
 /* the source's own grains, as words; empty: lopan's (file, interface, def, block) */
 String8 Proj_Grains(Project *p);
 /* those it has but can't show this time: a line each, the name, a space, what would make it possible */
@@ -809,7 +809,8 @@ void Label_Jobs(Index *ix, String8 kind, Out *o); /* kind "" = all */
  * records; "head" is the labeller built in. Returns how many were added
  * (they are in the index, linked). */
 u32 Label_Run(Index *ix, String8 command, String8 cwd, b32 quiet);
-/* `proj` may be 0: the page then has no colours for the code */
-void Html_Write(Index *ix, String8 root, Project *proj, Out *o);
+/* `proj` may be 0: the page then has no colours for the code. False: a project elsewhere didn't send all its
+ * texts, and what is in `o` is no page */
+b32 Html_Write(Index *ix, String8 root, Project *proj, Out *o);
 
 #endif /* LOPAN_H */

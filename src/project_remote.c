@@ -533,6 +533,7 @@ typedef struct Remote {
         Paint *paints;
         u32 paint_count;
         b32 held; /* text, colours and changes: they come together */
+        b32 lost; /* held empty, as no answer came: the source ended, or refused */
     } *files;
     u32 file_cap;
     /* each file's number + 1, by its path's hash (open addressing; 0: empty):
@@ -1653,11 +1654,13 @@ internal void remote_file_set(Remote *r, struct RemoteFile *f, String8 text, Str
     f->paints = paints_parse(r->kept, paint, &f->paint_count);
     f->hunks = Str8Copy(r->kept, hunks);
     f->held = b_true;
+    f->lost = b_false;
 }
 
 /* files, an id a line: those not held, in one question; each comes as a t record.
- * One the source sends nothing for is held empty, so it is not asked again */
-internal void remote_files_fetch(Remote *r, String8 *paths, u32 count) {
+ * One the source sends nothing for is held empty, so it is not asked again. False if one of them was asked for,
+ * now or before, and no answer came */
+internal b32 remote_files_fetch(Remote *r, String8 *paths, u32 count) {
     ArenaTemp t = ScratchGet(&r->kept, 1);
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
@@ -1672,15 +1675,24 @@ internal void remote_files_fetch(Remote *r, String8 *paths, u32 count) {
     }
     if (asked) {
         String8 body = Str8(start, (usize)(t.arena->base + t.arena->pos - start)), answer;
-        if (remote_ask(r, t.arena, "files", body, &answer))
+        b32 answered = remote_ask(r, t.arena, "files", body, &answer);
+        if (answered)
             remote_take_files(r, t.arena, answer);
         for (u32 i = 0; i < count; i++) {
             struct RemoteFile *f = paths[i].size ? remote_file(r, paths[i]) : 0;
-            if (f && !f->held)
+            if (f && !f->held) {
                 remote_file_set(r, f, Str8(0, 0), Str8(0, 0), Str8(0, 0));
+                f->lost = !answered;
+            }
         }
     }
     ScratchRelease(t);
+    b32 all = b_true;
+    for (u32 i = 0; i < count && all; i++) {
+        struct RemoteFile *f = remote_file_find(r, paths[i]);
+        all = !(f && f->lost);
+    }
+    return all;
 }
 
 /* t records (a source sends what it just showed): kept as if asked; the
@@ -1764,9 +1776,8 @@ b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *pai
     return b_true;
 }
 
-void Proj_Fetch(Project *p, String8 *paths, u32 count) {
-    if (Proj_IsRemote(p) && count)
-        remote_files_fetch(p->remote, paths, count);
+b32 Proj_Fetch(Project *p, String8 *paths, u32 count) {
+    return !Proj_IsRemote(p) || !count || remote_files_fetch(p->remote, paths, count);
 }
 
 /* the grains the source offers, as words ("" for lopan's own) */

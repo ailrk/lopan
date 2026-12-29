@@ -29,7 +29,22 @@ internal u32 intern(String8 *table, u32 *count, String8 s) {
     return (*count)++;
 }
 
-void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
+#define FILES_ASKED 64
+
+/* the texts of the next files from order[*at] on, asked of a project served elsewhere in one question; *at: where
+ * they end. False if they didn't come */
+internal b32 ask_texts(Index *ix, Project *proj, u32 *order, u32 *at) {
+    String8 paths[FILES_ASKED];
+    u32 count = 0;
+    for (; *at < ix->node_count && count < FILES_ASKED; (*at)++) {
+        Node *n = &ix->nodes[order[*at]];
+        if (n->kind_id == Kind_File && n->line1)
+            paths[count++] = n->id;
+    }
+    return Proj_Fetch(proj, paths, count);
+}
+
+b32 Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     ArenaTemp scratch = ScratchGet(0, 0);
     String8 page = Str8(viewer_html, viewer_html_len);
     usize at = Str8FindSubstr(page, Str8Lit(DATA_MARKER));
@@ -49,21 +64,29 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
 
     Out files = OutMake(), paint = OutMake();
     u32 file_count = 0, stale_files = 0;
+    /* its files are not on this disk, or not at `root` */
+    b32 served = proj && Proj_IsRemote(proj);
+    b32 hash_is_text = !proj || Proj_IsCode(proj); /* another program's may be of anything */
+    u32 asked = 0;
+    b32 whole = b_true;
     OutStr(o, Str8Lit("{\"v\":1,\"name\":"));
     OutJson(o, ix->node_count ? ix->nodes[ix->root].name : Str8(0, 0));
     OutStr(o, Str8Lit(",\n\"nodes\":[\n"));
-    for (u32 k = 0; k < ix->node_count; k++) {
+    for (u32 k = 0; k < ix->node_count && whole; k++) {
         u32 i = order[k];
         Node *n = &ix->nodes[i];
         u32 kind = intern(kinds, &kind_count, n->kind);
 
         file[i] = n->parent != NODE_NONE ? file[n->parent] : -1;
+        if (served && k == asked)
+            whole = ask_texts(ix, proj, order, &asked);
         if (n->kind_id == Kind_File) {
             file[i] = -1;
             if (n->line1) {
                 ArenaTemp t = ArenaTempBegin(scratch.arena);
-                String8 text = OS_FileRead(t.arena, Str8PathJoin(t.arena, root, n->id));
-                if (!Str8Match(HashToHex(t.arena, HashBytes(text)), n->hash))
+                String8 text =
+                    served ? Proj_Text(proj, n->id) : OS_FileRead(t.arena, Str8PathJoin(t.arena, root, n->id));
+                if (hash_is_text && !Str8Match(HashToHex(t.arena, HashBytes(text)), n->hash))
                     stale_files++;
                 if (file_count) {
                     OutStr(&files, Str8Lit(",\n"));
@@ -142,4 +165,5 @@ void Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     ArenaRelease(files.arena);
     ArenaRelease(paint.arena);
     ScratchRelease(scratch);
+    return whole;
 }

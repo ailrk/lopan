@@ -343,8 +343,7 @@ internal int cmd_export(int argc, char **argv) {
     Lay_Run(ix, 0, lines == Lines_Wrap ? Lines_Cut : lines);
 
     Out out = OutMake();
-    Html_Write(ix, Proj_Root(p), p, &out);
-    if (!OS_FileWrite(dest, OutString(&out))) {
+    if (!Html_Write(ix, Proj_Root(p), p, &out) || !OS_FileWrite(dest, OutString(&out))) {
         OS_DieF("cannot write %.*s", Str8Expand(dest));
     }
     stats(ix);

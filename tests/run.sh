@@ -1708,6 +1708,27 @@ X
     check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
     check "remote: a stats row with a place leads there (got: $(echo $went), at $at)" '[ -n "$at" ] && echo "$went" | grep -qx "d/a.txt"'
     rm -f "$t/config/lopan/settings"
+    # a page written of a project elsewhere has its files' texts and colours, as one written there; more of them than one question asks
+    xp=$t/export-there; mkdir -p "$xp/many"; printf '/* say <b> */\nint one(void) { return 1; }\n' > "$xp/a.c"
+    for k in $(seq 1 70); do echo "int f$k;" > "$xp/many/f$k.c"; done
+    printf 'remote.xp env\nremote.xp.lopan %s\n' "$lopan" > "$t/config/lopan/settings"
+    texts() { sed -n '/^"files":/,$p' "$1"; }
+    "$app" "$xp" --script "type x" > /dev/null 2>&1 || true
+    texts "$xp/map.html" > "$t/texts-here"; rm -f "$xp/map.html"
+    XDG_STATE_HOME="$t/state-export" "$app" "xp:$xp" --script "type x" > "$t/export-said" 2>&1 || true
+    texts "$t"/state-export/lopan/remote/*/map.html > "$t/texts-there" 2>&1 || true
+    check "remote: a page of a project elsewhere has the texts of its files ($(cat "$t/export-said"))" 'grep -q "int f70;" "$t/texts-here" && cmp -s "$t/texts-here" "$t/texts-there" && ! grep -q "changed since" "$t/export-said"'
+    # when the texts don't come, as the source ends or refuses, no page is written, the one that was there stays, and it is said
+    # (200 texts: too small to be drawn, so none is here before the page asks)
+    { printf 'n|.||dir||0|0|xp\n'; for k in $(seq 1 200); do printf 'n|f%s|.|file||1|1|f%s\nt|f%s|its text\\n||\n' $k $k $k; done; } | map "$t/xp.map"
+    xport() { XDG_STATE_HOME="$t/state-export2" on "$t/xp.map" --script "sh printf '$1' > $t/xp.map.answer; type x; state; type x; state" 2>&1 | grep '^toast\|^trouble' | sed "s#/.*/##" | tr '\n' '|'; }
+    XDG_STATE_HOME="$t/state-export2" on "$t/xp.map" --script "type x" > /dev/null 2>&1 || true
+    page=$(ls "$t"/state-export2/lopan/remote/*/map.html); before=$(cksum < "$page")
+    for how in 'files gone' 'files no\nnot now'; do
+        rm -f "$t/xp.map.answer"
+        out=$(xport "$how")
+        check "remote: $how: no page is written, and that is said, a second time too (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c "^toast could not write map.html")" = 2 ] && ! echo "$out" | grep -q wrote && [ "$before" = "$(cksum < "$page")" ]'
+    done
     # paused (space): what the source changes doesn't come until space again
     printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')

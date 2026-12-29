@@ -42,6 +42,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - The line with an agent's steps is cut at its end, no longer in the middle of its first word.
 - What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
   run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
+- Fix: a map exported (`x`) from a project on another machine, or from a map a program draws itself, has the texts of its files. They
+  were empty.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
