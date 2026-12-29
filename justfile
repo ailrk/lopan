@@ -14,7 +14,7 @@ window := if os() == "windows" { "-mwindows" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
 dl     := if os() == "linux" { "-ldl" } else { "" }
 # how SDL3 and tree-sitter are found: a release build links them in, with
-# LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/release.yml)
+# LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/archives.yml)
 pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }

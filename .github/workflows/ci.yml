@@ -1,6 +1,6 @@
 # lopan built and tested: Linux on every push and pull request; macOS and Windows on a push to the branch
-# ci-systems, and by hand (Run workflow). Macs are few and slow to come, so that branch is pushed once, with the
-# commit a release will be made of, and before that only for a change to code that is macOS's own:
+# ci-systems, and by hand (Run workflow). Macs are few and slow to come, so that branch is pushed once for a
+# release, with the commit it will be made of. What Linux can find of macOS is found before (`just mac-check`):
 #   git push origin COMMIT:refs/heads/ci-systems
 # The commit is on master by then: there Linux has it checked, and is not asked again.
 #   format        the C code is as `just fmt` leaves it

@@ -1,9 +1,9 @@
-# A release, when a version tag is pushed (v0.7.0): the archives for each system (archives.yml), put on the
-# repository's releases with their part of CHANGELOG.md as the notes.
+# A release, when a version tag is pushed (v0.7.0): the archives for each system, put on the repository's releases
+# with their part of CHANGELOG.md as the notes.
 #
-# If the branch ci-systems had a run of this very commit, its archives are taken: they are built and tried already,
-# and no Mac is asked for. If there was none, they are built here. If that run is red, still going, or so old that
-# GitHub has thrown its files away, nothing is released, and it says why.
+# They are the ones the branch ci-systems built and tried of this very commit (ci.yml, archives.yml). Nothing is built
+# here, and no Mac is asked for. If there was no such run, or it is red, still going, or so old that GitHub has thrown
+# its files away, nothing is released, and it says why.
 name: release
 
 on:
@@ -32,7 +32,7 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-  # the run of ci-systems whose archives are taken; none: they are built
+  # the run of ci-systems whose archives are taken
   ready:
     needs: version
     runs-on: ubuntu-24.04
@@ -44,41 +44,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: ready
-        name: are there archives of this commit?
+        name: the archives of this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh tools/release-ready.sh >> "$GITHUB_OUTPUT"
 
-  archives:
-    needs: ready
-    if: needs.ready.outputs.run == ''
-    uses: ./.github/workflows/archives.yml
-
   publish:
-    needs: [version, ready, archives]
-    # (`archives` is skipped where ci-systems had them)
-    if: >-
-      !cancelled() && needs.version.result == 'success' && needs.ready.result == 'success' &&
-      (needs.archives.result == 'success' || (needs.archives.result == 'skipped' && needs.ready.outputs.run != ''))
+    needs: [version, ready]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # (from that run, or from this one)
       - uses: actions/download-artifact@v4
         with:
           path: out
           pattern: "{linux,macos,windows}-*"
           merge-multiple: true
-          run-id: ${{ needs.ready.outputs.run || github.run_id }}
+          run-id: ${{ needs.ready.outputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           path: sums
           name: sums
-          run-id: ${{ needs.ready.outputs.run || github.run_id }}
+          run-id: ${{ needs.ready.outputs.run }}
           github-token: ${{ github.token }}
       - name: they are this commit's, whole, and all there
         env:

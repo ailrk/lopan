@@ -2,10 +2,11 @@
 # release.sh: what decides whether a release may go out (tools/release-*.sh), with a made-up GitHub. Prints a line
 # `ok` or `FAIL` for each case.
 set -eu
+fails=0
 root=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-check() { if [ "$2" = "$3" ]; then echo "ok    release: $1"; else printf 'FAIL  release: %s\n  want: %s\n  got:  %s\n' "$1" "$2" "$3"; fi; }
+check() { if [ "$2" = "$3" ]; then echo "ok    release: $1"; else printf 'FAIL  release: %s\n  want: %s\n  got:  %s\n' "$1" "$2" "$3"; fails=$((fails + 1)); fi; }
 
 # gh, as release-ready.sh asks it: $RUN is the run there is, $FILES the names of its files
 mkdir "$t/bin"
@@ -25,7 +26,7 @@ ready() { # RUN FILES
         sh "$root/tools/release-ready.sh" 2> "$t/said") && echo "goes on:$out" || echo "stops:$out"
 }
 check "a good run of this commit: its files are taken" "goes on:run=77" "$(ready "77 completed success" "$all")"
-check "never a run of this commit: they are built" "goes on:" "$(ready "" "")"
+check "never a run of this commit stops it" "stops:" "$(ready "" "")"
 check "a run that is still going stops it" "stops:" "$(ready "77 in_progress null" "$all")"
 check "a red one stops it" "stops:" "$(ready "77 completed failure" "$all")"
 check "files that GitHub has thrown away stop it" "stops:" "$(ready "77 completed success" "linux-x86_64 windows-x86_64 sums")"
@@ -56,13 +57,17 @@ echo x > "$t/out/lopan-1.2.3-other.zip"
 check "one too many: no" no "$(whole)"
 
 # the version, before there is a tag
-mkdir -p "$t/p/tools"
-cp "$root/tools/release-version.sh" "$t/p/tools/"
-echo 1.2.3 > "$t/p/VERSION"
-git -C "$t/p" init -q
-git -C "$t/p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
-said() { printf '%b' "$1" > "$t/p/CHANGELOG.md"; sh "$t/p/tools/release-version.sh"; }
-commit=$(git -C "$t/p" rev-parse --short=7 HEAD)
-check "a release's commit: the number alone" 1.2.3 "$(said '# C\n\n## Unreleased\n\n## 1.2.3\n\n- a\n')"
-check "something unreleased: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n- b\n\n## 1.2.3\n\n- a\n')"
-check "the number not in the changelog yet: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n## 1.2.2\n\n- a\n')"
+if command -v git > /dev/null 2>&1; then
+    mkdir -p "$t/p/tools"
+    cp "$root/tools/release-version.sh" "$t/p/tools/"
+    echo 1.2.3 > "$t/p/VERSION"
+    git -C "$t/p" init -q
+    git -C "$t/p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+    said() { printf '%b' "$1" > "$t/p/CHANGELOG.md"; sh "$t/p/tools/release-version.sh"; }
+    commit=$(git -C "$t/p" rev-parse --short=7 HEAD)
+    check "a release's commit: the number alone" 1.2.3 "$(said '# C\n\n## Unreleased\n\n## 1.2.3\n\n- a\n')"
+    check "something unreleased: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n- b\n\n## 1.2.3\n\n- a\n')"
+    check "the number not in the changelog yet: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n## 1.2.2\n\n- a\n')"
+fi
+
+[ "$fails" = 0 ] && echo "release: all passed" || { echo "release: $fails failed"; exit 1; }

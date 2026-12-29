@@ -3748,5 +3748,8 @@ check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /d
 # how names are matched: the same cases in every language
 sh "$here/matching.sh" "$lopan" || fails=$((fails + 1))
 
+# what lets a release out, with a made-up GitHub
+sh "$here/release.sh" || fails=$((fails + 1))
+
 suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

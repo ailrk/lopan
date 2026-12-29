@@ -1,7 +1,6 @@
 # The programs for each system, each as an archive that runs where it is unpacked (the programs, and lang/ beside
-# them: grammars, queries, translations), checked from an empty directory, and their checksums. Two ask for them:
-#   ci.yml        on the branch ci-systems: tried before there is a tag
-#   release.yml   when a tag has no such files of its own commit
+# them: grammars, queries, translations), checked from an empty directory, and their checksums. Built on the branch
+# ci-systems (ci.yml), before there is a tag; the tag's release puts out these files (release.yml).
 #
 #   linux     Ubuntu 22.04, without nix: an older C library, so the
 #             programs run on most distributions since then. SDL3 and
