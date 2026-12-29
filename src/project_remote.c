@@ -171,6 +171,9 @@ typedef struct {
     Index *rest;
     IdxAt rest_at;
     u64 rest_most;
+    /* the next of them, written while the window still reads the one before: neither end waits for the other then */
+    Out ahead;
+    b32 ahead_made, ahead_last;
     b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
     u32 edited_parsed; /* ... and how many files that look read, said with it */
     b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
@@ -225,16 +228,31 @@ internal void serve_rest_over(Serving *st) {
     if (st->rest)
         Idx_Release(st->rest);
     st->rest = 0;
+    if (st->ahead.arena)
+        ArenaRelease(st->ahead.arena);
+    st->ahead = (Out){ 0 };
+    st->ahead_made = b_false;
+}
+
+/* the next part of the whole index is written, if there is one and it isn't yet */
+internal void serve_ahead(Serving *st) {
+    if (!st->rest || st->ahead_made)
+        return;
+    if (st->ahead.arena)
+        ArenaClear(st->ahead.arena);
+    else
+        st->ahead = OutMake();
+    st->ahead_last = Idx_WritePart(st->rest, &st->ahead, SENT_OF_INDEX, 0, &st->rest_at, st->rest_most);
+    st->ahead_made = b_true;
 }
 
 /* the next part of the whole index: its version, and ` more` if it isn't the last */
 internal void serve_part(Serving *st, Out *o) {
-    Out part = OutMake();
-    b32 last = Idx_WritePart(st->rest, &part, SENT_OF_INDEX, 0, &st->rest_at, st->rest_most);
-    OutF(o, "%llu%s\n", (unsigned long long)st->version, last ? "" : " more");
-    OutStr(o, OutString(&part));
-    ArenaRelease(part.arena);
-    if (last)
+    serve_ahead(st);
+    OutF(o, "%llu%s\n", (unsigned long long)st->version, st->ahead_last ? "" : " more");
+    OutStr(o, OutString(&st->ahead));
+    st->ahead_made = b_false;
+    if (st->ahead_last)
         serve_rest_over(st);
 }
 
@@ -511,6 +529,7 @@ void Proj_Serve(void) {
         wire_write(OS_STDOUT, answer, OutString(&o));
         ArenaRelease(o.arena);
         ScratchRelease(t);
+        serve_ahead(&st);
     }
     serve_rest_over(&st);
     Proj_Close(st.p);
@@ -679,7 +698,7 @@ internal usize held_strings(Index *ix) {
  * come, so neither end holds the whole of its text. LOPAN_PART: another size, for the tests */
 internal u64 index_part_size(void) {
     u64 said = Str8ToU64(OS_Env("LOPAN_PART"), 10);
-    return said ? said : MB(64);
+    return said ? said : MB(16);
 }
 
 /* a line of a delta that is not a record: a node named (node, drop, shown,
