@@ -188,6 +188,9 @@ same "a new file" '^web/fresh.js$'
 
 # ---- the program that serves ends ----
 
+run "goto web/lib/util.js#LIMIT; key delete; wait 1; grain file; wait 1; type u; wait 1; print; state"
+same "an edit undone at another detail level" '^toast undone'
+
 for way in here served far; do
     # nothing can be done until it is started again: said, and the file stays
     fresh $way

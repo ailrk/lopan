@@ -915,6 +915,7 @@ KINDS
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         "$lopan" tell "$m" --from tests --session run-3 "from a shell"
         check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
+        check "tell: to a file, whose messages nobody would read, it is refused" '! "$lopan" tell "$m/README.md" hello 2> "$t/tell-file" && grep -q "is not a directory" "$t/tell-file"'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"
         echo '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$fh/.claude/settings.json"
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"

@@ -299,6 +299,10 @@ internal int cmd_tell(int argc, char **argv) {
     if (!root.size) {
         OS_DieF("%.*s does not exist", Str8Expand(dir));
     }
+    if (OS_StatPath(root).kind != OS_Kind_Dir) { /* (written, nobody would ever read it) */
+        OS_DieF("tell: %.*s is not a directory. A map that another program draws can't be told anything this way",
+                Str8Expand(dir));
+    }
     while (text.size && (text.str[text.size - 1] == '\n' || text.str[text.size - 1] == ' ')) {
         text.size--;
     }

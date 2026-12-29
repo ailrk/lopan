@@ -427,8 +427,8 @@ internal void open_done(App *a, Job *j) {
     if (old_layers)
         Layers_Release(old_layers);
     /* F5 after what served it had ended: what was done to its files can still be undone (each is held against what the
-     * file is by then). Not of a source of anything else: a program that runs again is another one */
-    if (!same || !Str8Match(a->grain, j->grain) || !(Proj_Can(a->proj) & Source_Files))
+     * file is by then), at any detail level. Not of a source of anything else: a program that runs again is another one */
+    if (!same || !(Proj_Can(a->proj) & Source_Files))
         a->undo_count = a->redo_count = 0;
     recent_add(a, real);
     if (a->window) {
@@ -469,7 +469,8 @@ internal void grain_done(App *a, Job *j) {
     View_CutAnew(a->view);
     View_SetIndex(a->view, a->proj, j->ix, app_now(a)); /* the same project: nothing to close */
     View_SetGrain(a->view, a->grain);
-    a->undo_count = a->redo_count = 0;
+    if (!(Proj_Can(a->proj) & Source_Files)) /* (an undo of files says whole files, at any detail level) */
+        a->undo_count = a->redo_count = 0;
     a->next_refresh = OS_NowMs() + REFRESH_MS;
 }
 

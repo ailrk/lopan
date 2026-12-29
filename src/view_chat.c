@@ -339,8 +339,10 @@ internal void chat_take_back(View *v, u32 k, b32 into_line) {
         chat_give(v, m, 2);
         return;
     }
-    if (into_line && !chat_words_back(v, m))
+    if (into_line && !chat_words_back(v, m)) {
+        View_ToastBad(v, TR("too long for one message (32 KB at most): nothing was added"), v->now);
         return;
+    }
     chat_wait_drop(v, k);
 }
 
