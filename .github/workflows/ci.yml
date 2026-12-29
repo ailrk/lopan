@@ -4,7 +4,8 @@
 #   git push origin COMMIT:refs/heads/ci-systems
 # The commit is on master by then: there Linux has it checked, and is not asked again.
 # A push to the branch ci-windows runs the Windows job alone, as often as it is of use.
-#   tested        a push to master of a commit that another branch had green already: the three below are not run again
+#   tested        a push to master of what another branch had green already, but for words and pictures: the three
+#                 below are not run again
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -66,6 +67,8 @@ jobs:
       already: ${{ steps.ask.outputs.already }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 9 # (the last commits, to see what changed since one that was tested)
       - id: ask
         name: did another branch have it green?
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

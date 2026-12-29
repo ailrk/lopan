@@ -72,14 +72,15 @@ check "one too many: no" no "$(whole)"
 cat > "$t/bin/gh" <<'X'
 #!/bin/sh
 case "$*" in
-*/ci.yml/runs*head_sha=c0ffee*event=push*status=success*) [ "$RUNS" != down ] && printf '%s\n' $RUNS ;;
+*/ci.yml/runs*head_sha=${GOOD:-c0ffee}*event=push*status=success*) [ "$RUNS" != down ] && printf '%s\n' $RUNS ;;
+*/ci.yml/runs*head_sha=*event=push*status=success*) ;;
 */runs/[12]/jobs*) n=${4#*/runs/}; eval "printf '%b' \"\$JOBS_${n%/jobs}\"" ;;
 *) echo "not asked for like this: $*" >&2; exit 1 ;;
 esac
 X
 again() { # RUNS JOBS_1 [JOBS_2]
     RUNS=$1 JOBS_1=$2 JOBS_2=${3:-} PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://host \
-        sh "$root/tools/ci-tested.sh" c0ffee format linux 2> "$t/said"
+        sh "$root/tools/ci-tested.sh" "${COMMIT:-c0ffee}" format linux 2> "$t/said"
 }
 good='success tested\nsuccess format\nsuccess linux (x86)\nsuccess linux (arm)\nskipped macos\n'
 check "tested on another branch, every job good: not again" yes "$(again 1 "$good")"
@@ -100,6 +101,20 @@ if command -v git > /dev/null 2>&1; then
     git -C "$t/p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
     said() { printf '%b' "$1" > "$t/p/CHANGELOG.md"; sh "$t/p/tools/release-version.sh"; }
     commit=$(git -C "$t/p" rev-parse --short=7 HEAD)
+    since() { # FILE: a commit that changes it, after one that was tested
+        old=$(git -C "$t/p" rev-parse HEAD)
+        mkdir -p "$t/p/$(dirname "$1")"
+        echo "$old" >> "$t/p/$1"
+        git -C "$t/p" add "$1"
+        git -C "$t/p" -c user.name=t -c user.email=t@t commit -q -m x
+        (cd "$t/p" && GOOD=$old COMMIT=$(git rev-parse HEAD) && export GOOD COMMIT && again 1 "$good")
+    }
+    check "tested but for the changelog: not again" yes "$(since CHANGELOG.md)"
+    check "but for a page of docs/: not again" yes "$(since docs/a/b.md)"
+    check "but for the code: it is tested" no "$(since src/a.c)"
+    check "but for words that lie with the tools: it is tested" no "$(since tools/README.md)"
+    check "but for a file nobody knows: it is tested" no "$(since VERSION.txt)"
+    git -C "$t/p" reset -q --hard "$commit"
     check "a release's commit: the number alone" 1.2.3 "$(said '# C\n\n## Unreleased\n\n## 1.2.3\n\n- a\n')"
     check "something unreleased: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n- b\n\n## 1.2.3\n\n- a\n')"
     check "the number not in the changelog yet: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n## 1.2.2\n\n- a\n')"
