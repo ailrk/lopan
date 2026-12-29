@@ -14,9 +14,9 @@
  * program, else ../share/lopan from it.
  */
 
-#include "../../src/base_types.h"
-#include "../../src/base_string.h"
-#include "../../src/os.h"
+#include "base_types.h"
+#include "base_string.h"
+#include "os.h"
 
 #include <stdio.h>
 #include <stdlib.h>

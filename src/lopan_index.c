@@ -1,4 +1,4 @@
-#include "lopan.h"
+#include "lopan_index.h"
 
 #include <math.h>
 #include <stdarg.h>

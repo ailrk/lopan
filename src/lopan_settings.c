@@ -1,4 +1,4 @@
-#include "lopan.h"
+#include "lopan_index.h"
 
 /*
  * Settings: what the user chose once and wants every time. `key value`
