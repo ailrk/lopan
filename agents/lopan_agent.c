@@ -1439,7 +1439,7 @@ internal b32 claude_hooks_on(Arena *arena, String8 settings) {
     return b_false;
 }
 internal EditResult claude_hooks_add(Setup *st, JVal *root) {
-    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse", "Notification" };
+    char const *events[] = { "SessionStart", "UserPromptSubmit", "Stop", "PostToolUse", "Notification" };
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     if (hooks->kind != J_Obj)
         return Edit_Refused;
