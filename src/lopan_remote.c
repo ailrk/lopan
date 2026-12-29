@@ -31,6 +31,7 @@ internal u64 fnv_line(u64 h, String8 line) {
 /* ---- here: the window's side ---- */
 
 typedef struct Remote {
+    Arena *own; /* it stands in it */
     /* how a question gets there: over a pipe to a program that serves, or by a call, answered in this one */
     OS_Proc proc;
     Wire wire;
@@ -96,6 +97,13 @@ struct Project {
     u32 last_parsed;
     Remote *remote;
 };
+
+internal Remote *remote_make(void) {
+    Arena *own = ArenaAlloc(MB(1));
+    Remote *r = PushStruct(own, Remote);
+    r->own = own;
+    return r;
+}
 
 /* set where the one that answers is linked in (lopan_wire.h) */
 CodeByCall const *Code_InHere;
@@ -825,7 +833,7 @@ internal OS_Proc source_start(Arena *arena, String8 program, b32 quiet) {
 SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
     SourceFit fit = { .state = Fit_NotRun };
     fit.program = source_program(arena, with);
-    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    Remote *r = remote_make();
     r->kept = ArenaAlloc(MB(64));
     r->proc = source_start(arena, fit.program, b_true);
     r->wire.fd = r->proc.out;
@@ -856,7 +864,7 @@ SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
         }
     }
     ArenaRelease(r->kept);
-    free(r);
+    ArenaRelease(r->own);
     return fit;
 }
 
@@ -911,7 +919,7 @@ internal void remote_close(Remote *r) {
         ArenaRelease(r->news_arena);
     if (r->stats_arena)
         ArenaRelease(r->stats_arena);
-    free(r);
+    ArenaRelease(r->own);
 }
 
 /* the project of a source that has answered `open` (f: ROOT NAME [FLAGS [GRAINS [MISSING]]]) and sent its first map. What
@@ -984,7 +992,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     } else {
         command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
     }
-    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));
     /* its stderr is the terminal's: ssh may ask for a password there */
     if (host.size) {
@@ -1006,7 +1014,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
                            "MSYS2 and Git for Windows have",
                            Str8Expand(program));
         ArenaRelease(r->kept);
-        free(r);
+        ArenaRelease(r->own);
         return 0;
     }
 
@@ -1071,7 +1079,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
             *error = Str8F(arena, "nothing answered through `%.*s` (exit %d)", Str8Expand(command), code);
         }
         ArenaRelease(r->kept);
-        free(r);
+        ArenaRelease(r->own);
         return 0;
     }
     /* The map itself, before the project is taken for open: one that does not
@@ -1088,7 +1096,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
             OS_ProcStop(&r->proc);
         }
         ArenaRelease(r->kept);
-        free(r);
+        ArenaRelease(r->own);
         return 0;
     }
 
@@ -1135,7 +1143,7 @@ internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Ar
 
 /* questions answered in this program, by a call; flags: a project is opened with these */
 internal Remote *remote_by_call(u32 flags) {
-    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));
     r->here = Code_InHere->make(flags);
     r->lean = (flags & Proj_Lean) != 0;
@@ -1163,7 +1171,7 @@ internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
         *error = Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
         return 0;
     }
-    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));
     r->proc = proc;
     r->wire.fd = proc.out;
