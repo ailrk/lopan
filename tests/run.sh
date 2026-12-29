@@ -2620,59 +2620,90 @@ X
     on "$t/room.map" --size 800x600 --script "fit; type g; type 2; fit" -- whole "missing=two words" --three > /dev/null 2>&1 || true
     given=$(sed -n 's/^open	[^	]*	[^	]*	//p' "$t/room.map.asked" | tr '\t\n' '|/')
     check "source: its arguments are fields of open, each whole, the same when it is opened again (got: $given)" '[ "$given" = "whole|missing=two words|--three/whole|missing=two words|--three/" ]'
-    # rows that another program changes too: what is written is the row the cursor was on, or nothing without a word
-    printf '#!/bin/sh\nexport ROWS=%s/rows\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"; chmod +x "$t/r-source"
+    # rows that another program changes too: what is written is the row the cursor was on, or nothing without a word.
+    # r.sh CHANGE [ROW NEW]: CHANGE (sed's) to $t/rows, a row `ID VALUE` a line, and the map of it: a node whose page they are. A
+    # row's edit id has its id and its value; its key only says which line it is on, as a source's may. ROW is given NEW
+    # then, as the next edit is answered, and what $t/rows.then says (sed's) comes at once after it. $t/rows.as: `tab`, a tab
+    # with a panel, a row's key is its id, and the panel has its value to change, too; `hidden`, the panel shows it when asked to
+    cat > "$t/r.sh" <<'X'
+cd "$(dirname "$0")"
+turn() { sed "$1" rows > rows.new && mv rows.new rows; }
+turn "$1"
+if [ -n "${2:-}" ]; then
+    printf 'edit ok\n1\twrite\\te:%s:%s\\t\\t%s\twritten' "$2" "$3" "$(sed -n "s/^$2 //p" rows)" > r.map.answer
+    turn "s/^$2 .*/$2 $3/"
+    [ ! -f rows.then ] || turn "$(cat rows.then)"
+fi
+AS=$(cat rows.as) awk '
+function span(line, from, to, colour, key, note, edit) { return line "\\t" from "\\t" to "\\t" colour "\\t" key "\\t" note "\\t\\t" edit "\\n" }
+BEGIN { OFS = "\t"; as = ENVIRON["AS"]; print "n", ".", "", "dir", "h", 0, 0, "rows"; print "n", "a", ".", "file", "h", 1, 2, "people"
+        print "a", "a", (as == "" ? "pages" OFS 1 : "tabs" OFS "rows\\t1\\t\\tpanel") }
+{ id = $1; value = substr($0, length(id) + 2); cell = "e:" id ":" value
+  text = text id " " value "\\n"; spans = spans span(NR, 1, length(id) + 1 + length(value), 2, as == "" ? "l" NR : id, "row " id, cell)
+  if (as == "tab") print "t", "a", "value " value "\\n", span(1, 7, length(value), 2, "", "", cell), "", 1, "rows", "panel", id
+  if (as == "hidden") {
+      print "t", "a", "hidden\\n", "1\\t1\\t6\\t1\\t\\t\\t\\t\\t\\t\\t\\t\\tshown\\n", "", 1, "rows", "panel", id
+      print "t", "a", value "\\n", "1\\t1\\t" length(value) "\\t2\\t\\tit is " value "\\n", "", 1, "rows", "panel", id, "", "shown"
+  } }
+END { if (as == "") print "t", "a", text, spans, "", 1; else print "t", "a", text, spans, "", 1, "rows" }' rows > r.new
+mv r.new r.map
+X
+    : > "$t/rows.as"
+    rows="sh sh $t/r.sh" tab=$(printf '\t')
     row_edit() { # CHANGE THEN: the cursor on r3, CHANGE to the rows, a refresh, then the keys; what was written, and the last word
-        printf 'r1 one\nr2 two\nr3 three\nr4 four\nr5 five\n' > "$t/rows"; : > "$t/rows.wrote"
-        said=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; key down; key down; $1; refresh; wait 1; $2; state" 2>/dev/null | sed -n 's/^toast //p' | tail -1) || true
-        echo "$(tr '\n' ',' < "$t/rows.wrote") $said"
+        printf 'r1 one\nr2 two\nr3 three\nr4 four\nr5 five\n' > "$t/rows"; rm -f "$t/r.map.answer"
+        sh "$t/r.sh" ""; : > "$t/r.map.asked"
+        said=$(on "$t/r.map" --script "goto a; unfold; wait 1; key down; key down; $1; refresh; wait 1; $2; state" -- whole 2>/dev/null | sed -n 's/^toast //p' | tail -1) || true
+        echo "$(sed -n "s/^edit${tab}write${tab}e:\([^:]*\):[^${tab}]*${tab}[^${tab}]*${tab}/\1 /p" "$t/r.map.asked" | tr '\n' ',') $said"
     }
-    nine="type e; type 9; key enter; wait 1"
-    out="$(row_edit "sh sed -i /^r3/d $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i /^r3/d $t/rows" "type e")"
+    nine() { echo "type e; type 9; $rows '' $1 9; key enter; wait 1"; } # ROW: the one that is meant to be written
+    out="$(row_edit "$rows /^r3/d" "$(nine r4)" | cut -d' ' -f1)$(row_edit "$rows /^r3/d" "type e")"
     check "edit: the row under the cursor went, and no other is written (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
-    out=$(row_edit "sh sed -i /^r3/d $t/rows" "type e; $nine")
+    out=$(row_edit "$rows /^r3/d" "type e; $(nine r4)")
     check "edit: e once more, and it is the row that is there now (got: $out)" 'echo "$out" | grep -q "^r4 9,"'
-    out=$(row_edit "sh sed -i /^r3/d $t/rows" "key down; $nine")
+    out=$(row_edit "$rows /^r3/d" "key down; $(nine r5)")
     check "edit: or after a step (got: $out)" 'echo "$out" | grep -q "^r5 9,"'
-    out=$(row_edit "sh sed -i 1ir0 $t/rows" "$nine")
+    out=$(row_edit "$rows 1ir0" "$(nine r3)")
     check "edit: a row came before it: the cursor is on its row still (got: $out)" 'echo "$out" | grep -q "^r3 9,"'
-    out="$(row_edit "sh sed -i s/three/drei/ $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i s/three/drei/ $t/rows" "type e")"
+    out="$(row_edit "$rows s/three/drei/" "$(nine r3)" | cut -d' ' -f1)$(row_edit "$rows s/three/drei/" "type e")"
     check "edit: its value was changed by another: said first (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
-    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine")
+    out=$(row_edit "wait 1" "$(nine r3); refresh; wait 1; $(nine r3)")
     check "edit: that one changed it oneself is no surprise (got: $out)" 'echo "$out" | grep -q "^r3 9,r3 9,"'
     # one's own write, and in the same moment another program takes a row above, or this one: found by what its undo names
-    printf 'sed -i /^r1/d %s/rows\n' "$t" > "$t/rows.then"
-    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine"); rm -f "$t/rows.then"
+    echo '/^r1/d' > "$t/rows.then"
+    out=$(row_edit "wait 1" "$(nine r3); refresh; wait 1; $(nine r3)"); rm -f "$t/rows.then"
     check "edit: one's own write goes on being found though a row above went (got: $out)" 'echo "$out" | grep -q "^r3 9,r3 9,"'
-    printf 'sed -i /^r3/d %s/rows\n' "$t" > "$t/rows.then"
-    out=$(row_edit "wait 1" "$nine; refresh; wait 1; $nine"); rm -f "$t/rows.then"
+    echo '/^r3/d' > "$t/rows.then"
+    out=$(row_edit "wait 1" "$(nine r3); refresh; wait 1; $(nine r4)"); rm -f "$t/rows.then"
     check "edit: and one's own write doesn't hide that the row went (got: $out)" 'echo "$out" | grep -q "^r3 9, "'
     # a page read again and again gives back what it took (Linux says how much address space the window has)
     if [ -r /proc/self/status ]; then
         size='sh sed -n s/VmSize://p /proc/$PPID/status'
-        again=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do again="$again refresh; wait 0.1;"; done
-        out=$("$app" /x --with "$t/r-source" --script "goto a; unfold; wait 1; refresh; wait 0.1; $size; $again $size" 2>/dev/null | grep kB | sort -u | wc -l) || true
-        check "page: read again a dozen times, the window is no bigger (sizes seen: $out)" '[ "$out" -eq 1 ]'
+        again=""; for n in 10 11 12 13 14 15 16 17 18 19 20 21; do again="$again $rows 's/^r5 .*/r5 a$n/'; refresh; wait 0.1;"; done
+        printf 'r1 one\nr2 two\nr3 three\nr4 four\nr5 five\n' > "$t/rows"; sh "$t/r.sh" ""; : > "$t/r.map.asked"
+        out=$(on "$t/r.map" --script "goto a; unfold; wait 1; $rows 's/^r5 .*/r5 a09/'; refresh; wait 0.1; $size; $again $size" -- whole 2>/dev/null | grep kB | sort -u | wc -l) || true
+        asked=$(grep -c "^files${tab}a${tab}1" "$t/r.map.asked") || true
+        check "page: read again a dozen times, the window is no bigger (sizes seen: $out; read: $asked)" '[ "$out" -eq 1 ] && [ "$asked" -ge 13 ]'
     fi
     # the same on a tab, whose keys hold: a value that was changed is still that row's; and in the panel
-    printf '#!/bin/sh\nexport ROWS=%s/rows ROWS_TAB=1\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"
-    out="$(row_edit "sh sed -i /^r3/d $t/rows" "$nine" | cut -d' ' -f1)$(row_edit "sh sed -i /^r3/d $t/rows" "type e")"
+    echo tab > "$t/rows.as"
+    out="$(row_edit "$rows /^r3/d" "$(nine r4)" | cut -d' ' -f1)$(row_edit "$rows /^r3/d" "type e")"
     check "edit: on a tab, too, a row that went is no other (got: $out)" '[ "$out" = " what the cursor was on has changed or gone: look, then e again" ]'
-    out="$(row_edit "sh sed -i 1ir0 $t/rows" "$nine")$(row_edit "sh sed -i s/three/drei/ $t/rows" "$nine")"
+    out="$(row_edit "$rows 1ir0" "$(nine r3)")$(row_edit "$rows s/three/drei/" "$(nine r3)")"
     check "edit: there a key finds it, moved or changed (got: $out)" 'echo "$out" | grep -q "^r3 9,.*r3 9,"'
     into="key enter; wait 1"
-    out=$(row_edit "wait 1; $into" "$nine")
+    out=$(row_edit "wait 1; $into" "$(nine r3)")
     check "edit: a value in the panel (got: $out)" 'echo "$out" | grep -q "^r3 9,"'
-    out="$(row_edit "wait 1; $into; sh sed -i /^r3/d $t/rows" "wait 1; $nine" | cut -d' ' -f1)"
+    out="$(row_edit "wait 1; $into; $rows /^r3/d" "wait 1; $(nine r4)" | cut -d' ' -f1)"
     check "edit: the panel goes on to another row than one was in it for: nothing is written (got: $out)" '[ -z "$out" ]'
     # what is hidden, shown in the panel when the reader asks: asked for with `shown` while the cursor is on it, and no
     # longer. A script has it from nowhere: not from the state, the copy or a picture, whose letters are stars
-    printf '#!/bin/sh\nexport ROWS=%s/rows ROWS_TAB=1 ROWS_HIDDEN=1\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"
-    printf 'r1 s3cret-one\nr2 s3cret-two\n' > "$t/rows"
+    echo hidden > "$t/rows.as"
+    printf 'r1 s3cret-one\nr2 s3cret-two\n' > "$t/rows"; sh "$t/r.sh" ""
     hidden() { # SCRIPT: what was asked of the panel, and what the window says of it at the end
-        rm -f "$t/rows.asked"
-        "$app" /x --with "$t/r-source" --size 1300x860 --script "goto a; type o; wait 1; wait 1; $1; wait 1; wait 1; copied; state" > "$t/hidden.out" 2>&1 || true
-        echo "$(tr '\n' ' ' < "$t/rows.asked")$(sed -n 's/^panel_shown //p' "$t/hidden.out")"
+        : > "$t/r.map.asked"
+        on "$t/r.map" --size 1300x860 --script "goto a; type o; wait 1; wait 1; $1; wait 1; wait 1; copied; state" -- whole > "$t/hidden.out" 2>&1 || true
+        echo "$(sed -n "s/^files${tab}//p" "$t/r.map.asked" | tr '|' '\n' | awk -F"$tab" '$4 == "panel" {printf "%s|%s|%s ", $5, $6, $7}')$(sed -n 's/^panel_shown //p' "$t/hidden.out")"
     }
     out=$(hidden "key enter; key enter; wait 1; wait 1; key shift+right; key shift+right; key shift+right; key ctrl+c")
     check "shown: Enter on what is hidden asks for it (got: $out)" 'echo "$out" | grep -q "^r1|| .*r1||shown 1$"'
