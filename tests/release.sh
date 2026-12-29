@@ -138,4 +138,11 @@ if command -v git > /dev/null; then
     check "... and the repository around it stays as it is" "$ours $t/w" "$(git -C "$t/w" rev-parse HEAD) $(cat "$t/w/whose")"
 fi
 
+# on Windows just's own path has backslashes, which a shell takes out: `just build` calls it again, for lopan-code
+if command -v just > /dev/null; then
+    mkdir -p "$t/far\\bin" && cp -L "$(command -v just)" "$t/far\\bin/just.exe"
+    (cd "$root" && "$t/far\\bin/just.exe" --dry-run code) > "$t/said" 2>&1 || true
+    check "just is called again by a path that any shell takes" "\"$t/far/bin/just.exe\" --justfile" "$(grep -o '[^ ]*just[.]exe[^ ]* --justfile' "$t/said")"
+fi
+
 [ "$fails" = 0 ] && echo "release: all passed" || { echo "release: $fails failed"; exit 1; }

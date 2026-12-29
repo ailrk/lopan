@@ -86,7 +86,7 @@ code how="build": code-src && lang
         cp -rfL "$LOPAN_CODE_BUILT"/share/lopan/. dist/lang/
         chmod -R u+w dist/lang
     else # (its version is its own)
-        LOPAN_VERSION= {{just_executable()}} --justfile "{{code_src}}/justfile" --working-directory "{{code_src}}" cc={{cc}} out="{{here}}/dist" {{how}}
+        LOPAN_VERSION= "{{replace(just_executable(), '\', '/')}}" --justfile "{{code_src}}/justfile" --working-directory "{{code_src}}" cc={{cc}} out="{{here}}/dist" {{how}}
     fi
 
 # the language directory: beside what lopan-code put there, the layers, its and ours, and the translations
