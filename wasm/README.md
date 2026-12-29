@@ -23,7 +23,7 @@ directory. That's what the web app in `../web/` does (`just web`).
 
 Each grammar is a module of its own, `grammars/NAME.so` (an Emscripten
 side module), not linked in: the page looks at the project's files, fetches
-the grammars of the languages it has (`lang/frontends` says which), and
+the grammars of the languages it has (lopan-code's `lang/frontends` says which), and
 lopan-ts opens `/lang/NAME.so` with `dlopen`, as on a desktop. The module
 itself is about 2.4 MB (600 KB compressed); a grammar is from 25 KB to a
 few MB (5 to 500 KB compressed), and a project fetches only its own.

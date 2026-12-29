@@ -9,7 +9,9 @@
 # Needs emcc (nix shell nixpkgs#emscripten). The sources of tree-sitter and
 # of the grammars come from nix, or from $TREE_SITTER_SRC and
 # $GRAMMAR_SRC_<name> (a nix build passes them). $WASM_GRAMMARS chooses the
-# languages.
+# languages. What reads the code is lopan-code's: its sources are where
+# $LOPAN_CODE says, else in dist/lopan-code-src (tools/lopan-code.sh). It is
+# compiled with our copy of what the two share, as both are one program here.
 #
 # Each grammar is a module of its own (grammars/NAME.so, a side module),
 # not linked in: the page fetches the ones a project needs and lopan-ts
@@ -18,6 +20,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 bare=0; demo=src
+lopan_code=${LOPAN_CODE:-$PWD/dist/lopan-code-src}
+sh tools/lopan-code.sh "$lopan_code"
 case "${1:-}" in --bare) bare=1 ;; "") ;; *) demo=$1 ;; esac
 out=dist/wasm
 stage=$out/stage
@@ -67,10 +71,10 @@ echo "the grammars ask the module for: $asked"
 
 # what the page finds on its disk: the language files, the fonts, and (not bare) the project
 rm -rf "$stage"; mkdir -p "$stage/lang/fonts"
-for g in $grammars; do [ -f "lang/$g.scm" ] && cp "lang/$g.scm" "$stage/lang/"; done
-cp lang/frontends "$stage/lang/"
+for g in $grammars; do [ -f "$lopan_code/lang/$g.scm" ] && cp "$lopan_code/lang/$g.scm" "$stage/lang/"; done
+cp "$lopan_code/lang/frontends" "$stage/lang/"
 mkdir -p "$stage/lang/i18n" && cp lang/i18n/*.txt lang/i18n/order "$stage/lang/i18n/"
-grep -vE '^(churn|age|owner|coupling) ' lang/layers > "$stage/lang/layers"     # git is not in a browser
+grep -v '^coupling ' lang/layers > "$stage/lang/layers" # git is not in a browser: nor are lopan-code's own layers
 # The fonts, cut down to what code is written in (Latin, Greek, Cyrillic,
 # punctuation, arrows, maths, box drawing...): half the download. Without
 # hinting, which the renderer (stb_truetype) does not use, nor any layout
@@ -95,9 +99,9 @@ core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lo
       src/lopan_group.c src/lopan_layer.c src/lopan_inbox.c src/lopan_session.c src/lopan_desk.c src/lopan_ask.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c src/lopan_page.c src/lopan_trail.c
       src/lopan_html.c src/gfx.c src/gfx_sdl.c src/view.c"
 # what reads the code is asked by a call: a browser starts no program
-code="code/lopan_project.c code/lopan_edit.c code/code_layer.c code/in_here.c"
-web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
-common="-O2 -std=gnu11 -w -Isrc -Icode -Idist -DLOPAN_VERSION=\"$(sh tools/version.sh)\" -I$stage -I$ts/lib/include --use-port=sdl3
+code="$(sh tools/lopan-code-files.sh "$lopan_code") $lopan_code/src/in_here.c"
+web="wasm/arena_wasm.c wasm/os_wasm.c $lopan_code/wasm/ts_wasm.c wasm/app_wasm.c"
+common="-O2 -std=gnu11 -w -Isrc -I$lopan_code/src -Idist -DLOPAN_VERSION=\"$(sh tools/version.sh)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
         -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang
         -sMAIN_MODULE=2 -sEXPORTED_FUNCTIONS=_main${asked:+,$asked}"
@@ -108,7 +112,7 @@ if [ $bare = 1 ]; then
     # which build this is: the page asks for the files under it, so a browser
     # never puts a cached lopan.js together with a newer lopan.wasm
     # which grammar reads which files, for the page to fetch them before lopan starts
-    cp lang/frontends "$out/frontends"
+    cp "$lopan_code/lang/frontends" "$out/frontends"
     cat "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data "$out"/frontends "$out"/grammars/*.so | sha256sum | cut -c1-12 > "$out/lopan.version"
     ls -la "$out"/lopan.js "$out"/lopan.wasm "$out"/lopan.data | awk '{print $5, $9}'
     du -ch "$out"/grammars/*.so | tail -1 | sed 's/total/grammars (each fetched only when a project needs it)/'

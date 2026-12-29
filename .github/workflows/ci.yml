@@ -207,9 +207,9 @@ jobs:
       - name: version
         run: dist/lopan --version
       - name: golden
-        run: sh tests/golden.sh dist/lopan && sh code/tests/golden.sh dist/lopan-code
+        run: sh tests/golden.sh dist/lopan && sh dist/lopan-code-src/tests/golden.sh dist/lopan-code
       - name: matching
-        run: sh code/tests/matching.sh dist/lopan-code
+        run: sh dist/lopan-code-src/tests/matching.sh dist/lopan-code
       - name: the editor
         run: just cc=clang editor-opens
       - name: waiting for another program

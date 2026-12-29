@@ -2,11 +2,13 @@
 # Every text of lopan's window that a translation can give (lang/i18n/*.txt):
 # what is in TR("..."), TRF("...") and menu_add(..., "..."), the keys and
 # the menu of grains, settings, the stages of slow work, and what the layers
-# that come with lopan say (lang/layers). One a line, as the file wants it.
+# that come with lopan and lopan-code say (lang/layers). One a line, as the file wants it.
 #   tools/i18n-strings.sh               all of them
 #   tools/i18n-strings.sh lang/i18n/zh.txt   those the file has no translation for
 set -eu
 cd "$(dirname "$0")/.."
+theirs=${LOPAN_CODE:-dist/lopan-code-src} # lopan-code's sources
+sh tools/lopan-code.sh "$theirs" >&2
 all() {
     src="src/view*.c src/app*.c"
     # C strings, in the calls that say they are words of the window
@@ -21,13 +23,13 @@ all() {
         system light dark file interface def block line on off move show full cut wrap select pan big small
     # what can be done to a place, as it is said when it is done (op_done)
     printf '%s\n' move remove rename
-    # what a place is: what lopan makes itself, and what the languages report (lang/*.scm)
+    # what a place is: what lopan makes itself, and what the languages report (lopan-code's lang/*.scm)
     printf '%s\n' dir file group text
-    grep -ohE '@def\.[a-z]+' lang/*.scm | sed 's/^@def\.//' | sort -u
+    grep -ohE '@def\.[a-z]+' "$theirs"/lang/*.scm | sed 's/^@def\.//' | sort -u
     grep -ohE 'busy_stage\(a, "[^"]*"\)' src/*.c | sed -E 's/.*"(.*)".*/\1/'
     # the layers: names, what each is, the words at its two ends
-    grep -vE '^(#|$)' lang/layers | awk '{print $1}'
-    grep -vE '^(#|$)' lang/layers | grep -oE '"[^"]*"' | sed 's/"//g'
+    grep -hvE '^(#|$)' "$theirs/lang/layers" lang/layers | awk '{print $1}'
+    grep -hvE '^(#|$)' "$theirs/lang/layers" lang/layers | grep -oE '"[^"]*"' | sed 's/"//g'
     # the kinds of lines
     printf '%s\n' calls uses declares imports "changed together"
 }

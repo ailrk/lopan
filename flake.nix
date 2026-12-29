@@ -3,18 +3,16 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  # what reads a folder of code. Where it is, is said here only; which commit, in flake.lock (tools/lopan-code.sh reads both there)
+  inputs.lopan-code.url = "github:ailrk/lopan-code";
+  inputs.lopan-code.inputs.nixpkgs.follows = "nixpkgs";
+
+  outputs = { self, nixpkgs, lopan-code }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      # the languages lopan-ts can read: a grammar here, a query in lang/.
-      # (a name with _ is the grammar tree-sitter-<name with ->)
-      languages = [
-        "c" "cpp" "javascript" "typescript" "tsx" "haskell"
-        "python" "go" "java" "kotlin" "c_sharp" "rust" "ruby" "lua" "zig"
-        "ocaml" "ocaml_interface" "scheme" "commonlisp" "lean" "rocq" "nasm" "gas"
-        "php" "scala" "swift" "bash" "elixir" "clojure" "agda" "nix" "wat" "wast" "sml"
-      ];
+      # the languages lopan-code reads
+      languages = lopan-code.lib.languages;
       # the web site reads them all: each grammar is a module of its own,
       # fetched only by a page whose project has that language
       wasmLanguages = languages;
@@ -28,10 +26,6 @@
       released = nixpkgs.lib.hasInfix "## Unreleased\n\n## ${number}\n" (builtins.readFile ./CHANGELOG.md);
       commit = self.shortRev or self.dirtyShortRev or "";
       version = if released || commit == "" then number else "${number}+${commit}";
-      grammarsOf = pkgs: pkgs.linkFarm "lopan-grammars" (map (l: {
-        name = "${l}.so";
-        path = "${pkgs.tree-sitter-grammars."tree-sitter-${builtins.replaceStrings [ "_" ] [ "-" ] l}"}/parser";
-      }) languages);
       # SDL for the window only. nixpkgs builds SDL3 with every sound server,
       # the tray and a file dialog that is a GTK program, which is most of a
       # gigabyte to install for a window, a keyboard and a mouse. Without
@@ -68,6 +62,7 @@
         src = pkgs.lib.cleanSource ./.;
         nativeBuildInputs = [ pkgs.just ];
         buildInputs = [ w.windows.mcfgthreads ];
+        LOPAN_CODE = lopan-code;
         TREE_SITTER_SRC = pkgs.tree-sitter.src;
         SDL3_DEV = w.sdl3.dev;
         SDL3_DLL = "${w.sdl3.out}/bin/SDL3.dll";
@@ -85,19 +80,24 @@
           W="-std=c11 -O2 -w -Isrc -Idist -DLOPAN_VERSION=\"${version}\" -D__USE_MINGW_ANSI_STDIO=1"
           core=$(just --set os_src src/os_windows.c --evaluate core)
           gui=$(just --evaluate gui)
-          common=$(just --set os_src src/os_windows.c --evaluate common)
-          code=$(just --evaluate code)
           ts=$TREE_SITTER_SRC/lib
           $CC $W $core src/main.c -static -o out/lopan.exe
-          $CC $W -Icode $common $code code/main.c -static -o out/lopan-code.exe
+          # lopan-code, with its own copy of what the two share
+          (
+            cd $LOPAN_CODE
+            its=third_party/lopan/src
+            W="-std=c11 -O2 -w -I$its -DLOPAN_VERSION=\"${lopan-code.lib.version}\" -D__USE_MINGW_ANSI_STDIO=1"
+            of() { just --set os_src $its/os_windows.c --evaluate $1; }
+            $CC $W $(of common) $(of code) src/main.c -static -o $OLDPWD/out/lopan-code.exe
+            $CC $W -I$ts/include -I$ts/src $ts/src/lib.c $(of ts) -static -o $OLDPWD/out/lopan-ts.exe
+          )
           $CC $W $core agents/lopan_agent.c -static -o out/lopan-agent.exe
-          $CC $W -I$ts/include -I$ts/src $ts/src/lib.c src/base_cbelt.c src/base_string.c src/base_sort.c src/os_windows.c plugins/ts/lopan_ts.c -static -o out/lopan-ts.exe
           $CC $W $core $gui -I$SDL3_DEV/include $SDL3_DLL -mwindows -o out/lopan-app.exe
           sh tests/windows-gui.sh out
           cp $SDL3_DLL $MCF_DLL out/
-          # each grammar from its sources, as lang/grammars says where in them
+          # each grammar from its sources, as lopan-code's lang/grammars says where in them
           for g in $GRAMMARS; do
-            dir=$(awk -v n=$g '$1 == n { print $4 }' lang/grammars)
+            dir=$(awk -v n=$g '$1 == n { print $4 }' $LOPAN_CODE/lang/grammars)
             pkg=$g
             case $g in tsx) pkg=typescript ;; ocaml_interface) pkg=ocaml ;; wast) pkg=wat ;; esac
             var=GRAMMAR_SRC_$pkg
@@ -106,7 +106,8 @@
             [ -f $srcdir/scanner.c ] && files="$files $srcdir/scanner.c"
             $CC -shared -O2 -w -I$srcdir $files -static-libgcc -o out/lang/$g.so
           done
-          cp lang/*.scm lang/frontends lang/layers out/lang/
+          cp $LOPAN_CODE/lang/*.scm $LOPAN_CODE/lang/frontends out/lang/
+          cat $LOPAN_CODE/lang/layers lang/layers > out/lang/layers
           cp lang/i18n/*.txt lang/i18n/order out/lang/i18n/
           cp $FONTS/DejaVuSans.ttf out/lang/fonts/sans.ttf
           cp $FONTS/DejaVuSans-Bold.ttf out/lang/fonts/bold.ttf
@@ -123,24 +124,24 @@
     in
     {
       packages = forAll (pkgs: rec {
-        grammars = grammarsOf pkgs;
         lopan = pkgs.stdenv.mkDerivation {
           pname = "lopan";
           inherit version;
           LOPAN_VERSION = version;
           src = pkgs.lib.cleanSource ./.;
           nativeBuildInputs = [ pkgs.just pkgs.pkg-config ];
-          buildInputs = [ pkgs.tree-sitter (sdlOf pkgs) ];
+          buildInputs = [ (sdlOf pkgs) ];
+          LOPAN_CODE = lopan-code;
+          LOPAN_CODE_BUILT = lopan-code.packages.${pkgs.stdenv.hostPlatform.system}.lopan-code;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
           nativeCheckInputs = [ pkgs.git pkgs.python3 pkgs.ps ];
-          LOPAN_GRAMMARS = grammars;
           buildPhase = ''
             runHook preBuild
             just cc=$CC dist dist/lopan
             runHook postBuild
           '';
           doCheck = true;
-          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh code/tests/run.sh dist/lopan-code && sh tests/golden.sh dist/lopan && sh code/tests/golden.sh dist/lopan-code && just cc=$CC props";
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-code $out/bin/lopan-code
@@ -166,7 +167,8 @@
           inherit version;
           LOPAN_VERSION = version;
           src = pkgs.lib.cleanSource ./.;
-          nativeBuildInputs = [ pkgs.emscripten pkgs.python3 pkgs.python3Packages.fonttools ];
+          nativeBuildInputs = [ pkgs.just pkgs.emscripten pkgs.python3 pkgs.python3Packages.fonttools ];
+          LOPAN_CODE = lopan-code;
           WASM_GRAMMARS = builtins.concatStringsSep " " wasmLanguages;
           TREE_SITTER_SRC = pkgs.tree-sitter.src;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
@@ -215,7 +217,7 @@
           LOPAN_VERSION = version;
           SDL3_DEV = (sdlOf pkgs).dev;
           SDL3_LIB = "${pkgs.lib.getLib (sdlOf pkgs)}/lib/libSDL3.so";
-          TREE_SITTER_SRC = pkgs.tree-sitter.src;
+          LOPAN_CODE = lopan-code;
         } ''
           cp -r $src lopan && chmod -R u+w lopan && cd lopan
           export HOME=$TMPDIR ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig ZIG_LOCAL_CACHE_DIR=$TMPDIR/zig
@@ -240,7 +242,7 @@
         default = pkgs.mkShell {
           packages = with pkgs; [ just clang clang-tools pkg-config tree-sitter sdl3 emscripten python3 ]
             ++ (if stdenv.hostPlatform.isLinux then [ gdb ] else [ lldb ]);
-          LOPAN_GRAMMARS = grammarsOf pkgs;
+          LOPAN_GRAMMARS = lopan-code.packages.${pkgs.stdenv.hostPlatform.system}.grammars;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
         };
       });

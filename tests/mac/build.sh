@@ -3,7 +3,7 @@
 # `nix build .#mac-check` runs it. Nothing of Apple's is needed: zig brings the C library's headers and names, and
 # CoreServices.framework here is written by hand, with the few names src/os_posix.c uses.
 #   SDL3_DEV, SDL3_LIB   SDL3's headers, and its library (for the names in it)
-#   TREE_SITTER_SRC      tree-sitter's sources
+#   LOPAN_CODE           lopan-code's sources: of it, what is in one program with lopan. Itself it is compiled in its own repository
 #   LOPAN_VERSION        as for the build
 #
 # It sees what does not compile there, or names nothing that is there. It does not run anything, so it sees nothing
@@ -27,10 +27,7 @@ mkdir -p "$sdl"
 warn="-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Werror -Isrc -Idist -O2"
 core=$(just --evaluate core)
 gui=$(just --evaluate gui)
-common=$(just --evaluate common)
-code=$(just --evaluate code)
-own_ts=$(just --evaluate ts)
-ts=$TREE_SITTER_SRC/lib
+code=$(sh tools/lopan-code-files.sh "$LOPAN_CODE")
 mac() { # OUT FILES...
     program=$1
     shift
@@ -42,18 +39,12 @@ mac() { # OUT FILES...
 # shellcheck disable=SC2086
 {
     mac lopan $core src/main.c
-    mac lopan-code -Icode $common $code code/main.c
     mac lopan-agent $core agents/lopan_agent.c
     mac lopan-app $core $gui -isystem "$SDL3_DEV/include" -F "$out" -framework SDL3
-    # (tree-sitter's own file first, without our warnings: it is not ours)
-    zig cc -target aarch64-macos.15.0 -O2 -w -I"$ts/include" -I"$ts/src" -c "$ts/src/lib.c" -o "$out/tree-sitter.o"
-    mac lopan-ts $own_ts -isystem "$ts/include" "$out/tree-sitter.o"
     # the tests' own programs: their warnings are for who builds them, a mistake is one here, too
     mac unit $core tests/unit.c -w
     mac props $core tests/props.c -w
-    mac code-unit -Icode $common $code code/tests/unit.c -w
-    mac code-props -Icode $common $code code/tests/props.c -w
-    mac ways -Icode $core $code tests/ways.c -w
+    mac ways -I"$LOPAN_CODE/src" $core $code tests/ways.c -w
     mac waits $core tests/waits.c -w
     mac test-source tests/test-source.c -w
 }

@@ -21,7 +21,7 @@
   includes it. Edges found this way are marked as such (`name` in their
   last field): no compiler was involved. When several definitions share a
   name and the nearest was taken, the mention is marked a guess.
-  `code/tests/matching.sh` holds every language to the same cases: an import,
+  lopan-code's `tests/matching.sh` holds every language to the same cases: an import,
   a local name, a parameter, a private definition, a name defined twice.
 - **Layout.** A piece of code is as big as its text. A container is laid
   out from its children alone: the one the others depend on most goes in
@@ -75,18 +75,12 @@ src/         lopan's C, one folder; the prefix says the part:
                that reads and changes what is selected), included by it
   app_*        the window: lopan-app
   main.c       the `lopan` command
-code/        lopan-code: reads a folder of code and answers what it is asked of
-             it. Files, frontends, git, matching names, edits; code.h gives
-             an overview. Of src/ it uses what both have in common and
-             nothing else: base_*, os_*, lopan_index, lopan_wire,
-             lopan_table and lopan_settings
-plugins/ts/  lopan-ts, the tree-sitter frontend
-lang/        per-language query files, the frontend table, translations
+lang/        layers and translations
 third_party/ cbelt (arenas and strings), stb_truetype.h (glyph rendering)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
-             grammars.sh builds the grammars from source (lang/grammars) without nix
+             lopan-code.sh fetches lopan-code's sources for the build
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests; props.c: random ones.
-             code/tests/ has those of lopan-code; ways.c and both-ways.sh need both. `just test-alone`
+             ways.c and both-ways.sh are of lopan and lopan-code together. `just test-alone`
              holds what lopan does without lopan-code (without-code.txt)
 tests/mac/   what Linux can find of macOS. build.sh compiles and links everything for it (just mac-check);
              disk.sh COMMAND runs a command on a disk like a Mac's, where `A` and `a` are one file and a
@@ -97,12 +91,20 @@ wasm/        lopan compiled to WebAssembly: the same sources, plus what a browse
 web/         the web app: paste a repository, lopan (from wasm/) draws its map
 ```
 
+What reads a folder of code is a repository of its own, lopan-code: files, frontends, git,
+matching names, edits, and lopan-ts with the grammars and queries. `flake.nix` says where it is and
+`flake.lock` which commit of it lopan is built with (`nix flake update lopan-code` takes the newest).
+`just build` fetches that into `dist/lopan-code-src` and lets it build itself; for work on both,
+`LOPAN_CODE=../lopan-code just build` takes a folder instead. The two have some files in common:
+base_*, os_*, lopan_index, lopan_wire, lopan_table and lopan_settings. They are changed here, and
+lopan-code has a copy.
+
 lopan doesn't read a project itself. For a folder of this machine the
 window, the commands and lopan-agent start the `lopan-code` beside them and
 ask it what they would ask of one on another machine
 ([remote.md](remote.md)), so there is one way to a project. In a browser,
 which starts no program, both are linked into one and the same questions are
-answered by a call (`code/in_here.c`; `just one` builds a window like that
+answered by a call (lopan-code's `src/in_here.c`; `just one` builds a window like that
 for tests). `tests/both-ways.sh` holds all the ways against each other.
 
 Four programs come out of the build. `lopan` and `lopan-code` need only

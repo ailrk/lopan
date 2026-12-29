@@ -1,4 +1,5 @@
-# The layers: other things to see on the same map (docs/layers.md).
+# The layers: other things to see on the same map (docs/layers.md). Those from what git remembers are lopan-code's, in its own
+# lang/layers; the build puts them before these.
 #
 #   name  drawing  ["a line on what it shows"]  [low="…"] [high="…"]  command...
 #
@@ -25,9 +26,6 @@
 # PATH. A project adds its own in .lopan/layers (same format); one with the
 # name of one here is left out.
 
-churn    tint  "Commits that touched each file."  low="rarely changed" high="changed often"  lopan-code layer churn
-age      fade  "Days since each file last changed."  low="just changed" high="long untouched"  lopan-code layer age
-owner    kind  "Who changed each file most."  lopan-code layer owner
 level    scale "Where a file, or a definition among those beside it, stands, 0 to 100."  low="foundations" high="entry points"  lopan layer level
 steps    scale "Steps up from what depends on nothing: files across the project, definitions within their file."  low="depends on nothing" high="top"  lopan layer steps
 cycle    kind  "Files that depend on each other in a cycle. One colour per cycle."  lopan layer cycle

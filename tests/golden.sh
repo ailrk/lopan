@@ -3,13 +3,14 @@
 # the layout, the stats, and the window's side of the remote protocol (remote-window.txt: what it asks of a source). The other
 # tests check that things are right; this one that nothing changed that was not meant to: a box moved by a hundredth.
 #
-# The index (scan-def.idx) is what the code part says of its own fixed project (code/tests/golden.sh): the same bytes there and
-# here, and read and written again it is the same. After a change that is meant to change the output, `just golden` writes
+# The index (scan-def.idx) is what the code part says of its own fixed project (lopan-code's tests/golden.sh): the same bytes there and
+# here (compared where lopan-code's sources are), and read and written again it is the same. After a change that is meant to change the output, `just golden` writes
 # the expected files again; look at what the diff says before committing them.
 set -eu
 lopan=$(realpath "$1")
 mode=${2:-check}
 here=$(cd "$(dirname "$0")" && pwd)
+[ -z "${LOPAN_CODE:-}" ] || LOPAN_CODE=$(realpath "$LOPAN_CODE")
 expected=$here/golden/expected
 t=$(mktemp -d)
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
@@ -48,4 +49,13 @@ for f in out/*; do
         fails=$((fails + 1))
     fi
 done
+theirs=${LOPAN_CODE:-$here/../dist/lopan-code-src}/tests/golden/expected/scan-def.idx
+if [ ! -f "$theirs" ]; then
+    echo "golden: scan-def.idx not compared with lopan-code's (its sources aren't here)"
+elif cmp -s "$theirs" "$expected/scan-def.idx"; then
+    echo "ok    golden scan-def.idx is as lopan-code has it"
+else
+    echo "FAIL  golden scan-def.idx is not what lopan-code has (just golden)"
+    fails=$((fails + 1))
+fi
 [ "$fails" = 0 ] && echo "golden: all the same" || { echo "golden: $fails differ (just golden, if that was meant)"; exit 1; }

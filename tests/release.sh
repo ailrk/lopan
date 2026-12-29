@@ -120,4 +120,22 @@ if command -v git > /dev/null 2>&1; then
     check "the number not in the changelog yet: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n## 1.2.2\n\n- a\n')"
 fi
 
+# the sources of lopan-code are fetched into their folder, though a git hook that builds has said another repository in GIT_DIR
+if command -v git > /dev/null; then
+    mkdir -p "$t/gh/o" "$t/w/tools"
+    for r in "$t/gh/o/code" "$t/w"; do
+        git init -q "$r"
+        echo "$r" > "$r/whose"
+        git -C "$r" add whose
+        git -C "$r" -c user.name=t -c user.email=t@t commit -qm one
+    done
+    of=$(git -C "$t/gh/o/code" rev-parse HEAD) ours=$(git -C "$t/w" rev-parse HEAD)
+    printf '{\n  "nodes": {\n    "lopan-code": {\n      "locked": {\n        "owner": "o",\n        "repo": "code",\n        "rev": "%s"\n      }\n    }\n  }\n}\n' "$of" > "$t/w/flake.lock"
+    cp "$root/tools/lopan-code.sh" "$t/w/tools/"
+    printf '[url "file://%s/gh/"]\n\tinsteadOf = https://github.com/\n[protocol "file"]\n\tallow = always\n' "$t" > "$t/gitconfig"
+    (cd "$t/w" && LOPAN_CODE='' GIT_CONFIG_GLOBAL=$t/gitconfig GIT_DIR=$t/w/.git GIT_WORK_TREE=$t/w sh tools/lopan-code.sh "$t/w/dist/src") > "$t/said" 2>&1 || cat "$t/said"
+    check "lopan-code is fetched within a git hook: into its own folder" "$of $t/gh/o/code" "$(git -C "$t/w/dist/src" rev-parse HEAD) $(cat "$t/w/dist/src/whose" 2> /dev/null)"
+    check "... and the repository around it stays as it is" "$ours $t/w" "$(git -C "$t/w" rev-parse HEAD) $(cat "$t/w/whose")"
+fi
+
 [ "$fails" = 0 ] && echo "release: all passed" || { echo "release: $fails failed"; exit 1; }

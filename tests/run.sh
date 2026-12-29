@@ -5,6 +5,7 @@
 set -eu
 lopan=$(realpath "$1")
 here=$(cd "$(dirname "$0")" && pwd)
+[ -z "${LOPAN_CODE:-}" ] || LOPAN_CODE=$(realpath "$LOPAN_CODE")
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
@@ -874,7 +875,7 @@ KINDS
         check "agent: find finds" 'echo "$answers" | grep "\"id\":3," | grep -q "clamp  web/lib/util.js:"'
         check "agent: describe says what uses it" 'echo "$answers" | grep "\"id\":4," | grep -q "used by"'
         # a name with more than one definition to choose from is matched by guess: describe says so, as the window dots it
-        gp=$t/guessp; cp -r "$here/../code/tests/golden/project" "$gp"
+        gp=$t/guessp; cp -r "${LOPAN_CODE:-$here/../dist/lopan-code-src}/tests/golden/project" "$gp"; chmod -R u+w "$gp"
         told=$(cd "$gp" && printf '%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}' \
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \

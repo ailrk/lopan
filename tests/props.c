@@ -4,7 +4,7 @@
  *
  *   just props        (just test runs it too)
  *
- * What reads a folder of code has properties of its own (code/tests/props.c); those of both together are in tests/ways.c.
+ * What reads a folder of code has properties of its own (lopan-code's tests/props.c); those of both together are in tests/ways.c.
  */
 #include "../src/lopan.h"
 #include "prop.h"

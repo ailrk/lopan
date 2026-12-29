@@ -304,7 +304,7 @@ as above (Apple silicon). Without nix, on either system:
 # macOS: brew install just sdl3 tree-sitter pkg-config
 # Windows: MSYS2, in its CLANG64 shell:
 #   pacman -S git just mingw-w64-clang-x86_64-{clang,pkgconf,sdl3,tree-sitter}
-just build             # grammars are fetched and built from source (tools/grammars.sh)
+just build             # grammars are fetched and built from source
 dist/lopan ~/repo/some-project
 ```
 

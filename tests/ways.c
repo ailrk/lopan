@@ -5,7 +5,7 @@
  *   just ways        (just test runs it too). It needs lopan, lopan-code and lopan-ts beside it.
  */
 #include "../src/lopan.h"
-#include "../code/code.h"
+#include "code.h"
 #include "prop.h"
 #include "made.h"
 #include <string.h>

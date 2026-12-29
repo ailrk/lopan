@@ -23,7 +23,7 @@
  *   lopan_index   the in-memory index, reading and writing the format
  *   lopan_wire    questions and answers over a pipe (docs/remote.md)
  *   lopan_remote  a project, asked of whoever has it: lopan-code for a
- *                 folder of code (code/), here or on another machine, or a
+ *                 folder of code, here or on another machine, or a
  *                 program that draws a map of its own
  *   lopan_group   the parts of a flat directory or a long file, from its edges
  *   lopan_layout  boxes: leaves sized by their text, containers packed

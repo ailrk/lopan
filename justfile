@@ -12,17 +12,14 @@ oslibs := if os() == "macos" { "-framework CoreServices" } else { "" }
 # (a program with a window: Windows opens no console for it)
 window := if os() == "windows" { "-mwindows" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
-dl     := if os() == "linux" { "-ldl" } else { "" }
-# how SDL3 and tree-sitter are found: a release build links them in, with
+# how SDL3 is found (and tree-sitter, by lopan-code's build): a release build links them in, with
 # LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/archives.yml)
 pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
 base   := "src/base_cbelt.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
-# what lopan and lopan-code have in common, then each one's own
 common := base + " src/lopan_index.c src/lopan_wire.c src/lopan_table.c src/lopan_settings.c"
-code   := "code/lopan_project.c code/lopan_edit.c code/code_layer.c"
 core   := common + " src/lopan_remote.c \
            src/lopan_group.c \
            src/lopan_layer.c \
@@ -38,7 +35,11 @@ core   := common + " src/lopan_remote.c \
            src/lopan_html.c"
 srcs   := core + " src/main.c"
 gui    := "src/gfx.c src/gfx_sdl.c src/view.c src/app_sdl.c"
-ts     := "src/base_cbelt.c src/base_string.c src/base_sort.c " + os_src + " plugins/ts/lopan_ts.c"
+
+# lopan-code, which reads a folder of code, is a repository of its own: its sources, at the commit flake.lock names, or where
+# LOPAN_CODE says (LOPAN_CODE=../lopan-code just build). It builds itself; only `one`, `ways` and the web page take its files in
+here     := replace(justfile_directory(), '\', '/')
+code_src := if env_var_or_default("LOPAN_CODE", "") == "" { here + "/dist/lopan-code-src" } else { replace(absolute_path(env_var("LOPAN_CODE")), '\', '/') }
 
 # on Windows the recipes run in sh too (MSYS2, or Git for Windows)
 set windows-shell := ["sh", "-cu"]
@@ -70,25 +71,32 @@ icon:
     cp src/icon-32.png web/logo-32.png
     magick src/icon.png -filter point -resize 128x128 docs/img/logo.png
 
-# tree-sitter grammars -> dist/lang/*.so. In the dev shell they are in
-# $LOPAN_GRAMMARS; outside it nix builds them, and without nix they are
-# built from their sources (tools/grammars.sh: git and a C compiler)
-grammars:
+# the sources of lopan-code (tools/lopan-code.sh)
+code-src:
+    @sh tools/lopan-code.sh "{{code_src}}"
+
+# lopan-code and what it reads languages with -> dist/lopan-code, dist/lopan-ts, dist/lang. By its own build, or as nix built
+# it ($LOPAN_CODE_BUILT)
+code how="build": code-src && lang
     #!/bin/sh
     set -eu
     mkdir -p dist/lang
-    g=${LOPAN_GRAMMARS:-}
-    if [ -z "$g" ] && command -v nix >/dev/null 2>&1; then g=$(nix build .#grammars --no-link --print-out-paths); fi
-    if [ -z "$g" ]; then CC={{cc}} sh tools/grammars.sh; exit 0; fi
-    for so in "$g"/*.so; do ln -sf "$so" dist/lang/; done
+    if [ -n "${LOPAN_CODE_BUILT:-}" ]; then
+        cp -f "$LOPAN_CODE_BUILT"/bin/* dist/
+        cp -rfL "$LOPAN_CODE_BUILT"/share/lopan/. dist/lang/
+        chmod -R u+w dist/lang
+    else # (its version is its own)
+        LOPAN_VERSION= {{just_executable()}} --justfile "{{code_src}}/justfile" --working-directory "{{code_src}}" cc={{cc}} out="{{here}}/dist" {{how}}
+    fi
 
-# the language directory: queries and the frontends table next to the grammars
+# the language directory: beside what lopan-code put there, the layers, its and ours, and the translations
 # (and the fonts of the window, when $LOPAN_FONTS says where DejaVu is)
-lang: grammars
+lang: code-src
     #!/bin/sh
     set -eu
-    cp lang/*.scm lang/frontends lang/layers dist/lang/
-    mkdir -p dist/lang/i18n && cp lang/i18n/*.txt lang/i18n/order dist/lang/i18n/
+    mkdir -p dist/lang/i18n
+    cat "{{code_src}}/lang/layers" lang/layers > dist/lang/layers
+    cp lang/i18n/*.txt lang/i18n/order dist/lang/i18n/
     f=${LOPAN_FONTS:-}
     if [ -n "$f" ]; then
         mkdir -p dist/lang/fonts
@@ -98,29 +106,20 @@ lang: grammars
         ln -sf "$f/DejaVuSansMono-Bold.ttf" dist/lang/fonts/mono-bold.ttf
     fi
 
-# the tree-sitter frontend -> dist/lopan-ts
-plugins flags="-O2 -g": lang
-    {{cc}} {{warn}} {{flags}} {{ts}} $({{pkgconf}} --cflags --libs tree-sitter) {{dl}} {{oslibs}} -o dist/lopan-ts{{exe}}
-
 # the window -> dist/lopan-app (SDL3)
 app flags="-O2 -g": viewer
     {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $({{pkgconf}} --cflags --libs sdl3) {{libs}} {{window}} -o dist/lopan-app{{exe}}
 
-# the program that reads a folder of code -> dist/lopan-code
-code flags="-O2 -g":
-    mkdir -p dist
-    {{cc}} {{warn}} {{flags}} -Icode {{common}} {{code}} code/main.c {{libs}} -o dist/lopan-code{{exe}}
-
 # a window that reads a folder of code itself, by a call, as the page in a browser does: for tests -> dist/lopan-one
-one flags="-O2 -g": viewer
-    {{cc}} {{warn}} {{flags}} -Icode {{core}} {{gui}} {{code}} code/in_here.c $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/lopan-one{{exe}}
+one flags="-O2 -g": viewer code-src
+    {{cc}} {{warn}} {{flags}} -I"{{code_src}}/src" {{core}} {{gui}} $(sh tools/lopan-code-files.sh "{{code_src}}") "{{code_src}}/src/in_here.c" $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/lopan-one{{exe}}
 
 # everything: the programs, their languages, and the web app (web/, which is
 # also the project's page on GitHub Pages). Needs emcc, as in `nix develop`
-all: build lang web
+all: build web
 
 # optimized build -> dist/lopan, dist/lopan-code, dist/lopan-ts, dist/lopan-app
-build: viewer plugins code app agent
+build: viewer code app agent
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # lopan-agent: lopan for coding agents, MCP and hooks (agents/, docs/agents.md). Without agents/, nothing
@@ -128,11 +127,11 @@ agent flags="-O2 -g": viewer
     if [ -d agents ]; then {{cc}} {{warn}} {{flags}} {{core}} agents/lopan_agent.c {{libs}} -o dist/lopan-agent{{exe}}; fi
 
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
-debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (code "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (one "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
+debug: viewer (code "debug") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (one "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
     {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # portable optimized build (what `nix build` uses)
-dist out="dist/lopan": viewer (plugins "-O2") (code "-O2") (app "-O2") (agent "-O2")
+dist out="dist/lopan": viewer (code "dist") (app "-O2") (agent "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}{{exe}}
 
@@ -142,26 +141,17 @@ unit: viewer
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/unit
 
-# the unit tests of lopan-code (code/tests/unit.c), with the sanitizers
-code-unit:
-    mkdir -p dist
-    {{cc}} {{warn}} -Icode -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{common}} {{code}} code/tests/unit.c {{libs}} -o dist/code-unit{{exe}}
-    ./dist/code-unit
-
 # unit tests, then end to end and the properties on the sanitizer build
-# (lopan-ts fuzzed with AddressSanitizer on), then end to end on the
+# (lopan-code's, too), then end to end on the
 # optimized one, on a disk like a Mac's where there can be one, then lopan's whole output against what it was (tests/golden.sh)
-test: unit code-unit debug
+test: unit debug
     sh tests/run.sh dist/lopan
-    sh code/tests/run.sh dist/lopan-code
     just ask-map
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/mac/disk.sh sh tests/run.sh dist/lopan
     just test-alone
-    sh tests/mac/disk.sh sh code/tests/run.sh dist/lopan-code
     sh tests/golden.sh dist/lopan
-    sh code/tests/golden.sh dist/lopan-code
     just editor-opens
     just waits
 
@@ -190,17 +180,15 @@ editor-opens:
 mac-check:
     nix build .#mac-check --no-link -L
 
-# properties checked on many random inputs (tests/props.c, code/tests/props.c and, of both together, tests/ways.c); a failure says how to replay it.
+# properties checked on many random inputs (tests/props.c and, of lopan and lopan-code together, tests/ways.c); a failure says how to replay it.
 # PROP_SCALE=20 just props: a deeper search, as CI does weekly
-props: viewer plugins build (props-run "-O1 -g")
+props: build (props-run "-O1 -g")
 
-# the properties built with these flags, against the lopan-ts already in dist/
-props-run flags: viewer
+# the properties built with these flags, against the lopan-code already in dist/
+props-run flags: viewer code-src
     {{cc}} {{warn}} {{flags}} {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
     ./dist/props
-    {{cc}} {{warn}} -Icode {{flags}} {{common}} {{code}} code/tests/props.c {{libs}} -o dist/code-props{{exe}}
-    ./dist/code-props
-    {{cc}} {{warn}} -Icode {{flags}} {{core}} {{code}} tests/ways.c {{libs}} -o dist/ways{{exe}}
+    {{cc}} {{warn}} -I"{{code_src}}/src" {{flags}} {{core}} $(sh tools/lopan-code-files.sh "{{code_src}}") tests/ways.c {{libs}} -o dist/ways{{exe}}
     ./dist/ways
 
 # the C code formatted as .clang-format says (directories with DisableFormat are left alone)
@@ -213,8 +201,7 @@ fmt-check:
 
 # after a change meant to change lopan's output: the golden files written again (read the diff first)
 golden: build
-    sh code/tests/golden.sh dist/lopan-code update
-    cp code/tests/golden/expected/scan-def.idx tests/golden/expected/
+    cp "{{code_src}}/tests/golden/expected/scan-def.idx" tests/golden/expected/
     sh tests/golden.sh dist/lopan update
 
 # open the map of a project in a window
@@ -240,8 +227,8 @@ web-test: web
     node tests/web.mjs
 
 # what the browser build is made of, as one number: `just serve` holds it against the one the build was made from
-web-sources:
-    @find src third_party wasm plugins lang VERSION -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
+web-sources: code-src
+    @(find src third_party wasm lang VERSION -type f; find "{{code_src}}/src" "{{code_src}}/plugins" "{{code_src}}/wasm" "{{code_src}}/lang" -type f) | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16
 
 # The web site on http://localhost:8000, as this tree has it: the browser build is made again first if it is
 # of other sources (it needs emcc: taken from `nix develop` if it is not at hand). Only this machine can read
