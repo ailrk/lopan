@@ -75,11 +75,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - What reads a folder of code is a program of its own now, `lopan-code`. The window, the commands and `lopan-agent` start it and ask it, for a
   folder on your machine as for one on another. It lies beside `lopan` in every package; if you copy `lopan` to another machine by hand, copy
   `lopan-code` along. If that ends, the window stays, and `F5` starts it again. A big project takes about a fifth longer to open and to update
-  after a save, and a third more memory; one of 46,000 files needs 9 GB, where it was 6.4.
+  after a save, and about as much memory as before.
 - A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
   again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
-- lopan needs as much memory as it did before `lopan-code`, or less: a project of 12,000 files 1.7 GB, where it was 2.1, and one of 46,000 files
-  6.5 GB to open, where it was 9. It holds a folder's index once, and `lopan-code` gives back what it has sent.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
@@ -93,12 +91,9 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
   before.
 - Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
   edit of many files was lost.
-
-## After 0.11.0
-
 - What you did can still be undone after you change the detail level (`g`).
 - `lopan tell` says so when the place is not a directory; the message went nowhere.
-- Undoing an edit of many files takes about as long as the edit: half a second for 1,500 files, where it was 26. A logout in the middle of it
+- Undoing an edit of many files takes about as long as the edit: half a second for 1,500 files, where it was 19. A logout in the middle of it
   could leave part of them undone.
 
 ## 0.10.1

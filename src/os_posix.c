@@ -305,13 +305,6 @@ u64 OS_DirUsage(String8 dir) {
  * that counts every writable mapping against its memory (overcommit off,
  * vm.overcommit_memory=2) then counts only what is used, not the gigabytes
  * there is room for */
-/* Linux takes it at once; macOS when it needs it */
-#ifdef __linux__
-#define OS_SPARE MADV_DONTNEED
-#else
-#define OS_SPARE MADV_FREE
-#endif
-
 void *OS_MemReserve(usize size) {
     void *mem = mmap(0, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (mem == MAP_FAILED)
@@ -338,6 +331,13 @@ void OS_MemCommit(void *ptr, usize size) {
 void OS_MemRelease(void *ptr, usize size) {
     munmap(ptr, size);
 }
+
+/* Linux takes it at once; macOS when it needs it */
+#ifdef __linux__
+#define OS_SPARE MADV_DONTNEED
+#else
+#define OS_SPARE MADV_FREE
+#endif
 
 void OS_MemSpare(void *ptr, usize size) {
     /* the whole pages in it */

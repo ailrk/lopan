@@ -76,10 +76,8 @@ u64 OS_DirUsage(String8 dir);
 void *OS_MemReserve(usize size);
 void OS_MemCommit(void *ptr, usize size);
 void OS_MemRelease(void *ptr, usize size);
-void OS_MemSpare(
-    void *ptr,
-    usize
-        size); /* what is in it isn't needed any more: the system may have the memory. It stays ours, with anything in it */
+/* what is in it isn't needed any more: the system may have the memory. It stays ours, with anything in it */
+void OS_MemSpare(void *ptr, usize size);
 
 /* run argv (argv[0] looked up in PATH), stdin closed, stderr dropped;
  * returns its stdout. *exit_code is 127 if it could not be run. */
