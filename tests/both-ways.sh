@@ -178,6 +178,10 @@ open_as here "goto .; fit; wait 1; pick c/shape.c#twice; state" > "$t/raw"; from
 open_as here "goto .; fit; wait 1; pick c/main.c; state" > "$t/raw"; into=$(at)
 run "goto .; fit; wait 1; click $from; type m; drag $from $into; wait 1; state"
 same "a function moved to another file by hand" '^selected c/main.c#twice$'
+open_as here "goto .; fit; wait 1; pick c/shape.c#area; state" > "$t/raw"; also=$(at)
+open_as here "goto .; fit; wait 1; pick c/main.c#main; state" > "$t/raw"; into=$(at)
+run "goto .; fit; wait 1; click $from; sclick $also; type m; drag $also $into; wait 1; sh grep -o '^int [a-z]*' $p/c/main.c; state"
+same "two functions moved behind one of another file" '^selected c/main.c#area$'
 
 run "goto c/shape.c#area; sh cp $was/c/main.c $p/c/shape.c; key delete; wait 1; state"
 same "an edit of what another program has changed meanwhile" '^toast '

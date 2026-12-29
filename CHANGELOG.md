@@ -8,6 +8,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   then of the very moment the program stands in, and a line says so until Space lets it go on. If it can't be held, lopan says why. For a program
   that ran before you opened it, lopan first tells you what holding it may do, and asks.
 - A program can also halt by itself where its map offers conditions for that: lopan then pauses, goes to the place and says why.
+- Several methods or functions you drop on another land behind it together, in the order they stood in. One did, and the rest went to the end
+  of the class or file. If one of them was there already, nothing was moved.
 
 ## 0.11.1
 

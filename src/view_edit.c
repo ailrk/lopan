@@ -431,14 +431,17 @@ internal void draw_moving(View *v) {
 
 /* one operation as a line: verb, id, hash, then up to two more fields.
  * Tabs and newlines cannot be in the ids we send. */
-internal void op_line(View *v, Out *o, char const *verb, u32 node, String8 a, String8 b) {
-    Node *n = N(v, node);
-    String8 fields[] = { Str8C(verb), n->id, n->hash, a, b };
+internal void op_line_by(Out *o, char const *verb, String8 id, String8 hash, String8 a, String8 b) {
+    String8 fields[] = { Str8C(verb), id, hash, a, b };
     u32 count = b.size ? 5 : 4;
     for (u32 i = 0; i < count; i++) {
         OutStr(o, fields[i]);
         OutStr(o, i + 1 < count ? Str8Lit("\t") : Str8Lit("\n"));
     }
+}
+
+internal void op_line(View *v, Out *o, char const *verb, u32 node, String8 a, String8 b) {
+    op_line_by(o, verb, N(v, node)->id, N(v, node)->hash, a, b);
 }
 
 internal void op_send(View *v, char const *verb, u32 node, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
@@ -529,6 +532,163 @@ internal b32 goes_now(View *v, u32 node, u32 const *gone, u32 gone_count, u32 co
     return b_true;
 }
 
+/* The definitions right in a place, in the order they stand in, as it changes while places go and come one by one */
+typedef struct {
+    u32 in;
+    u32 *at, count;
+} Siblings;
+
+internal b32 alike(View *v, u32 a, u32 b) {
+    Node *x = N(v, a), *y = N(v, b);
+    return Str8Match(x->name, y->name) && (x->name.size || Str8Match(x->kind, y->kind));
+}
+
+internal b32 is_gap(View *v, u32 node) {
+    return Str8Match(N(v, node)->kind, Str8Lit("text"));
+}
+
+internal Siblings siblings_of(View *v, Arena *arena, u32 in, u32 room) {
+    Siblings s = { in, 0, 0 };
+    for (u32 pass = 0; pass < 2; pass++) {
+        s.count = 0;
+        for (u32 k = 0; k < v->ix->node_count; k++) {
+            if (v->grp[k] || v->cls[k] < 2 || is_gap(v, k) || named_in(v, k) != in)
+                continue;
+            u32 to = s.count++;
+            if (!pass)
+                continue;
+            for (; to && N(v, s.at[to - 1])->line0 > N(v, k)->line0; to--)
+                s.at[to] = s.at[to - 1];
+            s.at[to] = k;
+        }
+        if (!pass)
+            s.at = PushArray(arena, u32, s.count + room + 1);
+    }
+    return s;
+}
+
+internal u32 sibling_index(Siblings const *s, u32 node) {
+    for (u32 i = 0; i < s->count; i++)
+        if (s->at[i] == node)
+            return i;
+    return NONE;
+}
+
+/* the id one of them goes by where it stands now (make_ids counts the same way) */
+internal String8 sibling_id(View *v, Arena *arena, Siblings const *s, u32 node) {
+    Node *n = N(v, node);
+    u32 nth = 1;
+    for (u32 i = 0; i < s->count && s->at[i] != node; i++)
+        nth += alike(v, s->at[i], node);
+    String8 id = Str8F(arena, "%.*s%s%s%.*s", Str8Expand(N(v, s->in)->id), v->cls[s->in] == 1 ? "#" : ".",
+                       n->name.size ? "" : "@", Str8Expand(n->name.size ? n->name : n->kind));
+    return nth > 1 ? Str8F(arena, "%.*s~%u", Str8Expand(id), nth) : id;
+}
+
+/* do two of one name stand side by side at a place? They may be one to the map then, and the rest counts anew */
+internal b32 two_as_one(View *v, Siblings const *s, u32 i) {
+    return i && i < s->count && alike(v, s->at[i - 1], s->at[i]);
+}
+
+/* Several definitions of one place go behind `after` in `to`, together and in the order they stand in: each behind the
+ * one before it, by the ids they have by then. The lead goes last, as it is the one that is selected and placed. False,
+ * and nothing written, where the ids can't be foretold: another program's map, or two of one name that would meet. */
+internal b32 move_together(View *v, Out *o, u32 const *picked, u32 count, u32 lead, u32 to, u32 after,
+                           b32 *lead_moved) {
+    u32 from_in = named_in(v, picked[0]);
+    for (u32 i = 0; i < count; i++) {
+        if (v->cls[picked[i]] < 2 || is_gap(v, picked[i]) || named_in(v, picked[i]) != from_in ||
+            renames(v, picked[i], to))
+            return b_false;
+        for (u32 up = from_in; up != NONE && up != to; up = named_in(v, up)) /* what they come out of counts on, too */
+            if (named_in(v, up) == to && alike(v, up, picked[i]))
+                return b_false;
+    }
+    ArenaTemp scratch = ScratchGet(&o->arena, 1);
+    Arena *arena = scratch.arena;
+    Siblings here = siblings_of(v, arena, from_in, 0), there = siblings_of(v, arena, to, count);
+    Siblings *dst = to == from_in ? &here : &there;
+    b32 ok = b_true;
+    for (u32 i = 0; i < here.count; i++)
+        ok = ok && Str8Match(sibling_id(v, arena, &here, here.at[i]), N(v, here.at[i])->id);
+    for (u32 i = 0; i < there.count; i++)
+        ok = ok && Str8Match(sibling_id(v, arena, &there, there.at[i]), N(v, there.at[i])->id);
+
+    /* the picked by where they stand */
+    u32 *order = PushArray(arena, u32, count + 1), n = 0;
+    for (u32 i = 0; i < here.count; i++)
+        for (u32 k = 0; k < count; k++)
+            if (picked[k] == here.at[i])
+                order[n++] = picked[k];
+    ok = ok && n == count;
+
+    /* `after` may be the lines between two of them, or one that goes itself: then it is what stands before that */
+    u32 gap = is_gap(v, after) ? after : NONE, first = after;
+    if (gap != NONE) {
+        first = NONE;
+        for (u32 i = 0; i < dst->count && N(v, dst->at[i])->line0 < N(v, gap)->line0; i++)
+            first = dst->at[i];
+    }
+    for (u32 i = sibling_index(dst, first); i != NONE && in_multi(v, first); i--) {
+        gap = NONE;
+        first = i ? dst->at[i - 1] : NONE;
+        if (!i)
+            break;
+    }
+    if (first == NONE && gap == NONE) { /* the opening lines, if there are any */
+        for (u32 c = N(v, to)->first_child; c != NONE && gap == NONE; c = N(v, c)->next_sibling)
+            if (is_gap(v, c) && N(v, c)->id.size == N(v, to)->id.size + 6 &&
+                Str8Match(Str8Skip(N(v, c)->id, N(v, to)->id.size + 1), Str8Lit("@head")))
+                gap = c;
+        ok = ok && gap != NONE;
+    }
+
+    usize begun = OutString(o).size;
+    b32 met = b_false; /* two of one name stand side by side now: nothing more can be named for sure */
+    *lead_moved = b_false;
+    for (u32 k = 0; k <= count && ok; k++) { /* the lead's turn is the last */
+        u32 i = k < count ? k : 0;
+        while (k == count && i < count && order[i] != lead)
+            i++;
+        if (i == count)
+            break; /* (it goes with one that it is in) */
+        u32 node = order[i];
+        if (k < count && node == lead)
+            continue;
+        u32 behind = i ? order[i - 1] : first;
+        if (k < count && i && behind == lead)
+            behind = i > 1 ? order[i - 2] : first;
+
+        u32 was = sibling_index(&here, node), at = behind == NONE ? 0 : sibling_index(dst, behind) + 1;
+        if (dst == &here && was == at)
+            continue; /* there already */
+        ok = !met;
+        if (!ok)
+            break;
+        String8 anchor = behind != NONE ? sibling_id(v, arena, dst, behind) : Str8(0, 0);
+        if (behind == first && gap != NONE)
+            anchor = first == NONE
+                         ? N(v, gap)->id
+                         : Str8F(arena, "%.*s%s@after:%.*s", Str8Expand(N(v, to)->id), v->cls[to] == 1 ? "#" : ".",
+                                 Str8Expand(Str8Skip(anchor, N(v, to)->id.size + 1)));
+        op_line_by(o, "move", sibling_id(v, arena, &here, node), N(v, node)->hash, N(v, to)->id, anchor);
+        for (u32 q = was; q + 1 < here.count; q++)
+            here.at[q] = here.at[q + 1];
+        here.count--;
+        met = met || two_as_one(v, &here, was);
+        at -= dst == &here && was < at;
+        for (u32 q = dst->count++; q > at; q--)
+            dst->at[q] = dst->at[q - 1];
+        dst->at[at] = node;
+        met = met || two_as_one(v, dst, at) || two_as_one(v, dst, at + 1);
+        if (node == lead)
+            *lead_moved = b_true;
+    }
+    ok = ok && OutString(o).size > begun;
+    ScratchRelease(scratch);
+    return ok;
+}
+
 /* the same operation on every place picked, as one command (and one undo).
  * A place inside another that takes part goes with it and is not named. */
 internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String8 b, b32 has_pos, f64 x, f64 y) {
@@ -551,15 +711,27 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
                 all[n++] = node;
         }
 
-    /* each by the id it has now: one that another's going would rename goes before that other. If each would rename
-     * another, no order is right */
+    u32 to = moving ? Idx_Find(v->ix, a) : NONE, after = b.size ? Idx_Find(v->ix, b) : NONE;
+    b32 lead_moved = b_true;
     Out o = OutMake();
+    if (n > 1 && to != NONE && after != NONE && move_together(v, &o, all, n, lead, to, after, &lead_moved)) {
+        n = 0;
+    } else {
+        ArenaRelease(o.arena);
+        o = OutMake();
+        lead_moved = b_true;
+    }
+
+    /* else each by the id it has now: one that another's going would rename goes before that other. If each would rename
+     * another, no order is right */
     u32 gone[ArrayCount(v->multi)], gone_count = 0;
     for (; n; n--) {
         u32 at = 0; /* the first that may */
         while (at < n && !goes_now(v, all[at], gone, gone_count, all, n))
             at++;
-        if (at == n) {
+        /* (nor if what the lead is to stand behind would go by another id by then) */
+        b32 lost = at < n && all[at] != lead && after != NONE && renames(v, all[at], after);
+        if (at == n || lost) {
             View_Toast(v, TR("some of these have the same name: delete or move them one after the other"), v->now);
             ArenaRelease(o.arena);
             return;
@@ -571,7 +743,7 @@ internal void op_send_all(View *v, char const *verb, u32 lead, String8 a, String
     }
     ViewCmd *c = command(v, VCmd_Op, Str8(0, 0), 0, OutString(&o));
     ArenaRelease(o.arena);
-    c->has_pos = has_pos;
+    c->has_pos = has_pos && lead_moved;
     c->x = x;
     c->y = y;
 }

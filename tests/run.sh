@@ -1333,6 +1333,24 @@ X
     "$app" "$tw" --size 1400x900 --script "goto .; fit; wait 1; click $o; sclick $f; type m; drag $f $z" > /dev/null 2>&1 || true
     moved=$(cat "$tw/a.c" "$tw/b.c" | sed -n 's/.*return \([0-9]\).*/\1/p' | tr -d '\n')
     check "app: ... and moved elsewhere the same (got: $moved)" '[ "$moved" = 145932 ] || [ "$moved" = 145923 ]'
+    # several dropped on a method land behind it together, in the order they stood in, whichever leads: one of them is
+    # there already, two others have its name. Then between two methods of another file's class
+    stood=; pf='    def %s(self):\n        return %s\n\n'
+    for lead in f k; do
+        rm -rf "$tw"; mkdir -p "$tw"
+        { printf 'class A:\n    x = 0\n\n'; printf "$pf" f 1 e 2 f 3 g 4 k 5 h 6 f 7 l 8; } > "$tw/a.py"
+        { printf 'class B:\n    x = 0\n\n'; printf "$pf" m 1 n 2; } > "$tw/b.py"
+        cp "$tw/a.py" "$t/twins.was"
+        f=$(stands a.py#A.f~2) k=$(stands a.py#A.k) l=$(stands a.py#A.l) g=$(stands a.py#A.g) into=$(stands b.py#B.m)
+        [ $lead = f ] && from=$f || from=$k
+        under() { echo "${1% *} $((${1#* } + 4))"; }
+        "$app" "$tw" --size 1400x900 --script "goto .; fit; wait 1; click $l; sclick $f; sclick $k; type m; drag $from $(under "$g"); wait 1; sh cat $tw/a.py; type u; wait 1" > "$t/raw" 2>&1 || true
+        stood="$stood$(sed -n 's/^ *return \([0-9]\).*/\1/p' "$t/raw" | tr -d '\n') "
+        cmp -s "$tw/a.py" "$t/twins.was" || stood="$stood(not undone) "
+        "$app" "$tw" --size 1400x900 --script "goto .; fit; wait 1; click $l; sclick $f; sclick $k; type m; drag $from $(under "$into"); wait 1" > /dev/null 2>&1 || true
+        stood="$stood$(cat "$tw/a.py" "$tw/b.py" | sed -n 's/^ *return \([0-9]\).*/\1/p' | tr -d '\n') "
+    done
+    check "app: several moved behind a method stand there together, in their order (got: $stood)" '[ "$stood" = "12435867 1246713582 12435867 1246713582 " ]'
     rm -rf "$tw"; mkdir -p "$tw"
     printf 'class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        return 2\n\n\ndef h():\n    return 5\n\n\nclass A:\n    def f(self):\n        return 3\n\n    def g(self):\n        return 4\n' > "$tw/a.py"
     "$app" "$tw" --script "goto a.py#A; pick a.py#A~2.f; key delete" > /dev/null 2>&1 || true
