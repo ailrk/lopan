@@ -1725,7 +1725,8 @@ internal String8 place_for_agent(Mcp *m, Arena *arena, String8 root, String8 pla
 
 /* The next message handed on, and that said to the window. Only to a session that rests: what comes in the midst of other
  * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
- * began has ended. A session of which nobody says what it does gets none; the window sees that, too */
+ * began has ended. A session of which nobody says what it does gets none; the window sees that, too. But for one that the
+ * user sent all the same */
 internal void mail_deliver(Mcp *m, Arena *arena) {
     mail_whose(m, arena);
     if (!Str8Match(m->whose.state, Str8Lit("rests")))
@@ -1733,8 +1734,9 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
     else if (m->handed && m->whose.since != m->rested)
         m->handed = b_false; /* began and ended between two looks */
     UserMsg msg, *u = &msg;
-    if (m->ready && !m->handed && Str8Match(m->whose.state, Str8Lit("rests")) && Mailbox_Next(&m->box, arena, &msg)) {
-        m->handed = b_true;
+    b32 rests = !m->handed && Str8Match(m->whose.state, Str8Lit("rests"));
+    if (m->ready && Mailbox_Next(&m->box, arena, rests, &msg)) {
+        m->handed = m->handed || rests;
         m->rested = m->whose.since;
         Out wire = OutMake();
         OutStr(&wire,

@@ -324,6 +324,7 @@ internal b32 sc_refresh(ScriptArgs *s) {
         Proj_Touch(s->a->proj);
     refresh(s->a);
     read_inbox(s->a, b_true);
+    read_sessions(s->a, b_true);
     return b_true;
 }
 internal b32 sc_sh(ScriptArgs *s) {

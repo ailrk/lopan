@@ -490,8 +490,8 @@ static void test_sessions(Arena *arena) {
     };
     CHECK(Session_Write(a.id, m));
     UserMsg got;
-    CHECK(!Mailbox_Next(&b, arena, &got) && !Mailbox_Next(&c, arena, &got));
-    b32 came = Mailbox_Next(&a, arena, &got);
+    CHECK(!Mailbox_Next(&b, arena, b_true, &got) && !Mailbox_Next(&c, arena, b_true, &got));
+    b32 came = Mailbox_Next(&a, arena, b_true, &got);
     CHECK(came);
     if (came) {
         CHECK(got.number == 7 && got.time > 1700000000);
@@ -499,18 +499,23 @@ static void test_sessions(Arena *arena) {
         CHECK_STR(got.place, "src/a.c#main");
         CHECK_STR(got.text, "why\nis this\there?");
     }
-    CHECK(!Mailbox_Next(&a, arena, &got));                      /* once */
+    CHECK(!Mailbox_Next(&a, arena, b_true, &got));              /* once */
     OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\tha")); /* half a line waits for its end */
-    CHECK(!Mailbox_Next(&a, arena, &got));
+    CHECK(!Mailbox_Next(&a, arena, b_true, &got));
     OS_FileAppend(a.mail, Str8Lit("lf\nsay\t1\tclaude\t\tno mail\n"));
-    CHECK(Mailbox_Next(&a, arena, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
-    CHECK(!Mailbox_Next(&a, arena, &got)); /* that one was no mail */
+    CHECK(Mailbox_Next(&a, arena, b_true, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
+    CHECK(!Mailbox_Next(&a, arena, b_true, &got));                            /* that one was no mail */
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, arena, b_false, &got)); /* it waits while the session works */
+    CHECK(Mailbox_Next(&a, arena, b_true, &got) && got.number == 7 && !got.now);
+    m.now = b_true;
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, arena, b_false, &got) && got.now); /* this one doesn't */
+    m.now = b_false;
 
     /* another id, as after /clear: the mailbox is the same */
     one.session = Str8Lit("s-2");
     one.state = Str8Lit("rests");
     one.since = 40;
-    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, arena, &got));
+    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, arena, b_true, &got));
     n = Sessions_List(arena, Str8Lit("/some/project"), &all);
     CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
           all[1].since == 40 && Str8Match(all[1].root, Str8Lit("/some/project")) && !all[0].state.size);
@@ -1369,8 +1374,96 @@ static void test_feed_sessions(void) {
     View *v = held_view();
     char const *sessions[] = { "a", "a", "b", "b", "a", "", "" };
     for (u32 i = 0; i < ArrayCount(sessions); i++)
-        View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[i]), Str8(0, 0), Str8Lit("reading"), 1 + i);
+        View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[i]), 0, Str8(0, 0), Str8Lit("reading"),
+                     1 + i);
     CHECK(v->feed_count == 4);
+}
+
+/* the messages of the user the session was given, in the order they went */
+internal u32 chat_given(View *v, u64 *numbers, b32 *now) {
+    u32 n = 0;
+    for (ViewCmd c; (c = View_NextCommand(v)).kind != VCmd_None;)
+        if (c.kind == VCmd_Write) {
+            *now = c.line == 1;
+            numbers[n++] = c.number;
+        }
+    return n;
+}
+
+internal void chat_says_to(View *v, char const *session, u64 answers, char const *text) {
+    View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8C(session), answers, Str8(0, 0), Str8C(text), 1);
+}
+
+/* what the user writes goes to one session, when that rests, and is theirs until it has it */
+internal void test_chat(void) {
+    ArenaTemp t = ScratchGet(0, 0);
+    View *v = held_view();
+    AgentSession s[2] = { { .id = Str8Lit("0123456789ab"), .session = Str8Lit("one"), .name = Str8Lit("first") },
+                          { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .from = Str8Lit("claude") } };
+    s[0].state = Str8Lit("works");
+    s[0].since = 900;
+    View_SetSessions(v, s, 2, 1000);
+    chat_says_to(v, "two", 0, "before");
+    View_Text(v, Str8Lit("i"));
+    CHECK(v->chat.menu && !v->chat.typing); /* nobody is chosen but by the user */
+    View_Key(v, VKey_Enter, 0);
+    CHECK(v->chat.typing && v->chat.to.id_len == 12 && chat_hides(v, &v->feed[0]));
+
+    u64 given[8];
+    b32 now = b_false;
+    View_Text(v, Str8Lit("why?"));
+    View_Key(v, VKey_Enter, 0);
+    View_Paste(v, Str8Lit("two\nlines"));
+    View_Key(v, VKey_Enter, 0);
+    CHECK(v->chat.wait_count == 2 && !chat_given(v, given, &now)); /* it works: they wait here */
+    s[0].state = Str8(0, 0);
+    View_SetSessions(v, s, 2, 1000);
+    CHECK(!chat_given(v, given, &now)); /* nor blindly */
+    s[0].state = Str8Lit("rests");
+    s[0].since = 1001;
+    View_SetSessions(v, s, 2, 1001);
+    CHECK(chat_given(v, given, &now) == 1 && !now); /* one at a time, the first first */
+    View_SetSessions(v, s, 2, 1002);
+    CHECK(!chat_given(v, given + 1, &now) && v->chat.wait_count == 2);
+
+    String8 back = Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\" place=\"a\">\nwhy?\n</channel>",
+                         (unsigned long long)given[0]);
+    View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), back, 1);
+    u32 q = v->feed_count - 1;
+    CHECK(v->chat.wait_count == 1 && v->feed[q].kind == Feed_Prompt); /* now it has it */
+    CHECK_STR(feed_text(&v->feed[q]), "why?");
+    View_SetSessions(v, s, 2, 1002);
+    CHECK(!chat_given(v, given + 1, &now)); /* its turn hasn't been seen to begin */
+    chat_says_to(v, "one", given[0], "so that it ends");
+    chat_says_to(v, "one", 0, "It is so that it **ends**.");
+    q = v->feed_count - 1;
+    CHECK(v->feed[q].number == given[0] && v->feed[q].first_len == 15 &&
+          v->feed[q].text_len > 30); /* once, with the rest */
+    s[0].since = 1005;
+    View_SetSessions(v, s, 2, 1005);
+    CHECK(chat_given(v, given + 1, &now) == 1 && given[1] > given[0]);
+    chat_says_to(v, "one", given[1], "both"); /* no hook said so: the answer does */
+    CHECK(!v->chat.wait_count && v->feed_count == q + 3);
+    CHECK_STR(feed_text(&v->feed[q + 1]), "two\nlines");
+
+    /* busy for so long that it may have been stopped: the user may send it all the same */
+    s[0].state = Str8Lit("works");
+    s[0].since = 1010;
+    View_SetSessions(v, s, 2, 1010 + 400);
+    View_Text(v, Str8Lit("now"));
+    View_Key(v, VKey_Enter, 0);
+    b32 may, bad;
+    chat_wait_said(v, t.arena, 0, &may, &bad);
+    CHECK(may && !bad && !chat_given(v, given, &now));
+    Hot all_the_same = { .kind = Hot_ChatNow };
+    CHECK(chat_click(v, &all_the_same) && chat_given(v, given, &now) == 1 && now);
+
+    /* ended: its words stay, and nobody else gets them */
+    View_NotWritten(v, given[0]);
+    s[1].state = Str8Lit("rests");
+    View_SetSessions(v, s + 1, 1, 1500);
+    CHECK(v->chat.ended && v->chat.wait_count == 1 && !chat_given(v, given, &now));
+    ScratchRelease(t);
 }
 
 /* what stands over the editor has the letters first, though the editor has the focus */
@@ -2821,6 +2914,7 @@ int main(void) {
     setenv("XDG_STATE_HOME", g_home, 1);
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
+    test_chat();
     test_round();
     test_dashes();
     test_hash(arena);

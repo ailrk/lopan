@@ -713,6 +713,7 @@ typedef struct {
 typedef struct {
     u64 number, time; /* time 0 when writing: now */
     String8 root, place, text;
+    b32 now; /* the user won't wait till the session rests, or nobody says what it does */
 } UserMsg;
 
 /* for the agent's program: the mailbox that it alone reads, as long as it runs */
@@ -723,7 +724,8 @@ typedef struct {
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
 b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
-b32 Mailbox_Next(Mailbox *box, Arena *arena, UserMsg *out); /* the first one not read yet; false: none */
+/* the first one not read yet; false: none, or it waits till the session rests and that doesn't */
+b32 Mailbox_Next(Mailbox *box, Arena *arena, b32 rests, UserMsg *out);
 void Mailbox_Close(Mailbox *box);
 
 /* for the window: the sessions on that project, in it or around it, the last one started first */

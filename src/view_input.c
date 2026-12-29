@@ -203,6 +203,8 @@ internal void grab_info_bar(View *v, f32 y) {
 
 /* a left click on something drawn to be clicked: a row, a button, a bar */
 internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
+    if (chat_click(v, h))
+        return;
     switch (h->kind) {
     case Hot_Node:
         go_to(v, h->arg, b_true);
@@ -266,6 +268,10 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_More:
         v->rel_open[h->arg & 1] = !v->rel_open[h->arg & 1];
         break;
+    case Hot_FeedMore:
+        if (h->arg < v->feed_count)
+            v->feed[h->arg].open = !v->feed[h->arg].open;
+        break;
     case Hot_FeedFold:
         v->feed_folded = !v->feed_folded;
         command(v, VCmd_Setting, Str8Lit("log"), 1, v->feed_folded ? Str8Lit("folded") : Str8(0, 0));
@@ -327,6 +333,7 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         hit_pick(v, h->arg);
         break;
     case Hot_Search:
+        chat_line_leave(v);
         v->searching = b_true;
         v->prompt = Prompt_Search;
         run_search(v);
@@ -433,6 +440,12 @@ void View_MouseDown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 mods) {
         return;
     v->down_clicks = clicks;
     editor_click_focus(v, hot_at(v, x, y)); /* the editor keeps the keys while it is what is clicked */
+    if (v->editor.open && v->editor.focused)
+        chat_line_leave(v);
+    if (v->chat.menu) {
+        Hot *on = hot_at(v, x, y);
+        v->chat.menu = on && (on->kind == Hot_ChatMenu || on->kind == Hot_ChatPick);
+    }
     if (v->help) {
         v->help = b_false;
         return;
@@ -903,6 +916,8 @@ void View_Key(View *v, u32 key, u32 mods) {
         return;
     b32 other =
         v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
+    if (!other && chat_key(v, key, mods))
+        return;
     if (!other && editor_key(v, key, mods))
         return;
     if (v->grain_menu) {
@@ -1090,6 +1105,9 @@ internal void map_char(View *v, u8 c) {
         v->follow = !v->follow;
         View_Toast(v, v->follow ? TR("following changes") : TR("stopped following"), v->now);
         break;
+    case 'i':
+        chat_begin(v);
+        break;
     case 'F':
         ask(v, VCmd_Fullscreen);
         break;
@@ -1117,6 +1135,8 @@ void View_Text(View *v, String8 s) {
         v->list_at = 0;
         return;
     }
+    if (!v->help && !v->grain_menu && chat_text(v, s))
+        return;
     if (editor_find_text(v, s))
         return;
     if (s.size != 1)
@@ -1161,6 +1181,10 @@ internal b32 map_has_keys(View *v) {
 void View_Paste(View *v, String8 s) {
     if (!v->ix)
         return;
+    if (v->chat.typing && !v->searching) {
+        chat_text(v, s);
+        return;
+    }
     String8 line = first_line_with_text(s);
     if (!line.size)
         return;

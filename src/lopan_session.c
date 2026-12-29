@@ -9,7 +9,8 @@
  *   ID.about   whose it is, a line: <session> TAB <name> TAB <from> TAB <started> TAB <state> TAB
  *              <since> TAB <root>
  *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <place> TAB
- *              <text>. root: the project the window shows, to whose inbox the answer goes
+ *              <text>. root: the project the window shows, to whose inbox the answer goes. `now` in the place of
+ *              `write`: not held till the session rests
  *   ID.lock    held as long as that program runs. (Its own file: on Windows nobody else can read a file that is held)
  *
  * Only that program reads the mailbox, so a message reaches one session and never two. What lies in it speaks with the
@@ -102,7 +103,7 @@ b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose) {
     return ok;
 }
 
-b32 Mailbox_Next(Mailbox *box, Arena *arena, UserMsg *out) {
+b32 Mailbox_Next(Mailbox *box, Arena *arena, b32 rests, UserMsg *out) {
     if (box->lock == -1 || OS_StatPath(box->mail).size <= box->at)
         return b_false;
     String8 rest = Str8Skip(OS_FileRead(arena, box->mail), (usize)box->at);
@@ -113,8 +114,13 @@ b32 Mailbox_Next(Mailbox *box, Arena *arena, UserMsg *out) {
             return b_false;
         String8 line = Str8Prefix(rest, end);
         rest = Str8Skip(rest, end + 1);
+        String8 kind = Str8Eat(&line, '\t');
+        out->now = Str8Match(kind, Str8Lit("now"));
+        b32 waits = Str8Match(kind, Str8Lit("write"));
+        if (waits && !rests)
+            return b_false;
         box->at += end + 1;
-        if (!Str8Match(Str8Eat(&line, '\t'), Str8Lit("write")))
+        if (!waits && !out->now)
             continue;
         out->time = Str8ToU64(Str8Eat(&line, '\t'), 10);
         out->number = Str8ToU64(Str8Eat(&line, '\t'), 10);
@@ -191,7 +197,7 @@ b32 Session_Write(String8 id, UserMsg m) {
     /* (a file that isn't there is not made: nobody would read it) */
     if (box_lives(t.arena, id) && OS_StatPath(mail).kind == OS_Kind_File) {
         Out o = OutMake();
-        OutF(&o, "write\t%llu\t%llu\t", (unsigned long long)(m.time ? m.time : OS_UnixTime()),
+        OutF(&o, "%s\t%llu\t%llu\t", m.now ? "now" : "write", (unsigned long long)(m.time ? m.time : OS_UnixTime()),
              (unsigned long long)m.number);
         OutField(&o, m.root);
         OutStr(&o, Str8Lit("\t"));

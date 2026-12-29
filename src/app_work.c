@@ -555,7 +555,7 @@ internal void look_done(App *a, Job *j) {
             View_SetKindMeaning(a->view, where, text); /* kind KIND TEXT: what that kind of change means here */
             continue;
         }
-        View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, Str8(0, 0), where, text,
+        View_Message(a->view, Str8Match(kind, Str8Lit("say")) ? kind : Str8Lit("say"), from, Str8(0, 0), 0, where, text,
                      app_now(a));
     }
     if (j->text.size)

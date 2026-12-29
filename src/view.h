@@ -73,6 +73,8 @@ typedef enum {
     VCmd_Find,  /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
     VCmd_Look,  /* look for changes now: something is awaited */
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
+    VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
+                 * be held till the session rests */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
 } ViewCmdKind;
 
@@ -82,6 +84,7 @@ typedef struct {
     String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk). VCmd_Page: what is looked for */
     u32 nth;
     b32 shown; /* VCmd_Panel: with what is hidden in it (PageAsk) */
+    u64 number;
     u32 line;
     b32 has_pos;
     f64 x, y;
@@ -154,7 +157,13 @@ u32 View_PinCount(View *v);
 String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` lines (the script's state) */
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */
 /* session: which of the sender's it is of, by its id; empty: not known */
-void View_Message(View *v, String8 kind, String8 from, String8 session, String8 place, String8 text, f64 now);
+/* answers: the number of the user's message this is the answer to; 0: none */
+void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answers, String8 place, String8 text,
+                  f64 now);
+/* the agents' sessions that can be written to (Sessions_List), and the time: seconds since 1970 */
+void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now);
+void View_NotWritten(View *v, u64 number); /* VCmd_Write: that session has ended */
+b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, f64 now);
 void View_SetLeftPans(View *v,
