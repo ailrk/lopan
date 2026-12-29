@@ -374,6 +374,13 @@ internal b32 reader_signed(View *v, Reader *r) {
     return r->may == Read_Yes || (r->may == Read_No && v->now - r->no_since < READER_NO);
 }
 
+internal f32 reader_signs_h(View *v) {
+    f32 h = 0;
+    for (u32 k = 0; k < v->reader_count; k++)
+        h += reader_signed(v, &v->readers[k]) ? U(v, 24 + 6) : 0;
+    return h;
+}
+
 /* a sign for each that has an answer, in the corner at the foot, the panels away too */
 internal void draw_reader_signs(View *v) {
     Gfx *g = v->g;

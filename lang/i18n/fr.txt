@@ -476,7 +476,7 @@ waits for the one before it	attend le précédent
 not sent: nobody says if it is busy	non envoyé : on ne sait pas si elle est occupée
 looks busy for %u min	semble occupée depuis %u min
 waits: it asked for your yes in its terminal	attend : elle demande votre accord dans son terminal
-waits until it's done	attend qu'elle ait fini
+waits: busy	attend : occupée
 send anyway	envoyer quand même
 about 	sur 
 Choose a session to write to   i	Choisir une session à qui écrire   i

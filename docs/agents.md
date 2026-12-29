@@ -121,10 +121,14 @@ sign of the session having it.
 almost never followed an instruction that reached it in the middle of other
 work. So lopan holds your messages, in their order, and gives them one at a
 time when the session rests. Until then you can take one back with the ×,
-or click it to have its words in the line again. It counts as sent when the
-session shows that it has it. Closing lopan's window loses the messages that
-still wait. One message holds 32 KB; if a paste doesn't fit, lopan says so and
-adds nothing of it.
+or click it to have its words in the line again. A message counts as sent when the session
+shows that it has it. Closing lopan's window loses those that still wait.
+One message holds 32 KB; if a paste doesn't fit, lopan says so and adds
+nothing of it.
+
+The dot beside a session's name is green when it rests, and blinks while it
+works. It has another colour when the session waits for your yes, and is a
+ring when lopan doesn't know.
 
 - Stopping Claude Code with Esc runs no hook, so the session still looks
   busy. After five minutes lopan offers `send anyway`.

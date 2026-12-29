@@ -101,9 +101,9 @@ if len(said) == 5 and len(got) == 2:
     check("a session that has just begun is given the first message by itself", "chat_to halves" in said[1] and
           waits(1) == ["who halves it?: on its way"] and got[0]["content"] == "who halves it?")
     check("with what was selected, also when the agent points elsewhere meanwhile", got[0]["meta"]["place"] == "a.c")
-    check("the next ones wait, in their order", waits(2) == ["first: waits until it's done", "second: waits for the one before it"])
+    check("the next ones wait, in their order", waits(2) == ["first: waits: busy", "second: waits for the one before it"])
     check("when it has answered it gets the next", waits(3)[0] == "first: on its way" and got[1]["content"] == "first")
-    check("and has it when it says so", waits(4) == ["second: waits until it's done"] and "last prompt 1 0" in said[4])
+    check("and has it when it says so", waits(4) == ["second: waits: busy"] and "last prompt 1 0" in said[4])
 else:
     print(r.stdout[-3000:], r.stderr[-1000:])
 sys.exit(1 if failed else 0)

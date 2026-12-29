@@ -3241,6 +3241,241 @@ static void test_chat_reads(void) {
           !View_ReaderGiven(v, 10));
 }
 
+/* large letters, small windows, many that wait: all under the log stays in its panel, and what has no room is counted */
+/* where an entry's words stand in the window, as drawn last; -1: it isn't shown */
+static f32 stands_at(View *v, LogNo no) {
+    LogRow *r = log_row_of(v, no);
+    return r && r->no == no ? v->log.view_y + r->y - v->log.top : -1;
+}
+
+/* What is sent is in the log at once, and stays where it is when the session has it: it is one entry, not two. What
+ * waits stands at the foot, and what the session says meanwhile over it */
+static void test_chat_in_log(void) {
+    View *v = placed_view();
+    Chat *c = &v->chat;
+    Log *l = &v->log;
+    Gfx g = measured(1300, 860);
+    AgentSession s = { .id = Str8Lit("0123456789ab"),
+                       .session = Str8Lit("one"),
+                       .name = Str8Lit("called one"),
+                       .state = Str8Lit("rests") };
+    ArenaTemp t = ScratchGet(0, 0);
+    View_SetSessions(v, &s, 1, 0, 1000, 1);
+    chat_attach(v, 0);
+    for (u32 k = 0; k < 40; k++)
+        chat_says_to(v, "one", 0, "said before");
+    View_Draw(v, &g, 10);
+    View_Text(v, Str8Lit("why?"));
+    View_Key(v, VKey_Enter, 0);
+    View_Draw(v, &g, 10.1);
+    CHECK(c->wait_count == 1 && l->count == 41 && l->rows[40].no == c->waits[0].entry);
+    CHECK(!chat_can_back(v, 0) && !l->laid[log_slot(c->waits[0].entry)].note); /* it is on its way: nothing to say */
+    f32 at = stands_at(v, c->waits[0].entry), before = stands_at(v, 1 + 39);
+    u64 number = c->waits[0].number;
+    String8 back =
+        Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\">\nwhy?\n</channel>", (unsigned long long)number);
+    s.state = Str8Lit("works"); /* that is heard first */
+    s.since = 1001;
+    View_SetSessions(v, &s, 1, 0, 1001, 1);
+    View_Draw(v, &g, 10.4);
+    CHECK(!l->laid[log_slot(c->waits[0].entry)].note);
+    for (u32 twice = 0; twice < 2; twice++) {
+        View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), back, 10.5);
+        View_Draw(v, &g, 10.5);
+        CHECK(!c->wait_count && l->count == 41 && l->rows[40].no == l->next - 1);
+        CHECK(stands_at(v, l->next - 1) == at && stands_at(v, 40) == before);
+        CHECK(log_newest(v)->number == number && log_newest(v)->kind == Log_Prompt);
+        CHECK_STR(log_newest(v)->text, "why?");
+    }
+
+    /* it works: two wait, a long one opened; what comes stands over them */
+    View_Text(v, Str8Lit("first"));
+    View_Key(v, VKey_Enter, 0);
+    View_Paste(v, Str8Lit("1\n2\n3\n4\n5\n6\n7\n8\n9\n10"));
+    View_Key(v, VKey_Enter, 0);
+    View_Draw(v, &g, 11);
+    CHECK(c->wait_count == 2 && chat_can_back(v, 0) && chat_can_back(v, 1));
+    CHECK(l->laid[log_slot(c->waits[0].entry)].note == 1);
+    log_fold(v, c->waits[1].entry);
+    chat_says_to(v, "one", number, "Because.");
+    View_Draw(v, &g, 12);
+    CHECK(l->count == 44 && l->rows[42].no == c->waits[0].entry && l->rows[43].no == c->waits[1].entry);
+    CHECK(l->laid[log_slot(c->waits[1].entry)].open && !l->laid[log_slot(c->waits[1].entry - 1)].open);
+
+    /* the first is taken: nothing moves, though it waits for nothing now; its line goes when the answer comes */
+    log_to_newest(v);
+    View_Draw(v, &g, 12.5);
+    at = stands_at(v, c->waits[0].entry), before = stands_at(v, c->waits[1].entry);
+    s.state = Str8Lit("rests");
+    s.since = 1002;
+    View_SetSessions(v, &s, 1, 0, 1002, 1);
+    View_Draw(v, &g, 13);
+    CHECK(c->waits[0].sent && !chat_can_back(v, 0));
+    CHECK(stands_at(v, c->waits[0].entry) == at);
+    chat_taken(v, c->waits[0].number, Str8Hash(s.session));
+    View_Draw(v, &g, 13.1);
+    CHECK(c->wait_count == 1 && l->count == 44 && stands_at(v, l->next - 1) == at);
+    CHECK(stands_at(v, c->waits[0].entry) == before);
+    f32 h = l->laid[log_slot(l->next - 1)].h;
+    LogNo first = l->next - 1;
+    chat_says_to(v, "one", 0, "Well.");
+    View_Draw(v, &g, 14);
+    CHECK(l->laid[log_slot(first)].h == h - log_line_h(v));
+
+    /* the one that was opened stays so once it is taken; and one taken back is gone */
+    chat_taken(v, c->waits[0].number, Str8Hash(s.session));
+    View_Draw(v, &g, 15);
+    CHECK(log_open(v, l->next - 1) && l->laid[log_slot(l->next - 1)].open);
+    u32 rows = l->count;
+    s.state = Str8Lit("works");
+    View_SetSessions(v, &s, 1, 0, 1003, 1);
+    for (u32 k = 0; k < 30; k++) { /* (their places in the table are used again and again, and never twice) */
+        View_Text(v, Str8Lit("no"));
+        View_Key(v, VKey_Enter, 0);
+        View_Draw(v, &g, 16 + k);
+        CHECK(l->count == rows + 1 + Min(k, 2u));
+        if (k >= 2)
+            chat_take_back(v, k % 3, b_false);
+    }
+    usize live = 0;
+    for (u32 k = 0; k < ArrayCount(l->all); k++)
+        live += log_bytes(&l->all[k]);
+    CHECK(live == l->live);
+    ScratchRelease(t);
+}
+
+/* how many shapes as large as a session's dot are drawn in just this colour, left in the panels */
+static u32 dots_drawn(View *v, Gfx *g, f64 now, Color c) {
+    g_picture.count = 0;
+    View_Draw(v, g, now);
+    u32 n = 0;
+    for (u32 i = 0; i < g_picture.count; i++) {
+        Drawn *d = &g_picture.all[i];
+        n += d->w > 0 && d->w <= 9 && d->h <= 9 && d->x >= v->log.x + 12 && d->x <= v->log.x + 21 &&
+             MemMatch(&d->c, &c, sizeof(c));
+    }
+    return n;
+}
+
+/* A session that works: the dot of one that rests, blinking, in the head and in the list, on a dark ground and a light
+ * one; the window wakes when the dot changes, and only while one is in sight */
+static void test_chat_blinks(void) {
+    char const *does[] = { "rests", "works", "asks" };
+    for (u32 at = 0; at < 12; at++) {
+        View *v = placed_view();
+        b32 list = at / 6, works = at % 3 == 1;
+        Gfx g = { .w = 1300,
+                  .h = 860,
+                  .rect = kept_rect,
+                  .quad = kept_quad,
+                  .text = kept_text,
+                  .text_width = even_width,
+                  .mono_advance = one_wide,
+                  .clip = no_clip,
+                  .unclip = no_unclip };
+        g.ctx = &g;
+        View_SetDark(v, at / 3 % 2);
+        AgentSession s = { .id = Str8Lit("0123456789ab"),
+                           .session = Str8Lit("one"),
+                           .name = Str8Lit("called one"),
+                           .state = Str8C(does[at % 3]) };
+        View_SetSessions(v, &s, 1, 0, 1000, 1);
+        if (list)
+            v->chat.menu = v->follow = b_true;
+        else
+            chat_attach(v, 0);
+        v->chat.typing = b_false;
+        View_Draw(v, &g, 20);
+        Color green = v->pal.turn;
+        u32 on = dots_drawn(v, &g, 30.1, green), off = dots_drawn(v, &g, 30.7, green);
+        CHECK((on > 0) == (at % 3 != 2));
+        CHECK(works ? off == 0 : off == on);
+        CHECK(v->chat.blinks == works);
+        f64 next = View_NextChange(v, 30.1);
+        CHECK(works ? next > 0.44 && next < 0.46 : next < 0 || next > 0.8);
+        v->chat.menu = b_false;
+        if (list) { /* out of sight: nothing wakes for it */
+            View_Draw(v, &g, 31);
+            CHECK(!v->chat.blinks);
+        }
+    }
+}
+
+static void test_chat_foot_room(void) {
+    f32 const windows[][2] = { { 1300, 860 }, { 800, 600 }, { 1200, 800 }, { 500, 400 }, { 700, 300 } },
+              uis[] = { 1, 1.5f, 2 };
+    for (u32 at = 0; at < ArrayCount(windows) * ArrayCount(uis) * 2; at++) {
+        f32 const *window = windows[at / 2 % ArrayCount(windows)];
+        View *v = placed_view();
+        Chat *c = &v->chat;
+        Gfx g = { .w = window[0],
+                  .h = window[1],
+                  .rect = kept_rect,
+                  .quad = kept_quad,
+                  .text = kept_text,
+                  .text_width = even_width,
+                  .mono_advance = one_wide,
+                  .clip = no_clip,
+                  .unclip = no_unclip };
+        g.ctx = &g;
+        v->ui = uis[at / 2 / ArrayCount(windows)];
+        AgentSession s = { .id = Str8Lit("0123456789ab"),
+                           .session = Str8Lit("one"),
+                           .name = Str8Lit("called one"),
+                           .state = Str8Lit("works") };
+        View_SetSessions(v, &s, 1, 0, 1000, 1);
+        View_SetAsked(v, b_true);
+        chat_attach(v, 0);
+        if (at % 2) /* with a panel of what is selected, which goes along */
+            select_node(v, Idx_Find(v->ix, Str8Lit("m.c")));
+        for (u32 n = 0; n <= ArrayCount(c->waits); n++) {
+            View_Draw(v, &g, 10 + 5 * n);
+            View_Draw(v, &g, 12 + 5 * n);
+            f32 top = v->log.y + U(v, 30), end = v->log.y + v->log.h;
+            u32 lines = 0;
+            for (u32 i = 0; i < v->hot_count; i++) {
+                Hot *h = &v->hot[i];
+                if (h->kind != Hot_ChatBack && h->kind != Hot_ChatDrop && h->kind != Hot_ChatLine &&
+                    h->kind != Hot_ChatReads && h->kind != Hot_ChatAbout)
+                    continue;
+                CHECK(h->y >= top && h->y + h->h <= end);
+                lines += h->kind == Hot_ChatLine;
+            }
+            ChatFoot f = chat_foot(v, v->log.w, v->log.h - U(v, 30) - LOG_LEAST(v));
+            CHECK(lines == 1 && end <= g.h);
+            CHECK(v->log.count == n && v->log.room >= U(v, 46)); /* all that wait are in the log, which scrolls */
+            CHECK(chat_reads_said(v) == (c->reads_h > 0 && f.reads));
+            CHECK(f.reads || g.h < 700); /* it has its room, but in a very small window */
+            View_Text(v, Str8Lit("one more"));
+            View_Key(v, VKey_Enter, 0);
+            CHECK(c->wait_count == Min(n + 1, (u32)ArrayCount(c->waits)));
+        }
+    }
+}
+
+/* fingers and a wheel are told apart by the steps around one that could be of either */
+static void test_wheel_kind(void) {
+    WheelKind k = { 0 };
+    f64 t = 1;
+    for (u32 i = 0; i < 40; i++) /* a wheel: notches, and eighths of one */
+        CHECK(!View_WheelIsPad(&k, 1, 0, i % 2 ? 1 : -0.125f, t += 0.1));
+    CHECK(View_WheelIsPad(&k, 1, 0, 0.3f, t += 1));
+    f32 const steps[] = { 0.5f, 1, 0.25f, 0.125f, -0.5f, 2 }; /* of 5 points, 10, ... in the middle of it */
+    for (u32 i = 0; i < ArrayCount(steps); i++)
+        CHECK(View_WheelIsPad(&k, 1, 0, steps[i], t += 0.012));
+    CHECK(View_WheelIsPad(&k, 1, 0, 0.5f, t += 5)); /* fingers again, though it begins with such a step */
+    CHECK(View_WheelIsPad(&k, 1, 0.3f, 1, t += 5)); /* a little sideways: fingers */
+    CHECK(!View_WheelIsPad(&k, 1, 0, 1, t += 5));   /* a notch after a pause: a wheel, and it stays one */
+    CHECK(!View_WheelIsPad(&k, 1, 0, 1, t += 0.05));
+    CHECK(View_WheelIsPad(&k, 1, 0, 0.7f, t += 5));
+    CHECK(!View_WheelIsPad(&k, 2, 0, 0.5f, t += 0.1)); /* another device */
+    CHECK(View_WheelIsPad(&k, 1, 0, 0.7f, t += 5));
+    u32 n = 0;
+    while (n < 100 && View_WheelIsPad(&k, 1, 0, 0.125f, t += 0.05))
+        n++;
+    CHECK(n > 8 && n < 20); /* a wheel in eighths after fingers: found out */
+}
+
 /* a place shown is in the log under its session's name; and what another moved the map to isn't hidden */
 static void test_show_signed(void) {
     View *v = held_view();
@@ -4240,6 +4475,10 @@ int main(void) {
     test_chat_reads_drawn();
     test_fit_beside_log();
     test_show_signed();
+    test_chat_foot_room();
+    test_chat_in_log();
+    test_chat_blinks();
+    test_wheel_kind();
     test_tabs_odd(arena);
     test_panel();
     test_shown();

@@ -476,7 +476,7 @@ waits for the one before it	wartet auf die davor
 not sent: nobody says if it is busy	nicht gesendet: ob sie beschäftigt ist, ist nicht bekannt
 looks busy for %u min	scheint seit %u min beschäftigt
 waits: it asked for your yes in its terminal	wartet: sie bat in ihrem Terminal um dein Ja
-waits until it's done	wartet, bis sie fertig ist
+waits: busy	wartet: beschäftigt
 send anyway	trotzdem senden
 about 	zu 
 Choose a session to write to   i	Sitzung wählen, um ihr zu schreiben   i

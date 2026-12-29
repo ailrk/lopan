@@ -476,7 +476,7 @@ waits for the one before it	等待前一条
 not sent: nobody says if it is busy	未发送：不知道它是否忙碌
 looks busy for %u min	似乎已忙碌 %u 分钟
 waits: it asked for your yes in its terminal	等待中：它在终端里请求你同意
-waits until it's done	等它完成后发送
+waits: busy	等待中：忙碌
 send anyway	仍然发送
 about 	关于：
 Choose a session to write to   i	选择要写入的会话   i

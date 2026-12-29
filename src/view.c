@@ -99,7 +99,8 @@ internal ChangeKind change_kind(String8 word) {
 internal f64 change_seconds(u8 kind) {
     return kind == Change_Busy ? 2.0 : (kind == Change_Grew || kind == Change_Shrank) ? 30.0 : GLOW_SECONDS;
 }
-#define FLASH_SECONDS 1.6 /* a use gone to is lit this long */
+#define BLINK_ON      0.55 /* of every second a caret is there, and so is the dot of a session that works */
+#define FLASH_SECONDS 1.6  /* a use gone to is lit this long */
 
 #define CORNER 0 /* how round a card, a button and a message are: square */
 
@@ -608,8 +609,10 @@ typedef struct {
 
 typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: none */
 
-#define LOG_ROOM      2048  /* so many entries at most; the one numbered N has its things at N % LOG_ROOM */
-#define LOG_TEXT_MOST MB(8) /* and so much text, its styles counted, too. Past either the oldest go */
+#define LOG_ROOM      2048             /* so many entries at most; the one numbered N has its things at N % LOG_ROOM */
+#define LOG_WAITS     8                /* and the user's own that no session has yet. They stand after all others, */
+#define LOG_WAITS_NO  ((LogNo)1 << 62) /* so their numbers are above all others, until a session has them */
+#define LOG_TEXT_MOST MB(8)            /* and so much text, its styles counted, too. Past either the oldest go */
 
 typedef struct {
     LogNo no;
@@ -626,6 +629,7 @@ typedef struct {
     u8 *style;      /* Md_* per byte of the text; 0: plain */
     usize first;    /* an answer, when the session ended its turn with more words: how much is the answer; 0: all */
     u32 steps;
+    u32 noted; /* lines under the user's own that say what it waits for: their room stays until something follows */
 } LogEntry;
 
 /* a line of an entry, as it was broken: which part of its text, and where that stands, from the first one's top and left */
@@ -644,6 +648,7 @@ typedef struct {
     u32 count;
     f32 lines_h;
     b32 more; /* under them stands `more`, or `less` */
+    u32 note; /* ... and so many lines of what it waits for */
     f32 h;
 } LogLaid;
 
@@ -663,15 +668,16 @@ typedef struct {
 } LogPlace;
 
 typedef struct {
-    LogEntry all[LOG_ROOM];
-    LogNo first, next; /* those from first up to next are there */
-    Arena *arena;      /* their texts, and what is left of those that went */
+    LogEntry all[LOG_ROOM + LOG_WAITS]; /* (no 0: nothing there) */
+    LogNo first, next;                  /* those from first up to next are there */
+    Arena *arena;                       /* their texts, and what is left of those that went */
     usize live;
-    LogNo opened[LOG_ROOM]; /* what the reader opened: its number, or 0 */
+    LogNo wait_next;
+    LogNo opened[LOG_ROOM + LOG_WAITS]; /* what the reader opened: its number, or 0 */
 
     Arena *lines;
-    LogLaid laid[LOG_ROOM];
-    LogRow rows[LOG_ROOM]; /* those shown, the oldest first */
+    LogLaid laid[LOG_ROOM + LOG_WAITS];
+    LogRow rows[LOG_ROOM + LOG_WAITS]; /* those shown, the oldest first */
     u32 count;
     f32 lay_w, room, total, top; /* laid out for what width and height; how tall all is; what is at the upper edge */
 
@@ -720,13 +726,14 @@ typedef struct {
 /* what the user wrote and the session hasn't taken yet */
 typedef struct {
     u64 number;
+    LogNo entry; /* where it stands in the log */
     u8 box[12], text[CHAT_TEXT], place[300];
     u32 box_len, text_len, place_len;
-    b32 sent;    /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
-    f64 sent_at; /* that, or when it was handed on */
-    b32 got;     /* handed on: it can't be taken back any more */
-    b32 failed;  /* it couldn't be written there */
-    b32 reads;   /* it lets the session read this map: that was said when it was written */
+    b32 sent; /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
+    f64 given_at, sent_at; /* since when; sent_at: that, or when it was handed on */
+    b32 got;               /* handed on: it can't be taken back any more */
+    b32 failed;            /* it couldn't be written there */
+    b32 reads;             /* it lets the session read this map: that was said when it was written */
     enum {
         Back_No,
         Back_Away, /* it is to be taken back */
@@ -740,7 +747,7 @@ typedef struct {
     u32 left_out;   /* more run than that */
     ChatSession to; /* the one written to; to.id_len 0: none */
     b32 ended;      /* that one has */
-    ChatMsg waits[8];
+    ChatMsg waits[LOG_WAITS];
     u32 wait_count;
     u64 unix_now, next_number, last_number;
     /* who writes here and can't be written to: other agents, a session without lopan's tools */
@@ -768,6 +775,7 @@ typedef struct {
     f32 head_y, line_y, about_y, menu_y;
     f32 reads_x, reads_y, reads_w, reads_h; /* where the sentence stands that it may read; h 0: it doesn't */
     u32 reads_hot;                          /* what takes a click from this one on lies over it, or is it */
+    b32 blinks;                             /* the dot of a session that works was drawn: it goes on and off */
 } Chat;
 
 /* an agent's program that wants to read this map (view_reader.c), and what the user said */
@@ -1176,14 +1184,27 @@ internal b32 spot(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg, SpotLi
 internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h); /* view_input.c */
 internal b32 chat_hides(View *v, LogEntry const *e);
 internal String8 chat_says(View *v, LogEntry *e);
-internal b32 chat_taken(View *v, u64 number, u64 session, f64 now);
+internal b32 chat_taken(View *v, u64 number, u64 session);
+#define CHAT_NOTE_LINES 4 /* what is said under one that waits: no more lines than that */
 internal u64 chat_unwrap(String8 *text);
 internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now);
 internal b32 chat_same_turn(View *v, u64 session, String8 text);
 internal void chat_heard(View *v, String8 from, u64 session, String8 text);
 internal void chat_draw_head(View *v, f32 x, f32 y, f32 right);
-internal f32 chat_foot_h(View *v, f32 w);
-internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w);
+/* what of it stands under the log */
+typedef struct {
+    f32 h;
+    u32 lines; /* of the line one writes in */
+    b32 reads; /* the sentence that the session may read the map */
+    b32 about; /* what goes along */
+} ChatFoot;
+internal ChatFoot chat_foot(View *v, f32 w, f32 room);
+internal u32 chat_wait_of(View *v, LogEntry const *e);
+internal u32 chat_note_lines(View *v, Arena *arena, u32 k, f32 w, String8 *lines);
+internal void chat_draw_note(View *v, u32 k, f32 x, f32 w, f32 tx, f32 y);
+internal b32 chat_can_back(View *v, u32 k);
+internal f32 reader_signs_h(View *v);
+internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w);
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room);
 internal void chat_state(View *v, Out *o);
 /* view_reader.c */
@@ -1494,6 +1515,10 @@ internal b32 kind_is(String8 kind, char const *list) {
             return b_true;
     }
     return b_false;
+}
+
+internal b32 blink_on(View *v) {
+    return fmod(v->now, 1.0) < BLINK_ON;
 }
 
 internal b32 tilt_reading(View *v);
@@ -3217,10 +3242,9 @@ f64 View_NextChange(View *v, f64 now) {
     } while (0)
     if (v->toast_len)
         SOONER(Max(0.0, 3.4 - (now - v->toast_t0)));
-    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing) {
-        /* the caret is on for 0.55 of every second */
+    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing || v->chat.blinks) {
         f64 f = fmod(now, 1.0);
-        SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);
+        SOONER(f < BLINK_ON ? BLINK_ON - f : 1.0 - f);
     }
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));

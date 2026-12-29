@@ -660,6 +660,7 @@ internal void draw_all(View *v) {
     v->surface.reached = b_false;
     v->link_count = 0;
     v->chat.reads_h = 0;
+    v->chat.blinks = b_false;
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */

@@ -1074,6 +1074,10 @@ internal void draw_info(View *v) {
     f32 left = left_room(v) - (v->log.w > 0 ? v->log.h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     v->info_over = 0;
+    if (h > left && left < U(v, 40)) { /* the log has it all: a chat in a small window */
+        v->info_w = v->info_h = 0;
+        return;
+    }
     if (h > left) {
         /* too tall for its room: the lists scroll under the name, by the wheel */
         v->info_over = h - left;

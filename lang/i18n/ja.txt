@@ -476,7 +476,7 @@ waits for the one before it	前のメッセージを待っています
 not sent: nobody says if it is busy	未送信：作業中かどうか不明です
 looks busy for %u min	%u分前から作業中のようです
 waits: it asked for your yes in its terminal	待機中：ターミナルで許可を求めています
-waits until it's done	終わるまで待機します
+waits: busy	待機中：作業中
 send anyway	それでも送信
 about 	対象：
 Choose a session to write to   i	書き込むセッションを選択   i

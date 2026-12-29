@@ -17,6 +17,8 @@
 #define CHAT_SIGN_SECONDS 10  /* given to a session, and no sign of it for so long: that is said */
 #define CHAT_BUSY_SECONDS 300 /* it may have been stopped (Esc), of which nobody hears: it can be sent all the same */
 #define CHAT_LINES        5   /* the line to write in grows to so many */
+#define CHAT_HAND_SECONDS 2   /* handed to a session, it is with it before that: nothing is said of it so long */
+#define CHAT_ABOUT_H      19  /* what goes along */
 #define CHAT_READS_LINES  12  /* the sentence that it may read the map: more than it ever has */
 
 internal b32 chat_on(View *v) {
@@ -61,8 +63,12 @@ internal ChatSession *chat_find(View *v, u8 const *id, u32 len) {
 
 /* ---- what of the log is shown ---- */
 
+internal b32 chat_wait_shown(View *v, u32 k);
+
 /* another session's words, while one is written to */
 internal b32 chat_hides(View *v, LogEntry const *e) {
+    if (log_waits(e->no) && chat_wait_of(v, e) != NONE)
+        return chat_on(v) && !chat_wait_shown(v, chat_wait_of(v, e));
     return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->chat.to.hash;
 }
 
@@ -77,23 +83,20 @@ internal String8 chat_says(View *v, LogEntry *e) {
 internal void chat_wait_drop(View *v, u32 k) {
     Chat *c = &v->chat;
     c->wait_count--;
+    log_wait_drop(v, c->waits[k].entry);
     for (; k < c->wait_count; k++)
         c->waits[k] = c->waits[k + 1];
 }
 
-/* The session has it: from here on it is in the log, as the user's own words */
-internal b32 chat_taken(View *v, u64 number, u64 session, f64 now) {
+/* The session has it: from here on it waits for nothing, and what the session says comes under it */
+internal b32 chat_taken(View *v, u64 number, u64 session) {
     Chat *c = &v->chat;
-    for (u32 k = 0; number && k < c->wait_count; k++) {
-        ChatMsg *m = &c->waits[k];
-        if (m->number != number)
-            continue;
-        LogEntry *e = log_push(v, Log_Prompt, Str8Lit("you"), session, Str8(m->place, m->place_len),
-                               Str8(m->text, m->text_len), now);
-        e->number = number;
-        chat_wait_drop(v, k);
-        return b_true;
-    }
+    for (u32 k = 0; number && k < c->wait_count; k++)
+        if (c->waits[k].number == number) {
+            log_settle(v, c->waits[k].entry, session);
+            chat_wait_drop(v, k);
+            return b_true;
+        }
     return b_false;
 }
 
@@ -208,7 +211,7 @@ internal void chat_give(View *v, ChatMsg *m, u32 line) {
     c->number = m->number;
     c->may_read = m->reads;
     if (!m->sent)
-        m->sent_at = v->now;
+        m->sent_at = m->given_at = v->now;
     m->sent = b_true;
 }
 
@@ -465,6 +468,7 @@ internal void chat_send(View *v) {
         m->place_len = (u32)place.size;
         MemCopy(m->place, place.str, place.size);
     }
+    m->entry = log_wait(v, c->to.hash, m->number, Str8(m->place, m->place_len), Str8(m->text, m->text_len), v->now);
     c->text_len = 0;
     log_to_newest(v);
     chat_give_next(v);
@@ -584,13 +588,16 @@ internal b32 chat_click(View *v, Hot *h) {
 
 /* ---- drawn ---- */
 
-/* what a session does, as a dot: full when it rests, in another colour when it works, or waits for a yes; else a ring */
+/* What a session does, as a dot: full when it rests; the same, and it blinks, when it works; in another colour when it
+ * waits for a yes; else a ring */
 internal void chat_dot(View *v, f32 x, f32 cy, ChatDoes does, b32 ended) {
     f32 d = U(v, 9);
-    Color c = ended || does == Chat_Unknown ? v->pal.dim
-              : does == Chat_Rests          ? v->pal.turn
-              : does == Chat_Works          ? v->pal.glow
-                                            : v->pal.out;
+    Color c = ended || does == Chat_Unknown ? v->pal.dim : does == Chat_Asks ? v->pal.out : v->pal.turn;
+    if (!ended && does == Chat_Works) {
+        v->chat.blinks = b_true;
+        if (!blink_on(v))
+            c = Fade(c, 0.2f);
+    }
     Gfx_Round(v->g, x, cy - d / 2, d, d, d / 2, c);
     if (ended || does == Chat_Unknown)
         Gfx_Round(v->g, x + U(v, 1.5f), cy - d / 2 + U(v, 1.5f), d - U(v, 3), d - U(v, 3), d / 2, v->pal.panel);
@@ -713,18 +720,26 @@ internal u32 chat_reads_rows(View *v, f32 w) {
     return Max(may, not);
 }
 
-internal f32 chat_foot_h(View *v, f32 w) {
+/* What stands under the log, in the room there is for it. The line comes first, then the sentence, whole or not at all,
+ * and what goes along */
+internal ChatFoot chat_foot(View *v, f32 w, f32 room) {
+    ChatFoot f = { 0 };
     if (!chat_any(v))
-        return 0;
+        return f;
     String8 lines[128], *from;
-    f32 h = U(v, 7 + 5 + 5 + 8) + U(v, 17) * (f32)(chat_on(v) ? chat_line_wrap(v, w, lines, &from) : 1);
-    if (chat_on(v) && chat_about(v).size)
-        h += U(v, 19);
-    for (u32 k = 0; k < v->chat.wait_count; k++)
-        if (chat_wait_shown(v, k))
-            h += U(v, 43);
-    u32 n = chat_reads_rows(v, w);
-    return h + (n ? U(v, 16) * (f32)n + U(v, 8) : 0);
+    f32 lh = U(v, 17);
+    f.h = U(v, 7 + 5 + 5 + 8);
+    f.lines = chat_on(v) ? chat_line_wrap(v, w, lines, &from) : 1;
+    while (f.lines > 1 && f.h + lh * (f32)f.lines > room)
+        f.lines--;
+    f.h += lh * (f32)f.lines;
+    u32 rows = chat_reads_rows(v, w);
+    f32 reads = rows ? U(v, 16) * (f32)rows + U(v, 8) : 0;
+    f.reads = rows && f.h + reads <= room;
+    f.h += f.reads ? reads : 0;
+    f.about = chat_on(v) && chat_about(v).size && f.h + U(v, CHAT_ABOUT_H) <= room;
+    f.h += f.about ? U(v, CHAT_ABOUT_H) : 0;
+    return f;
 }
 
 /* why a message isn't with the session yet; `may`: it can be sent all the same; `bad`: something is wrong */
@@ -768,7 +783,7 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
     }
     if (s->does == Chat_Asks)
         return TR("waits: it asked for your yes in its terminal");
-    return TR("waits until it's done");
+    return TR("waits: busy");
 }
 
 /* the x that takes something away */
@@ -779,42 +794,62 @@ internal void chat_cross(View *v, f32 x, f32 y, f32 s, u32 kind, u32 arg) {
     v->g->text(v->g->ctx, Font_Sans, fs, x + (s - w) / 2, y + s * 0.74f, cross, over ? v->pal.out : v->pal.dim, 0);
 }
 
-/* one that waits: its words, and under them why, and what can be done */
-internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
-    Gfx *g = v->g;
+/* ... of those that are told so in the log: nothing while it is just being handed on */
+internal String8 chat_note(View *v, Arena *arena, u32 k, b32 *may, b32 *bad) {
     ChatMsg *m = &v->chat.waits[k];
-    ArenaTemp t = ScratchGet(0, 0);
-    b32 may, bad;
-    String8 why = chat_wait_said(v, t.arena, k, &may, &bad), cut;
-    u8 buf[400];
-    f32 fs = U(v, 12.5f), ss = U(v, 11.5f), tx = x + U(v, 12), right = x + w - U(v, 12);
-    b32 here = !m->back && (!m->got || bad); /* once handed on it can't be taken back */
-    if (here) {
-        f32 bs = U(v, 20), bx = x + w - bs - U(v, 6);
-        spot(v, x + U(v, 4), y, bx - x - U(v, 6), bs, Hot_ChatBack, k, Spot_Pointer);
-        chat_cross(v, bx, y, bs, Hot_ChatDrop, k);
-        right = bx - U(v, 4);
-    }
-    f32 at = tx + g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 14), Str8Lit("you"), v->pal.out, 0) + U(v, 8);
-    String8 words = Str8(m->text, m->text_len);
-    words = Str8Copy(t.arena, Str8Prefix(words, text_cut(words, 1000))); /* one line of it is shown */
-    for (usize i = 0; i < words.size; i++)
-        if (words.str[i] == '\n')
-            words.str[i] = ' ';
-    text_fit(v, Font_Sans, fs, words, right - at, &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, fs, at, y + U(v, 14), cut, v->pal.dim, 0);
+    String8 why = chat_wait_said(v, arena, k, may, bad);
+    b32 handed = m->sent && !m->back && !*bad && v->now - m->given_at < CHAT_HAND_SECONDS;
+    return handed ? Str8(0, 0) : why;
+}
 
-    f32 end = x + w - U(v, 12);
-    if (may) {
+internal u32 chat_wait_of(View *v, LogEntry const *e) {
+    for (u32 k = 0; k < v->chat.wait_count; k++)
+        if (v->chat.waits[k].entry == e->no)
+            return k;
+    return NONE;
+}
+
+/* once handed on it can't be taken back; and what can be done is said, or it isn't there */
+internal b32 chat_can_back(View *v, u32 k) {
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 may, bad, said = chat_note(v, t.arena, k, &may, &bad).size != 0;
+    ScratchRelease(t);
+    ChatMsg *m = &v->chat.waits[k];
+    return said && !m->back && (!m->got || bad);
+}
+
+/* what stands to the right of a note: the x, and `send anyway` */
+internal f32 chat_note_right(View *v, b32 may) {
+    return U(v, 24) + (may ? v->g->text_width(v->g->ctx, Font_Bold, U(v, 11.5f), TR("send anyway")) + U(v, 14) : 0);
+}
+
+/* what is said under one that waits, in lines */
+internal u32 chat_note_lines(View *v, Arena *arena, u32 k, f32 w, String8 *lines) {
+    b32 may, bad;
+    String8 why = chat_note(v, arena, k, &may, &bad);
+    f32 room = Max(U(v, 60), log_text_w(v, w) - chat_note_right(v, may));
+    return why.size ? wrap_text(v, Font_Sans, U(v, 11.5f), why, room, room, lines, CHAT_NOTE_LINES) : 0;
+}
+
+/* ... at y, and what can be done */
+internal void chat_draw_note(View *v, u32 k, f32 x, f32 w, f32 tx, f32 y) {
+    Gfx *g = v->g;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 lines[CHAT_NOTE_LINES];
+    b32 may, bad;
+    chat_wait_said(v, t.arena, k, &may, &bad);
+    u32 n = chat_note_lines(v, t.arena, k, w, lines);
+    f32 ss = U(v, 11.5f), lh = log_line_h(v), end = x + log_text_x(v, w) + log_text_w(v, w);
+    for (u32 i = 0; i < n; i++)
+        g->text(g->ctx, Font_Sans, ss, tx, y + lh * ((f32)i + 0.76f), lines[i], bad ? v->pal.out : v->pal.dim, 0);
+    if (n && chat_can_back(v, k))
+        chat_cross(v, end - lh, y, lh, Hot_ChatDrop, k);
+    if (n && may) {
         String8 all = TR("send anyway");
-        f32 aw = g->text_width(g->ctx, Font_Bold, ss, all);
-        end -= aw;
-        spot(v, end - U(v, 6), y + U(v, 19), aw + U(v, 12), U(v, 18), Hot_ChatNow, k, Spot_Pointer);
-        g->text(g->ctx, Font_Bold, ss, end, y + U(v, 32), all, v->pal.link, 0);
-        end -= U(v, 10);
+        f32 aw = g->text_width(g->ctx, Font_Bold, ss, all), at = end - U(v, 24) - aw;
+        spot(v, at - U(v, 6), y, aw + U(v, 12), lh, Hot_ChatNow, k, Spot_Pointer);
+        g->text(g->ctx, Font_Bold, ss, at, y + lh * 0.76f, all, v->pal.link, 0);
     }
-    text_fit(v, Font_Sans, ss, why, end - tx, &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, ss, tx, y + U(v, 32), cut, bad ? v->pal.out : v->pal.dim, 0);
     ScratchRelease(t);
 }
 
@@ -854,7 +889,9 @@ internal f32 chat_draw_reads(View *v, f32 x, f32 y, f32 w) {
 internal void chat_reads_look(View *v) {
     Chat *c = &v->chat;
     f32 x = c->reads_x, y = c->reads_y, w = c->reads_w, h = c->reads_h;
-    b32 seen = h > 0 && x >= 0 && y >= 0 && x + w <= v->W && y + h <= v->H && v->hot_count < MAX_HOT;
+    f32 top = v->log.y + U(v, 30); /* in its panel, under the session's name */
+    b32 seen = h > 0 && x >= 0 && y >= top && x + w <= v->W && y + h <= Min(v->H, v->log.y + v->log.h) &&
+               v->hot_count < MAX_HOT;
     for (u32 k = c->reads_hot; seen && k < v->hot_count; k++) {
         Hot *over = &v->hot[k];
         if (over->kind != Hot_ChatReads && over->x < x + w && x < over->x + over->w && over->y < y + h &&
@@ -867,23 +904,16 @@ internal void chat_reads_look(View *v) {
         c->reads_of = 0;
 }
 
-/* under the log: what waits, what goes along, whether it may read the map, and the line */
-internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
+/* under the log: what goes along, whether it may read the map, and the line */
+internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
     Chat *c = &v->chat;
     u8 buf[400];
     String8 cut;
     f32 lh = U(v, 17), fs = U(v, 13), tx = x + U(v, 12);
-    /* (what waits stands between two lines) */
-    g->rect(g->ctx, x, y, w, Max(1, U(v, 1)), v->pal.panel_line);
-    for (u32 k = 0; k < c->wait_count; k++)
-        if (chat_wait_shown(v, k)) {
-            chat_draw_wait(v, k, x, y + U(v, 3), w);
-            y += U(v, 43);
-        }
     g->rect(g->ctx, x, y, w, Max(1, U(v, 1)), v->pal.panel_line);
     y += U(v, 7);
-    String8 about = chat_on(v) ? chat_about(v) : Str8(0, 0);
+    String8 about = f->about ? chat_about(v) : Str8(0, 0);
     c->about_y = 0;
     if (about.size) {
         f32 bs = U(v, 18), bx = x + w - bs - U(v, 6), ss = U(v, 11.5f);
@@ -894,14 +924,19 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
         g->text(g->ctx, Font_Sans, ss, at, y + U(v, 12), cut, node != NONE ? v->pal.ink : v->pal.dim, 0);
         chat_cross(v, bx, y - U(v, 1), bs, Hot_ChatAbout, 0);
         c->about_y = y + bs / 2;
-        y += U(v, 19);
+        y += U(v, CHAT_ABOUT_H);
     }
-    y += chat_draw_reads(v, x, y, w);
+    if (f->reads)
+        y += chat_draw_reads(v, x, y, w);
     /* the line stands in a frame, which says who has the keys as the editor's does: in this colour it has */
     u32 n = 1;
     String8 lines[128], *from = 0;
     if (chat_on(v) && (c->typing || c->text_len))
         n = chat_line_wrap(v, w, lines, &from);
+    if (n > f->lines) { /* its end, where one writes */
+        from += n - f->lines;
+        n = f->lines;
+    }
     f32 fx = x + U(v, 8), fw = w - U(v, 16), fh = lh * (f32)n + U(v, 10), edge = c->typing ? Max(1, U(v, 1.5f)) : 1;
     Gfx_Round(g, fx - edge, y - edge, fw + 2 * edge, fh + 2 * edge, U(v, CORNER), c->typing ? v->pal.in : v->pal.dim);
     Gfx_Round(g, fx, y, fw, fh, U(v, CORNER), v->pal.panel);
@@ -924,7 +959,7 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
         text_fit(v, Font_Sans, fs, hint, fw - U(v, 16), &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, tx, y + lh * 0.78f, cut, v->pal.dim, 0);
     }
-    if (c->typing && fmod(v->now, 1.0) < 0.55)
+    if (c->typing && blink_on(v))
         g->rect(g->ctx, tx + end + (end > 0 ? U(v, 1) : -U(v, 2.5f)), y + lh * ((f32)n - 1) + U(v, 1),
                 Max(1, U(v, 1.5f)), lh - U(v, 1), v->pal.ink);
     ScratchRelease(t);
@@ -1081,7 +1116,10 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
         if (r->kind == ChatRow_Session || r->kind == ChatRow_None)
             spot(v, ground, ry, ground_w, r->h, Hot_ChatPick, r->at, r->at == c->menu_at ? Spot_Yes : Spot_No);
         if (r->kind == ChatRow_Session || r->kind == ChatRow_Pale) {
+            b32 blinks = c->blinks;
             chat_draw_session(v, t.arena, &c->all[r->at], x, ry, ground_w + U(v, 8));
+            if (ry + U(v, 18) <= y || ry + U(v, 8) >= y + h)
+                c->blinks = blinks; /* its dot is out of the list's sight */
             continue;
         }
         u8 buf[600];
@@ -1127,6 +1165,9 @@ internal void chat_state(View *v, Out *o) {
              may ? " +" : "");
         ScratchRelease(t);
     }
+    for (u32 k = 0; k < v->hot_count; k++) /* what takes one back */
+        if (v->hot[k].kind == Hot_ChatDrop && v->hot[k].h > 0)
+            OutF(o, "chat_drop_at %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2), (int)(v->hot[k].y + v->hot[k].h / 2));
     if (v->log.w > 0 && !v->log.folded && chat_any(v))
         OutF(o, "chat_at %d %d %d %d %d\n", (int)(v->log.x + U(v, 40)), (int)c->head_y, (int)c->line_y, (int)c->about_y,
              (int)(c->menu ? c->menu_y : 0));
