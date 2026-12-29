@@ -431,11 +431,16 @@ internal void feed_draw_change(View *v, FeedEntry *e, f32 x, f32 w, f32 tx, f32 
 }
 
 /* an agent's steps folded: on one line joined with dots; too long, whole
- * steps go from the front first, and only the newest alone is ever cut */
+ * steps go from the front first, and only the newest alone is ever cut, at its end */
 internal void feed_draw_steps_folded(View *v, FeedEntry *e, f32 at, f32 baseline, f32 right) {
     Gfx *g = v->g;
     f32 afs = U(v, 12.5f) * 0.94f;
     String8 all = feed_text(e);
+    /* the newest, from a step's beginning: more has no room on a line */
+    if (all.size > 1000) {
+        all = Str8Skip(all, all.size - 1000);
+        Str8Eat(&all, '\n');
+    }
 
     u8 joined[1400];
     usize n = 0;
@@ -462,16 +467,14 @@ internal void feed_draw_steps_folded(View *v, FeedEntry *e, f32 at, f32 baseline
         }
         t = Str8Skip(t, Min(t.size, dot + 4));
     }
-    /* then the newest step, a character at a time from its front */
-    while (t.size > 4 && g->text_width(g->ctx, Font_Sans, afs, t) > fit) {
-        t = Str8Skip(t, 1);
-        while (t.size && (t.str[0] & 0xc0) == 0x80) {
-            t = Str8Skip(t, 1);
-        }
-    }
+    b32 dropped = t.size < n;
+    if (dropped)
+        fit -= g->text_width(g->ctx, Font_Sans, afs, Str8Lit("\xe2\x80\xa6 "));
+    u8 buf[1400];
+    text_fit(v, Font_Sans, afs, t, fit, &t, buf, sizeof(buf)); /* the newest alone: its beginning says what it is */
 
-    if (t.size < n) {
-        at += g->text(g->ctx, Font_Sans, afs, at, baseline, Str8Lit("\xe2\x80\xa6"), v->pal.dim, 0);
+    if (dropped) {
+        at += g->text(g->ctx, Font_Sans, afs, at, baseline, Str8Lit("\xe2\x80\xa6 "), v->pal.dim, 0);
     }
     at += g->text(g->ctx, Font_Sans, afs, at, baseline, t, v->pal.dim, 0);
     if (feed_steps(e) > 1) {
