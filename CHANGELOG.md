@@ -81,6 +81,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
   one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
   of three uses, and `w` that it doesn't follow such a name.
+- Ctrl+C, or a logout, in the middle of `lopan edit` no longer leaves half of the files changed: the edit is finished, its undo printed, and only
+  then does it end.
 - A file or folder that was closed to others after you renamed or moved it stays closed when you undo that. `u` gave it back the mode it had
   before.
 

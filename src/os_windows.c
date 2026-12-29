@@ -969,6 +969,15 @@ internal void std_open(FILE *f, int fd, DWORD which, char const *name) {
         setvbuf(f, 0, _IONBF, 0);
 }
 
+/* (There are no such signals: who logs out has the system end the programs, which asks none of those without a window) */
+void OS_EndWaits(b32 on) {
+    Unused(on);
+}
+
+b32 OS_EndAsked(void) {
+    return b_false;
+}
+
 void OS_SecondSignalEnds(void) {
 }
 

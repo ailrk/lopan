@@ -379,6 +379,9 @@ String8 Proj_RemoteHost(Project *p); /* the machine it is on; empty: this one */
 /* a project elsewhere: its connection ended now, from any thread, so a
  * question waiting on it returns; nothing for one on this disk */
 void Proj_Interrupt(Project *p);
+/* is its files' writer a lopan of ours, on this machine? Then an edit under way is waited for, however long: ended in the middle it
+ * would leave half of the files written, and nobody who knows which */
+b32 Proj_WrittenHere(Project *p);
 void Proj_Serve(void);        /* `lopan serve`: the other end, on stdin and stdout */
 void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
 b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */

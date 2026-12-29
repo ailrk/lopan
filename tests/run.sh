@@ -3971,6 +3971,9 @@ sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
 
 # a project somebody was given is looked at, and none of its commands runs
 sh "$here/given.sh" "$lopan" || fails=$((fails + 1))
+# a signal in the middle of an edit leaves no half of it
+said=$(python3 "$here/edit-ends.py" "$lopan" "$t/edit-ends" 2>&1) || true
+check "edit: a signal that ends lopan waits until what was begun is written ($said)" '[ -z "$said" ]'
 
 # what lets a release out, with a made-up GitHub
 sh "$here/release.sh" || fails=$((fails + 1))

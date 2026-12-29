@@ -560,7 +560,13 @@ void Proj_Serve(void) {
     Wire *in = (Wire *)calloc(1, sizeof(Wire));
     in->fd = OS_STDIN;
     Serving st = { .flags = Proj_Quiet };
+    b32 writes = b_false; /* an edit was asked for a moment ago */
     for (;;) {
+        /* (what was done in the window may be several edits: the next comes at once) */
+        if (writes && in->at == in->len && !OS_ReadWithin(in->fd, 1000)) {
+            OS_EndWaits(b_false);
+            writes = b_false;
+        }
         /* A frontend that stays is ended when nothing was asked for a while: a refresh does that, but a window that is
          * paused, or behind a connection that sleeps, asks for none. Without one this waits as long as it takes */
         while (in->at == in->len && Proj_FrontendsRunning(st.p) &&
@@ -572,6 +578,11 @@ void Proj_Serve(void) {
             ScratchRelease(t);
             break;
         }
+        if (Str8Match(word, Str8Lit("edit"))) { /* begun, it is finished, whoever ends this program meanwhile */
+            if (!writes)
+                OS_EndWaits(b_true);
+            writes = b_true;
+        }
         Out o = OutMake();
         String8 answer = serve_one(&st, t.arena, word, body, &o);
         wire_write(OS_STDOUT, answer, OutString(&o));
@@ -581,6 +592,8 @@ void Proj_Serve(void) {
     }
     serve_over(&st);
     free(in);
+    if (writes)
+        OS_EndWaits(b_false);
 }
 
 /* ---- here: the window's side ---- */
@@ -645,7 +658,12 @@ typedef struct Remote {
 internal b32 remote_call(Remote *r, Arena *arena, String8 word, String8 body, String8 *answer) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = OutMake();
+    b32 writes = Str8Match(word, Str8Lit("edit")); /* (begun, it is finished: Ctrl+C under `lopan edit`) */
+    if (writes)
+        OS_EndWaits(b_true);
     r->last_word = serve_one(r->here, t.arena, word, body, &o); /* `ok` or `no`: words of the program itself */
+    if (writes)
+        OS_EndWaits(b_false);
     *answer = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
     ScratchRelease(t);
@@ -1894,6 +1912,10 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
 void Proj_Interrupt(Project *p) {
     if (Proj_IsRemote(p) && !p->remote->here)
         OS_ProcKill(&p->remote->proc);
+}
+
+b32 Proj_WrittenHere(Project *p) {
+    return p && (!p->remote || (!p->remote->host.size && !p->remote->with.size));
 }
 
 b32 Proj_Gone(Project *p) {

@@ -202,6 +202,24 @@ internal void job_finish(App *a) {
 
 /* the job under way, to its end: the window stays alive, and after a
  * moment a card turns. Input other than closing the window is dropped. */
+#define QUIT_EDIT_MS 10000
+
+/* Quitting: a source that went quiet is not waited for. But an edit is, while it is written: for good if a lopan of ours writes it
+ * here, else for a while */
+internal void job_let_go(App *a) {
+    if (!a->quit_ms)
+        a->quit_ms = OS_NowMs();
+    if (!a->job || a->let_go)
+        return;
+    Project *p = __atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE);
+    b32 edits = a->job->undo.arena != 0;
+    if (edits && (Proj_WrittenHere(p) || OS_NowMs() - a->quit_ms < QUIT_EDIT_MS))
+        return;
+    a->let_go = b_true;
+    Proj_Interrupt(p);
+    Proj_InterruptOpening(); /* nor one that is quiet while it is opened */
+}
+
 internal void job_wait(App *a) {
     while (a->job && a->worker && !__atomic_load_n(&a->job_done, __ATOMIC_ACQUIRE)) {
         b32 show = app_now(a) - a->job_t0 > 0.15;
@@ -210,15 +228,14 @@ internal void job_wait(App *a) {
             do {
                 if (e.type == SDL_EVENT_QUIT) {
                     a->quit = b_true; /* once it is done */
-                    /* a source elsewhere that went quiet: not waited for */
-                    Proj_Interrupt(__atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE));
-                    Proj_InterruptOpening(); /* nor one that is quiet while it is opened */
                 } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                            e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
                     a->density = SDL_GetWindowPixelDensity(a->window);
                     settings_apply(a, b_false);
                 }
             } while (SDL_PollEvent(&e));
+        if (a->quit)
+            job_let_go(a);
         if (show && !(SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)))
             busy_frame(a);
     }
