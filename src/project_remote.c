@@ -779,6 +779,11 @@ internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) 
         any = any || records.size;
         if (!more)
             break;
+        /* no record in it, only the line that says what it is: a source that goes on like this never ends */
+        if (Str8FindSubstr(part, Str8Lit("\n")) + 1 >= part.size) {
+            came = b_false;
+            break;
+        }
         ArenaPopTo(t.arena, t.pos);
         String8 answer, version = Str8F(t.arena, "%llu", (unsigned long long)r->version);
         came = remote_ask(r, t.arena, "index-part", version, &answer);
