@@ -17,6 +17,9 @@
 #include <time.h>
 #include <signal.h>
 #include <sys/stat.h>
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#endif
 
 static int g_checks, g_failed;
 
@@ -2652,6 +2655,40 @@ static void test_way_tags(void) {
     CHECK(!wrong && moved > 100000);
 }
 
+#if !defined(_WIN32)
+static void only_asked(int sig) {
+    Unused(sig);
+}
+
+/* a window that hangs: the first signal asks it, the second ends it */
+static void test_second_signal(void) {
+    int const signals[2] = { SIGINT, SIGTERM };
+    for (u32 i = 0; i < 2; i++) {
+        int ready[2];
+        CHECK(pipe(ready) == 0);
+        pid_t pid = fork();
+        if (!pid) {
+            signal(signals[i], only_asked);
+            OS_SecondSignalEnds();
+            CHECK(write(ready[1], "r", 1) == 1);
+            for (;;)
+                sleep(1);
+        }
+        char c;
+        CHECK(read(ready[0], &c, 1) == 1);
+        int how = 0;
+        kill(pid, signals[i]);
+        struct timespec a_moment = { 0, 50000000 };
+        nanosleep(&a_moment, 0);
+        CHECK(waitpid(pid, &how, WNOHANG) == 0);
+        kill(pid, signals[i]);
+        CHECK(waitpid(pid, &how, 0) == pid && WIFSIGNALED(how) && WTERMSIG(how) == signals[i]);
+        close(ready[0]);
+        close(ready[1]);
+    }
+}
+#endif
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2715,6 +2752,9 @@ int main(void) {
     test_tint_contrast();
     test_row_key();
     test_way_tags();
+#if !defined(_WIN32)
+    test_second_signal();
+#endif
     test_name_part();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];

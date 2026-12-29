@@ -854,6 +854,9 @@ internal void std_open(FILE *f, int fd, DWORD which, char const *name) {
         setvbuf(f, 0, _IONBF, 0);
 }
 
+void OS_SecondSignalEnds(void) {
+}
+
 void OS_PrintToTerminal(void) {
     /* without a terminal, from Explorer: to nowhere, but to something that can be written */
     b32 there = GetConsoleWindow() || AttachConsole(ATTACH_PARENT_PROCESS);

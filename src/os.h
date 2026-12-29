@@ -114,6 +114,9 @@ b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 /* for a program with a window, first of all: what it prints goes to the terminal it was started from. On Windows
  * such a program has none of its own, nor is it given its parent's; elsewhere there is nothing to do */
 void OS_PrintToTerminal(void);
+/* Once whoever draws the window has set what Ctrl+C and SIGTERM do (ask it to close): the second of them ends the program,
+ * however long its window hasn't listened. On Windows there is nothing to do */
+void OS_SecondSignalEnds(void);
 
 /* become it; returns only if it could not be started */
 void OS_Exec(String8 *argv, u32 argc);

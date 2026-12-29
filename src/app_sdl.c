@@ -1569,9 +1569,12 @@ internal b32 sdl_failed(void) {
 internal b32 window_open(App *a, int width, int height) {
     if (a->scripted) /* also where the environment names a driver (SDL_VIDEODRIVER): that screen may be asleep */
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    if (a->scripted)
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); /* there is nobody to ask: it ends at once */
     SDL_SetAppMetadata("lopan", LOPAN_VERSION, "lopan");
     if (!SDL_Init(SDL_INIT_VIDEO))
         return sdl_failed();
+    OS_SecondSignalEnds();
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
     flags |= a->scripted ? SDL_WINDOW_HIDDEN : SDL_WINDOW_HIGH_PIXEL_DENSITY;
     a->window = SDL_CreateWindow("lopan", width, height, flags);

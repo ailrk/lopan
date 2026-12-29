@@ -775,6 +775,28 @@ u64 OS_NowMs(void) {
 void OS_PrintToTerminal(void) {
 }
 
+global void (*g_asked[2])(int); /* what SIGINT and SIGTERM did before */
+
+internal void asked_to_end(int sig) {
+    signal(sig, SIG_DFL);
+    void (*before)(int) = g_asked[sig == SIGTERM];
+    if (before != SIG_DFL && before != SIG_IGN)
+        before(sig);
+}
+
+void OS_SecondSignalEnds(void) {
+    int const signals[2] = { SIGINT, SIGTERM };
+    for (u32 i = 0; i < 2; i++) {
+        struct sigaction now;
+        if (sigaction(signals[i], 0, &now) != 0 || now.sa_flags & SA_SIGINFO || now.sa_handler == SIG_DFL ||
+            now.sa_handler == SIG_IGN)
+            continue; /* (it ends the program as it is, or isn't to be listened to) */
+        g_asked[i] = now.sa_handler;
+        now.sa_handler = asked_to_end;
+        sigaction(signals[i], &now, 0);
+    }
+}
+
 void OS_Exec(String8 *argv, u32 argc) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char **v = c_argv(scratch.arena, argv, argc);
