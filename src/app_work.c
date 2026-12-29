@@ -315,6 +315,13 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
+/* a browser starts no program: what a folder holds is asked for by a call there */
+#ifdef __EMSCRIPTEN__
+#define ASKS_HERE b_true
+#else
+#define ASKS_HERE b_false
+#endif
+
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
     String8 with, host, dir;
@@ -322,8 +329,8 @@ internal void open_work(App *a, Job *j) {
     if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
         p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
-    } else if (OS_Env("LOPAN_ASKS").size) {
-        /* the same questions as of a project elsewhere, answered in this program: tried before it is the only way */
+    } else if (ASKS_HERE || OS_Env("LOPAN_ASKS").size) {
+        /* the same questions as of a project elsewhere, answered in this program */
         p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
         p = Proj_Open(j->root, j->grain, Proj_Quiet);
