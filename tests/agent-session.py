@@ -95,6 +95,21 @@ expect("cleared, it rests, and has no name", kept(), ["fourth-4", "", "rests"])
 open(sessions + "/of-4194999", "w").write("gone\t\n")
 hook("UserPromptSubmit", "second-2", prompt="four")
 expect("those of agents that have ended go", sorted(os.listdir(sessions)), [f"of-{os.getpid()}"])
+
+
+def who(text):
+    """the kind and the sender of a message"""
+    for name in os.listdir(state + "/inbox"):
+        for line in open(os.path.join(state, "inbox", name)):
+            f = line.rstrip("\n").split("\t")
+            if len(f) == 5 and f[4] == text:
+                return f[0], f[2]
+
+
+hook("UserPromptSubmit", "fourth-4", prompt="typed", source="user")
+hook("UserPromptSubmit", "fourth-4", prompt="a job has ended", source="system")
+expect("what the user typed is theirs", who("typed"), ("prompt", "you"))
+expect("a prompt the agent sent itself is the agent's", who("a job has ended"), ("say", "claude"))
 server.stdin.close()
 server.wait(10)
 print("\n".join(wrong), end="")

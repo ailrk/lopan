@@ -1020,9 +1020,13 @@ internal void run_hook(String8 dir, String8 from) {
                 "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
                 "Without those tools: lopan tell . --from claude%s%.*s --at PLACE \"...\". Not for small talk.\n",
                 s.id.size ? " --session " : "", Str8Expand(s.id));
-        m.kind = Str8Lit("prompt");
+        /* A prompt may be one that the agent sends itself, as when a job in the background has ended. Claude Code has
+         * a word for who wrote it, but 2.1.331 doesn't say it yet: only what is said here is known not to be yours */
+        String8 source = j_str(ev, "source");
+        b32 yours = !source.size || Str8Match(source, Str8Lit("user"));
+        m.kind = yours ? Str8Lit("prompt") : Str8Lit("say");
         m.text = j_str(ev, "prompt");
-        if (!OS_Env("LOPAN_FROM").size)
+        if (yours && !OS_Env("LOPAN_FROM").size)
             m.from = Str8Lit("you");
     } else if (Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SubagentStop"))) {
         m.kind = Str8Lit("say");
