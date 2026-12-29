@@ -1931,28 +1931,34 @@ X
     out=$(on "$t/room.map" --script "goto lid; unfold; wait 1; state; goto box/jug; wait 1; state" 2>/dev/null | sed -n 's/^editor_title //p' | tr '\n' '|') || true
     check "editor: its title is the whole name of the box (got: $out)" '[ "$out" = "the whole lid|jug|" ]'
     # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
-    printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew FAKE_PANEL=%s/tab-panel\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
-    tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked
-        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
-        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; $1; wait 1; state" 2>/dev/null > "$t/tab-said" || true
+    # (the map is tests/log-map.sh's; $turn in a script and its words after it: the map is that from there on)
+    printf 'remote.tb env\nremote.tb.lopan %s\n' "$made" > "$t/config/lopan/settings"
+    log=$t/log.map turn="sh sh $here/log-map.sh $t/log.map"
+    on_log() { # SIZE SCRIPT, the words for the map at the start: d/a.txt is opened, and its last state is in tab-said
+        size=$1 script=$2; shift 2
+        : > "$log.asked"; rm -f "$log.answer"; sh "$here/log-map.sh" "$log" "$@"
+        "$app" "tb:$log" --size "$size" --script "goto d/a.txt; unfold; wait 1; $script; state" 2>/dev/null > "$t/tab-said" || true
+    }
+    tabbed() { # SCRIPT, words for the map: the open tab, its page and the cursor in the last state; then what was asked
+        script=$1; shift; on_log 1300x860 "$script; wait 1" "$@"
         sed -n 's/^selected d.//p; s/^editor_tab 1 //p; s/^pager \([0-9]\)/page \1/p; s/^pager_cursor /at /p' "$t/tab-said" | tail -4 | tr '\n' '|'
-        grep -v "panel" "$t/tab-asked" | sed -n 's#^files.d/[ab].txt.\([0-9].*\)#\1#p' | tr '\t\n' ' |' | sed 's/ |/|/g'
+        grep -v "panel" "$log.asked" | sed -n 's#^files.d/[ab].txt.\([0-9].*\)#\1#p' | sed 's/|*$//' | tr '\t\n' ' |' | sed 's/ |/|/g'
     }
     out=$(tabbed "wait 1")
     check "tabs: a log opens at the end of its last page, and nothing else is asked for (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 60 1|2 log|" ]'
     row=$(sed -n 's/^editor_tab //p' "$t/tab-said" | tr '\n' '|')
     check "tabs: their row, with what is said beside a name (got: $row)" '[ "$row" = "1 2 log|0 1 events | 3 of them|0 1 yaml | can'"'"'t be read|" ]'
-    out=$(tabbed "sh echo grown_after=new > $t/tab-grew; refresh")
-    check "tabs: at a log's end, the reader stays there as it grows (got: $out)" '[ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
-    out=$(tabbed "sh echo 3 > $t/tab-pages; refresh")
+    out=$(tabbed "$turn after=new; refresh"); deltas=$(grep -c '^index-delta' "$log.asked") || true
+    check "tabs: at a log's end, the reader stays there as it grows, and as only what is read changed, no delta is asked for (deltas: $deltas; got: $out)" '[ "$deltas" = 1 ] && [ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
+    out=$(tabbed "$turn pages=3; refresh")
     check "tabs: and goes on to its next page (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 3|at 60 1|"'
-    out=$(tabbed "page 1; wait 1; key home; key down; key down; sh echo \"grown_before='n1 n2 n3'\" > $t/tab-grew; refresh")
+    out=$(tabbed "page 1; wait 1; key home; key down; key down; $turn 'before=n1 n2 n3'; refresh")
     check "tabs: elsewhere on it, the reader stays on the same cell, wherever it is now (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 1|at 6 1|"'
     out=$(tabbed "key tab; key shift+tab; key tab; wait 1; goto d/b.txt")
     check "tabs: the window stays on a topic from box to box (got: $out)" 'echo "$out" | grep -q "^b.txt|1 events|page 1 1|"'
     out=$(tabbed "type q; goto d/b.txt; type o")
     check "tabs: opened, it is on the tab the source says is first (got: $out)" 'echo "$out" | grep -q "^b.txt|3 yaml|page 3 1|"'
-    out=$(tabbed "sh echo 3 > $t/tab-pages; refresh; key pageup"; tabbed "sh echo 3 > $t/tab-pages; refresh; page 1; wait 1; key pagedown")
+    out=$(tabbed "$turn pages=3; refresh; key pageup"; tabbed "$turn pages=3; refresh; page 1; wait 1; key pagedown")
     check "tabs: turned back to, a page of a log is at its end; read on to, at its start (got: $out)" 'echo "$out" | grep -q "^a.txt|3 log|page 3 2|at 60 1|.*a.txt|3 log|page 3 2|at 1 1|"'
     tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; state; key right; wait 1; state; key left" > /dev/null
     out=$(sed -n 's/^editor_size //p; s/^editor_across //p' "$t/tab-said" | tail -6 | tr '\n' '|')
@@ -1960,25 +1966,23 @@ X
     tabbed "type q; goto d/b.txt; unfold; wait 1; page 2; wait 1; swheel 700 640 -2; wait 1; state; swheel 700 640 -900; wait 1; state; swheel 700 640 900" > /dev/null
     out=$(sed -n 's/^editor_across //p' "$t/tab-said" | tail -3 | tr '\n' '|')
     check "editor: Shift and the wheel read it sideways, and stop at both ends (got: $out)" 'echo "$out" | grep -qE "^12\|1[0-9][0-9]\|0\|$"'
-    out=$(tabbed "page tab events; wait 1; sh echo gone > $t/tab-pages; refresh")
+    out=$(tabbed "page tab events; wait 1; $turn without=events; refresh")
     check "tabs: a tab that goes leaves the reader on the one the node opens on (got: $out)" 'echo "$out" | grep -q "^a.txt|2 log|page 2 2|"'
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)
     out=$(tabbed "page tab events; wait 1; click $link")
     check "tabs: a link leads into a tab, to a cell (got: $out)" 'echo "$out" | grep -q "^b.txt|1 log . none|page 1 1|at 40 1|"'
-    out=$(tabbed "sh echo mute > $t/tab-pages; page tab events; wait 1; state; sh echo 2 > $t/tab-pages; refresh")
+    page='page 1 of events\n'; printf 'files ok\nt\td/a.txt\t%s\t\t\t1\n' "$page" > "$t/mute" # (it forgets to say which tab that is of)
+    out=$(tabbed "sh cp $t/mute $log.answer; page tab events; wait 1; state; $turn after=new; refresh")
     missed=$(grep -c '^pager_missing' "$t/tab-said") || true
     check "tabs: a page that doesn't come is said, and comes with the next change (said: $missed times; got: $out)" '[ "$missed" = 1 ] && echo "$out" | grep -q "^a.txt|1 events . 3 of them|page 1 1|at 2 1|"'
-    out=$(tabbed "sh echo read > $t/tab-pages; sh echo grown_after=new > $t/tab-grew; refresh")
-    deltas=$(grep -c '^index-delta' "$t/tab-asked") || true
-    check "tabs: told that only what is read changed, the window asks for that and for no delta (deltas: $deltas; got: $out)" '[ "$deltas" = 1 ] && [ "$out" = "a.txt|2 log|page 2 2|at 61 1|2 log|2 log|" ]'
     at=$(tabbed "wait 1" > /dev/null; sed -n 's/^editor_tab_at \(.*\) yaml$/\1/p' "$t/tab-said" | tail -1)
     out=$(tabbed "click $at")
     check "tabs: a click opens one (got: $out)" 'echo "$out" | grep -q "^a.txt|1 yaml . can.t be read|page 1 1|"'
     # another project: what was read of the last one doesn't stand over it, though it has a file of that name; the same one
     # opened again (another connection to it): read on
     mkdir -p "$t/other/d"; echo 'int a;' > "$t/other/d/a.txt"
-    out=$(tabbed "open $t/other; wait 1; state; open tb:/x; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
-    again=$(tabbed "open tb:/x; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
+    out=$(tabbed "open $t/other; wait 1; state; open tb:$log; wait 1" > /dev/null; grep -c "^editor_title" "$t/tab-said") || true
+    again=$(tabbed "open tb:$log; wait 1" > /dev/null; sed -n 's/^editor_title //p' "$t/tab-said" | tail -1)
     check "tabs: another project opened, the editor is closed (left open: $out); the same again, it is not (got: $again)" '[ "$out" = 0 ] && [ "$again" = a.txt ]'
     # the wheel moves the text and leaves the cursor: the first arrow goes on from what is seen, and the text stays
     seen() { # SCRIPT: how far the page is scrolled and where the cursor is, in each state
@@ -2005,7 +2009,7 @@ X
     }
     out=$(shows "key up; key up; wait 1; goto d; wait 1; key down; type e; type 95; key enter; type /; type x; key pageup; state; goto d/a.txt; wait 1")
     check "nothing to read: said, and the text before it stays as it was (got: $out)" '[ "$out" = "nothing on d|at 58 1|tab log|at 58 1|" ]'
-    check "nothing to read: and nothing was written nor turned meanwhile" '! grep -q "^edit" "$t/tab-asked" && ! grep -q "a.txt.1" "$t/tab-asked"'
+    check "nothing to read: and nothing was written nor turned meanwhile" '! grep -q "^edit" "$log.asked" && ! grep -q "a.txt.1" "$log.asked"'
     out=$(shows "goto d; wait 1; state; goto d/b.txt; wait 1")
     check "nothing to read: a box that has something is read at once (got: $out)" 'case "$out" in "nothing on d|at 60 1|tab log"*) ;; *) false ;; esac'
     # a search in the editor: / where it has the keys, and it says what it looks through
@@ -2021,7 +2025,7 @@ X
     check "find: a capital finds only itself; no line left is said, and nothing is changed there (got: $out)" '[ "$out" = "at 60 1|find 1 0 60 ENTRY | none on this page|at 60 1|find 1 1 0 zzz | none on this page|" ]'
     out=$(found "type /; type 5; key ctrl+l; key up; key up; key up")
     check "find: only matching lines, and the arrows go over the others (got: $out)" '[ "$out" = "at 56 1|find 0 1 15 5 | 13 of 16 on this page|" ]'
-    out=$(found "type /; type 5; key ctrl+l; key end; sh echo 'grown_after=\"66 75\"' > $t/tab-grew; refresh")
+    out=$(found "type /; type 5; key ctrl+l; key end; $turn 'after=66 75'; refresh")
     check "find: it goes on as the log grows, and the reader with it (got: $out)" '[ "$out" = "at 62 1|find 0 1 16 5 | 17 of 17 on this page|" ]'
     out=$(found "type /; type 7; key tab; wait 1; key shift+tab; wait 1; goto d/b.txt; wait 1; wait 1")
     check "find: it stays from tab to tab and box to box (got: $out)" 'echo "$out" | grep -q "^at 7 7.find 1 0 60 7 | 1 of 6|$"'
@@ -2038,15 +2042,16 @@ X
     done | sort -u)
     check "tabs: none moves when another is chosen ($(echo "$places" | tr '\n' ' '))" '[ "$(echo "$places" | wc -l)" = 1 ] && echo "$places" | grep -q "log|.*events|.*yaml|"'
     # more of them than there is room for: the row moves only for one that isn't wholly in sight
-    printf '#!/bin/sh\nexport FAKE_TABS=many\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/m-source"; chmod +x "$t/m-source"
-    out=$("$app" /x --with "$t/m-source" --size 1000x860 --script "goto d/b.txt; unfold; wait 1; state; page tab topic number 3; wait 1; state; page tab topic number 9; wait 1; state; page tab topic number 8; wait 1; state; page tab topic number 1; wait 1; state" 2>/dev/null | awk '/^selected/ { if (n++) printf "|"; next } /^editor_tab_at/ { if (!($2 in seen)) printf "%s:%s ", $6, $2 }')
+    room "$(for n in $(seq 12); do printf 't|lid|a line\\\\n|||1|topic number %s\\n' $n; done)\n"; printf 'a\tlid\ttabs\t%s\n' "$(for n in $(seq 12); do printf '%s' "topic number $n\\t1\\n"; done)" >> "$t/room.map"
+    out=$(on "$t/room.map" --size 1000x860 --script "goto lid; unfold; wait 1; state; page tab topic number 3; wait 1; state; page tab topic number 9; wait 1; state; page tab topic number 8; wait 1; state; page tab topic number 1; wait 1; state" 2>/dev/null | awk '/^selected/ { if (n++) printf "|"; next } /^editor_tab_at/ { if (!($2 in seen)) printf "%s:%s ", $6, $2 }')
     first=$(echo "$out" | cut -d'|' -f1); later=$(echo "$out" | cut -d'|' -f3)
     check "tabs: the row stands still while the chosen one is in sight ($out)" '[ -n "$first" ] && [ "$first" = "$(echo "$out" | cut -d"|" -f2)" ] && [ "$first" != "$later" ] && [ "$later" = "$(echo "$out" | cut -d"|" -f4)" ] && [ "$first" = "$(echo "$out" | cut -d"|" -f5)" ]'
     # a tab whose source can look through all of it (its flag `find`): asked when Enter says so, and Esc leads back
-    all_of() { # SCRIPT: what was found in all of it, the bar, the cursor and the page, in the last state; then what was asked
-        FAKE_FLAGS=find tabbed "$1" > /dev/null
+    all_of() { # SCRIPT, how many lines of: what was found in all of it, the bar, the cursor and the page, in the last state; then what was asked
+        words=$(echo "$1" | sed 's/^.*type \/; type \([^;]*\).*/\1/')
+        tabbed "$1" flags=find "find=$words" > /dev/null
         sed -n '/^state/d; s/^pager \([0-9]\)/page \1/p; s/^pager_cursor /at /p; /^find_all [0-9]/p; s/^find [01] [01] [0-9]* //p' "$t/tab-said" | tail -${2:-3} | tr '\n' '|'
-        sed -n 's#^files.d/[ab].txt.\([0-9].*find.*\)#\1#p' "$t/tab-asked" | tr '\t\n' ' |' | sed 's/ |/|/g'
+        sed -n 's#^files.d/[ab].txt.\([0-9].*find.*\)#\1#p' "$log.asked" | sed 's/|*$//' | tr '\t\n' ' |' | sed 's/ |/|/g'
     }
     out=$(all_of "type /; type person 7")
     check "find in all: offered, and nothing is asked while one types (got: $out)" '[ "$out" = "page 2 2|at 60 13|person 7 | none on this page|" ] && grep -q "^find_all_at" "$t/tab-said"'
@@ -2057,7 +2062,7 @@ X
     out=$(all_of "page 1; wait 1; key home; key down; key down; type /; type person 7; key enter; wait 1; key escape; wait 1" 2)
     check "find in all: Esc leads back to the page and the cell (got: $out)" '[ "$out" = "page 2 1|at 3 1|1 log find person 7|" ] && ! grep -q "^find" "$t/tab-said"'
     out=$(all_of "type /; type entry 5; key enter; wait 1")
-    check "find in all: with a match on the page Enter goes to the next (got: $out)" 'case "$out" in "page 2 2|at 5"*"|") ;; *) false ;; esac; ! grep -q "find.entry" "$t/tab-asked"'
+    check "find in all: with a match on the page Enter goes to the next (got: $out)" 'case "$out" in "page 2 2|at 5"*"|") ;; *) false ;; esac; ! grep -q "find.entry" "$log.asked"'
     out=$(all_of "type /; type entry 5; key ctrl+enter; wait 1" 4)
     check "find in all: ... and Ctrl+Enter asks all the same (got: $out)" 'case "$out" in *"find_all 1 2 entry 5|entry 5 | looked through all|1 log find entry 5|") ;; *) false ;; esac'
     set -- $(all_of "type /; type entry 5" > /dev/null; sed -n 's/^find_all_at //p' "$t/tab-said")
@@ -2066,11 +2071,11 @@ X
     out=$(all_of "type /; type zzz; key enter; wait 1; key tab; wait 1; key shift+tab; wait 1" 2)
     check "find in all: another tab ends it (got: $out)" '! grep -q "^find_all " "$t/tab-said" && case "$out" in "at 60 1|zzz | none on this page|"*) ;; *) false ;; esac'
     out=$(tabbed "type /; type person 7; key enter; key ctrl+enter; wait 1")
-    check "find in all: a source that doesn't say it can is never asked (got: $out)" '! grep -q "find" "$t/tab-asked" && ! grep -q "^find_all" "$t/tab-said"'
-    # a panel in parts, as the made-up source gives it (FAKE_PARTS): what the window is tried on is as docs/remote.md has it
+    check "find in all: a source that doesn't say it can is never asked (got: $out)" '! grep -q "find" "$log.asked" && ! grep -q "^find_all" "$t/tab-said"'
+    # a panel in parts, as the made-up map has it: what the window is tried on is as docs/remote.md has it
+    for how in 1 old bare; do sh "$here/log-map.sh" "$t/parts-$how.map" parts=$how; done
     parted() { # KEY, FILE, =old: the panel about it in d/FILE.txt, its lines, then its spans after a line ----, fields parted by |
-        q=$(printf 'd/%s.txt\t1\trows\tpanel\t%s' "$2" "$1")
-        printf 'files\t%d\n%s\n' $((${#q} + 1)) "$q" | FAKE_PARTS=${3:-1} sh "$here/fake-source.sh" serve | sed 1d |
+        grep "^t	d/$2.txt	.*	1	rows	panel	$1$" "$t/parts-${3:-1}.map" |
             awk -F'\t' '{ n = split($3, l, /\\n/); for (i = 1; i < n; i++) print l[i]; print "----"; n = split($4, l, /\\n/); for (i = 1; i < n; i++) { gsub(/\\t/, "|", l[i]); print l[i] } }'
     }
     wrong=$(for k in 1 2 3 4 5 6 8; do for f in a b; do parted k$k $f | awk -F'|' -v of="k$k of $f" '
@@ -2089,16 +2094,14 @@ X
     out=$(parted k3 a | sed -n '/^name/,/^$/p' | sed -n 's/^\( *\)\([a-z]*\).*/\1\2/p' | tr '\n' '|'); edits=$(parted k3 a | grep -c '|e:k2$')
     check "parts: its table has rows in a row, and one in one of those, and a value to change (got: $out)" '[ "$out" = "name|title|count|home|  city|  zip|    code|next||" ] && [ "$edits" = 1 ]'
     check "parts: a source from before them says the same, but for the words of its tabs" \
-        '[ "$(parted k3 a)" = "$(parted k3 a old)" ] && [ "$(for f in 1 old; do printf "index-delta\t1\n0" | FAKE_PARTS=$f sh "$here/fake-source.sh" serve | grep -c "parts\|tint"; done | tr "\n" " ")" = "2 0 " ]'
-    printf 'remote.po env FAKE_PARTS=old\nremote.po.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
-    out=$("$app" po:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key down; key down; wait 1; state" 2>/dev/null | sed -n 's/^\(panel [0-9]* .*\)/\1/p; s/^editor_tab \([01]\) 1 /tab \1 /p' | tr '\n' '|')
+        '[ "$(parted k3 a)" = "$(parted k3 a old)" ] && [ "$(for f in 1 old; do grep "	tabs	" "$t/parts-$f.map" | grep -c "parts\|tint"; done | tr "\n" " ")" = "2 0 " ]'
+    out=$(on "$t/parts-old.map" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key down; key down; wait 1; state" 2>/dev/null | sed -n 's/^\(panel [0-9]* .*\)/\1/p; s/^editor_tab \([01]\) 1 /tab \1 /p' | tr '\n' '|')
     check "parts: of such a source the window shows all of the panel, one part under the other (got: $out)" '[ "$out" = "tab 1 rows|tab 0 bytes|panel 19 0 k3 | about k3|" ]'
     # the window shows its parts as tabs, stays on the one chosen, and folds what a row holds
-    printf '#!/bin/sh\nexport FAKE_PARTS=1 FAKE_LOG=%s/parts-asked\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/parts-source"; chmod +x "$t/parts-source"
     printf 'editor-size 0 460\n' > "$t/parts-set"
     in_parts() { # SCRIPT: the parts (the one shown in brackets), then the rows that hold others (+ open, - closed), of the last state
-        : > "$t/parts-asked"
-        LOPAN_SETTINGS="$t/parts-set" "$app" /x --with "$t/parts-source" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/parts-said" || true
+        : > "$t/parts-1.map.asked"
+        LOPAN_SETTINGS="$t/parts-set" on "$t/parts-1.map" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/parts-said" || true
         awk '/^selected/ { a = b = "" } /^part 1/ { sub(/^part 1 [0-9]+ [0-9]+ /, ""); a = a "[" $0 "] " } /^part 0/ { sub(/^part 0 [0-9]+ [0-9]+ /, ""); a = a $0 " " }
              /^fold/ { b = b ($2 ? "+" : "-") $5 } END { print a b }' "$t/parts-said"
     }
@@ -2125,8 +2128,7 @@ X
     check "parts: where it isn't there the first is shown, and it comes back where it is (got: $there)" '[ "$there" = "box d/b.txt fields box d/a.txt source " ]'
     out=$(in_parts "key home; $(down 4) wait 1; wait 1"); none=$(in_parts "key home; $(down 5) wait 1; wait 1")
     check "parts: a cell without the first opens on the next, and one without any has no tabs (got: $out and [$none])" '[ "$out" = "[read as] source " ] && [ -z "$none" ]'
-    sed 's/FAKE_PARTS=1/FAKE_PARTS=bare/' "$t/parts-source" > "$t/bare-source"; chmod +x "$t/bare-source"
-    out=$("$app" /x --with "$t/bare-source" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; key home; $(down 4) wait 1; wait 1; state" 2>/dev/null | sed -n 's/^part 1 [0-9]* [0-9]* //p; s/^head_line panel/over it line/p' | tr '\n' ' ')
+    out=$(on "$t/parts-bare.map" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; key home; $(down 4) wait 1; wait 1; state" 2>/dev/null | sed -n 's/^part 1 [0-9]* [0-9]* //p; s/^head_line panel/over it line/p' | tr '\n' ' ')
     check "parts: a part's name isn't put over its rows in place of the table's head (got: $out)" '[ "$out" = "read as " ]'
     out=$(in_parts "key home; wait 1; wait 1; key enter; key tab; wait 1; state; key shift+tab; key home; $(down 2) key space; wait 1")
     check "parts: in the panel Tab goes on to the next, and Space opens the row one is on (got: $out)" 'grep -q "^part 1 [0-9]* [0-9]* read as" "$t/parts-said" && [ "$out" = "[fields] read as source +3-1" ]'
@@ -2142,12 +2144,13 @@ X
     out=$(sed -n 's/^lit \(.*\) |.*/\1/p' "$t/parts-said" | tail -1); page=$(sed -n 's/^pager_cursor //p' "$t/parts-said" | tail -1)
     check "parts: on a field in the panel, the page's cursor is on it, too (lit $out, page at $page)" '[ "$out" = "k${page%% *}" ] && [ "$(sed -n "s/^fold \([01]\).*/\1/p" "$t/parts-said" | tail -2 | tr -d "\n")" = 10 ]'
     in_parts "key home; wait 1; wait 1; click $fold; wait 1; type e; type 9; key escape; key up; wait 1; wait 1; type e; type 7; key enter; wait 1" > /dev/null
-    check "parts: with rows open, e writes to the row it is on (asked: $(grep '^edit' "$t/parts-asked" | tr '\n' ' '))" '[ "$(grep -c "^edit" "$t/parts-asked")" = 1 ] && grep "^edit" "$t/parts-asked" | grep -q "e:k2.*7"'
+    check "parts: with rows open, e writes to the row it is on (asked: $(grep '^edit' "$t/parts-1.map.asked" | tr '\n' ' '))" '[ "$(grep -c "^edit" "$t/parts-1.map.asked")" = 1 ] && grep "^edit" "$t/parts-1.map.asked" | grep -q "e:k2.*7"'
     # its panel: more about the cell under the cursor, asked for when the cursor rests there
-    paneled() { # SCRIPT: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
-        tabbed "$1" > /dev/null
+    echo 'fresh\n' > "$t/fresh"
+    paneled() { # SCRIPT, words for the map: the panel in the last state (its lines, who has the keys, the cell, its first line), its cursor; then what was asked of it
+        tabbed "$@" > /dev/null
         sed -n '/^selected/h; /^panel /p; s/^panel_cursor /at /p; s/^pager_editing 1 /typing /p' "$t/tab-said" | tail -3 | tr '\n' '|'
-        sed -n 's/^files.d\/a.txt.\([0-9]\).log.panel.\(.*\)/ask \1 \2/p; s/^edit.write.\(e:[a-z0-9]*\)..\(.*\)/write \1 \2/p' "$t/tab-asked" | sed 's/[[:space:]]*$//; s/ 0$//' | tr '\n' '|' # (which of those with a key: said if it isn't the first)
+        sed -n 's/^files.d\/a.txt.\([0-9]\).log.panel.\(.*\)/ask \1 \2/p; s/^edit.write.\(e:[a-z0-9]*\)..\(.*\)/write \1 \2/p' "$log.asked" | tr '\t' ' ' | sed 's/[[:space:]|]*$//; s/ 0$//' | tr '\n' '|' # (which of those with a key: said if it isn't the first)
     }
     out=$(paneled "wait 1")
     check "panel: what there is to say about the cell the cursor is on (got: $out)" '[ "$out" = "panel 3 0 k60 | about k60|at 2 15|ask 2 k60|" ]'
@@ -2155,9 +2158,9 @@ X
     check "panel: asked for where the cursor rests, not on the way (got: $out)" '[ "$out" = "panel 3 0 k56 | about k56|at 2 15|ask 2 k58|ask 2 k56|" ]'
     out=$(paneled "wait 1; key up; key up; key up; wait 1")
     check "panel: nothing to say, and there is none (got: $out)" '[ "$out" = "ask 2 k60|ask 2 k57|" ]'
-    out=$(paneled "wait 1; key enter; key down; sh echo fresh > $t/tab-panel; refresh; wait 1")
+    out=$(paneled "wait 1; key enter; key down; $turn panel=$t/fresh; refresh; wait 1")
     check "panel: asked for again when something changed, the reader where they were in it (got: $out)" '[ "$out" = "panel 4 1 k60 | fresh|at 4 7|ask 2 k60|ask 2 k60|" ]'
-    out=$(paneled "wait 1; key enter; key down; type e; type 9; sh echo fresh > $t/tab-panel; refresh; wait 1")
+    out=$(paneled "wait 1; key enter; key down; type e; type 9; $turn panel=$t/fresh; refresh; wait 1")
     check "panel: a value being typed there goes with its cell (got: $out)" '[ "$out" = "typing 9|panel 4 1 k60 | fresh|at 4 7|ask 2 k60|ask 2 k60|" ]'
     out=$(paneled "wait 1; key enter; key down; key enter; type 42; key enter")
     check "panel: a value is changed there (got: $out)" 'echo "$out" | grep -q "|write e:k60 42|"'
@@ -2172,58 +2175,54 @@ X
     check "panel: a tab without one has none (got: $out)" '[ "$out" = "ask 2 k60|" ]'
     forget() { sed '/^editor-/d' "$t/config/lopan/settings" > "$t/settings.new"; mv "$t/settings.new" "$t/config/lopan/settings"; }
     # two rows with one key: the panel is told which of them, and tells them apart
-    twins="sh echo 'grown_before=60' > $t/tab-grew; refresh; wait 1; key end; wait 1"
-    out=$(paneled "$twins; key home; wait 1")
+    twins="$turn before=60 which=WHICH; refresh; wait 1; key end; wait 1"
+    out=$(paneled "$(echo "$twins" | sed s/WHICH//); key home; wait 1")
     check "panel: of two rows with one key it is told which (got: $out)" '[ "$out" = "panel 3 0 k60 | about k60|at 2 15|ask 2 k60 1|ask 2 k60|" ]'
-    : > "$t/tab-panel.old"
-    out=$(paneled "$twins")
-    check "panel: a source that says nothing of which is believed (got: $out)" 'echo "$out" | grep -q "^panel 3 0 k60 | about k60 number 1|"'
-    rm "$t/tab-panel.old"
+    out=$(paneled "$(echo "$twins" | sed s/WHICH/no/)")
+    check "panel: a source that says nothing of which is believed (got: $out)" 'echo "$out" | grep -q "^panel 3 0 k60 | about k60|"'
     # a link to what is not on the map: a source that can bring it does, and the editor goes on to the row
-    sed 's/FAKE_TABS=1/FAKE_TABS=1 FAKE_FIND=1/; s/^remote.tb/remote.tf/' "$XDG_CONFIG_HOME/lopan/settings" | grep "^remote.tf" > "$t/tf-settings"
-    cat "$t/tf-settings" >> "$XDG_CONFIG_HOME/lopan/settings"
     link=$(tabbed "page tab events" > /dev/null; sed -n 's/^pager_link //p' "$t/tab-said" | tail -1)
     linked() { # WHICH, SCRIPT: the link so many lines under the first of the events followed, then where one is, in the map, the editor and the panel
-        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
-        "$app" "${3:-tf}:/x" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key tab; wait 1; click ${link% *} $((${link#* } + $1 * 17)); $2 state" 2>/dev/null |
+        : > "$log.asked"; sh "$here/log-map.sh" "$log"
+        "$app" "tb:$log" --size 1300x860 --script "goto d/a.txt; unfold; wait 1; key tab; wait 1; click ${link% *} $((${link#* } + $1 * 17)); $2 state" -- "${3-flags=find}" 2>/dev/null |
             sed -n 's/^selected /on /p; s/^editor_tab 1 1 /tab /p; s/^pager_cursor /at /p; s/^\(panel [0-9]\)/\1/p; s/^toast \(not on.*\)/\1/p; s/^seeking /seeking /p' | tr '\n' '|'
     }
-    out=$(linked 2 "refresh; wait 0.1;")
+    out=$(linked 2 "$turn with=far; refresh; wait 0.1;")
     check "link: to what isn't on the map: it comes, the editor stands on the row, its panel at once (got: $out)" '[ "$out" = "on d/far.txt|tab log|at 40 1|panel 3 0 k40 | about k40|" ]'
     out=$(linked 3 "refresh; refresh; refresh; refresh;")
     check "link: what never comes is let go with a word, and one is where one was (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
-    out=$(linked 2 "goto d/b.txt; refresh; wait 1;")
+    out=$(linked 2 "goto d/b.txt; $turn with=far; refresh; wait 1;")
     check "link: gone elsewhere meanwhile, one stays there (got: $out)" 'echo "$out" | grep -q "^on d/b.txt|" && ! echo "$out" | grep -q "k40"'
     # a search that finds rows on pages: Enter opens the editor on the row, of a box on the map or of one that has yet to come
+    { printf 'find|row|0\n'; for hit in 'a|log|1|k40' 'a|log|2|k50' 'a|no such|3|k1' 'far|log|1|k40' 'lost|log|1|k40'; do echo "find|row|d/${hit%%|*}.txt|an event|row|d > somewhere|${hit#*|}"; done; } | map "$t/rows"
     rowed() { # KEYS after the answer, SCRIPT before the search
-        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
-        "$app" tf:/x --size 1300x860 --script "refresh; $2 type /; type row; wait 1; $1 wait 1; state" 2>/dev/null |
-            sed -n 's/^selected /on /p; s/^editor_tab 1 [0-9]* /tab /p; s/^pager_cursor /at /p; s/^find_row /row /p; s/^toast \(tf found.*\)/\1/p' | tr '\n' '|'
+        : > "$log.asked"; sh "$here/log-map.sh" "$log"; cat "$t/rows" >> "$log"
+        "$app" "tb:$log" --size 1300x860 --script "refresh; $2 type /; type row; wait 1; $1 wait 1; state" -- flags=find 2>/dev/null |
+            sed -n 's/^selected /on /p; s/^editor_tab 1 [0-9]* /tab /p; s/^pager_cursor /at /p; s/^find_row /row /p; s/^toast \(tb found.*\)/\1/p' | tr '\n' '|'
     }
     out=$(rowed "" "")
     check "find: rows on pages are listed each by itself (got: $out)" 'echo "$out" | grep -qF "row d/a.txt log 1 k40|row d/a.txt log 2 k50|row d/a.txt no such 3 k1|row d/far.txt log 1 k40|"'
     out=$(rowed "key enter;" "")
     check "find: Enter on one opens the editor on it (got: $out)" '[ "$out" = "on d/a.txt|tab log|at 40 1|" ]'
-    asked=$(grep -v panel "$t/tab-asked" | grep -c '^files.d/a.txt.[0-9]') || true
+    asked=$(grep -v panel "$log.asked" | grep -c '^files.d/a.txt.[0-9]') || true
     check "find: and asks for that page alone (asked: $asked)" '[ "$asked" = 1 ]'
     out=$(rowed "key down; key enter;" "goto d/a.txt; unfold; wait 1; page tab events; wait 1; key escape;")
     check "find: with the editor open on another tab, it goes there (got: $out)" '[ "$out" = "on d/a.txt|tab log|at 50 1|" ]'
     out=$(rowed "key down; key down; key enter;" "")
     check "find: a tab that isn't there: the one the box opens on (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|tab log|"'
-    out=$(rowed "key down; key down; key down; key enter; refresh; wait 0.1;" "")
+    out=$(rowed "key down; key down; key down; key enter; $turn with=far; refresh; wait 0.1;" "")
     check "find: in a box that isn't on the map: it comes, and the editor opens on the row (got: $out)" '[ "$out" = "on d/far.txt|tab log|at 40 1|" ]'
     out=$(rowed "key up; key enter; refresh; refresh; refresh; refresh;" "goto d/b.txt;")
-    check "find: ... that never comes: said, and nothing is opened (got: $out)" '[ "$out" = "on d/b.txt|tf found it, but did not put it on the map|" ]'
-    out=$(linked 2 "refresh; wait 1;" tb)
+    check "find: ... that never comes: said, and nothing is opened (got: $out)" '[ "$out" = "on d/b.txt|tb found it, but did not put it on the map|" ]'
+    out=$(linked 2 "refresh; wait 1;" flags=)
     check "link: a source that can't bring it is not asked (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
     # at the foot of the map: wide enough for the panel beside the page
     at_foot() { forget; printf 'editor-size 0 460\n' >> "$t/config/lopan/settings"; }
     at_foot
     # more than the panel has room for: its lines wrap, the wheel over it reads on, its edge can be drawn
     for n in $(seq 1 60); do printf '%s' "name$n  /a/long/path/to/something/that/no/panel/is/wide/enough/for/because/it/goes/on/and/on/$n\\n"; done > "$t/long-panel"
-    long() { # SIZE SCRIPT: rows, and the first in sight, of each state
-        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; cp "$t/long-panel" "$t/tab-panel"
-        "$app" tb:/x --size "$1" --script "goto d/a.txt; unfold; wait 1; wait 1; $2; state" 2>/dev/null > "$t/tab-said" || true
+    long() { # SIZE SCRIPT, words for the map: rows, and the first in sight, of each state
+        size=$1 script=$2; shift 2; on_log "$size" "wait 1; $script" "panel=$t/long-panel" "$@"
         sed -n 's/^panel_rows //p' "$t/tab-said" | tr '\n' '|'
     }
     edge=$(long 1300x860 "wait 1" > /dev/null; sed -n 's/^panel_edge //p' "$t/tab-said" | tail -1)
@@ -2253,7 +2252,6 @@ X
     check "panel: beneath the page in a narrow window: Page Up and Down read it, and turn no page (got: $out)" \
         '[ "$(echo $out | cut -d" " -f4)" -lt "$(echo $out | cut -d" " -f2)" ] && [ "$(echo $out | cut -d" " -f6)" -gt "$(echo $out | cut -d" " -f4)" ] && grep -q "^pager 2 2" "$t/tab-said"'
     out=$(long 1300x860 "key enter; wait 1; state; key home; key down; key down; key down; wait 1")
-    rm -f "$t/tab-panel"
     check "panel: Enter brings its first link into sight, far down (got: $out)" '[ "$(echo "$out" | cut -d"|" -f1 | cut -d" " -f2)" -gt 100 ]'
     at_foot
     # the bar at a text's right is held, and beside its handle a click goes on by what is in sight
@@ -2328,7 +2326,7 @@ X
     forget
     forget; long 1300x860 "wait 1" > /dev/null; right=$(to right)
     long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; click $right; wait 1; type 6; key enter; wait 1" > /dev/null
-    check "place: changed while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'
+    check "place: changed while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$log.asked" | tail -1))" 'grep "^edit" "$log.asked" | grep -q "76"'
     forget
     tip=$(long 1300x860 "wait 1" > /dev/null; to foot); long 1300x860 "move $tip; wait 0.1" > /dev/null
     check "place: each button says where it leads" 'grep -q "^tip " "$t/tab-said"'
@@ -2357,25 +2355,24 @@ X
     check "layout: the page is one size on pages with cells and without (got: $out)" '[ -n "$out" ] && [ "$out" = "${out%%|*}|" ]'
     # a value being typed outlasts the window being drawn
     long 1300x860 "key enter; wait 1; key end; wait 1; type e; type 7; drag 400 $y1 400 $((y1 - 60)); wait 1; type 6; key enter; wait 1" > /dev/null
-    check "layout: drawn while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$t/tab-asked" | tail -1))" 'grep "^edit" "$t/tab-asked" | grep -q "76"'
+    check "layout: drawn while a value is typed, the value goes on and is written (asked: $(grep '^edit' "$log.asked" | tail -1))" 'grep "^edit" "$log.asked" | grep -q "76"'
     forget
     # lopan's own window made smaller: all of the editor is in sight
     out=$(laid "size 700 500; wait 1"); set -- $(echo "${out%|}" | sed 's/^at //; s/|panel / /'); right=$(($1 + $3)); foot=$(($2 + $4))
     check "layout: lopan's window made smaller, the editor is in it (got: $out)" '[ "$right" -le 700 ] && [ "$foot" -le 500 ]'
     # a log is at its end though its only cell is far up, and follows as it grows; read elsewhere, it stays there
     linked() { # SCRIPT: the first line in sight, from 0, in each state
-        : > "$t/tab-asked"; echo onelink > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
-        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/tab-said" || true
+        on_log 1300x860 "wait 1; $1" log=onelink
         sed -n 's/^bar page //p' "$t/tab-said" | cut -d' ' -f4 | tr '\n' '|'
     }
     forget
     out=$(linked "state; key home; wait 1; state; key end; wait 1; state"); last=${out%%|*}
-    grew=$(linked "sh echo 'grown_after=\"61 62 63 64 65\"' > $t/tab-grew; refresh; wait 1")
-    stay=$(linked "key home; wait 1; sh echo 'grown_after=\"61 62 63 64 65\"' > $t/tab-grew; refresh; wait 1")
+    grew=$(linked "$turn log=onelink 'after=61 62 63 64 65'; refresh; wait 1")
+    stay=$(linked "key home; wait 1; $turn log=onelink 'after=61 62 63 64 65'; refresh; wait 1")
     check "log: it opens at its last line though its only link is on the second, and End goes there (got: $out)" '[ "$last" -gt 30 ] && [ "$out" = "$last|1|$last|$last|" ]'
     check "log: it stays at the end as it grows, and at the link if one reads there (got: $grew and $stay)" '[ "$grew" = "$((last + 5))|" ] && [ "$stay" = "1|" ]'
     # one KEY is one thing on the page and in the panel: under the cursor, and under the pointer
-    at_foot; rm -f "$t/tab-panel"
+    at_foot
     lit() { long 1300x860 "$1" > /dev/null; sed -n 's/^lit //p' "$t/tab-said" | tail -1; }
     out=$(lit "wait 1")
     check "light: the cursor's KEY, and none under a pointer elsewhere (got: $out)" '[ "$out" = "k60 | " ]'
@@ -2385,18 +2382,16 @@ X
     out=$(lit "key home; wait 1; move 700 $((ey + 80)); wait 0.1")
     check "light: right of a line's end there is none (got: $out)" '[ "$out" = "k1 | " ]'
     # a long panel opens at what the cursor is on, with what comes after it in sight, too
-    for n in 1 2 3 4 5 6 7 8 9; do printf '%s' "after$n\\n"; done > "$t/tab-panel.keyed"
-    long 1300x860 "wait 1" > /dev/null
+    for n in 1 2 3 4 5 6 7 8 9; do printf '%s' "after$n\\n"; done > "$t/keyed-panel"
+    long 1300x860 "wait 1" "keyed=$t/keyed-panel" > /dev/null
     out=$(sed -n 's/^panel_at \([0-9]*\) of \([0-9]*\)$/\1 \2/p' "$t/tab-said" | tail -1)
-    rm "$t/tab-panel.keyed"
     check "panel: it opens at the cell with the cursor's KEY, three rows after it in sight (got row: $out)" \
         '[ -n "$out" ] && [ "${out% *}" = $((${out#* } - 4)) ]'
     # over a row of bytes, letter by letter, the light never goes out, nor from row to row; between a table's columns it may
     lights() { # X0 X1 STEP Y0 Y1 STEP: the KEYs under the pointer on the way, each once, those with none as "-"
         steps=""
         for y in $(seq $4 $6 $5); do for x in $(seq $1 $3 $2); do steps="$steps move $x $y; wait 0.05; state;"; done; done
-        : > "$t/tab-asked"; echo bytes > "$t/tab-pages"; : > "$t/tab-grew"
-        "$app" tb:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; wait 1; $steps" 2>/dev/null | sed -n 's/^lit .*| *//p' | sed 's/^$/-/' | uniq | tr '\n' ' '
+        on_log 1300x860 "wait 1; $steps" log=bytes; sed -n 's/^lit .*| *//p' "$t/tab-said" | sed 's/^$/-/' | uniq | tr '\n' ' '
     }
     forget; long 1300x860 "wait 1" > /dev/null; set -- $(sed -n 's/^editor_rect //p' "$t/tab-said"); ey=$2
     out=$(lights 16 370 4 $((ey + 76)) $((ey + 76)) 1)
@@ -2406,10 +2401,10 @@ X
     out=$(lights 16 180 4 $((ey + 125)) $((ey + 125)) 1)
     check "light: between a table's columns it does, and beside its end (got: $out)" '[ "$out" = "t1 - t2 - " ]'
     # titles stand beside what they are over where there is room (flag aside), all of them or none; and it is one page
-    printf '#!/bin/sh\nexport FAKE_TABS=1 FAKE_FLAGS=aside FAKE_LOG=%s/aside-asked FAKE_LOG_PAGES=%s/tab-pages\nexec sh %s/fake-source.sh "$@"\n' "$t" "$t" "$here" > "$t/aside-source"; chmod +x "$t/aside-source"
+    sh "$here/log-map.sh" "$t/titles.map" log=titles flags=aside
     beside() { # SIZE SCRIPT: are they aside, the page's cursor, the KEY it is on
-        echo titles > "$t/tab-pages"; printf 'editor-panel closed\n%s\n' "${AT:-}" > "$t/aside-set"; : > "$t/aside-asked"
-        LOPAN_SETTINGS="$t/aside-set" "$app" /x --with "$t/aside-source" --size "$1" --script "goto d/a.txt; unfold; wait 1; wait 1; $2; state" 2>/dev/null > "$t/aside-said" || true
+        printf 'editor-panel closed\n%s\n' "${AT:-}" > "$t/aside-set"; : > "$t/titles.map.asked"
+        LOPAN_SETTINGS="$t/aside-set" on "$t/titles.map" --size "$1" --script "goto d/a.txt; unfold; wait 1; wait 1; $2; state" 2>/dev/null > "$t/aside-said" || true
         sed -n 's/^aside \([01]\) .*/\1/p; s/^pager_cursor //p; s/^lit \(.*\) |.*/\1/p' "$t/aside-said" | tail -3 | tr '\n' '|'
     }
     out=$(beside 1300x860 "key home; wait 1")
@@ -2422,11 +2417,10 @@ X
     how=$(sed -n 's/^aside \([01]\) .*/\1/p' "$t/aside-said" | tr -d '\n'); on=$(sed -n 's/^lit \(.*\) |.*/\1/p' "$t/aside-said" | uniq | tr '\n' ' ')
     check "aside: too narrow they have lines of their own; drawn wider and back it changes, and the reader stays (aside: $how, on: $on)" '[ "$how" = 010 ] && [ -n "$on" ] && [ "$on" = "${on%% *} " ]'
     beside 1300x860 "key home; key down; key right; type e; type 7; key enter; wait 1" > /dev/null
-    check "aside: what is typed goes to the byte it stands on (asked: $(grep '^edit' "$t/aside-asked"))" 'grep "^edit" "$t/aside-asked" | grep -q "e:c1-1-1.*7"'
+    check "aside: what is typed goes to the byte it stands on (asked: $(grep '^edit' "$t/titles.map.asked"))" 'grep "^edit" "$t/titles.map.asked" | grep -q "e:c1-1-1.*7"'
     # a table wider than the window: a bar at its foot, its head line stays, and where one is sideways stays too
     wide() { # SCRIPT: the page's foot bar and the line at the head, of each state
-        : > "$t/tab-asked"; echo wide > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
-        "$app" tb:/x --size 700x700 --script "goto d/a.txt; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/tab-said" || true
+        on_log 700x700 "wait 1; $1" log=wide
         awk '/^selected/ { if (n++) print a, h; a = "-"; h = "-" } /^foot_bar page/ { a = $7 } /^head_line page/ { h = $3 } END { print a, h }' "$t/tab-said" | tr '\n' '|'
     }
     forget; echo "editor-place right" >> "$t/config/lopan/settings"
@@ -2450,10 +2444,20 @@ X
     check "wide: its head line stays above it further down, and is not there twice at the top (got: $out)" \
         'echo "$out" | grep -qE "^0 -\|[0-9]+ 1\|$"'
     # the names in its title are links: to the box, by a click, by the list under the dots, by Alt and up; held, they drag
-    printf '#!/bin/sh\nexport FAKE_DEEP=${DEEP:-4} FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/deep-source"; chmod +x "$t/deep-source"
+    deep_map() { # HOW MANY boxes deep, one in the other, their names long, and the innermost has something to read
+        printf 'n|.||dir||0|0|deep\nn|d|.|dir||0|0|d\nb|.|0|0|100|60|8|0|0\nb|d|4|10|90|46|6|0|0\n'
+        in=d
+        for k in $(seq 1 "$1"); do
+            wide=$((20 + 2 * ($1 + 1 - k)))
+            printf 'n|%s|%s|dir||0|0|a-box-with-a-long-name-%s\nb|%s|%s|40|%s|%s|0|0|0\n' "$in/k$k" "$in" "$k" "$in/k$k" $((60 + k)) $wide $wide
+            in=$in/k$k
+        done
+        printf 'n|%s|%s|parcel||1|1|deep.txt\nb|%s|%s|44|10|6|0|0|0\na|%s|pages|1\nt|%s|its page\\n|||1\n' "$in/deep.txt" "$in" "$in/deep.txt" $(($1 + 62)) "$in/deep.txt" "$in/deep.txt"
+    }
+    deep_map 4 | map "$t/deep.map"; deep_map 40 | map "$t/deeper.map"
     deep=d/k1/k2/k3/k4/deep.txt
     path() { # SCRIPT: what it says of the title's names, the window and the selection
-        "$app" /x --with "$t/deep-source" --size 1100x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
+        on "${deep_in:-$t/deep.map}" --size 1100x700 --script "goto $deep; unfold; wait 1; wait 1; $1; state" 2>/dev/null > "$t/path-said" || true
         sed -n 's/^selected \([^ ]*\).*/\1/p' "$t/path-said" | tr '\n' '|'
     }
     forget; printf 'editor-place right\neditor-size 610 0\n' >> "$t/config/lopan/settings"
@@ -2469,7 +2473,7 @@ X
     out=$(path "click $dots; wait 1; click ${dots% *} $((${dots#* } + 30)); wait 1")
     check "path: the dots list the outer boxes, the outermost first (got: $out)" '[ "$out" = "d|" ]'
     up=$(seq 1 40 | sed 's/^/k/' | tr '\n' '/')
-    out=$(DEEP=40; export DEEP; deep=d/${up}deep.txt; path "wait 1" > /dev/null
+    out=$(deep_in=$t/deeper.map; deep=d/${up}deep.txt; path "wait 1" > /dev/null
         dots=$(sed -n 's/^path -2 //p' "$t/path-said"); path "click $dots; wait 1; menu …; wait 1; menu d; wait 1")
     check "path: of forty boxes the outermost is reached, too, by a second list (got: $out)" '[ "$out" = "d|" ]'
     out=$(path "key alt+up; wait 1; state; key alt+up; wait 1")
@@ -2488,21 +2492,21 @@ X
         long 1300x860 "$1" > /dev/null
         sed -n '/^selected/h; s/^editor_gone [0-9][0-9]:[0-9][0-9] /gone /p; s/^editor_tab 1 //p; s/^editor_title /title /p; s/^pager_cursor /at /p; s/^\(panel [0-9]*\) .*/\1/p; s/^toast it/it/p' "$t/tab-said" | tail -6 | tr '\n' '|'
     }
-    away="sh echo away > $t/tab-pages; refresh; wait 1"
+    away="$turn without=a; refresh; wait 1"
     out=$(left "key up; wait 1; wait 1; $away; refresh; wait 1; refresh; wait 1")
-    asked=$(grep -c '^files.d/a.txt.[0-9]' "$t/tab-asked")
-    check "gone: its page, tabs, title and panel stay, though the map comes again and again (got: $out)" '[ "$out" = "2 log|gone 1|title a.txt|at 59 1|panel 64|" ]'
+    asked=$(grep -c '^files.d/a.txt.[0-9]' "$log.asked")
+    check "gone: its page, tabs, title and panel stay, though the map comes again and again (got: $out)" '[ "$out" = "2 log|gone 1|title a.txt|at 59 1|panel 63|" ]'
     check "gone: and nothing more is asked of it (asked: $asked)" '[ "$asked" -le 4 ]'
     out=$(left "$away; page tab yaml; wait 1; state; page tab log; wait 1")
     was=$(grep '^editor_gone' "$t/tab-said" | cut -d' ' -f3 | tr '\n' ' ')
     check "gone: a tab not read before says so, and the one that was is there still (shown: $was; got: $out)" '[ "$was" = "0 1 " ]'
     out=$(left "key enter; wait 1; type e; type 9; $away; key enter; wait 1; type e")
-    check "gone: a value being typed is not written, and e says why (got: $out)" '! grep -q "^edit" "$t/tab-asked" && echo "$out" | grep -q "it is gone from the map: nothing of it can be changed|"'
-    out=$(left "$away; wheel 400 400 9; wait 1; sh echo 2 > $t/tab-pages; refresh; wait 1; wait 1")
+    check "gone: a value being typed is not written, and e says why (got: $out)" '! grep -q "^edit" "$log.asked" && echo "$out" | grep -q "it is gone from the map: nothing of it can be changed|"'
+    out=$(left "$away; wheel 400 400 9; wait 1; $turn panel=$t/long-panel; refresh; wait 1; wait 1")
     check "gone: back on the map it is read on (got: $out)" 'echo "$out" | grep -q "it is on the map again|" && ! grep "^editor_gone" "$t/tab-said"'
     out=$(left "$away; goto d/b.txt; wait 1")
     check "gone: another box is read as ever (got: $out)" 'echo "$out" | grep -q "title b.txt|" && ! grep "^editor_gone" "$t/tab-said"'
-    rm -f "$t/tab-panel"
+    rm -f "$log.asked"
     forget
     # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page
     printf 'remote.pg env FAKE_PAGES=1 FAKE_LOG=%s/fake-pages\nremote.pg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"

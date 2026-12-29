@@ -438,11 +438,9 @@ static void index_since(Piece have) {
     answer("ok", out);
 }
 
-/* ID [K [TAB [panel KEY [N [shown]] | find TEXT]]]: the record that has the same behind its three parts. What was looked for may
- * say one thing more, how many pages there are */
-static void put_text(Text *out, Piece asked) {
-    Piece id = field(asked, 0), end = behind(asked, 1);
-    int looked = is(field(asked, 3), "find");
+/* the record of the node that has `end` behind its three parts. What was looked for may say one thing more, how many pages there
+ * are */
+static int put_record(Text *out, Piece id, Piece end, int looked) {
     for (size_t i = 0; i < now.count; i++) {
         Piece line = now.lines[i], has = behind(line, 5);
         if (!is_text(line) || !same(field(line, 1), id))
@@ -451,9 +449,20 @@ static void put_text(Text *out, Piece asked) {
             (looked && has.size > end.size && has.at[end.size] == '\t' && same((Piece){ has.at, end.size }, end))) {
             put_piece(out, line);
             put(out, "\n");
-            return;
+            return 1;
         }
     }
+    return 0;
+}
+
+/* ID [K [TAB [panel KEY [N [shown]] | find TEXT]]]. A panel in the file without N is about any of the rows with that KEY */
+static void put_text(Text *out, Piece asked) {
+    Piece id = field(asked, 0), end = behind(asked, 1), nth = field(asked, 5);
+    if (put_record(out, id, end, is(field(asked, 3), "find")))
+        return;
+    if (is(field(asked, 3), "panel") && nth.size && !behind(asked, 6).size &&
+        put_record(out, id, (Piece){ end.at, end.size - nth.size - 1 }, 0))
+        return;
     put(out, "t\t");
     put_piece(out, id);
     put(out, "\t\t\t");
