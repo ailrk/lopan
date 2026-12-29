@@ -61,6 +61,11 @@ Each line looks like this:
 | place | node id, `path:line`, path, or empty |
 | text | the message; tab, newline, carriage return and backslash are written `\t` `\n` `\r` `\\` |
 
+Two more kinds are for the window alone: `lopan-agent` says with `got` that it
+gave the session the message of that number, and with `dropped` that it took
+one back that the session hadn't been given yet
+([agents.md](agents.md)). They have no text and are not shown.
+
 A program that can't run `lopan tell` can append these lines itself. It can
 lose a line at the moment lopan cuts the file; `lopan tell` doesn't.
 

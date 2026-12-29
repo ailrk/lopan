@@ -25,6 +25,7 @@ lives in `agents/` and can be left out of the build.
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
 | every reply in the timeline | hooks | yes | no: its stop event has no text, so it narrates with `say` | where hooks include it |
 | what it reads, searches and runs, as one quiet line | hooks (after each tool) | yes | yes (CLI) | where hooks include it |
+| what you write in lopan's window reaches the session | MCP, as a Claude Code channel (a preview), and hooks | yes, if it is started for it | no | |
 | asked to narrate with `say` and point with `show` | hooks (a line of context with each prompt, while lopan has the project open) | yes | no | |
 
 ## Setup
@@ -68,6 +69,52 @@ personal, through `setup`. `agents/AGENTS.md` is a paragraph you can add
 to the project's `AGENTS.md` if you want agents to narrate their work
 without being asked.
 
+## Writing to a session from the map
+
+Under the search box, the log of follow mode has a line to write in. Press
+`i`, choose one of the Claude Code sessions open on the project, and write:
+
+- **Enter** sends, **Shift+Enter** starts a new line, **Esc** leaves the
+  line and keeps the words.
+- What you have selected goes along ("about `pack.c`"); the × leaves it out.
+- While you write to a session, only that one talks in the log. The others
+  are a number at its top, in red when one waits for your yes. Click it, or
+  the name, to choose another. lopan never changes the session by itself.
+- The answer stands under your message. What Claude says at the end of its
+  turn is behind `more`. A name in an answer that is one place on the map
+  is a link to it.
+
+Claude Code calls this a channel. It is a preview, and off unless you start
+a session with it (after `lopan-agent setup claude`):
+
+    claude --dangerously-load-development-channels server:lopan
+
+It asks you to confirm that each time. Without it your messages are lost on
+the way; lopan can't see why, and says after ten seconds that there is no
+sign of the session having it.
+
+**A message waits until the session has finished.** In our trials Claude
+almost never followed an instruction that reached it in the middle of other
+work. So lopan holds your messages, in their order, and gives them one at a
+time when the session rests. Until then you can take one back with the ×,
+or click it to have its words in the line again. It counts as sent when the
+session shows that it has it.
+
+- Stopping Claude Code with Esc runs no hook, so the session still looks
+  busy. After five minutes lopan offers `send anyway`.
+- Without the hooks lopan doesn't know what a session does. It then says
+  so, and sends only when you click `send anyway`.
+- GitHub Copilot can't be written to: no way in was found.
+- `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
+  an update, start the session again.
+- On Windows this hasn't been tried with Claude Code itself.
+
+**Who else can write there.** Whoever can write files as you can also write
+to your session this way, as they could in any case. No other user of the
+machine can. The messages lie in `~/.local/state/lopan/sessions/`, readable
+by you alone, until the session ends. Nothing that comes in through the
+[inbox](inbox.md) or `lopan tell` is passed on to a session.
+
 ## Letting an agent move your map
 
 `show` (or `lopan tell --focus`) asks the map to jump to a place. The
@@ -76,6 +123,9 @@ without being asked.
 - `move` (default): the map jumps there;
 - `follow`: only while you're in follow mode;
 - `show`: never; the timeline shows what it wanted to point at, a click away.
+
+While you are writing to a session, nobody moves your selection: it goes
+along with your message.
 
 ## What stands as `you`
 
@@ -116,7 +166,7 @@ claude` again: it adds the hook that tells when Claude Code waits for you.
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
 | `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `mentions` | `place` | every place its name appears: file:line:column |
-| `say` | `text`, `place` | a message in the user's timeline |
+| `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
 
 A place is a node id (`src/a.c#main`), `path:line`, or a path. The server

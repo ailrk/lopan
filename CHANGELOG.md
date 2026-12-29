@@ -20,7 +20,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   back. If a box is gone, you get what it was in, and lopan says so. Going back over a change of the detail level changes that back, too.
 - The outermost box stays selected when the map changes. On a map a program draws itself, its selection could be lost at each update.
 - With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
-- `lopan-agent setup claude` adds a hook that tells when Claude Code waits for you, and its hook after a tool now comes after any tool.
+- `lopan-agent setup claude` adds hooks that tell when Claude Code starts and when it waits for you, and its hook after a tool now comes after any tool.
   Run it again if you set lopan up before.
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
@@ -29,6 +29,11 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
 
+- You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
+  comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
+  has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
+- A long message in the timeline opens with a click on `more`; it was cut at six lines. A name in it that is one place on the map is a link.
+- The line with an agent's steps is cut at its end, no longer in the middle of its first word.
 - What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
   run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
 
