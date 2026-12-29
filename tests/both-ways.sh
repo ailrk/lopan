@@ -154,7 +154,7 @@ same "files that come and go on the disk" '^more.md$'
 run "goto web/lib/util.js#clamp; type s; pins; print; close; open $p; goto web/main.js; state"
 same "a pin, and the project closed and opened again" '^1$'
 
-run "layer churn; wait 1; refresh; wait 1; goto README.md; state; value churn; layer churn; layer steps; wait 1; refresh; wait 1; state"
+run "wait 1; layer churn; wait 1; refresh; wait 1; goto README.md; state; value churn; layer churn; layer steps; wait 1; refresh; wait 1; state"
 same "a layer that reads git, one that reads the lines" '^layer_range '
 
 run "wait 1; type G; wait 1; type l; wait 2; refresh; goto c/shape.c; state; type x"
@@ -243,7 +243,7 @@ done
 
 # (F5 starts what serves again, so here, where nothing has ended, it only looks anew)
 run "goto web/lib/util.js#LIMIT; sh $t/end-server; refresh; wait 1; key f5; wait 1; print"
-known 9 "served far" "what was selected, after what served it has ended"
+same "what was selected, after what served it has ended"
 run "goto web; type n; type fresh.js; key enter; wait 1; state"
 known 10 "served far" "a new file is marked as changed before the next look"
 run "goto web/main.js#main; type g; type b; wait 1; goto web/main.js#main.@if_statement; type g; type f; wait 1; state"
@@ -253,17 +253,19 @@ mkdir "$was/.lopan"
 printf 'size tint "Lines." low="short" high="long" .lopan/size.sh\n' > "$was/.lopan/layers"
 printf '#!/bin/sh\nprintf "a\\tc/main.c\\tsize\\t5\\na\\tREADME.md\\tsize\\t9\\n"\n' > "$was/.lopan/size.sh"
 chmod +x "$was/.lopan/size.sh"
-run "layer size; wait 1; refresh; wait 1; goto README.md; value size; state"
-known 7 "served far" "a layer of the project's own"
+run "wait 1; layer size; wait 1; refresh; wait 1; goto README.md; value size; state"
+# (here the window sees its own .lopan/layout come and says so; on another machine it writes none there)
+for way in here served; do sed -i.bak '/^refusal 0$/d; /^toast updated in /d' "$t/said.$way"; done
+is_same served "a layer of the project's own" "^layer_range "
 rm -r "$was/.lopan"
 
 # The rest is only of a project on this machine that is served: one on another keeps its own places and messages, and
 # says itself with what its files are opened.
 run "sh \"$lopan\" tell $p --from tester --focus web/lib/util.js#clamp look; wait 1; refresh; state"
-known 9 "served" "what an agent says arrives"
+is_same served "what an agent says arrives" "^toast tester: "
 printf 'editor true\n' >> "$t/config/lopan/settings"
 run "goto c/main.c#main; type e; wait 1; state"
-known 9 "served" "e opens the file in the reader's editor"
+is_same served "e opens the file in the reader's editor" "^selected c/main.c#main$"
 
 # the places that were kept for a project when it was opened here: thirty files more, and it still looks as it did
 mkdir "$was/.lopan"
@@ -273,7 +275,7 @@ cp "$p/.lopan/layout" "$was/.lopan/layout"
 mkdir "$was/aa"
 for k in $(seq 30); do cp "$was/c/shape.c" "$was/aa/f$k.c"; done
 run "goto c/main.c; wait 1; state"
-known 9 "served" "the places kept for a project"
+is_same served "the places kept for a project" "^sel_box "
 kept=$(sed -n 's/^sel_box //p' "$t/said.here")
 rm "$was/.lopan/layout"
 fresh here

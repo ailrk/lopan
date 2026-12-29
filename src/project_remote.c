@@ -1015,6 +1015,10 @@ b32 Proj_IsRemote(Project *p) {
     return p && p->remote;
 }
 
+b32 Proj_FilesHere(Project *p) {
+    return p && (!p->remote || p->files_here);
+}
+
 u32 Proj_Can(Project *p) {
     u32 all = Source_Files | Source_Edits;
     if (!Proj_IsRemote(p))
@@ -1378,7 +1382,11 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
     r->grains = Str8Copy(parena, f[3]);
     r->missing = Str8Copy(parena, f[4]);
     p->name = Str8Copy(parena, f[1]);
-    p->root = r->here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
+    /* a directory of this machine is the project's root, whoever answers for it: its places, pins and labels are kept as
+     * they always were, and agents and the window find each other by it */
+    b32 files_here = !r->host.size && (r->flags & Source_Files) && OS_StatPath(r->dir).kind == OS_Kind_Dir;
+    p->files_here = files_here;
+    p->root = files_here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
     p->file_grain = Str8Match(grain, Str8Lit("file"));
     p->iface_grain = Str8Match(grain, Str8Lit("interface"));

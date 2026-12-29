@@ -892,6 +892,10 @@ name and the root there, so reaching it another way keeps the map):
 That directory is what `Proj_Root` gives for a remote project. An HTML
 export is written there, and the inbox for agents is there too.
 
+A source on this machine that says `files` is no remote project in that
+sense: its ROOT, if that is a directory here, is the project's root as if
+lopan had opened it itself, so what was kept for it before is found.
+
 ## What works
 
 - Opening `NAME:path` from the command line, the recent list keeping it,

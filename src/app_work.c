@@ -382,7 +382,10 @@ internal void open_done(App *a, Job *j) {
         pins_show(a, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         ScratchRelease(t);
     }
+    String8 chosen = same ? Str8Copy(j->arena, View_Selection(a->view)) : Str8(0, 0);
     View_SetIndex(a->view, a->proj, j->ix, app_now(a)); /* lets go of the old index */
+    if (chosen.size)
+        View_Select(a->view, chosen); /* what was selected before its source ended still is */
     if (old)
         Proj_Close(old);
     if (old_layers)

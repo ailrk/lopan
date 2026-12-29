@@ -696,7 +696,7 @@ internal void open_editor(App *a, String8 path, u32 line) {
     Arena *arena = a->arena;
     Settings_Load(); /* as the file says now: it may have been edited by hand */
     String8 full = Str8PathJoin(arena, Proj_Root(a->proj), path);
-    if (Proj_IsRemote(a->proj)) {
+    if (!Proj_FilesHere(a->proj)) {
         /* the file is on another machine: an editor that can reach it, as
          * the remote's own setting says (remote.NAME.editor) */
         String8 place = Proj_RemotePlace(a->proj, arena);

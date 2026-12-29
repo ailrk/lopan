@@ -179,6 +179,7 @@ struct Project {
     u64 last_ms; /* what the last refresh cost */
     u32 last_parsed;
     struct Remote *remote; /* on another machine: everything is asked of lopan there (project_remote.c) */
+    b32 files_here;        /* of a remote one: its files are in `root`, a directory of this machine */
 
     /* Names, each kept once (atom()): what the frontends say names the same
      * few things over and over (a function is mentioned thousands of times),

@@ -23,7 +23,7 @@ internal void desk_close(App *a) {
 /* anew for each project: what was allowed for the last one is not for this */
 internal void desk_open(App *a) {
     desk_close(a);
-    if (!a->proj || !Proj_IsRemote(a->proj) || !Desk_Open(&a->desk))
+    if (!a->proj || Proj_FilesHere(a->proj) || !Desk_Open(&a->desk)) /* (code here needs no yes) */
         return;
     ArenaTemp t = ScratchGet(0, 0);
     String8 dir = Desk_Dir(t.arena);
