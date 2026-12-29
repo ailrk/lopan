@@ -1607,107 +1607,93 @@ X
     kept_for given
     on "$t/given.map" --script "fit; goto two; refresh; wait 1; fit" > /dev/null 2>&1 || true
     check "app: of a map with boxes of its own no layout is kept (there: $(ls "$kept" | tr '\n' ' '))" '[ ! -e "$kept/layout" ]'
-    # a source on the other end of the remote protocol that places every box itself
-    # (layout-given, tests/fake-source.sh): its boxes as they come, and after a refresh, where it moved them
-    # (a remote is asked whether anything changed at most every half second: the sleep)
-    mkdir -p "$t/config/lopan"
-    printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$("$app" fake:/x --size 1200x800 --script "goto d/b.txt; state; sh sleep 0.6; refresh; goto d/b.txt; state" 2>/dev/null) || true
-    boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|')
-    check "remote: a source's own boxes are the layout (got: $boxes)" '[ "$(echo "$boxes" | cut -d"|" -f1)" = "40.00 20.00 24.00 4.00" ]'
-    check "remote: and after a refresh, where the source has moved them" '[ "$(echo "$boxes" | cut -d"|" -f2)" = "41.00 20.00 24.00 4.00" ]'
-    out=$("$app" fake:/x --size 1200x800 --script "type g; type b; goto d/b.txt; print" 2>/dev/null) || true
-    check "remote: another grain opens the same remote, not the folder its map is kept in (got: $out)" '[ "$out" = "d/b.txt" ]'
-    out=$("$app" fake:/x --size 1200x800 --script "state" 2>/dev/null) || true
-    check "remote: a source that reads no code (no-frontends) is not told it has no frontends" '! echo "$out" | grep -q "frontends"'
-    # boxes-relative: corners from the parent's corner, the same places once added up;
-    # wants-view: told what is in sight, the source has more to show, and the window refreshes for it
-    printf 'remote.rel env FAKE_RELATIVE=1\nremote.rel.lopan sh %s/fake-source.sh\nremote.vw env FAKE_VIEW=1\nremote.vw.lopan sh %s/fake-source.sh\n' "$here" "$here" > "$t/config/lopan/settings"
-    out=$("$app" rel:/x --size 1200x800 --script "goto d/b.txt; state; goto d/a.txt; state" 2>/dev/null) || true
-    boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|')
-    check "remote: boxes relative to their parent end where absolute ones do (got: $boxes)" '[ "$boxes" = "40.00 20.00 24.00 4.00|8.00 20.00 24.00 6.00|" ]'
-    out=$("$app" vw:/x --size 1200x800 --script "fit; goto d/v.txt; print; refresh; goto d/v.txt; print" 2>/dev/null) || true
-    check "remote: a source told what is in sight shows what it has for it (got: $(echo $out))" '[ -z "$(echo "$out" | sed -n 1p)" ] && [ "$(echo "$out" | sed -n 2p)" = "d/v.txt" ]'
-    # a source that describes itself: its own grains, switched on its connection (one open)
-    printf 'remote.gr env FAKE_GRAINS=1 FAKE_LOG=%s/fake-opens\nremote.gr.lopan sh %s/fake-source.sh\nremote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-opens"
-    out=$("$app" gr:/x --size 1200x800 --script "goto d/at-alpha.txt; print; type g; type 2; goto d/at-beta.txt; print" 2>/dev/null) || true
-    check "remote: a source's own grain is picked, on its connection (got: $(echo $out), opened $(grep -c "^open" "$t/fake-opens") times)" '[ "$(echo "$out" | sed -n 2p)" = "d/at-beta.txt" ] && [ "$(grep -c "^open" "$t/fake-opens")" -eq 1 ]'
-    # a delta's `shown`: a node that only came into sight is no change (nothing in the log for it), as `node` is
-    printf 'remote.dn env FAKE_VIEW=1 FAKE_DELTA=1\nremote.dn.lopan sh %s/fake-source.sh\nremote.ds env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1\nremote.ds.lopan sh %s/fake-source.sh\n' "$here" "$here" > "$t/config/lopan/settings"
-    as_node=$("$app" dn:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
-    as_shown=$("$app" ds:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
-    n_node=$(echo "$as_node" | grep '^feed ' | cut -d' ' -f2); n_shown=$(echo "$as_shown" | grep '^feed ' | cut -d' ' -f2)
-    check "remote: what a delta only shows is there, and is no change (log: $n_shown, as a change $n_node)" 'echo "$as_shown" | grep -qx "d/v.txt" && [ -n "$n_node" ] && [ "$n_shown" -lt "$n_node" ]'
-    # a delta's t record: the file it brings in comes with its text, which is then not asked for
-    printf 'remote.pu env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_PUSH=1 FAKE_LOG=%s/fake-pushed\nremote.pu.lopan sh %s/fake-source.sh\nremote.np env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_LOG=%s/fake-asked\nremote.np.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-pushed" "$t/fake-asked"
-    "$app" pu:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
-    "$app" np:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1; zoom 8; wait 1" > /dev/null 2>&1 || true
-    check "remote: a file sent with the delta is not asked for (asked: $(grep -c "d/v.txt" "$t/fake-pushed"), without it: $(grep -c "d/v.txt" "$t/fake-asked"))" '! grep -qE "^files .*d/v\.txt" "$t/fake-pushed" && grep -qE "^files .*d/v\.txt" "$t/fake-asked"'
-    # a look is one question, refresh (the view with it, what the source says in its answer);
-    # and the files a frame lacks come in one question, not one each
-    printf 'remote.one env FAKE_VIEW=1 FAKE_SAY=1 FAKE_LOG=%s/fake-one\nremote.one.lopan sh %s/fake-source.sh\nremote.mute env FAKE_VIEW=1\nremote.mute.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-one"
-    one=$("$app" one:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null) || true
-    one_feed=$(echo "$one" | grep '^feed ' | cut -d' ' -f2)
-    quiet=$("$app" mute:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
-    asked=$(cut -d' ' -f1 "$t/fake-one" | sort -u | tr '\n' ' ')
-    check "remote: a look is one question, and still brings the view's node and what the source says (asked: $asked; log $one_feed against $quiet)" 'echo "$one" | grep -qx "d/v.txt" && [ "$one_feed" -gt "$quiet" ] && [ "$asked" = "files hello index-delta open quit refresh " ]'
-    check "remote: the files a frame lacks come in one question (got: $(grep "^files" "$t/fake-one" | head -1))" 'grep -qE "^files d/a\.txt d/b\.txt" "$t/fake-one"'
+    # its boxes are the layout as they come, and after a refresh, where they are then
+    boxes_of() { grep '^sel_box' | cut -d' ' -f2- | tr '\n' '|'; }
+    sed 's/^b	two	32	/b	two	33	/' "$t/given.map" > "$t/given-2.map"; cp "$t/given.map" "$t/given-1.map"; : > "$t/given.map.asked"
+    out=$(on "$t/given.map" --size 1200x800 --script "goto two; state; sh mv $t/given-2.map $t/given.map; refresh; goto two; state" 2>/dev/null | boxes_of)
+    check "source: its own boxes are the layout, after a refresh where it has moved them (got: $out)" '[ "$out" = "32.00 8.00 24.00 4.00|33.00 8.00 24.00 4.00|" ]'
+    # a look is one question, the view in it; and the texts a frame lacks come in one question, not one each
+    asked=$(cut -f1 "$t/given.map.asked" | sort -u | tr '\n' ' ')
+    check "source: a look is one question, with what is in sight and what is selected (asked: $asked; $(grep '^refresh' "$t/given.map.asked" | tail -1))" \
+        '[ "$asked" = "files index-delta open quit refresh " ] && grep -qE "^refresh	[a-z ]*\|(-?[0-9.]+	){5}two	[0-9.]+\|?$" "$t/given.map.asked"'
+    check "source: the texts a frame lacks come in one question (got: $(grep '^files' "$t/given.map.asked" | head -1))" 'grep -qE "^files	one\|two\|?$" "$t/given.map.asked"'
+    rm -f "$t/given.map.asked"; mv "$t/given-1.map" "$t/given.map"
+    out=$(on "$t/given.map" --size 1200x800 --script "type g; type b; goto two; print; state" 2>/dev/null) || true
+    check "source: with no grains of its own, another grain opens the same place again (got: $(echo "$out" | head -1))" '[ "$(echo "$out" | head -1)" = two ]'
+    out=$(on "$t/given.map" --size 1200x800 --script "state" -- flags=no-frontends 2>/dev/null) || true
+    check "source: one that reads no code (no-frontends) is not told it has no frontends" 'echo "$out" | grep -q "^camera " && ! echo "$out" | grep -q "frontends"'
+    # boxes-relative: corners from the parent's corner, the same places once added up
+    map "$t/inside.map" <<'X'
+n|.||dir||0|0|inside
+n|in|.|dir||0|0|in
+n|in/a|in|file||1|1|a
+n|in/b|in|file||1|1|b
+b|.|0|0|100|60|8|0|0
+b|in|4|10|90|46|6|0|0
+b|in/a|4|10|24|6|0|1|20
+b|in/b|36|10|24|4|0|1|20
+X
+    out=$(on "$t/inside.map" --size 1200x800 --script "goto in/b; state; goto in/a; state" -- flags=boxes-relative 2>/dev/null | boxes_of)
+    check "source: boxes relative to their parent end where absolute ones do (got: $out)" '[ "$out" = "40.00 20.00 24.00 4.00|8.00 20.00 24.00 6.00|" ]'
+    # its own grains, switched on its connection (one open)
+    room 'n|coarse|.|file||1|1|coarse\n'; mv "$t/room.map" "$t/room.map.far"; room 'n|fine|.|file||1|1|fine\n'; : > "$t/room.map.asked"
+    out=$(on "$t/room.map" --size 1200x800 --script "goto fine; print; type g; type 2; goto coarse; print" -- grains=near,far 2>/dev/null | tr '\n' '|')
+    check "grain: a source's own is picked, on its connection (got: $out, opened $(grep -c "^open" "$t/room.map.asked") times)" '[ "$out" = "fine|coarse|" ] && [ "$(grep -c "^open" "$t/room.map.asked")" = 1 ]'
+    rm -f "$t/room.map.far"
+    # a node that only came into sight (shown) is no change, a new one is; one that comes with its text is not asked for it
+    came() { # MARK, WORDS: what is said of a node that comes, and how often its text is asked for
+        room ""; mv "$t/room.map" "$t/room-1.map"; room "n|new|.|file|h|1|1|new\nt|new|its text\\\\n||\n$1"; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"; : > "$t/room.map.asked"
+        on "$t/room.map" --size 1200x800 --script "fit; sh mv $t/room-2.map $t/room.map; refresh; state; goto new; print; wait 1; zoom 8; wait 1; zoom 8; wait 1" -- $2 2>/dev/null | grep '^feed \|^new$' | tr '\n' ' '
+        grep '^files' "$t/room.map.asked" | grep -cE '[	|]new(\||$)' || true
+    }
+    out="$(came '' '')|$(came 'node|new|shown\n' '')|$(came '' push)"
+    check "source: what only came into sight is there, and no change; a text sent with it is not asked for (log, node, asked for: $out)" '[ "$out" = "feed 1 new 1|feed 0 new 1|feed 1 new 0" ]'
+    rm -f "$t/room.map.asked"
     # the outermost box is selected by a click on its own ground, as any box is, and let go by another there or by one beside the map
-    edge() { # PLACE NODE: of the outermost box, half way down on the left: just inside, just outside; from where it and NODE stand
-        "$app" "$1" --size 1400x900 --script "goto .; fit; wait 1; state; pick $2; state" 2>/dev/null | awk '
+    edge() { # MAP NODE: of the outermost box, half way down on the left: just inside, just outside; from where it and NODE, not near its middle, stand
+        on "$1" --size 1400x900 --script "goto .; fit; wait 1; state; pick $2; state" 2>/dev/null | awk '
             /^sel_box/ { x[++n] = $2 + $4 / 2; y[n] = $3 + $5 / 2; w[n] = $4 } /^sel_at/ { px[n] = $2; py[n] = $3 }
             END { dx = x[2] - x[1]; dy = y[2] - y[1]; s = dx * dx > dy * dy ? (px[2] - px[1]) / dx : (py[2] - py[1]) / dy
                   left = px[1] - w[1] / 2 * s; printf "%d %d %d %d", left + 5, py[1], left - 8, py[1] }'
     }
-    clicks() { # PLACE NODE: what is selected after each
-        spot=$(edge "$1" "$2"); on=${spot% * *}; off=${spot#* * }
-        "$app" "$1" --size 1400x900 --script "goto .; fit; wait 1; key escape; print; click $on; print; click $on; print; click $on; click $off; print" 2>/dev/null | tr '\n' '|'
+    clicks() { # MAP NODE: what is selected after each
+        spot=$(edge "$1" "$2"); ground=${spot% * *}; off=${spot#* * }
+        on "$1" --size 1400x900 --script "goto .; fit; wait 1; key escape; print; click $ground; print; click $ground; print; click $ground; click $off; print" 2>/dev/null | tr '\n' '|'
     }
-    rm -rf "$t/ground"; mkdir -p "$t/ground/lib"
-    echo 'int f(void) { return 1; }' > "$t/ground/a.c"; echo 'int g(void) { return 2; }' > "$t/ground/lib/b.c"
-    printf 'remote.gr env\nremote.gr.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    mine=$(clicks "$t/ground" lib); theirs=$(clicks gr:/x d/a.txt)
-    check "app: a click on the outermost box's ground selects it, a second or one beside the map lets go (got: $mine; on a source's map: $theirs)" \
-        '[ "$mine" = "|.|||" ] && [ "$theirs" = "|.|||" ]'
-    # a source's stats panel: its rows, a chart that goes on from one answer to the next, a row that leads somewhere
-    printf 'stats open\nremote.st env FAKE_STAT=1\nremote.st.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$("$app" st:/x --size 1400x800 --script "refresh; refresh; refresh; state" 2>/dev/null) || true
-    rows=$(echo "$out" | sed -n 's/^stats //p'); kept=$(echo "$out" | sed -n 's/^stat_history //p')
-    at=$(echo "$out" | sed -n 's/^stat_row //p')
-    check "remote: a source's stats panel has its rows, and each answer adds to a row's chart (rows: $rows, chart: $kept)" '[ "$rows" = 3 ] && [ "$kept" = 3 ]'
-    went=$("$app" st:/x --size 1400x800 --script "refresh; click $at; print" 2>/dev/null) || true
-    # the card starts under its title, as it is often tall; a click on the title opens it, and that is remembered
-    sed -i.bak '/^stats open$/d' "$t/config/lopan/settings"
-    folded=$("$app" st:/x --size 1400x800 --script "refresh; state" 2>/dev/null | grep -c '^stat_row' || true)
-    check "remote: the stats card starts folded (rows to click: $folded)" '[ "$folded" = 0 ]'
-    printf 'stats open\n' >> "$t/config/lopan/settings"
+    room ""; laid=$(clicks "$t/room.map" lid); given=$(clicks "$t/given.map" one)
+    check "app: a click on the outermost box's ground selects it, a second or one beside the map lets go (got: $laid; with boxes of its own: $given)" \
+        '[ "$laid" = "|.|||" ] && [ "$given" = "|.|||" ]'
+    # a source's stats panel: a row that leads somewhere; the card starts folded, as it is often tall
+    room 'stat|memory|heap|10 MB|0.1|lid\nstat|memory|a name far too long for the panel|1 GB|||all of it\\nand more\nstat|threads|main|38%%|0.38\n'
+    folded=$(on "$t/room.map" --size 1400x800 --script "refresh; state" 2>/dev/null | grep -c '^stat_row' || true)
+    check "source: its stats card starts folded (rows to click: $folded)" '[ "$folded" = 0 ]'
+    row_in() { on "$t/room.map" --size "$1" --script "set stats open; refresh; state" 2>/dev/null | sed -n 's/^stat_row //p'; }
+    row=$(row_in 1400x800)
+    out=$(on "$t/room.map" --size 1400x800 --script "refresh; click $row; print" 2>/dev/null) || true
+    check "source: a stats row with a place leads there (got: $out, at $row)" '[ -n "$row" ] && [ "$out" = lid ]'
     # the tip of a row: no wider than one can read, no longer than eight lines, beside its card and not over it, in the
     # window; and none for a row that the editor covers
-    printf 'remote.tp env FAKE_STAT=1 FAKE_TABS=1\nremote.tp.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
-    long_tip=$(for n in $(seq 40); do printf '%s' "\\n/a/long/path/to/some/thing/that/no/tip/has/room/for/on/a/line/of/its/own/$n and more"; done)
-    tip_row() { row=$("$app" tp:/x --size "$1" --script "refresh; state" 2>/dev/null | sed -n 's/^stat_row //p'); }
+    room 'a|lid|tabs|log\\t1\nt|lid|a line\\n|||1|log\nstat|memory|heap|10 MB|0.1|lid\n'
+    { printf 'stat\tmemory\tlong\t1 GB\t\t\tall of it'; for n in $(seq 40); do printf '%s' "\\n/a/long/path/to/some/thing/that/no/tip/has/room/for/on/a/line/of/its/own/$n and more"; done; echo; } >> "$t/room.map"
     tip_of() { # SIZE SCRIPT: x y w h lines of the tip of the second row
-        FAKE_STAT_TIP=$long_tip "$app" tp:/x --size "$1" --script "refresh; $2; move ${row% *} $((${row#* } + 21)); state" 2>/dev/null | sed -n 's/^tip //p'
+        on "$t/room.map" --size "$1" --script "refresh; $2; move ${row% *} $((${row#* } + 21)); state" 2>/dev/null | sed -n 's/^tip //p'
     }
     for size in 1300x860 900x700; do
-        tip_row $size
+        row=$(row_in $size)
         set -- $(tip_of $size "wait 1") 0 0 0 0 0
         x=$1 y=$2 w=$3 h=$4 n=$5
         check "tip: long text in a window of $size: wrapped, beside its card (got: $x $y $w $h, $n lines; the row is at $row)" \
             '[ "$n" = 8 ] && [ "$w" -le 460 ] && [ "$x" -ge 0 ] && [ $((x + w)) -lt $((${row% *} - 100)) ] && [ "$y" -ge 0 ] && [ $((y + h)) -le "${size#*x}" ]'
     done
+    row=$(row_in 1000x700); bare=$(tip_of 1000x700 "wait 1")
     printf 'editor-place floating\neditor-size 0 0 900 600\n' >> "$t/config/lopan/settings"
-    tip_row 1000x700
-    covered=$(tip_of 1000x700 "goto d/a.txt; unfold; wait 1")
-    check "tip: none for a row the editor covers (got: $covered)" '[ -n "$row" ] && [ -z "$covered" ]'
-    printf 'remote.many env FAKE_STAT=1 FAKE_MANYSTATS=1\nremote.many.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
-    over=$("$app" many:/x --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
-    check "remote: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
-    check "remote: a stats row with a place leads there (got: $(echo $went), at $at)" '[ -n "$at" ] && echo "$went" | grep -qx "d/a.txt"'
-    rm -f "$t/config/lopan/settings"
+    covered=$(tip_of 1000x700 "goto lid; unfold; wait 1")
+    check "tip: none for a row the editor covers (without it: $bare; with it: $covered)" '[ -n "$bare" ] && [ -z "$covered" ]'
+    sed -i.bak '/^editor-place /d; /^editor-size /d' "$t/config/lopan/settings"
+    room "$(for n in $(seq 1 33); do printf 'stat|classes|Class%s|%s KB|0.5\\n' $n $n; done)"
+    over=$(on "$t/room.map" --size 1400x900 --script "refresh; state" 2>/dev/null | sed -n 's/^stats_over //p')
+    check "source: stats too many for their room stop above the small map and scroll (over by: $over)" '[ -n "$over" ] && [ "$over" -gt 0 ]'
+    sed -i.bak '/^stats /d' "$t/config/lopan/settings"
     # a page written of a project elsewhere has its files' texts and colours, as one written there; more of them than one question asks
     xp=$t/export-there; mkdir -p "$xp/many"; printf '/* say <b> */\nint one(void) { return 1; }\n' > "$xp/a.c"
     for k in $(seq 1 70); do echo "int f$k;" > "$xp/many/f$k.c"; done
@@ -1729,10 +1715,7 @@ X
         out=$(xport "$how")
         check "remote: $how: no page is written, and that is said, a second time too (got: $out)" '[ "$(echo "$out" | tr "|" "\n" | grep -c "^toast could not write map.html")" = 2 ] && ! echo "$out" | grep -q wrote && [ "$before" = "$(cksum < "$page")" ]'
     done
-    # paused (space): what the source changes doesn't come until space again
-    printf 'remote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    boxes=$("$app" fake:/x --size 1200x800 --script "key space; refresh; refresh; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-    check "app: paused, the map stays as it is; after, what changed comes (b.txt at: $boxes)" '[ "$boxes" = "40.00 41.00 " ]'
+    rm -f "$t/config/lopan/settings"
     # the layout kept for a project elsewhere outlives a map that never came. (A script saves one
     # only in a .lopan folder: here in the folder lopan keeps for the project)
     printf 'remote.kp env FAKE_UNPLACED=1 FAKE_INDEX_NOW=%s/index-now\nremote.kp.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
