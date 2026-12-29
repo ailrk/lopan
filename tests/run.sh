@@ -2813,30 +2813,30 @@ X
     rake='n|rake|shed|fn|h1|1|3|rake\n' hoe='n|hoe|shed|fn|h2|5|7|hoe\n' barn='n|cart|barn|fn|h3|1|3|cart\nn|barn.hoe|barn|fn|h2|5|7|hoe\n'
     answers() { printf 'edit|%s|%s|%s\\n' "$1" "$2" "$3"; } # EDIT, DONE UNDO MESSAGE NOW, the map from then on: as tests/test-source.c has it
     in_yard() { : > "$t/yard.map.asked"; on "$t/yard.map" --size 1200x800 --script "$1" -- "flags=edit-move edit-rename edit-remove edit-new" 2>/dev/null; }
-    edits() { sed -n 's/^edit	//p' "$t/yard.map.asked" | tr '\t\n' '|/'; }
+    yard_edits() { sed -n 's/^edit	//p' "$t/yard.map.asked" | tr '\t\n' '|/'; }
     said() { sed -n 's/^\(selected\|toast\) //p' | tr '\n' '/'; }
     # the undo goes back as the source gave it, and so does what the undo answers
     yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tput back\\\\trake\\\\n\\tand its handle\\t' bare)"
     yard yard.map.bare "$hoe" "$barn" "$(answers 'put back\\trake' '1\\ttake again\\\\n\\t\\t' full)"
     yard yard.map.full "$rake$hoe" "$barn" "$(answers 'take again' '1\\tput back\\\\trake\\\\n\\t\\t' bare)"
     out=$(in_yard "goto rake; key delete; wait 1; state; type u; wait 1; state; key ctrl+y; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: removed, undone and done again (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/put back|rake/take again/" ] && [ "$(echo "$out" | sed "s/[^a-z/]*//g")" = "removedoneanditshandleutoundo/undone/redone/" ]'
+    check "edit, on a map: removed, undone and done again (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/put back|rake/take again/" ] && [ "$(echo "$out" | sed "s/[^a-z/]*//g")" = "removedoneanditshandleutoundo/undone/redone/" ]'
     # two picked are asked for one after the other, each on the map as the one before it left it; one u is for both, the last first
     yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tback rake\\\\n\\t\\t' one)"
     yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '1\\tback hoe\\\\n\\t\\t' none)"
     yard yard.map.none "" "$barn" "$(answers 'back hoe' '1\\tx\\\\n\\t\\t' one-back)"
     yard yard.map.one-back "$hoe" "$barn" "$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
     out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: two picked are removed by one Delete, and come back by one u (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/" ] && case "$out" in "remove done"*"/undone/nothing to undo/") ;; *) false ;; esac'
+    check "edit, on a map: two picked are removed by one Delete, and come back by one u (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/" ] && case "$out" in "remove done"*"/undone/nothing to undo/") ;; *) false ;; esac'
     # if the second is refused the first is taken back: all of it or nothing
     yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '0\\t\\tthe hoe is in use\\t' one)$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
     out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: one of two refused, the other is taken back, and why is said (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/" ] && [ "$out" = "the hoe is in use/nothing to undo/" ]'
+    check "edit, on a map: one of two refused, the other is taken back, and why is said (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/" ] && [ "$out" = "the hoe is in use/nothing to undo/" ]'
     # and if that is refused as well, u has it
     yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '0\\t\\tthe hoe is in use\\t' one)$(answers 'back rake' '0\\t\\tits hook is taken\\t' two)"
     yard yard.map.two "$hoe" "$barn" "$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
     out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: ... or stays to be undone, if it can't be (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/back rake/" ] && case "$out" in "the hoe is in use; "*"u to undo/undone/") ;; *) false ;; esac'
+    check "edit, on a map: ... or stays to be undone, if it can't be (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/back rake/" ] && case "$out" in "the hoe is in use; "*"u to undo/undone/") ;; *) false ;; esac'
     # a source that ends no undo with a line's end is asked for each of them all the same, undone and done again
     yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tback rake\\t\\t' one)"
     yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '1\\tback hoe\\t\\t' none)"
@@ -2845,36 +2845,36 @@ X
     yard yard.map.both-back "$rake$hoe" "$barn" "$(answers 'again rake' '1\\tback rake\\t\\t' one-again)"
     yard yard.map.one-again "$hoe" "$barn" "$(answers 'again hoe' '1\\tback hoe\\t\\t' none)"
     out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state; key ctrl+y; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: undos without a newline at their end are sent one by one (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/again rake/again hoe/" ] && case "$out" in "remove done"*"/undone/redone/") ;; *) false ;; esac'
+    check "edit, on a map: undos without a newline at their end are sent one by one (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/again rake/again hoe/" ] && case "$out" in "remove done"*"/undone/redone/") ;; *) false ;; esac'
     # an edit whose answer never came may have been done: that is said, and it is nothing to undo
     yard yard.map "$rake$hoe" "$barn"; printf 'edit gone\n' > "$t/yard.map.answer"
     out=$(in_yard "goto rake; key delete; wait 1; state; key f5; wait 1; type u; wait 1; state" | grep '^toast' | said) || true
-    check "edit, on a map: without an answer it may have been done, and u has nothing (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/" ] && echo "$out" | grep -q "^the connection ended before the answer came.*/nothing to undo/$"'
+    check "edit, on a map: without an answer it may have been done, and u has nothing (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "remove|rake|h1|/" ] && echo "$out" | grep -q "^the connection ended before the answer came.*/nothing to undo/$"'
     # gone elsewhere since, it is the place selected that Delete takes, and not the two out of sight
     for way in "type /; type cart; key enter" "goto cart"; do
         in_yard "goto rake; pick hoe; $way; key delete; wait 1" > /dev/null || true
-        check "edit, on a map: Delete takes what is selected, not what was picked before ($way; asked: $(edits))" '[ "$(edits)" = "remove|cart|h3|/" ]'
+        check "edit, on a map: Delete takes what is selected, not what was picked before ($way; asked: $(yard_edits))" '[ "$(yard_edits)" = "remove|cart|h3|/" ]'
     done
     # what an edit made or moved is selected, by the id that the answer has for it
     yard yard.map "$rake$hoe" "$barn" "$(answers 'new\\tfile\\tbox' '1\\tx\\\\n\\t\\tbox' new)$(answers 'move\\trake\\th1\\tbarn\\tbarn.hoe' '1\\tx\\\\n\\t\\tbarn.rake' moved)"
     yard yard.map.new "$rake$hoe" "$barn" 'n|box|.|file||1|1|box\n'
     yard yard.map.moved "$hoe" "$barn" 'n|barn.rake|barn|fn|h1|9|9|rake\n'
     out=$(in_yard "goto barn; type n; type box; key enter; wait 1; state" | said) || true
-    check "edit, on a map: a new one is selected (asked: $(edits); said: $out)" '[ "$(edits)" = "new|file|box/" ] && case "$out" in "box/new file done"*) ;; *) false ;; esac'
+    check "edit, on a map: a new one is selected (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "new|file|box/" ] && case "$out" in "box/new file done"*) ;; *) false ;; esac'
     stands() { in_yard "goto .; fit; wait 1; pick $1; state" | sed -n 's/^sel_at //p' | tail -1; }
     from=$(stands rake) into=$(stands barn)
     out=$(in_yard "goto .; fit; wait 1; click $from; type m; drag $from $into; wait 1; state" | said) || true
-    check "edit, on a map: one moved by hand is selected where it is now (asked: $(edits); said: $out)" '[ "$(edits)" = "move|rake|h1|barn|barn.hoe/" ] && case "$out" in "barn.rake/move done"*) ;; *) false ;; esac'
+    check "edit, on a map: one moved by hand is selected where it is now (asked: $(yard_edits); said: $out)" '[ "$(yard_edits)" = "move|rake|h1|barn|barn.hoe/" ] && case "$out" in "barn.rake/move done"*) ;; *) false ;; esac'
     # a rename typed in the box is of the place it was opened on, though the map is another by then: its nodes have other
     # numbers, and there is one that is alike
     changed_yard="sh cp $t/late.map $t/yard.map.new; sh mv $t/yard.map.new $t/yard.map; refresh; wait 1"
     yard yard.map "$rake$hoe" "$barn"; yard late.map "n|new|shed|fn|h9|1|1|new\n$rake$hoe" "$barn"
     in_yard "goto barn.hoe; type r; type shut; $changed_yard; key enter; wait 1" > /dev/null || true
-    check "edit, on a map: a rename typed while it changed is of what was selected, not of its double (asked: $(edits))" '[ "$(edits)" = "rename|barn.hoe|h2|hoeshut/" ]'
+    check "edit, on a map: a rename typed while it changed is of what was selected, not of its double (asked: $(yard_edits))" '[ "$(yard_edits)" = "rename|barn.hoe|h2|hoeshut/" ]'
     # if that one is gone, the box typed into is closed, not turned to the other
     yard yard.map "$rake$hoe" "$barn"; yard late.map "$rake" "$barn"
     out=$(in_yard "goto hoe; type r; hold multi hoe; $changed_yard; held; key enter; wait 1" | awk '$1 == "held" && ($2 == "sel" || $2 == "multi" || $2 == "prompt_node") { printf "%s %s|", $2, $4 }') || true
-    check "edit, on a map: ... and of nothing when that is gone, though its double is there (got: $out; asked: $(edits))" '[ "$out" = "sel -|multi -|prompt_node -|" ] && [ -z "$(edits)" ]'
+    check "edit, on a map: ... and of nothing when that is gone, though its double is there (got: $out; asked: $(yard_edits))" '[ "$out" = "sel -|multi -|prompt_node -|" ] && [ -z "$(yard_edits)" ]'
     # ---- a source's own counts and places again
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
     { cat "$t/given.map"; for n in $(seq 33); do printf 'stat\tclasses\tClass%s\t%s KB\t0.5\n' $n $n; done; } > "$t/counted.map"
@@ -2890,7 +2890,7 @@ X
     check "source: the note of an update says nothing of files read (got: $out)" 'echo "$out" | grep -q "^updated in" && ! echo "$out" | grep -q "read"'
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
     kept=$(changing "goto lid; change; type r; change; state; wait 4; change; state" | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
-    check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" 'echo "$kept" | grep -q "^only on a ma|updated in "'
+    check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" 'echo "$kept" | grep -q "^this map doe|updated in "'
     # a script needs no screen, though the environment names one that is not there
     out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "frontends" 2>&1 | head -1)
     check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" 'echo "$out" | grep -q "^frontends "'
