@@ -3133,8 +3133,9 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         chmod 0700 "$ed/priv"; chmod g-s "$ed/priv"; chmod 0750 "$ed/priv/deep"
     fi
     # ... where the group's bit can't be set, as in a Mac's folder of another group: all else of its mode stays (tests/mac/like.c)
-    if [ -n "${like:-}" ]; then
-        chmod 3770 "$ed/priv"; chmod 1750 "$ed/priv/deep"
+    # (nix lets nobody set it while it builds: there is nothing to try there)
+    if [ -n "${like:-}" ] && chmod 3770 "$ed/priv" 2> /dev/null; then
+        chmod 1750 "$ed/priv/deep"
         OTHER_GROUP=1 as_mac "$lopan" edit "$ed" remove priv > "$t/ed-u8"
         OTHER_GROUP=1 as_mac "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
         check "edit: a folder that can't have its group's bit back has the rest (got: $(modes priv))" '[ "$(modes priv)" = "1770 1750" ]'
