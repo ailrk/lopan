@@ -9,7 +9,7 @@
  *
  *   ID.lock      held as long as the window has the desk
  *   ID.q-NUMBER  a question, `key TAB value` a line, written whole. The window takes it away as it reads it
- *   ID.a-NUMBER  the answer: HOW, a line's end, the text. The agent takes it away. One that nobody fetches in ANSWER_WAITS the
+ *   ID.a-NUMBER  the answer: HOW TAB WHAT TAB SAYS (AskPart), a line's end, the text. The agent takes it away. One that nobody fetches in ANSWER_WAITS the
  *                window does
  *   r-ID.lock    held as long as the agent's program (one `lopan-agent mcp`) runs
  *
@@ -212,13 +212,14 @@ internal void answer_drop(Desk *d, u32 k) {
     ScratchRelease(t);
 }
 
-b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, String8 text) {
+b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, AskPart part, String8 text) {
     if (!d->arena || !is_name(ask->number))
         return b_false;
     if (d->answer_count == ArrayCount(d->answers)) /* the one that has waited longest */
         answer_drop(d, 0);
     ArenaTemp t = ScratchGet(0, 0);
-    String8 whole = Str8F(t.arena, "%s\n%.*s", how, Str8Expand(text));
+    String8 whole = Str8F(t.arena, "%s\t%llx\t%llx\n%.*s", how, (unsigned long long)part.what,
+                          (unsigned long long)part.says, Str8Expand(text));
     b32 ok = OS_FileWritePrivate(desk_file(t.arena, d->id, ".a-", ask->number), whole);
     ScratchRelease(t);
     DeskAnswer *a = &d->answers[d->answer_count++];
@@ -303,12 +304,15 @@ b32 Desk_Took(String8 desk, String8 number) {
     return !lies;
 }
 
-b32 Desk_Fetch(Arena *arena, String8 desk, String8 number, String8 *how, String8 *text) {
+b32 Desk_Fetch(Arena *arena, String8 desk, String8 number, String8 *how, AskPart *part, String8 *text) {
     String8 path = desk_file(arena, desk, ".a-", number);
     if (OS_StatPath(path).kind != OS_Kind_File)
         return b_false;
     *text = OS_FileRead(arena, path);
-    *how = Str8Eat(text, '\n');
+    String8 line = Str8Eat(text, '\n');
+    *how = Str8Eat(&line, '\t');
+    part->what = Str8ToU64(Str8Eat(&line, '\t'), 16);
+    part->says = Str8ToU64(line, 16);
     OS_Remove(path);
     return how->size > 0;
 }

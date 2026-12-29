@@ -497,6 +497,7 @@ static void test_desk(Arena *arena) {
                    .page = 3 };
     MapAsk got;
     String8 how = { 0 }, text = { 0 };
+    AskPart part = { 0xfedcba9876543210, 7 };
     CHECK(!Desk_Next(&one, arena, &got));
     String8 number = Desk_Ask(arena, one.id, &ask);
     CHECK(number.size && !Desk_Took(one.id, number) && !Desk_Next(&two, arena, &got));
@@ -504,10 +505,14 @@ static void test_desk(Arena *arena) {
     CHECK_STR(got.place, "a\tb\nc");
     CHECK_STR(got.key, "k\\");
     CHECK(got.page == 3 && got.line == 0 && Str8Match(got.number, number) && !got.why.size);
-    CHECK(!Desk_Fetch(arena, one.id, number, &how, &text));
-    CHECK(Desk_Answer(&one, &got, "ok", Str8Lit("two\nlines")));
-    CHECK(!Desk_Fetch(arena, two.id, number, &how, &text));
-    CHECK(Desk_Fetch(arena, one.id, number, &how, &text) && !Desk_Fetch(arena, one.id, number, &how, &text));
+    CHECK(!Desk_Fetch(arena, one.id, number, &how, &part, &text));
+    CHECK(Desk_Answer(&one, &got, "ok", part, Str8Lit("two\nlines")));
+    CHECK(!Desk_Fetch(arena, two.id, number, &how, &part, &text));
+    part = (AskPart){ 0 };
+    CHECK(Desk_Fetch(arena, one.id, number, &how, &part, &text) &&
+          !Desk_Fetch(arena, one.id, number, &how, &part, &text));
+
+    CHECK(part.what == 0xfedcba9876543210 && part.says == 7);
 
     /* another's word, or another's id, is somebody else: nobody's yes is for them */
     ask = got;
@@ -527,15 +532,15 @@ static void test_desk(Arena *arena) {
     ask.number = Desk_Ask(arena, one.id, &ask);
     MapAsk refused = got;
     refused.number = Desk_Ask(arena, one.id, &refused);
-    Desk_Answer(&one, &ask, "ok", Str8Lit("secret"));
-    Desk_Answer(&one, &his, "ok", Str8Lit("his"));
-    Desk_Answer(&one, &refused, "no", Str8(0, 0));
+    Desk_Answer(&one, &ask, "ok", part, Str8Lit("secret"));
+    Desk_Answer(&one, &his, "ok", part, Str8Lit("his"));
+    Desk_Answer(&one, &refused, "no", part, Str8(0, 0));
     Desk_Sweep(&one, 0); /* none is old */
     CHECK(one.answer_count == 4);
     Desk_Sweep(&one, mine);
-    CHECK(!Desk_Fetch(arena, one.id, ask.number, &how, &text));
-    CHECK(Desk_Fetch(arena, one.id, refused.number, &how, &text) && Str8Match(how, Str8Lit("no")));
-    CHECK(Desk_Fetch(arena, one.id, his.number, &how, &text) && Str8Match(text, Str8Lit("his")));
+    CHECK(!Desk_Fetch(arena, one.id, ask.number, &how, &part, &text));
+    CHECK(Desk_Fetch(arena, one.id, refused.number, &how, &part, &text) && Str8Match(how, Str8Lit("no")));
+    CHECK(Desk_Fetch(arena, one.id, his.number, &how, &part, &text) && Str8Match(text, Str8Lit("his")));
 
     /* what is no question, or is of a program that doesn't run, is taken away and not answered */
     String8 stray = Str8F(arena, "%.*s/%.*s.q-0123456789ab", Str8Expand(Desk_Dir(arena)), Str8Expand(two.id));
@@ -557,7 +562,7 @@ static void test_desk(Arena *arena) {
     ask = his;
     Desk_Ask(arena, one.id, &ask);
     ask.number = Str8Lit("aaaaaaaaaaaa");
-    Desk_Answer(&one, &ask, "ok", Str8Lit("left behind"));
+    Desk_Answer(&one, &ask, "ok", part, Str8Lit("left behind"));
     OS_LockDrop(one.lock);
     String8 *ids = Desks_List(arena, other.id, &count);
     CHECK(count == 1 && Str8Match(ids[0], two.id));

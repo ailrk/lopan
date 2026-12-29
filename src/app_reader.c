@@ -80,12 +80,13 @@ internal void ask_work(App *a, Job *j) {
     if (Str8Match(j->map_ask.tool, Str8Lit("maps")))
         ask_maps(j);
     else
-        Ask_Map(j->proj, j->old, &j->map_ask, j->arena, &j->msg);
+        j->part = Ask_Map(j->proj, j->old, &j->map_ask, j->arena, &j->msg);
 }
 
 internal void ask_done(App *a, Job *j) {
     b32 may = View_ReaderMay(a->view, Desk_Key(&j->map_ask)) == Read_Yes;
-    Desk_Answer(&a->desk, &j->map_ask, may ? "ok" : "no", may ? OutString(&j->msg) : Str8(0, 0));
+    Desk_Answer(&a->desk, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
+                may ? OutString(&j->msg) : Str8(0, 0));
 }
 
 internal void ask_start(App *a, MapAsk const *ask) {
@@ -135,12 +136,12 @@ internal b32 desk_serve(App *a) {
         b32 known = View_ReaderAsks(a->view, key, ask.from, ask.session, ask.title, ask.why);
         ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
         if (may != Read_Yes)
-            Desk_Answer(&a->desk, &ask, may == Read_No ? "no" : "asked", Str8(0, 0));
+            Desk_Answer(&a->desk, &ask, may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
         else if (View_Index(a->view) && !Proj_Gone(a->proj)) {
             ask_told(a, &ask);
             ask_start(a, &ask);
         } else
-            Desk_Answer(&a->desk, &ask, "ok", Str8Lit("The program behind this map has ended."));
+            Desk_Answer(&a->desk, &ask, "ok", (AskPart){ 0 }, Str8Lit("The program behind this map has ended."));
     }
     ScratchRelease(t);
     return got;

@@ -124,9 +124,28 @@ printf 'ask\t1\nreader\t%s\nword\t0123456789ab\nfrom\tclaude\ntool\tinside\n' "\
 X
 window "desk; wait 2; click $allow; desk; state; sh sh $t/forge.sh; desk; sh cat $desks/*.a-0123456789ab; state"
 wait
-told=$(grep '^asked\|^ok\|^reader' "$t/said" | sort | tr '\n' ' ') # (what sh prints comes before what lopan had said)
+told=$(grep '^asked\|^ok\|^reader' "$t/said" | cut -f1 | sort | tr '\n' ' ') # (what sh prints comes before what lopan had said)
 check "with another's id and no word of theirs one is asked about anew, and told nothing (got: $told)" \
     '[ "$told" = "asked reader asked claude reader yes claude 0f0b reader yes claude 0f0b " ]'
+
+# a page that changed between two parts of it, as long as before; and a list whose values did
+(
+    the_map
+    call 1 maps '{"why":"a"}'
+    call 2 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"from\":1}"
+    call 3 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"page\":2,\"from\":55}"
+    call 4 inside "{\"map\":\"$M\",\"by\":\"load\"}"
+    call 5 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"events\",\"from\":55}"
+    call 6 inside "{\"map\":\"$M\",\"by\":\"load\",\"from\":2}"
+) | "$agent" mcp "$t/code" > "$t/out" 2>/dev/null &
+cp "$t/shop" "$t/shop.was"
+sed -e 's/number 7 and/number 8 and/' -e 's/load	95/load	96/' "$t/shop" > "$t/shop.new"
+window "desk; wait 2; click $allow; desk; desk; desk; sh mv $t/shop.new $t/shop; refresh; wait 1; desk; desk; sh sleep 0.5"
+wait
+mv "$t/shop.was" "$t/shop"
+check "going on with a page as it was, nothing is said (got: $(answer 3 | cut -c1-60))" '[ -n "$(answer 2)" ] && ! answer 3 | grep -q "changed since"'
+check "a page of as many lines with another number in it: said (got: $(answer 5 | cut -c1-60))" 'answer 5 | grep -q "^(This has changed since"'
+check "and a list with another value (got: $(answer 6 | cut -c1-60))" '! answer 4 | grep -q "changed since" && answer 6 | grep -q "^(This has changed since"'
 
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"

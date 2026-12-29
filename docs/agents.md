@@ -233,7 +233,8 @@ instead of the code. A place is then an id on it, and `by` a layer it has;
 without `by` the largest box comes first. `read` gives a page as its program
 wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
 that key the agent gets what the panel beside the page shows you. It names
-lines by key, since a live page may have moved by the next question. `find` in
+lines by key, since a live page may have moved by the next question, and is
+told when what it goes on with has changed since the part before. `find` in
 `read` looks through a whole tab, if the map's program can do that.
 
 ## Other agents

@@ -266,11 +266,6 @@ typedef struct {
     String8 root;
 } Asked;
 
-/* a page of another map that was read a part of: the next part may be of another state of it */
-typedef struct {
-    u64 page, text; /* which, and what it was, as hashes */
-} PageSeen;
-
 typedef struct {
     Project *proj;
     Index *ix;
@@ -287,7 +282,7 @@ typedef struct {
     Asked asked[64];
     u32 asked_count;
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
-    PageSeen seen[32];
+    AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
 } Mcp;
 
@@ -955,13 +950,15 @@ internal MapAsk map_ask_of(Mcp *m, Arena *arena, String8 tool, JVal *args) {
 }
 
 /* the answers to those of `n` questions that were asked (a number), waited for together. how: empty where none came */
-internal void map_wait(Arena *arena, String8 *desks, String8 *numbers, u32 n, String8 *how, String8 *text) {
+internal void map_wait(Arena *arena, String8 *desks, String8 *numbers, u32 n, String8 *how, AskPart *parts,
+                       String8 *text) {
     u64 start = OS_NowMs();
     for (u32 left = n; left;) {
         left = 0;
         u64 waited = OS_NowMs() - start;
         for (u32 i = 0; i < n; i++) {
-            if (!numbers[i].size || how[i].size || Desk_Fetch(arena, desks[i], numbers[i], &how[i], &text[i]))
+            if (!numbers[i].size || how[i].size ||
+                Desk_Fetch(arena, desks[i], numbers[i], &how[i], &parts[i], &text[i]))
                 continue;
             if (waited > ANSWER_MS || (waited > TAKE_MS && !Desk_Took(desks[i], numbers[i]))) {
                 Desk_Withdraw(desks[i], numbers[i]);
@@ -997,9 +994,10 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
     MapAsk ask = map_ask_of(m, arena, Str8Lit("maps"), args);
     String8 *numbers = PushArray(arena, String8, count), *how = PushArray(arena, String8, count),
             *text = PushArray(arena, String8, count);
+    AskPart *parts = PushArray(arena, AskPart, count);
     for (u32 i = 0; i < count; i++)
         numbers[i] = Desk_Ask(arena, desks[i], &ask);
-    map_wait(arena, desks, numbers, count, how, text);
+    map_wait(arena, desks, numbers, count, how, parts, text);
     u32 asked = 0, no = 0, quiet = 0;
     for (u32 i = 0; i < count; i++) {
         if (Str8Match(how[i], Str8Lit("ok")))
@@ -1024,33 +1022,22 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
         OutF(o, "%u window%s didn't answer.\n", quiet, quiet == 1 ? "" : "s");
 }
 
-/* The page may have changed since the part before this one was read */
-internal void page_seen(Mcp *m, MapAsk const *ask, String8 desk, String8 text, Out *o) {
-    /* (what the page is at all isn't in the answer, only its part: the source's own number of lines tells, `of N`) */
-    usize at = Str8FindSubstr(text, Str8Lit("\nlines "));
-    if (at == STR8_NOT_FOUND)
+/* The page, or the list, may have changed since another part of it was read: numbers in it, though it is as long as before */
+internal void part_seen(Mcp *m, MapAsk const *ask, String8 desk, AskPart part, Out *o) {
+    if (!part.what)
         return;
-    String8 line = Str8Skip(text, at + 1);
-    line = Str8Eat(&line, '\n');
-    usize of = Str8FindSubstr(line, Str8Lit(" of "));
-    if (of == STR8_NOT_FOUND)
-        return;
-    u64 lines = Str8ToU64(Str8Skip(line, of + 4), 10);
-    ArenaTemp t = ScratchGet(&o->arena, 1);
-    u64 page = Str8Hash(Str8F(t.arena, "%.*s\t%.*s\t%.*s\t%.*s\t%.*s\t%.*s\t%u", Str8Expand(desk),
-                              Str8Expand(ask->place), Str8Expand(ask->tab), Str8Expand(ask->key), Str8Expand(ask->part),
-                              Str8Expand(ask->words), ask->page));
-    ScratchRelease(t);
+    part.what ^= Str8Hash(desk);
     for (u32 i = 0; i < ArrayCount(m->seen); i++) {
-        if (m->seen[i].page != page)
+        if (m->seen[i].what != part.what)
             continue;
-        if (ask->line > 1 && m->seen[i].text != lines)
-            OutF(o, "(The page has changed since: it had %llu lines. Some may be missing here, or come twice.)\n",
-                 (unsigned long long)m->seen[i].text);
-        m->seen[i].text = lines;
+        if (ask->line && m->seen[i].says != part.says)
+            OutStr(o, Str8Lit("(This has changed since you read another part of it. The two are of different moments: "
+                              "lines may be "
+                              "missing or come twice, and numbers need not agree.)\n"));
+        m->seen[i].says = part.says;
         return;
     }
-    m->seen[m->seen_count++ % ArrayCount(m->seen)] = (PageSeen){ page, lines };
+    m->seen[m->seen_count++ % ArrayCount(m->seen)] = part;
 }
 
 /* a question for one map, passed to its window */
@@ -1072,9 +1059,10 @@ internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
     }
     MapAsk ask = map_ask_of(m, arena, tool, args);
     String8 number = Desk_Ask(arena, desks[at], &ask), how = { 0 }, text = { 0 };
-    map_wait(arena, &desks[at], &number, 1, &how, &text);
+    AskPart part = { 0 };
+    map_wait(arena, &desks[at], &number, 1, &how, &part, &text);
     if (Str8Match(how, Str8Lit("ok"))) {
-        page_seen(m, &ask, desks[at], text, o);
+        part_seen(m, &ask, desks[at], part, o);
         OutStr(o, text);
     } else if (Str8Match(how, Str8Lit("asked")))
         OutStr(

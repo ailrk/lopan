@@ -73,6 +73,20 @@ internal u32 ask_node(Index *ix, MapAsk const *ask, Out *o) {
     return at;
 }
 
+/* which page or list an answer is a part of */
+internal u64 part_of(char const *tool, String8 id, String8 tab, u32 k, MapAsk ask) {
+    Out o = OutMake();
+    OutF(&o, "%s\t%u\t%u\t", tool, k, ask.nth);
+    String8 fields[] = { id, tab, ask.key, ask.part, ask.words };
+    for (u32 i = 0; i < ArrayCount(fields); i++) {
+        OutField(&o, fields[i]);
+        OutStr(&o, Str8Lit("\t"));
+    }
+    u64 what = Str8Hash(OutString(&o)) | 1;
+    ArenaRelease(o.arena);
+    return what;
+}
+
 /* ---- inside ---- */
 
 typedef struct {
@@ -109,7 +123,7 @@ internal String8 drawing_of(Index *ix, Arena *arena, String8 layer) {
     return ix->root == NODE_NONE ? Str8(0, 0) : Idx_Attr(ix, ix->root, Str8Cat2(arena, Str8Lit("layer:"), layer));
 }
 
-internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
+internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, AskPart *part, Out *o) {
     u32 at = ask->place.size ? ask_node(ix, ask, o) : ix->root;
     if (at == NODE_NONE)
         return;
@@ -138,6 +152,11 @@ internal void ask_inside(Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
     }
     b32 lowest = Str8Match(drawing, Str8Lit("fade"));
     Sort(rows, count, sizeof(AskRow), cmp_row, &lowest);
+    Out all = OutMake();
+    for (u32 i = 0; i < count; i++)
+        OutF(&all, "%.*s\t%.*s\n", Str8Expand(ix->nodes[rows[i].node].id), Str8Expand(rows[i].word));
+    *part = (AskPart){ part_of("inside", n->id, ask->by, 0, (MapAsk){ 0 }), Str8Hash(OutString(&all)) };
+    ArenaRelease(all.arena);
 
     out_node(o, n);
     OutF(o, ": %u inside", count);
@@ -559,7 +578,8 @@ internal void out_page(AskPage *ap, u32 start, u32 from, u32 to, b32 at_end, Are
 }
 
 /* what there is to say about one cell: the page's line with it, then the panel, a part at a time if it has parts */
-internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *tab, AskPage *on, Arena *arena, Out *o) {
+internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *tab, AskPage *on, Arena *arena,
+                        AskPart *whole, Out *o) {
     if (!tab || !tab->panel) {
         OutStr(o, Str8Lit("On this tab there is nothing more to say about a key: the page is all.\n"));
         return;
@@ -592,6 +612,7 @@ internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *ta
         OutStr(o, Str8Lit("Its program gave no answer about this key.\n"));
         return;
     }
+    whole->says = Str8Hash(answer.text);
     AskPage panel;
     page_make(&panel, &answer, b_false, arena);
     if (!Str8Trim(answer.text).size) {
@@ -624,7 +645,7 @@ internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *ta
     on->hides |= panel.hides;
 }
 
-internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
+internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *arena, AskPart *part, Out *o) {
     u32 at = Idx_Find(ix, ask->place);
     if (at == NODE_NONE && !(ask->place.size && ask->tab.size)) { /* (a search may lead to what isn't on the map) */
         ask_node(ix, ask, o);
@@ -673,6 +694,7 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
     }
     if (of.find.size)
         pages = answer.pages;
+    *part = (AskPart){ part_of("read", of.id, of.tab, of.k, *ask), Str8Hash(answer.text) };
     AskPage page;
     page_make(&page, &answer, tab && tab->panel, arena);
 
@@ -696,22 +718,24 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
         OutStr(o, Str8Lit("\n"));
     }
     if (ask->key.size)
-        ask_panel(p, ask, of, tab, &page, arena, o);
+        ask_panel(p, ask, of, tab, &page, arena, part, o);
     else
         out_page(&page, 1, ask->line, page.page.lines, at_end, arena, o);
     if (page.hides)
         OutStr(o, Str8Lit("Something here is hidden. Only the user can have it shown, in lopan.\n"));
 }
 
-void Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
+AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o) {
+    AskPart part = { 0 };
     if (Str8Match(ask->tool, Str8Lit("inside")))
-        ask_inside(ix, ask, arena, o);
+        ask_inside(ix, ask, arena, &part, o);
     else if (Str8Match(ask->tool, Str8Lit("describe")))
         ask_describe(p, ix, ask, arena, o);
     else if (Str8Match(ask->tool, Str8Lit("find")))
         ask_find(p, ix, ask, arena, o);
     else if (Str8Match(ask->tool, Str8Lit("read")))
-        ask_read_page(p, ix, ask, arena, o);
+        ask_read_page(p, ix, ask, arena, &part, o);
     else
         OutStr(o, Str8Lit("This window doesn't know that question."));
+    return part;
 }

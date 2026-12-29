@@ -776,6 +776,12 @@ typedef struct {
     u32 page, nth, line; /* each from 1. nth: which of several cells with that key; line: where to go on, or the row */
 } MapAsk;
 
+/* What an answer is a part of, as checksums: which page or list, and all that it says now. The next part may be of another
+ * state of it, and the two together would say what never was. 0 0: it is no part of anything */
+typedef struct {
+    u64 what, says;
+} AskPart;
+
 /* the window's: where questions for its map arrive */
 typedef struct {
     u8 number[12];
@@ -795,7 +801,7 @@ String8 Desk_Dir(Arena *arena);                    /* the folder where they arri
 b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask); /* one that waits, taken away; false: there is none */
 u64 Desk_Key(MapAsk const *ask);                   /* who asks, as a number: what a yes is given to; never 0 */
 /* how: ok (the text is what was asked for), asked (the user has not answered), no */
-b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, String8 text);
+b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, AskPart part, String8 text);
 /* answers nobody fetched are taken away: those that are old; with a key, all that say something of the map to that asker */
 void Desk_Sweep(Desk *d, u64 key);
 b32 Reader_Runs(String8 id); /* does the program run that asked? */
@@ -810,8 +816,9 @@ void Reader_Close(MapReader *r);
 String8 *Desks_List(Arena *arena, String8 own, u32 *count); /* the desks of windows that run. own: this program's id */
 /* the question's number; empty: it could not be asked */
 String8 Desk_Ask(Arena *arena, String8 desk, MapAsk const *ask);
-b32 Desk_Took(String8 desk, String8 number);                                             /* the window has taken it */
-b32 Desk_Fetch(Arena *arena, String8 desk, String8 number, String8 *how, String8 *text); /* false: not there yet */
+b32 Desk_Took(String8 desk, String8 number); /* the window has taken it */
+b32 Desk_Fetch(Arena *arena, String8 desk, String8 number, String8 *how, AskPart *part,
+               String8 *text); /* false: not there yet */
 void Desk_Withdraw(String8 desk, String8 number);
 
 /* What a map says to such a question, as text: from the index as it is shown, and from the source's own pages (it may wait on
@@ -819,7 +826,7 @@ void Desk_Withdraw(String8 desk, String8 number);
  * stays hidden */
 #define ASK_BYTES 4096
 #define ASK_ROWS  40
-void Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o);
+AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o);
 
 /* ---- settings (lopan_settings.c) ---- */
 
