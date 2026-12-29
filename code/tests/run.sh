@@ -945,5 +945,27 @@ check "edit: ... or none, if one of them can't be (got: $out)" '[ "$(cat "$many/
 out=$(ops 'put\ta.txt\tx\nput\ta.txt\ty\n')$(ops 'put\ta.txt\tx\nremove\tnew/c.txt\n')
 check "edit: ... and nothing but those, each of a path of its own (got: $out)" '[ "$(cat "$many/a.txt" "$many/new/c.txt" | tr "\n" " ")" = "ONE three " ] && [ "$(echo "$out" | grep -o "can be done together" | wc -l)" -ge 1 ]'
 
+# an undo of several files broken off half way (lopan-code was killed) is asked again: what is back already is passed over, or the
+# texts of the others would be lost. Files are written in order: one that is there out of it was put there by somebody else
+rm -rf "$many"; mkdir -p "$many"
+fresh() { for f in a b c; do echo "text $f" > "$many/$f.txt"; done; }
+there() { cat "$many"/*.txt 2>/dev/null | tr '\n' ' '; }
+fresh
+gone=$(ops 'del\ta.txt\ndel\tb.txt\ndel\tc.txt\n')
+back=$(printf '%b' "$(printf '%s' "$gone" | cut -f 2)") # (one field: its tabs and line ends are escaped)
+again() { sh "$here/ask.sh" "$code" "$many" "$(printf '%s\n' "$back" | sed 's/\\/\\\\/g')"; }
+echo "text a" > "$many/a.txt"
+out=$(again)
+check "edit: an undo that was killed half way brings the rest when it is asked again (got: $(there)| $out)" '[ "$(there)" = "text a text b text c " ] && [ "$(echo "$out" | grep -o "del" | wc -l)" = 3 ]'
+rm "$many"/*.txt; echo "text b" > "$many/b.txt"
+out=$(again)
+check "edit: ... but a file that came by itself is somebody else's (got: $(there)| $out)" '[ "$(there)" = "text b " ] && case "$out" in "0	"*"b.txt was put there"*) ;; *) false ;; esac'
+
+rm "$many"/*.txt
+back=$(printf '%b' "$(ops 'put\ta.txt\tnew a\\n\nput\tb.txt\tnew b\\n\nput\tc.txt\tnew c\\n\n' | cut -f 2)")
+rm "$many/c.txt"; out=$(again); left=$(there)
+echo "new c" > "$many/c.txt"; rm "$many/a.txt"; again > /dev/null
+check "edit: ... and of new files the rest goes; not if one was taken away out of the order (got: $left| $(there)| $out)" '[ "$left" = "new a new b " ] && [ -z "$(there)" ] && case "$out" in "0	"*"c.txt was taken away"*) ;; *) false ;; esac'
+
 suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

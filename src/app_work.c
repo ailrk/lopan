@@ -1076,10 +1076,13 @@ internal void undo_done(App *a, Job *j) {
         View_ToastBad(a->view, why, app_now(a));
         return;
     }
-    if (j->flag)
-        stack_push(a, a->undo, &a->undo_count, OutString(&j->undo));
-    else
-        stack_push(a, a->redo, &a->redo_count, OutString(&j->undo));
+    String8 back = OutString(&j->undo); /* (nothing: it had been broken off, and what was there is not known) */
+    if (j->flag && back.size)
+        stack_push(a, a->undo, &a->undo_count, back);
+    else if (back.size)
+        stack_push(a, a->redo, &a->redo_count, back);
+    else if (!j->flag)
+        a->redo_count = 0;
     View_Wrote(a->view, j->text, OutString(&j->undo));
     View_SetIndex(a->view, a->proj, j->ix, app_now(a));
     View_PageAgain(a->view);

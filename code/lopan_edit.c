@@ -36,6 +36,7 @@ typedef struct {
     u32 was_mode;   /* its permission bits, a file's or a directory's */
     String8 before; /* a file's bytes */
     b32 written;    /* this change was made on disk */
+    b32 done;       /* it was made already, by the same edit asked before and broken off (done_before) */
 } Change;
 
 /* a directory made for this edit: taken away again if the edit fails, and closed to its owner too, if the one it
@@ -1817,6 +1818,26 @@ internal b32 op_plain(Edit *e, String8 *f) {
     return ok;
 }
 
+/* Several plain lines are written in the order of changes_write: files, then removals. If that was broken off (this program was
+ * killed) and the same is asked again, the first of them are done and the others are not: those are not refused for being as
+ * asked, or the texts of the others would never come back. One done out of that order is somebody else's doing */
+internal void done_before(Edit *e, String8 root) {
+    for (b32 removals = 0; removals < 2; removals++) {
+        for (u32 i = 0; i < e->change_count; i++) {
+            Change *c = &e->changes[i];
+            if (c->is_dir || c->remove != removals)
+                continue;
+            String8 full = Str8PathJoin(e->arena, root, c->path);
+            OS_Stat st = OS_StatPath(full);
+            c->done = removals ? st.kind == OS_Kind_None
+                               : st.kind == OS_Kind_File && st.size == c->text.size &&
+                                     Str8Match(OS_FileRead(e->arena, full), c->text);
+            if (!c->done)
+                return;
+        }
+    }
+}
+
 b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     Edit ed = { 0 };
     Edit *e = &ed;
@@ -1865,6 +1886,9 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
      * (The plain operations an undo is written in say whole files, not
      * places in them: they are not held against the map.) */
     String8 root_dir = Code_Root(p);
+    b32 half_known = b_false; /* what some of the files done before held is not known any more */
+    if (ok && primitive && e->change_count > 1)
+        done_before(e, root_dir);
     for (u32 i = 0; i < e->change_count && ok; i++) {
         Change *c = &e->changes[i];
         String8 full = Str8PathJoin(e->arena, root_dir, c->path);
@@ -1876,6 +1900,13 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
 
         /* an undo says what its edit left there: nothing, or a file of these bytes */
         b32 expects_nothing = Str8Match(c->expect, Str8Lit("-"));
+        if (c->done) {
+            c->before = c->text;
+            if (expects_nothing)
+                c->was = OS_Kind_None;
+            half_known |= c->expect.size && !expects_nothing;
+            continue;
+        }
         if (expects_nothing && st.kind != OS_Kind_None) {
             ok = fail(e, "%.*s was put there by something else since: nothing was changed", c->path);
             continue;
@@ -1916,6 +1947,11 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
             Change *c = &e->changes[i];
             String8 full = Str8PathJoin(e->arena, root, c->path);
             OS_Stat st = OS_StatPath(full);
+            b32 unknown = c->done && c->expect.size && c->was == st.kind;
+            if (unknown)
+                continue;
+            if (c->done)
+                st.kind = c->was;
             if (c->is_dir) {
                 if (!c->remove && st.kind == OS_Kind_None)
                     emit(&rm_back, "rmdir", c->path, Str8(0, 0), b_false);
@@ -1938,7 +1974,8 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
             emit_dirs_gone(e, &dirs_back, root, dirs, dir_count, primitive);
             OutStr(undo, OutString(&dirs_back));
             OutStr(undo, OutString(&files_back));
-            OutStr(undo, OutString(&rm_back));
+            if (!half_known) /* a way back that isn't whole brings texts, and takes no file away */
+                OutStr(undo, OutString(&rm_back));
         }
         ArenaRelease(dirs_back.arena);
         ArenaRelease(files_back.arena);
