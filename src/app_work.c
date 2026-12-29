@@ -316,15 +316,18 @@ internal void open_refused(App *a, String8 place, String8 why) {
 }
 
 /* who reads a folder of this machine: this program, as it always did; or it is asked for as one elsewhere is, by a call
- * (in a browser, which starts no program) or of a `lopan serve` started for it. LOPAN_ASKS: call, serve */
+ * (in a browser, which starts no program) or of a `lopan serve` started for it. LOPAN_ASKS: call, page (as in a
+ * browser), serve */
 internal Project *open_folder(Job *j) {
 #ifdef __EMSCRIPTEN__
-    String8 asks = Str8Lit("call");
+    String8 asks = Str8Lit("page");
 #else
     String8 asks = OS_Env("LOPAN_ASKS");
 #endif
     if (Str8Match(asks, Str8Lit("call")))
         return Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
+    if (Str8Match(asks, Str8Lit("page")))
+        return Proj_OpenHere(j->root, j->grain, Proj_Quiet | Proj_Lean, j->arena, &j->answer);
     if (Str8Match(asks, Str8Lit("serve")))
         return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     return Proj_Open(j->root, j->grain, Proj_Quiet);

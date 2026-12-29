@@ -599,6 +599,8 @@ typedef struct Remote {
     usize held_packed; /* what its strings took when it was last made anew */
     u64 version;
     b32 index_stale, ask_whole;
+    b32 lean;         /* the index goes to the window as it came, and isn't held beside it (Proj_Lean) */
+    b32 told;         /* what changed in the index being fetched is known by name already */
     b32 only_shown;   /* the last delta named nodes only to show them another way or bring them into sight: no change */
     b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
     /* the nodes the last delta brought into sight (shown): not changes. Their
@@ -878,8 +880,15 @@ internal void remote_index_apply(Remote *r, String8 delta) {
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
     r->only_shown = gone_count == only_shown_count;
-    if (only_shown_count)
+    if (only_shown_count && !r->held) {
+        for (u32 i = 0; i < only_shown_count; i++)
+            remote_forget_file(r, only_shown[i]);
+    } else if (only_shown_count)
         remote_keep_texts(r, delta, only_shown, only_shown_count);
+    if (!r->held) {
+        ScratchRelease(t);
+        return; /* (what they are now comes with the whole index: Proj_Lean) */
+    }
     Idx_Drop(r->held, gone, gone_count);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
@@ -907,7 +916,8 @@ internal String8 remote_take_files(Remote *r, Arena *arena, String8 text);
 internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) {
     Index *next = Idx_Make();
     b32 any = b_false, came = b_true;
-    remote_forget(r);
+    if (!r->told) /* (else those that changed are forgotten already) */
+        remote_forget(r);
     for (;;) {
         String8 records = remote_take_files(r, t.arena, part);
         if (records.size)
@@ -950,10 +960,12 @@ internal b32 remote_index_fetch(Remote *r) {
     if (r->kept->pos > Min((usize)MB(512), r->kept->cap / 2)) /* (a page's arenas are smaller) */
         remote_forget(r);                                     /* texts asked again and again: start over */
     r->shown = r->kinds = r->named = Str8(0, 0);
-    r->only_shown = b_false;
+    r->only_shown = r->told = b_false;
     r->index_stale = b_true;
+    /* the version the window has isn't held here (Proj_Lean): what changed since is asked for its names, then all of it */
+    b32 names = r->lean && !r->held && r->version && !r->ask_whole;
     for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
-        b32 whole = r->ask_whole || !r->held;
+        b32 whole = !names && (r->ask_whole || !r->held);
         String8 have = whole ? Str8(0, 0) : Str8F(t.arena, "%llu", (unsigned long long)r->version);
         String8 answer;
         if (r->flags & Source_Parts)
@@ -978,10 +990,13 @@ internal b32 remote_index_fetch(Remote *r) {
             remote_index_apply(r, rest); /* forgets the texts of the nodes it names */
             remote_take_files(r, t.arena, rest);
             r->version = Str8ToU64(head, 10);
-            r->index_stale = b_false;
+            r->index_stale = r->told = names;
+            if (names)
+                tries--;
         } else {
             break; /* no answer the protocol has */
         }
+        names = b_false;
     }
     ScratchRelease(t);
     return !r->index_stale;
@@ -1669,6 +1684,7 @@ internal Remote *remote_by_call(u32 flags) {
     r->kept = ArenaAlloc(GB(16));
     r->here = (Serving *)calloc(1, sizeof(Serving));
     r->here->flags = flags;
+    r->lean = (flags & Proj_Lean) != 0;
     return r;
 }
 
@@ -2031,14 +2047,18 @@ void Proj_IndexFetch(Project *p) {
         remote_index_fetch(p->remote);
 }
 
-internal void remote_index(Project *p, Index *ix) {
-    Remote *r = p->remote;
-    Proj_IndexFetch(p);
-    /* for this index alone */
+/* what was said of the changes it came with is for this index alone */
+internal void index_told(Remote *r, Index *ix) {
     ix->shown = Str8Copy(ix->arena, r->shown);
     ix->kinds = Str8Copy(ix->arena, r->kinds);
     ix->named = Str8Copy(ix->arena, r->named);
     r->shown = r->kinds = r->named = Str8(0, 0);
+}
+
+internal void remote_index(Project *p, Index *ix) {
+    Remote *r = p->remote;
+    Proj_IndexFetch(p);
+    index_told(r, ix);
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;
     if (r->held) {
@@ -2070,6 +2090,21 @@ internal void layers_not_asked(Index *ix, b32 listed) {
         ix->attrs[kept++] = a;
     }
     ix->attr_count = kept;
+}
+
+Index *Proj_IndexNew(Project *p) {
+    Proj_IndexFetch(p);
+    Remote *r = p->remote;
+    if (r && r->lean && r->held) {
+        Index *ix = r->held;
+        r->held = 0;
+        index_told(r, ix);
+        Idx_Link(ix);
+        return ix;
+    }
+    Index *ix = Idx_Make();
+    Proj_Index(p, ix);
+    return ix;
 }
 
 Index *Proj_TakeIndex(Project *p, b32 layers) {

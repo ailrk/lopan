@@ -355,9 +355,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
                             Out *msg, u64 *ms) {
     u64 t0 = OS_NowMs();
     busy_stage(a, "building the map");
-    Proj_IndexFetch(p); /* before there is another index: on a page each takes a tenth of its memory */
-    Index *ix = Idx_Make();
-    Proj_Index(p, ix);
+    Index *ix = Proj_IndexNew(p);
     /* a source that places every box itself: its boxes, as they come */
     b32 given = (Proj_Source(p) & Source_LayoutGiven) != 0;
     /* what the layers that are on say (the layout does not look at it: a layer moves nothing) */
