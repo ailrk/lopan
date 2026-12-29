@@ -203,6 +203,69 @@ static void test_index(Arena *arena) {
     Idx_Release(back);
 }
 
+/* an index as text, once linked */
+static String8 linked_text(Arena *arena, Index *ix) {
+    Idx_Link(ix);
+    Out o = OutMake();
+    Idx_Write(ix, &o, Idx_All);
+    String8 text = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    return text;
+}
+
+/* An index held, not linked, and changed as a remote's delta changes it: what is made from it is what its text would give */
+static void test_index_held(Arena *arena) {
+    char const *first =
+        "lopan\t1\nn\t.\t\tdir\t\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t9\ta\nn\tb\\tc\t.\tfile\th2\t1\t3\tb\\tc\n"
+        "n\td\t.\tfile\t\t1\t3\td\ne\tcall\ta\tb\\tc\t2\tname\ne\tcall\tb\\tc\ta\t1\tname\n"
+        "r\tcall\ta\t4\t2\tf\tb\\tc\nr\tcall\tb\\tc\t1\t1\tg\ta\tg\na\ta\tcols\t80\na\tb\\tc\tcols\t40\n"
+        "l\ta\th1\tthe first\nl\tb\\tc\th2\tthe "
+        "second\nb\ta\t1\t2\t30\t40\t2\t1\t80\nb\tb\\tc\t50\t2\t30\t40\t2\t1\t40\n";
+    char const *kept =
+        "lopan\t1\nn\t.\t\tdir\t\t0\t0\tp\nn\ta\t.\tfile\th1\t1\t9\ta\ne\tcall\ta\tb\\tc\t2\tname\n"
+        "r\tcall\ta\t4\t2\tf\tb\\tc\na\ta\tcols\t80\nl\ta\th1\tthe first\nb\ta\t1\t2\t30\t40\t2\t1\t80\n";
+    char const *more =
+        "lopan\t1\nn\tb\\tc\t.\tfile\th3\t1\t5\tb\\tc\ne\tuse\tb\\tc\tnew\t1\tname\nn\tnew\t.\tfile\th4\t1\t1\tnew\n"
+        "l\tb\\tc\th3\tthe second, anew\nb\tb\\tc\t60\t2\t30\t40\t2\t1\t40\n";
+    Index *held = Idx_Make(), *whole = Idx_Make(), *from_text = Idx_Make();
+    Idx_Parse(held, Str8C(first), Str8Lit("test"));
+    Idx_Parse(whole, Str8C(first), Str8Lit("test"));
+    Index *copy = Idx_Make();
+    Idx_Copy(copy, held);
+    CHECK(Str8Match(linked_text(arena, copy), linked_text(arena, whole)));
+
+    /* b changed, d is gone; one that never was is no harm. The copy made before has nothing of it */
+    String8 before = linked_text(arena, copy);
+    String8 gone[] = { Str8Lit("b\tc"), Str8Lit("d"), Str8Lit("never") };
+    Idx_Drop(held, gone, ArrayCount(gone));
+    Idx_Parse(held, Str8C(more), Str8Lit("test"));
+    Idx_Parse(from_text, Str8C(kept), Str8Lit("test"));
+    Idx_Parse(from_text, Str8C(more), Str8Lit("test"));
+    String8 want = linked_text(arena, from_text);
+    CHECK(Str8Match(linked_text(arena, copy), before));
+    Index *after = Idx_Make();
+    Idx_Copy(after, held);
+    CHECK(Str8Match(linked_text(arena, after), want));
+
+    /* packed: the same, without what only the records that went had */
+    usize had = held->arena->pos + Intern_Bytes(&held->strings);
+    u32 strings = held->strings.count;
+    held = Idx_Repack(held);
+    CHECK(held->strings.count < strings && held->arena->pos + Intern_Bytes(&held->strings) < had);
+    Index *packed = Idx_Make();
+    Idx_Copy(packed, held);
+    CHECK(Str8Match(linked_text(arena, packed), want));
+
+    /* with nothing left in it */
+    String8 all[] = { Str8Lit("."), Str8Lit("a"), Str8Lit("b\tc"), Str8Lit("new") };
+    Idx_Drop(held, all, ArrayCount(all));
+    CHECK(!held->node_count && !held->edge_count && !held->ref_count && !held->attr_count && !held->label_count &&
+          !held->box_count);
+    Index *each[] = { held, whole, from_text, copy, after, packed };
+    for (u32 i = 0; i < ArrayCount(each); i++)
+        Idx_Release(each[i]);
+}
+
 /* ---- layout: every box inside its parent, siblings apart ---- */
 
 static void test_layout(void) {
@@ -3077,6 +3140,7 @@ int main(void) {
     test_strings(arena);
     test_arena();
     test_index(arena);
+    test_index_held(arena);
     test_layout();
     test_watch(arena);
     test_project_watch(arena);

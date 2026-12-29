@@ -137,61 +137,6 @@ internal void out_fields(Out *o, String8 *fields, u32 count) {
  * of the changed ones; the window drops those nodes' old records, adds the
  * new ones, and has the index as it is now. */
 
-/* the node a record belongs to, as written (escaped); empty for the header */
-internal String8 record_owner(String8 line) {
-    String8 rest = line;
-    String8 tag = Str8Eat(&rest, '\t');
-    if (tag.size != 1)
-        return Str8(0, 0);
-    switch (tag.str[0]) {
-    case 'n':
-    case 'a':
-    case 'b':
-    case 'l':
-        return Str8Eat(&rest, '\t');
-    case 'e':
-    case 'r':
-        Str8Eat(&rest, '\t');
-        return Str8Eat(&rest, '\t');
-    }
-    return Str8(0, 0);
-}
-
-/* nodes by their id as written, each with a number (a hash of its records) */
-typedef struct {
-    String8 *keys;
-    u64 *vals;
-    u8 *used;
-    u32 cap;
-} Owners;
-
-internal void owners_make(Owners *t, Arena *arena, u32 expect) {
-    t->cap = 64;
-    while (t->cap < expect * 2 + 16)
-        t->cap *= 2;
-    t->keys = PushArray(arena, String8, t->cap);
-    t->vals = PushArray(arena, u64, t->cap);
-    t->used = PushArray(arena, u8, t->cap);
-}
-
-/* its number; made (with `fresh`, the key copied into `arena`) when `arena` is given; 0 if absent */
-internal u64 *owners_at(Owners *t, Arena *arena, String8 key, u64 fresh) {
-    if (!t->cap)
-        return 0;
-    u32 at = (u32)(Str8Hash(key) & (t->cap - 1));
-    while (t->used[at]) {
-        if (Str8Match(t->keys[at], key))
-            return &t->vals[at];
-        at = (at + 1) & (t->cap - 1);
-    }
-    if (!arena)
-        return 0;
-    t->used[at] = 1;
-    t->keys[at] = Str8Copy(arena, key);
-    t->vals[at] = fresh;
-    return &t->vals[at];
-}
-
 internal u32 count_lines(String8 text) {
     u32 n = 0;
     for (usize i = 0; i < text.size; i++)
@@ -532,12 +477,12 @@ typedef struct Remote {
     String8 with, host;     /* the program that serves it (empty: lopan), the machine (empty: this one) */
     /* the files asked or sent already: kept while their node's records stay the same */
     Arena *kept;
-    /* the index as it was last sent, whole (in an arena of its own), its
+    /* the index as it was last sent, whole, as read and not linked (0: none, or one with nothing in it), its
      * version (index-delta), and whether it is out of date: something changed
      * since, or it was asked for and did not come. ask_whole: the source's
      * versions and the one held have parted, so the next is asked for whole */
-    Arena *index_arena;
-    String8 index;
+    Index *held;
+    usize held_packed; /* what its strings took when it was last made anew */
     u64 version;
     b32 index_stale, ask_whole;
     b32 read_changed; /* the last refresh said that what is being read changed, though not the map */
@@ -674,14 +619,21 @@ internal void remote_forget_file(Remote *r, String8 path) {
         f->held = b_false; /* asked again; what it was stays till then (Proj_Stale) */
 }
 
-/* the index, whole, as it is now: in a fresh arena */
+/* what an index's strings take: those of the nodes that changed stay in it until it is packed again */
+internal usize held_strings(Index *ix) {
+    return Intern_Bytes(&ix->strings) + ix->arena->pos;
+}
+
+/* the index, whole, as it is now */
 internal void remote_index_set(Remote *r, String8 text) {
-    Arena *next = ArenaAlloc(GB(16));
-    String8 copy = Str8Copy(next, text);
-    if (r->index_arena)
-        ArenaRelease(r->index_arena);
-    r->index_arena = next;
-    r->index = copy;
+    if (r->held)
+        Idx_Release(r->held);
+    r->held = 0;
+    if (!text.size)
+        return;
+    r->held = Idx_Make();
+    Idx_Parse(r->held, text, Str8Lit("the remote project"));
+    r->held_packed = held_strings(r->held);
 }
 
 /* a line of a delta that is not a record: a node named (node, drop, shown,
@@ -713,8 +665,8 @@ internal DeltaMark delta_mark(String8 line, String8 *id) {
 /* a delta on the index: the old records of the nodes it names go, its own come */
 internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaTemp t = ScratchGet(&arena, 1);
-    Owners gone = { 0 };
-    owners_make(&gone, t.arena, count_lines(delta));
+    String8 *gone = PushArrayNoZero(t.arena, String8, count_lines(delta));
+    u32 gone_count = 0;
     Out shown = OutMake(), kinds = OutMake(), named = OutMake();
     for (String8 rest = delta; rest.size;) {
         String8 after, line = Str8Eat(&rest, '\n');
@@ -726,8 +678,8 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
         String8 kind = after;
         if (mark == Mark_None || mark == Mark_File || !id.size)
             continue;
-        owners_at(&gone, t.arena, id, 0);
         String8 raw = Str8Unescape(t.arena, id);
+        gone[gone_count++] = raw;
         remote_forget_file(r, raw); /* its text is asked again */
         if (mark != Mark_Node)
             continue;
@@ -746,24 +698,23 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaRelease(shown.arena);
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
+    Idx_Drop(r->held, gone, gone_count);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
-    for (String8 rest = r->index; rest.size;) {
-        String8 line = Str8Eat(&rest, '\n');
-        if (!line.size || Str8HasPrefix(line, Str8Lit("lopan\t")) || owners_at(&gone, 0, record_owner(line), 0))
-            continue;
-        OutStr(&o, line);
-        OutStr(&o, Str8Lit("\n"));
-    }
     for (String8 rest = delta; rest.size;) {
         String8 id, line = Str8Eat(&rest, '\n');
-        if (!line.size || delta_mark(line, &id) != Mark_None)
+        if (!line.size || Str8HasPrefix(line, Str8Lit("lopan\t")) || delta_mark(line, &id) != Mark_None)
             continue;
         OutStr(&o, line);
         OutStr(&o, Str8Lit("\n"));
     }
-    remote_index_set(r, OutString(&o));
+    Idx_Parse(r->held, OutString(&o), Str8Lit("the remote project"));
     ArenaRelease(o.arena);
+    /* a source that says something new each second must not fill the memory with what it said before */
+    if (held_strings(r->held) > 2 * r->held_packed + MB(1)) {
+        r->held = Idx_Repack(r->held);
+        r->held_packed = held_strings(r->held);
+    }
     ScratchRelease(t);
 }
 
@@ -780,7 +731,7 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     r->shown = r->kinds = r->named = Str8(0, 0);
     r->index_stale = b_true;
     for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
-        b32 whole = r->ask_whole || !r->index.size;
+        b32 whole = r->ask_whole || !r->held;
         String8 have = whole ? Str8(0, 0) : Str8F(t.arena, "%llu", (unsigned long long)r->version);
         String8 answer;
         if (!remote_ask(r, t.arena, "index-delta", have, &answer))
@@ -1487,8 +1438,8 @@ internal void remote_close(Remote *r) {
         wire_write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
     OS_ProcStop(&r->proc);
     ArenaRelease(r->kept);
-    if (r->index_arena)
-        ArenaRelease(r->index_arena);
+    if (r->held)
+        Idx_Release(r->held);
     if (r->news_arena)
         ArenaRelease(r->news_arena);
     if (r->stats_arena)
@@ -1605,7 +1556,7 @@ internal void boxes_absolute(Index *ix) {
 
 internal void remote_index(Project *p, Index *ix) {
     Remote *r = p->remote;
-    b32 fresh = r->index_stale || !r->index.size;
+    b32 fresh = r->index_stale || !r->held;
     if (fresh)
         remote_index_fetch(r, ix->arena); /* what only came into sight, for this index alone */
     if (fresh) {
@@ -1615,8 +1566,8 @@ internal void remote_index(Project *p, Index *ix) {
     }
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;
-    if (r->index.size) {
-        Idx_Parse(ix, r->index, Str8Lit("the remote project"));
+    if (r->held) {
+        Idx_Copy(ix, r->held);
         Idx_Link(ix);
         if (r->flags & Source_BoxesRelative)
             boxes_absolute(ix);

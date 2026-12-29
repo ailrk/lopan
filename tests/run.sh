@@ -3201,6 +3201,12 @@ X
     sed '/^t	b/s/two/more/; s/	b1	/	b2	/' "$t/texts.map" > "$t/texts-2.map"; sed '/^t	a/s/two/more/; s/	a1	/	a2	/' "$t/texts-2.map" > "$t/texts-3.map"
     out=$(on "$t/texts.map" --size 1000x700 --script "fit; wait 1; state; sh mv $t/texts-2.map $t/texts.map; refresh; state; wait 1; sh mv $t/texts-3.map $t/texts.map; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
     check "texts: of two files in sight, the one that did not change keeps its text through each new index, and the one that did stands as it was until its new text is there (unchanged and old: $out)" '[ "$out" = "0 0|1 1|1 1|" ]'
+    # what a delta names is said of that index alone: not of the next one, nor of a whole one that comes after it (the
+    # source tells of changes since a version the window never had, so it asks for all)
+    sed 's/	a2	/	a3	/' "$t/texts.map" > "$t/texts-2.map"; { cat "$t/texts-2.map"; printf 'n\tc\t.\tfile\tc1\t1\t1\tc\n'; } > "$t/texts-3.map"
+    printf 'index-delta ok\ndelta 900 901\n' > "$t/stray"
+    out=$(on "$t/texts.map" --size 1000x700 --script "fit; wait 1; state; sh mv $t/texts-2.map $t/texts.map; refresh; state; wait 1; sh cp $t/stray $t/texts.map.answer; sh mv $t/texts-3.map $t/texts.map; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
+    check "texts: what a delta named is asked for again once, not after the whole index that comes next (unchanged and old: $out)" '[ "$out" = "0 0|1 1|2 0|" ]'
     # a node that a delta names is asked for again also when its hash is empty, or the same as before; the other one isn't
     got=""
     for hash in "" b1; do

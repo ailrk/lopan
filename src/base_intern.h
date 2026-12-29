@@ -28,7 +28,8 @@ typedef struct {
 u32 Intern_Id(Intern *t, String8 s);
 String8 Intern_Str(Intern *t, u32 id);
 String8 Intern_Keep(Intern *t, String8 s);
-usize Intern_Bytes(Intern *t); /* what it holds, for reports */
+usize Intern_Bytes(Intern *t);             /* what it holds, for reports */
+void Intern_Copy(Intern *t, Intern *from); /* the same strings with the same numbers, in t, which is empty */
 void Intern_Release(Intern *t);
 
 #endif /* BASE_INTERN_H */

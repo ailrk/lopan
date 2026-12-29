@@ -211,6 +211,12 @@ void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text);
  * read, a node with no parent (or a second root, or a ring of parents) is
  * put under the root. The first such thing is kept: Idx_Error. */
 void Idx_Parse(Index *ix, String8 text, String8 where);
+/* For an index that is only read into and never linked: what a remote project's window holds, to put changes into and
+ * to make each index of the map from, with no text parsed twice. */
+void Idx_Drop(Index *ix, String8 const *ids,
+              u32 count);              /* all records of these nodes: their own, and what they are the source of */
+void Idx_Copy(Index *ix, Index *from); /* its records into ix, which has none yet */
+Index *Idx_Repack(Index *ix); /* the same records without the strings that none of them has any more; ix is released */
 String8 Idx_Error(Index *ix); /* empty: nothing went wrong */
 void Idx_ClearError(Index *ix);
 /* sorts everything, resolves ids to nodes and builds the tree; call after

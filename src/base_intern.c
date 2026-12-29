@@ -52,6 +52,28 @@ usize Intern_Bytes(Intern *t) {
     return t->list ? t->text->pos + t->list->pos + t->slot_arena->pos : 0;
 }
 
+void Intern_Copy(Intern *t, Intern *from) {
+    Assert(!t->list);
+    if (!from->list)
+        return;
+    t->text = ArenaAlloc(from->text->cap);
+    t->list = ArenaAlloc(from->list->cap);
+    t->slot_arena = ArenaAlloc(from->slot_arena->cap);
+    MemCopy(ArenaPushPackedNoZero(t->list, from->list->pos, 8), from->list->base, from->list->pos);
+    t->slots = PushArrayNoZero(t->slot_arena, u32, from->slot_count);
+    MemCopy(t->slots, from->slots, from->slot_count * sizeof(u32));
+    t->count = from->count;
+    t->slot_count = from->slot_count;
+    /* one block for all strings, each where it was in the other: what is between two may not be read (cbelt.h, arenas) */
+    u8 *text = (u8 *)ArenaPushPackedNoZero(t->text, from->text->pos, 8);
+    String8 *list = (String8 *)t->list->base;
+    for (u32 a = 1; a < t->count; a++) {
+        u8 *at = text + (list[a].str - from->text->base);
+        MemCopy(at, list[a].str, list[a].size);
+        list[a].str = at;
+    }
+}
+
 void Intern_Release(Intern *t) {
     if (t->list) {
         ArenaRelease(t->text);

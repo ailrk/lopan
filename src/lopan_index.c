@@ -369,6 +369,141 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
     ScratchRelease(tmp);
 }
 
+/* ---- an index held, and changed ---- */
+
+void Idx_Drop(Index *ix, String8 const *ids, u32 count) {
+    ArenaTemp t = ScratchGet(0, 0);
+    /* the ids first, then the table: one that is new here has a number past those there were */
+    u32 *gone_ids = PushArrayNoZero(t.arena, u32, count + 1);
+    for (u32 i = 0; i < count; i++)
+        gone_ids[i] = Intern_Id(&ix->strings, ids[i]);
+    u8 *gone = PushArray(t.arena, u8, ix->strings.count + 1);
+    for (u32 i = 0; i < count; i++)
+        gone[gone_ids[i]] = 1;
+
+    u32 kept = 0;
+    for (u32 i = 0; i < ix->node_count; i++)
+        if (!gone[Intern_Id(&ix->strings, ix->nodes[i].id)])
+            ix->nodes[kept++] = ix->nodes[i];
+    ix->node_count = kept;
+    ArenaPopTo(ix->node_arena, kept * sizeof(Node));
+    kept = 0;
+    for (u32 i = 0; i < ix->edge_count; i++)
+        if (!gone[ix->edges[i].src_id])
+            ix->edges[kept++] = ix->edges[i];
+    ix->edge_count = kept;
+    ArenaPopTo(ix->edge_arena, kept * sizeof(Edge));
+    kept = 0;
+    for (u32 i = 0; i < ix->ref_count; i++)
+        if (!gone[ix->refs[i].src_id])
+            ix->refs[kept++] = ix->refs[i];
+    ix->ref_count = kept;
+    ArenaPopTo(ix->ref_arena, kept * sizeof(Ref));
+    kept = 0;
+    for (u32 i = 0; i < ix->attr_count; i++)
+        if (!gone[ix->attrs[i].id])
+            ix->attrs[kept++] = ix->attrs[i];
+    ix->attr_count = kept;
+    ArenaPopTo(ix->attr_arena, kept * sizeof(Attr));
+    kept = 0;
+    for (u32 i = 0; i < ix->label_count; i++)
+        if (!gone[Intern_Id(&ix->strings, ix->labels[i].id)])
+            ix->labels[kept++] = ix->labels[i];
+    ix->label_count = kept;
+    ArenaPopTo(ix->label_arena, kept * sizeof(Label));
+    kept = 0;
+    for (u32 i = 0; i < ix->box_count; i++)
+        if (!gone[Intern_Id(&ix->strings, ix->boxes[i].id)])
+            ix->boxes[kept++] = ix->boxes[i];
+    ix->box_count = kept;
+    ArenaPopTo(ix->box_arena, kept * sizeof(Box));
+    ScratchRelease(t);
+}
+
+/* a string kept once, in the copy of the block they are all in */
+internal String8 moved(String8 s, u8 const *from, u8 *to) {
+    return s.size ? Str8(to + (s.str - from), s.size) : s;
+}
+
+internal void copy_records(Arena *to, Arena *from) {
+    MemCopy(ArenaPushPackedNoZero(to, from->pos, 8), from->base, from->pos);
+}
+
+void Idx_Copy(Index *ix, Index *from) {
+    Assert(!ix->node_count && !ix->edge_count && !ix->attr_count && !ix->ref_count);
+    Intern_Copy(&ix->strings, &from->strings);
+    u8 const *once = from->strings.list ? from->strings.text->base : 0;
+    u8 *once_now = ix->strings.list ? ix->strings.text->base : 0;
+    ix->error = Str8Copy(ix->arena, from->error);
+
+    copy_records(ix->node_arena, from->node_arena);
+    copy_records(ix->edge_arena, from->edge_arena);
+    copy_records(ix->attr_arena, from->attr_arena);
+    copy_records(ix->label_arena, from->label_arena);
+    copy_records(ix->box_arena, from->box_arena);
+    copy_records(ix->ref_arena, from->ref_arena);
+    ix->node_count = from->node_count;
+    ix->edge_count = from->edge_count;
+    ix->attr_count = from->attr_count;
+    ix->label_count = from->label_count;
+    ix->box_count = from->box_count;
+    ix->ref_count = from->ref_count;
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        n->id = moved(n->id, once, once_now);
+        n->parent_id = moved(n->parent_id, once, once_now);
+        n->kind = moved(n->kind, once, once_now);
+        n->name = moved(n->name, once, once_now);
+        n->hash = Str8Copy(ix->arena, n->hash);
+    }
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        ix->edges[i].type = moved(ix->edges[i].type, once, once_now);
+        ix->edges[i].how = moved(ix->edges[i].how, once, once_now);
+    }
+    for (u32 i = 0; i < ix->ref_count; i++) {
+        ix->refs[i].type = moved(ix->refs[i].type, once, once_now);
+        ix->refs[i].name = moved(ix->refs[i].name, once, once_now);
+    }
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        ix->attrs[i].key = moved(ix->attrs[i].key, once, once_now);
+        ix->attrs[i].value = moved(ix->attrs[i].value, once, once_now);
+    }
+    for (u32 i = 0; i < ix->label_count; i++) {
+        ix->labels[i].id = moved(ix->labels[i].id, once, once_now);
+        ix->labels[i].hash = Str8Copy(ix->arena, ix->labels[i].hash);
+        ix->labels[i].text = Str8Copy(ix->arena, ix->labels[i].text);
+    }
+    for (u32 i = 0; i < ix->box_count; i++)
+        ix->boxes[i].id = moved(ix->boxes[i].id, once, once_now);
+}
+
+Index *Idx_Repack(Index *ix) {
+    Index *now = Idx_Make();
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        Idx_AddNode(now, n->id, n->parent_id, n->kind, n->name, n->hash, n->line0, n->line1);
+    }
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        Idx_AddEdge(now, e->type, Idx_Id(ix, e->src_id), Idx_Id(ix, e->dst_id), e->count, e->how);
+    }
+    for (u32 i = 0; i < ix->ref_count; i++) {
+        Ref *r = &ix->refs[i];
+        Idx_AddRef(now, r->type, Idx_Id(ix, r->src_id), r->line, r->col, r->name, Idx_Id(ix, r->dst_id), r->guess);
+    }
+    for (u32 i = 0; i < ix->attr_count; i++)
+        Idx_AddAttr(now, Idx_Id(ix, ix->attrs[i].id), ix->attrs[i].key, ix->attrs[i].value);
+    for (u32 i = 0; i < ix->label_count; i++)
+        Idx_AddLabel(now, ix->labels[i].id, ix->labels[i].hash, ix->labels[i].text);
+    copy_records(now->box_arena, ix->box_arena);
+    now->box_count = ix->box_count;
+    for (u32 i = 0; i < now->box_count; i++)
+        now->boxes[i].id = Intern_Keep(&now->strings, ix->boxes[i].id);
+    now->error = Str8Copy(now->arena, ix->error);
+    Idx_Release(ix);
+    return now;
+}
+
 /* ---- linking ---- */
 
 internal int cmp_str8(void const *a, void const *b, void *ctx) {
