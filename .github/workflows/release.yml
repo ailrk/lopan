@@ -4,7 +4,8 @@
 # They are the ones the branch ci-systems built and tried of this very commit (ci.yml, archives.yml). Nothing is built
 # here, and no Mac is asked for. If there was no such run, or it is red, still going, or so old that GitHub has thrown
 # its files away, nothing is released, and it says why.
-# release-try.yml has taken them the same way already, when that run ended.
+# release-try.yml has taken them the same way already, when that run ended; if it didn't, or failed, nothing is
+# released either.
 name: release
 
 on:
@@ -41,6 +42,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: it has been rehearsed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/release-tried.sh "$GITHUB_SHA"
       - uses: ./.github/actions/take-archives
         with:
           commit: ${{ github.sha }}

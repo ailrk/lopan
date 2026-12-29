@@ -15,6 +15,7 @@ cat > "$t/bin/gh" <<'X'
 [ "$RUN" != down ] || exit 1
 case "$*" in
 */ci.yml/runs*head_sha=c0ffee*) [ -z "$RUN" ] || echo "$RUN" ;;
+*/release-try.yml/runs*'"release-try c0ffee"'*'!= "skipped"'*) [ -z "$TRIED" ] || echo "$TRIED" ;;
 */runs/77/artifacts*) printf '%s\n' $FILES ;;
 *) echo "not asked for like this: $*" >&2; exit 1 ;;
 esac
@@ -32,6 +33,15 @@ check "a red one stops it" "stops:" "$(ready "77 completed failure" "$all")"
 check "files that GitHub has thrown away stop it" "stops:" "$(ready "77 completed success" "linux-x86_64 windows-x86_64 sums")"
 check "and it says which" 1 "$(grep -c "^::error::not released: .*no file macos-arm64 any more" "$t/said")"
 check "no answer from GitHub stops it" "stops:" "$(ready down "")"
+
+tried() { # THE REHEARSAL's status and conclusion
+    TRIED=$1 RUN="${2:-}" PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r sh "$root/tools/release-tried.sh" c0ffee 2> "$t/said" && echo yes || echo no
+}
+check "a rehearsal that went well: it may go out" yes "$(tried "completed success")"
+check "a red one: no" no "$(tried "completed failure")"
+check "one that is still going: no" no "$(tried "in_progress null")"
+check "none: no" no "$(tried "")"
+check "no answer about it: no" no "$(tried "" down)"
 
 files() { # a good set, made anew
     rm -rf "$t/out" "$t/sums"
