@@ -2676,66 +2676,87 @@ X
     check "shown: another cell is asked about without it (got: $out)" 'echo "$out" | grep -q "r1||shown .*r2|| 0$"'
     check "shown: it is in no file of the window's" '! grep -rq s3cret "$t/config" "${XDG_STATE_HOME:-$t/state}" "${XDG_CACHE_HOME:-$t/cache}" 2>/dev/null'
     # --with PROGRAM: a source named by its own program, here; its place opens again from the list
-    printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/a-source"
-    chmod +x "$t/a-source"
-    printf '\n' > "$t/config/lopan/settings"
-    sel=$("$app" /x --with "$t/a-source" --size 800x600 --script "goto d/a.txt; print" 2>/dev/null | tail -1)
-    check "source: --with PROGRAM serves the place in lopan's stead (got: $sel)" '[ "$sel" = "d/a.txt" ]'
-    mkdir -p "$t/with space"
-    cp "$t/a-source" "$t/with space/a source"
-    sel=$(FAKE_LOG="$t/fake-with" "$app" /x --with "$t/with space/a source" --size 800x600 --script "type g; type 2; goto d/a.txt; print" -- one "two words" 2>/dev/null | tail -1)
-    check "source: a program at a path with spaces, its arguments whole, opened again at another grain (got: $sel; $(grep '^arguments' "$t/fake-with" | sort | uniq -c | tr -s ' '))" '[ "$sel" = "d/a.txt" ] && [ "$(grep -c "^arguments: one|two words$" "$t/fake-with")" -ge 2 ]'
+    echo > "$t/config/lopan/settings"
+    mkdir -p "$t/with space"; cp "$made" "$t/with space/a source"; : > "$t/given.map.asked"
+    sel=$("$app" "$t/given.map" --with "$t/with space/a source" --size 800x600 --script "type g; type 2; goto two; print" -- whole "missing=two words" 2>/dev/null | tail -1)
+    opened=$(sed -n 's/^open	[^	]*	[^	]*	//p' "$t/given.map.asked" | tr '\t\n' '|/'); rm -f "$t/given.map.asked"
+    check "source: a program at a path with spaces, its arguments whole, opened again at another grain (got: $sel; $opened)" '[ "$sel" = two ] && [ "$opened" = "whole|missing=two words/whole|missing=two words/" ]'
     # the two ends say which protocol they speak before anything is opened: another one is refused in plain words
-    said=$(FAKE_PROTOCOL=2 FAKE_LOG="$t/fake-old" "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
-    check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the fake 1.0 speaks protocol 2" && ! grep -q "^open" "$t/fake-old"'
+    room ""; : > "$t/room.map.asked"; version=$(printf 'ok 2\tthe old one 1.0')
+    said=$(TEST_SOURCE_HELLO=$version on "$t/room.map" --size 800x600 --script "print" 2>&1 | grep -i "protocol" | head -1)
+    check "source: one that speaks another protocol is refused, and nothing is opened (said: $said)" 'echo "$said" | grep -q "the old one 1.0 speaks protocol 2" && [ ! -s "$t/room.map.asked" ]'
+    rm -f "$t/room.map.asked"
     # what a source says a node can be copied as is a row each in its menu, the root's too; its name in place of the
     # map's; the value as it is when the row is taken. A node of which nothing is said has the rows it had
-    spot=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; state" 2>/dev/null | sed -n 's/^sel_at //p')
-    got=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy address; copied; state; rclick $spot; menu Copy name; copied; rclick $spot; menu Copy id; copied; key escape; fit; rclick 116 400; menu Copy path; copied" 2>/dev/null | grep -E "^(b:80|bee|d/b.txt|/real|toast .*)$" | tr '\n' '|')
-    plain=$("$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy path; copied; rclick $spot; menu Copy name; copied" 2>/dev/null | tr '\n' '|')
-    # the map changes at each refresh, and with it the path: the menu opened before it copies the one there is now
-    now=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy path; copied; rclick $spot; refresh; menu Copy path; copied" 2>/dev/null | tr '\n' '|')
+    copies() { # THE PATH OF two: the map given, with what it can be copied as
+        cat "$t/given.map"
+        printf 'a|two|copy:path|%s\na|two|copy:address|b:80\na|two|copy:name|bee\na|two|copy:two|ls\\nrm x\na|two|copy:escape|ls\033[2K\na|.|copy:path|/real\n' "$1" | tr '|' '\t'
+    }
+    copies /real/b-1 > "$t/copies-1.map"; copies /real/b-2 > "$t/copies-2.map"; cp "$t/copies-1.map" "$t/copies.map"
+    copying() { on "$t/copies.map" --size 1200x800 --script "fit; goto two; $1" 2>&1; }
+    spot=$(copying state | sed -n 's/^sel_at //p'); ground=$(on "$t/copies.map" --size 1200x800 --script "goto .; fit; state" 2>/dev/null | sed -n 's/^sel_at //p')
+    got=$(copying "rclick $spot; menu Copy address; copied; state; rclick $spot; menu Copy name; copied; rclick $spot; menu Copy id; copied; key escape; goto .; fit; rclick $ground; menu Copy path; copied" | grep -E "^(b:80|bee|two|/real|toast .*)$" | tr '\n' '|')
+    plain=$(on "$t/given.map" --size 1200x800 --script "fit; goto two; rclick $spot; menu Copy path; copied; rclick $spot; menu Copy name; copied" 2>/dev/null | tr '\n' '|')
+    # a menu opened before the map changed copies the value there is now
+    now=$(copying "rclick $spot; menu Copy path; copied; rclick $spot; sh cp $t/copies-2.map $t/copies.map; refresh; menu Copy path; copied" | tr '\n' '|')
     check "source: what it says can be copied of a node is in its menu, and of the root (got: $got without: $plain)" \
-        '[ "$got" = "b:80|toast copied address|bee|d/b.txt|/real|" ] && [ "$plain" = "|b.txt|" ]'
-    check "source: a value that changed while the menu was open is copied as it is now (got: $now)" \
-        'echo "$now" | grep -q "^/real/b-[0-9]*|/real/b-[0-9]*|$" && [ "$(echo "$now" | cut -d"|" -f1)" != "$(echo "$now" | cut -d"|" -f2)" ]'
-    refused=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy two; menu Copy escape" 2>&1 | grep -c "no such row in the menu: Copy")
+        '[ "$got" = "b:80|toast copied address|bee|two|/real|" ] && [ "$plain" = "|two|" ]'
+    check "source: a value that changed while the menu was open is copied as it is now (got: $now)" '[ "$now" = "/real/b-1|/real/b-2|" ]'
+    refused=$(copying "rclick $spot; menu Copy two; menu Copy escape" | grep -c "no such row in the menu: Copy")
     check "source: a value to copy that is no plain line (a line's end in it, an escape) is not offered (refused: $refused of 2)" '[ "$refused" = 2 ]'
-    seventh=$(FAKE_COPY=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "fit; goto d/b.txt; rclick $spot; menu Copy z3; copied; rclick $spot; menu Copy z4" 2>&1 | grep -E "^3$|no such row" | sort | tr '\n' '|')
-    check "source: six rows at the most, sorted by their words (got: $seventh)" 'echo "$seventh" | grep -q "^3|.*no such row in the menu: Copy z4|$"'
+    { cat "$t/given.map"; for n in 7 3 1 6 2 5 4; do printf 'a\ttwo\tcopy:z%s\t%s\n' $n $n; done; } > "$t/copies.map"
+    seventh=$(copying "rclick $spot; menu Copy z6; copied; rclick $spot; menu Copy z7" | grep -E "^6$|no such row" | sort | tr '\n' '|')
+    check "source: six rows at the most, sorted by their words (got: $seventh)" 'echo "$seventh" | grep -q "^6|.*no such row in the menu: Copy z7|$"'
     # an id longer than a held node has room for (a source's are as long as it likes): the selection stays on that
     # node when the map changes and the node with it, and doesn't go to the one whose id is its first 1024 bytes
     # (the selected id is longer than `state` prints whole: its box is read from wherever it stands)
     long=d/$(printf '%01022d' 0)
-    boxes=$(FAKE_LONG=1 "$app" /x --with "$t/a-source" --size 1200x800 --script "goto ${long}2; state; refresh; refresh; state; goto ${long}1; state; refresh; state; goto ${long}; state; refresh; state" 2>/dev/null | grep -o 'sel_box [0-9.]*' | cut -d' ' -f2 | tr '\n' ' ')
+    for v in 0 1 2 3 4; do
+        { printf 'n|.||dir||0|0|long\nn|d|.|dir||0|0|d\nb|.|0|0|100|60|8|0|0\nb|d|4|10|90|46|6|0|0\n'
+        for end in "" 1 2; do printf 'n|%s|d|file|h%s|1|1|long%s\nb|%s|%s|40|24|4|0|1|20\n' "$long$end" "$end-$v" "$end" "$long$end" $((8 + 28 * ${end:-0})); done; } | map "$t/long-$v.map"
+    done
+    cp "$t/long-0.map" "$t/long.map"; look() { echo "sh cp $t/long-$1.map $t/long.map; refresh; "; }
+    boxes=$(on "$t/long.map" --size 1200x800 --script "goto ${long}2; state; $(look 1)$(look 2)state; goto ${long}1; state; $(look 3)state; goto ${long}; state; $(look 4)state" 2>/dev/null | grep -o 'sel_box [0-9.]*' | cut -d' ' -f2 | tr '\n' ' ')
     check "source: a node whose id is longer than 1024 bytes stays selected when the map changes (each one's box before and after: $boxes)" '[ "$boxes" = "64.00 64.00 36.00 36.00 8.00 8.00 " ]'
     # and it is said who is the older one and what to do, to whom it concerns: with a machine named, to one whose
     # lopan there is old or whose shell there prints a greeting; without one, to who writes a source
-    printf 'remote.old env FAKE_HELLO=no\nremote.old.lopan sh %s/fake-source.sh\nremote.hi env FAKE_HELLO=greeting\nremote.hi.lopan sh %s/fake-source.sh\nremote.p2 env FAKE_PROTOCOL=2\nremote.p2.lopan sh %s/fake-source.sh\nremote.p9 env FAKE_PROTOCOL=9\nremote.p9.lopan sh %s/fake-source.sh\n' "$here" "$here" "$here" "$here" > "$t/config/lopan/settings"
+    says() { # NAME, WHAT IT ANSWERS TO hello: a source of its own, $t/says-NAME
+        printf "#!/bin/sh\nTEST_SOURCE_HELLO='%s' exec '%s' \"\$@\"\n" "$2" "$made" > "$t/says-$1"; chmod +x "$t/says-$1"
+    }
+    says old "no what is hello?"; says empty ok; says p2 "ok 2$(printf '\t')it 1.0"; says p9 "ok 9$(printf '\t')it 1.0"
+    printf '#!/bin/sh\necho "Welcome to the made-up machine!"\ncat > /dev/null\n' > "$t/says-hi"; chmod +x "$t/says-hi"
+    for name in old hi p2 p9; do printf 'remote.%s env\nremote.%s.lopan %s/says-%s\n' $name $name "$t" $name; done > "$t/config/lopan/settings"
     hello_said() { "$app" "$@" --size 800x600 --script "print" 2>&1 | grep -v "^$" | head -1; }
     said="$(hello_said old:/x)|$(hello_said hi:/x)|$(hello_said p2:/x)|$(hello_said p9:/x)"
     check "source: an older lopan on another machine, a greeting there, an older and a newer protocol: each says what to do (said: $said)" \
-        'echo "$said" | grep -q "lopan on old is older than this one (.*): update lopan there|.*hi printed something before lopan could speak (Welcome to the fake machine!). A shell.s startup file there .*|.*the fake 1.0 (p2) speaks protocol 2, this lopan (.*) speaks 3. The older one is the fake 1.0 (p2): update it|.*speaks protocol 9, .*The older one is this lopan: update it"'
-    said="$(FAKE_HELLO=empty hello_said /x --with "$t/a-source")|$(FAKE_HELLO=greeting hello_said /x --with "$t/a-source")|$(FAKE_HELLO=no hello_said /x --with "$t/a-source")"
+        'echo "$said" | grep -q "lopan on old is older than this one (.*): update lopan there|.*hi printed something before lopan could speak (Welcome to the made-up machine!). A shell.s startup file there .*|.*it 1.0 (p2) speaks protocol 2, this lopan (.*) speaks 3. The older one is it 1.0 (p2): update it|.*speaks protocol 9, .*The older one is this lopan: update it"'
+    said="$(hello_said /x --with "$t/says-empty")|$(hello_said /x --with "$t/says-hi")|$(hello_said /x --with "$t/says-old")"
     check "source: ok and nothing is no empty number; a program that prints what is no answer, and one from before hello, are told as to its writer (said: $said)" \
-        'echo "$said" | grep -q "the fake 1.0\|a-source" && echo "$said" | grep -q "did not say which protocol it speaks; this lopan (.*) speaks 3|.*answered with something that is no answer: \"Welcome to the fake machine!\". A source.s stdout is the connection.*|.*does not say which protocol it speaks (it answered: what is hello?)" && ! echo "$said" | grep -q "protocol ,"'
-    said=$(hello_said old:/x --with "$t/a-source")
-    check "source: a program of its own on another machine is not called an old lopan (said: $said)" 'echo "$said" | grep -q "a-source. does not say which protocol it speaks"'
+        'echo "$said" | grep -q "says-empty.* did not say which protocol it speaks; this lopan (.*) speaks 3|.*answered with something that is no answer: \"Welcome to the made-up machine!\". A source.s stdout is the connection.*|.*does not say which protocol it speaks (it answered: what is hello?)" && ! echo "$said" | grep -q "protocol ,"'
+    said=$(hello_said old:/x --with "$t/says-old")
+    check "source: a program of its own on another machine is not called an old lopan (said: $said)" 'echo "$said" | grep -q "says-old. does not say which protocol it speaks"'
     zh=$(printf 'language zh\n' >> "$t/config/lopan/settings"; hello_said old:/x)
     check "source: and in the language of the window (said: $zh)" 'echo "$zh" | grep -q "old 上的 lopan 版本低于本机"'
     sed -i "/^language zh$/d" "$t/config/lopan/settings"
     # what is only for code is not offered on a source's map: lopan's own layers, renaming, the editor
-    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
+    room ""
+    out=$(on "$t/room.map" --size 1300x860 --script "goto lid; type r; state; type e; state; rclick 650 430; menu Rename" 2>&1) || true
     check "source: no layers of lopan's, and r, e and the menu's Rename are not for it (got: $(echo "$out" | grep -E '^layers_offered|^toast|no such row' | tr '\n' '|'))" '[ "$(echo "$out" | grep -c "^layers_offered 0")" = 2 ] && [ "$(echo "$out" | grep -c "^toast only on a map of code")" = 2 ] && echo "$out" | grep -q "no such row in the menu"'
     # what was gone to is beside the cards, not under them: left of what the source counts, right of the selection's panel
-    at=$(FAKE_STAT=1 FAKE_MANYSTATS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "set stats open; refresh; goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
-    check "source: a place gone to is between the selection's panel and the stats (its middle and a stats row: $at)" 'set -- $at; [ "$1" -gt 400 ] && [ "$1" -lt "$(($3 - 150))" ]'
+    { cat "$t/given.map"; for n in $(seq 33); do printf 'stat\tclasses\tClass%s\t%s KB\t0.5\n' $n $n; done; } > "$t/counted.map"
+    at=$(on "$t/counted.map" --size 1300x860 --script "set stats open; refresh; goto one; state" 2>/dev/null | sed -n 's/^sel_at //p; s/^stat_row //p' | tr '\n' ' ')
+    sed -i.bak '/^stats /d' "$t/config/lopan/settings"
+    check "source: a place gone to is between the selection's panel and the stats (its middle and a stats row: $at)" '(set -- $at; [ $# = 4 ] && [ "$1" -gt 400 ] && [ "$1" -lt "$(($3 - 150))" ])'
     # a source's map is not of files: the note of an update doesn't count any
-    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; refresh; wait 1; state" 2>/dev/null | sed -n 's/^toast //p')
+    changing() { # SCRIPT: `change` in it is a look at a map that has changed again
+        room ""; for n in 1 2 3 4; do { cat "$t/room.map"; printf 'n\tnew\t.\tfile\th%s\t1\t1\tnew\n' $n; } > "$t/room-$n.map"; done
+        on "$t/room.map" --size 1300x860 --script "$(echo "$1" | awk -v t="$t" '{ while (sub(/change/, "sh cp " t "/room-" ++n ".map " t "/room.map; refresh")) ; print }')" 2>/dev/null
+    }
+    out=$(changing "wait 1; change; wait 1; state" | sed -n 's/^toast //p')
     check "source: the note of an update says nothing of files read (got: $out)" 'echo "$out" | grep -q "^updated in" && ! echo "$out" | grep -q "read"'
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
-    kept=$(FAKE_DELTA=1 FAKE_KINDS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; refresh; type r; refresh; state; wait 4; refresh; state" 2>/dev/null | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
-    check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" '[ "$kept" = "only on a ma|updated in 1|" ] || echo "$kept" | grep -q "^only on a ma|updated in "'
+    kept=$(changing "goto lid; change; type r; change; state; wait 4; change; state" | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
+    check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" 'echo "$kept" | grep -q "^only on a ma|updated in "'
     # a script needs no screen, though the environment names one that is not there
     out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "frontends" 2>&1 | head -1)
     check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" 'echo "$out" | grep -q "^frontends "'
@@ -2767,39 +2788,49 @@ X
     out=$(LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
     check "frontends: none stays at open, one from a change in its language, none after the idle time (got: $out)" '[ "$out" = "0 1 0 " ]'
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
-    out=$("$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; press 300 300; move 400 300; state; refresh; wait 1; move 500 300; state; move 600 300; release 600 300; state" 2>/dev/null | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
-    check "pan: a drag of the map goes on through an update (the camera at each move: $out)" 'set -- $out; [ $# = 3 ] && [ "$2" -lt "$1" ] && [ "$3" -lt "$2" ]'
+    out=$(changing "wait 1; press 300 300; move 400 300; state; change; wait 1; move 500 300; state; move 600 300; release 600 300; state" | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
+    check "pan: a drag of the map goes on through an update (the camera at each move: $out)" '(set -- $out; [ $# = 3 ] && [ "$2" -lt "$1" ] && [ "$3" -lt "$2" ])'
     # a source that prints a line of its own before its answer is told what is wrong, not "not a directory"
-    out=$(FAKE_CHATTY=1 "$app" /x --with "$t/a-source" --size 800x600 --script "print" 2>&1 | grep '^lopan:' | head -1)
-    check "source: one that prints before its answer is told that stdout is the connection (got: $out)" 'echo "$out" | grep -q "loading the fake" && echo "$out" | grep -q "stderr" && ! echo "$out" | grep -q "not a directory"'
+    room ""; printf 'open raw\nloading the map...\n' > "$t/room.map.answer"
+    out=$(on "$t/room.map" --size 800x600 --script "print" 2>&1 | grep '^lopan:' | head -1)
+    check "source: one that prints before its answer is told that stdout is the connection (got: $out)" 'echo "$out" | grep -q "loading the map" && echo "$out" | grep -q "stderr" && ! echo "$out" | grep -q "not a directory"'
     # a source that claims four billion columns for a text is held to what a box can have: the window goes on
-    took=$( { s=$(date +%s); FAKE_NCOL=1 timeout 60 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; key enter; wait 1; print" > "$t/ncol.out" 2>/dev/null; echo $(( $(date +%s) - s )); } )
-    check "source: an absurd number of columns does not hang the window (took ${took}s, selected: $(tail -1 "$t/ncol.out"))" '[ "$took" -lt 5 ] && [ "$(tail -1 "$t/ncol.out")" = "d/a.txt" ]'
+    sed 's/^\(b	one	.*\)	1	20$/\1	4000000000	20/' "$t/given.map" > "$t/columns.map"
+    took=$( { s=$(date +%s); timeout 60 "$app" "$t/columns.map" --with "$made" --size 1300x860 --script "goto one; key enter; wait 1; print" > "$t/ncol.out" 2>/dev/null; echo $(( $(date +%s) - s )); } )
+    check "source: an absurd number of columns does not hang the window (took ${took}s, selected: $(tail -1 "$t/ncol.out"))" 'grep -q 4000000000 "$t/columns.map" && [ "$took" -lt 5 ] && [ "$(tail -1 "$t/ncol.out")" = one ]'
     # a change of grain: the source is told what is selected first, when it has not been yet
-    rm -f "$t/fake-grain"
-    FAKE_GRAINS=1 FAKE_LOG="$t/fake-grain" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/b.txt; type g; type 2; print" > /dev/null 2>&1 || true
-    out=$(grep -n -E '^refresh .*d/b\.txt|^grain beta' "$t/fake-grain" | cut -d' ' -f1 | cut -d: -f2 | tr '\n' ' ')
+    : > "$t/room.map.asked"
+    on "$t/room.map" --size 1300x860 --script "goto lid; type g; type 2; print" -- grains=near,far > /dev/null 2>&1 || true
+    out=$(grep -E '^refresh	.*	lid	|^grain	far' "$t/room.map.asked" | cut -f1 | tr '\n' ' '); rm -f "$t/room.map.asked"
     check "grain: the view, with what is selected, reaches the source before the grain does (order: $out)" '[ "$out" = "refresh grain " ]'
     # the grain picked for a place is the one it opens at the next time; one it can't show is said, and the pick kept
     tab=$(printf "\t")
-    gr_run() { FAKE_GRAINS=1 FAKE_LIT=1 FAKE_MISSING="$t/fake-missing" FAKE_LOG="$t/fake-grain" "$app" "$1" --with "$t/a-source" --size 1300x860 --script "$2" 2>/dev/null | tr '\n' '|' || true; }
-    rm -f "$t/fake-grain" "$t/fake-missing"
-    out=$(gr_run /x "grains; type g; type 2; close; open --with=$t/a-source${tab}/x${tab}-v; grains; print")
-    check "grain: a place opens at the one picked there last, whatever its arguments (got: $out)" '[ "$out" = "alpha|beta||" ] && [ "$(grep -c "^open.*beta" "$t/fake-grain")" -eq 1 ]'
-    out=$(gr_run /x "type g; type 2; close; open --with=$t/a-source${tab}/y; grains")
-    check "grain: and another place as it comes (got: $out)" '[ "$out" = "alpha|" ]'
-    again="close; open --with=$t/a-source${tab}/x; grains"
-    out=$(gr_run /x "type g; type 2; sh echo beta > $t/fake-missing; $again; key g; type 2; grains; sh echo none > $t/fake-missing; $again")
-    check "grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "alpha|beta start it with more|gamma |alpha|beta start it with more|gamma |beta|" ]'
+    grained() { # GRAIN: a map with a box only it has; at far what was selected at near is all of d/a and a quarter of d (lit)
+        printf 'n|.||dir||0|0|cut\nn|d|.|dir||0|0|d\nn|d/a|d|file||1|2|a\nn|d/b|d|file||1|1|b\nn|d/only-%s|d|file||1|1|only\n' "$1"
+        printf 'b|.|0|0|100|60|8|0|0\nb|d|4|10|90|46|6|0|0\nb|d/a|8|20|24|6|0|1|20\nb|d/b|40|20|24|4|0|1|20\nb|d/only-%s|40|40|24|4|0|1|20\n' "$1"
+        [ "$1" = near ] || printf 'a|d/a|lit|1\na|d|lit|0.25\n'
+    }
+    here_map=$t/here.map there_map=$t/there.map; : > "$here_map.asked"
+    for place in "$here_map" "$there_map"; do grained near | map "$place"; grained far | map "$place.far"; done
+    opens() { echo "close; open --with=$made${tab}$1${tab}flags=lit${tab}$2"; } # MAP, its other words: opened again
+    gr_run() { on "$here_map" --size 1300x860 --script "$1" -- flags=lit grains=near,far 2>/dev/null | tr '\n' '|' || true; }
+    both=grains=near,far one="grains=near${tab}missing=far start it with more${tab}missing=beyond${tab}missing=near is there"
+    out=$(gr_run "grains; type g; type 2; $(opens "$here_map" "$both${tab}--v"); grains; print")
+    check "grain: a place opens at the one picked there last, whatever its arguments (got: $out)" '[ "$out" = "near|far||" ] && [ "$(grep -c "^open	[^	]*	far" "$here_map.asked")" = 1 ]'
+    rm -f "$here_map.asked"
+    out=$(gr_run "type g; type 2; $(opens "$there_map" "$both"); grains")
+    check "grain: and another place as it comes (got: $out)" '[ "$out" = "near|" ]'
+    out=$(gr_run "type g; type 2; $(opens "$here_map" "$one"); grains; key g; type 2; grains; $(opens "$here_map" "$both"); grains")
+    check "grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "near|far start it with more|beyond |near|far start it with more|beyond |far|" ]'
     out=$("$app" "$m" --grain block --size 1200x900 --script "grains; close; open $m; grains; type g; type f; close; open $m; grains" 2>/dev/null | tr '\n' '|') || true
     check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block||file|" ]'
-    out=$(gr_run /x "state; type g; type 2; state" | tr '|' '\n' | grep -E '^(feed|recent) ' | uniq | wc -l)
+    out=$(gr_run "state; type g; type 2; state" | tr '|' '\n' | grep -E '^(feed|recent) ' | uniq | wc -l)
     check "grain: another one is no change of the map: nothing on the log, nothing for c (states that differ: $out)" '[ "$out" = 1 ]'
     # what was selected is lit in another grain: where its source says, or in code the place around it
-    out=$(gr_run /x "goto d/at-alpha.txt; type g; type 2; print; lit; refresh; lit; key escape; lit")
-    check "lit: what was selected is marked where it is now, until Esc (got: $out)" '[ "$out" = "|0.25 d|1.00 d/a.txt|0.25 d|1.00 d/a.txt|" ]'
-    out=$(gr_run /x "goto d/at-alpha.txt; type g; type 2; type g; type 1; print; lit; type g; type 2; goto d/b.txt; lit; type g; type 1; print")
-    check "lit: selected again where it is a node, and let go for another (got: $out)" '[ "$out" = "d/at-alpha.txt|d/b.txt|" ]'
+    out=$(gr_run "goto d/only-near; type g; type 2; print; lit; refresh; lit; key escape; lit")
+    check "lit: what was selected is marked where it is now, until Esc (got: $out)" '[ "$out" = "|0.25 d|1.00 d/a|0.25 d|1.00 d/a|" ]'
+    out=$(gr_run "goto d/only-near; type g; type 2; type g; type 1; print; lit; type g; type 2; goto d/b; lit; type g; type 1; print")
+    check "lit: selected again where it is a node, and let go for another (got: $out)" '[ "$out" = "d/only-near|d/b|" ]'
     out=$("$app" "$m" --size 1200x900 --script "goto web/main.js#main; type g; type f; print; lit; type g; type b; print; lit" 2>/dev/null | tr '\n' '|')
     check "lit: a function, at the grain of files, is its file; and itself again (got: $out)" '[ "$out" = "|1.00 web/main.js|web/main.js#main|" ]'
     # an edit and what is on the disk. A small project: other() in a.c, used in three files; e.c by itself
