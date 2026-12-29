@@ -1193,7 +1193,7 @@ X
         # a hook setup wrote before, for a lopan-agent that is elsewhere now: set right, not doubled
         echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/old place/lopan-agent hook --from claude"}]}]}}' > "$fo/.claude/settings.json"
         agent_for "$fo" setup > /dev/null
-        check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 3 ]'
+        check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 5 ]'
         # an agent at work in a folder of the project names places from there; the map, from its root
         call() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{"place":"%s","%s":"%s"}}}\n' "$1" "$2" "$3" "$4"; }
         (cd "$m/web" && { call show lib/util.js#clamp why sub-show; call say lib/util.js:2 text sub-say; call say . text sub-root; } | "$agent" mcp) > /dev/null
