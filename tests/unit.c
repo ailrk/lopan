@@ -1122,6 +1122,10 @@ static void test_page(Arena *arena) {
     CHECK(page.lines == 1 && Page_Line(&page, 1).size == 0);
 }
 
+static void heard(int sig) {
+    (void)sig;
+}
+
 /* A program started from here keeps nothing of ours but its stdin, stdout
  * and stderr: a descriptor left open in the parent, with no mark on it, is
  * not there in the child, by each way of starting one. */
@@ -1136,6 +1140,21 @@ static void test_children(Arena *arena) {
     i32 code = -1;
     String8 said = OS_Run(arena, run_argv, 3, Str8(0, 0), Str8(0, 0), b_true, &code);
     CHECK_STR(Str8Trim(said), "closed");
+
+    /* it hears each signal that ends a program, whatever we do with ours: also from a thread that has them blocked */
+    int const signals[] = { SIGTERM, SIGINT, SIGHUP, SIGPIPE };
+    char const *const names[] = { "TERM", "INT", "HUP", "PIPE" };
+    sigset_t all, mask_before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &mask_before);
+    for (u32 i = 0; i < ArrayCount(signals); i++) {
+        void (*was)(int) = signal(signals[i], signals[i] == SIGPIPE ? SIG_IGN : heard);
+        String8 ask[] = { Str8Lit("sh"), Str8Lit("-c"), Str8F(arena, "kill -%s $$; echo lives", names[i]) };
+        CHECK_STR(OS_Run(arena, ask, 3, Str8(0, 0), Str8(0, 0), b_true, &code), "");
+        CHECK(code != 0);
+        signal(signals[i], was);
+    }
+    pthread_sigmask(SIG_SETMASK, &mask_before, 0);
 
     /* kept running, and talked to: its pipes are marked from the start, and it has not our descriptor */
     char probe_then_dot[260];
