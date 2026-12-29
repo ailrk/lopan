@@ -30,7 +30,6 @@ showing %.*s	%.*s を表示中
 FOLLOWING	追跡中
 waiting for the first change…	変更を待機中…
 %u newer below  ↓	新しい項目 %u件  ↓
-%u  ·  scroll for older	%u  ·  スクロールで過去を表示
 now	たった今
 %ds	%d秒
 %dm	%d分
@@ -480,6 +479,8 @@ send anyway	それでも送信
 about 	対象：
 Choose a session to write to   i	書き込むセッションを選択   i
 Write to %.*s   i	%.*s に書く   i
+Write to %.*s	%.*s に書く
+cut here: a message has 64 KB at most	ここで切れています: 1件のメッセージは最大 64 KB です
 Sessions open on this project	このプロジェクトで開いているセッション
 No session here can be written to	書き込めるセッションはありません
 attached	接続中

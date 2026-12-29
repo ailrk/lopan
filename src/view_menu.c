@@ -793,7 +793,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             hold(v, &v->hover_cut, v->hover.at);
         }
     }
-    log_glide_step(v, Clamp(0.0, now - v->last_draw, 0.1));
+    log_glide_step(v, Max(0.0, now - v->last_draw));
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
     v->last_draw = now;
 

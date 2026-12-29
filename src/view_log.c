@@ -409,6 +409,8 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
     }
     LogEntry *e = log_push(v, prompt ? Log_Prompt : Log_Say, from, of, place, text, now);
     e->number = answers;
+    if (text.size > KB(64)) /* (Inbox_Append cut it) */
+        log_text_add(v, e, TR("cut here: a message has 64 KB at most"));
     if (chat_hides(v, e))
         return;
     /* not following: the log is not on screen, so it is said once */
@@ -629,10 +631,11 @@ internal void log_glide_step(View *v, f64 dt) {
     Log *l = &v->log;
     if (l->glide == 0)
         return;
-    f32 by = fabsf(l->glide) < 1 ? l->glide : l->glide * (f32)glide_part(l->glide_began ? 1.0 / 60 : dt);
-    f32 left = l->glide - by;
+    f32 left = l->glide * (1 - (f32)glide_part(l->glide_began ? 1.0 / 60 : dt));
+    if (fabsf(left) < 0.5f)
+        left = 0;
     l->glide_began = b_false;
-    log_go(v, l->top + by);
+    log_go(v, l->top + l->glide - left);
     l->glide = left;
 }
 
@@ -856,7 +859,8 @@ internal void log_draw_act(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 tx, f
         if (sy + lh <= top || sy >= top + v->log.room)
             continue;
         if (log_place(e, k).size)
-            spot(v, x + U(v, 4), sy, right - x, lh, Hot_LogStep, log_slot(e->no) << 20 | Min(k, 0xfffffu), Spot_Pointer);
+            spot(v, x + U(v, 4), sy, right - x, lh, Hot_LogStep, log_slot(e->no) << 20 | Min(k, 0xfffffu),
+                 Spot_Pointer);
         String8 step = Str8Substr(e->text, laid->lines[k].at, laid->lines[k].at + laid->lines[k].size);
         text_fit(v, Font_Sans, afs, step, right - step_x, &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, afs, step_x, sy + lh * 0.72f, cut, v->pal.dim, 0);
@@ -894,6 +898,7 @@ internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 
 internal void log_draw_entry(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 w, f32 ry) {
     Gfx *g = v->g;
     f32 tx = x + log_text_x(v, w), right = tx + log_text_w(v, w), base = ry + log_row_h(v) * 0.68f;
+    b32 message = e->kind == Log_Say || e->kind == Log_Prompt;
     /* what it leads to is a click away; an agent's steps open and fold by their first line */
     b32 act = e->kind == Log_Act, leads = !act && place_find(v, log_place(e, 0)) != NONE;
     if (leads || (act && e->steps))
@@ -907,7 +912,8 @@ internal void log_draw_entry(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 w, 
     if (tx - x > U(v, 40)) {
         char when[24];
         age_text(age, when, sizeof(when));
-        g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), base, Str8C(when), v->pal.dim, 0);
+        f32 when_y = message ? ry + log_pad(v) + log_line_h(v) * 0.78f : base; /* level with the words */
+        g->text(g->ctx, Font_Mono, U(v, 11), x + U(v, 12), when_y, Str8C(when), v->pal.dim, 0);
     }
     if (e->kind == Log_Change)
         log_draw_change(v, e, tx, right, base);
@@ -942,7 +948,9 @@ internal void log_draw_bar(View *v, f32 x, f32 y, f32 w) {
     b32 on = l->bar_drag || mouse_in(v, hx, y, U(v, 12), l->room);
     f32 bw = on ? U(v, 6) : U(v, 3), top = y + (l->bar_track - l->bar_h) * l->top / over;
     Gfx_Round(v->g, x + w - U(v, 4) - bw, top, bw, l->bar_h, bw / 2,
-              Fade(v->pal.dim, l->bar_drag ? 1 : on ? 0.8f : 0.55f));
+              Fade(v->pal.dim, l->bar_drag ? 1
+                               : on        ? 0.8f
+                                           : 0.55f));
     hot_add(v, hx, y, U(v, 12), l->room, Hot_LogBar, 0);
 }
 
@@ -967,8 +975,8 @@ internal void log_draw_newer(View *v, f32 x, f32 y, f32 w) {
                   : snprintf(note, sizeof(note), "\xe2\x86\x93");
     f32 fs = U(v, 11.5f), tw = g->text_width(g->ctx, Font_Bold, fs, Str8(note, n)), h = U(v, 22), nw = tw + U(v, 22);
     f32 nx = roundf(x + (w - nw) / 2), ny = y + l->room - h - U(v, 8);
-    Gfx_Round(g, nx - 1, ny - 1, nw + 2, h + 2, h / 2, v->pal.panel_line);
-    Gfx_Round(g, nx, ny, nw, h, h / 2, v->pal.panel);
+    Gfx_Round(g, nx - 1, ny - 1, nw + 2, h + 2, U(v, CORNER), v->pal.panel_line);
+    Gfx_Round(g, nx, ny, nw, h, U(v, CORNER), v->pal.panel);
     spot(v, nx, ny, nw, h, Hot_LogNewest, 0, Spot_Pointer);
     g->text(g->ctx, Font_Bold, fs, nx + (nw - tw) / 2, ny + h * 0.68f, Str8(note, n), v->pal.out, 0);
 }
@@ -1026,9 +1034,9 @@ internal void draw_log(View *v) {
      * below it. The panel of the selection has the rest; folded, it is as
      * tall as its lines, and it is the log that has the rest. */
     f32 avail = left_room(v);
-    f32 h = l->folded         ? head
+    f32 h = l->folded        ? head
             : v->info_folded ? Max(U(v, 90), avail - info_folded_h(v) - U(v, LEFT_GAP))
-                              : Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
+                             : Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
     panel(v, x, y, w, h);
     v->surface.log = v->surface.now;
     l->x = x;
@@ -1047,6 +1055,7 @@ internal void draw_log(View *v) {
         int n = log_count(v) && !chat_any(v) ? snprintf(note, sizeof(note), "%u", log_count(v)) : 0;
         f32 fs = U(v, 11.5f), nw = g->text_width(g->ctx, Font_Sans, fs, Str8(note, n));
         g->text(g->ctx, Font_Sans, fs, bx - nw - U(v, 6), y + U(v, 19), Str8(note, n), v->pal.dim, 0);
+        chat_draw_menu(v, x, y + head + U(v, 4), w, left_room(v) - head - U(v, 4));
         return;
     }
 

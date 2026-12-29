@@ -30,7 +30,6 @@ showing %.*s	正在显示 %.*s
 FOLLOWING	跟随中
 waiting for the first change…	等待改动…
 %u newer below  ↓	下方有 %u 条新内容  ↓
-%u  ·  scroll for older	%u  ·  滚动查看更早内容
 now	刚刚
 %ds	%d 秒
 %dm	%d 分钟
@@ -480,6 +479,8 @@ send anyway	仍然发送
 about 	关于：
 Choose a session to write to   i	选择要写入的会话   i
 Write to %.*s   i	写给 %.*s   i
+Write to %.*s	写给 %.*s
+cut here: a message has 64 KB at most	在此截断：一条消息最多 64 KB
 Sessions open on this project	此项目中打开的会话
 No session here can be written to	这里没有可写入的会话
 attached	已连接

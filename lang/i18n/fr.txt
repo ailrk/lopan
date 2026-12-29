@@ -30,7 +30,6 @@ showing %.*s	affichage de %.*s
 FOLLOWING	SUIVI ACTIF
 waiting for the first change…	en attente de modifications…
 %u newer below  ↓	%u plus récents plus bas  ↓
-%u  ·  scroll for older	%u  ·  défiler pour voir les précédents
 now	à l'instant
 %ds	%d s
 %dm	%d min
@@ -480,6 +479,8 @@ send anyway	envoyer quand même
 about 	sur 
 Choose a session to write to   i	Choisir une session à qui écrire   i
 Write to %.*s   i	Écrire à %.*s   i
+Write to %.*s	Écrire à %.*s
+cut here: a message has 64 KB at most	coupé ici : un message a au plus 64 Ko
 Sessions open on this project	Sessions ouvertes sur ce projet
 No session here can be written to	Aucune session ici ne peut recevoir de message
 attached	reliée

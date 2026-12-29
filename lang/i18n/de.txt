@@ -30,7 +30,6 @@ showing %.*s	%.*s wird angezeigt
 FOLLOWING	VERFOLGUNG AKTIV
 waiting for the first change…	wartet auf Änderungen…
 %u newer below  ↓	%u neuere weiter unten  ↓
-%u  ·  scroll for older	%u  ·  scrollen für ältere
 now	gerade eben
 %ds	%d s
 %dm	%d min
@@ -480,6 +479,8 @@ send anyway	trotzdem senden
 about 	zu 
 Choose a session to write to   i	Sitzung wählen, um ihr zu schreiben   i
 Write to %.*s   i	An %.*s schreiben   i
+Write to %.*s	An %.*s schreiben
+cut here: a message has 64 KB at most	hier abgeschnitten: Eine Nachricht hat höchstens 64 KB
 Sessions open on this project	Offene Sitzungen in diesem Projekt
 No session here can be written to	Hier kann an keine Sitzung geschrieben werden
 attached	verbunden

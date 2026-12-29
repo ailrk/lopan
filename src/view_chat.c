@@ -670,7 +670,7 @@ internal f32 chat_foot_h(View *v, f32 w) {
         h += U(v, 19);
     for (u32 k = 0; k < v->chat.wait_count; k++)
         if (chat_wait_shown(v, k))
-            h += U(v, 40);
+            h += U(v, 43);
     return h;
 }
 
@@ -772,10 +772,12 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     u8 buf[400];
     String8 cut;
     f32 lh = U(v, 17), fs = U(v, 13), tx = x + U(v, 12);
+    /* (what waits stands between two lines) */
+    g->rect(g->ctx, x, y, w, Max(1, U(v, 1)), v->pal.panel_line);
     for (u32 k = 0; k < c->wait_count; k++)
         if (chat_wait_shown(v, k)) {
-            chat_draw_wait(v, k, x, y, w);
-            y += U(v, 40);
+            chat_draw_wait(v, k, x, y + U(v, 3), w);
+            y += U(v, 43);
         }
     g->rect(g->ctx, x, y, w, Max(1, U(v, 1)), v->pal.panel_line);
     y += U(v, 7);
@@ -805,22 +807,23 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     tx = fx + U(v, 8);
     c->line_y = y + lh / 2;
     ArenaTemp t = ScratchGet(0, 0);
-    if (from) {
-        f32 end = 0;
-        for (u32 k = 0; k < n; k++) {
-            end = g->text(g->ctx, Font_Sans, fs, tx, y + lh * ((f32)k + 0.78f), from[k],
-                          c->typing ? v->pal.ink : v->pal.dim, 0);
-        }
-        if (c->typing && fmod(v->now, 1.0) < 0.55)
-            g->rect(g->ctx, tx + end + 1, y + lh * ((f32)n - 1) + U(v, 1), Max(1, U(v, 1.5f)), lh - U(v, 1),
-                    v->pal.ink);
-    } else {
-        String8 hint = !chat_on(v) || c->ended
-                           ? TR("Choose a session to write to   i")
-                           : Str8F(t.arena, TRF("Write to %.*s   i"), Str8Expand(chat_name(&c->to)));
+    String8 hint = Str8(0, 0); /* while nothing is written */
+    if (!chat_writes(v))
+        hint = TR("Choose a session to write to   i");
+    else if (!c->text_len)
+        hint =
+            Str8F(t.arena, c->typing ? TRF("Write to %.*s") : TRF("Write to %.*s   i"), Str8Expand(chat_name(&c->to)));
+    f32 end = 0;
+    for (u32 k = 0; from && k < n; k++)
+        end = g->text(g->ctx, Font_Sans, fs, tx, y + lh * ((f32)k + 0.78f), from[k],
+                      c->typing ? v->pal.ink : v->pal.dim, 0);
+    if (!from || !c->text_len) {
         text_fit(v, Font_Sans, fs, hint, fw - U(v, 16), &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, tx, y + lh * 0.78f, cut, v->pal.dim, 0);
     }
+    if (c->typing && fmod(v->now, 1.0) < 0.55)
+        g->rect(g->ctx, tx + end + (end > 0 ? U(v, 1) : -U(v, 2.5f)), y + lh * ((f32)n - 1) + U(v, 1),
+                Max(1, U(v, 1.5f)), lh - U(v, 1), v->pal.ink);
     ScratchRelease(t);
 }
 
