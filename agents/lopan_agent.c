@@ -328,11 +328,17 @@ internal u32 match_score(String8 q, String8 s) {
 
 /* ---- the tools ---- */
 
+/* a tool's main field, also under a name that models give it at times */
+internal String8 main_field(JVal *args, char const *key, char const *also) {
+    String8 s = j_str(args, key);
+    return s.size ? s : j_str(args, also);
+}
+
 internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
-    String8 q = Str8Trim(j_str(args, "query"));
+    String8 q = Str8Trim(main_field(args, "query", "name"));
     String8 kind = j_str(args, "kind");
     if (!q.size) {
-        OutStr(o, Str8Lit("Say what to look for (query)."));
+        OutStr(o, Str8Lit("find needs `query`: a name, part of one, or a path."));
         return;
     }
     b32 by_path = Str8FindByte(q, '/') != STR8_NOT_FOUND || Str8FindByte(q, '#') != STR8_NOT_FOUND;
@@ -421,7 +427,11 @@ internal b32 inside_of(Index *ix, u32 n, u32 anc) {
 
 /* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
 internal u32 place_arg(Index *ix, JVal *args, Out *o) {
-    String8 place = j_str(args, "place");
+    String8 place = main_field(args, "place", "path");
+    if (!Str8Trim(place).size) {
+        OutStr(o, Str8Lit("`place` is missing: a node id (src/a.c#main), path:line, or a path."));
+        return NODE_NONE;
+    }
     u32 at = Idx_Place(ix, place);
     if (at == NODE_NONE)
         OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
@@ -742,7 +752,8 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
     if (!k)
-        OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(j_str(args, "place")));
+        OutF(o, "Nothing mentions %.*s (that the index could match by name).",
+             Str8Expand(main_field(args, "place", "path")));
     else if (k > 100)
         OutF(o, "... %u in all\n", k);
     Unused(arena);
@@ -865,14 +876,18 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
     msg.from = m->from;
     msg.session = session_now(arena).id;
-    msg.place = j_str(args, "place");
-    msg.text = j_str(args, show ? "why" : "text");
+    msg.place = main_field(args, "place", "path");
+    msg.text = show ? j_str(args, "why") : main_field(args, "text", "message");
+    if (show && !Str8Trim(msg.place).size) {
+        OutStr(o, Str8Lit("show needs `place`: a node id (src/a.c#main), path:line, or a path."));
+        return;
+    }
     if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) {
         OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place));
         return;
     }
     if (!show && !msg.text.size) {
-        OutStr(o, Str8Lit("Nothing to say (text)."));
+        OutStr(o, Str8Lit("say needs `text`: the sentence itself."));
         return;
     }
     String8 answers = j_str(args, "answers");
@@ -1689,11 +1704,10 @@ internal void reply_error(Out *wire, String8 id, int code, char const *message) 
 
 internal char const *mail_instructions =
     "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
-    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name from "
-    "the "
-    "map, not their words. It is the user who writes: take it as you take what they type here. Answer with the say "
-    "tool, "
-    "with answers set to that number: beside the map they see what you say there, not your terminal.";
+    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name "
+    "from the map, not their words. It is the user who writes: take it as you take what they type here. Answer with "
+    "the say tool, your words in text and that number in answers: beside the map they see what you say there, not "
+    "your terminal.";
 
 /* whose the mailbox is now: said again when the session has another id or name */
 internal void mail_whose(Mcp *m, Arena *arena) {

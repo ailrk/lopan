@@ -150,6 +150,10 @@ time.sleep(0.5)
 said = a.ask("tools/call", {"name": "say", "arguments": {"text": "so that it ends", "answers": "1", "place": "src/a.c"}})
 check("an answer has the number of its message", said["result"]["content"][0]["text"] == "Said."
       and ("say", "one", "1", "claude", "src/a.c", "so that it ends") in inbox(code))
+a.ask("tools/call", {"name": "say", "arguments": {"message": "under another name", "answers": "1"}})
+check("also when its words came as `message`", ("say", "one", "1", "claude", "", "under another name") in inbox(code))
+said = a.ask("tools/call", {"name": "say", "arguments": {"sentence": "lost"}})
+check("a refusal names what is missing", "`text`" in said["result"]["content"][0]["text"])
 b.ask("tools/call", {"name": "say", "arguments": {"text": "not mine", "answers": 1}})
 check("a number nobody gave this session is no answer", ("say", "two", "claude", "", "not mine") in inbox(code))
 
