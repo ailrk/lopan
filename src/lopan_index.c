@@ -529,8 +529,9 @@ Index *Idx_Bare(Index *from) {
             ix->attrs[kept++] = ix->attrs[i];
     ix->attr_count = kept;
     ArenaPopTo(ix->attr_arena, kept * sizeof(Attr));
-    ix->label_count = 0;
+    ix->label_count = ix->box_count = 0;
     ArenaPopTo(ix->label_arena, 0);
+    ArenaPopTo(ix->box_arena, 0);
     return ix;
 }
 
@@ -1274,6 +1275,22 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
         OutStr(o, Str8Lit("\n"));
     }
     return at->list == Part_End;
+}
+
+void Idx_Spare(Index *ix, IdxAt const *at) {
+    struct {
+        u32 list, count;
+        void *rows;
+        usize size;
+    } const lists[] = { { Part_Nodes, ix->node_count, ix->nodes, sizeof(Node) },
+                        { Part_Attrs, ix->attr_count, ix->attrs, sizeof(Attr) },
+                        { Part_Edges, ix->edge_count, ix->edges, sizeof(Edge) },
+                        { Part_Refs, ix->ref_count, ix->refs, sizeof(Ref) } };
+    for (u32 i = 0; i < ArrayCount(lists); i++) {
+        u32 rows = at->list > lists[i].list ? lists[i].count : at->list == lists[i].list ? at->row : 0;
+        if (rows)
+            OS_MemSpare(lists[i].rows, rows * lists[i].size);
+    }
 }
 
 void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of) {

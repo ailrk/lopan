@@ -111,6 +111,7 @@ internal void serve_ahead(Serving *st) {
     else
         st->ahead = OutMake();
     st->ahead_last = Idx_WritePart(st->rest, &st->ahead, SENT_OF_INDEX, 0, &st->rest_at, st->rest_most);
+    Idx_Spare(st->rest, &st->rest_at); /* whoever asked takes these in now, and both are on one machine as a rule */
     st->ahead_made = b_true;
 }
 

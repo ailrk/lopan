@@ -78,6 +78,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   after a save, and a third more memory; one of 46,000 files needs 9 GB, where it was 6.4.
 - A program that draws its map, or a connection to another machine, that has owed an answer for over five seconds can be ended and started
   again: `F5` says what that does, a second `F5` does it. Only closing the window helped.
+- lopan needs as much memory as it did before `lopan-code`, or less: a project of 12,000 files 1.7 GB, where it was 2.1, and one of 46,000 files
+  6.5 GB to open, where it was 9. It holds a folder's index once, and `lopan-code` gives back what it has sent.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span

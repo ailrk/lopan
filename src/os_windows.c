@@ -357,6 +357,14 @@ void OS_MemRelease(void *ptr, usize size) {
     VirtualFree(ptr, 0, MEM_RELEASE);
 }
 
+void OS_MemSpare(void *ptr, usize size) {
+    usize page = 4096, from = ((usize)ptr + page - 1) & ~(page - 1), to = ((usize)ptr + size) & ~(page - 1);
+    if (from < to) {
+        VirtualAlloc((void *)from, to - from, MEM_RESET, PAGE_READWRITE);
+        VirtualUnlock((void *)from, to - from); /* (out of what counts as in use, too: says no, and does it) */
+    }
+}
+
 /* ---- programs ---- */
 
 internal b32 is_file(wchar_t const *p) {

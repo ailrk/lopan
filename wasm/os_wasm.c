@@ -21,6 +21,7 @@
 
 #define OS_MemReserve  OS_MemReserve_native
 #define OS_MemRelease  OS_MemRelease_native
+#define OS_MemSpare    OS_MemSpare_native
 #define OS_RunCapture  OS_RunCapture_native
 #define OS_Run         OS_Run_native
 #define OS_RunMany     OS_RunMany_native
@@ -45,6 +46,7 @@
 #include "../src/os_posix.c"
 #undef OS_MemReserve
 #undef OS_MemRelease
+#undef OS_MemSpare
 #undef OS_RunCapture
 #undef OS_Run
 #undef OS_RunMany
@@ -91,6 +93,10 @@ String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
     (void)arena; (void)argv; (void)argc;
     *exit_code = 127;       /* as a shell says: not found */
     return Str8(0, 0);
+}
+/* a page's memory is malloc's: nobody else can have it */
+void OS_MemSpare(void *ptr, usize size) {
+    (void)ptr, (void)size;
 }
 
 static b32 is_ts(String8 cmd) {

@@ -228,6 +228,9 @@ typedef struct {
     u32 list, row;
 } IdxAt;
 b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most);
+/* an index that is only written on from `at` and then let go of: the memory of the records before it goes back to the system. Not
+ * of one whose boxes are still to be written */
+void Idx_Spare(Index *ix, IdxAt const *at);
 /* nodes in depth-first order, parents before children */
 u32 *Idx_PreOrder(Index *ix, Arena *arena);
 /* where the ancestries of a and b part ways: the box holding both, and in
