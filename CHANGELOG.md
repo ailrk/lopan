@@ -64,6 +64,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A saved file in a big project on another machine is on the map sooner, after about half the time with 12,000 files, and lopan needs
   less memory, there and here.
 - A very big project on another machine opens; tried with 46,000 files of C. The connection ended before the map came.
+- The window no longer reads a project itself: it starts a second program, `lopan serve`, and asks that, for a folder on your machine as for
+  one on another. If that ends, the window stays, and `F5` starts it again. A big project takes about a fifth longer to open and to update
+  after a save, and a third more memory; one of 46,000 files needs 9 GB, where it was 6.4.
 - On another machine, a program that reads a language ends after five minutes without a question, also while the window is paused.
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span

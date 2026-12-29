@@ -91,6 +91,14 @@ wasm/        lopan compiled to WebAssembly: the same sources, plus what a browse
 web/         the web app: paste a repository, lopan (from wasm/) draws its map
 ```
 
+The window doesn't read a project itself. For a folder of this machine it
+starts the `lopan` beside it as `lopan serve` and asks it what it would ask
+of one on another machine ([remote.md](remote.md)), so there is one way to a
+project. In a browser, which starts no program, the same questions are
+answered in the same program, by a call (Proj_OpenHere); the commands and
+lopan-agent do that, too. `tests/both-ways.sh` holds all the ways against
+each other, and `LOPAN_ASKS` picks one by hand (open_folder in app_work.c).
+
 Three programs come out of the build. `lopan` needs only libc. `lopan-ts`
 needs tree-sitter and the grammars. `lopan-app` needs SDL3 and two fonts
 (`$LOPAN_FONT_SANS`, `$LOPAN_FONT_MONO`, else `fonts/` next to lopan,
