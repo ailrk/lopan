@@ -664,6 +664,28 @@ internal void show_way(View *v) {
     }
 }
 
+/* a name written over the way: from x0 to x1, and the middle of its line */
+typedef struct {
+    f64 x0, x1, y;
+} WayTag;
+
+/* Where a name can stand so that it lies over none of those there are: at y, or as far above it as it has to. A little more
+ * than `high` above another, not just as much: rounded, that can come out under it, and the name was put above the same one
+ * for ever */
+internal f64 way_tag_y(WayTag const *tag, u32 tags, f64 x0, f64 x1, f64 y, f64 high) {
+    for (u32 q = 0; q < tags;) {
+        b32 covers = x0 < tag[q].x1 && x1 > tag[q].x0 && fabs(y - tag[q].y) < high;
+        f64 above = tag[q].y - (high + 0.5);
+        if (covers && above < y) {
+            y = above;
+            q = 0; /* (and there it may lie over one that was passed) */
+        } else {
+            q++;
+        }
+    }
+    return y;
+}
+
 internal void draw_way(View *v) {
     Gfx *g = v->g;
     f64 s = v->s;
@@ -692,9 +714,7 @@ internal void draw_way(View *v) {
     /* names over the lines, numbered in the order of the way; steps that
      * fall in one box on screen (it is closed) share one tag. One that would
      * lie over another goes above it */
-    struct {
-        f32 x0, x1, y;
-    } tag[ArrayCount(v->way)];
+    WayTag tag[ArrayCount(v->way)];
     u32 tags = 0;
     f32 high = U(v, 19);
     f64 left, right;
@@ -702,7 +722,7 @@ internal void draw_way(View *v) {
     for (u32 i = 0; i < v->way_count;) {
         u32 r = rep(v, v->way[i].at);
         Box64 b = cur_box(v, r);
-        f32 cx = (f32)((b.x + b.w / 2) * s + v->ox), top = (f32)(b.y * s + v->oy);
+        f32 cx = (f32)((b.x + b.w / 2) * s + v->ox);
         char text[200];
         int len = snprintf(text, sizeof(text), "%u%s", i + 1, i && v->way_by[i] != Way_Plain ? way_word(v, i) : "  ");
         u32 k = i;
@@ -718,19 +738,9 @@ internal void draw_way(View *v) {
         f32 lo = cx > left ? (f32)left : 0, hi = cx < v->W - right ? (f32)(v->W - right) : v->W;
         if (cx > 0 && cx < v->W && half * 2 < hi - lo)
             cx = Clamp(lo + half, cx, hi - half);
-        f32 cy = top - U(v, 12);
-        for (u32 q = 0; q < tags;) {
-            if (cx - half < tag[q].x1 && cx + half > tag[q].x0 && fabsf(cy - tag[q].y) < high) {
-                cy = tag[q].y - high;
-                q = 0; /* (and there it may lie over one that was passed) */
-            } else {
-                q++;
-            }
-        }
-        tag[tags].x0 = cx - half;
-        tag[tags].x1 = cx + half;
-        tag[tags++].y = cy;
-        pill(v, Font_Bold, U(v, 12), cx, cy, Str8(text, len), end ? v->pal.sel : v->pal.out);
+        f64 cy = way_tag_y(tag, tags, cx - half, cx + half, b.y * s + v->oy - U(v, 12), high);
+        tag[tags++] = (WayTag){ cx - half, cx + half, cy };
+        pill(v, Font_Bold, U(v, 12), cx, (f32)cy, Str8(text, len), end ? v->pal.sel : v->pal.out);
         i = k;
     }
 }

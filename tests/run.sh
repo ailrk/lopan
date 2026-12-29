@@ -906,6 +906,15 @@ if [ -x "$app" ]; then
     { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 18); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
     said=$("$app" "$lw" --size 900x700 --script "goto a.c#step_number_18; pick a.c#step_number_1; type w; state" 2>/dev/null | sed -n 's/^toast //p') || true
     check "app: a way too long for the window is cut in the middle, not at its end (got: $said)" 'echo "$said" | grep -qE "^17 steps:  step_number_18  →  step_number_17 .*  …  →  .*step_number_2  →  step_number_1$"'
+    # its names, one over another, moved over the window's upper edge pixel by pixel: each finds its place (at a scale that doesn't come
+    # out even, two were compared for ever, and the window hung: so it is ended here if it has to be)
+    moves=$(for n in $(seq 1 60); do printf '; drag 450 400 450 389; shot %s' "$t/way.png"; done)
+    said=""
+    for scale in 1.1 1.75; do
+        said="$said$(timeout -k 2 60 "$app" "$lw" --size 900x700 --script "set scale $scale; goto a.c#step_number_12; pick a.c#step_number_1; type w; zoom 0.37$moves; way" 2>/dev/null | grep -c '^a.c#step_number_12 -> .*a.c#step_number_1$') "
+    done
+    "$app" "$lw" --script "set scale" > /dev/null 2>&1 || true
+    check "app: a way whose names cover each other is drawn wherever it is moved (got: $said)" '[ "$said" = "1 1 " ]'
     # one with more steps than are kept is said to be that, and not to be none
     { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 40); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
     said=$("$app" "$lw" --size 1300x700 --script "goto a.c#step_number_40; pick a.c#step_number_1; type w; state; goto a.c#step_number_24; pick a.c#step_number_1; type w; way" 2>/dev/null | grep "^toast\|^a.c#" | cut -c1-90 | tr '\n' '|') || true

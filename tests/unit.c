@@ -2628,6 +2628,30 @@ static void test_name_part(void) {
     v->g = 0;
 }
 
+/* The names over a way find their places wherever they fall on the pixels, at every scale. (A rounded number once put one
+ * above the same other name for ever, and the window hung) */
+static void test_way_tags(void) {
+    f32 const scales[] = { 1, 1.1f, 1.25f, 1.5f, 1.75f, 2, 3 };
+    u64 rng = 7;
+    u32 wrong = 0, moved = 0;
+    for (u32 k = 0; k < ArrayCount(scales); k++)
+        for (u32 round = 0; round < 20000; round++) {
+            WayTag tag[12];
+            f64 high = 19 * scales[k], from = round % 5 ? 0 : 1e9 * (round % 3 - 1.0);
+            for (u32 i = 0; i < ArrayCount(tag); i++) {
+                rng = rng * 6364136223846793005ull + 1442695040888963407ull;
+                f32 x = (f32)(rng >> 40 & 0xff), y = (f32)((f64)(rng >> 48) / 400 - 60 + from);
+                f64 at = way_tag_y(tag, i, x, x + 200, y, high);
+                wrong += at > y;
+                moved += at < y;
+                for (u32 q = 0; q < i; q++)
+                    wrong += x < tag[q].x1 && x + 200 > tag[q].x0 && fabs(at - tag[q].y) < high;
+                tag[i] = (WayTag){ x, x + 200, at };
+            }
+        }
+    CHECK(!wrong && moved > 100000);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -2690,6 +2714,7 @@ int main(void) {
     test_tables(arena);
     test_tint_contrast();
     test_row_key();
+    test_way_tags();
     test_name_part();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
