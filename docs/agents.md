@@ -99,7 +99,9 @@ almost never followed an instruction that reached it in the middle of other
 work. So lopan holds your messages, in their order, and gives them one at a
 time when the session rests. Until then you can take one back with the ×,
 or click it to have its words in the line again. It counts as sent when the
-session shows that it has it.
+session shows that it has it. Closing lopan's window loses the messages that
+still wait. One message holds 32 KB; if a paste doesn't fit, lopan says so and
+adds nothing of it.
 
 - Stopping Claude Code with Esc runs no hook, so the session still looks
   busy. After five minutes lopan offers `send anyway`.

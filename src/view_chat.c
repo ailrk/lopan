@@ -80,8 +80,13 @@ internal b32 chat_taken(View *v, u64 number, u64 session, f64 now) {
         ChatMsg *m = &c->waits[k];
         if (m->number != number)
             continue;
-        feed_push(v, Feed_Prompt, Str8Lit("you"), session, Str8(m->place, m->place_len), Str8(m->text, m->text_len),
-                  now);
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 text = Str8(m->text, m->text_len);
+        usize room = sizeof(v->feed[0].text) - 3; /* the log has the beginning of a long one */
+        if (text.size > room)
+            text = Str8F(t.arena, "%.*s\xe2\x80\xa6", Str8Expand(Str8Prefix(text, text_cut(text, room))));
+        feed_push(v, Feed_Prompt, Str8Lit("you"), session, Str8(m->place, m->place_len), text, now);
+        ScratchRelease(t);
         v->feed[v->feed_count - 1].number = number;
         chat_wait_drop(v, k);
         return b_true;
@@ -456,6 +461,8 @@ internal void chat_menu_key(View *v, u32 key) {
         c->menu_at = (c->menu_at + rows - 1) % rows;
 }
 
+internal b32 chat_text(View *v, String8 s);
+
 /* a key, while the line is written in or the list is open; false: neither is */
 internal b32 chat_key(View *v, u32 key, u32 mods) {
     Chat *c = &v->chat;
@@ -472,8 +479,8 @@ internal b32 chat_key(View *v, u32 key, u32 mods) {
     case VKey_Enter:
         if (!(mods & VMod_Shift))
             chat_send(v);
-        else if (c->text_len < sizeof(c->text))
-            c->text[c->text_len++] = '\n';
+        else
+            chat_text(v, Str8Lit("\n"));
         break;
     case VKey_Backspace:
         text_back(c->text, &c->text_len, (mods & VMod_Ctrl) != 0);
@@ -488,7 +495,7 @@ internal b32 chat_key(View *v, u32 key, u32 mods) {
     return b_true;
 }
 
-/* typed or pasted: its lines stay lines */
+/* typed or pasted: its lines and tabs stay. All of it or, when there is no room, nothing: never a part without a word */
 internal b32 chat_text(View *v, String8 s) {
     Chat *c = &v->chat;
     if (c->menu)
@@ -497,11 +504,16 @@ internal b32 chat_text(View *v, String8 s) {
         return b_false;
     if (!c->text_len)
         chat_place_settle(v);
-    while (s.size) {
-        type_into(c->text, &c->text_len, sizeof(c->text), Str8Eat(&s, '\n'));
-        if (s.size && c->text_len < sizeof(c->text))
-            c->text[c->text_len++] = '\n';
+    usize size = 0;
+    for (usize i = 0; i < s.size; i++)
+        size += s.str[i] >= 0x20 || s.str[i] == '\n' || s.str[i] == '\t';
+    if (size > sizeof(c->text) - c->text_len) {
+        View_ToastBad(v, TR("too long for one message (32 KB at most): nothing was added"), v->now);
+        return b_true;
     }
+    for (usize i = 0; i < s.size; i++)
+        if (s.str[i] >= 0x20 || s.str[i] == '\n' || s.str[i] == '\t')
+            c->text[c->text_len++] = s.str[i];
     return b_true;
 }
 
@@ -629,6 +641,14 @@ internal b32 chat_wait_shown(View *v, u32 k) {
 /* the line's text as it stands, the last lines of it */
 internal u32 chat_line_wrap(View *v, f32 w, String8 *lines, String8 **from) {
     String8 text = Str8(v->chat.text, v->chat.text_len);
+    /* only its end is shown, so only that is broken into lines, each frame. Where that begins goes on by steps, or
+     * the lines would break elsewhere with each letter */
+    usize step = 1000, from_at = text.size > 2 * step ? text_tail(text, text.size - (text.size / step - 1) * step) : 0;
+    u32 ends = 0;
+    for (usize i = text.size; i > from_at; i--)
+        if (text.str[i - 1] == '\n' && ++ends > CHAT_LINES)
+            from_at = i;
+    text = Str8Skip(text, from_at);
     u32 n = wrap_text(v, Font_Sans, U(v, 13), text, w - U(v, 26), w - U(v, 26), lines, 127);
     if (!n || text.str[text.size - 1] == '\n')
         lines[n++] = Str8(text.str + text.size, 0); /* where one writes on */
@@ -716,7 +736,8 @@ internal void chat_draw_wait(View *v, u32 k, f32 x, f32 y, f32 w) {
         right = bx - U(v, 4);
     }
     f32 at = tx + g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 14), Str8Lit("you"), v->pal.out, 0) + U(v, 8);
-    String8 words = Str8Copy(t.arena, Str8(m->text, m->text_len));
+    String8 words = Str8(m->text, m->text_len);
+    words = Str8Copy(t.arena, Str8Prefix(words, text_cut(words, 1000))); /* one line of it is shown */
     for (usize i = 0; i < words.size; i++)
         if (words.str[i] == '\n')
             words.str[i] = ' ';

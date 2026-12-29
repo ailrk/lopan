@@ -632,10 +632,12 @@ typedef struct {
     u64 handed_at; /* its `since` then */
 } ChatSession;
 
+#define CHAT_TEXT KB(32) /* the longest message: more is refused whole, and that is said */
+
 /* what the user wrote and the session hasn't taken yet */
 typedef struct {
     u64 number;
-    u8 box[12], text[2000], place[300];
+    u8 box[12], text[CHAT_TEXT], place[300];
     u32 box_len, text_len, place_len;
     b32 sent;    /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
     f64 sent_at; /* that, or when it was handed on */
@@ -663,7 +665,7 @@ typedef struct {
         u64 hash;
     } others[6];
     u32 other_count;
-    u8 text[2000]; /* the line */
+    u8 text[CHAT_TEXT]; /* the line */
     u32 text_len;
     b32 typing, menu;
     u32 menu_at;

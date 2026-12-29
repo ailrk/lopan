@@ -10,7 +10,8 @@
  *
  *   kind    say (a message), prompt (what someone asked), focus (show the place),
  *           act (what an agent is doing: reading, searching, running; one quiet line),
- *           got (what the user wrote to a session was handed to it, lopan_session.c)
+ *           got (what the user wrote to a session was handed to it, lopan_session.c),
+ *           dropped (it was taken back before that)
  *   time    seconds since 1970; then, a space before each, the sender's
  *           session (- if not known) and the number of the message this
  *           one answers. A reader that knows of the time alone stops there
@@ -163,6 +164,15 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
     return ok;
 }
 
+/* a kind this lopan knows; a line of another is passed over */
+internal b32 is_kind(String8 kind) {
+    char const *kinds[] = { "say", "prompt", "focus", "act", "got", "dropped" };
+    for (u32 i = 0; i < ArrayCount(kinds); i++)
+        if (Str8Match(kind, Str8C(kinds[i])))
+            return b_true;
+    return b_false;
+}
+
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
     *out = 0;
     OS_Stat st = OS_StatPath(path);
@@ -194,8 +204,7 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
             continue;
         String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), from = Str8Eat(&line, '\t'),
                 place = Str8Eat(&line, '\t');
-        if (!Str8Match(kind, Str8Lit("say")) && !Str8Match(kind, Str8Lit("prompt")) &&
-            !Str8Match(kind, Str8Lit("focus")) && !Str8Match(kind, Str8Lit("act")) && !Str8Match(kind, Str8Lit("got")))
+        if (!is_kind(kind))
             continue;
         InboxMsg *m = &msgs[n++];
         m->kind = Str8Copy(arena, kind);

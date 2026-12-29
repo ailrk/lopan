@@ -444,6 +444,14 @@ static void test_inbox(Arena *arena) {
         CHECK_STR(got[1].kind, "focus");
     }
     CHECK(Inbox_Read(arena, path, &at, &got) == 0); /* read once */
+    /* every kind that is written comes through, also what the window alone is told; one nobody knows doesn't */
+    char const *kinds[] = { "prompt", "act", "got", "dropped", "unheard" };
+    for (u32 i = 0; i < ArrayCount(kinds); i++)
+        CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8C(kinds[i]), .from = Str8Lit("claude"), .number = 7 }));
+    n = Inbox_Read(arena, path, &at, &got);
+    CHECK(n == 4);
+    for (u32 i = 0; i < n && i < 4; i++)
+        CHECK(Str8Match(got[i].kind, Str8C(kinds[i])) && got[i].number == 7);
     /* half a line (a writer at work) waits for its end */
     OS_FileAppend(path, Str8Lit("say\t1\tx\t\thalf"));
     CHECK(Inbox_Read(arena, path, &at, &got) == 0);
@@ -1512,6 +1520,17 @@ internal void test_chat(void) {
     CHECK_STR(View_Typed(v), "");
     CHECK_STR(Str8(v->chat.text, v->chat.text_len), "now\nmore");
     View_Key(v, VKey_Enter, 0);
+    /* a long one goes whole, tabs and all; one with no room for it is refused whole */
+    String8 log = Str8Copy(t.arena, Str8(PushArray(t.arena, u8, 20000), 20000));
+    MemSet(log.str, 'x', log.size);
+    log.str[1] = '\t';
+    log.str[19000] = '\n';
+    View_Paste(v, log);
+    CHECK(Str8Match(Str8(v->chat.text, v->chat.text_len), log));
+    v->toast_len = 0;
+    View_Paste(v, log);
+    CHECK(v->chat.text_len == log.size && v->toast_len && v->toast_bad);
+    v->chat.text_len = 0;
     /* a `say` in the user's wrapping is no word of theirs */
     chat_says_to(v, "one", 0, "<channel source=\"lopan\" number=\"5\">\nyes\n</channel>");
     CHECK(v->feed[v->feed_count - 1].kind == Feed_Say);

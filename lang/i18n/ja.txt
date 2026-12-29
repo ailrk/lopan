@@ -443,6 +443,7 @@ some of these have the same name: delete or move them one after the other	同じ
 nothing to read in %.*s	%.*s には読むものがありません
 no agent's session is open here that can be written to	ここには書き込めるエージェントのセッションが開いていません
 that many wait already: take one back, or wait until it's done	待機中のメッセージが多すぎます：一つ取り消すか、終わるまで待ってください
+too long for one message (32 KB at most): nothing was added	1通には長すぎます（最大32 KB）：何も追加していません
 ended	終了
 asked for your yes %u min ago	%u分前に許可を求めました
 asks for your yes	許可を求めています
