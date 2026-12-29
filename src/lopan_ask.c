@@ -578,6 +578,55 @@ internal void out_page(AskPage *ap, u32 start, u32 from, u32 to, b32 at_end, Are
         OutStr(o, Str8Lit("\n"));
 }
 
+/* The lines with `words` in them, from line `from` on: of a page that is all there is, so that its program needn't look. In it
+ * is only what is shown, and nobody finds here what is hidden. Over them, once, the heading they stand under */
+internal void out_page_found(AskPage *ap, String8 words, u32 from, Arena *arena, Out *o) {
+    Page *page = &ap->page;
+    b32 *heads = headings_of(page, arena);
+    u32 *found = PushArray(arena, u32, page->lines + 1);
+    u32 count = 0, k = 0;
+    for (u32 l = 1; l <= page->lines; l++)
+        if (has_words(Page_Line(page, l), words))
+            found[count++] = l;
+    OutF(o, "%u of its %u lines ha%s ", count, page->lines, count == 1 ? "s" : "ve");
+    out_line(o, words, 160);
+    OutStr(o, count ? Str8Lit(":\n") : Str8Lit(". That is all there is: it has one page.\n"));
+    while (k < count && found[k] < from)
+        k++;
+    if (k && k == count)
+        OutF(o, "None of them from line %u on: the last is line %u.\n", from, found[count - 1]);
+    u32 over = 0, first = k;
+    for (; k < count && k - first < ASK_ROWS; k++) {
+        u32 l = found[k], head = l;
+        while (head > 1 && !heads[head])
+            head--;
+        Out row = OutMake();
+        if (heads[head] && head != l && head != over) {
+            OutF(&row, "line %u: ", head);
+            out_page_line(ap, head, &row);
+        }
+        OutF(&row, "line %u: ", l);
+        String8 line = Page_Line(page, l);
+        out_page_line(ap, l, &row);
+        if (!has_words(Str8Prefix(line, LINE_BYTES), words)) { /* it stands in what was left out */
+            usize at = LINE_BYTES - Min(words.size, LINE_BYTES);
+            while (!has_words(Str8Prefix(Str8Skip(line, at), words.size), words))
+                at++;
+            at -= Min(at, 80);
+            while (at < line.size && (line.str[at] & 0xc0) == 0x80)
+                at++;
+            OutF(&row, "  further on in it, at byte %llu: ", (unsigned long long)at + 1);
+            out_line(&row, cut_at(Str8Skip(line, at), 160 + words.size), LINE_BYTES);
+            OutStr(&row, Str8Lit("\n"));
+        }
+        if (!out_row(o, &row, k == first))
+            break;
+        over = head;
+    }
+    if (k < count)
+        OutF(o, "and %u more; go on with from=%u\n", count - k, found[k]);
+}
+
 /* what there is to say about one cell: the page's line with it, then the panel, a part at a time if it has parts */
 internal void ask_panel(Project *p, MapAsk const *ask, PageAsk of, Tab const *tab, AskPage *on, Arena *arena,
                         AskPart *whole, Out *o) {
@@ -681,15 +730,17 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
         return;
     }
     /* (without the word the source may find by what it hides: whether a guess is right would be the answer) */
-    if (ask->words.size && !(tab && tab->find_seen)) {
+    b32 finds = Str8Trim(ask->words).size > 0, by_source = finds && tab && tab->find_seen;
+    b32 here = finds && !by_source && pages == 1; /* the page is all of it: looked through here */
+    if (finds && !by_source && !here) {
         OutStr(o, Str8Lit("An agent can't look through all of this tab: read its pages.\n"));
         return;
     }
-    PageAsk of = {
-        .id = ask->place, .tab = tab ? tab->name : ask->tab, .nth = NODE_NONE, .find = cut_at(ask->words, 120)
-    };
-    b32 at_end = tab && tab->end && !of.find.size;
-    of.k = ask->page ? ask->page : at_end ? pages : 1;
+    PageAsk of = { .id = ask->place, .tab = tab ? tab->name : ask->tab, .nth = NODE_NONE };
+    if (by_source)
+        of.find = cut_at(ask->words, 120);
+    b32 at_end = tab && tab->end && !finds;
+    of.k = here ? 1 : ask->page ? ask->page : at_end ? pages : 1;
     /* (a page more than the map knows of may have come since; the source says) */
     PageAnswer answer;
     if (!Proj_Page(p, &of, arena, &answer)) {
@@ -726,6 +777,8 @@ internal void ask_read_page(Project *p, Index *ix, MapAsk const *ask, Arena *are
     }
     if (ask->key.size)
         ask_panel(p, ask, of, tab, &page, arena, part, o);
+    else if (here)
+        out_page_found(&page, ask->words, ask->line, arena, o);
     else
         out_page(&page, 1, ask->line, page.page.lines, at_end, arena, o);
     if (page.hides)

@@ -1,0 +1,47 @@
+# A release rehearsed: when a run of the branch ci-systems has ended well, its archives are taken as the tag will take
+# them (the same action), the Linux one is unpacked and started, and nothing is put out. So what only a release did is
+# tried before there is a tag, and without a Mac.
+#
+# GitHub starts this from the file on master, and shows it among master's runs: which commit it is about is in its name.
+name: release-try
+run-name: release-try ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  try:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'ci-systems'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - id: v
+        run: echo "version=$(sh tools/release-version.sh)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/take-archives
+        with:
+          commit: ${{ github.event.workflow_run.head_sha }}
+          version: ${{ steps.v.outputs.version }}
+      - name: the Linux one runs
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          x="$RUNNER_TEMP/x/lopan-$VERSION-linux-x86_64"
+          mkdir "$RUNNER_TEMP/x" && tar xzf "out/lopan-$VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/x"
+          project="$PWD/tests/golden/project"
+          cd "$RUNNER_TEMP"
+          "$x/lopan" --version | grep -F "lopan $VERSION (protocol "
+          "$x/lopan" scan "$project" > scan.idx
+          grep -q "c/main.c#area" scan.idx
+          "$x/lopan-app" "$project" --script "fit; state" > state.txt
+          grep -q "^camera" state.txt

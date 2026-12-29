@@ -470,9 +470,9 @@ keeps only the page it shows, and the node's own text is left as it was.
 
 **A page begins with what matters most**, as the source sees it: what is
 wrong, what is largest, what is nearest to its limit. Whoever reads it may
-stop after the first lines. What has a time runs from the oldest to the
-newest instead, and says with the flag `end` (Tabs, below) that the reader
-should begin there.
+stop after the first lines. A log runs from the oldest to the newest
+instead, and says with the flag `end` (Tabs, below) that the reader should
+begin there. A table of happenings may begin with the newest.
 
 A page of something live changes, and a source can't always tell which
 pages did. So while the editor is open, every refresh that says something
@@ -496,7 +496,7 @@ once more, as SPANS are.
 | field | means |
 | --- | --- |
 | NAME | what the tab is called, and what it is asked for by: not empty (nor longer than 120 bytes), once in a node, the same in every language. The same name on another node is the same topic: the window stays on it when another node is selected, if that has it |
-| PAGES | how many pages this topic has; at least 1. What has a time runs from the oldest page to the newest |
+| PAGES | how many pages this topic has; at least 1. A log runs from the oldest page to the newest and has the flag `end`; a table of happenings may begin with the newest |
 | SAYS | a few letters beside the name, known before anybody opens it: `981`, `none`, `can't be read` |
 | FLAGS | words, a space between them. `first`: a window opened on this node opens on this tab, not on the first of the row; one already on a topic the node has stays on that. `end`: what matters is at the end (a log). It opens at the end of its last page, and the reader who is at the end stays there as it grows. A page before that is opened at its end, too, but for one read on to from the page before it. `panel`: there is more to say about what is on it (below). `parts`, with `panel`: the panel is in parts (below). `tint`: the cells of one KEY stand on a ground of one tone, by turns, anew after a heading and in each row of a table, on the page and in its panel (a chunk's bytes, field by field). `aside`: titles may stand beside what they are over (below). `find`: the source can look through all of the topic, not only the page that is here (below). `find-seen`, with `find`: it finds by nothing but what the pages show, so that nobody learns there what is hidden (below). A word the window doesn't know is passed over |
 
@@ -543,6 +543,9 @@ may; an agent that the user lets read the map may not. So lopan passes
 an agent's search on only where the tab has the flag `find-seen`: there
 the source looks at nothing but what its pages show, and what is hidden is not
 found, whatever TEXT is. Without the flag the agent is told to read the pages.
+A tab of one page needs neither flag for that: lopan asks for the page and
+looks through its text itself. So a page that doesn't have all there is says
+so in its first lines.
 
 TEXT may be private: a source keeps it nowhere. Nobody is asked while the
 words are typed, and a source without the flag never.

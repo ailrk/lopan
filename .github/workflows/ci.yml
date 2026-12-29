@@ -1,8 +1,9 @@
 # lopan built and tested: Linux on every push and pull request; macOS and Windows on a push to the branch
-# ci-systems, and by hand (Run workflow). Macs are few and slow to come, so that branch is pushed once, with the
-# commit a release will be made of, and before that only for a change to code that is macOS's own:
+# ci-systems, and by hand (Run workflow). Macs are few and slow to come, so that branch is pushed once for a
+# release, with the commit it will be made of. What Linux can find of macOS is found before (`just mac-check`):
 #   git push origin COMMIT:refs/heads/ci-systems
 # The commit is on master by then: there Linux has it checked, and is not asked again.
+# A push to the branch ci-windows runs the Windows job alone, as often as it is of use.
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -12,13 +13,14 @@
 #                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
 #   macos         ci-systems, or by hand: nix build, as on Linux, on two
 #                 versions of macOS
+#   archives      ci-systems: the archives of a release (archives.yml). The
+#                 tag then puts out these very files
 #   no-mac        only when GitHub had no Mac: says so, as the run then counts
 #                 as failed. mac-retry.yml starts the job again
-#   windows       as macos: MSYS2 (CLANG64): just build, then the
+#   windows       as macos, and on ci-windows: MSYS2 (CLANG64): just build, then the
 #                 golden, matching and property tests
 #   deep          weekly, or by hand when asked: the properties searched
 #                 twenty times as long
-# Each release builds and checks all three systems anyway (release.yml).
 name: ci
 
 on:
@@ -52,7 +54,7 @@ concurrency:
 
 jobs:
   format:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -62,7 +64,7 @@ jobs:
         run: nix develop -c just fmt-check
 
   linux:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -80,7 +82,7 @@ jobs:
         run: nix build .#web -L
 
   sanitizers:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -130,9 +132,14 @@ jobs:
           fi
           echo "::notice::the window opened, stayed for 10 s, and closed when it was told to. It said: $(head -5 "$said" | tr '\n' ' ' | cut -c1-600)"
 
+  # what a release would put out, built and tried: release.yml takes these files if the tag is on this commit
+  archives:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci-systems'
+    uses: ./.github/workflows/archives.yml
+
   no-mac:
-    needs: macos
-    if: ${{ !cancelled() && needs.macos.result != 'success' && needs.macos.result != 'skipped' }}
+    needs: [macos, archives]
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -148,7 +155,7 @@ jobs:
             | "::warning::\(.name): GitHub had no Mac. This says nothing of the commit"'
 
   windows:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/ci-systems') || (github.event_name == 'workflow_dispatch' && inputs.windows)
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/ci-systems' || github.ref == 'refs/heads/ci-windows')) || (github.event_name == 'workflow_dispatch' && inputs.windows)
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:

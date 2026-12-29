@@ -237,9 +237,11 @@ wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
 that key the agent gets what the panel beside the page shows you. It names
 lines by key, since a live page may have moved by the next question, and is
 told when what it goes on with has changed since the part before. `find` in
-`read` looks through a whole tab, if the map's program can do that, and says
-that it finds by nothing it hides (`find-seen`, [remote.md](remote.md)):
-else an agent could try guesses at a hidden value.
+`read` looks through a whole tab. Has it one page, lopan looks through that
+itself and gives the lines with their numbers. With more pages the map's
+program looks, if it can and says that it finds by nothing it hides
+(`find-seen`, [remote.md](remote.md)): else an agent could try guesses at a
+hidden value.
 
 ## Other agents
 

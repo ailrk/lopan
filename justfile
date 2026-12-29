@@ -14,7 +14,7 @@ window := if os() == "windows" { "-mwindows" } else { "" }
 libs   := if os() == "windows" { "" } else { "-lm " + oslibs }
 dl     := if os() == "linux" { "-ldl" } else { "" }
 # how SDL3 and tree-sitter are found: a release build links them in, with
-# LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/release.yml)
+# LOPAN_PKG_CONFIG="pkg-config --static" (.github/workflows/archives.yml)
 pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 # MinGW's printf, which knows %zu and %lld whatever the C library underneath
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
@@ -159,6 +159,10 @@ ask-map:
 editor-opens:
     {{cc}} {{warn}} -O1 -g tests/test-source.c -o dist/test-source{{exe}}
     sh tests/editor-opens.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
+
+# does it compile and link for macOS? On Linux, with nix; no Mac and nothing of Apple's (tests/mac/)
+mac-check:
+    nix build .#mac-check --no-link -L
 
 # properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it.
 # PROP_SCALE=20 just props: a deeper search, as CI does weekly

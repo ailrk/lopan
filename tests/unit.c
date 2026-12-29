@@ -7,7 +7,8 @@
  * Each check prints nothing when it holds; a failure says what and where,
  * and the program ends with how many failed.
  */
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE  200809L
+#define _DARWIN_C_SOURCE /* macOS: mkdtemp, which the line above would hide */
 #include "../src/lopan.h"
 #include <stdio.h>
 #include <stdlib.h>

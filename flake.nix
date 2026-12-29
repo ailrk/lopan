@@ -204,6 +204,21 @@
         }) (pkgs.lib.unique (map grammarPkg wasmLanguages))));
       } // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         windows = windowsOf pkgs;
+        # not a program but a check: does it compile and link for macOS (tests/mac/build.sh)?
+        mac-check = pkgs.runCommandCC "lopan-mac-check" {
+          src = pkgs.lib.cleanSource ./.;
+          nativeBuildInputs = [ pkgs.zig pkgs.just ];
+          LOPAN_VERSION = version;
+          SDL3_DEV = (sdlOf pkgs).dev;
+          SDL3_LIB = "${pkgs.lib.getLib (sdlOf pkgs)}/lib/libSDL3.so";
+          TREE_SITTER_SRC = pkgs.tree-sitter.src;
+        } ''
+          cp -r $src lopan && chmod -R u+w lopan && cd lopan
+          export HOME=$TMPDIR ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig ZIG_LOCAL_CACHE_DIR=$TMPDIR/zig
+          just cc=$CC viewer
+          sh tests/mac/build.sh $TMPDIR/mac
+          touch $out
+        '';
       });
 
       # nix run .#serve: the web site on http://localhost:8000

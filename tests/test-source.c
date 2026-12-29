@@ -23,6 +23,7 @@
  *   --ANYTHING      nothing: it is there to be seen in MAP.asked
  *   push            a node's text comes with the index, not when it is asked for
  * The environment has what comes before `open`: TEST_SOURCE_HELLO is the answer to `hello`, its word, a space, its body.
+ * TEST_SOURCE_LATE=MS: a slow machine. Each answer comes MS late, and its body MS after its first line.
  *
  * Beside the map:
  *   MAP.asked       if it is there, each question is written into it: its word, a tab, its body, with | for a line's end
@@ -32,12 +33,15 @@
  *                   cut (the same, and the source ends), silent (never answered) or gone (the source ends without a word).
  *                   The file is removed when it is used. An edit is answered so, too: the map is read again then, as it was made
  */
+#define _POSIX_C_SOURCE 200809L /* nanosleep */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms); /* (windows.h brings names that are used here) */
 #endif
 
 /* Nothing is freed: a test is short, and its maps are small */
@@ -310,8 +314,23 @@ static int has_line(Map const *map, Piece line) {
 
 /* ---- the questions ---- */
 
+static void be_late(void) {
+    char const *ms = getenv("TEST_SOURCE_LATE");
+    if (!ms)
+        return;
+    fflush(stdout);
+#ifdef _WIN32
+    Sleep(strtoul(ms, 0, 10));
+#else
+    long n = atol(ms);
+    nanosleep(&(struct timespec){ n / 1000, n % 1000 * 1000000 }, 0);
+#endif
+}
+
 static void answer(char const *word, Text body) {
+    be_late();
     printf("%s\t%llu\n", word, (unsigned long long)body.size);
+    be_late();
     fwrite(body.size ? body.at : "", 1, body.size, stdout);
     fflush(stdout);
 }
@@ -524,6 +543,7 @@ static int said_literally(char const *word) {
         }
         exit(0);
     }
+    be_late();
     int cut = is(head, "cut");
     if (!cut && !is(head, "raw"))
         printf("%.*s\t%llu\n", (int)head.size, head.at, (unsigned long long)rest.size);
