@@ -128,6 +128,7 @@ used by	verwendet von
 depends on	hängt ab von
 … %u more	… %u weitere
 wants to show %.*s	möchte %.*s anzeigen
+wants to show %u places	möchte %u Stellen anzeigen
 interface language	Sprache
 system	Systemeinstellung
 light, dark or system	hell, dunkel oder Systemeinstellung

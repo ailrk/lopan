@@ -465,6 +465,14 @@ internal void close_project(App *a) {
     a->dirty = b_true;
 }
 
+internal String8 wants_to_show(Arena *arena, String8 place) {
+    u32 count = 1;
+    for (usize i = 0; i < place.size; i++)
+        count += place.str[i] == '\n';
+    return count > 1 ? Str8F(arena, TRF("wants to show %u places"), count)
+                     : Str8F(arena, TRF("wants to show %.*s"), Str8Expand(place));
+}
+
 /* What others said since last time: messages to the timeline, and places
  * to show when the settings allow an agent to move the map. */
 /* `look`: read it whatever the watch says (a script: the watch may be told
@@ -490,8 +498,7 @@ internal void read_inbox(App *a, b32 look) {
                                  app_now(a));
             } else
                 View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,
-                             m->text.size ? m->text : Str8F(t.arena, TRF("wants to show %.*s"), Str8Expand(m->place)),
-                             app_now(a));
+                             m->text.size ? m->text : wants_to_show(t.arena, m->place), app_now(a));
         } else
             View_Message(a->view, m->kind, m->from, m->session, m->number, m->place, m->text, app_now(a));
         a->dirty = b_true;

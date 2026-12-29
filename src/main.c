@@ -21,9 +21,10 @@ internal char const *usage =
     "                                     COMMAND reads jobs and prints `l` records (docs/labels.md);\n"
     "                                     default $LOPAN_LABELLER, else `head`: each file's opening comment\n"
     "\n"
-    "  lopan tell DIR [--from WHO] [--session ID] [--at PLACE] [--prompt | --focus] [TEXT | -]\n"
+    "  lopan tell DIR [--from WHO] [--session ID] [--at PLACE]... [--prompt | --focus] [TEXT | -]\n"
     "                                     send a message to whoever has DIR open (docs/inbox.md).\n"
-    "                                     It shows in follow mode; --focus asks the map to jump to PLACE\n"
+    "                                     It shows in follow mode; --focus asks the map to jump to PLACE,\n"
+    "                                     or to light up all of them, if there are several\n"
     "                                     (a node id, path:line or path). TEXT -: read from stdin\n"
     "\n"
     "  lopan HOST:DIR                     open a project on another machine, through ssh (docs/remote.md)\n"
@@ -265,11 +266,12 @@ internal String8 place_on_map(Arena *arena, String8 dir, String8 place) {
     return Str8PathJoin(arena, folder, here);
 }
 
-/* lopan tell DIR [--from WHO] [--session ID] [--at PLACE] [--focus|--prompt] TEXT... */
+/* lopan tell DIR [--from WHO] [--session ID] [--at PLACE]... [--focus|--prompt] TEXT... */
 internal int cmd_tell(int argc, char **argv) {
     Arena *arena = ArenaAlloc(GB(1));
     InboxMsg m = { 0 };
-    String8 dir = { 0 }, text = { 0 };
+    String8 dir = { 0 }, text = { 0 }, places[INBOX_PLACES];
+    u32 place_count = 0;
     m.kind = Str8Lit("say");
     m.from = OS_Env("LOPAN_FROM");
     for (int i = 2; i < argc; i++) {
@@ -279,7 +281,9 @@ internal int cmd_tell(int argc, char **argv) {
         } else if (option(argc, argv, i, "--session")) {
             m.session = Str8C(argv[++i]);
         } else if (option(argc, argv, i, "--at")) {
-            m.place = Str8C(argv[++i]);
+            if (place_count == INBOX_PLACES)
+                OS_DieF("tell: a message can name %u places at most", INBOX_PLACES);
+            places[place_count++] = Str8C(argv[++i]);
         } else if (Str8Match(a, Str8Lit("--focus"))) {
             m.kind = Str8Lit("focus");
         } else if (Str8Match(a, Str8Lit("--prompt"))) {
@@ -307,9 +311,14 @@ internal int cmd_tell(int argc, char **argv) {
         text.size--;
     }
     /* focus with no --at: the text is the place */
-    if (Str8Match(m.kind, Str8Lit("focus")) && !m.place.size) {
-        m.place = text;
+    if (Str8Match(m.kind, Str8Lit("focus")) && !place_count) {
+        places[place_count++] = text;
         text = Str8(0, 0);
+    }
+    for (u32 i = 0; i < place_count; i++) {
+        String8 place = place_on_map(arena, root, places[i]);
+        if (place.size)
+            m.place = m.place.size ? Str8Cat3(arena, m.place, Str8Lit("\n"), place) : place;
     }
     if (!text.size && !m.place.size) {
         OS_Die(Str8Lit("tell: nothing to say"));
@@ -318,7 +327,6 @@ internal int cmd_tell(int argc, char **argv) {
         m.from = Str8Lit("someone");
     }
     m.text = text;
-    m.place = place_on_map(arena, root, m.place);
     if (!Inbox_Append(root, m)) {
         OS_Die(Str8Lit("tell: the inbox could not be written"));
     }

@@ -128,6 +128,7 @@ used by	被引用
 depends on	依赖
 … %u more	… 另有 %u 项
 wants to show %.*s	请求显示 %.*s
+wants to show %u places	请求显示 %u 处
 interface language	界面语言
 system	跟随系统
 light, dark or system	浅色、深色或跟随系统

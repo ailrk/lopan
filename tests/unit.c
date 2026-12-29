@@ -1221,6 +1221,41 @@ static void test_inbox_session(Arena *arena) {
     }
 }
 
+/* a message about several places: those after the first stand beside the time, where a reader of before doesn't look */
+static void test_inbox_places(Arena *arena) {
+    String8 root = Str8F(arena, "%s/inbox-places", g_home);
+    String8 path = Inbox_Path(arena, root);
+    Inbox_Open(path);
+    u64 at = Inbox_End(path);
+    char const *places[] = { "src/a.c#one\nsrc/b.c:12", "a file\nin my docs/b c.md\na\\s b\\", "a.c\n\n\nb.c" };
+    char const *read[] = { "src/a.c#one\nsrc/b.c:12", "a file\nin my docs/b c.md\na\\s b\\", "a.c\nb.c" };
+    for (u32 i = 0; i < ArrayCount(places); i++)
+        CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8Lit("focus"),
+                                             .time = 1798502094,
+                                             .from = Str8Lit("claude"),
+                                             .place = Str8C(places[i]),
+                                             .text = Str8Lit("both"),
+                                             .number = i }));
+    String8 lines = OS_FileRead(arena, path);
+    CHECK_STR(Str8Eat(&lines, '\n'), "focus\t1798502094 - 0 src/b.c:12\tclaude\tsrc/a.c#one\tboth");
+    Out many = OutMake();
+    for (u32 i = 0; i < INBOX_PLACES + 5; i++)
+        OutF(&many, "%sp%u", i ? "\n" : "", i);
+    CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8Lit("focus"), .place = OutString(&many) }));
+    ArenaRelease(many.arena);
+    InboxMsg *got;
+    CHECK(Inbox_Read(arena, path, &at, &got) == ArrayCount(places) + 1);
+    for (u32 i = 0; i < ArrayCount(places); i++) {
+        CHECK(got[i].time == 1798502094 && got[i].number == i && !got[i].session.size);
+        CHECK_STR(got[i].place, read[i]);
+        CHECK_STR(got[i].text, "both");
+    }
+    u32 count = 0;
+    for (String8 rest = got[ArrayCount(places)].place; rest.size; count++)
+        Str8Eat(&rest, '\n');
+    CHECK(count == INBOX_PLACES);
+}
+
 /* the inbox is cut to its newer half as it grows: whoever reads along still
  * gets each message once, and one who comes later gets none of the old */
 static void test_inbox_cut(Arena *arena) {
@@ -1569,6 +1604,27 @@ internal u32 chat_given(View *v, u64 *numbers, b32 *now) {
 
 internal void chat_says_to(View *v, char const *session, u64 answers, char const *text) {
     View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8C(session), answers, Str8(0, 0), Str8C(text), 1);
+}
+
+/* several places shown at once: lit, none selected or picked, till something is selected; a new index keeps them */
+internal void test_lit_show(void) {
+    View *v = held_view();
+    u32 a = Idx_Find(v->ix, Str8Lit("m.c#a")), file = Idx_Find(v->ix, Str8Lit("m.c"));
+    CHECK(a != NONE && file != NONE);
+    select_node(v, file);
+    CHECK(!lit_show(v, Str8Lit("no\nsuch")) && v->sel.at == file && !v->lit_count);
+    CHECK(lit_show(v, Str8Lit("m.c#a\nno\nm.c\nm.c#a")) == 2);
+    CHECK(v->sel.at == NONE && !v->multi_count && v->lit_count == 2 && v->flying);
+    CHECK(v->lit[0].node == a && v->lit[1].node == file);
+    View_SetIndex(v, 0, held_index(b_true), 9);
+    CHECK(v->lit_count == 2 && Str8Match(N(v, v->lit[0].node)->id, Str8Lit("m.c#a")));
+    select_node(v, Idx_Find(v->ix, Str8Lit("m.c")));
+    CHECK(!v->lit_count && !v->shown_len);
+    CHECK(lit_show(v, Str8Lit("no\nm.c#a")) == 1 && !v->lit_count);
+    CHECK(v->sel.at == Idx_Find(v->ix, Str8Lit("m.c#a"))); /* one alone is selected */
+    CHECK(lit_show(v, Str8Lit("m.c#a\nm.c")) == 2);
+    map_escape(v);
+    CHECK(!v->lit_count);
 }
 
 /* what the user writes goes to one session, when that rests, and is theirs until it has it */
@@ -3833,6 +3889,7 @@ int main(void) {
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
     test_chat();
+    test_lit_show();
     test_reader();
     test_surfaces();
     test_log();
@@ -3859,6 +3916,7 @@ int main(void) {
     test_trail();
     test_children(arena);
     test_inbox_session(arena);
+    test_inbox_places(arena);
     test_inbox_cut(arena);
     test_inbox_huge(arena);
     test_remote_find(arena);

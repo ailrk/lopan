@@ -928,6 +928,8 @@ struct View {
     u32 chosen_len; /* 0: none */
     Lit *lit;       /* in ix_arena */
     u32 lit_count;
+    u8 shown[KB(4)]; /* what somebody lit up together: their ids, a line each (view_lit.c) */
+    u32 shown_len;
     u32 asked_looks;        /* answered looks that did not bring it (view_find.c) */
     b32 asked_came;         /* the index that just came has it: it is selected, and to be gone to */
     HeadSpot head_spot[48]; /* while drawing a box: the names of the open boxes it is in (view_map.c) */
@@ -1202,6 +1204,7 @@ internal f64 find_next(View *v, f64 now);
 internal f64 panel_next(View *v, f64 now);
 internal u32 hits_all(View *v);
 internal void lit_again(View *v);
+internal u32 lit_show(View *v, String8 places);
 internal void hit_pick(View *v, u32 k);
 internal b32 hit_awaited(View *v);
 internal void hit_again(View *v);
@@ -2084,7 +2087,7 @@ internal void select_node(View *v, u32 node) {
     history_selects(v, node);
     if (!v->trail_kept) { /* (then it is only a new index: nothing the reader did) */
         View_AskedDrop(v);
-        v->chosen_len = v->lit_count = 0;
+        v->chosen_len = v->shown_len = v->lit_count = 0;
         /* places picked together are the selection while it is one of them. Gone
          * elsewhere (a search, a step, an agent), they are let go: Delete would
          * else take them, out of sight, and not what is selected */
@@ -2448,7 +2451,7 @@ void View_Clear(View *v) {
     v->use_at = NONE;
     v->hover_diff = NONE;
     v->sel_id = Str8(v->sel_id_buf, 0);
-    v->chosen_len = v->lit_count = 0;
+    v->chosen_len = v->shown_len = v->lit_count = 0;
     v->multi_count = v->way_count = 0;
     history_clear(v);
     log_clear(v);
@@ -2971,7 +2974,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         run_search(v);
 
     if (!same_project) {
-        v->chosen_len = 0;
+        v->chosen_len = v->shown_len = 0;
         v->layer_count = 0;
         log_clear(v);
         chat_clear(v);

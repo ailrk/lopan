@@ -464,7 +464,7 @@ b32 Edit_Apply(Project *p, String8 op, Out *undo, Out *message, Out *now);
 typedef struct {
     String8 kind;              /* say, prompt or focus */
     u64 time;                  /* seconds since 1970; 0 when appending: now */
-    String8 from, place, text; /* place: a node id, path:line or path; may be empty */
+    String8 from, place, text; /* place: a node id, path:line or path; may be empty; several: a line each */
     String8 session;           /* of which of the sender's sessions, by its id; empty: not known */
     u64 number;                /* of the message that this one answers; 0: none */
 } InboxMsg;
@@ -478,6 +478,7 @@ u32 Tr_Languages(Arena *arena, String8 *codes, String8 *names, u32 max);
 #define TR(s)  Tr(Str8Lit(s))
 #define TRF(s) TrC(s)
 
+#define INBOX_PLACES 32 /* so many one message may name */
 b32 Inbox_Append(String8 root, InboxMsg m);
 b32 Inbox_Exists(String8 dir); /* a window has (had) this project, or one above it, open */
 String8 Inbox_Root(Arena *arena,

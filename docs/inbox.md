@@ -10,6 +10,7 @@ the changes it came with.
 lopan tell DIR "rewrote the pack writer: one hash per object now"
 lopan tell DIR --from tests --at src/pack.c:120 "pack_test failed here"
 lopan tell DIR --from claude --focus src/gyt/gyt_pack.c#Pack_Stats
+lopan tell DIR --from claude --focus --at src/a.c#one --at src/b.c#two
 lopan tell DIR --from you --prompt "make writing packs faster"
 echo "a longer message" | lopan tell DIR --from ci -
 ```
@@ -19,8 +20,10 @@ echo "a longer message" | lopan tell DIR --from ci -
 - `--session ID` says which of the sender's sessions it is of, if it has
   several at once (an agent open in two terminals). Any word without a
   space will do, the same one each time.
-- `--at PLACE` ties the message to a place; clicking it goes there.
-- `--focus` asks the map to jump to the place. The `agents` setting (`,`)
+- `--at PLACE` ties the message to a place; clicking it goes there. Given
+  several times, up to 32, it is about all of them.
+- `--focus` asks the map to jump to the place. With several, it goes to
+  where all of them are in view, and outlines them. The `agents` setting (`,`)
   decides whether it may:
   - `move` (default): always;
   - `follow`: only in follow mode;
@@ -56,7 +59,7 @@ Each line looks like this:
 | field | |
 |---|---|
 | kind | `say`, `prompt`, `focus`, or `act`: what an agent is doing (reading, searching, running), shown as one quiet line that the next `act` from the same sender joins; a click opens it step by step, each step a click from its place |
-| time | seconds since 1970. After it may stand, with a space before each, the sender's session (`-` if it isn't known) and the number of the message this one answers: `1798502094 0f0b41c8-720b`. Read the number up to the space, and pass over what you don't know |
+| time | seconds since 1970. After it may stand, with a space before each, the sender's session (`-` if it isn't known) and the number of the message this one answers (`0`: none): `1798502094 0f0b41c8-720b`. Then, if it is about several places, all but the first, with a space in one written `\s`: `1798502094 - 0 src/b.c#two`. A lopan before 0.11 shows the first. Read the number up to the space |
 | from | the sender |
 | place | node id, `path:line`, path, or empty |
 | text | the message; tab, newline, carriage return and backslash are written `\t` `\n` `\r` `\\` |

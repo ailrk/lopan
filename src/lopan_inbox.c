@@ -13,8 +13,10 @@
  *           got (what the user wrote to a session was handed to it, lopan_session.c),
  *           dropped (it was taken back before that)
  *   time    seconds since 1970; then, a space before each, the sender's
- *           session (- if not known) and the number of the message this
- *           one answers. A reader that knows of the time alone stops there
+ *           session (- if not known), the number of the message this one
+ *           answers (0: none), and each further place it is about, with
+ *           a space in it written \s. A reader that knows of the time alone
+ *           stops there, and has the first place
  *   from    who: "claude", "copilot", "tests"
  *   place   a node id, path:line, or a path; may be empty
  *   text    the message; tabs, newlines and backslashes written \t \n \\
@@ -127,6 +129,40 @@ internal String8 session_word(String8 id) {
     return id.size <= 128 && !Str8Match(id, Str8Lit("-")) ? id : Str8(0, 0);
 }
 
+/* a place as a word beside the time: a space in it would end it */
+internal void place_word(Out *o, String8 place) {
+    Out word = OutMake();
+    OutField(&word, place);
+    String8 rest = OutString(&word);
+    while (rest.size) {
+        usize space = Str8FindByte(rest, ' ');
+        OutStr(o, Str8Prefix(rest, Min(space, rest.size)));
+        if (space == STR8_NOT_FOUND)
+            break;
+        OutStr(o, Str8Lit("\\s"));
+        rest = Str8Skip(rest, space + 1);
+    }
+    ArenaRelease(word.arena);
+}
+
+/* ... and read again: what stands after a backslash is never looked at twice */
+internal String8 place_of_word(Arena *arena, String8 word) {
+    u8 *out = PushArrayNoZero(arena, u8, word.size + 1);
+    usize n = 0;
+    for (usize i = 0; i < word.size; i++) {
+        b32 pair = word.str[i] == '\\' && i + 1 < word.size;
+        if (pair && word.str[i + 1] == 's') {
+            out[n++] = ' ';
+            i++;
+            continue;
+        }
+        out[n++] = word.str[i];
+        if (pair)
+            out[n++] = word.str[++i];
+    }
+    return Str8Unescape(arena, Str8(out, n));
+}
+
 b32 Inbox_Append(String8 root, InboxMsg m) {
     Arena *arena = ArenaAlloc(GB(4)); /* reserved: a file another program made big is read whole, to be cut */
     String8 path = inbox_for(arena, root);
@@ -137,14 +173,23 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         OutStr(&o, m.kind.size ? m.kind : Str8Lit("say"));
         OutF(&o, "\t%llu", (unsigned long long)(m.time ? m.time : OS_UnixTime()));
         String8 session = session_word(m.session);
-        if (session.size || m.number)
+        String8 more = m.place, first = Str8Eat(&more, '\n');
+        if (session.size || m.number || more.size)
             OutF(&o, " %.*s", Str8Expand(session.size ? session : Str8Lit("-")));
-        if (m.number)
+        if (m.number || more.size)
             OutF(&o, " %llu", (unsigned long long)m.number);
+        for (u32 n = 1; more.size && n < INBOX_PLACES;) {
+            String8 place = Str8Eat(&more, '\n');
+            if (!place.size)
+                continue;
+            OutStr(&o, Str8Lit(" "));
+            place_word(&o, place);
+            n++;
+        }
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.from);
         OutStr(&o, Str8Lit("\t"));
-        OutField(&o, m.place);
+        OutField(&o, first);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, text_kept(arena, m.text));
         OutStr(&o, Str8Lit("\n"));
@@ -210,9 +255,11 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         m->kind = Str8Copy(arena, kind);
         m->time = Str8ToU64(Str8Eat(&time, ' '), 10);
         m->session = Str8Copy(arena, session_word(Str8Eat(&time, ' ')));
-        m->number = Str8ToU64(time, 10);
+        m->number = Str8ToU64(Str8Eat(&time, ' '), 10);
         m->from = Str8Unescape(arena, from);
         m->place = Str8Unescape(arena, place);
+        for (u32 k = 1; time.size && k < INBOX_PLACES && !Str8Match(kind, Str8Lit("act")); k++) /* (a step has one) */
+            m->place = Str8Cat3(arena, m->place, Str8Lit("\n"), place_of_word(arena, Str8Eat(&time, ' ')));
         m->text = Str8Unescape(arena, line);
     }
     *out = msgs;

@@ -1013,6 +1013,43 @@ internal String8 asked_from(Mcp *m, u64 number) {
     return Str8(0, 0);
 }
 
+/* the places `show` is asked for: `place`, and those of `places`, which a model may also write as one text. How many there
+ * are is said even if they are too many */
+internal u32 places_asked(Mcp *m, JVal *args, String8 *out, u32 most) {
+    u32 count = 0;
+    String8 one = Str8Trim(main_field(args, "place", "path"));
+    if (one.size)
+        out[count++] = one;
+    JVal *list = j_get(args, "places");
+    if (list && list->kind == J_Str && Str8Trim(list->str).size)
+        return count + names_split(m->ix, Str8Trim(list->str), out + count, most - count);
+    for (JVal *at = list && list->kind == J_Arr ? list->first : 0; at; at = at->next) {
+        String8 place = at->kind == J_Str ? Str8Trim(at->str) : Str8(0, 0);
+        if (place.size && count++ < most)
+            out[count - 1] = place;
+    }
+    return count;
+}
+
+/* show, or lopan tell --focus: the places as the open map names them, a line each, and those that are none */
+typedef struct {
+    String8 found, none;
+    u32 found_count, none_count;
+} Shown;
+
+internal Shown places_shown(Mcp *m, Arena *arena, String8 open, String8 const *asked, u32 count) {
+    Shown s = { 0 };
+    for (u32 i = 0; i < count; i++) {
+        if (Idx_Place(m->ix, asked[i]) == NODE_NONE) {
+            s.none = s.none_count++ ? Str8Cat3(arena, s.none, Str8Lit(", "), asked[i]) : asked[i];
+            continue;
+        }
+        String8 place = place_on_map(m, arena, open, asked[i]);
+        s.found = s.found_count++ ? Str8Cat3(arena, s.found, Str8Lit("\n"), place) : place;
+    }
+    return s;
+}
+
 internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
@@ -1020,12 +1057,18 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     msg.session = session_now(arena).id;
     msg.place = main_field(args, "place", "path");
     msg.text = show ? j_str(args, "why") : main_field(args, "text", "message");
-    if (show && !Str8Trim(msg.place).size) {
-        OutStr(o, Str8Lit("show needs `place`: a node id (src/a.c#main), path:line, or a path."));
+    String8 asked[INBOX_PLACES];
+    u32 count = show ? places_asked(m, args, asked, INBOX_PLACES) : 0;
+    if (show && !count) {
+        OutStr(o, Str8Lit("show needs `place`, or `places` for several: each a node id (src/a.c#main), path:line, or a "
+                          "path."));
         return;
     }
-    if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) {
-        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place));
+    if (count > INBOX_PLACES) {
+        OutF(o,
+             "Nothing is shown: these are %u places, and the map lights %u at most. Name the ones that matter, or the "
+             "files or directories they are in.",
+             count, INBOX_PLACES);
         return;
     }
     if (!show && !msg.text.size) {
@@ -1043,11 +1086,20 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
         OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
         return;
     }
-    msg.place = place_on_map(m, arena, open, msg.place);
+    Shown shown = places_shown(m, arena, open, asked, count);
+    if (show && !shown.found_count) {
+        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(shown.none));
+        return;
+    }
+    msg.place = show ? shown.found : place_on_map(m, arena, open, msg.place);
     if (!Inbox_Append(open, msg)) {
         OutStr(o, Str8Lit("The message could not be written."));
         return;
     }
+    if (shown.none_count)
+        OutF(o,
+             "%u of %u are no places, and are left out: %.*s. Use find to look them up. The rest: ", shown.none_count,
+             count, Str8Expand(shown.none));
     OutStr(o, show ? Str8Lit("Shown to the user, if they have the map open (and allow it).") : Str8Lit("Said."));
 }
 
@@ -2039,11 +2091,15 @@ internal char const *tools_json =
     "\"string\"},\"answers\":{\"type\":\"string\",\"description\":\"the number of the user's message this answers, if "
     "it is "
     "one they wrote to you in lopan\"}},\"required\":[\"text\"]}},"
-    "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it. Use it "
+    "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it; or "
+    "several at once, with places: it lights up all of them and goes to where all are in view. Use it "
     "when the user asks to see something, or to point at what you are talking about. The user's settings may only "
     "allow a pointer in the timeline.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"why\":{\"type\":\"string\","
-    "\"description\":\"a few words shown with it\"}},\"required\":[\"place\"]}}"
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"places\":{\"type\":"
+    "\"array\","
+    "\"items\":{\"type\":\"string\"},\"description\":\"instead of place: those to light up together, 32 at most\"},"
+    "\"why\":{\"type\":\"string\","
+    "\"description\":\"a few words shown with it\"}}}}"
     "]}";
 
 internal char const *instructions =
@@ -2059,7 +2115,8 @@ internal char const *instructions =
     "better. "
     "The user may be watching your work on the map: say tells them, in a sentence, what you are doing and why at the "
     "important moments; "
-    "show points the map at a place when they ask to see it or when it helps. The user may also have maps of other "
+    "show points the map at a place, or lights up several, when they ask to see it or when it helps. The user may also "
+    "have maps of other "
     "things open (a "
     "running program, a cluster, a database): maps asks them whether you may read those.";
 

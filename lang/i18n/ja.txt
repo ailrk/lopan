@@ -128,6 +128,7 @@ used by	依存元
 depends on	依存先
 … %u more	… 他 %u件
 wants to show %.*s	%.*s の表示を求めています
+wants to show %u places	%u か所の表示を求めています
 interface language	表示言語
 system	システム設定
 light, dark or system	ライト、ダーク、システム設定

@@ -847,6 +847,10 @@ KINDS
     check "inbox: path:line is the place over that line (got: $out)" 'echo "$out" | grep -q "^web/lib/util.js#"'
     out=$("$app" "$m" --script "set agents show; goto web/main.js#main; sh \"$lopan\" tell \"$m\" --from tester --focus web/lib/util.js#clamp; refresh; print; set agents" 2>&1 | tail -1) || true
     check "inbox: not when the settings say agents only show (got: $out)" '[ "$out" = "web/main.js#main" ]'
+    # several places
+    both="sh \"$lopan\" tell \"$m\" --from tester --focus --at web/lib/util.js#clamp --at web/main.js#main --at 'no such' these; refresh"
+    out=$("$app" "$m" --size 1300x860 --script "set agents show; goto web/main.js#main; $both; print; lit; set agents" 2>/dev/null | tr '\n' '|') || true
+    check "inbox: nor several, when agents only show (got: $out)" '[ "$out" = "web/main.js#main|" ]'
     # an inbox grown past its size is cut: what was said before the window opened stays unsaid
     old=$t/oldinbox; mkdir -p "$old"
     echo 'int main(void) { return 0; }' > "$old/a.c"; echo 'int zed(void) { return 0; }' > "$old/z.c"
@@ -882,8 +886,10 @@ KINDS
             '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find","arguments":{"query":"clamp"}}}' \
             '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"describe","arguments":{"place":"web/lib/util.js#clamp"}}}' \
             '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"say","arguments":{"text":"tidying clamp","place":"web/lib/util.js"}}}' \
+            '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"show","arguments":{"places":["web/lib/util.js#clamp","nosuch","web/main.js"]}}}' \
             '{"jsonrpc":"2.0","id":6,"method":"server/discover"}' | "$agent" mcp)
-        check "agent: one answer a request, none to a notification" '[ "$(echo "$answers" | wc -l)" = 6 ]'
+        check "agent: one answer a request, none to a notification" '[ "$(echo "$answers" | wc -l)" = 7 ]'
+        check "agent: show takes several places, and says which are none" 'echo "$answers" | grep "\"id\":7," | grep -q "1 of 3 are no places, and are left out: nosuch" && grep -q "^focus	[0-9]* [^ ]* 0 web/main.js	claude	web/lib/util.js#clamp	$" "$XDG_STATE_HOME"/lopan/inbox/*'
         check "agent: the handshake gives the client its version" 'echo "$answers" | grep -q "\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\""'
         check "agent: the tools" 'echo "$answers" | grep "\"id\":2," | grep -q "\"name\":\"describe\""'
         check "agent: find finds" 'echo "$answers" | grep "\"id\":3," | grep -q "clamp  web/lib/util.js:"'

@@ -1,5 +1,6 @@
 /*
- * What was selected stays lit in another grain. Part of view.c.
+ * What was selected stays lit in another grain, and what an agent wants to
+ * show together is lit. Part of view.c.
  *
  * A type's chunks, by address, are in a hundred places: there is no node to
  * select any more, but it is still what the reader is looking at. So the id
@@ -10,6 +11,10 @@
  *                    fainter where only a part of the node is it
  *   a map of code    the nearest place around it that this grain has: a
  *                    function's file, at the grain of files
+ *
+ * Several places that somebody shows at once (the inbox) have that outline,
+ * too (shown). They aren't picked together, as with Shift: Delete is for what
+ * the reader picked, not for what an agent points at.
  *
  * It ends when the reader selects anything, or presses Esc (select_node).
  * Going back to a grain that has the id selects it again (cmd_grain).
@@ -32,10 +37,72 @@ internal u32 lit_around(View *v, String8 id) {
     return Idx_Find(v->ix, Str8Prefix(id, name_at - 1));
 }
 
+/* the places shown together, as far as this index has them; in another grain, the nearest around each */
+internal void lit_shown(View *v) {
+    v->lit = PushArrayNoZero(v->ix_arena, Lit, INBOX_PLACES);
+    for (String8 rest = Str8(v->shown, v->shown_len); rest.size && v->lit_count < INBOX_PLACES;) {
+        String8 id = Str8Eat(&rest, '\n');
+        u32 node = Idx_Find(v->ix, id);
+        if (node == NONE && of_files(v))
+            node = lit_around(v, id);
+        b32 had = node == NONE;
+        for (u32 i = 0; i < v->lit_count; i++)
+            had |= v->lit[i].node == node;
+        if (!had)
+            v->lit[v->lit_count++] = (Lit){ node, 1 };
+    }
+}
+
+/* Places named by somebody else, a line each: lit together, and the map goes to where all of them are in view. One alone
+ * is selected. How many there are on this map; with none, nothing happens */
+internal u32 lit_show(View *v, String8 places) {
+    u32 nodes[INBOX_PLACES], count = 0;
+    while (places.size && count < INBOX_PLACES) {
+        u32 node = place_find(v, Str8Eat(&places, '\n'));
+        b32 had = node == NONE;
+        for (u32 i = 0; i < count; i++)
+            had |= nodes[i] == node;
+        if (!had)
+            nodes[count++] = node;
+    }
+    if (!count)
+        return 0;
+    if (count == 1) {
+        go_to(v, nodes[0], b_true);
+        return 1;
+    }
+    Camera was = camera_goal(v);
+    select_node(v, NONE);
+    f64 x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (u32 i = 0; i < count; i++) {
+        String8 id = N(v, nodes[i])->id;
+        if (v->shown_len + id.size + 1 <= sizeof(v->shown)) {
+            MemCopy(v->shown + v->shown_len, id.str, id.size);
+            v->shown_len += (u32)id.size;
+            v->shown[v->shown_len++] = '\n';
+        }
+        Box64 b = v->box[nodes[i]];
+        x0 = Min(x0, b.x);
+        y0 = Min(y0, b.y);
+        x1 = Max(x1, b.x + b.w);
+        y1 = Max(y1, b.y + b.h);
+    }
+    lit_again(v);
+    fly_to_box(v, (Box64){ x0, y0, x1 - x0, y1 - y0 }, reading_scale(v));
+    history_viewed(v, was);
+    return count;
+}
+
 /* the nodes that are lit in the index there is */
 internal void lit_again(View *v) {
     v->lit_count = 0;
-    if (!v->chosen_len || !v->ix)
+    if (!v->ix)
+        return;
+    if (v->shown_len) {
+        lit_shown(v);
+        return;
+    }
+    if (!v->chosen_len)
         return;
     Index *ix = v->ix;
     String8 key = Str8Lit("lit");
@@ -82,13 +149,13 @@ String8 View_Lit(View *v, Arena *arena) {
 }
 
 /* Each lit node that is itself on screen. One inside a closed box is not
- * drawn: a source marks the box too. The one place around something in code
- * has nobody to mark its box, so there the box stands for it. */
+ * drawn: a source marks the box too. The one place around something in code,
+ * and what somebody shows, have nobody to mark their box: it stands for them. */
 internal void draw_lit(View *v) {
     for (u32 i = 0; i < v->lit_count; i++) {
         u32 node = v->lit[i].node;
         u32 seen = rep(v, node);
-        if (seen == NONE || (seen != node && !of_files(v)))
+        if (seen == NONE || (seen != node && !of_files(v) && !v->shown_len))
             continue;
         Box64 b = cur_box(v, seen);
         f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy);

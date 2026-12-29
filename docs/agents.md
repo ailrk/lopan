@@ -121,7 +121,10 @@ by you alone, until the session ends. Nothing that comes in through the
 
 ## Letting an agent move your map
 
-`show` (or `lopan tell --focus`) asks the map to jump to a place. The
+`show` (or `lopan tell --focus`) asks the map to jump to a place. Given
+several, the map goes to where all of them are in view and outlines them;
+`Esc`, or selecting something, ends that. The timeline has one line for
+them, and a click on it lights them up again. The
 `agents` setting (in the `,` panel) controls this:
 
 - `move` (default): the map jumps there;
@@ -217,7 +220,7 @@ window that shows the map; the program behind it isn't started a second time.
 | `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |
 | `mentions` | `place` | every place its name appears: file:line:column. If the name has several definitions and it isn't known which is meant, that is said, with the places and the definitions |
 | `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
-| `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
+| `show` | `place` or `places`, `why` | moves the user's map to the place, or lights up all of `places`, 32 at most, where all are in view (if the settings allow). Which of them are no places is said |
 
 A place is a name (`main`), a node id (`src/a.c#main`), `path:line`, a path,
 or a module (`Data.Map`). `callers`, `path_between` and `unused` take all
