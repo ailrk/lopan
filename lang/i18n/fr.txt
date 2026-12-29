@@ -451,6 +451,8 @@ editor: search in it, only matching lines	éditeur : rechercher, résultats seul
 some of these have the same name: delete or move them one after the other	certains portent le même nom : supprimez-les ou déplacez-les un par un
 nothing to read in %.*s	rien à lire dans %.*s
 no agent's session is open here that can be written to	aucune session d'agent à laquelle écrire n'est ouverte ici
+can't be written to from lopan yet	on ne peut pas encore lui écrire depuis lopan
+runs with another version of lopan: start it again	tourne avec une autre version de lopan : relancez-la
 that many wait already: take one back, or wait until it's done	trop de messages en attente : reprenez-en un, ou attendez qu'elle ait fini
 too long for one message (32 KB at most): nothing was added	trop long pour un message (32 Ko au plus) : rien n'a été ajouté
 ended	terminée

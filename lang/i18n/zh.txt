@@ -451,6 +451,8 @@ editor: search in it, only matching lines	编辑器：在其中查找、仅显�
 some of these have the same name: delete or move them one after the other	其中有同名项目：请逐个删除或移动
 nothing to read in %.*s	%.*s 没有可阅读的内容
 no agent's session is open here that can be written to	这里没有可以写入的智能体会话
+can't be written to from lopan yet	暂时无法从 lopan 向它发消息
+runs with another version of lopan: start it again	它使用的是另一版本的 lopan：请重新启动
 that many wait already: take one back, or wait until it's done	等待的消息太多：请撤回一条，或等它完成
 too long for one message (32 KB at most): nothing was added	一条消息放不下（最多 32 KB）：未添加任何内容
 ended	已结束

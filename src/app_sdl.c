@@ -70,8 +70,9 @@ typedef struct {
     b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
-    u64 window_number; /* its own, for what is written to a session */
-    u64 next_sessions; /* when to look which agents' sessions there are */
+    u64 window_number;    /* its own, for what is written to a session */
+    u64 next_sessions;    /* when to look which agents' sessions there are */
+    String8 last_session; /* the one last written to from this map, by the agent's number */
     /* agents' questions for this map (app_reader.c) */
     Desk desk;
     OS_Watch *desk_watch;
@@ -437,7 +438,8 @@ internal String8 opened_as(App *a);
 internal void pins_show(App *a, String8 pins);
 
 #include "app_grains.c"
-internal void desk_open(App *a); /* app_reader.c, which needs the jobs of app_work.c */
+internal void desk_open(App *a);                     /* app_reader.c, which needs the jobs of app_work.c */
+internal b32 agent_shows(App *a, InboxMsg const *m); /* here, for app_reader.c */
 #include "app_work.c"
 #include "app_reader.c"
 
@@ -453,6 +455,7 @@ internal void close_project(App *a) {
     a->layers_on_count = a->layers_there_count = 0;
     a->layer_awaited = Str8(0, 0);
     a->inbox_path = Str8(0, 0);
+    a->last_session = Str8(0, 0);
     desk_close(a);
     a->undo_count = a->redo_count = 0;
     if (a->window)
@@ -473,6 +476,20 @@ internal String8 wants_to_show(Arena *arena, String8 place) {
                      : Str8F(arena, TRF("wants to show %.*s"), Str8Expand(place));
 }
 
+/* An agent asks for a place, or several: the map goes there if the settings let it, else the log says where it pointed.
+ * False: the map did not move */
+internal b32 agent_shows(App *a, InboxMsg const *m) {
+    String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
+    b32 may = !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
+    b32 moved = may && View_Show(a->view, m->place, m->from, app_now(a));
+    ArenaTemp t = ScratchGet(0, 0);
+    if (m->text.size || !moved)
+        View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,
+                     m->text.size ? m->text : wants_to_show(t.arena, m->place), app_now(a));
+    ScratchRelease(t);
+    return moved;
+}
+
 /* What others said since last time: messages to the timeline, and places
  * to show when the settings allow an agent to move the map. */
 /* `look`: read it whatever the watch says (a script: the watch may be told
@@ -486,34 +503,46 @@ internal void read_inbox(App *a, b32 look) {
     ArenaTemp t = ScratchGet(0, 0);
     InboxMsg *msgs;
     u32 n = Inbox_Read(t.arena, a->inbox_path, &a->inbox_at, &msgs);
-    String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
     for (u32 i = 0; i < n; i++) {
         InboxMsg *m = &msgs[i];
-        if (Str8Match(m->kind, Str8Lit("focus"))) {
-            b32 may =
-                !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
-            if (may && View_Show(a->view, m->place, m->from, app_now(a))) {
-                if (m->text.size)
-                    View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place, m->text,
-                                 app_now(a));
-            } else
-                View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,
-                             m->text.size ? m->text : wants_to_show(t.arena, m->place), app_now(a));
-        } else
+        if (Str8Match(m->kind, Str8Lit("focus")))
+            agent_shows(a, m);
+        else
             View_Message(a->view, m->kind, m->from, m->session, m->number, m->place, m->text, app_now(a));
         a->dirty = b_true;
     }
     ScratchRelease(t);
 }
 
-/* the agents' sessions on this project, as they are now: looked at more often while something waits for one */
+/* a session's folder as it is shown: from the home folder on, and nothing in it that could turn or hide what stands beside it */
+internal String8 folder_said(Arena *arena, String8 folder) {
+    String8 home = OS_Env("HOME");
+    if (home.size > 1 && Str8HasPrefix(folder, home) && (folder.size == home.size || folder.str[home.size] == '/'))
+        folder = Str8Cat2(arena, Str8Lit("~"), Str8Skip(folder, home.size));
+    return View_Said(arena, folder);
+}
+
+/* the agents' sessions that run, as they are now: looked at more often while something waits for one */
 internal void read_sessions(App *a, b32 look) {
     if (!a->proj || !a->inbox_path.size || (!look && OS_NowMs() < a->next_sessions))
         return;
     a->next_sessions = OS_NowMs() + (View_ChatWaits(a->view) ? 200 : 1000);
     ArenaTemp t = ScratchGet(0, 0);
+    /* A map whose files aren't here has a root that is lopan's own folder, or one on another machine, which may be called as
+     * one here: no session belongs to it by that */
+    SessionsOf map = { .folders = Proj_FilesHere(a->proj) ? Proj_Root(a->proj) : Str8(0, 0), .last = a->last_session };
     AgentSession *all;
-    u32 n = Sessions_List(t.arena, Proj_Root(a->proj), &all);
+    u32 left_out, n = Sessions_List(t.arena, &map, &all, &left_out);
+    for (u32 i = 0; i < n; i++) {
+        AgentSession *s = &all[i];
+        s->folder = folder_said(t.arena, s->root);
+        s->name = View_Said(t.arena, s->name);
+        s->from = View_Said(t.arena, s->from);
+        if (s->can == Session_TakesNone)
+            s->why_not = TR("can't be written to from lopan yet");
+        else if (s->can == Session_OtherLopan)
+            s->why_not = TR("runs with another version of lopan: start it again");
+    }
     /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
      * differs from one window to the next, also where two are opened at the same moment) */
     if (!a->window_number)
@@ -521,20 +550,32 @@ internal void read_sessions(App *a, b32 look) {
                                           (unsigned long long)OS_NowMs())) %
                            CHAT_WINDOW_DIGITS;
     u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
-    View_SetSessions(a->view, all, n, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number);
+    View_SetSessions(a->view, all, n, left_out, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number);
     ScratchRelease(t);
 }
 
 internal void session_write(App *a, ViewCmd *c) {
     UserMsg m = { .number = c->number,
                   .root = Proj_Root(a->proj),
+                  .desk = Proj_FilesHere(a->proj) ? Str8(0, 0)
+                          : a->desk.arena         ? a->desk.id
+                                                  : Str8Lit("-"),
                   .place = c->key,
                   .text = c->text,
                   .kind = c->line == 1   ? Mail_Now
                           : c->line == 2 ? Mail_Drop
                                          : Mail_Write };
-    if (!Session_Write(c->path, m))
+    if (!Session_Write(c->path, m)) {
         View_NotWritten(a->view, c->number);
+        return;
+    }
+    /* the next time this map is open it stands high in the list */
+    String8 session = Session_Number(a->arena, c->path);
+    if (session.size && !Str8Match(session, a->last_session)) {
+        a->last_session = session;
+        if (saves(a))
+            Session_SetLast(Proj_Root(a->proj), session);
+    }
 }
 
 /* ---- settings ---- */

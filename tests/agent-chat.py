@@ -71,8 +71,19 @@ def about(at):
     return open(at + ".about").read().rstrip("\n").split("\t")
 
 
-def write(at, number, place, text, root=code, kind="write"):
-    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{number}\t{root}\t{place}\t{text}\t.\n")
+def write(at, number, place, text, root=code, kind="write", desk=""):
+    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{number}\t{root}\t{desk}\t{place}\t{text}\t.\n")
+
+
+def hooked(who, event, **more):
+    """an event as Claude Code tells it to its hook; what the hook says to the agent"""
+    ev = dict({"hook_event_name": event, "cwd": code, "session_id": "one"}, **more)
+    return subprocess.run([agent, "hook", "--from", "claude"], input=json.dumps(ev), text=True, capture_output=True,
+                          env=dict(env, CLAUDE_PID=str(who.p.pid)), check=True).stdout
+
+
+def say(who, **args):
+    return who.ask("tools/call", {"name": "say", "arguments": args})["result"]["content"][0]["text"]
 
 
 def inbox(root):
@@ -91,12 +102,17 @@ def came(m):
 
 TO = "notifications/claude/channel"
 # the windows that are open: one on the code, one on the folder it is in
-for root in (code, work):
+heap = top + "/s/lopan/remote/heap-0123456789ab"  # and one on something else, whose root is lopan's own folder
+os.makedirs(heap)
+for root in (code, work, heap):
     subprocess.run([lopan, "tell", root, "a line, for the inbox to be there"], env=env, check=True)
 a, b, c = Agent("one"), Agent("two"), Agent("three", "copilot")
 check("claude is offered the way in, and told of it",
       TO.split("/", 1)[1] in json.dumps(a.hello) and "answers" in a.hello["result"]["instructions"])
-check("another agent is not, and has no mailbox", "channel" not in json.dumps(c.hello) and not box("three"))
+C = box("three")
+check("another agent is not; it says that it runs, and has no mail",
+      "channel" not in json.dumps(c.hello) and C and about(C)[8] == "0" and not os.path.exists(C + ".mail"))
+check("each says of which process it is", about(box("one"))[8:] == ["1", str(a.p.pid)] and about(C)[9] == str(c.p.pid))
 A, B = box("one"), box("two")
 check("each session has a mailbox of its own", A and B and A != B)
 for s in (a, b):
@@ -166,15 +182,49 @@ a.ask("tools/call", {"name": "say", "arguments": {"text": "heard", "answers": "5
 check("the answer goes to the window that asked, with the place as that names it",
       ("say", "one", "5", "claude", "code/src/a.c", "heard") in inbox(work) and not any("heard" in m for m in inbox(code)))
 
+# from a map of something else: its places are ids, and all that this turn says goes there
+a.does("rests", 31)
+write(A, 50, "heap/arena-2", "why does it grow?", heap, desk="-")
+check("a place of a map of something else comes as it is", came(a.get()) ==
+      (TO, "why does it grow?", {"number": "50", "place": "heap/arena-2"}))
+told = hooked(a, "UserPromptSubmit", prompt='<channel source="lopan" place="heap/arena-2" number="50">\nwhy does it grow?\n</channel>')
+check("its window hears that the session has it, the code's doesn't",
+      any(m[0] == "prompt" and 'number="50"' in m[-1] for m in inbox(heap)) and not any('number="50"' in m[-1] for m in inbox(code)))
+check("and the agent isn't told that the user looks at the code", told == "")
+say(a, text="looking at the free lists")
+check("what it says without a number goes there, too", ("say", "one", "claude", "", "looking at the free lists") in inbox(heap))
+hooked(a, "PostToolUse", tool_name="Read", tool_input={"file_path": code + "/src/a.c"})
+check("what it reads of the code is told where that is shown",
+      any(m[0] == "act" for m in inbox(code)) and not any(m[0] == "act" for m in inbox(heap)))
+hooked(a, "Stop", last_assistant_message="it is a leak")
+hooked(a, "UserPromptSubmit", prompt="<task-notification>\n<task-id>7</task-id>")
+hooked(a, "Stop", last_assistant_message="and the long run says so, too")
+said = [m[-1] for m in inbox(heap)]
+check("its last words go there, also those of a job of its own that ends later",
+      "it is a leak" in said and "and the long run says so, too" in said and not any("leak" in m[-1] for m in inbox(code)))
+hooked(a, "UserPromptSubmit", prompt="and now the parser")
+hooked(a, "Stop", last_assistant_message="the parser is done")
+say(a, text="nobody asked from a map")
+check("till the user prompts it in its terminal", {"the parser is done", "nobody asked from a map"} <= {m[-1] for m in inbox(code)}
+      and "the parser is done" not in [m[-1] for m in inbox(heap)])
+time.sleep(0.5)
+write(A, 51, "", "again", heap, desk="0123456789ab")
+m = a.get()
+check("the map has the name that the tools take", m and m["params"]["meta"].get("map") == "012345")
+check("an answer to a window that is closed isn't said to be seen", "closed the window" in say(a, text="lost", answers="51")
+      and not any(m[-1] == "lost" for m in inbox(heap)))
+
 a.does("rests", 40, "one-cleared", "the inbox")
 time.sleep(0.8)
 check("after a /clear the mailbox is the same, under the new id and its name", about(A)[:2] == ["one-cleared", "the inbox"])
 write(A, 6, "", "still you?")
 check("and still leads there", came(a.get()) == (TO, "still you?", {"number": "6"}))
 check("it goes on answering meanwhile", a.ask("ping", {})["result"] == {})
+hooked(a, "Stop", last_assistant_message="written by the hook, not by this test")
 if os.name == "posix":
     check("all of it for the user's eyes alone", stat.S_IMODE(os.stat(sessions).st_mode) == 0o700
-          and all(stat.S_IMODE(os.stat(f).st_mode) == 0o600 for f in glob.glob(sessions + "/*.about") + glob.glob(sessions + "/*.mail")))
+          and all(stat.S_IMODE(os.stat(f).st_mode) == 0o600 for f in glob.glob(sessions + "/*.about") + glob.glob(sessions + "/*.mail")
+                  + [f"{sessions}/of-{a.p.pid}"]))
 a.end()
 check("a session that ends takes its mailbox along", not glob.glob(A + "*"))
 b.end()

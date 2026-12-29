@@ -403,6 +403,7 @@ internal void open_done(App *a, Job *j) {
         ArenaTemp t = ScratchGet(0, 0);
         String8 path = Proj_DataPath(a->proj, t.arena, "searched");
         View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
+        a->last_session = Session_Last(a->arena, Proj_Root(a->proj));
         path = Proj_DataPath(a->proj, t.arena, "pins");
         pins_show(a, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         ScratchRelease(t);

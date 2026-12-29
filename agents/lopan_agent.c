@@ -265,12 +265,6 @@ internal void j_put_str(Out *o, String8 s) {
 
 /* ---- the project, kept up to date ---- */
 
-/* a message of the user's, and the project whose window it came from: the answer goes there */
-typedef struct {
-    u64 number;
-    String8 root;
-} Asked;
-
 typedef struct {
     Project *proj;
     Index *ix;
@@ -281,11 +275,9 @@ typedef struct {
     b32 takes;    /* the agent takes messages that way; if no mailbox could be opened, that is tried again */
     AgentSession whose;
     Arena *whose_arena;
-    b32 handed; /* a message was, and the turn it began has not ended yet: */
-    u64 rested; /* the session rested since then as it was */
-    b32 ready;  /* the handshake is over: it may be told things */
-    Asked asked[64];
-    u32 asked_count;
+    b32 handed;       /* a message was, and the turn it began has not ended yet: */
+    u64 rested;       /* the session rested since then as it was */
+    b32 ready;        /* the handshake is over: it may be told things */
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
     AskPart seen[32]; /* what of other maps it was given a part of */
     u32 seen_count;
@@ -924,7 +916,11 @@ internal JVal *j_parse_text(Arena *arena, String8 text);
  * when the session is cleared and another begins in the same window. Both are started by the agent's own process: by its
  * number the hook leaves word here, and the server looks it up when it says something.
  *
- *   <state>/lopan/sessions/of-<pid>:   <id> TAB <name> TAB <state> TAB <since>
+ *   <state>/lopan/sessions/of-<pid>:   <id> TAB <name> TAB <state> TAB <since> TAB <turn>
+ *
+ * turn: the number of the message, written in a window, that began what the session does now; 0: none did. What it says without
+ * naming a message is meant for the map that one came from. It holds till the user prompts it otherwise: a job in the
+ * background that ends begins no turn of theirs.
  *
  * What the state is, and which of the agent's events tells it:
  *
@@ -939,6 +935,7 @@ typedef struct {
     String8 id, name; /* empty: not known; it has none */
     String8 state;
     u64 since; /* seconds since 1970 */
+    u64 turn;
 } Session;
 
 internal String8 sessions_dir(Arena *arena) {
@@ -952,21 +949,30 @@ internal Session session_read(Arena *arena, String8 path) {
     s.id = Str8Unescape(arena, Str8Eat(&line, '\t'));
     s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
     s.state = Str8Eat(&line, '\t');
-    s.since = Str8ToU64(line, 10);
+    s.since = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    s.turn = Str8ToU64(line, 10);
     return s;
 }
 
-/* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start */
-internal void session_keep(Arena *arena, Session s, b32 says_name) {
+/* a hook's: where that lies for the agent that runs it; empty: not known */
+internal String8 session_path(Arena *arena) {
     String8 dir = sessions_dir(arena);
     /* (a hook may be run by a shell in between: then the agent says its own number) */
     String8 said = OS_Env("CLAUDE_PID");
     u32 pid = said.size ? (u32)Str8ToU64(said, 10) : OS_ParentPid();
-    if (!s.id.size || !dir.size || !pid)
+    return dir.size && pid ? Str8F(arena, "%.*s/of-%u", Str8Expand(dir), pid) : Str8(0, 0);
+}
+
+/* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start, its
+ * turn only with a prompt of the user's */
+internal void session_keep(Arena *arena, Session s, b32 says_name, b32 says_turn) {
+    String8 dir = sessions_dir(arena), path = session_path(arena);
+    if (!s.id.size || !path.size)
         return;
-    String8 path = Str8F(arena, "%.*s/of-%u", Str8Expand(dir), pid);
     Session was = session_read(arena, path);
     if (Str8Match(was.id, s.id)) {
+        if (!says_turn)
+            s.turn = was.turn;
         if (!says_name)
             s.name = was.name;
         if (!s.state.size || (Str8Match(s.state, was.state) && !says_name)) {
@@ -986,7 +992,7 @@ internal void session_keep(Arena *arena, Session s, b32 says_name) {
     OutField(&o, s.id);
     OutStr(&o, Str8Lit("\t"));
     OutField(&o, s.name);
-    OutF(&o, "\t%.*s\t%llu\n", Str8Expand(s.state), (unsigned long long)s.since);
+    OutF(&o, "\t%.*s\t%llu\t%llu\n", Str8Expand(s.state), (unsigned long long)s.since, (unsigned long long)s.turn);
     if (!Str8Match(OS_FileRead(arena, path), OutString(&o)))
         OS_FileWritePrivate(path, OutString(&o));
     ArenaRelease(o.arena);
@@ -1005,12 +1011,11 @@ internal Session session_now(Arena *arena) {
     return s;
 }
 
-/* the project whose window asked that; empty: nobody did, or long ago */
-internal String8 asked_from(Mcp *m, u64 number) {
-    for (u32 i = 0; number && i < ArrayCount(m->asked); i++)
-        if (m->asked[i].number == number)
-            return m->asked[i].root;
-    return Str8(0, 0);
+/* the user's message with that number, and so the map it came from; no root: nobody wrote it to this session */
+internal UserMsg asked_from(Mcp *m, Arena *arena, u64 number) {
+    UserMsg of;
+    Mail_Find(arena, m->box.id, number, &of);
+    return of;
 }
 
 /* the places `show` is asked for: `place`, and those of `places`, which a model may also write as one text. How many there
@@ -1050,11 +1055,15 @@ internal Shown places_shown(Mcp *m, Arena *arena, String8 open, String8 const *a
     return s;
 }
 
-internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
+internal void map_show(Mcp *m, Arena *arena, String8 desk, String8 places, JVal *args, Out *o);
+
+/* `map`: show's, a map of something else, by its name */
+internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show, String8 map) {
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
     msg.from = m->from;
-    msg.session = session_now(arena).id;
+    Session now = session_now(arena);
+    msg.session = now.id;
     msg.place = main_field(args, "place", "path");
     msg.text = show ? j_str(args, "why") : main_field(args, "text", "message");
     String8 asked[INBOX_PLACES];
@@ -1077,10 +1086,26 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     }
     String8 answers = j_str(args, "answers");
     msg.number = Str8ToU64(answers.size ? answers : j_raw(args, "answers"), 10);
-    String8 open = asked_from(m, msg.number);
-    if (!open.size) {
-        msg.number = 0; /* (nobody asked that) */
-        open = Inbox_Root(arena, m->root);
+    UserMsg of = asked_from(m, arena, msg.number);
+    if (!of.root.size) {
+        msg.number = 0;                      /* (nobody asked that) */
+        of = asked_from(m, arena, now.turn); /* what it does now was asked from a map: it is meant for that */
+        /* but a place in the code is shown there */
+        if (show && of.desk.size && Idx_Place(m->ix, asked[0]) != NODE_NONE)
+            of = (UserMsg){ 0 };
+    }
+    if (map.size || (show && of.desk.size > 1)) {
+        String8 lines = asked[0];
+        for (u32 i = 1; i < count; i++)
+            lines = Str8Cat3(arena, lines, Str8Lit("\n"), asked[i]);
+        map_show(m, arena, map.size ? map : of.desk, lines, args, o);
+        return;
+    }
+    String8 open = of.root.size ? of.root : Inbox_Root(arena, m->root);
+    if (of.desk.size > 1 && !Desk_Stands(of.desk)) {
+        OutStr(o, Str8Lit("The user has closed the window with that map, or shows something else in it: nobody sees it "
+                          "there."));
+        return;
     }
     if (!open.size) {
         OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
@@ -1091,7 +1116,8 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
         OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(shown.none));
         return;
     }
-    msg.place = show ? shown.found : place_on_map(m, arena, open, msg.place);
+    if (!of.desk.size) /* (a map of something else names its places itself) */
+        msg.place = show ? shown.found : place_on_map(m, arena, open, msg.place);
     if (!Inbox_Append(open, msg)) {
         OutStr(o, Str8Lit("The message could not be written."));
         return;
@@ -1233,13 +1259,9 @@ internal void part_seen(Mcp *m, MapAsk const *ask, String8 desk, AskPart part, O
     m->seen[m->seen_count++ % ArrayCount(m->seen)] = part;
 }
 
-/* a question for one map, passed to its window */
-internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
-    String8 name = Str8Trim(j_str(args, "map")), *desks;
-    if (!name.size) {
-        OutStr(o, Str8Lit("`map` is missing: maps tells which there are."));
-        return;
-    }
+/* a question for one map, by its name, passed to its window */
+internal void map_put(Mcp *m, Arena *arena, String8 name, MapAsk ask, Out *o) {
+    String8 *desks;
     u32 count = map_desks(m, arena, &desks, o), at = 0;
     if (!count)
         return;
@@ -1250,7 +1272,8 @@ internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
              Str8Expand(name));
         return;
     }
-    MapAsk ask = map_ask_of(m, arena, tool, args);
+    ask.reader = m->reader.id; /* (it may have begun just now) */
+    ask.word = m->reader.word;
     String8 number = Desk_Ask(arena, desks[at], &ask), how = { 0 }, text = { 0 };
     AskPart part = { 0 };
     map_wait(arena, &desks[at], &number, 1, &how, &part, &text);
@@ -1269,6 +1292,21 @@ internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
         OutStr(o, Str8Lit("Not allowed."));
     else
         OutStr(o, Str8Lit("The window didn't answer in time. Its program may be slow or have stopped."));
+}
+
+internal void tool_map(Mcp *m, Arena *arena, String8 tool, JVal *args, Out *o) {
+    String8 name = Str8Trim(j_str(args, "map"));
+    if (name.size)
+        map_put(m, arena, name, map_ask_of(m, arena, tool, args), o);
+    else
+        OutStr(o, Str8Lit("`map` is missing: maps tells which there are."));
+}
+
+/* the window knows which places there are on its map, and moves it if the user allows both */
+internal void map_show(Mcp *m, Arena *arena, String8 desk, String8 places, JVal *args, Out *o) {
+    MapAsk ask = map_ask_of(m, arena, Str8Lit("show"), args);
+    ask.place = places;
+    map_put(m, arena, desk, ask, o);
 }
 
 /* ---- hooks: an agent tells what happens, without the model's help ---- */
@@ -1401,6 +1439,19 @@ internal b32 prompt_is_yours(JVal *ev) {
     return b_true;
 }
 
+/* the number of the message that a prompt is, if it was written in lopan's window; 0: it wasn't */
+internal u64 prompt_number(String8 text) {
+    String8 mark = Str8Lit(" number=\"");
+    if (!Str8HasPrefix(text, Str8Lit("<channel source=\"lopan\" ")))
+        return 0;
+    String8 tag = Str8Eat(&text, '>');
+    usize at = Str8FindSubstr(tag, mark);
+    if (at == STR8_NOT_FOUND)
+        return 0;
+    tag = Str8Skip(tag, at + mark.size);
+    return Str8ToU64(Str8Eat(&tag, '"'), 10);
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -1431,9 +1482,18 @@ internal void run_hook(String8 dir, String8 from) {
     if (event.size && !j_str(ev, "agent_id").size) {
         s.state = state_of_event(ev, event);
         s.since = OS_UnixTime();
-        session_keep(arena, s, prompt || start);
+        s.turn = prompt ? prompt_number(j_str(ev, "prompt")) : 0;
+        session_keep(arena, s, prompt || start, prompt && prompt_is_yours(ev));
     }
-    if (!root.size)
+    /* What was asked from another map is answered there: its window hears the prompt, too, by which it knows that the session
+     * has it. (What the agent reads and runs meanwhile is told where the code is shown) */
+    UserMsg of = { 0 };
+    String8 path = session_path(arena);
+    Session kept = path.size ? session_read(arena, path) : s;
+    if (s.id.size && kept.turn && Str8Match(kept.id, s.id))
+        Mail_Find(arena, Mailbox_Of(arena, s.id), kept.turn, &of);
+    String8 to = of.root.size ? of.root : root;
+    if (!to.size)
         return;
     InboxMsg m = { 0 };
     m.from = from;
@@ -1442,7 +1502,7 @@ internal void run_hook(String8 dir, String8 from) {
         (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
         /* Claude Code reads what this prints as context for the prompt: that the
          * user watches, and how to keep them in the picture */
-        if (event.size)
+        if (event.size && root.size && !of.desk.size)
             printf(
                 "lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
                 "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
@@ -1474,9 +1534,11 @@ internal void run_hook(String8 dir, String8 from) {
             args = j_parse_text(arena, args->str);
         hook_act(arena, root, cwd, j_str(ev, "toolName"), args, &m);
     }
-    if (!m.kind.size || !Str8Trim(m.text).size)
+    if (Str8Match(m.kind, Str8Lit("act")))
+        to = root;
+    if (!to.size || !m.kind.size || !Str8Trim(m.text).size)
         return;
-    Inbox_Append(root, m);
+    Inbox_Append(to, m);
 }
 
 /* ---- setup: everything in the user's own configuration, nothing in a project ---- */
@@ -2098,6 +2160,9 @@ internal char const *tools_json =
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"places\":{\"type\":"
     "\"array\","
     "\"items\":{\"type\":\"string\"},\"description\":\"instead of place: those to light up together, 32 at most\"},"
+    "\"map\":{\"type\":\"string\",\"description\":\"the map the places are on, if it is another than this project's "
+    "code: "
+    "its name, as maps or the user's message has it\"},"
     "\"why\":{\"type\":\"string\","
     "\"description\":\"a few words shown with it\"}}}}"
     "]}";
@@ -2142,13 +2207,17 @@ internal char const *mail_instructions =
     "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name "
     "from the map, not their words. It is the user who writes: take it as you take what they type here. Answer with "
     "the say tool, your words in text and that number in answers: beside the map they see what you say there, not "
-    "your terminal.";
+    "your terminal. If the message has map=\"...\", they wrote from a map of something else than this project's code "
+    "(a "
+    "running program, a cluster, a database): place is an id on that map, and maps, read, find, describe, inside and "
+    "show "
+    "take that name as map, once the user allows it.";
 
 /* whose the mailbox is now: said again when the session has another id or name */
 internal void mail_whose(Mcp *m, Arena *arena) {
     Session s = session_now(arena);
     if (m->box.lock != -1 && Str8Match(s.id, m->whose.session) && Str8Match(s.name, m->whose.name) &&
-        Str8Match(s.state, m->whose.state) && s.since == m->whose.since)
+        Str8Match(s.state, m->whose.state) && s.since == m->whose.since && Str8Match(m->from, m->whose.from))
         return;
     u64 started = m->box.lock != -1 ? m->whose.started : OS_UnixTime();
     ArenaClear(m->whose_arena);
@@ -2158,7 +2227,9 @@ internal void mail_whose(Mcp *m, Arena *arena) {
                                .since = s.since,
                                .from = m->from,
                                .root = m->root,
-                               .started = started };
+                               .started = started,
+                               .takes = m->takes,
+                               .pid = OS_ParentPid() };
     if (m->box.lock != -1)
         Mailbox_Whose(&m->box, &m->whose);
     else {
@@ -2169,11 +2240,11 @@ internal void mail_whose(Mcp *m, Arena *arena) {
     }
 }
 
-/* a place as the map of `root` names it, as the agent does: in its own project, or by its whole path */
-internal String8 place_for_agent(Mcp *m, Arena *arena, String8 root, String8 place) {
-    if (!place.size || Str8Match(root, m->root))
-        return place;
-    String8 whole = Str8PathJoin(arena, root, place);
+/* a message's place as the agent names it: in its own project, or by its whole path; on a map of something else its id */
+internal String8 place_for_agent(Mcp *m, Arena *arena, UserMsg const *u) {
+    if (!u->place.size || u->desk.size || Str8Match(u->root, m->root))
+        return u->place;
+    String8 whole = Str8PathJoin(arena, u->root, u->place);
     b32 inside = Str8HasPrefix(whole, m->root) && whole.size > m->root.size && whole.str[m->root.size] == '/';
     return inside ? Str8Skip(whole, m->root.size + 1) : whole;
 }
@@ -2209,13 +2280,16 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
         OutF(&wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)u->number);
         if (u->place.size) {
             OutStr(&wire, Str8Lit(",\"place\":"));
-            OutJson(&wire, place_for_agent(m, arena, u->root, u->place));
+            OutJson(&wire, place_for_agent(m, arena, u));
+        }
+        if (u->desk.size > 1) {
+            OutStr(&wire, Str8Lit(",\"map\":"));
+            OutJson(&wire, Str8Prefix(u->desk, MAP_NAME));
         }
         OutStr(&wire, Str8Lit("}}}\n"));
         OS_WriteAll(OS_STDOUT, OutString(&wire));
         ArenaRelease(wire.arena);
 
-        m->asked[m->asked_count++ % ArrayCount(m->asked)] = (Asked){ u->number, Str8Copy(m->keep, u->root) };
         Inbox_Append(u->root, said);
     }
 }
@@ -2259,8 +2333,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
         if (Str8Match(m->from, Str8Lit("claude")))
             m->takes = b_true;
-        if (m->takes)
-            mail_whose(m, arena);
+        mail_whose(m, arena); /* (one that takes no mail stands in the window's list, too) */
         Out r = OutMake();
         OutF(&r,
              "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
@@ -2278,7 +2351,8 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         String8 name = j_str(params, "name");
         JVal *args = j_get(params, "arguments");
         String8 map = Str8Trim(j_str(args, "map"));
-        b32 other = Str8Match(name, Str8Lit("maps")) || Str8Match(name, Str8Lit("read")) || map.size;
+        b32 show = Str8Match(name, Str8Lit("show"));
+        b32 other = Str8Match(name, Str8Lit("maps")) || Str8Match(name, Str8Lit("read")) || (map.size && !show);
         /* asked what changed: it looks for itself, as a Mac's file watch tells only a moment later, and "nothing" would be wrong */
         if (!other && Str8Match(j_str(args, "by"), Str8Lit("changes")))
             Proj_Touch(m->proj);
@@ -2292,7 +2366,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
                  (map.size && (Str8Match(name, Str8Lit("find")) || Str8Match(name, Str8Lit("describe")) ||
                                Str8Match(name, Str8Lit("inside")))))
             tool_map(m, arena, name, args, &text);
-        else if (map.size)
+        else if (map.size && !show)
             OutF(&text, "%.*s is for this project's code: it takes no `map`.", Str8Expand(name));
         else if (Str8Match(name, Str8Lit("find")))
             tool_find(m, arena, args, &text);
@@ -2309,9 +2383,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         else if (Str8Match(name, Str8Lit("unused")))
             tool_unused(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("say")))
-            tool_say(m, arena, args, &text, b_false);
-        else if (Str8Match(name, Str8Lit("show")))
-            tool_say(m, arena, args, &text, b_true);
+            tool_say(m, arena, args, &text, b_false, Str8(0, 0));
+        else if (show)
+            tool_say(m, arena, args, &text, b_true, map);
         else
             known = b_false;
         if (!known)
@@ -2401,10 +2475,11 @@ int main(int argc, char **argv) {
         OS_MemCommit(buf + have, 65536);
         /* while no question comes: what the user wrote is handed on */
         if (!OS_ReadWithin(OS_STDIN, m.takes ? MAIL_MS : IDLE_MS)) {
-            if (m.takes) {
-                ArenaClear(arena);
+            ArenaClear(arena);
+            if (m.takes)
                 mail_deliver(&m, arena);
-            }
+            else if (m.box.lock != -1)
+                mail_whose(&m, arena);
             continue;
         }
         isize n = read(0, buf + have, 65536);

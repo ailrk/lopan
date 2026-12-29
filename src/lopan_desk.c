@@ -244,6 +244,16 @@ void Desk_Sweep(Desk *d, u64 key) {
     }
 }
 
+b32 Desk_Stands(String8 id) {
+    if (!is_name(id))
+        return b_false;
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 stands =
+        OS_StatPath(desk_file(t.arena, id, ".lock", Str8Lit(""))).kind == OS_Kind_File && desk_lives(t.arena, id);
+    ScratchRelease(t);
+    return stands;
+}
+
 b32 Reader_Runs(String8 id) {
     if (!is_name(id))
         return b_false;

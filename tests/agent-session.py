@@ -66,7 +66,9 @@ expect("for its owner alone", [stat.S_IMODE(os.stat(p).st_mode) for p in (sessio
 
 def kept():
     """what is kept of the session: its id, name and state; the time is checked here"""
-    at, of = open(f"{sessions}/of-{os.getpid()}").read().rstrip("\n").rsplit("\t", 1)
+    at, of, turn = open(f"{sessions}/of-{os.getpid()}").read().rstrip("\n").rsplit("\t", 2)
+    if turn != "0":
+        wrong.append(f"no message from a map began that turn: {turn}")
     if abs(int(of) - time.time()) > 60:
         wrong.append(f"since when: {of}")
     return at.split("\t")

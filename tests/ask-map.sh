@@ -211,6 +211,25 @@ check "and a list with another value (got: $(answer 6 | cut -c1-60))" '! answer 
 check "what changed on it since it first asked, told once (got: $(answer 7))" \
     '[ "$(answer 7 | sed "s/map, [0-9]* seconds* ago/map/" | tr -s " ")" = "Since you first looked at this map: 1 new, 1 different.| new service table id db/new| different service worker a! id q/a|" ] && answer 8 | grep -q "nothing changed"'
 
+# show with a map: before the yes nothing, not even whether there is such a place; then the window moves, and says what is none
+(
+    the_map
+    call 1 show "{\"map\":\"$M\",\"place\":\"q/a\"}"
+    call 2 show "{\"map\":\"$M\",\"place\":\"nowhere\"}"
+    call 3 maps '{"why":"a"}'
+    call 4 show "{\"map\":\"$M\",\"place\":\"q/a\",\"why\":\"this one idles\"}"
+    call 5 show "{\"map\":\"$M\",\"places\":[\"web\",\"nowhere\"]}"
+    call 6 show "{\"map\":\"$M\",\"place\":\"nowhere\"}"
+) | "$agent" mcp "$t/code" > "$t/out" 2>/dev/null &
+window "desk; desk; state; wait 2; click $allow; desk; desk; state; desk; desk; sh sleep 0.5"
+wait
+check "show gets nothing before the yes (got: $(answer 1); $(answer 2))" \
+    'answer 1 | grep -q "^You may not read this map yet" && [ "$(answer 1)" = "$(answer 2)" ]'
+check "then the map goes there (got: $(answer 4))" \
+    '[ "$(answer 4)" = "Shown to the user." ] && [ "$(grep "^selected" "$t/said" | tail -1)" = "selected q/a" ]'
+check "and what of several is none (got: $(answer 5))" 'answer 5 | grep -q "^Shown to the user. No places here, and left out: nowhere.$"'
+check "a place that isn.t on it: said (got: $(answer 6))" 'answer 6 | grep -q "^No place nowhere on this map."'
+
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"
 check "no key says yes, and a script's window takes no questions" 'grep -q "^reader asked" "$t/said" && ! grep -q "\.lock" "$t/said"'

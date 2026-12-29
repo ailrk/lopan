@@ -545,21 +545,63 @@ static void test_sessions(Arena *arena) {
                          .name = Str8Lit("the inbox\tand more"),
                          .from = Str8Lit("claude"),
                          .root = Str8Lit("/some/project"),
-                         .started = 10 };
-    AgentSession two = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20 };
-    AgentSession else_where = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30 };
+                         .started = 10,
+                         .takes = b_true };
+    AgentSession two = {
+        .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20, .takes = b_true
+    };
+    AgentSession else_where = {
+        .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30, .takes = b_true
+    };
     Mailbox a, b, c;
     CHECK(Mailbox_Open(&a, arena, &one) && Mailbox_Open(&b, arena, &two) && Mailbox_Open(&c, arena, &else_where));
     AgentSession *all;
-    u32 n = Sessions_List(arena, Str8Lit("/some/project"), &all);
-    CHECK(n == 2); /* a project whose name begins the same is another */
-    if (n == 2) {
+    SessionsOf map = { .folders = Str8Lit("/some/project") };
+    u32 left_out, n = Sessions_List(arena, &map, &all, &left_out);
+    CHECK(n == 3 && !left_out);
+    if (n == 3) { /* all of them, its own first; a project whose name begins the same is another */
+        CHECK(all[0].belongs && all[1].belongs && !all[2].belongs && Str8Match(all[2].id, c.id));
         CHECK(Str8Match(all[0].id, b.id) && Str8Match(all[1].id, a.id)); /* the last one started first */
         CHECK_STR(all[1].session, "s-1");
         CHECK_STR(all[1].name, "the inbox\tand more");
         CHECK_STR(all[1].root, "/some/project");
     }
-    CHECK(Sessions_List(arena, Str8Lit("/some/project/src/deep"), &all) == 2); /* they work around it */
+    map.folders = Str8Lit("/some/project/src/deep");
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[1].belongs &&
+          !all[2].belongs); /* they work around it */
+    /* a map of something else: nobody belongs to it, or to the folders it names; the one last written to comes next */
+    map.folders = Str8(0, 0);
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && !all[0].belongs && Str8Match(all[0].id, c.id));
+    map.last = Str8Lit("s-1");
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[0].last && Str8Match(all[0].id, a.id) &&
+          !all[1].last);
+    map.folders = Str8Lit("/\n/other\n/some/project-2");
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[0].belongs && Str8Match(all[0].id, c.id) &&
+          !all[1].belongs && all[1].last); /* (`/` says nothing) */
+    CHECK(!Session_Last(arena, Str8Lit("/some/map")).size);
+    Session_SetLast(Str8Lit("/some/map"), Str8Lit("s-1"));
+    CHECK_STR(Session_Last(arena, Str8Lit("/some/map")), "s-1");
+    CHECK(!Session_Last(arena, Str8Lit("/some/map2")).size);
+    CHECK_STR(Session_Number(arena, a.id), "s-1");
+    CHECK_STR(Mailbox_Of(arena, Str8Lit("s-1")), (char *)Str8CStr(arena, a.id));
+    CHECK(!Mailbox_Of(arena, Str8Lit("s-9")).size && !Mailbox_Of(arena, Str8(0, 0)).size);
+    /* one that takes no mail is there, after those that do, and nothing is written to it; but not beside one that the same
+     * agent runs and that does */
+    Mailbox d, e;
+    AgentSession none = { .from = Str8Lit("other"), .root = Str8Lit("/some/project"), .started = 90, .pid = 77 };
+    AgentSession takes = none;
+    takes.takes = b_true;
+    map = (SessionsOf){ .folders = Str8Lit("/some/project") };
+    CHECK(Mailbox_Open(&d, arena, &none));
+    n = Sessions_List(arena, &map, &all, &left_out);
+    CHECK(n == 4 && Str8Match(all[3].id, d.id) && all[3].can == Session_TakesNone && all[3].belongs &&
+          all[0].can == Session_Can);
+    CHECK(!Session_Write(d.id, (UserMsg){ .number = 1, .text = Str8Lit("no") }));
+    CHECK(Mailbox_Open(&e, arena, &takes));
+    n = Sessions_List(arena, &map, &all, &left_out);
+    CHECK(n == 4 && Str8Match(all[0].id, e.id));
+    Mailbox_Close(&d);
+    Mailbox_Close(&e);
 
     UserMsg m = {
         .number = 7, .root = Str8Lit("/some"), .place = Str8Lit("src/a.c#main"), .text = Str8Lit("why\nis this\there?")
@@ -574,9 +616,15 @@ static void test_sessions(Arena *arena) {
         CHECK_STR(got.root, "/some");
         CHECK_STR(got.place, "src/a.c#main");
         CHECK_STR(got.text, "why\nis this\there?");
+        CHECK(!got.desk.size);
     }
-    CHECK(!Mailbox_Next(&a, b_true, &got));                     /* once */
-    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\tha")); /* half a line waits for its end */
+    UserMsg found;
+    CHECK(Mail_Find(arena, a.id, 7, &found) &&
+          Str8Match(found.root, Str8Lit("/some"))); /* handed on, it is still known */
+    CHECK(!Mail_Find(arena, a.id, 6, &found) && !found.root.size && !Mail_Find(arena, b.id, 7, &found) &&
+          !Mail_Find(arena, a.id, 0, &found) && !Mail_Find(arena, Str8Lit("../../../etc"), 7, &found));
+    CHECK(!Mailbox_Next(&a, b_true, &got));                       /* once */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\t\tha")); /* half a line waits for its end */
     CHECK(!Mailbox_Next(&a, b_true, &got));
     OS_FileAppend(a.mail, Str8Lit("lf\t.\nsay\t1\tclaude\t\tno mail\t.\n"));
     CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
@@ -609,21 +657,23 @@ static void test_sessions(Arena *arena) {
     m.kind = Mail_Write;
     m.number = 31;
     /* what a full disk cut short is no message, and no part of the next */
-    OS_FileAppend(a.mail, Str8Lit("write\t1\t30\t/some\t\tplease do not dele"));
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t30\t/some\t\t\tplease do not dele"));
     CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got) && got.number == 31);
     CHECK_STR(got.text, "why\nis this\there?");
     CHECK(!Mailbox_Next(&a, b_true, &got));
     /* a lopan-agent of another version, that reads its mail otherwise, isn't written to */
     String8 about = Str8Cat2(arena, Str8Prefix(a.mail, a.mail.size - 5), Str8Lit(".about"));
     String8 was = OS_FileRead(arena, about);
-    OS_FileWrite(about, Str8Cat2(arena, Str8Prefix(was, was.size - 1), Str8Lit("0\n")));
-    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == n - 1);
+    usize at_format = was.size - Str8Lit("2\t1\t0\n").size;
+    OS_FileWrite(about, Str8Cat2(arena, Str8Prefix(was, at_format), Str8Lit("1\n")));
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && Str8Match(all[2].id, a.id) &&
+          all[2].can == Session_OtherLopan && all[2].belongs);
     OS_FileWrite(about, was);
-    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == n);
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[2].can == Session_Can);
     /* what was never whole goes, with the words in it */
     String8 half = Str8PathJoin(arena, Str8PathDir(a.mail), Str8Lit("0123456789ab.mail"));
     OS_FileAppend(half, Str8Lit("words"));
-    Sessions_List(arena, Str8Lit("/some"), &all);
+    Sessions_List(arena, &map, &all, &left_out);
     CHECK(OS_StatPath(half).kind == OS_Kind_None);
 
     /* another id, as after /clear: the mailbox is the same */
@@ -631,9 +681,12 @@ static void test_sessions(Arena *arena) {
     one.state = Str8Lit("rests");
     one.since = 40;
     m.number = 32;
+    m.desk = Str8Lit("0123456789ab");
     CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got));
-    n = Sessions_List(arena, Str8Lit("/some/project"), &all);
-    CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
+    CHECK_STR(got.desk, "0123456789ab");
+    CHECK(Mail_Find(arena, a.id, 32, &found) && Str8Match(found.desk, m.desk));
+    n = Sessions_List(arena, &map, &all, &left_out);
+    CHECK(n == 3 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
           all[1].since == 40 && Str8Match(all[1].root, Str8Lit("/some/project")) && !all[0].state.size);
 #if !defined(_WIN32)
     CHECK(OS_StatPath(a.mail).mode == 0600 && OS_StatPath(Str8PathDir(a.mail)).mode == 0700);
@@ -644,11 +697,12 @@ static void test_sessions(Arena *arena) {
     Mailbox_Close(&a);
     CHECK(!Session_Write(gone, m) && OS_StatPath(a.mail).kind == OS_Kind_None);
     OS_LockDrop(b.lock);
-    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == 0 && OS_StatPath(b.mail).kind == OS_Kind_None);
+    CHECK(Sessions_List(arena, &map, &all, &left_out) == 1 && OS_StatPath(b.mail).kind == OS_Kind_None);
     CHECK(!Session_Write(Str8Lit("../../../etc"), m));
     Mailbox_Close(&c);
     OS_DirEntries left = OS_DirListKinds(arena, Str8PathDir(c.mail));
-    CHECK(left.count == 0);
+    CHECK(left.count == 1 &&
+          Str8HasPrefix(left.names[0], Str8Lit("last-"))); /* which map was written from last stays */
     Settings_Set("state", Str8(0, 0));
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
@@ -1635,7 +1689,7 @@ internal void test_chat(void) {
                           { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .from = Str8Lit("claude") } };
     s[0].state = Str8Lit("works");
     s[0].since = 900;
-    View_SetSessions(v, s, 2, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
     chat_says_to(v, "two", 0, "before");
     View_Text(v, Str8Lit("i"));
     CHECK(v->chat.menu && !v->chat.typing); /* nobody is chosen but by the user */
@@ -1650,13 +1704,13 @@ internal void test_chat(void) {
     View_Key(v, VKey_Enter, 0);
     CHECK(v->chat.wait_count == 2 && !chat_given(v, given, &now)); /* it works: they wait here */
     s[0].state = Str8(0, 0);
-    View_SetSessions(v, s, 2, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
     CHECK(!chat_given(v, given, &now)); /* nor blindly */
     s[0].state = Str8Lit("rests");
     s[0].since = 1001;
-    View_SetSessions(v, s, 2, 1001, 1 + (1001) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1001, 1 + (1001) * CHAT_WINDOW_DIGITS);
     CHECK(chat_given(v, given, &now) == 1 && !now); /* one at a time, the first first */
-    View_SetSessions(v, s, 2, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
     CHECK(!chat_given(v, given + 1, &now) && v->chat.wait_count == 2);
 
     String8 back = Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\" place=\"a\">\nwhy?\n</channel>",
@@ -1665,7 +1719,7 @@ internal void test_chat(void) {
     LogNo q = v->log.next - 1;
     CHECK(v->chat.wait_count == 1 && log_entry(v, q)->kind == Log_Prompt); /* now it has it */
     CHECK_STR(log_entry(v, q)->text, "why?");
-    View_SetSessions(v, s, 2, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
     CHECK(!chat_given(v, given + 1, &now)); /* its turn hasn't been seen to begin */
     chat_says_to(v, "one", given[0], "so that it ends");
     chat_says_to(v, "one", 0, "so that it **ends**"); /* the same again */
@@ -1675,7 +1729,7 @@ internal void test_chat(void) {
     CHECK(log_entry(v, q)->number == given[0] && log_entry(v, q)->first == 15 &&
           log_entry(v, q)->text.size > 30); /* once, with the rest */
     s[0].since = 1005;
-    View_SetSessions(v, s, 2, 1005, 1 + (1005) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1005, 1 + (1005) * CHAT_WINDOW_DIGITS);
     CHECK(chat_given(v, given + 1, &now) == 1 && given[1] > given[0]);
     chat_says_to(v, "one", given[1], "both"); /* no hook said so: the answer does */
     CHECK(!v->chat.wait_count && v->log.next == q + 3);
@@ -1684,7 +1738,7 @@ internal void test_chat(void) {
     /* busy for so long that it may have been stopped: the user may send it all the same */
     s[0].state = Str8Lit("works");
     s[0].since = 1010;
-    View_SetSessions(v, s, 2, 1010 + 400, 1 + (1010 + 400) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s, 2, 0, 1010 + 400, 1 + (1010 + 400) * CHAT_WINDOW_DIGITS);
     View_Text(v, Str8Lit("now"));
     View_Key(v, VKey_Enter, 0);
     b32 may, bad;
@@ -1735,7 +1789,7 @@ internal void test_chat(void) {
 
     /* ended: its words stay, and nobody else gets them */
     s[1].state = Str8Lit("rests");
-    View_SetSessions(v, s + 1, 1, 1500, 1 + (1500) * CHAT_WINDOW_DIGITS);
+    View_SetSessions(v, s + 1, 1, 0, 1500, 1 + (1500) * CHAT_WINDOW_DIGITS);
     CHECK(v->chat.ended && v->chat.wait_count == 1 && !chat_given(v, given, &now));
     ScratchRelease(t);
 }
@@ -2147,7 +2201,7 @@ static void test_surfaces(void) {
             { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .name = Str8Lit("second") },
             { .id = Str8Lit("aaaaaaaaaaaa"), .session = Str8Lit("three"), .name = Str8Lit("third") }
         };
-        View_SetSessions(v, s, ArrayCount(s), 1000, 1);
+        View_SetSessions(v, s, ArrayCount(s), 0, 1000, 1);
         View_SetGrains(v, Str8Lit("file function"));
         ViewSetting rows[4] = { { .key = Str8Lit("a") }, { .key = Str8Lit("b") }, { .key = Str8Lit("c") } };
         View_Settings(v, rows, 3);

@@ -727,7 +727,8 @@ typedef struct {
 } ChatMsg;
 
 typedef struct {
-    ChatSession all[16];
+    ChatSession all[SESSIONS_MOST];
+    u32 left_out; /* more run than that */
     u32 count;
     ChatSession to; /* the one written to; to.id_len 0: none */
     b32 ended;      /* that one has */

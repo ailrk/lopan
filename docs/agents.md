@@ -74,7 +74,7 @@ without being asked.
 ## Writing to a session from the map
 
 Under the search box, the log of follow mode has a line to write in. Press
-`i`, choose one of the Claude Code sessions open on the project, and write:
+`i`, choose one of the agents' sessions, and write:
 
 - **Enter** sends, **Shift+Enter** starts a new line, **Esc** leaves the
   line and keeps the words.
@@ -85,6 +85,24 @@ Under the search box, the log of follow mode has a line to write in. Press
 - The answer stands under your message. What Claude says at the end of its
   turn is behind `more`. A name in an answer that is one place on the map
   is a link to it.
+
+**Which sessions there are.** The list has every session that runs with
+`lopan-agent`, whatever folder it works in, so you can write from any map: of
+code, a running program, a cluster, a database. First come those that work in
+the folder the map is of, then the one you last wrote to from this map, then
+the newest. That is only their order: lopan never chooses one for you. Those
+that can't be written to are pale, and say why. One that isn't there runs
+without lopan's MCP server, or with one of before 0.11: start it again.
+
+**What you ask from a map is answered there**, also if the session works in
+another folder: the prompt, what it says, and the end of its turn. What it reads
+and runs meanwhile stands where the code is open. The next thing you type in
+its terminal ends that. With a message from a map of something else than code
+here, the agent is told the map's name, to ask it with its tools once you allow
+that ([below](#letting-an-agent-read-a-map-of-something-else)). Two windows
+can write to one session: it gets one message at a time, and each window its
+own answers. What you write stays in that session's own record of the
+conversation, wherever it works.
 
 Claude Code calls this a channel. It is a preview, and off unless you start
 a session with it (after `lopan-agent setup claude`):
@@ -220,7 +238,7 @@ window that shows the map; the program behind it isn't started a second time.
 | `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |
 | `mentions` | `place` | every place its name appears: file:line:column. If the name has several definitions and it isn't known which is meant, that is said, with the places and the definitions |
 | `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
-| `show` | `place` or `places`, `why` | moves the user's map to the place, or lights up all of `places`, 32 at most, where all are in view (if the settings allow). Which of them are no places is said |
+| `show` | `place` or `places`, `why`, `map` | moves the user's map to the place, or lights up all of `places`, 32 at most, where all are in view (if the settings allow). Which of them are no places is said. `map`: a map of something else, which the user has to allow, as for `read` |
 
 A place is a name (`main`), a node id (`src/a.c#main`), `path:line`, a path,
 or a module (`Data.Map`). `callers`, `path_between` and `unused` take all

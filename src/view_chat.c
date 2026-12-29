@@ -213,12 +213,13 @@ internal void chat_give_next(View *v) {
     }
 }
 
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now, u64 number) {
+void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number) {
     Chat *c = &v->chat;
     if (!v->ix)
         return;
     c->unix_now = unix_now;
     c->next_number = number;
+    c->left_out = left_out;
     ArenaTemp t = ScratchGet(0, 0);
     ChatSession *was = PushArray(t.arena, ChatSession, ArrayCount(c->all));
     u32 was_count = c->count;
@@ -226,6 +227,8 @@ void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now,
     c->count = 0;
     for (u32 k = 0; k < count && c->count < ArrayCount(c->all); k++) {
         AgentSession const *a = &all[k];
+        if (a->why_not.size)
+            continue; /* (not shown yet) */
         ChatSession s = { 0 };
         for (u32 j = 0; j < was_count; j++)
             if (chat_is(&was[j], a->id.str, (u32)a->id.size))

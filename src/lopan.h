@@ -491,7 +491,7 @@ void Inbox_Open(String8 path); /* a window reads it: writers from a directory in
 
 /* ---- writing to one agent's session (lopan_session.c) ---- */
 
-/* a session that is open, and can be written to */
+/* a session that is open */
 typedef struct {
     String8 id;      /* its mailbox */
     String8 session; /* as the agent numbers it; may be empty */
@@ -503,6 +503,16 @@ typedef struct {
      * known, as without lopan's hooks. And since when */
     String8 state;
     u64 since;
+    b32 takes; /* the user can write to it; and the agent's own process (0: not known) */
+    u32 pid;
+    enum {
+        Session_Can,
+        Session_TakesNone, /* nothing was found that hands a message on to that agent */
+        Session_OtherLopan /* its lopan-agent is of another version, and reads its mail otherwise */
+    } can;
+    b32 belongs, last; /* for the map it is listed for: it works there; it was written to from there before */
+    /* for the window: where it works, as it is shown; and why it can't be written to, in the user's language. Empty: it can */
+    String8 folder, why_not;
 } AgentSession;
 
 /* what the user wrote to it. `number`: the window's own, by which it knows the answer again; `root`: the project it shows,
@@ -510,6 +520,9 @@ typedef struct {
 typedef struct {
     u64 number, time; /* time 0 when writing: now */
     String8 root, place, text;
+    /* for a map whose files are not in a folder here: the desk of the window that shows it, by which the agent can ask it
+     * (lopan_desk.c); "-" if it has none. Empty: `root` is the folder, and places are places in it */
+    String8 desk;
     enum {
         Mail_Write, /* to be handed on when the session rests */
         Mail_Now,   /* at once: the user won't wait, or nobody says what it does. Also of one that is held already */
@@ -534,8 +547,24 @@ b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has a
 b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out);
 void Mailbox_Close(Mailbox *box);
 
-/* for the window: the sessions on that project, in it or around it, the last one started first */
-u32 Sessions_List(Arena *arena, String8 root, AgentSession **out);
+/* a message that is, or was, in a mailbox: by its number, which only its window gave */
+b32 Mail_Find(Arena *arena, String8 box, u64 number, UserMsg *out);
+String8 Mailbox_Of(Arena *arena, String8 session); /* the mailbox of a session, by the agent's number; empty: none */
+String8 Session_Number(Arena *arena, String8 id);  /* and that number, by the mailbox */
+/* the session last written to from the map of that root, by its number: kept with the mailboxes, never in a project */
+String8 Session_Last(Arena *arena, String8 root);
+void Session_SetLast(String8 root, String8 session);
+
+/* for the window: all sessions that run, those first that belong to its map. That only orders them: none is ever chosen
+ * for the user */
+typedef struct {
+    String8
+        folders; /* the map's, whole paths on this machine, a line each: who works in one, or around it, belongs to it */
+    String8 last; /* the session last written to from this map */
+} SessionsOf;
+#define SESSIONS_MOST 64
+u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out,
+                  u32 *left_out);         /* left_out: more than that */
 b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
 
 /* ---- an agent's question for a map that a window shows (lopan_desk.c, lopan_ask.c) ---- */
@@ -583,6 +612,7 @@ b32 Desk_Answer(Desk *d, MapAsk const *ask, char const *how, AskPart part, Strin
 /* answers nobody fetched are taken away: those that are old; with a key, all that say something of the map to that asker */
 void Desk_Sweep(Desk *d, u64 key);
 b32 Reader_Runs(String8 id); /* does the program run that asked? */
+b32 Desk_Stands(String8 id); /* does the window still show that map? */
 
 /* the agent's program: who it is, as long as it runs */
 typedef struct {

@@ -160,10 +160,13 @@ String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` li
 /* answers: the number of the user's message this is the answer to; 0: none */
 void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answers, String8 place, String8 text,
                   f64 now);
-/* the agents' sessions that can be written to (Sessions_List); the time, seconds since 1970; and the least number the
+/* the agents' sessions that run, as they are to stand in the list, those that can't be written to (why_not) too, and how many
+ * more there are (Sessions_List); the time, seconds since 1970; and the least number the
  * next message may have, which no other window gives (its last CHAT_WINDOW_DIGITS are this window's own) */
 #define CHAT_WINDOW_DIGITS 100000
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now, u64 number);
+void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
+/* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
+String8 View_Said(Arena *arena, String8 s);
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
 b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:

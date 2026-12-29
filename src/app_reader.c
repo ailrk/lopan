@@ -153,6 +153,32 @@ internal void ask_told(App *a, MapAsk const *ask) {
     ScratchRelease(t);
 }
 
+/* A place on this map that the agent points at, or several (a line each). Answered at once: the window has it all. Which of
+ * them are none is said, and nothing else of the map */
+internal void ask_show(App *a, MapAsk const *ask) {
+    ArenaTemp t = ScratchGet(0, 0);
+    InboxMsg m = { .from = ask->from, .session = ask->session, .text = ask->why };
+    String8 none = Str8(0, 0), answer;
+    for (String8 rest = ask->place; rest.size;) {
+        String8 place = Str8Eat(&rest, '\n');
+        b32 there = Idx_Place(View_Index(a->view), place) != NODE_NONE;
+        String8 *to = there ? &m.place : &none;
+        *to = to->size ? Str8Cat3(t.arena, *to, there ? Str8Lit("\n") : Str8Lit(", "), place) : place;
+    }
+    if (!m.place.size)
+        answer = Str8F(t.arena, "No place %.*s on this map. Use find with this map to look one up.", Str8Expand(none));
+    else {
+        b32 moved = agent_shows(a, &m);
+        answer =
+            moved ? Str8Lit("Shown to the user.")
+                  : Str8Lit("The user's settings don't let agents move the map: they see in the log where you point.");
+        if (none.size)
+            answer = Str8F(t.arena, "%.*s No places here, and left out: %.*s.", Str8Expand(answer), Str8Expand(none));
+    }
+    Desk_Answer(&a->desk, ask, "ok", (AskPart){ 0 }, answer);
+    ScratchRelease(t);
+}
+
 /* one question taken from the desk, if there is one and nothing else is under way. True: there was one */
 internal b32 desk_serve(App *a) {
     if (!a->desk.arena || a->job)
@@ -168,6 +194,8 @@ internal b32 desk_serve(App *a) {
         ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
         if (may != Read_Yes)
             Desk_Answer(&a->desk, &ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
+        else if (View_Index(a->view) && Str8Match(ask.tool, Str8Lit("show")))
+            ask_show(a, &ask);
         else if (View_Index(a->view) && !Proj_Gone(a->proj)) {
             ask_told(a, &ask);
             ask_start(a, &ask);

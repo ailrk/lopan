@@ -3,17 +3,20 @@
 /*
  * The way from the window to one agent's session (docs/agents.md).
  *
- * Each `lopan-agent mcp` that can hand on what the user writes has a mailbox: three files under a name of its own in the
- * user's state directory, sessions/.
+ * Each `lopan-agent mcp` says that it runs, and those that can hand on what the user writes have a mailbox: files under a name
+ * of its own in the user's state directory, sessions/. Whoever runs lopan-agent: nothing here knows one agent from another.
  *
  *   ID.about   whose it is, a line: <session> TAB <name> TAB <from> TAB <started> TAB <state> TAB
- *              <since> TAB <root> TAB <format>. The format: how it reads its mail (FORMAT). A window that
- *              writes another way leaves it alone
- *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <place> TAB
+ *              <since> TAB <root> TAB <format> TAB <takes> TAB <pid>. The format: how it reads its mail (FORMAT).
+ *              A window that writes another way leaves it alone. takes: 1, or 0 if nothing can be written to it (it
+ *              has no ID.mail then). pid: the agent's process, which may have started two of these
+ *   ID.mail    what the user wrote, a line each: write TAB <time> TAB <number> TAB <root> TAB <desk> TAB <place> TAB
  *              <text> TAB . (the dot: a line without it was cut short, and counts for nothing). root: the project
- *              the window shows, to whose inbox the answer goes. `now` in the place of `write`: not held till the
- *              session rests. `drop`: the one of that number is taken back, if it is still held; that it was, or
- *              that one was handed on, that program says in the inbox (dropped, got)
+ *              the window shows, to whose inbox the answer goes. desk: UserMsg has it. `now` in the place of `write`: not
+ *              held till the session rests. `drop`: the one of that number is taken back, if it is still held; that it
+ *              was, or that one was handed on, that program says in the inbox (dropped, got). The lines stay as long as
+ *              the session: by its number a hook finds from which map a message came (Mail_Find)
+ *   last-HASH  the session last written to from a map, by the hash of the map's root
  *   ID.lock    held as long as that program runs. (Its own file: on Windows nobody else can read a file that is held)
  *
  * Only that program reads the mailbox, so a message reaches one session and never two. What lies in it speaks with the
@@ -24,7 +27,7 @@
  * A mailbox whose lock is free is of a session that ended, however it did. Whoever comes upon it takes it away.
  */
 
-#define FORMAT "1" /* of the mail; another, when a line of it is written otherwise */
+#define FORMAT "2" /* of the mail; another, when a line of it is written otherwise */
 
 #define ABOUT ".about"
 #define MAIL  ".mail"
@@ -70,7 +73,7 @@ internal String8 about_line(Arena *arena, AgentSession const *s) {
     OutField(&o, s->state);
     OutF(&o, "\t%llu\t", (unsigned long long)s->since);
     OutField(&o, s->root);
-    OutStr(&o, Str8Lit("\t" FORMAT "\n"));
+    OutF(&o, "\t" FORMAT "\t%d\t%u\n", s->takes ? 1 : 0, s->pid);
     String8 line = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
     return line;
@@ -95,7 +98,7 @@ b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose) {
     box->id = id;
     box->mail = box_file(arena, id, MAIL);
     /* the mail before the rest: who finds the session can write to it */
-    if (!OS_FileWritePrivate(box->mail, Str8(0, 0)) || !Mailbox_Whose(box, whose)) {
+    if ((whose->takes && !OS_FileWritePrivate(box->mail, Str8(0, 0))) || !Mailbox_Whose(box, whose)) {
         Mailbox_Close(box);
         return b_false;
     }
@@ -114,18 +117,36 @@ typedef struct MailHeld {
     struct MailHeld *next;
 } MailHeld;
 
-/* one line of the mail, put with those that are held */
-internal void mail_hold(Mailbox *box, String8 line) {
+/* a line of the mail, its fields still as they are written; false: it is none, or was cut short */
+internal b32 mail_line(String8 line, UserMsg *m) {
     String8 end = Str8Lit("\t.");
     if (line.size < end.size || !Str8Match(Str8Skip(line, line.size - end.size), end))
-        return; /* cut short */
+        return b_false;
     line.size -= end.size;
     String8 kind = Str8Eat(&line, '\t');
-    UserMsg m = { 0 };
-    m.time = Str8ToU64(Str8Eat(&line, '\t'), 10);
-    m.number = Str8ToU64(Str8Eat(&line, '\t'), 10);
-    m.kind = Str8Match(kind, Str8Lit("now")) ? Mail_Now : Str8Match(kind, Str8Lit("drop")) ? Mail_Drop : Mail_Write;
-    if (m.kind == Mail_Write && !Str8Match(kind, Str8Lit("write")))
+    *m = (UserMsg){ 0 };
+    m->time = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    m->number = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    m->kind = Str8Match(kind, Str8Lit("now")) ? Mail_Now : Str8Match(kind, Str8Lit("drop")) ? Mail_Drop : Mail_Write;
+    m->root = Str8Eat(&line, '\t');
+    m->desk = Str8Eat(&line, '\t');
+    m->place = Str8Eat(&line, '\t');
+    m->text = line;
+    return m->kind != Mail_Write || Str8Match(kind, Str8Lit("write"));
+}
+
+/* its fields as they were meant, in an arena of the caller's */
+internal void mail_unescape(Arena *arena, UserMsg *m) {
+    m->root = Str8Unescape(arena, m->root);
+    m->desk = Str8Unescape(arena, m->desk);
+    m->place = Str8Unescape(arena, m->place);
+    m->text = Str8Unescape(arena, m->text);
+}
+
+/* one line of the mail, put with those that are held */
+internal void mail_hold(Mailbox *box, String8 line) {
+    UserMsg m;
+    if (!mail_line(line, &m))
         return;
     MailHeld **at = &box->held;
     for (; *at; at = &(*at)->next)
@@ -138,9 +159,7 @@ internal void mail_hold(Mailbox *box, String8 line) {
             return; /* handed on already, and that was said */
     if (m.kind == Mail_Drop)
         return;
-    m.root = Str8Unescape(box->arena, Str8Eat(&line, '\t'));
-    m.place = Str8Unescape(box->arena, Str8Eat(&line, '\t'));
-    m.text = Str8Unescape(box->arena, line);
+    mail_unescape(box->arena, &m);
     *at = PushStruct(box->arena, MailHeld);
     (*at)->msg = m;
 }
@@ -176,6 +195,23 @@ b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out) {
     return b_true;
 }
 
+b32 Mail_Find(Arena *arena, String8 box, u64 number, UserMsg *out) {
+    *out = (UserMsg){ 0 };
+    if (!is_box_id(box) || !number)
+        return b_false;
+    String8 rest = OS_FileRead(arena, box_file(arena, box, MAIL));
+    while (rest.size) {
+        UserMsg m;
+        /* (the first with that number: what comes after it says only that it goes at once, or is taken back) */
+        if (!mail_line(Str8Eat(&rest, '\n'), &m) || m.number != number || m.kind == Mail_Drop)
+            continue;
+        mail_unescape(arena, &m);
+        *out = m;
+        return b_true;
+    }
+    return b_false;
+}
+
 void Mailbox_Close(Mailbox *box) {
     if (box->lock == -1)
         return;
@@ -193,15 +229,43 @@ internal b32 on_one_project(String8 a, String8 b) {
                                            (outer.size && outer.str[outer.size - 1] == '/'));
 }
 
+/* The map's own first, then the one written to last, then the last one started. Those that can't be written to stand after all
+ * that can: nobody looks for them */
 internal int cmp_session(void const *a, void const *b, void *ctx) {
     (void)ctx;
     AgentSession const *x = (AgentSession const *)a, *y = (AgentSession const *)b;
+    if ((x->can == Session_Can) != (y->can == Session_Can))
+        return x->can == Session_Can ? -1 : 1;
+    if (x->belongs != y->belongs)
+        return x->belongs ? -1 : 1;
+    if (x->last != y->last)
+        return x->last ? -1 : 1;
     if (x->started != y->started)
         return x->started > y->started ? -1 : 1;
     return Str8Cmp(x->id, y->id);
 }
 
-u32 Sessions_List(Arena *arena, String8 root, AgentSession **out) {
+/* what stands in ID.about */
+internal AgentSession about_read(Arena *arena, String8 id) {
+    String8 line = OS_FileRead(arena, box_file(arena, id, ABOUT));
+    line = Str8Eat(&line, '\n');
+    AgentSession s = { .id = id };
+    s.session = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.from = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.started = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    s.state = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.since = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    s.root = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    b32 known = Str8Match(Str8Eat(&line, '\t'), Str8Lit(FORMAT));
+    s.takes = Str8Match(Str8Eat(&line, '\t'), Str8Lit("1"));
+    s.pid = (u32)Str8ToU64(line, 10);
+    s.can = !known ? Session_OtherLopan : s.takes ? Session_Can : Session_TakesNone;
+    return s;
+}
+
+/* the sessions that run, in no order */
+internal u32 sessions_all(Arena *arena, AgentSession **out) {
     *out = 0;
     String8 dir = sessions_dir(arena);
     if (!dir.size)
@@ -219,22 +283,71 @@ u32 Sessions_List(Arena *arena, String8 root, AgentSession **out) {
         if (files.kinds[i] != OS_Kind_File || !is_box_id(id) || !Str8Match(Str8Skip(name, 12), end) ||
             !box_lives(arena, id))
             continue;
-        String8 line = OS_FileRead(arena, Str8PathJoin(arena, dir, name));
-        line = Str8Eat(&line, '\n');
-        AgentSession s = { .id = id };
-        s.session = Str8Unescape(arena, Str8Eat(&line, '\t'));
-        s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
-        s.from = Str8Unescape(arena, Str8Eat(&line, '\t'));
-        s.started = Str8ToU64(Str8Eat(&line, '\t'), 10);
-        s.state = Str8Unescape(arena, Str8Eat(&line, '\t'));
-        s.since = Str8ToU64(Str8Eat(&line, '\t'), 10);
-        s.root = Str8Unescape(arena, Str8Eat(&line, '\t'));
-        if (Str8Match(line, Str8Lit(FORMAT)) && s.root.size && on_one_project(s.root, root))
+        AgentSession s = about_read(arena, id);
+        if (s.root.size)
             all[n++] = s;
     }
-    Sort(all, n, sizeof(AgentSession), cmp_session, 0);
     *out = all;
     return n;
+}
+
+u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out, u32 *left_out) {
+    AgentSession *all;
+    u32 count = sessions_all(arena, &all), n = 0;
+    AgentSession *list = PushArray(arena, AgentSession, count + 1);
+    for (u32 i = 0; i < count; i++) {
+        AgentSession s = all[i];
+        /* an agent may have started two: the one that takes mail stands for it */
+        b32 other = b_false;
+        for (u32 k = 0; k < count && s.pid && !s.takes; k++)
+            other |= all[k].pid == s.pid && all[k].can == Session_Can;
+        if (other)
+            continue;
+        for (String8 rest = map->folders; rest.size;) {
+            String8 folder = Str8Eat(&rest, '\n');
+            s.belongs |= folder.size > 1 && on_one_project(s.root, folder);
+        }
+        s.last = map->last.size && Str8Match(s.session, map->last);
+        list[n++] = s;
+    }
+    if (n)
+        Sort(list, n, sizeof(AgentSession), cmp_session, 0);
+    *left_out = n > SESSIONS_MOST ? n - SESSIONS_MOST : 0;
+    *out = list;
+    return n - *left_out;
+}
+
+String8 Session_Number(Arena *arena, String8 id) {
+    return is_box_id(id) ? about_read(arena, id).session : Str8(0, 0);
+}
+
+internal String8 last_file(Arena *arena, String8 root) {
+    String8 dir = sessions_dir(arena);
+    return dir.size ? Str8F(arena, "%.*s/last-%.*s", Str8Expand(dir),
+                            Str8Expand(Str8Prefix(HashToHex(arena, HashBytes(root)), 12)))
+                    : Str8(0, 0);
+}
+
+String8 Session_Last(Arena *arena, String8 root) {
+    String8 path = last_file(arena, root);
+    return path.size ? Str8Trim(OS_FileRead(arena, path)) : Str8(0, 0);
+}
+
+void Session_SetLast(String8 root, String8 session) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 path = last_file(t.arena, root);
+    if (path.size)
+        OS_FileWritePrivate(path, session);
+    ScratchRelease(t);
+}
+
+String8 Mailbox_Of(Arena *arena, String8 session) {
+    AgentSession *all;
+    u32 n = session.size ? sessions_all(arena, &all) : 0;
+    for (u32 i = 0; i < n; i++)
+        if (all[i].can == Session_Can && Str8Match(all[i].session, session))
+            return all[i].id;
+    return Str8(0, 0);
 }
 
 b32 Session_Write(String8 id, UserMsg m) {
@@ -254,6 +367,8 @@ b32 Session_Write(String8 id, UserMsg m) {
         OutF(&o, "%s\t%llu\t%llu\t", kinds[m.kind], (unsigned long long)(m.time ? m.time : OS_UnixTime()),
              (unsigned long long)m.number);
         OutField(&o, m.root);
+        OutStr(&o, Str8Lit("\t"));
+        OutField(&o, m.desk);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.place);
         OutStr(&o, Str8Lit("\t"));

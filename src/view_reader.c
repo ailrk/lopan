@@ -52,6 +52,11 @@ internal u32 reader_words(String8 s, u8 *out, u32 cap, u32 letters) {
     return n;
 }
 
+String8 View_Said(Arena *arena, String8 s) {
+    u8 *out = PushArray(arena, u8, s.size + 1);
+    return Str8(out, reader_words(s, out, (u32)s.size, (u32)s.size));
+}
+
 internal Reader *reader_find(View *v, u64 word) {
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].word == word)
