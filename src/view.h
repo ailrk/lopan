@@ -75,6 +75,8 @@ typedef enum {
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
+    VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
+                  * before gives none any more. 0: to all */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
 } ViewCmdKind;
 

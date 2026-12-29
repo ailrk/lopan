@@ -733,7 +733,8 @@ typedef struct {
     f64 given_at, sent_at; /* since when; sent_at: that, or when it was handed on */
     b32 got;               /* handed on: it can't be taken back any more */
     b32 failed;            /* it couldn't be written there */
-    b32 reads;             /* it lets the session read this map: that was said when it was written */
+    b32 reads; /* it lets the session read this map: that was said when it was written, and no No came since */
+    u64 of;    /* that session, as ChatSession.hash: cleared since, it has another, and a No may be to either */
     enum {
         Back_No,
         Back_Away, /* it is to be taken back */
@@ -769,7 +770,7 @@ typedef struct {
     u32 place_len;
     u64 no_place;    /* the x was clicked while this was to go along (its id, hashed): it doesn't */
     b32 asked;       /* agents can ask for this map (View_SetAsked) */
-    u64 reads_of;    /* the session (its mailbox) for which it was last said that it may read, */
+    u64 reads_of;    /* the session (its mailbox and its number) for which it was last said that it may read, */
     f64 reads_since; /* and since when */
     /* where things were drawn, for a script */
     f32 head_y, line_y, about_y, menu_y;

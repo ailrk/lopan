@@ -1138,6 +1138,9 @@ internal void run_commands(App *a) {
         case VCmd_Write:
             session_write(a, &c);
             break;
+        case VCmd_NoRead:
+            pass_end(a, c.number);
+            break;
         case VCmd_Pins:
             pins_save(a, c.text);
             break;

@@ -463,6 +463,7 @@ internal void chat_send(View *v) {
     m->text_len = (u32)text.size;
     MemCopy(m->text, text.str, text.size);
     m->reads = chat_reads_said(v);
+    m->of = c->to.hash;
     String8 place = chat_about(v);
     if (place.size <= sizeof(m->place)) {
         m->place_len = (u32)place.size;

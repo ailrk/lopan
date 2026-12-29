@@ -47,6 +47,13 @@ internal void pass_drop(App *a, u64 number) {
             a->passes[k] = a->passes[--a->pass_count];
 }
 
+/* the user said No to that session, or took the leave out (0: to any): what was written to it gives nothing any more */
+internal void pass_end(App *a, u64 session) {
+    for (u32 k = a->pass_count; k-- > 0;)
+        if (!session || a->passes[k].session == session)
+            a->passes[k] = a->passes[--a->pass_count];
+}
+
 /* the word for that message; the same again when it is sent once more */
 internal String8 pass_make(App *a, u64 number, String8 session) {
     if (!a->desk.arena)

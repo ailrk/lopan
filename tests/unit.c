@@ -3241,7 +3241,6 @@ static void test_chat_reads(void) {
           !View_ReaderGiven(v, 10));
 }
 
-/* large letters, small windows, many that wait: all under the log stays in its panel, and what has no room is counted */
 /* where an entry's words stand in the window, as drawn last; -1: it isn't shown */
 static f32 stands_at(View *v, LogNo no) {
     LogRow *r = log_row_of(v, no);
@@ -3401,6 +3400,7 @@ static void test_chat_blinks(void) {
     }
 }
 
+/* large letters, small windows, many that wait: all under the log stays in its panel */
 static void test_chat_foot_room(void) {
     f32 const windows[][2] = { { 1300, 860 }, { 800, 600 }, { 1200, 800 }, { 500, 400 }, { 700, 300 } },
               uis[] = { 1, 1.5f, 2 };
@@ -3474,6 +3474,95 @@ static void test_wheel_kind(void) {
     while (n < 100 && View_WheelIsPad(&k, 1, 0, 0.125f, t += 0.05))
         n++;
     CHECK(n > 8 && n < 20); /* a wheel in eighths after fingers: found out */
+}
+
+/* a No is for all that was written before it: what still waits gives no leave any more, whatever comes after */
+static void test_chat_reads_ended(void) {
+    AgentSession s[2] = { { .id = Str8Lit("0123456789ab"), .session = Str8Lit("one"), .state = Str8Lit("works") },
+                          { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .state = Str8Lit("works") } };
+    for (u32 how = 0; how < 6; how++) {
+        View *v = held_view();
+        View_SetAsked(v, b_true);
+        s[1].session = Str8Lit("two");
+        View_SetSessions(v, s, 2, 0, 1000, 1);
+        for (u32 k = 0; k < 2; k++) { /* one waits for each */
+            v->now += 10;
+            chat_attach(v, k);
+            chat_reads_shown(v);
+            v->now += 2;
+            View_Text(v, Str8Lit("read it"));
+            View_Key(v, VKey_Enter, 0);
+        }
+        ChatMsg *m = v->chat.waits;
+        CHECK(v->chat.wait_count == 2 && m[0].reads && m[1].reads);
+        CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+        while (View_NextCommand(v).kind != VCmd_None)
+            ;
+        Hot sign = { .kind = Hot_ReaderSign }, no = { .kind = Hot_ReaderAnswer, .arg = Read_No };
+        Hot leave = { .kind = Hot_ChatReads };
+        if (how == 0 || how == 3) { /* No, on the line; also when it was cleared while the line stood */
+            if (how == 3) {
+                s[1].session = Str8Lit("cleared");
+                View_SetSessions(v, s, 2, 0, 1001, 1);
+            }
+            v->reader_line = 1;
+            v->reader_since = v->now - 2;
+            CHECK(reader_press(v, &no));
+        } else if (how == 1) { /* it read, and is stopped */
+            CHECK(View_ReaderGiven(v, 8) && reader_press(v, &sign));
+        } else if (how == 2) { /* the leave taken out, and put in again: for the next message */
+            CHECK(reader_press(v, &leave) && reader_press(v, &leave) && View_ChatMayRead(v) == ChatRead_May);
+        } else if (how == 4) { /* another map: for nobody */
+            View_ReadersGone(v);
+            CHECK(!m[0].reads && !m[1].reads && !chat_reads_said(v));
+            continue;
+        } else { /* another's No */
+            CHECK(View_ReaderAsks(v, 9, Str8Lit("claude"), Str8Lit("three"), Str8(0, 0), Str8(0, 0)));
+            v->readers[1].may = Read_Yes;
+            sign.arg = 1;
+            CHECK(reader_press(v, &sign) && m[0].reads && m[1].reads);
+            continue;
+        }
+        CHECK(m[0].reads && !m[1].reads);
+        ViewCmd c = View_NextCommand(v);
+        CHECK(c.kind == VCmd_NoRead && c.number == Str8Hash(Str8Lit("two")));
+        s[1].session = Str8Lit("cleared again");
+        s[1].state = Str8Lit("rests");
+        View_SetSessions(v, s, 2, 0, 1002, 1);
+        while ((c = View_NextCommand(v)).kind != VCmd_Write && c.kind != VCmd_None)
+            ;
+        CHECK(c.kind == VCmd_Write && !c.may_read);
+        s[1].state = Str8Lit("works");
+    }
+
+    /* "may not" stands, and the session is cleared: "may" has to stand for its second, too */
+    View *v = held_view();
+    View_SetAsked(v, b_true);
+    s[1].session = Str8Lit("two");
+    View_SetSessions(v, s, 2, 0, 1000, 1);
+    chat_attach(v, 1);
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+    v->readers[0].may = Read_No;
+    chat_reads_shown(v);
+    v->now += 10;
+    chat_reads_shown(v);
+    s[1].session = Str8Lit("cleared");
+    View_SetSessions(v, s, 2, 0, 1001, 1);
+    CHECK(View_ChatMayRead(v) == ChatRead_May && !chat_reads_said(v));
+    chat_reads_shown(v);
+    CHECK(!chat_reads_said(v));
+    v->now += 1.1;
+    chat_reads_shown(v);
+    CHECK(chat_reads_said(v));
+
+    /* the same when the No goes because the program it was said to has ended */
+    CHECK(View_ReaderAsks(v, 9, Str8Lit("claude"), Str8Lit("cleared"), Str8(0, 0), Str8(0, 0)));
+    v->readers[1].may = Read_No;
+    chat_reads_shown(v);
+    v->now += 10;
+    View_ReaderGone(v, 9);
+    chat_reads_shown(v);
+    CHECK(View_ChatMayRead(v) == ChatRead_May && !chat_reads_said(v));
 }
 
 /* a place shown is in the log under its session's name; and what another moved the map to isn't hidden */
@@ -4472,6 +4561,7 @@ int main(void) {
     test_page_aside(arena);
     test_reader_after();
     test_chat_reads();
+    test_chat_reads_ended();
     test_chat_reads_drawn();
     test_fit_beside_log();
     test_show_signed();

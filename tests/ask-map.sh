@@ -269,6 +269,21 @@ check "beside the line stands that it may then read (got: $(grep "^chat_reads" "
 check "before the message is handed on its word gives nothing, nor a second time (got: $(tr "\n" " " < "$t/forged"))" '[ "$(tr "\n" " " < "$t/forged")" = "asked asked " ]'
 check "the session it went to reads, without a click (got: $(answer 2 | cut -c1-60))" 'answer 2 | grep -q "database" && [ "$(grep -c "^reader yes" "$t/said")" -ge 1 ]'
 
+# the leave taken out once the message was handed on, and put in again for the next one: the word it had gives nothing any more
+rm -rf "$t/state/lopan/sessions" "$t/state/lopan/inbox" "$t/written"
+(
+    printf '{"jsonrpc":"2.0","id":100,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}\n'
+    the_map
+    printf '{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+    until_there '[ -f "$t/written" ]'
+    call 2 read "{\"map\":\"$M\",\"place\":\"db\"}"
+    until_there '[ -n "$(answer 2)" ]'
+) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\t0\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
+at=$(sed -n 's/^reads_at \([0-9]*\) \([0-9]*\)$/\1 \2/p' "$t/said" | head -1)
+window "desk; refresh; type i; key enter; state; wait 2; type why; key enter; sh sleep 1; refresh; click $at; state; click $at; state; sh touch $t/written; desk; state; desk; state; sh sleep 0.5"
+wait
+check "taken out after it was handed on, the leave is gone (got: $(grep "^chat_reads\|^reader" "$t/said" | tr "\n" " "); $(answer 2 | cut -c1-40))" 'grep -q "^got" "$t/state/lopan/inbox"/* && grep -q "^chat_reads may not" "$t/said" && [ "$(grep "^chat_reads" "$t/said" | tail -1)" = "chat_reads may" ] && answer 2 | grep -q "^You may not read this map yet"'
+
 # the sessions that work in a folder the source names stand first; what one on another machine says of folders is meant for there
 rm -rf "$t/state/lopan/sessions"
 mkdir -p "$t/state/lopan/sessions" "$t/code2"
