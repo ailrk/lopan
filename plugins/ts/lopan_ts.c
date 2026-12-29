@@ -34,7 +34,8 @@ typedef enum {
                        @public.name a name the file exports (an export list). A file that says either
                        of something keeps the rest of its top-level definitions to itself */
     Cap_Member,  /* @member      the definition at this node is a member of something (a method) */
-    Cap_Skip,    /* @skip        the definition at this node is not one after all; nor is a mention there one */
+    Cap_Entry, /* @entry       the definition at this node is called from outside the code (at the start, by a test runner) */
+    Cap_Skip, /* @skip        the definition at this node is not one after all; nor is a mention there one */
     Cap_Open, /* @open        the definition at this node runs on to the next definition (a label, a lemma and its proof) */
     Cap_Alias,     /* @alias       another name for the definition around it */
     Cap_Ref,       /* @ref.TYPE    a mention of a name */
@@ -60,7 +61,7 @@ typedef struct {
     TSNode node;
     u32 byte0, byte1, line0, line1, pattern, name_byte, name_line, name_col;
     String8 kind, name;
-    b32 anon, private, skip, seq, member, open;
+    b32 anon, private, skip, seq, member, open, entry;
 } Def;
 
 typedef struct {
@@ -305,6 +306,8 @@ internal Lang load_lang(Arena *arena, String8 name) {
             c->kind = Cap_Public;
         else if (Str8Match(head, Str8Lit("member")))
             c->kind = Cap_Member;
+        else if (Str8Match(head, Str8Lit("entry")))
+            c->kind = Cap_Entry;
         else if (Str8Match(head, Str8Lit("skip")))
             c->kind = Cap_Skip;
         else if (Str8Match(head, Str8Lit("open")))
@@ -758,6 +761,7 @@ typedef struct {
     Names public_names;   /* ... or by name */
     Ranges skips;         /* nodes that are neither definitions nor mentions */
     Ranges members;       /* definitions that belong to a type (a.name finds them) */
+    Ranges entries;       /* definitions that something outside the code calls */
     Ranges opens;         /* definitions that run on to the next one (a section, a label) */
     LineRanges qualified; /* lines whose imports are used as module.name */
     LineRanges docs;      /* comments, which belong to the definition below them */
@@ -936,6 +940,10 @@ internal void take_match(Scan *s, TSQueryMatch *m) {
             range_add(arena, &s->members, b0, b1);
             break;
 
+        case Cap_Entry:
+            range_add(arena, &s->entries, b0, b1);
+            break;
+
         case Cap_Open:
             range_add(arena, &s->opens, b0, b1);
             break;
@@ -1091,6 +1099,9 @@ internal void settle_defs(Scan *s) {
         }
         if (marks(&s->members, d)) {
             d->member = b_true;
+        }
+        if (marks(&s->entries, d)) {
+            d->entry = b_true;
         }
         if (marks(&s->opens, d)) {
             d->open = b_true;
@@ -1412,7 +1423,8 @@ internal void write_defs(Scan *s, String8 path) {
         put_field(d->kind);
         printf("\t%u\t%u\t", d->line0, d->line1);
         put_field(d->name);
-        printf("\t%s%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "", d->member ? "m" : "");
+        printf("\t%s%s%s%s%s", d->anon ? "a" : "", d->private ? "p" : "", d->seq ? "s" : "", d->member ? "m" : "",
+               d->entry ? "e" : "");
         if (d->name_line) {
             printf("\t%u\t%u", d->name_line, d->name_col);
         }

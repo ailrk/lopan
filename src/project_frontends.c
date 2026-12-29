@@ -473,6 +473,7 @@ internal void place_defs(Assembly *a) {
         n->private = d.private;
         n->seq = d.seq;
         n->member = d.member;
+        n->entry = d.entry;
         n->name_line = d.name_line;
         if (!d.anon && d.name.size) {
             name_add(a, d.name, at, d.member, d.private);
@@ -812,6 +813,8 @@ internal void answer_def(AnswerFile *a, String8 *fld, u32 nf) {
             d->seq = b_true;
         if (flags.str[k] == 'm')
             d->member = b_true;
+        if (flags.str[k] == 'e')
+            d->entry = b_true;
     }
     if (!d->name.size)
         d->anon = b_true;

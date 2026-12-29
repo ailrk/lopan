@@ -125,6 +125,10 @@ it isn't known which is meant: a function there once for every system, and
 its callers. No edge or mention is written for such a place. The value is
 how often, and the language; then for each file its path, a tab, and the
 `line:col` of each place, the first 100 of all.
+`itself` is on a definition that calls itself: the line of the first such
+call, counted from the definition's first (0), and how many there are. No
+edge or mention is written for them. `called` (`outside`) is on one that
+something outside the code calls: at the program's start, a test runner.
 A source can also say `lit`: how much of the node, from 0 to 1, is what was
 selected before the grain changed ([remote.md](remote.md)).
 

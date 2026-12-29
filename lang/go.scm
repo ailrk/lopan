@@ -15,6 +15,10 @@
 (source_file (var_declaration (var_spec name: (identifier) @name)) @def.var)
 (const_spec name: (identifier) @alias)
 
+; ---- called from outside the code: at the start ----
+
+(function_declaration name: (identifier) @_n (#eq? @_n "init")) @entry
+
 ; ---- mentions ----
 
 (call_expression function: (identifier) @ref.call)

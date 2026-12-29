@@ -381,6 +381,9 @@ internal void add_file_nodes(Project *p, Index *ix, Arena *arena, PFile *f) {
         if (n->private) {
             Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));
         }
+        if (n->entry) {
+            Idx_AddAttr(ix, n->id, Str8Lit("called"), Str8Lit("outside"));
+        }
     }
 }
 
@@ -467,6 +470,9 @@ typedef struct {
     PFile *f;
     u32 seen_count; /* how many files it sees names of */
     b32 reach_done; /* `reached` is filled for it */
+    struct SelfCalls {
+        u32 count, line;
+    } *selfs; /* by node: how often it calls itself, and where first */
 } Matching;
 
 /* the mention being matched, and the names it could mean: names[first .. end] */
@@ -906,6 +912,7 @@ internal Found in_this_file(Matcher *m, Matching *mt, Mention *mn, Match *out) {
 
     for (u32 up = r->node; up != NONE; up = f->nodes[up].parent) {
         if (up == found) {
+            out->node = found;
             return Found_Self;
         }
     }
@@ -1112,6 +1119,10 @@ internal void match_mention(Matcher *m, Matching *mt, PRef *r) {
     Match match = { NONE, NONE, b_false };
     Found here = in_this_file(m, mt, &mn, &match);
     if (here == Found_Self) {
+        struct SelfCalls *s = &mt->selfs[match.node];
+        if (Str8Match(mn.type, Str8Lit("call"))) {
+            s->line = s->count++ ? Min(s->line, r->line) : r->line;
+        }
         return;
     }
     b32 found = here == Found_It;
@@ -1131,6 +1142,20 @@ internal void match_mention(Matcher *m, Matching *mt, PRef *r) {
     Idx_AddRef(m->ix, mn.type, src, r->line, r->col, mn.name, dst, match.guess);
 }
 
+/* What calls itself: no mention and no edge, as it says nothing of how things hang together; but whoever changes a function's
+ * arguments wants to know. The line is counted from its first, so that it stays when the definition moves */
+internal void say_selfs(Matcher *m, Matching *mt) {
+    PFile *f = mt->f;
+    for (u32 k = 0; k < f->node_count; k++) {
+        struct SelfCalls *s = &mt->selfs[k];
+        if (!s->count || !Str8Match(place_id(m->p, f, k), f->nodes[k].id)) /* (at the grain of files it has no node) */
+            continue;
+        u8 text[32];
+        i32 size = snprintf((char *)text, sizeof(text), "%u %u", s->line - f->nodes[k].line0, s->count);
+        Idx_AddAttr(m->ix, f->nodes[k].id, Str8Lit("itself"), Str8(text, (usize)size));
+    }
+}
+
 internal void match_file(Matcher *m, u32 i) {
     Project *p = m->p;
     Matching mt = { .i = i, .f = &p->files[i] };
@@ -1140,9 +1165,11 @@ internal void match_file(Matcher *m, u32 i) {
     see_unit_and_imports(m, &mt, unit);
     add_def_sites(p, m->ix, mt.f);
     if (mt.f->node_count || m->name_count) {
+        mt.selfs = PushArray(m->arena, struct SelfCalls, mt.f->node_count + 1);
         for (u32 k = 0; k < mt.f->ref_count; k++) {
             match_mention(m, &mt, &mt.f->refs[k]);
         }
+        say_selfs(m, &mt);
     }
     ArenaTempEnd(scratch);
 }
