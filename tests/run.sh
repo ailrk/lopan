@@ -1622,6 +1622,16 @@ X
         out="$out$(found "type /; type $words; wait 1; state" | grep '^find ' | tr '\n' '|')"
     done
     check "find: more than fits, a refusal, and nothing are three answers (got: $out)" '[ "$out" = "find fi has more than these: type more|find fi: still reading|find nothing by that name, here or at fi|" ]'
+    # a search may change what the box found can be opened on (a tab for what was found): Enter has the window look at once, so
+    # that `o` opens on it, whether the row was the source's (near) or the window's own (b.txt). Paused, nothing moves for it
+    printf 'remote.fo env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_FOUND=1\nremote.fo.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    opened() { "$app" fo:/x --size 1200x800 --script "$1" 2>/dev/null | sed -n 's/^editor_tab 1 1 //p; s/^sel_box \([^ ]*\) .*/at \1/p' | tr '\n' '|'; }
+    out=$(opened "type /; type near; wait 1; key enter; due; type o; wait 1; state") || true
+    check "find: Enter on a row of the source's that is on the map looks at once, and o opens on the tab that is new (got: $out)" 'echo "$out" | grep -q "found|"'
+    out=$(opened "type /; type b.txt; wait 1; key enter; due; type o; wait 1; state") || true
+    check "find: and so on a row of the window's own (got: $out)" 'echo "$out" | grep -q "found|"'
+    out=$(opened "refresh; goto d/b.txt; state; key space; type /; type near; wait 1; key enter; due; state; type o; wait 1; state") || true
+    check "find: paused, the box stays where it is, and o opens on that tab (got: $out)" 'echo "$out" | grep -qE "^at ([0-9.]+)\|at \1\|" && echo "$out" | grep -q "found|"'
     # the row chosen is held by what it is: something new above it is not what Enter takes
     printf 'remote.gw env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_GROWS=1\nremote.gw.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     out=$("$app" gw:/x --script "refresh; type /; type many; wait 1; key down; refresh; state; key enter; state" 2>/dev/null | grep -E '^seeking|^search_none' | tr '\n' '|') || true

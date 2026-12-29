@@ -116,6 +116,7 @@
 # it, and d/a.txt, which is on the map; `near` only d/b.txt, on the map too; `many` as many as asked for, and more;
 # `lost` a node that never comes; `busy` is refused; `late` comes after FAKE_LATE seconds (1);
 # anything else is not found.
+# FAKE_FOUND=1 (with FAKE_FIND): d/b.txt has the tab `texts`; once a search was asked for, `found` stands before it.
 LC_ALL=C
 export LC_ALL
 tab=$(printf '\t')
@@ -133,6 +134,7 @@ flags="layout-given"
 [ "${FAKE_INSIGHT:-}" = 1 ] && flags="$flags in-sight"
 [ "${FAKE_FIND:-}" = 1 ] && flags="$flags find"
 far=0 # d/far.txt is selected (FAKE_FIND)
+found="" # a search was asked for (FAKE_FOUND)
 paused=0
 dropped=0 # d/a.txt is out of the index (FAKE_DROP)
 word1=page # a page's first word: its cell can be changed (edit: write e:w1)
@@ -260,6 +262,7 @@ index() {
         parts=" parts" tint="tint"; [ "$FAKE_PARTS" = old ] && parts="" tint=""
         for id in d/a.txt d/b.txt; do printf 'a\t%s\ttabs\trows\\t1\\t\\tfirst panel%s\\nbytes\\t1\\t\\t%s\n' "$id" "$parts" "$tint"; done
     fi
+    [ "${FAKE_FOUND:-}" = 1 ] && printf 'a\td/b.txt\ttabs\t%stexts\\t1\n' "$found"
     [ "${FAKE_PAGES:-}" = 1 ] && printf 'a\td/a.txt\tpages\t3\na\td/b.txt\tpages\t2\n'
     if [ -n "${FAKE_TABS:-}" ]; then
         # pages of the log: as FAKE_LOG_PAGES says now; events are gone while that file says `gone`
@@ -412,6 +415,7 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
             answer ok "1${tab}0${tab}0$news" ;;
         find) # MAX WORDS
             max=$(cut -f1 "$tmpbody"); words=$(cut -f2 "$tmpbody")
+            found='found\t1\n'
             hit="d/far.txt${tab}far.txt${tab}file${tab}d > the far end"
             case "$words" in
                 far) answer ok "0

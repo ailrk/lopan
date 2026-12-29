@@ -25,6 +25,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
+- After a search, `o` pressed right away opens the tab with what was found. For up to a second it could open another one and stay there.
 - A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.

@@ -384,6 +384,15 @@ internal b32 sc_clipboard(ScriptArgs *s) {
     ScratchRelease(t);
     return b_true;
 }
+/* the look a window takes by itself at once, as something is awaited (VCmd_Look); none was asked for: no look */
+internal b32 sc_due(ScriptArgs *s) {
+    App *a = s->a;
+    if (a->next_refresh)
+        return b_true;
+    a->next_refresh = OS_NowMs() + REFRESH_MS;
+    refresh(a);
+    return b_true;
+}
 internal b32 sc_typed(ScriptArgs *s) {
     printf("%.*s\n", Str8Expand(View_Typed(s->a->view)));
     return b_true;
@@ -448,6 +457,7 @@ enum {
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   size W H       lopan's window made that size
  *   wait SECONDS   let time pass                   refresh        look at the disk now
+ *   due            the look asked for just now, if one was (a window takes it by itself)
  *   sh COMMAND     run it (no `;` in it), e.g. to change a file before `refresh`
  *   set KEY [V]    a setting                       layer NAME     a layer on or off
  *   print          the selection's id              state          what is on screen, line by line
@@ -492,6 +502,7 @@ internal struct {
     { "page", sc_page, 0 },
     { "wait", sc_wait, Sc_NoProject | Sc_OwnClock },
     { "refresh", sc_refresh, Sc_OwnClock },
+    { "due", sc_due, Sc_OwnClock },
     { "sh", sc_sh, 0 },
     { "set", sc_set, 0 },
     { "layer", sc_layer, 0 },

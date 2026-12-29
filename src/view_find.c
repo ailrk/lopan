@@ -235,6 +235,9 @@ internal void hit_pick(View *v, u32 k) {
     if (node != NONE) {
         searched_add(v, node);
         go_to(v, node, b_true);
+        /* the search may have given it more to open (a tab for what was found): that comes with a look */
+        if (source_finds(v))
+            ask(v, VCmd_Look);
     } else if (k < hits_all(v)) {
         seek(v, &v->found.hits[v->find_rows[k - v->hit_count]]);
     }
