@@ -843,6 +843,9 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
             OutStr(message, OutString(&said));
         }
         ArenaRelease(said.arena);
+        String8 back = OutString(&one);
+        if (back.size && back.str[back.size - 1] != '\n')
+            OutStr(&one, Str8Lit("\n"));                  /* a source may leave it out; the next one's undo follows */
         steps[i].undo = Str8Copy(arena, OutString(&one)); /* refused, it may have one: of what stays done of it */
         if (ok)
             steps[i].done = b_true;
