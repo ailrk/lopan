@@ -737,7 +737,7 @@ internal char const *side_word(View *v, u32 side) {
 }
 
 /* a side's title, with how many places it has: "depends on 16", "used by 3";
- * "used by 3 boxes" on another program's map;
+ * "used by 3+" where there may be more, as it isn't clear which definition is meant; "used by 3 boxes" on another program's map;
  * "reaches", "reached from" with everything reached; a lines layer's type when one is on (lt) */
 internal int side_title(View *v, u32 side, u32 distinct, u32 lt, char *buf, usize size) {
     if (lt != NONE) {
@@ -748,7 +748,9 @@ internal int side_title(View *v, u32 side, u32 distinct, u32 lt, char *buf, usiz
     n = Min(n, (int)size - 1);
     /* On another program's map the number says what it counts, the boxes that lines lead to: a tab of the
      * editor may stand beside it with the same words, and count what its source counts */
-    char const *count = of_files(v) ? "%u" : distinct == 1 ? TRF("%u box") : TRF("%u boxes");
+    char const *count = of_files(v)     ? (side && v->in_unclear && !v->reach ? "%u+" : "%u")
+                        : distinct == 1 ? TRF("%u box")
+                                        : TRF("%u boxes");
     return n + snprintf(buf + n, size - n, count, distinct);
 }
 
@@ -862,7 +864,8 @@ internal int info_count_title(View *v, u32 side, u32 named, u32 nth, char *title
     u32 distinct = side ? v->in_distinct : v->out_distinct;
     if (nth < named)
         return side_title(v, side, distinct, NONE, title, size);
-    return snprintf(title, size, "%s  %u", side_word(v, side), distinct);
+    return snprintf(title, size, side && v->in_unclear && !v->reach ? "%s  %u+" : "%s  %u", side_word(v, side),
+                    distinct);
 }
 
 /* Folded: the two sides on one line, "depends on 16  ·  used by 1"; or

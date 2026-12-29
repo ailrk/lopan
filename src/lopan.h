@@ -231,7 +231,8 @@ u32 Idx_FindId(Index *ix, u32 id);   /* the node with that id, by its number: no
 /* a place as written by people: node id, path:line (the smallest place over it), or path */
 u32 Idx_Place(Index *ix, String8 place);
 String8 Idx_Attr(Index *ix, u32 node, String8 key); /* empty if absent */
-/* is it, or something in it, one of several definitions that a mention could mean (`unclear`, docs/format.md)? */
+/* is it, or something in it, one of several definitions that a mention from outside it could mean (`unclear`,
+ * docs/format.md)? NODE_NONE: is there any at all? */
 b32 Idx_Unclear(Index *ix, u32 node);
 b32 Idx_IsLayer(Index *ix, String8 name); /* the index names a layer so (its edges are not the code's) */
 void Idx_Write(Index *ix, Out *o, u32 what);

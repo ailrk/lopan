@@ -1061,13 +1061,26 @@ String8 Idx_Attr(Index *ix, u32 node, String8 key) {
     return Str8(0, 0);
 }
 
+internal b32 is_in(Index *ix, u32 at, u32 node) {
+    while (at != NODE_NONE && at != node)
+        at = ix->nodes[at].parent;
+    return at == node;
+}
+
 b32 Idx_Unclear(Index *ix, u32 node) {
     for (u32 i = 0; i < ix->attr_count; i++) {
-        if (!Str8Match(ix->attrs[i].key, Str8Lit("unclear")))
+        Attr *a = &ix->attrs[i];
+        if (!Str8Match(a->key, Str8Lit("unclear")) || !is_in(ix, a->node, node))
             continue;
-        for (u32 at = ix->attrs[i].node; at != NODE_NONE; at = ix->nodes[at].parent)
-            if (at == node)
+        if (node == NODE_NONE)
+            return b_true;
+        String8 places = a->value;
+        Str8Eat(&places, '\n');
+        while (places.size) {
+            String8 line = Str8Eat(&places, '\n');
+            if (!is_in(ix, Idx_Find(ix, Str8Eat(&line, '\t')), node))
                 return b_true;
+        }
     }
     return b_false;
 }
