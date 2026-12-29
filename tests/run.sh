@@ -598,8 +598,9 @@ EOF
     out="$was $(covered)"
     check "layers: a project's own is asked again when only what it reads changed, the project opened anew (got: $out)" '[ "$out" = "20 90" ]'
     if [ -x "$lapp" ]; then
-        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered; sh echo 55 > $ly/coverage.info; sh echo // >> $ly/src/top.js; refresh; value covered" 2>/dev/null | tr '\n' ' ') || true
+        out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered; sh echo 55 > $ly/coverage.info; sh echo // >> $ly/src/top.js; refresh; sh sleep 1; refresh; value covered" 2>/dev/null | tr '\n' ' ') || true
         (cd "$ly" && git checkout -q src/top.js)
+        # (it is made beside the map: what it says now comes with a later look)
         check "app: and while it is on, when the project changes too (got: $out)" '[ "$out" = "90 55 " ]'
         out=$("$lapp" "$ly" --script "goto src/c.js; layer covered; value covered" 2>/dev/null) || true
         check "app: and in a window opened anew (got: $out)" '[ "$out" = 55 ]'
@@ -1465,7 +1466,8 @@ X
     if [ "$(id -u)" != 0 ]; then
         half="$t/half-set"; mkdir -p "$half/a" "$half/z"; echo first > "$half/a/one.txt"; echo keep > "$half/a/two.txt"; echo last > "$half/z/one.txt"
         chmod 555 "$half/z"
-        out=$("$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
+        # (by a call, so that the program that writes is the one this script is a child of)
+        out=$(LOPAN_ASKS=call "$app" "$half" --script "goto a/one.txt; pick z/one.txt; sh mkdir $half/a/one.txt.tmp\$PPID; key delete; state; sh rmdir $half/a/one.txt.tmp\$PPID; sh cat $half/a/one.txt || echo it is gone; type u; state" 2>&1) || true
         chmod 755 "$half/z"
         check "ui: what is left of a set that failed half way can be undone (got: $(echo "$out" | grep -E '^toast|gone' | tr '\n' '|'))" 'echo "$out" | grep -q "it is gone" && echo "$out" | grep -q "^toast .*could not be taken back" && [ "$(cat "$half/a/one.txt" 2>&1)" = first ] && [ "$(cat "$half/z/one.txt")" = last ]'
     fi
@@ -2974,7 +2976,8 @@ X
     # was not asked for the idle time (a project of many languages is not many programs waiting)
     fr=$t/fronts
     cp -r "$m" "$fr"
-    out=$(LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
+    # (by a call: they are counted where they are started)
+    out=$(LOPAN_ASKS=call LOPAN_FRONTEND_IDLE=1 "$app" "$fr" --size 1200x800 --script "frontends; sh sh -c 'echo //more >> $fr/web/lib/util.js'; refresh; frontends; sh sleep 2; refresh; frontends" 2>/dev/null | sed -n 's/^frontends //p' | tr '\n' ' ')
     check "frontends: none stays at open, one from a change in its language, none after the idle time (got: $out)" '[ "$out" = "0 1 0 " ]'
     # a map dragged while its source sends a new index goes on moving: the update does not let go of it
     out=$(changing "wait 1; press 300 300; move 400 300; state; change; wait 1; move 500 300; state; move 600 300; release 600 300; state" | sed -n 's/^camera //p' | cut -d' ' -f1 | tr '\n' ' ')
@@ -3012,7 +3015,7 @@ X
     out=$(gr_run "type g; type 2; $(opens "$here_map" "$one"); grains; key g; type 2; grains; $(opens "$here_map" "$both"); grains")
     check "grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again (got: $out)" '[ "$out" = "near|far start it with more|beyond |near|far start it with more|beyond |far|" ]'
     out=$("$app" "$m" --grain block --size 1200x900 --script "grains; close; open $m; grains; type g; type f; close; open $m; grains" 2>/dev/null | tr '\n' '|') || true
-    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block||file|" ]'
+    check "grain: code too, and what the command line says goes before it, once (got: $out)" '[ "$out" = "block|def|file|" ]'
     out=$(gr_run "state; type g; type 2; state" | tr '|' '\n' | grep -E '^(feed|recent) ' | uniq | wc -l)
     check "grain: another one is no change of the map: nothing on the log, nothing for c (states that differ: $out)" '[ "$out" = 1 ]'
     # what was selected is lit in another grain: where its source says, or in code the place around it

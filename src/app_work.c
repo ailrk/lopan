@@ -322,9 +322,9 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
-/* who reads a folder of this machine: this program, as it always did; or it is asked for as one elsewhere is, by a call
- * (in a browser, which starts no program) or of a `lopan serve` started for it. LOPAN_ASKS: call, page (as in a
- * browser), serve */
+/* A folder of this machine is asked for as one elsewhere is, of a `lopan serve` started for it; in a browser, which starts no
+ * program, by a call. LOPAN_ASKS, for tests: call and page (by a call, the second as in a browser), no (this program reads
+ * it itself, as it did before there was anybody to ask) */
 internal Project *open_folder(Job *j) {
 #ifdef __EMSCRIPTEN__
     String8 asks = Str8Lit("page");
@@ -335,9 +335,9 @@ internal Project *open_folder(Job *j) {
         return Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     if (Str8Match(asks, Str8Lit("page")))
         return Proj_OpenHere(j->root, j->grain, Proj_Quiet | Proj_Lean, j->arena, &j->answer);
-    if (Str8Match(asks, Str8Lit("serve")))
-        return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
-    return Proj_Open(j->root, j->grain, Proj_Quiet);
+    if (Str8Match(asks, Str8Lit("no")))
+        return Proj_Open(j->root, j->grain, Proj_Quiet);
+    return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
 }
 
 internal void open_work(App *a, Job *j) {
