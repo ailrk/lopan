@@ -1,6 +1,6 @@
 /*
  * Made for tests: a random project on disk, changes to it, random edits; and the folder they are made in.
- * Included after prop.h by those that need it (code/tests/props.c, tests/ways.c, tests/props.c).
+ * Included after prop.h by those that need it (tests/ways.c, and tests/props.c here and in lopan-code).
  */
 #ifndef MADE_H
 #define MADE_H

@@ -9,7 +9,7 @@ one after another.
 
 The format is the part of lopan meant to last. It's small enough that you
 could write it from another language in an afternoon. (Language frontends speak a smaller
-protocol and leave ids and hashes to lopan: see frontends.md. A tool that
+protocol and leave ids and hashes to lopan: see lopan-code's docs/frontends.md. A tool that
 knows a whole project, such as a compiler's index, can instead write this
 format directly.)
 

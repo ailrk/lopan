@@ -140,7 +140,7 @@ language.
     modules nothing imports, declarations that name the directory rather
     than the file (`package com.x;`), and paths in build files.
 - A rename is only as good as the index: mentions are matched by name
-  (see frontends.md). A mention the index missed keeps the old name, and a
+  (see lopan-code's docs/frontends.md). A mention the index missed keeps the old name, and a
   wrong match gets the new one. Either way, the undo is exact.
 - Operations run one at a time, each on the result of the one before. If
   one is refused, the earlier ones stay applied, and `lopan edit` still

@@ -247,7 +247,7 @@ assembly (NASM and GNU syntax). Files in other
 languages still appear on the map, as plain text.
 
 Supporting a language takes a grammar and one query file of 40 to 100
-lines. [docs/frontends.md](docs/frontends.md) explains how to add one, or
+lines. That part of lopan is [lopan-code]; its docs/frontends.md explains how to add one, or
 how to write a frontend that doesn't use tree-sitter at all. Quality
 depends on that query file: C, JavaScript, TypeScript and Haskell have
 been used on real projects; the rest have only been tried on small
@@ -336,8 +336,10 @@ nix run .#serve                       # build and serve it
 - [docs/keys.md](docs/keys.md): every key and what the mouse does
 - [docs/agents.md](docs/agents.md): coding agents and the map
 - [docs/internals.md](docs/internals.md): how lopan works, its stages and its code
-- [docs/frontends.md](docs/frontends.md): adding a programming language
+- docs/frontends.md in [lopan-code]: adding a programming language
 - [docs/remote.md](docs/remote.md): writing a program that draws its own map
+
+[lopan-code]: https://github.com/ailrk/lopan-code
 
 ## Known limitations
 

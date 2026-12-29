@@ -10,8 +10,8 @@
  *   scan    the project is walked and its structure written: one tree of
  *           nodes (directory > file > symbol) and typed edges between
  *           nodes (calls, uses, imports, changed-together). What is
- *           inside a file comes from frontend plugins, one per language
- *           (docs/frontends.md); nothing in src/ knows a language
+ *           inside a file comes from lopan-code's frontends, one per
+ *           language; nothing in src/ knows a language
  *   label   an outside tool (an LLM) names the regions: `lopan jobs` says
  *           what needs a label, the tool answers with `l` records
  *   layout  every node gets a box; children are inside their parent
