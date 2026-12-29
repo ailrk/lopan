@@ -431,6 +431,13 @@ check "a name is matched within its language" 'has $i "^e\tcall\tweb/lib/util.js
 check "and never across languages" '! grep -P "^e\t(call|use)\t(web/[^\t]*\ths/|hs/[^\t]*\tweb/)" $i'
 check "hs: E.name is looked for in the module imported as E" 'has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#twice\t" && has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#area\t"'
 check "hs: a bare name does not reach a qualified import" '! has $i "\ths/Main.hs#notQualified\ths/App/Extra.hs#twice\t"'
+# a module that exports itself exports all it defines, whatever else stands in the list
+mkdir -p "$t/hself/A"
+printf 'module A.Own(module A.Own, get) where\nimport A.Far\nown :: Int -> Int\nown x = x\n' > "$t/hself/A/Own.hs"
+printf 'module A.Far(get) where\nget :: Int\nget = 1\nhidden :: Int\nhidden = 2\n' > "$t/hself/A/Far.hs"
+printf 'module Main where\nimport A.Own\nimport A.Far\nmain = own hidden\n' > "$t/hself/Main.hs"
+"$lopan" scan "$t/hself" > "$t/hself.idx"
+check "hs: a module that exports itself exports all it defines, another only what it lists" 'has "$t/hself.idx" "^e\tcall\tMain.hs#main\tA/Own.hs#own\t" && ! has "$t/hself.idx" "\tMain.hs#main\tA/Far.hs#hidden\t"'
 check "a mention records where it is written" 'has $i "^r\tcall\tweb/main.js#main\t7\t21\tclamp\tweb/lib/util.js#clamp$"'
 
 # more languages: each a grammar and a query file; a few of them end to end

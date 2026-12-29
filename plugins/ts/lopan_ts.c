@@ -1128,10 +1128,23 @@ internal b32 exported(Scan *s, Def *d) {
     return b_false;
 }
 
+/* does it export the very module it is (`module M (module M, ...)`)? Then all that it defines */
+internal b32 exports_itself(Scan *s) {
+    for (u32 i = 0; i < s->passed_on.count; i++) {
+        String8 passed = dots_to_slashes(s->arena, s->passed_on.v[i]);
+        for (u32 k = 0; k < s->modules.count; k++) {
+            if (Str8Match(passed, s->modules.v[k])) {
+                return b_true;
+            }
+        }
+    }
+    return b_false;
+}
+
 /* a file that says what it exports keeps the rest of its top-level
  * definitions (those inside no other) to itself */
 internal void private_unless_exported(Scan *s) {
-    if (!s->publics.count && !s->public_names.count) {
+    if ((!s->publics.count && !s->public_names.count) || exports_itself(s)) {
         return;
     }
     for (u32 i = 0; i < s->defs.count; i++) {
