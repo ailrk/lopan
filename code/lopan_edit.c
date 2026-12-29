@@ -1750,6 +1750,73 @@ internal OS_Stat other_now(Edit *e, String8 other) {
     return OS_StatPath(Str8PathJoin(e->arena, Code_Root(e->p), other));
 }
 
+internal b32 plain_verb(String8 verb) {
+    return Str8Match(verb, Str8Lit("put")) || Str8Match(verb, Str8Lit("del")) || Str8Match(verb, Str8Lit("mkdir")) ||
+           Str8Match(verb, Str8Lit("rmdir"));
+}
+
+/* a line's fields, unescaped, those missing empty; how many it has */
+#define OP_FIELDS 6
+internal u32 op_fields(Edit *e, String8 line, String8 *f) {
+    u32 nf = 0;
+    if (line.size && line.str[line.size - 1] == '\r')
+        line.size--;
+    while (nf < OP_FIELDS) {
+        b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
+        f[nf++] = Str8Unescape(e->arena, Str8Eat(&line, '\t'));
+        if (last)
+            break;
+    }
+    for (u32 i = nf; i < OP_FIELDS; i++)
+        f[i] = Str8(0, 0);
+    return nf;
+}
+
+internal b32 change_of(Edit *e, String8 path) {
+    for (u32 i = 0; i < e->change_count; i++)
+        if (Str8Match(e->changes[i].path, path))
+            return b_true;
+    return b_false;
+}
+
+/* one of the plain file operations: a change to be written with the others */
+internal b32 op_plain(Edit *e, String8 *f) {
+    String8 verb = f[0];
+    b32 ok = b_false;
+    if (Str8Match(verb, Str8Lit("put"))) {
+        ok = good_path(f[1]) ? change(e, f[1], f[2], b_false, b_false)
+                             : fail(e, "%.*s is not a path inside the project", f[1]);
+        if (ok) {
+            Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW [OTHER]]] */
+            OS_Stat other = other_now(e, f[5]);
+            put->mode = other.kind == OS_Kind_File ? other.mode & 0777 : mode_read(f[3], 0777);
+            put->expect = f[4];
+            put->from = good_path(f[5]) ? f[5] : Str8(0, 0);
+        }
+    } else if (Str8Match(verb, Str8Lit("del"))) {
+        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_false)
+                             : fail(e, "%.*s is not a path inside the project", f[1]);
+        if (ok) {
+            Change *del = &e->changes[e->change_count - 1]; /* del PATH [NOW [OTHER]] */
+            del->expect = f[2];
+            del->to = good_path(f[3]) ? f[3] : Str8(0, 0);
+        }
+    } else if (Str8Match(verb, Str8Lit("mkdir"))) {
+        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
+                             : fail(e, "%.*s is not a path inside the project", f[1]);
+        if (ok) { /* mkdir PATH [MODE [OTHER]] */
+            OS_Stat other = other_now(e, f[3]);
+            u32 mode = mode_read(f[2], 03777);
+            e->changes[e->change_count - 1].mode =
+                other.kind == OS_Kind_Dir && (mode & other.mode) ? mode & other.mode : mode;
+        }
+    } else if (Str8Match(verb, Str8Lit("rmdir"))) {
+        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_true)
+                             : fail(e, "%.*s is not a path inside the project", f[1]);
+    }
+    return ok;
+}
+
 b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     Edit ed = { 0 };
     Edit *e = &ed;
@@ -1758,19 +1825,11 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
     e->arena = ArenaAlloc(GB(8));
     b32 ok = b_false;
 
-    String8 f[6];
-    u32 nf = 0;
-    String8 line = op;
-    while (line.size && (line.str[line.size - 1] == '\n' || line.str[line.size - 1] == '\r'))
-        line.size--;
-    while (nf < ArrayCount(f)) {
-        b32 last = Str8FindByte(line, '\t') == STR8_NOT_FOUND;
-        f[nf++] = Str8Unescape(e->arena, Str8Eat(&line, '\t'));
-        if (last)
-            break;
-    }
-    for (u32 i = nf; i < ArrayCount(f); i++)
-        f[i] = Str8(0, 0);
+    String8 f[OP_FIELDS];
+    while (op.size && (op.str[op.size - 1] == '\n' || op.str[op.size - 1] == '\r'))
+        op.size--;
+    String8 more = op, line = Str8Eat(&more, '\n'); /* more: the lines after the first, of the plain ones alone */
+    u32 nf = op_fields(e, line, f);
     String8 verb = f[0];
     b32 primitive = b_false;
 
@@ -1787,40 +1846,15 @@ b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *n
     else if (Str8Match(verb, Str8Lit("new")) && nf >= 3)
         ok = op_new(e, f[1], f[2], f[3]);
     /* the plain file operations undo is written in */
-    else if (Str8Match(verb, Str8Lit("put")) && nf >= 2) {
+    else if (plain_verb(verb) && nf >= 2) {
         primitive = b_true;
-        ok = good_path(f[1]) ? change(e, f[1], f[2], b_false, b_false)
-                             : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok) {
-            Change *put = &e->changes[e->change_count - 1]; /* put PATH TEXT [MODE [NOW [OTHER]]] */
-            OS_Stat other = other_now(e, f[5]);
-            put->mode = other.kind == OS_Kind_File ? other.mode & 0777 : mode_read(f[3], 0777);
-            put->expect = f[4];
-            put->from = good_path(f[5]) ? f[5] : Str8(0, 0);
+        ok = op_plain(e, f);
+        while (ok && more.size) { /* several of these are one operation: all of them are done, or none */
+            nf = op_fields(e, Str8Eat(&more, '\n'), f);
+            ok = plain_verb(f[0]) && nf >= 2 && !change_of(e, f[1])
+                     ? op_plain(e, f)
+                     : fail(e, "only file operations, each of another path, can be done together: %.*s", f[0]);
         }
-    } else if (Str8Match(verb, Str8Lit("del")) && nf >= 2) {
-        primitive = b_true;
-        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_false)
-                             : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok) {
-            Change *del = &e->changes[e->change_count - 1]; /* del PATH [NOW [OTHER]] */
-            del->expect = f[2];
-            del->to = good_path(f[3]) ? f[3] : Str8(0, 0);
-        }
-    } else if (Str8Match(verb, Str8Lit("mkdir")) && nf >= 2) {
-        primitive = b_true;
-        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_false, b_true)
-                             : fail(e, "%.*s is not a path inside the project", f[1]);
-        if (ok) { /* mkdir PATH [MODE [OTHER]] */
-            OS_Stat other = other_now(e, f[3]);
-            u32 mode = mode_read(f[2], 03777);
-            e->changes[e->change_count - 1].mode =
-                other.kind == OS_Kind_Dir && (mode & other.mode) ? mode & other.mode : mode;
-        }
-    } else if (Str8Match(verb, Str8Lit("rmdir")) && nf >= 2) {
-        primitive = b_true;
-        ok = good_path(f[1]) ? change(e, f[1], Str8(0, 0), b_true, b_true)
-                             : fail(e, "%.*s is not a path inside the project", f[1]);
     } else
         fail(e, "unknown operation, or too few fields: %.*s", verb);
 

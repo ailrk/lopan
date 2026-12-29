@@ -935,5 +935,15 @@ sh "$here/matching.sh" "$code" || fails=$((fails + 1))
 # a project somebody was given is looked at, and none of its commands runs
 sh "$here/given.sh" "$code" || fails=$((fails + 1))
 
+# an undo's file operations sent together: all are done, or none, with one undo
+many=$t/many; mkdir -p "$many"; echo one > "$many/a.txt"; echo two > "$many/b.txt"
+ops() { sh "$here/ask.sh" "$code" "$many" "$1"; } # the lines as one edit: DONE UNDO MESSAGE NOW
+out=$(ops 'put\ta.txt\tONE\\n\ndel\tb.txt\nput\tnew/c.txt\tthree\\n\n')
+check "edit: several file operations are one, with one undo (got: $out)" '[ "$(cat "$many/a.txt" "$many/new/c.txt" | tr "\n" " ")" = "ONE three " ] && [ ! -e "$many/b.txt" ] && [ "$(echo "$out" | grep -o "put\|del" | sort | tr "\n" " ")" = "del put put " ]'
+out=$(ops 'put\ta.txt\tAGAIN\\n\nput\tnew/c.txt\tFOUR\\n\t\t0123456789abcdef0123456789abcdef\n')
+check "edit: ... or none, if one of them can't be (got: $out)" '[ "$(cat "$many/a.txt" "$many/new/c.txt" | tr "\n" " ")" = "ONE three " ] && case "$out" in "0	"*) ;; *) false ;; esac'
+out=$(ops 'put\ta.txt\tx\nput\ta.txt\ty\n')$(ops 'put\ta.txt\tx\nremove\tnew/c.txt\n')
+check "edit: ... and nothing but those, each of a path of its own (got: $out)" '[ "$(cat "$many/a.txt" "$many/new/c.txt" | tr "\n" " ")" = "ONE three " ] && [ "$(echo "$out" | grep -o "can be done together" | wc -l)" -ge 1 ]'
+
 suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -604,7 +604,8 @@ internal u32 source_flags(String8 words) {
                         { "edit-move", Source_Move },
                         { "edit-rename", Source_Rename },
                         { "edit-remove", Source_Remove },
-                        { "edit-new", Source_New } };
+                        { "edit-new", Source_New },
+                        { "edit-many", Source_EditMany } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');

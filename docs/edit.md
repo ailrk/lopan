@@ -70,6 +70,10 @@ mkdir  <path>  [<mode>  [<other>]]                    a directory, if it isn't t
 rmdir  <path>
 ```
 
+Several of these, a line each and each of a path of its own, can be one
+`edit` ([remote.md](remote.md), `edit-many`): all are done or none, and
+their undo is one.
+
 `<mode>` says who may read, write and run the file, in octal (`755`):
 the nine permission bits and no others (a directory's may have the sticky
 and the group bit too: `1777`, `2770`). Without it an existing file

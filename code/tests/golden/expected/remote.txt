@@ -7,7 +7,7 @@ no project open (ask `open` first)
 3	lopan-code VERSION
 >> open .	
 << ok
-ROOT	remote-project	index-parts files edit-move edit-rename edit-remove edit-new	def file interface block
+ROOT	remote-project	index-parts files edit-move edit-rename edit-remove edit-new edit-many	def file interface block
 >> index-delta
 << ok
 full 1

@@ -845,17 +845,49 @@ internal void stack_push(App *a, String8 *stack, u32 *count, String8 ops) {
     stack[(*count)++] = Str8Copy(a->arena, ops);
 }
 
+/* The next operation of several, a line each. An undo is written in file operations, one for each file: as many as can be are
+ * taken together, as one edit, which is done whole or not at all, and looked at once. Not two of one path, nor one of a
+ * place inside another's: there the order counts */
+internal String8 step_eat(Project *p, String8 *ops) {
+    String8 all = *ops, line = Str8Eat(ops, '\n');
+    if (!(Proj_Source(p) & Source_EditMany) || !line.size)
+        return line;
+    ArenaTemp t = ScratchGet(0, 0);
+    Str8HashMap paths = { .arena = t.arena };
+    usize end = 0; /* of what is taken */
+    for (String8 rest = all; rest.size;) {
+        String8 whole = Str8Eat(&rest, '\n'), f = whole, verb = Str8Eat(&f, '\t');
+        b32 plain = Str8Match(verb, Str8Lit("put")) || Str8Match(verb, Str8Lit("del")) ||
+                    Str8Match(verb, Str8Lit("mkdir")) || Str8Match(verb, Str8Lit("rmdir"));
+        String8 path = Str8Unescape(t.arena, Str8Eat(&f, '\t'));
+        b32 brings = Str8Match(verb, Str8Lit("put")) || Str8Match(verb, Str8Lit("mkdir"));
+        b32 clashes = Str8HashMapFind(&paths, path) != 0;
+        for (String8 up = Str8PathDir(path); brings && up.size && !clashes; up = Str8PathDir(up)) {
+            u64 *goes = Str8HashMapFind(&paths, up);
+            clashes = goes && *goes;
+        }
+        if (!plain || clashes)
+            break;
+        *Str8HashMapAdd(&paths, path, 0) = !brings; /* 1: it goes */
+        end = (usize)(whole.str + whole.size - all.str);
+    }
+    ScratchRelease(t);
+    if (end > line.size) {
+        line = Str8Prefix(all, end);
+        *ops = Str8Skip(all, Min(end + 1, all.size));
+    }
+    return line;
+}
+
 /* An operation of a set that then failed, taken back by the undo it answered
  * with. The lines of it that are refused are added to `left`: a file's text
  * may be nowhere else by now. True if all of it is taken back. */
 internal b32 take_back(Project *p, String8 undo_ops, Out *left) {
     b32 all_back = b_true;
     while (undo_ops.size) {
-        String8 line = Str8Eat(&undo_ops, '\n');
+        String8 line = step_eat(p, &undo_ops);
         if (!line.size)
             continue;
-        Index *ix = Idx_Make();
-        Proj_Index(p, ix);
         Out unused_undo = OutMake(), unused_message = OutMake();
         if (!Edit_Apply(p, line, &unused_undo, &unused_message, 0)) {
             all_back = b_false;
@@ -864,7 +896,6 @@ internal b32 take_back(Project *p, String8 undo_ops, Out *left) {
         }
         ArenaRelease(unused_undo.arena);
         ArenaRelease(unused_message.arena);
-        Idx_Release(ix);
         Proj_Touch(p);
         Proj_Refresh(p);
     }
@@ -892,15 +923,13 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
         cap += ops.str[i] == '\n';
     Step *steps = PushArray(scratch.arena, Step, cap);
     while (ops.size) {
-        String8 line = Str8Eat(&ops, '\n');
+        String8 line = step_eat(p, &ops);
         if (line.size)
             steps[count++].line = line;
     }
 
     b32 ok = b_true;
     for (u32 i = 0; i < count && ok; i++) {
-        Index *ix = Idx_Make();
-        Proj_Index(p, ix);
         Out one = OutMake(), said = OutMake();
         if (now)
             ArenaClear(now->arena);
@@ -924,7 +953,6 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
             Proj_Refresh(p);
         }
         ArenaRelease(one.arena);
-        Idx_Release(ix);
     }
 
     b32 all_back = b_true;

@@ -94,6 +94,8 @@ enum {
     Source_Rename = 1 << 9,
     Source_Remove = 1 << 10,
     Source_New = 1 << 11,
+    Source_EditMany =
+        1 << 14, /* several file operations (put, del, mkdir, rmdir) can be one edit, done whole or not at all */
     Source_Edits = Source_Move | Source_Rename | Source_Remove | Source_New,
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
