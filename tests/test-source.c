@@ -10,6 +10,7 @@
  *   stat                   the stats panel, with each refresh
  *   node ID KIND           what kind of change it is: with each delta, as long as the line is there; drop ID hidden the same,
  *                          when the node is gone
+ *   find WORDS LINE        a line of the answer to who looks for WORDS (find), the first of them MORE; without any, nothing is found
  * It is read again at each refresh, and what changed is worked out from it. So a test changes the map by changing the file:
  * written beside it and then renamed, or half of it may be read.
  *
@@ -23,6 +24,7 @@
  *
  * Beside the map:
  *   MAP.asked       if it is there, each question is written into it: its word, a tab, its body, with | for a line's end
+ *   MAP.paused      what it has while the window is paused: what the view opens still comes then. Without it, nothing changes
  *   MAP.answer      an answer said literally, for what a source should never send: WORD HOW in its first line, for the next
  *                   question WORD. HOW is ok or no (the rest of the file is the body), raw (it is all that is said),
  *                   cut (the same, and the source ends), silent (never answered) or gone (the source ends without a word).
@@ -165,11 +167,9 @@ static char *beside(char const *end) {
 
 /* ---- the map ---- */
 
-static int read_map(Map *map) {
-    Text all = { 0 }, name = { 0 };
-    put(&name, ".");
-    put(&name, grain);
-    if (!(grain[0] && read_file(beside(name.at), &all)) && !read_file(place, &all))
+static int read_map_at(Map *map, char const *path) {
+    Text all = { 0 };
+    if (!read_file(path, &all))
         return 0;
     Piece rest = { all.at, all.size };
     size_t most = 1;
@@ -183,6 +183,13 @@ static int read_map(Map *map) {
             map->lines[map->count++] = line;
     }
     return 1;
+}
+
+static int read_map(Map *map) {
+    Text name = { 0 };
+    put(&name, ".");
+    put(&name, grain);
+    return (grain[0] && read_map_at(map, beside(name.at))) || read_map_at(map, place);
 }
 
 static int is_text(Piece line) {
@@ -287,7 +294,7 @@ static Text changes(void) {
 
 /* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
 static int is_news(Piece type) {
-    return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop");
+    return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -385,7 +392,9 @@ static void refresh(Piece body) {
     paused = 0;
     while (words.size)
         paused |= is(eat(&words, ' '), "paused");
-    if (!paused) {
+    if (paused) {
+        changed = read_map_at(&now, beside(".paused")) && changes().size;
+    } else {
         read_map(&now); /* (not there for a moment: as it was) */
         if (changes().size || was_paused)
             changed = 1;
@@ -453,6 +462,19 @@ static void put_text(Text *out, Piece asked) {
         put_piece(out, end);
     }
     put(out, "\n");
+}
+
+/* MAX WORDS: how many at the most is not looked at, the file has what is to be said */
+static void find(Piece words) {
+    Text out = { 0 };
+    for (size_t i = 0; i < now.count; i++) {
+        if (is(field(now.lines[i], 0), "find") && same(field(now.lines[i], 1), words)) {
+            put(&out, out.size ? "\n" : "");
+            put_piece(&out, behind(now.lines[i], 2));
+        }
+    }
+    put(&out, out.size ? "" : "0");
+    answer("ok", out);
 }
 
 /* MAP.answer, if it is for this question: 1, and all is said */
@@ -552,6 +574,8 @@ int main(void) {
             version++; /* (the next index is whole) */
             sent = (Map){ 0 };
             answer_text("ok", "");
+        } else if (!strcmp(word, "find")) {
+            find(field(asked, 1));
         } else if (!strcmp(word, "edit")) {
             answer_text("ok", "0\t\tthe test source changes nothing by itself\t");
         } else if (!strcmp(word, "quit")) {

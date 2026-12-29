@@ -1057,6 +1057,12 @@ KINDS
 1|grew|1|
 1|shrank|1|
 1|plain|" ]'
+    # named without a kind, or with one the window doesn't know: another hash is a plain change, the same or none isn't lit
+    named() { # HASHES, ITS MARK: a node with the first of them, that has a line more and the second then
+        room "n|pot|.|file|${1% *}|1|1|pot\n"; then_said "goto pot" '^(feed|sel_change) ' "n|pot|.|file|${1#* }|1|2|pot\n${2:-}"
+    }
+    out="another $(named 'h1 h2') the same $(named 'h1 h1') none $(named ' ') a kind not known $(named 'h1 h1' 'node|pot|sideways\n')"
+    check "source: a node named without a kind is lit and in the log if its hash is another (got: $out)" '[ "$out" = "another feed 1|sel_change plain| the same feed 0| none feed 0| a kind not known feed 1|sel_change plain|" ]'
     # what a kind means here is in the tip of its row, in place of what it means everywhere
     room ""; at=$(then_said "wait 0" '^legend_row' 'node|lid|grew\n' | sed 's/legend_row //; s/|//')
     tip_with() { room "$1"; cp "$t/room.map" "$t/room-1.map"; room "$1node|lid|grew\n"; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
@@ -1755,46 +1761,54 @@ X
     out="${out}then $(moves "$then; sh cp $t/refused $as; refresh; wait 5; refresh; state" '^toast updated in')"
     check "source: an update that did not come is not said to be one (got: $out)" '[ "$out" = "there updated refused cut then updated " ]'
     # a search asks a source that says it can: what is not on the map stands under the hits, and Enter goes there
-    printf 'remote.fi env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_LOG=%s/fake-find\nremote.fi.lopan sh %s/fake-source.sh\nremote.ns env FAKE_INSIGHT=1 FAKE_LOG=%s/fake-nofind\nremote.ns.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
-    found() { "$app" fi:/x --size 1200x800 --script "$1" 2>/dev/null; }
-    rm -f "$t/fake-find"
+    finds='find|far|0\nfind|far|box/far|far|file|box > the far end\nfind|far|lid|lid|file|room\nfind|near|0\nfind|near|lid|lid|file|room\nfind|lost|?\nfind|lost|lost|lost|file|nowhere\nfind|many|1\n'
+    finds="$finds$(for n in 1 2 3 4 5 6 7 8; do printf 'find|many|many-%s|many-%s|file|room\\n' $n $n; done)"
+    found() { # SCRIPT, what the map has besides at the start: in $far it has what was looked for
+        room "n|box/far|box|file||1|1|far\n$finds"; mv "$t/room.map" "$t/room-far.map"; room "$finds${2:-}"; : > "$t/room.map.asked"; rm -f "$t/room.map.paused"
+        on "$t/room.map" --size 1200x800 --script "$1" -- "flags=${flags:-in-sight find}" 2>/dev/null
+    }
+    far="sh cp $t/room-far.map $t/room.map"
     out=$(found "type /; type far; wait 1; state" | grep '^find' | tr '\n' '|') || true
-    check "find: what the source has and the view has not listed (got: $out), asked once for the whole word (asked: $(grep -c '^find' "$t/fake-find"))" '[ "$out" = "find fi also has|find_row d/far.txt|find_row d/a.txt|" ] && [ "$(grep "^find" "$t/fake-find")" = "find 8 far" ]'
-    out=$(found "type /; type far; wait 1; key enter; refresh; print; typed" | tr '\n' '|') || true
-    check "find: Enter brings it onto the map and goes there (got: $out)" '[ "$out" = "d/far.txt||" ]'
+    check "find: what the source has and the view has not listed (got: $out), asked once for the whole word (asked: $(grep -c '^find' "$t/room.map.asked"))" '[ "$out" = "find test-source also has|find_row box/far|find_row lid|" ] && [ "$(grep "^find" "$t/room.map.asked")" = "find	8	far" ]'
+    out=$(found "type /; type far; wait 1; key enter; $far; refresh; print; typed" | tr '\n' '|') || true
+    check "find: Enter brings it onto the map and goes there (got: $out)" '[ "$out" = "box/far||" ] && grep -q "^refresh	.*	box/far	" "$t/room.map.asked"'
     # one on the map that the view does not list itself counts, too; one it lists stands there once
-    out=$(found "type /; type near; wait 1; state; key enter; print; type /; type far; wait 1; state" | grep '^find\|^d/\|^seeking' | tr '\n' '|') || true
-    check "find: a hit whose box is on the map is listed, and gone to at once (got: $out)" '[ "$out" = "find fi also has|find_row d/b.txt|d/b.txt|find fi also has|find_row d/far.txt|find_row d/a.txt|" ]'
-    out=$(found "key space; type /; type far; wait 1; key enter; refresh; print" | tr '\n' '|') || true
-    check "find: while paused, too (got: $out)" '[ "$out" = "d/far.txt|" ]'
-    out=$(found "goto d/b.txt; type /; type lost; wait 1; key enter; state; refresh; refresh; print; refresh; print; state" | grep -E '^seeking|^d/|^toast' | tr '\n' '|') || true
-    check "find: one that never comes is not shown as selected, and is let go with a word (got: $out)" '[ "$out" = "seeking d/lost.txt|d/b.txt|d/b.txt|toast fi found it, but did not put it on the map|" ]'
-    out=$(found "type /; type lost; wait 1; key enter; goto d/b.txt; state; refresh; refresh; refresh; print; state" | grep -E '^seeking|^d/|did not put' | tr '\n' '|') || true
-    check "find: going elsewhere meanwhile lets it go (got: $out)" '[ "$out" = "d/b.txt|" ]'
+    out=$(found "type /; type near; wait 1; state; key enter; print; type /; type far; wait 1; state" | grep '^find\|^lid\|^seeking' | tr '\n' '|') || true
+    check "find: a hit whose box is on the map is listed, and gone to at once (got: $out)" '[ "$out" = "find test-source also has|find_row lid|lid|find test-source also has|find_row box/far|find_row lid|" ]'
+    out=$(found "key space; type /; type far; wait 1; key enter; sh cp $t/room-far.map $t/room.map.paused; refresh; print" | tr '\n' '|') || true
+    check "find: while paused, too (got: $out)" '[ "$out" = "box/far|" ]'
+    out=$(found "goto lid; type /; type lost; wait 1; key enter; state; refresh; refresh; print; refresh; print; state" | grep -E '^seeking|^lid|^toast' | tr '\n' '|') || true
+    check "find: one that never comes is not shown as selected, and is let go with a word (got: $out)" '[ "$out" = "seeking lost|lid|lid|toast test-source found it, but did not put it on the map|" ]'
+    out=$(found "type /; type lost; wait 1; key enter; goto lid; state; refresh; refresh; refresh; print; state" | grep -E '^seeking|^lid|did not put' | tr '\n' '|') || true
+    check "find: going elsewhere meanwhile lets it go (got: $out)" '[ "$out" = "lid|" ]'
+    printf 'find no\nstill reading' > "$t/busy"
     out=""
     for words in many busy zzz; do
-        out="$out$(found "type /; type $words; wait 1; state" | grep '^find ' | tr '\n' '|')"
+        out="$out$(found "sh [ $words != busy ] || cp $t/busy $t/room.map.answer; type /; type $words; wait 1; state" | grep '^find ' | tr '\n' '|')"
     done
-    check "find: more than fits, a refusal, and nothing are three answers (got: $out)" '[ "$out" = "find fi has more than these: type more|find fi: still reading|find nothing by that name, here or at fi|" ]'
+    check "find: more than fits, a refusal, and nothing are three answers (got: $out)" '[ "$out" = "find test-source has more than these: type more|find test-source: still reading|find nothing by that name, here or at test-source|" ]'
     # a search may change what the box found can be opened on (a tab for what was found): Enter has the window look at once, so
-    # that `o` opens on it, whether the row was the source's (near) or the window's own (b.txt). Paused, nothing moves for it
-    printf 'remote.fo env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_FOUND=1\nremote.fo.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
-    opened() { "$app" fo:/x --size 1200x800 --script "$1" 2>/dev/null | sed -n 's/^editor_tab 1 1 //p; s/^sel_box \([^ ]*\) .*/at \1/p' | tr '\n' '|'; }
-    out=$(opened "type /; type near; wait 1; key enter; due; type o; wait 1; state") || true
+    # that `o` opens on it, whether the row was the source's (near) or the window's own (lid). Paused, nothing else comes with it
+    opened() { # SCRIPT, with `then` where the source has the tab: where the box is, and the tab that is open
+        tabs='t|lid|a line\\n|||1|texts\nt|lid|a line\\n|||1|found\na|lid|tabs|'
+        room "$finds${tabs}found\\\\t1\\\\ntexts\\\\t1\n"; mv "$t/room.map" "$t/room-tab.map"
+        grep -v '^n	box/jug	' "$t/room-tab.map" > "$t/room-more.map"
+        found "$(echo "$1" | sed "s#then#sh cp $t/room-tab.map $t/room.map.paused; sh cp $t/room-${2:-tab}.map $t/room.map#")" "${tabs}texts\\\\t1\n" | sed -n 's/^editor_tab 1 1 //p; s/^sel_box \([^ ]*\) .*/at \1/p; s/^\(search_none\|search_row\).*/\1/p' | tr '\n' '|'
+    }
+    out=$(opened "type /; type near; wait 1; then; key enter; due; type o; wait 1; state") || true
     check "find: Enter on a row of the source's that is on the map looks at once, and o opens on the tab that is new (got: $out)" 'echo "$out" | grep -q "found|"'
-    out=$(opened "type /; type b.txt; wait 1; key enter; due; type o; wait 1; state") || true
+    out=$(opened "type /; type lid; wait 1; then; key enter; due; type o; wait 1; state") || true
     check "find: and so on a row of the window's own (got: $out)" 'echo "$out" | grep -q "found|"'
-    out=$(opened "refresh; goto d/b.txt; state; key space; type /; type near; wait 1; key enter; due; state; type o; wait 1; state") || true
-    check "find: paused, the box stays where it is, and o opens on that tab (got: $out)" 'echo "$out" | grep -qE "^at ([0-9.]+)\|at \1\|" && echo "$out" | grep -q "found|"'
+    out=$(opened "goto lid; state; key space; type /; type near; wait 1; then; key enter; due; state; type o; wait 1; state; search jug; state" more) || true
+    check "find: paused, the box stays where it is and what went is still there, and o opens on that tab (got: $out)" 'echo "$out" | grep -qE "^at ([0-9.]+)\|at \1\|" && echo "$out" | grep -q "found|" && echo "$out" | grep -q "search_row|" && ! echo "$out" | grep -q search_none'
     # the row chosen is held by what it is: something new above it is not what Enter takes
-    printf 'remote.gw env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_GROWS=1\nremote.gw.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
-    out=$("$app" gw:/x --script "refresh; type /; type many; wait 1; key down; refresh; state; key enter; state" 2>/dev/null | grep -E '^seeking|^search_none' | tr '\n' '|') || true
-    check "find: what came above the chosen row is not what Enter takes (got: $out)" '[ "$out" = "seeking d/many-2.txt|" ]'
-    rm -f "$t/fake-find" "$t/fake-nofind"
-    out=$(found "type /; type f; wait 1; state" | grep '^find' | tr '\n' '|')
-    "$app" ns:/x --script "type /; type far; wait 1; wait 1; state" > /dev/null 2>&1 || true
-    check "find: one letter is not asked for, and a source that doesn't say it can is never asked (got: $out)" '[ -z "$out" ] && ! grep -q "^find" "$t/fake-find" && [ -s "$t/fake-nofind" ] && ! grep -q "^find" "$t/fake-nofind"'
-    rm -f "$t/config/lopan/settings"
+    room "n|amany|.|file||1|1|amany\n$finds"; mv "$t/room.map" "$t/room-grown.map"
+    out=$(found "type /; type many; wait 1; key down; sh cp $t/room-grown.map $t/room.map; refresh; state; key enter; state" | grep -E '^seeking|^search_none|^search_row' | tr '\n' '|') || true
+    check "find: what came above the chosen row is not what Enter takes (got: $out)" 'echo "$out" | grep -q "amany" && echo "$out" | grep -q "|seeking many-2|$"'
+    out=$(found "type /; type f; wait 1; state" | grep '^find' | tr '\n' '|')$(grep -c '^find' "$t/room.map.asked") || true
+    out=$out$(flags=in-sight; found "type /; type far; wait 1; wait 1; state" | grep '^find' | tr '\n' '|')$(grep -c '^find' "$t/room.map.asked") || true
+    check "find: one letter is not asked for, and a source that doesn't say it can is never asked (got: $out)" '[ "$out" = 00 ] && [ -s "$t/room.map.asked" ]'
+    rm -f "$t/room.map.asked" "$t/room.map.paused" "$t/config/lopan/settings"
     # an answer too many, to any question: it is let go, and the questions after get their own answers. (It comes with
     # the first. One that comes only as the next question is asked can't be told from that one's answer)
     look="goto two; state" as="$t/given.map.answer"
