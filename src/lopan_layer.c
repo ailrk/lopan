@@ -504,22 +504,37 @@ internal void making_drop(Making *m) {
         making_free(m);
 }
 
-/* ix: the project's index, which goes to it; 0: it makes one */
-internal void making_start(Wanted *w, Project *p, Index *ix) {
+/* the table once more, for a thread that may outlive this one */
+internal Layers *layers_copy(Layers *l) {
+    Arena *arena = ArenaAlloc(MB(16));
+    Layers *c = PushStruct(arena, Layers);
+    c->arena = arena;
+    c->v = PushArray(arena, LayerDef, l->count + 1);
+    c->count = l->count;
+    for (u32 i = 0; i < l->count; i++) {
+        LayerDef *d = &c->v[i];
+        *d = l->v[i];
+        String8 *texts[] = { &d->name, &d->drawing, &d->line, &d->about, &d->low, &d->high };
+        for (u32 k = 0; k < ArrayCount(texts); k++)
+            *texts[k] = Str8Copy(arena, *texts[k]);
+        for (u32 k = 0; k < d->argc; k++)
+            d->argv[k] = Str8Copy(arena, d->argv[k]);
+    }
+    return c;
+}
+
+/* ix: the project's index, which goes to it; 0: it makes one.
+ * The command is the one that was there when the window was told of the layer, not what .lopan/layers says by now: the user
+ * asked for that one, and what came with a pull since they have not seen */
+internal void making_start(Served *s, Wanted *w, Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(4));
     Making *m = PushStruct(arena, Making);
     m->arena = arena;
-    m->l = Layers_Load(p);
+    m->l = layers_copy(s->l);
     m->d = layer_def(m->l, w->name);
     m->root = Str8Copy(arena, Proj_Root(p));
     m->who.family = b_true; /* (a script of the project's may start others) */
     w->stale = b_false;
-    if (!m->d) { /* (its line in .lopan/layers is gone by now) */
-        if (ix)
-            Idx_Release(ix);
-        making_free(m);
-        return;
-    }
     m->path = layer_kept_at(m->d, p, arena);
     m->ix = ix ? ix : Idx_Make();
     if (!ix)
@@ -635,7 +650,7 @@ b32 Served_Look(Served *s, Project *p, b32 project_changed) {
             w->making = 0;
         }
         if (w->stale && !w->making && !project_changed)
-            making_start(w, p, 0);
+            making_start(s, w, p, 0);
     }
     b32 changed = s->changed;
     s->changed = b_false;
@@ -647,7 +662,7 @@ b32 Served_Look(Served *s, Project *p, b32 project_changed) {
 void Served_Take(Served *s, Project *p, Index *ix) {
     for (u32 i = 0; i < s->count; i++)
         if (s->v[i].stale && !s->v[i].making) {
-            making_start(&s->v[i], p, ix);
+            making_start(s, &s->v[i], p, ix);
             return;
         }
     Idx_Release(ix);

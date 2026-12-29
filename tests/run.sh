@@ -662,13 +662,18 @@ EOF
         out=$(there "goto src/c.js; layer size; value size; sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; refresh; value size; layer size; refresh; value size") || true
         (cd "$ly" && git checkout -q src/c.js)
         check "layers there: the user's click runs the project's own, it is kept right while it is on, and goes (got: $out)" '[ "$out" = "3|4||" ] && [ -e "$ly/.lopan/ran" ]'
+        # its line is another by now (a pull): the user picked the command that was there, and that one goes on
+        cp "$ly/.lopan/layers" "$t/layers.now"; sed 's#.lopan/told.sh#touch .lopan/swapped#' "$t/layers.now" > "$t/layers.new"
+        out=$(there "goto src/c.js; layer size; value size; sh cp $t/layers.new $ly/.lopan/layers; sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; refresh; value size") || true
+        (cd "$ly" && git checkout -q src/c.js); mv "$t/layers.now" "$ly/.lopan/layers"
+        check "layers there: a command that took its place meanwhile doesn't run on the old click (got: $out)" '[ "$out" = "3|4|" ] && [ ! -e "$ly/.lopan/swapped" ]'
         again="sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; state"
         out=$(there "layer bad; state; wait 9; $again; $again; layer bad; state" | tr '|' '\n' | grep '^toast' | sed 's/updated in.*/updated/; s/^toast //' | tr '\n' '|') || true
         (cd "$ly" && git checkout -q src/c.js)
         check "layers there: one that fails is told once, and not run again before somebody asks (got: $out)" '[ "$out" = "layer bad failed|updated|updated|layer bad failed|" ] && [ "$(wc -l < "$ly/.lopan/tried")" = 2 ]'
     fi
     mv "$t/layers.was" "$ly/.lopan/layers"
-    rm -f "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/bad.sh" "$ly/.lopan/ran" "$ly/.lopan/tried" "$ly/.lopan/slow-is"
+    rm -f "$ly/.lopan/told.sh" "$ly/.lopan/slow.sh" "$ly/.lopan/bad.sh" "$ly/.lopan/ran" "$ly/.lopan/tried" "$ly/.lopan/slow-is" "$ly/.lopan/swapped"
     check "layers: the ones that come with lopan read an index" '"$lopan" scan "$ly" | "$lopan" layer steps | grep -qP "^a\tsrc/top.js\tsteps\t2$"'
 fi
 
