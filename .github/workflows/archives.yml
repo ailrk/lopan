@@ -94,6 +94,11 @@ jobs:
           cp dist/lopan dist/lopan-code dist/lopan-app dist/lopan-ts dist/lopan-agent "$d/"
           cp -RL dist/lang "$d/lang"
           cp LICENSE README.md CHANGELOG.md "$d/"
+          # a grammar that could not be fetched is left out by the build, which goes on
+          langs=$(awk '!/^#/ && NF { print $1 }' dist/lopan-code-src/lang/grammars)
+          for l in $langs; do
+            [ -s "$d/lang/$l.so" ] || { echo "::error::$l: its grammar is missing"; exit 1; }
+          done
           tar czf "$d.tar.gz" "$d"
       - name: it runs where it is unpacked
         env:
