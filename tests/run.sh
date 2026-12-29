@@ -2012,6 +2012,26 @@ X
     check "link: what never comes is let go with a word, and one is where one was (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
     out=$(linked 2 "goto d/b.txt; refresh; wait 1;")
     check "link: gone elsewhere meanwhile, one stays there (got: $out)" 'echo "$out" | grep -q "^on d/b.txt|" && ! echo "$out" | grep -q "k40"'
+    # a search that finds rows on pages: Enter opens the editor on the row, of a box on the map or of one that has yet to come
+    rowed() { # KEYS after the answer, SCRIPT before the search
+        : > "$t/tab-asked"; echo 2 > "$t/tab-pages"; : > "$t/tab-grew"; rm -f "$t/tab-panel"
+        "$app" tf:/x --size 1300x860 --script "refresh; $2 type /; type row; wait 1; $1 wait 1; state" 2>/dev/null |
+            sed -n 's/^selected /on /p; s/^editor_tab 1 [0-9]* /tab /p; s/^pager_cursor /at /p; s/^find_row /row /p; s/^toast \(tf found.*\)/\1/p' | tr '\n' '|'
+    }
+    out=$(rowed "" "")
+    check "find: rows on pages are listed each by itself (got: $out)" 'echo "$out" | grep -qF "row d/a.txt log 1 k40|row d/a.txt log 2 k50|row d/a.txt no such 3 k1|row d/far.txt log 1 k40|"'
+    out=$(rowed "key enter;" "")
+    check "find: Enter on one opens the editor on it (got: $out)" '[ "$out" = "on d/a.txt|tab log|at 40 1|" ]'
+    asked=$(grep -v panel "$t/tab-asked" | grep -c '^files.d/a.txt.[0-9]') || true
+    check "find: and asks for that page alone (asked: $asked)" '[ "$asked" = 1 ]'
+    out=$(rowed "key down; key enter;" "goto d/a.txt; unfold; wait 1; page tab events; wait 1; key escape;")
+    check "find: with the editor open on another tab, it goes there (got: $out)" '[ "$out" = "on d/a.txt|tab log|at 50 1|" ]'
+    out=$(rowed "key down; key down; key enter;" "")
+    check "find: a tab that isn't there: the one the box opens on (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|tab log|"'
+    out=$(rowed "key down; key down; key down; key enter; refresh; wait 0.1;" "")
+    check "find: in a box that isn't on the map: it comes, and the editor opens on the row (got: $out)" '[ "$out" = "on d/far.txt|tab log|at 40 1|" ]'
+    out=$(rowed "key up; key enter; refresh; refresh; refresh; refresh;" "goto d/b.txt;")
+    check "find: ... that never comes: said, and nothing is opened (got: $out)" '[ "$out" = "on d/b.txt|tf found it, but did not put it on the map|" ]'
     out=$(linked 2 "refresh; wait 1;" tb)
     check "link: a source that can't bring it is not asked (got: $out)" 'echo "$out" | grep -q "^on d/a.txt|not on the map now|"'
     # at the foot of the map: wide enough for the panel beside the page

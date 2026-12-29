@@ -114,6 +114,8 @@
 # FAKE_FIND=1: it can be asked for what is not on the map (find). It has d/far.txt,
 # which comes only while it is selected. The words choose the answer: `far` finds
 # it, and d/a.txt, which is on the map; `near` only d/b.txt, on the map too; `many` as many as asked for, and more;
+# `row` rows on pages (FAKE_TABS), one after another: `log` 1 k40 and 2 k50 of d/a.txt, a tab it doesn't have, one of d/far.txt, one of a
+# node that never comes;
 # `lost` a node that never comes; `busy` is refused; `late` comes after FAKE_LATE seconds (1);
 # anything else is not found.
 # FAKE_FOUND=1 (with FAKE_FIND): d/b.txt has the tab `texts`; once a search was asked for, `found` stands before it.
@@ -421,6 +423,14 @@ stat${tab}classes${tab}Class$n${tab}$n KB${tab}0.$((n % 10))"; done
                 far) answer ok "0
 $hit
 d/a.txt${tab}a.txt${tab}file${tab}d" ;;
+                row) # rows on pages: two of one tab, one of a tab that isn't there, one in a node that isn't on the map
+                    a="d/a.txt${tab}an event${tab}row${tab}d > a.txt"
+                    answer ok "0
+$a${tab}log${tab}1${tab}k40
+$a${tab}log${tab}2${tab}k50
+$a${tab}no such${tab}3${tab}k1
+d/far.txt${tab}far off${tab}row${tab}d > the far end${tab}log${tab}1${tab}k40
+d/lost.txt${tab}lost${tab}row${tab}nowhere${tab}log${tab}1${tab}k40" ;;
                 near) answer ok "0
 d/b.txt${tab}b.txt${tab}file${tab}d" ;;
                 many)

@@ -43,7 +43,7 @@ internal b32 find_overdue(View *v) {
 }
 
 /* The ones the view has not listed itself. That may be one that is on the map: the source knows more of it than its
- * name, or the view's list was full before it came to it */
+ * name, or the view's list was full before it came to it. A row on a page is never in the view's list */
 internal void find_rows_again(View *v) {
     v->find_row_count = 0;
     if (v->find_state != Ask_Answered)
@@ -51,7 +51,7 @@ internal void find_rows_again(View *v) {
     for (u32 i = 0; i < v->found.count && i < FIND_MAX; i++) {
         u32 node = Idx_Find(v->ix, v->found.hits[i].id);
         b32 listed = b_false;
-        for (u32 k = 0; k < v->hit_count && !listed; k++)
+        for (u32 k = 0; k < v->hit_count && !listed && !v->found.hits[i].tab.size; k++)
             listed = v->hits[k] == node;
         if (!listed)
             v->find_rows[v->find_row_count++] = i;
@@ -115,8 +115,13 @@ void View_SetFound(View *v, String8 words, FindAnswer const *answer) {
     v->found.hits = PushArray(v->find_arena, FindHit, answer->count + 1);
     for (u32 i = 0; i < answer->count; i++) {
         FindHit const *hit = &answer->hits[i];
-        v->found.hits[i] = (FindHit){ Str8Copy(v->find_arena, hit->id), Str8Copy(v->find_arena, hit->name),
-                                      Str8Copy(v->find_arena, hit->kind), Str8Copy(v->find_arena, hit->where) };
+        v->found.hits[i] = (FindHit){ Str8Copy(v->find_arena, hit->id),
+                                      Str8Copy(v->find_arena, hit->name),
+                                      Str8Copy(v->find_arena, hit->kind),
+                                      Str8Copy(v->find_arena, hit->where),
+                                      Str8Copy(v->find_arena, hit->tab),
+                                      Str8Copy(v->find_arena, hit->at),
+                                      hit->tab_page };
     }
     v->find_state = Ask_Answered;
     find_rows_again(v);
@@ -143,8 +148,13 @@ internal b32 seek_id(View *v, String8 id) {
     return b_true;
 }
 
+internal PageLink hit_leads(FindHit const *hit) {
+    return (PageLink){ .dst = hit->id, .tab = hit->tab, .at = hit->at, .tab_page = hit->tab_page };
+}
+
 internal void seek(View *v, FindHit const *hit) {
-    if (!seek_id(v, hit->id))
+    PageLink to = hit_leads(hit);
+    if (hit->tab.size ? !editor_seeks(v, &to, b_true) : !seek_id(v, hit->id))
         seek_failed(v, v->now);
 }
 
@@ -156,7 +166,7 @@ String8 View_Sought(View *v) {
 void View_Looked(View *v, f64 now) {
     if (!v->asked_id_len || !v->ix || asked_waits(v) || ++v->asked_looks < SEEK_LOOKS)
         return;
-    b32 by_link = v->editor.sought.on; /* (nothing was found by a search then) */
+    b32 by_link = sought_by_link(v);
     u32 back_to = v->hist.to;
     View_AskedDrop(v);
     if (history_asked(v, back_to, b_false))
@@ -178,11 +188,11 @@ internal void asked_go(View *v) {
     history_keep(v);
     if (history_asked(v, v->hist.to, b_true))
         return;
-    b32 by_link = v->editor.sought.on;
-    if (!by_link)
+    b32 into_page = v->editor.sought.on;
+    if (!sought_by_link(v))
         searched_add(v, node);
     go_to(v, node, b_true); /* (nothing is asked for any more) */
-    v->editor.sought.on = by_link;
+    v->editor.sought.on = into_page;
     editor_sought_came(v);
 }
 
@@ -193,17 +203,30 @@ internal u32 hits_all(View *v) {
     return v->hit_count + v->find_row_count;
 }
 
+/* the source's hit in that row; 0: the row is one of the view's own */
+internal FindHit const *hit_found(View *v, u32 k) {
+    return k < v->hit_count ? 0 : &v->found.hits[v->find_rows[k - v->hit_count]];
+}
+
 internal String8 hit_id(View *v, u32 k) {
-    if (k < v->hit_count)
-        return N(v, v->hits[k])->id;
-    return v->found.hits[v->find_rows[k - v->hit_count]].id;
+    FindHit const *hit = hit_found(v, k);
+    return hit ? hit->id : N(v, v->hits[k])->id;
+}
+
+/* what the row is, as a number: of two rows of one page the ids are the same */
+internal u64 hit_key(View *v, u32 k) {
+    FindHit const *hit = hit_found(v, k);
+    u64 key = Str8Hash(hit_id(v, k));
+    if (hit && hit->tab.size)
+        key = ((key * 31 + Str8Hash(hit->tab)) * 31 + hit->tab_page) * 31 + Str8Hash(hit->at);
+    return key;
 }
 
 /* The row that Enter takes is held by what it is, and not by its place: the
  * list is made again at each index, and something may have come above it. */
 internal void hit_hold(View *v, u32 k) {
     v->hit_at = k;
-    v->hit_key = k < hits_all(v) ? Str8Hash(hit_id(v, k)) : 0;
+    v->hit_key = k < hits_all(v) ? hit_key(v, k) : 0;
 }
 
 /* a new list: the row held, where it is now; no row if it is gone; the first if none was held */
@@ -214,7 +237,7 @@ internal void hit_again(View *v) {
     }
     v->hit_at = NONE;
     for (u32 k = 0; k < hits_all(v) && v->hit_at == NONE; k++)
-        if (Str8Hash(hit_id(v, k)) == v->hit_key)
+        if (hit_key(v, k) == v->hit_key)
             v->hit_at = k;
 }
 
@@ -233,13 +256,19 @@ internal void hit_step(View *v, b32 down) {
 internal void hit_pick(View *v, u32 k) {
     u32 node = k < hits_all(v) ? Idx_Find(v->ix, hit_id(v, k)) : NONE;
     if (node != NONE) {
+        FindHit const *hit = hit_found(v, k);
         searched_add(v, node);
-        go_to(v, node, b_true);
+        if (hit && hit->tab.size) {
+            PageLink to = hit_leads(hit);
+            editor_go(v, node, &to, b_true);
+        } else {
+            go_to(v, node, b_true);
+        }
         /* the search may have given it more to open (a tab for what was found): that comes with a look */
         if (source_finds(v))
             ask(v, VCmd_Look);
     } else if (k < hits_all(v)) {
-        seek(v, &v->found.hits[v->find_rows[k - v->hit_count]]);
+        seek(v, hit_found(v, k));
     }
     v->searching = b_false;
 }
@@ -326,7 +355,12 @@ internal void find_state_said(View *v, Out *o) {
         return;
     ArenaTemp t = ScratchGet(&o->arena, 1);
     OutF(o, "find %.*s\n", Str8Expand(find_said(v, t.arena)));
-    for (u32 i = 0; i < v->find_row_count; i++)
-        OutF(o, "find_row %.*s\n", Str8Expand(v->found.hits[v->find_rows[i]].id));
+    for (u32 i = 0; i < v->find_row_count; i++) {
+        FindHit const *hit = &v->found.hits[v->find_rows[i]];
+        OutF(o, "find_row %.*s", Str8Expand(hit->id));
+        if (hit->tab.size)
+            OutF(o, " %.*s %u %.*s", Str8Expand(hit->tab), hit->tab_page, Str8Expand(hit->at));
+        OutStr(o, Str8Lit("\n"));
+    }
     ScratchRelease(t);
 }

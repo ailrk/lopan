@@ -1382,15 +1382,20 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
     found->result = Str8Match(more, Str8Lit("0")) ? Find_All : Str8Match(more, Str8Lit("1")) ? Find_More : Find_Unsaid;
     found->hits = PushArray(arena, FindHit, max);
     while (answer.size) {
-        String8 field[4], line = Str8Eat(&answer, '\n');
-        wire_fields(arena, line, field, 4);
+        String8 field[7], line = Str8Eat(&answer, '\n');
+        wire_fields(arena, line, field, 7);
         if (!field[0].size)
             continue; /* nothing to go to */
         if (found->count == max) {
             found->result = Find_More; /* more than was asked for */
             break;
         }
-        found->hits[found->count++] = (FindHit){ field[0], field[1].size ? field[1] : field[0], field[2], field[3] };
+        FindHit *hit = &found->hits[found->count++];
+        *hit = (FindHit){ field[0], field[1].size ? field[1] : field[0], field[2], field[3], .tab = field[4] };
+        if (hit->tab.size) { /* (a page and a cell are of a tab) */
+            hit->tab_page = (u32)Str8ToU64(field[5], 10);
+            hit->at = field[6];
+        }
     }
     ScratchRelease(t);
 }

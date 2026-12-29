@@ -318,7 +318,7 @@ answer to `open`. One that doesn't is never asked.
 ```
 find  MAX  WORDS                 how many at most; what was typed
 0                                MORE
-pod/shop/worker-564vc  worker-564vc  pod  shop > worker      ID NAME KIND WHERE
+pod/shop/worker-564vc  worker-564vc  pod  shop > worker      ID NAME KIND WHERE [TAB [K [AT]]]
 ```
 
 All of them are fields, escaped as in the index. WORDS is what was typed,
@@ -330,6 +330,16 @@ shows them under its own hits, without those that are among these: one
 that is on the map counts as well, as a source may look through more than
 names. A source that
 can't look now answers `no` and why.
+
+**A row on a page.** What a source knows need not have a box: a service
+that failed is a line in the machine's overview. Such a hit says after
+WHERE in which of the node's tabs it is, on which page (as the source knows
+it when it answers), on the cell with which key: TAB, K and AT, as in a
+link (SPANS, below). Picked, it opens the editor on that row. Send them
+only for what has no node of its own. Without TAB the hit is the node.
+Several hits may name one node, each another row. A window before 0.11
+doesn't know the three: it goes to the node, or leaves the hit out if that
+is on its map already.
 
 - It answers from what it holds: while it looks, nothing else can be asked,
   so the map stands still. After 5 seconds the window says that it got no

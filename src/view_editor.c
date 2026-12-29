@@ -420,35 +420,63 @@ internal void editor_land(View *v, u32 at, PageLink const *to) {
         pager_go(v, to->page); /* the link says where in it */
 }
 
-/* A link to what is not on the map. A source that can bring what a search
- * finds brings this as well (docs/remote.md, find): it is asked for by its
- * id, and where in it the link leads is kept till it comes */
-internal void editor_seek(View *v, PageLink const *to) {
+/* What is not on the map is asked for by its id, and where in it one wants to go is kept till it comes: by a link, or
+ * `found` by a search. False: that can't be asked for */
+internal b32 editor_seeks(View *v, PageLink const *to, b32 found) {
     if (!source_finds(v) || to->tab.size > sizeof(v->editor.sought.tab) || to->at.size > sizeof(v->editor.sought.at) ||
-        !seek_id(v, to->dst)) {
-        View_Toast(v, TR("not on the map now"), v->now);
-        return;
-    }
+        !seek_id(v, to->dst))
+        return b_false;
     v->editor.sought.on = b_true;
+    v->editor.sought.found = found;
     MemCopy(v->editor.sought.tab, to->tab.str, to->tab.size);
     v->editor.sought.tab_len = (u32)to->tab.size;
     MemCopy(v->editor.sought.at, to->at.str, to->at.size);
     v->editor.sought.at_len = (u32)to->at.size;
     v->editor.sought.tab_page = to->tab_page;
     v->editor.sought.page = to->page;
+    return b_true;
+}
+
+/* is it a link that leads to what is asked for, and not a search that found it? */
+internal b32 sought_by_link(View *v) {
+    return v->editor.sought.on && !v->editor.sought.found;
+}
+
+/* A link to what is not on the map. A source that can bring what a search finds brings this as well (docs/remote.md,
+ * find) */
+internal void editor_seek(View *v, PageLink const *to) {
+    if (!editor_seeks(v, to, b_false)) {
+        View_Toast(v, TR("not on the map now"), v->now);
+        return;
+    }
     ArenaTemp t = ScratchGet(0, 0);
     View_Toast(v, Str8F(t.arena, TRF("asking %.*s\xe2\x80\xa6"), Str8Expand(source_name(v, t.arena))), v->now);
     ScratchRelease(t);
 }
 
-/* it is on the map now, and selected: the editor, if it is still open, goes there too */
+internal void editor_open_at(View *v, u32 i, PageLink const *to);
+
+/* The editor to where a link leads, or a search that `found` a row on a page: one has yet to open it for that, and
+ * reads there next. A link's editor that was closed meanwhile stays closed */
+internal void editor_arrive(View *v, u32 at, PageLink const *to, b32 found) {
+    if (found && !v->editor.open) {
+        editor_open_at(v, at, to);
+        return;
+    }
+    if (!v->editor.open)
+        return;
+    v->editor.focused |= found;
+    v->editor.panel.focused = b_false; /* where it leads is a page */
+    editor_land(v, at, to);
+}
+
+/* it is on the map now, and selected: the editor goes there too */
 internal void editor_sought_came(View *v) {
-    if (v->editor.sought.on && v->editor.open && v->sel.at != NONE) {
+    if (v->editor.sought.on && v->sel.at != NONE) {
         PageLink to = { .page = v->editor.sought.page, .tab_page = v->editor.sought.tab_page };
         to.tab = Str8(v->editor.sought.tab, v->editor.sought.tab_len);
         to.at = Str8(v->editor.sought.at, v->editor.sought.at_len);
-        v->editor.panel.focused = b_false;
-        editor_land(v, v->sel.at, &to);
+        editor_arrive(v, v->sel.at, &to, v->editor.sought.found);
     }
     v->editor.sought.on = b_false;
 }
@@ -462,6 +490,20 @@ internal b32 link_is_here(View *v, u32 at, PageLink const *to) {
     return on_page && (!to->at.size || (cell != NONE && Str8Match(e->text.page.cells[cell].key, to->at)));
 }
 
+/* to a place in a node that is on the map: that is selected, and the editor goes with it */
+internal void editor_go(View *v, u32 at, PageLink const *leads, b32 found) {
+    /* what it says is copied: the text it is in goes */
+    ArenaTemp t = ScratchGet(0, 0);
+    PageLink to = *leads;
+    to.tab = Str8Copy(t.arena, to.tab);
+    to.at = Str8Copy(t.arena, to.at);
+    if (at == v->sel.at && v->editor.open && !link_is_here(v, at, &to))
+        history_step(v); /* to elsewhere in the same box (to another, selecting it is the step) */
+    go_to(v, at, b_true);
+    editor_arrive(v, at, &to, found);
+    ScratchRelease(t);
+}
+
 /* a link of a text of it taken: to the node it leads to, on the map, and the editor with it */
 internal void editor_follow(View *v, EditorText *tx, u32 link) {
     if (link >= tx->page.link_count)
@@ -472,20 +514,11 @@ internal void editor_follow(View *v, EditorText *tx, u32 link) {
         editor_seek(v, &to);
         return;
     }
-    /* what it says is copied: the text it is in goes */
-    ArenaTemp t = ScratchGet(0, 0);
-    to.tab = Str8Copy(t.arena, to.tab);
-    to.at = Str8Copy(t.arena, to.at);
-    if (at == v->sel.at && !link_is_here(v, at, &to))
-        history_step(v); /* to elsewhere in the same box (to another, selecting it is the step) */
-    go_to(v, at, b_true);
-    v->editor.panel.focused = b_false; /* where it leads is a page */
-    editor_land(v, at, &to);
-    ScratchRelease(t);
+    editor_go(v, at, &to, b_false);
 }
 
-/* The editor opened on a node; `name`: on that tab of it (empty: where it opens by itself) */
-internal void editor_open(View *v, u32 i, String8 name) {
+/* The editor opened on a node, on a tab of it, a page and a cell there; what isn't said: where it opens by itself */
+internal void editor_open_at(View *v, u32 i, PageLink const *to) {
     u32 pages = node_pages(v, i);
     String8 id = N(v, i)->id;
     if (!node_opens(v, i) || id.size > sizeof(v->editor.id))
@@ -498,8 +531,13 @@ internal void editor_open(View *v, u32 i, String8 name) {
     v->editor.pager.pages = pages;
     v->editor.placed = v->editor.moved;
     editor_stand(v);
-    if (!editor_aim_tab(v, i, name, 0, Str8(0, 0)))
+    if (!editor_aim_tab(v, i, to->tab, to->tab_page, to->at))
         pager_go(v, 1);
+}
+
+internal void editor_open(View *v, u32 i, String8 name) {
+    PageLink to = { .tab = name };
+    editor_open_at(v, i, &to);
 }
 
 /* the button by the box: on the tab of that place in its row */

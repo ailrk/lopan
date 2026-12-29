@@ -468,7 +468,9 @@ b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page);
 /* something the source has that its words match; it need not be on the map */
 typedef struct {
     String8 id, name, kind;
-    String8 where; /* for people: what it is in */
+    String8 where;   /* for people: what it is in */
+    String8 tab, at; /* a row on a page of it: the tab, and the cell's key there; tab empty: the node itself */
+    u32 tab_page;    /* the page that row is on; 0: not known */
 } FindHit;
 
 typedef enum {

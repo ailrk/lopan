@@ -488,6 +488,7 @@ typedef struct {
     /* a link followed to a node that isn't on the map yet: where in it, until it comes (View_AskFor) */
     struct {
         b32 on;
+        b32 found; /* a search found it: the editor is opened for it if it isn't open */
         u8 tab[120], at[1024];
         u32 tab_len, at_len, tab_page, page;
     } sought;
@@ -1157,6 +1158,9 @@ internal void editor_text_make(EditorText *tx, PageAnswer const *answer);
 internal b32 editor_value_keep(View *v, EditorText *tx);
 internal void editor_follow(View *v, EditorText *tx, u32 link);
 internal void editor_sought_came(View *v);
+internal b32 sought_by_link(View *v);
+internal b32 editor_seeks(View *v, PageLink const *to, b32 found);
+internal void editor_go(View *v, u32 at, PageLink const *to, b32 found);
 internal b32 panel_of_cursor(View *v);
 internal void panel_cell_moved(View *v);
 internal b32 source_finds(View *v);
@@ -2852,7 +2856,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     select_node(v, v->sel.at);
     v->way_count = way_steps;
     if (v->asked_came && !history_asked(v, went_back_to, b_true)) {
-        if (!v->editor.sought.on)
+        if (!sought_by_link(v))
             searched_add(v, v->sel.at);
         /* What was asked for by its id has come: there. The place that is left was kept above: here it is gone */
         history_came_to(v);

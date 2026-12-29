@@ -1205,6 +1205,15 @@ static void test_remote_find(Arena *arena) {
             CHECK_STR(found.hits[0].name, "far.txt");
             CHECK_STR(found.hits[0].kind, "file");
             CHECK_STR(found.hits[0].where, "d > the far end");
+            CHECK(!found.hits[0].tab.size && !found.hits[0].at.size && !found.hits[0].tab_page);
+        }
+        Proj_Find(p, Str8Lit("row"), 12, arena, &found);
+        CHECK(found.count == 5);
+        if (found.count == 5) {
+            CHECK_STR(found.hits[1].where, "d > a.txt");
+            CHECK_STR(found.hits[1].tab, "log");
+            CHECK(found.hits[1].tab_page == 2);
+            CHECK_STR(found.hits[1].at, "k50");
         }
         Proj_Find(p, Str8Lit("many"), 5, arena, &found);
         CHECK(found.result == Find_More && found.count == 5);
