@@ -2638,6 +2638,8 @@ internal void feed_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now) {
     e->id_len = (u32)nd->id.size;
     e->name_len = (u32)Min(name.size, sizeof(e->name));
     MemCopy(e->name, name.str, e->name_len);
+    if (Str8Match(where, Str8Lit(".")))
+        where.size = 0; /* in the project's own folder: that says nothing */
     e->where_len = (u32)Min(where.size, sizeof(e->where));
     MemCopy(e->where, where.str, e->where_len);
     e->at = now;
