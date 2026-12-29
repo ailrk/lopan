@@ -517,7 +517,7 @@ typedef struct Remote {
     /* the nodes the last delta brought into sight (shown): not changes. Their
      * ids, a line each, given to the next index made (Index.shown); and the
      * kinds of change it said (Index.kinds) */
-    String8 shown, kinds;
+    String8 shown, kinds, named;
     /* what the source said after a refresh answer, until the window takes
      * it: say lines (news), and its stats panel (stat lines; the last answer
      * that had any) */
@@ -688,7 +688,7 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Owners gone = { 0 };
     owners_make(&gone, t.arena, count_lines(delta));
-    Out shown = OutMake(), kinds = OutMake();
+    Out shown = OutMake(), kinds = OutMake(), named = OutMake();
     for (String8 rest = delta; rest.size;) {
         String8 after, line = Str8Eat(&rest, '\n');
         DeltaMark mark = delta_mark(line, &after);
@@ -702,7 +702,10 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
         owners_at(&gone, t.arena, id, 0);
         String8 raw = Str8Unescape(t.arena, id);
         remote_forget_file(r, raw); /* its text is asked again */
-        if (mark != Mark_Node || !kind.size)
+        if (mark != Mark_Node)
+            continue;
+        OutF(&named, "%.*s\n", Str8Expand(raw));
+        if (!kind.size)
             continue;
         if (Str8Match(kind, Str8Lit("shown"))) {
             OutStr(&shown, raw);
@@ -712,8 +715,10 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
     }
     r->shown = Str8Copy(arena, OutString(&shown));
     r->kinds = Str8Copy(arena, OutString(&kinds));
+    r->named = Str8Copy(arena, OutString(&named));
     ArenaRelease(shown.arena);
     ArenaRelease(kinds.arena);
+    ArenaRelease(named.arena);
     Out o = OutMake();
     OutStr(&o, Str8Lit("lopan\t1\n"));
     for (String8 rest = r->index; rest.size;) {
@@ -745,7 +750,7 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     ArenaTemp t = ScratchGet(&arena, 1);
     if (r->kept->pos > MB(512))
         remote_forget(r); /* texts asked again and again: start over */
-    r->shown = r->kinds = Str8(0, 0);
+    r->shown = r->kinds = r->named = Str8(0, 0);
     r->index_stale = b_true;
     for (u32 tries = 0; tries < 2 && r->index_stale; tries++) {
         b32 whole = r->ask_whole || !r->index.size;
@@ -1579,6 +1584,7 @@ internal void remote_index(Project *p, Index *ix) {
     if (fresh) {
         ix->shown = r->shown;
         ix->kinds = r->kinds;
+        ix->named = r->named;
     }
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;

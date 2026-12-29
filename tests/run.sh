@@ -3100,6 +3100,12 @@ X
     done
     rm -f "$t/texts.map.asked"
     check "texts: one that changed is asked for again without a hash, or with the same (asked: $got)" '[ "$got" = "a|b| b| / a|b| b| / " ]'
+    # so also when it changed out of sight, and other things changed before it is seen again
+    { printf 'n\t.\t\tdir\t\t0\t0\ttexts\n'; for id in a b; do printf 'n\t%s\t.\tfile\tsame\t1\t2\t%s\nt\t%s\tone\\ntwo\\n\t\t\n' $id $id $id; done; } > "$t/texts.map"
+    sed '/^t	b/s/two/more/' "$t/texts.map" > "$t/texts-2.map"; sed '/^t	a/s/two/more/' "$t/texts-2.map" > "$t/texts-3.map"; : > "$t/texts.map.asked"
+    on "$t/texts.map" --size 1000x700 --script "fit; wait 1; goto a; zoom 40; wait 1; sh mv $t/texts-2.map $t/texts.map; refresh; wait 1; sh echo unseen >> $t/texts.map.asked; sh mv $t/texts-3.map $t/texts.map; refresh; wait 1; sh echo again >> $t/texts.map.asked; fit; wait 1; state" > /dev/null 2>&1 || true
+    got=$(sed -n 's/^files.//p; /^unseen$/p; /^again$/p' "$t/texts.map.asked" | tr -d '\t' | tr '\n' ' '); rm -f "$t/texts.map.asked"
+    check "texts: one that changed out of sight is asked for when it is seen again, also after another change (asked: $got)" '[ "$got" = "a|b| unseen a| again b| " ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
