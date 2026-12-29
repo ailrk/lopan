@@ -1,4 +1,4 @@
 cbelt's library, as it is at https://github.com/Ailrk/cbelt: arenas, strings and what goes with them (src/base_types.h
 says what lopan has beyond it). Not changed here: what is wrong in it is mended there, and the four files are copied again.
 
-commit 7fdccb9a6e6793aac0c8949ba006420d850d908a (after 0.1.0): include/cbelt.h, include/cbelt_lib.h, src/cbelt.c, LICENSE
+commit 0d5777ed8fbe7103fc2a7ea317ec9e3798862a67 (the library as 0.2.0 has it): include/cbelt.h, include/cbelt_lib.h, src/cbelt.c, LICENSE

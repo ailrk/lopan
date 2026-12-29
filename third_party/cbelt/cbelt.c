@@ -365,6 +365,16 @@ void *CbeltPushSlow(Arena *arena, usize elem, usize count, usize align) {
     return ArenaPushAlignedNoZero(arena, size, Max(align, (usize)8));
 }
 
+b32 CbeltHasRoom(Arena const *arena, usize elem, usize count, usize align) {
+    usize size, to = Max(align, (usize)8);
+    if (__builtin_mul_overflow(elem, count, &size))
+        return 0;
+    usize at = (usize)(arena->base + arena->pos);
+    usize pad = AlignUpPow2(at, to) - at;
+    usize left = arena->cap - arena->pos;
+    return pad <= left && size <= left - pad;
+}
+
 /* mem was just pushed: what of it was written to before is zeroed */
 void CbeltZeroUsed(Arena *arena, void *mem, usize size) {
     usize start = (usize)((u8 *)mem - arena->base);

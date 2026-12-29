@@ -170,6 +170,12 @@ void ScratchThreadFree(void); /* before a worker thread exits */
 #define PushArray(a, T, n)       ((T *)ArenaPushCount((a), sizeof(T), (n), _Alignof(T)))
 #define PushArrayNoZero(a, T, n) ((T *)ArenaPushCountNoZero((a), sizeof(T), (n), _Alignof(T)))
 #define PushStruct(a, T)         PushArray(a, T, 1)
+/* Is there room for n of them? A push without room ends the program, so ask first if n is
+ * from a file or another program:
+ *     if (!ArenaFits(arena, Entry, n)) return b_false;
+ *     EntrySlice entries = EntrySliceMake(arena, n); */
+#define ArenaFits(a, T, n) CbeltHasRoom((a), sizeof(T), (n), _Alignof(T))
+b32 CbeltHasRoom(Arena const *arena, usize elem, usize count, usize align);
 
 /* ---- slices ----
  *     Slice(HashSlice, Hash);
@@ -553,10 +559,12 @@ String8 BufDone(Buf *b);
  *     u64 *n = HashMapAdd(&m, addr, &is_new);   // the value there, or a new one: 0
  *     u64 *was = HashMapFind(&m, addr);         // 0: not there
  * A pointer to a value is good until the next Add: the map may grow then. It grows on its
- * arena, and the old copy stays there; HashMapReserve, if you know how many there will be.
+ * arena, and the old copy stays there: all of them together take as much as the map at most.
+ * HashMapReserve, if you know how many there will be.
  * With `.most = n`, Add gives 0 for a new key when there are n: test it.
- * Keys can't be taken out. A HashMap has no order; keep a list of your own to go through
- * them. Find writes nothing, so threads may share a map that is made. */
+ * Keys can't be taken out: for what comes and goes, write a table of your own. A HashMap has
+ * no order; keep a list of your own to go through them. Two u32 make one key: (u64)a << 32 | b.
+ * Find writes nothing, so threads may share a map that is made. */
 
 typedef struct {
     Arena *arena;
