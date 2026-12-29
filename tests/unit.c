@@ -1601,6 +1601,120 @@ internal void test_chat(void) {
     ScratchRelease(t);
 }
 
+static f32 one_wide(void *ctx);
+
+/* a surface that draws nothing: for what a frame leaves behind (hot places, times) */
+static void no_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h, (void)c;
+}
+static void no_quad(void *ctx, f32 const *xy8, Color c) {
+    (void)ctx, (void)xy8, (void)c;
+}
+static f32 even_width(void *ctx, FontId font, f32 size, String8 s) {
+    (void)ctx, (void)font;
+    return (f32)s.size * size * 0.5f;
+}
+static f32 no_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    (void)x, (void)y, (void)c;
+    return advance > 0 ? (f32)s.size * advance : even_width(ctx, font, size, s);
+}
+static void no_clip(void *ctx, f32 x, f32 y, f32 w, f32 h) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h;
+}
+static void no_unclip(void *ctx) {
+    (void)ctx;
+}
+
+/* a hot place of that kind and argument, clicked in its middle; false: there is none */
+static b32 click_reader(View *v, u32 kind, u32 arg) {
+    for (u32 i = v->hot_count; i-- > 0;) {
+        Hot h = v->hot[i];
+        if (h.kind == kind && h.arg == arg) {
+            View_MouseDown(v, VButton_Left, h.x + h.w / 2, h.y + h.h / 2, 1, 0);
+            View_MouseUp(v, VButton_Left, h.x + h.w / 2, h.y + h.h / 2);
+            return b_true;
+        }
+    }
+    return b_false;
+}
+
+/* an agent wants to read the map: a click on a button that has stood still allows it, and nothing else does */
+static void test_reader(void) {
+    View *v = held_view();
+    Gfx g = { .w = 1200,
+              .h = 800,
+              .rect = no_rect,
+              .quad = no_quad,
+              .text = no_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip };
+    View_SetPlace(v, Str8Lit("prod:shop"), Str8Lit("lopan-kubernetes"));
+    CHECK(View_ReaderAsks(v, 7, Str8Lit("claude"), Str8Lit("0f0b"), Str8Lit("why")));
+    CHECK(View_ReaderMay(v, 7) == Read_Asked && View_ReaderMay(v, 8) == Read_Asked);
+
+    /* too soon; and the time begins anew when the button is elsewhere, or the line is about another */
+    View_Draw(v, &g, 10);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+    View_Draw(v, &g, 10.9);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+    CHECK(View_NextChange(v, 10.9) >= 0 && View_NextChange(v, 10.9) < 0.11);
+    g.w = 1300;
+    View_Draw(v, &g, 11.5);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Asked);
+
+    /* no key, however long it stands; nor what an agent or anybody else writes */
+    View_Draw(v, &g, 20);
+    View_Key(v, VKey_Enter, 0);
+    View_Key(v, VKey_Tab, 0);
+    View_Key(v, VKey_Enter, 0);
+    View_Text(v, Str8Lit("y"));
+    View_Text(v, Str8Lit(" "));
+    View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8Lit("0f0b"), 7, Str8(0, 0), Str8Lit("Allow"), 20);
+    CHECK(View_ReaderMay(v, 7) == Read_Asked);
+
+    View_Draw(v, &g, 21);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 7) == Read_Yes);
+    CHECK(View_ReaderMay(v, 8) == Read_Asked); /* that one alone */
+    View_Draw(v, &g, 22);
+    CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes)); /* the line is gone */
+
+    /* the second line has to stand still by itself, though the first stood at the same place */
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0)));
+    View_Draw(v, &g, 30);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_Asked);
+    View_Draw(v, &g, 32);
+    CHECK(click_reader(v, Hot_ReaderAnswer, Read_No) && View_ReaderMay(v, 8) == Read_No);
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0))); /* asked again: no second line */
+    View_Draw(v, &g, 34);
+    CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_No);
+
+    /* taken back by its sign; a `no` is asked about again by its own */
+    CHECK(click_reader(v, Hot_ReaderSign, 0) && View_ReaderMay(v, 7) == Read_No);
+    View_Draw(v, &g, 35);
+    CHECK(click_reader(v, Hot_ReaderSign, 1) && View_ReaderMay(v, 8) == Read_Asked);
+    View_ReaderGone(v, 8);
+    CHECK(reader_asked(v) == NONE && v->reader_count == 1);
+
+    /* what it says of itself can't turn the line around, or end its quote */
+    CHECK(View_ReaderAsks(v, 9,
+                          Str8Lit("clau\xe2\x80\xae"
+                                  "de\n"),
+                          Str8Lit("1"),
+                          Str8Lit("a\" b\t\x01\xe2\x80\x8b"
+                                  "c")));
+    Reader *r = reader_find(v, 9);
+    CHECK_STR(Str8(r->name, r->name_len), "claude ");
+    CHECK_STR(Str8(r->why, r->why_len), "a' b c");
+
+    /* another map, or the same from a new connection: nobody has a yes for that */
+    v->readers[0].may = Read_Yes;
+    v->proj = (Project *)&g; /* (only held against the next) */
+    View_SetIndex(v, 0, held_index(b_true), 40);
+    CHECK(!v->reader_count && View_ReaderMay(v, 7) == Read_Asked);
+}
+
 /* what stands over the editor has the letters first, though the editor has the focus */
 static void test_menu_over_editor(void) {
     View *v = held_view();
@@ -3071,6 +3185,7 @@ int main(void) {
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
     test_chat();
+    test_reader();
     test_round();
     test_dashes();
     test_hash(arena);

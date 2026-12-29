@@ -457,6 +457,8 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
     }
     if (button != VButton_Left)
         return;
+    if (reader_press(v, hot_at(v, x, y)))
+        return; /* (whatever else is open stays as it is) */
     v->down_clicks = clicks;
     editor_click_focus(v, hot_at(v, x, y)); /* the editor keeps the keys while it is what is clicked */
     if (v->editor.open && v->editor.focused)

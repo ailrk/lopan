@@ -590,7 +590,7 @@ internal void draw_note(View *v, u32 at, String8 t, Color dot_colour) {
     Gfx *g = v->g;
     f32 ts = U(v, 13), tw = g->text_width(g->ctx, Font_Sans, ts, t), pad = U(v, 14), h = U(v, 30);
     f32 dot = U(v, 7), gap = U(v, 8);
-    f32 w = pad + dot + gap + tw + pad, x = (v->W - w) / 2, y = U(v, 14) + at * (h + U(v, 8));
+    f32 w = pad + dot + gap + tw + pad, x = (v->W - w) / 2, y = U(v, 14) + v->reader_h + at * (h + U(v, 8));
     f32 clear = U(v, 12) + search_w(v) + U(v, 12); /* beside the search box, not over it, while there is room */
     if (!v->panels_hidden && x < clear && clear + w < v->W)
         x = clear;
@@ -800,6 +800,8 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         draw_grain_menu(v);
     if (v->help)
         draw_help(v);
+    draw_reader_line(v); /* over all else: nothing hides who asks */
+    draw_reader_signs(v);
     v->W = map_w;
     v->H = map_h;
     draw_tip_asked(v); /* over everything: a tip is the last word */

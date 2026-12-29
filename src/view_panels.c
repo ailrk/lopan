@@ -284,7 +284,8 @@ internal void draw_tip_asked(View *v) {
     v->tip.lines = 0;
     Hot *on = hot_at(v, v->mx, v->my);
     b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer ||
-                     on->kind == Hot_FindOnly || on->kind == Hot_FindAll || on->kind == Hot_EditorPlace);
+                     on->kind == Hot_FindOnly || on->kind == Hot_FindAll || on->kind == Hot_EditorPlace ||
+                     on->kind == Hot_ReaderSign);
     if (!text.size || !row || v->down)
         return; /* (something else is over the row) */
     Gfx *g = v->g;

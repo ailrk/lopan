@@ -348,6 +348,18 @@ internal void open_done(App *a, Job *j) {
     } else {
         View_SamePlace(a->view);
     }
+    {
+        /* how the map is named to the user when an agent asks to read it: as they opened it */
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 with = Str8(0, 0), place = Str8Copy(t.arena, a->place);
+        if (Proj_PlaceIsRemote(place, &with, 0, 0) && with.size)
+            Str8Eat(&place, '\t');
+        for (usize i = 0; i < place.size; i++) /* (between them the arguments for the source) */
+            if (place.str[i] == '\t')
+                place.str[i] = ' ';
+        View_SetPlace(a->view, place, with);
+        ScratchRelease(t);
+    }
     a->layers = j->layers;
     /* what other programs say from now on (what they said before is history) */
     a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
