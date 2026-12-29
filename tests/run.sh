@@ -2509,91 +2509,110 @@ X
     rm -f "$log.asked"
     forget
     # a node with pages: unfolded, read page by page in a window that can be dragged; one question a page
-    printf 'remote.pg env FAKE_PAGES=1 FAKE_LOG=%s/fake-pages\nremote.pg.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-pages"
-    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state; page next; page next; page next; state; page prev; state" 2>/dev/null) || true
-    pages=$(echo "$out" | sed -n 's/^pager //p' | tr '\n' '|')
-    check "remote: a node's pages, unfolded and turned (got: $pages; asked: $(grep -c '^files d/a.txt [0-9]' "$t/fake-pages"))" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$(grep -c "^files d/a.txt [0-9]" "$t/fake-pages")" = 4 ]'
-    at=$(echo "$out" | sed -n 's/^pager_at //p' | head -1)
-    px=${at% *}; py=${at#* }
-    echo "editor-place floating" >> "$t/config/lopan/settings"
-    at=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state" 2>/dev/null | sed -n 's/^pager_at //p')
-    px=${at% *}; py=${at#* }
-    moved=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" 2>/dev/null | sed -n 's/^pager_at //p')
-    want="$((px + 100)) $((py + 100))"
-    sed -i.bak '/^editor-/d' "$t/config/lopan/settings"
+    pages() { # THE FIRST WORD of its pages, before= gone= other=: how that word's row is on page 1 (a row before it, not to be changed, another value)
+        printf 'n|.||dir||0|0|pages\nn|one|.|file||1|2|one\nn|two|.|file||1|1|two\na|one|pages|3\na|two|pages|2\nb|.|0|0|60|30|4|0|0\nb|one|4|8|24|6|0|1|20\nb|two|32|8|24|4|0|1|20\n'
+        for of in one:1 one:2 one:3 two:1 two:2; do
+            first="$1 ${of#*:} of ${of%:*}\\nthe second line of page ${of#*:}\\n"
+            case "${2:-}:$of" in
+                before:one:1) printf 't|one|fresh row\\n%s|1\\t1\\t5\\t4\\tw0\\ta new row\\t\\te:w0\\n2\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n||1\n' "$first" ;;
+                gone:one:1) printf 't|one|%s|1\\t1\\t4\\t4\\tw1\\tthe word page\\n||1\n' "$first" ;;
+                other:one:1) printf 't|one|%s|1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1x\\n||1\n' "$first" ;;
+                *) printf 't|%s|%s|1\\t1\\t4\\t4\\tw1\\tthe word page\\t\\te:w1\\n2\\t5\\t6\\t\\tw2\\ta link\\ttwo\\n2\\t1\\t3\\t\\tw1\\n||%s\n' "${of%:*}" "$first" "${of#*:}" ;;
+            esac
+        done
+    }
+    on_pages() { # SCRIPT, with one selected and unfolded at its start
+        pages page | map "$t/pages.map"; rm -f "$t/pages.map.answer"; : > "$t/pages.map.asked"
+        on "$t/pages.map" --size 1300x860 --script "goto one; unfold; $1" 2>/dev/null || true
+    }
+    echo > "$t/config/lopan/settings"
+    out=$(on_pages "state; page next; page next; page next; state; page prev; state")
+    pages=$(echo "$out" | sed -n 's/^pager //p' | tr '\n' '|'); asked=$(grep -c '^files	one	[0-9]' "$t/pages.map.asked") || true
+    check "source: a node's pages, unfolded and turned (got: $pages; asked: $asked)" '[ "$pages" = "3 1|3 3|3 2|" ] && [ "$asked" = 4 ]'
     link=$(echo "$out" | sed -n 's/^pager_link //p' | head -1)
-    went=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; click $link; print" 2>/dev/null | tail -1)
-    check "remote: a link on a page leads to its node (got: $went, at $link)" '[ -n "$link" ] && [ "$went" = "d/b.txt" ]'
-    aimed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; click $link; state" 2>/dev/null | sed -n 's/^pager //p')
-    check "remote: the pager follows the link, to its node's first page (got: $aimed)" '[ "$aimed" = "2 1" ]'
-    check "remote: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$want" ]'
+    echo "editor-place floating" >> "$t/config/lopan/settings"
+    at=$(on_pages "state" | sed -n 's/^pager_at //p'); px=${at% *}; py=${at#* }
+    moved=$(on_pages "drag $((px + 40)) $((py + 15)) $((px + 140)) $((py + 115)); state" | sed -n 's/^pager_at //p')
+    check "source: the pager is dragged by its title (from $at to $moved)" '[ "$moved" = "$((px + 100)) $((py + 100))" ]'
+    sed -i.bak '/^editor-/d' "$t/config/lopan/settings"
+    went=$(on_pages "click $link; print" | tail -1)
+    check "source: a link on a page leads to its node (got: $went, at $link)" '[ -n "$link" ] && [ "$went" = two ]'
+    aimed=$(on_pages "page 2; click $link; state" | sed -n 's/^pager //p')
+    check "source: the pager follows the link, to its node's first page (got: $aimed)" '[ "$aimed" = "2 1" ]'
     # the pager follows the selection; the button by the box opens it; keys move its cursor cell by cell and turn its pages
-    followed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; page 3; goto d/b.txt; state" 2>/dev/null | sed -n 's/^pager //p')
-    check "remote: the pager follows what is selected, from its first page (got: $followed)" '[ "$followed" = "2 1" ]'
-    button=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; state" 2>/dev/null | sed -n 's/^unfold_at //p')
-    opened=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; click $button; state" 2>/dev/null | sed -n 's/^pager //p')
-    check "remote: the button by a box with pages opens the pager (at $button, got: $opened)" '[ -n "$button" ] && [ "$opened" = "3 1" ]'
-    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; state; type k; type j; type l; state; key ctrl+n; key pagedown; state; type 2; key enter; state; key escape; key escape; state" 2>/dev/null) || true
+    followed=$(on_pages "page 3; goto two; state" | sed -n 's/^pager //p')
+    check "source: the pager follows what is selected, from its first page (got: $followed)" '[ "$followed" = "2 1" ]'
+    button=$(on "$t/pages.map" --size 1300x860 --script "goto one; state" 2>/dev/null | sed -n 's/^unfold_at //p')
+    opened=$(on "$t/pages.map" --size 1300x860 --script "goto one; click $button; state" 2>/dev/null | sed -n 's/^pager //p')
+    check "source: the button by a box with pages opens the pager (at $button, got: $opened)" '[ -n "$button" ] && [ "$opened" = "3 1" ]'
+    out=$(on_pages "key right; state; type k; type j; type l; state; key ctrl+n; key pagedown; state; type 2; key enter; state; key escape; key escape; state")
     cur=$(echo "$out" | sed -n 's/^pager_cursor //p' | head -2 | tr '\n' '|')
     note=$(echo "$out" | sed -n 's/^pager_note //p' | head -2 | tr '\n' '|')
     turned=$(echo "$out" | sed -n 's/^pager //p' | sed -n '3,4p' | tr '\n' '|')
     focus=$(echo "$out" | sed -n 's/^pager_focused //p' | tr '\n' ' ')
-    check "remote: the pager's cursor goes cell to cell (got: $cur), saying what each is, a cell without a note what its key says (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "the word page|a link|" ]'
-    check "remote: Ctrl+N and Page Down turn the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
-    back=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; goto d/b.txt; type [; state; print" 2>/dev/null | sed -n 's/^pager //p; $p' | tr '\n' '|')
-    check "remote: [ goes back through what was looked at while the pager has the keys, and the pager follows (got: $back)" '[ "$back" = "3 1|d/a.txt|" ]'
-    first=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; state" 2>/dev/null | sed -n 's/^pager_text //p')
+    check "source: the pager's cursor goes cell to cell (got: $cur), saying what each is, a cell without a note what its key says (got: $note)" '[ "$cur" = "2 1|2 5|" ] && [ "$note" = "the word page|a link|" ]'
+    check "source: Ctrl+N and Page Down turn the page, a typed number goes to it (got: $turned), Esc gives the keys back (got: $focus)" '[ "$turned" = "3 3|3 2|" ] && [ "$focus" = "1 1 1 1 0 " ]'
+    back=$(on_pages "goto two; type [; state; print" | sed -n 's/^pager //p; $p' | tr '\n' '|')
+    check "source: [ goes back through what was looked at while the pager has the keys, and the pager follows (got: $back)" '[ "$back" = "3 1|one|" ]'
+    first=$(on_pages "state" | sed -n 's/^pager_text //p')
     fx=${first% *}; fy=${first#* }
-    copied=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" 2>/dev/null | tail -2 | tr '\n' '|')
-    check "remote: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|d/a.txt|" ]'
-    # a cell the source says can be changed: e, a value, Enter; the page comes again; u undoes; a refusal is said
-    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type WXYZ; state; key enter; key ctrl+c; copied; type u; key ctrl+c; copied" 2>/dev/null) || true
-    typing=$(echo "$out" | sed -n 's/^pager_editing //p')
-    wrote=$(echo "$out" | tail -2 | tr '\n' '|')
-    check "remote: a cell is changed from the pager (typing: $typing), and u puts it back (got: $wrote)" '[ "$typing" = "1 WXYZ" ] && [ "$wrote" = "WXYZ|page|" ]'
-    refused=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type toolong; key enter; state" 2>/dev/null | sed -n 's/^toast //p')
-    fixed=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; key right; key right; type e; state" 2>/dev/null | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
-    check "remote: a change the source refuses is said (got: $refused); a cell that can't be changed says so (got: $fixed)" '[ "$refused" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
+    copied=$(on_pages "drag $fx $fy $((fx + 23)) $fy; key ctrl+c; copied; dclick $((fx + 83)) $fy; key ctrl+c; copied" | tail -2 | tr '\n' '|')
+    check "source: text on a page is selected by a drag, a word by a double click, and copied (got: $copied)" '[ "$copied" = "page|one|" ]'
+    # a cell the source says can be changed: e, a value, Enter; the page comes again; u undoes; a refusal is said. What was typed
+    # is what is asked, and what u sends is the undo that the answer gave
+    as="$t/pages.map.answer"
+    printf 'edit ok\n1\twrite\\te:w1\\t\\tback again\t\t' > "$t/made"
+    printf 'edit ok\n0\twrite\\te:w1\\t\\tback again\tonly half of it was done\t' > "$t/half"
+    printf 'edit ok\n0\t\tfour letters, no more and no less\t' > "$t/refused"
+    for word in page WXYZ; do pages $word | map "$t/pages-$word.map"; done
+    turn_to() { echo "sh cp $t/$1 $as; sh cp $t/pages-$2.map $t/pages.map"; } # an answer to the next edit, and what the first word is then
+    edits() { sed -n 's/^edit	//p' "$t/pages.map.asked" | tr '\t\n' ' |'; }
+    out=$(on_pages "type e; type WXYZ; state; $(turn_to made WXYZ); key enter; key ctrl+c; copied; $(turn_to made page); type u; key ctrl+c; copied")
+    typing=$(echo "$out" | sed -n 's/^pager_editing //p'); wrote=$(echo "$out" | tail -2 | tr '\n' '|')
+    check "source: a cell is changed from the pager (typing: $typing), and u puts it back (got: $wrote)" '[ "$typing" = "1 WXYZ" ] && [ "$wrote" = "WXYZ|page|" ]'
+    check "source: it is asked for just what was typed, and to undo it with the words of its own answer (asked: $(edits))" 'edits | grep -qE "^write e:w1 [^ |]* WXYZ\|write e:w1  back again\|$"'
+    out=$(on_pages "type e; type toolong; $(turn_to refused page); key enter; state" | sed -n 's/^toast //p')
+    fixed=$(on_pages "key right; key right; type e; state" | sed -n 's/^toast //p; s/^pager_editing //p' | tr '\n' '|')
+    check "source: a change it refuses is said in its words (got: $out); a cell that can't be changed says so (got: $fixed)" '[ "$out" = "four letters, no more and no less" ] && echo "$fixed" | grep -q "can.t be changed here|0 |"'
     # the value is typed in its cell: a frame over it, as wide as it needs; refused, what was typed stays to be put right
     typed() { # SCRIPT: the field, the value, why it was refused, whether that is in red
-        "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; type e; $1; state" 2>/dev/null | sed -n 's/^value_field /at /p; s/^value_why /why /p; s/^pager_editing /typed /p; s/^refusal 1/red/p' | tr '\n' '|'
+        on_pages "wait 1; type e; $1; state" | sed -n 's/^value_field /at /p; s/^value_why /why /p; s/^pager_editing /typed /p; s/^refusal 1/red/p' | tr '\n' '|'
     }
     one=$(typed "wait 0") many=$(typed "type a_longer_value")
     w1=$(echo "$one" | sed -n 's/^at [0-9]* [0-9]* \([0-9]*\) .*/\1/p') w2=$(echo "$many" | sed -n 's/^at [0-9]* [0-9]* \([0-9]*\) .*/\1/p')
     check "value: typed over its cell, and the field grows with it (got: $one then $many)" \
         '[ "${w1:-0}" -gt 30 ] && [ "${w2:-0}" -gt $((w1 + 60)) ] && [ "${one%% [0-9]* *}" = at ] && [ "$(echo "$one" | cut -d" " -f2,3)" = "$(echo "$many" | cut -d" " -f2,3)" ]'
-    out=$(typed "type toolong; key enter; wait 1")
+    wrong="type toolong; $(turn_to refused page); key enter; wait 1"
+    out=$(typed "$wrong")
     check "value: refused, it says so in red, and what was typed stays with the reason (got: $out)" 'echo "$out" | grep -q "^red|at .*|why four letters, no more and no less|typed 1 toolong|$"'
-    out=$(typed "type toolong; key enter; wait 1; key backspace; key backspace; key backspace; key enter; wait 1")
-    check "value: put right, it is written (got: $out)" '[ "$out" = "typed 0 tool|" ]'
-    check "value: refused and left with Escape, it is let go (got: $(typed "type toolong; key enter; wait 1; key escape"))" 'typed "type toolong; key enter; wait 1; key escape" | grep -q "typed 0 toolong|$"'
+    out=$(typed "$wrong; key backspace; key backspace; key backspace; $(turn_to made WXYZ); key enter; wait 1")
+    check "value: put right, it is written (got: $out; asked: $(edits))" '[ "$out" = "typed 0 tool|" ] && edits | grep -qE "^write e:w1 [^ |]* toolong\|write e:w1 [^ |]* tool\|$"'
+    out=$(typed "$wrong; key escape")
+    check "value: refused and left with Escape, it is let go (got: $out)" 'echo "$out" | grep -q "typed 0 toolong|$"'
     # e on a cell that can't be changed goes to the one of its KEY that can (a field's name, its value)
-    out=$(typed "key escape; key right; type e; type WXYZ; key enter; wait 1")
-    check "value: from another cell of its KEY it is the same value (got: $out)" 'echo "$out" | grep -q "^typed 0 WXYZ|$"'
+    out=$(typed "key escape; key right; type e; type WXYZ; $(turn_to made WXYZ); key enter; wait 1")
+    check "value: from another cell of its KEY it is the same value (got: $out; asked: $(edits))" 'echo "$out" | grep -q "^typed 0 WXYZ|$" && edits | grep -q "^write e:w1 "'
     # not done, with an undo: part of it stays done, and u takes back that part; not done, without one: there is nothing to undo
-    halfway() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; type e; type $1; key enter; state; key escape; key ctrl+c; copied; type u; state; key ctrl+c; copied" 2>/dev/null | sed -n '/^toast /{s///p;d;}; /^[A-Za-z]*$/p' | grep . | tr '\n' '|'; }
-    none=$(halfway toolong)
-    printf 'remote.pg env FAKE_PAGES=1 FAKE_HALF=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    half=$(halfway HALF)
-    check "remote: an edit answered as not done, with an undo, can be undone (got: $half); without one there is none (got: $none)" 'echo "$half" | grep -q "^only half of it was done.*u to undo|HALF|undone|page|$" && echo "$none" | grep -q "^four letters, no more and no less|page|nothing to undo|page|$"'
+    halfway() { # ITS ANSWER, WHAT THE FIRST WORD IS THEN
+        on_pages "type e; type HALF; $(turn_to "$1" "$2"); key enter; state; key escape; key ctrl+c; copied; $(turn_to made page); type u; state; key ctrl+c; copied" | sed -n '/^toast /{s///p;d;}; /^[A-Za-z]*$/p' | grep . | tr '\n' '|'
+    }
+    none=$(halfway refused page); half=$(halfway half WXYZ)
+    check "source: an edit answered as not done, with an undo, can be undone (got: $half); without one there is none (got: $none)" 'echo "$half" | grep -q "^only half of it was done.*u to undo|WXYZ|undone|page|$" && echo "$none" | grep -q "^four letters, no more and no less|page|nothing to undo|page|$"'
     # o opens the pager on the selection and closes it; q in the pager closes the pager, not the program
-    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$("$app" pg:/x --size 1300x860 --script "goto d/a.txt; type o; state; type q; state; print; type o; type o; state; goto d; type o; state" 2>/dev/null) || true
+    out=$(on "$t/pages.map" --size 1300x860 --script "goto one; type o; state; type q; state; print; type o; type o; state; goto .; type o; state" 2>/dev/null) || true
     opened=$(echo "$out" | grep -c '^pager 3 1')
-    check "remote: o opens the pager and closes it, q in it closes it and the window stays (pager seen $opened times; then: $(echo "$out" | grep -x 'd/a.txt'))" '[ "$opened" = 1 ] && echo "$out" | grep -qx "d/a.txt" && echo "$out" | grep -q "^toast nothing more to read here"'
+    check "source: o opens the pager and closes it, q in it closes it and the window stays (pager seen $opened times; then: $(echo "$out" | grep -x one))" '[ "$opened" = 1 ] && echo "$out" | grep -qx one && echo "$out" | grep -q "^toast nothing more to read here"'
     # the page shown is asked again whenever something changed, and the reader stays where they were
-    printf 'remote.pk env FAKE_PAGES=1 FAKE_DELTA=1 FAKE_KINDS=1 FAKE_LOG=%s/fake-again\nremote.pk.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-again"
-    again=$("$app" pk:/x --size 1300x860 --script "goto d/a.txt; unfold; page 2; key right; refresh; state" 2>/dev/null | sed -n 's/^pager //p; s/^pager_cursor //p' | tr '\n' '|')
-    check "remote: the page shown is asked again when something changed, cursor kept (got: $again; asked: $(grep -c '^files d/a.txt 2' "$t/fake-again"))" '[ "$again" = "3 2|2 1|" ] && [ "$(grep -c "^files d/a.txt 2" "$t/fake-again")" -ge 2 ]'
+    pages page | sed 's/^n|two|\(.*\)|two$/n|two|\1|too/' | map "$t/pages-named.map"
+    again=$(on_pages "page 2; key right; sh cp $t/pages-named.map $t/pages.map; refresh; state" | sed -n 's/^pager //p; s/^pager_cursor //p' | tr '\n' '|')
+    asked=$(grep -c '^files	one	2' "$t/pages.map.asked") || true
+    check "source: the page shown is asked again when something changed, cursor kept (got: $again; asked: $asked)" '[ "$again" = "3 2|2 1|" ] && [ "$asked" -ge 2 ]'
+    rm -f "$t/pages.map.asked"
     # arguments for a source, after --: a field each of open, one with a space in it whole; and again at another grain
-    printf 'remote.ar env FAKE_LOG=%s/fake-args\nremote.ar.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-args"
-    "$app" ar:/x --size 800x600 --script "fit; type g; type 2; fit" -- one "two words" --three > /dev/null 2>&1 || true
-    given=$(grep '^arguments' "$t/fake-args" | sort -u | tr '\n' ' ')
-    check "remote: a source's arguments are fields of open, each whole, the same when it is opened again (got: $given; opens: $(grep -c '^open' "$t/fake-args"))" '[ "$given" = "arguments: one|two words|--three " ] && [ "$(grep -c "^open" "$t/fake-args")" -ge 2 ] && [ "$(grep -c "^arguments" "$t/fake-args")" = "$(grep -c "^open" "$t/fake-args")" ]'
+    room ""; : > "$t/room.map.asked"
+    on "$t/room.map" --size 800x600 --script "fit; type g; type 2; fit" -- whole "missing=two words" --three > /dev/null 2>&1 || true
+    given=$(sed -n 's/^open	[^	]*	[^	]*	//p' "$t/room.map.asked" | tr '\t\n' '|/')
+    check "source: its arguments are fields of open, each whole, the same when it is opened again (got: $given)" '[ "$given" = "whole|missing=two words|--three/whole|missing=two words|--three/" ]'
     # rows that another program changes too: what is written is the row the cursor was on, or nothing without a word
     printf '#!/bin/sh\nexport ROWS=%s/rows\nexec sh %s/rows-source.sh "$@"\n' "$t" "$here" > "$t/r-source"; chmod +x "$t/r-source"
     row_edit() { # CHANGE THEN: the cursor on r3, CHANGE to the rows, a refresh, then the keys; what was written, and the last word

@@ -19,6 +19,7 @@
  *   grains=A,B      its grains. MAP.A is the map at grain A, if there is such a file
  *   missing=LINE    a grain that can't be had, and what it needs; one word for each
  *   whole           the index is whole each time (full), and says no changes
+ *   --ANYTHING      nothing: it is there to be seen in MAP.asked
  *   push            a node's text comes with the index, not when it is asked for
  * The environment has what comes before `open`: TEST_SOURCE_HELLO is the answer to `hello`, its word, a space, its body.
  *
@@ -28,7 +29,7 @@
  *   MAP.answer      an answer said literally, for what a source should never send: WORD HOW in its first line, for the next
  *                   question WORD. HOW is ok or no (the rest of the file is the body), raw (it is all that is said),
  *                   cut (the same, and the source ends), silent (never answered) or gone (the source ends without a word).
- *                   The file is removed when it is used
+ *                   The file is removed when it is used. An edit is answered so, too: the map is read again then, as it was made
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -335,7 +336,7 @@ static int take_word(char *word) {
     } else if (!strcmp(word, "push")) {
         push = 1;
     } else {
-        return 0;
+        return !strncmp(word, "--", 2);
     }
     return 1;
 }
@@ -559,8 +560,11 @@ int main(void) {
         if (!strcmp(word, "open"))
             unescape(place, sizeof(place), field(asked, 0));
         note_question(word, body);
-        if (said_literally(word))
+        if (said_literally(word)) {
+            if (!strcmp(word, "edit"))
+                read_map(&now);
             continue;
+        }
         if (!strcmp(word, "hello")) {
             hello();
         } else if (!strcmp(word, "open")) {
