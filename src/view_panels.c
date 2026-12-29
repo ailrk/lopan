@@ -330,12 +330,12 @@ internal void draw_tip_asked(View *v) {
 /* What the colours of the layer that is on mean, under the panel: made
  * from what its line in the table says, the same for every layer. */
 /* how many rows a layer's legend has, as it is drawn */
-internal u32 legend_rows(View *v, u8 drawing) {
+internal u32 legend_rows(View *v, u8 drawing, b32 one_value) {
     switch (drawing) {
     case Draw_Kind:
         return Max(v->kind_count, 1u);
     case Draw_Tint:
-        return 2;
+        return one_value ? 1 : 2;
     case Draw_Lines:
         return 4;
     default:
@@ -356,8 +356,9 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     u32 count = wrap_text(v, Font_Sans, fs, Tr(Str8(v->layers[k].about, v->layers[k].about_len)), w - pad * 2,
                           w - pad * 2, lines, ArrayCount(lines));
     u8 d = v->layers[k].drawing;
-    u32 rows = legend_rows(v, d);
-    f32 h = U(v, 30) + count * lh + (d == Draw_Tint ? U(v, 22) : 0) + rows * rh + U(v, 8);
+    b32 one = v->layers[k].lo[0] && !v->layers[k].hi[0]; /* a tint with one value: no range, and neither end's word */
+    u32 rows = legend_rows(v, d, one);
+    f32 h = U(v, 30) + count * lh + (d == Draw_Tint && !one ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
     v->layers_bottom = y + h;
     f32 ty = y + U(v, 21);
@@ -374,7 +375,14 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     ty += U(v, 10);
     u8 buf[120];
     String8 shown;
-    if (d == Draw_Tint) {
+    if (d == Draw_Tint && one) {
+        f32 bs = U(v, 11), by = ty + (rh - bs) / 2 - U(v, 2);
+        g->rect(g->ctx, x + pad, by, bs, bs, v->pal.file);
+        g->rect(g->ctx, x + pad, by, bs, bs,
+                v->heat_style == 2 ? Fade(v->pal.kinds[5], 0.08f) : Fade(v->pal.heat, 0.05f));
+        Gfx_Frame(g, x + pad, by, bs, bs, 1, v->pal.panel_line);
+        g->text(g->ctx, Font_Sans, fs, x + pad + bs + U(v, 8), ty + rh * 0.55f, Str8C(v->layers[k].lo), v->pal.ink, 0);
+    } else if (d == Draw_Tint) {
         /* the colours from the lowest to the highest, as they are painted */
         f32 bw = w - pad * 2, bh = U(v, 12);
         u32 steps = 24;

@@ -938,6 +938,8 @@ String8 View_State(View *v, Arena *arena) {
             Box64 sb = cur_box(v, v->sel.at);
             OutF(&o, "sel_at %d %d\n", (int)((sb.x + sb.w / 2) * v->s + v->ox),
                  (int)((sb.y + sb.h / 2) * v->s + v->oy));
+            if (v->heat && v->heat[v->sel.at] >= 0) /* with a tint on: how strong it is painted, 0 to 1 */
+                OutF(&o, "sel_tint %.2f\n", v->heat[v->sel.at]);
             /* with a kind layer on, a box with no word of its own: the words in it, as its stripes are */
             if (v->kind_of && !v->kind_own[v->sel.at] && kind_words_in(v, v->sel.at)) {
                 OutStr(&o, Str8Lit("sel_kinds"));
@@ -962,7 +964,7 @@ String8 View_State(View *v, Arena *arena) {
         /* a tint that is on: the two ends of its legend, as they are written there */
         for (u32 k = 0; k < v->layer_count; k++) {
             if (v->layers[k].on && v->layers[k].drawing == Draw_Tint)
-                OutF(&o, "layer_range %s %s\n", v->layers[k].lo, v->layers[k].hi);
+                OutF(&o, "layer_range %s%s%s\n", v->layers[k].lo, v->layers[k].hi[0] ? " " : "", v->layers[k].hi);
         }
         if (v->all_links)
             OutF(&o, "all_links %u\n", v->all_pairs); /* on: how many lines of them the last frame drew */

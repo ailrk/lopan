@@ -164,8 +164,13 @@ internal void layer_tint(View *v, ViewLayer *l, String8 name) {
         }
         f64 x = strtod((char *)Str8CStr(scratch.arena, a->value), 0);
         u32 rank = rank_of(vals, distinct, x);
-        f32 heat = distinct > 1 ? (f32)rank / (f32)(distinct - 1) : 1;
-        v->heat[a->node] = l->style == 1 ? 1 - heat : heat; /* fade: the lowest is the strongest */
+        /* one value: none stands out, so all are pale (of two colours, between them) */
+        f32 heat = l->style == 2 ? 0.5f : 0;
+        if (distinct > 1) {
+            heat = (f32)rank / (f32)(distinct - 1);
+            heat = l->style == 1 ? 1 - heat : heat; /* fade: the lowest is the strongest */
+        }
+        v->heat[a->node] = heat;
         v->heat_own[a->node] = 1;
     }
     if (distinct) {
@@ -173,6 +178,8 @@ internal void layer_tint(View *v, ViewLayer *l, String8 name) {
         number_plain(l->lo, sizeof(l->lo), lowest);
         number_plain(l->hi, sizeof(l->hi), highest);
         snprintf(l->range, sizeof(l->range), "%s \xe2\x80\x93 %s", l->lo, l->hi);
+        if (distinct == 1) /* one value has no other end */
+            l->hi[0] = l->range[0] = 0;
     }
 
     /* what is inside first: an id says nothing of where a node is, so their order in the index doesn't do */

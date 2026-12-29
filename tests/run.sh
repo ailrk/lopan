@@ -1100,6 +1100,13 @@ KINDS
         out="$out$how $(on "$t/room.map" --size 1200x800 --script "wait 1; layer heavy; wait 1; state" 2>/dev/null | grep '^layer_range\|^kind\|^toast' | tr '\t\n' '  ')|"
     done
     check "layers: a source's own are drawn as it says, and a big number is written in full (got: $out)" '[ "$out" = "tint layer_range 5 2000000 |fade layer_range 5 2000000 |scale layer_range 5 2000000 |kind kind 5 blue kind 2000000 amber |mark |lines |" ]'
+    # one value alone: nothing stands out, so its boxes are pale, a closed one that holds them, too, and the legend has it once
+    out=""
+    for how in tint fade scale; do
+        room "a|.|layer:heavy|$how\na|.|layer-ran:heavy|2\na|.|layer-low:heavy|light\na|.|layer-high:heavy|heavy\na|box/cup|heavy|2000000\na|lid|heavy|2000000\n"
+        out="$out$how $(on "$t/room.map" --size 1200x800 --script "wait 1; layer heavy; wait 1; goto lid; state; goto box; state" 2>/dev/null | grep '^layer_range\|^sel_tint' | uniq | tr '\n' ' ')|"
+    done
+    check "layers: one value alone is painted pale, and told once (got: $out)" '[ "$out" = "tint sel_tint 0.00 layer_range 2000000 sel_tint 0.00 layer_range 2000000 |fade sel_tint 0.00 layer_range 2000000 sel_tint 0.00 layer_range 2000000 |scale sel_tint 0.50 layer_range 2000000 sel_tint 0.50 layer_range 2000000 |" ]'
     # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
     # also one that is two boxes down among many of another, and whose id comes before theirs; a box whose files agree has the one
     room "a|.|layer:plan|kind\na|.|layer-ran:plan|11\na|.|layer-colour:plan:create|2 green\na|.|layer-colour:plan:destroy|1 red\nn|shop|.|dir||0|0|shop\nn|shop/in|shop|dir||0|0|in\nn|shop/in/deep|shop/in|dir||0|0|deep\nn|an old one|shop/in/deep|file||1|1|old\na|an old one|plan|destroy\na|box/cup|plan|create\n$(for n in 1 2 3 4 5 6 7 8 9; do printf 'n|w%s|shop/in|file||1|1|w%s\\na|w%s|plan|create\\n' $n $n $n; done)"
