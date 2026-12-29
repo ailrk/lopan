@@ -1797,38 +1797,52 @@ X
     rm -f "$t/config/lopan/settings"
     # an answer too many, to any question: it is let go, and the questions after get their own answers. (It comes with
     # the first. One that comes only as the next question is asked can't be told from that one's answer)
-    printf 'remote.tw env FAKE_PAGES=1 FAKE_TWICE=%s/twice\nremote.tw.lopan sh %s/fake-source.sh\n' "$t" "$here" > "$t/config/lopan/settings"
-    look="refresh; goto d/b.txt; state"
+    look="goto two; state" as="$t/given.map.answer"
+    printf 'refresh raw\nok\t5\n1\t0\t0ok\t5\n1\t0\t0' > "$t/twice-refresh"; printf 'index-delta raw\nok\t10\ndelta 1 1\nok\t10\ndelta 1 1\n' > "$t/twice-index-delta"
+    cp "$t/given.map" "$t/given-1.map"
     for word in refresh index-delta; do
-        rm -f "$t/twice"
-        boxes=$("$app" tw:/x --script "$look; sh echo $word > $t/twice; $look; $look; $look" 2>/dev/null | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-        check "remote: $word answered twice, and the map goes on (b.txt at: $boxes)" 'echo "$boxes" | grep -qE "^41.00 42.00 43.00 44.00 $"'
+        for x in 33 34 35; do sed "s/^b	two	32	/b	two	$x	/" "$t/given-1.map" > "$t/given-$x.map"; done
+        out=$(on "$t/given.map" --script "$look; sh cp $t/twice-$word $as; sh mv $t/given-33.map $t/given.map; refresh; sh mv $t/given-34.map $t/given.map; refresh; $look; sh mv $t/given-35.map $t/given.map; refresh; $look" 2>/dev/null | boxes_of | sed 's/ [^|]*//g')
+        check "source: $word answered twice, and the map goes on (its box at: $out)" '[ "$out" = "32.00|34.00|35.00|" ] && [ ! -e "$as" ]'
+        cp "$t/given-1.map" "$t/given.map"; rm -f "$as"
     done
-    rm -f "$t/twice"
-    ask="goto d/a.txt; sh echo files > $t/twice; unfold; goto d/b.txt; wait 1"
-    first=$("$app" tw:/x --size 1300x860 --script "$ask; state" 2>/dev/null | sed -n 's/^pager_text //p')
-    rm -f "$t/twice"
-    # the first line of a page ends in its node's id: a double click picks that word
-    pages=$("$app" tw:/x --size 1300x860 --script "$ask; dclick $((${first% *} + 83)) ${first#* }; key ctrl+c; copied" 2>/dev/null) || true
-    check "remote: a page answered twice is not taken for another node's (got: $pages)" '[ "$pages" = "d/b.txt" ]'
-    rm -f "$t/config/lopan/settings"
+    # pages: lines whose first ends in the node's id, a word to change in it
+    map "$t/book.map" <<'X'
+n|.||dir||0|0|book
+n|one|.|file||1|2|one
+n|two|.|file||1|2|two
+a|one|pages|2
+a|two|pages|2
+t|one|page 1 of one\nits second line\n|1\t1\t4\t4\tw1\tthe word page\t\te:w1\n||1
+t|one|page 2 of one\nits second line\n|||2
+t|two|page 1 of two\nits second line\n|||1
+b|.|0|0|60|30|4|0|0
+b|one|4|8|24|6|0|1|20
+b|two|32|8|24|6|0|1|20
+X
+    as="$t/book.map.answer"
+    page=$(printf 't\tone\tpage 1 of one\\nits second line\\n\t\t\t1'); printf 'files raw\nok\t%s\n%s\nok\t%s\n%s\n' $((${#page} + 1)) "$page" $((${#page} + 1)) "$page" > "$t/twice-files"
+    ask="fit; goto one; wait 1; sh cp $t/twice-files $as; unfold; goto two; wait 1"
+    first=$(on "$t/book.map" --size 1300x860 --script "$ask; state" 2>/dev/null | sed -n 's/^pager_text //p')
+    # (a double click on the end of its first line picks that word)
+    out=$(on "$t/book.map" --size 1300x860 --script "$ask; dclick $((${first% *} + 83)) ${first#* }; key ctrl+c; copied" 2>/dev/null) || true
+    check "source: a page answered twice is not taken for another node's (got: $out)" '[ "$out" = two ] && [ ! -e "$as" ]'
     # an answer that looks like the last one is not one too many: a source with one page left gives that for page 2
-    printf 'remote.nr env FAKE_PAGES=1 FAKE_NEAREST=1\nremote.nr.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$(timeout 30 "$app" nr:/x --script "goto d/a.txt; unfold; page 2; refresh; goto d/b.txt; print" 2>/dev/null) || true
-    check "remote: a source that gives another page than was asked does not stop the window (got: $out)" '[ "$out" = "d/b.txt" ]'
-    rm -f "$t/config/lopan/settings"
+    printf 'files ok\n%s\n' "$page" > "$t/nearest"
+    out=$(timeout 30 "$app" "$t/book.map" --with "$made" --script "goto one; unfold; wait 1; sh cp $t/nearest $as; page 2; wait 1; refresh; goto two; print" 2>/dev/null) || true
+    check "source: one that gives another page than was asked does not stop the window (got: $out)" '[ "$out" = two ] && [ ! -e "$as" ]'
     # an edit whose answer never came may have been made; one asked of a connection that is gone was not
-    printf 'remote.de env FAKE_PAGES=1 FAKE_DIES=edit\nremote.de.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
     edit="type e; type WXYZ; key enter; state"
-    out=$("$app" de:/x --size 1300x860 --script "goto d/a.txt; unfold; $edit; $edit" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|') || true
-    check "remote: an edit without an answer is not told as not made (got: $out)" '[ "$out" = "the connection ended before the answer came: this may have been done|the connection is gone|" ]'
-    rm -f "$t/config/lopan/settings"
+    out=$(on "$t/book.map" --size 1300x860 --script "goto one; unfold; wait 1; sh echo edit gone > $as; $edit; $edit" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|') || true
+    check "source: an edit without an answer is not told as not made (got: $out)" '[ "$out" = "the connection ended before the answer came: this may have been done|the connection is gone|" ]'
     # a window told to close while a connection that has gone quiet is being opened: it closes. (On the driver that a
-    # script's window is on: `offscreen` wants an EGL library on macOS, where SDL gives every window OpenGL)
+    # script's window is on: `offscreen` wants an EGL library on macOS, where SDL gives every window OpenGL. The hello
+    # comes before the source knows its map: there one that never says anything stands in)
     slow_close=""
+    printf '#!/bin/sh\nexec sleep 100\n' > "$t/says-nothing"; chmod +x "$t/says-nothing"
     for word in hello open index-delta; do
-        printf 'remote.qu env FAKE_QUIET=%s\nremote.qu.lopan sh %s/fake-source.sh\n' "$word" "$here" > "$t/config/lopan/settings"
-        SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app" qu:/x > "$t/quiet-said" 2>&1 &
+        with=$made; [ $word = hello ] && with=$t/says-nothing || echo "$word silent" > "$as"
+        SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app" "$t/book.map" --with "$with" > "$t/quiet-said" 2>&1 &
         window=$!
         sleep 1
         # one that had ended by then says why: "lopan-app: ..." is SDL's word, that there is no window to be had
@@ -1836,9 +1850,9 @@ X
         for n in $(seq 1 30); do kill -0 $window 2> /dev/null && sleep 0.1; done
         if kill -0 $window 2> /dev/null; then slow_close="$slow_close $word"; kill -KILL $window; fi
         wait $window 2> /dev/null || true
+        [ ! -e "$as" ] || slow_close="$slow_close $word:never-asked"; rm -f "$as"
     done
-    check "remote: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
-    rm -f "$t/config/lopan/settings"
+    check "source: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"
@@ -1847,61 +1861,61 @@ X
     check "none: nothing leads to it, said on the card; not of what is used, nor of the whole project (got: $out)" '[ "$out" = "info_said used by: none found|info_said used by: none found|" ]'
     out=$("$app" "$np" --script "search zzzq; wait 1; state" 2>/dev/null | grep '^search_said' | tr '\n' '|') || true
     check "none: the search on code says it looked through names only (got: $out)" 'echo "$out" | grep -q "^search_said no name like that; the text in files isn.t searched|$"'
-    printf '#!/bin/sh\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/b-source"; chmod +x "$t/b-source"
-    out=$("$app" /x --with "$t/b-source" --script "goto d/b.txt; state; search zzzq; wait 1; state" 2>/dev/null | grep -E '^info_said|^search_said' | tr '\n' '|') || true
+    out=$(on "$t/given.map" --script "goto two; state; search zzzq; wait 1; state" 2>/dev/null | grep -E '^info_said|^search_said' | tr '\n' '|') || true
     check "none: on another program's map only that it isn't known (got: $out)" '[ "$out" = "info_said used by: not known from this map|search_said nothing by that name|info_said used by: not known from this map|" ]'
     # a line to the box around it is told apart from none, and a box that uses what is in it is one that uses it
-    out=$(FAKE_AROUND=1 "$app" /x --with "$t/b-source" --script "goto d/b.txt; state; goto d/a.txt; state; goto q.txt; state" 2>/dev/null | grep -E '^info_said|^info_count' | tr '\n' '|') || true
-    check "none: what leads to the box around it is said, and the box around it counts (got: $out)" '[ "$out" = "info_said used by: see d, the box around it|info_count used by  1 box|info_count depends on  1 box|info_said used by: not known from this map|" ]'
+    room 'e|use|lid|box|1|said\ne|use|box|box/cup|1|said\n'
+    out=$(on "$t/room.map" --script "goto box/jug; state; goto box/cup; state; goto lid; state" 2>/dev/null | grep -E '^info_said|^info_count' | tr '\n' '|') || true
+    check "none: what leads to the box around it is said, and the box around it counts (got: $out)" '[ "$out" = "info_said used by: see box, the box around it|info_count used by  1 box|info_count depends on  1 box|info_said used by: not known from this map|" ]'
     # a source that ended is said over the map, and F5 opens it again; one on another machine by its connection
-    printf '#!/bin/sh\n[ -e %s/die-now ] && export FAKE_DIES=refresh\nexec sh %s/fake-source.sh "$@"\n' "$t" "$here" > "$t/a-source"; chmod +x "$t/a-source"
-    printf 'remote.gn env\nremote.gn.lopan %s/a-source\n' "$t" > "$t/config/lopan/settings"
-    for place in "/x --with $t/a-source" gn:/x; do
-        : > "$t/die-now"
-        out=$("$app" $place --script "state; refresh; state; key f5; state; sh rm $t/die-now; refresh; key f5; state; goto d/b.txt; print" 2>/dev/null | grep -E '^trouble|^d/|^sel_at' | tr '\n' '|') || true
-        case "$place" in gn:*) want="the connection to gn is gone  ·  F5 connects again" ;; *) want="a-source has ended  ·  F5 starts it again" ;; esac
-        check "remote: a source that is gone is said for as long as it is so, and F5 brings it back (got: $out)" '[ "$out" = "trouble $want|d/b.txt|" ]'
+    printf 'remote.gn env\nremote.gn.lopan %s\n' "$made" > "$t/config/lopan/settings"
+    dies="sh echo refresh gone > $t/given.map.answer; refresh"
+    for place in "$t/given.map --with $made" "gn:$t/given.map"; do
+        out=$("$app" $place --script "state; $dies; state; key f5; state; $dies; key f5; state; goto two; print" 2>/dev/null | grep -E '^trouble|^two' | tr '\n' '|') || true
+        case "$place" in gn:*) want="the connection to gn is gone  ·  F5 connects again" ;; *) want="test-source has ended  ·  F5 starts it again" ;; esac
+        check "source: one that is gone is said for as long as it is so, and F5 brings it back (got: $out)" '[ "$out" = "trouble $want|two|" ]'
     done
-    rm -f "$t/config/lopan/settings"
+    rm -f "$t/config/lopan/settings" "$t/given.map.answer"
     # a source that doesn't end when it is told to doesn't hold the window
-    printf 'remote.sl env FAKE_STAYS=30\nremote.sl.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
+    printf '#!/bin/sh\ntrap "" TERM\n%s "$@"\nsleep 30\n' "$made" > "$t/stays"; chmod +x "$t/stays"
     from=$(date +%s)
-    "$app" sl:/x --script "fit" > /dev/null 2>&1 || true
+    out=$("$app" "$t/given.map" --with "$t/stays" --script "goto two; print" 2>/dev/null) || true
     took=$(($(date +%s) - from))
-    check "remote: a source that stays is ended when the window closes (after $took s)" '[ "$took" -lt 12 ]'
-    rm -f "$t/config/lopan/settings"
-    # a delta says what kind of change: lit as that kind; busy is lit but no change for the log, and fades fast
-    printf 'remote.kd env FAKE_DELTA=1 FAKE_KINDS=1\nremote.kd.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    out=$("$app" kd:/x --size 1200x800 --script "fit; refresh; goto d/a.txt; state; goto d; refresh; state; wait 3; state" 2>/dev/null) || true
-    kinds=$(echo "$out" | sed -n 's/^sel_change //p' | tr '\n' ' ')
-    feeds=$(echo "$out" | sed -n 's/^feed //p' | tr '\n' ' ')
-    check "remote: a change's kind lights the node as that kind, and busy fades fast (got: $kinds)" '[ "$kinds" = "grew busy " ]'
-    check "remote: busy is no change for the log; grew is (log: $feeds)" '[ "$feeds" = "1 2 2 " ]'
-    out=$("$app" kd:/x --size 1400x800 --script "fit; refresh; state" 2>/dev/null) || true
-    rows=$(echo "$out" | sed -n 's/^legend //p'); at=$(echo "$out" | sed -n 's/^legend_row //p')
-    went=$("$app" kd:/x --size 1400x800 --script "fit; refresh; click $at; print" 2>/dev/null) || true
-    check "remote: the legend has a row for each kind lit (got: $rows), and a click goes to a node lit so (got: $(echo $went))" '[ "$rows" = 2 ] && echo "$went" | grep -qx "d"'
+    check "source: one that stays is ended when the window closes (after $took s; got: $out)" '[ "$took" -lt 12 ] && [ "$out" = two ]'
+    # what is busy fades fast; and a click in the legend goes to a node lit so
+    room 'node|lid|grew\nnode|box|busy\n'; mv "$t/room.map" "$t/room-0.map"
+    lit() { room ""; cp "$t/room-0.map" "$t/room-2.map"; on "$t/room.map" --size 1300x860 --script "sh mv $t/room-2.map $t/room.map; refresh; $1" 2>/dev/null; }
+    out=$(lit "goto box; state; wait 3; state; goto lid; state" | sed -n 's/^sel_change //p' | tr '\n' ' ')
+    check "source: what is busy fades fast, what grew does not (got: $out)" '[ "$out" = "busy grew " ]'
+    said=$(lit state); at=$(echo "$said" | sed -n 's/^legend_row //p')
+    out="$(echo "$said" | sed -n 's/^legend //p') $(lit "click $at; print")"
+    check "source: the legend has a row for each kind lit, and a click goes to a node lit so (got: $out)" 'case "$out" in "2 box" | "2 lid") ;; *) false ;; esac'
     # a box whose name says what changes in it (a count, a size) is still that box, by its id: selected, it stays so
-    printf '#!/bin/sh\nexport FAKE_DELTA=1 FAKE_KINDS=1 FAKE_COUNTS=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/n-counts"; chmod +x "$t/n-counts"
-    out=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; print; refresh; refresh; print; refresh; print" 2>/dev/null | tr '\n' '|') || true
-    check "source: a box whose name and text change stays selected (got: $out)" '[ "$out" = "d/a.txt|d/a.txt|d/a.txt|" ]'
+    counts() { # SCRIPT: `more` in it is a look after which it has one line more (twice at the most)
+        room 'n|pile|.|file|h1|1|1|pile, 1 line\n'; cp "$t/room.map" "$t/room-0.map"
+        for n in 2 3; do room "n|pile|.|file|h$n|1|$n|pile, $n lines\n"; mv "$t/room.map" "$t/room-$n.map"; done
+        mv "$t/room-0.map" "$t/room.map"
+        on "$t/room.map" --size 1300x860 --script "$(echo "$1" | sed "s#more#sh mv $t/room-2.map $t/room.map; refresh#; s#more#sh mv $t/room-3.map $t/room.map; refresh#")" 2>/dev/null
+    }
+    out=$(counts "goto pile; print; more; print; more; print" | tr '\n' '|') || true
+    check "source: a box whose name and text change stays selected (got: $out)" '[ "$out" = "pile|pile|pile|" ]'
     # and its open menu goes on being about it, as nothing is unsure there
-    at=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; state" 2>/dev/null | sed -n 's/^sel_at //p') || true
-    out=$("$app" /x --with "$t/n-counts" --script "goto d/a.txt; rclick $at; refresh; refresh; held; state" 2>/dev/null | sed -n 's/^held menu_node node \([^ ]*\) .*/\1/p') || true
-    check "source: and so does its open menu (at $at; got: $out)" '[ "$out" = d/a.txt ]'
+    at=$(counts "goto pile; state" | sed -n 's/^sel_at //p') || true
+    out=$(counts "goto pile; rclick $at; more; more; held; state" | sed -n 's/^held menu_node node \([^ ]*\) .*/\1/p') || true
+    check "source: and so does its open menu (at $at; got: $out)" '[ "$out" = pile ]'
     # the card's numbers: on another program's map they say what they count, as a tab with the same words may stand beside
-    printf '#!/bin/sh\nexport FAKE_ALL=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/c-source"; chmod +x "$t/c-source"
-    out=$("$app" /x --with "$t/c-source" --script "goto d/a.txt; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
+    room 'e|call|lid|box/jug|1|name\ne|use|box/jug|lid|1|name\n'
+    out=$(on "$t/room.map" --script "goto lid; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     code=$("$app" "$np" --script "goto a.c#main; state" 2>/dev/null | grep '^info_count' | tr '\n' '|') || true
     check "card: a number says what it counts on a source's map (got: $out), and is as it was on code (got: $code)" '[ "$out" = "info_count depends on  1 box|info_count used by  1 box|" ] && [ "$code" = "info_count depends on  1|" ]'
     # what a box is, in its source's own word: in the title, and on its card in place of the kind
-    printf '#!/bin/sh\nexport FAKE_WHAT=1 FAKE_PAGES=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/w-source"; chmod +x "$t/w-source"
-    out=$("$app" /x --with "$t/w-source" --script "goto d/a.txt; unfold; wait 1; state; goto d; state; goto d/b.txt; wait 1; state" 2>/dev/null | sed -n 's/^info_meta \([^ ]*\).*/card \1/p; s/^editor_kind //p' | tr '\n' '|') || true
+    room 'a|box|what|deployment\na|lid|what|pod\na|box/jug|what|po\\nd\na|lid|pages|1\na|box/jug|pages|1\nt|lid|a line\\n|||1\nt|box/jug|a line\\n|||1\n'
+    out=$(on "$t/room.map" --script "goto lid; unfold; wait 1; state; goto box; state; goto box/jug; wait 1; state" 2>/dev/null | sed -n 's/^info_meta \([^ ]*\).*/card \1/p; s/^editor_kind //p' | tr '\n' '|') || true
     check "what: a pod is said to be one, and a word of two lines is none (got: $out)" '[ "$out" = "card pod|pod|card deployment|pod|card file||" ]'
     # the editor's title is the whole name, where the source gives one to copy; else the map's
-    printf '#!/bin/sh\nexport FAKE_COPY=1 FAKE_TABS=1\nexec sh %s/fake-source.sh "$@"\n' "$here" > "$t/n-source"; chmod +x "$t/n-source"
-    out=$("$app" /x --with "$t/n-source" --script "goto d/b.txt; unfold; wait 1; state; goto d/a.txt; wait 1; state" 2>/dev/null | sed -n 's/^editor_title //p' | tr '\n' '|') || true
-    check "editor: its title is the whole name of the box (got: $out)" '[ "$out" = "bee|a.txt|" ]'
+    room 'a|lid|copy:name|the whole lid\na|lid|pages|1\na|box/jug|pages|1\nt|lid|a line\\n|||1\nt|box/jug|a line\\n|||1\n'
+    out=$(on "$t/room.map" --script "goto lid; unfold; wait 1; state; goto box/jug; wait 1; state" 2>/dev/null | sed -n 's/^editor_title //p' | tr '\n' '|') || true
+    check "editor: its title is the whole name of the box (got: $out)" '[ "$out" = "the whole lid|jug|" ]'
     # a node read by topics (tabs): each with pages of its own, asked for only when it is opened
     printf 'remote.tb env FAKE_TABS=1 FAKE_LOG=%s/tab-asked FAKE_LOG_PAGES=%s/tab-pages FAKE_GREW=%s/tab-grew FAKE_PANEL=%s/tab-panel\nremote.tb.lopan sh %s/fake-source.sh\n' "$t" "$t" "$t" "$t" "$here" > "$t/config/lopan/settings"
     tabbed() { # SCRIPT: the open tab, its page and the cursor in the last state; then what was asked
