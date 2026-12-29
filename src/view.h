@@ -69,9 +69,9 @@ typedef enum {
     VCmd_Pins,     /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
     VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
     VCmd_Group, /* find parts in big directories and long files; or, if there are groups, drop them */
-    VCmd_Pause, /* paused (space): it began (line 1) or ended (line 0) */
-    VCmd_Find,  /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
-    VCmd_Look,  /* look for changes now: something is awaited */
+    VCmd_Pause, /* paused (space): it began (line 1; 2: and what the map shows is to stand still, too) or ended (line 0) */
+    VCmd_Find, /* ask the source for the words `text`, at most `line` of what matches (View_SetFound) */
+    VCmd_Look, /* look for changes now: something is awaited */
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
@@ -127,6 +127,16 @@ b32 View_Following(View *v);
 /* paused (space): the map is to stay as it is, so it can be read: no
  * changes, no messages, no following, until space again */
 b32 View_Paused(View *v);
+/* whether space makes what the map shows stand still, too: a program that is held. Ask: the user is told first what that may
+ * do, once for each map opened */
+typedef enum {
+    Halt_No,
+    Halt_Yes,
+    Halt_Ask
+} HaltMay;
+void View_SetHalts(View *v, HaltMay may);
+/* how that stands, as the source says: `halted`, or why it isn't */
+void View_SetHalted(View *v, String8 said);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
 /* what the view holds of its index (view_kept.c), for a script: listed, and one of it set */

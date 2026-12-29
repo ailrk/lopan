@@ -496,6 +496,7 @@ internal void agents_again(App *a);
 internal void agents_step(App *a);
 internal b32 agent_shows(App *a, InboxMsg const *m);
 internal String8 side_session(App *a, Arena *arena, u32 side, String8 session);
+internal void halts_apply(App *a);
 #include "app_work.c"
 #include "app_reader.c"
 #include "app_agents.c"
@@ -541,6 +542,15 @@ internal String8 size_text(Arena *arena, u64 bytes) {
         u++;
     }
     return u == 0 || x >= 10 ? Str8F(arena, "%.0f %s", x, units[u]) : Str8F(arena, "%.1f %s", x, units[u]);
+}
+
+/* what space does to the program that is shown, if it can be held at all (the setting `pause`) */
+internal void halts_apply(App *a) {
+    u32 source = Proj_Source(a->proj);
+    b32 wanted = Str8Match(Settings_Get("pause"), Str8Lit("program"));
+    View_SetHalts(a->view, !wanted || !(source & Source_Halts) ? Halt_No
+                           : source & Source_HaltAsks          ? Halt_Ask
+                                                               : Halt_Yes);
 }
 
 internal void settings_apply(App *a, b32 theme_too) {
@@ -623,8 +633,12 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("editor"), Settings_Get("editor"), TR("editor command for e ({file}, {line})"), b_true },
         { Str8Lit("cache"), cache_dir, cache_hint, b_true },
         { Str8Lit("state"), state_dir, state_hint, b_true },
+        { Str8Lit("pause"), Str8Match(Settings_Get("pause"), Str8Lit("program")) ? Str8Lit("program") : Str8Lit("view"),
+          TR("space stops the view, or the program too"), b_false }, /* (the last: only where it can be) */
     };
-    View_Settings(a->view, rows, ArrayCount(rows));
+    b32 can_halt = (Proj_Source(a->proj) & Source_Halts) != 0;
+    View_Settings(a->view, rows, ArrayCount(rows) - !can_halt);
+    halts_apply(a);
 }
 
 internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
@@ -644,6 +658,8 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
             next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents")))
             next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
+        if (Str8Match(key, Str8Lit("pause")))
+            next = Str8Match(now, Str8Lit("program")) ? "" : "program";
         if (Str8Match(key, Str8Lit("left")))
             next = Str8Match(now, Str8Lit("select")) ? "" : "select";
         if (Str8Match(key, Str8Lit("lines")))
@@ -1050,7 +1066,7 @@ internal void run_commands(App *a) {
             rescan(a);
             break;
         case VCmd_Pause:
-            pause_project(a, c.line != 0);
+            pause_project(a, c.line != 0, c.line == 2);
             break;
         case VCmd_Page:
         case VCmd_Panel: {

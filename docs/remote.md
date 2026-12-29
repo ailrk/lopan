@@ -143,7 +143,7 @@ stderr.
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
 | `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, the grains that can't be had this time, and folders it belongs to |
-| `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`), then what the source has to say (`say`) and its stats (`stat`), a line each |
+| `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`; asked with `halt`, whether the program stands still), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE [MOST]` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`). MOST: only to a source with the flag `index-parts` (below) |
 | `index-part V` | the next part of the whole index V (`V more`, or `V` with the last): only asked of a source that has just said `more` (below) |
 | `files` | a line each, a node's id, or its id and a page (and the tab it is of); for each, its text, what is said about pieces of it, and its changes, as a `t` record |
@@ -170,7 +170,7 @@ X0  Y0  X1  Y1  SCALE  SEL  OPEN
 ```
 
 FLAGS is a line of words, often empty: `paused` while the window is
-paused (below), `all` when every file is to be looked at, whatever a
+paused, `halt` beside it (both below), `all` when every file is to be looked at, whatever a
 watch says (F5, a script's `refresh`). The view is there when the part of
 the map in sight changed since the window last said; else that line is
 empty. With no flags and no change of view the question carries nothing,
@@ -806,6 +806,7 @@ separated by spaces (a word the window doesn't know is ignored):
 | `boxes-relative` | a `b` record's x and y are from its parent's corner, not the map's: the window adds them up. Moving a container then changes only its own record, not its children's, so a delta stays small |
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 | `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
+| `can-halt` `can-halt:ask` | what the map shows, a running program, can be made to stand still while the window is paused (below). `:ask`: others may be waiting for it, so the window tells the user first what that may do |
 | `lit` | at another grain the source says where what was selected is in the new cut (below) |
 | `index-parts` | an index too long for one answer can be had in parts (above). `lopan serve` says it |
 | `files` | the map is of files: a node of kind `file` is one, its id is the path under ROOT, and its hash that of its text. The window then opens it in the reader's own editor (`e`; on another machine by `remote.NAME.editor`), copies locations as `path:line`, offers labels (`l`), groups (`G`) and lopan's own layers, and says how many files a look has read (PARSED) |
@@ -901,6 +902,27 @@ meanwhile.
 The source should keep its own state going while paused and answer from a
 copy taken at the pause, rather than hold events back to replay: what that
 costs is then the size of its state, however long the pause.
+
+**Paused, and the program held.** With the setting `pause` at `program`,
+Space also stops what the map shows, if the source says `can-halt`. The
+window then sends `paused halt` instead of `paused`. The source holds the
+program when the words first come, looks anew, and says CHANGED 1: the map
+is of the very moment the program stands in. Each answer to a refresh with
+`halt` has a fourth field on its first line:
+
+```
+CHANGED  MS  PARSED  HALT
+```
+
+HALT is `halted`, or a sentence why not ("gdb (pid 41) holds it already").
+The window shows that the program stands still only while it says `halted`,
+else the sentence. A source tries once in each pause; a pause that began
+without `halt` stays without. The program goes on at the first refresh
+without `halt`, at `open` and at `quit`; `grain` keeps it held. It must
+also go on when the source ends, however that happens, and when nobody has
+asked anything for some time, since the end of a connection may go unseen.
+heappopotamus takes 30 s. The window asks about every 800 ms while it is
+paused so.
 
 **The connection is a session.** At another grain the window asks `grain
 NAME` on the connection it has, and the source keeps whatever it holds

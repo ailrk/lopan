@@ -37,6 +37,7 @@ struct Job {
     String8 root, grain, text, name, answer;
     f64 wx, wy;
     b32 ok, changed, flag;
+    b32 halt;         /* pause_project: and what is shown is to stand still */
     b32 read_changed; /* the map is as it was, but what is being read of it is not */
     u64 t0, cost;     /* cost: what the work took here and at the source, not on the network */
     ProjView view;    /* what the window showed when it started (a look at a source elsewhere) */
@@ -395,6 +396,7 @@ internal void open_done(App *a, Job *j) {
             if (place.str[i] == '\t')
                 place.str[i] = ' ';
         View_SetPlace(a->view, place, with);
+        halts_apply(a);
         ScratchRelease(t);
     }
     a->layers = j->layers;
@@ -605,6 +607,7 @@ internal void look_done(App *a, Job *j) {
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     if (j->changed || j->read_changed || j->answer.size || j->text.size || a->no_box_new)
         a->dirty = b_true;
+    View_SetHalted(a->view, Proj_HaltSaid(a->proj));
     refresh_done(a, j);
     if (j->changed)
         layer_awaited_look(a);
@@ -676,17 +679,20 @@ internal void find_ask(App *a, String8 words, u32 max) {
 
 internal void pause_work(App *a, Job *j) {
     (void)a;
-    Proj_Pause(j->proj, j->flag);
+    Proj_Pause(j->proj, j->flag, j->halt);
 }
 
 internal void pause_done(App *a, Job *j) {
-    if (!j->flag)
-        a->next_refresh = 0; /* going on: what came meanwhile, now */
+    if (!j->flag || j->halt)
+        a->next_refresh = 0; /* going on: what came meanwhile, now; or to stand still, now */
 }
 
 /* paused or going on: the kinds of project differ only in what they are told */
-internal void pause_project(App *a, b32 on) {
-    switch (Proj_Kind(a->proj)) {
+internal void pause_project(App *a, b32 on, b32 halt) {
+    ProjKind kind = Proj_Kind(a->proj);
+    if (halt || Proj_Halting(a->proj))
+        kind = Proj_InSight; /* (told, and asked again and again, however it builds its map) */
+    switch (kind) {
     case Proj_Whole:
         if (!on)
             a->next_refresh = 0; /* nothing was looked at meanwhile: look now */
@@ -695,6 +701,7 @@ internal void pause_project(App *a, b32 on) {
         /* said with its refreshes from now; set on the worker, which asks them */
         Job *j = job_new(a, pause_work, pause_done, Str8(0, 0));
         j->flag = on;
+        j->halt = halt;
         job_start(a, j);
     } break;
     }
@@ -733,7 +740,7 @@ internal void refresh(App *a) {
         return;
     /* paused (space): the map stays as it is. A source that builds what is
      * in sight is still looked at, paused too: what the view opens comes */
-    if (View_Paused(a->view) && Proj_Kind(a->proj) != Proj_InSight)
+    if (View_Paused(a->view) && Proj_Kind(a->proj) != Proj_InSight && !Proj_Halting(a->proj))
         return;
     /* quiet: no note for a look that finds nothing */
     Job *j = job_new(a, look_work, look_done, Str8(0, 0));

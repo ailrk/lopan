@@ -99,6 +99,9 @@ enum {
     Source_Parts = 1 << 6,         /* a big index can be had in parts (index-part) */
     Source_Files = 1 << 7,         /* its nodes of kind `file` are files under the root, their ids the paths */
     /* what may be changed on it, by the operations of docs/edit.md */
+    Source_Halts = 1 << 12, /* what it shows can be made to stand still while the window is paused (can-halt) */
+    Source_HaltAsks =
+        1 << 13, /* and others may be waiting for it: the user is told before the first time (can-halt:ask) */
     Source_Move = 1 << 8,
     Source_Rename = 1 << 9,
     Source_Remove = 1 << 10,
@@ -118,8 +121,12 @@ typedef enum {
 } ProjKind;
 ProjKind Proj_Kind(Project *p);
 /* an in-sight source paused (on) or going on: it answers from its state as
- * it was, so what the view opens still comes. It waits on the network */
-void Proj_Pause(Project *p, b32 on);
+ * it was, so what the view opens still comes. halt: what it shows is to stand
+ * still for as long, if it can (Source_Halts). It waits on the network */
+void Proj_Pause(Project *p, b32 on, b32 halt);
+b32 Proj_Halting(Project *p); /* paused so: it has to be asked again and again, or it lets go */
+/* how that stands, as it said last: `halted`, or why not; empty: not asked for, or not said yet */
+String8 Proj_HaltSaid(Project *p);
 /* what the window shows: map units, the scale, the selection, and the size
  * at which a container shows its children (pixels) */
 typedef struct ProjView {

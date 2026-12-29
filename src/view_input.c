@@ -470,7 +470,7 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
     }
     if (button != VButton_Left)
         return;
-    if (reader_press(v, hot_at(v, x, y)))
+    if (reader_press(v, hot_at(v, x, y)) || halt_press(v, hot_at(v, x, y)))
         return; /* (whatever else is open stays as it is) */
     v->down_clicks = clicks;
     v->down_mods = mods;
@@ -1174,8 +1174,7 @@ internal void map_char(View *v, u8 c) {
         all_links_toggle(v);
         break;
     case ' ':
-        v->paused = !v->paused; /* the note at the top says so while it lasts */
-        command(v, VCmd_Pause, Str8(0, 0), v->paused, Str8(0, 0));
+        pause_turned(v);
         break;
     case 'f':
         v->follow = !v->follow;

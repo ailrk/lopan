@@ -591,7 +591,7 @@ internal void draw_notes(View *v) {
     if (v->trouble_len)
         draw_note(v, at++, Str8(v->trouble, v->trouble_len), v->pal.removed);
     if (v->paused)
-        draw_note(v, at++, TR("paused  \xc2\xb7  space to go on"), v->pal.glow);
+        draw_pause(v, at);
 }
 
 void View_SetTrouble(View *v, String8 text) {

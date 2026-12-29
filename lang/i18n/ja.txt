@@ -293,6 +293,14 @@ each function as its doc comment and signature; what others can use is marked	�
 … %u more lines	… 他 %u 行
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	別のマシン上のファイルです：remote.%.*s.editor を設定してください (docs/remote.md)
 paused  ·  space to go on	一時停止中  ·  スペースで再開
+space stops the view, or the program too	スペースで表示だけ、またはプログラムも止める
+Hold the program, too?	プログラムも止めますか？
+Nothing in it moves then, and others may take it for dead.	プログラムは完全に止まり、ほかのプログラムからは応答がないように見えます。
+Connections to it time out, and a watchdog may end it.	接続がタイムアウトし、監視プログラムに終了させられることがあります。
+Only the view	表示だけ
+Hold it	止める
+the program stands still  ·  space lets it go on	プログラムは停止中  ·  スペースで再開
+the program runs on: %.*s	プログラムは動いています：%.*s
 %.*s has ended  ·  F5 starts it again	%.*s は終了しました  ·  F5 で再起動
 the connection to %.*s is gone  ·  F5 connects again	%.*s との接続が切れました  ·  F5 で再接続
 %.*s is not answering	%.*s から応答がありません

@@ -302,7 +302,7 @@ static Text changes(void) {
 /* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
 static int is_news(Piece type) {
     return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find") &&
-           !is(type, "edit");
+           !is(type, "edit") && !is(type, "halt");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -413,13 +413,28 @@ static void open_map(Piece body) {
     answer("ok", out);
 }
 
+/* ` halt SAID` of the map: what is answered to `halt` */
+static void put_halt(Text *says) {
+    put(says, "\t");
+    for (size_t i = 0; i < now.count; i++)
+        if (is(field(now.lines[i], 0), "halt")) {
+            put_piece(says, field(now.lines[i], 1));
+            return;
+        }
+    put(says, "halted");
+}
+
 static void refresh(Piece body) {
     Text says = { 0 };
+    int halt = 0;
     int was_paused = paused, changed = 0;
     Piece words = eat(&body, '\n');
     paused = 0;
-    while (words.size)
-        paused |= is(eat(&words, ' '), "paused");
+    while (words.size) {
+        Piece word = eat(&words, ' ');
+        paused |= is(word, "paused");
+        halt |= is(word, "halt");
+    }
     if (paused) {
         changed = read_map_at(&now, beside(".paused")) && changes().size;
     } else {
@@ -430,6 +445,8 @@ static void refresh(Piece body) {
             changed = is_page(now.lines[i]) && !has_line(&told, now.lines[i]) ? 2 : 0;
     }
     put(&says, changed == 0 ? "0\t0\t0" : changed == 1 ? "1\t0\t0" : "2\t0\t0");
+    if (halt)
+        put_halt(&says);
     for (size_t i = 0; i < now.count; i++) {
         Piece line = now.lines[i], type = field(line, 0);
         if (is(type, "stat") || (is_news(type) && !paused && !has_line(&told, line))) {

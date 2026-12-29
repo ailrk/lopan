@@ -293,6 +293,14 @@ each function as its doc comment and signature; what others can use is marked	nu
 … %u more lines	… %u weitere Zeilen
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	Datei liegt auf einem anderen Rechner: remote.%.*s.editor festlegen (docs/remote.md)
 paused  ·  space to go on	pausiert  ·  Leertaste: fortsetzen
+space stops the view, or the program too	Leertaste hält die Ansicht an, oder auch das Programm
+Hold the program, too?	Auch das Programm anhalten?
+Nothing in it moves then, and others may take it for dead.	Dann bewegt sich darin nichts mehr, und andere halten es vielleicht für tot.
+Connections to it time out, and a watchdog may end it.	Verbindungen zu ihm laufen ab, und eine Überwachung beendet es womöglich.
+Only the view	Nur die Ansicht
+Hold it	Anhalten
+the program stands still  ·  space lets it go on	das Programm steht still  ·  Leertaste: weiterlaufen lassen
+the program runs on: %.*s	das Programm läuft weiter: %.*s
 %.*s has ended  ·  F5 starts it again	%.*s wurde beendet  ·  F5: neu starten
 the connection to %.*s is gone  ·  F5 connects again	Verbindung zu %.*s getrennt  ·  F5: neu verbinden
 %.*s is not answering	%.*s antwortet nicht

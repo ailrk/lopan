@@ -293,6 +293,14 @@ each function as its doc comment and signature; what others can use is marked	un
 … %u more lines	… %u autres lignes
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	fichier sur une autre machine : définissez remote.%.*s.editor (docs/remote.md)
 paused  ·  space to go on	en pause  ·  espace pour reprendre
+space stops the view, or the program too	espace met en pause la vue, ou aussi le programme
+Hold the program, too?	Arrêter aussi le programme ?
+Nothing in it moves then, and others may take it for dead.	Plus rien n’y bouge alors, et d’autres peuvent le croire mort.
+Connections to it time out, and a watchdog may end it.	Ses connexions expirent, et un programme de surveillance peut le terminer.
+Only the view	La vue seulement
+Hold it	L’arrêter
+the program stands still  ·  space lets it go on	le programme est à l’arrêt  ·  espace pour le relancer
+the program runs on: %.*s	le programme continue : %.*s
 %.*s has ended  ·  F5 starts it again	%.*s s'est arrêté  ·  F5 pour relancer
 the connection to %.*s is gone  ·  F5 connects again	connexion à %.*s perdue  ·  F5 pour se reconnecter
 %.*s is not answering	%.*s ne répond pas

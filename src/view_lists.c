@@ -231,6 +231,7 @@ String8 View_State(View *v, Arena *arena) {
         chat_state(v, &o);
         reader_state(v, &o);
         log_state(v, &o);
+        halt_state(v, &o);
         /* what of the selection's file differs from the last commit, and where the first mark is */
         if (v->sel.at != NONE && v->file_of[v->sel.at] != NONE) {
             FileText *ft = file_text(v, v->file_of[v->sel.at]);

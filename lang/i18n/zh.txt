@@ -293,6 +293,14 @@ each function as its doc comment and signature; what others can use is marked	�
 … %u more lines	… 另有 %u 行
 the file is on another machine: set remote.%.*s.editor (docs/remote.md)	文件位于远程机器：请设置 remote.%.*s.editor (docs/remote.md)
 paused  ·  space to go on	已暂停  ·  按空格继续
+space stops the view, or the program too	空格暂停视图，或连程序一起
+Hold the program, too?	也让程序停住吗？
+Nothing in it moves then, and others may take it for dead.	程序会完全静止，别的程序可能以为它已失去响应。
+Connections to it time out, and a watchdog may end it.	与它的连接会超时，看门狗可能会结束它。
+Only the view	只暂停视图
+Hold it	停住
+the program stands still  ·  space lets it go on	程序已停住  ·  按空格让它继续
+the program runs on: %.*s	程序仍在运行：%.*s
 %.*s has ended  ·  F5 starts it again	%.*s 已退出  ·  按 F5 重新启动
 the connection to %.*s is gone  ·  F5 connects again	与 %.*s 的连接已断开  ·  按 F5 重新连接
 %.*s is not answering	%.*s 无响应

@@ -53,6 +53,8 @@ typedef struct Remote {
     String8 news, stats;
     String8 args;      /* the source's arguments, as fields (open): kept to open it again */
     b32 paused;        /* the window is paused: said in each refresh's flags */
+    b32 halt;          /* and what is shown is to stand still, too */
+    String8 halt_said; /* how that stands, as last said */
     u8 view_sent[256]; /* the last view told, to tell only a change */
     usize view_sent_size;
     u32 file_count;
@@ -596,6 +598,8 @@ internal u32 source_flags(String8 words) {
                         { "find", Source_Finds },
                         { "index-parts", Source_Parts },
                         { "lit", Source_Lights },
+                        { "can-halt", Source_Halts },
+                        { "can-halt:ask", Source_Halts | Source_HaltAsks },
                         { "files", Source_Files },
                         { "edit-move", Source_Move },
                         { "edit-rename", Source_Rename },
@@ -620,12 +624,32 @@ ProjKind Proj_Kind(Project *p) {
     return (p->remote->flags & Source_InSight) ? Proj_InSight : Proj_Whole;
 }
 
-/* paused or not: said with each refresh from now (the word `paused` in its
- * flags), to a source that builds what is in sight; the others are simply
- * not asked meanwhile */
-void Proj_Pause(Project *p, b32 on) {
-    if (Proj_Kind(p) == Proj_InSight)
-        p->remote->paused = on;
+internal b32 remote_refresh(Project *p);
+
+/* paused or not: said with each refresh from now (the words `paused` and
+ * `halt` in its flags), to a source that builds what is in sight or that can
+ * halt; the others are simply not asked meanwhile */
+void Proj_Pause(Project *p, b32 on, b32 halt) {
+    if (Proj_Kind(p) != Proj_InSight && !(Proj_Source(p) & Source_Halts))
+        return;
+    Remote *r = p->remote;
+    halt = on && halt && (r->flags & Source_Halts);
+    if (halt && r->paused && !r->halt) {
+        /* a pause that began without it stays without: it is ended first, and another begins */
+        r->paused = b_false;
+        remote_refresh(p);
+    }
+    r->paused = on;
+    r->halt = halt;
+    r->halt_said = Str8(0, 0);
+}
+
+b32 Proj_Halting(Project *p) {
+    return Proj_IsRemote(p) && p->remote->halt;
+}
+
+String8 Proj_HaltSaid(Project *p) {
+    return Proj_Halting(p) ? p->remote->halt_said : Str8(0, 0);
 }
 
 /* A place is where a project is, as the window keeps it (one line, its
@@ -1475,30 +1499,29 @@ internal void remote_keep_news(Remote *r, String8 more) {
     ArenaRelease(stats.arena);
 }
 
-/* refresh, FLAGS, VIEW: CHANGED MS PARSED, then what the source has to
- * say, a line each. FLAGS are words: `paused` while the window is, `all`
+/* refresh, FLAGS, VIEW: CHANGED MS PARSED [HALT], then what the source has to
+ * say, a line each. FLAGS are words: `paused` while the window is, `halt`
+ * beside it when what is shown is to stand still, which HALT answers, `all`
  * when every file is to be looked at (Proj_Touch). The view goes with it
  * when it changed (else an empty line: as last said). With neither flags
  * nor view, the body is empty */
 internal b32 remote_refresh_view(Project *p, String8 view) {
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
-    String8 answer, f[3];
+    String8 answer, f[4];
     b32 changed = b_false;
     r->read_changed = b_false;
-    String8 flags = Str8(0, 0);
-    if (r->paused && p->hinted)
-        flags = Str8Lit("paused all");
-    else if (r->paused)
-        flags = Str8Lit("paused");
-    else if (p->hinted)
-        flags = Str8Lit("all");
+    String8 flags = r->halt ? Str8Lit("paused halt") : r->paused ? Str8Lit("paused") : Str8(0, 0);
+    if (p->hinted)
+        flags = flags.size ? Str8Cat2(t.arena, flags, Str8Lit(" all")) : Str8Lit("all");
     String8 body = Str8(0, 0);
     if (flags.size || view.size)
         body = Str8F(t.arena, "%.*s\n%.*s", Str8Expand(flags), Str8Expand(view));
     if (remote_ask(r, t.arena, "refresh", body, &answer)) {
         String8 first = Str8Eat(&answer, '\n');
-        Wire_Fields(t.arena, first, f, 3);
+        Wire_Fields(t.arena, first, f, 4);
+        if (r->halt && !Str8Match(r->halt_said, f[3]))
+            r->halt_said = Str8Copy(r->kept, f[3]);
         /* 2: the map is as it was, but not what is being read of it */
         changed = Str8Match(f[0], Str8Lit("1"));
         r->read_changed = Str8Match(f[0], Str8Lit("2"));

@@ -4,6 +4,10 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
+- Space can hold the program, too, where a map shows one that can be held (`pause` in the settings: `view`, as before, or `program`). The map is
+  then of the very moment the program stands in, and a line says so until Space lets it go on. If it can't be held, lopan says why. For a program
+  that ran before you opened it, lopan first tells you what holding it may do, and asks.
+
 ## 0.11.1
 
 0.11.0 with one mend. If you have 0.10.1 or 0.11.0, take this one.

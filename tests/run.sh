@@ -804,6 +804,28 @@ KINDS
     room ""; cp "$t/room.map" "$t/room-1.map"; room 'n|new|.|file||1|1|new\nsay|lid|psst\n'; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
     out=$(on "$t/room.map" --size 1300x860 --script "key space; sh mv $t/room-2.map $t/room.map; refresh; state; goto new; print; key space; refresh; wait 1; state; goto new; print" -- flags=in-sight 2>/dev/null | grep '^feed \|^toast test\|^new$' | tr '\n' '|')
     check "source: nothing is said in a pause, and all of it after (got: $out)" '[ "$out" = "feed 0|toast test-source: psst|feed 2|new|" ]'
+    # ... and what it shows held, where the setting says so and the source can: said for as long as it stands, or why it runs on
+    halt() { # SETTING, FLAGS, THE MAP HAS BESIDES, SCRIPT
+        printf 'pause %s\n' "$1" > "$t/halt-settings"; room "$3"; cp "$t/room.map" "$t/room.map.paused"; : > "$t/room.map.asked"
+        LOPAN_SETTINGS="$t/halt-settings" on "$t/room.map" --size 1200x800 --script "$4" -- "flags=$2" 2> /dev/null | grep '^halt' | tr '\n' '|'
+        sed -n 's/^refresh	\([a-z ]*\)|.*/\1/p; s/^refresh	\([a-z ]*\)$/\1/p' "$t/room.map.asked" | sed 's/ *all//' | tr '\n' '|'
+        rm -f "$t/room.map.paused"
+    }
+    out=$(halt program "in-sight can-halt" "" "key space; refresh; state; key space; refresh; state")
+    check "pause: with the program held, until space lets it go on (got: $out)" '[ "$out" = "halt halted|paused halt||" ]'
+    out=$(halt program "can-halt" 'halt|gdb (pid 41) holds it already\n' "key space; refresh; state; key space; refresh; state")
+    check "pause: one that can't be is said to run on, and why, by a source that sends the whole map, too (got: $out)" '[ "$out" = "halt gdb (pid 41) holds it already|paused halt||" ]'
+    out=$(halt view "in-sight can-halt" "" "key space; refresh; state")$(halt program "in-sight" "" "key space; refresh; state")
+    check "pause: as the setting says, and only where the source can (got: $out)" '[ "$out" = "paused|paused|" ]'
+    out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; state; key space; refresh")
+    check "pause: where others may wait for it the user is asked, and nothing held before (got: $out)" '[ "$out" = "halt asks|paused||" ]'
+    # (where the question's two answers are, at this size)
+    out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; click 634 146; refresh; state; key space; refresh; key space; refresh; state")
+    check "pause: told yes it is held, by a pause of its own, and isn't asked about again (got: $out)" '[ "$out" = "halt halted|halt halted|paused||paused halt||paused halt|" ]'
+    out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; click 745 146; refresh; state; key space; refresh; key space; refresh; state")
+    check "pause: told no, only the view is paused, and the next time without asking (got: $out)" '[ "$out" = "paused|paused||paused|" ]'
+    out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; key enter; refresh; key tab; key enter; refresh; key space; refresh; state; key space; state")
+    check "pause: no key holds it, a second space goes on, and then it is asked again (got: $out)" '[ "$out" = "halt asks|paused|paused|paused||" ]'
     # what is chosen is told with the grain; a source that says no to it is opened again at its own root, and what it doesn't know of it is no matter
     room ""; : > "$t/room.map.asked"
     out=$(on "$t/room.map" --script "goto box/cup; type g; type 2; wait 1; print" -- grains=near,far flags=lit 2>/dev/null)

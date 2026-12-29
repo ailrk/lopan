@@ -181,6 +181,7 @@ enum {
     Hot_ChatNow,      /* ... sent all the same */
     Hot_ReaderAnswer, /* may an agent read this map: Allow, No */
     Hot_ReaderSign,   /* one that may, or may not: ended, or asked about again */
+    Hot_Halt,         /* may the program be held while the window is paused: yes (1), no (0) */
     Hot_More,
     Hot_InfoBar,
     Hot_HelpBar,
@@ -1219,6 +1220,11 @@ struct View {
     Log log;
     b32 follow; /* go to each change as it arrives */
     b32 paused; /* space: the map stays as it is, nothing new comes (View_Paused) */
+    HaltMay halts;                      /* and what it shows stands still, too (View_SetHalts) */
+    b32 halt_answered, halt_allowed;    /* what the user said to that, for this map */
+    b32 halt_asks;                      /* they are being asked */
+    u8 halt_said[220];                  /* how it stands, as the source says */
+    u32 halt_said_len;
     Chat chat;
     Start start;
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
@@ -1384,6 +1390,10 @@ internal f64 reader_next(View *v, f64 now);
 internal void draw_reader_line(View *v);
 internal void draw_reader_signs(View *v);
 internal b32 reader_press(View *v, Hot *h);
+internal void pause_turned(View *v);
+internal void draw_pause(View *v, u32 at);
+internal b32 halt_press(View *v, Hot *h);
+internal void halt_state(View *v, Out *o);
 internal void history_clear(View *v);
 internal Camera camera_goal(View *v);
 internal void history_keep(View *v);
@@ -3711,6 +3721,8 @@ internal void show_all(View *v) {
 #include "view_start.c"
 
 #include "view_menu.c"
+
+#include "view_pause.c"
 
 #include "view_edit.c"
 

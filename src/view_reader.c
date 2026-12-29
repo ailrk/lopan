@@ -237,6 +237,7 @@ internal void chat_reads_click(View *v) {
 }
 
 void View_SetPlace(View *v, String8 place, String8 program) {
+    v->halt_answered = v->halt_allowed = b_false; /* (that was of the map there was) */
     v->place_len = reader_words(place, v->place, sizeof(v->place), sizeof(v->place));
     v->program_len = reader_words(program, v->program, sizeof(v->program), sizeof(v->program));
 }
