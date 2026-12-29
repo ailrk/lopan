@@ -661,7 +661,7 @@ internal void inside_values(Index *ix, Arena *arena, u32 *order, String8 by, Ins
 }
 
 internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
-    String8 place = j_str(args, "place"), by = j_str(args, "by");
+    String8 place = main_field(args, "place", "path"), by = j_str(args, "by");
     if (Str8Match(by, Str8Lit("lines")))
         by = Str8(0, 0);
     InsideOrder how = { 0 };
@@ -1727,8 +1727,12 @@ internal void mail_whose(Mcp *m, Arena *arena) {
                                .started = started };
     if (m->box.lock != -1)
         Mailbox_Whose(&m->box, &m->whose);
-    else
-        Mailbox_Open(&m->box, m->keep, &m->whose);
+    else {
+        /* (where none can be made this is tried for as long as the session lasts) */
+        usize before = ArenaPos(m->keep);
+        if (!Mailbox_Open(&m->box, m->keep, &m->whose))
+            ArenaPopTo(m->keep, before);
+    }
 }
 
 /* a place as the map of `root` names it, as the agent does: in its own project, or by its whole path */

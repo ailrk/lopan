@@ -46,6 +46,7 @@ while start:
     start = int(more.group(1)) if more else 0
 expect("going on, each is told once", (len(seen), len(set(seen))), (100, 100))
 expect("past the end", inside(place="many", **{"from": 101})[1:], ["There is no number 101: the last is 100."])
+expect("a place given as `path`", inside(path="many")[0], "dir many: 100 inside, 5050 lines; most lines first")
 rows = inside(place="long")
 expect("4 KB at most", len("\n".join(rows)) <= 4096 and 5 < len(rows) < 40, True)
 expect("... and what is missing, then too", rows[-1].startswith(f"and {60 - (len(rows) - 2)} more"), True)
