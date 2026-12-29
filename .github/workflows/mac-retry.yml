@@ -18,7 +18,11 @@ concurrency:
 jobs:
   retry:
     # (one that was stopped is `cancelled`; one that got no Mac is a `failure`, and only its job is `cancelled`)
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'pull_request'
+    # Only runs that ask for a Mac: ci-systems' (ci.yml), one started by hand, a release
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.name == 'release' || github.event.workflow_run.event == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'ci-systems'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

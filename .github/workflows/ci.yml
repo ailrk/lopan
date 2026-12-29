@@ -1,6 +1,8 @@
-# lopan built and tested on every push and pull request (Linux), and by hand on macOS and Windows.
-# For a time macOS and Windows run on every push, too: until both have passed on master for some weeks. Then the
-# `github.event_name == 'push' ||` of these two jobs goes again.
+# lopan built and tested: Linux on every push and pull request; macOS and Windows on a push to the branch
+# ci-systems, and by hand (Run workflow). Macs are few and slow to come, so that branch is pushed once, with the
+# commit a release will be made of, and before that only for a change to code that is macOS's own:
+#   git push origin COMMIT:refs/heads/ci-systems
+# The commit is on master by then: there Linux has it checked, and is not asked again.
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -8,8 +10,8 @@
 #                 the web app
 #   sanitizers    just test: unit tests, end to end and the properties with
 #                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
-#   macos         by hand (Run workflow), and for a time on each push: nix
-#                 build, as on Linux, on two versions of macOS
+#   macos         ci-systems, or by hand: nix build, as on Linux, on two
+#                 versions of macOS
 #   no-mac        only when GitHub had no Mac: says so, as the run then counts
 #                 as failed. mac-retry.yml starts the job again
 #   windows       as macos: MSYS2 (CLANG64): just build, then the
@@ -50,7 +52,7 @@ concurrency:
 
 jobs:
   format:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -60,7 +62,7 @@ jobs:
         run: nix develop -c just fmt-check
 
   linux:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -78,7 +80,7 @@ jobs:
         run: nix build .#web -L
 
   sanitizers:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -88,7 +90,7 @@ jobs:
         run: nix develop -c just test
 
   macos:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.macos)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/ci-systems') || (github.event_name == 'workflow_dispatch' && inputs.macos)
     # images by name: macos-latest moves between them, and while it does its
     # jobs can wait for a runner that never comes. Two, as there are days when
     # GitHub has no machine for one: that either ran to its end is enough
@@ -146,7 +148,7 @@ jobs:
             | "::warning::\(.name): GitHub had no Mac. This says nothing of the commit"'
 
   windows:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.windows)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/ci-systems') || (github.event_name == 'workflow_dispatch' && inputs.windows)
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
