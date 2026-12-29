@@ -2837,6 +2837,15 @@ X
     yard yard.map.two "$hoe" "$barn" "$(answers 'back rake' '1\\tx\\\\n\\t\\t' '')"
     out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state" | grep '^toast' | said) || true
     check "edit, on a map: ... or stays to be undone, if it can't be (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back rake/back rake/" ] && case "$out" in "the hoe is in use; "*"u to undo/undone/") ;; *) false ;; esac'
+    # a source that ends no undo with a line's end is asked for each of them all the same, undone and done again
+    yard yard.map "$rake$hoe" "$barn" "$(answers 'remove\\trake\\th1\\t' '1\\tback rake\\t\\t' one)"
+    yard yard.map.one "$hoe" "$barn" "$(answers 'remove\\thoe\\th2\\t' '1\\tback hoe\\t\\t' none)"
+    yard yard.map.none "" "$barn" "$(answers 'back hoe' '1\\tagain hoe\\t\\t' one-back)"
+    yard yard.map.one-back "$hoe" "$barn" "$(answers 'back rake' '1\\tagain rake\\t\\t' both-back)"
+    yard yard.map.both-back "$rake$hoe" "$barn" "$(answers 'again rake' '1\\tback rake\\t\\t' one-again)"
+    yard yard.map.one-again "$hoe" "$barn" "$(answers 'again hoe' '1\\tback hoe\\t\\t' none)"
+    out=$(in_yard "goto rake; pick hoe; key delete; wait 1; state; type u; wait 1; state; key ctrl+y; wait 1; state" | grep '^toast' | said) || true
+    check "edit, on a map: undos without a newline at their end are sent one by one (asked: $(edits); said: $out)" '[ "$(edits)" = "remove|rake|h1|/remove|hoe|h2|/back hoe/back rake/again rake/again hoe/" ] && case "$out" in "remove done"*"/undone/redone/") ;; *) false ;; esac'
     # an edit whose answer never came may have been done: that is said, and it is nothing to undo
     yard yard.map "$rake$hoe" "$barn"; printf 'edit gone\n' > "$t/yard.map.answer"
     out=$(in_yard "goto rake; key delete; wait 1; state; key f5; wait 1; type u; wait 1; state" | grep '^toast' | said) || true
