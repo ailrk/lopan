@@ -10,6 +10,7 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <tlhelp32.h>
 #include <io.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -863,12 +864,26 @@ void OS_SecondSignalEnds(void) {
 }
 
 u32 OS_ParentPid(void) {
-    return 0;
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE)
+        return 0;
+    u32 parent = 0;
+    PROCESSENTRY32W one = { .dwSize = sizeof(one) };
+    for (BOOL more = Process32FirstW(all, &one); more && !parent; more = Process32NextW(all, &one))
+        if (one.th32ProcessID == GetCurrentProcessId())
+            parent = (u32)one.th32ParentProcessID;
+    CloseHandle(all);
+    return parent;
 }
 
 b32 OS_PidRuns(u32 pid) {
-    Unused(pid);
-    return b_false;
+    HANDLE h = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : 0;
+    if (!h)
+        return pid && GetLastError() == ERROR_ACCESS_DENIED; /* there, and somebody else's */
+    /* (one that has ended is found as long as anybody holds it) */
+    b32 runs = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+    CloseHandle(h);
+    return runs;
 }
 
 void OS_PrintToTerminal(void) {

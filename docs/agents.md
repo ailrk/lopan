@@ -105,8 +105,8 @@ claude` again: it adds the hook that tells when Claude Code waits for you.
 - GitHub Copilot's `say` and `show` say no session: nothing was found that
   tells its MCP servers. By its documentation it tells its hooks and the
   commands it runs; that has not been tried yet.
-- On Windows `say` and `show` go by the session Claude Code was started
-  with, as without the hooks.
+- On Windows this has been tried under Wine, with another program in Claude
+  Code's place.
 
 ## Tools
 

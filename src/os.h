@@ -119,7 +119,7 @@ void OS_PrintToTerminal(void);
  * however long its window hasn't listened. On Windows there is nothing to do */
 void OS_SecondSignalEnds(void);
 
-/* who started this program, by its number, and whether a program of such a number runs. 0: not known, as on Windows */
+/* who started this program, by its number, and whether a program of such a number runs. 0: not known */
 u32 OS_ParentPid(void);
 b32 OS_PidRuns(u32 pid);
 
