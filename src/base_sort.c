@@ -54,6 +54,14 @@ void Sort(void *items, usize count, usize size, SortCmp cmp, void *ctx) {
     if (count < 2) {
         return;
     }
+    /* sorted already, as what is linked again or comes from another lopan mostly is: seen in one walk */
+    usize sorted = 1;
+    while (sorted < count && cmp((u8 *)items + (sorted - 1) * size, (u8 *)items + sorted * size, ctx) <= 0) {
+        sorted++;
+    }
+    if (sorted == count) {
+        return;
+    }
     ArenaTemp scratch = ScratchGet(0, 0);
     u8 *hold = (u8 *)ArenaPushAlignedNoZero(scratch.arena, size, 16);
     u8 *a = (u8 *)items;
@@ -75,8 +83,9 @@ void Sort(void *items, usize count, usize size, SortCmp cmp, void *ctx) {
         for (usize at = 0; at < count; at += 2 * width) {
             usize mid = Min(width, count - at);
             usize n = Min(2 * width, count - at);
-            if (mid == n) {
-                MemCopy(to + at * size, from + at * size, n * size); /* a run with nothing to merge */
+            u8 const *run = from + at * size;
+            if (mid == n || cmp(run + (mid - 1) * size, run + mid * size, ctx) <= 0) {
+                MemCopy(to + at * size, run, n * size); /* nothing to merge, or in order as they stand */
             } else {
                 merge(to + at * size, from + at * size, mid, n, size, cmp, ctx);
             }
