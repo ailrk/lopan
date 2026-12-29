@@ -1,1 +1,3 @@
-int dup(int x) { return x; }
+int dup(int x) {
+    return x;
+}

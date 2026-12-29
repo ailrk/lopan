@@ -1,5 +1,7 @@
 #!/bin/sh
 # run.sh LOPAN: end-to-end tests on a small project made here.
+# Where no lopan-code lies beside LOPAN, only what needs none is held: the checks named in without-code.txt (their names up to
+# the first bracket), and each of them must have been there.
 set -eu
 lopan=$(realpath "$1")
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,9 +18,20 @@ over() {
 }
 trap over EXIT
 ok()   { printf 'ok    %s\n' "$1"; last_check=$1; }
-fail() { printf 'FAIL  %s\n' "$1"; last_check=$1; fails=$((fails + 1)); }
+fail() { needs_code "$1" || { printf 'FAIL  %s\n' "$1"; last_check=$1; fails=$((fails + 1)); }; }
 skip() { printf 'SKIP  %s\n' "$1"; }                          # what this system can't try, and why
-check() { if eval "$2"; then ok "$1"; else fail "$1"; fi; }    # name, shell condition
+needs_code() { [ -n "$alone" ] && ! grep -qxF -- "${1%% (*}" "$here/without-code.txt"; } # the check's name
+check() { # name, shell condition
+    if needs_code "$1"; then return 0; fi
+    if eval "$2"; then ok "$1"; else fail "$1"; fi
+    [ -z "$alone" ] || printf '%s\n' "${1%% (*}" >> "$t/held"
+}
+alone=
+if [ ! -x "$(dirname "$lopan")/lopan-code" ]; then
+    ! command -v lopan-code > /dev/null || { echo "run.sh: there is a lopan-code on the PATH, but none beside $lopan"; exit 2; }
+    alone=1
+    set +eu # (what a check that is passed over needs isn't made)
+fi
 has()  { grep -qP "$2" "$1"; }                                 # file, pattern (tabs as \t)
 
 p=$t/proj
@@ -491,6 +504,11 @@ cp -r "$m" "$ed"
 
 # the window, without a screen
 app=$(dirname "$lopan")/lopan-app
+if [ -n "$alone" ]; then # (nor does a window wait for ever on what doesn't come)
+    printf '#!/bin/sh\nexec timeout 60 "%s" "$@"\n' "$app" > "$t/app-alone"
+    chmod +x "$t/app-alone"
+    app=$t/app-alone
+fi
 if [ -x "$app" ]; then
     # our code allocates from arenas only; what a leak checker finds at exit
     # is in the system libraries SDL loads
@@ -3297,7 +3315,7 @@ fi
 check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /dev/null 2>&1'
 
 # one project opened here, served, and as on another machine: the same map, texts and edits
-sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
+[ -n "$alone" ] || sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
 
 # a signal in the middle of an edit leaves no half of it
 said=$(python3 "$here/edit-ends.py" "$lopan" "$t/edit-ends" 2>&1) || true
@@ -3305,6 +3323,12 @@ check "edit: a signal that ends lopan waits until what was begun is written ($sa
 
 # what lets a release out, with a made-up GitHub
 sh "$here/release.sh" || fails=$((fails + 1))
+
+if [ -n "$alone" ]; then
+    LC_ALL=C sort -u "$t/held" > "$t/held-names"
+    missed=$(LC_ALL=C sort -u "$here/without-code.txt" | LC_ALL=C comm -23 - "$t/held-names")
+    [ -z "$missed" ] || { printf '%s\n' "$missed" | sed 's/^/not held: /'; fails=$((fails + 1)); }
+fi
 
 suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -86,7 +86,8 @@ third_party/ cbelt (arenas and strings), stb_truetype.h (glyph rendering)
 tools/       label-claude.sh, a labeller; embed.c turns viewer.html into a C array at build time;
              grammars.sh builds the grammars from source (lang/grammars) without nix
 tests/       run.sh: end-to-end tests on small generated projects; unit.c: unit tests; props.c: random ones.
-             code/tests/ has those of lopan-code; ways.c and both-ways.sh need both
+             code/tests/ has those of lopan-code; ways.c and both-ways.sh need both. `just test-alone`
+             holds what lopan does without lopan-code (without-code.txt)
 tests/mac/   what Linux can find of macOS. build.sh compiles and links everything for it (just mac-check);
              disk.sh COMMAND runs a command on a disk like a Mac's, where `A` and `a` are one file and a
              name that isn't UTF-8 is refused: `just test` runs the tests there the second time.

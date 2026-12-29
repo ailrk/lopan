@@ -1,0 +1,494 @@
+--version says the version, between releases with the commit
+5,000 files in a folder, 50 grow: none overlaps another
+a file in another format is refused
+a layout with an enormous gap is laid out at once
+agent: a hook brings the reply, from a directory inside the project
+agent: a hook of yours with lopan-agent in it is not taken for lopan's
+agent: a hook says nothing and never fails
+agent: a long pattern is cut where a character ends
+agent: a tool it runs becomes a line of what it is doing
+agent: and remove finds them
+agent: and the hooks run it
+agent: from an odd folder, claude is given the whole path
+agent: remove finds its hooks under any event
+agent: remove leaves a command of yours that begins and ends in a quote
+agent: remove leaves your hooks, in an entry shared with lopan's too
+agent: remove takes back only what setup added
+agent: setup adds its hooks once, keeping yours
+agent: setup again sets the path of its hooks right
+agent: setup again widens its older hook, and leaves yours
+agent: setup for copilot, in the home directory only
+agent: setup leaves a read-only settings file alone, and says so
+agent: setup leaves hooks it can't make sense of alone, and says so: "x"
+agent: setup leaves hooks it can't make sense of alone, and says so: []
+agent: setup leaves hooks it can't make sense of alone, and says so: null
+agent: setup leaves hooks it can't make sense of alone, and says so: {"Stop":{}}
+agent: the copy of private settings is as private
+agent: where lopan is not open, a hook leaves nothing at all
+agent: with a prompt, it is asked to narrate on the map
+all links: a source asks for one type, and the reader has the last word
+all links: every type at once, each way its own line
+all links: not on a map that does not ask, and none to turn on where there are no links
+all links: on at the grain that asks, off at the other, and on again though the reader had turned it off
+all links: the source's wish is followed until the reader presses L, then theirs holds
+app: ... Ctrl and the wheel zoom there
+app: ... a new turn goes from the foot to the head of the next
+app: ... a small turn upwards at the head stays there
+app: ... a text changed elsewhere doesn't end it
+app: ... and back, no further than its beginning
+app: ... and more of it goes back to the foot of the first, and up from there
+app: ... and so does a second notch, however slowly
+app: ... and so does the wheel alone once the map was dragged
+app: ... and stops at the foot of that one
+app: ... and the wheel reads on from there, into the next
+app: ... by search it opens at its beginning, as ever
+app: ... it stops at a column's foot, and running over it goes nowhere
+app: ... low in a column, the line clicked on is in sight
+app: ... nor does a single notch after a pause
+app: ... on the last, to the last
+app: ... where its columns are too narrow to be aimed at
+app: 3D: a click on a block's top picks it
+app: 3D: a click on its wall picks it, too
+app: 3D: a drag keeps what is under the pointer under it
+app: 3D: and that is kept
+app: 3D: places stand up as blocks
+app: 3D: the button tilts the map
+app: 3D: the nearest of 3000 blocks is clicked, too
+app: 3D: up close, the map lies flat to read
+app: Ctrl+V on the map opens the search with it, and goes nowhere before Enter
+app: [ and ] walk the places looked at
+app: a broken line in the saved layout does not stop the window
+app: a click at the end of a panel's bar scrolls it there
+app: a click on a line of the selection goes to its far end
+app: a click on the outermost box's ground selects it, a second or one beside the map lets go
+app: a double click on the second column of a long text goes to it, at its head
+app: a hit says what it is in, and nothing at the top of the map
+app: a long text opens at its beginning, to be read
+app: a middle drag pans the map, from over a panel too
+app: a paste into the search: its first line, a tab as a space
+app: a paste too long for the box is cut between characters
+app: a picture is written
+app: a pin is added to what another window kept
+app: a pin is kept with its note, and one without has none
+app: a saved box that is no number is placed anew, and the others stay
+app: a search of words apart finds the name they make
+app: a search with no match says so, and only then
+app: a source that sends the whole map is not told of a pause
+app: a toast too long for the window is cut at its end, so its beginning is read
+app: a way of too many steps is said to be too long, one that just fits is shown
+app: a way too long for the window is cut in the middle, not at its end
+app: a way whose names cover each other is drawn wherever it is moved
+app: a wide text of two lines stands in the middle
+app: and Ctrl+C says it copied
+app: and a bar taken at its own top stays where it was
+app: and one taken away here is, with theirs left
+app: and that is kept
+app: and the split is kept
+app: back and forward take the map there too, not the selection alone
+app: back returns
+app: by default, the same drag pans and picks nothing
+app: dragging the gap changes the split
+app: folded, the selection's panel is as tall as its lines, the log has the rest
+app: goto selects
+app: its mark, under the pointer, opens the old lines
+app: j goes to the first use
+app: nor over the settings or a list
+app: of a map with boxes of its own no layout is kept
+app: open, each has its share
+app: opened again, what was there is where it was
+app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on
+app: picked the other way round, it is the same way
+app: pins beyond what a window holds stay in the file
+app: search finds and goes
+app: steps of an agent that ran out of room: the oldest go, the others lead to their own places
+app: the corner button hides the panels
+app: the log's scroll bar drags back to older lines
+app: the next time its note is there to go on with
+app: the panel lists lines of code under its rows
+app: the selection's lists start folded
+app: the uses of the selection are counted
+app: the way between two picked places
+app: the wheel reads on in it, the size the same
+app: with left select, a left drag on code picks text over two lines
+app: with nothing copied, or no text in it, Ctrl+V opens nothing
+aside: down goes from chunk to chunk, over no title
+aside: the arrow to the right goes on into the title
+aside: too narrow they have lines of their own; drawn wider and back it changes, and the reader stays
+aside: what is typed goes to the byte it stands on
+aside: with room the titles are beside their first line, and take none
+bar: its handle is dragged half way and to the end, and a click above it goes back by a page
+bar: its handle is never too small to hold
+edit, on a map: ... and of nothing when that is gone, though its double is there
+edit, on a map: ... or stays to be undone, if it can't be
+edit, on a map: Delete takes what is selected, not what was picked before
+edit, on a map: a new one is selected
+edit, on a map: a rename typed while it changed is of what was selected, not of its double
+edit, on a map: one moved by hand is selected where it is now
+edit, on a map: one of two refused, the other is taken back, and why is said
+edit, on a map: removed, undone and done again
+edit, on a map: two picked are removed by one Delete, and come back by one u
+edit, on a map: undos without a newline at their end are sent one by one
+edit, on a map: without an answer it may have been done, and u has nothing
+edit: a row came before it: the cursor is on its row still
+edit: a value in the panel
+edit: and one's own write doesn't hide that the row went
+edit: e once more, and it is the row that is there now
+edit: its value was changed by another: said first
+edit: on a tab, too, a row that went is no other
+edit: one's own write goes on being found though a row above went
+edit: or after a step
+edit: that one changed it oneself is no surprise
+edit: the panel goes on to another row than one was in it for: nothing is written
+edit: the row under the cursor went, and no other is written
+edit: there a key finds it, moved or changed
+editor: Shift and the wheel read it sideways, and stop at both ends
+editor: a line of 300 letters doesn't make the window so wide; the cursor brings its end into sight, and its start
+editor: its title is the whole name of the box
+find in all: ... and Ctrl+Enter asks all the same
+find in all: ... and so does a click on the words
+find in all: Enter where nothing matches asks the source, and shows its page
+find in all: Esc leads back to the page and the cell
+find in all: a source that doesn't say it can is never asked
+find in all: another tab ends it
+find in all: its pages are turned
+find in all: offered, and nothing is asked while one types
+find in all: with a match on the page Enter goes to the next
+find: ... that never comes: said, and nothing is opened
+find: Ctrl+F is the editor's from the map, too
+find: Enter brings it onto the map and goes there
+find: Enter on a row of the source's that is on the map looks at once, and o opens on the tab that is new
+find: Enter on one opens the editor on it
+find: Enter the next, Shift+Enter the one before
+find: Esc ends it, Esc again gives the keys to the map, and / is the map's there
+find: a capital finds only itself; no line left is said, and nothing is changed there
+find: a hit whose box is on the map is listed, and gone to at once
+find: a tab that isn't there: the one the box opens on
+find: and asks for that page alone
+find: and so on a row of the window's own
+find: from a log's end, what was last
+find: going elsewhere meanwhile lets it go
+find: in a box that isn't on the map: it comes, and the editor opens on the row
+find: it goes on as the log grows, and the reader with it
+find: it stays from tab to tab and box to box
+find: more than fits, a refusal, and nothing are three answers
+find: one letter is not asked for, and a source that doesn't say it can is never asked
+find: one that never comes is not shown as selected, and is let go with a word
+find: only matching lines, and the arrows go over the others
+find: paused, the box stays where it is and what went is still there, and o opens on that tab
+find: put away, all lines are there again and the reader on theirs
+find: rows on pages are listed each by itself
+find: what came above the chosen row is not what Enter takes
+find: what the source has and the view has not listed
+find: while paused, too
+find: with the editor open on another tab, it goes there
+fonts: Hebrew in code is drawn where a title can draw it, not as the sign for a missing letter
+gone: a tab not read before says so, and the one that was is there still
+gone: a value being typed is not written, and e says why
+gone: and nothing more is asked of it
+gone: another box is read as ever
+gone: back on the map it is read on
+gone: its page, tabs, title and panel stay, though the map comes again and again
+grain: a place opens at the one picked there last, whatever its arguments
+grain: a source's own is picked, on its connection
+grain: and another place as it comes
+grain: another one is no change of the map: nothing on the log, nothing for c
+grain: another one's layout is kept
+grain: but not when the connection was cut before its map came
+grain: one that can't be had is told with what it needs, can't be picked, and is the one it opens at when it can be had again
+grain: refused, the same place is opened again at that grain
+grain: the view, with what is selected, reaches the source before the grain does
+grain: what is chosen goes with it, and stays chosen where it is still there
+held: a place asked for by id waits for the index that has it, and is then selected
+held: every node the View keeps is in the table
+held: the table has all its entries
+inbox: a place told from a folder of the project is the one meant
+inbox: tell writes a line
+keys: ... and downwards from the top of it
+keys: ... in sight already, it goes a line as ever
+keys: Enter follows a link of a page without a panel, into its tab and to its cell
+keys: after the wheel the first arrow takes the cursor to what is seen, the next goes on
+kind colours: a named word has its colour, and one not named a colour no line names, the absent words' too
+kind colours: a source without such lines is as before
+kind colours: only words some node has are listed; a delta that brings the first of a word brings its row, in its place
+kind colours: the order is by place, not the alphabet; a word named twice keeps the lower place, a colour not known is not a line
+layers: 32 of a source at the most, and none with a name of more than 47 bytes
+layers: a closed box keeps every word in it, one deep inside too
+layers: a source's own are drawn as it says, and a big number is written in full
+layers: one that a source never ran can't be turned on
+layers: one that is here and can be asked for as well is one row, and shown
+layers: one value alone is painted pale, and told once
+layout: closed by its cross it stays closed, from tab to tab and box to box
+layout: drawn while a value is typed, the value goes on and is written
+layout: its strip brings it back, and so does the key that closes it
+layout: lopan's window made smaller, the editor is in it
+layout: the edge of its panel stays as it is drawn
+layout: the page is one size on pages with cells and without
+layout: with nothing to say the panel keeps its room
+layout: with settings that can't be written, the panel closes, comes back and is drawn all the same
+light: along a row of bytes it doesn't go out between two of them
+light: between a table's columns it does, and beside its end
+light: nor from one row to the next
+light: right of a line's end there is none
+light: the KEY of the cell under the pointer, too
+light: the cursor's KEY, and none under a pointer elsewhere
+lines: a type's row stays when the map has none of it now, and comes back in its place
+link: a source that can't bring it is not asked
+link: gone elsewhere meanwhile, one stays there
+link: to what isn't on the map: it comes, the editor stands on the row, its panel at once
+link: what never comes is let go with a word, and one is where one was
+lit: selected again where it is a node, and let go for another
+lit: what was selected is marked where it is now, until Esc
+log: it opens at its last line though its only link is on the second, and End goes there
+log: it stays at the end as it grows, and at the link if one reads there
+names: a name of two-column letters is clicked on its own columns, and what follows it is not it
+none: on another program's map only that it isn't known
+none: what leads to the box around it is said, and the box around it counts
+nothing to read: a box that has something is read at once
+nothing to read: and nothing was written nor turned meanwhile
+nothing to read: said, and the text before it stays as it was
+page: read again a dozen times, the window is no bigger
+pager: a row comes before the cell while its value is typed: it is still that cell's
+pager: its value was changed by another meanwhile: nothing is sent
+pager: the cell can no longer be changed: nothing is sent, and it is said
+pager: the selection moved while the value was typed: nothing is sent to the page that is shown now
+pan: a drag of the map goes on through an update
+panel: Enter brings its first link into sight, far down
+panel: Enter goes in, and there along a link, into a tab
+panel: Esc gives the keys back to the page
+panel: a source that says nothing of which is believed
+panel: a tab without one has none
+panel: a value being typed there goes with its cell
+panel: a value is changed there
+panel: and its cross closes it
+panel: and so does a click
+panel: and the page beside it stays where it is
+panel: asked for again when something changed, the reader where they were in it
+panel: asked for where the cursor rests, not on the way
+panel: beneath the page in a narrow window: Page Up and Down read it, and turn no page
+panel: drawn wider at its edge, its lines take fewer rows
+panel: held at the top of its bar, it scrolls and isn't closed
+panel: it opens at the cell with the cursor's KEY, three rows after it in sight
+panel: its 63 lines wrap, and the wheel over it reads to the end and back, without a click
+panel: its edge drawn there and back in small steps, it is where it was in its text
+panel: nothing to say, and there is none
+panel: of two rows with one key it is told which
+panel: what there is to say about the cell the cursor is on
+parts: a cell without the first opens on the next, and one without any has no tabs
+parts: a part's name isn't put over its rows in place of the table's head
+parts: a row opened by the mouse, Down goes into it
+parts: a source from before them says the same, but for the words of its tabs
+parts: and which there are of which KEY
+parts: in the panel Tab goes on to the next, and Space opens the row one is on
+parts: its table has rows in a row, and one in one of those, and a value to change
+parts: its triangle opens it, and what is in it that holds others is folded in turn
+parts: none moves when another is chosen
+parts: nor does a click on a tab give the keys to the page
+parts: of such a source the window shows all of the panel, one part under the other
+parts: on a field in the panel, the page's cursor is on it, too
+parts: opened it stays so, read again and from cell to cell
+parts: so does a click on its value, and another closes it
+parts: such a panel has half of the width, for its tables
+parts: the headings are tabs, the first is open, the row that holds others is folded
+parts: the made-up panel: each mark is on a word, a heading on its line, a cell under its column's name
+parts: the one chosen stays, from cell to cell and box to box
+parts: where it isn't there the first is shown, and it comes back where it is
+parts: with rows open, e writes to the row it is on
+path: ... to the outermost box, and there it stays
+path: Alt and up goes a box out, and another
+path: a click on a box selects it, the name beside it brings back, Backspace a step
+path: held and moved, a name drags the window and leads nowhere
+path: of forty boxes the outermost is reached, too, by a second list
+path: the dots list the outer boxes, the outermost first
+path: the title names the innermost box, and the rest under dots
+path: what it is stands by the name, where that is more than a file
+place: and at its sides and foot
+place: and in the next window
+place: and over the map, where it covers what it covers
+place: changed while a value is typed, the value goes on and is written
+place: each button says where it leads
+place: each place keeps its own size
+place: however far it is drawn, the map keeps some
+place: it opens at the foot, the panel beside the page, and nothing that is read changes it
+place: its button takes it to the right, the panel under the page
+place: its upper edge drawn, it is that high, over pages, tabs and boxes
+place: lopan's window made smaller, all of it is inside
+place: the box that is read is in sight over it
+place: the map's own buttons stand over it
+place: there it is dragged by its title, and drawn at its corner
+place: there its left edge is drawn
+remote: a lopan that says no word for it can do it all, as before
+remote: a machine's name reaches ssh as one word, and the shell runs nothing in it
+remote: a name that starts with a dash is no machine, and ssh is not run
+remote: files gone: no page is written, and that is said, a second time too
+remote: files no\nnot now: no page is written, and that is said, a second time too
+search: typed while the map changed, it still finds, and Enter goes there
+settings: a file that may not be written is left as it is, and that is said
+settings: a link to the file stays a link, and the file keeps its mode
+settings: kept in a file
+settings: one line changed, one added, the rest as it was written
+shown: Enter on what is hidden asks for it
+shown: Esc hides it again
+shown: a script doesn't get it
+shown: another cell is asked about without it
+shown: it is in no file of the window's
+small: at the right, the small map is beside the panel of the selection
+small: floating it stands beside the box it is about
+small: where the reader puts it, it is when it is opened again
+source: Ctrl+N and Page Down turn the page, a typed number goes to it
+source: End is the pager's while it has the keys: its cursor goes, the map stays
+source: [ goes back through what was looked at while the pager has the keys, and the pager follows
+source: a box whose name and text change stays selected
+source: a cell is changed from the pager
+source: a change it refuses is said in its words
+source: a chart has the last sixty
+source: a click on the map takes the keys from the pager
+source: a connection cut before the first index is said, and is no empty map
+source: a field more at a line's end is passed over
+source: a flag that nobody knows is passed over
+source: a link on a page leads to its node
+source: a look is one question, with what is in sight and what is selected
+source: a node named without a kind is lit and in the log if its hash is another
+source: a node that a delta drops is gone, from the search too
+source: a node whose id is longer than 1024 bytes stays selected when the map changes
+source: a node without a box is named, on the map and where the command was typed, once
+source: a node's pages, unfolded and turned
+source: a page answered twice is not taken for another node's
+source: a page that comes with a delta is one more to turn to
+source: a place gone to is between the selection's panel and the stats
+source: a program at a path with spaces, its arguments whole, opened again at another grain
+source: a program of its own on another machine is not called an old lopan
+source: a program that is no source is said so
+source: a program that is not there is said so
+source: a stats row with a place leads there
+source: a value that changed while the menu was open is copied as it is now
+source: a value to copy that is no plain line
+source: a window closes though what it opens has gone quiet
+source: a word of 24 bytes can be copied by, one of 25 not; what a node is has 40
+source: an absurd number of columns does not hang the window
+source: an answer stays up through an update, which is said once it has been read
+source: an edit answered as not done, with an undo, can be undone
+source: an edit without an answer is not told as not made
+source: an in-sight one's edge to what is out of sight is no warning
+source: an index that did not come leaves the map there was, and is asked for again
+source: an older lopan on another machine, a greeting there, an older and a newer protocol: each says what to do
+source: an update that did not come is not said to be one
+source: and in the language of the window
+source: and in the menu, too
+source: and it leaves the kept layout alone
+source: and so does its open menu
+source: and so does one with nothing to show
+source: boxes relative to their parent end where absolute ones do
+source: changes since a version the window never had: the whole is asked for
+source: each kind of change is told as that, busy is none for the log, and one not known is a plain change
+source: edit-rename offers renaming alone
+source: index-delta answered twice, and the map goes on
+source: it is asked for just what was typed, and to undo it with the words of its own answer
+source: its arguments are fields of open, each whole, the same when it is opened again
+source: its own boxes are the layout, after a refresh where it has moved them
+source: its stats card starts folded
+source: no layers of lopan's, and r, e and the menu's Rename are not for it
+source: nothing is said in a pause, and all of it after
+source: o opens the pager and closes it, q in it closes it and the window stays
+source: of its warnings the last is a note on the map, in the window's language, with what it names put in
+source: ok and nothing is no empty number; a program that prints what is no answer, and one from before hello, are told as to its writer
+source: one that gives another page than was asked does not stop the window
+source: one that is gone is said for as long as it is so, and F5 brings it back
+source: one that only goes out of sight is gone, and is no change
+source: one that opens nothing says why, and that is what one reads
+source: one that prints before its answer is told that stdout is the connection
+source: one that reads no code
+source: one that speaks another protocol is refused, and nothing is opened
+source: one that stays is ended when the window closes
+source: only what is read changed, and nothing is open: nothing is asked for
+source: refresh answered twice, and the map goes on
+source: six rows at the most, sorted by their words
+source: stats stay when an answer has none, a row of another name begins its chart anew, and a bare line takes them away
+source: stats too many for their room stop above the small map and scroll
+source: text on a page is selected by a drag, a word by a double click, and copied
+source: the button by a box with pages opens the pager
+source: the legend has a row for each kind lit, and a click goes to a node lit so
+source: the note of an update says nothing of files read
+source: the page shown is asked again when something changed, cursor kept
+source: the pager follows the link, to its node's first page
+source: the pager follows what is selected, from its first page
+source: the pager is dragged by its title
+source: the pager's cursor goes cell to cell
+source: the text of a node only shown another way is kept if its hash is the same, and asked for again if not, or if it has none
+source: the texts a frame lacks come in one question
+source: what a kind means here is said in its row's tip, and one not known says nothing
+source: what changed in a text is marked beside it
+source: what is busy fades fast, what grew does not
+source: what it says can be copied of a node is in its menu, and of the root
+source: what it says is in the log, by whatever word, in no place, or in one that isn't there
+source: what it says that an edit made is selected
+source: what only came into sight is there, and no change; a text sent with it is not asked for
+source: with no grains of its own, another grain opens the same place again
+sources: a program that claims an answer of a gigabyte is no source, and the next is asked
+sources: no name of one moves the terminal
+sources: nothing was opened, only hello asked
+sources: one that fits
+sources: one that stops half way through its answer is not waited for
+sources: what is older, newer, no source and not there is told apart
+sources: with no name, those opened before and those in the settings, each once
+sources: with none it says how one is opened
+tabs: a click opens one
+tabs: a link leads into a tab, to a cell
+tabs: a log opens at the end of its last page, and nothing else is asked for
+tabs: a page that doesn't come is said, and comes with the next change
+tabs: a tab that goes leaves the reader on the one the node opens on
+tabs: and goes on to its next page
+tabs: at a log's end, the reader stays there as it grows, and as only what is read changed, no delta is asked for
+tabs: elsewhere on it, the reader stays on the same cell, wherever it is now
+tabs: none moves when another is chosen
+tabs: opened, it is on the tab the source says is first
+tabs: the row stands still while the chosen one is in sight
+tabs: the second of one name, one without and one with too long a name are left out
+tabs: the window stays on a topic from box to box
+tabs: their row, with what is said beside a name
+tabs: turned back to, a page of a log is at its end; read on to, at its start
+tell: a session may be named
+texts: of two files in sight, the one that did not change keeps its text through each new index, and the one that did stands as it was until its new text is there
+texts: one that changed is asked for again without a hash, or with the same
+texts: one that changed out of sight is asked for when it is seen again, also after another change
+texts: what a delta named is asked for again once, not after the whole index that comes next
+tip: long text in a window of 1300x860: wrapped, beside its card
+tip: long text in a window of 900x700: wrapped, beside its card
+tip: none for a row the editor covers
+trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept
+trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so
+trail: a link taken is a step, and its far end is selected
+trail: a name is never cut inside a character
+trail: a place selected off the trail ends it
+trail: a step the source dropped stays, and comes back with its place
+trail: back past its start leads to before it
+trail: with nothing before it, back ends there
+translation de has every word of the window
+translation de keeps the % fields
+translation de keeps the spaces at the ends
+translation es has every word of the window
+translation es keeps the % fields
+translation es keeps the spaces at the ends
+translation fr has every word of the window
+translation fr keeps the % fields
+translation fr keeps the spaces at the ends
+translation ja has every word of the window
+translation ja keeps the % fields
+translation ja keeps the spaces at the ends
+translation zh has every word of the window
+translation zh keeps the % fields
+translation zh keeps the spaces at the ends
+value: from another cell of its KEY it is the same value
+value: put right, it is written
+value: refused and left with Escape, it is let go
+value: refused, it says so in red, and what was typed stays with the reason
+value: typed over its cell, and the field grows with it
+version: a commit without the tag is said
+version: after it with the commit again
+version: an archive says the number
+version: an archive unpacked in some repository, too
+version: another tag is not its own
+version: at its tag the number alone
+what: a pod is said to be one, and a word of two lines is none
+wide: a table of 300 columns is dragged to its end, stays there read again and on the next box
+wide: its bar is always as far from the foot
+wide: its head line stays above it further down, and is not there twice at the top

@@ -158,11 +158,19 @@ test: unit code-unit debug
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/mac/disk.sh sh tests/run.sh dist/lopan
+    just test-alone
     sh tests/mac/disk.sh sh code/tests/run.sh dist/lopan-code
     sh tests/golden.sh dist/lopan
     sh code/tests/golden.sh dist/lopan-code
     just editor-opens
     just waits
+
+# lopan by itself, with no lopan-code beside it: what needs none holds all the same (tests/without-code.txt)
+test-alone:
+    rm -rf dist/alone && mkdir dist/alone
+    cp dist/lopan{{exe}} dist/lopan-app{{exe}} dist/lopan-agent{{exe}} dist/lopan-ts{{exe}} dist/test-source{{exe}} dist/alone/
+    cp -RL dist/lang dist/alone/lang
+    sh tests/run.sh dist/alone/lopan
 
 # how a program waits for another's words, on any system (tests/waits.c)
 waits: viewer

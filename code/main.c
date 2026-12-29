@@ -46,6 +46,8 @@ internal int cmd_scan(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--grain") && i + 1 < argc)
             grain = Str8C(argv[++i]);
+        else if (argv[i][0] == '-')
+            OS_DieF("scan: %s is not known", argv[i]);
         else
             dir = Str8C(argv[i]);
     }
