@@ -421,22 +421,6 @@ b32 Served_Owns(Served *s, String8 name) {
 
 /* ---- churn, age, owner ---- */
 
-internal int cmp_u64_(void const *a, void const *b, void *ctx) {
-    (void)ctx;
-    u64 x = *(u64 const *)a, y = *(u64 const *)b;
-    return (x > y) - (x < y);
-}
-
-internal u32 file_of_(Index *ix, u32 at) {
-    for (; at != NONE; at = ix->nodes[at].parent) {
-        if (ix->nodes[at].kind_id == Kind_File)
-            return at;
-        if (ix->nodes[at].kind_id == Kind_Dir)
-            return NONE;
-    }
-    return NONE;
-}
-
 /* What git remembers, for the layers that ask: the last 5000 commits of
  * each repository the project is in or holds, newest first. Every time a
  * commit changed a file of the index is one Touch. */

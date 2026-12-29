@@ -122,6 +122,7 @@ def answer():
     pass
 """)
 write("shown/b.py", "def show(it):\n    it.draw()\n\nshow(None)\n")
+write("ends.sh", "over() { :; }\nleft() { :; }\ntrap over EXIT\necho left\n")
 write("hs/Data/Bag.hs", "module Data.Bag where\nbag = 1\n")
 write("hs/Uses.hs", "module Uses where\nimport Data.Bag\nuses = bag\n")
 write("hs/Far.hs", "module Far where\nimport Uses\nfar = uses\n")
@@ -189,6 +190,7 @@ got = ask("unused", place="shown")
 expect("whose method is called isn't known: they are counted, and what they call is used; nor what the language calls", [got[0].split(";")[0]] + got[1:3], [
     "Of 6 functions nothing here calls or names 1", "never shown/a.py:6-7 2 lines",
     "2 more are named only where it isn't known what is meant, as in x.draw(): they may be used, and aren't listed."])
+expect("what a shell script calls at its end is used", [l for l in ask("unused", place="ends.sh") if "ends.sh:" in l], ["left ends.sh:2 1 line"])
 expect("... in one file", ask("unused", place="top.c"), ["Each of the 1 functions is called or named somewhere here."])
 
 write("many.c", "void often(void) { }\nvoid seldom(void) { }\n" + "".join(f"void m{i}(void) {{ often(); }}\n" for i in range(60)) + "void s1(void) { seldom(); }\n")

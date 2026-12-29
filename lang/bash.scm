@@ -3,6 +3,8 @@
 (function_definition name: (word) @name) @def.fn
 
 (command name: (command_name (word) @ref.call))
+; trap NAME SIGNAL: called when that comes
+(command name: (command_name (word) @_c) . argument: (word) @ref.call (#eq? @_c "trap"))
 
 ; source file, . file
 (command name: (command_name (word) @_s (#any-of? @_s "source" ".")) argument: (word) @import.text)
