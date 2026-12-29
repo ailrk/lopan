@@ -1095,8 +1095,8 @@ KINDS
     done
     check "layers: a source's own are drawn as it says, and a big number is written in full (got: $out)" '[ "$out" = "tint layer_range 5 2000000 |fade layer_range 5 2000000 |scale layer_range 5 2000000 |kind kind 5 blue kind 2000000 amber |mark |lines |" ]'
     # a kind layer on a closed box with no word of its own: every word in it is kept for its stripes,
-    # also one that is two boxes down among many of another; a box whose files agree has the one
-    room "a|.|layer:plan|kind\na|.|layer-ran:plan|11\na|.|layer-colour:plan:create|2 green\na|.|layer-colour:plan:destroy|1 red\nn|shop|.|dir||0|0|shop\nn|shop/in|shop|dir||0|0|in\nn|shop/in/deep|shop/in|dir||0|0|deep\nn|shop/in/deep/old|shop/in/deep|file||1|1|old\na|shop/in/deep/old|plan|destroy\na|box/cup|plan|create\n$(for n in 1 2 3 4 5 6 7 8 9; do printf 'n|w%s|shop/in|file||1|1|w%s\\na|w%s|plan|create\\n' $n $n $n; done)"
+    # also one that is two boxes down among many of another, and whose id comes before theirs; a box whose files agree has the one
+    room "a|.|layer:plan|kind\na|.|layer-ran:plan|11\na|.|layer-colour:plan:create|2 green\na|.|layer-colour:plan:destroy|1 red\nn|shop|.|dir||0|0|shop\nn|shop/in|shop|dir||0|0|in\nn|shop/in/deep|shop/in|dir||0|0|deep\nn|an old one|shop/in/deep|file||1|1|old\na|an old one|plan|destroy\na|box/cup|plan|create\n$(for n in 1 2 3 4 5 6 7 8 9; do printf 'n|w%s|shop/in|file||1|1|w%s\\na|w%s|plan|create\\n' $n $n $n; done)"
     out=$(on "$t/room.map" --size 1200x800 --script "wait 1; layer plan; wait 1; goto shop; state; goto box; state" 2>/dev/null | grep '^sel_kinds' | tr '\n' '|') || true
     check "layers: a closed box keeps every word in it, one deep inside too (got: $out)" '[ "$out" = "sel_kinds destroy create|sel_kinds create|" ]'
     room 'a|.|layer:never|tint\na|lid|never|5\n'

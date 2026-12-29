@@ -174,14 +174,16 @@ internal void layer_tint(View *v, ViewLayer *l, String8 name) {
         number_plain(l->hi, sizeof(l->hi), highest);
         snprintf(l->range, sizeof(l->range), "%s \xe2\x80\x93 %s", l->lo, l->hi);
     }
-    ScratchRelease(scratch);
 
-    for (u32 i = n; i-- > 1;) {
-        u32 up = N(v, i)->parent;
+    /* what is inside first: an id says nothing of where a node is, so their order in the index doesn't do */
+    u32 *order = Idx_PreOrder(ix, scratch.arena);
+    for (u32 k = n; k-- > 0;) {
+        u32 i = order[k], up = i == NONE ? NONE : N(v, i)->parent;
         if (up != NONE && !v->heat_own[up] && v->heat[i] > v->heat[up]) {
             v->heat[up] = v->heat[i];
         }
     }
+    ScratchRelease(scratch);
 }
 
 /* ---- the words of a kind layer, and their colours ----
@@ -466,8 +468,9 @@ internal void layer_kinds(View *v, String8 name) {
         WORDS = KIND_WORDS + 1
     }; /* votes for words 1 to 8; 0 is none */
     u32 *votes = PushArray(scratch.arena, u32, (usize)(n + 1) * WORDS);
-    for (u32 i = n; i-- > 1;) {
-        u32 up = N(v, i)->parent;
+    u32 *order = Idx_PreOrder(ix, scratch.arena); /* what is inside first, whatever the ids */
+    for (u32 k = n; k-- > 0;) {
+        u32 i = order[k], up = i == NONE ? NONE : N(v, i)->parent;
         if (up == NONE) {
             continue;
         }
