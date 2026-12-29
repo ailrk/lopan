@@ -627,9 +627,10 @@ typedef struct {
     u32 steps;
 } LogEntry;
 
-/* a line of an entry, as it was broken: where in its text */
+/* a line of an entry, as it was broken: which part of its text, and where that stands, from the first one's top and left */
 typedef struct {
     u32 at, size;
+    f32 x, y;
 } LogLine;
 
 /* how an entry is laid out; and what that was made of, to see when it has to be made anew */
@@ -640,6 +641,7 @@ typedef struct {
     b32 open;
     LogLine *lines;
     u32 count;
+    f32 lines_h;
     b32 more; /* under them stands `more`, or `less` */
     f32 h;
 } LogLaid;
@@ -703,9 +705,12 @@ typedef struct {
     u64 hash;                       /* of its session's id, as the log's entries have it */
     u64 since;                      /* what it does, since when (seconds since 1970) */
     ChatDoes does;
-    u32 unread;    /* what it said while another was written to */
-    b32 handed;    /* it was given a message, and has not begun a turn since */
-    u64 handed_at; /* its `since` then */
+    u32 unread; /* what it said while another was written to */
+    u8 folder[200], why_not[160];
+    u32 folder_len, why_len; /* where it works, as it is shown; why it can't be written to */
+    b32 belongs;             /* it works on this map */
+    b32 handed;              /* it was given a message, and has not begun a turn since */
+    u64 handed_at;           /* its `since` then */
 } ChatSession;
 
 #define CHAT_TEXT KB(32) /* the longest message: more is refused whole, and that is said */
@@ -727,9 +732,9 @@ typedef struct {
 } ChatMsg;
 
 typedef struct {
-    ChatSession all[SESSIONS_MOST];
-    u32 left_out; /* more run than that */
-    u32 count;
+    ChatSession all[SESSIONS_MOST]; /* those that can be written to, then those that can't */
+    u32 count, pale_count;
+    u32 left_out;   /* more run than that */
     ChatSession to; /* the one written to; to.id_len 0: none */
     b32 ended;      /* that one has */
     ChatMsg waits[8];
@@ -748,8 +753,9 @@ typedef struct {
     u32 menu_at;
     f32 menu_top, menu_over; /* the list of sessions, scrolled so far; how much of it there is no room for */
     u32 menu_surface;
-    b32 menu_keyed; /* the arrows chose the row: it is brought into sight */
-    u8 place[300];  /* what goes along with it: settled when its first letter is written */
+    b32 menu_keyed;   /* the arrows chose the row: it is brought into sight */
+    b32 menu_pointed; /* the pointer is on a row of it */
+    u8 place[300];    /* what goes along with it: settled when its first letter is written */
     u32 place_len;
     u64 no_place; /* the x was clicked while this was to go along (its id, hashed): it doesn't */
     /* where things were drawn, for a script */

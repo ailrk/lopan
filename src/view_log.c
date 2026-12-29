@@ -33,7 +33,9 @@ enum {
     Md_Bold,
     Md_Code,
     Md_Em,
-    Md_Link /* code that names one place on the map */
+    Md_Link,  /* code that names one place on the map */
+    Md_Block, /* code on lines of its own, their ends too */
+    Md_Cell   /* what stands between two cells of a table */
 };
 
 internal b32 md_word(u8 c) {
@@ -48,13 +50,28 @@ internal b32 md_closes(String8 s, usize from, String8 m) {
     return b_false;
 }
 
+/* the line that parts a table's head from its rows: |---|:--:| */
+internal b32 md_table_rule(String8 line) {
+    b32 dash = b_false, bar = b_false;
+    for (usize i = 0; i < line.size; i++) {
+        u8 c = line.str[i];
+        if (c != '-' && c != '|' && c != ':' && c != ' ' && c != '\r')
+            return b_false;
+        dash |= c == '-';
+        bar |= c == '|';
+    }
+    return dash && bar;
+}
+
 /* Markdown, as agents write it, to plain text and a style per byte: **bold**,
  * *em* and _em_ (not the _ in snake_case), `code`, # headings (bold), - and
  * * lists (a bullet), > quotes (em), ``` blocks (code), [links](url) (the
- * words only). What does not close is left as it was written. */
+ * words only), and tables: each row a line, its cells apart, the head bold; a panel is seldom as wide as
+ * their columns. What does not close is left as it was written. */
 internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
     u32 n = 0;
     b32 bold = b_false, em = b_false, fence = b_false;
+    b32 table = b_false, row = b_false, head = b_false; /* in one; in a row of it; in the first */
 #define PUT(c, st)                                                                                                     \
     do {                                                                                                               \
         if (n < cap) {                                                                                                 \
@@ -79,12 +96,29 @@ internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
             }
             if (fence) {
                 for (; i < s.size && s.str[i] != '\n'; i++)
-                    PUT(s.str[i], Md_Code);
+                    PUT(s.str[i], Md_Block);
                 if (i < s.size) {
-                    PUT('\n', Md_Plain);
+                    PUT('\n', Md_Block);
                     i++;
                 }
                 continue;
+            }
+            String8 after = rest, line = Str8Eat(&after, '\n');
+            b32 cells = Str8FindByte(line, '|') != STR8_NOT_FOUND;
+            head = cells && !table && after.size &&
+                   md_table_rule(Str8Prefix(after, Min(after.size, Str8FindByte(after, '\n'))));
+            row = head || (table && cells);
+            table = row;
+            if (row && !head && md_table_rule(line)) {
+                i = Min(s.size, j + line.size + 1);
+                continue;
+            }
+            if (row) {
+                i = j;
+                while (i < s.size && (s.str[i] == '|' || s.str[i] == ' '))
+                    i++;
+                if (i >= s.size)
+                    break;
             }
             usize h = j;
             while (h < s.size && s.str[h] == '#')
@@ -112,9 +146,21 @@ internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
             }
         }
         u8 c = s.str[i];
+        if (row && c == '|') { /* the next cell, if there is one */
+            while (n && out[n - 1] == ' ')
+                n--;
+            i++;
+            while (i < s.size && (s.str[i] == ' ' || s.str[i] == '\r'))
+                i++;
+            if (i < s.size && s.str[i] != '\n')
+                for (char const *k = "  \xc2\xb7  "; *k; k++)
+                    PUT((u8)*k, Md_Cell);
+            continue;
+        }
         if (c == '\n') {
             PUT('\n', Md_Plain);
             i++;
+            row = head = b_false;
             em = b_false;
             bold = b_false;
             continue;
@@ -157,13 +203,13 @@ internal u32 md_plain(String8 s, u8 *out, u8 *style, u32 cap) {
                     u++;
                 if (u < s.size && s.str[u] == ')') {
                     for (usize k = i + 1; k < e; k++)
-                        PUT(s.str[k], bold ? Md_Bold : em ? Md_Em : Md_Plain);
+                        PUT(s.str[k], bold || head ? Md_Bold : em ? Md_Em : Md_Plain);
                     i = u + 1;
                     continue;
                 }
             }
         }
-        PUT(c, bold ? Md_Bold : em ? Md_Em : Md_Plain);
+        PUT(c, bold || head ? Md_Bold : em ? Md_Em : Md_Plain);
         i++;
     }
 #undef PUT
@@ -268,7 +314,8 @@ internal void log_clear(View *v) {
 internal void log_text_add(View *v, LogEntry *e, String8 md) {
     Log *l = &v->log;
     ArenaTemp t = ScratchGet(&l->arena, 1);
-    usize most = 2 * md.size + 16; /* (a list's sign is longer than what is written for it) */
+    usize most =
+        6 * md.size + 16; /* (a list's sign, and what parts a table's cells, is longer than what is written for it) */
     u8 *plain = PushArrayNoZero(t.arena, u8, most), *style = PushArrayNoZero(t.arena, u8, most);
     usize n = md_plain(md, plain, style, (u32)most), had = e->text.size, gap = had ? 2 : 0;
     u8 *text = PushArrayNoZero(l->arena, u8, had + gap + n + 1), *styles = PushArray(l->arena, u8, had + gap + n + 1);
@@ -426,15 +473,27 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
     }
 }
 
+/* place: one, or several, a line each */
 b32 View_Show(View *v, String8 place, String8 from, f64 now) {
-    u32 at = place_find(v, place);
-    if (at == NONE)
-        return b_false;
-    select_node(v, at);
-    look_at(v, at, 0, b_true);
     char t[160];
-    String8 name = display_name(v, at);
-    int n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);
+    int n;
+    if (Str8FindByte(place, '\n') != STR8_NOT_FOUND) {
+        u32 named = 0, found = lit_show(v, place);
+        for (String8 rest = place; rest.size;)
+            named += Str8Eat(&rest, '\n').size != 0;
+        if (!found)
+            return b_false;
+        n = found == named ? snprintf(t, sizeof(t), TRF("showing %u places"), found)
+                           : snprintf(t, sizeof(t), TRF("showing %u of %u places"), found, named);
+    } else {
+        u32 at = place_find(v, place);
+        if (at == NONE)
+            return b_false;
+        select_node(v, at);
+        look_at(v, at, 0, b_true);
+        String8 name = display_name(v, at);
+        n = snprintf(t, sizeof(t), TRF("showing %.*s"), (int)text_cut(name, 100), (char *)name.str);
+    }
     log_push(v, Log_Say, from, 0, place, Str8(t, n), now);
     return b_true;
 }
@@ -466,13 +525,147 @@ internal f32 log_name_w(View *v, LogEntry *e) {
     return Min(U(v, 120), v->g->text_width(v->g->ctx, Font_Bold, U(v, 12.5f), chat_says(v, e))) + U(v, 8);
 }
 
-/* the font a message is wrapped by: the widest of its styles, so no line
- * is wider than the room once its bold and code are drawn */
-internal FontId log_wrap_font(LogEntry const *e) {
-    for (usize k = 0; k < e->text.size; k++)
-        if (e->style[k] != Md_Plain)
-            return Font_Bold;
-    return Font_Sans;
+/* what a piece of a message is set in */
+internal FontId md_font(u8 style, f32 fs, f32 *size) {
+    b32 mono = style == Md_Code || style == Md_Link || style == Md_Block;
+    *size = mono ? fs * 0.92f : fs;
+    return mono ? Font_Mono : style == Md_Bold ? Font_Bold : Font_Sans;
+}
+
+internal f32 md_width(View *v, f32 fs, String8 text, u8 style) {
+    f32 size;
+    FontId font = md_font(style, fs, &size);
+    return v->g->text_width(v->g->ctx, font, size, text);
+}
+
+/* how far in the lines of a paragraph after its first begin: under the words of a list's entry; a table's row */
+internal f32 md_hang(View *v, f32 fs, String8 para, u8 const *style) {
+    usize at = 0, digits;
+    while (at < para.size && para.str[at] == ' ')
+        at++;
+    if (Str8HasPrefix(Str8Skip(para, at), Str8Lit("\xe2\x80\xa2 ")))
+        return md_width(v, fs, Str8Prefix(para, at + 4), Md_Plain);
+    for (digits = at; digits < para.size && para.str[digits] >= '0' && para.str[digits] <= '9';)
+        digits++;
+    if (digits > at && digits - at < 4 && digits + 1 < para.size && para.str[digits] == '.' &&
+        para.str[digits + 1] == ' ')
+        return md_width(v, fs, Str8Prefix(para, digits + 2), Md_Plain);
+    for (usize i = 0; i < para.size; i++)
+        if (style[i] == Md_Cell)
+            return U(v, 12);
+    return 0;
+}
+
+/* The end of the line that begins at `at`, and where the next one does: as many words as fit in `room`, each piece as wide
+ * as in its own letters. A word longer than a line is cut where the room ends */
+internal usize md_line_end(View *v, f32 fs, String8 text, u8 const *style, usize at, usize end, f32 room, usize *next) {
+    usize i = at, brk = at, brk_next = at;
+    f32 w = 0;
+    b32 word = b_false; /* there is one before this */
+    while (i < end) {
+        usize j = i, len;
+        b32 space = text.str[i] == ' ', wide = !space && wide_char(utf8_at(text, i, &len));
+        if (wide)
+            j += len;
+        else
+            while (j < end && style[j] == style[i] && (text.str[j] == ' ') == space) {
+                u32 cp = utf8_at(text, j, &len);
+                if (j > i && wide_char(cp))
+                    break;
+                j += len;
+            }
+        j = Min(j, end);
+        if (wide && word) {
+            brk = brk_next = i;
+        }
+        f32 more = md_width(v, fs, Str8Substr(text, i, j), style[i]);
+        if (w + more > room && (word || !space)) {
+            if (space) {
+                *next = j;
+                return i;
+            }
+            if (brk > at) {
+                *next = brk_next;
+                return brk;
+            }
+            /* no place to break: as many letters as fit, one at least */
+            while (i < j) {
+                utf8_at(text, i, &len);
+                f32 one = md_width(v, fs, Str8Substr(text, i, Min(i + len, j)), style[i]);
+                if (w + one > room && i > at)
+                    break;
+                w += one;
+                i = Min(i + len, j);
+            }
+            *next = i;
+            return i;
+        }
+        if (space && word) {
+            brk = i;
+            brk_next = j;
+        }
+        word |= !space;
+        w += more;
+        i = j;
+    }
+    *next = end;
+    return end;
+}
+
+/* a message's text in lines, the first beside the name; `most`: no more than so many. Their height in *h. An empty line is
+ * half as tall, and several are one */
+internal u32 md_lines(View *v, f32 fs, String8 text, u8 const *style, f32 name_w, f32 room, LogLine *lines, u32 most,
+                      f32 *h) {
+    f32 lh = log_line_h(v), y = 0;
+    u32 n = 0;
+    b32 empty = b_true;
+    for (usize at = 0; at <= text.size && text.size && n < most; at++) { /* (over the line's end) */
+        usize end = at;
+        while (end < text.size && text.str[end] != '\n')
+            end++;
+        b32 block = at < text.size && style[at] == Md_Block;
+        if (at == end && !block) {
+            if (!empty && end < text.size) {
+                lines[n++] = (LogLine){ (u32)at, 0, 0, y };
+                y += roundf(lh / 2);
+            }
+            empty = b_true;
+            continue;
+        }
+        empty = b_false;
+        if (block && !n) { /* it begins under the name */
+            lines[n++] = (LogLine){ (u32)at, 0, name_w, y };
+            y += lh;
+        }
+        f32 hang = block ? 0 : md_hang(v, fs, Str8Substr(text, at, end), style + at);
+        usize from = at;
+        do {
+            if (n == most)
+                break;
+            f32 x = n == 0 ? name_w : from > at ? hang : 0;
+            usize next, stop = md_line_end(v, fs, text, style, from, end, Max(U(v, 20), room - x), &next);
+            lines[n++] = (LogLine){ (u32)from, (u32)(stop - from), x, y };
+            y += lh;
+            from = next;
+        } while (from < end);
+        at = end;
+    }
+    *h = y;
+    return n;
+}
+
+/* A fold doesn't end on nothing, nor on the head of what comes after it */
+internal u32 md_fold_end(LogLine const *lines, u32 n, u8 const *style) {
+    while (n > 1) {
+        LogLine const *last = &lines[n - 1];
+        b32 bold = b_true;
+        for (u32 k = 0; k < last->size && bold; k++)
+            bold = style[last->at + k] == Md_Bold || style[last->at + k] == Md_Cell;
+        if (!bold)
+            break;
+        n--;
+    }
+    return n;
 }
 
 /* its lines and its height, made anew only if something of what they were made of is another */
@@ -487,29 +680,31 @@ internal LogLaid *log_lay(View *v, LogEntry *e, f32 w) {
         return laid;
 
     is.h = log_row_h(v);
-    if (message || (e->kind == Log_Act && open)) {
+    if (message) {
         String8 text = e->text;
-        if (message && !open && e->first)
+        if (!open && e->first)
             text.size = e->first;
         ArenaTemp t = ScratchGet(&l->lines, 1);
-        u32 most = message && !open ? LOG_FOLDED_LINES + 1 : (u32)text.size + 2;
-        String8 *lines = PushArrayNoZero(t.arena, String8, most);
-        if (message) {
-            f32 room = log_text_w(v, w);
-            is.count = wrap_text(v, log_wrap_font(e), is.fs, text, Max(1, room - is.name_w), room, lines, most);
-            is.more = open || (e->first && e->first < e->text.size) || is.count > LOG_FOLDED_LINES;
-            if (!open)
-                is.count = Min(is.count, LOG_FOLDED_LINES);
-        } else {
-            while (text.size)
-                lines[is.count++] = Str8Eat(&text, '\n');
+        u32 most = open ? (u32)text.size + 2 : LOG_FOLDED_LINES + 1;
+        LogLine *lines = PushArrayNoZero(t.arena, LogLine, most);
+        is.count = md_lines(v, is.fs, text, e->style, is.name_w, log_text_w(v, w), lines, most, &is.lines_h);
+        is.more = open || (e->first && e->first < e->text.size) || is.count > LOG_FOLDED_LINES;
+        if (is.count > LOG_FOLDED_LINES && !open) {
+            is.count = md_fold_end(lines, LOG_FOLDED_LINES, e->style);
+            is.lines_h = lines[is.count].y;
         }
         is.lines = PushArrayNoZero(l->lines, LogLine, is.count + 1);
-        for (u32 k = 0; k < is.count; k++)
-            is.lines[k] = (LogLine){ (u32)(lines[k].str - e->text.str), (u32)lines[k].size };
+        MemCopy(is.lines, lines, sizeof(LogLine) * is.count);
         ScratchRelease(t);
-        f32 of_lines = log_line_h(v) * (f32)(message ? Max(is.count, 1u) + is.more : is.count);
-        is.h = message ? log_pad(v) * 2 + of_lines : is.h + of_lines + log_pad(v);
+        is.h = log_pad(v) * 2 + Max(is.lines_h, log_line_h(v)) + (is.more ? log_line_h(v) : 0);
+    } else if (e->kind == Log_Act && open) {
+        is.lines = PushArrayNoZero(l->lines, LogLine, e->steps + 1);
+        for (String8 rest = e->text; is.count < e->steps; is.count++) {
+            String8 step = Str8Eat(&rest, '\n');
+            is.lines[is.count] = (LogLine){ (u32)(step.str - e->text.str), (u32)step.size, 0, is.lines_h };
+            is.lines_h += log_line_h(v);
+        }
+        is.h += is.lines_h + log_pad(v);
     }
     *laid = is;
     return laid;
@@ -726,7 +921,7 @@ internal void log_fold_button(View *v, f32 bx, f32 by, f32 bs, b32 folded) {
 internal void age_text(f64 age, char *buf, usize size) {
     if (age < 5) {
         snprintf(buf, size, "%s", TRF("now"));
-    } else if (age < 90) {
+    } else if (age < 60) {
         snprintf(buf, size, TRF("%ds"), (int)age);
     } else if (age < 5400) {
         snprintf(buf, size, TRF("%dm"), (int)(age / 60));
@@ -745,9 +940,12 @@ internal void md_line(View *v, f32 fs, f32 x, f32 base, f32 right, String8 line,
         while (b < line.size && style[b] == style[a])
             b++;
         u8 st = style[a];
-        FontId font = st == Md_Bold ? Font_Bold : st == Md_Code || st == Md_Link ? Font_Mono : Font_Sans;
-        f32 size = st == Md_Code || st == Md_Link ? fs * 0.92f : fs;
-        Color c = st == Md_Em ? v->pal.dim : st == Md_Code ? v->pal.code : st == Md_Link ? v->pal.link : ink;
+        f32 size;
+        FontId font = md_font(st, fs, &size);
+        Color c = st == Md_Em || st == Md_Cell      ? v->pal.dim
+                  : st == Md_Code || st == Md_Block ? v->pal.code
+                  : st == Md_Link                   ? v->pal.link
+                                                    : ink;
         u8 buf[400];
         String8 shown;
         f32 tw = text_fit(v, font, size, Str8Substr(line, a, b), right - x, &shown, buf, sizeof(buf));
@@ -874,24 +1072,34 @@ internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 
     f32 lh = log_line_h(v), fs = U(v, 12.5f), first_y = ry + log_pad(v) + lh * 0.78f, top = v->log.view_y;
     u8 buf[160];
     String8 cut, who = chat_says(v, e);
-    f32 who_w = text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
+    text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
     g->text(g->ctx, Font_Bold, fs, tx, first_y, cut, e->kind == Log_Prompt ? v->pal.out : v->pal.in, 0);
     for (u32 k = 0; k < laid->count; k++) {
-        f32 y = ry + log_pad(v) + lh * (f32)k;
+        LogLine line = laid->lines[k];
+        f32 y = ry + log_pad(v) + line.y;
         if (y + lh <= top || y >= top + v->log.room)
             continue; /* (a long one has thousands) */
-        LogLine line = laid->lines[k];
-        md_line(v, fs, k ? tx : tx + who_w + U(v, 8), first_y + lh * (f32)k, right,
-                Str8Substr(e->text, line.at, line.at + line.size), e->style + line.at, v->pal.ink,
-                log_slot(e->no) << 20 | (line.at & 0xfffff));
+        /* code on lines of its own has one ground, as wide as the text */
+        if (line.at < e->text.size && e->style[line.at] == Md_Block && line.x == 0)
+            g->rect(g->ctx, tx - U(v, 5), y, right - tx + U(v, 8), lh, Fade(v->pal.dim, 0.13f));
+        md_line(v, fs, tx + line.x, y + lh * 0.78f, right, Str8Substr(e->text, line.at, line.at + line.size),
+                e->style + line.at, v->pal.ink, log_slot(e->no) << 20 | (line.at & 0xfffff));
     }
     if (laid->more) {
         String8 word = laid->open ? TR("\xe2\x96\xbe  less") : TR("\xe2\x96\xb8  more");
-        f32 ss = U(v, 11.5f), y = ry + log_pad(v) + lh * (f32)Max(laid->count, 1u);
+        f32 ss = U(v, 11.5f), y = ry + log_pad(v) + Max(laid->lines_h, lh);
         f32 ww = g->text_width(g->ctx, Font_Sans, ss, word);
         b32 over = spot(v, tx - U(v, 6), y, ww + U(v, 12), lh, Hot_LogMore, log_slot(e->no), Spot_Pointer);
         g->text(g->ctx, Font_Sans, ss, tx, y + lh * 0.74f, word, over ? v->pal.ink : v->pal.dim, 0);
     }
+}
+
+/* is there a place on the map that it leads to? */
+internal b32 log_leads(View *v, LogEntry *e) {
+    for (String8 rest = e->places; rest.size;)
+        if (place_find(v, Str8Eat(&rest, '\n')) != NONE)
+            return b_true;
+    return b_false;
 }
 
 /* one entry, at ry */
@@ -900,7 +1108,7 @@ internal void log_draw_entry(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 w, 
     f32 tx = x + log_text_x(v, w), right = tx + log_text_w(v, w), base = ry + log_row_h(v) * 0.68f;
     b32 message = e->kind == Log_Say || e->kind == Log_Prompt;
     /* what it leads to is a click away; an agent's steps open and fold by their first line */
-    b32 act = e->kind == Log_Act, leads = !act && place_find(v, log_place(e, 0)) != NONE;
+    b32 act = e->kind == Log_Act, leads = !act && log_leads(v, e);
     if (leads || (act && e->steps))
         spot(v, x + U(v, 4), ry, right - x, act ? log_row_h(v) : laid->h, Hot_Log, log_slot(e->no), Spot_Pointer);
     /* new: a glow at its edge */
@@ -1062,9 +1270,10 @@ internal void draw_log(View *v) {
     f32 foot = chat_foot_h(v, w);
     log_layout(v, w, roundf(Max(U(v, 40), h - head - foot)));
     log_draw_entries(v, x, y + head, w);
-    if (!l->count && !chat_on(v))
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head + log_row_h(v) * 0.68f,
-                TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim, 0);
+    if (!l->count)
+        g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head + log_pad(v) + log_line_h(v) * 0.78f,
+                chat_on(v) ? TR("Nothing said here yet.") : TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim,
+                0);
     log_draw_bar(v, x, y + head, w);
     log_draw_newer(v, x, y + head, w);
     if (foot > 0)
@@ -1083,9 +1292,7 @@ internal void log_click(View *v, u32 slot) {
         log_fold(v, e->no);
         return;
     }
-    u32 at = place_find(v, log_place(e, 0));
-    if (at != NONE)
-        go_to(v, at, b_true);
+    lit_show(v, e->places); /* (one alone is gone to) */
 }
 
 /* a name in a message that is a place on the map (its slot << 20 | where in its text) */

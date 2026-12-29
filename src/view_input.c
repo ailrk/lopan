@@ -131,8 +131,12 @@ void View_MouseMove(View *v, f32 x, f32 y) {
 internal void hover_again(View *v) {
     f32 x = v->mx, y = v->my;
     Hot *on = hot_at(v, x, y);
+    /* one row of the open list is lit: by the pointer or the arrows, whichever moved last */
     if (on && on->kind == Hot_ChatPick)
-        v->chat.menu_at = on->arg; /* one row is lit, by the pointer or the arrows, whichever moved last */
+        v->chat.menu_at = on->arg;
+    else if (v->chat.menu_pointed)
+        v->chat.menu_at = NONE;
+    v->chat.menu_pointed = on && on->kind == Hot_ChatPick;
     if (on) {
         hold(v, &v->hover, NONE);
         v->hover_ref = NONE;

@@ -1861,6 +1861,37 @@ static b32 log_text_whole(View *v, LogNo no) {
     return at == e->text.size;
 }
 
+/* tables are rows, their cells apart and the head bold; code is one block, its empty lines too; a list hangs; each piece is
+ * measured in its own letters, and a fold ends on nothing empty and on no head */
+static void test_md_lines(void) {
+    View *v = held_view();
+    Gfx g = measured(1200, 800);
+    v->g = &g;
+    u8 out[2000], style[2000];
+    String8 table = Str8Lit("so:\n\n| a | **b** |\n|---|:-:|\n| one | `x` |\n| | two\\n |\n\nafter | this");
+    u32 n = md_plain(table, out, style, sizeof(out));
+    CHECK_STR(Str8(out, n), "so:\n\na  \xc2\xb7  b\none  \xc2\xb7  x\ntwo\\n\n\nafter | this");
+    CHECK(style[5] == Md_Bold && style[6] == Md_Cell && style[12] == Md_Bold && style[14] == Md_Plain);
+    n = md_plain(Str8Lit("```\na\n\n  b | c\n```\nd"), out, style, sizeof(out));
+    CHECK_STR(Str8(out, n), "a\n\n  b | c\nd");
+    CHECK(style[0] == Md_Block && style[1] == Md_Block && style[2] == Md_Block && style[n - 1] == Md_Plain);
+
+    LogLine lines[40];
+    f32 h, one = md_width(v, 10, Str8Lit("x"), Md_Plain), lh = log_line_h(v);
+    String8 list = Str8Lit("aa bb\n\n\n\xe2\x80\xa2 cc dd ee");
+    MemZero(style, sizeof(style));
+    u32 count = md_lines(v, 10, list, style, 2 * one, 6.5f * one, lines, 40, &h);
+    CHECK(count == 6 && lines[0].x == 2 * one && lines[0].size == 2 && lines[1].x == 0 && !lines[2].size);
+    CHECK(lines[3].x == 0 && lines[4].x == 4 * one && lines[5].x == 4 * one && h == lh * 5 + roundf(lh / 2));
+
+    /* the head of a table, or of a part, isn't the last thing of a fold */
+    chat_says_to(v, "one", 0, "a\nb\nc\n\n# head\n\nd\ne\nf\ng");
+    log_layout(v, 600, 400);
+    LogLaid *laid = &v->log.laid[log_slot(v->log.next - 1)];
+    CHECK(laid->more && laid->count == 3);
+    v->g = 0;
+}
+
 /* what is laid out holds together: one under another, both ends to be reached, nothing empty below the newest */
 static b32 log_sound(View *v) {
     Log *l = &v->log;
@@ -2049,7 +2080,7 @@ static void test_log_used(void) {
         all[i] = (AgentSession){ .id = Str8C(ids[i]), .session = Str8C(ids[i]), .name = Str8C(ids[i]) };
         all[i].state = Str8Lit("rests");
     }
-    View_SetSessions(v, all, 16, 1000, 1);
+    View_SetSessions(v, all, 16, 0, 1000, 1);
     chat_attach(v, 0);
     for (u32 i = 0; i < 80; i++)
         View_Message(v, Str8Lit("say"), Str8Lit("claude"), all[0].session, 0, Str8(0, 0), Str8Lit("a word"), 1);
@@ -3946,6 +3977,7 @@ int main(void) {
     test_lit_show();
     test_reader();
     test_surfaces();
+    test_md_lines();
     test_log();
     test_log_full();
     test_log_used();

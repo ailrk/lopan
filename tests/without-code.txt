@@ -92,6 +92,7 @@ app: folded, the selection's panel is as tall as its lines, the log has the rest
 app: goto selects
 app: its mark, under the pointer, opens the old lines
 app: j goes to the first use
+app: long steps of an agent are all there, and each leads to its own place
 app: nor over the settings or a list
 app: of a map with boxes of its own no layout is kept
 app: open, each has its share
@@ -100,7 +101,6 @@ app: paused, an in-sight source still shows what the view opens, and nothing mov
 app: picked the other way round, it is the same way
 app: pins beyond what a window holds stay in the file
 app: search finds and goes
-app: steps of an agent that ran out of room: the oldest go, the others lead to their own places
 app: the corner button hides the panels
 app: the log's scroll bar drags back to older lines
 app: the next time its note is there to go on with

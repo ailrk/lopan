@@ -29,7 +29,7 @@ internal b32 chat_writes(View *v) {
 
 /* is there anything of it to be seen: a session to write to, or one that could be? */
 internal b32 chat_any(View *v) {
-    return chat_on(v) || v->chat.count || v->chat.wait_count;
+    return chat_on(v) || v->chat.count || v->chat.pale_count || v->chat.wait_count || v->chat.menu;
 }
 
 internal b32 log_shown(View *v) {
@@ -153,8 +153,13 @@ internal void chat_heard(View *v, String8 from, u64 session, String8 text) {
     for (u32 k = 0; k < c->count; k++)
         if (c->all[k].hash == session) {
             ChatSession *s = &c->all[k];
-            s->last_len = (u32)text_cut(text, sizeof(s->last));
-            MemCopy(s->last, text.str, s->last_len);
+            /* its beginning, without its markdown, on one line */
+            u8 plain[6 * sizeof(s->last) + 16], style[sizeof(plain)];
+            String8 begins = Str8Prefix(text, text_cut(text, sizeof(s->last)));
+            begins.size = md_plain(begins, plain, style, sizeof(plain));
+            begins.str = plain;
+            s->last_len = (u32)text_cut(begins, sizeof(s->last));
+            MemCopy(s->last, plain, s->last_len);
             for (u32 i = 0; i < s->last_len; i++)
                 if (s->last[i] < ' ')
                     s->last[i] = ' ';
@@ -224,11 +229,9 @@ void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out,
     ChatSession *was = PushArray(t.arena, ChatSession, ArrayCount(c->all));
     u32 was_count = c->count;
     MemCopy(was, c->all, sizeof(c->all));
-    c->count = 0;
-    for (u32 k = 0; k < count && c->count < ArrayCount(c->all); k++) {
+    c->count = c->pale_count = 0;
+    for (u32 k = 0; k < count && c->count + c->pale_count < ArrayCount(c->all); k++) {
         AgentSession const *a = &all[k];
-        if (a->why_not.size)
-            continue; /* (not shown yet) */
         ChatSession s = { 0 };
         for (u32 j = 0; j < was_count; j++)
             if (chat_is(&was[j], a->id.str, (u32)a->id.size))
@@ -249,7 +252,17 @@ void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out,
         s.since = a->since;
         if (s.handed && (s.does != Chat_Rests || s.since != s.handed_at))
             s.handed = b_false; /* its turn began */
-        c->all[c->count++] = s;
+        s.belongs = a->belongs;
+        s.folder_len = (u32)text_cut(a->folder, sizeof(s.folder));
+        MemCopy(s.folder, a->folder.str, s.folder_len);
+        s.why_len = (u32)text_cut(a->why_not, sizeof(s.why_not));
+        MemCopy(s.why_not, a->why_not.str, s.why_len);
+        c->all[c->count + c->pale_count] = s;
+        /* (they come after all that can be written to) */
+        if (s.why_len)
+            c->pale_count++;
+        else
+            c->count++;
         /* it can be written to after all: heard before its mailbox was seen */
         for (u32 j = 0; j < c->other_count; j++)
             if (c->others[j].hash == hash) {
@@ -386,10 +399,6 @@ internal void chat_line_take(View *v) {
 /* i, or a click on the line: to write; first of all, to whom */
 internal void chat_begin(View *v) {
     Chat *c = &v->chat;
-    if (!chat_any(v) && !c->other_count) {
-        View_Toast(v, TR("no agent's session is open here that can be written to"), v->now);
-        return;
-    }
     if (v->panels_hidden)
         panels_toggle(v);
     v->log.folded = b_false;
@@ -399,6 +408,7 @@ internal void chat_begin(View *v) {
     }
     c->menu = b_true;
     c->menu_at = 0;
+    c->menu_top = 0;
 }
 
 internal void chat_attach(View *v, u32 k) {
@@ -457,9 +467,9 @@ internal void chat_menu_key(View *v, u32 key) {
     else if (key == VKey_Enter && c->menu_at < rows)
         chat_attach(v, c->menu_at);
     else if ((key == VKey_Down || key == VKey_Tab) && rows)
-        c->menu_at = (c->menu_at + 1) % rows;
+        c->menu_at = c->menu_at < rows ? (c->menu_at + 1) % rows : 0;
     else if (key == VKey_Up && rows)
-        c->menu_at = (c->menu_at + rows - 1) % rows;
+        c->menu_at = c->menu_at < rows ? (c->menu_at + rows - 1) % rows : rows - 1;
 }
 
 internal b32 chat_text(View *v, String8 s);
@@ -529,7 +539,8 @@ internal b32 chat_click(View *v, Hot *h) {
     switch (h->kind) {
     case Hot_ChatMenu:
         c->menu = !c->menu;
-        c->menu_at = 0;
+        c->menu_top = 0;
+        c->menu_at = NONE; /* a row is lit once the pointer or the arrows are on it */
         return b_true;
     case Hot_ChatPick:
         chat_attach(v, h->arg);
@@ -594,8 +605,7 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
     u8 buf[160];
     String8 cut;
     right -= U(v, 4); /* (its ground ends before the button that folds the log) */
-    spot(v, x + U(v, 4), y + U(v, 4), right - x - U(v, 4), U(v, 22), Hot_ChatMenu, 0,
-         c->menu ? Spot_Yes : Spot_Pointer);
+    spot(v, x + U(v, 4), y + U(v, 4), right - x - U(v, 4), U(v, 22), Hot_ChatMenu, 0, Spot_Pointer);
     c->head_y = y + U(v, 15);
     u32 others = 0, unread = 0;
     b32 asks = b_false;
@@ -830,78 +840,170 @@ internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w) {
     ScratchRelease(t);
 }
 
-/* one that has said nothing yet has one line */
-internal f32 chat_row_h(View *v, ChatSession const *s) {
-    return U(v, s->last_len ? 40 : 26);
+/* ---- the list of the sessions, over the log ---- */
+
+/* what the list has, from the top: a heading, a session, `none`, one that can't be written to, or a sentence */
+typedef enum {
+    ChatRow_Heading,
+    ChatRow_Session,
+    ChatRow_None,
+    ChatRow_Pale,
+    ChatRow_Said
+} ChatRowKind;
+
+typedef struct {
+    ChatRowKind kind;
+    u32 at; /* the session; `none` is the one after the last */
+    String8 text;
+    f32 h;
+} ChatRow;
+
+#define CHAT_ROWS (SESSIONS_MOST + 24)
+
+/* a folder in the room there is: what is at its end tells it from others, so its beginning goes first */
+internal f32 folder_fit(View *v, f32 fs, String8 folder, f32 room, String8 *cut, Arena *arena) {
+    Gfx *g = v->g;
+    String8 rest = folder, shown = folder;
+    f32 w = g->text_width(g->ctx, Font_Sans, fs, shown);
+    while (w > room) {
+        usize slash = Str8FindByte(Str8Skip(rest, 1), '/');
+        if (slash == STR8_NOT_FOUND) {
+            u8 *buf = PushArrayNoZero(arena, u8, shown.size + 8);
+            return text_fit(v, Font_Sans, fs, shown, room, cut, buf, (u32)shown.size + 8);
+        }
+        rest = Str8Skip(rest, slash + 1);
+        shown = Str8Cat2(arena, Str8Lit("\xe2\x80\xa6"), rest);
+        w = g->text_width(g->ctx, Font_Sans, fs, shown);
+    }
+    *cut = shown;
+    return w;
 }
 
-/* the sessions open on this project, over the log */
+internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
+    Chat *c = &v->chat;
+    u32 n = 0;
+#define ROW(kind_, at_, text_, h_)                                                                                     \
+    rows[n++] = (ChatRow) {                                                                                            \
+        kind_, at_, text_, U(v, h_)                                                                                    \
+    }
+    for (u32 k = 0; k < c->count; k++) {
+        ChatSession *s = &c->all[k];
+        if (!k || s->belongs != c->all[k - 1].belongs)
+            ROW(ChatRow_Heading, 0, s->belongs ? TR("Sessions open on this project") : TR("Sessions in other folders"),
+                26);
+        ROW(ChatRow_Session, k, Str8(0, 0), s->last_len || !s->belongs ? 40 : 26);
+    }
+    if (chat_on(v))
+        ROW(ChatRow_None, c->count, Str8(0, 0), 26);
+    if (c->pale_count || c->other_count)
+        ROW(ChatRow_Heading, 0, TR("Can't be written to"), 26);
+    for (u32 k = 0; k < c->pale_count; k++)
+        ROW(ChatRow_Pale, c->count + k, Str8(0, 0), 40);
+    for (u32 k = 0; k < c->other_count; k++)
+        ROW(ChatRow_Said, 0,
+            Str8F(arena, TRF("%.*s: can't be written to from here"),
+                  Str8Expand(Str8(c->others[k].name, c->others[k].name_len))),
+            20);
+    if (c->left_out)
+        ROW(ChatRow_Said, 0, Str8F(arena, TRF("%u more run, too many for this list"), c->left_out), 20);
+    if (!c->count) { /* what to do, then */
+        if (!c->pale_count && !c->other_count)
+            ROW(ChatRow_Heading, 0, TR("No agent's session runs that lopan knows of"), 26);
+        String8 how[] = { TR("Claude Code needs `lopan-agent setup claude`, once."),
+                          TR("A session that was open before that, or before lopan was updated: start it again.") };
+        for (u32 i = 0; i < ArrayCount(how); i++) {
+            String8 lines[6];
+            u32 count =
+                wrap_text(v, Font_Sans, U(v, 11.5f), how[i], w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
+            for (u32 k = 0; k < count; k++)
+                ROW(ChatRow_Said, 0, lines[k], 17);
+        }
+    }
+#undef ROW
+    return n;
+}
+
+/* what stands in a session's row: who it is and what it does; under that where it works, or what it said last */
+internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f32 y, f32 w) {
+    Gfx *g = v->g;
+    Chat *c = &v->chat;
+    b32 pale = s->why_len != 0, here = chat_is(&c->to, s->id, s->id_len);
+    f32 ss = U(v, 11.5f), fs = U(v, 12.5f), tx = x + U(v, 28), right = x + w - U(v, 12);
+    u8 buf[400];
+    String8 cut;
+    chat_dot(v, x + U(v, 12), y + U(v, 13), pale ? Chat_Unknown : s->does, b_false);
+    String8 does = here ? TR("attached") : pale ? Str8(0, 0) : chat_does_said(v, arena, s, b_false);
+    f32 dw = text_fit(v, Font_Sans, ss, does, (right - tx) * 0.5f, &cut, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, ss, right - dw, y + U(v, 17), cut,
+            s->does == Chat_Asks && !here ? v->pal.out : v->pal.dim, 0);
+    text_fit(v, Font_Bold, fs, chat_name(s), right - tx - dw - U(v, 10), &cut, buf, sizeof(buf));
+    g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 17), cut, pale ? v->pal.dim : v->pal.ink, 0);
+
+    String8 why = Str8(s->why_not, s->why_len), last = pale ? why : Str8(s->last, s->last_len);
+    f32 at = tx, base = y + U(v, 33);
+    if (!s->belongs && s->folder_len) {
+        f32 most = (right - tx) * (last.size ? 0.5f : 1);
+        folder_fit(v, ss, Str8(s->folder, s->folder_len), most, &cut, arena);
+        at += g->text(g->ctx, Font_Sans, ss, at, base, cut, v->pal.dim, 0);
+        if (last.size)
+            at += g->text(g->ctx, Font_Sans, ss, at, base, Str8Lit("  \xc2\xb7  "), v->pal.dim, 0);
+    }
+    text_fit(v, Font_Sans, ss, last, right - at, &cut, buf, sizeof(buf));
+    g->text(g->ctx, Font_Sans, ss, at, base, cut, v->pal.dim, 0);
+}
+
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
     Gfx *g = v->g;
     Chat *c = &v->chat;
     if (!c->menu)
         return;
-    u32 rows = c->count + (chat_on(v) ? 1 : 0);
-    if (c->menu_at >= rows)
-        c->menu_at = 0;
-    f32 ss = U(v, 11.5f), fs = U(v, 12.5f), lh = U(v, 20);
-    f32 h = U(v, 30) + (chat_on(v) ? U(v, 28) : 0) + lh * (f32)c->other_count;
-    for (u32 k = 0; k < c->count; k++)
-        h += chat_row_h(v, &c->all[k]);
-    f32 all = h;
-    h = Min(h, Max(room, U(v, 70)));
-    c->menu_over = all - h;
+    if (c->menu_at >= c->count + (chat_on(v) ? 1 : 0))
+        c->menu_at = NONE;
     ArenaTemp t = ScratchGet(0, 0);
+    ChatRow *rows = PushArray(t.arena, ChatRow, CHAT_ROWS);
+    u32 n = chat_rows(v, t.arena, w, rows);
+    f32 all = U(v, 6), h;
+    for (u32 k = 0; k < n; k++) {
+        b32 chosen = (rows[k].kind == ChatRow_Session || rows[k].kind == ChatRow_None) && rows[k].at == c->menu_at;
+        if (chosen && c->menu_keyed) /* the row that the arrows chose is brought into sight, a heading over it too */
+            c->menu_top = Clamp(all + rows[k].h + U(v, 6) - Max(room, U(v, 70)), c->menu_top, Max(0, all - U(v, 32)));
+        all += rows[k].h;
+    }
+    c->menu_keyed = b_false;
+    h = Min(all, Max(room, U(v, 70)));
+    c->menu_over = all - h;
+    c->menu_top = Clamp(0, c->menu_top, c->menu_over);
+
     panel(v, x, y, w, h);
     c->menu_surface = v->surface.now;
-    /* the row that the arrows chose is brought into sight */
-    if (c->menu_keyed) {
-        f32 a = U(v, 26), b = a;
-        for (u32 k = 0; k < rows && k <= c->menu_at; k++) {
-            a = b;
-            b += k < c->count ? chat_row_h(v, &c->all[k]) : lh * (f32)c->other_count + U(v, 28);
-        }
-        c->menu_top = Clamp(b - h, c->menu_top, a - U(v, 26));
-        c->menu_keyed = b_false;
-    }
-    c->menu_top = Clamp(0, c->menu_top, c->menu_over);
     u32 first_hot = v->hot_count;
     g->clip(g->ctx, x, y, w, h);
-    u8 buf[400];
-    String8 cut;
-    f32 ry = y - roundf(c->menu_top), ground = x + U(v, 4), ground_w = w - U(v, 8);
-    text_fit(v, Font_Sans, ss, c->count ? TR("Sessions open on this project") : TR("No session here can be written to"),
-             w - U(v, 24), &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, ss, x + U(v, 12), ry + U(v, 18), cut, v->pal.dim, 0);
-    ry += U(v, 26);
-    c->menu_y = ry + U(v, 13);
-    for (u32 k = 0; k < c->count; k++) {
-        ChatSession *s = &c->all[k];
-        f32 rh = chat_row_h(v, s);
-        spot(v, ground, ry, ground_w, rh, Hot_ChatPick, k, k == c->menu_at ? Spot_Yes : Spot_No);
-        chat_dot(v, x + U(v, 12), ry + U(v, 13), s->does, b_false);
-        String8 does = chat_is(&c->to, s->id, s->id_len) ? TR("attached") : chat_does_said(v, t.arena, s, b_false);
-        f32 dw = g->text_width(g->ctx, Font_Sans, ss, does);
-        g->text(g->ctx, Font_Sans, ss, x + w - U(v, 12) - dw, ry + U(v, 17), does,
-                s->does == Chat_Asks ? v->pal.out : v->pal.dim, 0);
-        text_fit(v, Font_Bold, fs, chat_name(s), w - dw - U(v, 48), &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Bold, fs, x + U(v, 28), ry + U(v, 17), cut, v->pal.ink, 0);
-        text_fit(v, Font_Sans, ss, Str8(s->last, s->last_len), w - U(v, 40), &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, ss, x + U(v, 28), ry + U(v, 33), cut, v->pal.dim, 0);
-        ry += rh;
-    }
-    for (u32 k = 0; k < c->other_count; k++, ry += lh) {
-        String8 said = Str8F(t.arena, TRF("%.*s: can't be written to from here"),
-                             Str8Expand(Str8(c->others[k].name, c->others[k].name_len)));
-        text_fit(v, Font_Sans, ss, said, w - U(v, 40), &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, ss, x + U(v, 28), ry + U(v, 13), cut, v->pal.dim, 0);
-    }
-    if (chat_on(v)) {
-        spot(v, ground, ry, ground_w, U(v, 24), Hot_ChatPick, c->count, c->menu_at == c->count ? Spot_Yes : Spot_No);
-        g->text(g->ctx, Font_Sans, fs, x + U(v, 28), ry + U(v, 16), TR("none"), v->pal.ink, 0);
+    f32 ry = y - roundf(c->menu_top), ground = x + U(v, 4), ground_w = w - U(v, 8) - (c->menu_over > 0 ? U(v, 8) : 0);
+    c->menu_y = ry + U(v, 26 + 13);
+    for (u32 k = 0; k < n; ry += rows[k++].h) {
+        ChatRow *r = &rows[k];
+        if (ry + r->h <= y || ry >= y + h)
+            continue;
+        if (r->kind == ChatRow_Session || r->kind == ChatRow_None)
+            spot(v, ground, ry, ground_w, r->h, Hot_ChatPick, r->at, r->at == c->menu_at ? Spot_Yes : Spot_No);
+        if (r->kind == ChatRow_Session || r->kind == ChatRow_Pale) {
+            chat_draw_session(v, t.arena, &c->all[r->at], x, ry, ground_w + U(v, 8));
+            continue;
+        }
+        u8 buf[600];
+        String8 cut;
+        b32 none = r->kind == ChatRow_None;
+        text_fit(v, Font_Sans, U(v, none ? 12.5f : 11.5f), none ? TR("none") : r->text, w - U(v, none ? 40 : 24), &cut,
+                 buf, sizeof(buf));
+        g->text(g->ctx, Font_Sans, U(v, none ? 12.5f : 11.5f), x + U(v, none ? 28 : 12),
+                ry + (r->kind == ChatRow_Said ? U(v, 13) : U(v, 18)), cut, none ? v->pal.ink : v->pal.dim, 0);
     }
     g->unclip(g->ctx);
     hots_within(v, first_hot, y, h);
+    if (c->menu_over > 0) { /* how far down it is */
+        f32 bar = Max(U(v, 24), h * h / all), top = y + (h - bar) * c->menu_top / c->menu_over;
+        Gfx_Round(g, x + w - U(v, 7), top, U(v, 3), bar, U(v, 1.5f), Fade(v->pal.dim, 0.55f));
+    }
     ScratchRelease(t);
 }
 

@@ -450,7 +450,6 @@ all	tout
 editor: search in it, only matching lines	éditeur : rechercher, résultats seulement
 some of these have the same name: delete or move them one after the other	certains portent le même nom : supprimez-les ou déplacez-les un par un
 nothing to read in %.*s	rien à lire dans %.*s
-no agent's session is open here that can be written to	aucune session d'agent à laquelle écrire n'est ouverte ici
 can't be written to from lopan yet	on ne peut pas encore lui écrire depuis lopan
 runs with another version of lopan: start it again	tourne avec une autre version de lopan : relancez-la
 that many wait already: take one back, or wait until it's done	trop de messages en attente : reprenez-en un, ou attendez qu'elle ait fini
@@ -485,7 +484,15 @@ Write to %.*s   i	Écrire à %.*s   i
 Write to %.*s	Écrire à %.*s
 cut here: a message has 64 KB at most	coupé ici : un message a au plus 64 Ko
 Sessions open on this project	Sessions ouvertes sur ce projet
-No session here can be written to	Aucune session ici ne peut recevoir de message
+Can't be written to	Écriture impossible
+No agent's session runs that lopan knows of	lopan ne voit aucune session d'agent en cours
+Sessions in other folders	Sessions dans d'autres dossiers
+Claude Code needs `lopan-agent setup claude`, once.	Claude Code a besoin de `lopan-agent setup claude`, une fois.
+A session that was open before that, or before lopan was updated: start it again.	Une session ouverte avant cela, ou avant une mise à jour de lopan : relancez-la.
+%u more run, too many for this list	%u autres sont en cours, trop pour cette liste
+showing %u places	affiche %u éléments
+showing %u of %u places	affiche %u éléments sur %u
+Nothing said here yet.	Rien n'a encore été dit ici.
 attached	reliée
 %.*s: can't be written to from here	%.*s : impossible de lui écrire d'ici
 ▾  less	▾  moins

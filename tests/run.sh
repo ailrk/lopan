@@ -3172,7 +3172,7 @@ X
         said=$(python3 -I "$here/chat-window.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
         check "app: what is written under the log reaches the session, and its answer comes back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
     fi
-    # an agent's steps past what one line of the log has room for: the oldest go, and each that is left still leads to its own place
+    # many long steps of an agent's, one entry of the log: opened, each leads to its own place
     long=$(printf 'x%.0s' $(seq 1 190))
     for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tfar%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
     printf 'for f in "%s"/lopan/inbox/views-*; do cat "%s" >> "$f"; done\n' "$XDG_STATE_HOME" "$t/steps" > "$t/steps.sh"
@@ -3180,7 +3180,7 @@ X
     set -- $(st "$out" feed_row)
     clicks=""; for dy in $(seq 12 4 120); do clicks="$clicks click ${1:-0} $((${2:-0} + dy)); print;"; done
     led=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; click ${1:-0} ${2:-0}; $clicks" | grep -v '^$' | uniq | tr '\n' ' ')
-    check "app: steps of an agent that ran out of room: the oldest go, the others lead to their own places (got: $led)" '[ "$led" = "far3 far4 far5 far6 " ]'
+    check "app: long steps of an agent are all there, and each leads to its own place (got: $led)" '[ "$led" = "far1 far2 far3 far4 far5 far6 " ]'
     # a project closed while a name is searched for: the next one is not opened in the middle of that search
     out=$(in_view "type /; type far; close; open $m; goto web/main.js; type s; pins")
     check "app: a search goes with the project it was in: the next one has its keys (pins: $out)" '[ "$out" = 1 ]'

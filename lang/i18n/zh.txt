@@ -450,7 +450,6 @@ all	全部
 editor: search in it, only matching lines	编辑器：在其中查找、仅显示匹配行
 some of these have the same name: delete or move them one after the other	其中有同名项目：请逐个删除或移动
 nothing to read in %.*s	%.*s 没有可阅读的内容
-no agent's session is open here that can be written to	这里没有可以写入的智能体会话
 can't be written to from lopan yet	暂时无法从 lopan 向它发消息
 runs with another version of lopan: start it again	它使用的是另一版本的 lopan：请重新启动
 that many wait already: take one back, or wait until it's done	等待的消息太多：请撤回一条，或等它完成
@@ -485,7 +484,15 @@ Write to %.*s   i	写给 %.*s   i
 Write to %.*s	写给 %.*s
 cut here: a message has 64 KB at most	在此截断：一条消息最多 64 KB
 Sessions open on this project	此项目中打开的会话
-No session here can be written to	这里没有可写入的会话
+Can't be written to	无法写入
+No agent's session runs that lopan knows of	lopan 没有发现正在运行的智能体会话
+Sessions in other folders	其他文件夹中的会话
+Claude Code needs `lopan-agent setup claude`, once.	Claude Code 需要先运行一次 `lopan-agent setup claude`。
+A session that was open before that, or before lopan was updated: start it again.	在此之前或 lopan 更新之前打开的会话：请重新启动。
+%u more run, too many for this list	另有 %u 个正在运行，此列表放不下
+showing %u places	显示 %u 处
+showing %u of %u places	显示 %u 处，共 %u 处
+Nothing said here yet.	这里还没有对话。
 attached	已连接
 %.*s: can't be written to from here	%.*s：无法从这里写入
 ▾  less	▾  收起
