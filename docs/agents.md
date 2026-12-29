@@ -249,7 +249,8 @@ agent's program or your window ends.
 With `map`, as `maps` names it, `find`, `describe` and `inside` ask that map
 instead of the code. A place is then an id on it, and `by` a layer it has;
 without `by` the largest box comes first. A box without a value of its own
-shows the first one in it here, too. `read` gives a page as its program
+shows the first one in it here, too, and the first line has what the map says
+of the layer, such as its unit. `read` gives a page as its program
 wrote it, 4 KB at a time. A line there ends in its key, `[backup]`, and with
 that key the agent gets what the panel beside the page shows you. It names
 lines by key, since a live page may have moved by the next question, and is

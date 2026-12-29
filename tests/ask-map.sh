@@ -21,7 +21,7 @@ check() { # WHAT, CONDITION
 {
     printf 'n\t.\t\tdir\th0\t0\t0\tshop\nn\tweb\t.\tservice\th1\t0\t0\tweb front\nn\tdb\t.\tservice\th2\t0\t0\tdatabase\n'
     printf 'n\tq\t.\tgroup\th3\t0\t0\tqueue\nn\tq/a\tq\tservice\th4\t1\t2\tworker a\n'
-    printf 'e\ttalks\tweb\tdb\t7\na\t.\tlayer:load\ttint\na\tweb\tload\t70\na\tdb\tload\t95\na\tq/a\tload\t5\n'
+    printf 'e\ttalks\tweb\tdb\t7\na\t.\tlayer:load\ttint\na\t.\tlayer-about:load\tShare of a processor, percent.\na\tweb\tload\t70\na\tdb\tload\t95\na\tq/a\tload\t5\n'
     printf 'a\tweb\ttabs\tevents\\t2\\t12\\tpanel parts find find-seen end\\nabout\\t1\\t\\tfind\\nold\\t3\\t\\tfind\\nlong\\t1\\ncut\\t1\n'
     printf 'b\t.\t0\t0\t100\t60\t6\t0\t0\nb\tweb\t4\t10\t40\t20\t0\t0\t0\nb\tdb\t50\t10\t45\t20\t0\t0\t0\n'
     printf 'b\tq\t4\t35\t40\t20\t4\t0\t0\nb\tq/a\t6\t42\t10\t8\t0\t0\t0\nt\tq/a\tstate  idle\\nsince  noon\\n\n'
@@ -102,7 +102,7 @@ check "before a yes it hears that the user was asked, and of the map nothing (go
 check "nor has anything been asked of the source for it" '! grep -q "^files\|^find" "$t/before"'
 check "the line says who asks" 'grep -q "^reader asked claude 0f0b" "$t/said"'
 check "then maps names it (got: $(answer 3))" 'answer 3 | grep -q "^map [0-9a-f]\{6\}: $t/shop flags=find, 5 things|dir  shop"'
-check "inside goes by a measure of the map (got: $(answer 4))" 'answer 4 | grep -q "highest load first|  service  database  id db  load 95|  service  web front  id web  load 70|"'
+check "inside goes by a measure of the map (got: $(answer 4))" 'answer 4 | grep -q "highest load first (load: Share of a processor, percent.)|  service  database  id db  load 95|  service  web front  id web  load 70|"'
 check "of what has no value the first in it, and where that is" 'answer 4 | grep -q "  group  queue  id q  load 5 (in it: service  worker a  id q/a)  (1 inside)|"'
 check "describe has the text (got: $(answer 5))" 'answer 5 | grep -q "in group  queue  id q|.*| state  idle|"'
 check "a tab whose end matters is read from the end" 'answer 6 | grep -q "NAME  WHEN  WHAT|\.\.\.|.*\[k90\]|lines [0-9]* to 91 of 91"'

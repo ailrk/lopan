@@ -196,6 +196,15 @@ internal void ask_inside(Project *p, Index *ix, MapAsk const *ask, Seen *seen, A
         OutF(o, "; %s %.*s first", lowest ? "lowest" : "highest", Str8Expand(ask->by));
     else if (count > 1)
         OutStr(o, Str8Lit("; the largest box first"));
+    /* what the numbers are: only the map's own words say their unit */
+    String8 about = Str8(0, 0);
+    if (ask->by.size && ix->root != NODE_NONE)
+        about = Idx_Attr(ix, ix->root, Str8Cat2(arena, Str8Lit("layer-about:"), ask->by));
+    if (count && about.size) {
+        OutF(o, " (%.*s: ", Str8Expand(ask->by));
+        out_line(o, about, 200);
+        OutStr(o, Str8Lit(")"));
+    }
     OutStr(o, Str8Lit("\n"));
     u32 k = ask->line > 1 ? Min(ask->line - 1, count) : 0, first = k;
     if (k == count && count)
