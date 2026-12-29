@@ -3147,6 +3147,10 @@ void View_Zoom(View *v, f64 factor) {
     camera_set(v, v->s * factor, cx, cy);
 }
 
+b32 View_Glides(View *v) {
+    return v->log.glide != 0;
+}
+
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0 || v->log.glide != 0)
         return b_true;

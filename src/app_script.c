@@ -586,6 +586,8 @@ internal int script_run(App *a, String8 script) {
             run_commands(a);
             source_trouble(a);
         }
+        if (a->proj && View_Glides(a->view))
+            draw(a); /* (a glide begins with the frame after the wheel, and ends with the next) */
         if (!(flags & Sc_OwnClock))
             a->clock += 1.0; /* animations end */
     }

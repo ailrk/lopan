@@ -1928,6 +1928,78 @@ static void test_log_full(void) {
     v->g = 0;
 }
 
+/* the wheel, fingers and keys over the log, in a window that is drawn */
+static void test_log_used(void) {
+    View *v = held_view();
+    Gfx g = measured(1200, 800);
+    AgentSession all[30];
+    char ids[30][13];
+    for (u32 i = 0; i < ArrayCount(all); i++) {
+        snprintf(ids[i], sizeof(ids[i]), "%012u", i);
+        all[i] = (AgentSession){ .id = Str8C(ids[i]), .session = Str8C(ids[i]), .name = Str8C(ids[i]) };
+        all[i].state = Str8Lit("rests");
+    }
+    View_SetSessions(v, all, 16, 1000, 1);
+    chat_attach(v, 0);
+    for (u32 i = 0; i < 80; i++)
+        View_Message(v, Str8Lit("say"), Str8Lit("claude"), all[0].session, 0, Str8(0, 0), Str8Lit("a word"), 1);
+    View_Draw(v, &g, 10);
+    f32 x = v->log.x + 100, y = v->log.view_y + 60, foot = v->log.top;
+    CHECK(foot > 500 && foot == log_over(v));
+
+    /* fingers move it by as much as they move; a notch is three lines, gone a little in each frame */
+    CHECK(View_WheelFinger(v, x, y, 7.5f) && v->log.top == foot - 7.5f && !View_Animating(v));
+    CHECK(!View_WheelFinger(v, 1100, 700, 5)); /* the map */
+    f32 was = v->log.top;
+    View_Wheel(v, x, y, 1, 0, 10);
+    CHECK(v->log.top == was && View_Animating(v));
+    f64 now = 10;
+    for (u32 k = 0; k < 60; k++) {
+        f32 before = v->log.top;
+        View_Draw(v, &g, now += 1.0 / 60);
+        CHECK(v->log.top <= before && before - v->log.top < 20);
+    }
+    CHECK(fabsf(was - 3 * log_line_h(v) - v->log.top) < 0.1f && !View_Animating(v));
+
+    /* the open list takes the wheel, and scrolls; what is under it stays */
+    was = v->log.top;
+    v->chat.menu = b_true;
+    View_Draw(v, &g, now);
+    CHECK(v->chat.menu_over > 0);
+    View_Wheel(v, x, y, -1, 0, now);
+    CHECK(v->chat.menu_top > 0 && v->log.top == was && v->log.glide == 0);
+    for (u32 k = 0; k < 16; k++) /* the arrows bring their row into sight */
+        View_Key(v, VKey_Down, 0);
+    View_Draw(v, &g, now);
+    Hot *row = 0;
+    for (u32 i = 0; i < v->hot_count; i++)
+        if (v->hot[i].kind == Hot_ChatPick && v->hot[i].arg == v->chat.menu_at)
+            row = &v->hot[i];
+    CHECK(row && row->h > 10);
+    View_Key(v, VKey_Escape, 0);
+
+    /* the line has the keys until the map is clicked, and has its words after that, too */
+    v->chat.typing = b_true;
+    View_Text(v, Str8Lit("so"));
+    View_Draw(v, &g, now);
+    View_MouseMove(v, v->log.x + 60, v->chat.line_y);
+    CHECK(View_Cursor(v) == 3);
+    View_MouseDown(v, VButton_Left, x, y, 1, 0);
+    View_MouseUp(v, VButton_Left, x, y);
+    CHECK(v->chat.typing && v->log.top == was);
+    View_Key(v, VKey_PageUp, 0);
+    View_Draw(v, &g, now);
+    View_Draw(v, &g, now += 1);
+    CHECK(fabsf(was - v->log.top - (v->log.room - log_line_h(v))) < 1);
+    View_MouseDown(v, VButton_Left, 1100, 700, 1, 0);
+    View_MouseUp(v, VButton_Left, 1100, 700);
+    CHECK(!v->chat.typing);
+    CHECK_STR(Str8(v->chat.text, v->chat.text_len), "so");
+    View_Text(v, Str8Lit("/"));
+    CHECK(v->searching);
+    v->g = 0;
+}
+
 /* what was drawn, shape by shape and word by word, to hold two drawings against each other */
 typedef struct {
     f32 x, y, w, h;
@@ -3765,6 +3837,7 @@ int main(void) {
     test_surfaces();
     test_log();
     test_log_full();
+    test_log_used();
     test_round();
     test_dashes();
     test_hash(arena);
