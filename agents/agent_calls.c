@@ -5,9 +5,17 @@
  * Part of lopan_agent.c: included there, and not compiled by itself.
  */
 
-#define DEPTH_MOST 8
+#define DEPTH_MOST  8
+#define SHARE_ROWS  10   /* with several names: so many rows of each, while there is room for any, */
+#define SHARE_BYTES 1024 /* and so much text at least */
+#define ASKED_MOST  16   /* so many names one question for callers may hold */
 
 /* ---- the links ---- */
+
+/* the attribute of what is called from outside the code: at the start, by a test runner (docs/format.md) */
+internal b32 is_outside(Attr const *a) {
+    return a->node != NODE_NONE && Str8Match(a->key, Str8Lit("called")) && Str8Match(a->value, Str8Lit("outside"));
+}
 
 internal b32 is_function(Node const *n) {
     char const *const kinds[] = { "fn", "method", "function", "func", "def" };
@@ -84,7 +92,8 @@ internal u32 end_of(Links const *l, u32 n) {
 }
 
 typedef enum {
-    Links_Calls, /* calls, and a function that is given on by its name */
+    Links_Sure,  /* calls */
+    Links_Calls, /* and a function that is given on by its name */
     Links_Uses,  /* and uses of types, macros, variables */
     Links_All,   /* and what a file imports */
 } LinkKinds;
@@ -95,7 +104,7 @@ internal b32 link_is(Links const *l, Link e, LinkKinds kinds) {
     if (e.type_id == Edge_Call)
         return b_true;
     if (e.type_id == Edge_Use)
-        return kinds != Links_Calls || l->callable[e.dst];
+        return kinds > Links_Calls || (kinds == Links_Calls && l->callable[e.dst]);
     return e.type_id == Edge_Import && kinds == Links_All;
 }
 
@@ -142,6 +151,7 @@ typedef struct {
     u32 line, count; /* where the link stands first, and how many mentions there are */
     b32 at_top;      /* not in a definition, but at its file's top, as in a table: nothing leads on */
     b32 sure;        /* one of the mentions is no guess */
+    u32 apart;       /* going down: how little its place has in common with its caller's */
 } Step;
 
 typedef struct {
@@ -169,14 +179,15 @@ internal Walk walk_from(Links links, Names const *from, u32 levels, Names const 
         for (u32 i = links.first[s.node]; i < links.first[s.node + 1]; i++) {
             Link e = link_at(&links, links.list[i]);
             u32 to = end_of(&links, links.back ? e.src : e.dst);
-            if (to == NODE_NONE || w.step_of[to] || inside_of(ix, to, s.node) || inside_of(ix, s.node, to))
+            /* (a table at the top of the file that defines it is a use, too) */
+            b32 top = to != NODE_NONE && !links.files && ix->nodes[to].kind_id == Kind_File;
+            if (to == NODE_NONE || w.step_of[to] || inside_of(ix, to, s.node) || (!top && inside_of(ix, s.node, to)))
                 continue;
             b32 theirs = b_false;
             for (u32 n = 0; n < from->count && !theirs; n++)
                 theirs = inside_of(ix, to, from->at[n]);
             if (theirs)
                 continue;
-            b32 top = !links.files && ix->nodes[to].kind_id == Kind_File;
             w.steps[w.count] = (Step){ .node = to, .by = k, .level = s.level + 1, .at_top = top };
             w.step_of[to] = ++w.count;
             for (u32 n = 0; until && n < until->count; n++)
@@ -220,18 +231,30 @@ internal String8 short_name(Index *ix, u32 n) {
     return nd->name.size && nd->kind_id != Kind_File && nd->kind_id != Kind_Dir ? nd->name : nd->id;
 }
 
-/* the rows of an answer from number `from` on, and what is missing */
-internal void out_rows(String8 const *rows, u32 count, u64 from, Out *o) {
+/* how many directories two paths have in common at their beginning */
+internal u32 dirs_shared(String8 a, String8 b) {
+    u32 n = 0;
+    for (usize i = 0; i < a.size && i < b.size && a.str[i] == b.str[i]; i++)
+        n += a.str[i] == '/';
+    return n;
+}
+
+/* the rows of an answer from number `from` on, at most so many and until it has so many bytes, and what is missing. of: that of
+ * several asked for which these are. How many it said */
+internal u32 out_rows(String8 const *rows, u32 count, u64 from, u32 most, usize bytes, String8 of, Out *o) {
     u32 k = from > 1 ? (u32)Min(from - 1, count) : 0, first = k;
     if (k == count && count)
         OutF(o, "There is no number %llu: the last is %u.\n", (unsigned long long)from, count);
-    for (; k < count && k - first < INSIDE_ROWS; k++) {
-        if (k > first && OutString(o).size + rows[k].size > INSIDE_BYTES)
+    for (; k < count && k - first < most; k++) {
+        if (k > first && OutString(o).size + rows[k].size > bytes)
             break;
         OutStr(o, rows[k]);
     }
-    if (k < count)
+    if (k < count && of.size)
+        OutF(o, "and %u more: ask for %.*s alone, from=%u\n", count - k, Str8Expand(of), k + 1);
+    else if (k < count)
         OutF(o, "and %u more; go on with from=%u\n", count - k, k + 1);
+    return k - first;
 }
 
 internal int cmp_step(void const *a, void const *b, void *ctx) {
@@ -239,22 +262,56 @@ internal int cmp_step(void const *a, void const *b, void *ctx) {
     Step const *x = *(Step *const *)a, *y = *(Step *const *)b;
     if (x->level != y->level)
         return (x->level > y->level) - (x->level < y->level);
+    if (x->apart != y->apart)
+        return (x->apart > y->apart) - (x->apart < y->apart);
     return (x->node > y->node) - (x->node < y->node);
 }
 
 /* ---- callers ---- */
 
-internal void tool_callers(Mcp *m, Arena *arena, JVal *args, Out *o) {
-    Index *ix = m->ix;
-    Names names = names_arg(ix, args, "place", o);
-    if (!names.count)
-        return;
-    b32 down = j_true(args, "down");
-    u32 depth = j_number(args, "depth");
-    depth = depth ? Min(depth, (u32)DEPTH_MOST) : 2;
-    LinkKinds kinds = names.files ? Links_All : down ? Links_Calls : Links_Uses;
+typedef struct {
+    b32 down;
+    u32 depth, from;
+    b32 again;   /* another name was answered before: what a row is, is said there */
+    String8 of;  /* the name, if it is one of several */
+    u32 rows;    /* so many at most */
+    usize bytes; /* and until the answer has so many bytes */
+} CallersAsk;
+
+/* What else there is to know before the callers (docs/format.md): that it calls itself, as whoever changes its arguments changes that,
+ * too; and that something outside the code calls it */
+internal void out_other_calls(Index *ix, Names const *names, Out *o) {
+    for (u32 n = 0; n < names->count; n++) {
+        u32 at = names->at[n];
+        String8 name = short_name(ix, at), file = file_of(ix, at);
+        for (u32 i = 0; i < ix->attr_count; i++) {
+            Attr *a = &ix->attrs[i];
+            if (a->node != at)
+                continue;
+            if (Str8Match(a->key, Str8Lit("itself"))) {
+                String8 count = a->value, line = Str8Eat(&count, ' ');
+                OutF(o, "%.*s calls itself at %.*s:%u", Str8Expand(name), Str8Expand(file),
+                     ix->nodes[at].line0 + (u32)Str8ToU64(line, 10));
+                if (Str8ToU64(count, 10) > 1)
+                    OutF(o, "  x%.*s", Str8Expand(count));
+                OutStr(o, Str8Lit("\n"));
+            }
+            if (is_outside(a))
+                OutF(o,
+                     "%.*s in %.*s is called from outside the code, as at the program's start or by a test runner.\n",
+                     Str8Expand(name), Str8Expand(file));
+        }
+    }
+}
+
+/* how many rows it said */
+internal u32 callers_of(Links links, Names names, CallersAsk ask, Out *o) {
+    Index *ix = links.ix;
+    Arena *arena = links.arena;
+    b32 down = ask.down;
+    u32 depth = ask.depth;
     /* (a level more than asked for, to say whether there is one) */
-    Walk w = walk_from(links_of(ix, arena, names.files, !down, kinds), &names, depth + 1, 0, 0);
+    Walk w = walk_from(links, &names, depth + 1, 0, 0);
     walk_lines(&w);
 
     Step **order = PushArray(arena, Step *, w.count + 1);
@@ -268,31 +325,41 @@ internal void tool_callers(Mcp *m, Arena *arena, JVal *args, Out *o) {
             continue;
         }
         level[s->level]++;
+        /* (what is near its caller before the library that everything calls) */
+        if (down) {
+            String8 its = file_of(ix, w.steps[s->by].node);
+            s->apart = dirs_shared(its, its) - dirs_shared(its, file_of(ix, s->node));
+        }
         order[count++] = s;
     }
     Sort(order, count, sizeof(*order), cmp_step, 0);
     out_names(ix, arena, &names, o);
+    usize said = OutString(o).size;
+    out_other_calls(ix, &names, o);
     String8 what = short_name(ix, names.at[0]);
     if (!count) {
         if (down)
             OutF(o, "%.*s calls nothing that is defined here.\n", Str8Expand(what));
         else
             OutF(o,
-                 "Nothing here calls, uses or imports %.*s by its name. A use through a macro that builds the name, or "
+                 "Nothing %shere calls, uses or imports %.*s by its name. A use through a macro that builds the name, "
+                 "or "
                  "a "
                  "string, isn't seen.\n",
-                 Str8Expand(what));
-        return;
+                 OutString(o).size > said ? "else " : "", Str8Expand(what));
+        return 0;
     }
-    OutF(o, "%s %.*s, each once, at its nearest level:",
+    OutF(o, "%s %.*s%s:",
          down          ? "Called from"
          : names.files ? "What uses"
                        : "Callers of",
-         Str8Expand(what));
+         Str8Expand(what), ask.again ? "" : ", each once, at its nearest level");
     for (u32 k = 1; k <= depth && level[k]; k++)
         OutF(o, "%s %u at level %u", k > 1 ? "," : "", level[k], k);
-    OutF(o, ". A row: level, name, file:line of the %s%s\n", names.files ? "first use" : "first call",
-         depth > 1 ? ", -> what it calls" : "");
+    if (!ask.again)
+        OutF(o, ". A row: level, name, file:line of the %s%s", names.files ? "first use" : "first call",
+             depth > 1 ? ", -> what it calls" : "");
+    OutStr(o, Str8Lit("\n"));
     String8 *rows = PushArray(arena, String8, count + 1);
     for (u32 i = 0; i < count; i++) {
         Step *s = order[i];
@@ -315,9 +382,59 @@ internal void tool_callers(Mcp *m, Arena *arena, JVal *args, Out *o) {
         rows[i] = Str8Copy(arena, OutString(&row));
         ArenaRelease(row.arena);
     }
-    out_rows(rows, count, j_number(args, "from"), o);
+    u32 said_rows = out_rows(rows, count, ask.from, ask.rows, ask.bytes, ask.of, o);
     if (beyond)
         OutF(o, "%u more at level %u: depth=%u\n", beyond, depth + 1, depth + 1);
+    return said_rows;
+}
+
+/* one name, or several with commas or spaces between them; how many there are is said even if they are too many */
+internal u32 names_split(Index *ix, String8 text, String8 *out, u32 most) {
+    u32 count = 0;
+    if (!text.size || names_of(ix, text).count) { /* (a path may have a space in it) */
+        out[count++] = text;
+        return count;
+    }
+    for (usize i = 0; i < text.size;) {
+        usize at = i;
+        while (i < text.size && text.str[i] != ',' && text.str[i] > ' ')
+            i++;
+        if (i > at && count++ < most)
+            out[count - 1] = Str8(text.str + at, i - at);
+        i++;
+    }
+    return count;
+}
+
+/* each name has its own rows, and all of them share the room of one answer: what one doesn't need is there for the next */
+internal void tool_callers(Mcp *m, Arena *arena, JVal *args, Out *o) {
+    Index *ix = m->ix;
+    String8 asked[ASKED_MOST];
+    u32 all = names_split(ix, Str8Trim(main_field(args, "place", "name")), asked, ASKED_MOST);
+    u32 count = Min(all, ASKED_MOST), rows = INSIDE_ROWS, depth = j_number(args, "depth");
+    CallersAsk ask = { .down = j_true(args, "down"), .depth = depth ? Min(depth, (u32)DEPTH_MOST) : 2 };
+    ask.from = count == 1 ? j_number(args, "from") : 0;
+    Links links[2];
+    b32 have[2] = { 0 };
+    for (u32 i = 0; i < count; i++) {
+        if (i)
+            OutStr(o, Str8Lit("\n"));
+        Names names = names_named(ix, asked[i], "place", o);
+        if (!names.count)
+            continue;
+        u32 f = names.files ? 1 : 0;
+        if (!have[f])
+            links[f] = links_of(ix, arena, names.files, !ask.down, f ? Links_All : ask.down ? Links_Calls : Links_Uses);
+        have[f] = b_true;
+        usize size = OutString(o).size, left = INSIDE_BYTES > size ? INSIDE_BYTES - size : 0;
+        ask.of = count > 1 ? asked[i] : Str8(0, 0);
+        ask.rows = count == 1 ? rows : Max(Min(rows, SHARE_ROWS), 1);
+        ask.bytes = size + Max(left / (count - i), SHARE_BYTES);
+        rows -= Min(rows, callers_of(links[f], names, ask, o));
+        ask.again = b_true;
+    }
+    if (all > count)
+        OutF(o, "\n%u more names not looked at: %u in one question at most.\n", all - count, ASKED_MOST);
 }
 
 /* ---- path_between ---- */
@@ -395,15 +512,20 @@ internal void out_way_on(Walk *w, Arena *arena, u32 k, Out *o) {
 internal b32 way_parts(Index *ix, Arena *arena, Names const *a, Names const *b, Out *o) {
     Links links = links_of(ix, arena, b_false, b_true, Links_Calls);
     Walk wa = walk_from(links, a, 0xffffffffu, 0, 0), wb = walk_from(links, b, 0xffffffffu, 0, 0);
-    u32 best = NODE_NONE, least = 0;
+    /* those in the directory that holds both come first: what else leads there (a test, a tool) knows them from outside */
+    String8 fa = file_of(ix, a->at[0]);
+    u32 best = NODE_NONE, least = 0, near = dirs_shared(fa, file_of(ix, b->at[0]));
+    b32 best_in = b_false;
     for (u32 i = 0; i < wa.count; i++) {
         Step *s = &wa.steps[i];
         u32 k = wb.step_of[s->node];
         if (!k || s->at_top)
             continue;
         u32 sum = s->level + wb.steps[k - 1].level;
-        if (best == NODE_NONE || sum < least) {
+        b32 in = dirs_shared(fa, file_of(ix, s->node)) >= near;
+        if (best == NODE_NONE || (in && !best_in) || (in == best_in && sum < least)) {
             best = i;
+            best_in = in;
             least = sum;
         }
     }
@@ -463,7 +585,8 @@ internal void tool_path(Mcp *m, Arena *arena, JVal *args, Out *o) {
         arena, Str8F(arena, "%.*s doesn't lead to %.*s by calls. The other way round it does: %.*s leads to %.*s",
                      Str8Expand(from), Str8Expand(to), Str8Expand(to), Str8Expand(from)));
     b32 files = a.files && b.files;
-    if (way_found(ix, arena, &a, &b, Links_Calls, o, there) ||
+    /* (a function that is only given on by name may never be called there: not so if calls alone lead on) */
+    if (way_found(ix, arena, &a, &b, Links_Sure, o, there) || way_found(ix, arena, &a, &b, Links_Calls, o, there) ||
         (files && way_found(ix, arena, &a, &b, Links_All, o, there)) ||
         way_found(ix, arena, &b, &a, Links_Calls, o, back))
         return;
@@ -515,6 +638,9 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
         b32 is = kind.size ? Str8Match(n->kind, kind) : is_function(n);
         asked[i] = is && n->name.size && !Str8Match(n->name, Str8Lit("main"));
     }
+    for (u32 i = 0; i < ix->attr_count; i++)
+        if (is_outside(&ix->attrs[i]))
+            asked[ix->attrs[i].node] = b_false;
     /* (what lies in one that is asked about lives with it) */
     b32 *within = PushArray(arena, b32, ix->node_count + 1);
     u32 *order = Idx_PreOrder(ix, arena);
@@ -583,7 +709,7 @@ internal void tool_unused(Mcp *m, Arena *arena, JVal *args, Out *o) {
                         Str8Expand(where_of(ix, found[i], arena)), n->line1 - n->line0 + 1,
                         n->line1 == n->line0 ? "" : "s", named[found[i]] ? "  (named only by others of these)" : "");
     }
-    out_rows(rows, count, j_number(args, "from"), o);
+    out_rows(rows, count, j_number(args, "from"), INSIDE_ROWS, INSIDE_BYTES, Str8(0, 0), o);
     OutStr(o, Str8Lit("Matched by name, comments left out. Look at each before it goes: a name built by a macro, one "
                       "in a string or "
                       "a script, and what is there for others to call aren't seen as uses.\n"));

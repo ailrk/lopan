@@ -539,7 +539,7 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
             Str8Match(a->key, Str8Lit("scope")) || Str8Match(a->key, Str8Lit("unclear")) ||
-            Str8HasPrefix(a->key, Str8Lit("layer-")))
+            Str8Match(a->key, Str8Lit("itself")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
@@ -1953,7 +1953,8 @@ internal char const *tools_json =
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"a plain "
     "name is enough "
     "(Idx_Release); or a node id, path:line, a path, a module "
-    "(Data.Map)\"},\"depth\":{\"type\":\"integer\",\"description\":\"levels, 2 "
+    "(Data.Map). Several, with commas between them, are answered at "
+    "once\"},\"depth\":{\"type\":\"integer\",\"description\":\"levels, 2 "
     "if not said, 8 at most; 1: only the direct ones\"},\"down\":{\"type\":\"boolean\"},\"from\":{\"type\":\"integer\","
     "\"description\":\"the row to go on at, as an answer said\"}},\"required\":[\"place\"]}},"
     "{\"name\":\"path_between\",\"description\":\"How one place in the code leads to another: the shortest chain of "
@@ -2031,13 +2032,16 @@ internal char const *tools_json =
     "]}";
 
 internal char const *instructions =
-    "lopan knows what this project defines and what calls what, and keeps up as files change. Ask it before grep for: "
-    "who calls or uses "
-    "something, over several levels in one answer (callers); how one place leads to another (path_between); what "
-    "nobody uses any more "
-    "(unused); what one place is tied to (describe); what changed since you last asked, by whomever (inside, by "
-    "changes). A plain name "
-    "is enough. To search text or read code, grep and your file tools are better. "
+    "lopan knows what this project defines and what calls what, and keeps up as files change. Load its tools before "
+    "your first grep when a question is about how the code hangs together. Who calls, uses or imports something (a "
+    "function, a type, a file, a module), also before you change it: callers. One answer names each user's function, "
+    "file and line, over several levels; grep gives bare lines, and finding the function around each takes more "
+    "steps. How one function leads to another, or what is called in order from a start to an end: path_between, or "
+    "callers with down. What nobody uses any more: unused. What one place is tied to: describe. What changed since "
+    "you last asked, by whomever: inside, by changes. A plain name is enough, and callers takes several at once; when "
+    "you don't know it yet, one find "
+    "or grep gives it: go on with callers from there. To search text or read code, grep and your file tools are "
+    "better. "
     "The user may be watching your work on the map: say tells them, in a sentence, what you are doing and why at the "
     "important moments; "
     "show points the map at a place when they ask to see it or when it helps. The user may also have maps of other "

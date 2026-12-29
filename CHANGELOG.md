@@ -30,7 +30,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
 - Three new tools for agents, for what takes many searches otherwise: `callers` (who calls something, over several levels), `path_between` (how
-  one place leads to another) and `unused` (what nothing calls or names any more). Every tool takes a plain name now.
+  one place leads to another) and `unused` (what nothing calls or names any more). Every tool takes a plain name now,
+  and `callers` several at once.
 - More links on the map: a C file that is included into another sees the static functions of all headers there, and a Haskell module that
   exports itself exports all it defines. Their calls were missing.
 - An agent can ask what changed since it last asked: `inside` with `by` `changes`, for the code and for any map you let it read. The answer
