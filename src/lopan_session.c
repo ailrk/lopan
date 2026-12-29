@@ -133,8 +133,11 @@ internal void mail_hold(Mailbox *box, String8 line) {
             (*at)->msg.kind = m.kind;
             return;
         }
+    for (u32 i = 0; i < ArrayCount(box->done); i++)
+        if (m.number && box->done[i] == m.number)
+            return; /* handed on already, and that was said */
     if (m.kind == Mail_Drop)
-        return; /* handed on already, and that was said */
+        return;
     m.root = Str8Unescape(box->arena, Str8Eat(&line, '\t'));
     m.place = Str8Unescape(box->arena, Str8Eat(&line, '\t'));
     m.text = Str8Unescape(box->arena, line);
@@ -167,6 +170,8 @@ b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out) {
     if (!next)
         return b_false;
     *out = (*next)->msg;
+    if (out->kind != Mail_Drop)
+        box->done[box->done_count++ % ArrayCount(box->done)] = out->number;
     *next = (*next)->next;
     return b_true;
 }

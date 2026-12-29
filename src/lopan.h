@@ -727,6 +727,8 @@ typedef struct {
     isize lock;
     Arena *arena;
     struct MailHeld *held; /* read, and not handed on: the first one first */
+    u64 done[64];          /* the numbers handed on last: none of them comes twice */
+    u32 done_count;
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
 b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
