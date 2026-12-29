@@ -3800,5 +3800,8 @@ check "a file in another format is refused" '! "$lopan" cat "$p/src/main.c" > /d
 # how names are matched: the same cases in every language
 sh "$here/matching.sh" "$lopan" || fails=$((fails + 1))
 
+# one project opened here, served, and as on another machine: the same map, texts and edits
+sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
+
 suite_ended=1
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
