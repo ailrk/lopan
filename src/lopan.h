@@ -227,6 +227,9 @@ u32 Idx_Place(Index *ix, String8 place);
 String8 Idx_Attr(Index *ix, u32 node, String8 key); /* empty if absent */
 b32 Idx_IsLayer(Index *ix, String8 name);           /* the index names a layer so (its edges are not the code's) */
 void Idx_Write(Index *ix, Out *o, u32 what);
+/* only the records of the nodes marked in `of`, a byte each (0: of all): its own, and the edges, mentions and attributes
+ * it is the source of. For an index that is linked; labels are always all written */
+void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of);
 /* nodes in depth-first order, parents before children */
 u32 *Idx_PreOrder(Index *ix, Arena *arena);
 /* where the ancestries of a and b part ways: the box holding both, and in

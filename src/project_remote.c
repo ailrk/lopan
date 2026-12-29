@@ -209,100 +209,122 @@ internal u64 fnv_line(u64 h, String8 line) {
 
 /* ---- there: lopan serve ---- */
 
+/* the nodes of an index, in the order of their ids, each with a number made from its records */
+typedef struct {
+    String8 *ids;
+    u64 *sums;
+    u32 count;
+} Sums;
+
 /* what lopan serve remembers between questions */
 typedef struct {
     Project *p;
-    Arena *owners_arena; /* the owners of the index as last sent */
-    Owners owners;
+    Arena *sent_arena; /* what the index as last sent was */
+    Sums sent;
     u64 version; /* of the index as last sent; 0: none sent */
     b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
     u32 edited_parsed; /* ... and how many files that look read, said with it */
     b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
 } Serving;
 
-internal int cmp_mark(void const *a, void const *b, void *ctx) {
-    (void)ctx;
-    return Str8Cmp(*(String8 const *)a, *(String8 const *)b);
+internal u64 sum_with(u64 h, u64 v) {
+    h = (h ^ v) * 0xff51afd7ed558ccdull;
+    return h ^ (h >> 32);
+}
+
+/* each node's records as one number, from the index in memory: its text is hundreds of MB in a big project, and nearly
+ * none of it is new. The index is linked, so its nodes are in the order of their ids */
+internal Sums index_sums(Index *ix, Arena *arena) {
+    Sums s = { PushArrayNoZero(arena, String8, ix->node_count + 1), PushArrayNoZero(arena, u64, ix->node_count + 1),
+               ix->node_count };
+    /* the ids that edges and mentions lead to: each hashed once, not each time it is named */
+    ArenaTemp t = ScratchGet(&arena, 1);
+    u64 *ids = PushArrayNoZero(t.arena, u64, ix->node_count + 1);
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        ids[i] = Str8Hash(n->id);
+        s.ids[i] = Str8Copy(arena, n->id);
+        u64 h = sum_with(Str8Hash(n->parent_id), Str8Hash(n->kind));
+        h = sum_with(h, Str8Hash(n->hash));
+        h = sum_with(h, (u64)n->line0 << 32 | n->line1);
+        s.sums[i] = sum_with(h, Str8Hash(n->name));
+    }
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        s.sums[a->node] = sum_with(sum_with(s.sums[a->node], Str8Hash(a->key)), Str8Hash(a->value));
+    }
+    for (u32 i = 0; i < ix->edge_count; i++) {
+        Edge *e = &ix->edges[i];
+        u64 h = sum_with(sum_with(s.sums[e->src], Str8Hash(e->type)), ids[e->dst]);
+        s.sums[e->src] = sum_with(sum_with(h, e->count), Str8Hash(e->how));
+    }
+    for (u32 i = 0; i < ix->ref_count; i++) {
+        Ref *r = &ix->refs[i];
+        u64 h = sum_with(sum_with(s.sums[r->src], Str8Hash(r->type)), (u64)r->line << 32 | r->col);
+        h = sum_with(sum_with(h, Str8Hash(r->name)), ids[r->dst]);
+        s.sums[r->src] = sum_with(h, r->guess ? 1 : 2);
+    }
+    ScratchRelease(t);
+    return s;
 }
 
 /* index-delta HAVE: the index, whole (`full V`) or, when the window has
  * version HAVE of it, what changed since (`delta HAVE V`) */
 internal void serve_index_delta(Serving *st, String8 have, Out *o) {
+    u32 const what = Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs;
     Index *ix = Idx_Make();
     Proj_Index(st->p, ix);
-    Out full = OutMake();
-    Idx_Write(ix, &full, Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs);
-    Idx_Release(ix);
-    String8 text = OutString(&full);
-
-    /* each node's records, as one number */
     Arena *next = ArenaAlloc(GB(1));
-    Owners now = { 0 };
-    owners_make(&now, next, count_lines(text));
-    for (String8 rest = text; rest.size;) {
-        String8 line = Str8Eat(&rest, '\n');
-        if (Str8HasPrefix(line, Str8Lit("lopan\t")))
-            continue;
-        u64 *h = owners_at(&now, next, record_owner(line), FNV_START);
-        *h = fnv_line(*h, line);
-    }
+    Sums now = index_sums(ix, next), was = st->sent;
 
-    b32 can_delta = st->version && Str8ToU64(have, 10) == st->version && have.size;
-    if (!can_delta) {
+    if (!st->version || !have.size || Str8ToU64(have, 10) != st->version) {
         st->version++;
         OutF(o, "full %llu\n", (unsigned long long)st->version);
-        OutStr(o, text);
+        Idx_Write(ix, o, what);
     } else {
-        /* the nodes that changed or are new, and those gone: in name order,
-         * the same on every machine (a table's order is not) */
-        ArenaTemp mt = ScratchGet(&next, 1);
-        String8 *mark = PushArrayNoZero(mt.arena, String8, now.cap + st->owners.cap + 1);
-        u32 mark_count = 0;
-        for (u32 i = 0; i < now.cap; i++) {
-            if (!now.used[i])
-                continue;
-            u64 *was = owners_at(&st->owners, 0, now.keys[i], 0);
-            if (!was || *was != now.vals[i])
-                mark[mark_count++] = Str8F(mt.arena, "node\t%.*s", Str8Expand(now.keys[i]));
-        }
-        for (u32 i = 0; i < st->owners.cap; i++) {
-            if (st->owners.used[i] && !owners_at(&now, 0, st->owners.keys[i], 0))
-                mark[mark_count++] = Str8F(mt.arena, "drop\t%.*s", Str8Expand(st->owners.keys[i]));
-        }
-        Sort(mark, mark_count, sizeof(String8), cmp_mark, 0);
-        Out marks = OutMake(), records = OutMake();
-        b32 any = mark_count > 0;
-        for (u32 i = 0; i < mark_count; i++) {
-            OutStr(&marks, mark[i]);
-            OutStr(&marks, Str8Lit("\n"));
-        }
-        ScratchRelease(mt);
-        /* the records of the changed ones */
-        for (String8 rest = text; rest.size && any;) {
-            String8 line = Str8Eat(&rest, '\n');
-            if (Str8HasPrefix(line, Str8Lit("lopan\t")))
-                continue;
-            String8 owner = record_owner(line);
-            u64 *was = owners_at(&st->owners, 0, owner, 0);
-            if (!was || *was != *owners_at(&now, 0, owner, 0)) {
-                OutStr(&records, line);
-                OutStr(&records, Str8Lit("\n"));
+        /* those gone, then those that changed or are new: both lists are in the order of the ids */
+        ArenaTemp t = ScratchGet(&next, 1);
+        u8 *changed = PushArray(t.arena, u8, now.count + 1);
+        Out drops = OutMake(), nodes = OutMake();
+        for (u32 a = 0, b = 0; a < was.count || b < now.count;) {
+            int c = a == was.count ? 1 : b == now.count ? -1 : Str8Cmp(was.ids[a], now.ids[b]);
+            if (c < 0) {
+                OutStr(&drops, Str8Lit("drop\t"));
+                OutField(&drops, was.ids[a]);
+                OutStr(&drops, Str8Lit("\n"));
+            } else if (c > 0 || was.sums[a] != now.sums[b]) {
+                changed[b] = 1;
+                OutStr(&nodes, Str8Lit("node\t"));
+                OutField(&nodes, now.ids[b]);
+                OutStr(&nodes, Str8Lit("\n"));
             }
+            a += c <= 0;
+            b += c >= 0;
         }
+        b32 any = OutString(&drops).size || OutString(&nodes).size;
         u64 from = st->version;
         if (any)
             st->version++;
         OutF(o, "delta %llu %llu\n", (unsigned long long)from, (unsigned long long)st->version);
-        OutStr(o, OutString(&marks));
-        OutStr(o, OutString(&records));
-        ArenaRelease(marks.arena);
-        ArenaRelease(records.arena);
+        OutStr(o, OutString(&drops));
+        OutStr(o, OutString(&nodes));
+        if (any) {
+            Out records = OutMake();
+            Idx_WriteOf(ix, &records, what, changed);
+            String8 text = OutString(&records);
+            Str8Eat(&text, '\n'); /* (not its first line, which says what it is) */
+            OutStr(o, text);
+            ArenaRelease(records.arena);
+        }
+        ArenaRelease(drops.arena);
+        ArenaRelease(nodes.arena);
+        ScratchRelease(t);
     }
-    if (st->owners_arena)
-        ArenaRelease(st->owners_arena);
-    st->owners_arena = next;
-    st->owners = now;
-    ArenaRelease(full.arena);
+    Idx_Release(ix);
+    if (st->sent_arena)
+        ArenaRelease(st->sent_arena);
+    st->sent_arena = next;
+    st->sent = now;
 }
 
 /* a file's colours, a line each: LINE COL LEN CLASS */
@@ -496,8 +518,8 @@ void Proj_Serve(void) {
         ScratchRelease(t);
     }
     Proj_Close(st.p);
-    if (st.owners_arena)
-        ArenaRelease(st.owners_arena);
+    if (st.sent_arena)
+        ArenaRelease(st.sent_arena);
     free(in);
 }
 

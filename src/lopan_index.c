@@ -927,11 +927,13 @@ b32 Idx_IsLayer(Index *ix, String8 name) {
 
 /* ---- writing ---- */
 
-void Idx_Write(Index *ix, Out *o, u32 what) {
+void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of) {
     OutStr(o, Str8Lit("lopan\t1\n"));
     if (what & Idx_Nodes)
         for (u32 i = 0; i < ix->node_count; i++) {
             Node *n = &ix->nodes[i];
+            if (of && !of[i])
+                continue;
             OutStr(o, Str8Lit("n\t"));
             OutField(o, n->id);
             OutStr(o, Str8Lit("\t"));
@@ -947,6 +949,8 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Attrs)
         for (u32 i = 0; i < ix->attr_count; i++) {
             Attr *a = &ix->attrs[i];
+            if (of && !of[a->node])
+                continue;
             OutStr(o, Str8Lit("a\t"));
             OutField(o, Idx_Id(ix, a->id));
             OutStr(o, Str8Lit("\t"));
@@ -958,6 +962,8 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Edges)
         for (u32 i = 0; i < ix->edge_count; i++) {
             Edge *e = &ix->edges[i];
+            if (of && !of[e->src])
+                continue;
             OutStr(o, Str8Lit("e\t"));
             OutField(o, e->type);
             OutStr(o, Str8Lit("\t"));
@@ -971,6 +977,8 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Refs)
         for (u32 i = 0; i < ix->ref_count; i++) {
             Ref *r = &ix->refs[i];
+            if (of && !of[r->src])
+                continue;
             OutStr(o, Str8Lit("r\t"));
             OutField(o, r->type);
             OutStr(o, Str8Lit("\t"));
@@ -997,7 +1005,7 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
     if (what & Idx_Boxes)
         for (u32 i = 0; i < ix->node_count; i++) {
             Node *n = &ix->nodes[i];
-            if (!n->has_box)
+            if (!n->has_box || (of && !of[i]))
                 continue;
             OutStr(o, Str8Lit("b\t"));
             OutField(o, n->id);
@@ -1012,6 +1020,10 @@ void Idx_Write(Index *ix, Out *o, u32 what) {
             OutU32(o, n->colw);
             OutStr(o, Str8Lit("\n"));
         }
+}
+
+void Idx_Write(Index *ix, Out *o, u32 what) {
+    Idx_WriteOf(ix, o, what, 0);
 }
 
 /* A place as people and programs write it: a node id (src/a.c#main),
