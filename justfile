@@ -142,10 +142,10 @@ test: unit debug
     sh tests/golden.sh dist/lopan
     just editor-opens
 
-# the editor opened, read and written with, on any system: tests/editor-opens.sh, with a small source of its own
+# the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
 editor-opens:
-    {{cc}} {{warn}} -O1 -g tests/tiny-source.c -o dist/tiny-source{{exe}}
-    sh tests/editor-opens.sh dist/lopan-app{{exe}} dist/tiny-source{{exe}}
+    {{cc}} {{warn}} -O1 -g tests/test-source.c -o dist/test-source{{exe}}
+    sh tests/editor-opens.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
 
 # properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it.
 # PROP_SCALE=20 just props: a deeper search, as CI does weekly

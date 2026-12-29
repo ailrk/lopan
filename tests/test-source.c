@@ -11,6 +11,7 @@
  *   node ID KIND           what kind of change it is: with each delta, as long as the line is there; drop ID hidden the same,
  *                          when the node is gone
  *   find WORDS LINE        a line of the answer to who looks for WORDS (find), the first of them MORE; without any, nothing is found
+ *   edit WHAT ANSWER NEXT  the answer to the edit WHAT, just that; MAP.NEXT is the map from then on, or MAP again if NEXT is left out
  * It is read again at each refresh, and what changed is worked out from it. So a test changes the map by changing the file:
  * written beside it and then renamed, or half of it may be read.
  *
@@ -66,7 +67,7 @@ typedef struct {
     size_t count;
 } Nodes;
 
-static char place[4096], flags[1024], grains[1024], grain[64];
+static char place[4096], flags[1024], grains[1024], grain[64], next[64]; /* next: of MAP.NEXT, after an edit */
 static Text missing;
 static int whole, push, paused;
 static Map now, sent, told; /* as the file is; as the index was sent last; as a refresh saw it last */
@@ -189,8 +190,8 @@ static int read_map_at(Map *map, char const *path) {
 static int read_map(Map *map) {
     Text name = { 0 };
     put(&name, ".");
-    put(&name, grain);
-    return (grain[0] && read_map_at(map, beside(name.at))) || read_map_at(map, place);
+    put(&name, next[0] ? next : grain);
+    return (name.size > 1 && read_map_at(map, beside(name.at))) || read_map_at(map, place);
 }
 
 static int is_text(Piece line) {
@@ -295,7 +296,8 @@ static Text changes(void) {
 
 /* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
 static int is_news(Piece type) {
-    return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find");
+    return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find") &&
+           !is(type, "edit");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -487,6 +489,24 @@ static void find(Piece words) {
     answer("ok", out);
 }
 
+/* OP ARGUMENTS, as the map has it */
+static void edit(Piece op) {
+    for (size_t i = 0; i < now.count; i++) {
+        Piece what = field(now.lines[i], 1), says = field(now.lines[i], 2);
+        char *plain = room_for(what.size + 1);
+        unescape(plain, what.size + 1, what);
+        if (!is(field(now.lines[i], 0), "edit") || !is(op, plain))
+            continue;
+        plain = room_for(says.size + 1);
+        unescape(plain, says.size + 1, says);
+        unescape(next, sizeof(next), field(now.lines[i], 3));
+        read_map(&now);
+        answer_text("ok", plain);
+        return;
+    }
+    answer_text("ok", "0\t\tthe map says nothing of this edit\t");
+}
+
 /* MAP.answer, if it is for this question: 1, and all is said */
 static int said_literally(char const *word) {
     Text all = { 0 };
@@ -599,7 +619,7 @@ int main(void) {
         } else if (!strcmp(word, "find")) {
             find(field(asked, 1));
         } else if (!strcmp(word, "edit")) {
-            answer_text("ok", "0\t\tthe test source changes nothing by itself\t");
+            edit(eat(&asked, '\n'));
         } else if (!strcmp(word, "quit")) {
             return 0;
         } else {
