@@ -1651,7 +1651,7 @@ static void test_reader(void) {
               .clip = no_clip,
               .unclip = no_unclip };
     View_SetPlace(v, Str8Lit("prod:shop"), Str8Lit("lopan-kubernetes"));
-    CHECK(View_ReaderAsks(v, 7, Str8Lit("claude"), Str8Lit("0f0b"), Str8Lit("why")));
+    CHECK(View_ReaderAsks(v, 7, Str8Lit("claude"), Str8Lit("0f0b41c8"), Str8Lit("cart"), Str8Lit("why")));
     CHECK(View_ReaderMay(v, 7) == Read_Asked && View_ReaderMay(v, 8) == Read_Asked);
 
     /* too soon; and the time begins anew when the button is elsewhere, or the line is about another */
@@ -1681,18 +1681,25 @@ static void test_reader(void) {
     CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes)); /* the line is gone */
 
     /* the second line has to stand still by itself, though the first stood at the same place */
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0)));
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
     View_Draw(v, &g, 30);
     CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_Asked);
     View_Draw(v, &g, 32);
     CHECK(click_reader(v, Hot_ReaderAnswer, Read_No) && View_ReaderMay(v, 8) == Read_No);
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0))); /* asked again: no second line */
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0),
+                          Str8(0, 0))); /* asked again: no second line */
     View_Draw(v, &g, 34);
     CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_No);
+    /* the sign of a `no` goes after a minute, and is there for another when the agent asks again; that of a yes stays */
+    View_Draw(v, &g, 34 + 61);
+    CHECK(!click_reader(v, Hot_ReaderSign, 1) && click_reader(v, Hot_ReaderSign, 0));
+    v->readers[0].may = Read_Yes;
+    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
+    View_Draw(v, &g, 34 + 62);
 
     /* taken back by its sign; a `no` is asked about again by its own */
     CHECK(click_reader(v, Hot_ReaderSign, 0) && View_ReaderMay(v, 7) == Read_No);
-    View_Draw(v, &g, 35);
+    View_Draw(v, &g, 97);
     CHECK(click_reader(v, Hot_ReaderSign, 1) && View_ReaderMay(v, 8) == Read_Asked);
     View_ReaderGone(v, 8);
     CHECK(reader_asked(v) == NONE && v->reader_count == 1);
@@ -1701,7 +1708,7 @@ static void test_reader(void) {
     CHECK(View_ReaderAsks(v, 9,
                           Str8Lit("clau\xe2\x80\xae"
                                   "de\n"),
-                          Str8Lit("1"),
+                          Str8Lit("1"), Str8(0, 0),
                           Str8Lit("a\" b\t\x01\xe2\x80\x8b"
                                   "c")));
     Reader *r = reader_find(v, 9);

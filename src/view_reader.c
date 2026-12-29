@@ -4,8 +4,8 @@
  *
  *   Read_Asked   the line stands at the top: who asks, for which map, and why
  *   Read_Yes     allowed, for this program and this map in this window. A sign says so; a click on it ends that
- *   Read_No      refused, or taken back. The agent isn't asked about again by itself; a click on the sign brings the
- *                line back, for a `no` that was a slip
+ *   Read_No      refused, or taken back. However often the agent asks, the line doesn't come back by itself: only the
+ *                sign, for a minute. A click on that brings the line back, for a `no` that was a slip
  *
  * Only a click answers, and only one on a button that has stood still in the window for READER_STILL: a line that comes
  * while the user types, or under a click meant for what was there before, answers nothing. No key, no word of a message
@@ -15,7 +15,8 @@
  * itself is shown as its words: in quotes, on one line, with nothing in it that could turn or hide what stands beside it.
  */
 
-#define READER_STILL 1.0 /* seconds */
+#define READER_STILL 1.0  /* seconds */
+#define READER_NO    60.0 /* so long the sign of a `no` stands, and again when the agent asks again */
 
 /* does this character change how others are shown, or not show at all? Controls, marks of direction, of no width */
 internal b32 hides_or_turns(u32 cp) {
@@ -60,18 +61,22 @@ internal u32 reader_asked(View *v) {
     return NONE;
 }
 
-b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 why) {
-    if (reader_find(v, word))
-        return b_true; /* asked already, or answered: no second line */
+b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why) {
+    Reader *r = reader_find(v, word);
+    if (r) { /* asked already, or answered: no second line */
+        r->no_since = v->now;
+        return b_true;
+    }
     if (!word || v->reader_count == ArrayCount(v->readers))
         return b_false;
-    Reader *r = &v->readers[v->reader_count++];
+    r = &v->readers[v->reader_count++];
     MemZero(r, sizeof(*r));
     r->word = word;
     r->name_len = reader_words(name, r->name, sizeof(r->name), 24);
     if (!r->name_len)
         r->name_len = reader_words(Str8Lit("agent"), r->name, sizeof(r->name), 24);
-    r->session_len = reader_words(session, r->session, sizeof(r->session), 24);
+    r->session_len = reader_words(session, r->session, sizeof(r->session), 4);
+    r->title_len = reader_words(title, r->title, sizeof(r->title), 40);
     r->why_len = reader_words(why, r->why, sizeof(r->why), 100);
     return b_true;
 }
@@ -100,11 +105,14 @@ void View_SetPlace(View *v, String8 place, String8 program) {
     v->program_len = reader_words(program, v->program, sizeof(v->program), sizeof(v->program));
 }
 
-/* it and its session, always both: two may call themselves the same */
+/* It, the beginning of its session's number, and what the session is called, if it is: two may call themselves the same */
 internal String8 reader_name(Arena *arena, Reader *r) {
-    if (!r->session_len)
-        return Str8(r->name, r->name_len);
-    return Str8F(arena, "%.*s %.*s", (int)r->name_len, (char *)r->name, (int)r->session_len, (char *)r->session);
+    String8 name = Str8(r->name, r->name_len);
+    if (r->session_len)
+        name = Str8F(arena, "%.*s %.*s", Str8Expand(name), (int)r->session_len, (char *)r->session);
+    if (r->title_len)
+        name = Str8F(arena, "%.*s \"%.*s\"", Str8Expand(name), (int)r->title_len, (char *)r->title);
+    return name;
 }
 
 /* a text no wider than `room`, cut in its middle, so that both ends stay */
@@ -127,16 +135,27 @@ internal b32 reader_still(View *v) {
     return v->reader_line && v->now - v->reader_since >= READER_STILL;
 }
 
-/* seconds until the buttons take a click; < 0: they do, or there is no line */
+/* seconds until the buttons take a click, or a sign goes; < 0: nothing is to come */
 internal f64 reader_next(View *v, f64 now) {
-    f64 left = READER_STILL - (now - v->reader_since);
-    return v->reader_line && left > 0 ? left : -1;
+    f64 next = READER_STILL - (now - v->reader_since);
+    if (!v->reader_line || next <= 0)
+        next = -1;
+    for (u32 k = 0; k < v->reader_count; k++) {
+        f64 left = READER_NO - (now - v->readers[k].no_since);
+        if (v->readers[k].may == Read_No && left > 0 && (next < 0 || left < next))
+            next = left;
+    }
+    return next;
+}
+
+internal f32 reader_button_w(View *v, String8 word) {
+    return Max(U(v, 64), v->g->text_width(v->g->ctx, Font_Bold, U(v, 13), word) + U(v, 28));
 }
 
 /* a button that ends at `right`; its left edge */
 internal f32 reader_button(View *v, f32 right, f32 y, String8 word, u32 answer) {
     Gfx *g = v->g;
-    f32 fs = U(v, 13), h = U(v, 28), w = Max(U(v, 64), g->text_width(g->ctx, Font_Bold, fs, word) + U(v, 28));
+    f32 fs = U(v, 13), h = U(v, 28), w = reader_button_w(v, word);
     f32 x = right - w;
     b32 takes = reader_still(v);
     if (takes && mouse_in(v, x, y, w, h))
@@ -146,6 +165,46 @@ internal f32 reader_button(View *v, f32 right, f32 y, String8 word, u32 answer) 
     g->text(g->ctx, Font_Bold, fs, x + (w - tw) / 2, y + h * 0.66f, word, takes ? v->pal.ink : v->pal.dim, 0);
     hot_add(v, x, y, w, h, Hot_ReaderAnswer, answer);
     return x;
+}
+
+/* What the line says, broken into lines no wider than `room`. Whole, however narrow the window: only the agent's own
+ * reason is cut, and a very long place in its middle */
+typedef struct {
+    String8 text;
+    FontId font;
+    Color colour;
+} ReaderText;
+
+internal u32 reader_wrap(View *v, ReaderText *out, u32 count, u32 max, FontId font, String8 text, f32 room, Color c) {
+    String8 lines[8];
+    u32 n = wrap_text(v, font, U(v, 13), text, room, room, lines, Min((u32)ArrayCount(lines), max - count));
+    for (u32 i = 0; i < n; i++)
+        out[count++] = (ReaderText){ lines[i], font, c };
+    return count;
+}
+
+internal u32 reader_text(View *v, Arena *arena, Reader *r, f32 room, ReaderText *out, u32 max) {
+    f32 fs = U(v, 13);
+    u32 n = 0;
+    n = reader_wrap(v, out, n, max, Font_Sans,
+                    Str8F(arena, TRF("%.*s wants to read this map:"), Str8Expand(reader_name(arena, r))), room,
+                    v->pal.ink);
+    String8 place = middle_cut(v, arena, Font_Bold, fs, Str8(v->place, v->place_len), room * 2.5f);
+    n = reader_wrap(v, out, n, max, Font_Bold, place, room, v->pal.ink);
+    if (v->program_len) {
+        String8 program = middle_cut(v, arena, Font_Sans, fs, Str8(v->program, v->program_len), room * 1.5f);
+        n = reader_wrap(v, out, n, max, Font_Sans, Str8F(arena, TRF("opened with %.*s"), Str8Expand(program)), room,
+                        v->pal.ink);
+    }
+    if (r->why_len) {
+        u8 *buf = PushArray(arena, u8, 700);
+        String8 why = Str8F(arena, TRF("It says: \"%.*s\""), (int)r->why_len, (char *)r->why), cut;
+        text_fit(v, Font_Sans, fs, why, room, &cut, buf, 700);
+        out[n++] = (ReaderText){ cut, Font_Sans, v->pal.ink };
+    }
+    n = reader_wrap(v, out, n, max, Font_Sans, TR("What it reads may be sent to the agent's maker."), room, v->pal.dim);
+    return reader_wrap(v, out, n, max, Font_Sans, TR("Allow holds until you stop it or close this window."), room,
+                       v->pal.dim);
 }
 
 /* The line: over all else, beside the search box while there is room. What it takes of the top is kept free of the
@@ -160,8 +219,7 @@ internal void draw_reader_line(View *v) {
     Gfx *g = v->g;
     Reader *r = &v->readers[k];
     ArenaTemp t = ScratchGet(0, 0);
-    f32 pad = U(v, 14), lh = U(v, 20), fs = U(v, 13), edge = U(v, 12),
-        h = pad * 2 + lh * (r->why_len ? 4 : 3) - U(v, 4);
+    f32 pad = U(v, 14), lh = U(v, 20), fs = U(v, 13), edge = U(v, 12), bh = U(v, 28);
     f32 left = v->panels_hidden ? edge : edge + search_w(v) + edge;
     f32 right = v->W - (v->panels_hidden || layers_below(v) ? edge : edge + U(v, LAYERS_W) + edge);
     if (right - left < U(v, 460)) { /* no room between the panels: over them */
@@ -169,9 +227,15 @@ internal void draw_reader_line(View *v) {
         right = v->W - edge;
     }
     f32 w = Min(right - left, U(v, 720)), x = left + (right - left - w) / 2, y = edge;
+    f32 buttons = reader_button_w(v, TR("Allow")) + U(v, 8) + reader_button_w(v, TR("No"));
+    b32 beside = w >= U(v, 560); /* else they stand under the text */
+    f32 room = w - pad * 2 - (beside ? buttons + pad : 0);
+    ReaderText lines[40];
+    u32 count = reader_text(v, t.arena, r, room, lines, ArrayCount(lines));
+    f32 h = pad * 2 + lh * count - U(v, 4) + (beside ? 0 : bh + U(v, 10));
 
     /* another line, or the same elsewhere: it has to stand still anew */
-    u64 at[] = { r->word, (u64)(i64)x, (u64)(i64)y, (u64)(i64)w, (u64)(i64)v->W };
+    u64 at[] = { r->word, (u64)(i64)x, (u64)(i64)y, (u64)(i64)w, (u64)(i64)h, (u64)(i64)v->W };
     u64 line = Str8Hash(Str8((u8 *)at, sizeof(at))) | 1;
     if (v->reader_line != line) {
         v->reader_line = line;
@@ -182,41 +246,17 @@ internal void draw_reader_line(View *v) {
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.out);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
     hot_add(v, x, y, w, h, Hot_Panel, 0);
-    f32 bx = reader_button(v, x + w - pad, y + (h - U(v, 28)) / 2, TR("No"), Read_No);
-    bx = reader_button(v, bx - U(v, 8), y + (h - U(v, 28)) / 2, TR("Allow"), Read_Yes);
-
-    f32 tx = x + pad, room = bx - pad - tx, base = y + pad + U(v, 12);
-    u8 buf[700];
-    String8 cut;
-    text_fit(v, Font_Sans, fs, Str8F(t.arena, TRF("%.*s wants to read this map:"), Str8Expand(reader_name(t.arena, r))),
-             room, &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, fs, tx, base, cut, v->pal.ink, 0);
-
-    base += lh;
-    /* the place first; the program has what that leaves, and at least a third */
-    String8 name = Str8(v->place, v->place_len), with = Str8(v->program, v->program_len);
-    String8 opened = with.size ? TR("opened with") : Str8(0, 0);
-    f32 gap = U(v, 8), opened_w = with.size ? g->text_width(g->ctx, Font_Sans, fs, opened) + gap * 2 : 0;
-    f32 name_w = g->text_width(g->ctx, Font_Bold, fs, name), with_w = g->text_width(g->ctx, Font_Sans, fs, with);
-    f32 for_both = Max(0, room - opened_w), for_with = Min(with_w, Max(for_both / 3, for_both - name_w));
-    String8 place = middle_cut(v, t.arena, Font_Bold, fs, name, for_both - for_with);
-    f32 at_x = tx + g->text(g->ctx, Font_Bold, fs, tx, base, place, v->pal.ink, 0) + gap;
-    if (with.size) {
-        at_x += g->text(g->ctx, Font_Sans, fs, at_x, base, opened, v->pal.dim, 0) + gap;
-        g->text(g->ctx, Font_Sans, fs, at_x, base, middle_cut(v, t.arena, Font_Sans, fs, with, for_with + 0.5f),
-                v->pal.ink, 0);
-    }
-
-    base += lh;
-    if (r->why_len) {
-        String8 why = Str8F(t.arena, TRF("It says: \"%.*s\""), (int)r->why_len, (char *)r->why);
-        text_fit(v, Font_Sans, fs, why, room, &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Sans, fs, tx, base, cut, v->pal.ink, 0);
-        base += lh;
-    }
-    text_fit(v, Font_Sans, fs, TR("What it reads may be sent to the agent's maker."), room, &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Sans, fs, tx, base, cut, v->pal.dim, 0);
+    f32 by = beside ? y + (h - bh) / 2 : y + h - pad - bh;
+    f32 bx = reader_button(v, x + w - pad, by, TR("No"), Read_No);
+    reader_button(v, bx - U(v, 8), by, TR("Allow"), Read_Yes);
+    for (u32 i = 0; i < count; i++)
+        g->text(g->ctx, lines[i].font, fs, x + pad, y + pad + U(v, 12) + lh * i, lines[i].text, lines[i].colour, 0);
     ScratchRelease(t);
+}
+
+/* is the sign of it there? */
+internal b32 reader_signed(View *v, Reader *r) {
+    return r->may == Read_Yes || (r->may == Read_No && v->now - r->no_since < READER_NO);
 }
 
 /* a sign for each that has an answer, in the corner at the foot, the panels away too */
@@ -226,7 +266,7 @@ internal void draw_reader_signs(View *v) {
     f32 fs = U(v, 12), h = U(v, 24), x = U(v, 12), y = v->H - U(v, 12);
     for (u32 k = 0; k < v->reader_count; k++) {
         Reader *r = &v->readers[k];
-        if (r->may == Read_Asked)
+        if (!reader_signed(v, r))
             continue;
         b32 yes = r->may == Read_Yes;
         String8 says = Str8F(t.arena, yes ? TRF("%.*s reads this map") : TRF("%.*s may not read this map"),
@@ -241,7 +281,8 @@ internal void draw_reader_signs(View *v) {
         hot_add(v, x, y, w, h, Hot_ReaderSign, k);
         if (over)
             tip_ask(v, x, w, y, h,
-                    yes ? TR("Click to end this. What it has read, it has.") : TR("Click to be asked again."));
+                    yes ? TR("Click to stop it. What it has read already can't be taken back.")
+                        : TR("Click to be asked again."));
         y -= U(v, 6);
     }
     ScratchRelease(t);
@@ -253,14 +294,18 @@ internal b32 reader_press(View *v, Hot *h) {
         return b_false;
     if (h->kind == Hot_ReaderAnswer) {
         u32 k = reader_asked(v);
-        if (k != NONE && reader_still(v))
+        if (k != NONE && reader_still(v)) {
             v->readers[k].may = (ReadMay)h->arg;
+            v->readers[k].no_since = v->now;
+        }
         return b_true;
     }
     if (h->kind == Hot_ReaderSign) {
         Reader *r = h->arg < v->reader_count ? &v->readers[h->arg] : 0;
-        if (r && r->may != Read_Asked)
+        if (r && r->may != Read_Asked) {
             r->may = r->may == Read_Yes ? Read_No : Read_Asked;
+            r->no_since = v->now;
+        }
         return b_true;
     }
     return b_false;

@@ -384,11 +384,11 @@ internal b32 sc_clipboard(ScriptArgs *s) {
     ScratchRelease(t);
     return b_true;
 }
-/* reader NAME|SESSION|WHY: as if an agent asked to read this map. (No agent reaches a script's window: nobody could say
+/* reader NAME|SESSION|TITLE|WHY: as if an agent asked to read this map. (No agent reaches a script's window: nobody could say
  * yes there but the script) */
 internal b32 sc_reader(ScriptArgs *s) {
-    String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|');
-    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, rest);
+    String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|'), title = Str8Eat(&rest, '|');
+    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, rest);
 }
 /* the look a window takes by itself at once, as something is awaited (VCmd_Look); none was asked for: no look */
 internal b32 sc_due(ScriptArgs *s) {
@@ -470,7 +470,7 @@ enum {
  *   way            the way between two places      related        how many lines each way
  *   pins           how many pins                   value NAME     a layer's value at the selection
  *   clipboard TEXT as if TEXT (\n, \t) were copied elsewhere   typed   what is in the box at the top
- *   reader NAME|SESSION|WHY   as if an agent asked to read this map: the line stands there, and no agent hears of it
+ *   reader NAME|SESSION|TITLE|WHY   as if an agent asked to read this map: the line stands there, and no agent hears of it
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  */

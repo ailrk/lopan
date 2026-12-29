@@ -166,14 +166,14 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 void View_SetSessions(View *v, AgentSession const *all, u32 count, u64 unix_now, u64 number);
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
 b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
-/* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. The line that
- * asks the user is shown once. False: no room for another. A click of the user's alone changes what it may */
+/* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
+ * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. A click of the user's alone changes what it may */
 typedef enum {
     Read_Asked,
     Read_Yes,
     Read_No
 } ReadMay;
-b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 why);
+b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why);
 ReadMay View_ReaderMay(View *v, u64 word); /* one that hasn't asked: Read_Asked */
 void View_ReaderGone(View *v, u64 word);   /* its program has ended */
 void View_ReadersGone(View *v);            /* another map, or another connection to its source */

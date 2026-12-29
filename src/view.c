@@ -682,9 +682,10 @@ typedef struct {
 /* an agent's program that wants to read this map (view_reader.c), and what the user said */
 typedef struct {
     u64 word;
-    u8 name[100], session[100], why[400];
-    u32 name_len, session_len, why_len;
+    u8 name[100], session[16], title[160], why[400];
+    u32 name_len, session_len, title_len, why_len;
     ReadMay may;
+    f64 no_since; /* a `no`: since when its sign stands */
 } Reader;
 
 /* A row of a source's stats panel (docs/remote.md: stat lines), and what it
