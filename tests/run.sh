@@ -953,7 +953,7 @@ X
     said=$(on "$t/row.map" --size 1300x700 --script "goto s40; pick s1; type w; state; goto s24; pick s1; type w; way" 2>/dev/null | grep "^toast\|^s24" | cut -c1-90 | tr '\n' '|') || true
     check "app: a way of too many steps is said to be too long, one that just fits is shown (got: $said)" 'echo "$said" | grep -q "^toast the path between them has 39 steps: too long to show (23 at most)|s24 -> "'
     # settings: written to the user's configuration, and they say where the cache is
-    "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
+    on "$post" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'
     "$lopan" scan "$m" > /dev/null
     check "settings: the cache is where the user said, for every program" 'ls "$t"/elsewhere/lopan/*/parsed > /dev/null'
@@ -965,12 +965,12 @@ X
     printf '# mine\n\n  scale   1.0\nodd.key  kept\n' > "$t/dotfiles/settings"
     chmod 600 "$t/dotfiles/settings"
     ln -s "$t/dotfiles/settings" "$t/config/lopan/settings"
-    "$app" "$m" --script "set scale 1.5; set editor myed" > /dev/null 2>&1 || true
+    on "$post" --script "set scale 1.5; set editor myed" > /dev/null 2>&1 || true
     printf '# mine\n\n  scale   1.5\nodd.key  kept\neditor myed\n' > "$t/settings.want"
     check "settings: one line changed, one added, the rest as it was written (got: $(tr '\n' '|' < "$t/dotfiles/settings"))" 'cmp -s "$t/dotfiles/settings" "$t/settings.want"'
     check "settings: a link to the file stays a link, and the file keeps its mode" '[ -L "$t/config/lopan/settings" ] && [ "$(stat -c %a "$t/dotfiles/settings" 2>/dev/null || stat -f %Lp "$t/dotfiles/settings")" = 600 ]'
     chmod 400 "$t/dotfiles/settings"
-    out=$("$app" "$m" --script "set scale 2; state" 2>/dev/null | grep '^toast' || true)
+    out=$(on "$post" --script "set scale 2; state" 2>/dev/null | grep '^toast' || true)
     check "settings: a file that may not be written is left as it is, and that is said (got: $out)" 'cmp -s "$t/dotfiles/settings" "$t/settings.want" && echo "$out" | grep -q "can.t be written"'
     chmod 600 "$t/dotfiles/settings"
     rm -f "$t/config/lopan/settings"
@@ -1345,8 +1345,8 @@ X
         check "agent: a hook says nothing and never fails" '[ -z "$(echo garbage | "$agent" hook)" ] && echo "{}" | "$agent" hook'
     fi
     # [ and ]: back and forward through what was looked at
-    out=$("$app" "$m" --script "goto web/main.js#main; goto web/lib/util.js#clamp; goto web/main.js; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
-    check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#clamp " ]'
+    out=$(on "$post" --script "goto front/desk; goto back/sort; goto front; type [; print; type [; print; type ]; print" 2>&1 | tr '\n' ' ') || true
+    check "app: [ and ] walk the places looked at (got: $out)" '[ "$out" = "back/sort front/desk back/sort " ]'
     # g opens a picker: straight to blocks, and straight back
     out=$("$app" "$m" --script "type g; type b; goto web/main.js#main.@if_statement; print; type g; type d; goto web/main.js#main; print" 2>&1) || true
     check "app: the grain is picked, not cycled through (got: $out)" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main.@if_statement" ] && [ "$(echo "$out" | sed -n 2p)" = "web/main.js#main" ]'
