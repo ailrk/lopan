@@ -569,6 +569,7 @@ EOF
     check "layers: only what a layer says under its own name is taken" '! grep -q "not mine" $i'
     check "layers: without asking, none" '! "$lopan" scan "$ly" | grep -q "layer:"'
     check "layers: one by name" '"$lopan" scan "$ly" --layer cycle | grep -q "cycle" && ! "$lopan" scan "$ly" --layer cycle | grep -qP "\tchurn\t"'
+    check "layers: with one by name, the others are listed as when all are, none as one to ask for" '"$lopan" scan "$ly" --layer cycle > "$t/one.idx" && has "$t/one.idx" "^a\t\.\tlayer:churn\ttint$" && has "$t/one.idx" "^a\t\.\tlayer:biggest\tlines$" && ! grep -q "layer-ask" "$t/one.idx"'
     # a project one was given may bring layers, but not its own command behind a name one trusts
     cp "$ly/.lopan/layers" "$t/layers.was"
     printf 'churn tint "Commits that touched each file." .lopan/mine.sh\nmine tint "First." .lopan/size.sh\nmine kind "Second." .lopan/mine.sh\n' >> "$ly/.lopan/layers"

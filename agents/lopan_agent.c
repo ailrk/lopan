@@ -286,14 +286,17 @@ typedef struct {
     u32 seen_count;
 } Mcp;
 
-internal void mcp_fresh(Mcp *m) {
-    b32 changed = Proj_Refresh(m->proj);
-    if (m->ix && !changed)
-        return;
+internal void mcp_index(Mcp *m) {
     if (m->ix)
         Idx_Release(m->ix);
     m->ix = Idx_Make();
     Proj_Index(m->proj, m->ix);
+}
+
+internal void mcp_fresh(Mcp *m) {
+    b32 changed = Proj_Refresh(m->proj);
+    if (!m->ix || changed)
+        mcp_index(m);
 }
 
 internal String8 where_of(Index *ix, u32 n, Arena *arena) {
@@ -583,34 +586,67 @@ internal u64 *lines_of_all(Index *ix, Arena *arena, u32 *order) {
     return lines;
 }
 
-/* The layer `by`, run if it hasn't been on this index. Its drawing; empty, and why in o, if it can't be had. */
+/* is `own` among the words of a layer that can be asked for: does it run a command that came with the project? */
+internal b32 asked_own(String8 words) {
+    while (words.size)
+        if (Str8Match(Str8Eat(&words, ' '), Str8Lit("own")))
+            return b_true;
+    return b_false;
+}
+
+/* the measures an agent may have: those made here, and those the source makes that run no command of the project's */
+internal void out_measures_here(Index *ix, Layers *l, Out *o) {
+    for (u32 i = 0; i < Layers_Count(l); i++)
+        if (!Str8Match(Layers_Drawing(l, i), Str8Lit("lines")))
+            OutF(o, ", %.*s", Str8Expand(Layers_Name(l, i)));
+    String8 made = Str8Lit("layer:"), asked = Str8Lit("layer-ask:"); /* (an own one is never made for an agent) */
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        b32 is_made = Str8HasPrefix(a->key, made);
+        if (a->node != ix->root || (!is_made && !Str8HasPrefix(a->key, asked)))
+            continue;
+        String8 name = Str8Skip(a->key, is_made ? made.size : asked.size), words = a->value;
+        b32 lines = Str8Match(Str8Eat(&words, ' '), Str8Lit("lines"));
+        if (!lines && !asked_own(words) && !Layers_Has(l, name))
+            OutF(o, ", %.*s", Str8Expand(name));
+    }
+}
+
+/* The layer `by`, made if this index hasn't got it. Its drawing; empty, and why in o, if it can't be had. Some go by the index
+ * alone and are made here; the others are asked of whoever has the files (layer-ask) */
 internal String8 layer_ready(Mcp *m, Arena *arena, String8 by, Out *o) {
     Layers *l = Layers_Load(m->proj);
     u32 at = 0, count = Layers_Count(l);
     while (at < count && !Str8Match(Layers_Name(l, at), by))
         at++;
-    String8 drawing = Str8Copy(arena, Layers_Drawing(l, at));
-    b32 fits = at < count && !Str8Match(drawing, Str8Lit("lines"));
+    b32 here = at < count;
+    String8 asked = Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer-ask:"), by)); /* DRAWING [WORDS] */
+    String8 listed = Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer:"), by));
+    String8 drawing = Str8Copy(arena, here ? Layers_Drawing(l, at) : listed.size ? listed : Str8Eat(&asked, ' '));
+    b32 ran = Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer-ran:"), by)).size != 0;
+    b32 own = !here && !ran && asked_own(asked);
+    b32 fits = drawing.size && !Str8Match(drawing, Str8Lit("lines"));
+    Out said = OutMake();
     if (!fits) {
         OutF(o, "Nothing is measured by %.*s here. There is: lines", Str8Expand(by));
-        for (u32 i = 0; i < count; i++)
-            if (Layers_Own(l, i) && !Str8Match(Layers_Drawing(l, i), Str8Lit("lines")))
-                OutF(o, ", %.*s", Str8Expand(Layers_Name(l, i)));
+        out_measures_here(m->ix, l, o);
         OutStr(o, Str8Lit("."));
-    } else if (!Layers_Own(l, at)) {
+    } else if (own) {
         /* a command that came with the project: it is run when the user asks for it, not when an agent does */
         OutF(o, "%.*s is a layer of the project's own. It runs a command, so only the user can ask for it, in lopan.",
              Str8Expand(by));
         fits = b_false;
-    } else if (!Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer-ran:"), by)).size) {
-        Out said = OutMake();
+    } else if (!ran && here) {
         fits = Layers_Run(l, m->proj, m->ix, by, &said);
-        if (OutString(&said).size) {
-            OutStr(o, OutString(&said));
-            OutStr(o, Str8Lit("\n"));
-        }
-        ArenaRelease(said.arena);
+    } else if (!ran) {
+        fits = Proj_LayerGet(m->proj, by, b_false, &said);
+        mcp_index(m); /* (with it; or with what else changed meanwhile) */
     }
+    if (OutString(&said).size) {
+        OutStr(o, OutString(&said));
+        OutStr(o, Str8Lit("\n"));
+    }
+    ArenaRelease(said.arena);
     Layers_Release(l);
     return fits ? drawing : Str8(0, 0);
 }
@@ -2138,12 +2174,15 @@ int main(int argc, char **argv) {
         return 1;
     }
     m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
-    m.proj = Proj_Open(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours); /* it never shows code */
+    String8 error;
+    if (OS_StatPath(m.root).kind != OS_Kind_Dir)
+        error = Str8Lit("is not a directory");
+    else /* (it never shows code) */
+        m.proj = Proj_OpenHere(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours, m.keep, &error);
     if (!m.proj) {
-        fprintf(stderr, "lopan-agent: %s is not a directory\n", (char *)Str8CStr(m.keep, dir));
+        fprintf(stderr, "lopan-agent: %s: %s\n", (char *)Str8CStr(m.keep, dir), (char *)Str8CStr(m.keep, error));
         return 1;
     }
-    Proj_KeepRunning(m.proj);
 
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));

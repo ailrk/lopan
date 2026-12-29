@@ -1282,12 +1282,3 @@ void Proj_SaveGroups(Project *p, String8 groups) {
     }
     ArenaRelease(arena);
 }
-
-void Scan_Run(Index *ix, String8 root, String8 grain) {
-    Project *p = Proj_Open(root, grain, 0);
-    if (!p) {
-        ix->error = Str8F(ix->arena, "%.*s is not a directory", Str8Expand(root));
-        return;
-    }
-    Proj_Index(p, ix);
-}

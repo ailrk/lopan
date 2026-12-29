@@ -166,6 +166,7 @@ typedef struct {
 /* what lopan serve remembers between questions */
 typedef struct {
     Project *p;
+    u32 flags;         /* a project is opened with these (Proj_Quiet and so on) */
     Arena *sent_arena; /* what the index as last sent was */
     Sums sent;
     u64 version; /* of the index as last sent; 0: none sent */
@@ -409,7 +410,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         st->layers = 0;
         if (p)
             Proj_Close(p);
-        *pp = p = Proj_Open(f[0], f[1], Proj_Quiet);
+        *pp = p = Proj_Open(f[0], f[1], st->flags);
         st->version = 0; /* another project: the next index is whole */
         st->greeted = b_false;
         if (!p) {
@@ -417,7 +418,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        st->layers = Served_Make(p);
+        st->layers = Served_Make(p, (st->flags & Proj_Quiet) != 0);
         /* its grains. For one that isn't among them the map is cut by `def`, and says so by putting that first */
         char const *const own[] = { "file", "interface", "def", "block" };
         b32 known = b_false;
@@ -464,7 +465,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     } else if (Str8Match(word, Str8Lit("grain"))) {
         /* grain NAME: the same project, cut another way, on this connection */
         wire_fields(arena, body, f, 1);
-        Project *q = Proj_Open(p->root, f[0], Proj_Quiet);
+        Project *q = Proj_Open(p->root, f[0], st->flags);
         if (!q) {
             OutStr(o, Str8Lit("the project could not be opened again"));
             return Str8Lit("no");
@@ -555,7 +556,7 @@ internal void serve_over(Serving *st) {
 void Proj_Serve(void) {
     Wire *in = (Wire *)calloc(1, sizeof(Wire));
     in->fd = OS_STDIN;
-    Serving st = { 0 };
+    Serving st = { .flags = Proj_Quiet };
     for (;;) {
         /* A frontend that stays is ended when nothing was asked for a while: a refresh does that, but a window that is
          * paused, or behind a connection that sleeps, asks for none. Without one this waits as long as it takes */
@@ -986,17 +987,91 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
     return !r->index_stale;
 }
 
-b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why) {
+internal b32 layer_want(Project *p, String8 name, b32 on, b32 by_user, Arena *arena, String8 *why) {
     ArenaTemp t = ScratchGet(&arena, 1);
     String8 body[3] = { name, on ? Str8Lit("1") : Str8Lit("0"), Str8Lit("user") };
     Out o = OutMake();
-    out_fields(&o, body, on ? 3 : 2);
+    out_fields(&o, body, on && by_user ? 3 : 2);
     String8 answer;
     b32 done = remote_ask(p->remote, t.arena, "layer", OutString(&o), &answer);
     *why = Str8Copy(arena, answer);
     ArenaRelease(o.arena);
     ScratchRelease(t);
     return done;
+}
+
+b32 Proj_LayerWant(Project *p, String8 name, b32 on, Arena *arena, String8 *why) {
+    return layer_want(p, name, on, b_true, arena, why);
+}
+
+/* what the root of the index held says under `key`; that index isn't linked */
+internal String8 held_root_says(Remote *r, String8 key) {
+    for (u32 i = 0; r->held && i < r->held->attr_count; i++) {
+        Attr *a = &r->held->attrs[i];
+        if (Str8Match(a->key, key) && Str8Match(Idx_Id(r->held, a->id), Str8Lit(".")))
+            return a->value;
+    }
+    return Str8(0, 0);
+}
+
+String8 Proj_LayersAsked(Project *p, Arena *arena) {
+    Index *held = p->remote ? p->remote->held : 0;
+    String8 names = { 0 }, lead = Str8Lit("layer-ask:");
+    for (u32 i = 0; held && i < held->attr_count; i++) {
+        Attr *a = &held->attrs[i];
+        if (Str8HasPrefix(a->key, lead) && Str8Match(Idx_Id(held, a->id), Str8Lit(".")))
+            names = Str8Cat3(arena, names, Str8Skip(a->key, lead.size), Str8Lit("\n"));
+    }
+    return names;
+}
+
+/* what the source said of a layer since the last look (warn, a phrase, the layer's name), as a sentence. False: it failed */
+internal b32 layer_news(String8 news, String8 name, Arena *arena, Out *message) {
+    while (news.size) {
+        String8 line = Str8Eat(&news, '\n');
+        if (!Str8Match(Str8Eat(&line, '\t'), Str8Lit("warn")))
+            continue;
+        Str8Eat(&line, '\t');
+        String8 said = Str8Unescape(arena, Str8Eat(&line, '\t'));
+        usize at = Str8FindSubstr(said, Str8Lit("%.*s"));
+        if (at == STR8_NOT_FOUND || !Str8Match(Str8Unescape(arena, line), name))
+            continue;
+        OutF(message, "%.*s%.*s%.*s", Str8Expand(Str8Prefix(said, at)), Str8Expand(name),
+             Str8Expand(Str8Skip(said, at + 4)));
+        if (Str8Match(said, Str8Lit("layer %.*s failed")))
+            return b_false;
+    }
+    return b_true;
+}
+
+b32 Proj_LayerGet(Project *p, String8 name, b32 by_user, Out *message) {
+    Remote *r = p->remote;
+    Arena *arena = ArenaAlloc(GB(1));
+    String8 ran = Str8Cat2(arena, Str8Lit("layer-ran:"), name), why, news, stats;
+    if (Proj_Look(p, 0, arena, &news,
+                  &stats)) /* (what it has to say of itself comes first: not taken for the layer's) */
+        remote_index_fetch(r, arena);
+    b32 here = held_root_says(r, ran).size != 0, ok = here || layer_want(p, name, b_true, by_user, arena, &why);
+    if (!ok)
+        OutStr(message, why);
+    while (ok && !here) {
+        ArenaTemp t = ArenaTempBegin(arena);
+        b32 changed = Proj_Look(p, 0, arena, &news, &stats);
+        ok = layer_news(news, name, arena, message);
+        if (ok && changed) {
+            remote_index_fetch(r, arena);
+            here = held_root_says(r, ran).size != 0;
+        }
+        if (ok && r->dead) {
+            OutStr(message, Str8Lit("the connection is gone"));
+            ok = b_false;
+        }
+        ArenaTempEnd(t);
+        if (ok && !here)
+            OS_SleepMs(10);
+    }
+    ArenaRelease(arena);
+    return ok;
 }
 
 b32 Proj_IndexCame(Project *p) {
@@ -1556,35 +1631,52 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     return remote_project(r, f, grain, flags);
 }
 
-/* a directory of this machine, over a way that is there: `r` goes to the project, or is let go of */
-internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+/* a directory of this machine opened over a way that is there, without its map yet; f: what it answered (remote_project).
+ * False if it refused; *error says why */
+internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, String8 *f, String8 *error) {
     Out ask = OutMake();
-    String8 asked[2] = { dir, grain }, answer, f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    String8 asked[2] = { dir, grain }, answer;
     out_fields(&ask, asked, 2);
-    b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer), map_came = b_false;
+    b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer);
     ArenaRelease(ask.arena);
-    if (opened) {
-        wire_fields(arena, answer, f, 5);
-        r->flags = source_flags(f[2]);
-        r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
-        map_came = remote_index_fetch(r, arena);
+    if (!opened) {
+        *error = Str8Copy(arena, answer);
+        return b_false;
     }
+    wire_fields(arena, answer, f, 5); /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    r->flags = source_flags(f[2]);
+    r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
+    return b_true;
+}
+
+/* and with its map: `r` goes to the project, or is let go of */
+internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+    String8 f[5];
+    b32 opened = remote_opens(r, dir, grain, arena, f, error);
+    b32 map_came = opened && remote_index_fetch(r, arena);
     opening_over();
     if (map_came)
         return remote_project(r, f, grain, flags);
-    *error = opened ? Str8Lit("the program that reads the project ended before the map came") : Str8Copy(arena, answer);
+    if (opened)
+        *error = Str8Lit("the program that reads the project ended before the map came");
     remote_close(r);
     return 0;
+}
+
+/* questions answered in this program, by a call; flags: a project is opened with these */
+internal Remote *remote_by_call(u32 flags) {
+    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    r->kept = ArenaAlloc(GB(16));
+    r->here = (Serving *)calloc(1, sizeof(Serving));
+    r->here->flags = flags;
+    return r;
 }
 
 /* The directory `dir` of this machine, asked the same questions as one elsewhere, but answered in this program, by a
  * call: nothing is started. 0 if not; *error says why */
 Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
     *error = Str8(0, 0);
-    Remote *r = (Remote *)calloc(1, sizeof(Remote));
-    r->kept = ArenaAlloc(GB(16));
-    r->here = (Serving *)calloc(1, sizeof(Serving));
-    return open_here(r, dir, grain, flags, arena, error);
+    return open_here(remote_by_call(flags), dir, grain, flags, arena, error);
 }
 
 /* The same, answered by `lopan serve`, started for it: the lopan beside this program. Without one there, by a call */
@@ -1610,6 +1702,61 @@ Project *Proj_OpenServed(String8 dir, String8 grain, u32 flags, Arena *arena, St
         *error = Str8F(arena, "`%.*s` ended without answering", Str8Expand(near));
     remote_close(r);
     return 0;
+}
+
+/* those records of a part that are wanted (Idx_Nodes and so on), as they stand */
+internal void part_print(String8 part, u32 what, Out *o) {
+    static struct {
+        char const *begins;
+        u32 what;
+    } const records[] = { { "a\t.\tlayer", 0 }, /* (which layers can be asked for: nobody can ask who reads this) */
+                          { "n\t", Idx_Nodes },
+                          { "a\t", Idx_Attrs },
+                          { "e\t", Idx_Edges },
+                          { "r\t", Idx_Refs } };
+    while (part.size) {
+        String8 line = Str8Eat(&part, '\n');
+        for (u32 i = 0; i < ArrayCount(records); i++)
+            if (Str8HasPrefix(line, Str8C(records[i].begins))) {
+                if (what & records[i].what) {
+                    OutStr(o, line);
+                    OutStr(o, Str8Lit("\n"));
+                }
+                break;
+            }
+    }
+}
+
+/* The index of a directory here, written as it comes, a part at a time: it is never read. False, and why, if it did not
+ * come whole */
+b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error) {
+    String8 f[5];
+    Remote *r = remote_by_call(0);
+    if (!remote_opens(r, dir, grain, arena, f, error)) {
+        remote_close(r);
+        return b_false;
+    }
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 answer;
+    b32 came =
+        remote_ask(r, t.arena, "index-delta", Str8F(t.arena, "\t%llu", (unsigned long long)index_part_size()), &answer);
+    OutStr(o, Str8Lit("lopan\t1\n"));
+    while (came) {
+        String8 head = Str8Eat(&answer, '\n'); /* `full V[ more]`, then `V[ more]` */
+        if (Str8HasPrefix(head, Str8Lit("full ")))
+            head = Str8Skip(head, 5);
+        String8 version = Str8Copy(arena, Str8Eat(&head, ' '));
+        part_print(answer, what, o);
+        if (!Str8Match(head, Str8Lit("more")))
+            break;
+        ArenaPopTo(t.arena, t.pos);
+        came = remote_ask(r, t.arena, "index-part", version, &answer);
+    }
+    if (!came)
+        *error = Str8Copy(arena, answer);
+    ScratchRelease(t);
+    remote_close(r);
+    return came;
 }
 
 internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
@@ -1904,6 +2051,41 @@ internal void remote_index(Project *p, Index *ix) {
     }
 }
 
+/* An index given away: nobody can ask for a layer any more who has it. Those that could be asked for (layer-ask:NAME DRAWING
+ * [WORDS]) are listed as all are (layer:NAME DRAWING), or go */
+internal void layers_not_asked(Index *ix, b32 listed) {
+    String8 lead = Str8Lit("layer-ask:");
+    u32 kept = 0;
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr a = ix->attrs[i];
+        if (Str8HasPrefix(a.key, lead) && Str8Match(Idx_Id(ix, a.id), Str8Lit("."))) {
+            if (!listed)
+                continue;
+            a.key = Str8Cat2(ix->arena, Str8Lit("layer:"), Str8Skip(a.key, lead.size));
+            a.value = Str8Eat(&a.value, ' ');
+        }
+        ix->attrs[kept++] = a;
+    }
+    ix->attr_count = kept;
+}
+
+Index *Proj_TakeIndex(Project *p, b32 layers) {
+    Remote *r = p->remote;
+    b32 as_it_stands = r && r->held && !r->index_stale && !(r->flags & (Source_InSight | Source_BoxesRelative));
+    if (!as_it_stands) {
+        Index *ix = Idx_Make();
+        Proj_Index(p, ix);
+        layers_not_asked(ix, layers);
+        Idx_Link(ix);
+        return ix;
+    }
+    Index *ix = r->held;
+    r->held = 0; /* (the next look asks for all of it) */
+    layers_not_asked(ix, layers);
+    Idx_Link(ix);
+    return ix;
+}
+
 /* The colours among a text's spans (LINE COL LEN CLASS ...): what a node's
  * own text shows of them. What else a span says is for pages (spans_parse) */
 internal Paint *paints_parse(Arena *arena, String8 spans, u32 *count) {
@@ -2164,7 +2346,7 @@ b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news, String
         return Proj_Changed(p) && Proj_Refresh(p);
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(&arena, 1);
-    b32 changed = remote_refresh_view(p, remote_view_change(r, t.arena, v));
+    b32 changed = remote_refresh_view(p, v ? remote_view_change(r, t.arena, v) : Str8(0, 0));
     *news = Str8Copy(arena, r->news);
     *stats = Str8Copy(arena, r->stats);
     r->news = r->stats = Str8(0, 0);

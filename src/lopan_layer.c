@@ -454,8 +454,8 @@ typedef struct {
     Index *ix;
     String8 root, path, answer;
     OS_Running who;
-    b32 ok;
-    u32 state; /* Making_... */
+    b32 ok, says; /* says: on stderr, why a command failed */
+    u32 state;    /* Making_... */
 } Making;
 
 enum {
@@ -481,6 +481,7 @@ struct Served {
     Wanted v[32];
     u32 count;
     b32 changed; /* what is sent of them is another than when last asked (Served_Look) */
+    b32 quiet; /* else it answers a command in a terminal, that is told what went wrong and ended by Ctrl+C with all it runs */
 };
 
 internal void making_free(Making *m) {
@@ -490,7 +491,11 @@ internal void making_free(Making *m) {
 
 internal void making_work(void *arg) {
     Making *m = arg;
-    m->ok = layer_fetch(m->l, m->d, m->ix, m->root, m->path, &m->who, m->arena, &m->answer, 0);
+    Out why = OutMake();
+    m->ok = layer_fetch(m->l, m->d, m->ix, m->root, m->path, &m->who, m->arena, &m->answer, &why);
+    if (!m->ok && m->says)
+        OS_EPrintF("%.*s\n", Str8Expand(OutString(&why)));
+    ArenaRelease(why.arena);
     Idx_Release(m->ix);
     if (__atomic_exchange_n(&m->state, Making_Done, __ATOMIC_ACQ_REL) == Making_Unwanted)
         making_free(m);
@@ -533,7 +538,8 @@ internal void making_start(Served *s, Wanted *w, Project *p, Index *ix) {
     m->l = layers_copy(s->l);
     m->d = layer_def(m->l, w->name);
     m->root = Str8Copy(arena, Proj_Root(p));
-    m->who.family = b_true; /* (a script of the project's may start others) */
+    m->who.family = s->quiet; /* (a script of the project's may start others) */
+    m->says = !s->quiet;
     w->stale = b_false;
     m->path = layer_kept_at(m->d, p, arena);
     m->ix = ix ? ix : Idx_Make();
@@ -544,11 +550,12 @@ internal void making_start(Served *s, Wanted *w, Project *p, Index *ix) {
         making_work(m);
 }
 
-Served *Served_Make(Project *p) {
+Served *Served_Make(Project *p, b32 quiet) {
     Arena *arena = ArenaAlloc(MB(1));
     Served *s = PushStruct(arena, Served);
     s->arena = arena;
     s->l = Layers_Load(p);
+    s->quiet = quiet;
     OS_SetEnv("LOPAN_HOME", Lopan_Home(arena)); /* (for the commands: before there is a thread that reads it) */
     return s;
 }
