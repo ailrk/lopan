@@ -128,8 +128,10 @@ adds nothing of it.
 
 - Stopping Claude Code with Esc runs no hook, so the session still looks
   busy. After five minutes lopan offers `send anyway`.
-- Without the hooks lopan doesn't know what a session does. It then says
-  so, and sends only when you click `send anyway`.
+- A session you have just opened counts as resting until its hooks tell
+  otherwise. Without the hooks (in `~/.claude/settings.json`) lopan doesn't
+  know what a session does. It then says so, and sends only when you click
+  `send anyway`.
 - `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
   an update, start the session again.
 - On Windows this hasn't been tried with Claude Code itself.

@@ -9,7 +9,7 @@ source=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config" LOPAN_SETTINGS="$t/settings"
-export LC_ALL=C SDL_VIDEODRIVER=dummy LOPAN_FROM=claude CLAUDE_CODE_SESSION_ID=0f0b41c8
+export LC_ALL=C SDL_VIDEODRIVER=dummy CLAUDE_CONFIG_DIR="$t/claude" LOPAN_FROM=claude CLAUDE_CODE_SESSION_ID=0f0b41c8
 unset COPILOT_AGENT_SESSION_ID CLAUDE_PID || true
 desks=$t/state/lopan/maps
 bad=0

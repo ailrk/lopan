@@ -11,6 +11,7 @@ os.makedirs(code + "/src")
 open(code + "/src/a.c", "w").write("int main(void) {\n    return 0;\n}\n")
 env = dict(os.environ, XDG_STATE_HOME=top + "/s", XDG_CACHE_HOME=top + "/c", XDG_CONFIG_HOME=top + "/k")
 env.pop("LOPAN_FROM", None)
+env["CLAUDE_CONFIG_DIR"] = top + "/claude"
 sessions, failed = top + "/s/lopan/sessions", 0
 
 
@@ -181,6 +182,28 @@ check("a place of another window's map is said as the session knows it",
 a.ask("tools/call", {"name": "say", "arguments": {"text": "heard", "answers": "5", "place": "src/a.c"}})
 check("the answer goes to the window that asked, with the place as that names it",
       ("say", "one", "5", "claude", "code/src/a.c", "heard") in inbox(work) and not any("heard" in m for m in inbox(code)))
+
+# one that was just opened, where nobody has typed yet. As lopan 0.10 set the hooks up, which don't tell of a start
+new = Agent("new-1")
+check("without hooks nobody knows what it does", about(box("new-1"))[4] == "" and "Answer with the say tool" in new.hello["result"]["instructions"])
+new.end()
+hooks = {e: [{"hooks": [{"type": "command", "command": "lopan-agent hook --from claude"}]}] for e in ("UserPromptSubmit", "Stop", "PostToolUse")}
+os.makedirs(env["CLAUDE_CONFIG_DIR"])
+json.dump({"hooks": hooks}, open(env["CLAUDE_CONFIG_DIR"] + "/settings.json", "w"))
+new = Agent("new-2")
+N = box("new-2")
+check("with them it rests till one says otherwise", about(N)[4] == "rests" and "comes to their window by itself" in new.hello["result"]["instructions"])
+new.put({"method": "notifications/initialized"})
+write(N, 70, "", "hello")
+check("and can be written to", came(new.get()) == (TO, "hello", {"number": "70"}))
+hooked(new, "UserPromptSubmit", session_id="new-2", prompt="hello")
+time.sleep(0.8)
+check("it works as soon as a prompt was told", about(N)[4] == "works")
+new.end()
+json.dump({"hooks": hooks, "disableAllHooks": True}, open(env["CLAUDE_CONFIG_DIR"] + "/settings.json", "w"))
+new = Agent("new-3")
+check("hooks that are switched off tell nothing", about(box("new-3"))[4] == "")
+new.end()
 
 # from a map of something else: its places are ids, and all that this turn says goes there
 a.does("rests", 31)

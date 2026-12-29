@@ -6,7 +6,7 @@ import json, os, stat, subprocess, sys, time
 agent, project = sys.argv[1:3]
 state = os.environ["XDG_STATE_HOME"] + "/lopan"
 wrong = []
-env = dict({k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}, CLAUDE_CODE_SESSION_ID="first-1")  # as Claude Code sets it, once, when it starts the server
+env = dict({k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}, CLAUDE_CODE_SESSION_ID="first-1", CLAUDE_CONFIG_DIR=project + "/no-such")  # as Claude Code sets it, once, when it starts the server
 
 
 def hook(event, session, by_shell=False, **more):

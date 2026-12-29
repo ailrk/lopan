@@ -282,6 +282,8 @@ typedef struct {
     b32 ready;        /* the handshake is over: it may be told things */
     b32 by_lines;     /* this is `lopan-agent mailbox`: no MCP */
     u32 pid;          /* the agent's process */
+    b32 hooks;        /* Claude Code runs lopan's hooks with each prompt and at the end of each turn */
+    u64 began;        /* seconds since 1970 */
     u64 call_turn;    /* the message that began the turn this call is of, where the agent says so with it; else 0 */
     MapReader reader; /* who asks for other maps; lock -1: nobody has yet */
     /* what came with the user's messages from other maps: whose map, and the word that shows it was this session */
@@ -1016,6 +1018,12 @@ internal Session session_now(Mcp *m, Arena *arena) {
         s = session_read(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), m->pid));
     if (m->call_turn)
         s.turn = m->call_turn;
+    /* Just opened, and no hook has run yet: nothing was typed, so it rests, and the first prompt will be told. (A start is told
+     * only by hooks set up with 0.11) */
+    if (!s.state.size && !s.id.size && m->hooks) {
+        s.state = Str8Lit("rests");
+        s.since = m->began;
+    }
     if (!s.id.size)
         s.id = OS_Env("CLAUDE_CODE_SESSION_ID");
     if (!s.id.size)
@@ -1251,12 +1259,17 @@ internal void tool_maps(Mcp *m, Arena *arena, JVal *args, Out *o) {
         else
             quiet++;
     }
+    for (u32 i = 0, read = 0; i < count; i++)
+        if (Str8Match(how[i], Str8Lit("ok")) && !read++)
+            OutStr(o, Str8Lit("(What stands after `map` is for these tools. The user knows a map by what comes after "
+                              "the colon.)\n"));
     /* of the others no more than that they are there: not what they are of */
     if (asked)
         OutF(o,
              "%u map%s open that you may not read yet. The user is being asked in lopan's window and hasn't answered. "
-             "Go "
-             "on with other work, or tell them; then call maps again.\n",
+             "They see that question, so mention it once at most. Go on with other work, or end your turn; then call "
+             "maps "
+             "again.\n",
              asked, asked == 1 ? " is" : "s are");
     if (no)
         OutF(o, "%u map%s open that the user doesn't allow you to read.\n", no, no == 1 ? " is" : "s are");
@@ -1308,11 +1321,9 @@ internal void map_put(Mcp *m, Arena *arena, String8 name, MapAsk ask, Out *o) {
         part_seen(m, &ask, desks[at], part, o);
         OutStr(o, text);
     } else if (Str8Match(how, Str8Lit("asked")))
-        OutStr(
-            o,
-            Str8Lit(
-                "You may not read this map yet. The user is being asked in lopan's window and hasn't answered. Go on "
-                "with other work, or tell them."));
+        OutStr(o, Str8Lit("You may not read this map yet. The user is being asked in lopan's window and hasn't "
+                          "answered. They see "
+                          "that question, so mention it once at most. Go on with other work, or end your turn."));
     else if (Str8Match(how, Str8Lit("full")))
         OutStr(o, Str8Lit("So many agents have asked there that the user can't be asked for you."));
     else if (how.size)
@@ -1532,7 +1543,8 @@ internal void run_hook(String8 dir, String8 from) {
         (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
         /* Claude Code reads what this prints as context for the prompt: that the
          * user watches, and how to keep them in the picture */
-        if (event.size && root.size && !of.desk.size)
+        if (event.size && root.size &&
+            !of.root.size) /* (to one from the window they are in the server's instructions) */
             printf(
                 "lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
                 "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
@@ -2281,12 +2293,14 @@ internal char const *tools_json =
     "it is "
     "one they wrote to you in lopan\"}},\"required\":[\"text\"]}},"
     "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it; or "
-    "several at once, with places: it lights up all of them and goes to where all are in view. Use it "
+    "several together, in one call with places: it lights up all of them and goes to where all are in view. Each call "
+    "ends what the one before showed, so never call it once for each place. Use it "
     "when the user asks to see something, or to point at what you are talking about. The user's settings may only "
     "allow a pointer in the timeline.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"places\":{\"type\":"
     "\"array\","
-    "\"items\":{\"type\":\"string\"},\"description\":\"instead of place: those to light up together, 32 at most\"},"
+    "\"items\":{\"type\":\"string\"},\"description\":\"instead of place, whenever there are two or more: all of them, "
+    "32 at most\"},"
     "\"map\":{\"type\":\"string\",\"description\":\"the map the places are on, if it is another than this project's "
     "code: "
     "its name, as maps or the user's message has it\"},"
@@ -2332,13 +2346,21 @@ internal void reply_error(Out *wire, String8 id, int code, char const *message) 
 internal char const *mail_instructions =
     "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
     "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name "
-    "from the map, not their words. It is the user who writes: take it as you take what they type here. Answer with "
-    "the say tool, your words in text and that number in answers: beside the map they see what you say there, not "
-    "your terminal. If the message has map=\"...\", they wrote from a map of something else than this project's code "
+    "from the map, not their words. It is the user who writes: take it as you take what they type here. If the message "
+    "has map=\"...\", they wrote from a map of something else than this project's code "
     "(a "
     "running program, a cluster, a database): place is an id on that map, and maps, read, find, describe, inside and "
     "show "
-    "take that name as map, once the user allows it.";
+    "take that name as map, once the user allows it. That name is for your tools alone: the user has never seen it. To "
+    "them speak of the map by what it shows, as maps tells you, or just of this map.";
+/* where the answer goes: the end of the turn comes to the window by a hook, or it doesn't */
+internal char const *mail_answer_by_itself =
+    "What you write at the end of your turn comes to their window by itself: just answer there, once. Don't send the "
+    "same with say, before or after. Use say, with that number in answers, only for what they must know long before "
+    "you are done.";
+internal char const *mail_answer_by_say =
+    "Answer with the say tool, your words in text and that number in answers: beside the map they see what you say "
+    "there, not your terminal.";
 
 /* whose the mailbox is now: said again when the session has another id or name */
 internal void mail_whose(Mcp *m, Arena *arena) {
@@ -2380,6 +2402,18 @@ internal String8 place_for_agent(Mcp *m, Arena *arena, UserMsg const *u) {
  * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
  * began has ended. A session of which nobody says what it does gets none; the window sees that, too. But for one that the
  * user sent all the same */
+/* Are lopan's hooks there that tell of a prompt and of the end of a turn? Only then is it known when the session works, and do
+ * its last words reach the window by themselves */
+internal b32 claude_tells(Arena *arena) {
+    String8 path = Str8PathJoin(arena, home_path(arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
+    JVal *root = j_parse_text(arena, OS_FileRead(arena, path)), *hooks = j_get(root, "hooks"),
+         *off = j_get(root, "disableAllHooks");
+    if (!hooks || hooks->kind != J_Obj || (off && off->kind == J_Bool && off->b))
+        return b_false;
+    JVal *prompt = j_get(hooks, "UserPromptSubmit"), *stop = j_get(hooks, "Stop");
+    return prompt && stop && has_our_hook(prompt, Str8(0, 0)) && has_our_hook(stop, Str8(0, 0));
+}
+
 /* a message as Claude Code's channel takes it */
 internal void mail_channel(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
     OutStr(wire, Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
@@ -2615,8 +2649,10 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
                 m->from = Str8Copy(m->keep, client);
         }
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
-        if (Str8Match(m->from, Str8Lit("claude")))
+        if (Str8Match(m->from, Str8Lit("claude"))) {
             m->takes = b_true;
+            m->hooks = claude_tells(arena);
+        }
         mail_whose(m, arena); /* (one that takes no mail stands in the window's list, too) */
         Out r = OutMake();
         OutF(&r,
@@ -2625,7 +2661,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
              use, m->takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
         /* (Copilot's extension hands them on, of which this program sees nothing) */
         b32 told = m->takes || Str8Match(m->from, Str8Lit("copilot"));
-        j_put_str(&r, told ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
+        j_put_str(&r, told ? Str8F(arena, "%s %s %s", instructions, mail_instructions,
+                                   m->takes && !m->hooks ? mail_answer_by_say : mail_answer_by_itself)
+                           : Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
         ArenaRelease(r.arena);
@@ -2739,6 +2777,7 @@ int main(int argc, char **argv) {
     m.box.lock = m.reader.lock = -1;
     m.whose_arena = ArenaAlloc(MB(1));
     m.pid = OS_ParentPid();
+    m.began = OS_UnixTime();
     m.root = mailbox ? Str8(0, 0) : OS_RealPath(m.keep, dir);
     if (mailbox && !mailbox_begin(&m, argc, argv)) {
         fprintf(stderr, "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n");
