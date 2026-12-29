@@ -268,7 +268,8 @@ typedef struct {
     String8 root;
     String8 from; /* who the agent is, for the user's timeline */
     Arena *keep;  /* what lives as long as the session */
-    Mailbox box;  /* what the user writes to this session in the window; lock -1: the agent takes nothing that way */
+    Mailbox box;  /* what the user writes to this session in the window; lock -1: none is open */
+    b32 takes;    /* the agent takes messages that way; if no mailbox could be opened, that is tried again */
     AgentSession whose;
     Arena *whose_arena;
     b32 handed; /* a message was, and the turn it began has not ended yet: */
@@ -1819,14 +1820,15 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         }
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
         if (Str8Match(m->from, Str8Lit("claude")))
+            m->takes = b_true;
+        if (m->takes)
             mail_whose(m, arena);
-        b32 takes = m->box.lock != -1;
         Out r = OutMake();
         OutF(&r,
              "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
              "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
-             use, takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
-        j_put_str(&r, takes ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
+             use, m->takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
+        j_put_str(&r, m->takes ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
         ArenaRelease(r.arena);
@@ -1938,9 +1940,8 @@ int main(int argc, char **argv) {
         OS_MemCommit(buf + have, 65536);
         /* while no question comes: what the user wrote is handed on; and now and then, frontends long unasked are
          * ended. (An agent can be quiet for days; what it started should not wait with it.) */
-        b32 mail = m.box.lock != -1;
-        if (!OS_ReadWithin(OS_STDIN, mail ? MAIL_MS : IDLE_MS)) {
-            if (mail) {
+        if (!OS_ReadWithin(OS_STDIN, m.takes ? MAIL_MS : IDLE_MS)) {
+            if (m.takes) {
                 ArenaClear(arena);
                 mail_deliver(&m, arena);
             }
