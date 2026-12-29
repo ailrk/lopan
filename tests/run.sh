@@ -1533,15 +1533,21 @@ X
     "$lopan" edit "$rn" - < "$t/many.undo" > /dev/null 2>&1 || true
     check "edit: and its undo takes all of them back" '[ "$(grep -l "helper(" "$rn"/f*.c | wc -l)" = 300 ]'
 
-    # what the window shows, through `state` (key value lines) and its coordinates
+    # what the window shows, through `state` (key value lines) and its coordinates: a made-up map of functions. top calls mid, mid
+    # calls low, and sixty call hub. A text is a file's: a function is some lines of it
     st() { echo "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print; exit }'; }
+    views=$t/views.map
+    { printf 'n|.||dir||0|0|views\nn|a|.|file||1|7|a.c\nn|low|a|fn||1|3|low\nn|mid|a|fn||5|7|mid\nn|b|.|file||1|3|b.c\nn|top|b|fn||1|3|top\nn|hub|.|file||1|3|hub\nn|far|.|dir||0|0|far\n'
+      printf 't|a|int low(int x) {\\n    return x + 1;\\n}\\n\\nint mid(int x) {\\n    return low(x) + low(x + 1);\\n}\\n||\nt|b|int top(void) {\\n    return mid(3);\\n}\\n||\nt|hub|int hub(int x) {\\n    return x;\\n}\\n||\n'
+      printf 'e|call|top|mid|1|name\nr|call|top|2|12|mid|mid\ne|call|mid|low|2|name\nr|call|mid|6|12|low|low\nr|call|mid|6|21|low|low\n'
+      for k in $(seq 1 60); do printf 'n|far%s|far|file||1|3|far%s\nt|far%s|int far%s(int x) {\\n    return hub(x) * %s;\\n}\\n||\ne|call|far%s|hub|1|name\nr|call|far%s|2|12|hub|hub\n' $k $k $k $k $k $k $k; done; } | map "$views"
     ui=$t/ui
     cp -r "$m" "$ui"
     # the uses of a selection, and j to the first of them (the lists open, as the settings say)
     mkdir -p "$t/config/lopan" && printf 'info open\n' > "$t/config/lopan/settings"
-    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; state; type j; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; state; type j; state" 2>/dev/null) || true
     rm -f "$t/config/lopan/settings"
-    check "app: the uses of the selection are counted (got: $(st "$out" uses))" '[ "$(st "$out" uses)" -ge 1 ]'
+    check "app: the uses of the selection are counted (got: $(st "$out" uses))" '[ "$(st "$out" uses)" = 1 ]'
     check "app: j goes to the first use" '[ "$(echo "$out" | awk "\$1==\"use_at\"" | tail -1 | cut -d" " -f2)" = 1 ]'
     check "app: the panel lists lines of code under its rows" '[ "$(st "$out" info_code_rows)" -ge 1 ]'
     # a call in a function too long and too wide to be read whole: its line at a size to read (a row is 12 high)
@@ -1552,7 +1558,7 @@ X
     out=$("$app" "$wf" --size 1300x800 --script "goto a.c#swept; type j; wait 1; state" 2>/dev/null | awk '$1 == "sel_box" { y = $3 + $5 / 2 } $1 == "sel_at" { at = $3 } $1 == "camera" { c = $3 } END { printf "%.0f", 2 * (at - 400) / (y - c) }') || true
     check "app: a call in a long, wide function can be read when one goes to it (a row is $out high)" '[ "$out" -ge 12 ]'
     # what the selection depends on and what uses it: folded until opened
-    out=$("$app" "$ui" --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    out=$(on "$views" --script "goto mid; state" 2>/dev/null) || true
     check "app: the selection's lists start folded" '[ "$(st "$out" info_folded)" = 1 ]'
     # a broken line in what was saved costs that line, not the window
     bl=$t/broken
@@ -3111,89 +3117,84 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     # (heights as the state gives them: log, where the panel begins, panel)
     sides() { echo "$(st "$1" feed_h) $(st "$1" info_box)"; }
     for size in 1200x800 1200x420; do
-        folded=$(sides "$("$app" "$ui" --size $size --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null)") || true
+        folded=$(sides "$(on "$views" --size $size --script "type f; goto mid; state" 2>/dev/null)") || true
         check "app: folded, the selection's panel is as tall as its lines, the log has the rest ($size: $folded)" 'echo "$folded $size" | awk "{ split(\$4, s, \"x\"); exit !(\$3 > 60 && \$3 < 150 && \$2 - (58 + \$1) == 10 && \$2 + \$3 == s[2] - 12) }"'
     done
     printf 'info open\n' > "$t/config/lopan/settings"
-    open=$(sides "$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null)") || true
+    open=$(sides "$(on "$views" --size 1200x800 --script "type f; goto mid; state" 2>/dev/null)") || true
     check "app: open, each has its share ($open)" 'echo "$open" | awk "{ exit !(\$1 > 300 && \$1 < 350 && \$3 > 350) }"'
     # the gap between the two, both open, sets their split, and is kept
-    out=$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "type f; goto mid; state" 2>/dev/null) || true
     set -- $(st "$out" split_at)
     if [ -n "${2:-}" ]; then
-        out=$("$app" "$ui" --size 1200x800 --script "type f; goto web/lib/util.js#clamp; drag $1 $2 $1 $(($2 + 80)); state" 2>/dev/null) || true
+        out=$(on "$views" --size 1200x800 --script "type f; goto mid; drag $1 $2 $1 $(($2 + 80)); state" 2>/dev/null) || true
         check "app: dragging the gap changes the split (got: $(st "$out" split))" '[ "$(st "$out" split)" != "0.45" ]'
         check "app: and the split is kept" 'grep -q "^split 0\." "$t/config/lopan/settings"'
         rm -f "$t/config/lopan/settings"
     else fail "app: the gap between the panels is there to drag"; fi
     # the log's scroll bar, dragged to its top, shows the oldest
-    many=""
-    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do many="$many sh $lopan tell $ui --from tests 'line $k';"; done
-    out=$("$app" "$ui" --size 1200x800 --script "type f; $many refresh; state" 2>/dev/null) || true
+    { sed '1s/views$/talks/' "$views"; for k in $(seq 1 20); do printf 'say\t\tline %s\n' "$k"; done; } > "$t/talks.map"
+    out=$(on "$t/talks.map" --size 1200x800 --script "type f; refresh; state" 2>/dev/null) || true
     set -- $(st "$out" feed_bar)
     if [ -n "${3:-}" ]; then
-        out=$("$app" "$ui" --size 1200x800 --script "type f; $many refresh; drag $1 $(($3 - 4)) $1 $2; state" 2>/dev/null) || true
+        out=$(on "$t/talks.map" --size 1200x800 --script "type f; refresh; drag $1 $(($3 - 4)) $1 $2; state" 2>/dev/null) || true
         check "app: the log's scroll bar drags back to older lines (got: $(st "$out" feed_up))" '[ "$(st "$out" feed_up)" -gt 0 ]'
     else fail "app: a long log has a scroll bar"; fi
     # the selection's panel, too long for its room, scrolls by the wheel
-    out=$("$app" "$ui" --size 1200x420 --script "type f; goto web/main.js; state; wheel 100 400 -5; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x420 --script "type f; goto hub; state; wheel 100 400 -5; state" 2>/dev/null) || true
     if [ "$(st "$out" info_over)" -gt 0 ] 2>/dev/null; then
         check "app: the wheel scrolls the selection's panel" '[ "$(echo "$out" | awk "\$1==\"info_scroll\"" | tail -1 | cut -d" " -f2)" -gt 0 ]'
     fi
     # the corner button puts every panel away, and that is kept
-    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; state" 2>/dev/null) || true
     b=$(st "$out" panels_button)
-    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; click $b; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; click $b; state" 2>/dev/null) || true
     check "app: the corner button hides the panels" '[ "$(st "$out" panels_hidden)" = 1 ]'
     check "app: and that is kept" 'grep -q "^panels hidden$" "$t/config/lopan/settings"'
     rm -f "$t/config/lopan/settings"
     # a left drag pans, on code too; with `left select`, a left drag on code picks text, and Ctrl+C copies it
-    out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; wait 2; state" 2>/dev/null) || true
     set -- $(st "$out" code)
     if [ -n "${4:-}" ]; then
         fx=$(awk -v x=$1 -v c=$3 'BEGIN{printf "%d", x + c * 0.6}'); fy=$(awk -v y=$2 -v l=$4 'BEGIN{printf "%d", y + l * 0.5}')
         tx=$(awk -v x=$1 -v c=$3 'BEGIN{printf "%d", x + c * 8.4}'); ty=$(awk -v y=$2 -v l=$4 'BEGIN{printf "%d", y + l * 1.5}')
         printf 'left select\n' > "$t/config/lopan/settings"
-        out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; drag $fx $fy $tx $ty; key ctrl+c; state" 2>/dev/null) || true
+        out=$(on "$views" --size 1200x800 --script "goto mid; wait 2; drag $fx $fy $tx $ty; key ctrl+c; state" 2>/dev/null) || true
         check "app: with left select, a left drag on code picks text over two lines (got: $(st "$out" text_sel))" '[ -n "$(st "$out" text_sel)" ] && [ "$(st "$out" text_sel | cut -d" " -f1 | cut -d: -f1)" -lt "$(st "$out" text_sel | cut -d" " -f2 | cut -d: -f1)" ]'
         check "app: and Ctrl+C says it copied" 'echo "$out" | grep -q "copied 2 lines"'
         rm -f "$t/config/lopan/settings"
-        out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; drag $fx $fy $tx $ty; state" 2>/dev/null) || true
+        out=$(on "$views" --size 1200x800 --script "goto mid; wait 2; state; drag $fx $fy $tx $ty; state" 2>/dev/null) || true
         check "app: by default, the same drag pans and picks nothing" '! echo "$out" | grep -q "^text_sel" && [ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'
         rm -f "$t/config/lopan/settings"
     else fail "app: a function up close says where its code is"; fi
     # the 3D view: the button beside the corner one tilts the map; blocks stand up; up close it lies flat
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
-    out=$("$app" "$ui" --size 1200x800 --script "fit; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "fit; state" 2>/dev/null) || true
     tb=$(st "$out" tilt_button)
-    out=$("$app" "$ui" --size 1200x800 --script "fit; click $tb; $glide state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "fit; click $tb; $glide state" 2>/dev/null) || true
     check "app: 3D: the button tilts the map (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "1.00" ]'
     check "app: 3D: and that is kept" 'grep -q "^view 3d$" "$t/config/lopan/settings"'
     check "app: 3D: places stand up as blocks" '[ "$(st "$out" blocks)" -gt 0 ]'
     set -- $(st "$out" block); want=${1:-none}
-    out=$("$app" "$ui" --size 1200x800 --script "fit; $glide click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "fit; $glide click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
     check "app: 3D: a click on a block's top picks it (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" selected)" = "$want" ]'
     # and so is its near wall: seen, it is what is clicked, not the box that is hidden behind it
-    out=$("$app" "$ui" --size 1200x800 --script "fit; layer level; $glide state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "fit; layer level; $glide state" 2>/dev/null) || true
     set -- $(st "$out" block); want=${1:-none}; wall=$(st "$out" block_wall)
-    out=$("$app" "$ui" --size 1200x800 --script "fit; layer level; $glide click ${wall:-0 0}; wait 0.05; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "fit; layer level; $glide click ${wall:-0 0}; wait 0.05; state" 2>/dev/null) || true
     check "app: 3D: a click on its wall picks it, too (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" selected)" = "$want" ]'
-    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; $glide state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; $glide state" 2>/dev/null) || true
     check "app: 3D: up close, the map lies flat to read (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "0.00" ]'
     rm -f "$t/config/lopan/settings"
     # ---- what the reader does, and what it does to the map ----
-    vw=$t/views
-    mkdir -p "$vw/src" "$vw/.lopan"
-    printf 'int low(int x) {\n    return x + 1;\n}\n\nint mid(int x) {\n    return low(x) + low(x + 1);\n}\n' > "$vw/src/a.c"
-    printf 'int mid(int);\nint top(void) {\n    return mid(3);\n}\n' > "$vw/src/b.c"
-    for k in $(seq 1 60); do printf 'int far%d(int x) {\n    return hub(x) * %d;\n}\n\n' "$k" "$k"; done > "$vw/src/far.c"
-    printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
-    in_view() { "$app" "$vw" --size 1000x700 --script "$1" 2>/dev/null || true; }
+    vw=$t/long.map
+    in_view() { on "$vw" --size 1000x700 --script "$1" 2>/dev/null || true; }
     # a text too long to be read whole opens at its beginning, and the wheel reads on in it, over its columns
     # (code: where its first line is, x and y, then how wide a letter is and how high a line)
-    for k in $(seq 1 400); do echo "line $k of a long text"; done > "$vw/LONG.txt"
+    { sed '1s/views$/long/' "$views"; printf 'n\tlong\t.\tfile\t\t1\t400\tlong\na\tlong\tcols\t23\nt\tlong\t'; for k in $(seq 1 400); do printf 'line %s of a long text\\n' "$k"; done; printf '\t\t\n'; } > "$vw"
+    sed 's/return x;/return x + 1;/' "$vw" > "$t/long-2.map"
     # (where the text is on the whole map, how many columns it has, how far apart and how many lines high)
-    set -- $(in_view "goto LONG.txt; fit; state" | awk '$1 == "code" { print $2, $3, $5 } $1 == "text_columns" { print $2, $3, $4 }' | tr '\n' ' ')
+    set -- $(in_view "goto long; fit; state" | awk '$1 == "code" { print $2, $3, $5 } $1 == "text_columns" { print $2, $3, $4 }' | tr '\n' ' ')
     text_at() { # COLUMN LINE OF THE COLUMN'S SHARE (0 to 1): a point on it, on the whole map
         echo "$long" | awk -v c="$1" -v part="$2" '{ print int($1 + (c + 0.4) * $5), int($2 + part * $6 * $3) }'
     }
@@ -3204,9 +3205,13 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     set -- $(code "")
     x=${1:-0} y=${2:-0} lh=${3:-0}
     # wide and not long: it is all in sight, so it stands in the middle and not at the top
-    printf 'a line that is as wide as this one and then some more of it, up to a hundred letters or so, no less\nand a second\n' > "$vw/WIDE.txt"
-    mkdir -p "$t/wide-text"; mv "$vw/WIDE.txt" "$t/wide-text/"; echo 'scale 1.25' > "$t/wide-set"
-    middle=$(LOPAN_SETTINGS="$t/wide-set" "$app" "$t/wide-text" --size 900x800 --script "goto WIDE.txt; wait 1; state" 2>/dev/null | sed -n 's/^sel_at [0-9-]* //p') || true
+    map "$t/wide.map" <<'X'
+n|.||dir||0|0|wide
+n|wide|.|file||1|2|wide
+t|wide|a line that is as wide as this one and then some more of it, up to a hundred letters or so, no less\nand a second\n||
+X
+    echo 'scale 1.25' > "$t/wide-set"
+    middle=$(LOPAN_SETTINGS="$t/wide-set" "$app" "$t/wide.map" --with "$made" --size 900x800 --script "goto wide; wait 1; state" 2>/dev/null | sed -n 's/^sel_at [0-9-]* //p') || true
     check "app: a wide text of two lines stands in the middle (at $middle of 800)" '[ "${middle:-0}" -gt 350 ] && [ "$middle" -lt 450 ]'
     check "app: a long text opens at its beginning, to be read (got: $*)" '[ "$y" -gt 0 ] && [ "$y" -lt 120 ] && [ "$x" -gt 0 ] && [ "$x" -lt 500 ] && [ "${lh%.*}" -ge 12 ]'
     set -- $(code "wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
@@ -3235,8 +3240,8 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... Ctrl and the wheel zoom there (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
     set -- $(code "drag 600 400 560 380; wheel 600 400 -1;"); a=${1:-0} b=${2:-0} c=${3:-0}
     check "app: ... and so does the wheel alone once the map was dragged (got: $a $b $c)" '[ "${c%.*}" -lt "${lh%.*}" ]'
-    set -- $(code "wheel 600 400 -2; sh echo more >> $vw/src/hub.c; refresh; wait 1; wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
-    check "app: ... a file changed elsewhere doesn't end it (got: $a $b $c)" '[ "$a $c" = "$x $lh" ]'
+    set -- $(code "wheel 600 400 -2; sh mv $t/long-2.map $vw; refresh; wait 1; wheel 600 400 -2;"); a=${1:-0} b=${2:-0} c=${3:-0}
+    check "app: ... a text changed elsewhere doesn't end it (got: $a $b $c)" '[ "$a $c" = "$x $lh" ]'
     # the column clicked on is the one gone to, the line clicked on in sight: how many columns off to the left the
     # text's first one is, and how high the line clicked on stands
     went() { # COLUMN PART [SCRIPT]
@@ -3252,52 +3257,53 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "app: ... low in a column, the line clicked on is in sight (got: $*)" '[ "$col" = 1 ] && [ "$line" -gt 60 ] && [ "$line" -lt 640 ] && [ "$top" -lt 0 ]'
     set -- $(went 1 0.6 "wheel 600 400 -999; wheel 600 400 -2;"); col=$1 line=$2 top=$3
     check "app: ... and the wheel reads on from there, into the next (got: $*)" '[ "$col $top" = "2 $y" ]'
-    out=$(in_view "goto LONG.txt; fit; zoom 0.36; state" | awk '$1 == "sel_at" { x = $2; y = $3 } $1 == "text_columns" { w = $3 } END { print x, y, w }')
+    out=$(in_view "goto long; fit; zoom 0.36; state" | awk '$1 == "sel_at" { x = $2; y = $3 } $1 == "text_columns" { w = $3 } END { print x, y, w }')
     set -- $(in_view "fit; zoom 0.36; dclick ${out% *}; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
     check "app: ... where its columns are too narrow to be aimed at (${out##* } wide), its beginning (got: $a $b)" '[ "$a $b" = "$x $y" ]'
-    set -- $(in_view "goto LONG.txt; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
+    set -- $(in_view "goto long; wait 1; state" | awk '$1 == "code" { print $2, $3 }'); a=$1 b=$2
     check "app: ... by search it opens at its beginning, as ever (got: $*)" '[ "$a $b" = "$x $y" ]'
-    rm "$vw/LONG.txt"
-    printf 'int hub(int x) {\n    return x;\n}\n' > "$vw/src/hub.c"
-    # a pin's note: written, there the next time, and gone on with
-    at=$(st "$(in_view "goto src/a.c#mid; state")" sel_at)
-    in_view "goto src/b.c#top; type s; goto src/a.c#mid; rclick $at; menu Pin with a note; type why it matters; key enter" > /dev/null
-    noted=$(tr '\t\n' '=|' < "$vw/.lopan/pins")
-    check "app: a pin is kept with its note, and one without has none (got: $noted)" '[ "$noted" = "src/b.c#top=|src/a.c#mid=why it matters|" ]'
-    in_view "goto src/a.c#mid; rclick $at; menu Edit note; type , still; key enter" > /dev/null
-    noted=$(tr '\t\n' '=|' < "$vw/.lopan/pins")
-    check "app: the next time its note is there to go on with (got: $noted)" '[ "$noted" = "src/b.c#top=|src/a.c#mid=why it matters, still|" ]'
-    rm -f "$vw/.lopan/pins"
+    # a pin's note: written, there the next time, and gone on with (a script keeps it only in a folder .lopan of the map's own)
+    vw=$views
+    in_view "print" > /dev/null
+    mkdir "$(echo "$XDG_STATE_HOME"/lopan/remote/views-*)/.lopan"
+    pins=$(echo "$XDG_STATE_HOME"/lopan/remote/views-*)/.lopan/pins
+    at=$(st "$(in_view "goto mid; state")" sel_at)
+    in_view "goto top; type s; goto mid; rclick $at; menu Pin with a note; type why it matters; key enter" > /dev/null
+    noted=$(tr '\t\n' '=|' < "$pins")
+    check "app: a pin is kept with its note, and one without has none (got: $noted)" '[ "$noted" = "top=|mid=why it matters|" ]'
+    in_view "goto mid; rclick $at; menu Edit note; type , still; key enter" > /dev/null
+    noted=$(tr '\t\n' '=|' < "$pins")
+    check "app: the next time its note is there to go on with (got: $noted)" '[ "$noted" = "top=|mid=why it matters, still|" ]'
+    rm -f "$pins"
     # another window on the project keeps pins of its own meanwhile (here: a line added to the file, one taken out): each
     # keeps what the other did, and a note, a pin more and a pin less are done to what is there
-    pins="$vw/.lopan/pins"
-    printf 'src/b.c#top\told\nsrc/hub.c#hub\t\n' > "$pins"
-    theirs="printf 'src/b.c#top\\told\\nsrc/far.c#far1\\ttheirs\\n' > $pins"
+    printf 'top\told\nhub\t\n' > "$pins"
+    theirs="printf 'top\\told\\nfar1\\ttheirs\\n' > $pins"
     printf '%s\n' "$theirs" > "$t/theirs.sh"
-    out=$(in_view "sh sh $t/theirs.sh; goto src/a.c#mid; type s; pins")
+    out=$(in_view "sh sh $t/theirs.sh; goto mid; type s; pins")
     kept=$(tr '\t\n' '=|' < "$pins")
-    check "app: a pin is added to what another window kept (got: $kept, shown here: $out)" '[ "$kept" = "src/b.c#top=old|src/far.c#far1=theirs|src/a.c#mid=|" ] && [ "$out" = 3 ]'
-    in_view "sh sh $t/theirs.sh; goto src/b.c#top; type s" > /dev/null
+    check "app: a pin is added to what another window kept (got: $kept, shown here: $out)" '[ "$kept" = "top=old|far1=theirs|mid=|" ] && [ "$out" = 3 ]'
+    in_view "sh sh $t/theirs.sh; goto top; type s" > /dev/null
     kept=$(tr '\t\n' '=|' < "$pins")
-    check "app: and one taken away here is, with theirs left (got: $kept)" '[ "$kept" = "src/far.c#far1=theirs|" ]'
+    check "app: and one taken away here is, with theirs left (got: $kept)" '[ "$kept" = "far1=theirs|" ]'
     # more of them than one window holds: a pin less here is one less, and not all that it doesn't show
-    { printf 'src/b.c#top\t\n'; for k in $(seq 1 80); do printf 'src/far.c#far%d\t\n' "$k"; done; } > "$pins"
-    in_view "goto src/b.c#top; type s" > /dev/null
+    { printf 'top\t\n'; for k in $(seq 1 80); do printf 'far%d\t\n' "$k"; done; } > "$pins"
+    in_view "goto top; type s" > /dev/null
     check "app: pins beyond what a window holds stay in the file (kept: $(wc -l < "$pins") of 81)" '[ "$(wc -l < "$pins")" = 80 ]'
     rm -f "$pins"
     # back and forward: the selection, and the map with it
-    out=$(in_view "goto src/a.c#mid; state; goto src/far.c#far60; state; type [; wait 1; state; type ]; wait 1; state")
+    out=$(in_view "goto mid; state; goto far60; state; type [; wait 1; state; type ]; wait 1; state")
     seen=$(echo "$out" | awk '$1 == "selected" { s = $2 } $1 == "camera" { print s "@" $2 "," $3 }' | tr '\n' ' ')
     set -- $seen
     [ $# = 4 ] && [ "$1" != "$2" ] && [ "$3 $4" = "$1 $2" ] && there=yes || there=no
     check "app: back and forward take the map there too, not the selection alone (got: $seen)" '[ $there = yes ]'
     # a line of the selection, clicked: its far end is selected
-    mid=$(st "$(in_view "goto src/b.c#top; state")" link_mid)
-    went=$(in_view "goto src/b.c#top; click ${mid:-0 0}; print")
-    check "app: a click on a line of the selection goes to its far end (got: $went)" '[ "$went" = "src/a.c#mid" ]'
+    mid=$(st "$(in_view "goto top; state")" link_mid)
+    went=$(in_view "goto top; click ${mid:-0 0}; print")
+    check "app: a click on a line of the selection goes to its far end (got: $went)" '[ "$went" = "mid" ]'
     # the selection's panel, too long for its room: a click at the end of its bar's track scrolls it to the end
     printf 'info open\n' > "$t/config/lopan/settings"
-    in_low() { "$app" "$vw" --size 1000x420 --script "goto src/hub.c#hub; $1 state" 2>/dev/null || true; }
+    in_low() { on "$vw" --size 1000x420 --script "goto hub; $1 state" 2>/dev/null || true; }
     out=$(in_low "")
     set -- $(st "$out" info_bar)
     over=$(st "$out" info_over)
@@ -3308,15 +3314,13 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         check "app: and a bar taken at its own top stays where it was (got: $(st "$out" info_scroll))" '[ "$(st "$out" info_scroll)" -le $((over / 4)) ]'
     else fail "app: a long panel has a bar (over by: $over)"; fi
     # every block is clicked, however many there are: the nearest of 3,000
-    many=$t/many-blocks; mkdir -p "$many"
-    for k in $(seq 1 3000); do echo "x" > "$many/f$k.txt"; done
+    { printf 'n|.||dir||0|0|many\n'; for k in $(seq 1 3000); do printf 'n|f%s|.|file||1|1|f%s\na|f%s|cols|1\n' "$k" "$k" "$k"; done; } | map "$t/many.map"
     printf 'view 3d\n' > "$t/config/lopan/settings"
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
-    out=$("$app" "$many" --size 1200x800 --script "fit; $glide state" 2>/dev/null) || true
+    out=$(on "$t/many.map" --size 1200x800 --script "fit; $glide state" 2>/dev/null) || true
     set -- $(st "$out" block); want=${1:-none}
-    out=$("$app" "$many" --size 1200x800 --script "fit; $glide state; click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
+    out=$(on "$t/many.map" --size 1200x800 --script "fit; $glide state; click ${2:-0} ${3:-0}; wait 0.05; state" 2>/dev/null) || true
     check "app: 3D: the nearest of $(st "$out" blocks) blocks is clicked, too (got: $(st "$out" selected), wanted $want)" '[ "$(st "$out" blocks | head -1)" -ge 3000 ] && [ "$(echo "$out" | sed -n "s/^selected //p" | tail -1)" = "$want" ]'
-    rm -rf "$many"
     # tilted, what is under the pointer stays under it as the map is dragged
     printf 'view 3d\n' > "$t/config/lopan/settings"
     glide=""; for k in $(seq 1 30); do glide="$glide wait 0.05;"; done
@@ -3334,15 +3338,15 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     fi
     # an agent's steps past what one line of the log has room for: the oldest go, and each that is left still leads to its own place
     long=$(printf 'x%.0s' $(seq 1 190))
-    for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tsrc/far.c#far%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
+    for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tfar%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
     printf 'for f in "%s"/lopan/inbox/views-*; do cat "%s" >> "$f"; done\n' "$XDG_STATE_HOME" "$t/steps" > "$t/steps.sh"
     out=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; state")
     set -- $(st "$out" feed_row)
     clicks=""; for dy in $(seq 12 4 120); do clicks="$clicks click ${1:-0} $((${2:-0} + dy)); print;"; done
     led=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; click ${1:-0} ${2:-0}; $clicks" | grep -v '^$' | uniq | tr '\n' ' ')
-    check "app: steps of an agent that ran out of room: the oldest go, the others lead to their own places (got: $led)" '[ "$led" = "src/far.c#far3 src/far.c#far4 src/far.c#far5 src/far.c#far6 " ]'
+    check "app: steps of an agent that ran out of room: the oldest go, the others lead to their own places (got: $led)" '[ "$led" = "far3 far4 far5 far6 " ]'
     # a project closed while a name is searched for: the next one is not opened in the middle of that search
-    out=$(in_view "type /; type far; close; open $vw/src; goto a.c; type s; pins")
+    out=$(in_view "type /; type far; close; open $m; goto web/main.js; type s; pins")
     check "app: a search goes with the project it was in: the next one has its keys (pins: $out)" '[ "$out" = 1 ]'
     # the pager's own keys, and where they go once the map is clicked
     printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
@@ -3354,7 +3358,7 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "remote: a click on the map takes the keys from the pager (had them: $(st "$was" pager_focused), then: $(st "$out" pager_focused))" '[ "$(st "$was" pager_focused)" = 1 ] && [ "$(st "$out" pager_focused)" = 0 ]'
     rm -f "$t/config/lopan/settings"
     # the middle button pans, even when it starts over a panel
-    out=$("$app" "$ui" --size 1200x800 --script "goto web/lib/util.js#clamp; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
+    out=$(on "$views" --size 1200x800 --script "goto mid; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
     check "app: a middle drag pans the map, from over a panel too" '[ "$(echo "$out" | grep "^camera" | sed -n 1p)" != "$(echo "$out" | grep "^camera" | sed -n 2p)" ]'
     # a long file set in columns, at the grain of files: an arrow at the end
     # of each column goes to the top of the next; at other grains, none
