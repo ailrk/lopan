@@ -315,12 +315,20 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
-/* a browser starts no program: what a folder holds is asked for by a call there */
+/* who reads a folder of this machine: this program, as it always did; or it is asked for as one elsewhere is, by a call
+ * (in a browser, which starts no program) or of a `lopan serve` started for it. LOPAN_ASKS: call, serve */
+internal Project *open_folder(Job *j) {
 #ifdef __EMSCRIPTEN__
-#define ASKS_HERE b_true
+    String8 asks = Str8Lit("call");
 #else
-#define ASKS_HERE b_false
+    String8 asks = OS_Env("LOPAN_ASKS");
 #endif
+    if (Str8Match(asks, Str8Lit("call")))
+        return Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
+    if (Str8Match(asks, Str8Lit("serve")))
+        return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
+    return Proj_Open(j->root, j->grain, Proj_Quiet);
+}
 
 internal void open_work(App *a, Job *j) {
     busy_stage(a, "reading the files");
@@ -329,11 +337,8 @@ internal void open_work(App *a, Job *j) {
     if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
         p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
-    } else if (ASKS_HERE || OS_Env("LOPAN_ASKS").size) {
-        /* the same questions as of a project elsewhere, answered in this program */
-        p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
     } else {
-        p = Proj_Open(j->root, j->grain, Proj_Quiet);
+        p = open_folder(j);
     }
     /* the window reads it meanwhile, if it is closed now (job_wait) */
     __atomic_store_n(&j->proj, p, __ATOMIC_RELEASE);

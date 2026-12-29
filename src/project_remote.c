@@ -1556,6 +1556,27 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     return remote_project(r, f, grain, flags);
 }
 
+/* a directory of this machine, over a way that is there: `r` goes to the project, or is let go of */
+internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+    Out ask = OutMake();
+    String8 asked[2] = { dir, grain }, answer, f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    out_fields(&ask, asked, 2);
+    b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer), map_came = b_false;
+    ArenaRelease(ask.arena);
+    if (opened) {
+        wire_fields(arena, answer, f, 5);
+        r->flags = source_flags(f[2]);
+        r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
+        map_came = remote_index_fetch(r, arena);
+    }
+    opening_over();
+    if (map_came)
+        return remote_project(r, f, grain, flags);
+    *error = opened ? Str8Lit("the program that reads the project ended before the map came") : Str8Copy(arena, answer);
+    remote_close(r);
+    return 0;
+}
+
 /* The directory `dir` of this machine, asked the same questions as one elsewhere, but answered in this program, by a
  * call: nothing is started. 0 if not; *error says why */
 Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
@@ -1563,19 +1584,30 @@ Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, Stri
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
     r->here = (Serving *)calloc(1, sizeof(Serving));
-    Out ask = OutMake();
-    String8 asked[2] = { dir, grain }, answer, f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
-    out_fields(&ask, asked, 2);
-    b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer);
-    ArenaRelease(ask.arena);
-    if (opened) {
-        wire_fields(arena, answer, f, 5);
-        r->flags = source_flags(f[2]);
-        r->name = f[1];
-        if (remote_index_fetch(r, arena))
-            return remote_project(r, f, grain, flags);
+    return open_here(r, dir, grain, flags, arena, error);
+}
+
+/* The same, answered by `lopan serve`, started for it: the lopan beside this program. Without one there, by a call */
+Project *Proj_OpenServed(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+    *error = Str8(0, 0);
+    String8 near = Str8PathJoin(arena, Str8PathDir(OS_ExePath(arena)), Str8Lit("lopan" OS_EXE));
+    OS_Proc proc = { 0 };
+    if (OS_StatPath(near).kind == OS_Kind_File) {
+        String8 argv[2] = { near, Str8Lit("serve") };
+        proc = OS_ProcStart(argv, 2, Str8(0, 0), b_false);
     }
-    *error = opened ? Str8Lit("no map came") : answer;
+    if (!proc.pid)
+        return Proj_OpenHere(dir, grain, flags, arena, error);
+    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    r->kept = ArenaAlloc(GB(16));
+    r->proc = proc;
+    r->wire.fd = proc.out;
+    opening_starts(proc);
+    if (remote_hello(r, arena, near, near, Str8(0, 0), error))
+        return open_here(r, dir, grain, flags, arena, error);
+    opening_over();
+    if (!error->size)
+        *error = Str8F(arena, "`%.*s` ended without answering", Str8Expand(near));
     remote_close(r);
     return 0;
 }
