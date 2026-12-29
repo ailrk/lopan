@@ -71,6 +71,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 For programs that draw their own map, all of it optional: `MISSING` in the answer to `open`, the flag `lit`, and `shown` on a span
 ([docs/remote.md](docs/remote.md)).
+- A function that is defined several times, once for each system for example, is no longer said to be used by nothing when it isn't known which
+  one a call means. An agent's `mentions` lists these calls and the definitions; the panel says `not clear`, or `3+` where it knows
+  of three uses, and `w` that it doesn't follow such a name.
 
 ## 0.10.1
 

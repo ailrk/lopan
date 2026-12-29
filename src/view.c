@@ -862,7 +862,8 @@ struct View {
     String8 sel_id;
     Rel *out, *in;
     u32 out_count, in_count;
-    u32 in_around; /* nothing leads to the selection: the nearest box around it that something does lead to, or NONE */
+    u32 in_around;  /* nothing leads to the selection: the nearest box around it that something does lead to, or NONE */
+    b32 in_unclear; /* more may lead to it than is known: a mention that could mean several definitions of its name */
     Rel *out_top, *in_top; /* each place once, the strongest first */
     b32 rel_open[2];       /* the panel lists all of them: depends on, used by */
     u32 out_top_count, in_top_count, out_distinct, in_distinct;
@@ -2037,6 +2038,7 @@ internal void select_node(View *v, u32 node) {
     }
     if (!of_files(v) && !v->in_count)
         v->in_around = used_around(v, node);
+    v->in_unclear = of_files(v) && Idx_Unclear(ix, node);
     /* where, in the code, the selection is named by what uses it, and
      * names what it uses: the exact places its lines stand for */
     if (only == NONE) {

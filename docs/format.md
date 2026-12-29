@@ -120,6 +120,11 @@ children are steps in source order, to be stacked top to bottom, not
 arranged by their edges), `scope` (`file`: not visible outside its
 file) and `changed` (on the smallest node that holds lines differing from
 the last git commit: `lines`, or `new` for a file git does not know).
+`unclear` is on each definition of a name that has several, when somewhere
+it isn't known which is meant: a function there once for every system, and
+its callers. No edge or mention is written for such a place. The value is
+how often, and the language; then for each file its path, a tab, and the
+`line:col` of each place, the first 100 of all.
 A source can also say `lit`: how much of the node, from 0 to 1, is what was
 selected before the grain changed ([remote.md](remote.md)).
 

@@ -212,7 +212,7 @@ window that shows the map; the program behind it isn't started a second time.
 | `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `maps` | `why` | the maps of other things you have open and allow it to read (above) |
 | `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |
-| `mentions` | `place` | every place its name appears: file:line:column |
+| `mentions` | `place` | every place its name appears: file:line:column. If the name has several definitions and it isn't known which is meant, that is said, with the places and the definitions |
 | `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
 

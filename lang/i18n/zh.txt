@@ -19,6 +19,7 @@ it can't go there	无法移到该处
 Shift+click a second place, then w	Shift+单击另一处，再按 w
 one is inside the other	其中一个包含另一个
 no path between them	未找到路径
+no path found (a name with several definitions isn't followed)	未找到路径（有多处定义的名称不会被跟踪）
 the path between them has %u steps: too long to show (%u at most)	路径有 %u 步，太长，无法显示（最多 %u 步）
 %u step:  	%u 步：
 %u steps:  	%u 步：
@@ -351,6 +352,8 @@ this map doesn't offer that	此地图不提供该操作
 nothing by that name	未找到该名称
 no name like that; the text in files isn't searched	未找到该名称；不搜索文件内容
 used by: none found	被引用：未找到
+used by: not clear	被引用：不确定
+used by: not clear, as there are several definitions of one name	被引用：不确定，同一名称有多处定义
 used by: not known from this map	被引用：此地图上无法得知
 used by: not known	被引用：无法得知
 used by: see %.*s, the box around it	被引用：见包含它的 %.*s
