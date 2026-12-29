@@ -976,19 +976,18 @@ X
     rm -f "$t/config/lopan/settings"
     # a trail: a link taken selects its other end and is kept as a step; Backspace goes a step back,
     # a link to an earlier step closes a ring and keeps every step, a place off the trail ends it
-    out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; print; state; key backspace; print; step web/lib/util.js#clamp; step web/main.js#main; state; goto web/lib/util.js; state" 2>&1) || true
-    check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^web' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "web/lib/util.js#clamp" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 web/lib/util.js#clamp"'
-    check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "web/main.js#main" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
-    check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l))" '[ "$(echo "$out" | awk "/^selected web\/lib\/util.js\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
+    out=$(on "$post" --size 1200x800 --script "goto front/desk; step back/sort; print; state; key backspace; print; step back/sort; step front/desk; state; goto front; state" 2>&1) || true
+    check "trail: a link taken is a step, and its far end is selected (got: $(echo "$out" | grep -E '^trail |^(front|back)/' | tr '\n' '|'))" '[ "$(echo "$out" | sed -n 1p)" = "back/sort" ] && echo "$out" | grep -q "^trail 2 at 2$" && echo "$out" | grep -q "^trail_step 2 back/sort"'
+    check "trail: Backspace is a step back; a link to an earlier step is a ring, with every step kept" 'echo "$out" | grep -qx "front/desk" && echo "$out" | grep -q "^trail 2 at 1$" && echo "$out" | grep -q "^trail_ring 2 1$" && echo "$out" | grep -q "^toast back at step 1: a ring of 2"'
+    check "trail: a place selected off the trail ends it (trail lines in the last state: $(echo "$out" | awk "/^selected front\$/ {f=1} f && /^trail/" | wc -l))" 'echo "$out" | grep -q "^selected front$" && [ "$(echo "$out" | awk "/^selected front\$/ {f=1} f && /^trail/" | wc -l)" = 0 ]'
     # at its start Backspace goes on to where the reader was before it, as with no trail, and not round and round
     back="key backspace; print"
-    before="goto web/lib/util.js#LIMIT; goto web/main.js#main"
-    walk="step web/lib/util.js#clamp; step web/main.js#shout"
-    out=$("$app" "$m" --script "$before; $walk; $back; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
-    plain=$("$app" "$m" --script "$before; goto web/lib/util.js#clamp; goto web/main.js#shout; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
-    check "trail: back past its start leads to before it (got: $out; without a trail: $plain)" '[ "$plain" = "web/lib/util.js#clamp web/main.js#main web/lib/util.js#LIMIT " ] && [ "$(echo "$out" | cut -d" " -f1-3) " = "$plain" ] && [ "$(echo "$out" | cut -d" " -f4)" != "web/main.js#main" ]'
-    out=$("$app" "$m" --script "goto web/main.js#main; $walk; $back; $back; $back; $back; state" 2>/dev/null | grep -v '^trail_\|^[a-z_]* ' | tr '\n' ' ') || true
-    check "trail: with nothing before it, back ends there (got: $out)" '[ "$(echo "$out" | cut -d" " -f1-2)" = "web/lib/util.js#clamp web/main.js#main" ] && ! echo "$out" | cut -d" " -f3- | grep -q clamp'
+    before="goto front/shout; goto front/desk"
+    out=$(on "$post" --script "$before; step front/till; step back/sort; $back; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
+    plain=$(on "$post" --script "$before; goto front/till; goto back/sort; $back; $back; $back" 2>/dev/null | tr '\n' ' ') || true
+    check "trail: back past its start leads to before it (got: $out; without a trail: $plain)" '[ "$plain" = "front/till front/desk front/shout " ] && [ "$(echo "$out" | cut -d" " -f1-3) " = "$plain" ] && [ "$(echo "$out" | cut -d" " -f4)" != "front/desk" ]'
+    out=$(on "$post" --script "goto front/desk; step front/till; step back/sort; $back; $back; $back; $back; state" 2>/dev/null | grep -v '^trail_\|^[a-z_]* ' | tr '\n' ' ') || true
+    check "trail: with nothing before it, back ends there (got: $out)" '[ "$(echo "$out" | cut -d" " -f1-2)" = "front/till front/desk" ] && ! echo "$out" | cut -d" " -f3- | grep -q till'
     # the ends of a tint's legend are written as a person writes a number: 2000000, not 2e+06
     big=$t/bignumber
     mkdir -p "$big/.lopan"
@@ -1019,33 +1018,30 @@ KINDS
     out=$("$app" "$ks" --size 1200x800 --script "wait 1; layer plan; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |') || true
     check "layers: a layer's command gives its words their places and colours (got: $out)" '[ "$out" = "kind destroy red|kind create green|" ]'
     # a long name in the trail's list is cut in its middle, where characters end: what is shown is whole characters
-    un=$t/uni
-    mkdir -p "$un"
-    printf 'function 漢字漢字漢字漢字漢字漢字漢字漢字a() { return 1; }\nfunction b() { return 漢字漢字漢字漢字漢字漢字漢字漢字a(); }\n' > "$un/a.js"
-    out=$("$app" "$un" --size 1200x800 --script "goto a.js#b; step a.js#漢字漢字漢字漢字漢字漢字漢字漢字a; state" 2>/dev/null | sed -n 's/^trail_word 2 //p')
+    out=$(on "$post" --size 1200x800 --script "goto front/shout; step back/漢; state" 2>/dev/null | sed -n 's/^trail_word 2 //p')
     check "trail: a name is never cut inside a character (got: $out)" '[ "$out" = "漢字漢…字漢字a" ]'
     # the trail alone: T hides the links of the place and leaves the links taken; T again brings them back
-    out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; step web/lib/util.js#clamp; wait 1; type T; state; type T; state; goto web/lib/util.js; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
+    out=$(on "$post" --size 1200x800 --script "goto front/desk; step back/sort; wait 1; type T; state; type T; state; goto front/till; type T; state" 2>&1 | grep -E '^trail_only|^link_mid|^toast' | sed 's/^link_mid.*/links/' | tr '\n' '|') || true
     check "trail: T leaves only the trail, T again shows the links of the place, and without a trail it says so (got: $out)" '[ "$out" = "toast only the trail|trail_only|toast the trail, and the links here|links|toast no trail yet: click a line to start one|links|" ]'
     # a toast wider than the window
-    said=$("$app" "$m" --size 200x500 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
-    wide=$("$app" "$m" --size 1200x800 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
+    said=$(on "$post" --size 200x500 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
+    wide=$(on "$post" --size 1200x800 --script "type T; state" 2>/dev/null | sed -n 's/^shown_toast //p') || true
     check "app: a toast too long for the window is cut at its end, so its beginning is read (got: $said; wide: $wide)" 'echo "$said" | awk "{exit !(\$1 + 0 < \$3 + 0)}" && echo "$said" | grep -q ": no trail yet.*…$" && echo "$wide" | grep -q ": no trail yet: click a line to start one$"'
     # a right click offers what can be done there; here, the first thing that copies
     out=$("$app" "$m" --size 1200x800 --script "goto web/lib/util.js#clamp; rclick 700 400; menu Copy location; copied" 2>&1 | tail -1) || true
     check "app: the menu copies the location of a place (got: $out)" 'echo "$out" | grep -Eq "^web/lib/util.js:[0-9]+$"'
     # Ctrl+V in the search box: a name copied from elsewhere, with what came along with it
-    out=$("$app" "$m" --script "clipboard \\n  clamp\\t \\nand more; type /; key ctrl+v; key enter; print; clipboard one\\ttwo; type /; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
-    check "app: a paste into the search: its first line, a tab as a space (got: $out)" '[ "$out" = "web/lib/util.js#clamp|one two|" ]'
+    out=$(on "$post" --script "clipboard \\n  sort\\t \\nand more; type /; key ctrl+v; key enter; print; clipboard one\\ttwo; type /; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
+    check "app: a paste into the search: its first line, a tab as a space (got: $out)" '[ "$out" = "back/sort|one two|" ]'
     long=$(printf 'xx'; for k in $(seq 1 60); do printf '漢'; done)
-    out=$("$app" "$m" --script "clipboard $long; type /; key ctrl+v; typed" 2>/dev/null) || true
+    out=$(on "$post" --script "clipboard $long; type /; key ctrl+v; typed" 2>/dev/null) || true
     check "app: a paste too long for the box is cut between characters (kept: $(printf '%s' "$out" | wc -c) bytes)" '[ "$(printf "%s" "$out" | wc -c)" = 158 ] && printf "%s" "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
-    out=$("$app" "$m" --script "goto web/main.js#main; clipboard clamp; key ctrl+v; typed; print; key enter; print" 2>/dev/null | tr '\n' '|') || true
-    check "app: Ctrl+V on the map opens the search with it, and goes nowhere before Enter (got: $out)" '[ "$out" = "clamp|web/main.js#main|web/lib/util.js#clamp|" ]'
+    out=$(on "$post" --script "goto front/desk; clipboard sort; key ctrl+v; typed; print; key enter; print" 2>/dev/null | tr '\n' '|') || true
+    check "app: Ctrl+V on the map opens the search with it, and goes nowhere before Enter (got: $out)" '[ "$out" = "sort|front/desk|back/sort|" ]'
     # (whether a box is open: a letter is typed into it, or else is a key of the map)
-    out=$("$app" "$m" --script "key ctrl+v; type z; typed; clipboard \\n \\t \\n; key ctrl+v; type z; typed" 2>/dev/null | tr '\n' '|') || true
+    out=$(on "$post" --script "key ctrl+v; type z; typed; clipboard \\n \\t \\n; key ctrl+v; type z; typed" 2>/dev/null | tr '\n' '|') || true
     check "app: with nothing copied, or no text in it, Ctrl+V opens nothing (got: $out)" '[ "$out" = "||" ]'
-    out=$("$app" "$m" --script "clipboard clamp; type ,; key ctrl+v; typed; key escape; type h; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
+    out=$(on "$post" --script "clipboard sort; type ,; key ctrl+v; typed; key escape; type h; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
     check "app: nor over the settings or a list (got: $out)" '[ "$out" = "||" ]'
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
