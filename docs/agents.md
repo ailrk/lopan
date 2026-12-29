@@ -77,6 +77,15 @@ without being asked.
 - `follow`: only while you're in follow mode;
 - `show`: never; the timeline shows what it wanted to point at, a click away.
 
+## What stands as `you`
+
+Claude Code also sends itself prompts: when a job in the background has
+ended, or another session writes to it. In the timeline those are
+`claude`'s. For now that is a guess, by how the text begins: Claude Code
+2.1.331 doesn't tell its hooks who wrote a prompt. As soon as it does, that
+alone decides. Until then a prompt of yours that begins with the same words
+is shown as `claude`'s.
+
 ## Several sessions at once
 
 Two Claude Code sessions on one project both write as `claude`. Each

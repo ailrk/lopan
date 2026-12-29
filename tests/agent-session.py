@@ -110,6 +110,25 @@ hook("UserPromptSubmit", "fourth-4", prompt="typed", source="user")
 hook("UserPromptSubmit", "fourth-4", prompt="a job has ended", source="system")
 expect("what the user typed is theirs", who("typed"), ("prompt", "you"))
 expect("a prompt the agent sent itself is the agent's", who("a job has ended"), ("say", "claude"))
+begins = [
+    "<task-notification>\n<task-id>b1</task-id>",
+    '<agent-message from="a1">\ndone',
+    'Another Claude session sent a message:\n<cross-session-message from="x">',
+    '<cross-session-message from="x">',
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]\nended",
+    "[Cross-session delivery notice] held",
+    "[Cross-session idle notice] at rest",
+]
+for text in begins:  # without a source: by its beginning alone
+    kept_as = text.replace("\n", "\\n")
+    hook("UserPromptSubmit", "fourth-4", prompt=text)
+    expect(f"sent by the agent itself: {kept_as}", who(kept_as), ("say", "claude"))
+    hook("UserPromptSubmit", "fourth-4", prompt="what is this? " + text)
+    expect(f"the user only quotes it: {kept_as}", who("what is this? " + kept_as), ("prompt", "you"))
+hook("UserPromptSubmit", "fourth-4", prompt="Another Claude session sent a message: is that so?")
+expect("a first line alone is no such beginning", who("Another Claude session sent a message: is that so?"), ("prompt", "you"))
+hook("UserPromptSubmit", "fourth-4", prompt=begins[0] + " pasted", source="user")
+expect("where the source is said, it alone decides", who(begins[0].replace("\n", "\\n") + " pasted"), ("prompt", "you"))
 server.stdin.close()
 server.wait(10)
 print("\n".join(wrong), end="")

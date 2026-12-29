@@ -22,6 +22,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
 - `lopan-agent setup claude` adds a hook that tells when Claude Code waits for you, and its hook after a tool now comes after any tool.
   Run it again if you set lopan up before.
+- A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
 - A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.

@@ -972,6 +972,30 @@ internal String8 state_of_event(JVal *ev, String8 event) {
     return Str8(0, 0);
 }
 
+/* How a prompt begins that Claude Code sends itself: a job in the background has ended, an agent of its own or another
+ * session has something to say. As met in 2.1.331; each as long as it is always the same, so that few others begin so. */
+internal char const *sent_itself[] = {
+    "<task-notification>\n<task-id>",
+    "<agent-message from=\"",
+    "Another Claude session sent a message:\n<cross-session-message from=",
+    "<cross-session-message from=",
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]",
+    "[Cross-session delivery notice]",
+    "[Cross-session idle notice]",
+};
+
+/* Did the user write this prompt? Claude Code has a word for who did, `source`, and where it is said it alone decides.
+ * 2.1.331 doesn't say it yet: until then it is a guess, by how the text begins */
+internal b32 prompt_is_yours(JVal *ev) {
+    String8 source = j_str(ev, "source"), text = j_str(ev, "prompt");
+    if (source.size)
+        return Str8Match(source, Str8Lit("user"));
+    for (u32 i = 0; i < ArrayCount(sent_itself); i++)
+        if (Str8HasPrefix(text, Str8C(sent_itself[i])))
+            return b_false;
+    return b_true;
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -1020,10 +1044,7 @@ internal void run_hook(String8 dir, String8 from) {
                 "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
                 "Without those tools: lopan tell . --from claude%s%.*s --at PLACE \"...\". Not for small talk.\n",
                 s.id.size ? " --session " : "", Str8Expand(s.id));
-        /* A prompt may be one that the agent sends itself, as when a job in the background has ended. Claude Code has
-         * a word for who wrote it, but 2.1.331 doesn't say it yet: only what is said here is known not to be yours */
-        String8 source = j_str(ev, "source");
-        b32 yours = !source.size || Str8Match(source, Str8Lit("user"));
+        b32 yours = prompt_is_yours(ev);
         m.kind = yours ? Str8Lit("prompt") : Str8Lit("say");
         m.text = j_str(ev, "prompt");
         if (yours && !OS_Env("LOPAN_FROM").size)
