@@ -10,6 +10,7 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <tlhelp32.h>
 #include <io.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -244,6 +245,11 @@ b32 OS_FileWrite(String8 path, String8 data) {
 }
 
 /* (what is under the user's own folders, others can't read there anyway) */
+b32 OS_MakeDirPrivate(String8 path) {
+    OS_MakeDirs(path); /* (in the user's own folder, which is theirs alone) */
+    return OS_StatPath(path).kind == OS_Kind_Dir;
+}
+
 b32 OS_FileWritePrivate(String8 path, String8 data) {
     return OS_FileWrite(path, data);
 }
@@ -850,6 +856,29 @@ internal void std_open(FILE *f, int fd, DWORD which, char const *name) {
 }
 
 void OS_SecondSignalEnds(void) {
+}
+
+u32 OS_ParentPid(void) {
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE)
+        return 0;
+    u32 parent = 0;
+    PROCESSENTRY32W one = { .dwSize = sizeof(one) };
+    for (BOOL more = Process32FirstW(all, &one); more && !parent; more = Process32NextW(all, &one))
+        if (one.th32ProcessID == GetCurrentProcessId())
+            parent = (u32)one.th32ParentProcessID;
+    CloseHandle(all);
+    return parent;
+}
+
+b32 OS_PidRuns(u32 pid) {
+    HANDLE h = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : 0;
+    if (!h)
+        return pid && GetLastError() == ERROR_ACCESS_DENIED; /* there, and somebody else's */
+    /* (one that has ended is found as long as anybody holds it) */
+    b32 runs = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+    CloseHandle(h);
+    return runs;
 }
 
 void OS_PrintToTerminal(void) {

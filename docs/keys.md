@@ -21,6 +21,7 @@
 | `Ctrl+V` | search for what was copied (Cmd+V on a Mac): opens the search with it, or pastes it into the box that is open |
 | `0` | zoom out to the whole map |
 | `c` | next changed place: since the map opened, or else since the last commit |
+| `i` | write to a Claude Code session, under the log ([agents.md](agents.md#writing-to-a-session-from-the-map)) |
 | `f` | follow mode: the map jumps to each change as it is saved, and a log of changes runs under the search box (newest at the bottom; click an entry to go there) |
 | `Space` | pause: the map stays as it is so you can read it, with no changes, messages or following until you press it again. What came meanwhile arrives then |
 | `F5` | look for changes now. If the program behind the map has ended, or the connection to another machine is gone, start it again |

@@ -148,6 +148,10 @@ String8 Layers_Drawing(Layers *l, u32 i) {
     return i < l->count ? l->v[i].drawing : Str8(0, 0);
 }
 
+b32 Layers_Own(Layers *l, u32 i) {
+    return i < l->count && l->v[i].own;
+}
+
 /* the index says which layers there are, so whoever draws it can offer them */
 void Layers_List(Layers *l, Index *ix) {
     ArenaTemp scratch = ScratchGet(0, 0);

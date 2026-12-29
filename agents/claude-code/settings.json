@@ -5,6 +5,12 @@
     ],
     "Stop": [
       { "hooks": [ { "type": "command", "command": "lopan-agent hook --from claude", "timeout": 5 } ] }
+    ],
+    "PostToolUse": [
+      { "hooks": [ { "type": "command", "command": "lopan-agent hook --from claude", "timeout": 5 } ] }
+    ],
+    "Notification": [
+      { "hooks": [ { "type": "command", "command": "lopan-agent hook --from claude", "timeout": 5 } ] }
     ]
   }
 }

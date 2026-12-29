@@ -9,8 +9,12 @@
  *   <kind> TAB <time> TAB <from> TAB <place> TAB <text>
  *
  *   kind    say (a message), prompt (what someone asked), focus (show the place),
- *           act (what an agent is doing: reading, searching, running; one quiet line)
- *   time    seconds since 1970
+ *           act (what an agent is doing: reading, searching, running; one quiet line),
+ *           got (what the user wrote to a session was handed to it, lopan_session.c),
+ *           dropped (it was taken back before that)
+ *   time    seconds since 1970; then, a space before each, the sender's
+ *           session (- if not known) and the number of the message this
+ *           one answers. A reader that knows of the time alone stops there
  *   from    who: "claude", "copilot", "tests"
  *   place   a node id, path:line, or a path; may be empty
  *   text    the message; tabs, newlines and backslashes written \t \n \\
@@ -115,6 +119,14 @@ internal String8 inbox_lock(Arena *arena, String8 path) {
     return Str8Cat2(arena, Str8PathDir(path), Str8Lit(".lock"));
 }
 
+/* a session's id as it stands in a line: one word; empty if it is none */
+internal String8 session_word(String8 id) {
+    for (usize i = 0; i < id.size; i++)
+        if (id.str[i] <= ' ' || id.str[i] == 0x7f)
+            return Str8(0, 0);
+    return id.size <= 128 && !Str8Match(id, Str8Lit("-")) ? id : Str8(0, 0);
+}
+
 b32 Inbox_Append(String8 root, InboxMsg m) {
     Arena *arena = ArenaAlloc(GB(4)); /* reserved: a file another program made big is read whole, to be cut */
     String8 path = inbox_for(arena, root);
@@ -123,7 +135,13 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
         OS_MakeDirs(Str8PathDir(path));
         Out o = OutMake();
         OutStr(&o, m.kind.size ? m.kind : Str8Lit("say"));
-        OutF(&o, "\t%llu\t", (unsigned long long)(m.time ? m.time : OS_UnixTime()));
+        OutF(&o, "\t%llu", (unsigned long long)(m.time ? m.time : OS_UnixTime()));
+        String8 session = session_word(m.session);
+        if (session.size || m.number)
+            OutF(&o, " %.*s", Str8Expand(session.size ? session : Str8Lit("-")));
+        if (m.number)
+            OutF(&o, " %llu", (unsigned long long)m.number);
+        OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.from);
         OutStr(&o, Str8Lit("\t"));
         OutField(&o, m.place);
@@ -144,6 +162,15 @@ b32 Inbox_Append(String8 root, InboxMsg m) {
     }
     ArenaRelease(arena);
     return ok;
+}
+
+/* a kind this lopan knows; a line of another is passed over */
+internal b32 is_kind(String8 kind) {
+    char const *kinds[] = { "say", "prompt", "focus", "act", "got", "dropped" };
+    for (u32 i = 0; i < ArrayCount(kinds); i++)
+        if (Str8Match(kind, Str8C(kinds[i])))
+            return b_true;
+    return b_false;
 }
 
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
@@ -177,12 +204,13 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
             continue;
         String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), from = Str8Eat(&line, '\t'),
                 place = Str8Eat(&line, '\t');
-        if (!Str8Match(kind, Str8Lit("say")) && !Str8Match(kind, Str8Lit("prompt")) &&
-            !Str8Match(kind, Str8Lit("focus")) && !Str8Match(kind, Str8Lit("act")))
+        if (!is_kind(kind))
             continue;
         InboxMsg *m = &msgs[n++];
         m->kind = Str8Copy(arena, kind);
-        m->time = Str8ToU64(time, 10);
+        m->time = Str8ToU64(Str8Eat(&time, ' '), 10);
+        m->session = Str8Copy(arena, session_word(Str8Eat(&time, ' ')));
+        m->number = Str8ToU64(time, 10);
         m->from = Str8Unescape(arena, from);
         m->place = Str8Unescape(arena, place);
         m->text = Str8Unescape(arena, line);

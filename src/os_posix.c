@@ -220,6 +220,14 @@ b32 OS_FileWrite(String8 path, String8 data) {
     return file_write(path, data, b_false);
 }
 
+b32 OS_MakeDirPrivate(String8 path) {
+    OS_MakeDirs(path);
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 ok = chmod(Str8CStr(scratch.arena, path), 0700) == 0;
+    ScratchRelease(scratch);
+    return ok;
+}
+
 b32 OS_FileWritePrivate(String8 path, String8 data) {
     return file_write(path, data, b_true);
 }
@@ -756,6 +764,14 @@ u64 OS_NowMs(void) {
 }
 
 void OS_PrintToTerminal(void) {
+}
+
+u32 OS_ParentPid(void) {
+    return (u32)getppid();
+}
+
+b32 OS_PidRuns(u32 pid) {
+    return pid && (kill((pid_t)pid, 0) == 0 || errno != ESRCH);
 }
 
 global void (*g_asked[2])(int); /* what SIGINT and SIGTERM did before */

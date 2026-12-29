@@ -25,6 +25,7 @@ lives in `agents/` and can be left out of the build.
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
 | every reply in the timeline | hooks | yes | no: its stop event has no text, so it narrates with `say` | where hooks include it |
 | what it reads, searches and runs, as one quiet line | hooks (after each tool) | yes | yes (CLI) | where hooks include it |
+| what you write in lopan's window reaches the session | MCP, as a Claude Code channel (a preview), and hooks | yes, if it is started for it | no | |
 | asked to narrate with `say` and point with `show` | hooks (a line of context with each prompt, while lopan has the project open) | yes | no | |
 
 ## Setup
@@ -53,8 +54,9 @@ keeping a copy of the original file next to it (`.before-lopan`).
 `setup` added.
 
 Nothing is written to any project, and nothing happens in a project lopan
-doesn't have open: the hooks exit without doing anything, and `say` and
-`show` tell the agent nobody is watching. Messages are stored in your
+doesn't have open: the hooks pass nothing on, and `say` and `show` tell the
+agent nobody is watching. All they keep is which session is open and whether
+it works, so that lopan knows if you open it later ([below](#several-sessions-at-once)). Messages are stored in your
 state directory ([inbox.md](inbox.md)), never in the project.
 
 You don't need an `AGENTS.md` either. Just ask the agent to use lopan when
@@ -68,6 +70,54 @@ personal, through `setup`. `agents/AGENTS.md` is a paragraph you can add
 to the project's `AGENTS.md` if you want agents to narrate their work
 without being asked.
 
+## Writing to a session from the map
+
+Under the search box, the log of follow mode has a line to write in. Press
+`i`, choose one of the Claude Code sessions open on the project, and write:
+
+- **Enter** sends, **Shift+Enter** starts a new line, **Esc** leaves the
+  line and keeps the words.
+- What you have selected goes along ("about `pack.c`"); the × leaves it out.
+- While you write to a session, only that one talks in the log. The others
+  are a number at its top, in red when one waits for your yes. Click it, or
+  the name, to choose another. lopan never changes the session by itself.
+- The answer stands under your message. What Claude says at the end of its
+  turn is behind `more`. A name in an answer that is one place on the map
+  is a link to it.
+
+Claude Code calls this a channel. It is a preview, and off unless you start
+a session with it (after `lopan-agent setup claude`):
+
+    claude --dangerously-load-development-channels server:lopan
+
+It asks you to confirm that each time. Without it your messages are lost on
+the way; lopan can't see why, and says after ten seconds that there is no
+sign of the session having it.
+
+**A message waits until the session has finished.** In our trials Claude
+almost never followed an instruction that reached it in the middle of other
+work. So lopan holds your messages, in their order, and gives them one at a
+time when the session rests. Until then you can take one back with the ×,
+or click it to have its words in the line again. It counts as sent when the
+session shows that it has it. Closing lopan's window loses the messages that
+still wait. One message holds 32 KB; if a paste doesn't fit, lopan says so and
+adds nothing of it.
+
+- Stopping Claude Code with Esc runs no hook, so the session still looks
+  busy. After five minutes lopan offers `send anyway`.
+- Without the hooks lopan doesn't know what a session does. It then says
+  so, and sends only when you click `send anyway`.
+- GitHub Copilot can't be written to: no way in was found.
+- `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
+  an update, start the session again.
+- On Windows this hasn't been tried with Claude Code itself.
+
+**Who else can write there.** Whoever can write files as you can also write
+to your session this way, as they could in any case. No other user of the
+machine can. The messages lie in `~/.local/state/lopan/sessions/`, readable
+by you alone, until the session ends. Nothing that comes in through the
+[inbox](inbox.md) or `lopan tell` is passed on to a session.
+
 ## Letting an agent move your map
 
 `show` (or `lopan tell --focus`) asks the map to jump to a place. The
@@ -77,20 +127,64 @@ without being asked.
 - `follow`: only while you're in follow mode;
 - `show`: never; the timeline shows what it wanted to point at, a click away.
 
+What goes along with a message you are writing doesn't change with it: that
+is settled with your first letter, until you select something else yourself.
+
+## What stands as `you`
+
+Claude Code also sends itself prompts: when a job in the background has
+ended, or another session writes to it. In the timeline those are
+`claude`'s. For now that is a guess, by how the text begins: Claude Code
+2.1.331 doesn't tell its hooks who wrote a prompt. As soon as it does, that
+alone decides. Until then a prompt of yours that begins with the same words
+is shown as `claude`'s.
+
+## Several sessions at once
+
+Two Claude Code sessions on one project both write as `claude`. Each
+message also says which session it is of ([inbox.md](inbox.md)): the
+hooks are told by the agent, `say` and `show` ask what the hooks were told
+last. For that a hook leaves the session's id and name, and whether it
+works, rests or waits for your yes, in `~/.local/state/lopan/sessions/`,
+readable by you alone, and deletes those of agents that have ended.
+
+Whether it works is what the agent said last, not certain: when you stop
+Claude Code with Esc, no hook is run, and it seems to go on until your next
+prompt. If you set lopan up with 0.10 or before, run `lopan-agent setup
+claude` again: it adds the hook that tells when Claude Code waits for you.
+
+- Without the hooks, `say` and `show` go by the session Claude Code was
+  started with. After `/clear` that is the one before.
+- GitHub Copilot's `say` and `show` say no session: nothing was found that
+  tells its MCP servers. By its documentation it tells its hooks and the
+  commands it runs; that has not been tried yet.
+- On Windows this has been tried under Wine, with another program in Claude
+  Code's place.
+
 ## Tools
 
 | tool | arguments | returns |
 |---|---|---|
 | `find` | `query`, `kind` | places by name or path: kind, name, file:lines, id |
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
-| `inside` | `place` (none: the project) | the contents of a directory, file or definition |
+| `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `mentions` | `place` | every place its name appears: file:line:column |
-| `say` | `text`, `place` | a message in the user's timeline |
+| `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
 
 A place is a node id (`src/a.c#main`), `path:line`, or a path. The server
 keeps the project's index in memory and updates it as files change; it
 costs nothing while nothing changes.
+
+`inside` goes by lines. With `by` it goes by one of lopan's own
+[layers](layers.md): `churn`, `age`, `level`, `steps`, `owner` or `cycle`. A
+directory without a value of its own shows the first one in it, and
+where that is. An answer has at most 40 rows and 4 KB. Its last line says
+what is missing, and the number to go on `from`:
+
+    and 20 more, together 1925 of the 33865 lines; go on with from=41
+
+A project's own layers run commands, so an agent can't ask for them.
 
 ## Other agents
 

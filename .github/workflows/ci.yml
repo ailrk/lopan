@@ -1,4 +1,6 @@
 # lopan built and tested on every push and pull request (Linux), and by hand on macOS and Windows.
+# For a time macOS and Windows run on every push, too: until both have passed on master for some weeks. Then the
+# `github.event_name == 'push' ||` of these two jobs goes again.
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -6,9 +8,11 @@
 #                 the web app
 #   sanitizers    just test: unit tests, end to end and the properties with
 #                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
-#   macos         by hand only (Run workflow): nix build, as on Linux, on
-#                 two versions of macOS
-#   windows       by hand only: MSYS2 (CLANG64): just build, then the
+#   macos         by hand (Run workflow), and for a time on each push: nix
+#                 build, as on Linux, on two versions of macOS
+#   no-mac        only when GitHub had no Mac: says so, as the run then counts
+#                 as failed. mac-retry.yml starts the job again
+#   windows       as macos: MSYS2 (CLANG64): just build, then the
 #                 golden, matching and property tests
 #   deep          weekly, or by hand when asked: the properties searched
 #                 twenty times as long
@@ -84,7 +88,7 @@ jobs:
         run: nix develop -c just test
 
   macos:
-    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.macos)
     # images by name: macos-latest moves between them, and while it does its
     # jobs can wait for a runner that never comes. Two, as there are days when
     # GitHub has no machine for one: that either ran to its end is enough
@@ -124,8 +128,25 @@ jobs:
           fi
           echo "::notice::the window opened, stayed for 10 s, and closed when it was told to. It said: $(head -5 "$said" | tr '\n' ' ' | cut -c1-600)"
 
+  no-mac:
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result != 'success' && needs.macos.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+    steps:
+      - name: did a Mac come?
+        run: |
+          gh api "$JOBS?per_page=100" --jq '.jobs[]
+            | select(.conclusion == "cancelled" and (.runner_name // "") == "" and any(.labels[]; startswith("macos")))
+            | "::warning::\(.name): GitHub had no Mac. This says nothing of the commit"'
+
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.windows)
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:

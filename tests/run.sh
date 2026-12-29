@@ -6,6 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 # nothing of the tests goes to the user's own cache or state
 export XDG_CACHE_HOME="$t/cache" XDG_STATE_HOME="$t/state" XDG_CONFIG_HOME="$t/config"
+# nor is it an agent's that runs them: its session would stand in the messages
+unset CLAUDE_CODE_SESSION_ID CLAUDE_PID COPILOT_AGENT_SESSION_ID
 fails=0 last_check="the beginning" suite_ended=0
 # a command that fails outside of a check ends the suite (set -e): said, and after what, or nobody knows what was not tried
 over() {
@@ -1098,12 +1100,27 @@ KINDS
         check "agent: a tool it runs becomes a line of what it is doing" 'grep -q "^act	[0-9]*	claude	web/lib/util.js:3	reading util.js$" "$XDG_STATE_HOME"/lopan/inbox/*'
         ctx=$(echo "{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"$m\",\"prompt\":\"hi\"}" | "$agent" hook --from claude)
         check "agent: with a prompt, it is asked to narrate on the map" 'echo "$ctx" | grep -q "say tool"'
+        # which of its sessions each message is of: also from a server that has lived through a /clear
+        said=$(python3 "$here/agent-session.py" "$agent" "$m" 2>&1) || true
+        check "agent: each message says which session it is of, after /clear too ($said)" '[ -z "$said" ]'
+        said=$(python3 "$here/agent-inside.py" "$agent" "$t/insides" 2>&1) || true
+        check "agent: inside tells the largest first, is short, and says what is missing ($said)" '[ -z "$said" ]'
+        # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
+        said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
+        check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        "$lopan" tell "$m" --from tests --session run-3 "from a shell"
+        check "tell: a session may be named" 'grep -q "^say	[0-9]* run-3	tests		from a shell$" "$XDG_STATE_HOME"/lopan/inbox/*'
         fh="$t/agent-home"; mkdir -p "$fh/.claude"
         echo '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$fh/.claude/settings.json"
         printf '#!/bin/sh\nexit 1\n' > "$t/fake-claude"; chmod +x "$t/fake-claude"
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
-        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 3 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 5 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        # what lopan 0.10 set up came after some tools alone: setup, run again, widens it
+        fn="$t/agent-narrow"; mkdir -p "$fn/.claude"
+        echo "{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\",\"hooks\":[{\"type\":\"command\",\"command\":\"$agent hook --from claude\"}]},{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"command\":\"mine\"}]}]}}" > "$fn/.claude/settings.json"
+        HOME="$fn" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > /dev/null
+        check "agent: setup again widens its older hook, and leaves yours" '[ "$(grep -c "lopan-agent hook" "$fn/.claude/settings.json")" = 5 ] && ! grep -q "Read|Grep" "$fn/.claude/settings.json" && grep -q "\"mine\"" "$fn/.claude/settings.json"'
         HOME="$fh" COPILOT_HOME= "$agent" setup copilot >/dev/null
         check "agent: setup for copilot, in the home directory only" '[ -f "$fh/.copilot/hooks/lopan.json" ] && grep -q "\"lopan\"" "$fh/.copilot/mcp-config.json"'
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" CLAUDE_CONFIG_DIR= "$agent" remove claude >/dev/null
@@ -1114,10 +1131,10 @@ KINDS
         agent_for() { HOME="$1" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$2" claude; }
         echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"date >> ~/lopan-agent.log"}]}]}}' > "$fo/.claude/settings.json"
         agent_for "$fo" setup > /dev/null
-        check "agent: a hook of yours with lopan-agent in it is not taken for lopan's" '[ "$(grep -c "lopan-agent hook" "$fo/.claude/settings.json")" = 3 ]'
+        check "agent: a hook of yours with lopan-agent in it is not taken for lopan's" '[ "$(grep -c "lopan-agent hook" "$fo/.claude/settings.json")" = 5 ]'
         sed -i 's/"command": "[^"]*lopan-agent hook --from claude"/"command": "own-notify" }, { &/' "$fo/.claude/settings.json"
         agent_for "$fo" remove > /dev/null
-        check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 3 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
+        check "agent: remove leaves your hooks, in an entry shared with lopan's too" '[ "$(grep -c own-notify "$fo/.claude/settings.json")" = 5 ] && grep -q "lopan-agent.log" "$fo/.claude/settings.json" && ! grep -q "lopan-agent hook" "$fo/.claude/settings.json"'
         # two commands of yours in a row, the first and the last word quoted: no path of ours has a bare quote in it
         python3 - > "$fo/.claude/settings.json" <<'X'
 import json
@@ -1176,7 +1193,7 @@ X
         # a hook setup wrote before, for a lopan-agent that is elsewhere now: set right, not doubled
         echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/old place/lopan-agent hook --from claude"}]}]}}' > "$fo/.claude/settings.json"
         agent_for "$fo" setup > /dev/null
-        check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 3 ]'
+        check "agent: setup again sets the path of its hooks right" '! grep -q "old place" "$fo/.claude/settings.json" && [ "$(grep -c "hook --from claude" "$fo/.claude/settings.json")" = 5 ]'
         # an agent at work in a folder of the project names places from there; the map, from its root
         call() { printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":{"place":"%s","%s":"%s"}}}\n' "$1" "$2" "$3" "$4"; }
         (cd "$m/web" && { call show lib/util.js#clamp why sub-show; call say lib/util.js:2 text sub-say; call say . text sub-root; } | "$agent" mcp) > /dev/null
@@ -1605,6 +1622,16 @@ X
         out="$out$(found "type /; type $words; wait 1; state" | grep '^find ' | tr '\n' '|')"
     done
     check "find: more than fits, a refusal, and nothing are three answers (got: $out)" '[ "$out" = "find fi has more than these: type more|find fi: still reading|find nothing by that name, here or at fi|" ]'
+    # a search may change what the box found can be opened on (a tab for what was found): Enter has the window look at once, so
+    # that `o` opens on it, whether the row was the source's (near) or the window's own (b.txt). Paused, nothing moves for it
+    printf 'remote.fo env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_FOUND=1\nremote.fo.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
+    opened() { "$app" fo:/x --size 1200x800 --script "$1" 2>/dev/null | sed -n 's/^editor_tab 1 1 //p; s/^sel_box \([^ ]*\) .*/at \1/p' | tr '\n' '|'; }
+    out=$(opened "type /; type near; wait 1; key enter; due; type o; wait 1; state") || true
+    check "find: Enter on a row of the source's that is on the map looks at once, and o opens on the tab that is new (got: $out)" 'echo "$out" | grep -q "found|"'
+    out=$(opened "type /; type b.txt; wait 1; key enter; due; type o; wait 1; state") || true
+    check "find: and so on a row of the window's own (got: $out)" 'echo "$out" | grep -q "found|"'
+    out=$(opened "refresh; goto d/b.txt; state; key space; type /; type near; wait 1; key enter; due; state; type o; wait 1; state") || true
+    check "find: paused, the box stays where it is, and o opens on that tab (got: $out)" 'echo "$out" | grep -qE "^at ([0-9.]+)\|at \1\|" && echo "$out" | grep -q "found|"'
     # the row chosen is held by what it is: something new above it is not what Enter takes
     printf 'remote.gw env FAKE_INSIGHT=1 FAKE_FIND=1 FAKE_GROWS=1\nremote.gw.lopan sh %s/fake-source.sh\n' "$here" >> "$t/config/lopan/settings"
     out=$("$app" gw:/x --script "refresh; type /; type many; wait 1; key down; refresh; state; key enter; state" 2>/dev/null | grep -E '^seeking|^search_none' | tr '\n' '|') || true
@@ -3162,6 +3189,11 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     set -- ${now:-none 0 0} $to
     check "app: 3D: a drag keeps what is under the pointer under it (now: $2 $3, wanted: $4 $5)" '[ $(('"$2 - $4"')) -ge -4 ] && [ $(('"$2 - $4"')) -le 4 ] && [ $(('"$3 - $5"')) -ge -4 ] && [ $(('"$3 - $5"')) -le 4 ]'
     rm -f "$t/config/lopan/settings"
+    # a message to an agent's session, written in the window, and its answer
+    if command -v python3 >/dev/null 2>&1; then
+        said=$(python3 -I "$here/chat-window.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
+        check "app: what is written under the log reaches the session, and its answer comes back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+    fi
     # an agent's steps past what one line of the log has room for: the oldest go, and each that is left still leads to its own place
     long=$(printf 'x%.0s' $(seq 1 190))
     for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tsrc/far.c#far%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"

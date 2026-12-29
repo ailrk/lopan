@@ -1,0 +1,66 @@
+# GitHub is often short of Macs, and gives up on a job that waited a quarter of an hour for one. This starts such a job
+# again, half an hour later, until it got a Mac: twelve attempts at the most. When it ends, this runs again and looks
+# again. What failed for any other reason is left as it is, and so is a run that somebody or a newer push has stopped.
+name: mac-retry
+
+on:
+  workflow_run:
+    workflows: [ci, release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: mac-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    # (one that was stopped is `cancelled`; one that got no Mac is a `failure`, and only its job is `cancelled`)
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ACTIONS: repos/${{ github.repository }}/actions
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      NAME: ${{ github.event.workflow_run.name }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      ADDRESS: ${{ github.server_url }}/${{ github.repository }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      REF: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: start again what got no Mac
+        run: |
+          jobs=$(gh api "$ACTIONS/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs
+            | map(select(.conclusion != "success" and .conclusion != "skipped"))
+            | map(.conclusion == "cancelled" and (.runner_name // "") == "" and any(.labels[]; startswith("macos")))
+            | "\(map(select(.)) | length) \(map(select(. | not)) | length)"')
+          read -r waited failed <<< "$jobs"
+          echo "run $RUN, attempt $ATTEMPT: $waited without a Mac, $failed failed for another reason"
+          if [ "$failed" != 0 ] || [ "$waited" = 0 ]; then exit 0; fi
+          if [ "$ATTEMPT" -ge 12 ]; then echo "::error::no Mac in $ATTEMPT attempts"; exit 1; fi
+          echo "::warning::no Mac for run $RUN: it starts again in half an hour"
+          sleep 1800
+          # started again by hand meanwhile?
+          now=$(gh api "$ACTIONS/runs/$RUN" --jq '"\(.status) \(.run_attempt)"')
+          if [ "$now" != "completed $ATTEMPT" ]; then echo "it is at: $now"; exit 0; fi
+          # a release that was taken back does not come out after all: its tag is still there, and on this commit
+          if [ "$NAME" = release ]; then
+            # (a tag with a text of its own has its commit in the second, which comes last)
+            if ! tag=$(git ls-remote --tags "$ADDRESS" "refs/tags/$REF" "refs/tags/$REF^{}"); then
+              echo "::error::not started again: where the tag $REF is could not be asked"; exit 1
+            fi
+            at=$(tail -n 1 <<< "$tag" | cut -f 1)
+            if [ "$at" != "$SHA" ]; then echo "::warning::not started again: the tag $REF is ${at:-gone}, not $SHA"; exit 0; fi
+          fi
+          # an older run of a branch, started again, would stop the newer one
+          if [ "$EVENT" = push ]; then
+            newest=$(gh api -X GET "$ACTIONS/workflows/$WORKFLOW/runs" -f branch="$REF" -f event=push -F per_page=1 \
+              --jq '.workflow_runs[0].id')
+            if [ "$newest" != "$RUN" ]; then echo "a newer push has a run of its own: $newest"; exit 0; fi
+          fi
+          gh api -X POST "$ACTIONS/runs/$RUN/rerun-failed-jobs" > /dev/null

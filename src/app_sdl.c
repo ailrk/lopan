@@ -60,6 +60,8 @@ typedef struct {
     b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
+    u64 window_number; /* its own, for what is written to a session */
+    u64 next_sessions; /* when to look which agents' sessions there are */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
@@ -458,16 +460,48 @@ internal void read_inbox(App *a, b32 look) {
                 !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
             if (may && View_Show(a->view, m->place, m->from, app_now(a))) {
                 if (m->text.size)
-                    View_Message(a->view, Str8Lit("say"), m->from, m->place, m->text, app_now(a));
+                    View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place, m->text,
+                                 app_now(a));
             } else
-                View_Message(a->view, Str8Lit("say"), m->from, m->place,
+                View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,
                              m->text.size ? m->text : Str8F(t.arena, TRF("wants to show %.*s"), Str8Expand(m->place)),
                              app_now(a));
         } else
-            View_Message(a->view, m->kind, m->from, m->place, m->text, app_now(a));
+            View_Message(a->view, m->kind, m->from, m->session, m->number, m->place, m->text, app_now(a));
         a->dirty = b_true;
     }
     ScratchRelease(t);
+}
+
+/* the agents' sessions on this project, as they are now: looked at more often while something waits for one */
+internal void read_sessions(App *a, b32 look) {
+    if (!a->proj || !a->inbox_path.size || (!look && OS_NowMs() < a->next_sessions))
+        return;
+    a->next_sessions = OS_NowMs() + (View_ChatWaits(a->view) ? 200 : 1000);
+    ArenaTemp t = ScratchGet(0, 0);
+    AgentSession *all;
+    u32 n = Sessions_List(t.arena, Proj_Root(a->proj), &all);
+    /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
+     * differs from one window to the next, also where two are opened at the same moment) */
+    if (!a->window_number)
+        a->window_number = Str8Hash(Str8F(t.arena, "%p %llu %llu", (void *)a, (unsigned long long)OS_UnixTime(),
+                                          (unsigned long long)OS_NowMs())) %
+                           CHAT_WINDOW_DIGITS;
+    u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
+    View_SetSessions(a->view, all, n, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number);
+    ScratchRelease(t);
+}
+
+internal void session_write(App *a, ViewCmd *c) {
+    UserMsg m = { .number = c->number,
+                  .root = Proj_Root(a->proj),
+                  .place = c->key,
+                  .text = c->text,
+                  .kind = c->line == 1   ? Mail_Now
+                          : c->line == 2 ? Mail_Drop
+                                         : Mail_Write };
+    if (!Session_Write(c->path, m))
+        View_NotWritten(a->view, c->number);
 }
 
 /* ---- settings ---- */
@@ -1009,6 +1043,9 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Setting:
             setting_change(a, Str8Copy(a->arena, c.path), c.line == 1, Str8Copy(a->arena, c.text));
+            break;
+        case VCmd_Write:
+            session_write(a, &c);
             break;
         case VCmd_Pins:
             pins_save(a, c.text);
@@ -1631,6 +1668,8 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     i64 press = a->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
+    if (a->proj && View_ChatWaits(a->view))
+        wait = Min(wait, 200);
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
     if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000))
         a->dirty = b_true;
@@ -1655,6 +1694,7 @@ internal void app_work(App *a) {
     run_commands(a);
     source_trouble(a);
     read_inbox(a, b_false);
+    read_sessions(a, b_false);
     if (!a->job && OS_NowMs() >= a->next_refresh) {
         a->next_refresh = OS_NowMs() + REFRESH_MS;
         refresh(a); /* on the worker, if the watch says anything changed */

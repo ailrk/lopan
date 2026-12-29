@@ -27,6 +27,7 @@ core   := base + " src/lopan_index.c \
            src/lopan_layer.c \
            src/lopan_settings.c \
            src/lopan_inbox.c \
+           src/lopan_session.c \
            src/lopan_i18n.c \
            src/lopan_layout.c \
            src/lopan_label.c \

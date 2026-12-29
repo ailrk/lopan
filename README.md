@@ -84,6 +84,7 @@ refuse to talk, and say so.
 | `0` | the whole map |
 | `[` `]` | back and forward through the places you looked at |
 | `c` | next changed place |
+| `i` | write to a Claude Code session ([docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map)) |
 | `f` | follow changes as files are saved |
 | `Space` | pause |
 | `g` | detail level: files, interfaces, definitions or blocks |

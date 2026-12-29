@@ -165,6 +165,15 @@ enum {
     Hot_Arrow,
     Hot_InfoFold,
     Hot_FeedFold,
+    Hot_FeedMore,  /* a long message, or what else was said with it: shown whole, or no more */
+    Hot_FeedLink,  /* a name in a message that is a place on the map */
+    Hot_ChatMenu,  /* the name over the log: which session to write to */
+    Hot_ChatPick,  /* one of them; past the last: none */
+    Hot_ChatLine,  /* the line to write in */
+    Hot_ChatAbout, /* the x by what goes along */
+    Hot_ChatDrop,  /* a message that waits: taken back */
+    Hot_ChatBack,  /* ... its words put back into the line */
+    Hot_ChatNow,   /* ... sent all the same */
     Hot_More,
     Hot_InfoBar,
     Hot_Split,
@@ -591,14 +600,81 @@ typedef struct {
     u32 id_len, name_len, where_len;
     f64 at;
     b32 fresh;
-    u8 change;                /* a change's kind (ChangeKind) */
-    u8 kind;                  /* Feed_Change, Feed_Say, Feed_Prompt, Feed_Act */
-    u8 text[900], style[900]; /* style: Md_* per byte of text */
+    u8 change;                  /* a change's kind (ChangeKind) */
+    u8 kind;                    /* Feed_Change, Feed_Say, Feed_Prompt, Feed_Act */
+    u8 text[3000], style[3000]; /* style: Md_* per byte of text */
     u32 text_len;
+    u32 first_len; /* an answer, when the session ended its turn with more words on it: how much is the answer; 0: all */
+    u64 number;    /* of the user's message it answers, or is; 0: neither */
     u8 places[900];
     u32 places_len;
+    u64 session; /* whose it is: its sender's session, hashed; 0: not known */
     b32 open;
 } FeedEntry;
+
+/* ---- the chat: the log with a line to write to one agent's session in (view_chat.c) ---- */
+
+typedef enum {
+    Chat_Unknown, /* nobody says what the session does */
+    Chat_Rests,
+    Chat_Works,
+    Chat_Asks /* waits for the user's yes, in its terminal */
+} ChatDoes;
+
+typedef struct {
+    u8 id[12], name[64], last[160];
+    u32 id_len, name_len, last_len; /* last: what it said last, for the list */
+    u64 hash;                       /* of its session's id, as the log's entries have it */
+    u64 since;                      /* what it does, since when (seconds since 1970) */
+    ChatDoes does;
+    u32 unread;    /* what it said while another was written to */
+    b32 handed;    /* it was given a message, and has not begun a turn since */
+    u64 handed_at; /* its `since` then */
+} ChatSession;
+
+#define CHAT_TEXT KB(32) /* the longest message: more is refused whole, and that is said */
+
+/* what the user wrote and the session hasn't taken yet */
+typedef struct {
+    u64 number;
+    u8 box[12], text[CHAT_TEXT], place[300];
+    u32 box_len, text_len, place_len;
+    b32 sent;    /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
+    f64 sent_at; /* that, or when it was handed on */
+    b32 got;     /* handed on: it can't be taken back any more */
+    b32 failed;  /* it couldn't be written there */
+    enum {
+        Back_No,
+        Back_Away, /* it is to be taken back */
+        Back_Line  /* ... and its words into the line */
+    } back;
+} ChatMsg;
+
+typedef struct {
+    ChatSession all[16];
+    u32 count;
+    ChatSession to; /* the one written to; to.id_len 0: none */
+    b32 ended;      /* that one has */
+    ChatMsg waits[8];
+    u32 wait_count;
+    u64 unix_now, next_number, last_number;
+    /* who writes here and can't be written to: other agents, a session without lopan's tools */
+    struct {
+        u8 name[64];
+        u32 name_len;
+        u64 hash;
+    } others[6];
+    u32 other_count;
+    u8 text[CHAT_TEXT]; /* the line */
+    u32 text_len;
+    b32 typing, menu;
+    u32 menu_at;
+    u8 place[300]; /* what goes along with it: settled when its first letter is written */
+    u32 place_len;
+    u64 no_place; /* the x was clicked while this was to go along (its id, hashed): it doesn't */
+    /* where things were drawn, for a script */
+    f32 head_y, line_y, about_y, menu_y;
+} Chat;
 
 /* A row of a source's stats panel (docs/remote.md: stat lines), and what it
  * was the last few times it came: a small line chart of FILL */
@@ -870,8 +946,9 @@ struct View {
     b32 follow;                         /* go to each change as it arrives */
     b32 paused;                         /* space: the map stays as it is, nothing new comes (View_Paused) */
     b32 feed_folded;                    /* the log is folded up to its title */
-    b32 panels_hidden;                  /* every panel put away, the map alone (the button in the corner, \\) */
-    b32 touch;                          /* the last input was a finger: a tap may wander further before it is a drag */
+    Chat chat;
+    b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
+    b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
     LongLines lines;        /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
     NodeRef hover_cut;      /* a cut line under the pointer: its piece; the rest of the line is on a card */
     u32 hover_cut_line;     /* ... and its line */
@@ -961,6 +1038,26 @@ internal Hot *hot_at(View *v, f32 x, f32 y);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
 /* view_history.c: what the rest tells it, and asks of it */
+/* view_chat.c */
+internal void panels_toggle(View *v);
+internal void chat_clear(View *v);
+internal void chat_line_leave(View *v);
+internal void chat_place_settle(View *v);
+internal b32 log_shown(View *v);
+internal b32 chat_any(View *v);
+internal b32 chat_on(View *v);
+internal b32 chat_hides(View *v, FeedEntry const *e);
+internal String8 chat_says(View *v, FeedEntry *e);
+internal b32 chat_taken(View *v, u64 number, u64 session, f64 now);
+internal u64 chat_unwrap(String8 *text);
+internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now);
+internal b32 chat_same_turn(View *v, u64 session, String8 text);
+internal void chat_heard(View *v, String8 from, u64 session, String8 text);
+internal void chat_draw_head(View *v, f32 x, f32 y, f32 right, b32 note_taken);
+internal f32 chat_foot_h(View *v, f32 w);
+internal void chat_draw_foot(View *v, f32 x, f32 y, f32 w);
+internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room);
+internal void chat_state(View *v, Out *o);
 internal void history_clear(View *v);
 internal Camera camera_goal(View *v);
 internal void history_keep(View *v);
@@ -2192,6 +2289,7 @@ void View_Clear(View *v) {
     v->multi_count = v->way_count = 0;
     history_clear(v);
     v->feed_count = 0;
+    chat_clear(v);
     v->menu_open = b_false;
     v->searching = b_false;
     v->reach = b_false;
@@ -2555,6 +2653,8 @@ internal void feed_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now) {
     e->id_len = (u32)nd->id.size;
     e->name_len = (u32)Min(name.size, sizeof(e->name));
     MemCopy(e->name, name.str, e->name_len);
+    if (Str8Match(where, Str8Lit(".")))
+        where.size = 0; /* in the project's own folder: that says nothing */
     e->where_len = (u32)Min(where.size, sizeof(e->where));
     MemCopy(e->where, where.str, e->where_len);
     e->at = now;
@@ -2741,6 +2841,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->layer_count = 0;
         v->feed_count = 0;
         v->feed_up = 0;
+        chat_clear(v);
     }
     lit_again(v);
     layers_rebuild(v);
@@ -2793,8 +2894,10 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
     v->now = now;
     editor_index_came(v);
-    if (v->asked_came)
+    if (v->asked_came) {
+        chat_place_settle(v); /* the user asked for it */
         editor_sought_came(v);
+    }
 }
 
 void View_Relaid(View *v, f64 now) {
@@ -2939,14 +3042,14 @@ f64 View_NextChange(View *v, f64 now) {
     } while (0)
     if (v->toast_len)
         SOONER(Max(0.0, 3.4 - (now - v->toast_t0)));
-    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing) {
+    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing) {
         /* the caret is on for 0.55 of every second */
         f64 f = fmod(now, 1.0);
         SOONER(f < 0.55 ? 0.55 - f : 1.0 - f);
     }
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
-    if (v->follow && v->feed_count)
+    if ((v->follow && v->feed_count) || v->chat.to.id_len)
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
 #undef SOONER
     return next;
@@ -3103,6 +3206,7 @@ void View_Search(View *v, String8 query) {
 
 /* the search box opened, empty */
 internal void search_open(View *v) {
+    chat_line_leave(v);
     View_Search(v, Str8(0, 0));
 }
 
@@ -3162,6 +3266,8 @@ internal void show_all(View *v) {
 #include "view_history.c"
 
 #include "view_lists.c"
+
+#include "view_chat.c"
 
 #include "view_menu.c"
 

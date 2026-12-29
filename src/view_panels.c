@@ -1617,6 +1617,7 @@ internal char const *help_lines[] = {
     "right click", "menu",
     "Shift+click", "select a second place",
     "/", "search",
+    "i", "write to an agent's session",
     "Ctrl+V", "search for what was copied",
     "[   ]", "back, forward",
     "Backspace", "trail: a step back along the links taken",

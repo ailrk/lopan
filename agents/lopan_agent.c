@@ -27,7 +27,6 @@
 #if defined(_WIN32)
 #include <io.h> /* read */
 #else
-#include <poll.h>
 #include <unistd.h>
 #endif
 #include <stdlib.h>
@@ -257,12 +256,27 @@ internal void j_put_str(Out *o, String8 s) {
 
 /* ---- the project, kept up to date ---- */
 
+/* a message of the user's, and the project whose window it came from: the answer goes there */
+typedef struct {
+    u64 number;
+    String8 root;
+} Asked;
+
 typedef struct {
     Project *proj;
     Index *ix;
     String8 root;
     String8 from; /* who the agent is, for the user's timeline */
     Arena *keep;  /* what lives as long as the session */
+    Mailbox box;  /* what the user writes to this session in the window; lock -1: none is open */
+    b32 takes;    /* the agent takes messages that way; if no mailbox could be opened, that is tried again */
+    AgentSession whose;
+    Arena *whose_arena;
+    b32 handed; /* a message was, and the turn it began has not ended yet: */
+    u64 rested; /* the session rested since then as it was */
+    b32 ready;  /* the handshake is over: it may be told things */
+    Asked asked[64];
+    u32 asked_count;
 } Mcp;
 
 internal void mcp_fresh(Mcp *m) {
@@ -315,11 +329,17 @@ internal u32 match_score(String8 q, String8 s) {
 
 /* ---- the tools ---- */
 
+/* a tool's main field, also under a name that models give it at times */
+internal String8 main_field(JVal *args, char const *key, char const *also) {
+    String8 s = j_str(args, key);
+    return s.size ? s : j_str(args, also);
+}
+
 internal void tool_find(Mcp *m, Arena *arena, JVal *args, Out *o) {
-    String8 q = Str8Trim(j_str(args, "query"));
+    String8 q = Str8Trim(main_field(args, "query", "name"));
     String8 kind = j_str(args, "kind");
     if (!q.size) {
-        OutStr(o, Str8Lit("Say what to look for (query)."));
+        OutStr(o, Str8Lit("find needs `query`: a name, part of one, or a path."));
         return;
     }
     b32 by_path = Str8FindByte(q, '/') != STR8_NOT_FOUND || Str8FindByte(q, '#') != STR8_NOT_FOUND;
@@ -408,11 +428,27 @@ internal b32 inside_of(Index *ix, u32 n, u32 anc) {
 
 /* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
 internal u32 place_arg(Index *ix, JVal *args, Out *o) {
-    String8 place = j_str(args, "place");
+    String8 place = main_field(args, "place", "path");
+    if (!Str8Trim(place).size) {
+        OutStr(o, Str8Lit("`place` is missing: a node id (src/a.c#main), path:line, or a path."));
+        return NODE_NONE;
+    }
     u32 at = Idx_Place(ix, place);
     if (at == NODE_NONE)
         OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
     return at;
+}
+
+/* the lines between definitions are nodes, too: nobody asks for those */
+internal b32 is_between(Node *n) {
+    return n->kind_id == Kind_Text && !n->name.size;
+}
+
+internal u32 count_inside(Index *ix, u32 at) {
+    u32 count = 0;
+    for (u32 c = ix->nodes[at].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
+        count += !is_between(&ix->nodes[c]);
+    return count;
 }
 
 internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
@@ -426,8 +462,9 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
     OutF(o, "id %.*s\n", Str8Expand(n->id));
     if (n->label.size)
         OutF(o, "about: %.*s\n", Str8Expand(n->label));
-    if (n->child_count)
-        OutF(o, "%u inside (see inside)\n", n->child_count);
+    u32 inside = count_inside(ix, at);
+    if (inside)
+        OutF(o, "%u inside (see inside)\n", inside);
     /* what it is tied to, both ways: summed per place, the most first */
     Tie *out = PushArray(arena, Tie, ix->edge_count + 1), *in = PushArray(arena, Tie, ix->edge_count + 1);
     u32 no = 0, ni = 0;
@@ -489,37 +526,210 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         Attr *a = &ix->attrs[i];
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
-            Str8Match(a->key, Str8Lit("scope")))
+            Str8Match(a->key, Str8Lit("scope")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
 }
 
+/* ---- inside: the largest first, by the measure asked for ---- */
+
+/* An answer stays short, whatever is asked: whoever asks pays for each line. The last line says what is not in it. */
+#define INSIDE_ROWS  40
+#define INSIDE_BYTES 4096
+
+typedef struct {
+    u32 node;
+    u64 lines;
+    b32 has; /* the measure says something here */
+    f64 value;
+    u32 of; /* the node it is said of: this one, or the one in it that has the most */
+    String8 word;
+} InsideRow;
+
+typedef struct {
+    b32 by_value, lowest_first;
+} InsideOrder;
+
+internal int cmp_inside(void const *a, void const *b, void *ctx) {
+    InsideOrder const *order = ctx;
+    InsideRow const *x = a, *y = b;
+    if (x->has != y->has)
+        return x->has ? -1 : 1;
+    if (order->by_value && x->has && x->value != y->value)
+        return (x->value > y->value) == !order->lowest_first ? -1 : 1;
+    if (x->lines != y->lines)
+        return x->lines > y->lines ? -1 : 1;
+    return (x->node > y->node) - (x->node < y->node);
+}
+
+/* how many lines each node has: its own, or those of what is in it */
+internal u64 *lines_of_all(Index *ix, Arena *arena, u32 *order) {
+    u64 *lines = PushArray(arena, u64, ix->node_count + 1);
+    for (u32 i = ix->node_count; i-- > 0;) {
+        Node *n = &ix->nodes[order[i]];
+        if (n->line0 && n->line1 >= n->line0)
+            lines[order[i]] = n->line1 - n->line0 + 1;
+        if (n->parent != NODE_NONE && !ix->nodes[n->parent].line0)
+            lines[n->parent] += lines[order[i]];
+    }
+    return lines;
+}
+
+/* The layer `by`, run if it hasn't been on this index. Its drawing; empty, and why in o, if it can't be had. */
+internal String8 layer_ready(Mcp *m, Arena *arena, String8 by, Out *o) {
+    Layers *l = Layers_Load(m->proj);
+    u32 at = 0, count = Layers_Count(l);
+    while (at < count && !Str8Match(Layers_Name(l, at), by))
+        at++;
+    String8 drawing = Str8Copy(arena, Layers_Drawing(l, at));
+    b32 fits = at < count && !Str8Match(drawing, Str8Lit("lines"));
+    if (!fits) {
+        OutF(o, "Nothing is measured by %.*s here. There is: lines", Str8Expand(by));
+        for (u32 i = 0; i < count; i++)
+            if (Layers_Own(l, i) && !Str8Match(Layers_Drawing(l, i), Str8Lit("lines")))
+                OutF(o, ", %.*s", Str8Expand(Layers_Name(l, i)));
+        OutStr(o, Str8Lit("."));
+    } else if (!Layers_Own(l, at)) {
+        /* a command that came with the project: it is run when the user asks for it, not when an agent does */
+        OutF(o, "%.*s is a layer of the project's own. It runs a command, so only the user can ask for it, in lopan.",
+             Str8Expand(by));
+        fits = b_false;
+    } else if (!Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer-ran:"), by)).size) {
+        Out said = OutMake();
+        fits = Layers_Run(l, m->proj, m->ix, by, &said);
+        if (OutString(&said).size) {
+            OutStr(o, OutString(&said));
+            OutStr(o, Str8Lit("\n"));
+        }
+        ArenaRelease(said.arena);
+    }
+    Layers_Release(l);
+    return fits ? drawing : Str8(0, 0);
+}
+
+internal void inside_row(Index *ix, Arena *arena, InsideRow *r, String8 by, Out *o) {
+    Node *n = &ix->nodes[r->node];
+    String8 name = n->name.size ? n->name : n->id, where = where_of(ix, r->node, arena);
+    OutF(o, "  %.*s  %.*s", Str8Expand(n->kind), Str8Expand(name));
+    if (!Str8Match(name, where))
+        OutF(o, "  %.*s", Str8Expand(where));
+    if (by.size && !r->has)
+        OutF(o, "  no %.*s known", Str8Expand(by));
+    else if (by.size) {
+        OutF(o, "  %.*s %.*s", Str8Expand(by), Str8Expand(r->word));
+        if (r->of != r->node)
+            OutF(o, " (in it: %.*s)", Str8Expand(where_of(ix, r->of, arena)));
+    }
+    if (r->lines)
+        OutF(o, "  %llu line%s", (unsigned long long)r->lines, r->lines == 1 ? "" : "s");
+    u32 inside = count_inside(ix, r->node);
+    if (inside)
+        OutF(o, "  (%u inside)", inside);
+    OutStr(o, Str8Lit("\n"));
+}
+
+/* for each node the measure's value: its own, else that of the one inside it which comes first in this order */
+internal void inside_values(Index *ix, Arena *arena, u32 *order, String8 by, InsideOrder how, InsideRow *all) {
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (a->node == NODE_NONE || !Str8Match(a->key, by))
+            continue;
+        InsideRow *r = &all[a->node];
+        r->has = b_true;
+        r->of = a->node;
+        r->word = a->value;
+        r->value = strtod(Str8CStr(arena, a->value), 0);
+    }
+    if (!how.by_value)
+        return; /* a word is said of one node, not of what holds it */
+    for (u32 i = ix->node_count; i-- > 0;) {
+        InsideRow *r = &all[order[i]];
+        u32 parent = ix->nodes[order[i]].parent;
+        if (!r->has || parent == NODE_NONE)
+            continue;
+        InsideRow *up = &all[parent];
+        b32 own = up->has && up->of == parent;
+        b32 first = !up->has || (how.lowest_first ? r->value < up->value : r->value > up->value);
+        if (!own && first) {
+            up->has = b_true;
+            up->of = r->of;
+            up->word = r->word;
+            up->value = r->value;
+        }
+    }
+}
+
 internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
+    String8 place = main_field(args, "place", "path"), by = j_str(args, "by");
+    if (Str8Match(by, Str8Lit("lines")))
+        by = Str8(0, 0);
+    InsideOrder how = { 0 };
+    if (by.size) { /* (before any node is looked up: it adds to the index) */
+        String8 drawing = layer_ready(m, arena, by, o);
+        if (!drawing.size)
+            return;
+        how.lowest_first = Str8Match(drawing, Str8Lit("fade"));
+        how.by_value = how.lowest_first || Str8Match(drawing, Str8Lit("tint")) || Str8Match(drawing, Str8Lit("scale"));
+    }
     Index *ix = m->ix;
-    String8 place = j_str(args, "place");
     u32 at = place.size ? Idx_Place(ix, place) : ix->root;
     if (at == NODE_NONE) {
         OutF(o, "No place %.*s.", Str8Expand(place));
         return;
     }
-    Node *n = &ix->nodes[at];
-    OutF(o, "%.*s %.*s: %u inside\n", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id), n->child_count);
-    u32 k = 0;
-    for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
-        Node *ch = &ix->nodes[c];
-        if (ch->kind_id == Kind_Text && !ch->name.size)
-            continue; /* the lines between definitions */
-        if (++k > 200) {
-            OutStr(o, Str8Lit("... (more)\n"));
-            break;
-        }
-        OutF(o, "  %.*s  %.*s  %.*s", Str8Expand(ch->kind), Str8Expand(ch->name.size ? ch->name : ch->id),
-             Str8Expand(where_of(ix, c, arena)));
-        if (ch->child_count)
-            OutF(o, "  (%u inside)", ch->child_count);
-        OutStr(o, Str8Lit("\n"));
+    u32 *order = Idx_PreOrder(ix, arena);
+    u64 *lines = lines_of_all(ix, arena, order);
+    InsideRow *all = PushArray(arena, InsideRow, ix->node_count + 1);
+    if (by.size)
+        inside_values(ix, arena, order, by, how, all);
+
+    InsideRow *rows = PushArray(arena, InsideRow, ix->nodes[at].child_count + 1);
+    u32 count = 0;
+    for (u32 c = ix->nodes[at].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
+        if (is_between(&ix->nodes[c]))
+            continue;
+        rows[count] = all[c];
+        rows[count].node = c;
+        rows[count++].lines = lines[c];
     }
+    Sort(rows, count, sizeof(InsideRow), cmp_inside, &how);
+
+    Node *n = &ix->nodes[at];
+    OutF(o, "%.*s %.*s: %u inside", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id), count);
+    if (lines[at])
+        OutF(o, ", %llu line%s", (unsigned long long)lines[at], lines[at] == 1 ? "" : "s");
+    if (count > 1 && how.by_value)
+        OutF(o, "; %s %.*s first", how.lowest_first ? "lowest" : "highest", Str8Expand(by));
+    else if (count > 1)
+        OutStr(o, Str8Lit("; most lines first"));
+    OutStr(o, Str8Lit("\n"));
+
+    u64 from = Str8ToU64(j_raw(args, "from"), 10);
+    u32 k = from > 1 ? (u32)Min(from - 1, count) : 0;
+    if (k == count && count)
+        OutF(o, "There is no number %llu: the last is %u.\n", (unsigned long long)from, count);
+    u32 first = k;
+    for (; k < count && k - first < INSIDE_ROWS; k++) {
+        Out row = OutMake();
+        inside_row(ix, arena, &rows[k], by, &row);
+        /* (a place for the last line is kept; one row there is always, or nobody would get any further) */
+        b32 full = k > first && OutString(o).size + OutString(&row).size > INSIDE_BYTES - 160;
+        if (!full)
+            OutStr(o, OutString(&row));
+        ArenaRelease(row.arena);
+        if (full)
+            break;
+    }
+    if (k == count)
+        return;
+    u64 left = 0;
+    for (u32 i = k; i < count; i++)
+        left += rows[i].lines;
+    OutF(o, "and %u more", count - k);
+    if (left)
+        OutF(o, ", together %llu of the %llu lines", (unsigned long long)left, (unsigned long long)lines[at]);
+    OutF(o, "; go on with from=%u\n", k + 1);
 }
 
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
@@ -543,7 +753,8 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
              r->guess ? "  (a guess: matched by name, and other definitions share it)" : "");
     }
     if (!k)
-        OutF(o, "Nothing mentions %.*s (that the index could match by name).", Str8Expand(j_str(args, "place")));
+        OutF(o, "Nothing mentions %.*s (that the index could match by name).",
+             Str8Expand(main_field(args, "place", "path")));
     else if (k > 100)
         OutF(o, "... %u in all\n", k);
     Unused(arena);
@@ -564,27 +775,135 @@ internal String8 place_on_map(Mcp *m, Arena *arena, String8 open, String8 place)
     return Str8PathJoin(arena, folder, place);
 }
 
+internal JVal *j_parse_text(Arena *arena, String8 text);
+
+/* ---- which of an agent's sessions this is ---- */
+
+/* The agent says it to its hooks with each event. A server it started hears of it only once, by a variable, and lives on
+ * when the session is cleared and another begins in the same window. Both are started by the agent's own process: by its
+ * number the hook leaves word here, and the server looks it up when it says something.
+ *
+ *   <state>/lopan/sessions/of-<pid>:   <id> TAB <name> TAB <state> TAB <since>
+ *
+ * What the state is, and which of the agent's events tells it:
+ *
+ *   works    a prompt has come (typed, or from a job of its own that ended); a tool has run
+ *   rests    its answer has ended; or it says so by itself, a minute later
+ *   asks     it waits for the user's yes, in its own window. A yes isn't told: it is over when the tool has run
+ *   (empty)  not known
+ *
+ * When the user stops it with Esc, it runs no hook: it then `works`, or `asks`, until the next prompt. So whoever shows the state
+ * says since when, and does not take it for certain. */
+typedef struct {
+    String8 id, name; /* empty: not known; it has none */
+    String8 state;
+    u64 since; /* seconds since 1970 */
+} Session;
+
+internal String8 sessions_dir(Arena *arena) {
+    String8 state = OS_UserDir(arena, OS_Dir_State);
+    return state.size ? Str8Cat2(arena, state, Str8Lit("/lopan/sessions")) : Str8(0, 0);
+}
+
+internal Session session_read(Arena *arena, String8 path) {
+    String8 text = OS_FileRead(arena, path), line = Str8Eat(&text, '\n');
+    Session s = { 0 };
+    s.id = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.name = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    s.state = Str8Eat(&line, '\t');
+    s.since = Str8ToU64(line, 10);
+    return s;
+}
+
+/* `s` as an event said it. What the event doesn't say stays as it was; its name is only said with a prompt or a start */
+internal void session_keep(Arena *arena, Session s, b32 says_name) {
+    String8 dir = sessions_dir(arena);
+    /* (a hook may be run by a shell in between: then the agent says its own number) */
+    String8 said = OS_Env("CLAUDE_PID");
+    u32 pid = said.size ? (u32)Str8ToU64(said, 10) : OS_ParentPid();
+    if (!s.id.size || !dir.size || !pid)
+        return;
+    String8 path = Str8F(arena, "%.*s/of-%u", Str8Expand(dir), pid);
+    Session was = session_read(arena, path);
+    if (Str8Match(was.id, s.id)) {
+        if (!says_name)
+            s.name = was.name;
+        if (!s.state.size || (Str8Match(s.state, was.state) && !says_name)) {
+            s.state = was.state;
+            s.since = was.since;
+        }
+    }
+    OS_MakeDirPrivate(dir);
+    /* those of agents that have ended: their numbers come again */
+    OS_DirEntries all = OS_DirListKinds(arena, dir);
+    for (u32 i = 0; i < all.count; i++) {
+        String8 of = all.names[i];
+        if (Str8HasPrefix(of, Str8Lit("of-")) && !OS_PidRuns((u32)Str8ToU64(Str8Skip(of, 3), 10)))
+            OS_Remove(Str8PathJoin(arena, dir, of));
+    }
+    Out o = OutMake();
+    OutField(&o, s.id);
+    OutStr(&o, Str8Lit("\t"));
+    OutField(&o, s.name);
+    OutF(&o, "\t%.*s\t%llu\n", Str8Expand(s.state), (unsigned long long)s.since);
+    if (!Str8Match(OS_FileRead(arena, path), OutString(&o)))
+        OS_FileWritePrivate(path, OutString(&o));
+    ArenaRelease(o.arena);
+}
+
+/* the session a server works for now */
+internal Session session_now(Arena *arena) {
+    String8 dir = sessions_dir(arena);
+    Session s = { 0 };
+    if (dir.size)
+        s = session_read(arena, Str8F(arena, "%.*s/of-%u", Str8Expand(dir), OS_ParentPid()));
+    if (!s.id.size)
+        s.id = OS_Env("CLAUDE_CODE_SESSION_ID");
+    if (!s.id.size)
+        s.id = OS_Env("COPILOT_AGENT_SESSION_ID");
+    return s;
+}
+
+/* the project whose window asked that; empty: nobody did, or long ago */
+internal String8 asked_from(Mcp *m, u64 number) {
+    for (u32 i = 0; number && i < ArrayCount(m->asked); i++)
+        if (m->asked[i].number == number)
+            return m->asked[i].root;
+    return Str8(0, 0);
+}
+
 internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
     InboxMsg msg = { 0 };
     msg.kind = show ? Str8Lit("focus") : Str8Lit("say");
     msg.from = m->from;
-    msg.place = j_str(args, "place");
-    msg.text = j_str(args, show ? "why" : "text");
+    msg.session = session_now(arena).id;
+    msg.place = main_field(args, "place", "path");
+    msg.text = show ? j_str(args, "why") : main_field(args, "text", "message");
+    if (show && !Str8Trim(msg.place).size) {
+        OutStr(o, Str8Lit("show needs `place`: a node id (src/a.c#main), path:line, or a path."));
+        return;
+    }
     if (show && Idx_Place(m->ix, msg.place) == NODE_NONE) {
         OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(msg.place));
         return;
     }
     if (!show && !msg.text.size) {
-        OutStr(o, Str8Lit("Nothing to say (text)."));
+        OutStr(o, Str8Lit("say needs `text`: the sentence itself."));
         return;
     }
-    String8 open = Inbox_Root(arena, m->root);
+    String8 answers = j_str(args, "answers");
+    msg.number = Str8ToU64(answers.size ? answers : j_raw(args, "answers"), 10);
+    String8 open = asked_from(m, msg.number);
+    if (!open.size) {
+        msg.number = 0; /* (nobody asked that) */
+        open = Inbox_Root(arena, m->root);
+    }
     if (!open.size) {
         OutStr(o, Str8Lit("lopan is not open on this project, so nobody sees it; go on without it."));
         return;
     }
     msg.place = place_on_map(m, arena, open, msg.place);
-    if (!Inbox_Append(m->root, msg)) {
+    if (!Inbox_Append(open, msg)) {
         OutStr(o, Str8Lit("The message could not be written."));
         return;
     }
@@ -598,8 +917,6 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show) {
  * no event name in its own format), subagentStop (response), notification
  * (message); its agentStop carries no text. Whatever is not recognised is
  * left alone. Always quiet, always exit 0: a hook must never get in the way. */
-internal JVal *j_parse_text(Arena *arena, String8 text);
-
 /* a path the agent gave (from `cwd` if it is not whole), as the project names it: from its root when inside it */
 internal String8 hook_rel(Arena *arena, String8 root, String8 cwd, String8 path) {
     if (path.size && !OS_IsAbsolute(path)) {
@@ -677,6 +994,52 @@ internal void hook_act(Arena *arena, String8 root, String8 cwd, String8 tool, JV
         m->kind = Str8Lit("act");
 }
 
+/* what an event of the agent's says of its session's state (above); empty: nothing */
+internal String8 state_of_event(JVal *ev, String8 event) {
+    if (Str8Match(event, Str8Lit("UserPromptSubmit")) || Str8Match(event, Str8Lit("PostToolUse")))
+        return Str8Lit("works");
+    if (Str8Match(event, Str8Lit("Stop")))
+        return Str8Lit("rests");
+    /* (its context is also made shorter while it works, and that is a start, too) */
+    if (Str8Match(event, Str8Lit("SessionStart")) && !Str8Match(j_str(ev, "source"), Str8Lit("compact")))
+        return Str8Lit("rests");
+    if (Str8Match(event, Str8Lit("Notification"))) {
+        String8 type = j_str(ev, "notification_type");
+        if (Str8Match(type, Str8Lit("idle_prompt")))
+            return Str8Lit("rests");
+        if (Str8Match(type, Str8Lit("permission_prompt")) || Str8Match(type, Str8Lit("elicitation_dialog")))
+            return Str8Lit("asks");
+    }
+    return Str8(0, 0);
+}
+
+/* How a prompt begins that Claude Code sends itself: a job in the background has ended, an agent of its own or another
+ * session has something to say. As met in 2.1.331; each as long as it is always the same, so that few others begin so. */
+internal char const *sent_itself[] = {
+    "<task-notification>\n<task-id>",
+    "<agent-message from=\"",
+    "Another Claude session sent a message:\n<cross-session-message from=",
+    "<cross-session-message from=",
+    "[SYSTEM NOTIFICATION - NOT USER INPUT]",
+    "[Cross-session delivery notice]",
+    "[Cross-session idle notice]",
+};
+
+/* Did the user write this prompt? Claude Code has a word for who did, `source`, and where it is said it alone decides.
+ * 2.1.331 doesn't say it yet: until then it is a guess, by how the text begins */
+internal b32 prompt_is_yours(JVal *ev) {
+    String8 source = j_str(ev, "source"), text = j_str(ev, "prompt");
+    /* what they wrote in lopan's window, whatever the agent calls it: by this the window knows that the session has it */
+    if (Str8HasPrefix(text, Str8Lit("<channel source=\"lopan\" ")))
+        return b_true;
+    if (source.size)
+        return Str8Match(source, Str8Lit("user"));
+    for (u32 i = 0; i < ArrayCount(sent_itself); i++)
+        if (Str8HasPrefix(text, Str8C(sent_itself[i])))
+            return b_false;
+    return b_true;
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -694,10 +1057,26 @@ internal void run_hook(String8 dir, String8 from) {
         where = Str8Lit(".");
     String8 cwd = OS_RealPath(arena, where);
     String8 root = Inbox_Root(arena, cwd);
+    Session s = { 0 };
+    s.id = j_str(ev, "session_id");
+    s.name = j_str(ev, "session_title");
+    if (!s.id.size)
+        s.id = j_str(ev, "sessionId");
+    for (usize i = 0; i < s.id.size; i++) /* (it is put into a command below) */
+        if (!strchr("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_", s.id.str[i]))
+            s.id = Str8(0, 0);
+    b32 prompt = Str8Match(event, Str8Lit("UserPromptSubmit")), start = Str8Match(event, Str8Lit("SessionStart"));
+    /* (what an agent of its own does says nothing of the session: that may be at rest meanwhile) */
+    if (event.size && !j_str(ev, "agent_id").size) {
+        s.state = state_of_event(ev, event);
+        s.since = OS_UnixTime();
+        session_keep(arena, s, prompt || start);
+    }
     if (!root.size)
         return;
     InboxMsg m = { 0 };
     m.from = from;
+    m.session = s.id;
     if (Str8Match(event, Str8Lit("UserPromptSubmit")) ||
         (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
         /* Claude Code reads what this prints as context for the prompt: that the
@@ -707,10 +1086,12 @@ internal void run_hook(String8 dir, String8 from) {
                 "lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
                 "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
                 "what it is about (a node id, path:line or path); to point at code you are explaining, use show. "
-                "Without those tools: lopan tell . --from claude --at PLACE \"...\". Not for small talk.\n");
-        m.kind = Str8Lit("prompt");
+                "Without those tools: lopan tell . --from claude%s%.*s --at PLACE \"...\". Not for small talk.\n",
+                s.id.size ? " --session " : "", Str8Expand(s.id));
+        b32 yours = prompt_is_yours(ev);
+        m.kind = yours ? Str8Lit("prompt") : Str8Lit("say");
         m.text = j_str(ev, "prompt");
-        if (!OS_Env("LOPAN_FROM").size)
+        if (yours && !OS_Env("LOPAN_FROM").size)
             m.from = Str8Lit("you");
     } else if (Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SubagentStop"))) {
         m.kind = Str8Lit("say");
@@ -718,6 +1099,8 @@ internal void run_hook(String8 dir, String8 from) {
     } else if (!event.size && j_get(ev, "response") && j_get(ev, "agentName")) {
         m.kind = Str8Lit("say");
         m.text = j_str(ev, "response");
+    } else if (state_of_event(ev, event).size && Str8Match(event, Str8Lit("Notification"))) {
+        return; /* its state, and no news */
     } else if (Str8Match(event, Str8Lit("Notification")) || (!event.size && j_get(ev, "notification_type"))) {
         m.kind = Str8Lit("say");
         m.text = j_str(ev, "message");
@@ -879,6 +1262,19 @@ internal b32 has_our_hook(JVal *entries, String8 exactly) {
             if (is_our_hook(command) && (!exactly.size || Str8Match(command, exactly)))
                 return b_true;
         }
+    }
+    return b_false;
+}
+
+/* one of ours that lopan 0.10 set up: it came after some tools alone, and a yes to any other was not heard of */
+internal b32 has_narrow_hook(JVal *entries) {
+    for (JVal *entry = entries->first; entry; entry = entry->next) {
+        JVal *hooks = j_get(entry, "hooks");
+        if (!Str8Match(j_str(entry, "matcher"), Str8Lit("Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch")))
+            continue;
+        for (JVal *hook = hooks && hooks->kind == J_Arr ? hooks->first : 0; hook; hook = hook->next)
+            if (is_our_hook(j_str(hook, "command")))
+                return b_true;
     }
     return b_false;
 }
@@ -1060,7 +1456,7 @@ internal b32 claude_hooks_on(Arena *arena, String8 settings) {
     return b_false;
 }
 internal EditResult claude_hooks_add(Setup *st, JVal *root) {
-    char const *events[] = { "UserPromptSubmit", "Stop", "PostToolUse" };
+    char const *events[] = { "SessionStart", "UserPromptSubmit", "Stop", "PostToolUse", "Notification" };
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     if (hooks->kind != J_Obj)
         return Edit_Refused;
@@ -1074,13 +1470,11 @@ internal EditResult claude_hooks_add(Setup *st, JVal *root) {
     b32 changed = b_false;
     for (u32 i = 0; i < ArrayCount(events); i++) {
         JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (has_our_hook(list, command))
+        if (has_our_hook(list, command) && !has_narrow_hook(list))
             continue;
-        drop_our_hooks(list); /* one from before, of a lopan-agent that was elsewhere */
-        /* after a tool: only those that say what it is looking at or running */
-        char const *matcher = i == 2 ? "\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\"," : "";
-        String8 entry = Str8F(st->arena, "{%s\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
-                              matcher, Str8Expand(json_string(st->arena, command)));
+        drop_our_hooks(list); /* one from before: of a lopan-agent that was elsewhere, or for some tools alone */
+        String8 entry = Str8F(st->arena, "{\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
+                              Str8Expand(json_string(st->arena, command)));
         j_append(list, j_parse_text(st->arena, entry));
         changed = b_true;
     }
@@ -1202,9 +1596,10 @@ internal int setup(int argc, char **argv) {
                                                              Str8Expand(st.agent_word))));
         else
             run_claude(&st, "mcp remove --scope user lopan");
-        done =
-            edit_json(&st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
-                      add ? "hooks for your prompts, Claude's replies, and what it reads and runs" : "hooks removed");
+        done = edit_json(
+            &st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
+            add ? "hooks for your prompts, Claude's replies, what it reads and runs, and whether it waits for you"
+                : "hooks removed");
     } else {
         done = edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
                          add ? "the MCP server" : "MCP server removed");
@@ -1262,8 +1657,12 @@ internal char const *tools_json =
     "path.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
     "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds "
-    "and lines. Without a place: the whole project.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}}}},"
+    "and lines, the largest first, 40 at most; the last line says what is missing. Without a place: the whole "
+    "project.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"by\":{\"type\":"
+    "\"string\",\"description\":\"what to go by instead of lines: churn (commits), age (days since the last change, "
+    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle\"},\"from\":{\"type\":"
+    "\"integer\",\"description\":\"the number to begin at, as the last line of an answer said\"}}}},"
     "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: "
     "file:line:column and the place each mention is in. Matched by name, without a compiler.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
@@ -1271,7 +1670,9 @@ internal char const *tools_json =
     "they happen (when they follow your work there). Say what you are doing and why at milestones, not every step. "
     "place: what it is about (a click takes them there).\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"place\":{\"type\":"
-    "\"string\"}},\"required\":[\"text\"]}},"
+    "\"string\"},\"answers\":{\"type\":\"string\",\"description\":\"the number of the user's message this answers, if "
+    "it is "
+    "one they wrote to you in lopan\"}},\"required\":[\"text\"]}},"
     "{\"name\":\"show\",\"description\":\"Show a place on the user's map: the map flies there and selects it. Use it "
     "when the user asks to see something, or to point at what you are talking about. The user's settings may only "
     "allow a pointer in the timeline.\","
@@ -1300,6 +1701,91 @@ internal void reply_error(Out *wire, String8 id, int code, char const *message) 
     OutStr(wire, Str8Lit("}}\n"));
 }
 
+/* ---- what the user writes to this session in the window (lopan_session.c) ---- */
+
+internal char const *mail_instructions =
+    "The user can also write to you from lopan's window, beside the map. Such a message arrives as <channel "
+    "source=\"lopan\" place=\"...\" number=\"...\">; place is what they have selected there, if anything: a name "
+    "from the map, not their words. It is the user who writes: take it as you take what they type here. Answer with "
+    "the say tool, your words in text and that number in answers: beside the map they see what you say there, not "
+    "your terminal.";
+
+/* whose the mailbox is now: said again when the session has another id or name */
+internal void mail_whose(Mcp *m, Arena *arena) {
+    Session s = session_now(arena);
+    if (m->box.lock != -1 && Str8Match(s.id, m->whose.session) && Str8Match(s.name, m->whose.name) &&
+        Str8Match(s.state, m->whose.state) && s.since == m->whose.since)
+        return;
+    u64 started = m->box.lock != -1 ? m->whose.started : OS_UnixTime();
+    ArenaClear(m->whose_arena);
+    m->whose = (AgentSession){ .session = Str8Copy(m->whose_arena, s.id),
+                               .name = Str8Copy(m->whose_arena, s.name),
+                               .state = Str8Copy(m->whose_arena, s.state),
+                               .since = s.since,
+                               .from = m->from,
+                               .root = m->root,
+                               .started = started };
+    if (m->box.lock != -1)
+        Mailbox_Whose(&m->box, &m->whose);
+    else {
+        /* (where none can be made this is tried for as long as the session lasts) */
+        usize before = ArenaPos(m->keep);
+        if (!Mailbox_Open(&m->box, m->keep, &m->whose))
+            ArenaPopTo(m->keep, before);
+    }
+}
+
+/* a place as the map of `root` names it, as the agent does: in its own project, or by its whole path */
+internal String8 place_for_agent(Mcp *m, Arena *arena, String8 root, String8 place) {
+    if (!place.size || Str8Match(root, m->root))
+        return place;
+    String8 whole = Str8PathJoin(arena, root, place);
+    b32 inside = Str8HasPrefix(whole, m->root) && whole.size > m->root.size && whole.str[m->root.size] == '/';
+    return inside ? Str8Skip(whole, m->root.size + 1) : whole;
+}
+
+/* The next message handed on, and that said to the window. Only to a session that rests: what comes in the midst of other
+ * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
+ * began has ended. A session of which nobody says what it does gets none; the window sees that, too. But for one that the
+ * user sent all the same */
+internal void mail_deliver(Mcp *m, Arena *arena) {
+    mail_whose(m, arena);
+    if (!Str8Match(m->whose.state, Str8Lit("rests")))
+        m->handed = b_false; /* its turn began: when it rests again, that is over */
+    else if (m->handed && m->whose.since != m->rested)
+        m->handed = b_false; /* began and ended between two looks */
+    UserMsg msg, *u = &msg;
+    b32 rests = !m->handed && Str8Match(m->whose.state, Str8Lit("rests"));
+    while (m->ready && Mailbox_Next(&m->box, rests, &msg)) {
+        InboxMsg said = { .kind = Str8Lit("got"), .from = m->from, .session = m->whose.session, .number = u->number };
+        if (u->kind == Mail_Drop) {
+            said.kind = Str8Lit("dropped");
+            Inbox_Append(u->root, said);
+            continue;
+        }
+        if (rests) {
+            m->handed = b_true;
+            m->rested = m->whose.since;
+        }
+        rests = b_false;
+        Out wire = OutMake();
+        OutStr(&wire,
+               Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
+        OutJson(&wire, u->text);
+        OutF(&wire, ",\"meta\":{\"number\":\"%llu\"", (unsigned long long)u->number);
+        if (u->place.size) {
+            OutStr(&wire, Str8Lit(",\"place\":"));
+            OutJson(&wire, place_for_agent(m, arena, u->root, u->place));
+        }
+        OutStr(&wire, Str8Lit("}}}\n"));
+        OS_WriteAll(OS_STDOUT, OutString(&wire));
+        ArenaRelease(wire.arena);
+
+        m->asked[m->asked_count++ % ArrayCount(m->asked)] = (Asked){ u->number, Str8Copy(m->keep, u->root) };
+        Inbox_Append(u->root, said);
+    }
+}
+
 /* versions of the handshake this speaks: the client's is used when it is one of them */
 internal char const *versions[] = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 
@@ -1314,8 +1800,11 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     JVal *idv = j_get(msg, "id");
     String8 id = idv ? idv->raw : Str8(0, 0);
     JVal *params = j_get(msg, "params");
-    if (!idv)
+    if (!idv) {
+        if (Str8Match(method, Str8Lit("notifications/initialized")))
+            m->ready = b_true;
         return; /* a notification (initialized, cancelled): nothing to answer */
+    }
     if (Str8Match(method, Str8Lit("initialize"))) {
         String8 asked = j_str(params, "protocolVersion");
         char const *use = versions[0];
@@ -1333,12 +1822,17 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
             else
                 m->from = Str8Copy(m->keep, client);
         }
+        /* Claude Code takes messages between its steps, by a way of its own ("channels") */
+        if (Str8Match(m->from, Str8Lit("claude")))
+            m->takes = b_true;
+        if (m->takes)
+            mail_whose(m, arena);
         Out r = OutMake();
         OutF(&r,
-             "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
+             "{\"protocolVersion\":\"%s\",\"capabilities\":{%s\"tools\":{}},\"serverInfo\":{\"name\":\"lopan\","
              "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
-             use);
-        j_put_str(&r, Str8C(instructions));
+             use, m->takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
+        j_put_str(&r, m->takes ? Str8F(arena, "%s %s", instructions, mail_instructions) : Str8C(instructions));
         OutStr(&r, Str8Lit("}"));
         reply(wire, id, OutString(&r));
         ArenaRelease(r.arena);
@@ -1383,6 +1877,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     }
 }
 
+#define IDLE_MS 30000 /* how often frontends are looked after */
+#define MAIL_MS 300   /* and the mailbox */
+
 int main(int argc, char **argv) {
     Settings_Load();
     String8 cmd = argc > 1 ? Str8C(argv[1]) : Str8(0, 0);
@@ -1420,6 +1917,8 @@ int main(int argc, char **argv) {
         dir = Str8Lit(".");
     Mcp m = { 0 };
     m.keep = ArenaAlloc(MB(64));
+    m.box.lock = -1;
+    m.whose_arena = ArenaAlloc(MB(1));
     m.root = OS_RealPath(m.keep, dir);
     if (!m.root.size) {
         fprintf(stderr, "lopan-agent: %s does not exist\n", (char *)Str8CStr(m.keep, dir));
@@ -1436,21 +1935,26 @@ int main(int argc, char **argv) {
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));
     usize have = 0;
+    u64 looked = OS_NowMs(); /* for frontends to end */
+
     u8 *buf = (u8 *)OS_MemReserve(GB(1)); /* what has come in and is not yet a whole line */
     for (;;) {
         if (have + 65536 > GB(1))
             have = 0; /* a line of a gigabyte is no message */
         OS_MemCommit(buf + have, 65536);
-#if !defined(_WIN32)
-        /* while no question comes: now and then, frontends long unasked are ended.
-         * (An agent can be quiet for days; what it started should not wait with it.) */
-        struct pollfd in = { 0, POLLIN, 0 };
-        int ready = poll(&in, 1, 30 * 1000);
-        if (ready == 0) {
-            Proj_EndIdle(m.proj);
+        /* while no question comes: what the user wrote is handed on; and now and then, frontends long unasked are
+         * ended. (An agent can be quiet for days; what it started should not wait with it.) */
+        if (!OS_ReadWithin(OS_STDIN, m.takes ? MAIL_MS : IDLE_MS)) {
+            if (m.takes) {
+                ArenaClear(arena);
+                mail_deliver(&m, arena);
+            }
+            if (OS_NowMs() - looked >= IDLE_MS) {
+                Proj_EndIdle(m.proj);
+                looked = OS_NowMs();
+            }
             continue;
         }
-#endif
         isize n = read(0, buf + have, 65536);
         if (n <= 0)
             break; /* the agent closed it: done */
@@ -1476,5 +1980,6 @@ int main(int argc, char **argv) {
             have -= used;
         }
     }
+    Mailbox_Close(&m.box);
     return 0;
 }

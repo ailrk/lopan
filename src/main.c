@@ -20,7 +20,7 @@ internal char const *usage =
     "                                     COMMAND reads jobs and prints `l` records (docs/labels.md);\n"
     "                                     default $LOPAN_LABELLER, else `head`: each file's opening comment\n"
     "\n"
-    "  lopan tell DIR [--from WHO] [--at PLACE] [--prompt | --focus] [TEXT | -]\n"
+    "  lopan tell DIR [--from WHO] [--session ID] [--at PLACE] [--prompt | --focus] [TEXT | -]\n"
     "                                     send a message to whoever has DIR open (docs/inbox.md).\n"
     "                                     It shows in follow mode; --focus asks the map to jump to PLACE\n"
     "                                     (a node id, path:line or path). TEXT -: read from stdin\n"
@@ -229,7 +229,7 @@ internal String8 place_on_map(Arena *arena, String8 dir, String8 place) {
     return Str8PathJoin(arena, folder, here);
 }
 
-/* lopan tell DIR [--from WHO] [--at PLACE] [--focus|--prompt] TEXT... */
+/* lopan tell DIR [--from WHO] [--session ID] [--at PLACE] [--focus|--prompt] TEXT... */
 internal int cmd_tell(int argc, char **argv) {
     Arena *arena = ArenaAlloc(GB(1));
     InboxMsg m = { 0 };
@@ -240,6 +240,8 @@ internal int cmd_tell(int argc, char **argv) {
         String8 a = Str8C(argv[i]);
         if (option(argc, argv, i, "--from")) {
             m.from = Str8C(argv[++i]);
+        } else if (option(argc, argv, i, "--session")) {
+            m.session = Str8C(argv[++i]);
         } else if (option(argc, argv, i, "--at")) {
             m.place = Str8C(argv[++i]);
         } else if (Str8Match(a, Str8Lit("--focus"))) {

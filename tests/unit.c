@@ -448,12 +448,143 @@ static void test_inbox(Arena *arena) {
         CHECK_STR(got[1].kind, "focus");
     }
     CHECK(Inbox_Read(arena, path, &at, &got) == 0); /* read once */
+    /* every kind that is written comes through, also what the window alone is told; one nobody knows doesn't */
+    char const *kinds[] = { "prompt", "act", "got", "dropped", "unheard" };
+    for (u32 i = 0; i < ArrayCount(kinds); i++)
+        CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8C(kinds[i]), .from = Str8Lit("claude"), .number = 7 }));
+    n = Inbox_Read(arena, path, &at, &got);
+    CHECK(n == 4);
+    for (u32 i = 0; i < n && i < 4; i++)
+        CHECK(Str8Match(got[i].kind, Str8C(kinds[i])) && got[i].number == 7);
     /* half a line (a writer at work) waits for its end */
     OS_FileAppend(path, Str8Lit("say\t1\tx\t\thalf"));
     CHECK(Inbox_Read(arena, path, &at, &got) == 0);
     OS_FileAppend(path, Str8Lit(" done\n"));
     n = Inbox_Read(arena, path, &at, &got);
     CHECK(n == 1 && Str8Match(got[0].text, Str8Lit("half done")));
+    Settings_Set("state", Str8(0, 0));
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
+/* ---- the mailbox: what the window writes reaches one session, and only it ---- */
+
+static void test_sessions(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    Settings_Set("state", Str8C(dir));
+    AgentSession one = { .session = Str8Lit("s-1"),
+                         .name = Str8Lit("the inbox\tand more"),
+                         .from = Str8Lit("claude"),
+                         .root = Str8Lit("/some/project"),
+                         .started = 10 };
+    AgentSession two = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20 };
+    AgentSession else_where = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30 };
+    Mailbox a, b, c;
+    CHECK(Mailbox_Open(&a, arena, &one) && Mailbox_Open(&b, arena, &two) && Mailbox_Open(&c, arena, &else_where));
+    AgentSession *all;
+    u32 n = Sessions_List(arena, Str8Lit("/some/project"), &all);
+    CHECK(n == 2); /* a project whose name begins the same is another */
+    if (n == 2) {
+        CHECK(Str8Match(all[0].id, b.id) && Str8Match(all[1].id, a.id)); /* the last one started first */
+        CHECK_STR(all[1].session, "s-1");
+        CHECK_STR(all[1].name, "the inbox\tand more");
+        CHECK_STR(all[1].root, "/some/project");
+    }
+    CHECK(Sessions_List(arena, Str8Lit("/some/project/src/deep"), &all) == 2); /* they work around it */
+
+    UserMsg m = {
+        .number = 7, .root = Str8Lit("/some"), .place = Str8Lit("src/a.c#main"), .text = Str8Lit("why\nis this\there?")
+    };
+    CHECK(Session_Write(a.id, m));
+    UserMsg got;
+    CHECK(!Mailbox_Next(&b, b_true, &got) && !Mailbox_Next(&c, b_true, &got));
+    b32 came = Mailbox_Next(&a, b_true, &got);
+    CHECK(came);
+    if (came) {
+        CHECK(got.number == 7 && got.time > 1700000000);
+        CHECK_STR(got.root, "/some");
+        CHECK_STR(got.place, "src/a.c#main");
+        CHECK_STR(got.text, "why\nis this\there?");
+    }
+    CHECK(!Mailbox_Next(&a, b_true, &got));                     /* once */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t/some\t\tha")); /* half a line waits for its end */
+    CHECK(!Mailbox_Next(&a, b_true, &got));
+    OS_FileAppend(a.mail, Str8Lit("lf\t.\nsay\t1\tclaude\t\tno mail\t.\n"));
+    CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 8 && Str8Match(got.text, Str8Lit("half")));
+    CHECK(!Mailbox_Next(&a, b_true, &got)); /* that one was no mail */
+    m.number = 9;
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_false, &got)); /* it waits while the session works */
+    CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 9 && got.kind == Mail_Write);
+    m.kind = Mail_Now;
+    m.number = 10;
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_false, &got) && got.kind == Mail_Now); /* this one doesn't */
+
+    /* one that is held is taken back, and that is said; another sent all the same after all, before the first */
+    m.kind = Mail_Write;
+    for (m.number = 20; m.number < 23; m.number++)
+        CHECK(Session_Write(a.id, m));
+    CHECK(!Mailbox_Next(&a, b_false, &got));
+    m.kind = Mail_Drop;
+    m.number = 21;
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_false, &got) && got.kind == Mail_Drop && got.number == 21);
+    CHECK_STR(got.root, "/some"); /* to whom that is said */
+    m.kind = Mail_Now;
+    m.number = 22;
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_false, &got) && got.kind == Mail_Now && got.number == 22);
+    CHECK(!Mailbox_Next(&a, b_false, &got) && Mailbox_Next(&a, b_true, &got) && got.number == 20);
+    m.kind = Mail_Drop;
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got)); /* handed on already */
+    m.kind = Mail_Now;                                                /* clicked just as it was: not twice */
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got));
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_true, &got));
+    m.kind = Mail_Write;
+    m.number = 31;
+    /* what a full disk cut short is no message, and no part of the next */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t30\t/some\t\tplease do not dele"));
+    CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got) && got.number == 31);
+    CHECK_STR(got.text, "why\nis this\there?");
+    CHECK(!Mailbox_Next(&a, b_true, &got));
+    /* a lopan-agent of another version, that reads its mail otherwise, isn't written to */
+    String8 about = Str8Cat2(arena, Str8Prefix(a.mail, a.mail.size - 5), Str8Lit(".about"));
+    String8 was = OS_FileRead(arena, about);
+    OS_FileWrite(about, Str8Cat2(arena, Str8Prefix(was, was.size - 1), Str8Lit("0\n")));
+    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == n - 1);
+    OS_FileWrite(about, was);
+    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == n);
+    /* what was never whole goes, with the words in it */
+    String8 half = Str8PathJoin(arena, Str8PathDir(a.mail), Str8Lit("0123456789ab.mail"));
+    OS_FileAppend(half, Str8Lit("words"));
+    Sessions_List(arena, Str8Lit("/some"), &all);
+    CHECK(OS_StatPath(half).kind == OS_Kind_None);
+
+    /* another id, as after /clear: the mailbox is the same */
+    one.session = Str8Lit("s-2");
+    one.state = Str8Lit("rests");
+    one.since = 40;
+    m.number = 32;
+    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got));
+    n = Sessions_List(arena, Str8Lit("/some/project"), &all);
+    CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")) && Str8Match(all[1].state, Str8Lit("rests")) &&
+          all[1].since == 40 && Str8Match(all[1].root, Str8Lit("/some/project")) && !all[0].state.size);
+#if !defined(_WIN32)
+    CHECK(OS_StatPath(a.mail).mode == 0600 && OS_StatPath(Str8PathDir(a.mail)).mode == 0700);
+#endif
+
+    /* ended: nothing is written to it, and nothing of it stays. One that ended without a word is found out by its lock */
+    String8 gone = a.id;
+    Mailbox_Close(&a);
+    CHECK(!Session_Write(gone, m) && OS_StatPath(a.mail).kind == OS_Kind_None);
+    OS_LockDrop(b.lock);
+    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == 0 && OS_StatPath(b.mail).kind == OS_Kind_None);
+    CHECK(!Session_Write(Str8Lit("../../../etc"), m));
+    Mailbox_Close(&c);
+    OS_DirEntries left = OS_DirListKinds(arena, Str8PathDir(c.mail));
+    CHECK(left.count == 0);
     Settings_Set("state", Str8(0, 0));
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
@@ -952,6 +1083,39 @@ static void test_children(Arena *arena) {
     close(left_open);
 }
 
+/* the sender's session and the number answered stand beside the time: a reader of before reads the time as ever, and a line
+ * of before has none */
+static void test_inbox_session(Arena *arena) {
+    String8 root = Str8F(arena, "%s/inbox-session", g_home);
+    String8 path = Inbox_Path(arena, root);
+    Inbox_Open(path);
+    u64 at = Inbox_End(path);
+    struct {
+        char const *session, *read;
+        u64 number;
+    } is[] = { { "0f0b41c8-720b", "0f0b41c8-720b", 0 }, { "", "", 0 },          { "", "", 7 },
+               { "0f0b41c8-720b", "0f0b41c8-720b", 7 }, { "two words", "", 0 }, { "a\tb", "", 9 } };
+    for (u32 i = 0; i < ArrayCount(is); i++)
+        CHECK(Inbox_Append(root, (InboxMsg){ .kind = Str8Lit("say"),
+                                             .time = 1798502094,
+                                             .from = Str8Lit("claude"),
+                                             .text = Str8Lit("hello"),
+                                             .session = Str8C(is[i].session),
+                                             .number = is[i].number }));
+    String8 lines = OS_FileRead(arena, path);
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094 0f0b41c8-720b\tclaude\t\thello");
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094\tclaude\t\thello");
+    CHECK_STR(Str8Eat(&lines, '\n'), "say\t1798502094 - 7\tclaude\t\thello");
+    CHECK(Str8ToU64(Str8Lit("1798502094 0f0b41c8-720b 7"), 10) == 1798502094); /* (0.9.0 and 0.10 read it so) */
+    InboxMsg *got;
+    CHECK(Inbox_Read(arena, path, &at, &got) == ArrayCount(is));
+    for (u32 i = 0; i < ArrayCount(is); i++) {
+        CHECK(got[i].time == 1798502094 && got[i].number == is[i].number);
+        CHECK_STR(got[i].session, is[i].read);
+        CHECK_STR(got[i].text, "hello");
+    }
+}
+
 /* the inbox is cut to its newer half as it grows: whoever reads along still
  * gets each message once, and one who comes later gets none of the old */
 static void test_inbox_cut(Arena *arena) {
@@ -1255,6 +1419,144 @@ static void test_held_root(void) {
     CHECK(v->sel.at == v->ix->root);
     View_SetIndex(v, 0, root_index("other", "h1"), 5);
     CHECK(v->sel.at == NONE);
+}
+
+/* what one agent does stands in one line, but two sessions of it have a line each */
+static void test_feed_sessions(void) {
+    View *v = held_view();
+    char const *sessions[] = { "a", "a", "b", "b", "a", "", "" };
+    for (u32 i = 0; i < ArrayCount(sessions); i++)
+        View_Message(v, Str8Lit("act"), Str8Lit("claude"), Str8C(sessions[i]), 0, Str8(0, 0), Str8Lit("reading"),
+                     1 + i);
+    CHECK(v->feed_count == 4);
+}
+
+/* the messages of the user the session was given, in the order they went */
+internal u32 chat_given(View *v, u64 *numbers, b32 *now) {
+    u32 n = 0;
+    for (ViewCmd c; (c = View_NextCommand(v)).kind != VCmd_None;)
+        if (c.kind == VCmd_Write) {
+            *now = c.line == 1;
+            numbers[n++] = c.number;
+        }
+    return n;
+}
+
+internal void chat_says_to(View *v, char const *session, u64 answers, char const *text) {
+    View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8C(session), answers, Str8(0, 0), Str8C(text), 1);
+}
+
+/* what the user writes goes to one session, when that rests, and is theirs until it has it */
+internal void test_chat(void) {
+    ArenaTemp t = ScratchGet(0, 0);
+    View *v = held_view();
+    AgentSession s[2] = { { .id = Str8Lit("0123456789ab"), .session = Str8Lit("one"), .name = Str8Lit("first") },
+                          { .id = Str8Lit("ba9876543210"), .session = Str8Lit("two"), .from = Str8Lit("claude") } };
+    s[0].state = Str8Lit("works");
+    s[0].since = 900;
+    View_SetSessions(v, s, 2, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
+    chat_says_to(v, "two", 0, "before");
+    View_Text(v, Str8Lit("i"));
+    CHECK(v->chat.menu && !v->chat.typing); /* nobody is chosen but by the user */
+    View_Key(v, VKey_Enter, 0);
+    CHECK(v->chat.typing && v->chat.to.id_len == 12 && chat_hides(v, &v->feed[0]));
+
+    u64 given[8];
+    b32 now = b_false;
+    View_Text(v, Str8Lit("why?"));
+    View_Key(v, VKey_Enter, 0);
+    View_Paste(v, Str8Lit("two\nlines"));
+    View_Key(v, VKey_Enter, 0);
+    CHECK(v->chat.wait_count == 2 && !chat_given(v, given, &now)); /* it works: they wait here */
+    s[0].state = Str8(0, 0);
+    View_SetSessions(v, s, 2, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
+    CHECK(!chat_given(v, given, &now)); /* nor blindly */
+    s[0].state = Str8Lit("rests");
+    s[0].since = 1001;
+    View_SetSessions(v, s, 2, 1001, 1 + (1001) * CHAT_WINDOW_DIGITS);
+    CHECK(chat_given(v, given, &now) == 1 && !now); /* one at a time, the first first */
+    View_SetSessions(v, s, 2, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
+    CHECK(!chat_given(v, given + 1, &now) && v->chat.wait_count == 2);
+
+    String8 back = Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\" place=\"a\">\nwhy?\n</channel>",
+                         (unsigned long long)given[0]);
+    View_Message(v, Str8Lit("prompt"), Str8Lit("you"), Str8Lit("one"), 0, Str8(0, 0), back, 1);
+    u32 q = v->feed_count - 1;
+    CHECK(v->chat.wait_count == 1 && v->feed[q].kind == Feed_Prompt); /* now it has it */
+    CHECK_STR(feed_text(&v->feed[q]), "why?");
+    View_SetSessions(v, s, 2, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
+    CHECK(!chat_given(v, given + 1, &now)); /* its turn hasn't been seen to begin */
+    chat_says_to(v, "one", given[0], "so that it ends");
+    chat_says_to(v, "one", 0, "so that it **ends**"); /* the same again */
+    CHECK(!v->feed[v->feed_count - 1].first_len);
+    chat_says_to(v, "one", 0, "It is so that it **ends**.");
+    q = v->feed_count - 1;
+    CHECK(v->feed[q].number == given[0] && v->feed[q].first_len == 15 &&
+          v->feed[q].text_len > 30); /* once, with the rest */
+    s[0].since = 1005;
+    View_SetSessions(v, s, 2, 1005, 1 + (1005) * CHAT_WINDOW_DIGITS);
+    CHECK(chat_given(v, given + 1, &now) == 1 && given[1] > given[0]);
+    chat_says_to(v, "one", given[1], "both"); /* no hook said so: the answer does */
+    CHECK(!v->chat.wait_count && v->feed_count == q + 3);
+    CHECK_STR(feed_text(&v->feed[q + 1]), "two\nlines");
+
+    /* busy for so long that it may have been stopped: the user may send it all the same */
+    s[0].state = Str8Lit("works");
+    s[0].since = 1010;
+    View_SetSessions(v, s, 2, 1010 + 400, 1 + (1010 + 400) * CHAT_WINDOW_DIGITS);
+    View_Text(v, Str8Lit("now"));
+    View_Key(v, VKey_Enter, 0);
+    b32 may, bad;
+    chat_wait_said(v, t.arena, 0, &may, &bad);
+    CHECK(may && !bad && !chat_given(v, given, &now));
+    Hot all_the_same = { .kind = Hot_ChatNow };
+    CHECK(chat_click(v, &all_the_same) && chat_given(v, given, &now) == 1 && now);
+
+    /* what lies in its mailbox is taken back when its program says so; the words come before what is written since */
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "looks busy for 6 min");
+    View_Text(v, Str8Lit("more"));
+    Hot into_line = { .kind = Hot_ChatBack };
+    chat_click(v, &into_line);
+    CHECK(v->chat.wait_count == 1 && v->cmds[v->cmd_head].line == 2 && chat_given(v, given + 1, &now) == 1);
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "being taken back");
+    View_Message(v, Str8Lit("dropped"), Str8Lit("claude"), Str8Lit("one"), given[0], Str8(0, 0), Str8(0, 0), 1);
+    CHECK(!v->chat.wait_count);
+    CHECK_STR(View_Typed(v), "");
+    CHECK_STR(Str8(v->chat.text, v->chat.text_len), "now\nmore");
+    View_Key(v, VKey_Enter, 0);
+    /* a long one goes whole, tabs and all; one with no room for it is refused whole */
+    String8 log = Str8Copy(t.arena, Str8(PushArray(t.arena, u8, 20000), 20000));
+    MemSet(log.str, 'x', log.size);
+    log.str[1] = '\t';
+    log.str[19000] = '\n';
+    View_Paste(v, log);
+    CHECK(Str8Match(Str8(v->chat.text, v->chat.text_len), log));
+    v->toast_len = 0;
+    View_Paste(v, log);
+    CHECK(v->chat.text_len == log.size && v->toast_len && v->toast_bad);
+    v->chat.text_len = 0;
+    /* a `say` in the user's wrapping is no word of theirs */
+    chat_says_to(v, "one", 0, "<channel source=\"lopan\" number=\"5\">\nyes\n</channel>");
+    CHECK(v->feed[v->feed_count - 1].kind == Feed_Say);
+    /* no other window has this number */
+    CHECK(v->chat.waits[0].number % CHAT_WINDOW_DIGITS == 1);
+
+    /* what goes along is settled with the first letter, whatever moves the selection then; but for the user */
+    u32 file = Idx_Find(v->ix, Str8Lit("m.c")), other = Idx_Find(v->ix, Str8Lit("m.c#a"));
+    CHECK(file != NONE && other != NONE);
+    select_node(v, file);
+    View_Text(v, Str8Lit("this"));
+    CHECK(View_Show(v, Str8Lit("m.c#a"), Str8Lit("claude"), 1) && v->sel.at == other);
+    CHECK_STR(chat_about(v), "m.c");
+    user_selects(v, NONE);
+    CHECK_STR(chat_about(v), "m.c#a");
+    View_Key(v, VKey_Backspace, VMod_Ctrl);
+
+    /* ended: its words stay, and nobody else gets them */
+    s[1].state = Str8Lit("rests");
+    View_SetSessions(v, s + 1, 1, 1500, 1 + (1500) * CHAT_WINDOW_DIGITS);
+    CHECK(v->chat.ended && v->chat.wait_count == 1 && !chat_given(v, given, &now));
+    ScratchRelease(t);
 }
 
 /* what stands over the editor has the letters first, though the editor has the focus */
@@ -2705,6 +3007,7 @@ int main(void) {
     setenv("XDG_STATE_HOME", g_home, 1);
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
+    test_chat();
     test_round();
     test_dashes();
     test_hash(arena);
@@ -2718,12 +3021,14 @@ int main(void) {
     test_change_while_refreshing(arena);
     test_settings(arena);
     test_inbox(arena);
+    test_sessions(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);
     test_settings_edit(arena);
     test_trail();
     test_children(arena);
+    test_inbox_session(arena);
     test_inbox_cut(arena);
     test_inbox_huge(arena);
     test_remote_find(arena);
@@ -2745,6 +3050,7 @@ int main(void) {
     test_went();
     test_held_root();
     test_menu_over_editor();
+    test_feed_sessions();
     test_held_lists();
     test_held_let_go();
     test_change_signs();

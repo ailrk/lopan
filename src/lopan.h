@@ -668,6 +668,8 @@ typedef struct {
     String8 kind;              /* say, prompt or focus */
     u64 time;                  /* seconds since 1970; 0 when appending: now */
     String8 from, place, text; /* place: a node id, path:line or path; may be empty */
+    String8 session;           /* of which of the sender's sessions, by its id; empty: not known */
+    u64 number;                /* of the message that this one answers; 0: none */
 } InboxMsg;
 String8 Inbox_Path(Arena *arena, String8 root); /* root: the project's real path */
 /* ---- the interface in the user's language (lopan_i18n.c, lang/i18n/) ---- */
@@ -688,6 +690,55 @@ String8 Inbox_Root(Arena *arena,
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
 u64 Inbox_End(String8 path);   /* where to start reading so as to see only what comes */
 void Inbox_Open(String8 path); /* a window reads it: writers from a directory inside the project find it */
+
+/* ---- writing to one agent's session (lopan_session.c) ---- */
+
+/* a session that is open, and can be written to */
+typedef struct {
+    String8 id;      /* its mailbox */
+    String8 session; /* as the agent numbers it; may be empty */
+    String8 name;    /* as the user named it; may be empty */
+    String8 from;    /* who the agent is: "claude" */
+    String8 root;    /* where it works */
+    u64 started;     /* seconds since 1970 */
+    /* what it does, as its hooks said last: works, rests, or asks (it waits for the user's yes in its terminal); empty: not
+     * known, as without lopan's hooks. And since when */
+    String8 state;
+    u64 since;
+} AgentSession;
+
+/* what the user wrote to it. `number`: the window's own, by which it knows the answer again; `root`: the project it shows,
+ * to whose inbox the answer goes, and which the place is of */
+typedef struct {
+    u64 number, time; /* time 0 when writing: now */
+    String8 root, place, text;
+    enum {
+        Mail_Write, /* to be handed on when the session rests */
+        Mail_Now,   /* at once: the user won't wait, or nobody says what it does. Also of one that is held already */
+        Mail_Drop   /* taken back, if it wasn't handed on yet: the number alone counts */
+    } kind;
+} UserMsg;
+
+/* for the agent's program: the mailbox that it alone reads, as long as it runs */
+typedef struct {
+    String8 id, mail;
+    u64 at; /* read up to here */
+    isize lock;
+    Arena *arena;
+    struct MailHeld *held; /* read, and not handed on: the first one first */
+    u64 done[64];          /* the numbers handed on last: none of them comes twice */
+    u32 done_count;
+} Mailbox;
+b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
+b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
+/* what is to be done next: hand on a message, or say that one was taken back (Mail_Drop). False: nothing, or what there
+ * is waits till the session rests */
+b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out);
+void Mailbox_Close(Mailbox *box);
+
+/* for the window: the sessions on that project, in it or around it, the last one started first */
+u32 Sessions_List(Arena *arena, String8 root, AgentSession **out);
+b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
 
 /* ---- settings (lopan_settings.c) ---- */
 
@@ -710,6 +761,7 @@ void Layers_Release(Layers *l);
 u32 Layers_Count(Layers *l);
 String8 Layers_Name(Layers *l, u32 i);
 String8 Layers_Drawing(Layers *l, u32 i); /* tint, kind, mark or lines */
+b32 Layers_Own(Layers *l, u32 i);         /* it came with lopan, not with the project */
 /* say on the root which layers there are: `a . layer:<name> <drawing>` */
 void Layers_List(Layers *l, Index *ix);
 /* Run one (or take its kept answer) and add its records to the index; the

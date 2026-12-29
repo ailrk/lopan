@@ -441,3 +441,40 @@ all	alles
 editor: search in it, only matching lines	Editor: suchen, nur passende Zeilen
 some of these have the same name: delete or move them one after the other	einige heißen gleich: bitte nacheinander löschen oder verschieben
 nothing to read in %.*s	%.*s: nichts zu lesen
+no agent's session is open here that can be written to	hier ist keine Agentensitzung offen, an die man schreiben kann
+that many wait already: take one back, or wait until it's done	so viele warten schon: eine zurücknehmen oder warten, bis sie fertig ist
+too long for one message (32 KB at most): nothing was added	zu lang für eine Nachricht (höchstens 32 KB): nichts wurde hinzugefügt
+ended	beendet
+asked for your yes %u min ago	bat vor %u min um dein Ja
+asks for your yes	bittet um dein Ja
+busy for %u min	seit %u min beschäftigt
+what it does is not known	was sie tut, ist nicht bekannt
+1 other	1 andere
+%u others	%u andere
+%.*s · %u new	%.*s · %u neu
+1 session open	1 Sitzung offen
+%u sessions open	%u Sitzungen offen
+Not attached	Nicht verbunden
+its session ended, and gave no sign that it has this	ihre Sitzung endete, ohne Zeichen, dass sie das bekam
+not sent: its session has ended	nicht gesendet: ihre Sitzung ist beendet
+not sent: it could not be written	nicht gesendet: konnte nicht geschrieben werden
+being taken back	wird zurückgenommen
+no sign that it has this: was it started so that lopan can write to it?	kein Zeichen, dass sie das bekam: wurde sie so gestartet, dass lopan ihr schreiben kann?
+on its way	unterwegs
+not taken: its lopan-agent does not answer	nicht angenommen: ihr lopan-agent antwortet nicht
+waits for the one before it	wartet auf die davor
+not sent: nobody says if it is busy	nicht gesendet: ob sie beschäftigt ist, ist nicht bekannt
+looks busy for %u min	scheint seit %u min beschäftigt
+waits: it asked for your yes in its terminal	wartet: sie bat in ihrem Terminal um dein Ja
+waits until it's done	wartet, bis sie fertig ist
+send anyway	trotzdem senden
+about 	zu 
+Choose a session to write to   i	Sitzung wählen, um ihr zu schreiben   i
+Write to %.*s   i	An %.*s schreiben   i
+Sessions open on this project	Offene Sitzungen in diesem Projekt
+No session here can be written to	Hier kann an keine Sitzung geschrieben werden
+attached	verbunden
+%.*s: can't be written to from here	%.*s: von hier aus nicht erreichbar
+▾  less	▾  weniger
+▸  more	▸  mehr
+write to an agent's session	einer Agentensitzung schreiben

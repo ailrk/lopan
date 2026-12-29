@@ -441,3 +441,40 @@ all	全部
 editor: search in it, only matching lines	编辑器：在其中查找、仅显示匹配行
 some of these have the same name: delete or move them one after the other	其中有同名项目：请逐个删除或移动
 nothing to read in %.*s	%.*s 没有可阅读的内容
+no agent's session is open here that can be written to	这里没有可以写入的智能体会话
+that many wait already: take one back, or wait until it's done	等待的消息太多：请撤回一条，或等它完成
+too long for one message (32 KB at most): nothing was added	一条消息放不下（最多 32 KB）：未添加任何内容
+ended	已结束
+asked for your yes %u min ago	%u 分钟前请求你同意
+asks for your yes	请求你同意
+busy for %u min	已忙碌 %u 分钟
+what it does is not known	状态未知
+1 other	另有 1 个
+%u others	另有 %u 个
+%.*s · %u new	%.*s · %u 条新消息
+1 session open	1 个会话已打开
+%u sessions open	%u 个会话已打开
+Not attached	未连接
+its session ended, and gave no sign that it has this	会话已结束，没有收到此消息的迹象
+not sent: its session has ended	未发送：会话已结束
+not sent: it could not be written	未发送：无法写入
+being taken back	正在撤回
+no sign that it has this: was it started so that lopan can write to it?	没有收到的迹象：启动时是否允许 lopan 向它写入？
+on its way	发送中
+not taken: its lopan-agent does not answer	未接收：它的 lopan-agent 没有响应
+waits for the one before it	等待前一条
+not sent: nobody says if it is busy	未发送：不知道它是否忙碌
+looks busy for %u min	似乎已忙碌 %u 分钟
+waits: it asked for your yes in its terminal	等待中：它在终端里请求你同意
+waits until it's done	等它完成后发送
+send anyway	仍然发送
+about 	关于：
+Choose a session to write to   i	选择要写入的会话   i
+Write to %.*s   i	写给 %.*s   i
+Sessions open on this project	此项目中打开的会话
+No session here can be written to	这里没有可写入的会话
+attached	已连接
+%.*s: can't be written to from here	%.*s：无法从这里写入
+▾  less	▾  收起
+▸  more	▸  更多
+write to an agent's session	写给智能体会话

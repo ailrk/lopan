@@ -16,6 +16,9 @@ echo "a longer message" | lopan tell DIR --from ci -
 
 - `--from WHO` names the sender, shown before the message (default
   `$LOPAN_FROM`, else `someone`).
+- `--session ID` says which of the sender's sessions it is of, if it has
+  several at once (an agent open in two terminals). Any word without a
+  space will do, the same one each time.
 - `--at PLACE` ties the message to a place; clicking it goes there.
 - `--focus` asks the map to jump to the place. The `agents` setting (`,`)
   decides whether it may:
@@ -53,10 +56,15 @@ Each line looks like this:
 | field | |
 |---|---|
 | kind | `say`, `prompt`, `focus`, or `act`: what an agent is doing (reading, searching, running), shown as one quiet line that the next `act` from the same sender joins; a click opens it step by step, each step a click from its place |
-| time | seconds since 1970 |
+| time | seconds since 1970. After it may stand, with a space before each, the sender's session (`-` if it isn't known) and the number of the message this one answers: `1798502094 0f0b41c8-720b`. Read the number up to the space, and pass over what you don't know |
 | from | the sender |
 | place | node id, `path:line`, path, or empty |
 | text | the message; tab, newline, carriage return and backslash are written `\t` `\n` `\r` `\\` |
+
+Two more kinds are for the window alone: `lopan-agent` says with `got` that it
+gave the session the message of that number, and with `dropped` that it took
+one back that the session hadn't been given yet
+([agents.md](agents.md)). They have no text and are not shown.
 
 A program that can't run `lopan tell` can append these lines itself. It can
 lose a line at the moment lopan cuts the file; `lopan tell` doesn't.
