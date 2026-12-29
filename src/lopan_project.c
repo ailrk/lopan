@@ -589,11 +589,20 @@ void Proj_KeepRunning(Project *p) {
      * A project of thirty languages is not thirty programs waiting. */
 }
 
+/* the project whose frontends run in this program: one opened here, or the one that answers for it by a call
+ * (Proj_OpenHere). 0: they run elsewhere */
+internal Project *answers_for(Project *p) {
+    if (p && p->remote)
+        return p->remote->here ? p->remote->here->p : 0;
+    return p;
+}
+
 /* Frontends that stay and were not asked for a while are ended; the next
  * change in their language starts one again. For whoever keeps a project
  * open to call now and then, when no refresh of it is under way. */
 void Proj_EndIdle(Project *p) {
-    if (!p || p->remote)
+    p = answers_for(p);
+    if (!p)
         return;
     u64 now = OS_NowMs();
     u64 idle = front_idle_ms();
@@ -607,7 +616,8 @@ void Proj_EndIdle(Project *p) {
 /* how many frontends are running now, staying for the next change */
 u32 Proj_FrontendsRunning(Project *p) {
     u32 running = 0;
-    for (u32 c = 0; p && !p->remote && c < p->cmd_count; c++) {
+    p = answers_for(p);
+    for (u32 c = 0; p && c < p->cmd_count; c++) {
         if (p->cmds[c].proc.pid)
             running++;
     }

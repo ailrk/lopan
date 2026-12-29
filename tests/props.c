@@ -1244,7 +1244,10 @@ static b32 remote_holds(Rng *r, u32 size, Why *why) {
     String8 before = snapshot(arena, dir);
 
     String8 error;
-    Project *rem = Proj_OpenRemote(Str8(0, 0), Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    /* the questions go to a program, or are answered in this one */
+    Project *rem = rng_below(r, 2)
+                       ? Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, arena, &error)
+                       : Proj_OpenRemote(Str8(0, 0), Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
     if (!rem) {
         WHY(why, "could not open it: %.*s", Str8Expand(error));
         ArenaRelease(arena);

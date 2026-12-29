@@ -279,6 +279,9 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a 
  * 0 if it could not be opened: *error. */
 Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
                          String8 *error);
+/* a directory of this machine through the same questions, answered in this program: what a window sees of it is what it
+ * sees of one elsewhere */
+Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
 /* `name:path` (`host:path`, `user@host:path`): true, with the name and the
  * directory there (either may be 0) */
 b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir);

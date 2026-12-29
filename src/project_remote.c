@@ -512,6 +512,13 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
     return Str8Lit("ok");
 }
 
+internal void serve_over(Serving *st) {
+    serve_rest_over(st);
+    Proj_Close(st->p);
+    if (st->sent_arena)
+        ArenaRelease(st->sent_arena);
+}
+
 /* Answer questions on stdin, on stdout, until stdin ends or `quit`.
  * Nothing else may write to stdout meanwhile. */
 void Proj_Serve(void) {
@@ -537,18 +544,17 @@ void Proj_Serve(void) {
         ScratchRelease(t);
         serve_ahead(&st);
     }
-    serve_rest_over(&st);
-    Proj_Close(st.p);
-    if (st.sent_arena)
-        ArenaRelease(st.sent_arena);
+    serve_over(&st);
     free(in);
 }
 
 /* ---- here: the window's side ---- */
 
 typedef struct Remote {
+    /* how a question gets there: over a pipe to a program that serves, or by a call, answered in this one */
     OS_Proc proc;
     Wire wire;
+    Serving *here;          /* 0: over the pipe */
     String8 name, via, dir; /* what it is called here, how it is reached, and the directory there */
     String8 with, host;     /* the program that serves it (empty: lopan), the machine (empty: this one) */
     /* the files asked or sent already: kept while their node's records stay the same */
@@ -596,6 +602,18 @@ typedef struct Remote {
     String8 missing;   /* those it can't show this time, a line each: the name, what would make it possible */
 } Remote;
 
+/* the question answered in this program, with no pipe between. The answer is written apart and then copied: what answers
+ * takes scratch arenas of its own, and `arena` may be one of them */
+internal b32 remote_call(Remote *r, Arena *arena, String8 word, String8 body, String8 *answer) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    Out o = OutMake();
+    r->last_word = serve_one(r->here, t.arena, word, body, &o); /* `ok` or `no`: words of the program itself */
+    *answer = Str8Copy(arena, OutString(&o));
+    ArenaRelease(o.arena);
+    ScratchRelease(t);
+    return Str8Match(r->last_word, Str8Lit("ok"));
+}
+
 /* ask, and wait for the answer. False if it says no (`answer` says why)
  * or is gone (then it stays gone) */
 internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body, String8 *answer) {
@@ -604,6 +622,8 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
         *answer = Str8Lit("the connection is gone");
         return b_false;
     }
+    if (r->here)
+        return remote_call(r, arena, Str8C(word), body, answer);
     /* What is on the wire before the question is asked is no answer to it: the
      * source gave one too many to the last. Taken for this one's, every answer
      * from here on would be of the question before. (Before the first question
@@ -1214,6 +1234,51 @@ String8 *Proj_SourcesKnown(Arena *arena, u32 *count) {
     return known;
 }
 
+internal void remote_close(Remote *r) {
+    if (r->here) {
+        serve_over(r->here);
+        free(r->here);
+    } else {
+        if (!r->dead)
+            wire_write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
+        OS_ProcStop(&r->proc);
+    }
+    ArenaRelease(r->kept);
+    if (r->held)
+        Idx_Release(r->held);
+    if (r->news_arena)
+        ArenaRelease(r->news_arena);
+    if (r->stats_arena)
+        ArenaRelease(r->stats_arena);
+    free(r);
+}
+
+/* the project of a source that has answered `open` (f: ROOT NAME [FLAGS [GRAINS [MISSING]]]) and sent its first map. What
+ * `r` says of the way there is copied */
+internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags) {
+    Arena *parena = ArenaAlloc(GB(64));
+    Project *p = PushStruct(parena, Project);
+    p->arena = parena;
+    p->file_arena = ArenaAlloc(MB(1));
+    p->remote = r;
+    r->name = Str8Copy(parena, r->name);
+    r->with = Str8Copy(parena, r->with);
+    r->host = Str8Copy(parena, r->host);
+    r->via = Str8Copy(parena, r->via);
+    r->dir = Str8Copy(parena, f[0]);
+    r->args = Str8Copy(parena, r->args);
+    r->grains = Str8Copy(parena, f[3]);
+    r->missing = Str8Copy(parena, f[4]);
+    p->name = Str8Copy(parena, f[1]);
+    p->root = r->here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
+    p->grain = Str8Copy(parena, grain);
+    p->file_grain = Str8Match(grain, Str8Lit("file"));
+    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
+    p->quiet = (flags & Proj_Quiet) != 0;
+    p->home = Lopan_Home(parena);
+    return p;
+}
+
 /* Open the project at `dir` (its arguments after it, a tab before each)
  * with the source `with` on the machine `host`; either may be empty, not
  * both.
@@ -1367,29 +1432,36 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     }
 
     /* what it is called here: the machine, or the program that serves it */
-    String8 name = host.size ? host : Str8PathBase(with);
+    r->name = host.size ? host : Str8PathBase(with);
+    r->with = with;
+    r->host = host;
+    r->via = via;
+    r->args = args;
+    return remote_project(r, f, grain, flags);
+}
 
-    Arena *parena = ArenaAlloc(GB(64));
-    Project *p = PushStruct(parena, Project);
-    p->arena = parena;
-    p->file_arena = ArenaAlloc(MB(1));
-    p->remote = r;
-    r->name = Str8Copy(parena, name);
-    r->with = Str8Copy(parena, with);
-    r->host = Str8Copy(parena, host);
-    r->via = Str8Copy(parena, via);
-    r->dir = Str8Copy(parena, f[0]);
-    r->args = Str8Copy(parena, args);
-    r->grains = Str8Copy(parena, f[3]);
-    r->missing = Str8Copy(parena, f[4]);
-    p->name = Str8Copy(parena, f[1]);
-    p->root = remote_home(parena, name, f[0], f[1]);
-    p->grain = Str8Copy(parena, grain);
-    p->file_grain = Str8Match(grain, Str8Lit("file"));
-    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
-    p->quiet = (flags & Proj_Quiet) != 0;
-    p->home = Lopan_Home(parena);
-    return p;
+/* The directory `dir` of this machine, asked the same questions as one elsewhere, but answered in this program, by a
+ * call: nothing is started. 0 if not; *error says why */
+Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+    *error = Str8(0, 0);
+    Remote *r = (Remote *)calloc(1, sizeof(Remote));
+    r->kept = ArenaAlloc(GB(16));
+    r->here = (Serving *)calloc(1, sizeof(Serving));
+    Out ask = OutMake();
+    String8 asked[2] = { dir, grain }, answer, f[5]; /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
+    out_fields(&ask, asked, 2);
+    b32 opened = remote_ask(r, arena, "open", OutString(&ask), &answer);
+    ArenaRelease(ask.arena);
+    if (opened) {
+        wire_fields(arena, answer, f, 5);
+        r->flags = source_flags(f[2]);
+        r->name = f[1];
+        if (remote_index_fetch(r, arena))
+            return remote_project(r, f, grain, flags);
+    }
+    *error = opened ? Str8Lit("no map came") : answer;
+    remote_close(r);
+    return 0;
 }
 
 internal Paint *paints_parse(Arena *arena, String8 paint, u32 *count);
@@ -1506,7 +1578,7 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
 /* the connection ended now, from any thread: a question waiting on it
  * returns (the window quits while the network has gone quiet) */
 void Proj_Interrupt(Project *p) {
-    if (Proj_IsRemote(p))
+    if (Proj_IsRemote(p) && !p->remote->here)
         OS_ProcKill(&p->remote->proc);
 }
 
@@ -1550,20 +1622,6 @@ String8 Proj_PlaceAgain(Project *p, Arena *arena) {
     if (r->args.size)
         OutF(&o, "\t%.*s", Str8Expand(r->args));
     return Str8(start, (usize)(arena->base + arena->pos - start));
-}
-
-internal void remote_close(Remote *r) {
-    if (!r->dead)
-        wire_write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
-    OS_ProcStop(&r->proc);
-    ArenaRelease(r->kept);
-    if (r->held)
-        Idx_Release(r->held);
-    if (r->news_arena)
-        ArenaRelease(r->news_arena);
-    if (r->stats_arena)
-        ArenaRelease(r->stats_arena);
-    free(r);
 }
 
 /* might a refresh find something? Only a refresh can tell: it is asked
