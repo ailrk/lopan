@@ -504,6 +504,7 @@ cp -r "$m" "$ed"
 
 # the window, without a screen
 app=$(dirname "$lopan")/lopan-app
+app_itself=$app # for a check that sends it a signal: `timeout` hands that on twice, and the second ends a window at once
 if [ -n "$alone" ]; then # (nor does a window wait for ever on what doesn't come)
     printf '#!/bin/sh\nexec timeout 60 "%s" "$@"\n' "$app" > "$t/app-alone"
     chmod +x "$t/app-alone"
@@ -1521,7 +1522,7 @@ X
     printf '#!/bin/sh\nexec sleep 100\n' > "$t/says-nothing"; chmod +x "$t/says-nothing"
     for word in hello open index-delta; do
         with=$made; [ $word = hello ] && with=$t/says-nothing || echo "$word silent" > "$as"
-        SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app" "$t/book.map" --with "$with" > "$t/quiet-said" 2>&1 &
+        SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app_itself" "$t/book.map" --with "$with" > "$t/quiet-said" 2>&1 &
         window=$!
         sleep 1
         # one that had ended by then says why: "lopan-app: ..." is SDL's word, that there is no window to be had
@@ -1540,7 +1541,7 @@ X
     for n in $(seq 1 60); do
         cp "$t/book.map" "$t/early/$n.map"; echo "index-delta silent" > "$t/early/$n.map.answer"
         (
-            SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app" "$t/early/$n.map" --with "$made" > /dev/null 2>&1 &
+            SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app_itself" "$t/early/$n.map" --with "$made" > /dev/null 2>&1 &
             window=$!
             sleep "0.$(printf '%02d' $((n % 30)))"
             kill -TERM $window
