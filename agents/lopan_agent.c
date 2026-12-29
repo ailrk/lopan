@@ -227,6 +227,11 @@ internal String8 j_str(JVal *obj, char const *key) {
     JVal *v = j_get(obj, key);
     return v && v->kind == J_Str ? v->str : Str8(0, 0);
 }
+/* also where a model writes it as a string */
+internal b32 j_true(JVal *obj, char const *key) {
+    JVal *v = j_get(obj, key);
+    return v && ((v->kind == J_Bool && v->b) || (v->kind == J_Str && Str8Match(v->str, Str8Lit("true"))));
+}
 internal String8 j_raw(JVal *obj, char const *key) {
     JVal *v = j_get(obj, key);
     return v && (v->kind == J_Num || v->kind == J_Str) ? v->str : Str8(0, 0);
@@ -439,23 +444,12 @@ internal b32 inside_of(Index *ix, u32 n, u32 anc) {
     return b_false;
 }
 
-/* the place a tool is asked about; NODE_NONE, said in o, if there is none such */
-internal u32 place_arg(Index *ix, JVal *args, Out *o) {
-    String8 place = main_field(args, "place", "path");
-    if (!Str8Trim(place).size) {
-        OutStr(o, Str8Lit("`place` is missing: a node id (src/a.c#main), path:line, or a path."));
-        return NODE_NONE;
-    }
-    u32 at = Idx_Place(ix, place);
-    if (at == NODE_NONE)
-        OutF(o, "No place %.*s. Use find to look one up.", Str8Expand(place));
-    return at;
-}
-
 /* the lines between definitions are nodes, too: nobody asks for those */
 internal b32 is_between(Node *n) {
     return n->kind_id == Kind_Text && !n->name.size;
 }
+
+#include "agent_names.c"
 
 internal u32 count_inside(Index *ix, u32 at) {
     u32 count = 0;
@@ -889,6 +883,8 @@ internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
         OutF(o, "Nothing mentions %.*s (that the index could match by name).",
              Str8Expand(main_field(args, "place", "path")));
 }
+
+#include "agent_calls.c"
 
 /* A place in the agent's project, as the map that is open names it: the agent
  * may have been started in a folder of what the window shows. One that is no
@@ -1949,6 +1945,32 @@ internal int setup(int argc, char **argv) {
 
 internal char const *tools_json =
     "{\"tools\":["
+    "{\"name\":\"callers\",\"description\":\"Who calls or uses a function, type or file, and who calls those, over "
+    "several levels in "
+    "one answer: each once, with the file and line of the call. For a file or module: which files import it, directly "
+    "and "
+    "through others. With down: what it calls, level by level. Instead of a chain of greps.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"a plain "
+    "name is enough "
+    "(Idx_Release); or a node id, path:line, a path, a module "
+    "(Data.Map)\"},\"depth\":{\"type\":\"integer\",\"description\":\"levels, 2 "
+    "if not said, 8 at most; 1: only the direct ones\"},\"down\":{\"type\":\"boolean\"},\"from\":{\"type\":\"integer\","
+    "\"description\":\"the row to go on at, as an answer said\"}},\"required\":[\"place\"]}},"
+    "{\"name\":\"path_between\",\"description\":\"How one place in the code leads to another: the shortest chain of "
+    "calls from "
+    "`from` to `to`, each function with its file and the line of the next call. If there is none, where the ways to "
+    "`to` begin.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"a plain "
+    "name, node id, path:line or "
+    "path\"},\"to\":{\"type\":\"string\"}},\"required\":[\"from\",\"to\"]}},"
+    "{\"name\":\"unused\",\"description\":\"Functions that nothing in the project calls or names any more, also those "
+    "that only call "
+    "each other: dead code. By name, so each has to be looked at before it goes.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"only those "
+    "in this directory or "
+    "file\"},\"kind\":{\"type\":\"string\",\"description\":\"another kind than functions: macro, struct, type, "
+    "var...\"},\"from\":{\"type\":"
+    "\"integer\"}}}},"
     "{\"name\":\"find\",\"description\":\"Find functions, types, files and directories by name in the project's map "
     "(lopan). Case does not matter; a query with / or # matches paths. Returns kind, name and file:lines.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"a name, "
@@ -1956,8 +1978,8 @@ internal char const *tools_json =
     ",\"kind\":{\"type\":\"string\",\"description\":\"only this kind: fn, type, struct, "
     "class, method, file, dir...\"}},\"required\":[\"query\"]}},"
     "{\"name\":\"describe\",\"description\":\"What a place in the code is and how it connects: what it depends on "
-    "(calls, uses, imports) and what uses it, the most first. A place is a node id (src/a.c#main), path:line, or a "
-    "path.\","
+    "(calls, uses, imports) and what uses it, the most first. A place is a plain name, a node id (src/a.c#main), "
+    "path:line, or a path.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}," MAP_ARGUMENT
     "},\"required\":[\"place\"]}},"
     "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds "
@@ -2009,12 +2031,18 @@ internal char const *tools_json =
     "]}";
 
 internal char const *instructions =
-    "lopan is a map of this project's code. Use find, describe, inside and mentions to see how the code is built "
-    "(what calls what, where something is defined and used) before reading files. The user may be watching your work "
-    "on the map: say tells them, in a sentence, what you are doing and why at the important moments; show points the "
-    "map at a place when they ask to see it or when it helps. The user may also have maps of other things open (a "
-    "running "
-    "program, a cluster, a database): maps asks them whether you may read those.";
+    "lopan knows what this project defines and what calls what, and keeps up as files change. Ask it before grep for: "
+    "who calls or uses "
+    "something, over several levels in one answer (callers); how one place leads to another (path_between); what "
+    "nobody uses any more "
+    "(unused); what one place is tied to (describe); what changed since you last asked, by whomever (inside, by "
+    "changes). A plain name "
+    "is enough. To search text or read code, grep and your file tools are better. "
+    "The user may be watching your work on the map: say tells them, in a sentence, what you are doing and why at the "
+    "important moments; "
+    "show points the map at a place when they ask to see it or when it helps. The user may also have maps of other "
+    "things open (a "
+    "running program, a cluster, a database): maps asks them whether you may read those.";
 
 internal void reply(Out *wire, String8 id, String8 result_json) {
     OutStr(wire, Str8Lit("{\"jsonrpc\":\"2.0\",\"id\":"));
@@ -2195,6 +2223,12 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
             tool_inside(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("mentions")))
             tool_mentions(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("callers")))
+            tool_callers(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("path_between")))
+            tool_path(m, arena, args, &text);
+        else if (Str8Match(name, Str8Lit("unused")))
+            tool_unused(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("say")))
             tool_say(m, arena, args, &text, b_false);
         else if (Str8Match(name, Str8Lit("show")))

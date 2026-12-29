@@ -209,6 +209,9 @@ window that shows the map; the program behind it isn't started a second time.
 |---|---|---|
 | `find` | `query`, `kind` | places by name or path: kind, name, file:lines, id |
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
+| `callers` | `place`, `depth` (2), `down`, `from` | who calls or uses it, and who calls those, level by level, each once, with the line of the call. Of a file or module: which files import it, directly and through others. `down`: what it calls instead |
+| `path_between` | `from`, `to` | the shortest chain of calls from one to the other, with the line of each next call. If there is none: the nearest place that leads to both, or where what leads to `to` begins |
+| `unused` | `place`, `kind` (functions), `from` | what nothing in the project calls or names, also what only such functions name |
 | `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `maps` | `why` | the maps of other things you have open and allow it to read (above) |
 | `read` | `map`, `place`, `tab`, `page`, `key`, `n`, `part`, `find`, `from` | what a thing on such a map says in full: its tabs, a page of one, or, with `key`, the details of one line |
@@ -216,7 +219,13 @@ window that shows the map; the program behind it isn't started a second time.
 | `say` | `text`, `place`, `answers` | a message in the user's timeline; `answers`: the number of the user's message it answers |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
 
-A place is a node id (`src/a.c#main`), `path:line`, or a path. The server
+A place is a name (`main`), a node id (`src/a.c#main`), `path:line`, a path,
+or a module (`Data.Map`). `callers`, `path_between` and `unused` take all
+definitions of a name together; the others take the first and name the rest.
+Calls are matched by name, so none of them sees a call through a pointer or
+a name that a macro builds. Where a name has several definitions and nothing
+says which is meant, `callers` and `path_between` go to each and say `maybe`.
+The server
 keeps the project's index in memory and updates it as files change; it
 costs nothing while nothing changes.
 

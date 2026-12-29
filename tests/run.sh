@@ -431,6 +431,12 @@ check "a name is matched within its language" 'has $i "^e\tcall\tweb/lib/util.js
 check "and never across languages" '! grep -P "^e\t(call|use)\t(web/[^\t]*\ths/|hs/[^\t]*\tweb/)" $i'
 check "hs: E.name is looked for in the module imported as E" 'has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#twice\t" && has $i "^e\tuse\ths/Main.hs#viaQualified\ths/App/Extra.hs#area\t"'
 check "hs: a bare name does not reach a qualified import" '! has $i "\ths/Main.hs#notQualified\ths/App/Extra.hs#twice\t"'
+# a part of a unity build sees the headers of its whole, and what those include in turn: a static helper there is its own
+mkdir -p "$t/parts"
+printf 'static inline int fade(int x) { return x; }\n' > "$t/parts/g.h"; printf '#include "g.h"\n' > "$t/parts/v.h"
+printf '#include "v.h"\n#include "part.c"\n' > "$t/parts/whole.c"; printf 'int part(void) { return fade(2); }\n' > "$t/parts/part.c"
+"$lopan" scan "$t/parts" > "$t/parts.idx"
+check "c: a part of a whole sees the headers in the whole's headers" 'has "$t/parts.idx" "^e\tcall\tpart.c#part\tg.h#fade\t"'
 # a module that exports itself exports all it defines, whatever else stands in the list
 mkdir -p "$t/hself/A"
 printf 'module A.Own(module A.Own, get) where\nimport A.Far\nown :: Int -> Int\nown x = x\n' > "$t/hself/A/Own.hs"
@@ -1314,6 +1320,8 @@ KINDS
         check "agent: inside tells the largest first, is short, and says what is missing ($said)" '[ -z "$said" ]'
         said=$(python3 "$here/agent-changes.py" "$agent" "$t/changes" 2>&1) || true
         check "agent: what changed since it last asked, the innermost places only, each told once ($said)" '[ -z "$said" ]'
+        said=$(python3 "$here/agent-calls.py" "$agent" "$t/calls" 2>&1) || true
+        check "agent: callers over several levels, the way between two places, what nobody uses, plain names ($said)" '[ -z "$said" ]'
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
