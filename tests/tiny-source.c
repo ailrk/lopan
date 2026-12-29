@@ -1,7 +1,7 @@
 /* tiny-source.c: a map of two boxes for the window to open, spoken as docs/remote.md has it, in C, so that it
  * runs wherever lopan is built (tests/editor-opens.sh). The box `list` has a tab `rows` of two pages: a name and a
  * number a line, the number can be changed; it has a panel, and all of it can be looked through. What a source
- * can do besides is in tests/fake-source.sh. */
+ * can do besides is in tests/test-source.c. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

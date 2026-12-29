@@ -1,105 +1,107 @@
-== plain (FAKE_NONE=1): fit; refresh; goto d/b.txt; zoom 8; wait 1
+== plain (whole): fit; look; goto d/b.txt; zoom 8; wait 1
 hello 3
-open /x 
+open MAP  whole
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 quit 
 
-== relative (FAKE_RELATIVE=1): fit; refresh
+== relative (whole flags=boxes-relative): fit; look
 hello 3
-open /x 
+open MAP  whole flags=boxes-relative
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 quit 
 
-== view (FAKE_VIEW=1): fit; refresh; goto d/v.txt; refresh
+== view (whole): fit; look; goto d/v.txt; look
 hello 3
-open /x 
+open MAP  whole
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/v.txt 
-refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
-== says (FAKE_SAY=1): refresh; refresh
+== says (whole): look; look
 hello 3
-open /x 
+open MAP  whole
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 refresh all 
 index-delta 2
 quit 
 
-== view-says (FAKE_VIEW=1 FAKE_SAY=1): fit; refresh; goto d/v.txt; refresh
+== view-says (whole): fit; look; goto d/v.txt; look
 hello 3
-open /x 
+open MAP  whole
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 files d/v.txt 
-refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
-== delta (FAKE_VIEW=1 FAKE_DELTA=1): fit; refresh; goto d/v.txt; refresh
+== delta (): fit; look; goto d/v.txt; look
 hello 3
-open /x 
+open MAP 
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
+files d/b.txt 
 files d/v.txt 
-refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
-== shown (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; refresh
+== shown (): fit; look; goto d/v.txt; look
 hello 3
-open /x 
+open MAP 
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
+files d/b.txt 
 files d/v.txt 
-refresh all -70.27 -11.33 89.73 95.33 7.5000 d/v.txt 150.0
+refresh all -85.60 -11.33 74.40 95.33 7.5000 d/v.txt 150.0
 index-delta 2
 quit 
 
-== push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1 FAKE_PUSH=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
+== push (push): fit; look; goto d/v.txt; wait 1; zoom 8; wait 1
 hello 3
-open /x 
+open MAP  push
 index-delta 
-files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
 quit 
 
-== no-push (FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1): fit; refresh; goto d/v.txt; wait 1; zoom 8; wait 1
+== no-push (): fit; look; goto d/v.txt; wait 1; zoom 8; wait 1
 hello 3
-open /x 
+open MAP 
 index-delta 
 files d/a.txt d/b.txt 
-refresh all -9.52 -19.09 137.75 79.09 8.1480  150.0
+refresh all -9.52 -9.68 109.52 69.68 10.0800  150.0
 index-delta 1
+files d/b.txt 
 files d/v.txt 
 quit 
 
-== grains (FAKE_GRAINS=1): goto d/at-alpha.txt; type g; type 2; goto d/at-beta.txt
+== grains (whole grains=alpha,beta): goto d/at-alpha.txt; type g; type 2; goto d/at-beta.txt
 hello 3
-open /x 
+open MAP  whole grains=alpha,beta
 index-delta 
 files d/a.txt d/at-alpha.txt d/b.txt 
-refresh  -38.27 -11.33 121.73 95.33 7.5000 d/at-alpha.txt 150.0
+refresh  -53.60 -11.33 106.40 95.33 7.5000 d/at-alpha.txt 150.0
 grain beta
 index-delta 1
 files d/at-beta.txt 

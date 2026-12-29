@@ -36,7 +36,7 @@ sh "$here/remote-golden.sh" "$lopan" "$t/remote-project" > out/remote.txt
 cp -r "$here/golden/project" "$t/remote-delta-project"
 sh "$here/remote-golden.sh" "$lopan" "$t/remote-delta-project" delta > out/remote-delta.txt
 # the window's side, where there is a window to run (lopan-app beside lopan);
-# not on Windows, where the fake source's settings (env, sh) don't run as here
+# not on Windows, where a source's settings (env, sh) don't run as here
 app=$(dirname "$lopan")/lopan-app
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*) app="" ;;

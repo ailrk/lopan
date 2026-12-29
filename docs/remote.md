@@ -775,7 +775,7 @@ again with the new grain, sending the ROOT of its answer to `open` back as
 DIR; a source should answer with something it can open again, such as
 the path it was given. `lopan serve` changes grain in place.
 
-`tests/fake-source.sh` is a small source of this kind, used by the tests.
+`tests/test-source.c` is a small source whose map is a file, used by the tests.
 What the window asks of it, each way it can be, is kept in
 `tests/golden/expected/remote-window.txt`.
 

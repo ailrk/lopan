@@ -254,7 +254,7 @@ line would only be in the log.
 - later: EDIT ids on the bytes and fields that can be written, and `edit
   write` turned into a write to the process
 
-**Tests:** `tests/fake-source.sh`, the two golden files of the protocol,
+**Tests:** `tests/test-source.c`, the two golden files of the protocol,
 and the property tests of deltas.
 
 Both ends say which protocol they speak in `open`, and a mismatch is

@@ -514,20 +514,29 @@ static int said_literally(char const *word) {
     return 1;
 }
 
+/* what is asked before `open` says where the map is (hello) is written with that */
 static void note_question(char const *word, Text body) {
+    static Text asked;
+    put(&asked, word);
+    put(&asked, "\t");
+    size_t from = asked.size;
+    put_piece(&asked, (Piece){ body.at, body.size });
+    for (size_t i = from; i < asked.size; i++)
+        asked.at[i] = asked.at[i] == '\n' ? '|' : asked.at[i];
+    put(&asked, "\n");
+    if (!place[0])
+        return;
     char *path = beside(".asked");
-    FILE *f = place[0] ? fopen(path, "rb") : 0;
-    if (!f)
-        return;
-    fclose(f);
-    f = fopen(path, "ab");
-    if (!f)
-        return;
-    fprintf(f, "%s\t", word);
-    for (size_t i = 0; i < body.size; i++)
-        fputc(body.at[i] == '\n' ? '|' : body.at[i], f);
-    fputc('\n', f);
-    fclose(f);
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        fclose(f);
+        f = fopen(path, "ab");
+    }
+    if (f) {
+        fwrite(asked.at, 1, asked.size, f);
+        fclose(f);
+    }
+    asked.size = 0;
 }
 
 static void hello(void) {

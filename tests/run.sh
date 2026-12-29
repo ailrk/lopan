@@ -1621,7 +1621,7 @@ X
     # a look is one question, the view in it; and the texts a frame lacks come in one question, not one each
     asked=$(cut -f1 "$t/given.map.asked" | sort -u | tr '\n' ' ')
     check "source: a look is one question, with what is in sight and what is selected (asked: $asked; $(grep '^refresh' "$t/given.map.asked" | tail -1))" \
-        '[ "$asked" = "files index-delta open quit refresh " ] && grep -qE "^refresh	[a-z ]*\|(-?[0-9.]+	){5}two	[0-9.]+\|?$" "$t/given.map.asked"'
+        '[ "$asked" = "files hello index-delta open quit refresh " ] && grep -qE "^refresh	[a-z ]*\|(-?[0-9.]+	){5}two	[0-9.]+\|?$" "$t/given.map.asked"'
     check "source: the texts a frame lacks come in one question (got: $(grep '^files' "$t/given.map.asked" | head -1))" 'grep -qE "^files	one\|two\|?$" "$t/given.map.asked"'
     rm -f "$t/given.map.asked"; mv "$t/given-1.map" "$t/given.map"
     out=$(on "$t/given.map" --size 1200x800 --script "type g; type b; goto two; print; state" 2>/dev/null) || true
@@ -3158,78 +3158,91 @@ X
     check "texts: one that changed out of sight is asked for when it is seen again, also after another change (asked: $got)" '[ "$got" = "a|b| unseen a| again b| " ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
-    links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
-    out=$(links_of FAKE_ALL=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type L; state; type L; state")
+    calls='e|call|lid|box/jug|1|name\n' uses='e|use|box/jug|lid|1|name\n' asks='a|.|all-links:call|1\n'
+    links_of() { on "$t/room.map" --size 1300x860 --script "$@" 2>/dev/null | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }
+    room "$calls$uses$asks"; out=$(links_of "wait 1; state; type L; state; type L; state")
     check "all links: a source asks for one type, and the reader has the last word (got: $out)" '[ "$out" = "1|only the links of the selection|1|every link of the map|" ]'
-    out=$(links_of FAKE_ALL=star "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state")
+    room "$calls${uses}a|.|all-links:*|1\n"; out=$(links_of "wait 1; state")
     check "all links: every type at once, each way its own line (got: $out)" '[ "$out" = "2|" ]'
-    out=$(links_of "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type L; state")
+    room ""; out=$(links_of "wait 1; state; type L; state")
     check "all links: not on a map that does not ask, and none to turn on where there are no links (got: $out)" '[ "$out" = "this map has no links|" ]'
-    out=$(links_of FAKE_ALL=beta FAKE_GRAINS=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; type g; type 2; wait 1; state; type L; type g; type 1; wait 1; state; type g; type 2; wait 1; state")
-    check "all links: on at the grain that asks, off at the other, and on again though the reader had turned it off (got: $out)" '[ "$out" = "1|detail: beta|detail: alpha|1|detail: beta|" ]'
+    room "$calls$uses$asks"; mv "$t/room.map" "$t/room.map.far"; room "$calls$uses"
+    out=$(links_of "wait 1; state; type g; type 2; wait 1; state; type L; type g; type 1; wait 1; state; type g; type 2; wait 1; state" -- grains=near,far); rm -f "$t/room.map.far"
+    check "all links: on at the grain that asks, off at the other, and on again though the reader had turned it off (got: $out)" '[ "$out" = "1|detail: far|detail: near|1|detail: far|" ]'
     # a source that asks now and then (a live map crossing its limit) is followed, until the reader presses L:
     # from then their choice holds
-    out=$(FAKE_ALL=now-and-then "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; refresh; wait 1; state; refresh; wait 1; state; type L; state; refresh; wait 1; state; refresh; wait 1; state" 2>/dev/null | awk '/^layers_offered/ { if (seen) printf "%s ", on ? "on" : "off"; seen = 1; on = 0 } /^all_links/ { on = 1 } END { printf "%s", on ? "on" : "off" }')
+    room "$calls$uses"; cp "$t/room.map" "$t/room-0.map"; room "$calls$uses$asks"; cp "$t/room.map" "$t/room-1.map"
+    now0="sh cp $t/room-0.map $t/room.map; refresh; wait 1; state" now1="sh cp $t/room-1.map $t/room.map; refresh; wait 1; state"
+    out=$(on "$t/room.map" --size 1300x860 --script "wait 1; state; $now0; $now1; type L; state; $now0; $now1" 2>/dev/null | awk '/^layers_offered/ { if (seen) printf "%s ", on ? "on" : "off"; seen = 1; on = 0 } /^all_links/ { on = 1 } END { printf "%s", on ? "on" : "off" }')
     check "all links: the source's wish is followed until the reader presses L, then theirs holds (got: $out)" '[ "$out" = "on off on off off off" ]'
     # a type of line the map has had keeps its row when the map has none of it for a while (grey), and
     # its place: the rows under it don't jump
-    out=$(FAKE_ALL=use-comes-and-goes "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state; refresh; wait 1; state; refresh; wait 1; state" 2>/dev/null | sed -n 's/^line_types //p' | tr '\n' '|')
+    room "$calls"; cp "$t/room.map" "$t/room-0.map"; room "$calls$uses"; cp "$t/room.map" "$t/room-1.map"
+    out=$(on "$t/room.map" --size 1300x860 --script "wait 1; state; $now0; $now1" 2>/dev/null | sed -n 's/^line_types //p' | tr '\n' '|')
     check "lines: a type's row stays when the map has none of it now, and comes back in its place (got: $out)" '[ "$out" = "call use|call use-|call use|" ]'
     # on a map of code it is the reader's alone: off, then all of them
     out=$("$app" "$m" --size 1200x800 --script "wait 1; state; type L; state" 2>/dev/null | grep -c '^all_links [1-9]' || true)
     check "all links: on a map of code, off until asked (states with lines: $out)" '[ "$out" = 1 ]'
     # a value typed for a cell is that cell's, whatever happens to the page meanwhile: a row that comes
     # before it, the cell gone, its value changed by another, the selection moved. Written there or nowhere.
-    cell_try() { # WHAT-THE-PAGE-BECOMES, or a script step in its place
-        rm -f "$t/page-now" "$t/fake-cell"
-        step="sh sh -c 'echo $1 > $t/page-now'; refresh; wait 1; refresh"
-        [ -n "${2:-}" ] && step=$2
-        FAKE_PAGES=1 FAKE_PAGE_NOW="$t/page-now" FAKE_LOG="$t/fake-cell" "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; unfold; type e; type WX; $step; type YZ; key enter; state" 2>/dev/null | sed -n 's/^toast //p' | tr '\n' '|'
-        printf '%s' "$(grep '^edit' "$t/fake-cell" 2>/dev/null | tr -s ' ' | tr '\n' '|')"
+    cell_try() { # WHAT THE ROW BECOMES, or a script step in its place: what is said, and what was asked
+        pages page "$1" | map "$t/pages-then.map"
+        step=${2:-"sh cp $t/pages-then.map $t/pages.map; refresh; wait 1; refresh"}
+        on_pages "type e; type WX; $step; state; $(turn_to made WXYZ); type YZ; key enter; state" | sed -n 's/^toast //p' | tr '\n' '|'
+        edits
     }
     out=$(cell_try before)
-    check "pager: a row comes before the cell while its value is typed: it is still that cell's (got: $out)" 'echo "$out" | grep -q "edit write e:w1 WXYZ" && ! echo "$out" | grep -q "e:w0"'
+    check "pager: a row comes before the cell while its value is typed: it is still that cell's (got: $out)" 'echo "$out" | grep -q "write e:w1 [^ |]* WXYZ" && ! echo "$out" | grep -q "e:w0"'
     out=$(cell_try gone)
-    check "pager: the cell can no longer be changed: nothing is sent, and it is said (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "^edit\||edit"'
+    check "pager: the cell can no longer be changed: nothing is sent, and it is said (got: $out)" 'echo "$out" | grep -q "not written" && [ -z "$(edits)" ]'
     out=$(cell_try other)
-    check "pager: its value was changed by another meanwhile: nothing is sent (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "edit write"'
-    out=$(cell_try - "goto d/b.txt")
-    check "pager: the selection moved while the value was typed: nothing is sent to the page that is shown now (got: $out)" 'echo "$out" | grep -q "not written" && ! echo "$out" | grep -q "edit write"'
+    check "pager: its value was changed by another meanwhile: nothing is sent (got: $out)" 'echo "$out" | grep -q "not written" && [ -z "$(edits)" ]'
+    out=$(cell_try "" "goto two")
+    check "pager: the selection moved while the value was typed: nothing is sent to the page that is shown now (got: $out)" 'echo "$out" | grep -q "not written" && [ -z "$(edits)" ]'
+    rm -f "$t/pages.map.asked" "$t/pages.map.answer"
     # a source gives the words of a kind layer their places and colours (layer-colour:NAME:WORD on the root)
-    kinds_of() { env "$@" "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; layer plan; wait 1; state; refresh; wait 1; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'; }
-    out=$(kinds_of FAKE_COLOURS=1)
+    plan='a|.|layer:plan|kind\na|.|layer-ran:plan|2\na|.|layer-colour:plan:create|1 green\na|.|layer-colour:plan:change|2 amber\na|.|layer-colour:plan:replace|3 magenta\na|.|layer-colour:plan:destroy|4 red\na|.|layer-colour:plan:read|5 blue\na|.|layer-colour:plan:other|6 cyan\n'
+    kinds_of() { # WHAT THE MAP HAS, and then
+        room "$plan$1$2"; mv "$t/room.map" "$t/room-then.map"; room "$plan$1"
+        on "$t/room.map" --size 1300x860 --script "wait 1; layer plan; wait 1; state; sh cp $t/room-then.map $t/room.map; refresh; wait 1; state" 2>/dev/null | grep '^kind' | tr '\t\n' ' |'
+    }
+    out=$(kinds_of 'a|lid|plan|destroy\na|box/cup|plan|mystery\n' "")
     check "kind colours: a named word has its colour, and one not named a colour no line names, the absent words' too (got: $out)" '[ "$out" = "kind destroy red|kind mystery lime|kind destroy red|kind mystery lime|" ]'
-    out=$(kinds_of FAKE_COLOURS=1 FAKE_VIEW=1 FAKE_DELTA=1)
+    out=$(kinds_of 'a|lid|plan|destroy\na|box/cup|plan|mystery\n' 'n|new|.|file||1|1|new\na|new|plan|create\n')
     check "kind colours: only words some node has are listed; a delta that brings the first of a word brings its row, in its place (got: $out)" '[ "$out" = "kind destroy red|kind mystery lime|kind create green|kind destroy red|kind mystery lime|" ]'
-    out=$(kinds_of FAKE_COLOURS=2 FAKE_VIEW=1)
+    out=$(kinds_of 'a|.|layer-colour:plan:destroy|9 blue\na|.|layer-colour:plan:create|pink\na|lid|plan|change\na|box/cup|plan|create\n' 'n|new|.|file||1|1|new\na|new|plan|destroy\n')
     check "kind colours: the order is by place, not the alphabet; a word named twice keeps the lower place, a colour not known is not a line (got: $out)" '[ "$out" = "kind create green|kind change amber|kind create green|kind change amber|kind destroy red|" ]'
-    out=$(FAKE_VIEW=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "wait 1; state" 2>/dev/null | grep -c '^kind' || true)
+    room ""; out=$(on "$t/room.map" --size 1300x860 --script "wait 1; state" 2>/dev/null | grep -c '^kind' || true)
     check "kind colours: a source without such lines is as before (got: $out)" '[ "$out" = 0 ]'
     # a trail on a source that keeps only what is looked at: an earlier step dropped from the index stays a
     # step (said gone), going back to it selects what is left of where it was, and it is itself again when it is back
-    out=$(FAKE_DROP=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "goto d/a.txt; step d/b.txt; refresh; wait 1; refresh; state; key backspace; state; refresh; wait 1; refresh; state" 2>/dev/null | grep -E '^trail|^selected' | grep -v '^trail_word' | tr '\n' '|')
-    check "trail: a step the source dropped stays, and comes back with its place (got: $out)" '[ "$out" = "selected d/b.txt|trail 2 at 2|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d|trail 2 at 1|trail_step 1 d/a.txt > gone|trail_step 2 d/b.txt >|selected d/a.txt|trail 2 at 1|trail_step 1 d/a.txt >|trail_step 2 d/b.txt >|" ]'
+    room ""; cp "$t/room.map" "$t/room-1.map"; grep -v '	box/cup	' "$t/room.map" > "$t/room-0.map"
+    out=$(on "$t/room.map" --size 1300x860 --script "goto box/cup; step box/jug; $now0; key backspace; state; $now1" 2>/dev/null | grep -E '^trail|^selected' | grep -v '^trail_word' | tr '\n' '|')
+    check "trail: a step the source dropped stays, and comes back with its place (got: $out)" '[ "$out" = "selected box/jug|trail 2 at 2|trail_step 1 box/cup > gone|trail_step 2 box/jug >|selected box|trail 2 at 1|trail_step 1 box/cup > gone|trail_step 2 box/jug >|selected box/cup|trail 2 at 1|trail_step 1 box/cup >|trail_step 2 box/jug >|" ]'
     # a source that places every box and leaves one out: its layout is given up, and it is told which node
-    out=$(FAKE_NOBOX=1 "$app" /x --with "$t/a-source" --size 1300x860 --script "refresh; state; refresh" 2>&1) || true
-    check "source: a node without a box is named, on the map and where the command was typed, once (got: $(echo "$out" | grep -c 'd/nobox.txt has'))" '[ "$(echo "$out" | grep -c "^lopan: the source places every box (layout-given), but d/nobox.txt has none")" = 1 ] && echo "$out" | grep -q "^toast the source.s layout is not used: d/nobox.txt has no box"'
+    { cat "$t/given.map"; printf 'n\tnobox\t.\tfile\t\t1\t1\tnobox\n'; } > "$t/left-out.map"
+    out=$(on "$t/left-out.map" --size 1300x860 --script "refresh; state; refresh" 2>&1) || true
+    check "source: a node without a box is named, on the map and where the command was typed, once (got: $(echo "$out" | grep -c 'nobox has'))" '[ "$(echo "$out" | grep -c "^lopan: the source places every box (layout-given), but nobox has none")" = 1 ] && echo "$out" | grep -q "^toast the source.s layout is not used: nobox has no box"'
     # a search that finds nothing says so
-    none=$("$app" /x --with "$t/a-source" --size 1300x860 --script "search zzzz; state; search a.t; state" 2>/dev/null | grep -c '^search_none')
+    none=$(on "$t/room.map" --size 1300x860 --script "search zzzz; state; search li; state" 2>/dev/null | grep -c '^search_none')
     check "app: a search with no match says so, and only then (seen $none times)" '[ "$none" = 1 ]'
     said=$("$app" /x --with "$t/no-such-source" --size 800x600 --script "print" 2>&1 | grep -i "not found" | head -1)
     check "source: a program that is not there is said so (said: $said)" 'echo "$said" | grep -q "no-such-source. was not found"'
     said=$("$app" /x --with cat --size 800x600 --script "print" 2>&1 | grep -i "not a source" | head -1)
     check "source: a program that is no source is said so (said: $said)" '[ -n "$said" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
-    printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
-    rm -f "$t/fake-paused" "$t/fake-whole"
-    out=$("$app" ins:/x --size 1200x800 --script "key space; fit; refresh; goto d/v.txt; print; goto d/b.txt; state; key space; refresh; goto d/b.txt; state" 2>/dev/null) || true
+    { cat "$t/given.map"; printf 'n|seen|.|file||1|1|seen\nb|seen|4|16|24|4|0|1|20\n' | tr '|' '\t'; } > "$t/given.map.paused"
+    cp "$t/given.map" "$t/given-1.map"; sed 's/^b	two	32	/b	two	33	/' "$t/given.map.paused" > "$t/given-2.map"; printf 'node\tseen\tshown\n' >> "$t/given.map.paused"; : > "$t/given.map.asked"
+    out=$(on "$t/given.map" --size 1200x800 --script "key space; sh cp $t/given-2.map $t/given.map; fit; refresh; goto seen; print; goto two; state; key space; refresh; goto two; state" -- flags=in-sight 2>/dev/null) || true
     boxes=$(echo "$out" | grep '^sel_box' | cut -d' ' -f2 | tr '\n' ' ')
-    check "app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on (got: $(echo "$out" | grep -x 'd/v.txt'); b.txt at: $boxes)" 'echo "$out" | grep -qx "d/v.txt" && [ "$boxes" = "40.00 41.00 " ] && grep -q "^refresh paused" "$t/fake-paused" && ! grep "^refresh" "$t/fake-paused" | tail -1 | grep -q paused'
-    err=$("$app" ins:/x --size 1200x800 --script "fit; refresh" 2>&1 > /dev/null) || true
-    check "remote: an in-sight source's edge to what is out of sight is no warning (got: $err)" '! echo "$err" | grep -q "edges name nodes"'
-    "$app" fake:/x --size 1200x800 --script "key space; refresh; key space; refresh" > /dev/null 2>&1 || true
-    check "app: a source that sends the whole map is not told of a pause" '! grep -q "^refresh.*paused" "$t/fake-whole"'
-    rm -f "$t/config/lopan/settings"
+    check "app: paused, an in-sight source still shows what the view opens, and nothing moves until it goes on (got: $(echo "$out" | grep -x seen); two at: $boxes)" 'echo "$out" | grep -qx seen && [ "$boxes" = "32.00 33.00 " ] && grep -q "^refresh	[a-z ]*paused" "$t/given.map.asked" && ! grep "^refresh" "$t/given.map.asked" | tail -1 | grep -q paused'
+    mv "$t/given-1.map" "$t/given.map"; rm -f "$t/given.map.paused"
+    room 'e|call|lid|out/of/sight|1|name\n'; cut=$(on "$t/room.map" --size 1200x800 --script "fit; refresh" 2>&1 > /dev/null) || true
+    err=$(on "$t/room.map" --size 1200x800 --script "fit; refresh" -- flags=in-sight 2>&1 > /dev/null) || true
+    check "source: an in-sight one's edge to what is out of sight is no warning (got: $err; of another: $cut)" '! echo "$err" | grep -q "edges name nodes" && echo "$cut" | grep -q "edges name nodes"'
+    : > "$t/given.map.asked"; on "$t/given.map" --size 1200x800 --script "key space; refresh; key space; refresh" > /dev/null 2>&1 || true
+    check "app: a source that sends the whole map is not told of a pause" 'grep -q "^refresh" "$t/given.map.asked" && ! grep -q "^refresh.*paused" "$t/given.map.asked"'
+    rm -f "$t/given.map.asked" "$t/config/lopan/settings"
     # an agent's steps make one line in the log, and a click opens it
     agent_bin=$(dirname "$lopan")/lopan-agent
     if [ -x "$agent_bin" ]; then
@@ -3482,13 +3495,12 @@ X
     out=$(in_view "type /; type far; close; open $m; goto web/main.js; type s; pins")
     check "app: a search goes with the project it was in: the next one has its keys (pins: $out)" '[ "$out" = 1 ]'
     # the pager's own keys, and where they go once the map is clicked
-    printf 'remote.pg env FAKE_PAGES=1\nremote.pg.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    in_pages() { "$app" pg:/x --size 1300x860 --script "goto d/a.txt; unfold; wait 1; $1 state" 2>/dev/null || true; }
+    in_pages() { on_pages "wait 1; $1 state"; }
     was=$(in_pages ""); out=$(in_pages "key end; wait 1;")
-    check "remote: End is the pager's while it has the keys: its cursor goes, the map stays (cursor: $(st "$was" pager_cursor), then $(st "$out" pager_cursor); map: $(st "$was" camera), then $(st "$out" camera))" '[ "$(st "$out" pager_cursor)" != "$(st "$was" pager_cursor)" ] && [ "$(st "$out" camera)" = "$(st "$was" camera)" ]'
+    check "source: End is the pager's while it has the keys: its cursor goes, the map stays (cursor: $(st "$was" pager_cursor), then $(st "$out" pager_cursor); map: $(st "$was" camera), then $(st "$out" camera))" '[ "$(st "$out" pager_cursor)" != "$(st "$was" pager_cursor)" ] && [ "$(st "$out" camera)" = "$(st "$was" camera)" ]'
     set -- $(st "$was" pager_at)
     out=$(in_pages "click $((${1:-0} - 20)) ${2:-0};")
-    check "remote: a click on the map takes the keys from the pager (had them: $(st "$was" pager_focused), then: $(st "$out" pager_focused))" '[ "$(st "$was" pager_focused)" = 1 ] && [ "$(st "$out" pager_focused)" = 0 ]'
+    check "source: a click on the map takes the keys from the pager (had them: $(st "$was" pager_focused), then: $(st "$out" pager_focused))" '[ "$(st "$was" pager_focused)" = 1 ] && [ "$(st "$out" pager_focused)" = 0 ]'
     rm -f "$t/config/lopan/settings"
     # the middle button pans, even when it starts over a panel
     out=$(on "$views" --size 1200x800 --script "goto mid; wait 2; state; mdrag 150 600 450 300; state" 2>/dev/null) || true
@@ -3636,9 +3648,13 @@ fi
 
 # lopan sources: each program is asked hello alone, and nothing is opened; one that hangs is ended
 so=$t/sources; mkdir -p "$so/state/lopan" "$so/none"
-for v in PROTOCOL=2 PROTOCOL=4 PROTOCOL=3 HELLO=no HELLO=greeting; do
-    printf '#!/bin/sh\nexport FAKE_LOG=%s/asked FAKE_%s\nexec sh %s/fake-source.sh "$@"\n' "$so" "$v" "$here" > "$so/is-${v#*=}"
-done
+made=$t/test-source; [ -x "$made" ] || ${CC:-cc} -std=c11 -O1 -o "$made" "$here/test-source.c"
+hello_of() { # NAME ANSWER: a source that says that to hello; what it is asked is kept
+    printf "#!/bin/sh\ntee -a '%s' | TEST_SOURCE_HELLO='%s' '%s' \"\$@\"\n" "$so/asked" "$2" "$made" > "$so/is-$1"
+}
+for n in 2 3 4; do hello_of $n "ok $n$(printf '\t')the made-up 1.0"; done
+hello_of no "no what is hello?"
+printf '#!/bin/sh\necho "Welcome to the made-up machine!"\ncat > /dev/null\n' > "$so/is-greeting"
 printf '#!/bin/sh\nprintf "ok\\t9\\n3"\nexec sleep 61\n' > "$so/is-half"
 printf '#!/bin/sh\nexit 0\n' > "$so/is-nothing"
 chmod +x "$so"/is-*
@@ -3646,10 +3662,10 @@ fits() { # PROGRAM...: what is said of each, in one line; and the exit code
     { "$lopan" sources "$@" && echo "exit 0" || echo "exit $?"; } | sed 's/   *[^ ]*$//; s/   */ /g' | tr '\n' '|'
 }
 out=$(fits "$so/is-3")
-check "sources: one that fits (got: $out)" '[ "$out" = "the fake 1.0 protocol 3 ok|exit 0|" ]'
+check "sources: one that fits (got: $out)" '[ "$out" = "the made-up 1.0 protocol 3 ok|exit 0|" ]'
 out=$(fits "$so/is-2" "$so/is-4" "$so/is-no" "$so/is-greeting" "$so/is-nothing" "$so/is-missing")
 check "sources: what is older, newer, no source and not there is told apart (got: $out)" \
-    '[ "$out" = "the fake 1.0 protocol 2 too old: update it|the fake 1.0 protocol 4 newer than this lopan: update lopan|is-no protocol ? too old: update it|is-greeting protocol ? not a source for lopan|is-nothing protocol ? not a source for lopan|is-missing protocol ? could not be run: is it installed?|exit 1|" ]'
+    '[ "$out" = "the made-up 1.0 protocol 2 too old: update it|the made-up 1.0 protocol 4 newer than this lopan: update lopan|is-no protocol ? too old: update it|is-greeting protocol ? not a source for lopan|is-nothing protocol ? not a source for lopan|is-missing protocol ? could not be run: is it installed?|exit 1|" ]'
 out=$(fits "$so/is-half")
 check "sources: one that stops half way through its answer is not waited for (got: $out)" 'echo "$out" | grep -q "no answer in 5 seconds"'
 # what a program answers is not lopan's to trust: a size no answer has, and signs a terminal would obey (C0, and C1 in two bytes)
@@ -3659,7 +3675,7 @@ chmod +x "$so/is-huge" "$so/is-evil"
 out=$("$lopan" sources "$so/is-huge" "$so/is-evil" 2>&1) || true
 check "sources: a program that claims an answer of a gigabyte is no source, and the next is asked (got: $(echo "$out" | tr '\n' '|' | tr -d '\033'))" 'echo "$out" | sed -n 1p | grep -q "not a source" && echo "$out" | sed -n 2p | grep -q "^evil.*protocol 3 *ok"'
 check "sources: no name of one moves the terminal" '[ -z "$(printf %s "$out" | tr -d "\n" | LC_ALL=C tr -d "\040-\176")" ]'
-check "sources: nothing was opened, only hello asked" '[ -s "$so/asked" ] && ! grep -v "^hello" "$so/asked"'
+check "sources: nothing was opened, only hello asked" '[ -s "$so/asked" ] && ! grep -qE "^(open|refresh|index-delta|files|grain|edit|find)" "$so/asked"'
 printf '/some/dir\nbox:/there\n--with=%s/is-2\t/x\n--with=%s/is-3\t/x\t-v\n--with=%s/is-2\t/y\n--with=far\tbox:/x\n' "$so" "$so" "$so" > "$so/state/lopan/recent"
 printf 'theme dark\nsource.four %s/is-4\nsource.three %s/is-3\n' "$so" "$so" > "$so/settings"
 out=$(XDG_STATE_HOME="$so/state" LOPAN_SETTINGS="$so/settings" fits)

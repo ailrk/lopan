@@ -679,6 +679,23 @@ static void test_i18n(Arena *arena) {
 
 /* ---- a source elsewhere that goes quiet: ending its connection ends the wait ---- */
 
+/* the project that tests/test-source.c has for a map written here, on the remote `name`. `words`: its own, a tab before each */
+static Project *open_made_up(Arena *arena, char const *dir, char const *name, char const *words, String8 map) {
+    char setting[80];
+    String8 at = Str8PathJoin(arena, Str8C(dir), Str8C(name)), error;
+    OS_FileWrite(at, map);
+    Out place = OutMake();
+    OutStr(&place, at);
+    OutStr(&place, Str8C(words));
+    snprintf(setting, sizeof(setting), "remote.%s", name);
+    Settings_Set(setting, Str8Lit("env"));
+    snprintf(setting, sizeof(setting), "remote.%s.lopan", name);
+    Settings_Set(setting, Str8Lit("dist/test-source"));
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8C(name), OutString(&place), Str8(0, 0), Proj_Quiet, arena, &error);
+    ArenaRelease(place.arena);
+    return p;
+}
+
 static Project *g_quiet;
 
 static void on_alarm(int sig) {
@@ -687,13 +704,16 @@ static void on_alarm(int sig) {
 }
 
 static void test_remote_interrupt(Arena *arena) {
-    Settings_Set("remote.quiet", Str8Lit("env FAKE_HANG=1"));
-    Settings_Set("remote.quiet.lopan", Str8Lit("sh tests/fake-source.sh"));
-    String8 error;
-    g_quiet = Proj_OpenRemote(Str8(0, 0), Str8Lit("quiet"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX", cmd[64];
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    if (!dir)
+        return;
+    g_quiet = open_made_up(arena, dir, "quiet", "", Str8Lit("n\t.\t\tdir\t\t0\t0\tquiet\n"));
     CHECK(g_quiet != 0);
     if (!g_quiet)
         return;
+    OS_FileWrite(Str8PathJoin(arena, Str8C(dir), Str8Lit("quiet.answer")), Str8Lit("refresh silent\n"));
     signal(SIGALRM, on_alarm);
     alarm(1);
     u64 t0 = OS_NowMs();
@@ -704,6 +724,8 @@ static void test_remote_interrupt(Arena *arena) {
     Proj_Close(g_quiet);
     Settings_Set("remote.quiet", Str8(0, 0));
     Settings_Set("remote.quiet.lopan", Str8(0, 0));
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    CHECK(system(cmd) == 0);
 }
 
 /* ---- a page (lopan_page) ---- */
@@ -1188,12 +1210,20 @@ static void test_inbox_huge(Arena *arena) {
 
 /* a search that asks the source: what comes of each answer it can give */
 static void test_remote_find(Arena *arena) {
-    Settings_Set("remote.seek", Str8Lit("env FAKE_FIND=1"));
-    Settings_Set("remote.seek.lopan", Str8Lit("sh tests/fake-source.sh"));
-    Settings_Set("remote.plain", Str8Lit("env"));
-    Settings_Set("remote.plain.lopan", Str8Lit("sh tests/fake-source.sh"));
-    String8 error;
-    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("seek"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX", cmd[64];
+    char *dir = mkdtemp(tmpl);
+    CHECK(dir != 0);
+    if (!dir)
+        return;
+    String8 map = Str8Lit("n\t.\t\tdir\t\t0\t0\tseek\nn\td\t.\tdir\t\t0\t0\td\nn\td/a.txt\td\tfile\t\t1\t1\ta.txt\n"
+                          "find\tfar\t0\nfind\tfar\td/far.txt\tfar.txt\tfile\td > the far end\n"
+                          "find\tfar\td/a.txt\ta.txt\tfile\td\n"
+                          "find\trow\t0\nfind\trow\td/a.txt\tan event\trow\td > a.txt\tlog\t1\tk40\n"
+                          "find\trow\td/a.txt\tan event\trow\td > a.txt\tlog\t2\tk50\n"
+                          "find\tmany\t1\nfind\tmany\td/1\t1\tfile\td\nfind\tmany\td/2\t2\tfile\td\n"
+                          "find\tmany\td/3\t3\tfile\td\nfind\tmany\td/4\t4\tfile\td\nfind\tmany\td/5\t5\tfile\td\n"
+                          "find\tlost\t?\nfind\tlost\td/lost.txt\tlost.txt\tfile\tnowhere\n");
+    Project *p = open_made_up(arena, dir, "seek", "\tflags=find", map);
     CHECK(p != 0);
     if (p) {
         CHECK(Proj_Source(p) & Source_Finds);
@@ -1208,8 +1238,8 @@ static void test_remote_find(Arena *arena) {
             CHECK(!found.hits[0].tab.size && !found.hits[0].at.size && !found.hits[0].tab_page);
         }
         Proj_Find(p, Str8Lit("row"), 12, arena, &found);
-        CHECK(found.count == 5);
-        if (found.count == 5) {
+        CHECK(found.count == 2);
+        if (found.count == 2) {
             CHECK_STR(found.hits[1].where, "d > a.txt");
             CHECK_STR(found.hits[1].tab, "log");
             CHECK(found.hits[1].tab_page == 2);
@@ -1221,14 +1251,15 @@ static void test_remote_find(Arena *arena) {
         CHECK(found.result == Find_Unsaid && found.count == 1);
         Proj_Find(p, Str8Lit("nothing\tof the kind"), 5, arena, &found);
         CHECK(found.result == Find_All && found.count == 0);
+        OS_FileWrite(Str8PathJoin(arena, Str8C(dir), Str8Lit("seek.answer")), Str8Lit("find no\nstill reading"));
         Proj_Find(p, Str8Lit("busy"), 5, arena, &found);
         CHECK(found.result == Find_Refused);
         CHECK_STR(found.refusal, "still reading");
         Proj_Close(p);
     }
 
-    /* a source that does not say it can is not asked: it would answer `ok`, and nothing */
-    p = Proj_OpenRemote(Str8(0, 0), Str8Lit("plain"), Str8Lit("/x"), Str8(0, 0), Proj_Quiet, arena, &error);
+    /* a source that does not say it can is not asked: it would find it */
+    p = open_made_up(arena, dir, "plain", "", map);
     CHECK(p != 0);
     if (p) {
         FindAnswer found;
@@ -1236,6 +1267,8 @@ static void test_remote_find(Arena *arena) {
         CHECK(found.result == Find_Refused && !found.refusal.size);
         Proj_Close(p);
     }
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    CHECK(system(cmd) == 0);
 }
 
 /* ---- a rounded box is whole (src/gfx.c) ----

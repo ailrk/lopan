@@ -128,6 +128,7 @@ dist out="dist/lopan": viewer (plugins "-O2") (app "-O2") (agent "-O2")
 # the unit tests (tests/unit.c), with the sanitizers
 unit: viewer
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
+    {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/unit
 
 # unit tests, then end to end and the properties on the sanitizer build
