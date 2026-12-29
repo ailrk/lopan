@@ -27,12 +27,13 @@ mkdir -p "$sdl"
 warn="-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Werror -Isrc -Idist -O2"
 core=$(just --evaluate core)
 gui=$(just --evaluate gui)
+own_ts=$(just --evaluate ts)
 ts=$TREE_SITTER_SRC/lib
 mac() { # OUT FILES...
     program=$1
     shift
     # shellcheck disable=SC2086 # lists of words
-    zig cc -target aarch64-macos.15.0 $warn -DLOPAN_VERSION="\"$LOPAN_VERSION\"" -iframework "$here" "$@" \
+    zig cc -target aarch64-macos.15.0 $warn -DLOPAN_VERSION="\"$LOPAN_VERSION\"" -F "$here" "$@" \
         -framework CoreServices -o "$out/$program"
     echo "macOS: $program compiles and links"
 }
@@ -43,8 +44,9 @@ mac() { # OUT FILES...
     mac lopan-app $core $gui -isystem "$SDL3_DEV/include" -F "$out" -framework SDL3
     # (tree-sitter's own file first, without our warnings: it is not ours)
     zig cc -target aarch64-macos.15.0 -O2 -w -I"$ts/include" -I"$ts/src" -c "$ts/src/lib.c" -o "$out/tree-sitter.o"
-    mac lopan-ts $(just --evaluate ts) -isystem "$ts/include" "$out/tree-sitter.o"
-    mac unit $core tests/unit.c
-    mac props $core tests/props.c
-    mac test-source tests/test-source.c
+    mac lopan-ts $own_ts -isystem "$ts/include" "$out/tree-sitter.o"
+    # the tests' own programs: their warnings are for who builds them, a mistake is one here, too
+    mac unit $core tests/unit.c -w
+    mac props $core tests/props.c -w
+    mac test-source tests/test-source.c -w
 }

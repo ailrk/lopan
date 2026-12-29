@@ -154,6 +154,10 @@ editor-opens:
     {{cc}} {{warn}} -O1 -g tests/test-source.c -o dist/test-source{{exe}}
     sh tests/editor-opens.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
 
+# does it compile and link for macOS? On Linux, with nix; no Mac and nothing of Apple's (tests/mac/)
+mac-check:
+    nix build .#mac-check --no-link -L
+
 # properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it.
 # PROP_SCALE=20 just props: a deeper search, as CI does weekly
 props: viewer plugins (props-run "-O1 -g")
