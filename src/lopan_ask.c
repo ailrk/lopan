@@ -590,7 +590,14 @@ internal void out_page_found(AskPage *ap, String8 words, u32 from, Arena *arena,
             found[count++] = l;
     OutF(o, "%u of its %u lines ha%s ", count, page->lines, count == 1 ? "s" : "ve");
     out_line(o, words, 160);
-    OutStr(o, count ? Str8Lit(":\n") : Str8Lit(". That is all there is: it has one page.\n"));
+    if (count)
+        OutStr(o, Str8Lit(":\n"));
+    else if (Str8FindSubstr(page->text, Str8Lit("\u2026")) != STR8_NOT_FOUND)
+        OutStr(
+            o,
+            Str8Lit(". There is only this page, but values on it are cut short (\u2026): one of them may have it.\n"));
+    else
+        OutStr(o, Str8Lit(". That is all there is: it has one page.\n"));
     while (k < count && found[k] < from)
         k++;
     if (k && k == count)

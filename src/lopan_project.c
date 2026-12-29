@@ -310,16 +310,10 @@ internal void walk(Arena *arena, StrList *out, StrList *ignore, String8 root, St
                    u32 *repo_count, u32 repo_cap) {
     String8 dir = rel.size ? Str8PathJoin(arena, root, rel) : root;
     if (rel.size && OS_StatPath(Str8PathJoin(arena, dir, Str8Lit(".git"))).kind != OS_Kind_None) {
-        String8 argv[] = { Str8Lit("git"),
-                           Str8Lit("-C"),
-                           dir,
-                           Str8Lit("ls-files"),
-                           Str8Lit("-z"),
-                           Str8Lit("--cached"),
-                           Str8Lit("--others"),
-                           Str8Lit("--exclude-standard") };
+        String8 ask[] = { Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--cached"), Str8Lit("--others"),
+                          Str8Lit("--exclude-standard") };
         i32 code;
-        String8 listed = OS_RunCapture(arena, argv, ArrayCount(argv), &code);
+        String8 listed = Git_Ask(arena, dir, ask, ArrayCount(ask), Str8(0, 0), &code);
         if (code == 0) {
             while (listed.size) {
                 String8 path = Str8Eat(&listed, 0);
@@ -802,17 +796,11 @@ b32 Proj_FileAsMapped(Project *p, String8 path, String8 now) {
 /* what git says is in the work tree (tracked, and untracked but not
  * ignored), onto `all`. False if the directory is in no work tree */
 internal b32 list_git_files(Project *p, Arena *list_arena, StrList *all) {
-    String8 argv[] = { Str8Lit("git"),
-                       Str8Lit("-C"),
-                       p->root,
-                       Str8Lit("ls-files"),
-                       Str8Lit("-z"),
-                       Str8Lit("--cached"),
-                       Str8Lit("--others"),
-                       Str8Lit("--exclude-standard") };
+    String8 ask[] = { Str8Lit("ls-files"), Str8Lit("-z"), Str8Lit("--cached"), Str8Lit("--others"),
+                      Str8Lit("--exclude-standard") };
     i32 code;
     Arena *git_arena = ArenaAlloc(GB(2));
-    String8 listed = OS_RunCapture(git_arena, argv, ArrayCount(argv), &code);
+    String8 listed = Git_Ask(git_arena, p->root, ask, ArrayCount(ask), Str8(0, 0), &code);
     while (code == 0 && listed.size) {
         String8 path = Str8Eat(&listed, 0);
         /* lopan's own notes on the project are not the project */

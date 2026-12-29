@@ -3912,6 +3912,9 @@ sh "$here/matching.sh" "$lopan" || fails=$((fails + 1))
 # one project opened here, served, and as on another machine: the same map, texts and edits
 sh "$here/both-ways.sh" "$lopan" || fails=$((fails + 1))
 
+# a project somebody was given is looked at, and none of its commands runs
+sh "$here/given.sh" "$lopan" || fails=$((fails + 1))
+
 # what lets a release out, with a made-up GitHub
 sh "$here/release.sh" || fails=$((fails + 1))
 

@@ -22,7 +22,7 @@ check() { # WHAT, CONDITION
     printf 'n\t.\t\tdir\th0\t0\t0\tshop\nn\tweb\t.\tservice\th1\t0\t0\tweb front\nn\tdb\t.\tservice\th2\t0\t0\tdatabase\n'
     printf 'n\tq\t.\tgroup\th3\t0\t0\tqueue\nn\tq/a\tq\tservice\th4\t1\t2\tworker a\n'
     printf 'e\ttalks\tweb\tdb\t7\na\t.\tlayer:load\ttint\na\tweb\tload\t70\na\tdb\tload\t95\n'
-    printf 'a\tweb\ttabs\tevents\\t2\\t12\\tpanel parts find find-seen end\\nabout\\t1\\t\\tfind\\nold\\t3\\t\\tfind\\nlong\\t1\n'
+    printf 'a\tweb\ttabs\tevents\\t2\\t12\\tpanel parts find find-seen end\\nabout\\t1\\t\\tfind\\nold\\t3\\t\\tfind\\nlong\\t1\\ncut\\t1\n'
     printf 'b\t.\t0\t0\t100\t60\t6\t0\t0\nb\tweb\t4\t10\t40\t20\t0\t0\t0\nb\tdb\t50\t10\t45\t20\t0\t0\t0\n'
     printf 'b\tq\t4\t35\t40\t20\t4\t0\t0\nb\tq/a\t6\t42\t10\t8\t0\t0\t0\nt\tq/a\tstate  idle\\nsince  noon\\n\n'
     awk 'BEGIN { t = "NAME  WHEN  WHAT\\n"; s = "1\\t1\\t16\\t6\\n"
@@ -36,6 +36,7 @@ check() { # WHAT, CONDITION
         for (i = 1; i <= 60; i++) t = t sprintf("p%d  a Pod by number\\n", i)
         for (i = 0; i < 300; i++) t = t "words "
         printf "t\tweb\t%sneedle ends it\\n\t1\\t1\\t10\\t6\\n\t\t1\tlong\n", t }'
+    printf 't\tweb\tNAME  NOTE\\na  a long note that…\\n\t\t\t1\tcut\n'
     printf 't\tweb\tk90 failed\\nWhy\\nno room\\nWhere\\nhost 3\\npassword ****\\n\t2\\t1\\t3\\t6\\n4\\t1\\t5\\t6\\n6\\t11\\t4\\t1\\t\\t\\t\\t\\t\\t\\t\\t\\tshown\\n\t\t2\tevents\tpanel\tk90\n'
     printf 't\tweb\tk90 failed\\nWhy\\nno room\\n\t2\\t1\\t3\\t6\\n\t\t1\tevents\tpanel\tk90\n'
     printf 't\tweb\tfound 1\\ne90  gone wrong\\n\t2\\t1\\t3\\t\\tk90\\tan event\\n\t\t1\tevents\tfind\twrong\n'
@@ -156,13 +157,14 @@ mv "$t/shop.big" "$t/shop"
     call 10 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"long\",\"find\":\"pod\"}"
     call 11 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"long\",\"find\":\"pod\",\"from\":42}"
     call 12 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"long\",\"find\":\"needle\"}"
+    call 14 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"cut\",\"find\":\"ends it\"}"
     sleep 1
     # (what the hook leaves when a session begins, under the number of who started both: this shell)
     printf '7777aaaa\tmended\trests\t1\n' > "$t/of"
     for p in "$t/state/lopan/sessions"/of-*; do cp "$t/of" "$p"; done
     call 6 inside "{\"map\":\"$M\"}"
 ) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
-window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; state; desk; state; sh sleep 0.5"
+window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; state; desk; state; sh sleep 0.5"
 wait
 rm -rf "$t/state/lopan/sessions"
 mv "$t/shop.was" "$t/shop"
@@ -175,6 +177,8 @@ check "a tab that may find by what it hides: an agent's guess never reaches the 
 check "a tab of one page is looked through here, whatever its flags (got: $(answer 8))" \
     'answer 8 | grep -q "|1 of its 2 lines has DATABASE:|line 2: backed by database  -> db|"'
 check "what isn't on it: said, and that this is all (got: $(answer 9))" 'answer 9 | grep -q "|0 of its 2 lines have password=12. That is all there is"'
+check "nor on a page that cuts its values short: that is said, and not that this is all (got: $(answer 14))" \
+    'answer 14 | grep -q "0 of its 2 lines have ends it. There is only this page, but values on it are cut short"'
 check "many of them: 40, under their heading, with how to go on (got: $(answer 10 | tail -c 90))" \
     'answer 10 | grep -q "|60 of its 62 lines have pod:|line 1: NAME  WHAT|line 2: p1 .*|line 41: p40 .*|and 20 more; go on with from=42|"'
 check "and the rest from there (got: $(answer 11 | tail -c 60))" 'answer 11 | grep -q "line 1: NAME  WHAT|line 42: p41 .*|line 61: p60  a Pod by number|$"'
