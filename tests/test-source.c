@@ -6,7 +6,7 @@
  * MAP is a file of records as docs/format.md and docs/remote.md write them, a line each, without the format's first line:
  *   n a b l e r            the index
  *   t ID TEXT SPANS HUNKS  a node's text; with K, TAB, panel KEY and so on behind them that page, that panel, that answer
- *   say, warn, kind        what a refresh has to say: once, when the line is new in the file
+ *   say, warn, kind        what a refresh has to say, and any other word that isn't here: once, when the line is new in the file
  *   stat                   the stats panel, with each refresh
  *   node ID KIND           what kind of change it is: with each delta, as long as the line is there; drop ID hidden the same,
  *                          when the node is gone
@@ -285,6 +285,11 @@ static Text changes(void) {
     return marks;
 }
 
+/* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
+static int is_news(Piece type) {
+    return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop");
+}
+
 static int has_line(Map const *map, Piece line) {
     for (size_t i = 0; i < map->count; i++) {
         if (same(map->lines[i], line))
@@ -390,8 +395,7 @@ static void refresh(Piece body) {
     put(&says, changed == 0 ? "0\t0\t0" : changed == 1 ? "1\t0\t0" : "2\t0\t0");
     for (size_t i = 0; i < now.count; i++) {
         Piece line = now.lines[i], type = field(line, 0);
-        int news = is(type, "say") || is(type, "warn") || is(type, "kind");
-        if (is(type, "stat") || (news && !paused && !has_line(&told, line))) {
+        if (is(type, "stat") || (is_news(type) && !paused && !has_line(&told, line))) {
             put(&says, "\n");
             put_piece(&says, line);
         }

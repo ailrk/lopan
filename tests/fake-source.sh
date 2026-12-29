@@ -26,8 +26,6 @@
 # FAKE_PROTOCOL=N: it says it speaks protocol N (hello), not 3.
 # FAKE_HELLO=no|empty|greeting: to hello it says no (it is from before there
 # was one), ok and nothing, or a line that is no answer at all.
-# FAKE_WARN=1: a warning, once, after its first refresh answer (a phrase of
-# the window's, and what goes in it).
 # FAKE_LOG=FILE: each question is a line there, its word and what came with
 # it (how many connections there were: the lines `open`).
 # FAKE_DELTA=1: index-delta answers what changed; what the view brings into
@@ -395,10 +393,6 @@ while IFS= read -r head; do
             news=""
             if [ "${FAKE_SAY:-}" = 1 ] && [ "$said" = 0 ]; then said=1; news="
 say${tab}d/a.txt${tab}hello from the fake"; fi
-            if [ "${FAKE_WARN:-}" = 1 ] && [ "$moved" = 1 ]; then
-                news="$news
-warn${tab}${tab}no grammar installed for: %.*s  (shown as text)${tab}fakelang"
-            fi
             if [ "${FAKE_KINDS:-}" = 1 ] && [ "$moved" = 1 ]; then
                 news="$news
 kind${tab}grew${tab}more lines than before"

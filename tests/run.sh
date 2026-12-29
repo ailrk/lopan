@@ -1043,6 +1043,64 @@ KINDS
     check "app: with nothing copied, or no text in it, Ctrl+V opens nothing (got: $out)" '[ "$out" = "||" ]'
     out=$(on "$post" --script "clipboard sort; type ,; key ctrl+v; typed; key escape; type h; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
     check "app: nor over the settings or a list (got: $out)" '[ "$out" = "||" ]'
+    # what docs/remote.md says a source may say, on a map of two boxes: `room` is the map, `then_said` what is there after a refresh
+    # that finds another map
+    room() { # what the map has besides
+        { printf 'n|.||dir||0|0|room\nn|box|.|dir||0|0|box\nn|box/cup|box|file||1|1|cup\nn|box/jug|box|file||1|1|jug\nn|lid|.|file||1|1|lid\n'; printf "$@"; } | map "$t/room.map"
+    }
+    then_said() { # SCRIPT, WHAT LINES OF THE STATE, what the map has then
+        first=$1 lines=$2; shift 2
+        mv "$t/room.map" "$t/room-1.map"; room "$@"; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
+        on "$t/room.map" --size 1300x860 --script "$first; sh mv $t/room-2.map $t/room.map; refresh; state" 2>/dev/null | grep -E "$lines" | tr '\n' '|'
+    }
+    printf 'open no\nnobody is in before nine\n' > "$t/room.map.answer"; room ""
+    out=$(on "$t/room.map" --script "print" 2>&1 | head -1) || true
+    check "source: one that opens nothing says why, and that is what one reads (got: $out)" 'echo "$out" | grep -q "nobody is in before nine"'
+    out=$(on "$t/room.map" --script "goto lid; print" -- "flags=sings in-sight dances" 2>&1) || true
+    check "source: a flag that nobody knows is passed over (got: $out)" '[ "$out" = "lid" ]'
+    out=""
+    for kind in new removed written busy grew shrank sideways; do
+        room ""; out="$out$(then_said "goto lid" '^(feed|sel_change|legend) ' "node|lid|$kind\n")
+"
+    done
+    check "source: each kind of change is told as that, busy is none for the log, and one not known is a plain change (got: $(echo "$out" | tr '\n' ' '))" \
+        '[ "$(echo "$out" | sed "s/sel_change //; s/feed //; s/legend //")" = "1|new|1|
+1|removed|1|
+1|written|1|
+0|busy|1|
+1|grew|1|
+1|shrank|1|
+1|plain|" ]'
+    # what a kind means here is in the tip of its row, in place of what it means everywhere
+    room ""; at=$(then_said "wait 0" '^legend_row' 'node|lid|grew\n' | sed 's/legend_row //; s/|//')
+    tip_with() { room "$1"; cp "$t/room.map" "$t/room-1.map"; room "$1node|lid|grew\n"; mv "$t/room.map" "$t/room-2.map"; mv "$t/room-1.map" "$t/room.map"
+        on "$t/room.map" --size 1300x860 --script "sh mv $t/room-2.map $t/room.map; refresh; move $at; wait 1; state" 2>/dev/null | sed -n 's/^tip [-0-9]* [-0-9]* \([0-9]*\) .*/\1/p'; }
+    plain=$(tip_with ""); short=$(tip_with "kind|grew|up\n"); other=$(tip_with "kind|sideways|up\n")
+    check "source: what a kind means here is said in its row's tip, and one not known says nothing (its width: $plain, $short, $other)" '[ -n "$short" ] && [ "$short" -lt "$plain" ] && [ "$other" = "$plain" ]'
+    # a node that goes by a delta, and one that only goes out of sight
+    room 'e|call|lid|box/jug|1|name\n'; : > "$t/room.map.asked"
+    grep -v '	box/jug	' "$t/room.map" > "$t/room-2.map"
+    out=$(on "$t/room.map" --script "goto box/jug; print; sh mv $t/room-2.map $t/room.map; refresh; print; search jug; state" 2>/dev/null | grep '^box\|^search_none' | tr '\n' '|')
+    check "source: a node that a delta drops is gone, from the search too (got: $out; asked: $(grep -c "^index-delta	1$" "$t/room.map.asked"))" '[ "$out" = "box/jug|search_none|" ] && grep -q "^index-delta	1$" "$t/room.map.asked"'
+    rm -f "$t/room.map.asked"
+    room ""; { grep -v '	box/jug	' "$t/room.map"; printf 'drop\tbox/jug\thidden\n'; } > "$t/room-2.map"
+    out=$(on "$t/room.map" --script "sh mv $t/room-2.map $t/room.map; refresh; state; search jug; state" 2>/dev/null | grep '^search_none\|^feed \|^legend ' | tr '\n' '|')
+    check "source: one that only goes out of sight is gone, and is no change (got: $out)" '[ "$out" = "feed 0|search_none|feed 0|" ]'
+    # its stats: they stay when an answer has none, go with a bare line, and a row's chart begins anew under another name; 60 at the most
+    stats() { sed -n 's/^\(stats\|stat_history\) //p' | tr '\n' ' '; }
+    room 'stat|g|heap|1|0.5\n'; cp "$t/room.map" "$t/room-0.map"
+    room ""; mv "$t/room.map" "$t/room-1.map"; room 'stat|g|pile|1|0.5\n'; mv "$t/room.map" "$t/room-2.map"; room 'stat\n'; mv "$t/room.map" "$t/room-3.map"; mv "$t/room-0.map" "$t/room.map"
+    out=$(on "$t/room.map" --size 1300x860 --script "set stats open; refresh; refresh; refresh; state; sh mv $t/room-1.map $t/room.map; refresh; state; sh mv $t/room-2.map $t/room.map; refresh; state; sh mv $t/room-3.map $t/room.map; refresh; state" 2>/dev/null | stats)
+    check "source: stats stay when an answer has none, a row of another name begins its chart anew, and a bare line takes them away (rows and chart: $out)" '[ "$out" = "1 3 1 3 1 1 " ]'
+    room 'stat|g|heap|1|0.5\n'
+    out=$(on "$t/room.map" --size 1300x860 --script "$(printf 'refresh; %.0s' $(seq 1 64)) state" 2>/dev/null | stats)
+    check "source: a chart has the last sixty (got: $out)" '[ "$out" = "1 60 " ]'
+    # what it says
+    room ""; out=$(then_said "wait 0" '^feed |^toast' 'whisper|box|a word nobody knows\nsay||in no place\nsay|not/there|elsewhere\n')
+    check "source: what it says is in the log, by whatever word, in no place, or in one that isn't there (got: $out)" '[ "$out" = "toast test-source: elsewhere|feed 3|" ]'
+    room ""; out=$(then_said "set language zh" '^toast' 'warn||something else\nwarn||no grammar installed for: %%.*s  (shown as text)|fakelang\n')
+    sed -i.bak '/^language /d; /^stats /d' "$t/config/lopan/settings"
+    check "source: of its warnings the last is a note on the map, in the window's language, with what it names put in (got: $out)" '[ "$out" = "toast 未安装以下语言的语法：fakelang  （按纯文本显示）|" ]'
     # the inbox: another program tells the map something, or asks it to show a place
     "$lopan" tell "$m" --from tester --at web/lib/util.js "util has a new helper"
     check "inbox: tell writes a line" 'grep -q "^say	[0-9]*	tester	web/lib/util.js	util has a new helper$" "$XDG_STATE_HOME"/lopan/inbox/*'
@@ -1493,15 +1551,11 @@ X
     check "remote: boxes relative to their parent end where absolute ones do (got: $boxes)" '[ "$boxes" = "40.00 20.00 24.00 4.00|8.00 20.00 24.00 6.00|" ]'
     out=$("$app" vw:/x --size 1200x800 --script "fit; goto d/v.txt; print; refresh; goto d/v.txt; print" 2>/dev/null) || true
     check "remote: a source told what is in sight shows what it has for it (got: $(echo $out))" '[ -z "$(echo "$out" | sed -n 1p)" ] && [ "$(echo "$out" | sed -n 2p)" = "d/v.txt" ]'
-    # a source that describes itself: its own grains, switched on its connection (one open);
-    # and what it has to say, in the log (one entry more than a source that says nothing)
-    printf 'remote.gr env FAKE_GRAINS=1 FAKE_LOG=%s/fake-opens\nremote.gr.lopan sh %s/fake-source.sh\nremote.sy env FAKE_SAY=1\nremote.sy.lopan sh %s/fake-source.sh\nremote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" "$here" > "$t/config/lopan/settings"
+    # a source that describes itself: its own grains, switched on its connection (one open)
+    printf 'remote.gr env FAKE_GRAINS=1 FAKE_LOG=%s/fake-opens\nremote.gr.lopan sh %s/fake-source.sh\nremote.fake env\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-opens"
     out=$("$app" gr:/x --size 1200x800 --script "goto d/at-alpha.txt; print; type g; type 2; goto d/at-beta.txt; print" 2>/dev/null) || true
     check "remote: a source's own grain is picked, on its connection (got: $(echo $out), opened $(grep -c "^open" "$t/fake-opens") times)" '[ "$(echo "$out" | sed -n 2p)" = "d/at-beta.txt" ] && [ "$(grep -c "^open" "$t/fake-opens")" -eq 1 ]'
-    said=$("$app" sy:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
-    quiet=$("$app" fake:/x --size 1200x800 --script "refresh; state" 2>/dev/null | grep '^feed ' | cut -d' ' -f2)
-    check "remote: what a source says is in the log (got: $said against $quiet)" '[ -n "$said" ] && [ -n "$quiet" ] && [ "$said" -eq $((quiet + 1)) ]'
     # a delta's `shown`: a node that only came into sight is no change (nothing in the log for it), as `node` is
     printf 'remote.dn env FAKE_VIEW=1 FAKE_DELTA=1\nremote.dn.lopan sh %s/fake-source.sh\nremote.ds env FAKE_VIEW=1 FAKE_DELTA=1 FAKE_SHOWN=1\nremote.ds.lopan sh %s/fake-source.sh\n' "$here" "$here" > "$t/config/lopan/settings"
     as_node=$("$app" dn:/x --size 1200x800 --script "fit; refresh; goto d/v.txt; print; state" 2>/dev/null)
@@ -2984,10 +3038,6 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
     check "source: a program that is not there is said so (said: $said)" 'echo "$said" | grep -q "no-such-source. was not found"'
     said=$("$app" /x --with cat --size 800x600 --script "print" 2>&1 | grep -i "not a source" | head -1)
     check "source: a program that is no source is said so (said: $said)" '[ -n "$said" ]'
-    # a source's warning is said on the map, in the window's words
-    printf 'remote.wn env FAKE_WARN=1\nremote.wn.lopan sh %s/fake-source.sh\n' "$here" > "$t/config/lopan/settings"
-    warned=$("$app" wn:/x --size 1200x800 --script "refresh; state" 2>/dev/null | sed -n 's/^toast //p')
-    check "remote: a source's warning is a note on the map, what it names put in (got: $warned)" '[ "$warned" = "no grammar installed for: fakelang  (shown as text)" ]'
     # paused, a source that builds what is in sight is still told the view: zooming in still finds what is there
     printf 'remote.ins env FAKE_INSIGHT=1 FAKE_VIEW=1 FAKE_LOG=%s/fake-paused\nremote.ins.lopan sh %s/fake-source.sh\nremote.fake env FAKE_LOG=%s/fake-whole\nremote.fake.lopan sh %s/fake-source.sh\n' "$t" "$here" "$t" "$here" > "$t/config/lopan/settings"
     rm -f "$t/fake-paused" "$t/fake-whole"
