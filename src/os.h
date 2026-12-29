@@ -84,6 +84,16 @@ String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code);
 /* the same with a working directory (empty = this one) and bytes for its
  * stdin; `quiet` drops its stderr */
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code);
+/* The same, and another thread can end the program while it runs (OS_RunEnd): what it said until then is returned. `who` is
+ * all 0 before, and has to last until OS_RunOf returns */
+typedef struct {
+    i32 pid;
+    b32 ended; /* before it was started, too: then it never is */
+    void *sys;
+} OS_Running;
+String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet,
+                 i32 *exit_code);
+void OS_RunEnd(OS_Running *who);
 /* the same command `n` times at once, each with its own stdin bytes;
  * outputs[i] is what run i printed (each in an arena of its own, which
  * the caller owns through arenas[i]); codes[i] is its exit code (127: it
@@ -106,6 +116,9 @@ i32 OS_ProcStop(OS_Proc *proc);
 /* ended now, from any thread: whoever waits on its output stops waiting.
  * OS_ProcStop is still called after, to collect it */
 void OS_ProcKill(OS_Proc *proc);
+/* `work` on a thread of its own, to its end; nobody waits for it. False: there was none to be had. (On a web page there are
+ * none: it is done here and now) */
+b32 OS_ThreadStart(void (*work)(void *arg), void *arg);
 /* start it and do not wait (an editor, a browser) */
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd);
 

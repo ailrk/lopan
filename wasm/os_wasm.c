@@ -24,6 +24,9 @@
 #define OS_RunCapture  OS_RunCapture_native
 #define OS_Run         OS_Run_native
 #define OS_RunMany     OS_RunMany_native
+#define OS_RunOf       OS_RunOf_native
+#define OS_RunEnd      OS_RunEnd_native
+#define OS_ThreadStart OS_ThreadStart_native
 #define OS_ProcStart   OS_ProcStart_native
 #define OS_ProcAsk     OS_ProcAsk_native
 #define OS_ProcStop    OS_ProcStop_native
@@ -45,6 +48,9 @@
 #undef OS_RunCapture
 #undef OS_Run
 #undef OS_RunMany
+#undef OS_RunOf
+#undef OS_RunEnd
+#undef OS_ThreadStart
 #undef OS_ProcStart
 #undef OS_ProcAsk
 #undef OS_ProcStop
@@ -121,6 +127,13 @@ String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input
     if (was[0]) { int r = chdir(was); (void)r; }
     return OS_FileRead(arena, Str8Lit("/tmp/lopan-out"));
 }
+
+String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+    (void)who;
+    return OS_Run(arena, argv, argc, cwd, input, quiet, exit_code);
+}
+void OS_RunEnd(OS_Running *who) { (void)who; }
+b32 OS_ThreadStart(void (*work)(void *arg), void *arg) { work(arg); return b_true; }
 
 u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *inputs, String8 *outputs, Arena **arenas, i32 *codes) {
     u32 ok = 0;

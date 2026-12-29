@@ -691,25 +691,84 @@ internal b32 run_start(Run *r, String8 *argv, u32 argc, String8 cwd, b32 quiet) 
     return b_true;
 }
 
-internal i32 run_finish(Run *r) {
+/* all of its input is fed and all it says is read: it has ended, or closed both */
+internal void run_drained(Run *r) {
     for (int i = 0; i < 2; i++)
         if (r->threads[i]) {
             WaitForSingleObject(r->threads[i], INFINITE);
             CloseHandle(r->threads[i]);
         }
+}
+
+internal i32 run_finish(Run *r) {
+    run_drained(r);
     return child_wait(&r->child);
 }
 
+/* over a start and its handle, so that nothing is started after its end; and once it is waited for, the handle is closed */
+internal SRWLOCK g_running_lock = SRWLOCK_INIT;
+
+void OS_RunEnd(OS_Running *who) {
+    AcquireSRWLockExclusive(&g_running_lock);
+    who->ended = b_true;
+    if (who->sys)
+        TerminateProcess((HANDLE)who->sys, 1);
+    ReleaseSRWLockExclusive(&g_running_lock);
+}
+
 String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+    OS_Running who = { 0 };
+    return OS_RunOf(&who, arena, argv, argc, cwd, input, quiet, exit_code);
+}
+
+typedef struct {
+    void (*work)(void *arg);
+    void *arg;
+} ThreadWork;
+
+internal DWORD WINAPI thread_main(void *arg) {
+    ThreadWork w = *(ThreadWork *)arg;
+    free(arg);
+    w.work(w.arg);
+    ScratchThreadFree();
+    return 0;
+}
+
+b32 OS_ThreadStart(void (*work)(void *arg), void *arg) {
+    ThreadWork *w = (ThreadWork *)malloc(sizeof(*w));
+    if (!w)
+        return b_false;
+    *w = (ThreadWork){ work, arg };
+    HANDLE thread = CreateThread(0, MB(8), thread_main, w, 0, 0);
+    if (!thread) {
+        free(w);
+        return b_false;
+    }
+    CloseHandle(thread);
+    return b_true;
+}
+
+String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet,
+                 i32 *exit_code) {
     *exit_code = 127;
     Run r;
     MemZero(&r, sizeof(r));
     r.input = input;
     r.arena = arena;
     u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
-    if (!run_start(&r, argv, argc, cwd, quiet))
+    AcquireSRWLockExclusive(&g_running_lock);
+    b32 started = !who->ended && run_start(&r, argv, argc, cwd, quiet);
+    who->pid = started ? (i32)r.child.pid : 0;
+    who->sys = started ? r.child.proc : 0;
+    ReleaseSRWLockExclusive(&g_running_lock);
+    if (!started)
         return Str8(0, 0);
-    *exit_code = run_finish(&r);
+    run_drained(&r);
+    AcquireSRWLockExclusive(&g_running_lock);
+    who->pid = 0;
+    who->sys = 0;
+    ReleaseSRWLockExclusive(&g_running_lock);
+    *exit_code = child_wait(&r.child);
     *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
 }

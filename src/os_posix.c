@@ -544,18 +544,74 @@ internal void runs_pump(Run *runs, u32 n) {
     ScratchRelease(scratch);
 }
 
-String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+/* over a start and its number, so that nothing is started after its end; and once a program is waited for, its number may be
+ * another's */
+internal pthread_mutex_t g_running_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void OS_RunEnd(OS_Running *who) {
+    pthread_mutex_lock(&g_running_lock);
+    who->ended = b_true;
+    if (who->pid)
+        kill(who->pid, SIGTERM);
+    pthread_mutex_unlock(&g_running_lock);
+}
+
+String8 OS_RunOf(OS_Running *who, Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet,
+                 i32 *exit_code) {
     Run r = { .input = input, .arena = arena };
     u8 *base = (u8 *)ArenaPushPackedNoZero(arena, 0, 1);
-    run_start(&r, argv, argc, cwd, quiet);
+    pthread_mutex_lock(&g_running_lock);
+    if (!who->ended)
+        run_start(&r, argv, argc, cwd, quiet);
+    who->pid = (i32)r.pid;
+    pthread_mutex_unlock(&g_running_lock);
     if (!r.pid) {
         *exit_code = 127;
         return Str8(0, 0);
     }
     runs_pump(&r, 1);
+    pthread_mutex_lock(&g_running_lock);
+    who->pid = 0;
+    pthread_mutex_unlock(&g_running_lock);
     *exit_code = child_wait(r.pid);
     *(u8 *)ArenaPushPackedNoZero(arena, 1, 1) = 0;
     return Str8(base, r.got);
+}
+
+String8 OS_Run(Arena *arena, String8 *argv, u32 argc, String8 cwd, String8 input, b32 quiet, i32 *exit_code) {
+    OS_Running who = { 0 };
+    return OS_RunOf(&who, arena, argv, argc, cwd, input, quiet, exit_code);
+}
+
+typedef struct {
+    void (*work)(void *arg);
+    void *arg;
+} ThreadWork;
+
+internal void *thread_main(void *arg) {
+    ThreadWork w = *(ThreadWork *)arg;
+    free(arg);
+    w.work(w.arg);
+    ScratchThreadFree();
+    return 0;
+}
+
+b32 OS_ThreadStart(void (*work)(void *arg), void *arg) {
+    ThreadWork *w = (ThreadWork *)malloc(sizeof(*w));
+    pthread_attr_t how;
+    if (!w || pthread_attr_init(&how) != 0) {
+        free(w);
+        return b_false;
+    }
+    *w = (ThreadWork){ work, arg };
+    pthread_attr_setdetachstate(&how, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&how, MB(8)); /* (macOS gives half a megabyte) */
+    pthread_t thread;
+    b32 started = pthread_create(&thread, &how, thread_main, w) == 0;
+    pthread_attr_destroy(&how);
+    if (!started)
+        free(w);
+    return started;
 }
 
 String8 OS_RunCapture(Arena *arena, String8 *argv, u32 argc, i32 *exit_code) {
