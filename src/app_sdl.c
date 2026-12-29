@@ -61,8 +61,9 @@ typedef struct {
     u32 recent_count;
     f32 density; /* pixels per window unit */
     b32 scripted, quit, dark, fullscreen;
-    u64 quit_ms; /* since when it is quitting */
-    b32 let_go;  /* and its source is no longer waited for */
+    u64 quit_ms;     /* since when it is quitting */
+    SDL_Keymod mods; /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
+    b32 let_go;      /* and its source is no longer waited for */
     /* a source said it places every box, and one had none: its layout was
      * given up for lopan's. Which node (the first), to say so once */
     char no_box[200], no_box_said[200];
@@ -1286,8 +1287,8 @@ internal void draw(App *a) {
 
 /* ---- events ---- */
 
-internal u32 mods_now(void) {
-    SDL_Keymod m = SDL_GetModState();
+internal u32 mods_held(App *a) {
+    SDL_Keymod m = a->mods;
     return ((m & SDL_KMOD_SHIFT) ? VMod_Shift : 0) | ((m & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) ? VMod_Ctrl : 0) |
            ((m & SDL_KMOD_ALT) ? VMod_Alt : 0);
 }
@@ -1450,7 +1451,7 @@ internal u32 view_key(SDL_Keycode key, u32 mods) {
 }
 
 internal void handle_key(App *a, SDL_KeyboardEvent *k) {
-    u32 mods = mods_now();
+    u32 mods = mods_held(a);
     if (k->key == SDLK_F11) {
         View_Text(a->view, Str8Lit("F")); /* full screen, as F does */
         return;
@@ -1472,7 +1473,7 @@ internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
     f32 d = a->density;
     u32 button = view_button(b->button);
     if (a->proj) {
-        View_MouseDown(a->view, button, b->x * d, b->y * d, b->clicks, mods_now());
+        View_MouseDown(a->view, button, b->x * d, b->y * d, b->clicks, mods_held(a));
         return;
     }
     /* the start screen: a recent project, clicked */
@@ -1485,6 +1486,7 @@ internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
 
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
+    mods_follow(a, e);
     b32 finger = mouse_from_finger(e);
     /* the mouse a finger makes, or a real one: a finger's tap may wander further */
     if (a->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
@@ -1531,14 +1533,14 @@ internal void handle(App *a, SDL_Event *e) {
         if (a->proj) {
             if (e->wheel.y != 0)
                 /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
-                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_now(),
+                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_held(a),
                            (f64)e->wheel.timestamp / 1e9);
             if (e->wheel.x != 0)
                 View_WheelAcross(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
         }
         break;
     case SDL_EVENT_TEXT_INPUT:
-        if (a->proj && !(SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
+        if (a->proj && !(a->mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
             View_Text(a->view, Str8C(e->text.text));
         break;
     case SDL_EVENT_KEY_DOWN:
@@ -1756,6 +1758,7 @@ internal void app_loop(App *a) {
                 a->dirty = b_true;
             }
         }
+        mods_follow(a, 0);
         app_work(a);
         app_frame(a);
     }

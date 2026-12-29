@@ -86,6 +86,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
   then does it end.
 - A file or folder that was closed to others after you renamed or moved it stays closed when you undo that. `u` gave it back the mode it had
   before.
+- Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
+  edit of many files was lost.
 
 ## 0.10.1
 

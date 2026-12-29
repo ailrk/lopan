@@ -200,8 +200,6 @@ internal void job_finish(App *a) {
     a->dirty = b_true;
 }
 
-/* the job under way, to its end: the window stays alive, and after a
- * moment a card turns. Input other than closing the window is dropped. */
 #define QUIT_EDIT_MS 10000
 
 /* Quitting: a source that went quiet is not waited for. But an edit is, while it is written: for good if a lopan of ours writes it
@@ -220,13 +218,28 @@ internal void job_let_go(App *a) {
     Proj_InterruptOpening(); /* nor one that is quiet while it is opened */
 }
 
+/* Shift, Ctrl and the like at an event. SDL_GetModState has them as they are by now: after a slow frame a key and its Ctrl have
+ * both been let go of when the key is handled. 0: every event is handled, and so it is right */
+internal void mods_follow(App *a, SDL_Event const *e) {
+    if (!e)
+        a->mods = SDL_GetModState();
+    else if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP)
+        a->mods = e->key.mod;
+}
+
+internal b32 is_quit_key(SDL_Event const *e) {
+    return e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_Q && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
+}
+
+/* the job under way, to its end: the window stays alive, and after a
+ * moment a card turns. Input other than closing the window is dropped. */
 internal void job_wait(App *a) {
     while (a->job && a->worker && !__atomic_load_n(&a->job_done, __ATOMIC_ACQUIRE)) {
         b32 show = app_now(a) - a->job_t0 > 0.15;
         SDL_Event e;
         if (SDL_WaitEventTimeout(&e, show ? 1 : 10))
             do {
-                if (e.type == SDL_EVENT_QUIT) {
+                if (e.type == SDL_EVENT_QUIT || is_quit_key(&e)) {
                     a->quit = b_true; /* once it is done */
                 } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                            e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
@@ -234,6 +247,7 @@ internal void job_wait(App *a) {
                     settings_apply(a, b_false);
                 }
             } while (SDL_PollEvent(&e));
+        mods_follow(a, 0);
         if (a->quit)
             job_let_go(a);
         if (show && !(SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)))
