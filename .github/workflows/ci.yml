@@ -12,13 +12,14 @@
 #                 AddressSanitizer and UBSan on (lopan-ts fuzzed with them)
 #   macos         ci-systems, or by hand: nix build, as on Linux, on two
 #                 versions of macOS
+#   archives      ci-systems: the archives of a release (archives.yml). The
+#                 tag then puts out these very files
 #   no-mac        only when GitHub had no Mac: says so, as the run then counts
 #                 as failed. mac-retry.yml starts the job again
 #   windows       as macos: MSYS2 (CLANG64): just build, then the
 #                 golden, matching and property tests
 #   deep          weekly, or by hand when asked: the properties searched
 #                 twenty times as long
-# Each release builds and checks all three systems anyway (release.yml).
 name: ci
 
 on:
@@ -130,9 +131,14 @@ jobs:
           fi
           echo "::notice::the window opened, stayed for 10 s, and closed when it was told to. It said: $(head -5 "$said" | tr '\n' ' ' | cut -c1-600)"
 
+  # what a release would put out, built and tried: release.yml takes these files if the tag is on this commit
+  archives:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci-systems'
+    uses: ./.github/workflows/archives.yml
+
   no-mac:
-    needs: macos
-    if: ${{ !cancelled() && needs.macos.result != 'success' && needs.macos.result != 'skipped' }}
+    needs: [macos, archives]
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

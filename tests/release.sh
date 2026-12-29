@@ -1,0 +1,68 @@
+#!/bin/sh
+# release.sh: what decides whether a release may go out (tools/release-*.sh), with a made-up GitHub. Prints a line
+# `ok` or `FAIL` for each case.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+check() { if [ "$2" = "$3" ]; then echo "ok    release: $1"; else printf 'FAIL  release: %s\n  want: %s\n  got:  %s\n' "$1" "$2" "$3"; fi; }
+
+# gh, as release-ready.sh asks it: $RUN is the run there is, $FILES the names of its files
+mkdir "$t/bin"
+cat > "$t/bin/gh" <<'X'
+#!/bin/sh
+[ "$RUN" != down ] || exit 1
+case "$*" in
+*/ci.yml/runs*head_sha=c0ffee*) [ -z "$RUN" ] || echo "$RUN" ;;
+*/runs/77/artifacts*) printf '%s\n' $FILES ;;
+*) echo "not asked for like this: $*" >&2; exit 1 ;;
+esac
+X
+chmod +x "$t/bin/gh"
+all="linux-x86_64 macos-arm64 windows-x86_64 sums"
+ready() { # RUN FILES
+    out=$(RUN=$1 FILES=$2 PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://host GITHUB_SHA=c0ffee \
+        sh "$root/tools/release-ready.sh" 2> "$t/said") && echo "goes on:$out" || echo "stops:$out"
+}
+check "a good run of this commit: its files are taken" "goes on:run=77" "$(ready "77 completed success" "$all")"
+check "never a run of this commit: they are built" "goes on:" "$(ready "" "")"
+check "a run that is still going stops it" "stops:" "$(ready "77 in_progress null" "$all")"
+check "a red one stops it" "stops:" "$(ready "77 completed failure" "$all")"
+check "files that GitHub has thrown away stop it" "stops:" "$(ready "77 completed success" "linux-x86_64 windows-x86_64 sums")"
+check "and it says which" 1 "$(grep -c "^::error::not released: .*no file macos-arm64 any more" "$t/said")"
+check "no answer from GitHub stops it" "stops:" "$(ready down "")"
+
+files() { # a good set, made anew
+    rm -rf "$t/out" "$t/sums"
+    mkdir "$t/out" "$t/sums"
+    for f in linux-x86_64.tar.gz macos-arm64.tar.gz windows-x86_64.zip; do echo "$f" > "$t/out/lopan-1.2.3-$f"; done
+    (cd "$t/out" && sha256sum lopan-*) > "$t/sums/SHA256SUMS"
+    echo c0ffee > "$t/sums/COMMIT"
+}
+whole() { sh "$root/tools/release-check.sh" "$t/out" "$t/sums" "${1:-1.2.3}" "${2:-c0ffee}" > "$t/said" 2>&1 && echo yes || echo no; }
+files
+check "three whole archives of this commit" yes "$(whole)"
+check "the checksums go out with them" yes "$([ -s "$t/out/SHA256SUMS" ] && echo yes)"
+files
+check "of another commit: no" no "$(whole 1.2.3 beef)"
+check "of another version: no" no "$(whole 1.2.4)"
+echo more >> "$t/out/lopan-1.2.3-macos-arm64.tar.gz"
+check "one that was changed: no" no "$(whole)"
+files
+rm "$t/out/lopan-1.2.3-macos-arm64.tar.gz"
+check "one that is missing: no" no "$(whole)"
+files
+echo x > "$t/out/lopan-1.2.3-other.zip"
+check "one too many: no" no "$(whole)"
+
+# the version, before there is a tag
+mkdir -p "$t/p/tools"
+cp "$root/tools/release-version.sh" "$t/p/tools/"
+echo 1.2.3 > "$t/p/VERSION"
+git -C "$t/p" init -q
+git -C "$t/p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+said() { printf '%b' "$1" > "$t/p/CHANGELOG.md"; sh "$t/p/tools/release-version.sh"; }
+commit=$(git -C "$t/p" rev-parse --short=7 HEAD)
+check "a release's commit: the number alone" 1.2.3 "$(said '# C\n\n## Unreleased\n\n## 1.2.3\n\n- a\n')"
+check "something unreleased: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n- b\n\n## 1.2.3\n\n- a\n')"
+check "the number not in the changelog yet: its commit, too" "1.2.3+$commit" "$(said '# C\n\n## Unreleased\n\n## 1.2.2\n\n- a\n')"
