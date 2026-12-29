@@ -4,6 +4,13 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
+## 0.10.1
+
+0.10.0 with one mend. If you use `w`, take this one.
+
+- After `w`, which shows the path between two places, the window could hang for good and had to be killed. It happened when the names of two
+  places on the path lay over each other: often if lopan's scale was one like 1.1, seldom at 1, 1.25, 1.5 or 2.
+
 ## 0.10.0
 
 Speaks protocol 3, as 0.9.0 does: programs that draw their own map, and lopan on other machines, need no update.
