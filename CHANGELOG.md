@@ -20,6 +20,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
   back. If a box is gone, you get what it was in, and lopan says so. Going back over a change of the detail level changes that back, too.
 - The outermost box stays selected when the map changes. On a map a program draws itself, its selection could be lost at each update.
 - With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
+- An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
+  line says what is missing and how to go on. It got 200 rows in the map's order.
 - A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.

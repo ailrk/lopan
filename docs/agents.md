@@ -100,7 +100,7 @@ of agents that have ended.
 |---|---|---|
 | `find` | `query`, `kind` | places by name or path: kind, name, file:lines, id |
 | `describe` | `place` | what it is, what it depends on and what uses it, most-connected first |
-| `inside` | `place` (none: the project) | the contents of a directory, file or definition |
+| `inside` | `place` (none: the project), `by`, `from` | the contents of a directory, file or definition, the largest first |
 | `mentions` | `place` | every place its name appears: file:line:column |
 | `say` | `text`, `place` | a message in the user's timeline |
 | `show` | `place`, `why` | moves the user's map to the place (if the settings allow) |
@@ -108,6 +108,16 @@ of agents that have ended.
 A place is a node id (`src/a.c#main`), `path:line`, or a path. The server
 keeps the project's index in memory and updates it as files change; it
 costs nothing while nothing changes.
+
+`inside` goes by lines. With `by` it goes by one of lopan's own
+[layers](layers.md): `churn`, `age`, `level`, `steps`, `owner` or `cycle`. A
+directory without a value of its own shows the first one in it, and
+where that is. An answer has at most 40 rows and 4 KB. Its last line says
+what is missing, and the number to go on `from`:
+
+    and 20 more, together 1925 of the 33865 lines; go on with from=41
+
+A project's own layers run commands, so an agent can't ask for them.
 
 ## Other agents
 

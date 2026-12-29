@@ -415,6 +415,18 @@ internal u32 place_arg(Index *ix, JVal *args, Out *o) {
     return at;
 }
 
+/* the lines between definitions are nodes, too: nobody asks for those */
+internal b32 is_between(Node *n) {
+    return n->kind_id == Kind_Text && !n->name.size;
+}
+
+internal u32 count_inside(Index *ix, u32 at) {
+    u32 count = 0;
+    for (u32 c = ix->nodes[at].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
+        count += !is_between(&ix->nodes[c]);
+    return count;
+}
+
 internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
     Index *ix = m->ix;
     u32 at = place_arg(ix, args, o);
@@ -426,8 +438,9 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
     OutF(o, "id %.*s\n", Str8Expand(n->id));
     if (n->label.size)
         OutF(o, "about: %.*s\n", Str8Expand(n->label));
-    if (n->child_count)
-        OutF(o, "%u inside (see inside)\n", n->child_count);
+    u32 inside = count_inside(ix, at);
+    if (inside)
+        OutF(o, "%u inside (see inside)\n", inside);
     /* what it is tied to, both ways: summed per place, the most first */
     Tie *out = PushArray(arena, Tie, ix->edge_count + 1), *in = PushArray(arena, Tie, ix->edge_count + 1);
     u32 no = 0, ni = 0;
@@ -489,37 +502,210 @@ internal void tool_describe(Mcp *m, Arena *arena, JVal *args, Out *o) {
         Attr *a = &ix->attrs[i];
         if (a->node != at || Str8Match(a->key, Str8Lit("cols")) || Str8Match(a->key, Str8Lit("bytes")) ||
             Str8Match(a->key, Str8Lit("head")) || Str8Match(a->key, Str8Lit("flow")) ||
-            Str8Match(a->key, Str8Lit("scope")))
+            Str8Match(a->key, Str8Lit("scope")) || Str8HasPrefix(a->key, Str8Lit("layer-")))
             continue;
         OutF(o, "%.*s: %.*s\n", Str8Expand(a->key), Str8Expand(a->value));
     }
 }
 
+/* ---- inside: the largest first, by the measure asked for ---- */
+
+/* An answer stays short, whatever is asked: whoever asks pays for each line. The last line says what is not in it. */
+#define INSIDE_ROWS  40
+#define INSIDE_BYTES 4096
+
+typedef struct {
+    u32 node;
+    u64 lines;
+    b32 has; /* the measure says something here */
+    f64 value;
+    u32 of; /* the node it is said of: this one, or the one in it that has the most */
+    String8 word;
+} InsideRow;
+
+typedef struct {
+    b32 by_value, lowest_first;
+} InsideOrder;
+
+internal int cmp_inside(void const *a, void const *b, void *ctx) {
+    InsideOrder const *order = ctx;
+    InsideRow const *x = a, *y = b;
+    if (x->has != y->has)
+        return x->has ? -1 : 1;
+    if (order->by_value && x->has && x->value != y->value)
+        return (x->value > y->value) == !order->lowest_first ? -1 : 1;
+    if (x->lines != y->lines)
+        return x->lines > y->lines ? -1 : 1;
+    return (x->node > y->node) - (x->node < y->node);
+}
+
+/* how many lines each node has: its own, or those of what is in it */
+internal u64 *lines_of_all(Index *ix, Arena *arena, u32 *order) {
+    u64 *lines = PushArray(arena, u64, ix->node_count + 1);
+    for (u32 i = ix->node_count; i-- > 0;) {
+        Node *n = &ix->nodes[order[i]];
+        if (n->line0 && n->line1 >= n->line0)
+            lines[order[i]] = n->line1 - n->line0 + 1;
+        if (n->parent != NODE_NONE && !ix->nodes[n->parent].line0)
+            lines[n->parent] += lines[order[i]];
+    }
+    return lines;
+}
+
+/* The layer `by`, run if it hasn't been on this index. Its drawing; empty, and why in o, if it can't be had. */
+internal String8 layer_ready(Mcp *m, Arena *arena, String8 by, Out *o) {
+    Layers *l = Layers_Load(m->proj);
+    u32 at = 0, count = Layers_Count(l);
+    while (at < count && !Str8Match(Layers_Name(l, at), by))
+        at++;
+    String8 drawing = Str8Copy(arena, Layers_Drawing(l, at));
+    b32 fits = at < count && !Str8Match(drawing, Str8Lit("lines"));
+    if (!fits) {
+        OutF(o, "Nothing is measured by %.*s here. There is: lines", Str8Expand(by));
+        for (u32 i = 0; i < count; i++)
+            if (Layers_Own(l, i) && !Str8Match(Layers_Drawing(l, i), Str8Lit("lines")))
+                OutF(o, ", %.*s", Str8Expand(Layers_Name(l, i)));
+        OutStr(o, Str8Lit("."));
+    } else if (!Layers_Own(l, at)) {
+        /* a command that came with the project: it is run when the user asks for it, not when an agent does */
+        OutF(o, "%.*s is a layer of the project's own. It runs a command, so only the user can ask for it, in lopan.",
+             Str8Expand(by));
+        fits = b_false;
+    } else if (!Idx_Attr(m->ix, m->ix->root, Str8Cat2(arena, Str8Lit("layer-ran:"), by)).size) {
+        Out said = OutMake();
+        fits = Layers_Run(l, m->proj, m->ix, by, &said);
+        if (OutString(&said).size) {
+            OutStr(o, OutString(&said));
+            OutStr(o, Str8Lit("\n"));
+        }
+        ArenaRelease(said.arena);
+    }
+    Layers_Release(l);
+    return fits ? drawing : Str8(0, 0);
+}
+
+internal void inside_row(Index *ix, Arena *arena, InsideRow *r, String8 by, Out *o) {
+    Node *n = &ix->nodes[r->node];
+    String8 name = n->name.size ? n->name : n->id, where = where_of(ix, r->node, arena);
+    OutF(o, "  %.*s  %.*s", Str8Expand(n->kind), Str8Expand(name));
+    if (!Str8Match(name, where))
+        OutF(o, "  %.*s", Str8Expand(where));
+    if (by.size && !r->has)
+        OutF(o, "  no %.*s known", Str8Expand(by));
+    else if (by.size) {
+        OutF(o, "  %.*s %.*s", Str8Expand(by), Str8Expand(r->word));
+        if (r->of != r->node)
+            OutF(o, " (in it: %.*s)", Str8Expand(where_of(ix, r->of, arena)));
+    }
+    if (r->lines)
+        OutF(o, "  %llu line%s", (unsigned long long)r->lines, r->lines == 1 ? "" : "s");
+    u32 inside = count_inside(ix, r->node);
+    if (inside)
+        OutF(o, "  (%u inside)", inside);
+    OutStr(o, Str8Lit("\n"));
+}
+
+/* for each node the measure's value: its own, else that of the one inside it which comes first in this order */
+internal void inside_values(Index *ix, Arena *arena, u32 *order, String8 by, InsideOrder how, InsideRow *all) {
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        Attr *a = &ix->attrs[i];
+        if (a->node == NODE_NONE || !Str8Match(a->key, by))
+            continue;
+        InsideRow *r = &all[a->node];
+        r->has = b_true;
+        r->of = a->node;
+        r->word = a->value;
+        r->value = strtod(Str8CStr(arena, a->value), 0);
+    }
+    if (!how.by_value)
+        return; /* a word is said of one node, not of what holds it */
+    for (u32 i = ix->node_count; i-- > 0;) {
+        InsideRow *r = &all[order[i]];
+        u32 parent = ix->nodes[order[i]].parent;
+        if (!r->has || parent == NODE_NONE)
+            continue;
+        InsideRow *up = &all[parent];
+        b32 own = up->has && up->of == parent;
+        b32 first = !up->has || (how.lowest_first ? r->value < up->value : r->value > up->value);
+        if (!own && first) {
+            up->has = b_true;
+            up->of = r->of;
+            up->word = r->word;
+            up->value = r->value;
+        }
+    }
+}
+
 internal void tool_inside(Mcp *m, Arena *arena, JVal *args, Out *o) {
+    String8 place = j_str(args, "place"), by = j_str(args, "by");
+    if (Str8Match(by, Str8Lit("lines")))
+        by = Str8(0, 0);
+    InsideOrder how = { 0 };
+    if (by.size) { /* (before any node is looked up: it adds to the index) */
+        String8 drawing = layer_ready(m, arena, by, o);
+        if (!drawing.size)
+            return;
+        how.lowest_first = Str8Match(drawing, Str8Lit("fade"));
+        how.by_value = how.lowest_first || Str8Match(drawing, Str8Lit("tint")) || Str8Match(drawing, Str8Lit("scale"));
+    }
     Index *ix = m->ix;
-    String8 place = j_str(args, "place");
     u32 at = place.size ? Idx_Place(ix, place) : ix->root;
     if (at == NODE_NONE) {
         OutF(o, "No place %.*s.", Str8Expand(place));
         return;
     }
-    Node *n = &ix->nodes[at];
-    OutF(o, "%.*s %.*s: %u inside\n", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id), n->child_count);
-    u32 k = 0;
-    for (u32 c = n->first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
-        Node *ch = &ix->nodes[c];
-        if (ch->kind_id == Kind_Text && !ch->name.size)
-            continue; /* the lines between definitions */
-        if (++k > 200) {
-            OutStr(o, Str8Lit("... (more)\n"));
-            break;
-        }
-        OutF(o, "  %.*s  %.*s  %.*s", Str8Expand(ch->kind), Str8Expand(ch->name.size ? ch->name : ch->id),
-             Str8Expand(where_of(ix, c, arena)));
-        if (ch->child_count)
-            OutF(o, "  (%u inside)", ch->child_count);
-        OutStr(o, Str8Lit("\n"));
+    u32 *order = Idx_PreOrder(ix, arena);
+    u64 *lines = lines_of_all(ix, arena, order);
+    InsideRow *all = PushArray(arena, InsideRow, ix->node_count + 1);
+    if (by.size)
+        inside_values(ix, arena, order, by, how, all);
+
+    InsideRow *rows = PushArray(arena, InsideRow, ix->nodes[at].child_count + 1);
+    u32 count = 0;
+    for (u32 c = ix->nodes[at].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
+        if (is_between(&ix->nodes[c]))
+            continue;
+        rows[count] = all[c];
+        rows[count].node = c;
+        rows[count++].lines = lines[c];
     }
+    Sort(rows, count, sizeof(InsideRow), cmp_inside, &how);
+
+    Node *n = &ix->nodes[at];
+    OutF(o, "%.*s %.*s: %u inside", Str8Expand(n->kind), Str8Expand(n->name.size ? n->name : n->id), count);
+    if (lines[at])
+        OutF(o, ", %llu line%s", (unsigned long long)lines[at], lines[at] == 1 ? "" : "s");
+    if (count > 1 && how.by_value)
+        OutF(o, "; %s %.*s first", how.lowest_first ? "lowest" : "highest", Str8Expand(by));
+    else if (count > 1)
+        OutStr(o, Str8Lit("; most lines first"));
+    OutStr(o, Str8Lit("\n"));
+
+    u64 from = Str8ToU64(j_raw(args, "from"), 10);
+    u32 k = from > 1 ? (u32)Min(from - 1, count) : 0;
+    if (k == count && count)
+        OutF(o, "There is no number %llu: the last is %u.\n", (unsigned long long)from, count);
+    u32 first = k;
+    for (; k < count && k - first < INSIDE_ROWS; k++) {
+        Out row = OutMake();
+        inside_row(ix, arena, &rows[k], by, &row);
+        /* (a place for the last line is kept; one row there is always, or nobody would get any further) */
+        b32 full = k > first && OutString(o).size + OutString(&row).size > INSIDE_BYTES - 160;
+        if (!full)
+            OutStr(o, OutString(&row));
+        ArenaRelease(row.arena);
+        if (full)
+            break;
+    }
+    if (k == count)
+        return;
+    u64 left = 0;
+    for (u32 i = k; i < count; i++)
+        left += rows[i].lines;
+    OutF(o, "and %u more", count - k);
+    if (left)
+        OutF(o, ", together %llu of the %llu lines", (unsigned long long)left, (unsigned long long)lines[at]);
+    OutF(o, "; go on with from=%u\n", k + 1);
 }
 
 internal void tool_mentions(Mcp *m, Arena *arena, JVal *args, Out *o) {
@@ -1334,8 +1520,12 @@ internal char const *tools_json =
     "path.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"
     "{\"name\":\"inside\",\"description\":\"What a directory, file or definition contains: its children, with kinds "
-    "and lines. Without a place: the whole project.\","
-    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}}}},"
+    "and lines, the largest first, 40 at most; the last line says what is missing. Without a place: the whole "
+    "project.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"},\"by\":{\"type\":"
+    "\"string\",\"description\":\"what to go by instead of lines: churn (commits), age (days since the last change, "
+    "the newest first), level (0 foundations, 100 entry points), steps, owner, cycle\"},\"from\":{\"type\":"
+    "\"integer\",\"description\":\"the number to begin at, as the last line of an answer said\"}}}},"
     "{\"name\":\"mentions\",\"description\":\"Where a definition is written by name across the project: "
     "file:line:column and the place each mention is in. Matched by name, without a compiler.\","
     "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\"}},\"required\":[\"place\"]}},"

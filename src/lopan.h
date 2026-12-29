@@ -713,6 +713,7 @@ void Layers_Release(Layers *l);
 u32 Layers_Count(Layers *l);
 String8 Layers_Name(Layers *l, u32 i);
 String8 Layers_Drawing(Layers *l, u32 i); /* tint, kind, mark or lines */
+b32 Layers_Own(Layers *l, u32 i);         /* it came with lopan, not with the project */
 /* say on the root which layers there are: `a . layer:<name> <drawing>` */
 void Layers_List(Layers *l, Index *ix);
 /* Run one (or take its kept answer) and add its records to the index; the
