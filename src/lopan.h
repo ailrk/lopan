@@ -692,6 +692,39 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
 u64 Inbox_End(String8 path);   /* where to start reading so as to see only what comes */
 void Inbox_Open(String8 path); /* a window reads it: writers from a directory inside the project find it */
 
+/* ---- writing to one agent's session (lopan_session.c) ---- */
+
+/* a session that is open, and can be written to */
+typedef struct {
+    String8 id;      /* its mailbox */
+    String8 session; /* as the agent numbers it; may be empty */
+    String8 name;    /* as the user named it; may be empty */
+    String8 from;    /* who the agent is: "claude" */
+    String8 root;    /* where it works */
+    u64 started;     /* seconds since 1970 */
+} Session;
+
+/* what the user wrote to it. `number`: the window's own, by which it knows the answer again */
+typedef struct {
+    u64 number, time; /* time 0 when writing: now */
+    String8 place, text;
+} UserMsg;
+
+/* for the agent's program: the mailbox that it alone reads, as long as it runs */
+typedef struct {
+    String8 id, mail;
+    u64 at; /* read up to here */
+    isize lock;
+} Mailbox;
+b32 Mailbox_Open(Mailbox *box, Arena *arena, Session const *whose); /* what it names lives in `arena` */
+b32 Mailbox_Whose(Mailbox *box, Session const *whose);              /* the session has another id or name now */
+u32 Mailbox_Read(Mailbox *box, Arena *arena, UserMsg **out);        /* what came since the last time */
+void Mailbox_Close(Mailbox *box);
+
+/* for the window: the sessions on that project, in it or around it, the last one started first */
+u32 Sessions_List(Arena *arena, String8 root, Session **out);
+b32 Session_Write(String8 id, UserMsg m); /* false: it has ended */
+
 /* ---- settings (lopan_settings.c) ---- */
 
 /* `key value` lines in the user's configuration directory; `cache` and

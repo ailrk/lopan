@@ -457,6 +457,78 @@ static void test_inbox(Arena *arena) {
         fprintf(stderr, "note  could not remove %s\n", dir);
 }
 
+/* ---- the mailbox: what the window writes reaches one session, and only it ---- */
+
+static void test_sessions(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    Settings_Set("state", Str8C(dir));
+    Session one = { .session = Str8Lit("s-1"),
+                    .name = Str8Lit("the inbox\tand more"),
+                    .from = Str8Lit("claude"),
+                    .root = Str8Lit("/some/project"),
+                    .started = 10 };
+    Session two = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project/src"), .started = 20 };
+    Session else_where = { .from = Str8Lit("claude"), .root = Str8Lit("/some/project-2"), .started = 30 };
+    Mailbox a, b, c;
+    CHECK(Mailbox_Open(&a, arena, &one) && Mailbox_Open(&b, arena, &two) && Mailbox_Open(&c, arena, &else_where));
+    Session *all;
+    u32 n = Sessions_List(arena, Str8Lit("/some/project"), &all);
+    CHECK(n == 2); /* a project whose name begins the same is another */
+    if (n == 2) {
+        CHECK(Str8Match(all[0].id, b.id) && Str8Match(all[1].id, a.id)); /* the last one started first */
+        CHECK_STR(all[1].session, "s-1");
+        CHECK_STR(all[1].name, "the inbox\tand more");
+        CHECK_STR(all[1].root, "/some/project");
+    }
+    CHECK(Sessions_List(arena, Str8Lit("/some/project/src/deep"), &all) == 2); /* they work around it */
+
+    UserMsg m = { .number = 7, .place = Str8Lit("src/a.c#main"), .text = Str8Lit("why\nis this\there?") };
+    CHECK(Session_Write(a.id, m));
+    UserMsg *got;
+    CHECK(Mailbox_Read(&b, arena, &got) == 0 && Mailbox_Read(&c, arena, &got) == 0);
+    n = Mailbox_Read(&a, arena, &got);
+    CHECK(n == 1);
+    if (n == 1) {
+        CHECK(got[0].number == 7 && got[0].time > 1700000000);
+        CHECK_STR(got[0].place, "src/a.c#main");
+        CHECK_STR(got[0].text, "why\nis this\there?");
+    }
+    CHECK(Mailbox_Read(&a, arena, &got) == 0);           /* once */
+    OS_FileAppend(a.mail, Str8Lit("write\t1\t8\t\tha")); /* half a line waits for its end */
+    CHECK(Mailbox_Read(&a, arena, &got) == 0);
+    OS_FileAppend(a.mail, Str8Lit("lf\nsay\t1\tclaude\t\tno mail\n"));
+    n = Mailbox_Read(&a, arena, &got);
+    CHECK(n == 1 && got[0].number == 8 && Str8Match(got[0].text, Str8Lit("half")));
+
+    /* another id, as after /clear: the mailbox is the same */
+    one.session = Str8Lit("s-2");
+    CHECK(Mailbox_Whose(&a, &one) && Session_Write(a.id, m) && Mailbox_Read(&a, arena, &got) == 1);
+    n = Sessions_List(arena, Str8Lit("/some/project"), &all);
+    CHECK(n == 2 && Str8Match(all[1].session, Str8Lit("s-2")));
+#if !defined(_WIN32)
+    CHECK(OS_StatPath(a.mail).mode == 0600 && OS_StatPath(Str8PathDir(a.mail)).mode == 0700);
+#endif
+
+    /* ended: nothing is written to it, and nothing of it stays. One that ended without a word is found out by its lock */
+    String8 gone = a.id;
+    Mailbox_Close(&a);
+    CHECK(!Session_Write(gone, m) && OS_StatPath(a.mail).kind == OS_Kind_None);
+    OS_LockDrop(b.lock);
+    CHECK(Sessions_List(arena, Str8Lit("/some/project"), &all) == 0 && OS_StatPath(b.mail).kind == OS_Kind_None);
+    CHECK(!Session_Write(Str8Lit("../../../etc"), m));
+    Mailbox_Close(&c);
+    OS_DirEntries left = OS_DirListKinds(arena, Str8PathDir(c.mail));
+    CHECK(left.count == 0);
+    Settings_Set("state", Str8(0, 0));
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
 /* the settings, config, state and cache of this run: never the user's own */
 static char g_home[] = "/tmp/lopan-unit-home-XXXXXX";
 static char g_settings_file[128];
@@ -2756,6 +2828,7 @@ int main(void) {
     test_change_while_refreshing(arena);
     test_settings(arena);
     test_inbox(arena);
+    test_sessions(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);
