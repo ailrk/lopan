@@ -471,6 +471,104 @@ static void test_inbox(Arena *arena) {
 
 /* ---- the mailbox: what the window writes reaches one session, and only it ---- */
 
+/* an agent's question on its way to a window and back, and what must not come through */
+static void test_desk(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    Settings_Set("state", Str8C(dir));
+    Desk one, two;
+    MapReader me, other;
+    CHECK(Desk_Open(&one) && Desk_Open(&two) && Reader_Open(&me, arena) && Reader_Open(&other, arena));
+    CHECK(!Str8Match(one.id, two.id) && !Str8Match(me.id, other.id) && !Str8Match(me.word, other.word));
+    CHECK((OS_StatPath(Desk_Dir(arena)).mode & 077) == 0);
+    u32 count;
+    Desks_List(arena, me.id, &count);
+    CHECK(count == 2);
+
+    /* it comes whole, to the window it was for, once */
+    MapAsk ask = { .reader = me.id,
+                   .word = me.word,
+                   .from = Str8Lit("claude"),
+                   .tool = Str8Lit("read"),
+                   .place = Str8Lit("a\tb\nc"),
+                   .key = Str8Lit("k\\"),
+                   .page = 3 };
+    MapAsk got;
+    String8 how = { 0 }, text = { 0 };
+    CHECK(!Desk_Next(&one, arena, &got));
+    String8 number = Desk_Ask(arena, one.id, &ask);
+    CHECK(number.size && !Desk_Took(one.id, number) && !Desk_Next(&two, arena, &got));
+    CHECK(Desk_Next(&one, arena, &got) && Desk_Took(one.id, number) && !Desk_Next(&one, arena, &ask));
+    CHECK_STR(got.place, "a\tb\nc");
+    CHECK_STR(got.key, "k\\");
+    CHECK(got.page == 3 && got.line == 0 && Str8Match(got.number, number) && !got.why.size);
+    CHECK(!Desk_Fetch(arena, one.id, number, &how, &text));
+    CHECK(Desk_Answer(&one, &got, "ok", Str8Lit("two\nlines")));
+    CHECK(!Desk_Fetch(arena, two.id, number, &how, &text));
+    CHECK(Desk_Fetch(arena, one.id, number, &how, &text) && !Desk_Fetch(arena, one.id, number, &how, &text));
+
+    /* another's word, or another's id, is somebody else: nobody's yes is for them */
+    ask = got;
+    u64 mine = Desk_Key(&ask);
+    ask.word = other.word;
+    CHECK(Desk_Key(&ask) != mine);
+    ask = got;
+    ask.reader = other.id;
+    CHECK(Desk_Key(&ask) != mine);
+
+    /* a yes taken back takes the answers with it that were not fetched: his that had it, and only what says something */
+    ask = got;
+    MapAsk his = got;
+    his.reader = other.id;
+    his.word = other.word;
+    his.number = Desk_Ask(arena, one.id, &his);
+    ask.number = Desk_Ask(arena, one.id, &ask);
+    MapAsk refused = got;
+    refused.number = Desk_Ask(arena, one.id, &refused);
+    Desk_Answer(&one, &ask, "ok", Str8Lit("secret"));
+    Desk_Answer(&one, &his, "ok", Str8Lit("his"));
+    Desk_Answer(&one, &refused, "no", Str8(0, 0));
+    Desk_Sweep(&one, 0); /* none is old */
+    CHECK(one.answer_count == 4);
+    Desk_Sweep(&one, mine);
+    CHECK(!Desk_Fetch(arena, one.id, ask.number, &how, &text));
+    CHECK(Desk_Fetch(arena, one.id, refused.number, &how, &text) && Str8Match(how, Str8Lit("no")));
+    CHECK(Desk_Fetch(arena, one.id, his.number, &how, &text) && Str8Match(text, Str8Lit("his")));
+
+    /* what is no question, or is of a program that doesn't run, is taken away and not answered */
+    String8 stray = Str8F(arena, "%.*s/%.*s.q-0123456789ab", Str8Expand(Desk_Dir(arena)), Str8Expand(two.id));
+    char const *bad[] = { "", "ask\t1\n", "ask\t2\ntool\tmaps\n",
+                          "ask\t1\nreader\t../../../../x\nword\t0123456789ab\ntool\tmaps\n",
+                          "ask\t1\nreader\t0123456789ab\nword\t0123456789ab\ntool\tmaps\n" };
+    for (u32 i = 0; i < ArrayCount(bad); i++) {
+        CHECK(OS_FileWritePrivate(stray, Str8C(bad[i])) && !Desk_Next(&two, arena, &got));
+        CHECK(OS_StatPath(stray).kind == OS_Kind_None);
+    }
+    CHECK(!Desk_Ask(arena, Str8Lit("../inbox"), &ask).size);
+
+    /* the agent's program ends, and so does what was allowed to it (the window asks this) */
+    CHECK(Reader_Runs(me.id));
+    Reader_Close(&me);
+    CHECK(!Reader_Runs(me.id) && Reader_Runs(other.id));
+
+    /* a window killed with an answer and a question unread: whoever looks next takes them away */
+    ask = his;
+    Desk_Ask(arena, one.id, &ask);
+    ask.number = Str8Lit("aaaaaaaaaaaa");
+    Desk_Answer(&one, &ask, "ok", Str8Lit("left behind"));
+    OS_LockDrop(one.lock);
+    String8 *ids = Desks_List(arena, other.id, &count);
+    CHECK(count == 1 && Str8Match(ids[0], two.id));
+    Desk_Close(&two);
+    Desk_Close(&two); /* twice is once */
+    Reader_Close(&other);
+    CHECK(OS_DirListKinds(arena, Desk_Dir(arena)).count == 0);
+    ArenaRelease(one.arena);
+    Settings_Set("state", Str8(0, 0));
+}
+
 static void test_sessions(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -3207,6 +3305,7 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_sessions(arena);
+    test_desk(arena);
     test_i18n(arena);
     test_remote_interrupt(arena);
     test_page(arena);

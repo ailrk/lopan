@@ -393,7 +393,7 @@ internal void editor_back(View *v, Place const *p) {
         ArenaTemp t = ScratchGet(0, 0);
         Tab *tabs;
         u32 count = node_tabs(v, node, t.arena, &tabs);
-        u32 which = tab_named(tabs, count, tab);
+        u32 which = Tab_Named(tabs, count, tab);
         b32 same_tab = !count ? !tab.size : which != NONE;
         if (which != NONE) {
             editor_set_id(v, N(v, node)->id);

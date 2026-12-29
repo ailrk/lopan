@@ -864,3 +864,60 @@ b32 Page_Word(Page const *page, PagePos at, PagePos *from, PagePos *to) {
     to->col = b;
     return b_true;
 }
+
+/* ---- the topics a node can be read by ---- */
+
+/* a word among FLAGS, which are parted by spaces */
+internal b32 tab_flag(String8 flags, String8 word) {
+    while (flags.size) {
+        if (Str8Match(Str8Eat(&flags, ' '), word))
+            return b_true;
+    }
+    return b_false;
+}
+
+/* a line of `tabs`: NAME PAGES [SAYS [FLAGS]]. The fields unescaped in `arena`; false if it names nothing */
+internal b32 tab_read(Arena *arena, String8 line, Tab *tab) {
+    MemZero(tab, sizeof(*tab));
+    tab->name = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    u64 pages = Str8ToU64(Str8Eat(&line, '\t'), 10);
+    tab->pages = (u32)Clamp((u64)1, pages, (u64)0xffffffff);
+    tab->says = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    String8 flags = Str8Unescape(arena, Str8Eat(&line, '\t'));
+    tab->first = tab_flag(flags, Str8Lit("first"));
+    tab->end = tab_flag(flags, Str8Lit("end"));
+    tab->panel = tab_flag(flags, Str8Lit("panel"));
+    tab->parts = tab->panel && tab_flag(flags, Str8Lit("parts"));
+    tab->tint = tab_flag(flags, Str8Lit("tint"));
+    tab->aside = tab_flag(flags, Str8Lit("aside"));
+    tab->find = tab_flag(flags, Str8Lit("find"));
+    return tab->name.size > 0 && tab->name.size <= TAB_NAME_MAX;
+}
+
+u32 Tab_Named(Tab const *tabs, u32 count, String8 name) {
+    for (u32 i = 0; i < count; i++) {
+        if (Str8Match(tabs[i].name, name))
+            return i;
+    }
+    return NODE_NONE;
+}
+
+/* a node's tabs, in `arena`, in the order of their row; how many: 0 if it has none */
+u32 Tabs_Read(String8 lines, Arena *arena, Tab **out) {
+    *out = 0;
+    if (!lines.size)
+        return 0;
+    u32 most = 1;
+    for (usize i = 0; i < lines.size; i++)
+        most += lines.str[i] == '\n';
+    Tab *tabs = PushArray(arena, Tab, most);
+    u32 count = 0;
+    while (lines.size) {
+        Tab tab;
+        /* a name that was there already is no other topic: it could not be asked for */
+        if (tab_read(arena, Str8Eat(&lines, '\n'), &tab) && Tab_Named(tabs, count, tab.name) == NODE_NONE)
+            tabs[count++] = tab;
+    }
+    *out = tabs;
+    return count;
+}

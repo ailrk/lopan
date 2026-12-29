@@ -268,7 +268,7 @@ enum {
 
 /* which topic (view_editor_tabs.c). name_len 0: the node has none, only pages */
 typedef struct {
-    u8 name[120];
+    u8 name[TAB_NAME_MAX];
     u32 name_len;
     b32 end;   /* what is new comes at its end, and the reader who is there stays there */
     b32 panel; /* there is more to say about what is on it */

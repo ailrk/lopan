@@ -1251,3 +1251,7 @@ i32 OS_WatchPoll(OS_Watch *w) {
     }
     return changed ? 1 : 0;
 }
+
+void OS_SleepMs(u32 ms) {
+    Sleep(ms);
+}

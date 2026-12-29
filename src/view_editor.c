@@ -346,7 +346,7 @@ internal b32 editor_aim_tab(View *v, u32 at, String8 name, u32 k, String8 want) 
     Tab *tabs;
     u32 count = node_tabs(v, at, t.arena, &tabs);
     if (count) {
-        u32 which = tab_named(tabs, count, name);
+        u32 which = Tab_Named(tabs, count, name);
         if (which == NONE) {
             which = tab_first(tabs, count);
             k = 0; /* the page and the cell were of the other */

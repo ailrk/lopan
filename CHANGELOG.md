@@ -36,6 +36,9 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - A setting you change in the window is kept also if a stray carriage return stands in the settings file. It could be written into the
   line before it, or not be read.
 
+- An agent can read a map of something else than code that you have open, such as a running program or a cluster, once you click Allow
+  in its window. You see who asks, for what and why; a click on the sign at the foot of the window ends it. Without your yes the agent isn't
+  told what the map is of ([docs/agents.md](docs/agents.md)). New tools: `maps` and `read`; `find`, `describe` and `inside` take a `map`.
 - You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
   comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
   has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).

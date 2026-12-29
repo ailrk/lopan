@@ -179,6 +179,7 @@ void View_ReaderGone(View *v, u64 word);   /* its program has ended */
 void View_ReadersGone(View *v);            /* another map, or another connection to its source */
 /* what the user opened, in their words, and the program that shows it (empty: lopan itself): the line names the map so */
 void View_SetPlace(View *v, String8 place, String8 program);
+String8 View_Place(View *v);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, f64 now);
 void View_SetLeftPans(View *v,

@@ -28,6 +28,8 @@ core   := base + " src/lopan_index.c \
            src/lopan_settings.c \
            src/lopan_inbox.c \
            src/lopan_session.c \
+           src/lopan_desk.c \
+           src/lopan_ask.c \
            src/lopan_i18n.c \
            src/lopan_layout.c \
            src/lopan_label.c \
@@ -136,11 +138,16 @@ unit: viewer
 # optimized one, then lopan's whole output against what it was (tests/golden.sh)
 test: unit debug
     sh tests/run.sh dist/lopan
+    just ask-map
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/run.sh dist/lopan
     sh tests/golden.sh dist/lopan
     just editor-opens
+
+# an agent asks for a map that a window shows, is allowed it and reads: tests/ask-map.sh, on what is built
+ask-map:
+    sh tests/ask-map.sh dist/lopan-app{{exe}} dist/lopan-agent{{exe}} dist/test-source{{exe}}
 
 # the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
 editor-opens:

@@ -105,6 +105,10 @@ void View_SetPlace(View *v, String8 place, String8 program) {
     v->program_len = reader_words(program, v->program, sizeof(v->program), sizeof(v->program));
 }
 
+String8 View_Place(View *v) {
+    return Str8(v->place, v->place_len);
+}
+
 /* It, the beginning of its session's number, and what the session is called, if it is: two may call themselves the same */
 internal String8 reader_name(Arena *arena, Reader *r) {
     String8 name = Str8(r->name, r->name_len);

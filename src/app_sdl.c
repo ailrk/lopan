@@ -30,6 +30,12 @@
 
 #define REFRESH_MS 800
 
+/* an agent's program that asked this window something */
+typedef struct {
+    u64 key; /* Desk_Key */
+    u8 id[12];
+} DeskReader;
+
 typedef struct {
     Arena *arena;
     SDL_Window *window;
@@ -62,6 +68,13 @@ typedef struct {
     u64 next_refresh;
     u64 window_number; /* its own, for what is written to a session */
     u64 next_sessions; /* when to look which agents' sessions there are */
+    /* agents' questions for this map (app_reader.c) */
+    Desk desk;
+    OS_Watch *desk_watch;
+    DeskReader desk_readers[16];
+    u32 desk_reader_count;
+    u64 desk_look, desk_tidy;
+    b32 desk_waits; /* there may be questions */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
@@ -415,7 +428,9 @@ internal String8 opened_as(App *a);
 internal void pins_show(App *a, String8 pins);
 
 #include "app_grains.c"
+internal void desk_open(App *a); /* app_reader.c, which needs the jobs of app_work.c */
 #include "app_work.c"
+#include "app_reader.c"
 
 internal void close_project(App *a) {
     if (!a->proj)
@@ -428,6 +443,7 @@ internal void close_project(App *a) {
     a->layers = 0;
     a->layers_on_count = 0;
     a->inbox_path = Str8(0, 0);
+    desk_close(a);
     a->undo_count = a->redo_count = 0;
     if (a->window)
         SDL_SetWindowTitle(a->window, "lopan");
@@ -1670,6 +1686,8 @@ internal b32 wait_event(App *a, SDL_Event *e) {
         wait = press + 1;
     if (a->proj && View_ChatWaits(a->view))
         wait = Min(wait, 200);
+    if (a->desk_reader_count) /* an agent reads this map: its next question comes soon */
+        wait = Min(wait, DESK_LOOK_MS);
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
     if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000))
         a->dirty = b_true;
@@ -1695,6 +1713,7 @@ internal void app_work(App *a) {
     source_trouble(a);
     read_inbox(a, b_false);
     read_sessions(a, b_false);
+    read_asks(a);
     if (!a->job && OS_NowMs() >= a->next_refresh) {
         a->next_refresh = OS_NowMs() + REFRESH_MS;
         refresh(a); /* on the worker, if the watch says anything changed */
@@ -1733,6 +1752,7 @@ internal void app_loop(App *a) {
         /* quitting: a question to a source that went quiet is not waited for */
         Proj_Interrupt(__atomic_load_n(&a->job->proj, __ATOMIC_ACQUIRE));
     worker_stop(a);
+    desk_close(a);
 }
 
 int main(int argc, char **argv) {
@@ -1775,6 +1795,7 @@ int main(int argc, char **argv) {
             return 2;
         }
         status = script_run(a, args.script) ? 1 : 0;
+        desk_close(a);
     } else
         app_loop(a);
     if (a->proj)

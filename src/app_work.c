@@ -44,6 +44,7 @@ struct Job {
     PageAnswer page;  /* ... and its answer */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
+    MapAsk map_ask;   /* an agent's question (ask_start) */
     Out undo, msg, now;
     Out rest; /* of a set that failed half way: what is not done */
 };
@@ -408,6 +409,8 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     View_SetCode(a->view, Proj_IsCode(a->proj));
+    if (!a->scripted)
+        desk_open(a);
     if (!Proj_IsRemote(a->proj))
         frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
