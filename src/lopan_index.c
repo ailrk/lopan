@@ -1095,6 +1095,17 @@ internal b32 part_row(IdxAt *at, u32 list, u32 count, Out *o, u64 end) {
     return o->arena->pos < end;
 }
 
+/* two numbers, each between tabs: without printf, as a big index has millions of them */
+internal void write_numbers(Out *o, u32 a, u32 b) {
+    u8 buf[32], *p = buf;
+    *p++ = '\t';
+    p = PutU64(p, a);
+    *p++ = '\t';
+    p = PutU64(p, b);
+    *p++ = '\t';
+    OutStr(o, Str8(buf, p - buf));
+}
+
 b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most) {
     u64 end = most ? o->arena->pos + most : ~(u64)0;
     OutStr(o, Str8Lit("lopan\t1\n"));
@@ -1111,7 +1122,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
         OutField(o, n->kind);
         OutStr(o, Str8Lit("\t"));
         OutField(o, n->hash);
-        OutF(o, "\t%u\t%u\t", n->line0, n->line1);
+        write_numbers(o, n->line0, n->line1);
         OutField(o, n->name);
         OutStr(o, Str8Lit("\n"));
     }
@@ -1139,7 +1150,9 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
         OutField(o, Idx_Id(ix, e->src_id));
         OutStr(o, Str8Lit("\t"));
         OutField(o, Idx_Id(ix, e->dst_id));
-        OutF(o, "\t%u\t", e->count);
+        OutStr(o, Str8Lit("\t"));
+        OutU32(o, e->count);
+        OutStr(o, Str8Lit("\t"));
         OutField(o, e->how);
         OutStr(o, Str8Lit("\n"));
     }
@@ -1152,7 +1165,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
         OutField(o, r->type);
         OutStr(o, Str8Lit("\t"));
         OutField(o, Idx_Id(ix, r->src_id));
-        OutF(o, "\t%u\t%u\t", r->line, r->col);
+        write_numbers(o, r->line, r->col);
         OutField(o, r->name);
         OutStr(o, Str8Lit("\t"));
         OutField(o, Idx_Id(ix, r->dst_id));
