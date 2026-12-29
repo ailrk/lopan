@@ -837,8 +837,8 @@ internal void remote_keep_texts(Remote *r, String8 delta, String8 *shown, u32 co
 }
 
 /* a delta on the index: the old records of the nodes it names go, its own come */
-internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
-    ArenaTemp t = ScratchGet(&arena, 1);
+internal void remote_index_apply(Remote *r, String8 delta) {
+    ArenaTemp t = ScratchGet(0, 0);
     String8 *gone = PushArrayNoZero(t.arena, String8, count_lines(delta));
     String8 *only_shown = PushArrayNoZero(t.arena, String8, count_lines(delta));
     u32 gone_count = 0, only_shown_count = 0;
@@ -870,9 +870,9 @@ internal void remote_index_apply(Remote *r, Arena *arena, String8 delta) {
         } else
             OutF(&kinds, "%.*s\t%.*s\n", Str8Expand(raw), Str8Expand(kind));
     }
-    r->shown = Str8Copy(arena, OutString(&shown));
-    r->kinds = Str8Copy(arena, OutString(&kinds));
-    r->named = Str8Copy(arena, OutString(&named));
+    r->shown = Str8Copy(r->kept, OutString(&shown));
+    r->kinds = Str8Copy(r->kept, OutString(&kinds));
+    r->named = Str8Copy(r->kept, OutString(&named));
     ArenaRelease(shown.arena);
     ArenaRelease(kinds.arena);
     ArenaRelease(named.arena);
@@ -941,13 +941,13 @@ internal b32 remote_index_whole(Remote *r, ArenaTemp t, String8 part, b32 more) 
 }
 
 /* the index as it is now: what changed since the version held (index-delta);
- * `arena` keeps what only came into sight (shown). False if it did not come:
+ * what only came into sight is told once, to the next index made (remote_index). False if it did not come:
  * the connection ended, the source refused, or it told what changed since a
  * version not held. The index held then stays, out of date (index_stale). */
-internal b32 remote_index_fetch(Remote *r, Arena *arena) {
-    ArenaTemp t = ScratchGet(&arena, 1);
-    if (r->kept->pos > MB(512))
-        remote_forget(r); /* texts asked again and again: start over */
+internal b32 remote_index_fetch(Remote *r) {
+    ArenaTemp t = ScratchGet(0, 0);
+    if (r->kept->pos > Min((usize)MB(512), r->kept->cap / 2)) /* (a page's arenas are smaller) */
+        remote_forget(r);                                     /* texts asked again and again: start over */
     r->shown = r->kinds = r->named = Str8(0, 0);
     r->only_shown = b_false;
     r->index_stale = b_true;
@@ -974,7 +974,7 @@ internal b32 remote_index_fetch(Remote *r, Arena *arena) {
                 r->ask_whole = b_true; /* not the version held */
                 continue;
             }
-            remote_index_apply(r, arena, rest); /* forgets the texts of the nodes it names */
+            remote_index_apply(r, rest); /* forgets the texts of the nodes it names */
             remote_take_files(r, t.arena, rest);
             r->version = Str8ToU64(head, 10);
             r->index_stale = b_false;
@@ -1368,7 +1368,7 @@ internal void remote_close(Remote *r) {
 /* the project of a source that has answered `open` (f: ROOT NAME [FLAGS [GRAINS [MISSING]]]) and sent its first map. What
  * `r` says of the way there is copied */
 internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags) {
-    Arena *parena = ArenaAlloc(GB(64));
+    Arena *parena = ArenaAlloc(MB(16)); /* (some names: what is big is kept in `r`) */
     Project *p = PushStruct(parena, Project);
     p->arena = parena;
     p->file_arena = ArenaAlloc(MB(1));
@@ -1532,7 +1532,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     /* The map itself, before the project is taken for open: one that does not
      * come is a project that could not be opened, and no empty map */
     r->flags = source_flags(f[2]);
-    b32 map_came = remote_index_fetch(r, arena);
+    b32 map_came = remote_index_fetch(r);
     opening_over();
     if (!map_came) {
         if (r->dead)
@@ -1567,7 +1567,7 @@ internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Ar
         wire_fields(arena, answer, f, 5);
         r->flags = source_flags(f[2]);
         r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
-        map_came = remote_index_fetch(r, arena);
+        map_came = remote_index_fetch(r);
     }
     opening_over();
     if (map_came)
@@ -1879,16 +1879,19 @@ internal void boxes_absolute(Index *ix) {
     ScratchRelease(t);
 }
 
+void Proj_IndexFetch(Project *p) {
+    if (p->remote && (p->remote->index_stale || !p->remote->held))
+        remote_index_fetch(p->remote);
+}
+
 internal void remote_index(Project *p, Index *ix) {
     Remote *r = p->remote;
-    b32 fresh = r->index_stale || !r->held;
-    if (fresh)
-        remote_index_fetch(r, ix->arena); /* what only came into sight, for this index alone */
-    if (fresh) {
-        ix->shown = r->shown;
-        ix->kinds = r->kinds;
-        ix->named = r->named;
-    }
+    Proj_IndexFetch(p);
+    /* for this index alone */
+    ix->shown = Str8Copy(ix->arena, r->shown);
+    ix->kinds = Str8Copy(ix->arena, r->kinds);
+    ix->named = Str8Copy(ix->arena, r->named);
+    r->shown = r->kinds = r->named = Str8(0, 0);
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;
     if (r->held) {

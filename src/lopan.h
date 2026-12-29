@@ -381,6 +381,8 @@ void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says 
  * are read and given to their plugin. */
 b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
+void Proj_IndexFetch(
+    Project *p); /* of a source elsewhere: asked now for what changed. Proj_Index does it, if this didn't */
 void Proj_Index(Project *p, Index *ix);
 /* a layer that a source says can be asked for (layer-ask:NAME) is wanted from now on, by the user, or not any more: what it
  * says comes with a later look. False, and why, if it is refused */
