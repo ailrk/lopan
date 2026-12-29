@@ -872,29 +872,58 @@ if [ -x "$app" ]; then
     # our code allocates from arenas only; what a leak checker finds at exit
     # is in the system libraries SDL loads
     export ASAN_OPTIONS=detect_leaks=0
-    out=$("$app" "$m" --size 1200x800 --script "goto web/main.js#main; print; search clamp; key enter; print; key backspace; print; shot $t/shot.png" 2>&1) || true
-    check "app: goto selects" '[ "$(echo "$out" | sed -n 1p)" = "web/main.js#main" ]'
-    rows=$("$app" "$m" --script "type /; type web; state; key escape; type /; type util.js; state" 2>/dev/null | grep "^search_row \(web\|util.js\)$(printf '\t')" | cut -c12- | tr '\t\n' '>|') || true
-    check "app: a hit says what it is in, and nothing at the top of the map (got: $rows)" '[ "$rows" = "web>|util.js>web/lib|" ]'
-    check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "web/lib/util.js#clamp" ]'
-    check "app: back returns" '[ "$(echo "$out" | sed -n 3p)" = "web/main.js#main" ]'
+    # a map made up for a test (tests/test-source.c): records as docs/format.md has them, | for a tab, from the standard input into
+    # FILE. Written beside it and renamed, as the source may be reading it. `on FILE ...` opens it in the window
+    made=$t/test-source
+    ${CC:-cc} -std=c11 -O1 -o "$made" "$here/test-source.c"
+    map() { tr '|' '\t' > "$1.new"; mv "$1.new" "$1"; }
+    on() { opened=$1; shift; "$app" "$opened" --with "$made" "$@"; }
+    # a post office: two rooms, who asks whom, and a name in Chinese
+    post=$t/post.map
+    map "$post" <<'X'
+n|.||dir||0|0|post
+n|front|.|dir||0|0|front
+n|front/desk|front|file||1|3|desk
+n|front/till|front|file||1|1|till
+n|front/shout|front|file||1|1|shout
+n|back|.|dir||0|0|back
+n|back/sort|back|file||1|2|sort
+n|back/漢|back|file||1|1|漢字漢字漢字漢字漢字漢字漢字漢字a
+e|call|front/desk|front/till|1|name
+e|call|front/till|back/sort|1|name
+e|call|front/desk|back/sort|1|name
+e|call|back/sort|front/shout|1|name
+e|call|back/sort|front/desk|1|name
+e|call|front/shout|back/漢|1|name
+t|front/desk|take a letter\nask what it costs\ngive it to the back\n||
+t|front/till|say what it costs\n||
+t|back/sort|by town\nby street\n||
+X
+    out=$(on "$post" --size 1200x800 --script "goto front/desk; print; search sort; key enter; print; key backspace; print; shot $t/shot.png" 2>&1) || true
+    check "app: goto selects" '[ "$(echo "$out" | sed -n 1p)" = "front/desk" ]'
+    rows=$(on "$post" --script "type /; type front; state; key escape; type /; type sort; state" 2>/dev/null | grep "^search_row \(front\|sort\)$(printf '\t')" | cut -c12- | tr '\t\n' '>|') || true
+    check "app: a hit says what it is in, and nothing at the top of the map (got: $rows)" '[ "$rows" = "front>|sort>back|" ]'
+    check "app: search finds and goes" '[ "$(echo "$out" | sed -n 2p)" = "back/sort" ]'
+    check "app: back returns" '[ "$(echo "$out" | sed -n 3p)" = "front/desk" ]'
     check "app: a picture is written" '[ -s "$t/shot.png" ]'
     # words typed apart are one name, in their order; a name with a space comes first
-    sp="$t/spaces"
-    mkdir -p "$sp"
-    printf 'int write_pack_file(void) { return 1; }\nint pack_write(void) { return 2; }\n' > "$sp/w.c"
-    echo 'a note' > "$sp/my note.md"
-    echo 'a note' > "$sp/my_note.md"
-    rows=$("$app" "$sp" --script "search write pack; state; search my note; state; search pack write; state; search pack note; state" 2>/dev/null | grep '^search_row\|^search_none' | cut -f1 | tr '\n' '|') || true
+    map "$t/spaces.map" <<'X'
+n|.||dir||0|0|spaces
+n|1|.|file||1|1|write_pack_file
+n|2|.|file||1|1|pack_write
+n|3|.|file||1|1|my note.md
+n|4|.|file||1|1|my_note.md
+X
+    rows=$(on "$t/spaces.map" --script "search write pack; state; search my note; state; search pack write; state; search pack note; state" 2>/dev/null | grep '^search_row\|^search_none' | cut -f1 | tr '\n' '|') || true
     check "app: a search of words apart finds the name they make (got: $rows)" '[ "$rows" = "search_row write_pack_file|search_row my note.md|search_row my_note.md|search_row pack_write|search_none|" ]'
     # a change on disk shows up, and `c` goes to it
     out=$("$app" "$m" --script "sh printf '\nfunction late() { return 1 }\n' >> $m/web/main.js; refresh; type c; print" 2>&1) || true
     check "app: a new function is found after a change (got: $out)" '[ "$out" = "web/main.js#late" ]'
     # w: the way from one picked place to another, along calls
-    out=$("$app" "$m" --script "goto web/main.js#main; pick web/lib/util.js#clamp; type w; way" 2>&1) || true
-    check "app: the way between two picked places (got: $out)" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
-    out=$("$app" "$m" --script "goto web/lib/util.js#clamp; pick web/main.js#main; type w; way" 2>&1) || true
-    check "app: picked the other way round, it is the same way" 'echo "$out" | grep -q "^web/main.js#main -> .*web/lib/util.js#clamp$"'
+    out=$(on "$post" --script "goto front/till; pick front/shout; type w; way" 2>&1) || true
+    check "app: the way between two picked places (got: $out)" '[ "$out" = "front/till -> back/sort -> front/shout" ]'
+    out=$(on "$post" --script "goto back/漢; pick front/till; type w; way" 2>&1) || true
+    check "app: picked the other way round, it is the same way" '[ "$out" = "front/till -> back/sort -> front/shout -> back/漢" ]'
     # a step where only the name stands (a function put into a table) is said to be no call; one that is called and named is one
     wt=$t/waytable; mkdir -p "$wt"
     printf 'int last(void) { return 1; }\nint work(void) { return last(); }\nint (*job)(void);\nvoid setup(void) { job = work; }\nint first(void) { setup(); return 0; }\nint both(void) { job = last; return last(); }\n' > "$wt/a.c"
@@ -904,23 +933,25 @@ if [ -x "$app" ]; then
     done
     check "app: the way says which of its steps are no calls (got: $said)" '[ "$said" = "toast steps: 3, without a call: 1  ·  first  →  setup  mentions  work  →  last|a.c#first -> a.c#setup -> a.c#work -> a.c#last|toast 1 step:  both  →  last|a.c#both -> a.c#last|" ]'
     # one of many steps in a narrow window: both its ends are named, and what doesn't fit is left out in the middle
-    lw=$t/longway; mkdir -p "$lw"
-    { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 18); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
-    said=$("$app" "$lw" --size 900x700 --script "goto a.c#step_number_18; pick a.c#step_number_1; type w; state" 2>/dev/null | sed -n 's/^toast //p') || true
+    steps() { # HOW MANY: a map of so many places in a row, each asking the one before it
+        { printf 'n|.||dir||0|0|row\n'; for n in $(seq 1 "$1"); do printf 'n|s%s|.|fn||1|1|step_number_%s\n' "$n" "$n"; [ "$n" = 1 ] || printf 'e|call|s%s|s%s|1|name\n' "$n" $((n - 1)); done; } | map "$t/row.map"
+    }
+    steps 18
+    said=$(on "$t/row.map" --size 900x700 --script "goto s18; pick s1; type w; state" 2>/dev/null | sed -n 's/^toast //p') || true
     check "app: a way too long for the window is cut in the middle, not at its end (got: $said)" 'echo "$said" | grep -qE "^17 steps:  step_number_18  →  step_number_17 .*  …  →  .*step_number_2  →  step_number_1$"'
     # its names, one over another, moved over the window's upper edge pixel by pixel: each finds its place (at a scale that doesn't come
     # out even, two were compared for ever, and the window hung: so it is ended here if it has to be)
     moves=$(for n in $(seq 1 60); do printf '; drag 450 400 450 389; shot %s' "$t/way.png"; done)
     said=""
     for scale in 1.1 1.75; do
-        said="$said$(timeout -k 2 60 "$app" "$lw" --size 900x700 --script "set scale $scale; goto a.c#step_number_12; pick a.c#step_number_1; type w; zoom 0.37$moves; way" 2>/dev/null | grep -c '^a.c#step_number_12 -> .*a.c#step_number_1$') "
+        said="$said$(timeout -k 2 60 "$app" "$t/row.map" --with "$made" --size 900x700 --script "set scale $scale; goto s12; pick s1; type w; zoom 0.37$moves; way" 2>/dev/null | grep -c '^s12 -> .*s1$') "
     done
-    "$app" "$lw" --script "set scale" > /dev/null 2>&1 || true
+    on "$t/row.map" --script "set scale" > /dev/null 2>&1 || true
     check "app: a way whose names cover each other is drawn wherever it is moved (got: $said)" '[ "$said" = "1 1 " ]'
     # one with more steps than are kept is said to be that, and not to be none
-    { echo 'int step_number_1(void) { return 1; }'; for n in $(seq 2 40); do echo "int step_number_$n(void) { return step_number_$((n - 1))(); }"; done; } > "$lw/a.c"
-    said=$("$app" "$lw" --size 1300x700 --script "goto a.c#step_number_40; pick a.c#step_number_1; type w; state; goto a.c#step_number_24; pick a.c#step_number_1; type w; way" 2>/dev/null | grep "^toast\|^a.c#" | cut -c1-90 | tr '\n' '|') || true
-    check "app: a way of too many steps is said to be too long, one that just fits is shown (got: $said)" 'echo "$said" | grep -q "^toast the path between them has 39 steps: too long to show (23 at most)|a.c#step_number_24 -> "'
+    steps 40
+    said=$(on "$t/row.map" --size 1300x700 --script "goto s40; pick s1; type w; state; goto s24; pick s1; type w; way" 2>/dev/null | grep "^toast\|^s24" | cut -c1-90 | tr '\n' '|') || true
+    check "app: a way of too many steps is said to be too long, one that just fits is shown (got: $said)" 'echo "$said" | grep -q "^toast the path between them has 39 steps: too long to show (23 at most)|s24 -> "'
     # settings: written to the user's configuration, and they say where the cache is
     "$app" "$m" --script "set theme; set editor myed +{line} {file}; set cache $t/elsewhere" > /dev/null 2>&1 || true
     check "settings: kept in a file" 'grep -q "^theme light$" "$t/config/lopan/settings" && grep -q "^editor myed +{line} {file}$" "$t/config/lopan/settings"'
