@@ -469,76 +469,58 @@ internal void draw_menu(View *v) {
     }
 }
 
-internal char const *grain_names[] = { "file", "interface", "def", "block" };
-
 internal void pick_grain(View *v, u32 which) {
     v->grain_menu = b_false;
-    u32 count = v->grain_count ? v->grain_count : 4;
-    if (which >= count || which == v->grain)
+    if (which >= v->grain_count || which == v->grain)
         return;
-    command(v, VCmd_Grain, Str8(0, 0), 0, v->grain_count ? v->grains[which] : Str8C(grain_names[which]));
+    command(v, VCmd_Grain, Str8(0, 0), 0, v->grains[which]);
+}
+
+/* what stands beside a grain's name, as much of it as there is room for */
+internal void grain_about(View *v, f32 x, f32 base, f32 right, String8 text, Color colour) {
+    String8 fits;
+    u8 buf[256];
+    text_fit(v, Font_Sans, U(v, 12.5f), text, right - x, &fits, buf, sizeof(buf));
+    v->g->text(v->g->ctx, Font_Sans, U(v, 12.5f), x, base, fits, colour, 0);
 }
 
 /* how fine the map is cut: chosen directly, since the finest is slow to make */
 internal void draw_grain_menu(View *v) {
     Gfx *g = v->g;
+    /* lopan's own (grain_words), on a map of files: the letter, the name, what it is. A source's are its words, by number */
     char const *rows[] = {
         "f", "files",       "each file whole, and the links between files",
         "i", "interfaces",  "each function as its doc comment and signature; what others can use is marked",
         "d", "definitions", "functions and types: the usual map",
         "b", "blocks",      "plus the blocks inside them: ifs, loops, where clauses",
     };
-    u32 count = v->grain_count ? v->grain_count : 4;
-    u32 missing = v->grain_count ? v->missing_count : 0;
-    f32 rh = U(v, 30), w = U(v, 640), h = (count + missing) * rh + U(v, 52);
+    b32 known = v->grains_known && of_files(v);
+    f32 rh = U(v, 30), w = U(v, 640), h = (v->grain_count + v->missing_count) * rh + U(v, 52);
     f32 x = (v->W - w) / 2, y = U(v, 70);
     panel(v, x, y, w, h);
     g->text(g->ctx, Font_Sans, U(v, 12), x + U(v, 18), y + U(v, 24), TR("Detail level"), v->pal.dim, 0);
-    if (v->grain_count) {
-        /* the source's own: its names, by number */
-        for (u32 i = 0; i < count; i++) {
-            f32 ry = y + U(v, 38) + i * rh;
-            b32 current = i == v->grain;
-            if (current || mouse_in(v, x, ry, w, rh))
-                g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
-            if (current)
-                g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
-            char key[4];
-            int kn = snprintf(key, sizeof(key), "%u", i + 1);
-            g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8(key, kn), v->pal.ink, 0);
-            g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, v->grains[i], v->pal.ink, 0);
-            hot_add(v, x, ry, w, rh, Hot_Grain, i);
-        }
-        /* those it can't show this time, pale: no number, no click, and what would make each possible */
-        for (u32 i = 0; i < missing; i++) {
-            f32 base = y + U(v, 38) + (count + i) * rh + rh * 0.66f;
-            f32 nw = g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 46), base, v->missing[i].name, v->pal.dim, 0);
-            f32 needs_x = x + U(v, 58) + nw;
-            String8 needs;
-            u8 buf[256];
-            text_fit(v, Font_Sans, U(v, 12.5f), v->missing[i].needs, x + w - U(v, 18) - needs_x, &needs, buf,
-                     sizeof(buf));
-            g->text(g->ctx, Font_Sans, U(v, 12.5f), needs_x, base, needs, Fade(v->pal.dim, 0.75f), 0);
-        }
-        return;
-    }
-    for (u32 i = 0; i < 4; i++) {
-        f32 ry = y + U(v, 38) + i * rh;
+    for (u32 i = 0; i < v->grain_count; i++) {
+        f32 ry = y + U(v, 38) + i * rh, base = ry + rh * 0.66f;
         b32 current = i == v->grain;
         if (current || mouse_in(v, x, ry, w, rh))
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
         if (current)
             g->rect(g->ctx, x, ry, U(v, 3), rh, v->pal.in);
-        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f, Str8C(rows[i * 3]), v->pal.ink, 0);
-        f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), ry + rh * 0.66f, Str8C(TrC(rows[i * 3 + 1])),
-                         v->pal.ink, 0);
-        f32 about_x = x + U(v, 58) + nw;
-        String8 about;
-        u8 buf[256];
-        text_fit(v, Font_Sans, U(v, 12.5f), Str8C(TrC(rows[i * 3 + 2])), x + w - U(v, 18) - about_x, &about, buf,
-                 sizeof(buf));
-        g->text(g->ctx, Font_Sans, U(v, 12.5f), about_x, ry + rh * 0.66f, about, v->pal.dim, 0);
         hot_add(v, x, ry, w, rh, Hot_Grain, i);
+        char number[12];
+        snprintf(number, sizeof(number), "%u", i + 1);
+        char const **row = known ? &rows[grain_word(v->grains[i]) * 3] : 0;
+        String8 name = known ? Str8C(TrC(row[1])) : v->grains[i];
+        g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), base, Str8C(known ? row[0] : number), v->pal.ink, 0);
+        f32 nw = g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 46), base, name, v->pal.ink, 0);
+        if (known)
+            grain_about(v, x + U(v, 58) + nw, base, x + w - U(v, 18), Str8C(TrC(row[2])), v->pal.dim);
+    }
+    /* those it can't show this time, pale: no number, no click, and what would make each possible */
+    for (u32 i = 0; i < v->missing_count; i++) {
+        f32 base = y + U(v, 38) + (v->grain_count + i) * rh + rh * 0.66f;
+        f32 nw = g->text(g->ctx, Font_Sans, U(v, 13), x + U(v, 46), base, v->missing[i].name, v->pal.dim, 0);
+        grain_about(v, x + U(v, 58) + nw, base, x + w - U(v, 18), v->missing[i].needs, Fade(v->pal.dim, 0.75f));
     }
 }
 

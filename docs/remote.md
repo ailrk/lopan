@@ -724,8 +724,9 @@ taken to offer them all.
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then
-offers those names, by number, instead of lopan's own; empty, it offers
-lopan's (file, interface, def, block).
+offers those names, by number. Empty, or only words out of `file`,
+`interface`, `def` and `block` on a map with the flag `files`: they are the
+ones lopan has names for in the reader's language, and it offers them so.
 
 The window remembers the grain its reader picked for a place, and asks
 for that one in `open` the next time. GRAIN may also be a word the source

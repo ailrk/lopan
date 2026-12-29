@@ -1001,7 +1001,8 @@ struct View {
     b32 stats_folded;             /* what a source counts is under its title: so it starts, as the card is often tall */
     f32 stats_scroll, stats_over; /* taller than its room: how far its rows are scrolled, and could be */
     f32 stats_x, stats_y, stats_w, stats_h; /* where it was drawn: the wheel over it scrolls it */
-    /* a source's own grains (View_SetGrains), else lopan's four */
+    /* the grains there are (View_SetGrains): a source's own, or lopan's four (grains_known) */
+    b32 grains_known;
     String8 grains[8];
     u32 grain_count;
     /* and those it can't show this time (View_SetGrainsMissing), each with what would make it possible */
@@ -1027,7 +1028,7 @@ struct View {
     b32 in_block;    /* drawing a block's top: draw_node draws it, not puts it off */
     u32 *pick;       /* the blocks drawn, far to near: for a click, and as many as there are */
     u32 pick_count;
-    u32 grain; /* 0 files, 1 interfaces, 2 definitions, 3 blocks */
+    u32 grain; /* which of `grains` the map is cut at */
     /* what the view asks of the app (View_NextCommand), first in first out.
      * Their strings are in cmd_arena, cleared when the app has taken them all */
     ViewCmd cmds[64];
@@ -2069,6 +2070,17 @@ internal void go_to(View *v, u32 node, b32 animate) {
 
 /* ---- the view made, and what the app sets on it ---- */
 
+/* lopan's words for how fine a map of files is cut, in this order: each has a name and a sentence in the reader's language
+ * (draw_grain_menu) */
+internal char const *grain_words[] = { "file", "interface", "def", "block" };
+
+internal u32 grain_word(String8 word) {
+    for (u32 i = 0; i < ArrayCount(grain_words); i++)
+        if (Str8Match(word, Str8C(grain_words[i])))
+            return i;
+    return NONE;
+}
+
 View *View_Make(void) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
@@ -2092,6 +2104,8 @@ View *View_Make(void) {
     hold(v, &v->tsel_node, NONE);
     v->pal = palette(b_false);
     v->sel_id = Str8(v->sel_id_buf, 0);
+    View_SetGrains(v, Str8(0, 0));
+    v->grain = grain_word(Str8Lit("def"));
     return v;
 }
 
@@ -2166,7 +2180,10 @@ void View_SetMiniSize(View *v, u32 size) {
 }
 
 void View_SetGrains(View *v, String8 words) {
+    if (!Str8Trim(words).size)
+        words = Str8Lit("file interface def block");
     v->grain_count = 0;
+    v->grains_known = b_true;
     usize used = 0;
     while (words.size && v->grain_count < ArrayCount(v->grains)) {
         String8 w = Str8Eat(&words, ' ');
@@ -2175,7 +2192,15 @@ void View_SetGrains(View *v, String8 words) {
         MemCopy(v->grains_buf + used, w.str, w.size);
         v->grains[v->grain_count++] = Str8(v->grains_buf + used, w.size);
         used += w.size;
+        v->grains_known = v->grains_known && grain_word(w) != NONE;
     }
+    /* a source begins with the one its map is cut at; those of lopan's stand in their own order all the same */
+    for (u32 i = 1; v->grains_known && i < v->grain_count; i++)
+        for (u32 k = i; k > 0 && grain_word(v->grains[k]) < grain_word(v->grains[k - 1]); k--) {
+            String8 w = v->grains[k];
+            v->grains[k] = v->grains[k - 1];
+            v->grains[k - 1] = w;
+        }
 }
 
 void View_SetGrainsMissing(View *v, String8 lines) {
@@ -2221,27 +2246,22 @@ internal b32 can_here(View *v, u32 what) {
     return b_false;
 }
 
-/* which of the grains this is: one of the source's by its place in their list (the first if not there), else of lopan's four */
+/* which of the grains this is, by its place in the list. One that isn't there is the one a map opens at: `def` among lopan's
+ * own, else the first */
 internal u32 grain_number(View *v, String8 grain) {
-    if (v->grain_count) {
-        u32 at = 0;
-        for (u32 i = 0; i < v->grain_count; i++)
-            if (Str8Match(v->grains[i], grain))
-                at = i;
-        return at;
-    }
-    return Str8Match(grain, Str8Lit("file"))        ? 0
-           : Str8Match(grain, Str8Lit("interface")) ? 1
-           : Str8Match(grain, Str8Lit("block"))     ? 3
-                                                    : 2;
+    u32 at = 0;
+    for (u32 i = 0; i < v->grain_count; i++)
+        if (v->grains_known && Str8Match(v->grains[i], Str8Lit("def")))
+            at = i;
+    for (u32 i = 0; i < v->grain_count; i++)
+        if (Str8Match(v->grains[i], grain))
+            at = i;
+    return at;
 }
 
 /* the grain the map is cut at, by its name */
 internal String8 grain_name(View *v) {
-    char const *own[] = { "file", "interface", "def", "block" };
-    if (v->grain_count)
-        return v->grain < v->grain_count ? v->grains[v->grain] : Str8(0, 0);
-    return v->grain < ArrayCount(own) ? Str8C(own[v->grain]) : Str8(0, 0);
+    return v->grain < v->grain_count ? v->grains[v->grain] : Str8(0, 0);
 }
 
 void View_CutAnew(View *v) {

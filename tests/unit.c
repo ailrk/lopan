@@ -3046,6 +3046,27 @@ static void drawn_rect(void *ctx, f32 x, f32 y, f32 w, f32 h, Color c) {
 }
 
 /* what follows two spaces in a source's name is less than its name: small, under it */
+/* the detail levels: lopan's own in their order whichever a source puts first, a source's as they come; and which one a
+ * name means that isn't among them */
+static void test_grains(void) {
+    View *v = View_Make();
+    CHECK(v->grain_count == 4 && v->grains_known);
+    CHECK_STR(grain_name(v), "def");
+    View_SetGrain(v, Str8Lit("nothing"));
+    CHECK_STR(grain_name(v), "def");
+    View_SetGrains(v, Str8Lit("def file interface block"));
+    CHECK_STR(v->grains[0], "file");
+    CHECK_STR(v->grains[3], "block");
+    View_SetGrain(v, Str8Lit("interface"));
+    CHECK(v->grain == 1 && v->grains_known);
+    View_SetGrains(v, Str8Lit("site def address")); /* one word of lopan's among others is that source's own */
+    CHECK(v->grain_count == 3 && !v->grains_known);
+    View_SetGrain(v, Str8Lit("nothing"));
+    CHECK_STR(grain_name(v), "site");
+    View_SetGrains(v, Str8(0, 0));
+    CHECK(v->grain_count == 4 && v->grains_known);
+}
+
 static void test_name_part(void) {
     View *v = View_Make();
     Gfx g = { .text = drawn_text, .text_width = drawn_width };
@@ -3250,6 +3271,7 @@ int main(void) {
     test_second_signal();
 #endif
     test_name_part();
+    test_grains();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

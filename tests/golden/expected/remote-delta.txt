@@ -1,7 +1,7 @@
 16 questions, 15 answers
 >> open .	
 << ok
-ROOT	remote-delta-project	index-parts files edit-move edit-rename edit-remove edit-new
+ROOT	remote-delta-project	index-parts files edit-move edit-rename edit-remove edit-new	def file interface block
 >> index-delta
 << ok
 full 1

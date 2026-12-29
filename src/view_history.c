@@ -490,7 +490,7 @@ internal b32 cut_otherwise(View *v, Place *p) {
     for (u32 i = 0; i < v->grain_count; i++)
         if (Str8Match(v->grains[i], grain))
             return b_true;
-    return !v->grain_count;
+    return b_false;
 }
 
 /* To a place of the list: at once if its box is here, else when its source has brought it, or the map is cut so. The

@@ -386,7 +386,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         return Str8Lit("ok");
     }
     if (Str8Match(word, Str8Lit("open"))) {
-        /* open DIR GRAIN: ok ROOT NAME FLAGS (lopan's own grains) */
+        /* open DIR GRAIN: ok ROOT NAME FLAGS GRAINS */
         wire_fields(arena, body, f, 2);
         serve_rest_over(st);
         if (p)
@@ -399,9 +399,15 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
             return Str8Lit("no");
         }
         Proj_KeepRunning(p);
-        String8 answer[3] = { p->root, p->name,
-                              Str8Lit("index-parts files edit-move edit-rename edit-remove edit-new") };
-        out_fields(o, answer, 3);
+        /* its grains. For one that isn't among them the map is cut by `def`, and says so by putting that first */
+        char const *const own[] = { "file", "interface", "def", "block" };
+        b32 known = b_false;
+        for (u32 i = 0; i < ArrayCount(own); i++)
+            known = known || Str8Match(p->grain, Str8C(own[i]));
+        String8 grains = known ? Str8Lit("file interface def block") : Str8Lit("def file interface block");
+        String8 answer[4] = { p->root, p->name, Str8Lit("index-parts files edit-move edit-rename edit-remove edit-new"),
+                              grains };
+        out_fields(o, answer, 4);
         return Str8Lit("ok");
     }
     if (!p) {

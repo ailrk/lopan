@@ -988,22 +988,13 @@ internal void type_into(u8 *box, u32 *len, u32 cap, String8 s) {
     }
 }
 
-/* a letter while the menu of grains is open: a source's grains by number
- * or first letter; lopan's by f i d b or 1 to 4, anything else the last */
+/* a letter while the menu of grains is open: one by its number or first letter; anything else closes it */
 internal void grain_menu_char(View *v, u8 c) {
     u32 which = c >= '1' && c <= '9' ? (u32)(c - '1') : ~0u;
-    if (v->grain_count) {
-        for (u32 i = 0; i < v->grain_count && which == ~0u; i++)
-            if (v->grains[i].str[0] == c)
-                which = i;
-        pick_grain(v, which);
-        return;
-    }
-    static char const letters[] = "fidb";
-    for (u32 i = 0; i < 4; i++)
-        if (c == (u8)letters[i])
+    for (u32 i = 0; i < v->grain_count && which == ~0u; i++)
+        if (v->grains[i].str[0] == c)
             which = i;
-    pick_grain(v, which < 4 ? which : 4);
+    pick_grain(v, which);
 }
 
 /* c: to what changed while the map was open, one after another; else to what is not committed */
