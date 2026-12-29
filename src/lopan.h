@@ -387,8 +387,6 @@ void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says 
 b32 Proj_Refresh(Project *p);
 /* the whole index, from memory, into an empty one */
 Index *Proj_IndexNew(Project *p); /* a new index with Proj_Index in it */
-void Proj_IndexFetch(
-    Project *p); /* of a source elsewhere: asked now for what changed. Proj_Index does it, if this didn't */
 void Proj_Index(Project *p, Index *ix);
 /* the same for who wants it once: given away, not copied. layers: it says which there are. To be released */
 Index *Proj_TakeIndex(Project *p, b32 layers);

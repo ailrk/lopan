@@ -2045,9 +2045,9 @@ internal void boxes_absolute(Index *ix) {
     ScratchRelease(t);
 }
 
-void Proj_IndexFetch(Project *p) {
-    if (p->remote && (p->remote->index_stale || !p->remote->held))
-        remote_index_fetch(p->remote);
+internal void index_fetch_due(Remote *r) {
+    if (r->index_stale || !r->held)
+        remote_index_fetch(r);
 }
 
 /* what was said of the changes it came with is for this index alone */
@@ -2060,7 +2060,7 @@ internal void index_told(Remote *r, Index *ix) {
 
 internal void remote_index(Project *p, Index *ix) {
     Remote *r = p->remote;
-    Proj_IndexFetch(p);
+    index_fetch_due(r);
     index_told(r, ix);
     /* in sight only: an edge's other end may be out of sight, and is no mistake */
     ix->open_edges = (r->flags & Source_InSight) != 0;
@@ -2096,8 +2096,9 @@ internal void layers_not_asked(Index *ix, b32 listed) {
 }
 
 Index *Proj_IndexNew(Project *p) {
-    Proj_IndexFetch(p);
     Remote *r = p->remote;
+    if (r && r->lean)
+        index_fetch_due(r);
     if (r && r->lean && r->held) {
         Index *ix = r->held;
         r->held = 0;
