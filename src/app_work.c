@@ -60,19 +60,26 @@ internal Job *job_new(App *a, void (*work)(App *, Job *), void (*done)(App *, Jo
     j->proj = a->proj;
     j->layers = a->layers;
     j->old = View_Index(a->view);
-    j->undo = OutMake();
-    j->rest = OutMake();
     j->msg = OutMake();
-    j->now = OutMake();
     j->t0 = OS_NowMs();
     return j;
 }
 
+/* one that changes files says more: only it has what that is written into, as a page pays for each */
+internal Job *job_edits(Job *j) {
+    j->undo = OutMake();
+    j->rest = OutMake();
+    j->now = OutMake();
+    return j;
+}
+
 internal void job_free(Job *j) {
-    ArenaRelease(j->undo.arena);
-    ArenaRelease(j->rest.arena);
+    if (j->undo.arena) {
+        ArenaRelease(j->undo.arena);
+        ArenaRelease(j->rest.arena);
+        ArenaRelease(j->now.arena);
+    }
     ArenaRelease(j->msg.arena);
-    ArenaRelease(j->now.arena);
     ArenaRelease(j->arena);
 }
 
@@ -978,7 +985,7 @@ internal void op_done(App *a, Job *j) {
 }
 
 internal void do_op(App *a, ViewCmd *c) {
-    Job *j = job_new(a, op_work, op_done, TR("changing the files"));
+    Job *j = job_edits(job_new(a, op_work, op_done, TR("changing the files")));
     j->text = Str8Copy(j->arena, c->text);
     j->flag = c->has_pos;
     j->wx = c->x;
@@ -1034,7 +1041,7 @@ internal void do_undo(App *a, b32 redo) {
         View_Toast(a->view, redo ? TR("nothing to redo") : TR("nothing to undo"), app_now(a));
         return;
     }
-    Job *j = job_new(a, undo_work, undo_done, redo ? TR("redoing") : TR("undoing"));
+    Job *j = job_edits(job_new(a, undo_work, undo_done, redo ? TR("redoing") : TR("undoing")));
     j->text = Str8Copy(j->arena, from[--*from_n]);
     j->flag = redo;
     job_start(a, j);

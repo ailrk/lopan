@@ -488,6 +488,7 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
         /* files, a line each ID or ID K: a t record each (t ID TEXT SPANS HUNKS
          * [K]), as a delta has them. lopan's files have no pages: asked for
          * one, the record is empty, with its K */
+        Arena *more_arena = ArenaAlloc(GB(4));
         for (String8 rest = body; rest.size;) {
             String8 asked = Str8Eat(&rest, '\n');
             if (!asked.size)
@@ -502,16 +503,18 @@ internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body
                 OutStr(o, Str8Lit("\n"));
                 continue;
             }
-            Out paints = OutMake(), hunks = OutMake();
-            serve_paints(p, path, &paints);
-            serve_hunks(p, arena, path, &hunks);
-            String8 record[4] = { path, Proj_Text(p, path), OutString(&paints), OutString(&hunks) };
+            Out more = { .arena = more_arena }; /* its colours, then what changed */
+            ArenaClear(more_arena);
+            serve_paints(p, path, &more);
+            usize paints = OutString(&more).size;
+            serve_hunks(p, arena, path, &more);
+            String8 record[4] = { path, Proj_Text(p, path), Str8Prefix(OutString(&more), paints),
+                                  Str8Skip(OutString(&more), paints) };
             OutStr(o, Str8Lit("t\t"));
             out_fields(o, record, 4);
             OutStr(o, Str8Lit("\n"));
-            ArenaRelease(paints.arena);
-            ArenaRelease(hunks.arena);
         }
+        ArenaRelease(more_arena);
     } else if (Str8Match(word, Str8Lit("edit"))) {
         /* edit OP: DONE UNDO MESSAGE NOW */
         Index *ix = Idx_Make();
