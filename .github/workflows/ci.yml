@@ -4,6 +4,7 @@
 #   git push origin COMMIT:refs/heads/ci-systems
 # The commit is on master by then: there Linux has it checked, and is not asked again.
 # A push to the branch ci-windows runs the Windows job alone, as often as it is of use.
+#   tested        a push to master of a commit that another branch had green already: the three below are not run again
 #   format        the C code is as `just fmt` leaves it
 #   linux         nix build: the programs, then every test (tests/run.sh,
 #                 tests/golden.sh, the properties) as the package's check;
@@ -53,8 +54,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  format:
+  # (if this fails, they run)
+  tested:
     if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      already: ${{ steps.ask.outputs.already }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ask
+        name: did another branch have it green?
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "already=$(sh tools/ci-tested.sh "$GITHUB_SHA" format linux sanitizers)" >> "$GITHUB_OUTPUT"
+
+  format:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' && github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,7 +85,8 @@ jobs:
         run: nix develop -c just fmt-check
 
   linux:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' && github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -82,7 +104,8 @@ jobs:
         run: nix build .#web -L
 
   sanitizers:
-    if: github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows'
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.already != 'yes' && github.event_name != 'schedule' && github.ref != 'refs/heads/ci-systems' && github.ref != 'refs/heads/ci-windows' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

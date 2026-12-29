@@ -1,5 +1,6 @@
 #!/bin/sh
-# release.sh: what decides whether a release may go out (tools/release-*.sh), with a made-up GitHub. Prints a line
+# release.sh: what decides whether a release may go out (tools/release-*.sh), and whether ci tests a commit again
+# (tools/ci-tested.sh), with a made-up GitHub. Prints a line
 # `ok` or `FAIL` for each case.
 set -eu
 fails=0
@@ -66,6 +67,29 @@ check "one that is missing: no" no "$(whole)"
 files
 echo x > "$t/out/lopan-1.2.3-other.zip"
 check "one too many: no" no "$(whole)"
+
+# a commit another branch had green: $RUNS are its good runs, $JOBS_N the jobs of run N
+cat > "$t/bin/gh" <<'X'
+#!/bin/sh
+case "$*" in
+*/ci.yml/runs*head_sha=c0ffee*event=push*status=success*) [ "$RUNS" != down ] && printf '%s\n' $RUNS ;;
+*/runs/[12]/jobs*) n=${4#*/runs/}; eval "printf '%b' \"\$JOBS_${n%/jobs}\"" ;;
+*) echo "not asked for like this: $*" >&2; exit 1 ;;
+esac
+X
+again() { # RUNS JOBS_1 [JOBS_2]
+    RUNS=$1 JOBS_1=$2 JOBS_2=${3:-} PATH="$t/bin:$PATH" GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://host \
+        sh "$root/tools/ci-tested.sh" c0ffee format linux 2> "$t/said"
+}
+good='success tested\nsuccess format\nsuccess linux (x86)\nsuccess linux (arm)\nskipped macos\n'
+check "tested on another branch, every job good: not again" yes "$(again 1 "$good")"
+check "and it says where" "::notice::tested already, not run again: https://host/o/r/actions/runs/1" "$(cat "$t/said")"
+check "never tested: it is" no "$(again "" "")"
+check "a job was skipped there: it is tested" no "$(again 1 'success format\nskipped linux\n')"
+check "one of a matrix was: it is tested" no "$(again 1 'success format\nsuccess linux (x86)\nskipped linux (arm)\n')"
+check "a job isn't there: it is tested" no "$(again 1 'success format\nsuccess linux-two\n')"
+check "the newest run skipped it, an older one is good: not again" yes "$(again "1 2" 'skipped format\nskipped linux\n' "$good")"
+check "no answer from GitHub: it is tested" no "$(again down "")"
 
 # the version, before there is a tag
 if command -v git > /dev/null 2>&1; then
