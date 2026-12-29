@@ -9,8 +9,9 @@ no() {
 }
 # (a run is known by its name, as GitHub gives it master's commit. Those for ci's other runs are skipped)
 run=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-try.yml/runs" -F per_page=100 \
-    --jq ".workflow_runs[] | select(.display_title == \"release-try $commit\" and .conclusion != \"skipped\") | \"\(.status) \(.conclusion)\"" |
-    head -n 1) || no "GitHub could not be asked for the rehearsal"
+    --jq ".workflow_runs[] | select(.display_title == \"release-try $commit\" and .conclusion != \"skipped\") | \"\(.status) \(.conclusion)\"") ||
+    no "GitHub could not be asked for the rehearsal"
+run=$(echo "$run" | head -n 1) # the newest
 case "$run" in
 "completed success") ;;
 "") no "there was no rehearsal of $commit. It starts when its run of ci-systems has ended well" ;;

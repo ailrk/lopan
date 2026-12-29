@@ -42,6 +42,7 @@ check "a red one: no" no "$(tried "completed failure")"
 check "one that is still going: no" no "$(tried "in_progress null")"
 check "none: no" no "$(tried "")"
 check "no answer about it: no" no "$(tried "" down)"
+check "and it says that, not that there was none" 1 "$(grep -c "could not be asked for the rehearsal" "$t/said")"
 
 files() { # a good set, made anew
     rm -rf "$t/out" "$t/sums"
