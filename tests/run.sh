@@ -1529,10 +1529,31 @@ X
         for n in $(seq 1 30); do kill -0 $window 2> /dev/null && sleep 0.1; done
         if kill -0 $window 2> /dev/null; then slow_close="$slow_close $word"; kill -KILL $window; fi
         rc=0; wait $window 2> /dev/null || rc=$?
-        [ $rc -lt 128 ] || slow_close="$slow_close $word:killed-by-$((rc - 128))" # (gone, but by a crash)
+        # (gone, but by a crash)
+        [ $rc -lt 128 ] || slow_close="$slow_close $word:killed-by-$((rc - 128))($(head -2 "$t/quiet-said" | tr '\n' ' '))"
         [ ! -e "$as" ] || slow_close="$slow_close $word:never-asked"; rm -f "$as"
     done
     check "source: a window closes though what it opens has gone quiet (not at:$slow_close)" '[ -z "$slow_close" ]'
+    # ... and one told so before the source has been started: all at once, so that they are slow. (Ended by the signal: it had
+    # no window yet)
+    mkdir -p "$t/early"
+    for n in $(seq 1 60); do
+        cp "$t/book.map" "$t/early/$n.map"; echo "index-delta silent" > "$t/early/$n.map.answer"
+        (
+            SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$app" "$t/early/$n.map" --with "$made" > /dev/null 2>&1 &
+            window=$!
+            sleep "0.$(printf '%02d' $((n % 30)))"
+            kill -TERM $window
+            for i in $(seq 1 50); do kill -0 $window 2> /dev/null && sleep 0.1; done
+            kill -KILL $window 2> /dev/null && echo hung
+            rc=0; wait $window 2> /dev/null || rc=$?
+            [ $rc = 0 ] || [ $rc = 143 ] || echo "exit $rc"
+        ) > "$t/early/$n.said" 2> /dev/null &
+        [ "$n" != 30 ] || wait # (they need memory, with the sanitizers above all)
+    done
+    wait
+    out=$(cat "$t/early"/*.said | sort | uniq -c | tr '\n' ' ')
+    check "source: ... and one told to close before it was started (got: $out)" '[ -z "$out" ]'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

@@ -95,6 +95,7 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - `lopan tell` says so when the place is not a directory; the message went nowhere.
 - Undoing an edit of many files takes about as long as the edit: half a second for 1,500 files, where it was 19. A logout in the middle of it
   could leave part of them undone.
+- A window told to close in its first moments closes, also if the program that draws its map says nothing. It could stay open for good.
 
 ## 0.10.1
 

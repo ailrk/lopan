@@ -764,20 +764,24 @@ internal b32 remote_hello(Remote *r, Arena *arena, String8 with, String8 program
 /* The way to a source while it is being opened: there is no project yet by
  * which another thread could end it (Proj_InterruptOpening). One at a time. */
 internal OS_Proc opening;
-internal i32 opening_set;
+internal i32 opening_set, opening_unwanted;
 
 internal void opening_starts(OS_Proc proc) {
     opening = proc;
-    __atomic_store_n(&opening_set, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&opening_set, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&opening_unwanted, __ATOMIC_SEQ_CST)) /* the window was closed before it was started */
+        OS_ProcKill(&opening);
 }
 
 internal void opening_over(void) {
     __atomic_store_n(&opening_set, 0, __ATOMIC_RELEASE);
 }
 
-/* what is being opened, ended now, from any thread: its next answer is waited for no more */
+/* what is being opened, ended now, from any thread: its next answer is waited for no more. Nor is one that is opened later:
+ * the program is about to end */
 void Proj_InterruptOpening(void) {
-    if (__atomic_load_n(&opening_set, __ATOMIC_ACQUIRE))
+    __atomic_store_n(&opening_unwanted, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&opening_set, __ATOMIC_SEQ_CST))
         OS_ProcKill(&opening);
 }
 

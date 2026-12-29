@@ -334,6 +334,7 @@ shown: it is in no file of the window's
 small: at the right, the small map is beside the panel of the selection
 small: floating it stands beside the box it is about
 small: where the reader puts it, it is when it is opened again
+source: ... and one told to close before it was started
 source: Ctrl+N and Page Down turn the page, a typed number goes to it
 source: End is the pager's while it has the keys: its cursor goes, the map stays
 source: [ goes back through what was looked at while the pager has the keys, and the pager follows
