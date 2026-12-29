@@ -301,6 +301,7 @@ Only the view	表示だけ
 Hold it	止める
 the program stands still  ·  space lets it go on	プログラムは停止中  ·  スペースで再開
 the program runs on: %.*s	プログラムは動いています：%.*s
+letting the program go on	プログラムを再開しています
 %.*s has ended  ·  F5 starts it again	%.*s は終了しました  ·  F5 で再起動
 the connection to %.*s is gone  ·  F5 connects again	%.*s との接続が切れました  ·  F5 で再接続
 %.*s is not answering	%.*s から応答がありません

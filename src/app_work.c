@@ -607,8 +607,12 @@ internal void look_done(App *a, Job *j) {
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
     if (j->changed || j->read_changed || j->answer.size || j->text.size || a->no_box_new)
         a->dirty = b_true;
-    View_SetHalted(a->view, Proj_HaltSaid(a->proj));
     refresh_done(a, j);
+    String8 why, at_place;
+    b32 leaving;
+    String8 halt = Proj_HaltSaid(a->proj, &why, &at_place, &leaving);
+    if (View_SetHalted(a->view, halt, why, at_place, leaving))
+        a->dirty = b_true;
     if (j->changed)
         layer_awaited_look(a);
     layout_given_up_notice(a);

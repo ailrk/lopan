@@ -1218,13 +1218,16 @@ struct View {
     u32 recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
     Log log;
-    b32 follow; /* go to each change as it arrives */
-    b32 paused; /* space: the map stays as it is, nothing new comes (View_Paused) */
-    HaltMay halts;                      /* and what it shows stands still, too (View_SetHalts) */
-    b32 halt_answered, halt_allowed;    /* what the user said to that, for this map */
-    b32 halt_asks;                      /* they are being asked */
-    u8 halt_said[220];                  /* how it stands, as the source says */
+    b32 follow;                      /* go to each change as it arrives */
+    b32 paused;                      /* space: the map stays as it is, nothing new comes (View_Paused) */
+    HaltMay halts;                   /* and what it shows stands still, too (View_SetHalts) */
+    b32 halt_answered, halt_allowed; /* what the user said to that, for this map */
+    b32 halt_asks;                   /* they are being asked */
+    u8 halt_said[220];               /* how it stands, as the source says */
     u32 halt_said_len;
+    u8 halt_why[220]; /* it halted by itself: why */
+    u32 halt_why_len;
+    b32 halt_leaves; /* it was let go, and hasn't said yet that it goes on */
     Chat chat;
     Start start;
     CaretPlace caret;       /* of the box that has the keys, as drawn last */

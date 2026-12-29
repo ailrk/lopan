@@ -301,6 +301,7 @@ Only the view	La vue seulement
 Hold it	L’arrêter
 the program stands still  ·  space lets it go on	le programme est à l’arrêt  ·  espace pour le relancer
 the program runs on: %.*s	le programme continue : %.*s
+letting the program go on	le programme est relancé
 %.*s has ended  ·  F5 starts it again	%.*s s'est arrêté  ·  F5 pour relancer
 the connection to %.*s is gone  ·  F5 connects again	connexion à %.*s perdue  ·  F5 pour se reconnecter
 %.*s is not answering	%.*s ne répond pas

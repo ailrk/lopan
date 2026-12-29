@@ -1043,8 +1043,12 @@ internal void cmd_copy(App *a, String8 text) {
  * the project wait while a job has it */
 internal void run_commands(App *a) {
     for (;;) {
-        if (a->job && needs_project(View_PeekCommand(a->view)))
-            return; /* its turn comes when the job is done */
+        if (a->job && needs_project(View_PeekCommand(a->view))) {
+            /* its turn comes when the job is done. But a program that is held goes on at once */
+            if (View_PeekCommand(a->view) == VCmd_Pause && !View_Paused(a->view) && Proj_Halting(a->proj))
+                Proj_GoOnNow(a->proj);
+            return;
+        }
         ViewCmd c = View_NextCommand(a->view);
         if (c.kind == VCmd_None)
             return;

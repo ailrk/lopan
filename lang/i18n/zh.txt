@@ -301,6 +301,7 @@ Only the view	只暂停视图
 Hold it	停住
 the program stands still  ·  space lets it go on	程序已停住  ·  按空格让它继续
 the program runs on: %.*s	程序仍在运行：%.*s
+letting the program go on	正在让程序继续
 %.*s has ended  ·  F5 starts it again	%.*s 已退出  ·  按 F5 重新启动
 the connection to %.*s is gone  ·  F5 connects again	与 %.*s 的连接已断开  ·  按 F5 重新连接
 %.*s is not answering	%.*s 无响应

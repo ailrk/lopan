@@ -808,7 +808,7 @@ KINDS
     halt() { # SETTING, FLAGS, THE MAP HAS BESIDES, SCRIPT
         printf 'pause %s\n' "$1" > "$t/halt-settings"; room "$3"; cp "$t/room.map" "$t/room.map.paused"; : > "$t/room.map.asked"
         LOPAN_SETTINGS="$t/halt-settings" on "$t/room.map" --size 1200x800 --script "$4" -- "flags=$2" 2> /dev/null | grep '^halt' | tr '\n' '|'
-        sed -n 's/^refresh	\([a-z ]*\)|.*/\1/p; s/^refresh	\([a-z ]*\)$/\1/p' "$t/room.map.asked" | sed 's/ *all//' | tr '\n' '|'
+        sed -n 's/^refresh	\([a-z -]*\)|.*/\1/p; s/^refresh	\([a-z -]*\)$/\1/p' "$t/room.map.asked" | sed 's/ *all//; s/ *can-halt//' | tr '\n' '|'
         rm -f "$t/room.map.paused"
     }
     out=$(halt program "in-sight can-halt" "" "key space; refresh; state; key space; refresh; state")
@@ -819,6 +819,13 @@ KINDS
     check "pause: as the setting says, and only where the source can (got: $out)" '[ "$out" = "paused|paused|" ]'
     out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; state; key space; refresh")
     check "pause: where others may wait for it the user is asked, and nothing held before (got: $out)" '[ "$out" = "halt asks|paused||" ]'
+    # one that halts by itself says why and where: the window pauses, too, whatever the setting, and goes there; once let go it runs on
+    printf 'pause view\n' > "$t/halt-settings"; room ""; cp "$t/room.map" "$t/room-runs.map"; room 'halts|3 more than 2|box/jug\n'; cp "$t/room.map" "$t/room-halts.map"
+    cp "$t/room-runs.map" "$t/room.map"; cp "$t/room-halts.map" "$t/room.map.paused"; : > "$t/room.map.asked"
+    out=$(LOPAN_SETTINGS="$t/halt-settings" on "$t/room.map" --size 1200x800 --script "goto lid; refresh; print; sh cp $t/room-halts.map $t/room.map; refresh; print; state; refresh; sh cp $t/room-runs.map $t/room.map; key space; state; refresh; state; print" -- "flags=in-sight can-halt:ask" 2> /dev/null | grep '^halt\|^box\|^lid' | tr '\n' '|')
+    asked=$(sed -n 's/^refresh	\([a-z -]*\)|.*/\1/p; s/^refresh	\([a-z -]*\)$/\1/p' "$t/room.map.asked" | sed 's/ *all//' | tr '\n' '|')
+    check "pause: one that halted by itself (got: $out; asked: $asked)" '[ "$out" = "lid|box/jug|halt why 3 more than 2|halt halted|halt leaves|box/jug|" ] && [ "$asked" = "can-halt||paused halt||" ]'
+    rm -f "$t/room.map.paused"
     # (where the question's two answers are, at this size)
     out=$(halt program "in-sight can-halt:ask" "" "key space; refresh; click 634 146; refresh; state; key space; refresh; key space; refresh; state")
     check "pause: told yes it is held, by a pause of its own, and isn't asked about again (got: $out)" '[ "$out" = "halt halted|halt halted|paused||paused halt||paused halt|" ]'

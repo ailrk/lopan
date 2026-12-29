@@ -924,6 +924,27 @@ asked anything for some time, since the end of a connection may go unseen.
 heappopotamus takes 30 s. The window asks about every 800 ms while it is
 paused so.
 
+When Space ends such a pause the window writes the `refresh` without
+`paused` at once, also while the source is still at another answer: one
+question ahead at the most, and only this one. The answers come in the order
+of the questions. The one it is at may be cut short, so that the program
+needn't wait for it.
+
+**Halted by itself.** A source can also halt because something happened that
+the user asked it to watch for. It says so in the answer to any refresh,
+with or without `paused`, and again in each while it stands:
+
+```
+CHANGED  MS  PARSED  halted  WHY  PLACE
+```
+
+WHY is a sentence of at most some 100 letters, PLACE a node's id; either may
+be empty. The window pauses then, whatever the setting says and without
+asking, goes to PLACE and shows WHY; its next refresh says `paused halt`. If
+none comes, the program goes on by itself after a while, as above. So that
+the source knows whether a window understands this, one that does says
+`can-halt` in the flags of its first refresh, to a source that said it.
+
 **The connection is a session.** At another grain the window asks `grain
 NAME` on the connection it has, and the source keeps whatever it holds
 (an attached process, what it learned). The next `index-delta` is whole.

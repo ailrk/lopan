@@ -301,6 +301,7 @@ Only the view	Solo la vista
 Hold it	Detenerlo
 the program stands still  ·  space lets it go on	el programa está detenido  ·  espacio para que siga
 the program runs on: %.*s	el programa sigue en marcha: %.*s
+letting the program go on	se deja que el programa siga
 %.*s has ended  ·  F5 starts it again	%.*s ha terminado  ·  F5 para reiniciar
 the connection to %.*s is gone  ·  F5 connects again	conexión con %.*s perdida  ·  F5 para reconectar
 %.*s is not answering	%.*s no responde

@@ -302,7 +302,7 @@ static Text changes(void) {
 /* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
 static int is_news(Piece type) {
     return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find") &&
-           !is(type, "edit") && !is(type, "halt");
+           !is(type, "edit") && !is(type, "halt") && !is(type, "halts");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -413,8 +413,18 @@ static void open_map(Piece body) {
     answer("ok", out);
 }
 
-/* ` halt SAID` of the map: what is answered to `halt` */
-static void put_halt(Text *says) {
+/* `halt SAID` of the map: what is answered to `halt`. `halts WHY PLACE`: it halted by itself, and says so asked or not */
+static void put_halt(Text *says, int asked) {
+    for (size_t i = 0; i < now.count; i++)
+        if (is(field(now.lines[i], 0), "halts")) {
+            put(says, "\thalted\t");
+            put_piece(says, field(now.lines[i], 1));
+            put(says, "\t");
+            put_piece(says, field(now.lines[i], 2));
+            return;
+        }
+    if (!asked)
+        return;
     put(says, "\t");
     for (size_t i = 0; i < now.count; i++)
         if (is(field(now.lines[i], 0), "halt")) {
@@ -445,8 +455,7 @@ static void refresh(Piece body) {
             changed = is_page(now.lines[i]) && !has_line(&told, now.lines[i]) ? 2 : 0;
     }
     put(&says, changed == 0 ? "0\t0\t0" : changed == 1 ? "1\t0\t0" : "2\t0\t0");
-    if (halt)
-        put_halt(&says);
+    put_halt(&says, halt);
     for (size_t i = 0; i < now.count; i++) {
         Piece line = now.lines[i], type = field(line, 0);
         if (is(type, "stat") || (is_news(type) && !paused && !has_line(&told, line))) {

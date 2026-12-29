@@ -301,6 +301,7 @@ Only the view	Nur die Ansicht
 Hold it	Anhalten
 the program stands still  ·  space lets it go on	das Programm steht still  ·  Leertaste: weiterlaufen lassen
 the program runs on: %.*s	das Programm läuft weiter: %.*s
+letting the program go on	das Programm wird weiterlaufen gelassen
 %.*s has ended  ·  F5 starts it again	%.*s wurde beendet  ·  F5: neu starten
 the connection to %.*s is gone  ·  F5 connects again	Verbindung zu %.*s getrennt  ·  F5: neu verbinden
 %.*s is not answering	%.*s antwortet nicht

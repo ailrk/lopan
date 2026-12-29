@@ -7,6 +7,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - Space can hold the program, too, where a map shows one that can be held (`pause` in the settings: `view`, as before, or `program`). The map is
   then of the very moment the program stands in, and a line says so until Space lets it go on. If it can't be held, lopan says why. For a program
   that ran before you opened it, lopan first tells you what holding it may do, and asks.
+- A program can also halt by itself where its map offers conditions for that: lopan then pauses, goes to the place and says why.
 
 ## 0.11.1
 

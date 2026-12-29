@@ -135,8 +135,9 @@ typedef enum {
     Halt_Ask
 } HaltMay;
 void View_SetHalts(View *v, HaltMay may);
-/* how that stands, as the source says: `halted`, or why it isn't */
-void View_SetHalted(View *v, String8 said);
+/* How that stands, as the source says: `halted`, or why it isn't. Halted by itself (why, and at which place), the window pauses,
+ * too, and goes there. leaving: it was let go, and hasn't said yet that it goes on */
+b32 View_SetHalted(View *v, String8 said, String8 why, String8 place, b32 leaving);
 void View_SetFolded(View *v, b32 folded);
 void View_SetInfoFolded(View *v, b32 folded);
 /* what the view holds of its index (view_kept.c), for a script: listed, and one of it set */

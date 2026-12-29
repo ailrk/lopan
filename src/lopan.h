@@ -125,8 +125,13 @@ ProjKind Proj_Kind(Project *p);
  * still for as long, if it can (Source_Halts). It waits on the network */
 void Proj_Pause(Project *p, b32 on, b32 halt);
 b32 Proj_Halting(Project *p); /* paused so: it has to be asked again and again, or it lets go */
-/* how that stands, as it said last: `halted`, or why not; empty: not asked for, or not said yet */
-String8 Proj_HaltSaid(Project *p);
+/* How that stands, as it said last: `halted`, or why not; empty: not asked for, or not said yet. `halted` also unasked, when
+ * something happened that the user wanted to be told of: *why, and where (a node's id), empty if it isn't said.
+ * *leaving: it was let go, and hasn't said yet that it goes on */
+String8 Proj_HaltSaid(Project *p, String8 *why, String8 *place, b32 *leaving);
+/* A pause with a halt is over, and the source is busy with an answer (a big one takes seconds): told so at once, ahead of the
+ * worker's next question. From any thread. False: nothing is waited for; Proj_Pause says it then */
+b32 Proj_GoOnNow(Project *p);
 /* what the window shows: map units, the scale, the selection, and the size
  * at which a container shows its children (pixels) */
 typedef struct ProjView {

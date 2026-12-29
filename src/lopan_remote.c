@@ -51,10 +51,15 @@ typedef struct Remote {
      * that had any) */
     Arena *news_arena, *stats_arena;
     String8 news, stats;
-    String8 args;      /* the source's arguments, as fields (open): kept to open it again */
-    b32 paused;        /* the window is paused: said in each refresh's flags */
-    b32 halt;          /* and what is shown is to stand still, too */
-    String8 halt_said; /* how that stands, as last said */
+    String8 args; /* the source's arguments, as fields (open): kept to open it again */
+    b32 paused;   /* the window is paused: said in each refresh's flags */
+    b32 halt;     /* and what is shown is to stand still, too */
+    /* how that stands, as last said, and with it why it halted by itself, and where */
+    String8 halt_said, halt_why, halt_place;
+    b32 leaving;       /* it was let go, and no answer has said yet that it goes on */
+    b32 can_halt_told; /* the source knows that this window understands that */
+    u32 writing;       /* a question is written (SpinLock) */
+    b32 ahead; /* a refresh was written ahead of the next question (Proj_GoOnNow): its answer comes before that one's */
     u8 view_sent[256]; /* the last view told, to tell only a change */
     usize view_sent_size;
     u32 file_count;
@@ -117,6 +122,38 @@ internal b32 remote_call(Remote *r, Arena *arena, String8 word, String8 body, St
     return Str8Match(r->last_word, Str8Lit("ok"));
 }
 
+internal void remote_keep_news(Remote *r, String8 lines);
+
+/* the first line of an answer to a refresh: CHANGED MS PARSED [HALT [WHY [PLACE]]]. asked_halt: it was asked with `halt`. An answer
+ * from before the window let go says nothing of what is now */
+internal void halt_take(Remote *r, String8 *f, b32 asked_halt) {
+    if (!(r->flags & Source_Halts) || (asked_halt && !r->halt))
+        return;
+    String8 *kept[] = { &r->halt_said, &r->halt_why, &r->halt_place };
+    for (u32 i = 0; i < ArrayCount(kept); i++)
+        if (!Str8Match(*kept[i], f[3 + i]))
+            *kept[i] = Str8Copy(r->kept, f[3 + i]);
+    r->leaving = b_false;
+}
+
+/* the answer to a refresh that was written ahead */
+internal void remote_ahead_take(Remote *r) {
+    if (!__atomic_load_n(&r->ahead, __ATOMIC_ACQUIRE))
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 word, answer, f[6];
+    if (!Wire_Read(&r->wire, t.arena, &word, &answer))
+        r->dead = b_true;
+    else if (Str8Match(word, Str8Lit("ok"))) {
+        Wire_Fields(t.arena, Str8Eat(&answer, '\n'), f, 6);
+        halt_take(r, f, b_false);
+        r->index_stale |= Str8Match(f[0], Str8Lit("1"));
+        remote_keep_news(r, answer);
+    }
+    __atomic_store_n(&r->ahead, b_false, __ATOMIC_RELEASE);
+    ScratchRelease(t);
+}
+
 /* ask, and wait for the answer. False if it says no (`answer` says why)
  * or is gone (then it stays gone) */
 internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body, String8 *answer) {
@@ -131,10 +168,13 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
      * source gave one too many to the last. Taken for this one's, every answer
      * from here on would be of the question before. (Before the first question
      * it is no answer at all, and that is told: a source printing.) */
+    remote_ahead_take(r);
     b32 one_too_many = r->last_word.size && Wire_Waiting(&r->wire);
 
+    SpinLock(&r->writing);
     __atomic_store_n(&r->asked_ms, OS_NowMs(), __ATOMIC_RELAXED);
     Wire_Write(r->proc.in, Str8C(word), body);
+    SpinUnlock(&r->writing);
     String8 got;
     b32 came = b_true;
     if (one_too_many) {
@@ -144,7 +184,9 @@ internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body,
         ScratchRelease(t);
     }
     came = came && Wire_Read(&r->wire, arena, &got, answer);
+    SpinLock(&r->writing);
     __atomic_store_n(&r->asked_ms, 0, __ATOMIC_RELAXED);
+    SpinUnlock(&r->writing);
     if (!came) {
         r->dead = b_true;
         *answer = Str8Lit("the connection is gone");
@@ -624,8 +666,6 @@ ProjKind Proj_Kind(Project *p) {
     return (p->remote->flags & Source_InSight) ? Proj_InSight : Proj_Whole;
 }
 
-internal b32 remote_refresh(Project *p);
-
 /* paused or not: said with each refresh from now (the words `paused` and
  * `halt` in its flags), to a source that builds what is in sight or that can
  * halt; the others are simply not asked meanwhile */
@@ -637,19 +677,48 @@ void Proj_Pause(Project *p, b32 on, b32 halt) {
     if (halt && r->paused && !r->halt) {
         /* a pause that began without it stays without: it is ended first, and another begins */
         r->paused = b_false;
-        remote_refresh(p);
+        Proj_Refresh(p);
     }
+    if (r->halt && !halt && Str8Match(r->halt_said, Str8Lit("halted")))
+        r->leaving = b_true;
     r->paused = on;
     r->halt = halt;
-    r->halt_said = Str8(0, 0);
+    if (!halt ||
+        !Str8Match(r->halt_said, Str8Lit("halted"))) /* (halted by itself, the pause that follows is of that) */
+        r->halt_said = r->halt_why = r->halt_place = Str8(0, 0);
+}
+
+b32 Proj_GoOnNow(Project *p) {
+    if (!p || p->remote->here)
+        return b_false;
+    Remote *r = p->remote;
+    SpinLock(&r->writing);
+    b32 busy = __atomic_load_n(&r->asked_ms, __ATOMIC_RELAXED) != 0 && !__atomic_load_n(&r->ahead, __ATOMIC_ACQUIRE);
+    if (busy && r->halt) {
+        Wire_Write(r->proc.in, Str8Lit("refresh"), Str8(0, 0));
+        r->paused = r->halt = b_false;
+        r->leaving = b_true;
+        r->halt_said = r->halt_why = r->halt_place = Str8(0, 0);
+        __atomic_store_n(&r->ahead, b_true, __ATOMIC_RELEASE);
+    } else
+        busy = b_false;
+    SpinUnlock(&r->writing);
+    return busy;
 }
 
 b32 Proj_Halting(Project *p) {
-    return Proj_IsRemote(p) && p->remote->halt;
+    return p && p->remote->halt;
 }
 
-String8 Proj_HaltSaid(Project *p) {
-    return Proj_Halting(p) ? p->remote->halt_said : Str8(0, 0);
+String8 Proj_HaltSaid(Project *p, String8 *why, String8 *place, b32 *leaving) {
+    *why = *place = Str8(0, 0);
+    *leaving = b_false;
+    if (!p)
+        return Str8(0, 0);
+    *why = p->remote->halt_why;
+    *place = p->remote->halt_place;
+    *leaving = p->remote->leaving;
+    return p->remote->halt_said;
 }
 
 /* A place is where a project is, as the window keeps it (one line, its
@@ -1499,7 +1568,7 @@ internal void remote_keep_news(Remote *r, String8 more) {
     ArenaRelease(stats.arena);
 }
 
-/* refresh, FLAGS, VIEW: CHANGED MS PARSED [HALT], then what the source has to
+/* refresh, FLAGS, VIEW: CHANGED MS PARSED [HALT [WHY PLACE]], then what the source has to
  * say, a line each. FLAGS are words: `paused` while the window is, `halt`
  * beside it when what is shown is to stand still, which HALT answers, `all`
  * when every file is to be looked at (Proj_Touch). The view goes with it
@@ -1508,10 +1577,14 @@ internal void remote_keep_news(Remote *r, String8 more) {
 internal b32 remote_refresh_view(Project *p, String8 view) {
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
-    String8 answer, f[4];
-    b32 changed = b_false;
+    String8 answer, f[6];
+    b32 changed = b_false, asked_halt = r->halt;
     r->read_changed = b_false;
-    String8 flags = r->halt ? Str8Lit("paused halt") : r->paused ? Str8Lit("paused") : Str8(0, 0);
+    String8 flags = asked_halt ? Str8Lit("paused halt") : r->paused ? Str8Lit("paused") : Str8(0, 0);
+    if ((r->flags & Source_Halts) && !r->can_halt_told) { /* (once, so that it knows who it speaks to) */
+        flags = flags.size ? Str8Cat2(t.arena, flags, Str8Lit(" can-halt")) : Str8Lit("can-halt");
+        r->can_halt_told = b_true;
+    }
     if (p->hinted)
         flags = flags.size ? Str8Cat2(t.arena, flags, Str8Lit(" all")) : Str8Lit("all");
     String8 body = Str8(0, 0);
@@ -1519,9 +1592,8 @@ internal b32 remote_refresh_view(Project *p, String8 view) {
         body = Str8F(t.arena, "%.*s\n%.*s", Str8Expand(flags), Str8Expand(view));
     if (remote_ask(r, t.arena, "refresh", body, &answer)) {
         String8 first = Str8Eat(&answer, '\n');
-        Wire_Fields(t.arena, first, f, 4);
-        if (r->halt && !Str8Match(r->halt_said, f[3]))
-            r->halt_said = Str8Copy(r->kept, f[3]);
+        Wire_Fields(t.arena, first, f, 6);
+        halt_take(r, f, asked_halt);
         /* 2: the map is as it was, but not what is being read of it */
         changed = Str8Match(f[0], Str8Lit("1"));
         r->read_changed = Str8Match(f[0], Str8Lit("2"));

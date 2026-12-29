@@ -590,7 +590,7 @@ internal void draw_notes(View *v) {
     u32 at = 0;
     if (v->trouble_len)
         draw_note(v, at++, Str8(v->trouble, v->trouble_len), v->pal.removed);
-    if (v->paused)
+    if (v->paused || v->halt_leaves)
         draw_pause(v, at);
 }
 

@@ -6,13 +6,26 @@
  * each map they open; until they click, the pause is the view's alone. Space goes on, whatever is asked. No key holds it.
  */
 
+internal b32 is_halted(View *v) {
+    return Str8Match(Str8(v->halt_said, v->halt_said_len), Str8Lit("halted"));
+}
+
+/* at most so many bytes, not ending inside a letter */
+internal String8 cut_whole(String8 s, usize most) {
+    usize n = Min(s.size, most);
+    while (n < s.size && n && (s.str[n] & 0xc0) == 0x80)
+        n--;
+    return Str8Prefix(s, n);
+}
+
 internal void halt_said_none(View *v) {
-    v->halt_said_len = 0;
+    v->halt_said_len = v->halt_why_len = 0;
     v->halt_asks = b_false;
 }
 
 internal void pause_turned(View *v) {
     v->paused = !v->paused;
+    v->halt_leaves = !v->paused && is_halted(v);
     halt_said_none(v);
     b32 holds = v->halts == Halt_Yes || (v->halts == Halt_Ask && v->halt_allowed);
     v->halt_asks = v->paused && v->halts == Halt_Ask && !v->halt_answered;
@@ -27,14 +40,30 @@ void View_SetHalts(View *v, HaltMay may) {
         v->halt_asks = b_false;
 }
 
-void View_SetHalted(View *v, String8 said) {
-    said = v->paused ? Str8Prefix(said, Min(said.size, sizeof(v->halt_said))) : Str8(0, 0);
-    v->halt_said_len = (u32)said.size;
-    MemCopy(v->halt_said, said.str, said.size);
-}
-
-internal b32 is_halted(View *v) {
-    return Str8Match(Str8(v->halt_said, v->halt_said_len), Str8Lit("halted"));
+b32 View_SetHalted(View *v, String8 said, String8 why, String8 place, b32 leaving) {
+    b32 leaves = leaving && !v->paused, changed = v->halt_leaves != leaves;
+    v->halt_leaves = leaves;
+    b32 by_itself = !v->paused && !leaving && Str8Match(said, Str8Lit("halted"));
+    if (by_itself) { /* as if space had been pressed; not asked about, as the user wanted to be told of this */
+        v->paused = changed = b_true;
+        halt_said_none(v);
+        command(v, VCmd_Pause, Str8(0, 0), 2, Str8(0, 0));
+        u32 at = place.size ? Idx_Find(v->ix, place) : NODE_NONE;
+        if (at != NODE_NONE)
+            go_to(v, at, b_true);
+    }
+    struct {
+        String8 from;
+        u8 *to;
+        u32 *len;
+    } texts[] = { { said, v->halt_said, &v->halt_said_len }, { why, v->halt_why, &v->halt_why_len } };
+    for (u32 i = 0; i < ArrayCount(texts); i++) {
+        String8 text = v->paused ? cut_whole(texts[i].from, sizeof(v->halt_said)) : Str8(0, 0);
+        changed |= !Str8Match(text, Str8(texts[i].to, *texts[i].len));
+        *texts[i].len = (u32)text.size;
+        MemCopy(texts[i].to, text.str, text.size);
+    }
+    return changed;
 }
 
 internal f32 halt_button(View *v, f32 right, f32 y, String8 word, u32 answer) {
@@ -78,8 +107,19 @@ internal void draw_halt_asks(View *v, u32 at) {
 }
 
 internal void draw_pause(View *v, u32 at) {
+    if (v->halt_leaves) {
+        draw_note(v, at, TR("letting the program go on"), v->pal.dim);
+        return;
+    }
     if (is_halted(v)) {
         draw_note(v, at, TR("the program stands still  \xc2\xb7  space lets it go on"), v->pal.removed);
+        if (v->halt_why_len) {
+            ArenaTemp t = ScratchGet(0, 0);
+            String8 why = Str8(v->halt_why, v->halt_why_len);
+            text_fit(v, Font_Sans, U(v, 13), why, v->W - U(v, 80), &why, PushArray(t.arena, u8, 400), 400);
+            draw_note(v, at + 1, why, v->pal.dim);
+            ScratchRelease(t);
+        }
         return;
     }
     draw_note(v, at++, TR("paused  \xc2\xb7  space to go on"), v->pal.glow);
@@ -112,6 +152,10 @@ internal b32 halt_press(View *v, Hot *h) {
 internal void halt_state(View *v, Out *o) {
     if (v->halt_asks)
         OutStr(o, Str8Lit("halt asks\n"));
+    if (v->halt_leaves)
+        OutStr(o, Str8Lit("halt leaves\n"));
+    if (v->halt_why_len)
+        OutF(o, "halt why %.*s\n", (int)v->halt_why_len, (char *)v->halt_why);
     if (v->halt_said_len)
         OutF(o, "halt %.*s\n", (int)v->halt_said_len, (char *)v->halt_said);
 }
