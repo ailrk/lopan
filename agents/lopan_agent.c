@@ -286,6 +286,11 @@ typedef struct {
     u32 seen_count;
 } Mcp;
 
+/* (it never shows code) */
+internal Project *project_open(Mcp *m, String8 *error) {
+    return Proj_OpenHere(m->root, Str8(0, 0), Proj_Quiet | Proj_NoColours, m->keep, error);
+}
+
 internal void mcp_index(Mcp *m) {
     if (m->ix)
         Idx_Release(m->ix);
@@ -295,6 +300,15 @@ internal void mcp_index(Mcp *m) {
 
 internal void mcp_fresh(Mcp *m) {
     b32 changed = Proj_Refresh(m->proj);
+    if (Proj_Gone(m->proj)) { /* what reads the project ended: started again, once for each question */
+        String8 error;
+        Project *again = project_open(m, &error);
+        if (again) {
+            Proj_Close(m->proj);
+            m->proj = again;
+            changed = b_true;
+        }
+    }
     if (!m->ix || changed)
         mcp_index(m);
 }
@@ -637,7 +651,7 @@ internal String8 layer_ready(Mcp *m, Arena *arena, String8 by, Out *o) {
              Str8Expand(by));
         fits = b_false;
     } else if (!ran && here) {
-        fits = Layers_Run(l, m->proj, m->ix, by, &said);
+        fits = Layers_Run(l, m->ix, by, &said);
     } else if (!ran) {
         fits = Proj_LayerGet(m->proj, by, b_false, &said);
         mcp_index(m); /* (with it; or with what else changed meanwhile) */
@@ -2126,8 +2140,9 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     }
 }
 
-#define IDLE_MS 30000 /* how often frontends are looked after */
-#define MAIL_MS 300   /* and the mailbox */
+#define IDLE_MS                                                                                                        \
+    30000 /* where nobody can write to the session there is nothing to look after: how long it sleeps at most */
+#define MAIL_MS 300 /* and the mailbox */
 
 int main(int argc, char **argv) {
     Settings_Load();
@@ -2177,8 +2192,8 @@ int main(int argc, char **argv) {
     String8 error;
     if (OS_StatPath(m.root).kind != OS_Kind_Dir)
         error = Str8Lit("is not a directory");
-    else /* (it never shows code) */
-        m.proj = Proj_OpenHere(m.root, Str8(0, 0), Proj_Quiet | Proj_NoColours, m.keep, &error);
+    else
+        m.proj = project_open(&m, &error);
     if (!m.proj) {
         fprintf(stderr, "lopan-agent: %s: %s\n", (char *)Str8CStr(m.keep, dir), (char *)Str8CStr(m.keep, error));
         return 1;
@@ -2187,23 +2202,17 @@ int main(int argc, char **argv) {
     /* a line in, a line out: stdout carries nothing else */
     Arena *arena = ArenaAlloc(GB(2));
     usize have = 0;
-    u64 looked = OS_NowMs(); /* for frontends to end */
 
     u8 *buf = (u8 *)OS_MemReserve(GB(1)); /* what has come in and is not yet a whole line */
     for (;;) {
         if (have + 65536 > GB(1))
             have = 0; /* a line of a gigabyte is no message */
         OS_MemCommit(buf + have, 65536);
-        /* while no question comes: what the user wrote is handed on; and now and then, frontends long unasked are
-         * ended. (An agent can be quiet for days; what it started should not wait with it.) */
+        /* while no question comes: what the user wrote is handed on */
         if (!OS_ReadWithin(OS_STDIN, m.takes ? MAIL_MS : IDLE_MS)) {
             if (m.takes) {
                 ArenaClear(arena);
                 mail_deliver(&m, arena);
-            }
-            if (OS_NowMs() - looked >= IDLE_MS) {
-                Proj_EndIdle(m.proj);
-                looked = OS_NowMs();
             }
             continue;
         }

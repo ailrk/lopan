@@ -21,10 +21,10 @@
  * Modules, lowest first:
  *
  *   lopan_index   the in-memory index, reading and writing the format
- *   lopan_project a directory on disk: files, hashes, git co-change; runs
- *                 the frontend plugins on changed files and turns their
- *                 answers into nodes and edges
- *   lopan_edit    operations on the project's files, named by node, with undo
+ *   lopan_wire    questions and answers over a pipe (docs/remote.md)
+ *   lopan_remote  a project, asked of whoever has it: lopan-code for a
+ *                 folder of code (code/), here or on another machine, or a
+ *                 program that draws a map of its own
  *   lopan_group   the parts of a flat directory or a long file, from its edges
  *   lopan_layout  boxes: leaves sized by their text, containers packed
  *                 by the edges between their children
@@ -34,28 +34,13 @@
  */
 
 #include "lopan_index.h"
+#include "lopan_table.h"
+#include "lopan_wire.h"
 
-/* ---- a project on disk (lopan_project.c) ---- */
+/* ---- a project, asked of whoever has it (lopan_remote.c) ---- */
 
 typedef struct Project Project;
 
-/* grain: how fine the map is cut: "file" (files are the places, links between
- * them), "interface" (definitions, a function drawn as its doc comment and
- * signature), "" or "def" (definitions), "block" (and blocks inside them) */
-/* Proj_Quiet: say nothing on stderr (a window says it its own way) */
-/* What the frontends say is kept in the user's cache (Proj_CachePath) and
- * used again for files that have not changed, so opening a second time
- * does not parse them. Proj_NoCache: neither read nor write it.
- * Proj_NoColours: keep no colours (a program that never shows code: the agent).
- * Proj_Lean, of one opened by a call: the index goes to whoever asks (Proj_IndexNew) and isn't held beside it. A tenth of
- * what a page in a browser may have, for asking twice at each change. */
-enum {
-    Proj_Quiet = 1,
-    Proj_NoCache = 2,
-    Proj_NoColours = 4,
-    Proj_Lean = 8
-};
-Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a directory */
 /* A project on another machine (docs/remote.md): lopan runs there
  * (`lopan serve`), on the remote `name`. The settings say how it is
  * reached (remote.NAME: `ssh host`, `tssh host`, `docker exec -i box`;
@@ -65,13 +50,12 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags); /* 0: root is not a 
  * 0 if it could not be opened: *error. */
 Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
                          String8 *error);
-/* a directory of this machine through the same questions, answered in this program: what a window sees of it is what it
- * sees of one elsewhere */
+/* A directory of this machine through the same questions: what a window sees of it is what it sees of one elsewhere. They
+ * are answered by a `lopan-code serve` started for it, or, where Code_InHere is set, in this program, by a call */
+extern CodeByCall const *Code_InHere;
 Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
 /* its index, those records of it that `what` names (Idx_Nodes and so on), written into o as it comes */
 b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error);
-/* and answered by the `lopan serve` beside this program, started for it */
-Project *Proj_OpenServed(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
 /* `name:path` (`host:path`, `user@host:path`): true, with the name and the
  * directory there (either may be 0) */
 b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir);
@@ -95,7 +79,6 @@ typedef struct {
 } SourceFit;
 SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena);
 String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
-b32 Proj_IsRemote(Project *p);
 b32 Proj_FilesHere(Project *p); /* its files are under Proj_Root on this machine, whoever answers for them */
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
@@ -119,7 +102,6 @@ u32 Proj_Can(Project *p);
 /* what kind of project it is, for what the window may leave out: paused,
  * the first two need no looks at all, the third must still be told the view */
 typedef enum {
-    Proj_Local,   /* on this disk: the whole map is here */
     Proj_Whole,   /* elsewhere, sending the whole map (lopan serve) */
     Proj_InSight, /* elsewhere, building only what is in sight (flag in-sight) */
 } ProjKind;
@@ -158,12 +140,7 @@ String8 Proj_RemoteHost(Project *p); /* the machine it is on; empty: this one */
 /* a project elsewhere: its connection ended now, from any thread, so a
  * question waiting on it returns; nothing for one on this disk */
 void Proj_Interrupt(Project *p);
-void Proj_Serve(void);        /* `lopan serve`: the other end, on stdin and stdout */
-void Proj_Close(Project *p);  /* stops what it keeps running, frees it */
-b32 Proj_Changed(Project *p); /* cheap: might Proj_Refresh find something? */
-/* what git says, asked in `dir`, with nothing run that the repository's own configuration names. args: its command and what
- * follows; before it, `-c` and a setting, each apart */
-String8 Git_Ask(Arena *arena, String8 dir, String8 const *args, u32 count, String8 input, i32 *code);
+void Proj_Close(Project *p); /* stops what it keeps running, frees it */
 void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
  * are read and given to their plugin. */
@@ -197,16 +174,7 @@ void Proj_LoadSaved(Project *p, Index *ix, b32 layout); /* the saved layout (if 
 void Proj_Save(Project *p, Index *ix, u32 what);        /* Idx_Boxes and/or Idx_Labels */
 /* keep `groups` (a lopan file of group attributes) as this project's; empty: none */
 void Proj_SaveGroups(Project *p, String8 groups);
-String8 Proj_CachePath(Project *p, Arena *arena, char const *name); /* empty if the system has no cache */
-String8 Proj_Text(Project *p, String8 path);                        /* a file's text; empty if none */
-b32 Proj_FileAsMapped(Project *p, String8 path, String8 now);       /* its bytes now are those the map was made of */
-/* every import that names a file of the project: where it is written, the
- * target as written, and the file it was taken to mean */
-typedef struct {
-    String8 from, target, to;
-    u32 line;
-} ProjImport;
-ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count);
+String8 Proj_Text(Project *p, String8 path); /* a file's text; empty if none */
 Paint *Proj_Paint(Project *p, String8 path, u32 *count);
 /* ---- pages (lopan_page) ----
  * A node with more than its box holds (attribute `pages`, docs/remote.md)
@@ -467,30 +435,20 @@ u32 Trail_Where(Trail const *t, u32 k, u32 (*find)(void *ctx, String8 id), void 
 b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count);
 /* what of a file differs from the last commit, copied into `arena` */
 ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count);
-String8 Proj_Missing(Project *p, Arena *arena); /* languages with files here and no frontend installed: "go, rust" */
-void Proj_KeepRunning(Project *p);              /* keep frontends that can stay, for quick updates */
-void Proj_EndIdle(Project *p);                  /* end those not asked for a while (when no refresh is under way) */
-u32 Proj_FrontendsRunning(Project *p);          /* how many stay now */
-u64 Proj_LastMs(Project *p);                    /* what the last refresh cost */
-u32 Proj_LastParsed(Project *p);                /* and how many files went to a plugin */
-u32 Proj_FrontendCount(Project *p);
+u64 Proj_LastMs(Project *p);     /* what the last refresh cost */
+u32 Proj_LastParsed(Project *p); /* and how many files went to a plugin */
 
-/* lines and widest line of a text (tabs are 4 wide) */
-void Scan_TextMetrics(String8 text, u32 *lines, u32 *cols);
-u32 Scan_TextWraps(String8 text, u32 width); /* rows more, its lines wrapped at `width` columns */
-
-/* ---- editing (lopan_edit.c, docs/edit.md) ---- */
+/* ---- editing (docs/edit.md) ---- */
 
 /* Do one operation (a line of tab-separated fields) on the project's
- * files. `ix` is the project's current index. On success the operations
+ * files. On success the operations
  * that undo it exactly are added to `undo`, and the id of what was made or
  * moved to `now`; else `message` says why not. If it failed half way and
  * could not be put back, `undo` has what undoes the part that stays done:
  * a file's text may be nowhere else by then. On success `message` may
  * say what else was written (imports that followed a move). The caller
  * refreshes. */
-b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now);
-b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now); /* Edit_Apply, remote */
+b32 Edit_Apply(Project *p, String8 op, Out *undo, Out *message, Out *now);
 
 /* ---- the inbox (lopan_inbox.c, docs/inbox.md) ---- */
 
@@ -644,34 +602,22 @@ AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Arena *arena, Out *o);
 
 /* Other things to see on the map, each a command that reads the index and
  * prints attributes and edges under its own name. */
-typedef struct Layers Layers;
-Layers *Layers_Load(Project *p); /* lang/layers beside lopan, then .lopan/layers in the project */
+Layers *
+Layers_Load(Project *p); /* those of lang/layers that go by the index alone; none for a map that is not of files */
 void Layers_Release(Layers *l);
 u32 Layers_Count(Layers *l);
 String8 Layers_Name(Layers *l, u32 i);
 String8 Layers_Drawing(Layers *l, u32 i); /* tint, kind, mark or lines */
-b32 Layers_Own(Layers *l, u32 i);         /* it came with lopan, not with the project */
 /* say on the root which layers there are: `a . layer:<name> <drawing>` */
 void Layers_List(Layers *l, Index *ix);
 /* Run one (or take its kept answer) and add its records to the index; the
  * caller links. False, with a message, if there is no such layer or its
  * command failed. */
-b32 Layers_Run(Layers *l, Project *p, Index *ix, String8 name, Out *message); /* Fetch, then Take */
-b32 Layers_Fetch(Layers *l, Project *p, Index *ix, String8 name, Arena *arena, String8 *answer,
+b32 Layers_Run(Layers *l, Index *ix, String8 name, Out *message); /* Fetch, then Take */
+b32 Layers_Fetch(Layers *l, Index *ix, String8 name, Arena *arena, String8 *answer,
                  Out *message);                                                    /* slow; reads ix only */
 b32 Layers_Take(Layers *l, Index *ix, String8 name, String8 answer, Out *message); /* quick; into ix */
 b32 Layers_Has(Layers *l, String8 name);
-/* Layers made for a window on another machine, beside its questions (lopan serve; docs/remote.md, layer) */
-typedef struct Served Served;
-Served *Served_Make(Project *p, b32 quiet); /* not quiet: for a command in a terminal */
-void Served_Release(Served *s);             /* what is still running is ended */
-b32 Served_Want(Served *s, String8 name, b32 on, b32 by_user, Out *why);
-void Served_Stale(Served *s);                                /* all are made again at the next look */
-b32 Served_Look(Served *s, Project *p, b32 project_changed); /* is there something new to send? */
-void Served_Take(Served *s, Project *p, Index *ix); /* an index that was sent, to make them of; released later */
-String8 Served_Warning(Served *s, Arena *arena, String8 *name); /* what is to be said of them, one at a time */
-void Served_Into(Served *s, Index *ix);   /* which there are, and what those say that were asked for */
-b32 Served_Owns(Served *s, String8 name); /* is it the name of one that was asked for? */
 /* the layers that come with lopan: `lopan layer NAME`. False if NAME is not one. */
 b32 Layer_Builtin(String8 name, Index *ix, Out *out);
 

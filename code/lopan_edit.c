@@ -1,4 +1,4 @@
-#include "lopan.h"
+#include "code.h"
 #include <string.h>
 
 #include <stdlib.h>
@@ -88,7 +88,7 @@ internal String8 text_of(Edit *e, String8 path) {
     for (u32 i = e->change_count; i-- > 0;)
         if (Str8Match(e->changes[i].path, path))
             return e->changes[i].remove ? Str8(0, 0) : e->changes[i].text;
-    return Proj_Text(e->p, path);
+    return Code_Text(e->p, path);
 }
 
 internal b32 change(Edit *e, String8 path, String8 text, b32 remove, b32 is_dir) {
@@ -123,7 +123,7 @@ internal b32 change_moved(Edit *e, String8 from, String8 to, String8 text) {
     if (!change(e, to, text, b_false, b_false))
         return b_false;
     ArenaTemp scratch = ScratchGet(&e->arena, 1);
-    OS_Stat was = OS_StatPath(Str8PathJoin(scratch.arena, Proj_Root(e->p), from));
+    OS_Stat was = OS_StatPath(Str8PathJoin(scratch.arena, Code_Root(e->p), from));
     ScratchRelease(scratch);
     for (u32 i = 0; i < e->change_count; i++) {
         Change *c = &e->changes[i];
@@ -247,7 +247,7 @@ internal b32 good_path(String8 p) {
 
 internal b32 exists_on_disk(Edit *e, String8 path) {
     ArenaTemp scratch = ScratchGet(&e->arena, 1);
-    b32 yes = OS_StatPath(Str8PathJoin(scratch.arena, Proj_Root(e->p), path)).kind != OS_Kind_None;
+    b32 yes = OS_StatPath(Str8PathJoin(scratch.arena, Code_Root(e->p), path)).kind != OS_Kind_None;
     ScratchRelease(scratch);
     return yes;
 }
@@ -281,8 +281,8 @@ internal b32 move_tree(Edit *e, u32 at, String8 from, String8 to) {
         if (exists_on_disk(e, dest))
             return fail(e, "%.*s is already there", dest);
         ArenaTemp scratch = ScratchGet(&e->arena, 1);
-        String8 text = n->line1 ? Proj_Text(e->p, n->id)
-                                : OS_FileRead(e->arena, Str8PathJoin(scratch.arena, Proj_Root(e->p), n->id));
+        String8 text = n->line1 ? Code_Text(e->p, n->id)
+                                : OS_FileRead(e->arena, Str8PathJoin(scratch.arena, Code_Root(e->p), n->id));
         ScratchRelease(scratch);
         return change(e, n->id, Str8(0, 0), b_true, b_false) && change_moved(e, n->id, dest, text);
     }
@@ -1104,7 +1104,7 @@ internal b32 fix_own_package(Edit *e, ImportFix *fx, String8 from, String8 to) {
  *                       (module App.Types where). */
 internal b32 fix_imports(Edit *e, String8 from, String8 to) {
     u32 count = 0;
-    ProjImport *imps = Proj_Imports(e->p, e->arena, &count);
+    ProjImport *imps = Code_Imports(e->p, e->arena, &count);
     ImportFix fx = { 0 };
     fx.renamed = PushArrayNoZero(e->arena, Renamed, count + e->ix->node_count + 1);
     fx.roots = PushArrayNoZero(e->arena, String8, count + 1);
@@ -1598,7 +1598,7 @@ internal void remove_empty_dirs(Edit *e, String8 path) {
     /* a directory that lost its last file goes too, as git would have it */
     Arena *arena = e->arena;
     for (String8 up = Str8PathDir(path); up.size; up = Str8PathDir(up)) {
-        String8 full = Str8PathJoin(arena, Proj_Root(e->p), up);
+        String8 full = Str8PathJoin(arena, Code_Root(e->p), up);
         if (OS_DirListKinds(arena, full).count)
             break;
         if (!OS_Remove(full))
@@ -1747,12 +1747,10 @@ internal String8 folders_left(Edit *e, String8 root) {
 internal OS_Stat other_now(Edit *e, String8 other) {
     if (!other.size || !good_path(other))
         return (OS_Stat){ 0 };
-    return OS_StatPath(Str8PathJoin(e->arena, Proj_Root(e->p), other));
+    return OS_StatPath(Str8PathJoin(e->arena, Code_Root(e->p), other));
 }
 
-b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
-    if (Proj_IsRemote(p))
-        return Proj_RemoteEdit(p, op, undo, message, now); /* made where the files are */
+b32 Code_Edit(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *now) {
     Edit ed = { 0 };
     Edit *e = &ed;
     e->p = p;
@@ -1832,7 +1830,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
      * else changed it since the last look. Then nothing is written at all.
      * (The plain operations an undo is written in say whole files, not
      * places in them: they are not held against the map.) */
-    String8 root_dir = Proj_Root(p);
+    String8 root_dir = Code_Root(p);
     for (u32 i = 0; i < e->change_count && ok; i++) {
         Change *c = &e->changes[i];
         String8 full = Str8PathJoin(e->arena, root_dir, c->path);
@@ -1866,17 +1864,17 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         b32 unreadable = st.size > 0 && !c->before.size;
         if (unreadable) {
             ok = fail(e, "%.*s can't be read: nothing was changed", c->path);
-        } else if (!primitive && !Proj_FileAsMapped(p, c->path, c->before)) {
+        } else if (!primitive && !Code_FileAsMapped(p, c->path, c->before)) {
             ok = fail(e, "%.*s was changed by something else since the map last looked: nothing was changed. Ask again",
                       c->path);
-            Proj_Touch(p); /* the next look reads everything */
+            Code_Touch(p); /* the next look reads everything */
         }
     }
 
     if (ok) {
         /* what is there now, as the operations that bring it back; they are
          * read top to bottom, so directories are made before files are put in them */
-        String8 root = Proj_Root(p);
+        String8 root = Code_Root(p);
         Out dirs_back = OutMake(), files_back = OutMake(), rm_back = OutMake();
         u32 dir_count = 0;
         DirWas *dirs = dirs_before(e, root, &dir_count);
@@ -1929,7 +1927,7 @@ b32 Edit_Apply(Project *p, Index *ix, String8 op, Out *undo, Out *message, Out *
         for (u32 k = 0; k < e->stale_count; k++)
             OutStr(message, Str8F(e->arena, "%s%.*s", k ? ", " : "", Str8Expand(e->stale[k])));
     }
-    String8 left = ok && !primitive ? folders_left(e, Proj_Root(p)) : Str8(0, 0);
+    String8 left = ok && !primitive ? folders_left(e, Code_Root(p)) : Str8(0, 0);
     if (message && left.size)
         OutStr(message, Str8F(e->arena, "%s%.*s", e->rewrites || e->stale_count ? "; " : "", Str8Expand(left)));
     ArenaRelease(e->arena);

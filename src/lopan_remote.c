@@ -1,4 +1,8 @@
-/* ---- a project on another machine (docs/remote.md) ----
+#include "lopan.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+/* ---- a project, asked of whoever has it (docs/remote.md) ----
  *
  * lopan runs there, next to the files (`lopan serve`), and the window here
  * talks to it through any program that joins a stdin and a stdout to that
@@ -16,14 +20,6 @@
  * index format. The window asks, lopan there answers `ok` or `no` (and
  * why); one question at a time. */
 
-/* ---- what changed, node by node (index-delta) ----
- *
- * Every record of an index belongs to one node: n, a, b and l to the node
- * they name, e and r to their source. A delta names the nodes whose
- * records changed (`node ID`) or are gone (`drop ID`), then the records
- * of the changed ones; the window drops those nodes' old records, adds the
- * new ones, and has the index as it is now. */
-
 #define FNV_START 1469598103934665603ull
 
 internal u64 fnv_line(u64 h, String8 line) {
@@ -32,444 +28,13 @@ internal u64 fnv_line(u64 h, String8 line) {
     return (h ^ '\n') * 1099511628211ull;
 }
 
-/* ---- there: lopan serve ---- */
-
-/* the nodes of an index, in the order of their ids, each with numbers made from its records */
-typedef struct {
-    String8 *ids;
-    u64 *sums;
-    /* of what layers say of it, a number of its own: when only this is another, nothing of the project changed */
-    u64 *layers;
-    u32 count;
-} Sums;
-
-/* what lopan serve remembers between questions */
-typedef struct {
-    Project *p;
-    u32 flags;         /* a project is opened with these (Proj_Quiet and so on) */
-    Arena *sent_arena; /* what the index as last sent was */
-    Sums sent;
-    u64 version; /* of the index as last sent; 0: none sent */
-    /* an index too long for one answer, of which parts are still to be asked for (index-part); 0: none */
-    Index *rest;
-    IdxAt rest_at;
-    u64 rest_most;
-    /* the next of them, written while the window still reads the one before: neither end waits for the other then */
-    Out ahead;
-    b32 ahead_made, ahead_last;
-    b32 edited; /* it changed the files itself and looked again: the next refresh says so, though that look finds nothing new */
-    u32 edited_parsed; /* ... and how many files that look read, said with it */
-    Served *layers;    /* those asked for */
-    b32 greeted; /* what it has to say of itself (no frontends, languages it can't read) is said: once, in its first refresh */
-} Serving;
-
-internal u64 sum_with(u64 h, u64 v) {
-    h = (h ^ v) * 0xff51afd7ed558ccdull;
-    return h ^ (h >> 32);
-}
-
-/* each node's records as one number, from the index in memory: its text is hundreds of MB in a big project, and nearly
- * none of it is new. The index is linked, so its nodes are in the order of their ids */
-internal Sums index_sums(Index *ix, Served *layers, Arena *arena) {
-    Sums s = { PushArrayNoZero(arena, String8, ix->node_count + 1), PushArrayNoZero(arena, u64, ix->node_count + 1),
-               PushArray(arena, u64, ix->node_count + 1), ix->node_count };
-    /* the ids that edges and mentions lead to: each hashed once, not each time it is named */
-    ArenaTemp t = ScratchGet(&arena, 1);
-    u64 *ids = PushArrayNoZero(t.arena, u64, ix->node_count + 1);
-    for (u32 i = 0; i < ix->node_count; i++) {
-        Node *n = &ix->nodes[i];
-        ids[i] = Str8Hash(n->id);
-        s.ids[i] = Str8Copy(arena, n->id);
-        u64 h = sum_with(Str8Hash(n->parent_id), Str8Hash(n->kind));
-        h = sum_with(h, Str8Hash(n->hash));
-        h = sum_with(h, (u64)n->line0 << 32 | n->line1);
-        s.sums[i] = sum_with(h, Str8Hash(n->name));
-    }
-    for (u32 i = 0; i < ix->attr_count; i++) {
-        Attr *a = &ix->attrs[i];
-        b32 of_layer = Served_Owns(layers, a->key) || (a->node == ix->root && Str8HasPrefix(a->key, Str8Lit("layer")));
-        u64 *sum = of_layer ? &s.layers[a->node] : &s.sums[a->node];
-        *sum = sum_with(sum_with(*sum, Str8Hash(a->key)), Str8Hash(a->value));
-    }
-    for (u32 i = 0; i < ix->edge_count; i++) {
-        Edge *e = &ix->edges[i];
-        u64 *sum = Served_Owns(layers, e->type) ? &s.layers[e->src] : &s.sums[e->src];
-        u64 h = sum_with(sum_with(*sum, Str8Hash(e->type)), ids[e->dst]);
-        *sum = sum_with(sum_with(h, e->count), Str8Hash(e->how));
-    }
-    for (u32 i = 0; i < ix->ref_count; i++) {
-        Ref *r = &ix->refs[i];
-        u64 h = sum_with(sum_with(s.sums[r->src], Str8Hash(r->type)), (u64)r->line << 32 | r->col);
-        h = sum_with(sum_with(h, Str8Hash(r->name)), ids[r->dst]);
-        s.sums[r->src] = sum_with(h, r->guess ? 1 : 2);
-    }
-    ScratchRelease(t);
-    return s;
-}
-
-enum {
-    SENT_OF_INDEX = Idx_Nodes | Idx_Edges | Idx_Attrs | Idx_Refs
-};
-
-internal void serve_rest_over(Serving *st) {
-    if (st->rest)
-        Idx_Release(st->rest);
-    st->rest = 0;
-    if (st->ahead.arena)
-        ArenaRelease(st->ahead.arena);
-    st->ahead = (Out){ 0 };
-    st->ahead_made = b_false;
-}
-
-/* the next part of the whole index is written, if there is one and it isn't yet */
-internal void serve_ahead(Serving *st) {
-    if (!st->rest || st->ahead_made)
-        return;
-    if (st->ahead.arena)
-        ArenaClear(st->ahead.arena);
-    else
-        st->ahead = OutMake();
-    st->ahead_last = Idx_WritePart(st->rest, &st->ahead, SENT_OF_INDEX, 0, &st->rest_at, st->rest_most);
-    st->ahead_made = b_true;
-}
-
-/* the next part of the whole index: its version, and ` more` if it isn't the last */
-internal void serve_part(Serving *st, Out *o) {
-    serve_ahead(st);
-    OutF(o, "%llu%s\n", (unsigned long long)st->version, st->ahead_last ? "" : " more");
-    OutStr(o, OutString(&st->ahead));
-    st->ahead_made = b_false;
-    if (st->ahead_last)
-        serve_rest_over(st);
-}
-
-/* what changed since the index sent last (`now` is what this one is), as a delta's lines; false if they come to more than
- * `most` bytes (0: no limit) */
-internal b32 serve_changes(Serving *st, Index *ix, Sums now, u64 most, Out *o) {
-    /* those gone, then those that changed or are new: both lists are in the order of the ids */
-    ArenaTemp t = ScratchGet(&o->arena, 1);
-    Sums was = st->sent;
-    u8 *changed = PushArray(t.arena, u8, now.count + 1);
-    Out nodes = OutMake();
-    for (u32 a = 0, b = 0; a < was.count || b < now.count;) {
-        int c = a == was.count ? 1 : b == now.count ? -1 : Str8Cmp(was.ids[a], now.ids[b]);
-        if (c < 0) {
-            OutStr(o, Str8Lit("drop\t"));
-            OutField(o, was.ids[a]);
-            OutStr(o, Str8Lit("\n"));
-        } else if (c > 0 || was.sums[a] != now.sums[b] || was.layers[a] != now.layers[b]) {
-            b32 only_layers = c == 0 && was.sums[a] == now.sums[b]; /* what is said of it, and not what it is */
-            changed[b] = 1;
-            OutStr(&nodes, Str8Lit("node\t"));
-            OutField(&nodes, now.ids[b]);
-            OutStr(&nodes, only_layers ? Str8Lit("\tshown\n") : Str8Lit("\n"));
-        }
-        a += c <= 0;
-        b += c >= 0;
-    }
-    OutStr(o, OutString(&nodes));
-    ArenaRelease(nodes.arena);
-    b32 all = b_true;
-    if (OutString(o).size) {
-        Out records = OutMake();
-        IdxAt at = { 0 };
-        all = Idx_WritePart(ix, &records, SENT_OF_INDEX, changed, &at, most);
-        String8 text = OutString(&records);
-        Str8Eat(&text, '\n'); /* (not its first line, which says what it is) */
-        if (all)
-            OutStr(o, text);
-        ArenaRelease(records.arena);
-    }
-    ScratchRelease(t);
-    return all && (!most || OutString(o).size <= most);
-}
-
-/* index-delta HAVE [MOST]: the index, whole (`full V`) or, when the window has
- * version HAVE of it, what changed since (`delta HAVE V`). An answer of
- * more than some MOST bytes is given in parts (`full V more`, index-part) */
-internal void serve_index_delta(Serving *st, String8 body, Out *o) {
-    String8 most_said = body, have = Str8Eat(&most_said, '\t');
-    u64 most = Str8ToU64(Str8Eat(&most_said, '\t'), 10);
-    serve_rest_over(st);
-    Index *ix = Idx_Make();
-    Proj_Index(st->p, ix);
-    Served_Into(st->layers, ix);
-    Arena *next = ArenaAlloc(GB(1));
-    Sums now = index_sums(ix, st->layers, next);
-
-    Out changes = OutMake();
-    if (st->version && have.size && Str8ToU64(have, 10) == st->version && serve_changes(st, ix, now, most, &changes)) {
-        u64 from = st->version;
-        if (OutString(&changes).size)
-            st->version++;
-        OutF(o, "delta %llu %llu\n", (unsigned long long)from, (unsigned long long)st->version);
-        OutStr(o, OutString(&changes));
-        Served_Take(st->layers, st->p, ix);
-    } else {
-        st->version++;
-        st->rest = ix;
-        st->rest_at = (IdxAt){ 0 };
-        st->rest_most = most;
-        OutStr(o, Str8Lit("full "));
-        serve_part(st, o);
-    }
-    ArenaRelease(changes.arena);
-    if (st->sent_arena)
-        ArenaRelease(st->sent_arena);
-    st->sent_arena = next;
-    st->sent = now;
-}
-
-/* a file's colours, a line each: LINE COL LEN CLASS */
-internal void serve_paints(Project *p, String8 path, Out *o) {
-    u32 count = 0;
-    Paint *paints = Proj_Paint(p, path, &count);
-    for (u32 i = 0; i < count; i++)
-        OutF(o, "%u\t%u\t%u\t%u\n", paints[i].line, paints[i].col, paints[i].len, paints[i].cls);
-}
-
-/* a file's changes, a line each: LINE0 LINE1 ONLY_REMOVED OLD */
-internal void serve_hunks(Project *p, Arena *arena, String8 path, Out *o) {
-    u32 count = 0;
-    ProjHunk *hunks = Proj_Hunks(p, arena, path, &count);
-    for (u32 i = 0; i < count; i++) {
-        OutF(o, "%u\t%u\t%u\t", hunks[i].line0, hunks[i].line1, hunks[i].only_removed ? 1 : 0);
-        OutField(o, hunks[i].old);
-        OutStr(o, Str8Lit("\n"));
-    }
-}
-
-/* is `word` among the words of a refresh's flags? */
-internal b32 refresh_flag(String8 flags, char const *word) {
-    while (flags.size)
-        if (Str8Match(Str8Eat(&flags, ' '), Str8C(word)))
-            return b_true;
-    return b_false;
-}
-
-/* what lopan here has to warn of, as a line after a refresh's first
- * (warn PLACE TEXT ARG): that it has no frontends, or the languages it
- * cannot read. The phrases are the window's own, so it can translate them */
-internal void serve_greeting(Project *p, Arena *arena, Out *o) {
-    if (!Proj_FrontendCount(p)) {
-        OutStr(o, Str8Lit("\nwarn\t\tno language frontends found"));
-        return;
-    }
-    String8 missing = Proj_Missing(p, arena);
-    if (missing.size) {
-        OutStr(o, Str8Lit("\nwarn\t\tno grammar installed for: %.*s  (shown as text)\t"));
-        OutField(o, missing);
-    }
-}
-
-/* layer NAME 1 [WORDS], layer NAME 0: a layer that needs the files is made here from now on, or not any more. What it says
- * comes with a later index. Among WORDS `user`: a person asked for it; those not known here are passed over */
-internal b32 serve_layer(Serving *st, Arena *arena, String8 body, Out *o) {
-    String8 f[3];
-    Wire_Fields(arena, body, f, 3);
-    return Served_Want(st->layers, f[0], Str8Match(f[1], Str8Lit("1")), refresh_flag(f[2], "user"), o);
-}
-
-/* one question answered: into `o`, and the word to answer with */
-internal String8 serve_one(Serving *st, Arena *arena, String8 word, String8 body, Out *o) {
-    Project **pp = &st->p;
-    Project *p = *pp;
-    String8 f[4];
-
-    if (Str8Match(word, Str8Lit("hello"))) {
-        /* hello N: the protocol spoken here, and who says so. Whether N is it is the asker's to judge */
-        String8 answer[2] = { Str8F(arena, "%u", REMOTE_PROTOCOL), Str8Lit("lopan " LOPAN_VERSION) };
-        Wire_Put(o, answer, 2);
-        return Str8Lit("ok");
-    }
-    if (Str8Match(word, Str8Lit("open"))) {
-        /* open DIR GRAIN: ok ROOT NAME FLAGS GRAINS */
-        Wire_Fields(arena, body, f, 2);
-        serve_rest_over(st);
-        Served_Release(st->layers);
-        st->layers = 0;
-        if (p)
-            Proj_Close(p);
-        *pp = p = Proj_Open(f[0], f[1], st->flags);
-        st->version = 0; /* another project: the next index is whole */
-        st->greeted = b_false;
-        if (!p) {
-            OutF(o, "%.*s is not a directory there", Str8Expand(f[0]));
-            return Str8Lit("no");
-        }
-        Proj_KeepRunning(p);
-        st->layers = Served_Make(p, (st->flags & Proj_Quiet) != 0);
-        /* its grains. For one that isn't among them the map is cut by `def`, and says so by putting that first */
-        char const *const own[] = { "file", "interface", "def", "block" };
-        b32 known = b_false;
-        for (u32 i = 0; i < ArrayCount(own); i++)
-            known = known || Str8Match(p->grain, Str8C(own[i]));
-        String8 grains = known ? Str8Lit("file interface def block") : Str8Lit("def file interface block");
-        String8 answer[4] = { p->root, p->name, Str8Lit("index-parts files edit-move edit-rename edit-remove edit-new"),
-                              grains };
-        Wire_Put(o, answer, 4);
-        return Str8Lit("ok");
-    }
-    if (!p) {
-        OutStr(o, Str8Lit("no project open (ask `open` first)"));
-        return Str8Lit("no");
-    }
-
-    if (Str8Match(word, Str8Lit("refresh"))) {
-        /* refresh, FLAGS, VIEW: CHANGED MS PARSED. lopan builds the whole
-         * map, so the view changes nothing here, nor does `paused` (the
-         * window doesn't ask while it is). `all`: every file is looked at */
-        String8 rest = body;
-        if (refresh_flag(Str8Eat(&rest, '\n'), "all"))
-            Proj_Touch(p);
-        b32 changed = Proj_Refresh(p);
-        u32 parsed = Proj_LastParsed(p);
-        if (st->edited) {
-            changed = b_true;
-            parsed += st->edited_parsed;
-        }
-        st->edited = b_false;
-        st->edited_parsed = 0;
-        changed |= Served_Look(st->layers, p, changed);
-        OutF(o, "%u\t%llu\t%u", changed ? 1 : 0, (unsigned long long)Proj_LastMs(p), parsed);
-        String8 name, said = st->greeted ? Served_Warning(st->layers, arena, &name) : Str8(0, 0);
-        if (!st->greeted)
-            serve_greeting(p, arena, o);
-        else if (said.size) {
-            OutStr(o, Str8Lit("\nwarn\t\t"));
-            OutField(o, said);
-            OutStr(o, Str8Lit("\t"));
-            OutField(o, name);
-        }
-        st->greeted = b_true;
-    } else if (Str8Match(word, Str8Lit("grain"))) {
-        /* grain NAME: the same project, cut another way, on this connection */
-        Wire_Fields(arena, body, f, 1);
-        Project *q = Proj_Open(p->root, f[0], st->flags);
-        if (!q) {
-            OutStr(o, Str8Lit("the project could not be opened again"));
-            return Str8Lit("no");
-        }
-        Proj_KeepRunning(q);
-        serve_rest_over(st);
-        Proj_Close(p);
-        *pp = q;
-        Served_Stale(st->layers);
-        st->version = 0; /* another index: the next is whole */
-    } else if (Str8Match(word, Str8Lit("index-delta"))) {
-        serve_index_delta(st, body, o);
-    } else if (Str8Match(word, Str8Lit("index-part"))) {
-        if (!st->rest || Str8ToU64(body, 10) != st->version) {
-            OutStr(o, Str8Lit("no part of that index is left"));
-            return Str8Lit("no");
-        }
-        serve_part(st, o);
-    } else if (Str8Match(word, Str8Lit("files"))) {
-        /* files, a line each ID or ID K: a t record each (t ID TEXT SPANS HUNKS
-         * [K]), as a delta has them. lopan's files have no pages: asked for
-         * one, the record is empty, with its K */
-        Arena *more_arena = ArenaAlloc(GB(4));
-        for (String8 rest = body; rest.size;) {
-            String8 asked = Str8Eat(&rest, '\n');
-            if (!asked.size)
-                continue;
-            String8 of_page = asked;
-            String8 path = Str8Unescape(arena, Str8Eat(&of_page, '\t'));
-            if (of_page.size) {
-                String8 page_k = Str8Eat(&of_page, '\t');
-                String8 none[5] = { path, Str8(0, 0), Str8(0, 0), Str8(0, 0), page_k };
-                OutStr(o, Str8Lit("t\t"));
-                Wire_Put(o, none, 5);
-                OutStr(o, Str8Lit("\n"));
-                continue;
-            }
-            Out more = { .arena = more_arena }; /* its colours, then what changed */
-            ArenaClear(more_arena);
-            serve_paints(p, path, &more);
-            usize paints = OutString(&more).size;
-            serve_hunks(p, arena, path, &more);
-            String8 record[4] = { path, Proj_Text(p, path), Str8Prefix(OutString(&more), paints),
-                                  Str8Skip(OutString(&more), paints) };
-            OutStr(o, Str8Lit("t\t"));
-            Wire_Put(o, record, 4);
-            OutStr(o, Str8Lit("\n"));
-        }
-        ArenaRelease(more_arena);
-    } else if (Str8Match(word, Str8Lit("edit"))) {
-        /* edit OP: DONE UNDO MESSAGE NOW */
-        Index *ix = Idx_Make();
-        Proj_Index(p, ix);
-        Out undo = OutMake(), message = OutMake(), now = OutMake();
-        b32 done = Edit_Apply(p, ix, body, &undo, &message, &now);
-        if (done || OutString(&undo).size) {
-            /* Looked at again at once: an edit is held against what the files
-             * were when the map was made, and the next edit, sent before any
-             * refresh, would else be refused for this one's own change. */
-            Proj_Touch(p);
-            Proj_Refresh(p);
-            st->edited = b_true;
-            st->edited_parsed += Proj_LastParsed(p);
-        }
-        String8 answer[4] = { done ? Str8Lit("1") : Str8Lit("0"), OutString(&undo), OutString(&message),
-                              OutString(&now) };
-        Wire_Put(o, answer, 4);
-        ArenaRelease(undo.arena);
-        ArenaRelease(message.arena);
-        ArenaRelease(now.arena);
-        Idx_Release(ix);
-    } else if (Str8Match(word, Str8Lit("layer"))) {
-        return serve_layer(st, arena, body, o) ? Str8Lit("ok") : Str8Lit("no");
-    } else {
-        OutF(o, "lopan here does not know `%.*s` (protocol %u)", Str8Expand(word), REMOTE_PROTOCOL);
-        return Str8Lit("no");
-    }
-    return Str8Lit("ok");
-}
-
-internal void serve_over(Serving *st) {
-    serve_rest_over(st);
-    Served_Release(st->layers);
-    Proj_Close(st->p);
-    if (st->sent_arena)
-        ArenaRelease(st->sent_arena);
-}
-
-/* Answer questions on stdin, on stdout, until stdin ends or `quit`.
- * Nothing else may write to stdout meanwhile. */
-void Proj_Serve(void) {
-    Wire *in = (Wire *)calloc(1, sizeof(Wire));
-    in->fd = OS_STDIN;
-    Serving st = { .flags = Proj_Quiet };
-    for (;;) {
-        /* A frontend that stays is ended when nothing was asked for a while: a refresh does that, but a window that is
-         * paused, or behind a connection that sleeps, asks for none. Without one this waits as long as it takes */
-        while (in->at == in->len && Proj_FrontendsRunning(st.p) &&
-               !OS_ReadWithin(in->fd, (u32)Min(front_idle_ms(), 60 * 60 * 1000)))
-            Proj_EndIdle(st.p);
-        ArenaTemp t = ScratchGet(0, 0);
-        String8 word, body;
-        if (!Wire_Read(in, t.arena, &word, &body) || Str8Match(word, Str8Lit("quit"))) {
-            ScratchRelease(t);
-            break;
-        }
-        Out o = OutMake();
-        String8 answer = serve_one(&st, t.arena, word, body, &o);
-        Wire_Write(OS_STDOUT, answer, OutString(&o));
-        ArenaRelease(o.arena);
-        ScratchRelease(t);
-        serve_ahead(&st);
-    }
-    serve_over(&st);
-    free(in);
-}
-
 /* ---- here: the window's side ---- */
 
 typedef struct Remote {
     /* how a question gets there: over a pipe to a program that serves, or by a call, answered in this one */
     OS_Proc proc;
     Wire wire;
-    Serving *here;          /* 0: over the pipe */
+    void *here;             /* 0: over the pipe */
     String8 name, via, dir; /* what it is called here, how it is reached, and the directory there */
     String8 with, host;     /* the program that serves it (empty: lopan), the machine (empty: this one) */
     /* the files asked or sent already: kept while their node's records stay the same */
@@ -520,12 +85,27 @@ typedef struct Remote {
     String8 missing;   /* those it can't show this time, a line each: the name, what would make it possible */
 } Remote;
 
+/* A project as lopan knows it: what it is called and where its things are kept, and the way to whoever has it */
+struct Project {
+    Arena *arena;
+    String8 root, name, grain;
+    b32 quiet;
+    b32 hinted;     /* the next refresh looks at everything (Proj_Touch) */
+    b32 files_here; /* its files are in `root`, a directory of this machine */
+    u64 last_ms;    /* what the last refresh cost */
+    u32 last_parsed;
+    Remote *remote;
+};
+
+/* set where the one that answers is linked in (lopan_wire.h) */
+CodeByCall const *Code_InHere;
+
 /* the question answered in this program, with no pipe between. The answer is written apart and then copied: what answers
  * takes scratch arenas of its own, and `arena` may be one of them */
 internal b32 remote_call(Remote *r, Arena *arena, String8 word, String8 body, String8 *answer) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = OutMake();
-    r->last_word = serve_one(r->here, t.arena, word, body, &o); /* `ok` or `no`: words of the program itself */
+    r->last_word = Code_InHere->ask(r->here, t.arena, word, body, &o); /* `ok` or `no`: words of the program itself */
     *answer = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
     ScratchRelease(t);
@@ -977,25 +557,19 @@ b32 Proj_IndexCame(Project *p) {
 }
 
 b32 Proj_OnlyShown(Project *p) {
-    return p->remote && p->remote->only_shown;
+    return p->remote->only_shown;
 }
 
 b32 Proj_ReadChanged(Project *p) {
-    return p->remote && p->remote->read_changed;
-}
-
-b32 Proj_IsRemote(Project *p) {
-    return p && p->remote;
+    return p->remote->read_changed;
 }
 
 b32 Proj_FilesHere(Project *p) {
-    return p && (!p->remote || p->files_here);
+    return p && p->files_here;
 }
 
 u32 Proj_Can(Project *p) {
     u32 all = Source_Files | Source_Edits;
-    if (!Proj_IsRemote(p))
-        return all;
     /* (`lopan serve` of before 0.11 says none of it, and can do it all) */
     if (!p->remote->with.size && !(p->remote->flags & Source_Files))
         return all;
@@ -1029,12 +603,10 @@ internal u32 source_flags(String8 words) {
 }
 
 u32 Proj_Source(Project *p) {
-    return p && p->remote ? p->remote->flags : 0;
+    return p ? p->remote->flags : 0;
 }
 
 ProjKind Proj_Kind(Project *p) {
-    if (!Proj_IsRemote(p))
-        return Proj_Local;
     return (p->remote->flags & Source_InSight) ? Proj_InSight : Proj_Whole;
 }
 
@@ -1321,8 +893,7 @@ String8 *Proj_SourcesKnown(Arena *arena, u32 *count) {
 
 internal void remote_close(Remote *r) {
     if (r->here) {
-        serve_over(r->here);
-        free(r->here);
+        Code_InHere->over(r->here);
     } else {
         if (!r->dead)
             Wire_Write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
@@ -1344,7 +915,6 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
     Arena *parena = ArenaAlloc(MB(16)); /* (some names: what is big is kept in `r`) */
     Project *p = PushStruct(parena, Project);
     p->arena = parena;
-    p->file_arena = ArenaAlloc(MB(1));
     p->remote = r;
     r->name = Str8Copy(parena, r->name);
     r->with = Str8Copy(parena, r->with);
@@ -1361,10 +931,7 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
     p->files_here = files_here;
     p->root = files_here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
     p->grain = Str8Copy(parena, grain);
-    p->file_grain = Str8Match(grain, Str8Lit("file"));
-    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
     p->quiet = (flags & Proj_Quiet) != 0;
-    p->home = Lopan_Home(parena);
     return p;
 }
 
@@ -1543,7 +1110,7 @@ internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, S
     }
     Wire_Fields(arena, answer, f, 5); /* ROOT NAME [FLAGS [GRAINS [MISSING]]] */
     r->flags = source_flags(f[2]);
-    r->name = r->here ? f[1] : Str8Lit("lopan serve"); /* what is said to have ended, if it does */
+    r->name = r->here ? f[1] : Str8Lit("lopan-code"); /* what is said to have ended, if it does */
     return b_true;
 }
 
@@ -1565,42 +1132,50 @@ internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Ar
 internal Remote *remote_by_call(u32 flags) {
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
-    r->here = (Serving *)calloc(1, sizeof(Serving));
-    r->here->flags = flags;
+    r->here = Code_InHere->make(flags);
     r->lean = (flags & Proj_Lean) != 0;
     return r;
 }
 
-/* The directory `dir` of this machine, asked the same questions as one elsewhere, but answered in this program, by a
- * call: nothing is started. 0 if not; *error says why */
-Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
-    *error = Str8(0, 0);
-    return open_here(remote_by_call(flags), dir, grain, flags, arena, error);
+/* the program that reads code: beside this one, else on the PATH */
+internal String8 code_program(Arena *arena) {
+    String8 near = Str8PathJoin(arena, Str8PathDir(OS_ExePath(arena)), Str8Lit("lopan-code" OS_EXE));
+    return OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-code");
 }
 
-/* The same, answered by `lopan serve`, started for it: the lopan beside this program. Without one there, by a call */
-Project *Proj_OpenServed(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
-    *error = Str8(0, 0);
-    String8 near = Str8PathJoin(arena, Str8PathDir(OS_ExePath(arena)), Str8Lit("lopan" OS_EXE));
-    OS_Proc proc = { 0 };
-    if (OS_StatPath(near).kind == OS_Kind_File) {
-        String8 argv[2] = { near, Str8Lit("serve") };
-        proc = OS_ProcStart(argv, 2, Str8(0, 0), b_false);
+/* the way to whoever reads a directory of this machine: a lopan-code started for it. 0 if there is none; *error says why */
+internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
+    if (Code_InHere)
+        return remote_by_call(flags);
+    String8 argv[4] = { code_program(arena), Str8Lit("serve") };
+    u32 argc = 2;
+    if (!(flags & Proj_Quiet))
+        argv[argc++] = Str8Lit("--loud");
+    if (flags & Proj_NoColours)
+        argv[argc++] = Str8Lit("--no-colours");
+    OS_Proc proc = OS_ProcStart(argv, argc, Str8(0, 0), b_false);
+    if (!proc.pid) {
+        *error = Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
+        return 0;
     }
-    if (!proc.pid)
-        return Proj_OpenHere(dir, grain, flags, arena, error);
     Remote *r = (Remote *)calloc(1, sizeof(Remote));
     r->kept = ArenaAlloc(GB(16));
     r->proc = proc;
     r->wire.fd = proc.out;
     opening_starts(proc);
-    if (remote_hello(r, arena, near, near, Str8(0, 0), error))
-        return open_here(r, dir, grain, flags, arena, error);
+    if (remote_hello(r, arena, argv[0], argv[0], Str8(0, 0), error))
+        return r;
     opening_over();
     if (!error->size)
-        *error = Str8F(arena, "`%.*s` ended without answering", Str8Expand(near));
+        *error = Str8Lit("lopan-code, which reads a folder of code, is not beside this program and not on the PATH");
     remote_close(r);
     return 0;
+}
+
+Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+    *error = Str8(0, 0);
+    Remote *r = remote_here(flags, arena, error);
+    return r ? open_here(r, dir, grain, flags, arena, error) : 0;
 }
 
 /* those records of a part that are wanted (Idx_Nodes and so on), as they stand */
@@ -1630,7 +1205,10 @@ internal void part_print(String8 part, u32 what, Out *o) {
  * come whole */
 b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error) {
     String8 f[5];
-    Remote *r = remote_by_call(0);
+    *error = Str8(0, 0);
+    Remote *r = remote_here(0, arena, error);
+    if (!r)
+        return b_false;
     if (!remote_opens(r, dir, grain, arena, f, error)) {
         remote_close(r);
         return b_false;
@@ -1671,8 +1249,6 @@ internal TextSpan *spans_parse(Arena *arena, String8 spans, u32 *count);
  * TAB find TEXT, and the answer ends in the same and in how many pages it has */
 b32 Proj_Page(Project *p, PageAsk const *ask, Arena *arena, PageAnswer *page) {
     MemZero(page, sizeof(*page));
-    if (!Proj_IsRemote(p))
-        return b_false;
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
@@ -1772,17 +1348,15 @@ void Proj_Find(Project *p, String8 words, u32 max, Arena *arena, FindAnswer *fou
 /* the connection ended now, from any thread: a question waiting on it
  * returns (the window quits while the network has gone quiet) */
 void Proj_Interrupt(Project *p) {
-    if (Proj_IsRemote(p) && !p->remote->here)
+    if (!p->remote->here)
         OS_ProcKill(&p->remote->proc);
 }
 
 b32 Proj_Gone(Project *p) {
-    return Proj_IsRemote(p) && p->remote->dead;
+    return p->remote->dead;
 }
 
 u64 Proj_WaitedMs(Project *p) {
-    if (!Proj_IsRemote(p))
-        return 0;
     u64 asked = __atomic_load_n(&p->remote->asked_ms, __ATOMIC_RELAXED);
     u64 now = OS_NowMs();
     return asked && now > asked ? now - asked : 0;
@@ -1790,21 +1364,17 @@ u64 Proj_WaitedMs(Project *p) {
 
 /* the machine it is on; empty: this one */
 String8 Proj_RemoteHost(Project *p) {
-    return Proj_IsRemote(p) ? p->remote->host : Str8(0, 0);
+    return p->remote->host;
 }
 
 /* the remote's name and the directory there: "name\tdir"; empty for a local one */
 String8 Proj_RemotePlace(Project *p, Arena *arena) {
-    if (!Proj_IsRemote(p))
-        return Str8(0, 0);
     return Str8F(arena, "%.*s\t%.*s", Str8Expand(p->remote->name), Str8Expand(p->remote->dir));
 }
 
 /* the place that opens this project again (Proj_PlaceIsRemote): its source,
  * its machine and the root it answered, its arguments; empty for a local one */
 String8 Proj_PlaceAgain(Project *p, Arena *arena) {
-    if (!Proj_IsRemote(p))
-        return Str8(0, 0);
     Remote *r = p->remote;
     Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
@@ -1816,13 +1386,6 @@ String8 Proj_PlaceAgain(Project *p, Arena *arena) {
     if (r->args.size)
         OutF(&o, "\t%.*s", Str8Expand(r->args));
     return Str8(start, (usize)(arena->base + arena->pos - start));
-}
-
-/* might a refresh find something? Only a refresh can tell: it is asked
- * each time the window looks (Proj_Look) */
-internal b32 remote_changed(Project *p) {
-    (void)p;
-    return b_true;
 }
 
 /* what a source said after a refresh answer, kept until Proj_Look hands
@@ -1893,7 +1456,7 @@ internal b32 remote_refresh_view(Project *p, String8 view) {
     return changed;
 }
 
-internal b32 remote_refresh(Project *p) {
+b32 Proj_Refresh(Project *p) {
     return remote_refresh_view(p, Str8(0, 0));
 }
 
@@ -1938,7 +1501,7 @@ internal void index_told(Remote *r, Index *ix) {
     r->shown = r->kinds = r->named = Str8(0, 0);
 }
 
-internal void remote_index(Project *p, Index *ix) {
+void Proj_Index(Project *p, Index *ix) {
     Remote *r = p->remote;
     index_fetch_due(r);
     index_told(r, ix);
@@ -2144,17 +1707,17 @@ internal struct RemoteFile *remote_held(Project *p, String8 path) {
     return f;
 }
 
-internal String8 remote_text(Project *p, String8 path) {
+String8 Proj_Text(Project *p, String8 path) {
     return remote_held(p, path)->text;
 }
 
-internal Paint *remote_paint(Project *p, String8 path, u32 *count) {
+Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
     struct RemoteFile *f = remote_held(p, path);
     *count = f->paint_count;
     return f->paints;
 }
 
-internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *count) {
+ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     String8 answer = remote_held(p, path)->hunks;
     ProjHunk *hunks = PushArray(arena, ProjHunk, Wire_Lines(answer) + 1);
     *count = 0;
@@ -2172,15 +1735,11 @@ internal ProjHunk *remote_hunks(Project *p, Arena *arena, String8 path, u32 *cou
 }
 
 b32 Proj_Held(Project *p, String8 path) {
-    if (!Proj_IsRemote(p))
-        return b_true;
     struct RemoteFile *f = remote_file_find(p->remote, path);
     return f && f->held;
 }
 
 b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *paint_count) {
-    if (!Proj_IsRemote(p))
-        return b_false;
     struct RemoteFile *f = remote_file_find(p->remote, path);
     if (!f || f->held || !f->text.size)
         return b_false;
@@ -2191,16 +1750,16 @@ b32 Proj_Stale(Project *p, String8 path, String8 *text, Paint **paints, u32 *pai
 }
 
 b32 Proj_Fetch(Project *p, String8 *paths, u32 count) {
-    return !Proj_IsRemote(p) || !count || remote_files_fetch(p->remote, paths, count);
+    return !count || remote_files_fetch(p->remote, paths, count);
 }
 
 /* the grains the source offers, as words ("" for lopan's own) */
 String8 Proj_Grains(Project *p) {
-    return Proj_IsRemote(p) ? p->remote->grains : Str8(0, 0);
+    return p->remote->grains;
 }
 
 String8 Proj_GrainsMissing(Project *p) {
-    return Proj_IsRemote(p) ? p->remote->missing : Str8(0, 0);
+    return p->remote->missing;
 }
 
 /* Cut the same project another way on the connection there is (grain): a
@@ -2213,8 +1772,6 @@ internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v);
  * (a refresh, as any other): a source that builds its map around what is
  * looked at would else cut it for a selection a second old. */
 b32 Proj_SetGrain(Project *p, String8 grain, String8 chosen, ProjView const *view) {
-    if (!Proj_IsRemote(p))
-        return b_false;
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
     if (view) {
@@ -2236,8 +1793,6 @@ b32 Proj_SetGrain(Project *p, String8 grain, String8 chosen, ProjView const *vie
     if (!done)
         return b_false;
     p->grain = Str8Copy(p->arena, grain);
-    p->file_grain = Str8Match(grain, Str8Lit("file"));
-    p->iface_grain = Str8Match(grain, Str8Lit("interface"));
     r->index_stale = b_true;
     remote_forget(r); /* every text is another one now */
     return b_true;
@@ -2264,8 +1819,6 @@ internal String8 remote_view_change(Remote *r, Arena *arena, ProjView const *v) 
  * answer. It waits on the network: the window asks on another thread. */
 b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news, String8 *stats) {
     *news = *stats = Str8(0, 0);
-    if (!Proj_IsRemote(p))
-        return Proj_Changed(p) && Proj_Refresh(p);
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(&arena, 1);
     b32 changed = remote_refresh_view(p, v ? remote_view_change(r, t.arena, v) : Str8(0, 0));
@@ -2278,8 +1831,8 @@ b32 Proj_Look(Project *p, ProjView const *v, Arena *arena, String8 *news, String
     return changed;
 }
 
-/* Edit_Apply for a remote project: the edit is made there */
-b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now) {
+/* the edit is made where the files are */
+b32 Edit_Apply(Project *p, String8 op, Out *undo, Out *message, Out *now) {
     Remote *r = p->remote;
     ArenaTemp t = ScratchGet(0, 0);
     String8 answer, f[4];
@@ -2300,4 +1853,109 @@ b32 Proj_RemoteEdit(Project *p, String8 op, Out *undo, Out *message, Out *now) {
     }
     ScratchRelease(t);
     return done; /* the caller refreshes */
+}
+
+/* ---- what lopan keeps about a project ---- */
+
+String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
+    String8 local = Str8PathJoin(arena, p->root, Str8Lit(".lopan"));
+    if (OS_StatPath(local).kind == OS_Kind_Dir)
+        return Str8PathJoin(arena, local, Str8C(name));
+    String8 state = OS_UserDir(arena, OS_Dir_State);
+    if (!state.size)
+        return Str8(0, 0);
+    /* one directory per project path, with the grain: a finer map is another map */
+    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(state), Str8Expand(p->name), 12, (char *)key.str, name);
+}
+
+/* The index is linked already (as Proj_Index leaves it): linked again
+ * only if something was read into it. Without `layout` the boxes saved
+ * are not read: a refresh, where the layout on screen is newer. */
+void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
+    Arena *arena = ArenaAlloc(GB(4));
+    char const *names[] = { "layout", "labels", "groups" };
+    b32 read = b_false;
+    for (u32 i = layout ? 0 : 1; i < ArrayCount(names); i++) {
+        String8 path = Proj_DataPath(p, arena, names[i]);
+        if (!path.size || OS_StatPath(path).kind != OS_Kind_File)
+            continue;
+        String8 text = OS_FileRead(arena, path);
+        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) {
+            Idx_Parse(ix, text, path);
+            read = b_true;
+            /* what is kept between runs: a broken line costs that line, not the project */
+            if (Idx_Error(ix).size) {
+                if (!p->quiet)
+                    OS_EPrintF("warning: %.*s (the rest was read)\n", Str8Expand(Idx_Error(ix)));
+                Idx_ClearError(ix);
+            }
+        }
+    }
+    ArenaRelease(arena);
+    if (read)
+        Idx_Link(ix);
+}
+
+/* May the layout of this index take the place of the one kept? Not when a
+ * source's newest index did not come (the one held may be of another grain),
+ * and not when there is nothing on the map, the root alone: what was kept
+ * then waits for the map to come again. */
+internal b32 layout_worth_keeping(Project *p, Index *ix) {
+    return Proj_IndexCame(p) && ix->node_count > 1;
+}
+
+void Proj_Save(Project *p, Index *ix, u32 what) {
+    if (!layout_worth_keeping(p, ix))
+        what &= ~(u32)Idx_Boxes;
+    Arena *arena = ArenaAlloc(MB(64));
+    for (u32 pass = 0; pass < 2; pass++) {
+        u32 one = pass ? Idx_Labels : Idx_Boxes;
+        if (!(what & one))
+            continue;
+        String8 path = Proj_DataPath(p, arena, pass ? "labels" : "layout");
+        if (!path.size)
+            continue;
+        Out o = OutMake();
+        Idx_Write(ix, &o, one);
+        OS_MakeDirs(Str8PathDir(path));
+        OS_FileWrite(path, OutString(&o));
+        ArenaRelease(o.arena);
+    }
+    ArenaRelease(arena);
+}
+
+void Proj_SaveGroups(Project *p, String8 groups) {
+    Arena *arena = ArenaAlloc(MB(16));
+    String8 path = Proj_DataPath(p, arena, "groups");
+    if (path.size) {
+        if (!groups.size)
+            OS_Remove(path);
+        else {
+            OS_MakeDirs(Str8PathDir(path));
+            OS_FileWrite(path, groups);
+        }
+    }
+    ArenaRelease(arena);
+}
+
+/* ---- small things ---- */
+
+String8 Proj_Root(Project *p) {
+    return p->root;
+}
+u64 Proj_LastMs(Project *p) {
+    return p->last_ms;
+}
+u32 Proj_LastParsed(Project *p) {
+    return p->last_parsed;
+}
+void Proj_Touch(Project *p) {
+    p->hinted = b_true;
+}
+void Proj_Close(Project *p) {
+    if (!p)
+        return;
+    remote_close(p->remote);
+    ArenaRelease(p->arena); /* p itself is in it */
 }

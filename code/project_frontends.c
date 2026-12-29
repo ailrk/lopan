@@ -604,7 +604,7 @@ internal void assemble(Project *p, PFile *f) {
         return;
     }
     /* The text, read again for this: the project does not keep it (see
-     * Proj_Text). It may have changed since the file was listed; the next
+     * Code_Text). It may have changed since the file was listed; the next
      * refresh sees to that, and here the lines are counted again. */
     ArenaTemp tmp = ScratchGet(0, 0);
     String8 text = f->text.size ? f->text : OS_FileRead(tmp.arena, Str8PathJoin(tmp.arena, p->root, f->path));
@@ -873,7 +873,7 @@ internal void parse_answer(Project *p, String8 out, String8 who, b32 header_seen
         /* A colour (most lines are). Colours are half of what a frontend
          * says, and only a file whose text is shown needs them: their lines
          * are noted where they are (copied out at the end of the file,
-         * capture_file), and read when asked for (Proj_Paint) */
+         * capture_file), and read when asked for (Code_Paint) */
         if (a.f && header && line.size > 2 && line.str[0] == 'p' && line.str[1] == '\t') {
             if (!p->colours)
                 continue;
@@ -967,7 +967,7 @@ internal String8 kept_stamp(Project *p, Arena *arena) {
 internal void kept_load(Project *p) {
     p->kept_first = b_true;
     p->kept_stamp = kept_stamp(p, p->arena);
-    String8 path = Proj_CachePath(p, p->arena, "parsed");
+    String8 path = Code_CachePath(p, p->arena, "parsed");
     if (!path.size)
         return;
     p->kept_arena = ArenaAlloc(GB(8));
@@ -1022,7 +1022,7 @@ internal Kept *kept_find(Project *p, String8 hash, String8 cmd) {
  * After later ones: what is new is added at its end. */
 internal void kept_store(Project *p, Out *fresh) {
     Arena *arena = ArenaAlloc(MB(1));
-    String8 path = Proj_CachePath(p, arena, "parsed");
+    String8 path = Code_CachePath(p, arena, "parsed");
     if (path.size && p->kept_first) {
         u32 unused = 0;
         for (u32 i = 0; i < p->kept_count; i++)

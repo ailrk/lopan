@@ -1,5 +1,6 @@
 #include "lopan.h"
 #include <stdio.h>
+#include <string.h>
 
 internal char const *usage =
     "lopan " LOPAN_VERSION ": a map of a code base\n"
@@ -51,16 +52,24 @@ internal char const *usage =
     "\n"
     "docs/ covers the file format, the frontend protocol and adding a language.\n";
 
-/* the window is another program, so that this one needs nothing but libc */
-internal void open_app(int argc, char **argv, int from) {
+/* the arguments from `from` on are another program's: the one beside this one, else on the PATH. It comes back only if there is
+ * none */
+internal void hand_over(char const *program, int argc, char **argv, int from) {
     ArenaTemp scratch = ScratchGet(0, 0);
     String8 *v = PushArray(scratch.arena, String8, argc + 2);
     u32 n = 0;
-    String8 near = Str8PathJoin(scratch.arena, Str8PathDir(OS_ExePath(scratch.arena)), Str8Lit("lopan-app" OS_EXE));
-    v[n++] = OS_StatPath(near).kind == OS_Kind_File ? near : Str8Lit("lopan-app");
+    String8 near = Str8PathJoin(scratch.arena, Str8PathDir(OS_ExePath(scratch.arena)),
+                                Str8Cat2(scratch.arena, Str8C(program), Str8Lit(OS_EXE)));
+    v[n++] = OS_StatPath(near).kind == OS_Kind_File ? near : Str8C(program);
     for (int i = from; i < argc; i++)
         v[n++] = Str8C(argv[i]);
     OS_Exec(v, n);
+    ScratchRelease(scratch);
+}
+
+/* the window is another program, so that this one needs nothing but libc */
+internal void open_app(int argc, char **argv, int from) {
+    hand_over("lopan-app", argc, argv, from);
     OS_Die(
         Str8Lit("cannot start lopan-app (the window). Use `lopan export DIR` to get the map as an HTML page instead."));
 }
@@ -129,7 +138,7 @@ internal Index *index_with(Project *p, LayerArgs *layers) {
     for (u32 i = 0; i < (layers->all ? Layers_Count(l) : layers->count); i++) {
         String8 name = layers->all ? Layers_Name(l, i) : layers->want[i];
         if (Layers_Has(l, name))
-            layer_said(Layers_Run(l, p, ix, name, &message), &message, layers->all);
+            layer_said(Layers_Run(l, ix, name, &message), &message, layers->all);
     }
     if (layers->count || layers->all)
         link(ix);
@@ -318,6 +327,11 @@ internal int cmd_layer(int argc, char **argv) {
     if (argc < 3) {
         OS_DieF("layer: which one? (%s)", names);
     }
+    /* what git remembers is read by lopan-code */
+    if (!strcmp(argv[2], "churn") || !strcmp(argv[2], "age") || !strcmp(argv[2], "owner")) {
+        hand_over("lopan-code", argc, argv, 1);
+        OS_Die(Str8Lit("layer: lopan-code, which reads what git remembers, is not beside lopan and not on the PATH"));
+    }
     Index *ix = Idx_Make();
     if (argc == 3) {
         read_into(ix, Str8Lit("-"));
@@ -451,7 +465,7 @@ internal int cmd_edit(int argc, char **argv) {
             continue;
         }
         ArenaClear(undo.arena);
-        if (!Edit_Apply(p, 0, line, &undo, &msg, 0)) {
+        if (!Edit_Apply(p, line, &undo, &msg, 0)) {
             /* say what to run to take back what was done before the failure, and what stays done of this one */
             print(&undo);
             print(&all_undo);
@@ -698,6 +712,21 @@ internal int cmd_sources(int argc, char **argv) {
     return status;
 }
 
+/* no lopan-code here: a window elsewhere hears that in words, as the answer to what it wants to open */
+internal void serve_nothing(void) {
+    Wire *in = PushStruct(ArenaAlloc(MB(1)), Wire);
+    in->fd = OS_STDIN;
+    Arena *arena = ArenaAlloc(GB(1));
+    String8 word, body;
+    while (Wire_Read(in, arena, &word, &body) && !Str8Match(word, Str8Lit("quit"))) {
+        b32 hello = Str8Match(word, Str8Lit("hello"));
+        Wire_Write(OS_STDOUT, hello ? Str8Lit("ok") : Str8Lit("no"),
+                   hello ? Str8Lit(LOPAN_QUOTE(REMOTE_PROTOCOL) "\tlopan " LOPAN_VERSION)
+                         : Str8Lit("lopan-code, which reads a folder of code, is not installed there"));
+        ArenaClear(arena);
+    }
+}
+
 internal b32 is(String8 cmd, char const *a, char const *b, char const *c) {
     return Str8Match(cmd, Str8C(a)) || (b && Str8Match(cmd, Str8C(b))) || (c && Str8Match(cmd, Str8C(c)));
 }
@@ -726,9 +755,11 @@ int main(int argc, char **argv) {
     if (OS_StatPath(cmd).kind == OS_Kind_Dir || an_option || Proj_PlaceIsRemote(cmd, 0, 0, 0)) {
         open_app(argc, argv, 1);
     }
-    /* the other end of a remote project: questions on stdin (docs/remote.md) */
+    /* the other end of a remote project: questions on stdin (docs/remote.md). A lopan elsewhere starts this one, and lopan-code
+     * answers */
     if (is(cmd, "serve", 0, 0)) {
-        Proj_Serve();
+        hand_over("lopan-code", argc, argv, 1);
+        serve_nothing();
         return 0;
     }
 

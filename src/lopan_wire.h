@@ -22,10 +22,41 @@ typedef struct {
 } Wire;
 
 b32 Wire_Waiting(Wire *w); /* is there something to read already? It does not wait */
-b32 Wire_Read(Wire *w, Arena *arena, String8 *word, String8 *body); /* the next message; false: it ended, or is no message */
+b32 Wire_Read(Wire *w, Arena *arena, String8 *word,
+              String8 *body); /* the next message; false: it ended, or is no message */
 void Wire_Write(i32 fd, String8 word, String8 body);
-u32 Wire_Fields(Arena *arena, String8 body, String8 *out, u32 max); /* a body's fields, those missing empty; how many it had */
-void Wire_Put(Out *o, String8 const *fields, u32 count);            /* and written */
-u32 Wire_Lines(String8 text); /* its lines, and one more: room for as many records */
+u32 Wire_Fields(Arena *arena, String8 body, String8 *out,
+                u32 max);                                /* a body's fields, those missing empty; how many it had */
+void Wire_Put(Out *o, String8 const *fields, u32 count); /* and written */
+u32 Wire_Lines(String8 text);                            /* its lines, and one more: room for as many records */
+/* ---- how a project is opened ---- */
+
+/* grain: how fine the map is cut: "file" (files are the places, links between
+ * them), "interface" (definitions, a function drawn as its doc comment and
+ * signature), "" or "def" (definitions), "block" (and blocks inside them) */
+/* Proj_Quiet: say nothing on stderr (a window says it its own way) */
+/* What the frontends say is kept in the user's cache (Proj_CachePath) and
+ * used again for files that have not changed, so opening a second time
+ * does not parse them. Proj_NoCache: neither read nor write it.
+ * Proj_NoColours: keep no colours (a program that never shows code: the agent).
+ * Proj_Lean, of one opened by a call: the index goes to whoever asks (Proj_IndexNew) and isn't held beside it. A tenth of
+ * what a page in a browser may have, for asking twice at each change. */
+enum {
+    Proj_Quiet = 1,
+    Proj_NoCache = 2,
+    Proj_NoColours = 4,
+    Proj_Lean = 8
+};
+
+/* ---- questions answered in the same program ---- */
+
+/* Where no program can be started (a browser), the one that answers is linked in and asked by a call: what it remembers is made,
+ * a question goes in with its word and body, the answer's word comes back and its body is written into `o`, and at the end it
+ * is over. lopan-code offers itself so (Code_ByCall) */
+typedef struct {
+    void *(*make)(u32 flags); /* Proj_Quiet and so on */
+    String8 (*ask)(void *state, Arena *arena, String8 word, String8 body, Out *o);
+    void (*over)(void *state);
+} CodeByCall;
 
 #endif /* LOPAN_WIRE_H */

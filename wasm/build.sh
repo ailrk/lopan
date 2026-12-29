@@ -91,17 +91,19 @@ font DejaVuSansMono-Bold.ttf "$stage/lang/fonts/mono-bold.ttf"
 
 # dist/viewer_html.h, which the export page is made from
 mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
-core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lopan_index.c src/lopan_wire.c src/lopan_project.c src/lopan_edit.c
-      src/lopan_group.c src/lopan_layer.c src/lopan_settings.c src/lopan_inbox.c src/lopan_session.c src/lopan_desk.c src/lopan_ask.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c src/lopan_page.c src/lopan_trail.c
+core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lopan_index.c src/lopan_wire.c src/lopan_table.c src/lopan_settings.c src/lopan_remote.c
+      src/lopan_group.c src/lopan_layer.c src/lopan_inbox.c src/lopan_session.c src/lopan_desk.c src/lopan_ask.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c src/lopan_page.c src/lopan_trail.c
       src/lopan_html.c src/gfx.c src/gfx_sdl.c src/view.c"
+# what reads the code is asked by a call: a browser starts no program
+code="code/lopan_project.c code/lopan_edit.c code/code_layer.c code/in_here.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c wasm/ts_wasm.c wasm/app_wasm.c"
-common="-O2 -std=gnu11 -w -Isrc -Idist -DLOPAN_VERSION=\"$(sh tools/version.sh)\" -I$stage -I$ts/lib/include --use-port=sdl3
+common="-O2 -std=gnu11 -w -Isrc -Icode -Idist -DLOPAN_VERSION=\"$(sh tools/version.sh)\" -I$stage -I$ts/lib/include --use-port=sdl3
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=8MB
         -sEXIT_RUNTIME=0 -sENVIRONMENT=web --preload-file $stage/lang@/lang
         -sMAIN_MODULE=2 -sEXPORTED_FUNCTIONS=_main${asked:+,$asked}"
 if [ $bare = 1 ]; then
     # the page fills /project and calls main itself
-    emcc $common $core $web $obj/tree_sitter_pic.o \
+    emcc $common $core $code $web $obj/tree_sitter_pic.o \
         -sINVOKE_RUN=0 -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -o "$out/lopan.js"
     # which build this is: the page asks for the files under it, so a browser
     # never puts a cached lopan.js together with a newer lopan.wasm
@@ -112,7 +114,7 @@ if [ $bare = 1 ]; then
     du -ch "$out"/grammars/*.so | tail -1 | sed 's/total/grammars (each fetched only when a project needs it)/'
 else
     mkdir -p "$stage/project"; cp -r "$demo"/. "$stage/project/"
-    emcc $common $core $web $obj/tree_sitter_pic.o \
+    emcc $common $core $code $web $obj/tree_sitter_pic.o \
         --preload-file "$stage/project@/project" --preload-file "$out/grammars@/lang" --use-preload-plugins --shell-file wasm/shell.html -o "$out/index.html"
     ls -la "$out"/index.html "$out"/index.js "$out"/index.wasm "$out"/index.data | awk '{print $5, $9}'
 fi

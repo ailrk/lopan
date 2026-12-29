@@ -20,13 +20,12 @@ pkgconf := env_var_or_default("LOPAN_PKG_CONFIG", "pkg-config")
 osdef  := if os() == "windows" { "-D__USE_MINGW_ANSI_STDIO=1" } else { "" }
 
 base   := "src/base_cbelt.c src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c " + os_src
-core   := base + " src/lopan_index.c \
-           src/lopan_wire.c \
-           src/lopan_project.c \
-           src/lopan_edit.c \
+# what lopan and lopan-code have in common, then each one's own
+common := base + " src/lopan_index.c src/lopan_wire.c src/lopan_table.c src/lopan_settings.c"
+code   := "code/lopan_project.c code/lopan_edit.c code/code_layer.c"
+core   := common + " src/lopan_remote.c \
            src/lopan_group.c \
            src/lopan_layer.c \
-           src/lopan_settings.c \
            src/lopan_inbox.c \
            src/lopan_session.c \
            src/lopan_desk.c \
@@ -107,12 +106,21 @@ plugins flags="-O2 -g": lang
 app flags="-O2 -g": viewer
     {{cc}} {{warn}} {{flags}} {{core}} {{gui}} $({{pkgconf}} --cflags --libs sdl3) {{libs}} {{window}} -o dist/lopan-app{{exe}}
 
+# the program that reads a folder of code -> dist/lopan-code
+code flags="-O2 -g":
+    mkdir -p dist
+    {{cc}} {{warn}} {{flags}} -Icode {{common}} {{code}} code/main.c {{libs}} -o dist/lopan-code{{exe}}
+
+# a window that reads a folder of code itself, by a call, as the page in a browser does: for tests -> dist/lopan-one
+one flags="-O2 -g": viewer
+    {{cc}} {{warn}} {{flags}} -Icode {{core}} {{gui}} {{code}} code/in_here.c $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/lopan-one{{exe}}
+
 # everything: the programs, their languages, and the web app (web/, which is
 # also the project's page on GitHub Pages). Needs emcc, as in `nix develop`
 all: build lang web
 
-# optimized build -> dist/lopan, dist/lopan-ts, dist/lopan-app
-build: viewer plugins app agent
+# optimized build -> dist/lopan, dist/lopan-code, dist/lopan-ts, dist/lopan-app
+build: viewer plugins code app agent
     {{cc}} {{warn}} -O2 -g {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # lopan-agent: lopan for coding agents, MCP and hooks (agents/, docs/agents.md). Without agents/, nothing
@@ -120,11 +128,11 @@ agent flags="-O2 -g": viewer
     if [ -d agents ]; then {{cc}} {{warn}} {{flags}} {{core}} agents/lopan_agent.c {{libs}} -o dist/lopan-agent{{exe}}; fi
 
 # -O0 + AddressSanitizer/UBSan, for chasing bugs
-debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
+debug: viewer (plugins "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (code "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (app "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (agent "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer") (one "-g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer")
     {{cc}} {{warn}} -g -O0 -Wno-cpp -fsanitize=address,undefined -fno-omit-frame-pointer {{srcs}} {{libs}} -o dist/lopan{{exe}}
 
 # portable optimized build (what `nix build` uses)
-dist out="dist/lopan": viewer (plugins "-O2") (app "-O2") (agent "-O2")
+dist out="dist/lopan": viewer (plugins "-O2") (code "-O2") (app "-O2") (agent "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}{{exe}}
 
@@ -134,10 +142,16 @@ unit: viewer
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/unit
 
+# the unit tests of lopan-code (code/tests/unit.c), with the sanitizers
+code-unit:
+    mkdir -p dist
+    {{cc}} {{warn}} -Icode -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{common}} {{code}} code/tests/unit.c {{libs}} -o dist/code-unit{{exe}}
+    ./dist/code-unit
+
 # unit tests, then end to end and the properties on the sanitizer build
 # (lopan-ts fuzzed with AddressSanitizer on), then end to end on the
 # optimized one, on a disk like a Mac's where there can be one, then lopan's whole output against what it was (tests/golden.sh)
-test: unit debug
+test: unit code-unit debug
     sh tests/run.sh dist/lopan
     just ask-map
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
@@ -165,14 +179,18 @@ editor-opens:
 mac-check:
     nix build .#mac-check --no-link -L
 
-# properties checked on many random inputs (tests/props.c, tests/prop.h); a failure says how to replay it.
+# properties checked on many random inputs (tests/props.c, code/tests/props.c and, of both together, tests/ways.c); a failure says how to replay it.
 # PROP_SCALE=20 just props: a deeper search, as CI does weekly
-props: viewer plugins (props-run "-O1 -g")
+props: viewer plugins build (props-run "-O1 -g")
 
 # the properties built with these flags, against the lopan-ts already in dist/
 props-run flags: viewer
     {{cc}} {{warn}} {{flags}} {{core}} tests/props.c {{libs}} -o dist/props{{exe}}
     ./dist/props
+    {{cc}} {{warn}} -Icode {{flags}} {{common}} {{code}} code/tests/props.c {{libs}} -o dist/code-props{{exe}}
+    ./dist/code-props
+    {{cc}} {{warn}} -Icode {{flags}} {{core}} {{code}} tests/ways.c {{libs}} -o dist/ways{{exe}}
+    ./dist/ways
 
 # the C code formatted as .clang-format says (directories with DisableFormat are left alone)
 fmt:
@@ -225,7 +243,6 @@ serve port="8000" host="127.0.0.1":
     fi
     echo "lopan's page, of this tree: http://{{host}}:{{port}}"
     python3 -m http.server {{port}} --bind {{host}} --directory web
-
 
 clean:
     rm -rf dist compile_commands.json

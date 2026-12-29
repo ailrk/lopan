@@ -1,16 +1,14 @@
 #!/bin/sh
-# both-ways.sh LOPAN: one project opened in six ways has one map. Here, the code part is in the window's own program;
-# asked, it still is, but the window asks it the questions of docs/remote.md, by a call (LOPAN_ASKS); page is that as a
-# browser does it, the index held once; begun, a `lopan serve` started for it answers; served, any source would (--with);
-# far, as on another machine (remote.NAME). Each check runs one script in all six, on a fresh copy of the project at the
-# same path, with a state folder of its own, and compares what the script printed, the page it wrote (nodes, places,
-# texts, colours) and the files as it left them.
-#
-# What is not the same yet is written `known N WAYS NAME`: N the commit of the split (lopan-code, docs/split.md) that is
-# to end it. It passes as long as they differ, and fails once they don't: then it is to be made a `same`.
+# both-ways.sh LOPAN: one folder of code opened in every way there is has one map. Here, the window starts a lopan-code and
+# asks it (docs/remote.md); asked, both are one program and it is a call (dist/lopan-one, `just one`; without it these two
+# are left out), and page is that as a browser does it, the index held once; served, `lopan serve` answers as any source
+# would (--with); far, as on another machine (remote.NAME). Each check runs one script in all of them, on a fresh copy of
+# the project at the same path, with a state folder of its own, and compares what the script printed, the page it wrote
+# (nodes, places, texts, colours) and the files as it left them.
 set -eu
 lopan=$(realpath "$1")
-app=$(dirname "$lopan")/lopan-app
+app=$(dirname "$lopan")/lopan-app one=$(dirname "$lopan")/lopan-one in_one=
+[ ! -x "$one" ] || in_one="asked page"
 [ -x "$app" ] || { echo "SKIP  the same project here and served: there is no lopan-app"; exit 0; }
 t=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$t"' EXIT
@@ -65,13 +63,12 @@ X
 # ended as a crash would, by the number it left (here there is none, and nothing to end)
 cat > "$t/end-server" <<X
 #!/bin/sh
-if [ "\${LOPAN_ASKS:-}" = serve ]; then # the one the window started itself: a child of the program this script is a child of
+if [ ! -s "$t/server" ]; then # the one the window started itself: a child of the program this script is a child of
     app=\$\$
     while [ "\$app" -gt 1 ] && ! ps -o args= -p "\$app" | grep -q "^$app "; do app=\$(ps -o ppid= -p "\$app" | tr -d ' '); done
     ps -A -o pid= -o ppid= -o args= | awk -v app="\$app" '\$2 == app && / serve\$/ {print \$1}' | while read -r pid; do kill -9 "\$pid"; done
     exit 0
 fi
-[ -s "$t/server" ] || exit 0
 kill -9 "\$(cat "$t/server")"
 rm -f "$t/server"
 X
@@ -83,10 +80,9 @@ open_as() {
     way=$1 script=$2; shift 2
     export XDG_STATE_HOME="$t/state.$way" XDG_CACHE_HOME="$t/cache.$way"
     case $way in
-    asked)  LOPAN_ASKS=call "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
-    page)   LOPAN_ASKS=page "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
-    begun)  LOPAN_ASKS=serve "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
-    here)   LOPAN_ASKS=no "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
+    asked)  "$one" "$p" --size 1300x860 --script "$script" "$@" ;;
+    page)   LOPAN_ASKS=page "$one" "$p" --size 1300x860 --script "$script" "$@" ;;
+    here)   "$app" "$p" --size 1300x860 --script "$script" "$@" ;;
     served) "$app" "$p" --with "$t/served" --size 1300x860 --script "$script" "$@" ;;
     far)    "$app" "own:$p" --size 1300x860 --script "$script" "$@" ;;
     esac 2>&1 || echo "it failed"
@@ -113,7 +109,7 @@ even() {
 
 # SCRIPT: it is run in each way; what they gave is in $t/said.WAY
 run() {
-    for way in here asked page begun served far; do
+    for way in here $in_one served far; do
         fresh $way
         open_as $way "$1" > "$t/raw"
         left_by $way >> "$t/raw"
@@ -126,7 +122,7 @@ first_difference() { diff "$t/said.here" "$t/said.$1" | grep '^[<>]' | cut -c1-1
 # NAME [WHAT]: as they are in $t/said.*, each way is as it is here; WHAT is a pattern that has to be there, so that no
 # two that did nothing are taken for the same
 same() {
-    for way in asked page begun served far; do is_same "$way" "$1" "${2-}"; done
+    for way in $in_one served far; do is_same "$way" "$1" "${2-}"; done
 }
 is_same() {
     if [ -n "$3" ] && ! grep -qE "$3" "$t/said.here"; then
@@ -136,16 +132,6 @@ is_same() {
     else
         fail "both ways: $2, $1 (differs: $(first_difference "$1"))"
     fi
-}
-# N WAYS NAME
-known() {
-    for way in $2; do
-        if cmp -s "$t/said.here" "$t/said.$way"; then
-            fail "both ways: $3, $way, is the same now: make it a \`same\` (it was for commit $1 of the split)"
-        else
-            ok "both ways: $3, $way: not the same yet, for commit $1 (differs: $(first_difference "$way"))"
-        fi
-    done
 }
 
 # ---- what is the same ----
@@ -180,7 +166,7 @@ run "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.
 same "a rename and a removal, both undone" '^toast undone'
 run "goto README.md; key f2; type X; key enter; wait 1; sh chmod 600 $p/README.mdX; type u; wait 1; sh sh -c 'ls -l $p/README.md | cut -c1-10'; state"
 same "a file renamed, closed to others, and the rename undone" '^-rw-------'
-for way in here asked page begun served far; do
+for way in here $in_one served far; do
     fresh $way
     open_as $way "goto web/lib/util.js#clamp; key f2; type X; key enter; wait 1; goto c/main.c; key delete; wait 1; type u; wait 1; type u; wait 1" > /dev/null
     diff -r -x .git "$was" "$p" > "$t/not-back" && ok "both ways: undone, every byte is back, $way" ||
@@ -202,7 +188,7 @@ same "a new file" '^web/fresh.js$'
 
 # ---- the program that serves ends ----
 
-for way in begun served far; do
+for way in here served far; do
     # nothing can be done until it is started again: said, and the file stays
     fresh $way
     open_as $way "sh $t/end-server; goto c/main.c; key delete; wait 1; state" > "$t/raw"
@@ -228,7 +214,7 @@ run "goto web/lib/util.js#LIMIT; key delete; wait 1; sh $t/end-server; $ended; t
 same "an edit undone after what served it has ended" '^export const LIMIT'
 run "goto web/lib/util.js#LIMIT; key delete; wait 1; type u; wait 1; sh $t/end-server; $ended; key ctrl+y; wait 1; goto c/main.c; print"
 same "... and one undone before is done again" '^c/main.c$'
-for way in begun served far; do
+for way in here served far; do
     fresh $way
     open_as $way "goto web/lib/util.js#LIMIT; key delete; wait 1; sh $t/end-server; sh cp $was/README.md $p/web/lib/util.js; $ended; type u; wait 1; state" > "$t/raw"
     if grep -q '^toast web/lib/util.js was changed by something else since' "$t/raw" && cmp -s "$was/README.md" "$p/web/lib/util.js"; then
@@ -259,11 +245,10 @@ run "goto web/lib/util.js#LIMIT; sh $t/end-server; refresh; wait 1; key f5; wait
 same "what was selected, after what served it has ended"
 run "goto web; type n; type fresh.js; key enter; wait 1; state"
 # (nothing draws the text of an empty file, so where it has to be asked for `state` is the first to want it, and is too early)
-for way in here asked page begun served far; do sed -i.bak '/^hunks [01]$/d' "$t/said.$way"; done
+for way in here $in_one served far; do sed -i.bak '/^hunks [01]$/d' "$t/said.$way"; done
 same "a new file is marked as changed before the next look" "^sel_change plain$"
 run "goto web/main.js#main; type g; type b; wait 1; goto web/main.js#main.@if_statement; type g; type f; wait 1; state"
-# (deliberate: on its connection a project keeps the view it had, opened again it is fitted; the way `here` is what goes)
-known 10 "asked page begun served far" "the view stays at a grain that hasn't got what was selected"
+same "the view at a grain that hasn't got what was selected" "^camera "
 
 mkdir "$was/.lopan"
 printf 'size tint "Lines." low="short" high="long" .lopan/size.sh\n' > "$was/.lopan/layers"
@@ -271,17 +256,17 @@ printf '#!/bin/sh\nprintf "a\\tc/main.c\\tsize\\t5\\na\\tREADME.md\\tsize\\t9\\n
 chmod +x "$was/.lopan/size.sh"
 run "wait 1; layer size; wait 1; refresh; wait 1; goto README.md; value size; state"
 # (here the window sees its own .lopan/layout come and says so; on another machine it writes none there)
-for way in here asked page begun served; do sed -i.bak '/^refusal 0$/d; /^toast updated in /d' "$t/said.$way"; done
-for way in asked page begun served; do is_same $way "a layer of the project's own" "^layer_range "; done
+for way in here $in_one served; do sed -i.bak '/^refusal 0$/d; /^toast updated in /d' "$t/said.$way"; done
+for way in $in_one served; do is_same $way "a layer of the project's own" "^layer_range "; done
 rm -r "$was/.lopan"
 
 # The rest is only of a project on this machine that is served: one on another keeps its own places and messages, and
 # says itself with what its files are opened.
 run "sh \"$lopan\" tell $p --from tester --focus web/lib/util.js#clamp look; wait 1; refresh; state"
-for way in asked page begun served; do is_same $way "what an agent says arrives" "^toast tester: "; done
+for way in $in_one served; do is_same $way "what an agent says arrives" "^toast tester: "; done
 printf 'editor true\n' >> "$t/config/lopan/settings"
 run "goto c/main.c#main; type e; wait 1; state"
-for way in asked page begun served; do is_same $way "e opens the file in the reader's editor" "^selected c/main.c#main$"; done
+for way in $in_one served; do is_same $way "e opens the file in the reader's editor" "^selected c/main.c#main$"; done
 
 # the places that were kept for a project when it was opened here: thirty files more, and it still looks as it did
 mkdir "$was/.lopan"
@@ -291,7 +276,7 @@ cp "$p/.lopan/layout" "$was/.lopan/layout"
 mkdir "$was/aa"
 for k in $(seq 30); do cp "$was/c/shape.c" "$was/aa/f$k.c"; done
 run "goto c/main.c; wait 1; state"
-for way in asked page begun served; do is_same $way "the places kept for a project" "^sel_box "; done
+for way in $in_one served; do is_same $way "the places kept for a project" "^sel_box "; done
 kept=$(sed -n 's/^sel_box //p' "$t/said.here")
 rm "$was/.lopan/layout"
 fresh here

@@ -291,21 +291,6 @@ internal b32 needs_project(ViewCmdKind k) {
 
 /* ---- opening ---- */
 
-/* a project here that can't be read as code, or not all of it: said once, on the map */
-internal void frontends_notice(App *a) {
-    if (!Proj_FrontendCount(a->proj)) {
-        View_Toast(a->view, TR("no language frontends found"), app_now(a));
-        return;
-    }
-    String8 missing = Proj_Missing(a->proj, a->arena);
-    if (!missing.size)
-        return;
-    char msg[240];
-    int n = snprintf(msg, sizeof(msg), TRF("no grammar installed for: %.*s  (shown as text)"),
-                     (int)Min(missing.size, 160), (char *)missing.str);
-    View_Toast(a->view, Str8(msg, n), app_now(a));
-}
-
 /* a project that could not be opened: said over the map that is open, or on the start screen, and where the command
  * was typed (a script shows nothing) */
 internal void open_refused(App *a, String8 place, String8 why) {
@@ -322,22 +307,16 @@ internal void open_refused(App *a, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
-/* A folder of this machine is asked for as one elsewhere is, of a `lopan serve` started for it; in a browser, which starts no
- * program, by a call. LOPAN_ASKS, for tests: call and page (by a call, the second as in a browser), no (this program reads
- * it itself, as it did before there was anybody to ask) */
+/* A folder of this machine is asked for as one elsewhere is, of a lopan-code started for it; in a browser, which starts no
+ * program, by a call (Code_InHere), and with the index held once */
 internal Project *open_folder(Job *j) {
 #ifdef __EMSCRIPTEN__
-    String8 asks = Str8Lit("page");
+    u32 flags = Proj_Quiet | Proj_Lean;
 #else
-    String8 asks = OS_Env("LOPAN_ASKS");
+    u32 flags =
+        Proj_Quiet | (Str8Match(OS_Env("LOPAN_ASKS"), Str8Lit("page")) ? Proj_Lean : 0); /* (a test, as in a browser) */
 #endif
-    if (Str8Match(asks, Str8Lit("call")))
-        return Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
-    if (Str8Match(asks, Str8Lit("page")))
-        return Proj_OpenHere(j->root, j->grain, Proj_Quiet | Proj_Lean, j->arena, &j->answer);
-    if (Str8Match(asks, Str8Lit("no")))
-        return Proj_Open(j->root, j->grain, Proj_Quiet);
-    return Proj_OpenServed(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
+    return Proj_OpenHere(j->root, j->grain, flags, j->arena, &j->answer);
 }
 
 internal void open_work(App *a, Job *j) {
@@ -354,7 +333,6 @@ internal void open_work(App *a, Job *j) {
     __atomic_store_n(&j->proj, p, __ATOMIC_RELEASE);
     if (!p)
         return; /* gone since it was chosen: open_done says so */
-    Proj_KeepRunning(j->proj);
     j->layers = Layers_Load(j->proj);
     j->ix = build_index(a, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
 }
@@ -444,8 +422,6 @@ internal void open_done(App *a, Job *j) {
     View_SetCan(a->view, Proj_Can(a->proj));
     if (!a->scripted)
         desk_open(a);
-    if (!Proj_IsRemote(a->proj))
-        frontends_notice(a); /* a source elsewhere says such things itself, into the log */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
 }
 
@@ -508,15 +484,6 @@ internal void open_project(App *a, String8 dir) {
 }
 
 /* ---- refreshing: what changed on disk ---- */
-
-internal void refresh_work(App *a, Job *j) {
-    j->changed = Proj_Refresh(j->proj);
-    if (j->changed)
-        j->ix = build_index(a, j->proj, j->layers, b_false, Str8(0, 0), 0, 0, j->old, &j->msg, 0);
-    j->ok = Proj_IndexCame(j->proj);
-    j->read_changed = Proj_ReadChanged(j->proj);
-    j->cost = OS_NowMs() - j->t0;
-}
 
 internal void refresh_done(App *a, Job *j) {
     u64 took = OS_NowMs() - j->t0;
@@ -697,7 +664,6 @@ internal void pause_done(App *a, Job *j) {
 /* paused or going on: the kinds of project differ only in what they are told */
 internal void pause_project(App *a, b32 on) {
     switch (Proj_Kind(a->proj)) {
-    case Proj_Local:
     case Proj_Whole:
         if (!on)
             a->next_refresh = 0; /* nothing was looked at meanwhile: look now */
@@ -726,7 +692,7 @@ internal void fetch_done(App *a, Job *j) {
 /* after a frame: what it would have drawn but had no text for, asked in
  * one question on the worker. True if it was asked (a script then draws again) */
 internal b32 fetch_wanted(App *a) {
-    if (!a->proj || a->job || !Proj_IsRemote(a->proj))
+    if (!a->proj || a->job)
         return b_false;
     Job *j = job_new(a, fetch_work, fetch_done, Str8(0, 0)); /* quiet: one round trip */
     j->id_count = View_TakeWanted(a->view, j->arena, &j->ids);
@@ -746,19 +712,12 @@ internal void refresh(App *a) {
      * in sight is still looked at, paused too: what the view opens comes */
     if (View_Paused(a->view) && Proj_Kind(a->proj) != Proj_InSight)
         return;
-    if (Proj_IsRemote(a->proj)) {
-        /* quiet: no note for a look that finds nothing */
-        Job *j = job_new(a, look_work, look_done, Str8(0, 0));
-        ProjView *v = &j->view;
-        View_Viewport(a->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
-        v->selection = Str8Copy(j->arena, View_Sought(a->view));
-        job_start(a, j);
-        return;
-    }
-    Proj_EndIdle(a->proj); /* no refresh is under way here: a frontend long unasked is ended */
-    if (!Proj_Changed(a->proj))
-        return;
-    job_start(a, job_new(a, refresh_work, refresh_done, TR("updating")));
+    /* quiet: no note for a look that finds nothing */
+    Job *j = job_new(a, look_work, look_done, Str8(0, 0));
+    ProjView *v = &j->view;
+    View_Viewport(a->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
+    v->selection = Str8Copy(j->arena, View_Sought(a->view));
+    job_start(a, j);
 }
 
 /* F5: look at everything, whatever the watch says */
@@ -844,7 +803,7 @@ internal b32 take_back(Project *p, String8 undo_ops, Out *left) {
         Index *ix = Idx_Make();
         Proj_Index(p, ix);
         Out unused_undo = OutMake(), unused_message = OutMake();
-        if (!Edit_Apply(p, ix, line, &unused_undo, &unused_message, 0)) {
+        if (!Edit_Apply(p, line, &unused_undo, &unused_message, 0)) {
             all_back = b_false;
             OutStr(left, line);
             OutStr(left, Str8Lit("\n"));
@@ -891,7 +850,7 @@ internal b32 apply_ops(Project *p, String8 ops, Out *undo, Out *rest, Out *messa
         Out one = OutMake(), said = OutMake();
         if (now)
             ArenaClear(now->arena);
-        ok = Edit_Apply(p, ix, steps[i].line, &one, &said, now);
+        ok = Edit_Apply(p, steps[i].line, &one, &said, now);
         if (message && OutString(&said).size) {
             if (!ok)
                 ArenaClear(message->arena); /* why it was refused, not what went well before */
@@ -1103,7 +1062,7 @@ internal void export_page(App *a) {
 
 internal void layer_work(App *a, Job *j) {
     Unused(a);
-    j->ok = Layers_Fetch(j->layers, j->proj, j->old, j->name, j->arena, &j->answer, &j->msg);
+    j->ok = Layers_Fetch(j->layers, j->old, j->name, j->arena, &j->answer, &j->msg);
 }
 
 internal void layer_done(App *a, Job *j) {
@@ -1128,7 +1087,7 @@ internal void layer_done(App *a, Job *j) {
 /* is it one its source makes when asked? */
 internal b32 layer_is_there(App *a, String8 name) {
     Index *ix = View_Index(a->view);
-    if (!ix || !Proj_IsRemote(a->proj) || Layers_Has(a->layers, name))
+    if (!ix || Layers_Has(a->layers, name))
         return b_false;
     for (u32 i = 0; i < a->layers_there_count; i++)
         if (Str8Match(a->layers_there[i], name))

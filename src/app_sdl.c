@@ -364,7 +364,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         Out one = OutMake();
         for (u32 i = 0; i < a->layers_on_count; i++) {
             ArenaClear(one.arena);
-            Layers_Run(layers, p, ix, a->layers_on[i], &one);
+            Layers_Run(layers, ix, a->layers_on[i], &one);
             if (OutString(&one).size && msg) {
                 ArenaClear(msg->arena);
                 OutStr(msg, OutString(&one));
@@ -881,9 +881,7 @@ internal char const *grain_said(App *a, String8 grain) {
 /* what the project was opened as: a directory, or the place of one a
  * source serves (whose root here is only where its map is kept) */
 internal String8 opened_as(App *a) {
-    if (Proj_IsRemote(a->proj))
-        return Proj_PlaceAgain(a->proj, a->arena);
-    return Str8Copy(a->arena, Proj_Root(a->proj));
+    return Proj_PlaceAgain(a->proj, a->arena);
 }
 
 /* The same project, cut at another grain. What was selected stays selected, or

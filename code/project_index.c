@@ -260,11 +260,7 @@ internal u32 resolve_path(Project *p, Arena *arena, GPath *by_base, u32 file, St
     return best;
 }
 
-ProjImport *Proj_Imports(Project *p, Arena *arena, u32 *count) {
-    if (p->remote) {
-        *count = 0; /* not asked of a remote project yet (docs/remote.md) */
-        return 0;
-    }
+ProjImport *Code_Imports(Project *p, Arena *arena, u32 *count) {
     mods_build(p, arena);
     GPath *by_base = PushArrayNoZero(arena, GPath, p->file_count + 1);
     u32 total = 0;
@@ -1143,11 +1139,7 @@ internal void report_memory(Project *p, Index *ix, Arena *matching) {
             peak_mb(ix->attr_arena), peak_mb(ix->ref_arena), ix->ref_count);
 }
 
-void Proj_Index(Project *p, Index *ix) {
-    if (p->remote) {
-        remote_index(p, ix);
-        return;
-    }
+void Code_Index(Project *p, Index *ix) {
     Arena *arena = ArenaAlloc(GB(8));
     mods_build(p, arena);
 
@@ -1190,91 +1182,9 @@ void Proj_Index(Project *p, Index *ix) {
     ArenaRelease(arena);
 }
 
-String8 Proj_DataPath(Project *p, Arena *arena, char const *name) {
-    String8 local = Str8PathJoin(arena, p->root, Str8Lit(".lopan"));
-    if (OS_StatPath(local).kind == OS_Kind_Dir)
-        return Str8PathJoin(arena, local, Str8C(name));
-    String8 state = OS_UserDir(arena, OS_Dir_State);
-    if (!state.size)
-        return Str8(0, 0);
-    /* one directory per project path, with the grain: a finer map is another map */
-    String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, p->root, Str8Lit("\n"), p->grain)));
-    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(state), Str8Expand(p->name), 12, (char *)key.str, name);
-}
-
 /* What can be made again (what the frontends said, what the layers found)
  * goes to the user's cache, never into the project: deleting it costs
  * time and nothing else. */
-String8 Proj_CachePath(Project *p, Arena *arena, char const *name) {
+String8 Code_CachePath(Project *p, Arena *arena, char const *name) {
     return Lopan_CachePath(arena, p->root, p->name, p->grain, name);
-}
-
-/* The index is linked already (as Proj_Index leaves it): linked again
- * only if something was read into it. Without `layout` the boxes saved
- * are not read: a refresh, where the layout on screen is newer. */
-void Proj_LoadSaved(Project *p, Index *ix, b32 layout) {
-    Arena *arena = ArenaAlloc(GB(4));
-    char const *names[] = { "layout", "labels", "groups" };
-    b32 read = b_false;
-    for (u32 i = layout ? 0 : 1; i < ArrayCount(names); i++) {
-        String8 path = Proj_DataPath(p, arena, names[i]);
-        if (!path.size || OS_StatPath(path).kind != OS_Kind_File)
-            continue;
-        String8 text = OS_FileRead(arena, path);
-        if (Str8HasPrefix(text, Str8Lit("lopan\t1\n"))) {
-            Idx_Parse(ix, text, path);
-            read = b_true;
-            /* what is kept between runs: a broken line costs that line, not the project */
-            if (Idx_Error(ix).size) {
-                if (!p->quiet)
-                    OS_EPrintF("warning: %.*s (the rest was read)\n", Str8Expand(Idx_Error(ix)));
-                Idx_ClearError(ix);
-            }
-        }
-    }
-    ArenaRelease(arena);
-    if (read)
-        Idx_Link(ix);
-}
-
-/* May the layout of this index take the place of the one kept? Not when a
- * source's newest index did not come (the one held may be of another grain),
- * and not when there is nothing on the map, the root alone: what was kept
- * then waits for the map to come again. */
-internal b32 layout_worth_keeping(Project *p, Index *ix) {
-    return Proj_IndexCame(p) && ix->node_count > 1;
-}
-
-void Proj_Save(Project *p, Index *ix, u32 what) {
-    if (!layout_worth_keeping(p, ix))
-        what &= ~(u32)Idx_Boxes;
-    Arena *arena = ArenaAlloc(MB(64));
-    for (u32 pass = 0; pass < 2; pass++) {
-        u32 one = pass ? Idx_Labels : Idx_Boxes;
-        if (!(what & one))
-            continue;
-        String8 path = Proj_DataPath(p, arena, pass ? "labels" : "layout");
-        if (!path.size)
-            continue;
-        Out o = OutMake();
-        Idx_Write(ix, &o, one);
-        OS_MakeDirs(Str8PathDir(path));
-        OS_FileWrite(path, OutString(&o));
-        ArenaRelease(o.arena);
-    }
-    ArenaRelease(arena);
-}
-
-void Proj_SaveGroups(Project *p, String8 groups) {
-    Arena *arena = ArenaAlloc(MB(16));
-    String8 path = Proj_DataPath(p, arena, "groups");
-    if (path.size) {
-        if (!groups.size)
-            OS_Remove(path);
-        else {
-            OS_MakeDirs(Str8PathDir(path));
-            OS_FileWrite(path, groups);
-        }
-    }
-    ArenaRelease(arena);
 }

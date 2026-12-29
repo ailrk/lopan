@@ -262,11 +262,6 @@ internal b32 sc_hold(ScriptArgs *s) {
     String8 name = Str8Eat(&what, ' ');
     return View_HeldSet(s->a->view, name, Str8Trim(what)) || sc_fail("nothing to hold, or no such entry:", s->rest);
 }
-/* how many frontends stay running for the project (those of languages that changed of late) */
-internal b32 sc_frontends(ScriptArgs *s) {
-    printf("frontends %u\n", Proj_FrontendsRunning(s->a->proj));
-    return b_true;
-}
 /* the left button down and left down, then up: what happens between is the script's to say */
 internal b32 sc_press(ScriptArgs *s) {
     View_MouseMove(s->a->view, s->n[0], s->n[1]);
@@ -467,7 +462,6 @@ enum {
  *   cwheel X Y D   with Ctrl held; swheel: with Shift
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
- *   frontends      how many frontends stay running
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
@@ -509,7 +503,6 @@ internal struct {
     { "swheel", sc_swheel, 0 },
     { "drag", sc_drag, 0 },
     { "press", sc_press, 0 },
-    { "frontends", sc_frontends, 0 },
     { "held", sc_held, 0 },
     { "hold", sc_hold, 0 },
     { "size", sc_size, 0 },

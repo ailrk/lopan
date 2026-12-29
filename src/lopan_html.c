@@ -65,7 +65,7 @@ b32 Html_Write(Index *ix, String8 root, Project *proj, Out *o) {
     Out files = OutMake(), paint = OutMake();
     u32 file_count = 0, stale_files = 0;
     /* its files are not on this disk, or not at `root` */
-    b32 served = proj && Proj_IsRemote(proj);
+    b32 served = proj != 0;
     b32 hash_is_text = !proj || (Proj_Can(proj) & Source_Files); /* else it may be of anything */
     u32 asked = 0;
     b32 whole = b_true;

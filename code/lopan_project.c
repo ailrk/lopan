@@ -1,6 +1,5 @@
 #include <stdio.h>
-#include "lopan.h"
-#include "lopan_wire.h"
+#include "code.h"
 
 #include <stdlib.h>
 
@@ -20,7 +19,7 @@
  *   edges      made here: a mention is matched to a definition by name,
  *              an import to a file by path; plus cochange from git
  *
- * Proj_Refresh looks at the disk and re-reads what changed; Proj_Index
+ * Code_Refresh looks at the disk and re-reads what changed; Code_Index
  * writes the whole index from memory.
  */
 
@@ -119,7 +118,7 @@ typedef struct {
     String8 line;
     b32 serves, missing, warned;
     OS_Proc proc; /* running, if it stays (--serve) and a file of its language changed of late */
-    u64 asked_ms; /* when it was last asked: one not asked for a while is ended (Proj_EndIdle) */
+    u64 asked_ms; /* when it was last asked: one not asked for a while is ended (Code_EndIdle) */
 } FrontCmd;
 typedef struct {
     String8 a, b;
@@ -165,7 +164,7 @@ struct Project {
     b32 read_once;   /* the files were read a first time: from then on a change may be asked of a frontend that stays */
     b32 colours;     /* keeps what the frontends say of colours (not: Proj_NoColours) */
     OS_Watch *watch; /* told when files change; 0: look every time */
-    b32 hinted;      /* told already (Proj_Changed) or asked to look (Proj_Touch): the next refresh looks */
+    b32 hinted;      /* told already (Code_Changed) or asked to look (Code_Touch): the next refresh looks */
     /* what the frontends said, kept between runs (the file `parsed` among
      * the project's data): by the hash of a file's text and the frontend
      * that read it. Loaded for the first refresh, then let go. */
@@ -179,14 +178,12 @@ struct Project {
     String8 capture_cmd;
     u64 last_ms; /* what the last refresh cost */
     u32 last_parsed;
-    struct Remote *remote; /* on another machine: everything is asked of lopan there (project_remote.c) */
-    b32 files_here;        /* of a remote one: its files are in `root`, a directory of this machine */
 
     /* Names, each kept once (atom()): what the frontends say names the same
      * few things over and over (a function is mentioned thousands of times),
      * so a mention holds a number, not a string. */
     Intern names;
-    Arena *text_arena; /* the text of files asked for (Proj_Text) */
+    Arena *text_arena; /* the text of files asked for (Code_Text) */
 };
 
 /* ---- small things ---- */
@@ -420,11 +417,11 @@ internal u64 front_idle_ms(void) {
     return 5 * 60 * 1000;
 }
 
-#include "project_remote.c"
+#include "project_serve.c"
 
 /* ---- open, refresh ---- */
 
-Project *Proj_Open(String8 root, String8 grain, u32 flags) {
+Project *Code_Open(String8 root, String8 grain, u32 flags) {
     Arena *arena = ArenaAlloc(GB(32));
     Project *p = PushStruct(arena, Project);
     p->arena = arena;
@@ -447,7 +444,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
     p->colours = !(flags & Proj_NoColours);
     if (p->keeps)
         kept_load(p);
-    Proj_Refresh(p);
+    Code_Refresh(p);
     if (p->in_git)
         cochange(p);
     return p;
@@ -455,9 +452,7 @@ Project *Proj_Open(String8 root, String8 grain, u32 flags) {
 
 /* might a refresh find something? Cheap (what the watch was told), so a
  * window can ask before handing the refresh to another thread */
-b32 Proj_Changed(Project *p) {
-    if (p->remote)
-        return remote_changed(p);
+b32 Code_Changed(Project *p) {
     if (!p->watch || p->hinted)
         return b_true;
     i32 r = OS_WatchPoll(p->watch);
@@ -466,16 +461,14 @@ b32 Proj_Changed(Project *p) {
     return r != 0;
 }
 
-void Proj_Touch(Project *p) {
+void Code_Touch(Project *p) {
     p->hinted = b_true;
 }
 
 /* done with it: frontends that stay running are stopped, its memory goes */
-void Proj_Close(Project *p) {
+void Code_Close(Project *p) {
     if (!p)
         return;
-    if (p->remote)
-        remote_close(p->remote);
     for (u32 c = 0; c < p->cmd_count; c++)
         OS_ProcStop(&p->cmds[c].proc);
     OS_WatchFree(p->watch);
@@ -492,9 +485,7 @@ void Proj_Close(Project *p) {
 
 /* the languages this project has files in but no frontend installed for,
  * as "go, rust"; empty when there are none */
-String8 Proj_Missing(Project *p, Arena *arena) {
-    if (p->remote)
-        return Str8(0, 0); /* a source says so itself, in what it says after a refresh */
+String8 Code_Missing(Project *p, Arena *arena) {
     Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     u32 count = 0;
@@ -567,9 +558,7 @@ internal void watch_dirs(Project *p) {
     p->hinted = b_true;
 }
 
-void Proj_KeepRunning(Project *p) {
-    if (p->remote)
-        return; /* lopan there keeps its own running */
+void Code_KeepRunning(Project *p) {
     p->keep_running = b_true;
     /* a program that stays: told what changes, instead of looking every time */
     if (!p->watch) {
@@ -577,23 +566,14 @@ void Proj_KeepRunning(Project *p) {
         watch_dirs(p);
     }
     /* no frontend is started here: one stays from the first change of a
-     * file in its language (front_read), and not for ever (Proj_EndIdle).
+     * file in its language (front_read), and not for ever (Code_EndIdle).
      * A project of thirty languages is not thirty programs waiting. */
-}
-
-/* the project whose frontends run in this program: one opened here, or the one that answers for it by a call
- * (Proj_OpenHere). 0: they run elsewhere */
-internal Project *answers_for(Project *p) {
-    if (p && p->remote)
-        return p->remote->here ? p->remote->here->p : 0;
-    return p;
 }
 
 /* Frontends that stay and were not asked for a while are ended; the next
  * change in their language starts one again. For whoever keeps a project
  * open to call now and then, when no refresh of it is under way. */
-void Proj_EndIdle(Project *p) {
-    p = answers_for(p);
+void Code_EndIdle(Project *p) {
     if (!p)
         return;
     u64 now = OS_NowMs();
@@ -606,31 +586,28 @@ void Proj_EndIdle(Project *p) {
 }
 
 /* how many frontends are running now, staying for the next change */
-u32 Proj_FrontendsRunning(Project *p) {
+u32 Code_FrontendsRunning(Project *p) {
     u32 running = 0;
-    p = answers_for(p);
     for (u32 c = 0; p && c < p->cmd_count; c++) {
         if (p->cmds[c].proc.pid)
             running++;
     }
     return running;
 }
-String8 Proj_Root(Project *p) {
+String8 Code_Root(Project *p) {
     return p->root;
 }
-u64 Proj_LastMs(Project *p) {
+u64 Code_LastMs(Project *p) {
     return p->last_ms;
 }
-u32 Proj_LastParsed(Project *p) {
+u32 Code_LastParsed(Project *p) {
     return p->last_parsed;
 }
-u32 Proj_FrontendCount(Project *p) {
+u32 Code_FrontendCount(Project *p) {
     return p->cmd_count; /* of a project here; a source elsewhere reads its own way */
 }
 
-ProjHunk *Proj_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
-    if (p->remote)
-        return remote_hunks(p, arena, path, count);
+ProjHunk *Code_Hunks(Project *p, Arena *arena, String8 path, u32 *count) {
     *count = 0;
     u32 n = 0;
     for (u32 i = 0; i < p->hunk_count; i++)
@@ -725,9 +702,7 @@ internal String8 paints_pack(Arena *arena, String8 raw) {
     return packed;
 }
 
-Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
-    if (p->remote)
-        return remote_paint(p, path, count);
+Paint *Code_Paint(Project *p, String8 path, u32 *count) {
     u32 at = file_find(p, path);
     if (at == NONE) {
         *count = 0;
@@ -759,9 +734,7 @@ Paint *Proj_Paint(Project *p, String8 path, u32 *count) {
 /* A file's text, read from disk the first time it is asked for and kept
  * from then on: most files are never shown, and a big project's text is
  * gigabytes. What is kept stays where it is while the project is open. */
-String8 Proj_Text(Project *p, String8 path) {
-    if (p->remote)
-        return remote_text(p, path);
+String8 Code_Text(Project *p, String8 path) {
     u32 at = file_find(p, path);
     if (at == NONE)
         return Str8(0, 0);
@@ -778,9 +751,7 @@ String8 Proj_Text(Project *p, String8 path) {
 
 /* Is the file still what the map was made of? `now` is its bytes as read
  * this moment. True for a file the project doesn't know (a new one). */
-b32 Proj_FileAsMapped(Project *p, String8 path, String8 now) {
-    if (p->remote)
-        return b_true; /* asked where the files are */
+b32 Code_FileAsMapped(Project *p, String8 path, String8 now) {
     u32 at = file_find(p, path);
     if (at == NONE)
         return b_true;
@@ -847,7 +818,7 @@ internal b32 looks_like_text(String8 text) {
 
 /* A file new or changed, measured from its text: `was` is what was known
  * of it (0: new). Its text is not kept: what is needed is counted here,
- * and the rest read again when asked for (Proj_Text) */
+ * and the rest read again when asked for (Code_Text) */
 internal void file_measure(Project *p, PFile *f, PFile *was, String8 path, OS_Stat st, String8 text, String8 hash) {
     f->path = was ? was->path : Str8Copy(p->arena, path);
     f->size = st.size;
@@ -941,12 +912,10 @@ internal u64 git_index_stamp(Project *p) {
     return stamp;
 }
 
-b32 Proj_Refresh(Project *p) {
-    if (p->remote)
-        return remote_refresh(p);
+b32 Code_Refresh(Project *p) {
     u64 t0 = OS_NowMs();
     time_note("start");
-    Proj_EndIdle(p);
+    Code_EndIdle(p);
     /* told that nothing changed: nothing to look at */
     if (p->watch && !p->hinted && OS_WatchPoll(p->watch) == 0) {
         p->last_parsed = 0;
