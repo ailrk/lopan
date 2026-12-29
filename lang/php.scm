@@ -71,3 +71,7 @@
 ; parameters are the function's own (a $variable is never a function anyway)
 (simple_parameter name: (variable_name (name) @local))
 (variadic_parameter name: (variable_name (name) @local))
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(method_declaration name: (name) @_n (#match? @_n "^__")) @entry

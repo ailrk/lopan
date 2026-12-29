@@ -17,6 +17,14 @@
 (source_file (static_item name: (identifier) @name) @def.var)
 (enum_variant name: (identifier) @alias)
 
+; ---- called from outside the code: by the test runner, by another language, at the start ----
+
+((attribute_item (attribute (identifier) @_a)) . (function_item) @entry
+  (#any-of? @_a "test" "bench" "no_mangle" "ctor" "dtor" "panic_handler"))
+; ... with another attribute between them (#[ignore])
+((attribute_item (attribute (identifier) @_a)) . (attribute_item) . (function_item) @entry
+  (#any-of? @_a "test" "bench" "no_mangle" "ctor" "dtor" "panic_handler"))
+
 ; ---- mentions ----
 
 (call_expression function: (identifier) @ref.call)
@@ -89,3 +97,7 @@
 
 ; privacy: what is pub is seen from other modules; a file that has some keeps the rest
 (_ (visibility_modifier)) @public
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(impl_item trait: (_) body: (declaration_list (function_item) @entry))

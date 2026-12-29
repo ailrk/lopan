@@ -377,6 +377,9 @@ internal void add_file_nodes(Project *p, Index *ix, Arena *arena, PFile *f) {
         if (n->private) {
             Idx_AddAttr(ix, n->id, Str8Lit("scope"), Str8Lit("file"));
         }
+        if (n->entry) {
+            Idx_AddAttr(ix, n->id, Str8Lit("called"), Str8Lit("outside"));
+        }
     }
 }
 
@@ -455,6 +458,10 @@ typedef struct {
     UnclearDef *
         *unclear; /* by file, then by node (its own, or the file's at the grain of files); 0: none of the file's */
     Arena *unclear_arena;
+
+    /* by definition (node_base[file] + node): its name is mentioned where it isn't known what is meant (note_unsure) */
+    u32 *node_base;
+    u8 *unsure;
 } Matcher;
 
 /* the file whose mentions are being matched */
@@ -463,6 +470,9 @@ typedef struct {
     PFile *f;
     u32 seen_count; /* how many files it sees names of */
     b32 reach_done; /* `reached` is filled for it */
+    struct SelfCalls {
+        u32 count, line;
+    } *selfs; /* by node: how often it calls itself, and where first */
 } Matching;
 
 /* the mention being matched, and the names it could mean: names[first .. end] */
@@ -478,6 +488,7 @@ typedef struct {
 typedef struct {
     u32 file, node;
     b32 guess;
+    b32 told; /* none, but those that it could mean have been told of it (note_unclear) */
 } Match;
 
 /* the interface beside a file (u.mli for u.ml), which says what of it is public; 0 if none */
@@ -902,6 +913,7 @@ internal Found in_this_file(Matcher *m, Matching *mt, Mention *mn, Match *out) {
 
     for (u32 up = r->node; up != NONE; up = f->nodes[up].parent) {
         if (up == found) {
+            out->node = found;
             return Found_Self;
         }
     }
@@ -1068,6 +1080,7 @@ internal b32 within_reach(Matcher *m, Matching *mt, Mention *mn, Match *out) {
                 note_unclear(m, mt, mn, q);
             }
         }
+        out->told = b_true;
         return b_false;
     }
     out->file = m->names[best].file;
@@ -1078,11 +1091,44 @@ internal b32 within_reach(Matcher *m, Matching *mt, Mention *mn, Match *out) {
     return b_true;
 }
 
-/* one mention: matched, and if it means something, an edge and a mention in the index */
-internal void match_mention(Matcher *m, Matching *mt, PRef *r) {
+/* A mention that led nowhere, or to one of several by a guess: every definition of the name that this file could see may be the one
+ * meant. (No list of them, as in note_unclear: `x.close()` may be any of hundreds, or a library's) */
+internal void note_unsure(Matcher *m, Matching *mt, PRef *r) {
+    if (Str8Match(atom_str(m->p, r->type), Str8Lit("declare")))
+        return;
+    for (u32 q = m->name_at[r->name]; q < m->name_at[r->name + 1]; q++) {
+        GName *g = &m->names[q];
+        b32 hidden = g->private && !g->member && g->file != mt->i && m->unit_seen[g->file] != mt->i + 1;
+        if (hidden || !same_space(m, mt, q)) {
+            continue;
+        }
+        b32 within = b_false; /* (what only calls itself isn't used by that) */
+        for (u32 up = r->node; g->file == mt->i && up != NONE && !within; up = mt->f->nodes[up].parent) {
+            within = up == g->node;
+        }
+        if (!within) {
+            m->unsure[m->node_base[g->file] + g->node] = 1;
+        }
+    }
+}
+
+internal void say_unsure(Matcher *m) {
+    Project *p = m->p;
+    for (u32 i = 0; i < p->file_count && !p->file_grain; i++) {
+        for (u32 k = 0; k < p->files[i].node_count; k++) {
+            if (m->unsure[m->node_base[i] + k]) {
+                Idx_AddAttr(m->ix, p->files[i].nodes[k].id, Str8Lit("named"), Str8Lit("unsure"));
+            }
+        }
+    }
+}
+
+/* one mention: matched, and if it means something, an edge and a mention in the index. False: it isn't sure that it means that, and
+ * nothing else */
+internal b32 match_mention(Matcher *m, Matching *mt, PRef *r) {
     Project *p = m->p;
     if (r->name >= m->atoms) {
-        return; /* no name is defined so */
+        return b_true; /* no name is defined so */
     }
     Mention mn = { .r = r };
     mn.name = atom_str(p, r->name);
@@ -1091,24 +1137,28 @@ internal void match_mention(Matcher *m, Matching *mt, PRef *r) {
     mn.first = m->name_at[r->name];
     mn.end = m->name_at[r->name + 1];
     if (mn.first == mn.end) {
-        return;
+        return b_true;
     }
 
     if (mn.qual.size) {
         if (match_through_import(m, mt, &mn)) {
-            return;
+            return b_true;
         }
         if (!r->member) {
-            return; /* after a name we know nothing of */
+            return b_false; /* after a name we know nothing of */
         }
     }
     mn.typed = r->member && mn.qual.size && mn.qual.str[0] >= 'A' && mn.qual.str[0] <= 'Z';
     mn.candidates = count_candidates(m, mt, &mn);
 
-    Match match = { NONE, NONE, b_false };
+    Match match = { NONE, NONE, b_false, b_false };
     Found here = in_this_file(m, mt, &mn, &match);
     if (here == Found_Self) {
-        return;
+        struct SelfCalls *s = &mt->selfs[match.node];
+        if (Str8Match(mn.type, Str8Lit("call"))) {
+            s->line = s->count++ ? Min(s->line, r->line) : r->line;
+        }
+        return !r->member || mn.candidates < 2;
     }
     b32 found = here == Found_It;
     if (!found && mt->seen_count) {
@@ -1118,13 +1168,28 @@ internal void match_mention(Matcher *m, Matching *mt, PRef *r) {
         found = within_reach(m, mt, &mn, &match);
     }
     if (!found) {
-        return;
+        return match.told;
     }
 
     String8 src = place_id(p, mt->f, r->node);
     String8 dst = place_id(p, &p->files[match.file], match.node);
     add_edge(m->ix, mn.type, src, dst, 1, Str8Lit("name"));
     Idx_AddRef(m->ix, mn.type, src, r->line, r->col, mn.name, dst, match.guess);
+    return !match.guess;
+}
+
+/* What calls itself: no mention and no edge, as it says nothing of how things hang together; but whoever changes a function's
+ * arguments wants to know. The line is counted from its first, so that it stays when the definition moves */
+internal void say_selfs(Matcher *m, Matching *mt) {
+    PFile *f = mt->f;
+    for (u32 k = 0; k < f->node_count; k++) {
+        struct SelfCalls *s = &mt->selfs[k];
+        if (!s->count || !Str8Match(place_id(m->p, f, k), f->nodes[k].id)) /* (at the grain of files it has no node) */
+            continue;
+        u8 text[32];
+        i32 size = snprintf((char *)text, sizeof(text), "%u %u", s->line - f->nodes[k].line0, s->count);
+        Idx_AddAttr(m->ix, f->nodes[k].id, Str8Lit("itself"), Str8(text, (usize)size));
+    }
 }
 
 internal void match_file(Matcher *m, u32 i) {
@@ -1136,9 +1201,13 @@ internal void match_file(Matcher *m, u32 i) {
     see_unit_and_imports(m, &mt, unit);
     add_def_sites(p, m->ix, mt.f);
     if (mt.f->node_count || m->name_count) {
+        mt.selfs = PushArray(m->arena, struct SelfCalls, mt.f->node_count + 1);
         for (u32 k = 0; k < mt.f->ref_count; k++) {
-            match_mention(m, &mt, &mt.f->refs[k]);
+            if (!match_mention(m, &mt, &mt.f->refs[k])) {
+                note_unsure(m, &mt, &mt.f->refs[k]);
+            }
         }
+        say_selfs(m, &mt);
     }
     ArenaTempEnd(scratch);
 }
@@ -1253,11 +1322,19 @@ void Code_Index(Project *p, Index *ix) {
     m.queue = PushArrayNoZero(arena, u32, p->file_count + 1);
     m.unclear = PushArray(arena, UnclearDef *, p->file_count + 1);
     m.unclear_arena = ArenaAlloc(GB(8)); /* (the other one is emptied after each file) */
+    m.node_base = PushArrayNoZero(arena, u32, p->file_count + 1);
+    u32 nodes = 0;
+    for (u32 i = 0; i < p->file_count; i++) {
+        m.node_base[i] = nodes;
+        nodes += p->files[i].node_count;
+    }
+    m.unsure = PushArray(arena, u8, nodes + 1);
     time_note("matching: imports");
     for (u32 i = 0; i < p->file_count; i++) {
         match_file(&m, i);
     }
     say_unclear(&m);
+    say_unsure(&m);
     ArenaRelease(m.unclear_arena);
 
     mark_uncommitted(p, ix);

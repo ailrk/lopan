@@ -86,3 +86,7 @@
 (field_declaration (modifiers "private")) @private
 (class_declaration (modifiers "private")) @private
 (constructor_declaration (modifiers "private")) @private
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(method_declaration (modifiers (marker_annotation name: (identifier) @_a)) (#any-of? @_a "Override" "Test")) @entry

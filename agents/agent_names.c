@@ -49,11 +49,9 @@ internal Names names_of(Index *ix, String8 text) {
     return n;
 }
 
-/* the same, of an argument; none: said in o, with what is called alike */
-internal Names names_arg(Index *ix, JVal *args, char const *key, Out *o) {
+/* the same, given as the argument `key`; none: said in o, with what is called alike */
+internal Names names_named(Index *ix, String8 text, char const *key, Out *o) {
     Names n = { 0 };
-    String8 text =
-        Str8Trim(Str8Match(Str8C(key), Str8Lit("place")) ? main_field(args, "place", "name") : j_str(args, key));
     if (!text.size) {
         OutF(o, "`%s` is missing: a name (main), a node id (src/a.c#main), path:line, or a path.", key);
         return n;
@@ -68,6 +66,11 @@ internal Names names_arg(Index *ix, JVal *args, char const *key, Out *o) {
             OutF(o, "%s%.*s", said++ ? ", " : " There is: ", Str8Expand(ix->nodes[i].id));
     OutStr(o, Str8Lit("\n"));
     return n;
+}
+
+internal Names names_arg(Index *ix, JVal *args, char const *key, Out *o) {
+    b32 place = Str8Match(Str8C(key), Str8Lit("place"));
+    return names_named(ix, Str8Trim(place ? main_field(args, "place", "name") : j_str(args, key)), key, o);
 }
 
 /* several of one name: which, as they are taken together */

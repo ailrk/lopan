@@ -77,3 +77,7 @@
 "not" @paint.keyword
 "super" @paint.keyword
 "alias" @paint.keyword
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(method name: (identifier) @_n (#eq? @_n "initialize")) @entry

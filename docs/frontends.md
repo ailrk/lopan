@@ -66,7 +66,9 @@ the name starts.
   of letters: `a` the name is only a title and cannot be mentioned from
   elsewhere (an instance, a test case); `p` private to its file; `s` it is
   one step of its parent, which is then drawn top to bottom in source
-  order; `m` it is a member of something (a method).
+  order; `m` it is a member of something (a method); `e` something outside
+  the code may call it (the language, a library, a test runner), so that nothing
+  names it doesn't mean that it is unused.
 - **`a`** lets a mention of an enumerator, a constructor or a field lead to
   the definition that contains it.
 - **`r`** `type` is free; the built-in frontends say `call` and `use`.
@@ -188,6 +190,7 @@ language either; each language is two files in the language directory.
 | `@public.name` | a name the file exports (an export list, `provide`); the same rule |
 | `@module.name` | the module or package this file says it is: the `m` record |
 | `@member` | the definition at exactly this node is a member of something (a method): what `x.name` can mean |
+| `@entry` | the definition at exactly this node is called from outside the code, or may be: by the language itself (`__init__` in Python), at the program's start (`constructor` in C), by a library (a method of a class made from another), by a test runner. The definition gets the `e` flag |
 | `@open` | the definition at exactly this node runs on to the line before the next definition: a label and the code under it, a lemma and its proof |
 | `@skip` | the definition at exactly this node is not one (a forward declaration); a mention at this node is not one either (a call of the core library's `map`) |
 | `@alias` | another name for the definition around this node |

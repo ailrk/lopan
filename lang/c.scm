@@ -57,6 +57,13 @@
 (declaration type: (type_identifier) @_t
   (#any-of? @_t "internal" "global" "local_persist" "global_variable")) @private
 
+; ---- called from outside the code: at the start, at the end ----
+
+(function_definition (attribute_specifier (argument_list (identifier) @_a))
+  (#any-of? @_a "constructor" "destructor")) @entry
+(function_definition (attribute_specifier (argument_list (call_expression function: (identifier) @_a)))
+  (#any-of? @_a "constructor" "destructor")) @entry
+
 ; ---- mentions ----
 
 ; a prototype: the header says the function exists; it does not use it

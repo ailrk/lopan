@@ -122,3 +122,9 @@
 ; privacy: a module that exports something keeps the rest to itself
 (export_statement) @public
 (export_specifier name: (identifier) @public.name)
+
+; ---- called by the language itself, or by a library that knows only the interface ----
+
+(method_definition name: (property_identifier) @_n (#eq? @_n "constructor")) @entry
+; a method of a class made from another: that one may call it (render)
+(class_declaration (class_heritage) body: (class_body (method_definition) @entry))

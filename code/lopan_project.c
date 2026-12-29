@@ -31,7 +31,7 @@
 typedef struct {
     String8 kind, name;
     u32 line0, line1, name_line, name_col;
-    b32 anon, private, seq, member;
+    b32 anon, private, seq, member, entry; /* entry: something outside the code calls it */
 } FDef;
 typedef struct {
     u32 line;
@@ -50,7 +50,7 @@ typedef struct {
     u32 sig;                /* a function's head: its doc comment and its signature, in lines (0: none, or all of it) */
     u32 sig_line, sig_byte; /* the head's line the body opens on, and how much of it is the prototype (0: all) */
     u32 parent;             /* in the file's nodes; NONE = the file */
-    b32 anon, private, seq, gap, member;
+    b32 anon, private, seq, gap, member, entry;
 } PNode;
 
 typedef struct {
