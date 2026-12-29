@@ -3062,6 +3062,16 @@ X
     sed '/^t	b/s/two/more/; s/	b1	/	b2	/' "$t/texts.map" > "$t/texts-2.map"; sed '/^t	a/s/two/more/; s/	a1	/	a2	/' "$t/texts-2.map" > "$t/texts-3.map"
     out=$(on "$t/texts.map" --size 1000x700 --script "fit; wait 1; state; sh mv $t/texts-2.map $t/texts.map; refresh; state; wait 1; sh mv $t/texts-3.map $t/texts.map; refresh; state" 2>/dev/null | sed -n 's/^texts_carried //p' | tr '\n' '|')
     check "texts: of two files in sight, the one that did not change keeps its text through each new index, and the one that did stands as it was until its new text is there (unchanged and old: $out)" '[ "$out" = "0 0|1 1|1 1|" ]'
+    # a node that a delta names is asked for again also when its hash is empty, or the same as before; the other one isn't
+    got=""
+    for hash in "" b1; do
+        { printf 'n\t.\t\tdir\t\t0\t0\ttexts\nn\ta\t.\tfile\t\t1\t2\ta\nn\tb\t.\tfile\t%s\t1\t2\tb\n' "$hash"; printf 't\ta\tone\\ntwo\\n\t\t\nt\tb\tone\\ntwo\\n\t\t\n'; } > "$t/texts.map"
+        sed '/^t	b/s/two/more/' "$t/texts.map" > "$t/texts-2.map"; : > "$t/texts.map.asked"
+        on "$t/texts.map" --size 1000x700 --script "fit; wait 1; sh mv $t/texts-2.map $t/texts.map; refresh; wait 1; state" > /dev/null 2>&1 || true
+        got="$got$(sed -n 's/^files.//p' "$t/texts.map.asked" | tr -d '\t' | tr '\n' ' ')/ "
+    done
+    rm -f "$t/texts.map.asked"
+    check "texts: one that changed is asked for again without a hash, or with the same (asked: $got)" '[ "$got" = "a|b| b| / a|b| b| / " ]'
     # every link of a map at once: a source asks for it by type (all-links:TYPE on the root), the reader
     # turns it off and on (L), a type turned off in the panel is off there too, and it follows the grain
     links_of() { env "$@" | sed -n 's/^all_links //p; s/^toast //p' | tr '\n' '|'; }

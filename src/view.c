@@ -119,7 +119,6 @@ typedef struct {
     b32 stale;                 /* what the file was: shown till it comes again (a project elsewhere) */
     b32 carried;               /* taken over from the index before: made anew from the project at the first
                                 * frame it can be asked (texts_carried) */
-    b32 old;                   /* ... and the file has changed since: this is what it was, shown until then */
 } FileText;
 typedef struct {
     u32 node, count, type;
@@ -1688,10 +1687,9 @@ internal FileText *file_text(View *v, u32 file) {
         return kept; /* another thread is at the project: what there is, till the next frame after it */
     b32 here = !v->proj || Proj_Held(v->proj, N(v, file)->id);
     if (kept && !here) {
-        /* what it was, still: the new one hasn't come. One taken over from the
-         * index before, whose file changed, has not been asked for yet */
-        b32 to_ask_for = kept->carried && kept->old;
-        if (to_ask_for)
+        /* What it was, still: the new one hasn't come. One taken over from the index before has not been asked for yet.
+         * Also where the hash is the same, or there is none: the source named the node, so something of it changed */
+        if (kept->carried)
             want_file(v, file);
         return kept;
     }
@@ -2696,12 +2694,11 @@ internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *n
         if (was == NONE || !v->text[was] || v->text[was]->stale)
             continue;
         /* a file that changed is taken over too, as what it was: better its old text for a moment than none */
-        b32 changed = !Str8Match(old->nodes[was].hash, ix->nodes[i].hash);
+        b32 changed = !ix->nodes[i].hash.size || !Str8Match(old->nodes[was].hash, ix->nodes[i].hash);
 
         FileText *before = v->text[was];
         FileText *ft = PushStruct(next, FileText);
         ft->carried = b_true;
-        ft->old = changed;
         ft->text = Str8Copy(next, before->text);
         ft->lines = before->lines;
         ft->line_at = PushArrayNoZero(next, u32, before->lines + 1);

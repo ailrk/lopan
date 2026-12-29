@@ -26,6 +26,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - An agent that asks what is `inside` a place gets the largest first, by lines or by one of lopan's layers, in at most 40 rows. The last
   line says what is missing and how to go on. It got 200 rows in the map's order.
 - A closed box is coloured by all that is in it, on a map that a program draws, too. Something was left out if its id sorted before the box's.
+- The text in a box is asked for again whenever its program says that the box changed. It could stay the old one, if the program gave the box no
+  hash or the same one.
 - A search can find a row on a page, if the program that draws the map looks there: Enter opens the page on that row
   ([docs/remote.md](docs/remote.md)).
 - After a search, `o` pressed right away opens the tab with what was found. For up to a second it could open another one and stay there.
