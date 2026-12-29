@@ -1409,6 +1409,15 @@ X
     cp -r "$ed" "$ae.4"
     "$app" "$ae.4" --script "goto web/main.js#main; pick web/main.js#shout; key delete; type u" > /dev/null 2>&1 || true
     check "app: and one undo brings both back" '[ "$before" = "$(cd "$ae.4" && find . -type f | sort | xargs md5sum)" ]'
+    # a file watch that tells late, or here never, as a Mac's does: a script's refresh looks for itself (tests/mac/like.c)
+    like=""
+    if [ "$(uname)" = Linux ] && ${CC:-cc} -shared -fPIC -o "$t/like.so" "$here/mac/like.c" -ldl 2>/dev/null; then like=$t/like.so; fi
+    as_mac() { LD_PRELOAD="$like" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" "$@"; }
+    if [ -n "$like" ]; then
+        slow="$t/late-watch"; mkdir -p "$slow"; echo 'int one(void) { return 1; }' > "$slow/a.c"; echo 'int followed(void) { return 2; }' > "$t/late-more"
+        out=$(LATE_WATCH=1000000 as_mac "$app" "$slow" --script "goto a.c#one; refresh; sh cat $t/late-more >> $slow/a.c; refresh; goto a.c#followed; print; goto a.c#one; sh \"$lopan\" tell $slow --from tester --focus a.c#followed; refresh; print" 2>/dev/null | tr '\n' '|') || true
+        check "app: a refresh sees a change, and a message, that the watch has not told (got: $out)" '[ "$out" = "a.c#followed|a.c#followed|" ]'
+    fi
     # one of a set refused, and what was done before it can't be taken back (a folder stands where its text is written
     # first): the undo of that part is kept, and gives the text back once it can
     if [ "$(id -u)" != 0 ]; then
@@ -1822,10 +1831,12 @@ X
     printf 'refresh raw\nok\t5\n1\t0\t0ok\t5\n1\t0\t0' > "$t/twice-refresh"; printf 'index-delta raw\nok\t10\ndelta 1 1\nok\t10\ndelta 1 1\n' > "$t/twice-index-delta"
     cp "$t/given.map" "$t/given-1.map"
     for word in refresh index-delta; do
-        for x in 33 34 35; do sed "s/^b	two	32	/b	two	$x	/" "$t/given-1.map" > "$t/given-$x.map"; done
-        out=$(on "$t/given.map" --script "$look; sh cp $t/twice-$word $as; sh mv $t/given-33.map $t/given.map; refresh; sh mv $t/given-34.map $t/given.map; refresh; $look; sh mv $t/given-35.map $t/given.map; refresh; $look" 2>/dev/null | boxes_of | sed 's/ [^|]*//g')
-        check "source: $word answered twice, and the map goes on (its box at: $out)" '[ "$out" = "32.00|34.00|35.00|" ] && [ ! -e "$as" ]'
-        cp "$t/given-1.map" "$t/given.map"; rm -f "$as"
+        for late in 0 20; do # (as on a slow machine: each answer comes that many ms late)
+            for x in 33 34 35; do sed "s/^b	two	32	/b	two	$x	/" "$t/given-1.map" > "$t/given-$x.map"; done
+            out=$(TEST_SOURCE_LATE=$late on "$t/given.map" --script "$look; sh cp $t/twice-$word $as; sh mv $t/given-33.map $t/given.map; refresh; sh mv $t/given-34.map $t/given.map; refresh; $look; sh mv $t/given-35.map $t/given.map; refresh; $look" 2>/dev/null | boxes_of | sed 's/ [^|]*//g')
+            check "source: $word answered twice, and the map goes on (its box at: $out; each answer $late ms late)" '[ "$out" = "32.00|34.00|35.00|" ] && [ ! -e "$as" ]'
+            cp "$t/given-1.map" "$t/given.map"; rm -f "$as"
+        done
     done
     # pages: lines whose first ends in the node's id, a word to change in it
     map "$t/book.map" <<'X'
@@ -2982,6 +2993,14 @@ odd  other.h" ] && [ "$was" = "$(cd "$sp" && find . -type f | sort | xargs -d "\
         "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
         check "edit: a folder keeps its sticky and its group bit (undone, renamed, undone: $said, $(modes priv))" '[ "$said, $(modes priv)" = "2770 1777, 2770 1777, 2770 1777" ]'
         chmod 0700 "$ed/priv"; chmod g-s "$ed/priv"; chmod 0750 "$ed/priv/deep"
+    fi
+    # ... where the group's bit can't be set, as in a Mac's folder of another group: all else of its mode stays (tests/mac/like.c)
+    if [ -n "${like:-}" ]; then
+        chmod 3770 "$ed/priv"; chmod 1750 "$ed/priv/deep"
+        OTHER_GROUP=1 as_mac "$lopan" edit "$ed" remove priv > "$t/ed-u8"
+        OTHER_GROUP=1 as_mac "$lopan" edit "$ed" - < "$t/ed-u8" > /dev/null
+        check "edit: a folder that can't have its group's bit back has the rest (got: $(modes priv))" '[ "$(modes priv)" = "1770 1750" ]'
+        chmod 0700 "$ed/priv"; chmod 0750 "$ed/priv/deep"
     fi
     # (a system may leave out of them what this user may not set: macOS the group's bit, in a folder of another group)
     printf 'mkdir\tsly\t7755\n' | "$lopan" edit "$ed" - > /dev/null
