@@ -5350,6 +5350,112 @@ static void test_ring_seen(void) {
     }
 }
 
+/* a name too long for its room loses the words that one beside it begins with, too, and its end only without any */
+static void test_ring_names(void) {
+    static char const *const files[] = { "heap.h",       "heap_dwarf_short.c", "heap_dwarf_types.c",
+                                         "heap_elf.c",   "heap_elf.h",         "zebra_crossing.c",
+                                         "zigzagging.c", "ViewPanels.c",       "ViewStats.c" };
+    static struct {
+        u32 file, room; /* so many letters */
+        char const *want;
+    } const cases[] = {
+        { 2, 18, "heap_dwarf_types.c" },
+        { 2, 17,
+          "\xe2\x80\xa6"
+          "dwarf_types.c" },
+        { 2, 15,
+          "\xe2\x80\xa6"
+          "types.c" },
+        { 2, 9,
+          "\xe2\x80\xa6"
+          "typ\xe2\x80\xa6" },
+        { 3, 9,
+          "\xe2\x80\xa6"
+          "elf.c" }, /* (not only the .c, though all before it is its neighbour's, too) */
+        { 5, 9, "zebra_\xe2\x80\xa6" },
+        { 6, 9, "zigzag\xe2\x80\xa6" },
+        { 7, 11,
+          "\xe2\x80\xa6"
+          "Panels.c" },
+    };
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("all"), Str8(0, 0), 0, 0);
+    for (u32 k = 0; k < ArrayCount(files); k++)
+        Idx_AddNode(ix, Str8C(files[k]), Str8Lit("."), Str8Lit("file"), Str8C(files[k]), Str8(0, 0), 0, 0);
+    Idx_Link(ix);
+    View *v = View_Make();
+    Gfx g = { .text_width = even_width };
+    View_SetIndex(v, 0, ix, 1);
+    v->g = &g;
+    for (u32 k = 0; k < ArrayCount(cases); k++) {
+        u8 buf[200];
+        String8 out;
+        u32 at = Idx_Find(ix, Str8C(files[cases[k].file]));
+        f32 w = ring_name_fit(v, Font_Sans, 2, at, (f32)cases[k].room, &out, buf, sizeof(buf));
+        CHECK(Str8Match(out, Str8C(cases[k].want)));
+        CHECK(w == (f32)out.size);
+    }
+    v->g = 0;
+    View_Clear(v);
+}
+
+/* The window grows and shrinks: all of the ring in sight stays so, and fits; nearer than that, it stays as near as it is.
+ * Two fingers: it is drawn anew when they rest, not at each step */
+static void test_ring_window(void) {
+    Gfx g = { .w = 1000,
+              .h = 700,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip,
+              .hold = ring_hold,
+              .held = ring_let_go,
+              .show = ring_put };
+    g.ctx = &g;
+    f64 now = 1;
+    g_ring_seed = 8;
+    View *v = View_Make();
+    View_SetIndex(v, 0, ring_tree(60, 1, 20), now);
+    ring_rests(v, &g, &now);
+    f32 bx, by;
+    corner_at(v, Corner_Ring, &bx, &by);
+    ring_press(v, bx, by, 1);
+    ring_rests(v, &g, &now);
+    f64 small = v->s;
+    g.w = 1900;
+    g.h = 1100;
+    ring_rests(v, &g, &now);
+    CHECK(v->ring.on && v->s > small * 1.4 && camera_as_fitted(v));
+    View_ZoomBy(v, 900, 500, 0.8); /* moved by hand, and still all of it there */
+    ring_rests(v, &g, &now);
+    g.w = 1000;
+    g.h = 700;
+    ring_rests(v, &g, &now);
+    CHECK(camera_as_fitted(v) && fabs(v->s - small) < small * 1e-9);
+
+    u32 held = g_held;
+    f64 before = v->s;
+    for (u32 k = 0; k < 30; k++) {
+        View_ZoomBy(v, 500, 350, 1.02);
+        View_Draw(v, &g, now += 0.016);
+        CHECK(View_Animating(v)); /* (the last of them is still to be drawn sharp) */
+    }
+    CHECK(g_held - held <= 3);
+    ring_rests(v, &g, &now);
+    CHECK(v->ring.held.k == ring_sight(v).k && fabs(v->s / before - pow(1.02, 30)) < 1e-9);
+
+    View_ZoomBy(v, 500, 350, 3);
+    ring_rests(v, &g, &now);
+    f64 near = v->s;
+    g.w = 1400;
+    ring_rests(v, &g, &now);
+    CHECK(v->s == near);
+    View_Clear(v);
+}
+
 /* the round buttons are pressed wherever they are seen, along the disc or in a row, and nothing lies over one */
 static void test_corner_buttons(void) {
     static f32 const sizes[][2] = { { 1400, 900 }, { 900, 700 }, { 700, 500 }, { 420, 800 }, { 320, 480 } };
@@ -6174,6 +6280,8 @@ int main(void) {
     test_tilt_order();
     test_ring_laid(arena);
     test_ring_seen();
+    test_ring_names();
+    test_ring_window();
     test_corner_buttons();
     test_page_parts(arena);
     test_page_aside(arena);

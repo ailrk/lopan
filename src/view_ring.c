@@ -38,6 +38,14 @@ internal f64 ring_unit(View *v) {
     return Max(1.0, Max(b.w, b.h)) / (2 * RING_EDGE);
 }
 
+/* is all of the ring in a window of that size? */
+internal b32 ring_all_seen(View *v, f64 w, f64 h) {
+    Box64 b = v->box[v->ix->root];
+    f64 x = (b.x + b.w / 2) * v->s + v->ox, y = (b.y + b.h / 2) * v->s + v->oy;
+    f64 r = ring_unit(v) * RING_TIPS * v->s - 1; /* (a pixel over the edge is still all of it) */
+    return v->ring.on && x >= r && y >= r && x + r <= w && y + r <= h;
+}
+
 /* the box the camera is fitted to: the ring's is a little smaller than the ring, as that needs less air around it */
 internal Box64 whole_box(View *v) {
     Box64 b = v->box[v->ix->root];
@@ -573,7 +581,7 @@ internal void ring_show(View *v, RingFrame const *frame, RingDist edge, u64 of, 
     f64 hair = 0.01 / k;
     b32 same = h->k > 0 && h->of == of && h->lost == g->held_lost;
     b32 covers = h->x0 <= x0 + hair && h->y0 <= y0 + hair && h->x1 >= x1 - hair && h->y1 >= y1 - hair;
-    b32 on_its_way = v->zoom_to > 0 || v->flying;
+    b32 on_its_way = v->zoom_to > 0 || v->flying || v->ring.scaling;
     b32 good = same && covers && (h->k == k || (on_its_way && h->k < k * 2 && h->k > k / 2));
     if (!good && g->hold) {
         /* with a margin, for the next steps; no larger than a renderer's pictures can be */
@@ -696,6 +704,70 @@ internal void ring_band_name(View *v, RingFrame *f, RingSeen const *seen, f32 al
     }
 }
 
+/* where the next word of a name begins, after `at`: behind a _, a - or a space, or at a capital after a small letter; its
+ * size if none does */
+internal usize ring_word_after(String8 s, usize at) {
+    for (usize k = at + 1; k < s.size; k++) {
+        u8 was = s.str[k - 1], c = s.str[k];
+        if (((was == '_' || was == '-' || was == ' ') && c != was) ||
+            (was >= 'a' && was <= 'z' && c >= 'A' && c <= 'Z'))
+            return k;
+    }
+    return s.size;
+}
+
+/* how much of its beginning a name has in common with one beside it */
+internal usize ring_shared(String8 a, String8 b) {
+    usize k = 0;
+    while (k < a.size && k < b.size && a.str[k] == b.str[k])
+        k++;
+    return k;
+}
+
+/* A name in the room there is for it. Too long, it is cut at its end; but if one beside it begins with the same words, these
+ * say nothing here, and as many of them go as have to: `...types.c` */
+internal f32 ring_name_fit(View *v, FontId font, f32 fs, u32 i, f32 room, String8 *out, u8 *buf, usize buf_size) {
+    Gfx *g = v->g;
+    String8 name = display_name(v, i);
+    f32 w = text_fit(v, font, fs, name, room, out, buf, buf_size);
+    if (out->str == name.str || N(v, i)->parent == NONE || name.size + 4 > buf_size)
+        return w;
+    usize shared = 0;
+    u32 before = NONE;
+    for (u32 c = N(v, N(v, i)->parent)->first_child; c != NONE; c = N(v, c)->next_sibling) {
+        if (ring_piece(v, c)->part != ring_piece(v, i)->part)
+            continue;
+        if (c == i && before != NONE)
+            shared = ring_shared(name, display_name(v, before));
+        if (before == i) {
+            shared = Max(shared, ring_shared(name, display_name(v, c)));
+            break;
+        }
+        before = c;
+    }
+    String8 rest = name;
+    for (usize at = ring_word_after(name, 0); at <= shared && at < name.size; at = ring_word_after(name, at)) {
+        rest = Str8Substr(name, at, name.size);
+        MemCopy(buf, "\xe2\x80\xa6", 3);
+        MemCopy(buf + 3, rest.str, rest.size);
+        *out = Str8(buf, rest.size + 3);
+        w = g->text_width(g->ctx, font, fs, *out);
+        if (w <= room)
+            return w;
+    }
+    if (rest.str == name.str)
+        return w;
+    /* longer than its room without them, too: cut at both ends */
+    u8 whole[200];
+    String8 both = Str8(whole, Min(out->size, sizeof(whole)));
+    MemCopy(whole, out->str, both.size);
+    return text_fit(v, font, fs, both, room, out, buf, buf_size);
+}
+
+internal b32 cut_at_end(String8 s) {
+    return Str8Match(Str8Suffix(s, 3), Str8Lit("\xe2\x80\xa6"));
+}
+
 /* a name along its piece, from the inside out, or from the outside in on the left half */
 internal void ring_file_name(View *v, RingFrame *f, RingSeen const *seen, Color ink) {
     f64 r0 = seen->p.r0 * f->at.k;
@@ -707,8 +779,17 @@ internal void ring_file_name(View *v, RingFrame *f, RingSeen const *seen, Color 
     FontId font = f->rel[seen->node] & Rel_Own ? Font_Bold : Font_Sans;
     u8 buf[200];
     String8 shown;
-    text_fit(v, font, fs, display_name(v, seen->node), (f32)((seen->p.r1 - seen->p.r0) * f->at.k) - U(v, 8), &shown,
-             buf, sizeof(buf));
+    f32 room = (f32)((seen->p.r1 - seen->p.r0) * f->at.k) - U(v, 8), largest = fs;
+    ring_name_fit(v, font, fs, seen->node, room, &shown, buf, sizeof(buf));
+    /* rather a little smaller than without its end */
+    while (cut_at_end(shown) && fs - U(v, 1) >= U(v, 8)) {
+        fs -= U(v, 1);
+        ring_name_fit(v, font, fs, seen->node, room, &shown, buf, sizeof(buf));
+    }
+    if (cut_at_end(shown)) { /* cut all the same: then as large as it can be */
+        fs = largest;
+        ring_name_fit(v, font, fs, seen->node, room, &shown, buf, sizeof(buf));
+    }
     f32 dist = (f32)r0 + U(v, 4), x = (f32)(f->at.cx + sin(a) * dist), y = (f32)(f->at.cy - cos(a) * dist);
     turned_text(v, font, fs, x, y, (f32)(a - RING_TURN / 4 + (left ? RING_TURN / 2 : 0)), left, shown, ink);
 }
@@ -1006,6 +1087,8 @@ internal void draw_ring(View *v) {
     RingFrame f = { .at = ring_sight(v) };
     f32 t = f.at.shape, map_a = Max(0, 1 - t * 2.2f), ring_a = (f32)clamp01(t * 2.2 - 1.2);
     v->link_count = v->arrow_count = 0;
+    v->ring.scaling = t >= 1 && v->ring.last_k > 0 && v->ring.last_k != f.at.k;
+    v->ring.last_k = f.at.k;
     ring_gather(v);
 
     if (t < 1) { /* on its way */

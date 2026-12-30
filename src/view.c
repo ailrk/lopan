@@ -176,6 +176,8 @@ typedef struct {
     RingGather gather;
     u32 haze_count, haze_all;
     RingHeld held;
+    f64 last_k;  /* RingSight.k of the frame before */
+    b32 scaling; /* it was another then: fingers pinch, the wheel turns */
     u32 haze_of; /* laid_no */
     u64 haze_types;
 } RingView;
@@ -3649,7 +3651,7 @@ b32 View_Animating(View *v) {
         return b_true;
     if (v->tilt != (tilt_wanted(v) ? 1.0f : 0.0f))
         return b_true; /* tilting or flattening */
-    if (v->ring.turning || v->ring.asked != v->ring.on || (v->ring.on && v->ring.gather.doing))
+    if (v->ring.turning || v->ring.asked != v->ring.on || (v->ring.on && (v->ring.gather.doing || v->ring.scaling)))
         return b_true;
     if (v->fling_vx != 0 || v->fling_vy != 0)
         return b_true;

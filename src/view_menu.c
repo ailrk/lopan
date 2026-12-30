@@ -772,7 +772,10 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     }
     if (!v->fitted)
         View_Fit(v);
-    else if (resized && old_w > 0)
+    else if (resized && old_w > 0 && !v->flying && ring_all_seen(v, old_w, old_h)) {
+        v->zoom_to = 0;
+        View_Fit(v); /* all of the ring was in sight, and is again */
+    } else if (resized && old_w > 0)
         camera_set(v, v->s, cx, cy);
     else if (v->W != old_w || v->H != old_h)
         map_room_changed(v, was_fitted);
