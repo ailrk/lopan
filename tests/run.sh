@@ -2620,12 +2620,27 @@ X
     check "source: edit-rename offers renaming alone (asked: $asked; got: $(echo "$out" | grep -E '^toast|no such row' | tr '\n' '|'))" 'echo "$asked" | grep -q "^rename|lid|[^/]*cap[^/]*/$" && [ "$(echo "$out" | grep -c "^toast this map doesn.t offer that")" = 3 ] && echo "$out" | grep -q "no such row in the menu"'
     out=$(on "$t/room.map" --size 1300x860 --script "rclick 650 430; menu Rename" -- flags=edit-rename 2>&1) || true
     check "source: and in the menu, too (got: $out)" '! echo "$out" | grep -q "no such row"'
-    # one that is opened as a machine's own lopan, and says none of the words, is an older lopan: all of it is offered
+    # one that is opened as a machine's own lopan, calls itself that and says none of the words, is an older lopan: all of it is offered
     printf 'remote.own env\nremote.own.lopan %s\n' "$made" > "$t/config/lopan/settings"
+    : > "$t/room.map.asked"
+    out=$(TEST_SOURCE_HELLO="ok 3	lopan 0.10.1" "$app" "own:$t/room.map" --size 1300x860 --script "goto lid; key delete; wait 1; state" 2>&1) || true
+    asked=$(sed -n 's/^edit	//p' "$t/room.map.asked" | tr '\t\n' '|/')
+    check "remote: a lopan that says no word for it can do it all, as before (asked: $asked)" 'echo "$asked" | grep -q "^remove|lid|"'
+    # any other source may be a machine's own command, too (remote.NAME.lopan). What it doesn't say it can do isn't offered, and
+    # its boxes stay where it puts them when a change names only one of them
     : > "$t/room.map.asked"
     out=$("$app" "own:$t/room.map" --size 1300x860 --script "goto lid; key delete; wait 1; state" 2>&1) || true
     asked=$(sed -n 's/^edit	//p' "$t/room.map.asked" | tr '\t\n' '|/')
-    check "remote: a lopan that says no word for it can do it all, as before (asked: $asked)" 'echo "$asked" | grep -q "^remove|lid|"'
+    check "remote: a source as its command isn't taken for a lopan (asked: $asked; got: $(echo "$out" | grep '^toast'))" '[ -z "$asked" ] && echo "$out" | grep -q "^toast this map doesn.t offer that"'
+    cp "$t/given.map" "$t/given-1.map"; sed 's/^b	two	32	/b	two	33	/' "$t/given.map" > "$t/given-2.map"
+    out=$("$app" "own:$t/given.map" --size 1200x800 --script "sh mv $t/given-2.map $t/given.map; refresh; goto one; state; goto two; state" 2>&1) || true
+    mv "$t/given-1.map" "$t/given.map"
+    check "remote: ... and its boxes stay as it gives them, after a change of one of them (got: $(echo "$out" | grep '^sel_box\|^lopan\|^toast' | tr '\n' '|'))" '[ "$(echo "$out" | boxes_of)" = "4.00 8.00 24.00 4.00|33.00 8.00 24.00 4.00|" ] && ! echo "$out" | grep -q "has none"'
+    # the same where a box is told from its parent's corner
+    cp "$t/inside.map" "$t/inside-1.map"; sed 's/^b	in	4	/b	in	5	/' "$t/inside.map" > "$t/inside-2.map"
+    out=$("$app" "own:$t/inside.map" --size 1200x800 --script "sh mv $t/inside-2.map $t/inside.map; refresh; goto in/b; state; goto in/a; state" -- flags=boxes-relative 2>&1) || true
+    mv "$t/inside-1.map" "$t/inside.map"
+    check "remote: ... those told from their parent's corner, too (got: $(echo "$out" | grep '^sel_box\|^lopan\|^toast' | tr '\n' '|'))" '[ "$(echo "$out" | boxes_of)" = "41.00 20.00 24.00 4.00|9.00 20.00 24.00 6.00|" ]'
     rm -f "$t/room.map.asked"
     # ---- changing a map, the window's side of it: what it asks, and what it does with the answer. What an edit does to files
     # is tested above, with files. Two sheds, a hoe in each, alike to the hash

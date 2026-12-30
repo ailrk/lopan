@@ -780,8 +780,8 @@ separated by spaces (a word the window doesn't know is ignored):
 | `edit-many` | an `edit` may have several lines, if each is one of the file operations an undo is written in (`put`, `del`, `mkdir`, `rmdir`; docs/edit.md) and of a path of its own: they are done all or not at all, with one answer and one undo. Without the word the window sends them one by one |
 
 `lopan serve` says `files` and all four `edit-` words. Before 0.11 it said
-none of them, so a map opened without `--with` that doesn't say `files` is
-taken to offer them all.
+none of them, so if the other end calls itself `lopan` in its answer to
+`hello` and doesn't say `files`, it is taken to offer them all.
 
 The fourth field, GRAINS, lists the ways the source can cut its map, as
 words (`address site owner`). The window's detail picker (`g`) then

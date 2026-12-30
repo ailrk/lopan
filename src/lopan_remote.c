@@ -69,6 +69,7 @@ typedef struct Remote {
     u64 asked_ms;      /* since when an answer is waited for (OS_NowMs), 0: none is; read from the window's thread */
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
     u32 flags;         /* what it says of itself in its answer to open (Source_...) */
+    b32 lopan;         /* a lopan answers there: by its name in the answer to `hello` */
     String8 grains;    /* the grains it offers, words; empty: lopan's own */
     String8 missing;   /* those it can't show this time, a line each: the name, what would make it possible */
 } Remote;
@@ -560,10 +561,15 @@ String8 Proj_Folders(Project *p) {
     return p->folders;
 }
 
+/* Is it lopan itself that answers? Not every one opened without --with is: a remote's command (remote.NAME.lopan) may be any source */
+internal b32 is_lopan(Remote *r) {
+    return !r->with.size && r->lopan;
+}
+
 u32 Proj_Can(Project *p) {
     u32 all = Source_Files | Source_Edits;
     /* (`lopan serve` of before 0.11 says none of it, and can do it all) */
-    if (!p->remote->with.size && !(p->remote->flags & Source_Files))
+    if (is_lopan(p->remote) && !(p->remote->flags & Source_Files))
         return all;
     return p->remote->flags & all;
 }
@@ -750,6 +756,9 @@ internal b32 remote_hello(Remote *r, Arena *arena, String8 with, String8 program
     String8 f[2]; /* PROTOCOL [WHO] */
     Wire_Fields(arena, answer, f, 2);
     u64 theirs = Str8ToU64(f[0], 10);
+    String8 name = f[1]; /* `lopan 0.10.1`, `lopan-code 0.11.0`: so has each said that speaks this protocol */
+    name = Str8Eat(&name, ' ');
+    r->lopan = Str8Match(name, Str8Lit("lopan")) || Str8Match(name, Str8Lit("lopan-code"));
     if (f[0].size && theirs == REMOTE_PROTOCOL)
         return b_true;
     String8 who = f[1].size ? f[1] : program;
@@ -1147,6 +1156,7 @@ internal Remote *remote_by_call(u32 flags) {
     Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));
     r->here = Code_InHere->make(flags);
+    r->lopan = b_true;
     return r;
 }
 
@@ -1572,7 +1582,7 @@ internal void layers_not_asked(Index *ix, b32 listed) {
  * there is. Another source's is held beside the map's: what doesn't fit now may fit later (open_edges), and its boxes are moved */
 Index *Proj_IndexNew(Project *p, Index *now) {
     Remote *r = p->remote;
-    b32 of_lopan = !r->with.size && (Proj_Can(p) & Source_Files) != 0;
+    b32 of_lopan = is_lopan(r);
     u64 version = 0; /* 0: the one just told */
     if (of_lopan) {
         index_fetch_due(r, now);
