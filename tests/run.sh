@@ -853,7 +853,7 @@ KINDS
     check "inbox: nor several, when agents only show (got: $out)" '[ "$out" = "web/main.js#main|" ]'
     # said in a pause: nothing is seen of it, and all of it after, twice over
     say="sh \"$lopan\" tell \"$m\" --from tester"
-    out=$("$app" "$m" --size 1300x860 --script "goto web/main.js#main; key space; $say one; $say --focus --at web/lib/util.js#clamp two; refresh; print; state; key space; refresh; print; state; key space; $say three; refresh; state; key space; refresh; state" 2>/dev/null | grep '^web/\|^feed ' | tr '\n' '|') || true
+    out=$("$app" "$m" --size 1300x860 --script "goto web/main.js#main; key space; $say \"paused, first\"; $say --focus --at web/lib/util.js#clamp \"paused, second\"; refresh; print; state; key space; refresh; print; state; key space; $say \"paused, third\"; refresh; state; key space; refresh; state" 2>/dev/null | grep '^web/\|^feed ' | tr '\n' '|') || true
     check "inbox: what is said in a pause is seen after it, all of it (got: $out)" '[ "$out" = "web/main.js#main|feed 0|web/lib/util.js#clamp|feed 3|feed 3|feed 4|" ]'
     # an inbox grown past its size is cut: what was said before the window opened stays unsaid
     old=$t/oldinbox; mkdir -p "$old"
