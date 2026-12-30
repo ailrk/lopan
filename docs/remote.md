@@ -153,6 +153,7 @@ stderr.
 | `is ID [TAB K KEY]` | *not out yet:* what a node, or a cell on a page of it, stands for outside the map: only asked of one with the flag `is` (Links to another map, below) |
 | `where MOST`, and an address a line | *not out yet:* which of its nodes these are: only asked of one with the flag `where` (below) |
 | `paths MOST` | *not out yet:* the files its addresses may name: only asked of one whose root says `paths` (below) |
+| `do WORD`, and an address a line below | *not out yet:* `DONE MESSAGE`: what the source offered to do at that place, clicked by a person: only asked for a WORD that its root offers (`offer`, below) |
 | `layer NAME 1 [WORDS]`, `layer NAME 0` | `ok`, or `no` and why: a layer is wanted from now on, or not any more. Only asked for one that the root says can be asked for (`layer-ask`, below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 
@@ -544,6 +545,83 @@ has nothing to do for it. (This list is asked for seldom, and waited for up to 1
 A map of files (the flag `files`) needs none of this: lopan answers for it, from
 its nodes and their lines. All of it is optional: a source without the flags is
 never asked.
+
+**What a program offers to do at a place of another map.** *Not out yet, and it
+may still change.* A debugger can halt at a line, whichever map shows that line.
+A source says what it can do with an address by attributes of the root, a WORD
+of its own for each:
+
+```
+a  .  offer:halt    file  Halt when this line allocates  !halt
+a  .  offer:unhalt  file  Don't halt here any more  halt
+```
+
+The value has fields of its own, KIND, TEXT and (optional) ONLY, with tabs
+between them, and is escaped as any value is: a tab in it is written `\t`. A box
+or a line in the editor of any map open in the same window that stands for an
+address of that KIND has TEXT as a row in its menu, with the name of the program
+that offers it.
+
+- ONLY is the sign of a mark (below): the row is there only where this source
+  has such a mark. With a `!` before it, only where it has none. So one row can
+  take the place of the other. A box counts if a mark lies anywhere in its lines.
+- For a box the lines are all of its own, for the editor the one with the cursor.
+  TEXT should fit both.
+- WORD is up to 24 bytes, TEXT up to 40 characters, in the source's words. Up to
+  eight, sorted by WORD; more are left out, as is one with a control character
+  in it.
+- Several addresses may fit: the first of that KIND is sent, which is the
+  nearest.
+
+```
+do  halt                          the row was clicked. Then the address, a line
+file  /build/shop/src/cache.c  40  71  cache_put
+1  halts in cache_put             done or not (1 or 0), and a message
+```
+
+PATH is spelled as the source itself spells it, as for `where`. If lopan can't
+tell which folder there is which folder here, the row isn't offered. The message
+is shown at the foot, also when it was done. There is no undo: what can be taken
+back has an offer of its own for that. A `do` is asked once: if no answer comes,
+the window says that it isn't known whether it was done, and doesn't ask again.
+
+Only a person's click sends a `do`. An agent or a script can't, and what the
+other map's source says can't lead to one: it is only told what a click was on.
+
+**Marks at places of another map.** *Not out yet, and it may still change.* What
+a source has to show at a line, whoever shows that line, is an attribute of the
+root for each:
+
+```
+a  .  mark:thread-1  here  stands here  file  /build/shop/src/cache.c  58  58  cache_put
+a  .  mark:halt-3    halt  halts here   file  /build/shop/src/cache.c  12  12  main
+```
+
+The value is SIGN, TEXT, and an address with all its fields, with tabs between
+them and escaped once more as above. NAME (`thread-1`) is the source's own: the
+same mark keeps it wherever it goes.
+
+| SIGN | means |
+| --- | --- |
+| `here` | a program stands there, or a thread of it |
+| `halt` | it halts if it comes there |
+
+A SIGN that isn't known is drawn as a plain dot. Each is drawn beside the line in
+the editor and on the smallest box on the map that has it; several at one place
+are one sign with a number. TEXT (up to 60 characters) and the program's name are
+in the tooltip.
+
+- A mark goes, comes or moves with the root's attributes in a delta, and the root
+  is then marked `shown` (above): nothing glows, and the follow log says nothing.
+- If `here` is new or has moved and its place is out of sight, the map beside
+  goes there; if it is in sight, nothing moves but the sign.
+- If the lines have moved, the name in the address decides, as for `where`.
+- Up to 200 marks, sorted by NAME; more are left out, and the window says so.
+- A mark is no line of the answer to `refresh`: a window that doesn't know the
+  word would show it as something said.
+
+A source with offers or marks and none of the flags `is` and `where` is fine:
+each is asked, or read, only for what it has.
 
 **Files.** A file's text comes with what is said about pieces of it and
 its changes, in a `t` record:
