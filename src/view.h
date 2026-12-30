@@ -171,6 +171,9 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
 /* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
 String8 View_Said(Arena *arena, String8 s);
+/* What calls this lopan's lopan-agent in a terminal, for the commands that are shown and copied: the word alone, unless there it
+ * is none, or one of an older lopan, which would do another thing; then its path */
+void View_SetAgentWord(View *v, String8 word);
 /* What there is of agents, for the card that helps to begin with one (view_start.c). Looked up about once a second while
  * View_StartAsks says that it could be shown, and not else. True: a frame is due */
 typedef struct {
@@ -182,11 +185,13 @@ typedef struct {
 } AgentHere;
 b32 View_StartAsks(View *v);
 b32 View_SetAgentHere(View *v, AgentHere here, f64 now);
-void View_SetStartAway(View *v, b32 away);              /* the setting agent-card is away: only i brings it */
-void View_Connected(View *v, String8 why_not, f64 now); /* VCmd_Connect is done; or why not */
-void View_NotWritten(View *v, u64 number);              /* VCmd_Write: the session has ended, or the disk is full */
-b32 View_ChatChooses(View *v);                          /* the list of the sessions is open */
-b32 View_ChatWaits(View *v); /* something is on its way to a session: look at the sessions often */
+void View_SetStartAway(View *v, b32 away); /* the setting agent-card is away: only i brings it */
+/* Claude has a server called lopan that isn't ours, and keeps it: said where it is said what was changed */
+void View_SetOtherServer(View *v, b32 other);
+void View_Connected(View *v, String8 why_not, b32 by_hand, f64 now); /* VCmd_Connect is done; or why not */
+void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
+b32 View_ChatChooses(View *v);             /* the list of the sessions is open */
+b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
  * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. What it may, only the user
  * changes: by a click, or by a message to it under the sentence that says so (View_ChatMayRead) */

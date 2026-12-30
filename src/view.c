@@ -689,13 +689,16 @@ enum {
     StartDo_Remove,
     StartDo_Copilot,
     StartDo_SetupCopilot,
+    StartDo_SetupClaude,
     StartDo_Connect,
     StartDo_Away
 };
-global char const *const start_commands[] = { "claude", "claude --continue", "lopan-agent remove claude", "copilot",
-                                              "lopan-agent setup copilot" };
+global char const *const start_commands[] = { "claude",  "claude --continue",         "lopan-agent remove claude",
+                                              "copilot", "lopan-agent setup copilot", "lopan-agent setup claude" };
 
 typedef struct {
+    u8 word[600]; /* what calls lopan-agent (View_SetAgentWord); empty: its name */
+    u32 word_len;
     ClaudeThere claude; /* as the app sees it (View_SetAgentHere) */
     AgentThere here;
     b32 copilot, folder, history;
@@ -707,6 +710,8 @@ typedef struct {
         Connect_Failed
     } connect;
     u8 why[400]; /* it failed */
+    b32 other_server;
+    b32 by_hand; /* ... and in a terminal it says more, or works */
     u32 why_len;
     b32 asked;      /* i was pressed */
     b32 away;       /* its x was, once and for all */

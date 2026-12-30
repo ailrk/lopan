@@ -3738,15 +3738,34 @@ static void test_start_card(void) {
     /* the click asks for it, once; then its session is awaited, and after a while it has to be started again */
     CHECK(click_reader(v, Hot_Start, StartDo_Connect) && View_NextCommand(v).kind == VCmd_Connect);
     CHECK(card_of(v, &g, 5) == Start_Connecting && !click_reader(v, Hot_Start, StartDo_Connect));
-    View_Connected(v, Str8Lit("it broke"), 6);
-    CHECK(card_of(v, &g, 6) == Start_Failed && click_reader(v, Hot_Start, StartDo_Connect));
-    View_Connected(v, Str8(0, 0), 10);
+    View_Connected(v, Str8Lit("it broke"), b_true, 6);
+    CHECK(card_of(v, &g, 6) == Start_Failed && click_reader(v, Hot_Start, StartDo_SetupClaude));
+    CHECK(click_reader(v, Hot_Start, StartDo_Connect));
+    View_Connected(v, Str8(0, 0), b_false, 10);
     CHECK(card_of(v, &g, 11) == Start_Waiting && View_NextChange(v, 11) <= 14);
     CHECK(card_of(v, &g, 26) == Start_Again && click_reader(v, Hot_Start, StartDo_Continue));
     b32 copied = b_false;
     for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
         copied |= c.kind == VCmd_Copy && Str8Match(c.text, Str8Lit("claude --continue"));
     CHECK(copied);
+
+    /* another's server of that name is spoken of, and takes its room */
+    f32 card_h = v->start.h;
+    View_SetOtherServer(v, b_true);
+    CHECK(card_of(v, &g, 26) == Start_Again && v->start.h > card_h);
+    View_SetOtherServer(v, b_false);
+    CHECK(card_of(v, &g, 26) == Start_Again && v->start.h == card_h);
+
+    /* what undoes it is said and copied with the program that can: another lopan's may be first in the terminal */
+    char const *undoes[] = { "lopan-agent remove claude", "/a/new one/lopan-agent remove claude" };
+    for (u32 k = 0; k < 2; k++) {
+        View_SetAgentWord(v, k ? Str8Lit("/a/new one/lopan-agent") : Str8(0, 0));
+        CHECK(card_of(v, &g, 26) == Start_Again && click_reader(v, Hot_Start, StartDo_Remove));
+        copied = b_false;
+        for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
+            copied |= c.kind == VCmd_Copy && Str8Match(c.text, Str8C(undoes[k]));
+        CHECK(copied);
+    }
 
     /* it comes in: it is the one to write to, what was changed stands in the empty chat, and a question is a click away */
     AgentSession s[2] = { { .id = Str8Lit("0123456789ab"),
@@ -3776,7 +3795,7 @@ static void test_start_card(void) {
     CHECK(card_of(v, &g, 2) == Start_Connect && click_reader(v, Hot_Start, StartDo_Connect));
     View_SetSessions(v, s, 1, 0, 1000, 1);
     CHECK(chat_on(v) && !v->chat.typing && !v->start.said);
-    View_Connected(v, Str8(0, 0), 5);
+    View_Connected(v, Str8(0, 0), b_false, 5);
     CHECK(v->start.said && card_of(v, &g, 100) == Start_Nothing);
 
     /* chosen without being asked: only the one of this folder, only while changes are followed, and never the keys */

@@ -83,6 +83,7 @@ typedef struct {
     u64 next_refresh;
     u64 window_number;       /* its own, for what is written to a session */
     u64 next_sessions;       /* when to look which agents' sessions there are */
+    b32 agent_word;          /* what calls lopan-agent in a terminal is settled (say_agent_word) */
     b32 older_too;           /* those of an older lopan as well: the list of them is open */
     u64 next_start;          /* when to look what there is of agents, for who begins with one */
     SDL_Thread *connect;     /* runs `lopan-agent setup claude`; 0: it doesn't */
@@ -544,6 +545,7 @@ internal String8 folder_said(Arena *arena, String8 folder) {
 }
 
 /* the agents' sessions that run, as they are now: looked at more often while something waits for one */
+internal void say_agent_word(App *a);
 internal void read_sessions(App *a, b32 look) {
     if (!a->proj || !a->inbox_path.size)
         return;
@@ -559,6 +561,8 @@ internal void read_sessions(App *a, b32 look) {
     SessionsOf map = { .folders = Proj_Folders(a->proj), .last = a->last_session };
     AgentSession *all;
     u32 left_out, n = Sessions_List(t.arena, &map, &all, &left_out);
+    if (a->older_too)
+        say_agent_word(a);
     if (a->older_too) { /* (all the user's programs are gone through: only while someone looks) */
         AgentSession *more = PushArray(t.arena, AgentSession, SESSIONS_MOST);
         MemCopy(more, all, sizeof(*all) * n);
@@ -609,11 +613,33 @@ internal b32 under_git(String8 folder) {
     return found;
 }
 
+internal String8 agent_program(Arena *arena);
+/* What calls it in a terminal: settled once, and only when a text could name it, as it is asked for its version */
+internal void say_agent_word(App *a) {
+    if (a->scripted || a->agent_word)
+        return;
+    a->agent_word = b_true;
+    if (Agent_KnowsWait(Str8Lit("lopan-agent")))
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 path = agent_program(t.arena);
+    b32 plain = b_true;
+    for (usize i = 0; i < path.size; i++) {
+        u8 c = path.str[i];
+        plain &= (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' ||
+                 c == '-' || c == '_' || c == ':';
+    }
+    if (Agent_KnowsWait(path))
+        View_SetAgentWord(a->view, plain ? path : Str8F(t.arena, "\"%.*s\"", Str8Expand(path)));
+    ScratchRelease(t);
+}
+
 /* (a window that a script drives is told by it, `agent-here`: what runs on this machine is none of the test's) */
 internal void read_start(App *a) {
     if (a->scripted || !View_StartAsks(a->view) || OS_NowMs() < a->next_start)
         return;
     a->next_start = OS_NowMs() + 1000;
+    say_agent_word(a);
     ArenaTemp t = ScratchGet(0, 0);
     AgentHere here = { .claude = Claude_There(), .runs = Agent_None };
     for (String8 rest = Proj_Folders(a->proj); rest.size;) {
@@ -658,11 +684,20 @@ internal int SDLCALL connect_work(void *data) {
     return 0;
 }
 
+/* lopan-agent setup claude ends with that if it finds no `claude`: a window has not a shell's PATH */
+#define SETUP_NO_CLAUDE    3
+#define SETUP_OTHER_SERVER 4 /* all is done, but a server called lopan was there that isn't ours: it is left as it is */
+
 internal void connect_said(App *a, i32 exit, b32 set_up) {
-    String8 why = exit     ? TR("That didn't work. In a terminal, `lopan-agent setup claude` says why.")
-                  : set_up ? Str8(0, 0)
-                           : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
-    View_Connected(a->view, why, app_now(a));
+    View_SetOtherServer(a->view, exit == SETUP_OTHER_SERVER);
+    if (exit == SETUP_OTHER_SERVER)
+        exit = 0;
+    String8 why = exit == SETUP_NO_CLAUDE ? TR("The program `claude` was not found. In the terminal where you start "
+                                               "it, run this:")
+                  : exit                  ? TR("That didn't work. In a terminal, this says why:")
+                  : set_up                ? Str8(0, 0)
+                                          : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
+    View_Connected(a->view, why, exit != 0, app_now(a));
     a->next_start = 0;
     a->dirty = b_true;
 }

@@ -539,10 +539,12 @@ Connected	接続しました
 Not connected	接続されていません
 No agent is running here	ここで動作中のエージェントはありません
 Ask it something, for example:	質問の例：
-That didn't work. In a terminal, `lopan-agent setup claude` says why.	うまくいきませんでした。ターミナルで `lopan-agent setup claude` を実行すると理由がわかります。
+That didn't work. In a terminal, this says why:	うまくいきませんでした。端末でこれを実行すると理由がわかります：
 This needs Claude Code 2.1.287 or later. Update it, then try again.	Claude Code 2.1.287 以降が必要です。更新してから、もう一度試してください。
 start it again	起動し直してください
 connect it with `lopan-agent setup copilot`	`lopan-agent setup copilot` で接続してください
 lopan has no way to this agent yet	lopan からこのエージェントへの手段はまだありません
 It was connected with a lopan that is gone now, or too old. Connect it again:	以前の接続先の lopan がなくなったか、古すぎます。もう一度接続してください：
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	起動し直すまで、地図には何も表示できません：/exit のあと `claude --continue`
+The program `claude` was not found. In the terminal where you start it, run this:	プログラム `claude` が見つかりません。それを起動している端末で、これを実行してください：
+Claude already has a server called lopan that is not from this lopan. It was left as it is, so it may show nothing on the map.	Claude にはすでに、この lopan のものではない lopan という名前のサーバーがあります。そのまま残したので、地図に何も表示しないかもしれません。

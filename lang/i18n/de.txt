@@ -539,10 +539,12 @@ Connected	Verbunden
 Not connected	Nicht verbunden
 No agent is running here	Hier läuft kein Agent
 Ask it something, for example:	Frag etwas, zum Beispiel:
-That didn't work. In a terminal, `lopan-agent setup claude` says why.	Das ging nicht. In einem Terminal sagt `lopan-agent setup claude`, warum.
+That didn't work. In a terminal, this says why:	Das ging nicht. In einem Terminal sagt das hier, warum:
 This needs Claude Code 2.1.287 or later. Update it, then try again.	Das braucht Claude Code 2.1.287 oder neuer. Aktualisiere es und versuche es noch einmal.
 start it again	neu starten
 connect it with `lopan-agent setup copilot`	verbinden mit `lopan-agent setup copilot`
 lopan has no way to this agent yet	lopan hat noch keinen Weg zu diesem Agenten
 It was connected with a lopan that is gone now, or too old. Connect it again:	Es war mit einem lopan verbunden, das nicht mehr da oder zu alt ist. Verbinde es neu:
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	Bis zum Neustart kann diese Sitzung nichts auf der Karte zeigen: /exit, dann `claude --continue`
+The program `claude` was not found. In the terminal where you start it, run this:	Das Programm `claude` wurde nicht gefunden. Führe in dem Terminal, in dem du es startest, das hier aus:
+Claude already has a server called lopan that is not from this lopan. It was left as it is, so it may show nothing on the map.	Claude hat schon einen Server namens lopan, der nicht von diesem lopan ist. Er blieb, wie er ist, und zeigt vielleicht nichts auf der Karte.

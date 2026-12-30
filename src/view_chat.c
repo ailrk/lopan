@@ -203,6 +203,7 @@ internal b32 chat_reads_said(View *v);
 internal b32 chat_reads_no(View *v);
 internal b32 chat_reads_asked(View *v);
 internal void chat_reads_shown(View *v);
+internal String8 with_agent_word(View *v, Arena *arena, String8 text);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
 /* line: as VCmd_Write has it */
@@ -1111,7 +1112,7 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
                                                     : TR("No agent's session runs that lopan knows of"),
         26);
     {
-        String8 how[] = { TR("Claude Code needs `lopan-agent setup claude`, once."),
+        String8 how[] = { with_agent_word(v, arena, TR("Claude Code needs `lopan-agent setup claude`, once.")),
                           TR("A session that was open before that, or before lopan was updated: start it again.") };
         for (u32 i = 0; i < ArrayCount(how); i++) {
             String8 lines[6];

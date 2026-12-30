@@ -539,10 +539,12 @@ Connected	已连接
 Not connected	未连接
 No agent is running here	这里没有正在运行的智能体
 Ask it something, for example:	问它点什么，例如：
-That didn't work. In a terminal, `lopan-agent setup claude` says why.	没有成功。在终端运行 `lopan-agent setup claude` 可以看到原因。
+That didn't work. In a terminal, this says why:	没有成功。在终端里运行这个会说明原因：
 This needs Claude Code 2.1.287 or later. Update it, then try again.	需要 Claude Code 2.1.287 或更高版本。请更新后重试。
 start it again	请重新启动
 connect it with `lopan-agent setup copilot`	用 `lopan-agent setup copilot` 连接它
 lopan has no way to this agent yet	lopan 还没有办法联系这个智能体
 It was connected with a lopan that is gone now, or too old. Connect it again:	之前连接用的 lopan 已不存在或太旧。请再连接一次：
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	重新启动之前，它无法在地图上显示任何内容：先 /exit，再运行 `claude --continue`
+The program `claude` was not found. In the terminal where you start it, run this:	找不到程序 `claude`。请在你启动它的终端里运行：
+Claude already has a server called lopan that is not from this lopan. It was left as it is, so it may show nothing on the map.	Claude 已经有一个名为 lopan 的服务器，它不属于这个 lopan。它保持原样，因此可能不会在地图上显示任何内容。

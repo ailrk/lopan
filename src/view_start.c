@@ -15,6 +15,21 @@
 
 #define START_WAIT 15.0 /* an agent that was open before comes in by itself within that, or not at all */
 
+void View_SetAgentWord(View *v, String8 word) {
+    v->start.word_len = word.size <= sizeof(v->start.word) ? (u32)word.size : 0;
+    MemCopy(v->start.word, word.str, v->start.word_len);
+}
+
+/* a text that names a command of lopan-agent, with what calls it here */
+internal String8 with_agent_word(View *v, Arena *arena, String8 text) {
+    String8 name = Str8Lit("lopan-agent");
+    usize at = Str8FindSubstr(text, name);
+    if (!v->start.word_len || at == STR8_NOT_FOUND)
+        return text;
+    return Str8F(arena, "%.*s%.*s%.*s", Str8Expand(Str8Prefix(text, at)),
+                 Str8Expand(Str8(v->start.word, v->start.word_len)), Str8Expand(Str8Skip(text, at + name.size)));
+}
+
 /* the sessions of this map's folder; can: only those that can be written to. *at: the last of them */
 internal u32 start_sessions(View *v, b32 can, u32 *at) {
     Chat *c = &v->chat;
@@ -80,11 +95,16 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
     return other;
 }
 
-/* lopan-agent setup has ended; why not: empty, and it is done */
-void View_Connected(View *v, String8 why_not, f64 now) {
+void View_SetOtherServer(View *v, b32 other) {
+    v->start.other_server = other;
+}
+
+/* lopan-agent setup has ended; why not: empty, and it is done. by_hand: the command stands under that, for a terminal */
+void View_Connected(View *v, String8 why_not, b32 by_hand, f64 now) {
     Start *s = &v->start;
     s->connect = why_not.size ? Connect_Failed : Connect_Done;
     s->since = now;
+    s->by_hand = by_hand;
     s->why_len = (u32)text_cut(why_not, sizeof(s->why));
     MemCopy(s->why, why_not.str, s->why_len);
     if (!chat_on(v))
@@ -180,7 +200,9 @@ internal b32 start_click(View *v, Hot const *h) {
         break;
     default: { /* a command, to be copied */
         String8 said = Str8C(start_commands[Min(h->arg, (u32)ArrayCount(start_commands) - 1)]);
-        command(v, VCmd_Copy, Str8(0, 0), 0, said);
+        ArenaTemp t = ScratchGet(0, 0);
+        command(v, VCmd_Copy, Str8(0, 0), 0, with_agent_word(v, t.arena, said));
+        ScratchRelease(t);
         View_Toast(v, TR("copied"), v->now);
     } break;
     }
@@ -214,12 +236,20 @@ internal void start_command(StartFlow *f, u32 which) {
     f32 h = U(v, 28), x = f->x + U(v, 12), w = f->w - U(v, 24), fs = U(v, 12.5f), ss = U(v, 11.5f);
     if (f->draws) {
         String8 copy = TR("Copy"), cut;
-        u8 buf[100];
+        u8 buf[700];
         f32 cw = g->text_width(g->ctx, Font_Bold, ss, copy) + U(v, 20);
         g->rect(g->ctx, x, f->y, w, h, Fade(v->pal.dim, 0.13f));
         spot(v, x, f->y, w, h, Hot_Start, which, Spot_Pointer);
-        text_fit(v, Font_Mono, fs, Str8C(start_commands[which]), w - cw - U(v, 10), &cut, buf, sizeof(buf));
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 said = with_agent_word(v, t.arena, Str8C(start_commands[which]));
+        f32 room = w - cw - U(v, 10);
+        usize dir =
+            Str8FindByteRev(said, said.str[0] == '/' || Str8FindByte(said, '\\') == STR8_NOT_FOUND ? '/' : '\\');
+        if (dir != STR8_NOT_FOUND && g->text_width(g->ctx, Font_Mono, fs, said) > room) /* (it is copied whole) */
+            said = Str8Cat2(t.arena, Str8Lit("\xe2\x80\xa6"), Str8Skip(said, dir));
+        text_fit(v, Font_Mono, fs, said, room, &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Mono, fs, x + U(v, 10), f->y + h * 0.66f, cut, v->pal.code, 0);
+        ScratchRelease(t);
         g->text(g->ctx, Font_Bold, ss, x + w - cw + U(v, 10), f->y + h * 0.65f, copy, v->pal.link, 0);
     }
     f->y += h + U(v, 9);
@@ -239,8 +269,15 @@ internal void start_button(StartFlow *f, String8 word) {
     f->y += h + U(v, 9);
 }
 
-internal String8 start_changed(void) {
-    return TR("Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:");
+/* what was changed, and what undoes it */
+internal void start_said_changed(StartFlow *f) {
+    Color dim = f->v->pal.dim;
+    start_words(f, 11.5f, dim, TR("Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:"));
+    start_command(f, StartDo_Remove);
+    if (f->v->start.other_server)
+        start_words(f, 11.5f, dim,
+                    TR("Claude already has a server called lopan that is not from this lopan. It was left as it is, so "
+                       "it may show nothing on the map."));
 }
 
 internal void start_flow(StartFlow *f, StartCard card) {
@@ -267,8 +304,7 @@ internal void start_flow(StartFlow *f, StartCard card) {
     case Start_Waiting:
         start_words(f, 12.5f, ink, TR("Waiting for the session to answer\xe2\x80\xa6"));
         if (s->connect == Connect_Done) {
-            start_words(f, 11.5f, dim, start_changed());
-            start_command(f, StartDo_Remove);
+            start_said_changed(f);
         }
         break;
     case Start_Again:
@@ -276,12 +312,13 @@ internal void start_flow(StartFlow *f, StartCard card) {
                     TR("It was open before, and needs a new start. Leave it with /exit, then go on where you were:"));
         start_command(f, StartDo_Continue);
         if (s->connect == Connect_Done) {
-            start_words(f, 11.5f, dim, start_changed());
-            start_command(f, StartDo_Remove);
+            start_said_changed(f);
         }
         break;
     case Start_Failed:
         start_words(f, 12.5f, ink, Str8(s->why, s->why_len));
+        if (s->by_hand)
+            start_command(f, StartDo_SetupClaude);
         start_button(f, TR("Try again"));
         break;
     default:
@@ -343,8 +380,7 @@ internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w) {
     u32 n = start_ideas(v, ideas);
     StartFlow f = { v, x, w, y + U(v, 6), b_true };
     if (v->start.said) {
-        start_words(&f, 11.5f, v->pal.dim, start_changed());
-        start_command(&f, StartDo_Remove);
+        start_said_changed(&f);
     }
     start_words(&f, 12.5f, v->pal.ink, TR("Ask it something, for example:"));
     for (u32 k = 0; k < n; k++) {
