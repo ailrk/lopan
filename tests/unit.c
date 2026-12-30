@@ -4005,6 +4005,107 @@ static void test_chat_foot_room(void) {
     }
 }
 
+/* the texts drawn, one after the other, and whether each was within the window from left to right */
+static struct {
+    char said[60000];
+    usize size;
+    b32 beside;
+} g_read;
+static f32 read_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    Gfx *g = ctx;
+    f32 w = no_text(ctx, font, size, x, y, s, c, advance);
+    g_read.beside |= x < 0 || x + w > g->w + 0.01f;
+    if (s.size && y > 0 && y < g->h && g_read.size + s.size + 2 < sizeof(g_read.said)) {
+        memcpy(g_read.said + g_read.size, s.str, s.size);
+        g_read.size += s.size;
+        g_read.said[g_read.size++] = ' ';
+        g_read.said[g_read.size] = 0;
+    }
+    return w;
+}
+
+/* the shortcuts can be read whole in a window of any size: what isn't in sight is scrolled to */
+static void test_help_fits(void) {
+    struct {
+        f32 w, h, ui;
+        b32 scrolls;
+    } const windows[] = { { 1300, 900, 1, b_false }, { 800, 600, 1, b_true },  { 800, 600, 2, b_true },
+                          { 1300, 900, 2, b_true },  { 1300, 300, 1, b_true }, { 420, 300, 1.5f, b_true } };
+    for (u32 at = 0; at < ArrayCount(windows); at++) {
+        View *v = placed_view();
+        Gfx g = measured(windows[at].w, windows[at].h);
+        g.ctx = &g;
+        g.text = read_text;
+        v->ui = windows[at].ui;
+        View_Draw(v, &g, 10);
+        View_Text(v, Str8Lit("?"));
+        v->g = &g;
+        v->W = g.w;
+        v->H = g.h;
+        Scrolled *rows = &v->help_rows;
+        g_read.size = 0;
+        g_read.beside = b_false;
+        draw_help(v);
+        CHECK((rows->over > 0) == windows[at].scrolls);
+        for (u32 page = 0; page < 100 && rows->at < rows->over; page++) {
+            View_Key(v, VKey_PageDown, 0);
+            draw_help(v);
+        }
+        CHECK(v->help && rows->at == rows->over && !g_read.beside);
+        u32 shown[ArrayCount(help_lines) / 2], n = help_shown(v, shown), missing = 0;
+        for (u32 i = 0; i < n; i++)
+            missing +=
+                !strstr(g_read.said, help_lines[shown[i] * 2]) || !strstr(g_read.said, help_lines[shown[i] * 2 + 1]);
+        CHECK(n > 20 && missing == 0);
+
+        /* the keys that scroll do only that, where there is something to scroll; the others close it */
+        if (windows[at].scrolls) {
+            View_Key(v, VKey_PageDown, 0);
+            CHECK(v->help && rows->at == rows->over);
+            View_Key(v, VKey_Home, 0);
+            CHECK(v->help && rows->at == 0);
+            View_Key(v, VKey_Down, 0);
+            CHECK(rows->at > 0);
+            View_Key(v, VKey_Up, 0);
+            CHECK(rows->at == 0);
+
+            /* the wheel, wherever it is turned, and fingers; the map stays */
+            f64 s = v->s;
+            View_Wheel(v, 2, 2, -1, 0, 11);
+            CHECK(rows->at > 0 && v->s == s && v->zoom_to == 0);
+            View_Wheel(v, 2, 2, 1, 0, 12);
+            CHECK(rows->at == 0 && View_WheelFinger(v, 2, 2, -5) && rows->at == 5);
+
+            /* the bar: taken at its handle nothing jumps, and it goes with the pointer */
+            draw_help(v);
+            Hot bar = { 0 };
+            for (u32 i = 0; i < v->hot_count; i++)
+                if (v->hot[i].kind == Hot_HelpBar)
+                    bar = v->hot[i];
+            f32 bx = bar.x + bar.w / 2;
+            CHECK(bar.w > 0);
+            View_MouseDown(v, VButton_Left, bx, bar.y + rows->bar_h / 2, 1, 0);
+            CHECK(v->help && fabsf(rows->at - 5) < 0.1f);
+            View_MouseMove(v, bx, g.h);
+            CHECK(rows->at == rows->over);
+            View_MouseUp(v, VButton_Left, bx, g.h);
+            View_MouseMove(v, bx, 0);
+            CHECK(v->help && rows->at == rows->over);
+            View_MouseDown(v, VButton_Left, bar.x - 60, bar.y + 20, 1, 0);
+            CHECK(!v->help);
+        } else {
+            View_Key(v, VKey_PageDown, 0);
+            CHECK(!v->help);
+        }
+        View_Text(v, Str8Lit("?"));
+        CHECK(v->help && rows->at == 0);
+        draw_help(v);
+        View_Key(v, VKey_Escape, 0);
+        CHECK(!v->help);
+        v->g = 0;
+    }
+}
+
 /* fingers and a wheel are told apart by the steps around one that could be of either */
 static void test_wheel_kind(void) {
     WheelKind k = { 0 };
@@ -5126,6 +5227,7 @@ int main(void) {
     test_boxes();
     test_whole_name_first();
     test_chat_blinks();
+    test_help_fits();
     test_wheel_kind();
     test_tabs_odd(arena);
     test_panel();

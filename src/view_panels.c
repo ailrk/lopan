@@ -1041,9 +1041,14 @@ internal f32 info_side(View *v, InfoShape *f, u32 side, ListRoom *room, f32 ty) 
     return ty;
 }
 
+/* the handle of a scroll bar at the right edge of its panel: wider while it is held, or the pointer is on it */
+internal void scroll_handle(View *v, f32 right, f32 y, f32 h, b32 on) {
+    f32 w = on ? U(v, 6) : U(v, 3);
+    Gfx_Round(v->g, right - U(v, 4) - w, y, w, h, w / 2, Fade(v->pal.dim, on ? 0.8f : 0.5f));
+}
+
 /* how far down the lists are, while there is more than shows: it can be taken and dragged, or its track clicked */
 internal void info_scroll_bar(View *v, ListRoom *room) {
-    Gfx *g = v->g;
     f32 x = room->x, w = room->w, list_top = room->top;
     f32 track = room->bottom - list_top - U(v, 8), frac = track / (track + v->info_over);
     f32 bh = Max(U(v, 24), track * frac), by = list_top + (track - bh) * (v->info_scroll / v->info_over);
@@ -1052,8 +1057,7 @@ internal void info_scroll_bar(View *v, ListRoom *room) {
     v->bar_h = bh;
     f32 hx = x + w - U(v, 14);
     b32 on = v->bar_drag || mouse_in(v, hx, list_top, U(v, 14), track);
-    f32 bw = on ? U(v, 6) : U(v, 3);
-    Gfx_Round(g, x + w - U(v, 4) - bw, by, bw, bh, bw / 2, Fade(v->pal.dim, on ? 0.8f : 0.5f));
+    scroll_handle(v, x + w, by, bh, on);
     hot_add(v, hx, list_top, U(v, 14), track, Hot_InfoBar, 0);
 }
 
@@ -1752,64 +1756,127 @@ internal u32 help_shown(View *v, u32 *shown) {
     return n;
 }
 
-/* the shortcuts, in as many columns as it takes for all of them to be in
- * the window, each column as wide as its own longest line */
+internal void help_open(View *v) {
+    v->help = b_true;
+    v->help_rows = (Scrolled){ 0 };
+}
+
+#define HELP_COLUMNS 4
+#define HELP_MORE    18 /* a row more of a line that is broken */
+
+/* the shortcuts side by side: in each column the keys, as wide as its widest, then what they do */
+typedef struct {
+    u32 count, rows; /* rows: in each, but for the last */
+    f32 keys_w[HELP_COLUMNS], text_w[HELP_COLUMNS], w[HELP_COLUMNS];
+    f32 all_w;
+} HelpColumns;
+
+internal HelpColumns help_columns(View *v, u32 const *shown, u32 n, u32 count) {
+    Gfx *g = v->g;
+    f32 fs = U(v, 13);
+    HelpColumns c = { .count = count, .rows = (n + count - 1) / count };
+    for (u32 k = 0; k < count; k++) {
+        for (u32 i = k * c.rows; i < n && i < (k + 1) * c.rows; i++) {
+            char const *keys = help_lines[shown[i] * 2];
+            char const *what = help_lines[shown[i] * 2 + 1];
+            c.keys_w[k] = Max(c.keys_w[k], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(keys))));
+            c.text_w[k] = Max(c.text_w[k], g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(what))));
+        }
+        c.keys_w[k] += U(v, 24);
+        c.w[k] = U(v, 20) + c.keys_w[k] + c.text_w[k] + U(v, 20);
+        c.all_w += c.w[k];
+    }
+    return c;
+}
+
+/* how far down the shortcuts are: it can be taken and dragged, or its track clicked */
+internal void help_scroll_bar(View *v, ListRoom *room) {
+    Scrolled *rows = &v->help_rows;
+    f32 track = room->bottom - room->top;
+    rows->bar_top = room->top;
+    rows->bar_track = track;
+    rows->bar_h = Max(U(v, 24), track * track / (track + rows->over));
+    f32 right = room->x + room->w, hit_w = U(v, 14);
+    f32 y = rows->bar_top + (track - rows->bar_h) * (rows->at / rows->over);
+    b32 on = rows->held || mouse_in(v, right - hit_w, room->top, hit_w, track);
+    scroll_handle(v, right, y, rows->bar_h, on);
+    hot_add(v, right - hit_w, room->top, hit_w, track, Hot_HelpBar, 0);
+}
+
+/* The shortcuts, in as many columns as it takes for all of them to be in the window, each column as wide as its own
+ * longest line. In a small window, or with large letters, in as many as fit: then they scroll. Nothing is cut: if even
+ * one column is too wide, what the keys do goes on in the next row. */
 internal void draw_help(View *v) {
     Gfx *g = v->g;
     u32 shown[ArrayCount(help_lines) / 2];
     u32 n = help_shown(v, shown);
-    f32 rh = U(v, 24);
+    f32 rh = U(v, HELP_ROW);
     f32 fs = U(v, 13);
-    u32 fit = (u32)Max(1.0f, (v->H - U(v, 60)) / rh); /* rows the window has room for */
-    u32 cols = Min((n + fit - 1) / fit, 4u);
-    u32 rows = (n + cols - 1) / cols; /* the columns even */
+    f32 pad = U(v, 14);
+    f32 most_w = v->W - U(v, 16), most_h = v->H - U(v, 16);
 
-    /* in each column: the keys, as wide as its widest, then what they do */
-    f32 keys_w[4] = { 0 };
-    f32 text_w[4] = { 0 };
-    f32 col_w[4] = { 0 };
-    f32 w = 0, texts = 0;
-    for (u32 c = 0; c < cols; c++) {
-        for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
-            char const *keys = help_lines[shown[i] * 2];
-            char const *what = help_lines[shown[i] * 2 + 1];
-            keys_w[c] = Max(keys_w[c], g->text_width(g->ctx, Font_Bold, fs, Str8C(TrC(keys))));
-            text_w[c] = Max(text_w[c], g->text_width(g->ctx, Font_Sans, fs, Str8C(TrC(what))));
-        }
-        keys_w[c] += U(v, 24);
-        col_w[c] = U(v, 20) + keys_w[c] + text_w[c] + U(v, 20);
-        w += col_w[c];
-        texts += text_w[c];
+    u32 fit = (u32)Max(1.0f, (v->H - U(v, 60)) / rh); /* rows the window has room for */
+    HelpColumns c = help_columns(v, shown, n, Min((n + fit - 1) / fit, (u32)HELP_COLUMNS));
+    while (c.all_w > most_w && c.count > 1)
+        c = help_columns(v, shown, n, c.count - 1);
+    b32 broken = c.all_w > most_w;
+    if (broken) {
+        c.text_w[0] = Max(U(v, 40), c.text_w[0] - (c.all_w - most_w));
+        c.all_w = c.w[0] = most_w;
     }
-    /* wider than the window (a language of long words, a narrow window): what the keys do gives way, each
-     * column by its share, and a line that no longer fits ends in an ellipsis. The keys stay whole */
-    f32 over = w - (v->W - U(v, 16));
-    if (over > 0 && texts > 0) {
-        for (u32 c = 0; c < cols; c++) {
-            f32 less = Min(over * text_w[c] / texts, text_w[c]);
-            text_w[c] -= less;
-            col_w[c] -= less;
-            w -= less;
-        }
+
+    /* what each does, broken into lines, and how tall the rows are with that */
+    ArenaTemp t = ScratchGet(0, 0);
+    typedef struct {
+        String8 lines[12];
+        u32 count;
+    } HelpWhat;
+    HelpWhat *what = PushArray(t.arena, HelpWhat, n);
+    f32 rows_h = c.rows * rh;
+    for (u32 i = 0; i < n; i++) {
+        String8 text = Str8C(TrC(help_lines[shown[i] * 2 + 1]));
+        what[i].lines[0] = text;
+        what[i].count = 1;
+        if (broken)
+            what[i].count =
+                wrap_text(v, Font_Sans, fs, text, c.text_w[0], c.text_w[0], what[i].lines, ArrayCount(what[i].lines));
+        rows_h += (what[i].count - 1) * U(v, HELP_MORE); /* (only one column is broken) */
     }
-    f32 h = rows * rh + U(v, 28);
+
+    f32 w = c.all_w, h = Min(rows_h + 2 * pad, most_h);
     f32 x = Max(U(v, 8), (v->W - w) / 2);
     f32 y = Max(U(v, 8), (v->H - h) / 2);
+    Scrolled *rows = &v->help_rows;
+    rows->room = h - 2 * pad;
+    rows->over = Max(0, rows_h - rows->room);
+    rows->at = Clamp(0, rows->at, rows->over);
+    ListRoom room = { .x = x, .w = w, .top = y + pad, .bottom = y + h - pad };
+    b32 scrolls = rows->over > 0;
+
     g->rect(g->ctx, 0, 0, v->W, v->H, v->pal.veil);
     panel(v, x, y, w, h);
+    if (scrolls)
+        g->clip(g->ctx, x, room.top, w, room.bottom - room.top);
     f32 cx = x;
-    for (u32 c = 0; c < cols; c++) {
-        for (u32 i = c * rows; i < n && i < (c + 1) * rows; i++) {
-            f32 base = y + U(v, 14) + (i - c * rows) * rh + rh * 0.68f;
-            f32 left = cx + U(v, 20);
-            char const *keys = help_lines[shown[i] * 2];
-            char const *what = help_lines[shown[i] * 2 + 1];
-            g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(keys)), v->pal.ink, 0);
-            u8 buf[260];
-            String8 fits;
-            text_fit(v, Font_Sans, fs, Str8C(TrC(what)), text_w[c], &fits, buf, sizeof(buf));
-            g->text(g->ctx, Font_Sans, fs, left + keys_w[c], base, fits, v->pal.dim, 0);
+    for (u32 k = 0; k < c.count; k++) {
+        f32 ty = room.top - rows->at;
+        f32 left = cx + U(v, 20);
+        for (u32 i = k * c.rows; i < n && i < (k + 1) * c.rows; i++) {
+            f32 row_h = rh + (what[i].count - 1) * U(v, HELP_MORE);
+            if (in_room(&room, ty, row_h)) {
+                f32 base = ty + rh * 0.68f;
+                g->text(g->ctx, Font_Bold, fs, left, base, Str8C(TrC(help_lines[shown[i] * 2])), v->pal.ink, 0);
+                for (u32 line = 0; line < what[i].count; line++)
+                    g->text(g->ctx, Font_Sans, fs, left + c.keys_w[k], base + line * U(v, HELP_MORE),
+                            what[i].lines[line], v->pal.dim, 0);
+            }
+            ty += row_h;
         }
-        cx += col_w[c];
+        cx += c.w[k];
     }
+    if (scrolls) {
+        g->unclip(g->ctx);
+        help_scroll_bar(v, &room);
+    }
+    ScratchRelease(t);
 }

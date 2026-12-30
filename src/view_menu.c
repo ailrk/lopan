@@ -385,7 +385,7 @@ internal void menu_do_map(View *v, u32 act) {
         ask(v, VCmd_Rescan);
         break;
     case Act_Help:
-        v->help = b_true;
+        help_open(v);
         break;
     case Act_Close:
         ask(v, VCmd_CloseProject);

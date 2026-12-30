@@ -183,6 +183,7 @@ enum {
     Hot_ReaderSign,   /* one that may, or may not: ended, or asked about again */
     Hot_More,
     Hot_InfoBar,
+    Hot_HelpBar,
     Hot_Split,
     Hot_LogStep,
     Hot_LogBar,
@@ -951,6 +952,14 @@ typedef enum {
     Ask_Late,
 } AskState;
 
+/* rows that may be taller than their room, and the bar that says so, as they were drawn last */
+typedef struct {
+    f32 at, over; /* how far down they are, and could be; over 0: all are in sight */
+    f32 room;     /* how much of them is in sight */
+    b32 held;     /* the bar follows the pointer */
+    f32 bar_grab, bar_top, bar_track, bar_h;
+} Scrolled;
+
 struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -1226,6 +1235,7 @@ struct View {
     b32 toast_bad;  /* something was refused: in red */
     b32 toast_news; /* it tells of what happened by itself, not of what the reader did */
     b32 help;
+    Scrolled help_rows;
     b32 grain_menu; /* the picker g opens */
     b32 cut_anew;   /* the index that comes is of another grain (View_CutAnew) */
     /* files the map would draw but whose text is not here yet (a remote):
@@ -1310,6 +1320,8 @@ internal LogEntry *log_newest(View *v);
 internal void log_clear(View *v);
 internal void log_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now);
 internal b32 spot(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg, SpotLit lit);
+#define HELP_ROW 24                                    /* a shortcut's row */
+internal void help_open(View *v);                      /* view_panels.c */
 internal f32 bar_grab_at(f32 y, f32 bar_y, f32 bar_h); /* view_input.c */
 internal b32 chat_hides(View *v, LogEntry const *e);
 internal String8 chat_says(View *v, LogEntry *e);

@@ -40,6 +40,49 @@ internal void bar_move(View *v, f32 y) {
     v->info_scroll = Clamp(0, (y - v->bar_grab - v->bar_top) / room * v->info_over, v->info_over);
 }
 
+internal void help_scroll_by(View *v, f32 px) {
+    Scrolled *rows = &v->help_rows;
+    rows->at = Clamp(0, rows->at + px, rows->over);
+}
+
+/* the scroll bar of the shortcuts, held, follows the pointer */
+internal void help_bar_move(View *v, f32 y) {
+    Scrolled *rows = &v->help_rows;
+    f32 way = rows->bar_track - rows->bar_h;
+    if (way > 0)
+        rows->at = Clamp(0, (y - rows->bar_grab - rows->bar_top) / way * rows->over, rows->over);
+}
+
+/* the keys that scroll the shortcuts, while there are more than show; false: it is none of them */
+internal b32 help_key(View *v, u32 key) {
+    Scrolled *rows = &v->help_rows;
+    if (rows->over <= 0)
+        return b_false;
+    f32 row = U(v, HELP_ROW), page = Max(row, rows->room - row); /* (a row of the last page stays) */
+    switch (key) {
+    case VKey_Up:
+        help_scroll_by(v, -row);
+        return b_true;
+    case VKey_Down:
+        help_scroll_by(v, row);
+        return b_true;
+    case VKey_PageUp:
+        help_scroll_by(v, -page);
+        return b_true;
+    case VKey_PageDown:
+        help_scroll_by(v, page);
+        return b_true;
+    case VKey_Home:
+        rows->at = 0;
+        return b_true;
+    case VKey_End:
+        rows->at = rows->over;
+        return b_true;
+    default:
+        return b_false;
+    }
+}
+
 internal void mini_move(View *v, f32 x, f32 y) {
     f32 mx, my, mw, mh;
     f64 k;
@@ -79,6 +122,10 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         }
         if (v->bar_drag) {
             bar_move(v, y);
+            return;
+        }
+        if (v->help_rows.held) {
+            help_bar_move(v, y);
             return;
         }
         if (v->log.bar_drag) {
@@ -165,6 +212,15 @@ internal void grab_info_bar(View *v, f32 y) {
     v->down = b_true;
     v->bar_drag = b_true;
     bar_move(v, y);
+}
+
+internal void grab_help_bar(View *v, f32 y) {
+    Scrolled *rows = &v->help_rows;
+    f32 bar_y = rows->bar_top + (rows->over > 0 ? (rows->bar_track - rows->bar_h) * rows->at / rows->over : 0);
+    rows->bar_grab = bar_grab_at(y, bar_y, rows->bar_h);
+    v->down = b_true;
+    rows->held = b_true;
+    help_bar_move(v, y);
 }
 
 /* a left click on something drawn to be clicked: a row, a button, a bar */
@@ -427,7 +483,11 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
         v->chat.menu = on && (on->kind == Hot_ChatMenu || on->kind == Hot_ChatPick);
     }
     if (v->help) {
-        v->help = b_false;
+        Hot *on = hot_at(v, x, y);
+        if (on && on->kind == Hot_HelpBar)
+            grab_help_bar(v, y);
+        else
+            v->help = b_false;
         return;
     }
     if (v->pins_open || v->hist_open) {
@@ -486,6 +546,10 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
         return;
     if (v->bar_drag) {
         v->bar_drag = b_false;
+        return;
+    }
+    if (v->help_rows.held) {
+        v->help_rows.held = b_false;
         return;
     }
     if (v->log.bar_drag) {
@@ -550,6 +614,10 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
 void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
     if (!v->ix || v->s <= 0)
         return;
+    if (v->help && v->help_rows.over > 0) { /* over all of the window, and so is its wheel */
+        help_scroll_by(v, -dy * U(v, HELP_ROW) * 2);
+        return;
+    }
     u32 top = surface_at(v, x, y); /* the wheel is for what lies uppermost: an open menu, and not what is under it */
     /* over a source's stats, too tall for their room: they scroll */
     if (top == v->surface.stats && v->stat_count && v->stats_over > 0 && x >= v->stats_x &&
@@ -617,6 +685,10 @@ b32 View_WheelIsPad(WheelKind *k, u32 device, f32 dx, f32 dy, f64 when) {
 }
 
 b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px) {
+    if (v->ix && v->help && v->help_rows.over > 0) {
+        help_scroll_by(v, -px);
+        return b_true;
+    }
     if (!v->ix || !log_under(v, x, y))
         return b_false;
     log_scroll_by(v, -px);
@@ -648,6 +720,7 @@ void View_MouseCancel(View *v) {
     v->dragged = b_false;
     v->mini_drag = b_false;
     v->bar_drag = b_false;
+    v->help_rows.held = b_false;
     v->split_drag = b_false;
     v->log.bar_drag = b_false;
     editor_let_go(v);
@@ -929,7 +1002,9 @@ internal void take_key(View *v, u32 key, u32 mods) {
             v->grain_menu = b_false;
         return;
     }
-    /* help and the menu close on any key, and Esc does no more than that */
+    /* help and the menu close on any key, and Esc does no more than that. Help that is too tall is scrolled by some */
+    if (v->help && help_key(v, key))
+        return;
     if (v->help) {
         v->help = b_false;
         if (key == VKey_Escape)
@@ -1044,7 +1119,7 @@ internal void map_char(View *v, u8 c) {
         View_Zoom(v, 1 / 1.3);
         break;
     case '?':
-        v->help = b_true;
+        help_open(v);
         break;
     case '\\':
         panels_toggle(v);
