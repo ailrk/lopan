@@ -66,7 +66,7 @@ app: a hit says what it is in, and nothing at the top of the map
 app: a long text opens at its beginning, to be read
 app: a middle drag pans the map, from over a panel too
 app: a paste into the search: its first line, a tab as a space
-app: a paste too long for the box is cut between characters
+app: a paste too long for the box is refused whole, with a word
 app: a picture is written
 app: a pin is added to what another window kept
 app: a pin is kept with its note, and one without has none
