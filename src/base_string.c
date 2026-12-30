@@ -1,4 +1,5 @@
 #include "base_string.h"
+#include "../third_party/cbelt/cbelt.h"
 
 u32 CodepointCells(u32 cp) {
     if (cp < 0x1100)
@@ -19,6 +20,7 @@ u32 CodepointCells(u32 cp) {
                : 1; /* CJK extensions B on */
 }
 
+#define CBELT_UNSAFE "n bytes from s on, as the caller says"
 u32 Utf8Cells(u8 const *s, usize n) {
     u8 c = s[0];
     if (c < 0xe1 || n < 3)
@@ -30,10 +32,11 @@ u32 Utf8Cells(u8 const *s, usize n) {
     return CodepointCells(((u32)(c & 0x07) << 18) | ((u32)(s[1] & 0x3f) << 12) | ((u32)(s[2] & 0x3f) << 6) |
                           (s[3] & 0x3f));
 }
+#undef CBELT_UNSAFE
 
 String8 Str8PathResolve(Arena *arena, String8 dir, String8 rel) {
     String8 joined = dir.size ? Str8Cat3(arena, dir, Str8Lit("/"), rel) : Str8Copy(arena, rel);
-    u8 *out = (u8 *)ArenaPushAlignedNoZero(arena, joined.size + 1, 1);
+    String8 out = Str8MakeNoZero(arena, joined.size + 1);
     usize n = 0;
     while (joined.size) {
         String8 part = Str8Eat(&joined, '/');
@@ -41,19 +44,19 @@ String8 Str8PathResolve(Arena *arena, String8 dir, String8 rel) {
             continue;
         if (Str8Match(part, Str8Lit(".."))) {
             if (!n)
-                return Str8(0, 0);
-            while (n && out[n - 1] != '/')
+                return (String8){ 0 };
+            while (n && out.str[n - 1] != '/')
                 n--;
             if (n)
                 n--;
             continue;
         }
         if (n)
-            out[n++] = '/';
-        MemCopy(out + n, part.str, part.size);
+            out.str[n++] = '/';
+        Str8Put(out, n, part);
         n += part.size;
     }
-    return Str8(out, n);
+    return Str8Prefix(out, n);
 }
 
 b32 Str8IsHex(String8 s) {
@@ -65,6 +68,7 @@ b32 Str8IsHex(String8 s) {
     return s.size > 0;
 }
 
+#define CBELT_UNSAFE "raw writers for hot loops: the caller has made room"
 u8 *PutU64(u8 *p, u64 v) {
     u8 tmp[20];
     u32 n = 0;
@@ -87,9 +91,10 @@ u8 *PutBytes(u8 *p, String8 s) {
         MemCopy(p, s.str, s.size);
     return p + s.size;
 }
+#undef CBELT_UNSAFE
 
 String8 Str8Unescape(Arena *arena, String8 s) {
-    u8 *out = PushArrayNoZero(arena, u8, s.size + 1);
+    String8 out = Str8MakeNoZero(arena, s.size + 1);
     usize n = 0;
     for (usize i = 0; i < s.size; i++) {
         u8 c = s.str[i];
@@ -97,8 +102,8 @@ String8 Str8Unescape(Arena *arena, String8 s) {
             u8 d = s.str[++i];
             c = d == 't' ? '\t' : d == 'n' ? '\n' : d == 'r' ? '\r' : d;
         }
-        out[n++] = c;
+        out.str[n++] = c;
     }
-    out[n] = 0;
-    return Str8(out, n);
+    out.str[n] = 0;
+    return Str8Prefix(out, n);
 }

@@ -1,0 +1,18 @@
+// cbelt's types for base_intern.h
+
+// the number of a string in the table that keeps it. 0 is the empty string's, and is one like the others: there is no "none"
+newtype StrAt = u32
+
+// the three arenas are there together, from the first string on
+type Intern ('r : region)
+Intern.text : own Arena 'r ptr 'r option
+Intern.list : own Arena 'r ptr 'r option
+Intern.slot_arena : own Arena 'r ptr 'r option
+Intern.slots : StrAt ptr 'r
+
+Intern_Id : Intern 'r ptr -> String8 'a -> StrAt
+Intern_Str : Intern 'r ptr -> StrAt -> String8 'r
+Intern_Keep : Intern 'r ptr -> String8 'a -> String8 'r
+Intern_Bytes : Intern 'r ptr -> usize
+Intern_Copy : Intern 'r ptr -> Intern 'a ptr -> unit
+Intern_Release : own Intern 'r ptr -> unit

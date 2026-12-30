@@ -20,6 +20,7 @@
 #define GrowFrom(a, T)   ((T *)ArenaPushPackedNoZero((a), 0, _Alignof(T)))
 #define GrowStruct(a, T) ((T *)MemZero(ArenaPushPackedNoZero((a), sizeof(T), _Alignof(T)), sizeof(T)))
 
+#define CBELT_UNSAFE "the caller says how many bytes there are; a lock is made here and of nothing safer"
 /* little-endian integers of n bytes (the on-disk formats) */
 static inline void PutLE(u8 *p, u64 v, u32 n) {
     for (u32 i = 0; i < n; i++)
@@ -43,5 +44,6 @@ static inline void SpinLock(u32 *l) {
 static inline void SpinUnlock(u32 *l) {
     __atomic_store_n(l, 0, __ATOMIC_RELEASE);
 }
+#undef CBELT_UNSAFE
 
 #endif /* BASE_TYPES_H */

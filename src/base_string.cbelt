@@ -1,0 +1,12 @@
+// cbelt's types for base_string.h
+
+CodepointCells : u32 -> u32
+unsafe Utf8Cells : u8 const ptr -> usize -> u32
+Str8PathResolve : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'r
+Str8Unescape : Arena 'r ptr -> String8 'a -> String8 'r
+Str8IsHex : String8 'a -> b32
+
+// they write where they are told to, and give the end of it
+unsafe PutU64 : u8 ptr 'r -> u64 -> u8 ptr 'r
+unsafe PutBytes : u8 ptr 'r -> String8 'a -> u8 ptr 'r
+Str8U64 : Arena 'r ptr -> u64 -> String8 'r

@@ -1,0 +1,15 @@
+// cbelt's types for base_hash.h
+
+HashBegin : HashCtx ptr -> unit
+HashUpdate : HashCtx ptr -> String8 'a -> unit
+HashEnd : HashCtx ptr -> Hash
+HashBytes : String8 'a -> Hash
+HashToHex : Arena 'r ptr -> Hash -> String8 'r
+HashUsePortable : b32 -> unit
+
+// the state, and so many blocks of 64 bytes
+unsafe sha256_block_portable : u32 ptr -> u8 const ptr -> unit
+unsafe sha256_blocks_portable : u32 ptr -> u8 const ptr -> usize -> unit
+unsafe sha256_blocks_x86 : u32 ptr -> u8 const ptr -> usize -> unit
+unsafe sha256_run : u32 ptr -> u8 const ptr -> usize -> unit
+sha256_x86_usable : unit -> b32

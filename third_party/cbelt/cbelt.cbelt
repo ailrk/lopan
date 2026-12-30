@@ -1,0 +1,116 @@
+// the library's signatures
+
+type Arena (+'r : region)
+type ArenaTemp ('r : region)
+type String8 ('r : region)
+type String8List ('r : region)
+type String8Node ('r : region)
+type Buf ('r : region)
+Arena.base : u8 ptr 'r
+Buf.v : u8 ptr 'r
+ArenaTemp.arena : Arena 'r ptr static
+String8.str : u8 ptr 'r
+String8Node.next : String8Node 'r ptr 'r
+String8Node.string : String8 'r
+String8List.first : String8Node 'r ptr 'r
+String8List.last : String8Node 'r ptr 'r
+
+CbeltSetDieHook : CbeltDieHook ptr option -> unit
+CbeltDie : char const ptr -> never
+ArenaAlloc : usize -> own Arena 's ptr 's
+// never released: for what lasts as long as the program
+ArenaForever : usize -> Arena static ptr static
+ArenaRelease : own Arena 'r ptr -> unit
+ArenaClear : clears Arena 'r ptr -> unit
+ArenaPos : Arena 'r ptr -> usize
+ArenaTempBegin : Arena 'r ptr -> own ArenaTemp 's
+ArenaTempEnd : own ArenaTemp 'r -> unit
+ScratchGet : Arena 'c ptr ptr option -> u32 -> own ArenaTemp 's
+    where 's != 'c, 's = scratch
+ScratchThreadFree : unit -> unit
+Str8Prefix : String8 'a -> usize -> String8 'a
+Str8Suffix : String8 'a -> usize -> String8 'a
+Str8Skip : String8 'a -> usize -> String8 'a
+Str8Chop : String8 'a -> usize -> String8 'a
+Str8Substr : String8 'a -> usize -> usize -> String8 'a
+Str8Trim : String8 'a -> String8 'a
+Str8FindByte : String8 'a -> u8 -> usize
+Str8FindByteRev : String8 'a -> u8 -> usize
+Str8FindSubstr : String8 'a -> String8 'b -> usize
+Str8Match : String8 'a -> String8 'b -> b32
+Str8HasPrefix : String8 'a -> String8 'b -> b32
+Str8Cmp : String8 'a -> String8 'b -> i32
+Str8Hash : String8 'a -> u64
+Str8Eat : String8 'a ptr -> u8 -> String8 'a
+Str8ListPush : Arena 'r ptr -> String8List 'r ptr -> String8 'r -> unit
+Str8ListPushF : Arena 'r ptr -> String8List 'r ptr -> char const ptr -> ... -> unit
+Str8ListJoin : Arena 'r ptr -> String8List 'a ptr -> String8 'b -> String8 'r
+Str8Cat2 : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'r
+Str8Cat3 : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'r
+Str8Copy : Arena 'r ptr -> String8 'a -> String8 'r
+Str8F : Arena 'r ptr -> char const ptr -> ... -> String8 'r
+Str8CStr : Arena 'r ptr -> String8 'a -> char ptr 'r
+Str8PathJoin : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'r
+Str8PathDir : String8 'a -> String8 'a
+Str8PathBase : String8 'a -> String8 'a
+Str8ToU64 : String8 'a -> u32 -> u64
+Str8ToI64 : String8 'a -> i64
+
+// memory with old contents in it, or of no type
+unsafe ArenaPushAlignedNoZero : Arena 'r ptr -> usize -> usize -> 'a ptr 'r
+unsafe ArenaPushNoZero : Arena 'r ptr -> usize -> 'a ptr 'r
+unsafe ArenaPush : Arena 'r ptr -> usize -> 'a ptr 'r
+unsafe ArenaPushPackedNoZero : Arena 'r ptr -> usize -> usize -> 'a ptr 'r
+unsafe CbeltPushSlow : Arena 'r ptr -> usize -> usize -> usize -> 'a ptr 'r
+unsafe CbeltZeroUsed : Arena 'r ptr -> 'a ptr -> usize -> unit
+CbeltHasRoom : Arena 'r const ptr -> usize -> usize -> usize -> b32
+unsafe ArenaPushCountNoZero : Arena 'r ptr -> usize -> usize -> usize -> 'a ptr 'r
+unsafe ArenaPushCount : Arena 'r ptr -> usize -> usize -> usize -> 'a ptr 'r
+// everything pushed since then is gone; ArenaTempEnd knows which that is
+unsafe ArenaPopTo : Arena 'r ptr -> usize -> unit
+
+// they trust the pointers they are given
+unsafe Str8C : char const ptr 'r -> String8 'r
+unsafe Str8Range : u8 ptr 'r -> u8 ptr 'r -> String8 'r
+
+Str8Make : Arena 'r ptr -> usize -> String8 'r
+Str8MakeNoZero : Arena 'r ptr -> usize -> String8 'r
+Str8EatBytes : String8 'a ptr -> usize -> String8 'a
+Str8Put : String8 'a -> usize -> String8 'b -> unit
+BufMake : Arena 'r ptr -> usize -> Buf 'r
+BufOn : String8 'r -> Buf 'r
+BufStr : Buf 'r ptr -> String8 'a -> unit
+BufByte : Buf 'r ptr -> u8 -> unit
+BufU64 : Buf 'r ptr -> u64 -> unit
+BufDone : Buf 'r ptr -> String8 'r
+
+// behind the macros and what Slice makes: they give the right sizes
+unsafe CbeltGrow : Arena 'r ptr -> 'a ptr option -> usize -> usize -> 'a ptr 'r
+unsafe CbeltCutBack : Arena 'r ptr -> 'a ptr 'r option -> usize -> usize -> b32
+CbeltFits : usize -> usize -> usize
+unsafe CbeltCopyInto : 'a ptr -> usize -> String8 'b -> unit
+unsafe CbeltSort : 'a ptr -> usize -> usize -> ('a const ptr -> 'a const ptr -> int) -> unit
+
+// zeroed, so it owns nothing yet. What is on the heap is declared a `heap type`, if
+// it has fields that are own
+CbeltHeapNew : usize -> own 'a ptr 's
+HeapRelease : own 'a ptr option -> unit
+unsafe CbeltHeapGrow : 'a ptr option -> usize -> usize ptr -> 'a ptr static
+
+type HashMap ('r : region)
+HashMap.arena : Arena 'r ptr 'r
+HashMap.keys : u64 ptr 'r
+HashMap.values : u64 ptr 'r
+type Str8HashMapItem ('k : region)
+Str8HashMapItem.key : String8 'k
+type Str8HashMap ('r : region) ('k : region)
+Str8HashMap.arena : Arena 'r ptr 'r
+Str8HashMap.items : Str8HashMapItem 'k ptr 'r
+Str8HashMap.slots : u64 ptr 'r
+HashMapReserve : HashMap 'r ptr -> u32 -> unit
+HashMapFind : HashMap 'r const ptr -> u64 -> u64 ptr 'r option
+HashMapAdd : HashMap 'r ptr -> u64 -> b32 ptr option -> u64 ptr 'r option
+Str8HashMapReserve : Str8HashMap 'r 'k ptr -> u32 -> unit
+Str8HashMapFind : Str8HashMap 'r 'k const ptr -> String8 'a -> u64 ptr 'r option
+Str8HashMapAdd : Str8HashMap 'r 'k ptr -> String8 'k -> b32 ptr option -> u64 ptr 'r option
+CbeltMapPlace : HashMap 'r const ptr -> u64 -> u32

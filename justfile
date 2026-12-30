@@ -136,16 +136,20 @@ dist out="dist/lopan": viewer (code "dist") (app "-O2") (agent "-O2")
     mkdir -p "$(dirname {{out}})"
     {{cc}} {{warn}} -O2 {{srcs}} {{libs}} -o {{out}}{{exe}}
 
+# the types in src/*.cbelt, checked against the code
+types:
+    sh tests/types.sh -Isrc
+
 # the unit tests (tests/unit.c), with the sanitizers
 unit: viewer
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/unit
 
-# unit tests, then end to end and the properties on the sanitizer build
+# the types and the unit tests, then end to end and the properties on the sanitizer build
 # (lopan-code's, too), then end to end on the
 # optimized one, on a disk like a Mac's where there can be one, then lopan's whole output against what it was (tests/golden.sh)
-test: unit debug
+test: types unit debug
     sh tests/run.sh dist/lopan
     just ask-map
     just agent-way "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"

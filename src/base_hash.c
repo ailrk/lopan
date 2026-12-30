@@ -1,4 +1,5 @@
 #include "base_hash.h"
+#include "../third_party/cbelt/cbelt.h"
 
 global u32 const sha256_k[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -11,6 +12,9 @@ global u32 const sha256_k[64] = {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 };
 
+#define CBELT_UNSAFE                                                                                                   \
+    "the block is 64 bytes and the state 8 words, in each of these; the processor's own instructions take bare "       \
+    "pointers"
 #define Rotr32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
 internal void sha256_block_portable(u32 *s, u8 const *p) {
@@ -122,16 +126,19 @@ internal void sha256_run(u32 *s, u8 const *p, usize n) {
 void HashUsePortable(b32 portable) {
     sha256_blocks = portable ? sha256_blocks_portable : 0;
 }
+#undef CBELT_UNSAFE
 
 void HashBegin(HashCtx *ctx) {
     static u32 const iv[8] = {
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
     };
-    MemCopy(ctx->state, iv, sizeof(iv));
+    for (u32 i = 0; i < 8; i++)
+        ctx->state[i] = iv[i];
     ctx->total = 0;
     ctx->buf_len = 0;
 }
 
+#define CBELT_UNSAFE "what doesn't fill a block waits in ctx->buf, which holds one"
 void HashUpdate(HashCtx *ctx, String8 data) {
     u8 const *p = data.str;
     usize n = data.size;
@@ -180,6 +187,8 @@ Hash HashEnd(HashCtx *ctx) {
     return h;
 }
 
+#undef CBELT_UNSAFE
+
 Hash HashBytes(String8 data) {
     HashCtx ctx;
     HashBegin(&ctx);
@@ -189,11 +198,11 @@ Hash HashBytes(String8 data) {
 
 String8 HashToHex(Arena *arena, Hash h) {
     static u8 const digits[] = "0123456789abcdef";
-    u8 *buf = (u8 *)ArenaPushAlignedNoZero(arena, HASH_HEX_LEN + 1, 1);
+    String8 buf = Str8MakeNoZero(arena, HASH_HEX_LEN + 1);
     for (u32 i = 0; i < HASH_HEX_LEN / 2; i++) {
-        buf[2 * i] = digits[h.b[i] >> 4];
-        buf[2 * i + 1] = digits[h.b[i] & 15];
+        buf.str[2 * i] = digits[h.b[i] >> 4];
+        buf.str[2 * i + 1] = digits[h.b[i] & 15];
     }
-    buf[HASH_HEX_LEN] = 0;
-    return Str8(buf, HASH_HEX_LEN);
+    buf.str[HASH_HEX_LEN] = 0;
+    return Str8Prefix(buf, HASH_HEX_LEN);
 }

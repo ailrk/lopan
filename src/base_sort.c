@@ -1,5 +1,7 @@
 #include "base_sort.h"
+#include "../third_party/cbelt/cbelt.h"
 
+#define CBELT_UNSAFE "items of a size known only here: count and size are what the caller says"
 /* one item from src to dst: whole words when its size allows */
 internal void item_copy(u8 *dst, u8 const *src, usize size) {
     if (size == 4) {

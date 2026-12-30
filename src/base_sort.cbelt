@@ -1,0 +1,16 @@
+// cbelt's types for base_sort.h
+
+// ctx: what cmp is given, too. 0, if it needs nothing
+Sort : 'a ptr option -> usize -> usize -> ('a const ptr -> 'a const ptr -> 'b ptr option -> i32) -> 'b ptr option -> unit
+
+type Buckets ('r : region)
+Buckets.first : u32 ptr 'r
+Buckets.list : u32 ptr 'r
+Bucket : Arena 'r ptr -> u32 const ptr -> u32 const ptr option -> u32 -> u32 -> Buckets 'r
+
+// bytes: items of `size`, one behind the other
+unsafe item_copy : u8 ptr -> u8 const ptr -> usize -> unit
+unsafe insertion_sort : u8 ptr -> usize -> usize -> ('a const ptr -> 'a const ptr -> 'b ptr option -> i32) -> 'b ptr option -> u8 ptr
+    -> unit
+unsafe merge : u8 ptr -> u8 const ptr -> usize -> usize -> usize -> ('a const ptr -> 'a const ptr -> 'b ptr option -> i32)
+    -> 'b ptr option -> unit
