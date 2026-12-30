@@ -47,7 +47,8 @@ static void print_news(AgentWay *w, AgentNews *n) {
             printf("setup %.*s %d\n", Str8Expand(n->text), n->exit);
             break;
         case News_Here:
-            printf("here %.*s %.*s\n", Str8Expand(n->here.setup), Str8Expand(n->here.runs));
+            printf("here %.*s %.*s%s\n", Str8Expand(n->here.setup), Str8Expand(n->here.runs),
+                   n->here.copilot ? " copilot" : "");
             break;
         case News_Gone:
             printf("gone %.*s\n", Str8Expand(n->text));

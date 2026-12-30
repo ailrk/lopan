@@ -99,7 +99,7 @@ while True:
             os._exit(1)
         say("no" if f[0] == "ended" else "ok", "ended" if f[0] == "ended" else "")
     elif word == "here":
-        say("ok", "not\truns\t0\t/state\t/claude\tlopan-agent")
+        say("ok", "not\truns\tcopilot\t/state\t/claude\tlopan-agent")
     elif word == "quit":
         sys.exit(0)
     else:

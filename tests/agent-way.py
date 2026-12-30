@@ -82,7 +82,7 @@ said = t.do("wait 500", "write one 7 look here", "wait 500", "here", "wait 300",
 check("a line: who is there, and its sessions", "on lopan-agent 0.11.0 the-box abcdef123456" in said and "sessions 1 and 0: one=rests" in said, said)
 check("what is said comes while `news` is held", "msg say from claude session s-1 number 0: the cart is mended" in said, said)
 check("a message arrives while `news` is held", t.file("written").startswith("one\t7\twrite\t\tlook here"), t.file("written"))
-check("how it is with Claude Code there", "here not runs" in said, said)
+check("how it is with Claude Code there, and that there is a Copilot", "here not runs copilot" in said, said)
 check("one for a session that has ended comes back", "refused 8 ended" in said, said)
 check("closed, the other end ends, too", t.until(lambda: not runs(t.file("runs").split()[0])))
 

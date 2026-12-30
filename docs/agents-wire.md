@@ -44,7 +44,7 @@ back, in the order of the questions. A list in one field has a line for each.
 | `write SESSION NUMBER KIND PLACE TEXT PASS` | a message to a session. KIND: `write`, `now` or `drop`, as in a mailbox. `no ended`, `no full` (the disk) |
 | `answer QUESTION HOW WHAT SAYS TEXT` | what the window says to an agent that asked about its map |
 | `forget READER` | a yes was taken back: answers to that one, not fetched yet, are taken away |
-| `here FOLDERS` | how Claude Code is set up (`none`, `not`, `yes`, `stale`), whether an agent runs in FOLDERS (`none`, `unknown`, `runs`, `connected`), whether there is a `copilot`, lopan's state folder, Claude's settings folder, and what calls lopan-agent in a terminal there |
+| `here FOLDERS` | how Claude Code is set up (`none`, `not`, `yes`, `stale`), whether an agent runs in FOLDERS (`none`, `unknown`, `runs`, `connected`), `copilot` if there is one (else empty), lopan's state folder, Claude's settings folder, and what calls lopan-agent in a terminal there |
 | `setup AGENT` | `ok`, begun. How it ended comes with the news. Sent only by the user's click. `setup AGENT dry`: what it would do, for tests |
 | `quit` | |
 

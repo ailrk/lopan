@@ -616,7 +616,7 @@ internal void way_answered(AgentWay *w, String8 word, String8 body, NewsList *l)
             AgentNews *n = news_add(l, News_Here);
             n->here = (WayHere){ .setup = f[0],
                                  .runs = f[1],
-                                 .copilot = Str8Match(f[2], Str8Lit("1")),
+                                 .copilot = Str8Match(f[2], Str8Lit("copilot")),
                                  .state_dir = f[3],
                                  .claude_dir = f[4],
                                  .word = f[5] };

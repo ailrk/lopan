@@ -17,6 +17,10 @@ env["LOPAN_AGENT_CLAUDE"] = top + "/fake-claude"
 open(top + "/fake-claude", "w").write("#!/bin/sh\n[ \"$1\" != --version ] || { echo '2.1.331 (Claude Code)'; exit 0; }\nexit 1\n")
 os.chmod(top + "/fake-claude", 0o755)
 os.makedirs(top + "/claude")
+os.makedirs(top + "/bin")  # (a Copilot is there; nobody starts it)
+open(top + "/bin/copilot", "w").write("#!/bin/sh\nexit 1\n")
+os.chmod(top + "/bin/copilot", 0o755)
+env["PATH"] = top + "/bin:" + env["PATH"]
 hook = {"hooks": [{"type": "command", "command": agent + " hook --from claude"}]}
 json.dump({"hooks": {"UserPromptSubmit": [hook], "Stop": [hook]}}, open(top + "/claude/settings.json", "w"))
 sessions, maps, failed = top + "/s/lopan/sessions", top + "/s/lopan/maps", 0
@@ -335,7 +339,7 @@ check("also while it is stuck in writing, as nobody reads", busy and q.p.wait(10
 
 # setup, and what the card says before it
 word, f = w.ask("here", code)
-check("what is there, and in which folders", word == "ok" and f[0] in ("not", "yes") and f[3] == top + "/s/lopan" and f[4] == top + "/claude"
+check("what is there, and in which folders", word == "ok" and f[0] in ("not", "yes") and f[2] == "copilot" and f[3] == top + "/s/lopan" and f[4] == top + "/claude"
       and "lopan-agent" in f[5])
 check("only an agent it knows is set up", w.ask("setup", "rm -rf")[0] == "no" and w.ask("setup", "claude", "wet")[0] == "no")
 before = open(top + "/claude/settings.json").read()
