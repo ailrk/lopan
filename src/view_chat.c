@@ -764,7 +764,8 @@ internal u32 chat_reads_rows(View *v, f32 w) {
 
 /* The session was open before lopan was set up: what it can't do yet, and what helps */
 internal u32 chat_tools_wrap(View *v, f32 w, String8 *lines, u32 most) {
-    if (!chat_on(v) || v->chat.ended || !v->chat.to.no_tools)
+    /* (with another's server in the place of ours a new start brings none) */
+    if (!chat_on(v) || v->chat.ended || !v->chat.to.no_tools || v->start.other_server)
         return 0;
     return wrap_text(v, Font_Sans, U(v, 11.5f),
                      TR("It can show nothing on the map until it is started again: /exit, then `claude --continue`"),

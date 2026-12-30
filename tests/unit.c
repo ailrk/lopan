@@ -4152,6 +4152,7 @@ static void test_chat_foot_room(void) {
                            .name = Str8Lit("called one"),
                            .state = Str8Lit("works") };
         s.no_tools = at % 2;
+        View_SetOtherServer(v, at % 4 == 3);
         View_SetSessions(v, &s, 1, 0, 1000, 1);
         View_SetAsked(v, b_true);
         chat_attach(v, 0);
@@ -4174,7 +4175,7 @@ static void test_chat_foot_room(void) {
             CHECK(lines == 1 && end <= g.h);
             CHECK(v->log.count == n && v->log.room >= U(v, 46)); /* all that wait are in the log, which scrolls */
             CHECK(chat_reads_said(v) == (c->reads_h > 0 && f.reads));
-            CHECK(at % 2 ? f.tools || g.h < 700 : !f.tools);
+            CHECK(at % 4 == 1 ? f.tools || g.h < 700 : !f.tools);
             CHECK(f.reads || g.h < 700); /* it has its room, but in a very small window */
             View_Text(v, Str8Lit("one more"));
             View_Key(v, VKey_Enter, 0);
