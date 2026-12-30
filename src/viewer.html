@@ -1015,13 +1015,15 @@ function fuzzy(q, s) {
 }
 let found = [], foundAt = 0;
 function search() {
-  const q = $('q').value.trim().toLowerCase(), byPath = /[\/#]/.test(q);
+  const typed = $('q').value.trim(), q = typed.toLowerCase(), byPath = /[\/#]/.test(q);
   found = []; foundAt = 0;
   if (q) {
     for (const n of nodes) {
       if (!n.name) continue;
-      const sc = fuzzy(q, byPath ? n.id : n.name);
-      if (sc >= 0) found.push([sc + (n.kind === 'dir' || n.kind === 'file' ? 4 : 0), n]);
+      const name = byPath ? n.id : n.name, sc = fuzzy(q, name);
+      // a name that is all of what was typed stands above every other, first with the same capitals (as in the window)
+      const all = name === typed ? 2 : name.toLowerCase() === q ? 1 : 0;
+      if (sc >= 0) found.push([sc + all * 1e6 + (n.kind === 'dir' || n.kind === 'file' ? 4 : 0), n]);
     }
     found.sort((a, b) => b[0] - a[0]);
     found = found.slice(0, 12).map(x => x[1]);
