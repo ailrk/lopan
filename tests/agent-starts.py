@@ -14,9 +14,9 @@ def check(name, good):
 
 
 def programs():
-    """pid -> (its parent, its command), of those that run"""
+    """pid -> (its parent, its command), of those that run. (-ww: else a Mac's ps cuts a line at 79 characters, and a long path with it)"""
     out = {}
-    for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True).stdout.splitlines():
+    for line in subprocess.run(["ps", "-A", "-ww", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True).stdout.splitlines():
         pid, parent, stat, *args = line.split(None, 3)
         if stat[:1] != "Z":
             out[int(pid)] = (int(parent), args[0] if args else "")
@@ -100,7 +100,7 @@ if a[:1] == ["--version"]: print("2.1.331 (Claude Code)")
 if a[:2] == ["mcp", "get"]:
     p = subprocess.Popen([{agent!r}, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     p.stdin.write(b'{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{}}}}\\n'); p.stdin.flush(); p.stdout.readline(); time.sleep(.5)
-    ran = subprocess.run(["ps", "-A", "-o", "ppid=,args="], capture_output=True, text=True).stdout
+    ran = subprocess.run(["ps", "-A", "-ww", "-o", "ppid=,args="], capture_output=True, text=True).stdout
     reads = any(l.split()[0] == str(p.pid) and "lopan-code" in l for l in ran.splitlines() if l.split())
     p.kill()
     json.dump([os.getcwd(), os.listdir("."), reads], open({top + "/get"!r}, "w"))

@@ -65,8 +65,8 @@ cat > "$t/end-server" <<X
 #!/bin/sh
 if [ ! -s "$t/server" ]; then # the one the window started itself: a child of the program this script is a child of
     app=\$\$
-    while [ "\$app" -gt 1 ] && ! ps -o args= -p "\$app" | grep -q "^$app "; do app=\$(ps -o ppid= -p "\$app" | tr -d ' '); done
-    ps -A -o pid= -o ppid= -o args= | awk -v app="\$app" '\$2 == app && / serve\$/ {print \$1}' | while read -r pid; do kill -9 "\$pid"; done
+    while [ "\$app" -gt 1 ] && ! ps -ww -o args= -p "\$app" | grep -q "^$app "; do app=\$(ps -o ppid= -p "\$app" | tr -d ' '); done
+    ps -A -ww -o pid= -o ppid= -o args= | awk -v app="\$app" '\$2 == app && / serve\$/ {print \$1}' | while read -r pid; do kill -9 "\$pid"; done
     exit 0
 fi
 kill -9 "\$(cat "$t/server")"

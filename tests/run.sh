@@ -937,7 +937,8 @@ KINDS
         said=$(python3 "$here/agent-calls.py" "$agent" "$t/calls" 2>&1) || true
         check "agent: callers over several levels, the way between two places, what nobody uses, plain names ($said)" '[ -z "$said" ]'
         # what it starts, and that nothing of it stays: there was a reader that went through the whole disk for nobody
-        said=$(python3 -I "$here/agent-starts.py" "$agent" 2>&1) && rc=0 || rc=$?
+        # (COLUMNS: ps in a narrow window, as a Mac's is where there is none)
+        said=$(COLUMNS=20 python3 -I "$here/agent-starts.py" "$agent" 2>&1) && rc=0 || rc=$?
         check "agent: it reads when it is asked, and leaves no reader behind ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
