@@ -142,6 +142,8 @@ def cut(which="lopan-agent serve"):
 open(top + "/step", "w").write(f"touch {top}/ask$1\nwhile [ ! -e {top}/did$1 ]; do sleep 0.02; done\n")
 settings()
 name = os.uname().nodename
+if name in ("", "localhost"):  # (says nothing: the window takes the name of the settings then)
+    name = "box"
 away = Session(there, "one", "over there", code)
 home = Session(env, "one", "at home", top)  # (the same number: on another machine it is another session)
 time.sleep(0.7)

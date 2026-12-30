@@ -2,7 +2,7 @@
 
     python3 -I tests/agent-serve.py dist/lopan-agent dist/lopan
 """
-import glob, json, os, select, shutil, subprocess, sys, tempfile, threading, time
+import glob, json, os, select, shutil, signal, subprocess, sys, tempfile, threading, time
 
 agent, lopan = map(os.path.abspath, sys.argv[1:3])
 top = os.path.realpath(tempfile.mkdtemp(prefix="lopan-serve-"))
@@ -275,14 +275,16 @@ reader = keys["reader"]
 
 # a yes taken back while an answer lies there
 question = lines(got, "ask")[0][1]
-os.kill(int(subprocess.run(["pgrep", "-P", str(a.p.pid)], capture_output=True, text=True).stdout.split()[0]), 19) # (it stands still)
+ran = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+child = next(int(l.split()[0]) for l in ran.splitlines() if l.split()[1] == str(a.p.pid))
+os.kill(child, signal.SIGSTOP)
 m.ask("answer", question, "ok", "1", "2", "secret things")
 lies = os.path.exists(f"{maps}/{desk}.a-{question}")
 m.ask("forget", "ffffffffffff")
 still = os.path.exists(f"{maps}/{desk}.a-{question}")
 m.ask("forget", reader)
 check("forget takes away what that one hasn't fetched, and no other's", lies and still and not os.path.exists(f"{maps}/{desk}.a-{question}"))
-os.kill(int(subprocess.run(["pgrep", "-P", str(a.p.pid)], capture_output=True, text=True).stdout.split()[0]), 18)
+os.kill(child, signal.SIGCONT)
 
 # the line is cut, and the one over there doesn't know: the window comes back and wants the same desk
 t = time.time()
