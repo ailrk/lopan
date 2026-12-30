@@ -544,4 +544,4 @@ This needs Claude Code 2.1.287 or later. Update it, then try again.	Esto necesit
 start it again	iníciala de nuevo
 connect it with `lopan-agent setup copilot`	conéctalo con `lopan-agent setup copilot`
 lopan has no way to this agent yet	lopan aún no tiene cómo llegar a este agente
-It was connected with a lopan that is gone now, or too old. So once more:	Estaba conectado con un lopan que ya no está o es demasiado antiguo. Así que otra vez:
+It was connected with a lopan that is gone now, or too old. Connect it again:	Estaba conectado con un lopan que ya no está o es demasiado antiguo. Conéctalo de nuevo:

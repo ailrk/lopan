@@ -544,4 +544,4 @@ This needs Claude Code 2.1.287 or later. Update it, then try again.	需要 Claud
 start it again	请重新启动
 connect it with `lopan-agent setup copilot`	用 `lopan-agent setup copilot` 连接它
 lopan has no way to this agent yet	lopan 还没有办法联系这个智能体
-It was connected with a lopan that is gone now, or too old. So once more:	之前连接用的 lopan 已不存在或太旧。请再连接一次：
+It was connected with a lopan that is gone now, or too old. Connect it again:	之前连接用的 lopan 已不存在或太旧。请再连接一次：

@@ -251,7 +251,8 @@ internal void start_flow(StartFlow *f, StartCard card) {
     switch (card) {
     case Start_Connect:
         if (s->claude == Claude_Stale)
-            start_words(f, 12.5f, ink, TR("It was connected with a lopan that is gone now, or too old. So once more:"));
+            start_words(f, 12.5f, ink,
+                        TR("It was connected with a lopan that is gone now, or too old. Connect it again:"));
         else
             start_words(f, 12.5f, ink,
                         TR("Connect it, and you can write to it here, and it can show you on the map what it means."));
