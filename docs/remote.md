@@ -522,8 +522,8 @@ none  0  nothing alive from here  the place is known, and nothing of it is there
 - An ID may be of a node that isn't on the map, if the source has `find`: it is
   brought as for a search.
 - TEXT is up to 60 characters, in the source's words. It answers at once, from what
-  it knows: after 2 seconds the answer is dropped, and a source that was late three times in a row
-  isn't asked again until it is opened anew.
+  it knows: if none has begun after 2 seconds it is dropped, and a source that was
+  late three times in a row isn't asked again until it is opened anew.
 - An address longer than 4096 bytes, or with a control character in it, is left
   out.
 
@@ -539,7 +539,7 @@ paths  2000                       the files its `file` addresses may name, at mo
 
 If there are more, it sends some from all over the list, not the first. lopan
 finds out which folder there is which folder here. The source doesn't hear it and
-has nothing to do for it.
+has nothing to do for it. (This list is asked for seldom, and waited for up to 10 seconds.)
 
 A map of files (the flag `files`) needs none of this: lopan answers for it, from
 its nodes and their lines. All of it is optional: a source without the flags is

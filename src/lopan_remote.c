@@ -74,6 +74,7 @@ typedef struct Remote {
     Str8HashMap by_path; /* its place in `files`: a delta can bring thousands, and the map asks for some every frame */
     b32 dead;
     u64 asked_ms;      /* since when an answer is waited for (OS_NowMs), 0: none is; read from the window's thread */
+    u32 owed;          /* answers still to come to questions that nobody waits for any more: they are dropped */
     String8 last_word; /* the first word of the last answer: `ok` or `no`, from a source that keeps to the protocol */
     u32 flags;         /* what it says of itself in its answer to open (Source_...) */
     b32 lopan;         /* a lopan answers there: by its name in the answer to `hello` */
@@ -154,46 +155,96 @@ internal void remote_ahead_take(Remote *r) {
     ScratchRelease(t);
 }
 
-/* ask, and wait for the answer. False if it says no (`answer` says why)
- * or is gone (then it stays gone) */
-internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body, String8 *answer) {
+/* is there something to read within so long, or the end? Before `until` (OS_NowMs); 0: no matter when */
+internal b32 answer_begins(Remote *r, u64 until) {
+    if (!until || Wire_Waiting(&r->wire))
+        return b_true;
+    u64 now = OS_NowMs();
+    return now < until && OS_ReadWithin(r->proc.out, (u32)(until - now));
+}
+
+/* an answer that nobody waits for any more */
+internal b32 answer_drop(Remote *r) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 word, dropped;
+    b32 came = Wire_Read(&r->wire, t.arena, &word, &dropped);
+    ScratchRelease(t);
+    r->owed--;
+    return came;
+}
+
+/* A refresh that was written ahead is answered before the next question, and after all that is owed: it was written while the last
+ * question was out, and what is owed is of that one or older. So those are dropped, and it is taken, before anything is asked: else
+ * its answer would be taken for one of them. False: that isn't through by `until` */
+internal b32 remote_catch_up(Remote *r, u64 until) {
+    if (!__atomic_load_n(&r->ahead, __ATOMIC_ACQUIRE))
+        return b_true;
+    b32 came = b_true;
+    while (r->owed && came) {
+        if (!answer_begins(r, until))
+            return b_false;
+        came = answer_drop(r);
+    }
+    if (came && !answer_begins(r, until))
+        return b_false;
+    remote_ahead_take(r);
+    return b_true;
+}
+
+/* Ask, and wait for the answer: until it begins no longer than `ms` (0: as long as it takes), and then to its end. Gone, it
+ * stays gone. One that isn't waited for is owed: it is read and dropped before the answer to the next question */
+internal AskResult remote_ask_within(Remote *r, Arena *arena, char const *word, String8 body, u32 ms, String8 *answer) {
     *answer = Str8(0, 0);
     if (r->dead) {
         *answer = Str8Lit("the connection is gone");
-        return b_false;
+        return Asked_Gone;
     }
     if (r->here)
-        return remote_call(r, arena, Str8C(word), body, answer);
+        return remote_call(r, arena, Str8C(word), body, answer) ? Asked_Yes : Asked_No;
     /* What is on the wire before the question is asked is no answer to it: the
      * source gave one too many to the last. Taken for this one's, every answer
      * from here on would be of the question before. (Before the first question
      * it is no answer at all, and that is told: a source printing.) */
-    remote_ahead_take(r);
-    b32 one_too_many = r->last_word.size && Wire_Waiting(&r->wire);
+    u64 until = ms ? OS_NowMs() + ms : 0;
+    if (!remote_catch_up(r, until))
+        return Asked_Late; /* (nothing was written, so nothing is owed for it) */
+    if (!r->owed && r->last_word.size && Wire_Waiting(&r->wire))
+        r->owed = 1;
 
     SpinLock(&r->writing);
     __atomic_store_n(&r->asked_ms, OS_NowMs(), __ATOMIC_RELAXED);
     Wire_Write(r->proc.in, Str8C(word), body);
     SpinUnlock(&r->writing);
     String8 got;
-    b32 came = b_true;
-    if (one_too_many) {
-        ArenaTemp t = ScratchGet(&arena, 1);
-        String8 dropped;
-        came = Wire_Read(&r->wire, t.arena, &got, &dropped);
-        ScratchRelease(t);
-    }
-    came = came && Wire_Read(&r->wire, arena, &got, answer);
+    b32 begins = b_true, came = b_true;
+    while (r->owed && came && (begins = answer_begins(r, until)))
+        came = answer_drop(r);
+    begins = begins && came && answer_begins(r, until);
+    b32 late = came && !begins;
+    came = begins && Wire_Read(&r->wire, arena, &got, answer);
     SpinLock(&r->writing);
     __atomic_store_n(&r->asked_ms, 0, __ATOMIC_RELAXED);
     SpinUnlock(&r->writing);
+    if (late) {
+        r->owed++;
+        return Asked_Late;
+    }
     if (!came) {
         r->dead = b_true;
         *answer = Str8Lit("the connection is gone");
-        return b_false;
+        return Asked_Gone;
     }
     r->last_word = got;
-    return Str8Match(got, Str8Lit("ok"));
+    return Str8Match(got, Str8Lit("ok")) ? Asked_Yes : Asked_No;
+}
+
+/* ask, and wait for the answer as long as it takes. False if it says no (`answer` says why) or is gone */
+internal b32 remote_ask(Remote *r, Arena *arena, char const *word, String8 body, String8 *answer) {
+    return remote_ask_within(r, arena, word, body, 0, answer) == Asked_Yes;
+}
+
+AskResult Proj_Ask(Project *p, Arena *arena, char const *word, String8 body, u32 ms, String8 *answer) {
+    return remote_ask_within(p->remote, arena, word, body, ms, answer);
 }
 
 internal String8 one_field(Arena *arena, String8 s) {
@@ -647,7 +698,9 @@ internal u32 source_flags(String8 words) {
                         { "edit-rename", Source_Rename },
                         { "edit-remove", Source_Remove },
                         { "edit-new", Source_New },
-                        { "edit-many", Source_EditMany } };
+                        { "edit-many", Source_EditMany },
+                        { "is", Source_Is },
+                        { "where", Source_Where } };
     u32 flags = 0;
     for (String8 said = words; said.size;) {
         String8 word = Str8Eat(&said, ' ');

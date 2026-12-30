@@ -12,6 +12,10 @@
  *                          when the node is gone
  *   find WORDS LINE        a line of the answer to who looks for WORDS (find), the first of them MORE; without any, nothing is found
  *   edit WHAT ANSWER NEXT  the answer to the edit WHAT, just that; MAP.NEXT is the map from then on, or MAP again if NEXT is left out
+ *   of ID ADDRESS          the node ID stands for ADDRESS (a kind and its fields), the nearest first: the answer to `is`, and by it
+ *                          `where` is answered. By any but its first address a node is found `through` something nearer
+ *   nothing TEXT ADDRESS   that place is known, and nothing is there: TEXT says so to who asks where it is
+ *   path PATH              one of the files its addresses may name (paths)
  * It is read again at each refresh, and what changed is worked out from it. So a test changes the map by changing the file:
  * written beside it and then renamed, or half of it may be read.
  *
@@ -302,7 +306,8 @@ static Text changes(void) {
 /* to be said with a refresh: whatever is no record of the map. So a word that lopan doesn't know is said, too */
 static int is_news(Piece type) {
     return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find") &&
-           !is(type, "edit") && !is(type, "halt") && !is(type, "halts");
+           !is(type, "edit") && !is(type, "halt") && !is(type, "halts") && !is(type, "of") && !is(type, "nothing") &&
+           !is(type, "path");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -540,6 +545,93 @@ static void find(Piece words) {
     answer("ok", out);
 }
 
+/* ---- links to another map ---- */
+
+static unsigned long number(Piece p) {
+    char digits[24];
+    unescape(digits, sizeof(digits), p);
+    return strtoul(digits, 0, 10);
+}
+
+/* are they the same place? Lines of a file: if they have one in common. Of any other kind: if the one asked about begins as
+ * the one in the map does, as there may be more fields behind than are known */
+static int same_place(Piece ours, Piece asked) {
+    if (!is(field(ours, 0), "file") || !is(field(asked, 0), "file"))
+        return asked.size >= ours.size && same(ours, (Piece){ asked.at, ours.size }) &&
+               (asked.size == ours.size || asked.at[ours.size] == '\t');
+    int whole_file = !number(field(ours, 2)) || !number(field(asked, 2));
+    return same(field(ours, 1), field(asked, 1)) && (whole_file || (number(field(ours, 2)) <= number(field(asked, 3)) &&
+                                                                    number(field(asked, 2)) <= number(field(ours, 3))));
+}
+
+/* ID [TAB K KEY]: a cell stands for what its node does */
+static void is_what(Piece id) {
+    Text out = { 0 };
+    for (size_t i = 0; i < now.count; i++) {
+        if (is(field(now.lines[i], 0), "of") && same(field(now.lines[i], 1), id)) {
+            put(&out, out.size ? "\n" : "");
+            put_piece(&out, behind(now.lines[i], 2));
+        }
+    }
+    put(&out, out.size ? "" : "none\tit stands for nothing outside this map");
+    answer("ok", out);
+}
+
+/* MOST, and an address a line. Each node is said once of each address, by the first of its own that is that place */
+static void where(Piece asked) {
+    Text out = { 0 };
+    unsigned long most = number(eat(&asked, '\n')), said = 0, nth = 0;
+    int more = 0;
+    for (; asked.size; nth++) {
+        Piece address = eat(&asked, '\n'), last = { 0 };
+        char line[80];
+        for (size_t i = 0; i < now.count; i++) {
+            Piece ours = now.lines[i];
+            if (is(field(ours, 0), "nothing") && same_place(behind(ours, 2), address)) {
+                snprintf(line, sizeof(line), "\nnone\t%lu\t", nth);
+                put(&out, line);
+                put_piece(&out, field(ours, 1));
+            }
+            if (!is(field(ours, 0), "of") || same(field(ours, 1), last) || !same_place(behind(ours, 2), address))
+                continue;
+            last = field(ours, 1);
+            if (said == most) {
+                more = 1;
+                continue;
+            }
+            int first = 1;
+            for (size_t before = 0; before < i; before++)
+                first &= !(is(field(now.lines[before], 0), "of") && same(field(now.lines[before], 1), last));
+            snprintf(line, sizeof(line), "\nat\t%lu\t", nth);
+            put(&out, line);
+            put_piece(&out, last);
+            put(&out, first ? "\t1" : "\t1\tthrough");
+            said++;
+        }
+    }
+    Text all = { 0 };
+    put(&all, more ? "1" : "0");
+    put_piece(&all, (Piece){ out.at, out.size });
+    answer("ok", all);
+}
+
+/* MOST: how many there are, and the first so many */
+static void paths(Piece asked) {
+    Text list = { 0 }, all = { 0 };
+    unsigned long most = number(asked), count = 0;
+    char head[40];
+    for (size_t i = 0; i < now.count; i++) {
+        if (!is(field(now.lines[i], 0), "path") || count++ >= most)
+            continue;
+        put(&list, "\n");
+        put_piece(&list, field(now.lines[i], 1));
+    }
+    snprintf(head, sizeof(head), "%lu", count);
+    put(&all, head);
+    put_piece(&all, (Piece){ list.at, list.size });
+    answer("ok", all);
+}
+
 /* OP ARGUMENTS, as the map has it */
 static void edit(Piece op) {
     for (size_t i = 0; i < now.count; i++) {
@@ -670,6 +762,12 @@ int main(void) {
             answer_text("ok", "");
         } else if (!strcmp(word, "find")) {
             find(field(asked, 1));
+        } else if (!strcmp(word, "is")) {
+            is_what(field(asked, 0));
+        } else if (!strcmp(word, "where")) {
+            where(asked);
+        } else if (!strcmp(word, "paths")) {
+            paths(asked);
         } else if (!strcmp(word, "edit")) {
             edit(eat(&asked, '\n'));
         } else if (!strcmp(word, "quit")) {

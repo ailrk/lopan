@@ -32,6 +32,7 @@ core   := common + " src/lopan_remote.c \
            src/lopan_layout.c \
            src/lopan_label.c \
            src/lopan_page.c \
+           src/lopan_links.c \
            src/lopan_trail.c \
            src/lopan_html.c"
 srcs   := core + " src/main.c"
@@ -145,6 +146,14 @@ unit: viewer
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/unit.c {{libs}} -o dist/unit{{exe}}
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/unit
+    just links
+
+# links between two maps (tests/links.c): two made-up sources with addresses of a kind that lopan has never heard of
+links:
+    mkdir -p dist
+    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/links.c {{libs}} -o dist/links{{exe}}
+    {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
+    ./dist/links
 
 # the types and the unit tests, then end to end and the properties on the sanitizer build
 # (lopan-code's, too), then end to end on the

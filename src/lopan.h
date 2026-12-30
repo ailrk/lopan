@@ -115,6 +115,8 @@ enum {
     Source_New = 1 << 11,
     Source_EditMany =
         1 << 14, /* several file operations (put, del, mkdir, rmdir) can be one edit, done whole or not at all */
+    Source_Is = 1 << 15, /* it says what a node stands for outside the map (is), for links to another: lopan_links.h */
+    Source_Where = 1 << 16, /* and which of its nodes an address is (where) */
     Source_Edits = Source_Move | Source_Rename | Source_Remove | Source_New,
 };
 u32 Proj_Source(Project *p); /* Source_...; 0 for a project on this disk */
@@ -175,6 +177,15 @@ void Proj_Interrupt(Project *p);
 /* is its files' writer a lopan of ours, on this machine? Then an edit under way is waited for, however long: ended in the middle it
  * would leave half of the files written, and nobody who knows which */
 b32 Proj_WrittenHere(Project *p);
+/* A question that lopan_remote.c doesn't ask itself, and how it went. Not waited for longer than `ms` (0: as long as it takes)
+ * until the answer begins: one that comes later is dropped, before the answer to whatever is asked next */
+typedef enum {
+    Asked_Yes,  /* *answer */
+    Asked_No,   /* refused: *answer says why */
+    Asked_Late, /* no answer in time */
+    Asked_Gone, /* the connection is */
+} AskResult;
+AskResult Proj_Ask(Project *p, Arena *arena, char const *word, String8 body, u32 ms, String8 *answer);
 void Proj_Close(Project *p); /* stops what it keeps running, frees it */
 void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files
