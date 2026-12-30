@@ -51,6 +51,11 @@
         cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DSDL_TESTS=OFF" "-DSDL_INSTALL_TESTS=OFF" ];
         doCheck = false;
         postInstall = (old.postInstall or "") + "\nmkdir -p $installedTests\n";
+        # it opens libdbus by its name, and nixpkgs' looks in the folders only of what it is linked with. Without it there is no
+        # folder dialog, no ibus or fcitx where Wayland itself has no way to them, and a dark desktop isn't known for one
+        postFixup = (old.postFixup or "") + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+          patchelf --add-rpath ${pkgs.lib.getLib pkgs.dbus}/lib "$(readlink -f $lib/lib/libSDL3.so.0)"
+        '';
       });
       # lopan for Windows, cross-built on x86_64 Linux: nix build .#windows,
       # then run result/lopan.exe (on Windows, or here with Wine)
@@ -242,7 +247,8 @@
           pname = "lopan-tests";
           nativeCheckInputs = [ pkgs.git pkgs.python3 pkgs.ps ];
           doCheck = true;
-          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props"
+            + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux " && sh tests/opened-by-name.sh dist/lopan-app";
         };
       });
 

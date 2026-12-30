@@ -142,6 +142,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - The line with an agent's steps is cut at its end, no longer in the middle of its first word.
 - `lopan tell` says so when the place is not a directory; the message went nowhere.
 - Ctrl+O on a desktop that has no dialog for folders says so, and what is missing. Nothing happened.
+- Installed with nix, lopan didn't reach the desktop on Linux: Ctrl+O showed no dialog unless zenity was there, the window was light on a
+  dark desktop, and fcitx didn't work under some Wayland desktops.
 
 ## 0.10.1
 

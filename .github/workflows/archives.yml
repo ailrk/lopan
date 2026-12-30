@@ -65,7 +65,7 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config git \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libdecor-0-dev \
-            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev
           curl -sSfL https://just.systems/install.sh | bash -s -- --to /usr/local/bin
       - name: tools (macOS)
         if: runner.os == 'macOS'
@@ -113,6 +113,11 @@ jobs:
           # a script runs on SDL's dummy video driver by itself: no screen, no OpenGL
           "$x/$d/lopan-app" "$GITHUB_WORKSPACE/dist/lopan-code-src/tests/golden/project" --script "fit; state" > state.txt
           grep -q "^camera" state.txt
+          if [ "$RUNNER_OS" = Linux ]; then # the folder dialog and dark desktops go over dbus, and so do ibus and fcitx
+            for word in libdbus-1.so.3 org.freedesktop.portal.FileChooser org.freedesktop.IBus org.fcitx.Fcitx; do
+              grep -aqF "$word" "$x/$d/lopan-app" || { echo "::error::SDL was built without $word"; exit 1; }
+            done
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
