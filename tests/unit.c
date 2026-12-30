@@ -5323,6 +5323,22 @@ static void test_ring_seen(void) {
             ring_rests(v, &g, &now);
             CHECK(v->ring.on && v->sel.at == last && camera_same(camera_goal(v), ring));
         }
+        /* each keeps the place it was left at: the map moved, the ring moved, and there and back again */
+        if (last != NONE) {
+            Camera left[2];
+            for (u32 k = 0; k < 5; k++) {
+                if (k < 2) {
+                    View_PanBy(v, 40 + 10 * k, 25);
+                    View_Wheel(v, 600, 400, 2, 0, now);
+                    ring_rests(v, &g, &now);
+                    left[v->ring.on] = camera_goal(v);
+                } else
+                    CHECK(camera_same(camera_goal(v), left[v->ring.on]));
+                corner_at(v, Corner_Ring, &bx, &by);
+                ring_press(v, bx, by, 1);
+                ring_rests(v, &g, &now);
+            }
+        }
         /* the button again: the map, where it was left, if nobody moved it */
         if (last == NONE) {
             corner_at(v, Corner_Ring, &bx, &by);
@@ -5331,6 +5347,37 @@ static void test_ring_seen(void) {
             CHECK(!v->ring.on && v->ring.shape == 0 && camera_same(camera_goal(v), map));
         }
         View_Clear(v);
+    }
+}
+
+/* the round buttons are pressed wherever they are seen, along the disc or in a row, and nothing lies over one */
+static void test_corner_buttons(void) {
+    static f32 const sizes[][2] = { { 1400, 900 }, { 900, 700 }, { 700, 500 }, { 420, 800 }, { 320, 480 } };
+    static u32 const kinds[Corner_COUNT] = { Hot_Ring, Hot_Tilt, Hot_Panels, Hot_MiniSize };
+    for (u32 k = 0; k < ArrayCount(sizes) * 6; k++) {
+        View *v = placed_view();
+        Gfx g = { .w = sizes[k / 6][0],
+                  .h = sizes[k / 6][1],
+                  .rect = kept_rect,
+                  .quad = kept_quad,
+                  .text = kept_text,
+                  .text_width = even_width,
+                  .mono_advance = one_wide,
+                  .clip = no_clip,
+                  .unclip = no_unclip };
+        g.ctx = &g;
+        View_SetMiniSize(v, k % 3);
+        View_SetPanelsHidden(v, k % 6 >= 3);
+        View_Draw(v, &g, 60);
+        for (u32 b = 0; b < Corner_COUNT; b++) {
+            f32 x, y, r = U(v, MINI_BUTTON) * 0.7f;
+            corner_at(v, b, &x, &y);
+            for (u32 at = 0; at < 5; at++) {
+                f32 px = x + (at == 1 ? r : at == 2 ? -r : 0), py = y + (at == 3 ? r : at == 4 ? -r : 0);
+                Hot *h = hot_at(v, px, py);
+                CHECK(px > 0 && py > 0 && px < g.w && py < g.h && h && h->kind == kinds[b]);
+            }
+        }
     }
 }
 
@@ -6127,6 +6174,7 @@ int main(void) {
     test_tilt_order();
     test_ring_laid(arena);
     test_ring_seen();
+    test_corner_buttons();
     test_page_parts(arena);
     test_page_aside(arena);
     test_reader_after();

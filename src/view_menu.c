@@ -573,7 +573,7 @@ internal void draw_footer(View *v) {
         left = px - U(v, 12);
     }
     /* a place of its own: the arrows' names at the edge keep off it */
-    hot_add(v, left, base - fs, v->W - left, fs * 1.5f, Hot_Panel, 0);
+    hot_add(v, left, base - fs, corner_left(v) - left, fs * 1.5f, Hot_Panel, 0);
 }
 
 /* a note at the top middle, the `at`-th from the top, with a dot before its words */
