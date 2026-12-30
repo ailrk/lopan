@@ -201,13 +201,13 @@ internal AskResult remote_ask_within(Remote *r, Arena *arena, char const *word, 
     }
     if (r->here)
         return remote_call(r, arena, Str8C(word), body, answer) ? Asked_Yes : Asked_No;
+    u64 until = ms ? OS_NowMs() + ms : 0;
+    if (!remote_catch_up(r, until))
+        return Asked_Late; /* (nothing was written, so nothing is owed for it) */
     /* What is on the wire before the question is asked is no answer to it: the
      * source gave one too many to the last. Taken for this one's, every answer
      * from here on would be of the question before. (Before the first question
      * it is no answer at all, and that is told: a source printing.) */
-    u64 until = ms ? OS_NowMs() + ms : 0;
-    if (!remote_catch_up(r, until))
-        return Asked_Late; /* (nothing was written, so nothing is owed for it) */
     if (!r->owed && r->last_word.size && Wire_Waiting(&r->wire))
         r->owed = 1;
 

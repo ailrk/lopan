@@ -526,6 +526,37 @@ static void test_late(Arena *arena) {
     Proj_Close(slow.project);
 }
 
+/* A program that is held goes on at once: a refresh is written while the last question is still out (Proj_GoOnNow). If that one is
+ * late, too, two answers are on their way, and neither is the next question's */
+static void go_on(void *project) {
+    for (u32 i = 0; i < 100 && !Proj_GoOnNow(project); i++) /* (once something is asked) */
+        usleep(1000);
+}
+
+static void test_late_and_ahead(Arena *arena) {
+    setenv("TEST_SOURCE_LATE", "150", 1); /* (an answer begins so late, and ends so long after) */
+    LinkEnd held = open_source(arena, "held", "\tflags=is can-halt",
+                               Str8Lit(OAK "halt\thalted\nof\tb1\ttree\tone\ttwo\tnot a halt\nof\tb2\ttree\ttwo\n"));
+    unsetenv("TEST_SOURCE_LATE");
+    String8 answer;
+    for (u32 round = 0; round < 3; round++) {
+        Proj_Pause(held.project, b_true, b_true);
+        CHECK(OS_ThreadStart(go_on, held.project));
+        CHECK(Proj_Ask(held.project, arena, "is", Str8Lit("b1"), 100, &answer) == Asked_Late);
+        CHECK(!Proj_Halting(held.project)); /* it was written ahead */
+        if (round == 1)                     /* not even through with those in time: this one isn't asked */
+            CHECK(Proj_Ask(held.project, arena, "is", Str8Lit("b1"), 20, &answer) == Asked_Late);
+        CHECK(Proj_Ask(held.project, arena, "is", Str8Lit("b2"), 0, &answer) == Asked_Yes);
+        CHECK_STR(answer, "tree\ttwo");
+        String8 why, place;
+        b32 leaving;
+        CHECK_STR(Proj_HaltSaid(held.project, &why, &place, &leaving),
+                  ""); /* nor was one of them taken for the refresh's */
+        CHECK(!leaving);
+    }
+    Proj_Close(held.project);
+}
+
 static void test_late_too_often(Arena *arena) {
     LinkEnd mute = open_source(arena, "mute", "\tflags=is", Str8Lit(OAK));
     LinkAsk b1 = { .id = Str8Lit("b1") };
@@ -913,6 +944,7 @@ int main(void) {
     test_two_maps(arena);
     test_odd_answers(arena);
     test_late(arena);
+    test_late_and_ahead(arena);
     test_late_too_often(arena);
     test_files_and_program(arena);
     test_offers_read(arena);
