@@ -1773,6 +1773,31 @@ X
     out=$(beside "$t/book.map" "goto two; turns 0.5; type g; type 2; turns 0.5; card; grains; turns 8; card; grains; goto late-two; print" grains=near,far) || true
     check "window: ... and while the detail level changes (got: $out)" 'echo "$out" | grep -q "^indexing .* by far|near|-|far|late-two|$"'
     rm -f "$t/book.map.far"
+    # what is selected is looked for at once, before the regular look; of a slow source, and in a pause, only with that. Of those that
+    # follow each other quickly the first and the last
+    { printf 'n|.||dir||0|0|picks\n'; for k in 1 2 3 4 5 6 7 8; do printf 'n|p%s|.|file||1|3|p%s\n' $k $k; done; } | map "$t/picks.map"
+    told() { sed -n 's/^refresh	.*|\([^|]*\)|*$/\1/p' "$1" | cut -f6 | grep "^p[$2]$" | sort -u | wc -l | tr -d ' '; } # FILE, which of them
+    picks() { # HOW LONG each is selected, COMMANDS before, and after
+        : > "$t/picks.map.asked"; picked=
+        for k in 1 2 3 4 5 6 7 8; do picked="$picked goto p$k; turns $1;"; done
+        timeout 60 "$app" "$t/picks.map" --with "$made" --script "worker window; $2 $picked $3" -- flags=in-sight > /dev/null 2>&1 || true
+    }
+    picks 0.4 "turns 1;" ""; out=$(told "$t/picks.map.asked" 1-8)
+    check "look: what is selected is looked for before the regular look (got: $out of 8)" '[ "$out" -ge 7 ]'
+    picks 0.4 "key space; turns 1;" ""; out=$(told "$t/picks.map.asked" 1-8)
+    check "look: ... in a pause only with the regular one (got: $out of 8)" '[ "$out" -ge 1 ] && [ "$out" -le 6 ]'
+    : > "$t/picks.map.asked"; picked=; for k in 1 2 3 4; do picked="$picked turns 0.5; goto p$k; turns 0.07; sh cp $t/picks.map.asked $t/picks-$k;"; done
+    timeout 60 "$app" "$t/picks.map" --with "$made" --script "worker window; turns 0.5; $picked" -- flags=in-sight > /dev/null 2>&1 || true
+    out=0; for k in 1 2 3 4; do out=$((out + $(told "$t/picks-$k" $k))); done
+    check "look: ... and one by itself at once, without a rest (got: $out of 4)" '[ "$out" -ge 3 ]'
+    picks 0.03 "turns 1;" "turns 0.5;"; out="$(told "$t/picks.map.asked" 1) $(told "$t/picks.map.asked" 2-7) $(told "$t/picks.map.asked" 8)"
+    check "look: ... of those gone past quickly the first and the last (got: $out)" 'case "$out" in "1 0 1" | "1 1 1") true ;; *) false ;; esac'
+    : > "$t/picks.map.asked"
+    printf 'refresh ok\n0\t300\t0' > "$t/picks.map.answer" # its first look cost 300 ms, it says: 3 s without another
+    timeout 60 "$app" "$t/picks.map" --with "$made" --script \
+        "worker window; turns 1.6; goto p1; turns 1.2; sh cp $t/picks.map.asked $t/picks-soon; turns 4" -- flags=in-sight > /dev/null 2>&1 || true
+    out="$(grep -c '^refresh' "$t/picks-soon") $(told "$t/picks-soon" 1) $(told "$t/picks.map.asked" 1)"
+    check "look: ... and a slow source keeps its pause (got: $out)" '[ "$out" = "1 0 1" ]'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

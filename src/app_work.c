@@ -558,6 +558,10 @@ internal void open_done(MapTab *tab, Job *j) {
     View_SetCan(tab->view, Proj_Can(tab->proj));
     agents_open(tab); /* what other programs say from now on (what they said before is history) */
     tab->next_refresh = OS_NowMs() + REFRESH_MS;
+    /* the first look comes in its time: what one costs at this source isn't known yet */
+    tab->looked_at = OS_NowMs();
+    tab->look_cost = REFRESH_MS / 10;
+    tab->sel_told = 0;
     if (j->cut_anew)
         cut_done(tab, j, b_true);
 }
@@ -651,7 +655,9 @@ internal void open_project(MapTab *tab, String8 dir) {
 internal void refresh_done(MapTab *tab, Job *j) {
     u64 took = OS_NowMs() - j->t0;
     /* a slow look is not repeated at once */
-    tab->next_refresh = OS_NowMs() + Max(REFRESH_MS, j->cost * 10);
+    tab->looked_at = OS_NowMs();
+    tab->look_cost = j->cost;
+    tab->next_refresh = tab->looked_at + Max(REFRESH_MS, j->cost * 10);
     if (j->read_changed)
         View_ReadChanged(tab->view);
     if (!j->changed)
@@ -891,8 +897,34 @@ internal void refresh(MapTab *tab) {
     ProjView *v = &j->view;
     View_Viewport(tab->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
     v->selection = Str8Copy(j->arena, View_Sought(tab->view));
+    tab->sel_told = Str8Hash(v->selection);
     j->quiet = b_true;
     job_start(tab, j);
+}
+
+/* A source that builds what is in sight says some things only of what is selected (its links): so a new selection brings the next
+ * look forward, to now. Of those that follow each other quickly, as when the keys go from box to box, only the first and, once it
+ * has rested, the last. After a slow look the pause is as long as ever; and while one runs nothing is asked: the one after it takes
+ * the newest selection */
+internal void selection_look(MapTab *tab) {
+    if (tab->early_refresh && tab->next_refresh == tab->early_refresh)
+        tab->next_refresh = tab->regular_refresh; /* worked out anew: the selection may be another by now */
+    tab->early_refresh = 0;
+    String8 sel = View_Sought(tab->view);
+    u64 hash = Str8Hash(sel), now = OS_NowMs();
+    if (hash != tab->sel_seen) {
+        tab->sel_seen = hash;
+        tab->sel_quick = now - tab->sel_since < REST_MS;
+        tab->sel_since = now;
+    }
+    if (!sel.size || hash == tab->sel_told || tab->job || job_modal(tab) || View_Paused(tab->view) ||
+        Proj_Kind(tab->proj) != Proj_InSight)
+        return;
+    u64 at = Max(tab->sel_since + (tab->sel_quick ? REST_MS : 0), tab->looked_at + tab->look_cost * 10);
+    if (at >= tab->next_refresh)
+        return;
+    tab->regular_refresh = tab->next_refresh;
+    tab->next_refresh = tab->early_refresh = at;
 }
 
 /* F5: look at everything, whatever the watch says */

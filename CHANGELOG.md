@@ -5,6 +5,7 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 ## Unreleased
 
 - While a project is opened, or its detail level changed, the window goes on: messages from agents still come in.
+- On the map of a running program or another live source, the lines of what you select come at once, where they took up to a second.
 - Space can hold the program, too, where a map shows one that can be held (`pause` in the settings: `view`, as before, or `program`). The map is
   then of the very moment the program stands in, and a line says so until Space lets it go on. If it can't be held, lopan says why. For a program
   that ran before you opened it, lopan first tells you what holding it may do, and asks.

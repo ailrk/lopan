@@ -29,6 +29,7 @@
 #include <math.h>
 
 #define REFRESH_MS 800
+#define REST_MS    100 /* selections that follow each other quicker than this are gone past: the last is looked for */
 
 /* an agent's program that asked this window something (app_reader.c) */
 typedef struct {
@@ -89,6 +90,12 @@ typedef struct {
     String8 place; /* the project shown, as it was asked for (opened_as: as its source answered) */
     String8 grain; /* the map shown is cut at this one */
     u64 next_refresh;
+    /* a look for what was just selected, before the regular one (selection_look) */
+    u64 regular_refresh, early_refresh; /* next_refresh without it; and what it was set to for it, 0: it was not */
+    u64 looked_at, look_cost;           /* when the last look was done, and what it cost */
+    u64 sel_seen, sel_told; /* hashes: the selection of the last turn, and the one the source was last told */
+    u64 sel_since;
+    b32 sel_quick; /* it came within REST_MS of the one before */
     /* a source said it places every box, and one had none: its layout was
      * given up for lopan's. Which node (the first), to say so once */
     char no_box[200], no_box_said[200];
@@ -1813,6 +1820,7 @@ internal void app_work(App *a) {
         return;
     agents_step(tab);
     ask_next(tab);
+    selection_look(tab);
     if (!tab->job && OS_NowMs() >= tab->next_refresh) {
         tab->next_refresh = OS_NowMs() + REFRESH_MS;
         refresh(tab); /* on the worker, if the watch says anything changed */
