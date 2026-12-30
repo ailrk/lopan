@@ -4,7 +4,7 @@ Copilot, which this script plays. Copilot itself isn't started: whether it does 
 
     python3 -I tests/agent-copilot.py dist/lopan-agent dist/lopan
 """
-import glob, json, os, re, select, shutil, subprocess, sys, tempfile, time
+import fcntl, glob, json, os, re, select, shutil, subprocess, sys, tempfile, time
 
 agent, lopan = map(os.path.abspath, sys.argv[1:3])
 top = os.path.realpath(tempfile.mkdtemp(prefix="lopan-copilot-"))
@@ -131,6 +131,9 @@ A = until(lambda: box("s-one"))
 check("its session can be written to, and rests", bool(A) and about(A)[2] == "copilot" and about(A)[4] == "rests"
       and about(A)[9] == str(os.getpid()) and about(A)[6] == code)
 
+os.makedirs(top + "/s/lopan/maps", mode=0o700, exist_ok=True)
+window = open(top + "/s/lopan/maps/0123456789ab.lock", "w") # (as the window that shows that map holds it)
+fcntl.flock(window, fcntl.LOCK_EX)
 write(A, 50, 'a "b" <c>', "why does it grow?", "0123456789ab")
 got = one.sent()
 check("a message is sent, wrapped as the window knows it, with its number as the turn's", got == {
@@ -148,6 +151,7 @@ one.tell("permission.completed")
 
 write(A, 51, "", "and then?", "-")
 check("while it works the next one waits", one.sent(1.0) is None)
+window.close()
 lost = ask("tools/call", {"name": "say", "arguments": {"text": "looking"}})
 check("what it says is for the map that was written from: its window is closed", "closed the window" in json.dumps(lost))
 one.tell("assistant.message", content="an agent of its own", agent_id="x")

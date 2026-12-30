@@ -234,6 +234,8 @@ time.sleep(0.5)
 write(A, 51, "", "again", heap, desk="0123456789ab")
 m = a.get()
 check("the map has the name that the tools take", m and m["params"]["meta"].get("map") == "012345")
+check("one that waited longer than its window stood says that the map can't be read",
+      "closed, or can't be reached now" in m["params"]["meta"].get("note", ""))
 check("an answer to a window that is closed isn't said to be seen", "closed the window" in say(a, text="lost", answers="51")
       and not any(m[-1] == "lost" for m in inbox(heap)))
 

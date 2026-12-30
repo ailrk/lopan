@@ -554,8 +554,10 @@ typedef struct {
     struct MailHeld *held; /* read, and not handed on: the first one first */
     u64 done[64];          /* the numbers handed on last: none of them comes twice */
     u32 done_count;
-    u64 started;             /* one that stays: when its first reader began, whatever the later ones say; else 0 */
-    String8 done_file, gone; /* one that stays: the numbers handed on, kept for who reads it next; those there were */
+    u64 started; /* one that stays: when its first reader began, whatever the later ones say; else 0 */
+    String8
+        done_file; /* the numbers handed on are kept there: for who looks what waits, and who reads one that stays next */
+    String8 gone; /* one that stays: those there were */
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
 /* The same for an agent whose hook waits for one message and ends with it: the mailbox is always the same for `whose->pid`, and
@@ -567,11 +569,13 @@ b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has a
 /* what is to be done next: hand on a message, or say that one was taken back (Mail_Drop). False: nothing, or what there
  * is waits till the session rests */
 b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out);
-void Mailbox_Handed(Mailbox *box, u64 number, u64 rested); /* kept, where the mailbox stays */
+void Mailbox_Handed(Mailbox *box, u64 number, u64 rested); /* or taken back */
 void Mailbox_Close(Mailbox *box);
 
 /* a message that is, or was, in a mailbox: by its number, which only its window gave */
 b32 Mail_Find(Arena *arena, String8 box, u64 number, UserMsg *out);
+/* what a mailbox holds that was written from the map of that root, and is not handed on yet; the first one first */
+u32 Mail_Waiting(Arena *arena, String8 box, String8 root, UserMsg **out);
 String8 Mailbox_Of(Arena *arena, String8 session); /* the mailbox of a session, by the agent's number; empty: none */
 String8 Session_Number(Arena *arena, String8 id);  /* and that number, by the mailbox */
 /* the session last written to from the map of that root, by its number: kept with the mailboxes, never in a project */

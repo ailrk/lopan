@@ -17,8 +17,8 @@
  *              held till the session rests. `drop`: the one of that number is taken back, if it is still held; that it
  *              was, or that one was handed on, that program says in the inbox (dropped, got). The lines stay as long as
  *              the session: by its number a hook finds from which map a message came (Mail_Find)
- *   ID.done    of a mailbox that stays (its about ends in TAB 1): the numbers handed on, a line each, with when it had been written
- *              that the session rests. Claude Code's hook waits for one message and ends with it, so its readers follow one another;
+ *   ID.done    the numbers handed on or taken back, a line each, with when it had been written that the session rests: what else is in
+ *              the mail waits still (Mail_Waiting). A mailbox stays if its about ends in TAB 1: Claude Code's hook waits for one message and ends with it, so its readers follow one another;
  *              between two of them the lock is free, and the session is there as long as its agent runs
  *   last-HASH  the session last written to from a map, by the hash of the map's root
  *   ID.lock    held as long as that program runs. (Its own file: on Windows nobody else can read a file that is held)
@@ -110,6 +110,7 @@ b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose) {
     box->arena = arena;
     box->id = id;
     box->mail = box_file(arena, id, MAIL);
+    box->done_file = box_file(arena, id, DONE);
     /* the mail before the rest: who finds the session can write to it */
     if ((whose->takes && !OS_FileWritePrivate(box->mail, Str8(0, 0))) || !Mailbox_Whose(box, whose)) {
         Mailbox_Close(box);
@@ -163,8 +164,6 @@ u64 Mailbox_Last(Mailbox const *box, u64 *rested) {
 }
 
 void Mailbox_Handed(Mailbox *box, u64 number, u64 rested) {
-    if (!box->done_file.size)
-        return;
     ArenaTemp t = ScratchGet(0, 0);
     OS_FileAppend(box->done_file,
                   Str8F(t.arena, "%llu %llu\n", (unsigned long long)number, (unsigned long long)rested));
@@ -221,8 +220,9 @@ internal void mail_hold(Mailbox *box, String8 line) {
         return;
     MailHeld **at = &box->held;
     for (; *at; at = &(*at)->next)
-        if (m.kind != Mail_Write && (*at)->msg.number == m.number) {
-            (*at)->msg.kind = m.kind;
+        if (m.number && (*at)->msg.number == m.number) {
+            if (m.kind != Mail_Write) /* (else it was sent again, after a lost connection) */
+                (*at)->msg.kind = m.kind;
             return;
         }
     for (u32 i = 0; i < ArrayCount(box->done); i++)
@@ -284,6 +284,35 @@ b32 Mail_Find(Arena *arena, String8 box, u64 number, UserMsg *out) {
         return b_true;
     }
     return b_false;
+}
+
+u32 Mail_Waiting(Arena *arena, String8 box, String8 root, UserMsg **out) {
+    *out = 0;
+    if (!is_box_id(box))
+        return 0;
+    /* the mail first: one handed on meanwhile counts as that */
+    String8 mail = OS_FileRead(arena, box_file(arena, box, MAIL)),
+            done = OS_FileRead(arena, box_file(arena, box, DONE));
+    u32 most = 0, n = 0;
+    for (usize i = 0; i < mail.size; i++)
+        most += mail.str[i] == '\n';
+    UserMsg *list = PushArray(arena, UserMsg, most + 1), m;
+    while (mail.size) {
+        if (!mail_line(Str8Eat(&mail, '\n'), &m) || m.kind == Mail_Drop ||
+            !Str8Match(Str8Unescape(arena, m.root), root))
+            continue;
+        b32 over = b_false;
+        for (u32 k = 0; k < n; k++)
+            over |= list[k].number == m.number; /* (sent again, or to go at once) */
+        for (String8 rest = done; rest.size && !over;)
+            over = Str8ToU64(Str8Eat(&rest, '\n'), 10) == m.number;
+        if (!over) {
+            mail_unescape(arena, &m);
+            list[n++] = m;
+        }
+    }
+    *out = list;
+    return n;
 }
 
 void Mailbox_Close(Mailbox *box) {

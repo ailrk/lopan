@@ -68,10 +68,10 @@ class Claude:
         self.p.wait()
 
 
-def write(at, text, kind="write", n=None, place=""):
+def write(at, text, kind="write", n=None, place="", desk=""):
     global number
     number += n is None
-    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{n or number}\t{code}\t\t\t{place}\t{text}\t.\n")
+    open(at + ".mail", "a").write(f"{kind}\t{int(time.time())}\t{n or number}\t{code}\t{desk}\t\t{place}\t{text}\t.\n")
     return n or number
 
 
@@ -146,6 +146,15 @@ c.tells("UserPromptSubmit", prompt="x")
 c.tells("Stop", last_assistant_message="y")
 got = woke(w)
 check("and the other at the end of that one's", got and got[0] == 2 and "the fifth" in got[1])
+
+# from the map of a window that was closed meanwhile
+c.tells("UserPromptSubmit", prompt="x")
+w = c.waiter("UserPromptSubmit", prompt="x")
+write(at, "and here?", place="heap/a", desk="0123456789ab")
+c.tells("Stop", last_assistant_message="y")
+got = woke(w)
+check("a message whose window is closed says that its map can't be read, and doesn't send for it", got and "and here?" in got[1]
+      and "closed, or can't be reached now" in got[1] and "call lopan's maps" not in got[1])
 
 # taken back while it is held
 c.tells("UserPromptSubmit", prompt="typed in the terminal")

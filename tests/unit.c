@@ -770,6 +770,18 @@ static void test_sessions(Arena *arena) {
     CHECK(Session_Write(a.id, m) && Mailbox_Next(&a, b_true, &got) && got.number == 31);
     CHECK_STR(got.text, "why\nis this\there?");
     CHECK(!Mailbox_Next(&a, b_true, &got));
+    UserMsg *waits;
+    CHECK(Mail_Waiting(arena, a.id, Str8Lit("/r"), &waits) == 0);
+    /* sent again after a lost connection, while the first is still held: one message, with the words it had first */
+    m = (UserMsg){ .number = 33, .root = Str8Lit("/r"), .text = Str8Lit("once") };
+    CHECK(Session_Write(a.id, m) && !Mailbox_Next(&a, b_false, &got));
+    CHECK(Session_Write(a.id, m) && Mail_Waiting(arena, a.id, Str8Lit("/r"), &waits) == 1);
+    CHECK(waits[0].number == 33 && Str8Match(waits[0].text, Str8Lit("once")));
+    CHECK(Mail_Waiting(arena, a.id, Str8Lit("/elsewhere"), &waits) == 0);
+    CHECK(Mailbox_Next(&a, b_true, &got) && got.number == 33);
+    Mailbox_Handed(&a, 33, 1);
+    CHECK(Mail_Waiting(arena, a.id, Str8Lit("/r"), &waits) == 0);
+    CHECK(!Mailbox_Next(&a, b_true, &got));
     /* a lopan-agent of another version, that reads its mail otherwise, isn't written to */
     String8 about = Str8Cat2(arena, Str8Prefix(a.mail, a.mail.size - 5), Str8Lit(".about"));
     String8 was = OS_FileRead(arena, about);

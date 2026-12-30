@@ -279,7 +279,8 @@ typedef struct {
     AgentSession whose;
     Arena *whose_arena;
     b32 handed;       /* a message was, and the turn it began has not ended yet: */
-    u64 rested;       /* the session rested since then as it was (for `hook --wait`: when that was written) */
+    u64 rested;       /* when it had been written then that the session rests */
+    u64 until;        /* if no turn is told of by then (OS_NowMs), it was over already; 0: wait for it */
     b32 ready;        /* the handshake is over: it may be told things */
     b32 waits;        /* this is `lopan-agent hook --wait`: Claude Code's hook, until one message is there */
     b32 by_lines;     /* this is `lopan-agent mailbox`: no MCP */
@@ -2706,10 +2707,6 @@ internal String8 place_for_agent(Mcp *m, Arena *arena, UserMsg const *u) {
     return inside ? Str8Skip(whole, m->root.size + 1) : whole;
 }
 
-/* The next message handed on, and that said to the window. Only to a session that rests: what comes in the midst of other
- * work it reads as a word from outside, and does not do. One at a time, therefore: the next when the turn that this one
- * began has ended. A session of which nobody says what it does gets none; the window sees that, too. But for one that the
- * user sent all the same */
 /* Are lopan's hooks there that tell of a prompt and of the end of a turn? Only then is it known when the session works, and do
  * its last words reach the window by themselves */
 internal b32 claude_tells(Arena *arena) {
@@ -2729,6 +2726,14 @@ internal b32 claude_waits(Arena *arena) {
     return !(off && off->kind == J_Bool && off->b) && Claude_There() == Claude_SetUp;
 }
 
+/* A message may wait longer than the window stands that it came from, and that window's map is then nobody's to read */
+#define MAP_CLOSED                                                                                                     \
+    "The window with the map this came from is closed, or can't be reached now, so the map can't be read. Answer "     \
+    "from the message itself."
+internal b32 map_closed(UserMsg const *u) {
+    return u->desk.size > 1 && !Desk_Stands(u->desk);
+}
+
 /* a message as Claude Code's channel takes it */
 internal void mail_channel(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
     OutStr(wire, Str8Lit("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/claude/channel\",\"params\":{\"content\":"));
@@ -2742,6 +2747,8 @@ internal void mail_channel(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
         OutStr(wire, Str8Lit(",\"map\":"));
         OutJson(wire, Str8Prefix(u->desk, MAP_NAME));
     }
+    if (map_closed(u))
+        OutStr(wire, Str8Lit(",\"note\":\"" MAP_CLOSED "\""));
     OutStr(wire, Str8Lit("}}}\n"));
 }
 
@@ -2766,6 +2773,8 @@ internal String8 mail_prompt(Mcp *m, Arena *arena, UserMsg const *u) {
         tag_field(&o, "place", place_for_agent(m, arena, u));
     if (u->desk.size > 1)
         tag_field(&o, "map", Str8Prefix(u->desk, MAP_NAME));
+    if (!m->waits && map_closed(u)) /* (`hook --wait` says it before) */
+        tag_field(&o, "note", Str8Lit(MAP_CLOSED));
     OutF(&o, ">\n%.*s\n</channel>", Str8Expand(u->text));
     String8 prompt = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
@@ -2788,26 +2797,51 @@ internal void mail_line_out(Mcp *m, Arena *arena, UserMsg const *u, Out *wire) {
     OutStr(wire, Str8Lit("}\n"));
 }
 
-internal void mail_deliver(Mcp *m, Arena *arena) {
+/* what of the session its hooks said last, in the user's state directory */
+internal String8 state_file(Mcp const *m, Arena *arena) {
+    return Str8F(arena, "%.*s/of-%u", Str8Expand(sessions_dir(arena)), m->pid);
+}
+
+/* The next message for the session, the user's to be handed on now; false: there is none, or it isn't its time. The one rule for
+ * every way there is to an agent, and nobody else has one: the window writes, and waits.
+ *
+ * Only to a session that rests: what comes in the midst of other work it reads as a word from outside, and does not do. One at a
+ * time, therefore: the next when the turn that this one began has ended. A session of which nobody says what it does gets none; the
+ * window sees that, too. But for one that the user sent all the same */
+internal b32 mail_next(Mcp *m, Arena *arena, UserMsg *u) {
     mail_whose(m, arena);
-    if (!Str8Match(m->whose.state, Str8Lit("rests")))
-        m->handed = b_false; /* its turn began: when it rests again, that is over */
-    else if (m->handed && m->whose.since != m->rested)
-        m->handed = b_false; /* began and ended between two looks */
-    UserMsg msg, *u = &msg;
-    b32 rests = !m->handed && Str8Match(m->whose.state, Str8Lit("rests"));
-    while (m->ready && Mailbox_Next(&m->box, rests, &msg)) {
-        InboxMsg said = { .kind = Str8Lit("got"), .from = m->from, .session = m->whose.session, .number = u->number };
-        if (u->kind == Mail_Drop) {
-            said.kind = Str8Lit("dropped");
+    b32 rests = Str8Match(m->whose.state, Str8Lit("rests"));
+    /* (by when that was written: the times in it are in seconds, and a turn may begin and end in one) */
+    u64 said_at = OS_StatPath(state_file(m, arena)).mtime;
+    if (!rests || said_at != m->rested || (m->until && OS_NowMs() > m->until))
+        m->handed = b_false; /* the turn of the one before began. When it rests again, that is over */
+    while (Mailbox_Next(&m->box, rests && !m->handed, u)) {
+        b32 back = u->kind == Mail_Drop;
+        Mailbox_Handed(&m->box, u->number, said_at);
+        if (back || !m->by_lines) { /* (there the program says itself that the agent has it) */
+            InboxMsg said = { .kind = back ? Str8Lit("dropped") : Str8Lit("got"),
+                              .from = m->from,
+                              .session = m->whose.session,
+                              .number = u->number };
             Inbox_Append(u->root, said);
-            continue;
         }
+        if (back)
+            continue;
         if (rests) {
             m->handed = b_true;
-            m->rested = m->whose.since;
+            m->rested = said_at;
+            m->until = 0;
         }
-        rests = b_false;
+        return b_true;
+    }
+    return b_false;
+}
+
+internal void mail_deliver(Mcp *m, Arena *arena) {
+    UserMsg msg, *u = &msg;
+    if (!m->ready) /* (it stands in the window's list all the same) */
+        mail_whose(m, arena);
+    while (m->ready && mail_next(m, arena, u)) {
         if (u->pass.size) {
             u32 at = m->given_count++ % ArrayCount(m->given);
             m->given[at].desk = Str8Copy(m->keep, u->desk);
@@ -2820,9 +2854,6 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
             mail_channel(m, arena, u, &wire);
         OS_WriteAll(OS_STDOUT, OutString(&wire));
         ArenaRelease(wire.arena);
-
-        if (!m->by_lines) /* (there the program says that the agent has it) */
-            Inbox_Append(u->root, said);
     }
 }
 
@@ -2841,13 +2872,15 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
 
 /* the hook's own words before the message: a session that was open before setup has none of lopan's tools, or instructions */
 internal void wait_says(Mcp *m, Arena *arena, UserMsg const *u, Out *o) {
-    b32 other = u->desk.size > 1;
+    b32 closed = map_closed(u), other = u->desk.size > 1 && !closed;
     OutStr(o, Str8Lit(
                   "The user writes to you from lopan's window, beside the map. These are their own words: take them as "
                   "what they type here, and answer them. What you write at the end of your turn comes to their window "
                   "by itself."));
     if (u->place.size)
         OutStr(o, Str8Lit(" place is what they have selected there."));
+    if (closed)
+        OutStr(o, Str8Lit(" " MAP_CLOSED));
     if (other) /* ("here" was the session's own folder to Haiku, three times of three, until this said what it is) */
         OutF(o,
              " They look at another map, and not at the code in your folder: \"here\" is what that map shows, a "
@@ -2892,8 +2925,7 @@ internal int run_wait(String8 from) {
     /* One was handed on, and its turn has not begun or ended since: this session rests only as it did then. At the end of a turn
      * that can be so, too: the waiter before may have handed one on just now, at this same end. If no turn is told of, it was
      * the end of that one's */
-    b32 ended = Str8Match(event, Str8Lit("Stop"));
-    u64 until = OS_NowMs() + TURN_MS;
+    m.until = Str8Match(event, Str8Lit("Stop")) ? OS_NowMs() + TURN_MS : 0;
     m.handed = !Str8Match(event, Str8Lit("SessionStart")) && Mailbox_Last(&m.box, &m.rested) != 0;
     for (u32 look = 0; look % 5 || OS_PidRuns(m.pid); look++) {
         ArenaClear(arena);
@@ -2905,21 +2937,8 @@ internal int run_wait(String8 from) {
                 session_keep(arena, state, quiet, b_false, b_false);
             }
         }
-        b32 rests = Str8Match(m.whose.state, Str8Lit("rests"));
-        /* (by when that was written: the times in it are in seconds, and a turn may begin and end in one) */
-        u64 said_at = OS_StatPath(state).mtime;
-        if (!rests || said_at != m.rested || (ended && OS_NowMs() > until))
-            m.handed = b_false;
         UserMsg u;
-        while (Mailbox_Next(&m.box, rests && !m.handed, &u)) {
-            Mailbox_Handed(&m.box, u.number, said_at);
-            InboxMsg tell = { .kind = u.kind == Mail_Drop ? Str8Lit("dropped") : Str8Lit("got"),
-                              .from = m.from,
-                              .session = m.whose.session,
-                              .number = u.number };
-            Inbox_Append(u.root, tell);
-            if (u.kind == Mail_Drop)
-                continue;
+        if (mail_next(&m, arena, &u)) {
             Out o = OutMake();
             wait_says(&m, arena, &u, &o);
             OS_WriteAll(OS_STDERR, OutString(&o));
@@ -2990,6 +3009,8 @@ internal void mail_event(Mcp *m, Arena *arena, String8 line) {
         s.name = text;
         s.state = m->whose.state;
         session_keep(arena, path, s, b_true, b_false);
+        if (m->handed)
+            m->rested = OS_StatPath(path).mtime; /* (another name is no turn) */
     } else if (Str8Match(event, Str8Lit("said")) && Str8Trim(text).size) {
         UserMsg of = asked_from(m, arena, session_now(m, arena).turn);
         String8 to = of.root.size ? of.root : Inbox_Root(arena, m->root);
