@@ -3671,10 +3671,13 @@ static void test_mode_signs(void) {
             View_Text(v, Str8Lit("f"));
         if (at % 4 >= 2)
             View_Text(v, Str8Lit("m"));
+        v->hub_count = 1; /* there is a card of lines and layers */
         View_Draw(v, &g, 1);
         g_sign_count = 0;
         View_Draw(v, &g, 2);
         CHECK(g_sign_count == (u32)v->follow + (u32)v->edit_mode);
+        CHECK(layers_below(v) || v->cards_left < v->W);
+        CHECK(layers_below(v) || U(v, 12) + search_w(v) <= v->cards_left);
         for (u32 k = 0; k < g_sign_count; k++) {
             f32 pad = U(v, 12), left = g_signs[k].x - pad;
             f32 w = mode_signs_w(v, g_signs[k].w > 1);
