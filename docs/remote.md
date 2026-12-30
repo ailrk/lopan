@@ -150,6 +150,9 @@ stderr.
 | `grain NAME [CHOSEN]` | the same project, cut another way, on this connection (CHOSEN: only to a source with the flag `lit`, below): `ok`, or `no` (the window then opens it again). If what the window shows changed since the source was last told, a `refresh` with that view comes just before it: the map is cut again knowing what is looked at |
 | `edit OP` | `DONE UNDO MESSAGE [NOW]`: done or not (`1` or `0`), the undo (with `0` empty, or of the part that stays done though the rest was refused), a message, and the id of what the edit made or moved, for the window to select; the last may be left out (docs/edit.md) |
 | `find MAX WORDS` | what the source has that matches, on the map or not: only asked of one with the flag `find` (below) |
+| `is ID [TAB K KEY]` | *not out yet:* what a node, or a cell on a page of it, stands for outside the map: only asked of one with the flag `is` (Links to another map, below) |
+| `where MOST`, and an address a line | *not out yet:* which of its nodes these are: only asked of one with the flag `where` (below) |
+| `paths MOST` | *not out yet:* the files its addresses may name: only asked of one whose root says `paths` (below) |
 | `layer NAME 1 [WORDS]`, `layer NAME 0` | `ok`, or `no` and why: a layer is wanted from now on, or not any more. Only asked for one that the root says can be asked for (`layer-ask`, below) |
 | `quit` | nothing: the source ends. It also ends when its stdin does, as when the connection is cut. It has two seconds to put things in order, and is then ended |
 
@@ -462,6 +465,85 @@ selection: **SEL in the view may name a node the window doesn't have yet,
 which a search found, and a source with `find` brings it, with all it is
 in.** When it has come the map goes there. If it hasn't after three
 looks, the window says so and lets it go.
+
+**Links to another map.** *Not out yet: no lopan asks any of this so far, and
+it may still change.* What a box stands for in the world outside the map can be
+said, so that another map open beside it in the same window lights what it has
+of it. An address says it, a line: a kind, then its fields, escaped as in the
+index.
+
+| address | means |
+| --- | --- |
+| `file PATH LINE0 LINE1 [NAME]` | lines of a file, from 1, both included; `0 0`: all of it. PATH is whole, without `.` and `..`; one whose beginning isn't known has no `/` in front. NAME: what is defined there, its last name only, without template arguments; of a function without a name the one around it |
+| `process PID START` | PID as this machine's `/proc` has it, START the 22nd field of `/proc/PID/stat` |
+| `memory PID START ADDR LENGTH` | ADDR in hex without `0x`, LENGTH in bytes, at least 1. Not for what is moved about while the program runs |
+
+A kind is only what would be there with no map open. One that isn't listed here
+has a domain or a project of its own before it (`example.org/tree`): lopan passes
+it on without knowing it. Fields after those one knows are left alone.
+
+A source that takes part says so among its flags in the answer to `open`: `is`,
+`where`, or both. It is never told which other maps are open, nor who asks.
+
+```
+is  ID  [TAB  K  KEY]             what does this node stand for, or this cell on page K of its tab?
+file  /src/shop/cache.c  58  58  cache_put
+file  /src/shop/main.c  12  12  main
+```
+
+At most 16, the nearest first: what a reader would call the place comes before
+what led there. A function that everything goes through (one that only wraps
+another) comes last. If it stands for nothing that can be named, the answer is one
+line, `none TEXT`, with the reason: `none  no line is known: built without debug
+info`.
+
+```
+where  500                        which of your nodes are these? at most so many. Then an address a line
+file  /src/shop/cache.c  40  71  cache_put
+0                                 MORE: 0, 1 or ?, as for find
+at  0  block/7f31  0.25           which address, from 0; the node; how much of it (as `lit`); words
+at  0  block/9a02  1  through
+none  0  nothing alive from here  the place is known, and nothing of it is there now
+```
+
+- Two `file` addresses are the same place if the file is the same and the lines
+  overlap. PATH in the question is spelled as the source itself spells it.
+- A NAME helps where lines have moved. What is at those lines and has that name
+  comes first. If there is no such thing, and exactly one of that name elsewhere
+  in the file, it is that one, and the line ends in the word `moved`. Else the
+  lines alone count.
+- The word `through`: the same node has a nearer place in code of the program's
+  own, one that isn't only a wrapper. However many library calls lie between, it
+  isn't said for those.
+- Words have a space between them, and one that isn't known is passed over.
+- `none` is for a file the source knows: `nothing alive from here`, or `no code
+  from these lines is in this program`. An address it doesn't know at all it says
+  nothing about: that is no fault, and nothing is shown.
+- An ID may be of a node that isn't on the map, if the source has `find`: it is
+  brought as for a search.
+- TEXT is up to 60 characters, in the source's words. It answers at once, from what
+  it knows: after 2 seconds the answer is dropped, and a source that was late three times in a row
+  isn't asked again until it is opened anew.
+- An address longer than 4096 bytes, or with a control character in it, is left
+  out.
+
+A program built on another machine, or in a folder of its own, knows its files by
+paths that aren't here. A source with such paths says so by an attribute of the
+root, `a . paths WORD`; WORD is another whenever the list is another.
+
+```
+paths  2000                       the files its `file` addresses may name, at most so many
+479                               how many there are
+/build/shop/src/cache.c           and those, a line each, escaped as a field
+```
+
+If there are more, it sends some from all over the list, not the first. lopan
+finds out which folder there is which folder here. The source doesn't hear it and
+has nothing to do for it.
+
+A map of files (the flag `files`) needs none of this: lopan answers for it, from
+its nodes and their lines. All of it is optional: a source without the flags is
+never asked.
 
 **Files.** A file's text comes with what is said about pieces of it and
 its changes, in a `t` record:
@@ -807,6 +889,7 @@ separated by spaces (a word the window doesn't know is ignored):
 | `in-sight` | the source builds only what is in sight, from the view a refresh carries: paused, it is still told the view (below) |
 | `find` | the source can be asked for what is not on the map, and brings what is then selected (above) |
 | `can-halt` `can-halt:ask` | what the map shows, a running program, can be made to stand still while the window is paused (below). `:ask`: others may be waiting for it, so the window tells the user first what that may do |
+| `is` `where` | *not out yet:* it takes part in links to another map: it says what a node stands for, and which nodes an address is (above). Each by its own word |
 | `lit` | at another grain the source says where what was selected is in the new cut (below) |
 | `index-parts` | an index too long for one answer can be had in parts (above). `lopan serve` says it |
 | `files` | the map is of files: a node of kind `file` is one, its id is the path under ROOT, and its hash that of its text. The window then opens it in the reader's own editor (`e`; on another machine by `remote.NAME.editor`), copies locations as `path:line`, offers labels (`l`), groups (`G`) and lopan's own layers, and says how many files a look has read (PARSED) |
