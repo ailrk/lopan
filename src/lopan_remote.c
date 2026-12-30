@@ -887,28 +887,26 @@ internal b32 remote_hello(Remote *r, Arena *arena, String8 with, String8 program
     return b_false;
 }
 
-/* The way to a source while it is being opened: there is no project yet by
- * which another thread could end it (Proj_InterruptOpening). One at a time. */
-internal OS_Proc opening;
-internal i32 opening_set, opening_unwanted;
+/* ---- a source that is being opened (ProjOpening) ---- */
 
-internal void opening_starts(OS_Proc proc) {
-    opening = proc;
-    __atomic_store_n(&opening_set, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&opening_unwanted, __ATOMIC_SEQ_CST)) /* the window was closed before it was started */
-        OS_ProcKill(&opening);
+internal void opening_starts(ProjOpening *o, OS_Proc proc) {
+    if (!o)
+        return;
+    o->proc = proc;
+    __atomic_store_n(&o->set, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&o->unwanted, __ATOMIC_SEQ_CST)) /* the window was closed before it was started */
+        OS_ProcKill(&o->proc);
 }
 
-internal void opening_over(void) {
-    __atomic_store_n(&opening_set, 0, __ATOMIC_RELEASE);
+internal void opening_over(ProjOpening *o) {
+    if (o)
+        __atomic_store_n(&o->set, 0, __ATOMIC_RELEASE);
 }
 
-/* what is being opened, ended now, from any thread: its next answer is waited for no more. Nor is one that is opened later:
- * the program is about to end */
-void Proj_InterruptOpening(void) {
-    __atomic_store_n(&opening_unwanted, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&opening_set, __ATOMIC_SEQ_CST))
-        OS_ProcKill(&opening);
+void Proj_InterruptOpening(ProjOpening *o) {
+    __atomic_store_n(&o->unwanted, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&o->set, __ATOMIC_SEQ_CST))
+        OS_ProcKill(&o->proc);
 }
 
 /* the program a source is run by: its name's own setting (source.NAME), else as it was given */
@@ -1083,8 +1081,8 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
  *          else `lopan` on its PATH)
  *
  * 0 if not; *error says why. */
-Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
-                         String8 *error) {
+Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, ProjOpening *opening,
+                         Arena *arena, String8 *error) {
     *error = Str8(0, 0);
     String8 program = with;
     if (with.size) {
@@ -1138,7 +1136,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         return 0;
     }
 
-    opening_starts(r->proc);
+    opening_starts(opening, r->proc);
 
     /* which protocol, first: nothing is opened (a source may start a program) by one that speaks another */
     String8 answer = Str8(0, 0);
@@ -1163,7 +1161,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
             Wire_Fields(arena, answer, f, OPEN_FIELDS);
     }
     if (!opened) {
-        opening_over();
+        opening_over(opening);
         i32 code = OS_ProcStop(&r->proc);
         b32 an_answer = Str8Match(r->last_word, Str8Lit("ok")) || Str8Match(r->last_word, Str8Lit("no"));
         if (!r->dead && !an_answer && host.size) {
@@ -1206,7 +1204,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
      * come is a project that could not be opened, and no empty map */
     r->flags = source_flags(f[2]);
     b32 map_came = remote_index_fetch(r, 0);
-    opening_over();
+    opening_over(opening);
     if (!map_came) {
         if (r->dead)
             *error = Str8F(arena, "the connection ended before the map came through `%.*s` (exit %d)",
@@ -1248,11 +1246,12 @@ internal b32 remote_opens(Remote *r, String8 dir, String8 grain, Arena *arena, S
 }
 
 /* and with its map: `r` goes to the project, or is let go of */
-internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+internal Project *open_here(Remote *r, String8 dir, String8 grain, u32 flags, ProjOpening *opening, Arena *arena,
+                            String8 *error) {
     String8 f[OPEN_FIELDS];
     b32 opened = remote_opens(r, dir, grain, arena, f, error);
     b32 map_came = opened && remote_index_fetch(r, 0);
-    opening_over();
+    opening_over(opening);
     if (map_came)
         return remote_project(r, f, grain, flags);
     if (opened)
@@ -1288,7 +1287,7 @@ internal String8 code_program_why(Arena *arena, String8 program, i32 code) {
 }
 
 /* the way to whoever reads a directory of this machine: a lopan-code started for it. 0 if there is none; *error says why */
-internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
+internal Remote *remote_here(u32 flags, ProjOpening *opening, Arena *arena, String8 *error) {
     if (Code_InHere)
         return remote_by_call(flags);
     String8 argv[4] = { code_program(arena), Str8Lit("serve") };
@@ -1306,10 +1305,10 @@ internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
     r->kept = ArenaAlloc(GB(16));
     r->proc = proc;
     r->wire.fd = proc.out;
-    opening_starts(proc);
+    opening_starts(opening, proc);
     if (remote_hello(r, arena, argv[0], argv[0], Str8(0, 0), error))
         return r;
-    opening_over();
+    opening_over(opening);
     i32 code = OS_ProcStop(&r->proc);
     r->dead = b_true;
     if (!error->size)
@@ -1318,10 +1317,10 @@ internal Remote *remote_here(u32 flags, Arena *arena, String8 *error) {
     return 0;
 }
 
-Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error) {
+Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, ProjOpening *opening, Arena *arena, String8 *error) {
     *error = Str8(0, 0);
-    Remote *r = remote_here(flags, arena, error);
-    return r ? open_here(r, dir, grain, flags, arena, error) : 0;
+    Remote *r = remote_here(flags, opening, arena, error);
+    return r ? open_here(r, dir, grain, flags, opening, arena, error) : 0;
 }
 
 /* those records of a part that are wanted (Idx_Nodes and so on), as they stand */
@@ -1352,7 +1351,7 @@ internal void part_print(String8 part, u32 what, Out *o) {
 b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error) {
     String8 f[OPEN_FIELDS];
     *error = Str8(0, 0);
-    Remote *r = remote_here(0, arena, error);
+    Remote *r = remote_here(0, 0, arena, error);
     if (!r)
         return b_false;
     if (!remote_opens(r, dir, grain, arena, f, error)) {

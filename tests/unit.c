@@ -1016,7 +1016,7 @@ static Project *open_made_up(Arena *arena, char const *dir, char const *name, ch
     Settings_Set(setting, Str8Lit("env"));
     snprintf(setting, sizeof(setting), "remote.%s.lopan", name);
     Settings_Set(setting, Str8Lit("dist/test-source"));
-    Project *p = Proj_OpenRemote(Str8(0, 0), Str8C(name), OutString(&place), Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8C(name), OutString(&place), Str8(0, 0), Proj_Quiet, 0, arena, &error);
     ArenaRelease(place.arena);
     return p;
 }

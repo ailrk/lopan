@@ -493,15 +493,39 @@ internal b32 sc_close(ScriptArgs *s) {
     close_project(s->a->tab);
     return b_true;
 }
-/* from here on slow work is done as in a window without a script */
+/* from here on slow work is done on a thread of its own; what the script says next still waits for a map that is being opened.
+ * `worker window`: it doesn't, as a window's user goes on, too */
 internal b32 sc_worker(ScriptArgs *s) {
+    s->a->goes_on = Str8Match(s->rest, Str8Lit("window"));
     if (!s->a->tab->worker)
         worker_start(s->a->tab);
     return s->a->tab->worker != 0;
 }
+/* turns SECONDS: the window's own loop, that long, by the clock on the wall */
+internal b32 sc_turns(ScriptArgs *s) {
+    App *a = s->a;
+    u64 from = OS_NowMs(), last = from;
+    while (last - from < (u64)(s->n[0] * 1000)) {
+        app_work(a);
+        draw(a);
+        SDL_RenderPresent(a->renderer);
+        fetch_wanted(a->tab);
+        SDL_Delay(5);
+        u64 now = OS_NowMs();
+        a->clock += (f64)(now - last) / 1000;
+        last = now;
+    }
+    return b_true;
+}
+/* what the card over the map says; `-`: there is none */
+internal b32 sc_card(ScriptArgs *s) {
+    Job *j = card_due(s->a->tab) ? job_modal(s->a->tab) : 0;
+    printf("%.*s\n", Str8Expand(j ? j->label : Str8Lit("-")));
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
-    return s->a->tab->proj != 0;
+    return s->a->tab->proj || job_modal(s->a->tab);
 }
 internal b32 sc_shot(ScriptArgs *s) {
     return screenshot(s->a, s->rest) || sc_fail("cannot write", s->rest);
@@ -524,7 +548,8 @@ enum {
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
- *   worker         slow work from here on beside the window, as without a script
+ *   worker         slow work from here on on a thread of its own; `worker window`: and the script goes on beside it
+ *   turns SECONDS  the window's own loop, that long              card   what the card over the map says, - without one
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   size W H       lopan's window made that size
@@ -604,6 +629,8 @@ internal struct {
     { "picked", sc_picked, Sc_NoProject },
     { "blanks", sc_blanks, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
+    { "turns", sc_turns, Sc_NoProject | Sc_OwnClock },
+    { "card", sc_card, Sc_NoProject },
 };
 
 /* the rest of a line, read as up to four numbers */
@@ -650,12 +677,7 @@ internal int script_run(App *a, String8 script) {
             continue;
         }
         fails += !script_cmds[c].fn(&args);
-        if (a->tab->proj) {
-            View_FindTick(a->tab->view, app_now(a));
-            View_PanelTick(a->tab->view, app_now(a));
-            run_commands(a->tab);
-            source_trouble(a->tab);
-        }
+        view_step(a->tab);
         if (a->tab->proj && View_Glides(a->tab->view))
             draw(a); /* (a glide begins with the frame after the wheel, and ends with the next) */
         if (!(flags & Sc_OwnClock))

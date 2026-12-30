@@ -306,7 +306,7 @@ typedef struct {
 
 /* (it never shows code) */
 internal Project *project_open(Mcp *m, String8 *error) {
-    return Proj_OpenHere(m->root, Str8(0, 0), Proj_Quiet | Proj_NoColours, m->keep, error);
+    return Proj_OpenHere(m->root, Str8(0, 0), Proj_Quiet | Proj_NoColours, 0, m->keep, error);
 }
 
 internal void mcp_index(Mcp *m) {

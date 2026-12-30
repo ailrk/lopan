@@ -90,7 +90,7 @@ internal void stop_if_no_directory(String8 dir) {
 internal Project *open_project(String8 dir, String8 grain) {
     stop_if_no_directory(dir);
     String8 error;
-    Project *p = Proj_OpenHere(dir, grain, 0, ArenaAlloc(MB(64)), &error);
+    Project *p = Proj_OpenHere(dir, grain, 0, 0, ArenaAlloc(MB(64)), &error);
     if (!p)
         OS_DieF("%.*s: %.*s", Str8Expand(dir), Str8Expand(error));
     return p;

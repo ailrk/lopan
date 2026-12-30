@@ -1,7 +1,7 @@
 /*
  * Slow work, away from the window. Part of app_sdl.c (included in place).
  *
- * One worker thread, one job at a time. A job has two halves:
+ * A worker thread for each map, one job at a time in each. A job has two halves:
  *
  *   work   on the worker: the project and indexes, never the view
  *   done   on the main thread, when the work is over: the view
@@ -12,25 +12,30 @@
  * worker wakes the main loop with an SDL event when it is done, so a
  * window asleep in SDL_WaitEventTimeout wakes for it.
  *
- * One thread is enough: the jobs all touch the project, which is not made
+ * One thread for a map is enough: its jobs all touch its project, which is not made
  * to be shared, so they take turns anyway; what is slow inside a job (the
  * frontends) already runs in processes of its own, side by side.
  *
- * Opening a project is modal: a card turns over everything until it is
- * open. The rest is not: a small note at the top says what is going on.
+ * Opening a project is modal: a card turns over its map until it is open, and what is typed and clicked there goes nowhere.
+ * But the window goes on: it can be closed, agents are heard. The rest is not modal: a small note at the top says what is
+ * going on.
  *
- * Without threads (a script, a page) the work is done in place, at once.
+ * Without threads (a script, a page) the work is done in place, at once. A script that has asked for the worker waits as if it
+ * had none, where it would otherwise go on before its map is there.
  */
 
 typedef struct Job Job;
 struct Job {
+    Job *next; /* one that waits for it */
     void (*work)(MapTab *tab, Job *j);
     void (*done)(MapTab *tab, Job *j);
     String8 label; /* said while it runs, after a moment; empty: nothing */
     b32 modal;
-    b32 quiet;    /* a look: it asks for a frame only if it found something */
-    Arena *arena; /* the job's own strings */
-    Project *proj;
+    b32 any_map;   /* waiting, it is still wanted when another project was opened meanwhile */
+    b32 let_go;    /* quitting: its source is no longer waited for */
+    b32 quiet;     /* a look: it asks for a frame only if it found something */
+    Arena *arena;  /* the job's own strings */
+    Project *proj; /* this and the next two: as they are when it begins (job_begin) */
     Layers *layers;
     Index *ix;  /* what the work made */
     Index *old; /* the index shown when it started: read, not changed */
@@ -42,8 +47,11 @@ struct Job {
     u64 t0, cost;     /* cost: what the work took here and at the source, not on the network */
     ProjView view;    /* what the window showed when it started (a look at a source elsewhere) */
     String8 *ids;     /* the files to fetch (fetch_wanted) */
-    PageAsk ask;      /* what the editor asks for (page_ask) ... */
-    PageAnswer page;  /* ... and its answer */
+    ProjOpening opening;
+    b32 cut_anew;    /* the user picked this grain: what was selected (`name`) is looked for in the map that comes */
+    b32 cut_back;    /* and went back to it */
+    PageAsk ask;     /* what the editor asks for (page_ask) ... */
+    PageAnswer page; /* ... and its answer */
     u32 id_count;
     FindAnswer found; /* what the source has (find_ask) */
     MapAsk map_ask;   /* an agent's question (ask_start) */
@@ -55,16 +63,13 @@ struct Job {
     Out rest; /* of a set that failed half way: what is not done */
 };
 
-internal Job *job_new(MapTab *tab, void (*work)(MapTab *, Job *), void (*done)(MapTab *, Job *), String8 label) {
+internal Job *job_new(void (*work)(MapTab *, Job *), void (*done)(MapTab *, Job *), String8 label) {
     Arena *arena = ArenaAlloc(GB(1));
     Job *j = PushStruct(arena, Job);
     j->arena = arena;
     j->work = work;
     j->done = done;
     j->label = Str8Copy(arena, label);
-    j->proj = tab->proj;
-    j->layers = tab->layers;
-    j->old = View_Index(tab->view);
     j->msg = OutMake();
     j->t0 = OS_NowMs();
     return j;
@@ -134,25 +139,42 @@ internal void spinner(App *a, f32 x, f32 y, f32 r, f32 dot, f64 t) {
     }
 }
 
+/* The job that keeps the user from this map: under way, or waiting for its turn. 0: none. At the end of the program it is any */
+internal Job *job_modal(MapTab *tab) {
+    if (tab->job && (tab->job->modal || tab->app->quit))
+        return tab->job;
+    for (Job *j = tab->waiting; j; j = j->next)
+        if (j->modal)
+            return j;
+    return 0;
+}
+
+internal Color map_background(MapTab *tab) {
+    return tab->proj ? View_Background(tab->view) : (tab->app->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
+}
+
+#define CARD_MS 150 /* what is over by then is not worth a card */
+
+internal b32 card_due(MapTab *tab) {
+    Job *j = job_modal(tab);
+    return j && OS_NowMs() - j->t0 >= CARD_MS;
+}
+
 /* modal: the map (or the plain window) under a card that turns */
-internal void busy_frame(MapTab *tab) {
+internal void draw_card(MapTab *tab) {
     Gfx *g = tab->app->gfx;
     f32 ui = tab->app->density;
-    f64 now = app_now(tab->app), t = now - tab->job_t0;
-    String8 label = tab->job ? tab->job->label : TR("working");
-    Color bg = tab->proj ? View_Background(tab->view) : (tab->app->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
-    GfxSdl_Begin(g, bg);
-    if (tab->proj) {
-        View_Draw(tab->view, g, now);
+    Job *j = job_modal(tab);
+    f64 t = (f64)(OS_NowMs() - j->t0) / 1000;
+    if (tab->proj)
         g->rect(g->ctx, 0, 0, g->w, g->h, tab->app->dark ? Rgba(0x000000, 0.35f) : Rgba(0xffffff, 0.35f));
-    }
     Color ink = tab->app->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = tab->app->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
     char const *stage = __atomic_load_n(&tab->busy_stage, __ATOMIC_RELAXED);
     char line2[96];
     int n2 = snprintf(line2, sizeof(line2), "%s", stage ? TrC(stage) : "");
     if (t >= 1)
         n2 += snprintf(line2 + n2, sizeof(line2) - (usize)n2, "%s%.0f s", n2 ? "  \xc2\xb7  " : "", t);
-    f32 w1 = g->text_width(g->ctx, Font_Bold, 15 * ui, label),
+    f32 w1 = g->text_width(g->ctx, Font_Bold, 15 * ui, j->label),
         w2 = g->text_width(g->ctx, Font_Sans, 13 * ui, Str8(line2, (usize)n2));
     f32 cw = Max(w1, w2) + 104 * ui, ch = 76 * ui;
     f32 cx = g->w * 0.5f - cw * 0.5f, cy = g->h * 0.5f - ch * 0.5f;
@@ -160,9 +182,18 @@ internal void busy_frame(MapTab *tab) {
     Gfx_Round(g, cx, cy, cw, ch, 0, tab->app->dark ? Rgb(0x15211c) : Rgb(0xfbfdfb));
     spinner(tab->app, cx + 38 * ui, cy + ch * 0.5f, 13 * ui, 2.6f * ui, t);
     f32 tx = cx + 72 * ui;
-    g->text(g->ctx, Font_Bold, 15 * ui, tx, cy + 32 * ui, label, ink, 0);
+    g->text(g->ctx, Font_Bold, 15 * ui, tx, cy + 32 * ui, j->label, ink, 0);
     if (n2)
         g->text(g->ctx, Font_Sans, 13 * ui, tx, cy + 54 * ui, Str8(line2, (usize)n2), dim, 0);
+}
+
+/* where nothing would turn it (a page has no threads): one still picture, before the work */
+internal void card_alone(MapTab *tab) {
+    Gfx *g = tab->app->gfx;
+    GfxSdl_Begin(g, map_background(tab));
+    if (tab->proj)
+        View_Draw(tab->view, g, app_now(tab->app));
+    draw_card(tab);
     GfxSdl_End(g);
     SDL_RenderPresent(tab->app->renderer);
 }
@@ -170,7 +201,7 @@ internal void busy_frame(MapTab *tab) {
 /* not modal: a small note at the top of the map, once it has taken a moment */
 internal void draw_working(MapTab *tab) {
     Job *j = tab->job;
-    if (!j || j->modal || !j->label.size)
+    if (!j || job_modal(tab) || !j->label.size)
         return;
     f64 t = app_now(tab->app) - tab->job_t0;
     if (t < 0.3)
@@ -190,7 +221,28 @@ internal void draw_working(MapTab *tab) {
             tab->app->dark ? Rgb(0xc3d0c9) : Rgb(0x33453d), 0);
 }
 
-/* ---- starting, waiting, finishing ---- */
+/* ---- starting, waiting, finishing ----
+ *
+ * A job that is started while another is under way waits for its turn. These are few: what the view asks for, and needs the
+ * project, is not even taken from it then (needs_project) */
+
+internal void job_begin(MapTab *tab, Job *j);
+
+/* those that wait, let go of; `all`: also what any map would do for */
+internal void jobs_drop(MapTab *tab, b32 all) {
+    Job *kept = 0, **last = &kept;
+    for (Job *j = tab->waiting, *next; j; j = next) {
+        next = j->next;
+        j->next = 0;
+        if (all || !j->any_map) {
+            job_free(j);
+        } else {
+            *last = j;
+            last = &j->next;
+        }
+    }
+    tab->waiting = kept;
+}
 
 internal void job_finish(MapTab *tab) {
     Job *j = tab->job;
@@ -202,6 +254,13 @@ internal void job_finish(MapTab *tab) {
         tab->app->dirty = b_true;
     tab->drew_at_work = b_false;
     job_free(j);
+    if (tab->app->quit)
+        jobs_drop(tab, b_true);
+    Job *next = tab->waiting;
+    if (next && !tab->job) { /* (what is over may have begun one itself) */
+        tab->waiting = next->next;
+        job_begin(tab, next);
+    }
 }
 
 #define QUIT_EDIT_MS 10000
@@ -211,15 +270,15 @@ internal void job_finish(MapTab *tab) {
 internal void job_let_go(MapTab *tab) {
     if (!tab->app->quit_ms)
         tab->app->quit_ms = OS_NowMs();
-    if (!tab->job || tab->let_go)
+    if (!tab->job || tab->job->let_go)
         return;
     Project *p = __atomic_load_n(&tab->job->proj, __ATOMIC_ACQUIRE);
     b32 edits = tab->job->undo.arena != 0;
     if (edits && (Proj_WrittenHere(p) || OS_NowMs() - tab->app->quit_ms < QUIT_EDIT_MS))
         return;
-    tab->let_go = b_true;
+    tab->job->let_go = b_true;
     Proj_Interrupt(p);
-    Proj_InterruptOpening(); /* nor one that is quiet while it is opened */
+    Proj_InterruptOpening(&tab->job->opening); /* nor one that is quiet while it is opened */
 }
 
 /* Shift, Ctrl and the like at an event. SDL_GetModState has them as they are by now: after a slow frame a key and its Ctrl have
@@ -235,29 +294,14 @@ internal b32 is_quit_key(SDL_Event const *e) {
     return e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_Q && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI));
 }
 
-/* the job under way, to its end: the window stays alive, and after a
- * moment a card turns. Input other than closing the window is dropped. */
+internal b32 script_waits(App *a) {
+    return a->scripted && !a->goes_on;
+}
+
+/* The job under way, to its end. Only a script waits so: a window goes on meanwhile (app_loop) */
 internal void job_wait(MapTab *tab) {
-    while (tab->job && tab->worker && !__atomic_load_n(&tab->job_done, __ATOMIC_ACQUIRE)) {
-        b32 show = app_now(tab->app) - tab->job_t0 > 0.15;
-        SDL_Event e;
-        if (SDL_WaitEventTimeout(&e, show ? 1 : 10))
-            do {
-                if (e.type == SDL_EVENT_QUIT || is_quit_key(&e)) {
-                    tab->app->quit = b_true; /* once it is done */
-                } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
-                           e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
-                    tab->app->density = SDL_GetWindowPixelDensity(tab->app->window);
-                    settings_apply(tab->app, b_false);
-                }
-            } while (SDL_PollEvent(&e));
-        mods_follow(tab->app, 0);
-        if (tab->app->quit)
-            job_let_go(tab);
-        if (show &&
-            !(SDL_GetWindowFlags(tab->app->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)))
-            busy_frame(tab);
-    }
+    while (tab->job && tab->worker && !__atomic_load_n(&tab->job_done, __ATOMIC_ACQUIRE))
+        SDL_Delay(1);
     if (tab->job)
         job_finish(tab);
 }
@@ -267,9 +311,11 @@ internal void job_poll(MapTab *tab) {
         job_finish(tab);
 }
 
-internal void job_start(MapTab *tab, Job *j) {
-    if (tab->job)
-        job_wait(tab); /* one at a time */
+internal void job_begin(MapTab *tab, Job *j) {
+    j->next = 0;
+    j->proj = tab->proj;
+    j->layers = tab->layers;
+    j->old = View_Index(tab->view);
     tab->job = j;
     tab->job_t0 = app_now(tab->app);
     busy_stage(tab, 0);
@@ -277,7 +323,7 @@ internal void job_start(MapTab *tab, Job *j) {
     View_SetBusy(tab->view, b_true);
     if (!tab->worker) {
         if (j->modal && !tab->app->scripted)
-            busy_frame(tab); /* one still picture: nothing would turn it */
+            card_alone(tab);
         j->work(tab, j);
         job_finish(tab);
         return;
@@ -286,11 +332,24 @@ internal void job_start(MapTab *tab, Job *j) {
     tab->worker_has = b_true;
     SDL_SignalCondition(tab->worker_wake);
     SDL_UnlockMutex(tab->worker_lock);
-    b32 quiet = j->quiet; /* (once it is waited for there is no job any more) */
-    if (j->modal)
-        job_wait(tab);
-    if (!quiet) /* (else nothing is said of it) */
+    if (!j->quiet) /* (else nothing is said of it) */
         tab->app->dirty = b_true;
+    if (j->modal && script_waits(tab->app))
+        job_wait(tab); /* its next command is about what comes */
+}
+
+internal void job_start(MapTab *tab, Job *j) {
+    if (tab->job && script_waits(tab->app))
+        job_wait(tab);
+    if (!tab->job) {
+        job_begin(tab, j);
+        return;
+    }
+    Job **last = &tab->waiting;
+    while (*last)
+        last = &(*last)->next;
+    *last = j;
+    tab->app->dirty = b_true;
 }
 
 internal void worker_stop(MapTab *tab) {
@@ -352,18 +411,61 @@ internal void open_refused(MapTab *tab, String8 place, String8 why) {
     fprintf(stderr, "lopan: %.*s\n", Str8Expand(why));
 }
 
+/* a project and the program that serves it, let go of: that may take seconds to end (OS_ProcStop), and nobody waits for it */
+typedef struct {
+    App *app;
+    Project *proj;
+} Closing;
+
+internal int SDLCALL closing_main(void *data) {
+    Closing c = *(Closing *)data;
+    SDL_free(data);
+    Proj_Close(c.proj);
+    ScratchThreadFree();
+    SDL_AddAtomicInt(&c.app->closing, -1); /* the last of it: the program may end now */
+    return 0;
+}
+
+internal void proj_let_go(App *a, Project *p) {
+    /* (what a call answers knows of one thread only) */
+    Closing *c = a->scripted || Code_InHere ? 0 : SDL_malloc(sizeof(Closing));
+    if (c) {
+        *c = (Closing){ .app = a, .proj = p };
+        SDL_AddAtomicInt(&a->closing, 1);
+        SDL_Thread *thread = SDL_CreateThread(closing_main, "lopan-close", c);
+        if (thread) {
+            SDL_DetachThread(thread);
+            return;
+        }
+        SDL_AddAtomicInt(&a->closing, -1);
+        SDL_free(c);
+    }
+    Proj_Close(p);
+}
+
+/* the map is there at the grain the user picked, or could not be made so (`came`) */
+internal void cut_done(MapTab *tab, Job *j, b32 came) {
+    if (came) {
+        char msg[120];
+        int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(j->grain));
+        View_Toast(tab->view, Str8(msg, n), app_now(tab->app));
+    }
+    if (!View_GrainCame(tab->view, j->name) && j->name.size && !j->cut_back)
+        View_SetChosen(tab->view, j->name);
+}
+
 internal void open_work(MapTab *tab, Job *j) {
     busy_stage(tab, "reading the files");
     String8 with, host, dir;
     Project *p;
     if (Proj_PlaceIsRemote(j->root, &with, &host, &dir)) {
         /* served by a source, here or on another machine (docs/remote.md); why not, in j->answer */
-        p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, j->arena, &j->answer);
+        p = Proj_OpenRemote(with, host, dir, j->grain, Proj_Quiet, &j->opening, j->arena, &j->answer);
     } else {
         /* asked for as one elsewhere is, of a lopan-code started for it, or by a call where that is linked in */
-        p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, j->arena, &j->answer);
+        p = Proj_OpenHere(j->root, j->grain, Proj_Quiet, &j->opening, j->arena, &j->answer);
     }
-    /* the window reads it meanwhile, if it is closed now (job_wait) */
+    /* the window reads it meanwhile, if it is closed now (job_let_go) */
     __atomic_store_n(&j->proj, p, __ATOMIC_RELEASE);
     if (!p)
         return; /* gone since it was chosen: open_done says so */
@@ -373,6 +475,8 @@ internal void open_work(MapTab *tab, Job *j) {
 
 internal void open_done(MapTab *tab, Job *j) {
     if (!j->proj) {
+        if (j->cut_anew)
+            cut_done(tab, j, b_false);
         open_refused(tab, j->root, j->answer.size ? j->answer : TR("not a directory"));
         return;
     }
@@ -380,6 +484,9 @@ internal void open_done(MapTab *tab, Job *j) {
     Project *old = tab->proj;
     Layers *old_layers = tab->layers;
     String8 was = old ? opened_as(tab) : Str8(0, 0);
+    jobs_drop(tab, b_false); /* (they were for the map that goes) */
+    tab->layers_on_count = tab->layers_there_count = 0;
+    tab->layer_awaited = Str8(0, 0);
     tab->proj = j->proj;
     b32 same = Str8Match(was, opened_as(tab));
     if (!same) {
@@ -416,7 +523,7 @@ internal void open_done(MapTab *tab, Job *j) {
     if (chosen.size)
         View_Select(tab->view, chosen); /* what was selected before its source ended still is */
     if (old)
-        Proj_Close(old);
+        proj_let_go(tab->app, old);
     if (old_layers)
         Layers_Release(old_layers);
     /* F5 after what served it had ended: what was done to its files can still be undone (each is held against what the
@@ -449,65 +556,92 @@ internal void open_done(MapTab *tab, Job *j) {
     View_SetCan(tab->view, Proj_Can(tab->proj));
     agents_open(tab); /* what other programs say from now on (what they said before is history) */
     tab->next_refresh = OS_NowMs() + REFRESH_MS;
+    if (j->cut_anew)
+        cut_done(tab, j, b_true);
 }
 
-/* ---- another grain on the connection there is (a source keeps its state) ---- */
+/* The old project stays on screen, under the card, until the new one is ready. A grain nobody just picked: empty. `cut`: the job
+ * that found that the source must be opened again for the grain it was to have */
+internal void open_project_as(MapTab *tab, String8 dir, String8 grain, Job const *cut) {
+    /* on another machine: as written (host:path); it is looked at there */
+    b32 remote = Proj_PlaceIsRemote(dir, 0, 0, 0);
+    String8 real = remote ? Str8Copy(tab->arena, dir) : OS_RealPath(tab->arena, dir);
+    tab->refused_why_len = 0;
+    if (!remote && (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)) {
+        if (cut)
+            cut_done(tab, (Job *)cut, b_false);
+        open_refused(tab, dir, TR("not a directory"));
+        return;
+    }
+    String8 label = cut ? cut->label
+                        : Str8F(tab->arena, TRF("opening %.*s"), Str8Expand(Proj_PlaceSaid(tab->arena, real, b_false)));
+    Job *j = job_new(open_work, open_done, label);
+    j->modal = j->any_map = b_true;
+    j->root = Str8Copy(j->arena, real);
+    j->grain = Str8Copy(j->arena, grain.size ? grain : grain_to_open(tab->app, real));
+    if (cut) {
+        j->t0 = cut->t0; /* one wait for the user, and one card */
+        j->cut_anew = b_true;
+        j->cut_back = cut->cut_back;
+        j->name = Str8Copy(j->arena, cut->name);
+    }
+    job_start(tab, j);
+}
+
+/* ---- another grain ----
+ *
+ * A source that keeps its state cuts itself another way on its connection, and the map is made again from it. Else (lopan on
+ * disk, a source that does not know grain) it is opened again */
 
 internal void grain_work(MapTab *tab, Job *j) {
+    j->ok = Proj_SetGrain(j->proj, j->grain, j->name, &j->view);
+    if (!j->ok)
+        return;
     busy_stage(tab, "building the map");
     j->ix = build_index(tab, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
 }
 
 internal void grain_done(MapTab *tab, Job *j) {
+    if (!j->ok) {
+        if (!tab->app->quit)
+            open_project_as(tab, j->root, j->grain, j);
+        return;
+    }
+    tab->grain = Str8Copy(tab->arena, j->grain);
     View_CutAnew(tab->view);
     View_SetIndex(tab->view, tab->proj, j->ix, app_now(tab->app)); /* the same project: nothing to close */
     View_SetGrain(tab->view, tab->grain);
     if (!(Proj_Can(tab->proj) & Source_Files)) /* (an undo of files says whole files, at any detail level) */
         tab->undo_count = tab->redo_count = 0;
     tab->next_refresh = OS_NowMs() + REFRESH_MS;
+    cut_done(tab, j, b_true);
 }
 
-/* True if the source cut itself another way on its connection (grain); the
- * map is then made again from it. False: the caller opens it again. */
-internal b32 grain_in_place(MapTab *tab, String8 grain, String8 chosen, String8 label) {
+/* The same project, cut at another grain. What was selected stays selected, or
+ * where it is now is lit (view_lit.c); and the grain is kept for the next time. */
+internal void cmd_grain(MapTab *tab, String8 grain) {
+    String8 root = opened_as(tab);
+    String8 said = Str8F(tab->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(tab->arena, root, b_false)),
+                         grain_said(tab, grain));
+    Job *j = job_new(grain_work, grain_done, said);
+    j->modal = b_true;
+    j->root = Str8Copy(j->arena, root);
+    j->grain = Str8Copy(j->arena, grain);
+    j->cut_back = View_CutFor(tab->view).size > 0; /* the reader goes back ([) to what they saw at that grain */
+    String8 chosen = j->cut_back ? View_CutFor(tab->view) : View_Selection(tab->view);
+    if (!chosen.size) /* nothing since the last grain: still what was selected before that */
+        chosen = View_Chosen(tab->view);
+    j->name = Str8Copy(j->arena, chosen);
     /* with what the window shows now: the selection may be a moment old, and not yet told */
-    ProjView view;
-    View_Viewport(tab->view, &view.x0, &view.y0, &view.x1, &view.y1, &view.scale, &view.open_px);
-    view.selection = View_Selection(tab->view);
-    if (!Proj_SetGrain(tab->proj, grain, chosen, &view))
-        return b_false;
-    tab->grain = grain;
-    Job *j = job_new(tab, grain_work, grain_done, label);
-    j->modal = b_true;
-    job_start(tab, j);
-    return b_true;
-}
-
-/* the old project stays on screen, under the card, until the new one is ready. A grain nobody just picked: empty */
-internal void open_project_as(MapTab *tab, String8 dir, String8 grain, String8 label) {
-    /* on another machine: as written (host:path); it is looked at there */
-    b32 remote = Proj_PlaceIsRemote(dir, 0, 0, 0);
-    String8 real = remote ? Str8Copy(tab->arena, dir) : OS_RealPath(tab->arena, dir);
-    tab->refused_why_len = 0;
-    if (!remote && (!real.size || OS_StatPath(real).kind != OS_Kind_Dir)) {
-        open_refused(tab, dir, TR("not a directory"));
-        return;
-    }
-    if (tab->job)
-        job_wait(tab);
-    if (!label.size)
-        label = Str8F(tab->arena, TRF("opening %.*s"), Str8Expand(Proj_PlaceSaid(tab->arena, real, b_false)));
-    tab->layers_on_count = tab->layers_there_count = 0;
-    tab->layer_awaited = Str8(0, 0);
-    Job *j = job_new(tab, open_work, open_done, label);
-    j->modal = b_true;
-    j->root = Str8Copy(j->arena, real);
-    j->grain = Str8Copy(j->arena, grain.size ? grain : grain_to_open(tab->app, real));
+    ProjView *v = &j->view;
+    View_Viewport(tab->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
+    v->selection = Str8Copy(j->arena, View_Selection(tab->view));
+    grain_keep(tab->app, tab->place, root, grain);
     job_start(tab, j);
 }
 
 internal void open_project(MapTab *tab, String8 dir) {
-    open_project_as(tab, dir, Str8(0, 0), Str8(0, 0));
+    open_project_as(tab, dir, Str8(0, 0), 0);
 }
 
 /* ---- refreshing: what changed on disk ---- */
@@ -656,7 +790,7 @@ internal void page_done(MapTab *tab, Job *j) {
 }
 
 internal void page_ask(MapTab *tab, PageAsk const *ask) {
-    Job *j = job_new(tab, page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
+    Job *j = job_new(page_work, page_done, Str8(0, 0)); /* quiet: one round trip */
     j->ask = *ask;
     j->ask.id = Str8Copy(j->arena, ask->id);
     j->ask.tab = Str8Copy(j->arena, ask->tab);
@@ -677,7 +811,7 @@ internal void find_done(MapTab *tab, Job *j) {
 }
 
 internal void find_ask(MapTab *tab, String8 words, u32 max) {
-    Job *j = job_new(tab, find_work, find_done, Str8(0, 0)); /* quiet: the box says that it asks */
+    Job *j = job_new(find_work, find_done, Str8(0, 0)); /* quiet: the box says that it asks */
     j->text = Str8Copy(j->arena, words);
     j->wx = max;
     job_start(tab, j);
@@ -707,7 +841,7 @@ internal void pause_project(MapTab *tab, b32 on, b32 halt) {
         break;
     case Proj_InSight: {
         /* said with its refreshes from now; set on the worker, which asks them */
-        Job *j = job_new(tab, pause_work, pause_done, Str8(0, 0));
+        Job *j = job_new(pause_work, pause_done, Str8(0, 0));
         j->flag = on;
         j->halt = halt;
         job_start(tab, j);
@@ -732,7 +866,7 @@ internal void fetch_done(MapTab *tab, Job *j) {
 internal b32 fetch_wanted(MapTab *tab) {
     if (!tab->proj || tab->job)
         return b_false;
-    Job *j = job_new(tab, fetch_work, fetch_done, Str8(0, 0)); /* quiet: one round trip */
+    Job *j = job_new(fetch_work, fetch_done, Str8(0, 0)); /* quiet: one round trip */
     j->id_count = View_TakeWanted(tab->view, j->arena, &j->ids);
     if (!j->id_count) {
         job_free(j);
@@ -751,7 +885,7 @@ internal void refresh(MapTab *tab) {
     if (View_Paused(tab->view) && Proj_Kind(tab->proj) != Proj_InSight && !Proj_Halting(tab->proj))
         return;
     /* quiet: no note for a look that finds nothing */
-    Job *j = job_new(tab, look_work, look_done, Str8(0, 0));
+    Job *j = job_new(look_work, look_done, Str8(0, 0));
     ProjView *v = &j->view;
     View_Viewport(tab->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
     v->selection = Str8Copy(j->arena, View_Sought(tab->view));
@@ -818,7 +952,7 @@ internal void rescan(MapTab *tab) {
         return;
     agents_again(tab->app);
     if (Proj_Gone(tab->proj)) { /* its source ended: opened again, the map there was stays till it is */
-        open_project_as(tab, opened_as(tab), tab->grain, Str8(0, 0));
+        open_project_as(tab, opened_as(tab), tab->grain, 0);
         return;
     }
     Proj_Touch(tab->proj);
@@ -838,7 +972,7 @@ internal void reindex_done(MapTab *tab, Job *j) {
 }
 
 internal void reindex(MapTab *tab, String8 label, String8 toast) {
-    Job *j = job_new(tab, reindex_work, reindex_done, label);
+    Job *j = job_new(reindex_work, reindex_done, label);
     j->text = Str8Copy(j->arena, toast);
     job_start(tab, j);
 }
@@ -1056,7 +1190,7 @@ internal void op_done(MapTab *tab, Job *j) {
 }
 
 internal void do_op(MapTab *tab, ViewCmd *c) {
-    Job *j = job_edits(job_new(tab, op_work, op_done, TR("changing the files")));
+    Job *j = job_edits(job_new(op_work, op_done, TR("changing the files")));
     j->text = Str8Copy(j->arena, c->text);
     j->flag = c->has_pos;
     j->wx = c->x;
@@ -1115,7 +1249,7 @@ internal void do_undo(MapTab *tab, b32 redo) {
         View_Toast(tab->view, redo ? TR("nothing to redo") : TR("nothing to undo"), app_now(tab->app));
         return;
     }
-    Job *j = job_edits(job_new(tab, undo_work, undo_done, redo ? TR("redoing") : TR("undoing")));
+    Job *j = job_edits(job_new(undo_work, undo_done, redo ? TR("redoing") : TR("undoing")));
     j->text = Str8Copy(j->arena, from[--*from_n]);
     j->flag = redo;
     job_start(tab, j);
@@ -1144,8 +1278,9 @@ internal void arrange_done(MapTab *tab, Job *j) {
 }
 
 internal void arrange(MapTab *tab, b32 afresh) {
-    Job *j = job_new(tab, arrange_work, arrange_done, TR("laying out the map"));
+    Job *j = job_new(arrange_work, arrange_done, TR("laying out the map"));
     j->flag = afresh;
+    j->any_map = b_true;
     job_start(tab, j);
 }
 
@@ -1170,7 +1305,7 @@ internal void export_done(MapTab *tab, Job *j) {
 internal void export_page(MapTab *tab) {
     if (!View_Index(tab->view) || !tab->proj)
         return;
-    job_start(tab, job_new(tab, export_work, export_done, TR("writing map.html")));
+    job_start(tab, job_new(export_work, export_done, TR("writing map.html")));
 }
 
 /* ---- a layer, switched on: what it says is fetched there, taken here ---- */
@@ -1228,7 +1363,7 @@ internal void layer_there_done(MapTab *tab, Job *j) {
 }
 
 internal void layer_there(MapTab *tab, String8 name, b32 on) {
-    Job *j = job_new(tab, layer_there_work, layer_there_done, Str8F(tab->arena, TRF("layer %.*s"), Str8Expand(name)));
+    Job *j = job_new(layer_there_work, layer_there_done, Str8F(tab->arena, TRF("layer %.*s"), Str8Expand(name)));
     j->name = Str8Copy(j->arena, name);
     j->flag = on;
     job_start(tab, j);
@@ -1275,7 +1410,7 @@ internal void layer_awaited_look(MapTab *tab) {
 }
 
 internal void layer_on(MapTab *tab, String8 name) {
-    Job *j = job_new(tab, layer_work, layer_done, Str8F(tab->arena, TRF("layer %.*s"), Str8Expand(name)));
+    Job *j = job_new(layer_work, layer_done, Str8F(tab->arena, TRF("layer %.*s"), Str8Expand(name)));
     j->name = Str8Copy(j->arena, name);
     job_start(tab, j);
 }

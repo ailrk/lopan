@@ -124,10 +124,10 @@ typedef struct {
     u32 undo_count, redo_count;
     Out pins_was; /* the pins as this window last had them from the file (pins_show) */
     /* slow work on the worker thread (app_work.c) */
-    struct Job *job; /* the one under way; 0: none */
+    struct Job *job;     /* the one under way; 0: none */
+    struct Job *waiting; /* those after it, the next one first */
     f64 job_t0;
     i32 job_done;           /* the worker is done: written with release, read with acquire */
-    b32 let_go;             /* quitting, and its source is no longer waited for */
     b32 drew_at_work;       /* a frame was drawn while a job ran: it may lack something */
     char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
     SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */
@@ -159,6 +159,7 @@ struct App {
     u64 quit_ms;        /* since when it is quitting */
     SDL_Keymod mods;    /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
     f64 clock;          /* scripted: the time we pretend it is */
+    b32 goes_on;        /* a script's window that goes on beside its jobs, as one without a script (`worker window`) */
     u64 window_number;  /* its own, for what is written to a session */
     AgentSide sides[2]; /* the agents, here and there (app_agents.c) */
     AgentWake wakes[2];
@@ -174,6 +175,7 @@ struct App {
     i32 connect_exit;
     char *pending_dir; /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
     SDL_AtomicInt has_pending;
+    SDL_AtomicInt closing; /* projects that are being closed, each on a thread of its own (proj_let_go) */
     f32 mx, my;
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
@@ -434,7 +436,9 @@ internal Index *build_index(MapTab *tab, Project *p, Layers *layers, b32 first, 
     if (layers) {
         Layers_List(layers, ix);
         Out one = OutMake();
-        for (u32 i = 0; i < tab->layers_on_count; i++) {
+        /* (those of the map that is there, not of one being opened) */
+        u32 on = p == tab->proj ? tab->layers_on_count : 0;
+        for (u32 i = 0; i < on; i++) {
             ArenaClear(one.arena);
             Layers_Run(layers, ix, tab->layers_on[i], &one);
             if (OutString(&one).size && msg) {
@@ -496,6 +500,7 @@ internal Index *build_index(MapTab *tab, Project *p, Layers *layers, b32 first, 
 }
 
 internal void draw_start(MapTab *tab);
+internal char const *grain_said(MapTab *tab, String8 grain);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
 internal void recent_add(App *a, String8 dir);
@@ -517,7 +522,7 @@ internal void close_project(MapTab *tab) {
     if (!tab->proj)
         return;
     View_Clear(tab->view);
-    Proj_Close(tab->proj);
+    proj_let_go(tab->app, tab->proj);
     tab->proj = 0;
     if (tab->layers)
         Layers_Release(tab->layers);
@@ -933,29 +938,6 @@ internal String8 opened_as(MapTab *tab) {
     return Proj_PlaceAgain(tab->proj, tab->arena);
 }
 
-/* The same project, cut at another grain. What was selected stays selected, or
- * where it is now is lit (view_lit.c); and the grain is kept for the next time. */
-internal void cmd_grain(MapTab *tab, String8 grain) {
-    String8 next = Str8Copy(tab->arena, grain);
-    String8 root = opened_as(tab);
-    b32 back = View_CutFor(tab->view).size > 0; /* the reader goes back ([) to what they saw at that grain */
-    String8 chosen = Str8Copy(tab->arena, back ? View_CutFor(tab->view) : View_Selection(tab->view));
-    if (!chosen.size) /* nothing since the last grain: still what was selected before that */
-        chosen = Str8Copy(tab->arena, View_Chosen(tab->view));
-    grain_keep(tab->app, tab->place, root, next);
-    String8 label = Str8F(tab->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(tab->arena, root, b_false)),
-                          grain_said(tab, next));
-    /* a source that keeps its state cuts itself another way on its connection;
-     * else (lopan on disk, a source that does not know grain) it is opened again */
-    if (!grain_in_place(tab, next, chosen, label))
-        open_project_as(tab, root, next, label);
-    char msg[120];
-    int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));
-    View_Toast(tab->view, Str8(msg, n), app_now(tab->app));
-    if (!View_GrainCame(tab->view, chosen) && chosen.size && !back)
-        View_SetChosen(tab->view, chosen);
-}
-
 /* a layer on or off, kept for the next index. how: 1 on, and not run yet; 2 on again; 0 off */
 internal void cmd_layer(MapTab *tab, String8 name, u32 how) {
     if (layer_is_there(tab, name)) {
@@ -1331,15 +1313,30 @@ internal void show_cursor(App *a) {
 }
 
 internal void draw(App *a) {
-    GfxSdl_Begin(a->gfx, a->tab->proj ? View_Background(a->tab->view) : (a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0)));
+    b32 card = card_due(a->tab);
+    GfxSdl_Begin(a->gfx, map_background(a->tab));
     if (a->tab->proj) {
         View_Draw(a->tab->view, a->gfx, app_now(a));
         draw_working(a->tab);
-    } else
+    } else if (!card)
         draw_start(a->tab);
+    if (card)
+        draw_card(a->tab);
     show_cursor(a);
     GfxSdl_End(a->gfx);
 }
+
+/* what the view asks for, and what its source is at. Under the card it waits until the map is there */
+internal void view_step(MapTab *tab) {
+    if (!tab->proj || job_modal(tab))
+        return;
+    View_FindTick(tab->view, app_now(tab->app));
+    View_PanelTick(tab->view, app_now(tab->app));
+    run_commands(tab);
+    source_trouble(tab);
+}
+
+internal void app_work(App *a);
 
 #include "app_script.c"
 
@@ -1547,9 +1544,31 @@ internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
         open_project(a->tab, a->recent[hit]);
 }
 
+/* what the window hears whatever it shows. True: it was that */
+internal b32 handle_window(App *a, SDL_Event *e) {
+    if (e->type == SDL_EVENT_QUIT) {
+        a->quit = b_true;
+        return b_true;
+    }
+    if (e->type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && e->type != SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+        return b_false;
+    a->density = SDL_GetWindowPixelDensity(a->window);
+    settings_apply(a, b_false);
+    return b_true;
+}
+
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
     mods_follow(a, e);
+    if (handle_window(a, e))
+        return;
+    if (job_modal(a->tab)) {
+        /* under the card nothing is typed or clicked; and a finger that was down is not waited for */
+        a->finger_count = 0;
+        a->pinching = a->press.held = b_false;
+        a->quit |= is_quit_key(e);
+        return;
+    }
     b32 finger = mouse_from_finger(e);
     /* the mouse a finger makes, or a real one: a finger's tap may wander further */
     if (a->tab->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
@@ -1570,14 +1589,6 @@ internal void handle(App *a, SDL_Event *e) {
             View_ZoomBy(a->tab->view, a->mx, a->my, e->pinch.scale);
         break;
 #endif
-    case SDL_EVENT_QUIT:
-        a->quit = b_true;
-        break;
-    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-        a->density = SDL_GetWindowPixelDensity(a->window);
-        settings_apply(a, b_false);
-        break;
     case SDL_EVENT_MOUSE_MOTION:
         a->mx = e->motion.x * d;
         a->my = e->motion.y * d;
@@ -1752,8 +1763,14 @@ internal b32 window_open(App *a, int width, int height) {
     return b_true;
 }
 
+internal b32 window_seen(App *a) {
+    return !(SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN));
+}
+
 /* something moves on its own: frames back to back */
 internal b32 app_moving(App *a) {
+    if (!window_seen(a))
+        return b_false; /* (no frame would hold it up: it would ask without a pause) */
     b32 animating = a->tab->proj && View_Animating(a->tab->view);
     b32 turning = a->tab->job && a->tab->job->label.size; /* the busy note turns */
     return animating || turning;
@@ -1785,21 +1802,19 @@ internal b32 wait_event(App *a, SDL_Event *e) {
 
 /* between frames: jobs done, a folder picked, what the view asked, the inbox, the disk */
 internal void app_work(App *a) {
-    if (a->tab->proj)
+    MapTab *tab = a->tab;
+    if (tab->proj)
         long_press(a);
-    job_poll(a->tab);
+    job_poll(tab);
     folder_take(a);
-    if (!a->tab->proj)
+    view_step(tab);
+    if (!tab->proj)
         return;
-    View_FindTick(a->tab->view, app_now(a));
-    View_PanelTick(a->tab->view, app_now(a));
-    run_commands(a->tab);
-    source_trouble(a->tab);
-    agents_step(a->tab);
-    ask_next(a->tab);
-    if (!a->tab->job && OS_NowMs() >= a->tab->next_refresh) {
-        a->tab->next_refresh = OS_NowMs() + REFRESH_MS;
-        refresh(a->tab); /* on the worker, if the watch says anything changed */
+    agents_step(tab);
+    ask_next(tab);
+    if (!tab->job && OS_NowMs() >= tab->next_refresh) {
+        tab->next_refresh = OS_NowMs() + REFRESH_MS;
+        refresh(tab); /* on the worker, if the watch says anything changed */
     }
 }
 
@@ -1823,13 +1838,31 @@ internal void app_frame(App *a) {
         return;
     a->dirty = b_false;
     /* nobody can see it: drawn when it is shown again */
-    if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))
+    if (!window_seen(a))
         return;
     a->tab->drew_at_work = a->tab->job != 0;
     draw(a);
     caret_follow(a);
     SDL_RenderPresent(a->renderer);
     fetch_wanted(a->tab); /* what that frame lacked: drawn again when it comes */
+}
+
+/* the window is to be closed: what is under way is waited for, or let go of (job_let_go). It stays alive meanwhile */
+internal void jobs_end(App *a) {
+    jobs_drop(a->tab, b_true);
+    while (a->tab->job) {
+        SDL_Event e;
+        if (SDL_WaitEventTimeout(&e, 10))
+            do
+                handle_window(a, &e);
+            while (SDL_PollEvent(&e));
+        job_let_go(a->tab);
+        job_poll(a->tab);
+        if (card_due(a->tab)) {
+            a->dirty = b_true;
+            app_frame(a);
+        }
+    }
 }
 
 internal void app_loop(App *a) {
@@ -1848,10 +1881,12 @@ internal void app_loop(App *a) {
         app_work(a);
         app_frame(a);
     }
-    job_let_go(a->tab);
+    jobs_end(a);
     worker_stop(a->tab);
     SDL_HideWindow(a->window); /* (what it started may take a moment to end) */
     agents_close(a->tab);
+    while (SDL_GetAtomicInt(&a->closing))
+        SDL_Delay(5);
 }
 
 int main(int argc, char **argv) {

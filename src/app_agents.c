@@ -137,7 +137,8 @@ internal String8 wants_to_show(Arena *arena, String8 place) {
  * False: the map did not move */
 internal b32 agent_shows(MapTab *tab, InboxMsg const *m) {
     String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
-    b32 may = !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(tab->view));
+    b32 may = !job_modal(tab) && !Str8Match(allow, Str8Lit("show")) &&
+              (!Str8Match(allow, Str8Lit("follow")) || View_Following(tab->view));
     b32 moved = may && View_Show(tab->view, m->place, m->from, m->session, app_now(tab->app));
     ArenaTemp t = ScratchGet(0, 0);
     if (m->text.size || !moved)

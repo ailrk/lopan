@@ -1759,6 +1759,20 @@ X
     wait
     out=$(cat "$t/early"/*.said | sort | uniq -c | tr '\n' ' ')
     check "source: ... and one told to close before it was started (got: $out)" '[ -z "$out" ]'
+    # a map that is slow to come doesn't stop the window: its card turns over the old map, which stays till the new one is there. What
+    # was selected then is the new one's; and a place that can't be opened leaves the old map
+    beside() { # MAP COMMANDS [ARGS OF THE SOURCE]: each answer late, the script not waiting for it
+        beside_map=$1 beside_script=$2; shift 2
+        TEST_SOURCE_LATE=150 timeout 60 "$app" "$beside_map" --with "$made" --script "worker window; $beside_script" -- "$@" 2> "$t/beside-said" | tr '\n' '|'
+    }
+    sed 's/one/late-one/g; s/two/late-two/g' "$t/book.map" > "$t/late.map"
+    place=$(printf -- '--with=%s\t%s' "$made" "$t/late.map")
+    out=$(beside "$t/book.map" "goto two; turns 0.5; card; open $place; turns 0.4; card; print; turns 8; card; goto late-one; print") || true
+    check "window: it goes on while a map is opened (got: $out)" '[ "$out" = "-|opening late.map (test-source)|two|-|late-one|" ]'
+    cp "$t/late.map" "$t/book.map.far"
+    out=$(beside "$t/book.map" "goto two; turns 0.5; type g; type 2; turns 0.5; card; grains; turns 8; card; grains; goto late-two; print" grains=near,far) || true
+    check "window: ... and while the detail level changes (got: $out)" 'echo "$out" | grep -q "^indexing .* by far|near|-|far|late-two|$"'
+    rm -f "$t/book.map.far"
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

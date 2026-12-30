@@ -111,8 +111,9 @@ static b32 remote_holds(Rng *r, u32 size, Why *why) {
     /* the questions go to a program, or are answered in this one */
     b32 by_call = rng_below(r, 2) != 0;
     Code_InHere = by_call ? &Code_ByCall : 0;
-    Project *rem = by_call ? Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, arena, &error)
-                           : Proj_OpenRemote(Str8(0, 0), Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *rem = by_call
+                       ? Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, 0, arena, &error)
+                       : Proj_OpenRemote(Str8(0, 0), Str8Lit("here"), dir, Str8(0, 0), Proj_Quiet, 0, arena, &error);
     if (!rem) {
         WHY(why, "could not open it: %.*s", Str8Expand(error));
         ArenaRelease(arena);
@@ -186,7 +187,7 @@ static b32 remote_missing_holds(Rng *r, u32 size, Why *why) {
     (void)r, (void)size;
     Arena *arena = ArenaAlloc(MB(64));
     String8 error;
-    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("gone"), g_tmp, Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *p = Proj_OpenRemote(Str8(0, 0), Str8Lit("gone"), g_tmp, Str8(0, 0), Proj_Quiet, 0, arena, &error);
     b32 ok = !p && Str8FindSubstr(error, Str8Lit("remote.gone.lopan")) != STR8_NOT_FOUND;
     if (!ok) {
         WHY(why, "opened (%d), or the error does not name remote.gone.lopan: %.*s", p != 0, Str8Expand(error));
@@ -249,7 +250,7 @@ static b32 again_holds(Rng *r, u32 size, Why *why) {
     random_shape(r, size, &s);
     write_shape(dir, &s, b_false);
     Code_InHere = &Code_ByCall;
-    Project *p = Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, arena, &error);
+    Project *p = Proj_OpenHere(dir, Str8(0, 0), Proj_Quiet, 0, arena, &error);
     if (!p) {
         WHY(why, "could not open it: %.*s", Str8Expand(error));
         ArenaRelease(arena);

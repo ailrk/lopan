@@ -208,7 +208,7 @@ internal MapAsk ask_copy(Arena *arena, MapAsk ask) {
 }
 
 internal void ask_start(MapTab *tab, u32 side, MapAsk const *ask, u64 key) {
-    Job *j = job_new(tab, ask_work, ask_done, Str8(0, 0)); /* quiet: the log says what is read */
+    Job *j = job_new(ask_work, ask_done, Str8(0, 0)); /* quiet: the log says what is read */
     j->map_ask = ask_copy(j->arena, *ask);
     j->grain = Str8Copy(j->arena, tab->grain);
     j->name = Str8Copy(j->arena, View_Place(tab->view));

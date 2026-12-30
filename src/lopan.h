@@ -41,19 +41,26 @@
 
 typedef struct Project Project;
 
+/* The way to a source while it is being opened: there is no project yet by which another thread could end it
+ * (Proj_InterruptOpening). It is the caller's, one for each that is opened at the same time, and all 0 before */
+typedef struct {
+    OS_Proc proc;
+    i32 set, unwanted; /* atomically */
+} ProjOpening;
+
 /* A project on another machine (docs/remote.md): lopan runs there
  * (`lopan serve`), on the remote `name`. The settings say how it is
  * reached (remote.NAME: `ssh host`, `tssh host`, `docker exec -i box`;
  * else `ssh NAME`) and where lopan is there (remote.NAME.lopan; else on
  * its PATH). Everything below works on it as on a local one; Proj_Root is
  * a directory of this machine's own for it (its saved layout and labels).
- * 0 if it could not be opened: *error. */
-Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, Arena *arena,
-                         String8 *error);
+ * 0 if it could not be opened: *error. `opening`: by which it can be ended meanwhile; 0: nobody will. */
+Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain, u32 flags, ProjOpening *opening,
+                         Arena *arena, String8 *error);
 /* A directory of this machine through the same questions: what a window sees of it is what it sees of one elsewhere. They
  * are answered by a `lopan-code serve` started for it, or, where Code_InHere is set, in this program, by a call */
 extern CodeByCall const *Code_InHere;
-Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, Arena *arena, String8 *error);
+Project *Proj_OpenHere(String8 dir, String8 grain, u32 flags, ProjOpening *opening, Arena *arena, String8 *error);
 /* its index, those records of it that `what` names (Idx_Nodes and so on), written into o as it comes */
 b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, String8 *error);
 /* `name:path` (`host:path`, `user@host:path`): true, with the name and the
@@ -157,8 +164,9 @@ String8 Proj_GrainsMissing(Project *p);
 b32 Proj_SetGrain(Project *p, String8 grain, String8 chosen, ProjView const *view);
 String8 Proj_RemotePlace(Project *p, Arena *arena); /* "name\tdir there"; empty for a local one */
 String8 Proj_PlaceAgain(Project *p, Arena *arena);  /* the place that opens it again; empty for a local one */
-void Proj_InterruptOpening(void);                   /* the same for one still being opened (Proj_OpenRemote) */
-b32 Proj_Gone(Project *p);                          /* a project elsewhere whose connection has ended */
+/* the same for one still being opened, from any thread; also if its source has not been started yet */
+void Proj_InterruptOpening(ProjOpening *opening);
+b32 Proj_Gone(Project *p);           /* a project elsewhere whose connection has ended */
 u64 Proj_WaitedMs(Project *p);       /* how long it has owed an answer; 0: it owes none. From any thread */
 String8 Proj_RemoteHost(Project *p); /* the machine it is on; empty: this one */
 /* a project elsewhere: its connection ended now, from any thread, so a
