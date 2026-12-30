@@ -196,6 +196,17 @@ typedef struct {
     b32 moved;      /* and it has been moved */
 } Row;
 
+/* which folder of a program is which of a map of files, and what that was worked out from (app_links.c) */
+typedef struct {
+    MapNo there, here; /* the program's map, and the one of files; 0: nothing is in this place */
+    u64 word, files;   /* its word for its paths, and the files, as they were then */
+    u64 turn;          /* of the question under way, or the last one: an older answer is for nobody */
+    b32 known, picked; /* picked: by the user */
+    u64 used;          /* the one not used for longest gives its place to another */
+    Arena *arena;
+    FolderFound found;
+} LinkFolder;
+
 /* what is chosen on one map, and lit on another (app_links.c) */
 typedef struct {
     u64 turn;       /* counted up with each question: the answer to an older one is for nobody */
@@ -208,12 +219,9 @@ typedef struct {
     /* the choice on the map worked on, since when, and whether it was asked about */
     u64 key, since;
     b32 asked;
-    /* which folder of the one is which of the other, the one that is a map of files; and what that was worked out from */
-    b32 folder_known, folder_picked; /* picked: by the user */
-    MapNo folder_there, folder_here;
-    u64 folder_word, folder_files;
-    Arena *folder_arena;
-    FolderFound folder;
+    b32 waits; /* for its folder to be known: then it goes on (folder_done) */
+    LinkFolder folders[8];
+    u64 folder_turns;
 } Links;
 
 /* a map that is seen, and where in the window (app_panes.c) */
@@ -635,6 +643,7 @@ internal void draw_row(App *a);
 internal void panes_say(App *a);                                                   /* app_panes.c */
 internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show); /* app_links.c */
 internal void links_folder_picked(App *a, u32 k);
+internal void links_folder_forget(App *a);
 internal Pane *pane_of(App *a, MapTab *tab);
 internal b32 pair_of(App *a, MapTab **left, MapTab **right);
 internal void tab_close_asked(MapTab *tab);
@@ -1271,7 +1280,10 @@ internal void run_commands(MapTab *tab) {
             connect_begin(tab);
             break;
         case VCmd_LinkFolder:
-            links_folder_picked(tab->app, c.line);
+            if (c.line == LINK_FORGET)
+                links_folder_forget(tab->app);
+            else
+                links_folder_picked(tab->app, c.line);
             break;
         case VCmd_ShowIn: {
             MapTab *other = tab_of(tab->app, (MapNo)c.number);

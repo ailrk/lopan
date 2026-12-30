@@ -1896,6 +1896,11 @@ X
         '[ "$out" = "note The program knows its files by other paths. Is this right? A click says yes.|ask shopcode here is /ci/build/job7 there  ·  1 of 1 files fit|* shopcode 0 34 647 726|built.map (test-source) 653 34 647 726|1.00 block|* shopcode 0 34 647 726|built.map (test-source) 653 34 647 726|1.00 shop.c#cache_put|" ]'
     out=$(codes "goto shop.c#cache_put; turns 1.5; hand 970 682; turns 1.5; linked; key escape; fit; wait 1; rclick 100 130; menu Forget the folder you picked for links; turns 1; goto shop.c#cache_put; turns 1.5; linked")
     check "links: ... which can be taken back: then it is asked again (got: $out)" 'case $out in "1.00 block|note "*"|ask "*) true ;; *) false ;; esac'
+    # what was found out about one program stays when the map of another takes its place beside the code
+    sed 's,/ci/build/job7,/ci/build/job8,g' "$t/built.map" > "$t/again.map"; : > "$t/built.map.asked"; : > "$t/again.map.asked"
+    out=$(codes "tab $(printf -- '--with=%s\t%s\tflags=is where' "$made" "$t/again.map"); turns 1.5; tab 1; goto shop.c#cache_put; turns 1.5; linked; beside 3; turns 1.5; linked; beside 3; turns 1.5; linked" | tr '|' '\n' | grep -o '^ask.*there' | tr '\n' '|')
+    check "links: which folder is which is kept for each two maps (got: $out, $(asked built paths) and $(asked again paths) asked)" \
+        '[ "$out" = "ask shopcode here is /ci/build/job7 there|ask shopcode here is /ci/build/job8 there|ask shopcode here is /ci/build/job7 there|" ] && [ "$(asked built paths) $(asked again paths)" = "1 1" ]'
     # a folder, and the one it is in: by the files themselves
     mkdir -p "$t/around"; cp -r "$t/shopcode" "$t/around/"
     out=$(timeout 60 "$app" "$t/around" --size 1300x760 --script "worker window; turns 1.5; tab $t/around/shopcode; turns 1.5; tab 1; beside 2; goto shopcode/shop.c#cache_put; turns 1; linked; tab 2; goto shop.c; turns 1; linked" 2>/dev/null | tr '\n' '|')

@@ -66,6 +66,44 @@ internal void links_go_on(App *a);
 internal void links_light(App *a, MapTab *to, ViewLinked const *hits, u32 count, String8 note);
 internal b32 link_folder_kept(App *a, Arena *arena, MapTab *there, MapTab *files, Folder *out);
 
+/* what is known of those two; 0: nothing was asked yet */
+internal LinkFolder *folder_of(App *a, MapNo there, MapNo here) {
+    for (u32 i = 0; i < ArrayCount(a->links.folders); i++) {
+        LinkFolder *f = &a->links.folders[i];
+        if (f->there && f->there == there && f->here == here)
+            return f;
+    }
+    return 0;
+}
+
+/* a place for those two: one of a map that is closed, or the one not used for longest */
+internal LinkFolder *folder_new(App *a, MapNo there, MapNo here) {
+    LinkFolder *f = &a->links.folders[0];
+    for (u32 i = 0; i < ArrayCount(a->links.folders); i++) {
+        LinkFolder *at = &a->links.folders[i];
+        if (!at->there || !tab_of(a, at->there) || !tab_of(a, at->here)) {
+            f = at;
+            break;
+        }
+        if (at->used < f->used)
+            f = at;
+    }
+    *f = (LinkFolder){ .there = there, .here = here, .arena = f->arena };
+    return f;
+}
+
+/* the menus of its maps have a row for taking back what the user picked */
+internal void folders_say(App *a) {
+    for (u32 i = 0; i < a->tab_count; i++) {
+        b32 picked = b_false;
+        for (u32 k = 0; k < ArrayCount(a->links.folders); k++) {
+            LinkFolder *f = &a->links.folders[k];
+            picked |= f->picked && (f->there == a->tabs[i]->no || f->here == a->tabs[i]->no);
+        }
+        View_SetLinkChosen(a->tabs[i]->view, picked);
+    }
+}
+
 internal void folder_work(MapTab *tab, Job *j) {
     Unused(tab);
     LinkEnd end = { .project = j->proj, .late = j->link_late };
@@ -76,61 +114,67 @@ internal void folder_work(MapTab *tab, Job *j) {
 internal void folder_done(MapTab *tab, Job *j) {
     App *a = tab->app;
     Links *l = &a->links;
-    MapTab *files = tab_of(a, l->folder_here);
     tab->link_late = j->link_late;
-    if (j->link_turn != l->turn || !files || !View_Index(files->view))
+    LinkFolder *f = 0;
+    for (u32 i = 0; i < ArrayCount(l->folders); i++)
+        if (l->folders[i].there == tab->no && l->folders[i].turn == j->link_turn)
+            f = &l->folders[i];
+    MapTab *files = f ? tab_of(a, f->here) : 0;
+    if (!files || !View_Index(files->view))
         return;
     /* (kept here: what is found points into both lists) */
-    if (!l->folder_arena)
-        l->folder_arena = ArenaAlloc(MB(256));
-    ArenaClear(l->folder_arena);
-    l->folder = (FolderFound){ 0 };
-    l->folder_known = b_true;
+    if (!f->arena)
+        f->arena = ArenaAlloc(MB(1));
+    ArenaClear(f->arena);
+    f->found = (FolderFound){ 0 };
+    f->known = b_true;
     ArenaTemp t = ScratchGet(0, 0);
     if (j->link_paths.state == Link_Answered) {
         Folder same;
-        MapTab *there = tab;
-        if (link_folder_kept(a, l->folder_arena, there, files, &l->folder.folder)) {
-            l->folder.state = Folder_Found;
-            l->folder_picked = b_true;
+        if (link_folder_kept(a, f->arena, tab, files, &f->found.folder)) {
+            f->found.state = Folder_Found;
+            f->picked = b_true;
         } else if (links_same_paths(&j->link_paths, files, t.arena, &same)) {
-            l->folder.state = Folder_Found;
-            l->folder.folder.there.s = Str8Copy(l->folder_arena, same.there.s);
+            f->found.state = Folder_Found;
+            f->found.folder.there.s = Str8Copy(f->arena, same.there.s);
         } else {
             u32 count;
             PathHere *here = Files_Of(View_Index(files->view), t.arena, &count);
-            l->folder = Folder_Find(j->link_paths.paths, j->link_paths.count, here, count);
-            String8 *own[] = { &l->folder.folder.there.s, &l->folder.folder.here.s, &l->folder.other.there.s,
-                               &l->folder.other.here.s };
+            f->found = Folder_Find(j->link_paths.paths, j->link_paths.count, here, count);
+            String8 *own[] = { &f->found.folder.there.s, &f->found.folder.here.s, &f->found.other.there.s,
+                               &f->found.other.here.s };
             for (u32 i = 0; i < ArrayCount(own); i++)
-                *own[i] = Str8Copy(l->folder_arena, *own[i]);
+                *own[i] = Str8Copy(f->arena, *own[i]);
         }
     }
     ScratchRelease(t);
-    View_SetLinkChosen(tab->view, l->folder_picked);
-    View_SetLinkChosen(files->view, l->folder_picked);
-    links_go_on(a);
+    folders_say(a);
+    if (l->waits && ((l->from == f->there && l->to == f->here) || (l->from == f->here && l->to == f->there)))
+        links_go_on(a);
 }
 
-/* Is it known which folder of `there` is which of `files`? If not it is asked for now, and links_go_on comes back here */
-internal b32 links_folder(App *a, MapTab *there, MapTab *files) {
+/* Which folder of `there` is which of `files`? 0: it is asked for now, and folder_done has the answer */
+internal LinkFolder *links_folder(App *a, MapTab *there, MapTab *files) {
     Links *l = &a->links;
     Index *ix = View_Index(there->view);
     u64 word = Str8Hash(Idx_Attr(ix, ix->root, Str8Lit("paths"))), of = links_files_hash(files);
-    if (l->folder_known && l->folder_there == there->no && l->folder_here == files->no && l->folder_word == word &&
-        l->folder_files == of)
-        return b_true;
-    l->folder_known = l->folder_picked = b_false;
-    l->folder_there = there->no;
-    l->folder_here = files->no;
-    l->folder_word = word;
-    l->folder_files = of;
+    LinkFolder *f = folder_of(a, there->no, files->no);
+    b32 same = f && f->word == word && f->files == of;
+    if (!f)
+        f = folder_new(a, there->no, files->no);
+    f->used = ++l->folder_turns;
+    if (same)
+        return f->known ? f : 0; /* (or it is being asked for already) */
+    f->known = f->picked = b_false;
+    f->word = word;
+    f->files = of;
+    f->turn = ++l->folder_turns;
     Job *j = job_new(folder_work, folder_done, Str8(0, 0));
     j->quiet = b_true;
-    j->link_turn = l->turn;
+    j->link_turn = f->turn;
     j->link_late = there->link_late;
     job_start(there, j);
-    return b_false;
+    return 0;
 }
 
 /* ---- the user says which it is ----
@@ -195,29 +239,36 @@ internal void link_folder_keep(App *a, MapTab *there, MapTab *files, Folder cons
     ScratchRelease(t);
 }
 
-/* row `k` of what was asked was picked, or, with LINK_FORGET, what was picked isn't so any more: then it is asked again */
+/* What the user picked for the map worked on isn't so any more: it is found out, or asked, anew */
+internal void links_folder_forget(App *a) {
+    for (u32 i = 0; i < ArrayCount(a->links.folders); i++) {
+        LinkFolder *f = &a->links.folders[i];
+        MapTab *there = tab_of(a, f->there), *files = tab_of(a, f->here);
+        if (!f->picked || !there || !files || (there != a->tab && files != a->tab))
+            continue;
+        link_folder_keep(a, there, files, 0);
+        f->there = f->here = 0;
+        f->picked = b_false;
+    }
+    folders_say(a);
+    a->links.key = 0; /* (what is chosen is asked about anew) */
+}
+
+/* row `k` of what was asked about the two maps was picked */
 internal void links_folder_picked(App *a, u32 k) {
     Links *l = &a->links;
-    MapTab *there = tab_of(a, l->folder_there), *files = tab_of(a, l->folder_here);
-    if (!there || !files || !there->proj || !files->proj)
-        return;
-    if (k == LINK_FORGET) {
-        link_folder_keep(a, there, files, 0);
-        l->folder_known = l->folder_picked = b_false;
-        View_SetLinkChosen(there->view, b_false);
-        View_SetLinkChosen(files->view, b_false);
-        l->key = 0; /* (what is chosen is asked about anew) */
-        return;
-    }
-    if (!l->folder_known || l->folder.state == Folder_Found || k > 1)
+    LinkFolder *f = folder_of(a, l->from, l->to);
+    if (!f)
+        f = folder_of(a, l->to, l->from);
+    MapTab *there = f ? tab_of(a, f->there) : 0, *files = f ? tab_of(a, f->here) : 0;
+    if (!there || !files || !there->proj || !files->proj || !f->known || f->found.state == Folder_Found || k > 1)
         return;
     if (k == 1)
-        l->folder.folder = l->folder.other;
-    l->folder.state = Folder_Found;
-    l->folder_picked = b_true;
-    link_folder_keep(a, there, files, &l->folder.folder);
-    View_SetLinkChosen(there->view, b_true);
-    View_SetLinkChosen(files->view, b_true);
+        f->found.folder = f->found.other;
+    f->found.state = Folder_Found;
+    f->picked = b_true;
+    link_folder_keep(a, there, files, &f->found.folder);
+    folders_say(a);
     l->key = 0;
 }
 
@@ -230,9 +281,7 @@ internal String8 links_ask_row(Arena *arena, MapTab *files, Folder const *folder
 }
 
 /* It can't be told which folder is which: that is said, and where there is a guess, asked */
-internal void links_ask(App *a, MapTab *to, MapTab *files) {
-    Links *l = &a->links;
-    FolderFound *f = &l->folder;
+internal void links_ask(App *a, MapTab *to, MapTab *files, FolderFound const *f) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 rows[LINK_ASKS];
     u32 count = 0;
@@ -342,11 +391,13 @@ internal void links_go_on(App *a) {
     if (from_files && to_files) {
         folder = &two;
     } else if (paths && from_files != to_files) {
-        if (!links_folder(a, from_files ? to : from, from_files ? from : to))
+        LinkFolder *known = links_folder(a, from_files ? to : from, from_files ? from : to);
+        l->waits = !known;
+        if (!known)
             return;
-        folder = &l->folder.folder;
-        if (l->folder.state != Folder_Found) {
-            links_ask(a, to, from_files ? from : to);
+        folder = &known->found.folder;
+        if (known->found.state != Folder_Found) {
+            links_ask(a, to, from_files ? from : to, &known->found);
             return;
         }
     }
@@ -414,6 +465,7 @@ internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show
     l->from = from->no;
     l->to = to->no;
     l->show = show;
+    l->waits = b_false;
     l->addresses = 0;
     l->count = 0;
     l->none = Str8(0, 0);
