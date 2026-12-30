@@ -115,8 +115,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
+      # (what failed is said in the annotations, as with the Macs below)
       - name: just test (AddressSanitizer and UBSan)
-        run: nix develop -c just test
+        shell: bash
+        run: |
+          nix develop -c just test 2>&1 | tee "$RUNNER_TEMP/test.log" && exit
+          grep -aE "^FAIL|error:|Error|SUMMARY|panic|Abort|Segmentation" "$RUNNER_TEMP/test.log" | grep -av "^ok " | tail -8 | cut -c1-600 | sed 's/^/::error::/'
+          exit 1
 
   macos:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/ci-systems') || (github.event_name == 'workflow_dispatch' && inputs.macos)
