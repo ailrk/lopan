@@ -1,4 +1,5 @@
 #include "lopan_index.h"
+#include "../third_party/cbelt/cbelt.h"
 
 /*
  * Settings: what the user chose once and wants every time. `key value`
@@ -32,7 +33,7 @@ String8 Settings_Path(Arena *arena) {
     if (named.size)
         return Str8Copy(arena, named);
     String8 dir = OS_UserDir(arena, OS_Dir_Config);
-    return dir.size ? Str8PathJoin(arena, dir, Str8Lit("lopan/settings")) : Str8(0, 0);
+    return dir.size ? Str8PathJoin(arena, dir, Str8Lit("lopan/settings")) : (String8){ 0 };
 }
 
 internal void settings_apply(void) {
@@ -42,10 +43,10 @@ internal void settings_apply(void) {
 
 void Settings_Load(void) {
     if (!g_arena)
-        g_arena = ArenaAlloc(MB(16));
+        g_arena = ArenaForever(MB(16));
     g_setting_count = 0;
     String8 path = Settings_Path(g_arena);
-    String8 text = path.size ? OS_FileRead(g_arena, path) : Str8(0, 0);
+    String8 text = path.size ? OS_FileRead(g_arena, path) : (String8){ 0 };
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
         if (!line.size || line.str[0] == '#')
@@ -63,9 +64,9 @@ void Settings_Load(void) {
 
 String8 Settings_Get(char const *key) {
     for (u32 i = 0; i < g_setting_count; i++)
-        if (Str8Match(g_settings[i].key, Str8C(key)))
+        if (Str8Match(g_settings[i].key, Str8Literal(key)))
             return g_settings[i].value;
-    return Str8(0, 0);
+    return (String8){ 0 };
 }
 
 /* A line of the file, taken apart. Every byte of it is in one of the parts,
@@ -206,7 +207,7 @@ b32 Settings_Set(char const *key, String8 value) {
         return b_false;
 
     String8 was = OS_FileRead(g_arena, path);
-    String8 now = Settings_Edit(g_arena, was, Str8C(key), value);
+    String8 now = Settings_Edit(g_arena, was, Str8Literal(key), value);
     if (Str8Match(was, now))
         return b_true;
 
@@ -233,7 +234,8 @@ String8 Lopan_Home(Arena *arena) {
 String8 Lopan_CachePath(Arena *arena, String8 root, String8 name, String8 grain, char const *file) {
     String8 cache = OS_UserDir(arena, OS_Dir_Cache);
     if (!cache.size)
-        return Str8(0, 0);
+        return (String8){ 0 };
     String8 key = HashToHex(arena, HashBytes(Str8Cat3(arena, root, Str8Lit("\n"), grain)));
-    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(name), 12, (char *)key.str, file);
+    key = Str8Prefix(key, 12);
+    return Str8F(arena, "%.*s/lopan/%.*s-%.*s/%s", Str8Expand(cache), Str8Expand(name), Str8Expand(key), file);
 }

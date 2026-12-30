@@ -1,5 +1,5 @@
 #include "lopan_wire.h"
-#include <stdio.h>
+#include "../third_party/cbelt/cbelt.h"
 
 /* wait for something to read, or its end; false if the time was up before */
 internal b32 wire_wait(Wire *w) {
@@ -27,10 +27,15 @@ b32 Wire_Waiting(Wire *w) {
     return w->at < w->len || OS_ReadWaits(w->fd);
 }
 
+/* what is there to be read, into `to`, as OS_ReadSome says it */
+internal isize read_into(i32 fd, String8 to) {
+    return OS_ReadSome(fd, to.str, to.size);
+}
+
 /* the next message: its word and what goes with it (in `arena`) */
 b32 Wire_Read(Wire *w, Arena *arena, String8 *word, String8 *body) {
     /* the header: WORD \t SIZE \n */
-    char head[256];
+    u8 head[256];
     usize n = 0;
     for (;;) {
         if (!wire_fill(w))
@@ -40,45 +45,47 @@ b32 Wire_Read(Wire *w, Arena *arena, String8 *word, String8 *body) {
             break;
         if (n + 1 >= sizeof(head))
             return b_false; /* not one of ours */
-        head[n++] = (char)c;
+        head[n++] = c;
     }
-    String8 line = Str8(head, n);
+    String8 line = Str8Prefix(Str8Of(head), n);
     String8 got_word = Str8Eat(&line, '\t');
     u64 size = Str8ToU64(line, 10);
     if (size > (w->most ? w->most : WIRE_MAX_MESSAGE))
         return b_false;
 
     /* what goes with it: what is buffered first, then straight from the pipe */
-    u8 *bytes = PushArrayNoZero(arena, u8, size + 1);
+    String8 bytes = Str8MakeNoZero(arena, size + 1);
     u64 have = 0;
     while (have < size) {
         if (w->at < w->len) {
             usize take = (usize)Min((u64)(w->len - w->at), size - have);
-            MemCopy(bytes + have, w->buf + w->at, take);
+            Str8Put(bytes, have, Str8Substr(Str8Of(w->buf), w->at, w->at + take));
             w->at += take;
             have += take;
             continue;
         }
         if (!wire_wait(w))
             return b_false;
-        isize got = OS_ReadSome(w->fd, bytes + have, (usize)Min(size - have, (u64)1 << 30));
+        isize got = read_into(w->fd, Str8Substr(bytes, have, size));
         if (got <= 0)
             return b_false;
         have += (u64)got;
     }
-    bytes[size] = 0;
+    bytes.str[size] = 0;
     *word = Str8Copy(arena, got_word);
-    *body = Str8(bytes, size);
+    *body = Str8Prefix(bytes, size);
     return b_true;
 }
 
 void Wire_Write(i32 fd, String8 word, String8 body) {
-    char head[96];
-    int n = snprintf(head, sizeof(head), "%.*s\t%llu\n", Str8Expand(word), (unsigned long long)body.size);
-    OS_WriteAll(fd, Str8(head, n));
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 size = Str8Cat3(scratch.arena, Str8Lit("\t"), Str8U64(scratch.arena, body.size), Str8Lit("\n"));
+    OS_WriteAll(fd, Str8Cat2(scratch.arena, word, size));
     OS_WriteAll(fd, body);
+    ScratchRelease(scratch);
 }
 
+#define CBELT_UNSAFE "`out` and `fields` have as many as is said with them"
 /* the fields of a body (unescaped, in `arena`); how many there were */
 u32 Wire_Fields(Arena *arena, String8 body, String8 *out, u32 max) {
     u32 n = 0;
@@ -99,6 +106,7 @@ void Wire_Put(Out *o, String8 const *fields, u32 count) {
         OutField(o, fields[i]);
     }
 }
+#undef CBELT_UNSAFE
 
 u32 Wire_Lines(String8 text) {
     u32 n = 0;

@@ -11,6 +11,11 @@ u32 CodepointCells(u32 cp);
 /* the same for the character whose first byte is at s, n bytes from there to the end */
 u32 Utf8Cells(u8 const *s, usize n);
 
+/* the text of a literal that came through a parameter */
+static inline String8 Str8Literal(char const *s) {
+    return Str8C(s);
+}
+
 /* dir/rel with . and .. worked out; empty if .. climbs above dir's start */
 String8 Str8PathResolve(Arena *arena, String8 dir, String8 rel);
 /* \t \n \r \\ (and \x for any other x) undone, as lopan's files write them; a copy, with a NUL after it */

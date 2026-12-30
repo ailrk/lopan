@@ -1,0 +1,16 @@
+// cbelt's types for what lopan_settings.c keeps to itself
+
+// read anew they are other strings; those from before stay, too: a program reads them a few times
+Setting.key : String8 static
+Setting.value : String8 static
+settings_apply : unit -> unit
+
+type SettingLine ('r : region)
+SettingLine.indent : String8 'r
+SettingLine.key : String8 'r
+SettingLine.gap : String8 'r
+SettingLine.value : String8 'r
+SettingLine.tail : String8 'r
+SettingLine.end : String8 'r
+is_blank : u8 -> b32
+setting_line_eat : String8 'a ptr -> SettingLine 'a

@@ -1,0 +1,29 @@
+// cbelt's types for lopan_table.h
+
+type LayerDef ('r : region)
+LayerDef.name : String8 'r
+LayerDef.drawing : String8 'r
+LayerDef.line : String8 'r
+LayerDef.about : String8 'r
+LayerDef.low : String8 'r
+LayerDef.high : String8 'r
+LayerDef.argv : String8 'r ptr 'r
+
+type Layers ('r : region) where 'r != scratch
+Layers.arena : own Arena 'r ptr 'r
+Layers.v : LayerDef 'r ptr 'r
+
+drawing_known : String8 'a -> b32
+word_eat : String8 'a ptr -> String8 'a
+root_says : Index 'x ptr -> char const ptr static -> String8 'a -> String8 'b -> unit
+
+layer_add : Layers 'r ptr 'r -> LayerDef 'r ptr 'r
+
+Table_Make : unit -> own Layers 's ptr 's
+Table_Release : own Layers 'r ptr -> unit
+// the text is kept: its words are what the table points to
+Table_Read : Layers 'r ptr 'r -> String8 'r -> String8 'r -> u32 -> b32 -> unit
+Table_ByIndex : LayerDef 'r const ptr -> b32
+Table_Find : Layers 'r ptr 'r -> String8 'a -> LayerDef 'r ptr 'r option
+Table_Say : LayerDef 'r const ptr -> Index 'x ptr -> b32 -> unit
+Table_Take : LayerDef 'r const ptr -> Index 'x ptr -> String8 'a -> clears Out 'o ptr option -> unit

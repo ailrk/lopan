@@ -14,10 +14,13 @@ typedef struct {
     b32 own; /* lopan's own, and not the project's: its answer can be kept */
 } LayerDef;
 
+enum {
+    LAYERS_MAX = 64 /* what one table holds: those after it are left out */
+};
 typedef struct Layers {
     Arena *arena;
-    LayerDef *v;
     u32 count;
+    LayerDef *v COUNTED(count);
 } Layers;
 
 Layers *Table_Make(void);

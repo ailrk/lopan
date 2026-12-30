@@ -1,0 +1,130 @@
+// cbelt's types for lopan_index.h
+
+// what a number is the number of: a node of the index, a mention, an edge, or a line of a file, from 1. (An id is known by
+// the number of its string, too: StrAt, base_intern.cbelt)
+kind thing = node | edge | ref | slot | line
+newtype Ix ('t : thing) = u32
+
+
+type Out ('r : region)
+Out.arena : own Arena 'r ptr 'r
+
+type Index ('r : region) where 'r != scratch
+
+type Node ('r : region)
+Index.nodes : Node 'r ptr 'r by Ix node
+Index.edges : Edge 'r ptr 'r by Ix edge
+Index.root : Ix node
+Index.node_of_id : Ix node ptr 'r by StrAt
+Node.parent : Ix node
+Node.first_child : Ix node
+Node.last_child : Ix node
+Node.next_sibling : Ix node
+
+type Edge ('r : region)
+Edge.src : Ix node
+Edge.dst : Ix node
+Edge.src_id : StrAt
+Edge.dst_id : StrAt
+Idx_PartWays : Index 'r ptr -> Ix node -> Ix node -> Ix node ptr -> Ix node ptr -> Ix node
+Idx_IsLayer : Index 'r ptr -> String8 'a -> b32
+OutStr : clears Out 'r ptr -> String8 'a -> unit
+OutField : clears Out 'r ptr -> String8 'a -> unit
+Node.id : String8 'r
+Node.parent_id : String8 'r
+Node.kind : String8 'r
+Node.name : String8 'r
+Node.hash : String8 'r
+Node.label : String8 'r
+Edge.type : String8 'r
+Edge.how : String8 'r
+
+type Ref ('r : region)
+Ref.dst_id : StrAt
+Ref.src_id : StrAt
+Ref.dst : Ix node
+Ref.src : Ix node
+Ref.type : String8 'r
+Ref.name : String8 'r
+
+type Attr ('r : region)
+Attr.id : StrAt
+Attr.node : Ix node
+Attr.key : String8 'r
+Attr.value : String8 'r
+
+type Label ('r : region)
+Label.id : String8 'r
+Label.hash : String8 'r
+Label.text : String8 'r
+
+type Box ('r : region)
+Box.id : String8 'r
+Index.arena : own Arena 'r ptr 'r
+Index.error : String8 'r
+Index.node_arena : own Arena 'r ptr 'r
+Index.edge_arena : own Arena 'r ptr 'r
+Index.attr_arena : own Arena 'r ptr 'r
+Index.label_arena : own Arena 'r ptr 'r
+Index.box_arena : own Arena 'r ptr 'r
+Index.ref_arena : own Arena 'r ptr 'r
+Index.refs : Ref 'r ptr 'r by Ix ref
+Index.attrs : Attr 'r ptr 'r
+Index.labels : Label 'r ptr 'r
+Index.boxes : Box 'r ptr 'r
+Index.table : Ix node ptr 'r by Ix slot
+Index.strings : own Intern 'r
+Index.shown : String8 'r
+Index.kinds : String8 'r
+
+type ProjHunk ('r : region)
+ProjHunk.old : String8 'r
+OutMake : unit -> own Out 's
+OutFlush : clears Out 'r ptr -> unit
+OutF : clears Out 'r ptr -> char const ptr -> ... -> unit
+OutF2 : clears Out 'r ptr -> f64 -> unit
+OutU32 : clears Out 'r ptr -> u32 -> unit
+OutJson : clears Out 'r ptr -> String8 'a -> unit
+OutString : Out 'r ptr -> String8 'r
+Idx_Make : unit -> own Index 's ptr 's
+Idx_Release : own Index 'r ptr -> unit
+Idx_AddNode : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'd -> String8 'e -> u32 -> u32 -> unit
+Idx_AddEdge : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> u32 -> String8 'd -> unit
+Idx_AddRef : Index 'r ptr -> String8 'a -> String8 'b -> u32 -> u32 -> String8 'c -> String8 'd -> b32 -> unit
+Idx_AddAttr : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> unit
+Idx_AddLabel : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> unit
+Idx_Parse : Index 'r ptr -> String8 'a -> String8 'b -> unit
+Idx_Error : Index 'r ptr -> String8 'r
+Idx_ClearError : Index 'r ptr -> unit
+Idx_Link : Index 'r ptr -> unit
+Idx_LinkAttrs : Index 'r ptr -> unit
+Idx_LinkLabels : Index 'r ptr -> unit
+Idx_Find : Index 'r ptr -> String8 'a -> Ix node
+Idx_Id : Index 'r ptr -> StrAt -> String8 'r
+Idx_FindId : Index 'r ptr -> StrAt -> Ix node
+Idx_Place : Index 'r ptr -> String8 'a -> Ix node
+Idx_Attr : Index 'r ptr -> Ix node -> String8 'a -> String8 'r
+Idx_Write : Index 'r ptr -> clears Out 's ptr -> u32 -> unit
+Idx_PreOrder : Index 'r ptr -> Arena 's ptr -> Ix node ptr 's
+Node.line0 : Ix line
+Node.line1 : Ix line
+Ref.line : Ix line
+Idx_Drop : Index 'r ptr -> String8 'a const ptr -> u32 -> unit
+Idx_Copy : Index 'r ptr -> Index 'a ptr -> unit
+Idx_Bare : Index 'a ptr -> own Index 's ptr 's
+Idx_Repack : own Index 'a ptr -> own Index 's ptr 's
+Idx_Unclear : Index 'r ptr -> Ix node -> b32
+// of: a byte for each node; 0: all are written
+Idx_WriteOf : Index 'r ptr -> clears Out 'o ptr -> u32 -> u8 const ptr option -> unit
+Idx_WritePart : Index 'r ptr -> clears Out 'o ptr -> u32 -> u8 const ptr option -> IdxAt ptr -> u64 -> b32
+// after it the index is only written on from there
+Idx_Spare : Index 'r ptr -> IdxAt const ptr -> unit
+Index.named : String8 'r
+
+Settings_Load : unit -> unit
+Settings_Get : char const ptr static -> String8 static
+Settings_Set : char const ptr static -> String8 'a -> b32
+Settings_Path : Arena 'r ptr -> String8 'r
+Settings_Edit : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'r
+Lopan_Home : Arena 'r ptr -> String8 'r
+Lopan_CachePath : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'c -> char const ptr -> String8 'r

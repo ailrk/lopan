@@ -1,12 +1,21 @@
 #include "lopan_table.h"
+#include "../third_party/cbelt/cbelt.h"
 
+#define CBELT_UNSAFE "a table is made with room for LAYERS_MAX, and Table_Read asks before it adds one"
 Layers *Table_Make(void) {
     Arena *arena = ArenaAlloc(MB(16));
     Layers *l = PushStruct(arena, Layers);
     l->arena = arena;
-    l->v = PushArray(arena, LayerDef, 64);
+    l->v = PushArray(arena, LayerDef, LAYERS_MAX);
     return l;
 }
+
+/* one more, empty */
+internal LayerDef *layer_add(Layers *l) {
+    l->count++;
+    return &l->v[l->count - 1];
+}
+#undef CBELT_UNSAFE
 
 void Table_Release(Layers *l) {
     ArenaRelease(l->arena);
@@ -59,14 +68,14 @@ void Table_Read(Layers *l, String8 text, String8 exe_dir, u32 kept, b32 own) {
                 high = Str8Substr(line, from, end);
             line = Str8Trim(Str8Skip(line, Min(line.size, end + 1)));
         }
-        if (!line.size || !drawing_known(drawing) || l->count == 64)
+        if (!line.size || !drawing_known(drawing) || l->count == LAYERS_MAX)
             continue;
         /* a layer of the same name said again replaces the first */
         u32 at = 0;
         while (at < l->count && !Str8Match(l->v[at].name, name))
             at++;
-        LayerDef *d = &l->v[at];
         if (at < kept) {
+            LayerDef *d = &l->v[at];
             /* but for one of lopan's: a project may come from anyone, and a click on `churn` would run its command.
              * Said where that layer is described */
             String8 left_out = Str8Lit(" (Another of this name in .lopan/layers is left out.)");
@@ -74,9 +83,8 @@ void Table_Read(Layers *l, String8 text, String8 exe_dir, u32 kept, b32 own) {
                 d->about = Str8Cat2(arena, d->about, left_out);
             continue;
         }
-        if (at == l->count)
-            l->count++;
-        MemZero(d, sizeof(*d));
+        LayerDef *d = at == l->count ? layer_add(l) : &l->v[at];
+        *d = (LayerDef){ 0 };
         d->own = own;
         d->name = Str8Copy(arena, name);
         d->drawing = Str8Copy(arena, drawing);
@@ -116,7 +124,7 @@ LayerDef *Table_Find(Layers *l, String8 name) {
 
 internal void root_says(Index *ix, char const *what, String8 name, String8 value) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8C(what), name), value);
+    Idx_AddAttr(ix, Str8Lit("."), Str8Cat2(scratch.arena, Str8Literal(what), name), value);
     ScratchRelease(scratch);
 }
 
@@ -186,8 +194,9 @@ void Table_Take(LayerDef const *d, Index *ix, String8 answer, Out *message) {
     if (taken)
         Idx_Parse(ix, OutString(&o), d->name);
     ArenaRelease(o.arena);
+    note = Str8Prefix(note, 200);
     if (message && note.size)
-        OutF(message, "%.*s: %.*s", Str8Expand(d->name), (int)Min(note.size, 200), (char *)note.str);
+        OutF(message, "%.*s: %.*s", Str8Expand(d->name), Str8Expand(note));
     else if (message && !taken)
         OutF(message, "%.*s: nothing to show here", Str8Expand(d->name));
     /* it ran, whatever it found: said on the root, so an empty answer is not taken for one not asked */
