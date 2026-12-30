@@ -159,7 +159,8 @@ mv "$t/shop.big" "$t/shop"
     call 11 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"long\",\"find\":\"pod\",\"from\":42}"
     call 12 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"long\",\"find\":\"needle\"}"
     call 14 read "{\"map\":\"$M\",\"place\":\"web\",\"tab\":\"cut\",\"find\":\"ends it\"}"
-    sleep 1
+    # the last of them is answered first: what is asked after this comes from another session, which has no yes
+    for _ in $(seq 300); do ! grep -q '"id":14,' "$t/out" || break; sleep 0.1; done
     # (what the hook leaves when a session begins, under the number of who started both: this shell)
     printf '7777aaaa\tmended\trests\t1\n' > "$t/of"
     for p in "$t/state/lopan/sessions"/of-*; do cp "$t/of" "$p"; done
