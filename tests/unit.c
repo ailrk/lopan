@@ -3765,6 +3765,15 @@ static void test_start_card(void) {
         for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
             copied |= c.kind == VCmd_Copy && Str8Match(c.text, Str8C(undoes[k]));
         CHECK(copied);
+        /* ... and in the list, where it is said what a session needs */
+        ArenaTemp t = ScratchGet(0, 0);
+        ChatRow *rows = PushArray(t.arena, ChatRow, CHAT_ROWS);
+        u32 n = chat_rows(v, t.arena, 2000, rows), whole = 0;
+        for (u32 i = 0; i < n; i++)
+            whole += Str8FindSubstr(rows[i].text, k ? Str8Lit("`/a/new one/lopan-agent setup claude`")
+                                                    : Str8Lit("`lopan-agent setup claude`")) != STR8_NOT_FOUND;
+        CHECK(whole == 1);
+        ScratchRelease(t);
     }
 
     /* it comes in: it is the one to write to, what was changed stands in the empty chat, and a question is a click away */

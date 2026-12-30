@@ -546,5 +546,5 @@ connect it with `lopan-agent setup copilot`	用 `lopan-agent setup copilot` 连�
 lopan has no way to this agent yet	lopan 还没有办法联系这个智能体
 It was connected with a lopan that is gone now, or too old. Connect it again:	之前连接用的 lopan 已不存在或太旧。请再连接一次：
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	重新启动之前，它无法在地图上显示任何内容：先 /exit，再运行 `claude --continue`
-The program `claude` was not found. In the terminal where you start it, run this:	找不到程序 `claude`。请在你启动它的终端里运行：
-Claude already has a server called lopan that is not from this lopan. It was left as it is, so it may show nothing on the map.	Claude 已经有一个名为 lopan 的服务器，它不属于这个 lopan。它保持原样，因此可能不会在地图上显示任何内容。
+`claude` was not found. Run this in the terminal you start it from:	找不到 `claude`。请在你启动它的终端里运行：
+Another server called lopan was there, and was left: it may show nothing on the map.	已经有另一个名为 lopan 的服务器，已保留原样：它可能不会在地图上显示任何内容。

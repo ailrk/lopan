@@ -546,5 +546,5 @@ connect it with `lopan-agent setup copilot`	connectez-le avec `lopan-agent setup
 lopan has no way to this agent yet	lopan n'a pas encore de moyen d'atteindre cet agent
 It was connected with a lopan that is gone now, or too old. Connect it again:	Il était connecté à un lopan qui n'est plus là ou trop ancien. Reconnectez-le :
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	Elle ne peut rien montrer sur la carte avant d'être relancée : /exit, puis `claude --continue`
-The program `claude` was not found. In the terminal where you start it, run this:	Le programme `claude` est introuvable. Dans le terminal où vous le lancez, exécutez ceci :
-Claude already has a server called lopan that is not from this lopan. It was left as it is, so it may show nothing on the map.	Claude a déjà un serveur nommé lopan qui ne vient pas de ce lopan. Il a été laissé tel quel ; il se peut qu'il ne montre rien sur la carte.
+`claude` was not found. Run this in the terminal you start it from:	`claude` est introuvable. Exécutez ceci dans le terminal d'où vous le lancez :
+Another server called lopan was there, and was left: it may show nothing on the map.	Un autre serveur nommé lopan était déjà là et a été laissé : il peut ne rien montrer sur la carte.

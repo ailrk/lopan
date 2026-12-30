@@ -245,8 +245,15 @@ internal void start_command(StartFlow *f, u32 which) {
         f32 room = w - cw - U(v, 10);
         usize dir =
             Str8FindByteRev(said, said.str[0] == '/' || Str8FindByte(said, '\\') == STR8_NOT_FOUND ? '/' : '\\');
-        if (dir != STR8_NOT_FOUND && g->text_width(g->ctx, Font_Mono, fs, said) > room) /* (it is copied whole) */
-            said = Str8Cat2(t.arena, Str8Lit("\xe2\x80\xa6"), Str8Skip(said, dir));
+        if (dir != STR8_NOT_FOUND && g->text_width(g->ctx, Font_Mono, fs, said) > room) { /* (it is copied whole) */
+            said = Str8Skip(said, dir);
+            usize quote = Str8FindByte(said, '"');
+            String8 name = quote == STR8_NOT_FOUND ? said : Str8Prefix(said, quote);
+            said = Str8F(t.arena, "\xe2\x80\xa6%.*s%.*s", Str8Expand(name),
+                         Str8Expand(Str8Skip(said, Min(said.size, name.size + 1))));
+            if (quote == STR8_NOT_FOUND)
+                said = Str8Cat2(t.arena, Str8Lit("\xe2\x80\xa6"), name);
+        }
         text_fit(v, Font_Mono, fs, said, room, &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Mono, fs, x + U(v, 10), f->y + h * 0.66f, cut, v->pal.code, 0);
         ScratchRelease(t);
@@ -276,8 +283,7 @@ internal void start_said_changed(StartFlow *f) {
     start_command(f, StartDo_Remove);
     if (f->v->start.other_server)
         start_words(f, 11.5f, dim,
-                    TR("Claude already has a server called lopan that is not from this lopan. It was left as it is, so "
-                       "it may show nothing on the map."));
+                    TR("Another server called lopan was there, and was left: it may show nothing on the map."));
 }
 
 internal void start_flow(StartFlow *f, StartCard card) {

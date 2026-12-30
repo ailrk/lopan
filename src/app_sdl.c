@@ -692,8 +692,7 @@ internal void connect_said(App *a, i32 exit, b32 set_up) {
     View_SetOtherServer(a->view, exit == SETUP_OTHER_SERVER);
     if (exit == SETUP_OTHER_SERVER)
         exit = 0;
-    String8 why = exit == SETUP_NO_CLAUDE ? TR("The program `claude` was not found. In the terminal where you start "
-                                               "it, run this:")
+    String8 why = exit == SETUP_NO_CLAUDE ? TR("`claude` was not found. Run this in the terminal you start it from:")
                   : exit                  ? TR("That didn't work. In a terminal, this says why:")
                   : set_up                ? Str8(0, 0)
                                           : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
