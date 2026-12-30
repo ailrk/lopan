@@ -133,6 +133,7 @@ typedef struct {
     u32 refused_place_len, refused_why_len;
     f32 refused_y; /* where that begins: a row under it can't be clicked */
     StartPage start;
+    String8 passing;    /* the place of a program that ran already when the start page offered it: no recent place */
     AgentSide sides[2]; /* the agents it hears of, here and there (app_agents.c) */
     AgentWake *wakes;   /* its two of App.wakes */
     u64 next_sessions;  /* when the list of the sessions is shown anew: it says for how long one is busy */
@@ -244,6 +245,9 @@ struct App {
     b32 grains_read;
     String8 recent[12];
     u32 recent_count;
+    String8 recent_with[PLACES_SOURCES]; /* programs of which no place is kept, the last used first: `--with=PROGRAM` */
+    u32 recent_with_count;
+    b32 recent_kept; /* by a script's window, too */
     PlacesMemory places_known;
     f32 density; /* pixels per window unit */
     f32 ui;      /* and how large all is drawn, by the settings, too */
@@ -438,9 +442,16 @@ internal String8 recent_path(Arena *arena) {
 
 internal void recent_load(App *a) {
     String8 text = OS_FileRead(a->arena, recent_path(a->arena));
-    a->recent_count = 0;
-    while (text.size && a->recent_count < ArrayCount(a->recent)) {
+    a->recent_count = a->recent_with_count = 0;
+    while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
+        if (Str8HasPrefix(line, Str8Lit("--with=")) && Str8FindByte(line, '\t') == STR8_NOT_FOUND) {
+            if (a->recent_with_count < ArrayCount(a->recent_with))
+                a->recent_with[a->recent_with_count++] = line;
+            continue;
+        }
+        if (a->recent_count == ArrayCount(a->recent))
+            continue;
         /* a remote one (host:path) is kept: whether it is there is known only there */
         b32 there = OS_StatPath(line).kind == OS_Kind_Dir || Proj_PlaceIsRemote(line, 0, 0, 0);
         if (line.size && there)
@@ -448,23 +459,35 @@ internal void recent_load(App *a) {
     }
 }
 
-internal void recent_add(App *a, String8 dir) {
-    if (a->scripted)
+/* `dir` first, then those of `list` that are something else, `most` in all */
+internal void recent_put(Out *o, String8 dir, String8 const *list, u32 count, u32 most) {
+    u32 kept = 0;
+    if (dir.size) {
+        OutStr(o, dir);
+        OutStr(o, Str8Lit("\n"));
+        kept++;
+    }
+    for (u32 i = 0; i < count && kept < most; i++) {
+        if (Str8Match(list[i], dir))
+            continue;
+        OutStr(o, list[i]);
+        OutStr(o, Str8Lit("\n"));
+        kept++;
+    }
+}
+
+/* passing: a program that was attached to. Its number is another program's tomorrow, so the place isn't kept; only what
+ * drew it is, as that is asked what it could open (Proj_SourcesKnown) */
+internal void recent_add(App *a, String8 dir, b32 passing) {
+    if (a->scripted && !a->recent_kept)
         return;
     String8 path = recent_path(a->arena);
     if (!path.size)
         return;
     Out o = OutMake();
-    OutStr(&o, dir);
-    OutStr(&o, Str8Lit("\n"));
-    u32 kept = 1;
-    for (u32 i = 0; i < a->recent_count && kept < ArrayCount(a->recent); i++) {
-        if (Str8Match(a->recent[i], dir))
-            continue;
-        OutStr(&o, a->recent[i]);
-        OutStr(&o, Str8Lit("\n"));
-        kept++;
-    }
+    String8 rest = dir, none = Str8(0, 0), with = passing ? Str8Eat(&rest, '\t') : none;
+    recent_put(&o, passing ? none : dir, a->recent, a->recent_count, ArrayCount(a->recent));
+    recent_put(&o, with, a->recent_with, a->recent_with_count, ArrayCount(a->recent_with));
     OS_MakeDirs(Str8PathDir(path));
     OS_FileWritePrivate(path, OutString(&o)); /* (a place may be typed with a password in it) */
     ArenaRelease(o.arena);
@@ -598,7 +621,7 @@ internal void window_title(App *a);
 internal char const *grain_said(MapTab *tab, String8 grain);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
-internal void recent_add(App *a, String8 dir);
+internal void recent_add(App *a, String8 dir, b32 passing);
 internal String8 opened_as(MapTab *tab);
 internal void pins_show(MapTab *tab, String8 pins);
 

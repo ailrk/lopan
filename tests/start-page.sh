@@ -73,4 +73,21 @@ same "low: the last row can be reached by moving the page, and the wheel moves i
 # a program given by a relative path is kept as one that is found from anywhere (a script's window writes no recent places)
 (cd "$t" && "$app" "$t/map" --with ./quick --script "tabs whole" > "$t/said" 2> "$t/err") || true
 same "a program given by a relative path is remembered by its whole one" "$(tr '\t' ' ' < "$t/said")" "* --with=$t/quick $t/map"
+
+# A running program that was attached to is no place to come back to; what drew it is still asked. (This writes the recent ones.)
+printf '%s/here\n' "$t" > "$t/state/lopan/recent"
+printf -- '--with=%s/quick\n' "$t" >> "$t/state/lopan/recent"
+page "turns 1; start"
+same "a program alone in the list is no row, and is asked" "$(sed "s#$t/##g; s#^[0-9]* [0-9]*  ##" "$t/said" | grep -v '^new' | tr '\t\n' ' |')" \
+    "recent|- here|from quick|shop: --with=quick map flags= --two words|"
+printf '%s/here\n--with=%s/quick\t%s/first\n' "$t" "$t" "$t" > "$t/state/lopan/recent"
+page "recent keep; turns 1; start"
+shop=$(at shop)
+page "recent keep; turns 1; hand ${shop% *} ${shop#* }; turns 1; tabs"
+same "one attached to is opened" "$(tr '\t' ' ' < "$t/said")" "* map flags= --two words"
+same "but not kept: only its program is, after the places" "$(sed "s#$t/##g" "$t/state/lopan/recent" | tr '\t\n' ' |')" \
+    "here|--with=quick first|--with=quick|"
+page "recent keep; open --with=$t/quick	$t/map; tabs"
+same "opened by its place it is kept, and the program's line stays" "$(sed "s#$t/##g" "$t/state/lopan/recent" | tr '\t\n' ' |')" \
+    "--with=quick map|here|--with=quick first|--with=quick|"
 exit $bad

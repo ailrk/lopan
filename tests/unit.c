@@ -4912,6 +4912,7 @@ static void test_place_said(Arena *arena) {
               "./program (mapper)");
     CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=lopan-database\tdata/shop.db"), b_false),
               "shop.db (lopan-database)");
+    CHECK_STR(Proj_PlaceSaid(arena, Str8Lit("--with=/opt/bin/monitor\t/"), b_false), "/ (monitor)");
 }
 
 static void test_place_is_remote(void) {

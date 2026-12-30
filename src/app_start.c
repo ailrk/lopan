@@ -334,9 +334,6 @@ internal void draw_start(MapTab *tab) {
             recent_row(a, it->place, it->x, base, l.room, ink, dim);
             break;
         case Start_GroupHead: {
-            /* a line down the group's side: these are that program's words, and not lopan's */
-            f32 h = it->h + 28 * ui * Places_At(tab->start.places, it->group)->count;
-            g->rect(g->ctx, it->x - 14 * ui, it->y - 12 * ui, 2 * ui, h + 12 * ui, mark);
             String8 name = group_name(tab->start.places, it->group, t.arena);
             text_within(g, Font_Sans, 12 * ui, it->x, it->y, Str8F(t.arena, TRF("from %.*s"), Str8Expand(name)), l.room,
                         dim);
@@ -394,8 +391,12 @@ internal void start_up(MapTab *tab, f32 x, f32 y) {
     StartLaid l;
     start_lay(tab, p->w, p->h, &l);
     StartItem const *it = start_at(tab, &l, x, y);
-    if (it)
-        open_project(tab, it->place);
+    if (!it)
+        return;
+    b32 attaches =
+        it->kind == Start_Place && Places_At(tab->start.places, it->group)->rows[it->row].opens == Opens_Attaches;
+    tab->passing = attaches ? Str8Copy(tab->arena, it->place) : Str8(0, 0);
+    open_project(tab, it->place);
 }
 
 internal void start_key(MapTab *tab, u32 key) {

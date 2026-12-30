@@ -554,7 +554,7 @@ internal void open_done(MapTab *tab, Job *j) {
      * file is by then), at any detail level. Not of a source of anything else: a program that runs again is another one */
     if (!same || !(Proj_Can(tab->proj) & Source_Files))
         tab->undo_count = tab->redo_count = 0;
-    recent_add(tab->app, real);
+    recent_add(tab->app, real, Str8Match(real, tab->passing));
     if (tab->app->tab == tab)
         window_title(tab->app);
     /* a source's own grains, if it has them; the one shown is one of them */

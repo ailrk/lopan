@@ -684,6 +684,11 @@ internal b32 sc_linked(ScriptArgs *s) {
     ScratchRelease(t);
     return b_true;
 }
+/* recent keep: what is opened from here on is kept among the recent places, as in any window; else a script's window keeps none */
+internal b32 sc_recent(ScriptArgs *s) {
+    s->a->recent_kept = Str8Match(s->rest, Str8Lit("keep"));
+    return s->a->recent_kept || sc_fail("recent keep, not", s->rest);
+}
 /* start: what stands on the start page: where, what kind of thing, and what a click there opens */
 internal b32 sc_start(ScriptArgs *s) {
     MapTab *tab = s->a->tab;
@@ -762,6 +767,7 @@ enum {
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
  *   start          the start page: each thing on it, where, and what a click there opens
+ *   recent keep    from here on what is opened is kept among the recent places, which a script's window else doesn't do
  *   blanks         may the screen go dark and lock by itself while the window is open
  */
 internal struct {
@@ -824,6 +830,7 @@ internal struct {
     { "picked", sc_picked, Sc_NoProject },
     { "blanks", sc_blanks, Sc_NoProject },
     { "start", sc_start, Sc_NoProject },
+    { "recent", sc_recent, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
     { "turns", sc_turns, Sc_NoProject | Sc_OwnClock },
     { "tab", sc_tab, Sc_NoProject },

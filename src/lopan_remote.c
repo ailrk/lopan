@@ -846,7 +846,7 @@ String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole) {
     if (Str8HasPrefix(rest, option))
         with = Str8PathBase(Str8Skip(Str8Eat(&rest, '\t'), option.size));
     String8 location = Str8Eat(&rest, '\t');
-    if (!whole)
+    if (!whole && Str8PathBase(location).size) /* (`/` has no last name) */
         location = Str8PathBase(location);
     if (!with.size)
         return Str8Copy(arena, location);
