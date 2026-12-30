@@ -1842,6 +1842,9 @@ X
     out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; tab $t/one/shop; tab $t/two/shop; turns 2; hand 525 17 down; hand 900 400 move; hand 900 400 up; panes; hand 105 17 right; hand 150 50; panes") || true
     check "panes: a tab let go of over the maps stands beside the one there was; and by its menu (got: $out)" \
         '[ "$out" = "one/shop 0 34 647 726|* two/shop 653 34 647 726|* two/shop 0 34 647 726|book.map (test-source) 653 34 647 726|" ]'
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; $two; wait 1; state; pinch 1000 500 2; wait 1; panes; tab 1; state; pinch 300 500 2; wait 1; state" | tr '|' '\n' | grep '^sel_at\|^\* ' | cut -d' ' -f1-3 | tr '\n' '|') || true
+    check "panes: two fingers move the map they are on, and no other, and that is worked on then (got: $out)" \
+        'echo "$out" | grep -q "^\(sel_at [0-9 ]*\)|\* shop 653|\1|sel_at [0-9 ]*|$" && ! echo "$out" | grep -q "^\(sel_at [0-9 ]*\)|\* shop 653|\1|\1|$"'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

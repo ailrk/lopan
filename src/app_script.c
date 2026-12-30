@@ -651,6 +651,26 @@ internal b32 sc_hand(ScriptArgs *s) {
     }
     return b_true;
 }
+/* pinch X Y FACTOR: two fingers put down around that place of the window, moved apart so far, and taken away */
+internal b32 sc_pinch(ScriptArgs *s) {
+    App *a = s->a;
+    f32 w = a->gfx->w, h = a->gfx->h, apart = 60, to = apart * s->n[2];
+    struct {
+        u32 type, finger;
+        f32 x;
+    } const steps[] = { { SDL_EVENT_FINGER_DOWN, 1, -apart }, { SDL_EVENT_FINGER_DOWN, 2, apart },
+                        { SDL_EVENT_FINGER_MOTION, 1, -to },  { SDL_EVENT_FINGER_MOTION, 2, to },
+                        { SDL_EVENT_FINGER_UP, 1, -to },      { SDL_EVENT_FINGER_UP, 2, to } };
+    for (u32 i = 0; i < ArrayCount(steps); i++) {
+        SDL_Event e = { .tfinger = { .type = steps[i].type,
+                                     .fingerID = steps[i].finger,
+                                     .x = (s->n[0] + steps[i].x) / w,
+                                     .y = s->n[1] / h } };
+        handle(a, &e);
+        draw(a);
+    }
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
     return s->a->tab->proj || job_modal(s->a->tab);
@@ -682,6 +702,7 @@ enum {
  *   beside N       that map to the right of the one in front, both seen; beside swap, beside off
  *   panes          the maps that are seen: name, corner, size; * the one worked on
  *   hand X Y [HOW] the mouse in the window, as the system tells it: a click; or down, up, move, right, middle, wheel
+ *   pinch X Y F    two fingers there in the window, moved F times as far apart
  *   row            where each tab stands in the row, and `+`      row-click X Y [middle], row-drag X Y X Y   on it
  *   turns SECONDS  the window's own loop, that long              card   what the card over the map says, - without one
  *   unfold         the selection's pages           page next|prev|K|close
@@ -770,6 +791,7 @@ internal struct {
     { "beside", sc_beside, Sc_NoProject },
     { "panes", sc_panes, Sc_NoProject },
     { "hand", sc_hand, Sc_NoProject },
+    { "pinch", sc_pinch, Sc_NoProject },
     { "row-click", sc_row_click, Sc_NoProject },
     { "row-drag", sc_row_drag, Sc_NoProject },
     { "card", sc_card, Sc_NoProject },
